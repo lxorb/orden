@@ -118,6 +118,22 @@ class Entries extends Map<string, EntryRow> {
     watched.get(row)?.maps.delete(this)
   }
 }
+export interface Unknown {
+  all: boolean
+  ids: Set<string>
+}
+interface Unknowing {
+  unknown: Unknown | null
+}
+export function isUnknown(space: Unknowing, id: string): boolean {
+  return !!space.unknown && (space.unknown.all || space.unknown.ids.has(id))
+}
+export function cameBack(space: Unknowing): void {
+  space.unknown = { all: true, ids: space.unknown?.ids ?? new Set() }
+}
+export function arrived(space: Unknowing, id: string): boolean {
+  return !!space.unknown?.ids.delete(id)
+}
 export class SpaceState {
   readonly entries: Map<string, EntryRow>
   outbox: Outboxed[]
@@ -127,6 +143,7 @@ export class SpaceState {
   lostCheckedAt = -Infinity
   readonly emptied = new Set<string>()
   readonly unsure = new Set<string>()
+  unknown: Unknown | null = null
   mounted = false
   readonly settling = new Set<string>()
   private shownCache: TreeState | null = null
@@ -420,6 +437,9 @@ export class SpaceState {
     const path = this.paths().get(id) ?? this.entries.get(id)?.local_path ?? ''
     return inForeignCopy(path)
   }
+  leftAlone(id: string): boolean {
+    return this.foreign(id) || isUnknown(this, id)
+  }
   isLive(id: string): boolean {
     const entry = this.shown().entries.get(id)
     return entry !== undefined && !entry.deleted
@@ -554,18 +574,18 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     unplaced += 1
   }
   const inHand = how.busy ?? (() => false)
-  const busy = (id: string) => inHand(id) || space.settling.has(id)
+  const busy = (id: string) => inHand(id) || space.settling.has(id) || isUnknown(space, id)
   const lostFrom = async (entry: EntryRow, from: string) => {
     if (await how.disk.exists(full(from))) return
-    if (entry.local_path === from && !inHand(entry.id)) lost(entry)
+    if (entry.local_path === from && !busy(entry.id)) lost(entry)
   }
   const inside = (folder: string, path: string) => space.key(path).startsWith(space.key(`${folder}${SEP}`))
   const moves = async (entry: EntryRow, to: string) => {
     const from = entry.local_path
     const ids = [entry, ...(entry.kind === 'folder' ? space.inside(from) : [])].map((one) => one.id)
-    if (!from || from === to || inHand(entry.id) || ids.some((id) => space.settling.has(id))) return false
+    if (!from || from === to || ids.some(busy)) return false
     for (const id of ids) space.settling.add(id)
-    try {
+    const done = await (async () => {
       await how.disk.move(full(from), full(to), entry.kind === 'folder' ? 'folder' : 'file')
       carry(space, entry, to, moved)
       for (const one of [...space.emptied].filter((path) => inside(from, path))) {
@@ -574,12 +594,13 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       }
       await leftBehind(space, how.disk, full, folderOf(from))
       return true
-    } catch {
-      await lostFrom(entry, from)
-      return false
-    } finally {
-      for (const id of ids) space.settling.delete(id)
-    }
+    })()
+      .catch(() => false)
+      .finally(() => {
+        for (const id of ids) space.settling.delete(id)
+      })
+    if (!done) await lostFrom(entry, from)
+    return done
   }
   const removes = async (path: string, kind: FileKind, kept = false) => {
     try {
@@ -648,7 +669,11 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     if (!entry.local_path || wanted.has(entry.id) || busy(entry.id)) continue
     if (entry.kind !== 'folder' && how.keeps(entry.id)) continue
     if (entry.kind === 'folder') await leavesFirst(entry.local_path)
-    if (entry.kind === 'folder' && holdsKept(space, entry, how)) continue
+    if (
+      entry.kind === 'folder' &&
+      (holdsKept(space, entry, how) || space.inside(entry.local_path).some((one) => busy(one.id)))
+    )
+      continue
     const mine =
       inForeignCopy(entry.local_path) || (hiddenPath(entry.local_path) && !nameOf(entry.local_path).startsWith(ASIDE))
     if (!mine && (await how.disk.exists(full(entry.local_path)))) {

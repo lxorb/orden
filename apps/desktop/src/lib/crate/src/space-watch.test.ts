@@ -70,10 +70,7 @@ describe('a listing', () => {
       { listed: [listed], done: false },
       { listed: [second], done: true },
     ]
-    const heard: number[] = []
-    const all = await scanSpace('/s', (chunk) => heard.push(chunk.length))
-    expect(all).toEqual([listed, second])
-    expect(heard).toEqual([1, 1])
+    expect(await scanSpace('/s')).toEqual([listed, second])
     expect(bridge.commands.map((one) => one.command)).toEqual(['space_scan'])
   })
   test('that says something odd is refused', async () => {

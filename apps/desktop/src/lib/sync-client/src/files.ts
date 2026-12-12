@@ -204,7 +204,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
     if (entry.kind !== 'file' || entry.seq === null) continue
     const heardGone = entry.deleted && entry.local_path !== '' && core.touched.has(entry.id)
     if (entry.deleted && !heardGone) continue
-    if (core.isHeld(entry.id) || (!heardGone && !space.isLive(entry.id)) || space.foreign(entry.id)) continue
+    if (core.isHeld(entry.id) || (!heardGone && !space.isLive(entry.id)) || space.leftAlone(entry.id)) continue
     if (waitingCreate(space, entry.id)) continue
     const path = entry.local_path || space.placeOf(entry.id)
     if (!path) continue
@@ -326,7 +326,7 @@ export async function recoverLost(core: Core, space: SpaceState, alive: () => bo
       entry.file_key !== null &&
       entry.file_key === entry.written_hash &&
       space.isLive(entry.id) &&
-      !space.foreign(entry.id) &&
+      !space.leftAlone(entry.id) &&
       !core.isHeld(entry.id),
   )
   for (let from = 0; from < inStep.length; from += ASKED_AT_ONCE) {

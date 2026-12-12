@@ -2102,6 +2102,46 @@ describe('changes from another device to a space whose folder is not there', () 
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(`From there. ${SEEDED[0]?.text ?? ''}`)
     expect(here.disk.files.get(`${ROOT}/Ideas.md`)).toBe(`From there. ${SEEDED[1]?.text ?? ''}`)
   }
+  test('are not written into a note whose file a folder that came back does not hold yet, and are once it does', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    await changedThere(account)
+    const space = here.engine.core.spaces.get(SPACE)
+    if (space) space.unknown = { all: false, ids: new Set([PLAN, 'n2']) }
+    await here.engine.pass(SPACE)
+    expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
+    if (space) space.unknown = { all: false, ids: new Set() }
+    await here.engine.pass(SPACE)
+    landed(here)
+  })
+  test('a note moved out of a folder deleted there, whose file a folder that came back does not hold yet, waits for its file', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const there = await device(account, 'd1')
+    await there.disk.mkdir(`${ROOT}/Box`)
+    await there.engine.created(`${ROOT}/Box`, true)
+    await there.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Box/Plan.md`)
+    await there.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/Box/Plan.md`)
+    await there.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    const space = here.engine.core.spaces.get(SPACE)
+    expect(space?.entries.get(PLAN)?.local_path).toBe('Box/Plan.md')
+    await there.disk.move(`${ROOT}/Box/Plan.md`, `${ROOT}/Plan.md`)
+    await there.engine.moved(`${ROOT}/Box/Plan.md`, `${ROOT}/Plan.md`)
+    await there.disk.remove(`${ROOT}/Box`)
+    await there.engine.removed(`${ROOT}/Box`)
+    await there.engine.pass(SPACE)
+    const text = here.disk.files.get(`${ROOT}/Box/Plan.md`) ?? ''
+    await here.disk.remove(`${ROOT}/Box/Plan.md`)
+    if (space) space.unknown = { all: false, ids: new Set([PLAN]) }
+    await here.engine.pass(SPACE)
+    expect(space?.entries.get(PLAN)?.local_path).toBe('Box/Plan.md')
+    await here.disk.write(`${ROOT}/Box/Plan.md`, text)
+    if (space) space.unknown = { all: false, ids: new Set() }
+    await here.engine.pass(SPACE)
+    expect(space?.entries.get(PLAN)?.local_path).toBe('Plan.md')
+    expect(here.disk.files.has(`${ROOT}/Plan.md`)).toBe(true)
+  })
   test('are not pulled while it is away, and land once it is back', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')

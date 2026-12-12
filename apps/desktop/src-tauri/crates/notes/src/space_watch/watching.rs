@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use super::identity::folder_identity;
 use super::known::{Seen, Space};
-use super::walk::folder_there;
+use super::walk::says_gone;
 
 const QUIET: Duration = Duration::from_millis(250);
 const LONGEST: Duration = Duration::from_secs(1);
@@ -22,8 +23,19 @@ pub struct Root {
     pub real: PathBuf,
 }
 impl Root {
-    fn inside(&self, path: &Path) -> Option<PathBuf> {
-        path.strip_prefix(&self.real)
+    pub fn waiting(given: PathBuf) -> Self {
+        let real = given
+            .ancestors()
+            .find_map(|above| {
+                let real = fs::canonicalize(above).ok()?;
+                let rest = given.strip_prefix(above).ok()?;
+                Some(if rest.as_os_str().is_empty() { real } else { real.join(rest) })
+            })
+            .unwrap_or_else(|| given.clone());
+        Self { given, real }
+    }
+    fn inside(&self, watched: &Path, path: &Path) -> Option<PathBuf> {
+        path.strip_prefix(watched)
             .or_else(|_| path.strip_prefix(&self.given))
             .ok()
             .map(Path::to_path_buf)
@@ -33,9 +45,79 @@ impl Root {
 pub struct Heard {
     pub root: usize,
     pub seen: Vec<Seen>,
-    pub scan: bool,
-    pub gone: bool,
+    pub said: Said,
     pub unwatched: Option<Unwatched>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+    Changes,
+    Scan,
+    Back,
+    Gone,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Rooted {
+    Watched(String),
+    Away,
+}
+enum Looked {
+    Folder { id: String, at: PathBuf },
+    Gone,
+    Unknown,
+}
+enum Turn {
+    Gone,
+    Back(Option<Unwatched>),
+    Again(Option<Unwatched>),
+}
+fn look(root: &Root) -> Looked {
+    let at = match fs::canonicalize(&root.given) {
+        Ok(at) => at,
+        Err(error) if says_gone(&error) => return Looked::Gone,
+        Err(_) => return Looked::Unknown,
+    };
+    match fs::metadata(&at) {
+        Ok(meta) if !meta.is_dir() => Looked::Gone,
+        Ok(_) => folder_identity(&at).map_or(Looked::Unknown, |id| Looked::Folder { id, at }),
+        Err(error) if says_gone(&error) => Looked::Gone,
+        Err(_) => Looked::Unknown,
+    }
+}
+fn turned(
+    watcher: &mut RecommendedWatcher,
+    shared: &Shared,
+    index: usize,
+    root: &Root,
+    rooted: &mut Rooted,
+    now: Looked,
+    again: bool,
+) -> Option<Turn> {
+    let was = shared.path(index);
+    let (id, at, came) = match (rooted.clone(), now) {
+        (Rooted::Watched(_), Looked::Gone) => {
+            let _ = watcher.unwatch(&was);
+            *rooted = Rooted::Away;
+            return Some(Turn::Gone);
+        }
+        (Rooted::Watched(id), Looked::Folder { id: now, at: there })
+            if id == now && was == there && !again =>
+        {
+            return None;
+        }
+        (Rooted::Watched(id), Looked::Folder { id: now, at: there }) => {
+            let _ = watcher.unwatch(&was);
+            let came = id != now || was != there;
+            (now, there, came)
+        }
+        (Rooted::Away, Looked::Folder { id, at }) => (id, at, true),
+        (Rooted::Watched(_), Looked::Unknown) | (Rooted::Away, Looked::Gone | Looked::Unknown) => {
+            return None;
+        }
+    };
+    shared.watching(index, &at);
+    let unwatched = arm(watcher, root, &at);
+    *rooted = Rooted::Watched(id);
+    Some(if came { Turn::Back(unwatched) } else { Turn::Again(unwatched) })
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +128,6 @@ pub enum Unwatched {
 pub type Sink = Box<dyn FnMut(Heard) -> bool + Send>;
 pub struct Watch {
     shared: Arc<Shared>,
-    roots: Arc<Vec<Root>>,
     watcher: Arc<Mutex<RecommendedWatcher>>,
 }
 impl Drop for Watch {
@@ -58,8 +139,8 @@ impl Watch {
     fn let_go(self) {
         self.shared.stop();
         let mut watcher = lock_watcher(&self.watcher);
-        for root in self.roots.iter() {
-            let _ = watcher.unwatch(&root.real);
+        for at in self.shared.watched() {
+            let _ = watcher.unwatch(&at);
         }
     }
 }
@@ -68,6 +149,7 @@ pub struct Armed {
     roots: Arc<Vec<Root>>,
     watcher: RecommendedWatcher,
     unwatched: Vec<Option<Unwatched>>,
+    rooted: Vec<Rooted>,
 }
 #[cfg(test)]
 pub fn watch(roots: Vec<Root>, sink: Sink) -> Result<Watch, String> {
@@ -75,26 +157,33 @@ pub fn watch(roots: Vec<Root>, sink: Sink) -> Result<Watch, String> {
 }
 pub fn armed(roots: Vec<Root>) -> Result<Armed, String> {
     let roots = Arc::new(roots);
-    let shared = Arc::new(Shared::new(roots.len()));
+    let shared = Arc::new(Shared::new(&roots));
     let heard = Arc::clone(&shared);
     let resolving = Arc::clone(&roots);
     let mut watcher = notify::recommended_watcher(move |event| heard.heard(&resolving, event))
         .map_err(|error| format!("could not watch the spaces: {error}"))?;
-    let unwatched: Vec<Option<Unwatched>> =
-        roots.iter().map(|root| arm(&mut watcher, root)).collect();
-    Ok(Armed { shared, roots, watcher, unwatched })
+    let mut rooted = vec![Rooted::Away; roots.len()];
+    let mut unwatched = vec![None; roots.len()];
+    for (index, root) in roots.iter().enumerate() {
+        let turn =
+            turned(&mut watcher, &shared, index, root, &mut rooted[index], look(root), false);
+        if let Some(Turn::Back(armed)) = turn {
+            unwatched[index] = armed;
+        }
+    }
+    Ok(Armed { shared, roots, watcher, unwatched, rooted })
 }
 impl Armed {
     pub fn start(self, sink: Sink) -> Result<Watch, String> {
-        let Self { shared, roots, watcher, unwatched } = self;
+        let Self { shared, roots, watcher, unwatched, rooted } = self;
         let watcher = Arc::new(Mutex::new(watcher));
         let (working, settling, using) =
             (Arc::clone(&shared), Arc::clone(&roots), Arc::clone(&watcher));
         std::thread::Builder::new()
             .name("space watch".into())
-            .spawn(move || work(&settling, &working, &using, sink, unwatched))
+            .spawn(move || work(&settling, &working, &using, sink, &unwatched, rooted))
             .map_err(|error| format!("could not start watching the spaces: {error}"))?;
-        Ok(Watch { shared, roots, watcher })
+        Ok(Watch { shared, watcher })
     }
     pub fn replacing(mut self, old: &mut Option<Watch>) -> Self {
         if !self.unwatched.contains(&Some(Unwatched::Limit)) {
@@ -105,8 +194,12 @@ impl Armed {
         };
         old.let_go();
         for (at, root) in self.roots.iter().enumerate() {
-            let _ = self.watcher.unwatch(&root.real);
-            self.unwatched[at] = arm(&mut self.watcher, root);
+            let now = look(root);
+            if let Some(Turn::Again(unwatched)) =
+                turned(&mut self.watcher, &self.shared, at, root, &mut self.rooted[at], now, true)
+            {
+                self.unwatched[at] = unwatched;
+            }
         }
         self
     }
@@ -131,8 +224,8 @@ impl Armed {
         }
     }
 }
-fn arm(watcher: &mut RecommendedWatcher, root: &Root) -> Option<Unwatched> {
-    let error = watch_tree(watcher, &root.real).err()?;
+fn arm(watcher: &mut RecommendedWatcher, root: &Root, at: &Path) -> Option<Unwatched> {
+    let error = watch_tree(watcher, at).err()?;
     eprintln!("orden: could not watch all of {}: {error}", root.given.display());
     Some(if matches!(error.kind, ErrorKind::MaxFilesWatch) {
         Unwatched::Limit
@@ -166,12 +259,20 @@ fn work(
     shared: &Shared,
     watcher: &Mutex<RecommendedWatcher>,
     mut sink: Sink,
-    unwatched: Vec<Option<Unwatched>>,
+    unwatched: &[Option<Unwatched>],
+    mut rooted: Vec<Rooted>,
 ) {
-    let mut spaces: Vec<Option<Space>> = Vec::with_capacity(roots.len());
-    for (at, root) in roots.iter().enumerate() {
-        spaces.push(Some(Space::read(&root.real).unwrap_or_default()));
-        let said = Heard { unwatched: unwatched.get(at).copied().flatten(), ..Heard::scan(at) };
+    let mut spaces: Vec<Space> = Vec::with_capacity(roots.len());
+    for (at, root) in rooted.iter().enumerate() {
+        if *root == Rooted::Away {
+            spaces.push(Space::default());
+            continue;
+        }
+        spaces.push(Space::read(&shared.path(at)).unwrap_or_default());
+        let said = Heard {
+            unwatched: unwatched.get(at).copied().flatten(),
+            ..Heard::said(at, Said::Scan)
+        };
         if shared.stopped() || !sink(said) {
             shared.stop();
             return;
@@ -182,44 +283,57 @@ fn work(
     while let Some(batch) = shared.next() {
         let mut heard = Vec::new();
         for (at, root) in roots.iter().enumerate() {
-            let Some(space) = spaces[at].as_mut() else {
-                continue;
-            };
             let touched = &batch.touched[at];
             let failing =
                 batch.failed[at] && failed_at[at].is_none_or(|when| when.elapsed() >= FAILED_GAP);
             if failing {
                 failed_at[at] = Some(Instant::now());
             }
-            if !folder_there(&root.real) {
-                let _ = lock_watcher(watcher).unwatch(&root.real);
-                spaces[at] = None;
-                heard.push(Heard::gone(at));
-            } else if touched.is_empty() && !batch.rescan[at] && !failing {
-            } else if batch.rescan[at] || failing || batch.raw[at] >= OVERFLOWING {
-                let unwatched = {
-                    let mut watcher = lock_watcher(watcher);
-                    if shared.stopped() {
-                        return;
-                    }
-                    let _ = watcher.unwatch(&root.real);
-                    arm(&mut watcher, root)
-                };
-                let was = std::mem::replace(space, Space::read(&root.real).unwrap_or_default());
-                released[at].clear();
-                let moves = was.moves_into(space, &root.real);
-                heard.extend(moves.chunks(MOST_CHANGES).map(|some| Heard::seen(at, some)));
-                heard.push(Heard { unwatched, ..Heard::scan(at) });
-            } else {
-                let (seen, held) = space.settle(&root.real, touched, batch.cut, &released[at]);
-                shared.touch_again(at, &held);
-                released[at] = held.into_iter().collect();
-                heard.extend(seen.chunks(MOST_CHANGES).map(|some| Heard::seen(at, some)));
+            let again = batch.rescan[at] || failing || batch.raw[at] >= OVERFLOWING;
+            let now = look(root);
+            let turn = {
+                let mut watcher = lock_watcher(watcher);
+                if shared.stopped() {
+                    return;
+                }
+                turned(&mut watcher, shared, at, root, &mut rooted[at], now, again)
+            };
+            if rooted[at] == Rooted::Away {
+                if matches!(turn, Some(Turn::Gone)) {
+                    spaces[at] = Space::default();
+                    released[at].clear();
+                    heard.push(Heard::said(at, Said::Gone));
+                }
+                continue;
+            }
+            let path = &shared.path(at);
+            let space = &mut spaces[at];
+            match turn {
+                Some(Turn::Gone) => {}
+                Some(Turn::Back(unwatched)) => {
+                    *space = Space::read(path).unwrap_or_default();
+                    released[at].clear();
+                    heard.push(Heard { unwatched, ..Heard::said(at, Said::Back) });
+                }
+                Some(Turn::Again(unwatched)) => {
+                    let was = std::mem::replace(space, Space::read(path).unwrap_or_default());
+                    released[at].clear();
+                    let moves = was.moves_into(space, path);
+                    heard.extend(moves.chunks(MOST_CHANGES).map(|some| Heard::seen(at, some)));
+                    heard.push(Heard { unwatched, ..Heard::said(at, Said::Scan) });
+                }
+                None if touched.is_empty() => {}
+                None => {
+                    let (seen, held) = space.settle(path, touched, batch.cut, &released[at]);
+                    shared.touch_again(at, &held);
+                    released[at] = held.into_iter().collect();
+                    heard.extend(seen.chunks(MOST_CHANGES).map(|some| Heard::seen(at, some)));
+                }
             }
         }
         moved_across(roots, &mut heard);
         for one in heard {
-            if one.seen.is_empty() && !one.scan && !one.gone {
+            if one.seen.is_empty() && one.said == Said::Changes {
                 continue;
             }
             if shared.stopped() || !sink(one) {
@@ -268,18 +382,15 @@ fn moved_across(roots: &[Root], heard: &mut [Heard]) {
 }
 impl Heard {
     fn seen(root: usize, seen: &[Seen]) -> Self {
-        Self { root, seen: seen.to_vec(), scan: false, gone: false, unwatched: None }
+        Self { root, seen: seen.to_vec(), said: Said::Changes, unwatched: None }
     }
-    fn scan(root: usize) -> Self {
-        Self { root, seen: Vec::new(), scan: true, gone: false, unwatched: None }
-    }
-    fn gone(root: usize) -> Self {
-        Self { root, seen: Vec::new(), scan: false, gone: true, unwatched: None }
+    fn said(root: usize, said: Said) -> Self {
+        Self { root, seen: Vec::new(), said, unwatched: None }
     }
 }
-fn named(roots: &[Root], paths: &[PathBuf]) -> Vec<usize> {
+fn named(roots: &[Root], watched: &[PathBuf], paths: &[PathBuf]) -> Vec<usize> {
     let named: Vec<usize> = (0..roots.len())
-        .filter(|at| paths.iter().any(|path| roots[*at].inside(path).is_some()))
+        .filter(|at| paths.iter().any(|path| roots[*at].inside(&watched[*at], path).is_some()))
         .collect();
     if named.is_empty() {
         (0..roots.len()).collect()
@@ -295,6 +406,7 @@ struct Shared {
     wake: Condvar,
 }
 struct Queue {
+    watched: Vec<PathBuf>,
     touched: Vec<BTreeSet<PathBuf>>,
     raw: Vec<usize>,
     rescan: Vec<bool>,
@@ -322,9 +434,11 @@ impl Batch {
     }
 }
 impl Shared {
-    fn new(roots: usize) -> Self {
+    fn new(spaces: &[Root]) -> Self {
+        let roots = spaces.len();
         Self {
             queue: Mutex::new(Queue {
+                watched: spaces.iter().map(|root| root.real.clone()).collect(),
                 touched: vec![BTreeSet::new(); roots],
                 raw: vec![0; roots],
                 rescan: vec![false; roots],
@@ -338,6 +452,15 @@ impl Shared {
     }
     fn lock(&self) -> MutexGuard<'_, Queue> {
         self.queue.held()
+    }
+    fn watching(&self, root: usize, at: &Path) {
+        at.clone_into(&mut self.lock().watched[root]);
+    }
+    fn watched(&self) -> Vec<PathBuf> {
+        self.lock().watched.clone()
+    }
+    fn path(&self, root: usize) -> PathBuf {
+        self.lock().watched[root].clone()
     }
     fn stop(&self) {
         let mut queue = self.lock();
@@ -355,7 +478,7 @@ impl Shared {
         }
         match event {
             Err(error) => {
-                for at in named(roots, &error.paths) {
+                for at in named(roots, &queue.watched, &error.paths) {
                     queue.failed[at] = true;
                 }
             }
@@ -367,16 +490,14 @@ impl Shared {
                     return;
                 }
                 if event.need_rescan() {
-                    for at in named(roots, &event.paths) {
+                    for at in named(roots, &queue.watched, &event.paths) {
                         queue.rescan[at] = true;
                     }
                 }
                 for path in &event.paths {
-                    if let Some((at, rel)) = roots
-                        .iter()
-                        .enumerate()
-                        .find_map(|(at, root)| root.inside(path).map(|rel| (at, rel)))
-                    {
+                    if let Some((at, rel)) = roots.iter().enumerate().find_map(|(at, root)| {
+                        root.inside(&queue.watched[at], path).map(|rel| (at, rel))
+                    }) {
                         queue.touched[at].insert(rel);
                         queue.raw[at] += 1;
                     }
@@ -440,7 +561,10 @@ impl Shared {
 }
 #[cfg(test)]
 mod tests {
-    use super::{watch, Heard, Root, MOST_CHANGES, QUIET};
+    use super::{watch, Heard, Root, Said, MOST_CHANGES, QUIET};
+    fn scan(one: &Heard) -> bool {
+        matches!(one.said, Said::Scan | Said::Back)
+    }
     use crate::space_watch::known::Seen;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -517,7 +641,7 @@ mod tests {
         assert!(old.is_none());
         assert_eq!(holders(&root.join("Deep")), 1, "the old one's are free");
         let first = until_quiet(&heard);
-        assert!(first[0].scan);
+        assert!(scan(&first[0]));
         assert_eq!(first[0].unwatched, None);
     }
     #[cfg(target_os = "linux")]
@@ -543,7 +667,7 @@ mod tests {
         assert_eq!(running.len(), 1);
         assert_eq!(holders(&root.join("Deep")), 1, "the old one's are free");
         let first = until_quiet(&heard);
-        assert!(first[0].scan);
+        assert!(scan(&first[0]));
         assert_eq!(first[0].unwatched, None);
         fs::write(root.join("Deep").join("Later.md"), "words").expect("a note");
         assert_eq!(said(&until_quiet(&heard)), ["created Deep/Later.md"]);
@@ -571,7 +695,7 @@ mod tests {
         let (_watch, heard) = watching(root);
         let first = until_quiet(&heard);
         assert_eq!(first.len(), 1);
-        assert!(first[0].scan, "the watch says it is ready to be caught up");
+        assert!(scan(&first[0]), "the watch says it is ready to be caught up");
         fs::write(root.join("Idea.md"), "new").expect("made");
         assert_eq!(said(&until_quiet(&heard)), ["created Idea.md"]);
         fs::write(root.join("Idea.md"), "new, and longer").expect("written");
@@ -615,7 +739,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
         let (_watch, heard) = watching(root);
-        assert!(until_quiet(&heard)[0].scan);
+        assert!(scan(&until_quiet(&heard)[0]));
         let started = Instant::now();
         for at in 0..1000 {
             fs::write(root.join(format!("note-{at:04}.md")), format!("note {at}")).expect("a note");
@@ -634,7 +758,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let listed = burst.iter().any(|one| one.scan);
+        let listed = burst.iter().any(scan);
         assert!(listed || named.len() == 1000, "{} named, no listing", named.len());
     }
     #[test]
@@ -644,13 +768,13 @@ mod tests {
         fs::create_dir_all(&root).expect("a space");
         fs::write(root.join("Plan.md"), "words").expect("a note");
         let (_watch, heard) = watching(&root);
-        assert!(until_quiet(&heard)[0].scan);
+        assert!(scan(&until_quiet(&heard)[0]));
         let renamed = dir.path().join("Renamed");
         fs::rename(&root, &renamed).expect("the space renamed");
         fs::write(renamed.join("Idea.md"), "new").expect("written in");
         let mut after = Vec::new();
         let started = Instant::now();
-        while !after.iter().any(|one: &Heard| one.gone)
+        while !after.iter().any(|one: &Heard| one.said == Said::Gone)
             && started.elapsed() < Duration::from_secs(10)
         {
             if let Ok(one) = heard.recv_timeout(Duration::from_millis(500)) {
@@ -658,7 +782,193 @@ mod tests {
             }
         }
         assert!(after.iter().all(|one| one.seen.is_empty()), "{after:?}");
-        assert!(after.iter().any(|one| one.gone), "{after:?}");
+        assert!(after.iter().any(|one| one.said == Said::Gone), "{after:?}");
+    }
+    fn heard_until(heard: &Receiver<Heard>, all: &mut Vec<Heard>, done: impl Fn(&[Heard]) -> bool) {
+        let started = Instant::now();
+        while !done(all) && started.elapsed() < Duration::from_secs(10) {
+            if let Ok(one) = heard.recv_timeout(Duration::from_millis(500)) {
+                all.push(one);
+            }
+        }
+    }
+    fn waited(root: &Path) -> (super::Watch, Receiver<Heard>) {
+        let (tell, heard) = channel();
+        let root = Root::waiting(root.to_path_buf());
+        let watch =
+            watch(vec![root], Box::new(move |one| tell.send(one).is_ok())).expect("watching");
+        (watch, heard)
+    }
+    fn backs(heard: &[Heard]) -> usize {
+        heard.iter().filter(|one| one.said == Said::Back).count()
+    }
+    fn heard_back_then_new(heard: &Receiver<Heard>, root: &Path) -> Vec<Heard> {
+        let mut all = Vec::new();
+        heard_until(heard, &mut all, |all| backs(all) > 0);
+        fs::write(root.join("Idea.md"), "new").expect("written in");
+        heard_until(heard, &mut all, |all| said(all).contains(&"created Idea.md".to_owned()));
+        assert_eq!(backs(&all), 1, "{all:?}");
+        assert!(said(&all).contains(&"created Idea.md".to_owned()), "{all:?}");
+        all
+    }
+    #[test]
+    fn a_root_that_goes_and_comes_back_is_watched_again_and_read_once() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("Space");
+        fs::create_dir_all(&root).expect("a space");
+        fs::write(root.join("Plan.md"), "words").expect("a note");
+        let (_watch, heard) = waited(&root);
+        let mut first = Vec::new();
+        heard_until(&heard, &mut first, |all| all.iter().any(scan));
+        assert!(first.iter().all(|one| one.said != Said::Back), "{first:?}");
+        let away = dir.path().join("Away");
+        fs::rename(&root, &away).expect("the folder taken away");
+        let mut gone = Vec::new();
+        heard_until(&heard, &mut gone, |all| all.iter().any(|one| one.said == Said::Gone));
+        assert!(gone.iter().any(|one| one.said == Said::Gone), "{gone:?}");
+        fs::rename(&away, &root).expect("the folder put back");
+        heard_back_then_new(&heard, &root);
+    }
+    #[test]
+    fn a_root_not_there_at_the_start_is_watched_once_it_is() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("Space");
+        let (_watch, heard) = waited(&root);
+        fs::create_dir(&root).expect("the folder comes");
+        heard_back_then_new(&heard, &root);
+    }
+    #[test]
+    fn a_root_made_again_or_swapped_at_once_is_watched_as_the_new_folder() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("Space");
+        fs::create_dir_all(&root).expect("a space");
+        fs::write(root.join("Plan.md"), "words").expect("a note");
+        let (_watch, heard) = waited(&root);
+        let mut first = Vec::new();
+        heard_until(&heard, &mut first, |all| all.iter().any(scan));
+        fs::remove_dir_all(&root).expect("removed");
+        fs::create_dir(&root).expect("and made again");
+        heard_back_then_new(&heard, &root);
+        let new = dir.path().join("New");
+        fs::create_dir(&new).expect("another folder");
+        fs::rename(&root, dir.path().join("Old")).expect("moved away");
+        fs::rename(&new, &root).expect("the other moved in");
+        heard_back_then_new(&heard, &root);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_a_link_is_watched_again_once_its_folder_is_back() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let stick = dir.path().join("Stick");
+        let root = dir.path().join("Space");
+        fs::create_dir_all(&stick).expect("the folder on a stick");
+        std::os::unix::fs::symlink(&stick, &root).expect("a linked space");
+        let (_watch, heard) = waited(&root);
+        let mut first = Vec::new();
+        heard_until(&heard, &mut first, |all| all.iter().any(scan));
+        let pulled = dir.path().join("Pulled");
+        fs::rename(&stick, &pulled).expect("the stick pulled out");
+        let mut gone = Vec::new();
+        heard_until(&heard, &mut gone, |all| all.iter().any(|one| one.said == Said::Gone));
+        fs::rename(&pulled, &stick).expect("the stick put back");
+        heard_back_then_new(&heard, &stick);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_a_link_to_a_folder_not_there_yet_is_watched_where_it_points_once_it_is() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let stick = dir.path().join("Stick");
+        let root = dir.path().join("Space");
+        std::os::unix::fs::symlink(&stick, &root).expect("a link to a stick not in");
+        let (_watch, heard) = waited(&root);
+        fs::create_dir(&stick).expect("the stick comes in");
+        heard_back_then_new(&heard, &stick);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_a_link_turned_to_another_folder_is_read_as_that_folder() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (one, other) = (dir.path().join("One"), dir.path().join("Other"));
+        fs::create_dir_all(&one).expect("a folder");
+        fs::create_dir_all(&other).expect("another folder");
+        let root = dir.path().join("Space");
+        std::os::unix::fs::symlink(&one, &root).expect("a linked space");
+        let (_watch, heard) = waited(&root);
+        let mut first = Vec::new();
+        heard_until(&heard, &mut first, |all| all.iter().any(scan));
+        fs::remove_file(&root).expect("the link let go");
+        std::os::unix::fs::symlink(&other, &root).expect("the link turned");
+        heard_back_then_new(&heard, &other);
+    }
+    #[test]
+    fn the_root_check_moves_a_root_only_on_what_it_saw() {
+        use super::{turned, Looked, Rooted, Shared, Turn};
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = Root::waiting(dir.path().join("Space"));
+        fs::create_dir_all(&root.real).expect("a space");
+        let shared = Shared::new(std::slice::from_ref(&root));
+        let mut watcher =
+            notify::recommended_watcher(|_: notify::Result<notify::Event>| {}).expect("a watcher");
+        let at = root.real.clone();
+        let folder = |id: &str| Looked::Folder { id: id.into(), at: at.clone() };
+        let mut rooted = Rooted::Away;
+        let mut turn = |rooted: &mut Rooted, now: Looked, again: bool| {
+            turned(&mut watcher, &shared, 0, &root, rooted, now, again)
+        };
+        assert!(matches!(turn(&mut rooted, folder("one"), false), Some(Turn::Back(_))));
+        let held = |id: &str| Rooted::Watched(id.into());
+        assert_eq!(rooted, held("one"));
+        assert!(turn(&mut rooted, Looked::Unknown, false).is_none());
+        assert!(turn(&mut rooted, Looked::Unknown, true).is_none());
+        assert_eq!(rooted, held("one"), "not known is not gone");
+        assert!(turn(&mut rooted, folder("one"), false).is_none());
+        assert!(matches!(turn(&mut rooted, folder("one"), true), Some(Turn::Again(_))));
+        assert_eq!(rooted, held("one"), "the same folder read again whole");
+        assert!(matches!(turn(&mut rooted, folder("two"), true), Some(Turn::Back(_))));
+        assert_eq!(rooted, held("two"));
+        assert!(matches!(turn(&mut rooted, folder("two"), true), Some(Turn::Again(_))));
+        assert!(matches!(turn(&mut rooted, Looked::Gone, false), Some(Turn::Gone)));
+        assert_eq!(rooted, Rooted::Away);
+        for again in [false, true] {
+            assert!(turn(&mut rooted, Looked::Unknown, again).is_none());
+            assert!(turn(&mut rooted, Looked::Gone, again).is_none());
+        }
+        assert!(matches!(turn(&mut rooted, folder("three"), false), Some(Turn::Back(_))));
+        let elsewhere = dir.path().join("Elsewhere");
+        fs::create_dir_all(&elsewhere).expect("another folder");
+        let moved = fs::canonicalize(&elsewhere).expect("its path");
+        assert!(matches!(
+            turn(&mut rooted, Looked::Folder { id: "three".into(), at: moved.clone() }, false),
+            Some(Turn::Back(_))
+        ));
+        assert_eq!(rooted, Rooted::Watched("three".into()));
+        assert_eq!(
+            shared.watched(),
+            std::slice::from_ref(&moved),
+            "what is checked is what is watched"
+        );
+        assert!(matches!(turn(&mut rooted, Looked::Gone, false), Some(Turn::Gone)));
+    }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_root_that_comes_and_goes_holds_one_watch() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("Space");
+        fs::create_dir_all(&root).expect("a space");
+        let (_watch, heard) = waited(&root);
+        let mut all = Vec::new();
+        heard_until(&heard, &mut all, |all| all.iter().any(scan));
+        let away = dir.path().join("Away");
+        for round in 1..=3 {
+            fs::rename(&root, &away).expect("taken away");
+            heard_until(&heard, &mut all, |all| {
+                all.iter().filter(|one| one.said == Said::Gone).count() >= round
+            });
+            fs::rename(&away, &root).expect("put back");
+            heard_until(&heard, &mut all, |all| backs(all) >= round);
+        }
+        assert_eq!(backs(&all), 3, "{all:?}");
+        assert_eq!(holders(&root), 1);
     }
     #[cfg(unix)]
     #[test]
@@ -683,7 +993,7 @@ mod tests {
             return;
         }
         let _watch = watched.expect("watching");
-        assert_eq!(until_quiet(&heard).iter().filter(|one| one.scan).count(), 2);
+        assert_eq!(until_quiet(&heard).iter().filter(|one| scan(one)).count(), 2);
         fs::write(space.join("Box").join("Plan.md"), "new").expect("written");
         fs::write(other.join("Idea.md"), "new").expect("written");
         assert_eq!(said(&until_quiet(&heard)), ["created Box/Plan.md", "created Idea.md"]);

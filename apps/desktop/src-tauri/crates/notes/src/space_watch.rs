@@ -18,7 +18,7 @@ use crate::tree::MAX_ENTRIES;
 use known::Seen;
 use orden_base::paths::{a_space, cannot, folded, in_spaces, inside, openable, spaces_dir};
 use walk::Found;
-use watching::{armed, Heard, Root, Watch, MOST_CHANGES};
+use watching::{armed, Heard, Root, Said, Watch, MOST_CHANGES};
 
 #[derive(Default)]
 pub struct Watching(Mutex<Option<Watch>>);
@@ -69,6 +69,8 @@ pub struct News {
     root: String,
     changes: Vec<Change>,
     scan: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    back: bool,
     gone: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     unwatched: Option<watching::Unwatched>,
@@ -107,8 +109,9 @@ fn news(roots: &[Root], heard: Heard) -> News {
     News {
         root: root.to_string_lossy().into_owned(),
         changes: heard.seen.into_iter().map(|one| change(root, one)).collect(),
-        scan: heard.scan,
-        gone: heard.gone,
+        scan: matches!(heard.said, Said::Scan | Said::Back),
+        back: heard.said == Said::Back,
+        gone: heard.said == Said::Gone,
         unwatched: heard.unwatched,
     }
 }
@@ -139,7 +142,10 @@ fn rooted(given: PathBuf, root: &str) -> Result<Root, String> {
 }
 #[tauri::command(async)]
 pub fn space_watch(app: AppHandle, roots: Vec<String>, news: Channel<News>) -> Result<(), String> {
-    let judged = roots.iter().map(|root| judged_root(&app, root)).collect::<Result<Vec<_>, _>>()?;
+    let judged = roots
+        .iter()
+        .map(|root| a_space(&app, root).map(Root::waiting))
+        .collect::<Result<Vec<_>, _>>()?;
     let watching = app.state::<Watching>();
     let mut running = watching.lock();
     if judged.is_empty() {
@@ -163,7 +169,7 @@ pub fn space_scan(app: AppHandle, root: String, listing: Channel<Listing>) -> Re
 }
 #[tauri::command(async)]
 pub fn working_watch(app: AppHandle, root: String, news: Channel<News>) -> Result<(), String> {
-    let judged = judged_working(&app, &root)?;
+    let judged = Root::waiting(working_copy(&spaces_dir(&app)?, &root)?);
     let key = judged.given.clone();
     let spelled = vec![judged.clone()];
     let ready = armed(vec![judged])?;

@@ -3,7 +3,7 @@ import { rowName, shownName } from '../../platform/src/api'
 import type { Core } from './core'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
-import { type SpaceState } from './places'
+import { isUnknown, type SpaceState } from './places'
 import { put, type Change, type EntryRow } from './store'
 
 export async function wrote(core: Core, entry: EntryRow, text: string): Promise<Change[]> {
@@ -52,6 +52,10 @@ export async function project(
   folded = false,
 ): Promise<Change[]> {
   if (core.pinned.has(entry.id) || space.foreign(entry.id)) return []
+  if (isUnknown(space, entry.id)) {
+    wantAgain(core, space, entry, doc)
+    return []
+  }
   const path = entry.local_path || space.placeOf(entry.id)
   if (!path) return []
   const holder = space.at(path)

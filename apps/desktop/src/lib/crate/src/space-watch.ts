@@ -16,6 +16,7 @@ export interface SpaceNews {
   root: string
   changes: SpaceChange[]
   scan: boolean
+  back?: true
   gone: boolean
   unwatched?: 'folders' | 'limit'
 }
@@ -38,10 +39,10 @@ export function onUnwatched(listener: () => void): () => void {
   letGo.add(listener)
   return () => letGo.delete(listener)
 }
-export function scanSpace(root: string, each?: (chunk: Listed[]) => void): Promise<Listed[]> {
-  return scanned('space_scan', root, each)
+export function scanSpace(root: string): Promise<Listed[]> {
+  return scanned('space_scan', root)
 }
-function scanned(command: string, root: string, each?: (chunk: Listed[]) => void): Promise<Listed[]> {
+function scanned(command: string, root: string): Promise<Listed[]> {
   return new Promise((resolve, reject) => {
     const all: Listed[] = []
     const listing = new Channel<unknown>()
@@ -52,7 +53,6 @@ function scanned(command: string, root: string, each?: (chunk: Listed[]) => void
         return
       }
       all.push(...chunk.listed)
-      each?.(chunk.listed)
       if (chunk.done) resolve(all)
     }
     invoke(command, { root, listing }).catch(reject)
@@ -113,13 +113,14 @@ function changeOf(value: unknown): SpaceChange | null {
 }
 export function newsOf(value: unknown): SpaceNews | null {
   if (!record(value)) return null
-  const { root, changes, scan, gone, unwatched } = value
+  const { root, changes, scan, back, gone, unwatched } = value
   if (typeof root !== 'string' || !Array.isArray(changes)) return null
   if (typeof scan !== 'boolean' || typeof gone !== 'boolean') return null
   const checked = changes.map(changeOf)
   if (checked.some((one) => one === null)) return null
   const news: SpaceNews = { root, changes: checked as SpaceChange[], scan, gone }
   if (unwatched === 'folders' || unwatched === 'limit') news.unwatched = unwatched
+  if (back === true) news.back = true
   return news
 }
 export function listingOf(value: unknown): { listed: Listed[]; done: boolean } | null {

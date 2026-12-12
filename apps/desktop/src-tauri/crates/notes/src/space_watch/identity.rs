@@ -15,6 +15,10 @@ pub fn identity(path: &Path) -> Option<String> {
     })
 }
 #[cfg(windows)]
+pub fn folder_identity(path: &Path) -> Option<String> {
+    identity(path)
+}
+#[cfg(windows)]
 pub fn device(path: &Path) -> Option<String> {
     use file_id::FileId;
 
@@ -33,6 +37,15 @@ pub fn device(path: &Path) -> Option<String> {
 }
 #[cfg(unix)]
 pub fn identity(path: &Path) -> Option<String> {
+    identified(path).map(|(id, _)| id)
+}
+#[cfg(unix)]
+pub fn folder_identity(path: &Path) -> Option<String> {
+    let (id, whole) = identified(path)?;
+    whole.then_some(id)
+}
+#[cfg(unix)]
+fn identified(path: &Path) -> Option<(String, bool)> {
     use std::os::unix::fs::MetadataExt;
 
     let meta = std::fs::symlink_metadata(path).ok()?;
@@ -46,15 +59,18 @@ pub fn identity(path: &Path) -> Option<String> {
         None => format!("{:x}:{:x}", meta.dev(), meta.ino()),
     };
     #[cfg(target_os = "linux")]
-    let id = match generation(path) {
-        Some(generation) => format!("{id}:{generation:x}"),
-        None => id,
+    let (id, whole) = match generation(path) {
+        Ok(Some(generation)) => (format!("{id}:{generation:x}"), true),
+        Ok(None) => (id, true),
+        Err(()) => (id, false),
     };
-    Some(id)
+    #[cfg(not(target_os = "linux"))]
+    let whole = true;
+    Some((id, whole))
 }
 #[cfg(target_os = "linux")]
 #[allow(unsafe_code)]
-fn generation(path: &Path) -> Option<libc::c_int> {
+fn generation(path: &Path) -> Result<Option<libc::c_int>, ()> {
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
 
@@ -62,10 +78,21 @@ fn generation(path: &Path) -> Option<libc::c_int> {
         .read(true)
         .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
         .open(path)
-        .ok()?;
+        .map_err(|_| ())?;
     let mut generation: libc::c_int = 0;
     let asked = unsafe { libc::ioctl(file.as_raw_fd(), libc::FS_IOC_GETVERSION, &mut generation) };
-    (asked == 0).then_some(generation)
+    if asked == 0 {
+        return Ok(Some(generation));
+    }
+    let unsupported = matches!(
+        std::io::Error::last_os_error().raw_os_error(),
+        Some(libc::ENOTTY | libc::EOPNOTSUPP | libc::ENOSYS | libc::EINVAL)
+    );
+    if unsupported {
+        Ok(None)
+    } else {
+        Err(())
+    }
 }
 #[cfg(test)]
 mod tests {

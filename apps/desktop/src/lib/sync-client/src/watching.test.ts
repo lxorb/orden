@@ -64,6 +64,7 @@ describe('a launch scan', () => {
     const space = {
       id: 's',
       row: { root: ROOT },
+      unknown: null,
       entries: new Map([
         ['n', held],
         ['g', gone],
@@ -124,6 +125,7 @@ describe('what is heard while a first pass runs', () => {
     const space = {
       id: 's',
       row: { root: ROOT },
+      unknown: null,
       entries,
       key: (path: string) => path,
       at: () => null,
@@ -200,6 +202,7 @@ describe('a rename another program makes', () => {
     const space = {
       id: 's',
       row: { root: ROOT },
+      unknown: null,
       entries: new Map(),
       key: (path: string) => path,
       at: () => null,
@@ -258,6 +261,7 @@ describe('a note another program moves', () => {
     const spaceAt = (root: string) => ({
       id: root,
       row: { root },
+      unknown: null,
       entries: new Map(),
       key: (path: string) => path,
       at: () => null,
@@ -366,6 +370,7 @@ describe('a space whose folder is gone', () => {
     const space = {
       id: 's',
       row: { root: ROOT },
+      unknown: null,
       entries,
       key: (path: string) => path,
       at: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
@@ -453,6 +458,7 @@ describe('a space whose folder is a mount point', () => {
     const space = {
       id: 's',
       row: { root: ROOT },
+      unknown: null,
       mounted: false,
       entries,
       key: (path: string) => path,
@@ -517,5 +523,171 @@ describe('a space whose folder is a mount point', () => {
     on.mounted = false
     await look([])
     expect(removed).not.toHaveBeenCalled()
+  })
+})
+describe('a space whose folder came back', () => {
+  const files = ['Plan.md', 'Idea.md', 'Old.md'].map((rel) => `${ROOT}/${rel}`)
+  const cameBack = async (ready: { now: boolean }) => {
+    const entries = new Map(
+      files.map((path) => [
+        path,
+        { id: path, deleted: false, kind: 'note', local_path: path.slice(ROOT.length + 1), mtime: 0, size: 0 },
+      ]),
+    )
+    const space = {
+      id: 's',
+      row: { root: ROOT },
+      unknown: null as { all: boolean; ids: Set<string> } | null,
+      mounted: false,
+      entries,
+      key: (path: string) => path,
+      at: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+      paths: () => new Map(),
+      wantedAt: () => [],
+    }
+    const on = { batches: 0, there: new Set([files[0]]) }
+    roots.there = (root) => root === ROOT
+    roots.mounted = () => false
+    const removed = vi.fn(() => Promise.resolve())
+    const created = vi.fn(() => Promise.resolve())
+    const foreign = vi.fn(() => Promise.resolve())
+    const watching = await watchFolders({
+      engine: {
+        removed,
+        created,
+        foreign,
+        placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+        entryAt: (path: string) => entries.get(path) ?? null,
+        ownWork: () => false,
+        core: {
+          spaces: new Map([['s', space]]),
+          mountSeen: () => Promise.resolve(),
+          world: {
+            foldsCase: false,
+            blobs: {},
+            join: (root: string, path: string) => `${root}/${path}`,
+            disk: {
+              exists: (path: string) => Promise.resolve(on.there.has(path)),
+              read: () => Promise.resolve('words'),
+            },
+          },
+        },
+      },
+      ready: () => ready.now,
+      changed: () => (on.batches += 1),
+    } as unknown as Watching)
+    listing.answer = () =>
+      Promise.resolve([...on.there].map((path) => ({ path, dir: false, size: 0, mtime: 0, id: null })))
+    const hear = async (news: object) => {
+      const before = on.batches
+      watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
+      await vi.waitFor(() => expect(on.batches).toBeGreaterThan(before))
+    }
+    return { space, on, removed, created, foreign, watching, hear }
+  }
+  test('is read taking in what is there and removing nothing for what is not yet, then or at any later scan, and what comes later is its own', async () => {
+    const { space, on, removed, created, foreign, watching, hear } = await cameBack({ now: true })
+    await hear({ scan: true, back: true })
+    expect(removed).not.toHaveBeenCalled()
+    expect([...(space.unknown?.ids ?? [])].sort()).toEqual([files[1], files[2]].sort())
+    on.there.add(files[1] ?? '')
+    await hear({ scan: true })
+    expect(removed, 'a whole scan of it in this run is one more look, not a verdict').not.toHaveBeenCalled()
+    expect(foreign, 'a scan that finds it is its arrival').toHaveBeenCalledWith(files[1])
+    expect([...(space.unknown?.ids ?? [])]).toEqual([files[2]])
+    expect(created).not.toHaveBeenCalled()
+    on.there.add(files[2] ?? '')
+    await hear({
+      changes: [
+        { kind: 'renamed', from: `${ROOT}/.Old.md.tmp`, path: files[2], dir: false, size: 0, mtime: 0, id: null },
+      ],
+    })
+    expect(foreign).toHaveBeenCalledWith(files[2])
+    expect(created).not.toHaveBeenCalled()
+    expect([...(space.unknown?.ids ?? [])]).toEqual([])
+    watching.stop()
+  })
+  test('put behind until the space is caught up removes nothing when it is', async () => {
+    const ready = { now: false }
+    const { space, on, removed, watching, hear } = await cameBack(ready)
+    await hear({ scan: true })
+    await hear({ scan: true, back: true })
+    expect(space.unknown?.all, 'until it is looked at, nothing in it is known').toBe(true)
+    ready.now = true
+    const before = on.batches
+    watching.caughtUp('s')
+    await vi.waitFor(() => expect(on.batches).toBeGreaterThan(before))
+    expect(removed).not.toHaveBeenCalled()
+    watching.stop()
+  })
+  test('back a second time in the run, nothing in it is known again until it is looked at', async () => {
+    const ready = { now: true }
+    const { space, on, watching, hear } = await cameBack(ready)
+    for (const path of files) on.there.add(path)
+    await hear({ scan: true, back: true })
+    expect(space.unknown).toEqual({ all: false, ids: new Set() })
+    ready.now = false
+    await hear({ scan: true, back: true })
+    expect(space.unknown?.all, 'a pass before its scan leaves it alone').toBe(true)
+    watching.stop()
+  })
+  test('a look at it that fails leaves nothing in it known, and the next look that works settles it', async () => {
+    const { space, on, removed, watching, hear } = await cameBack({ now: true })
+    const listed = () => [...on.there].map((path) => ({ path, dir: false, size: 0, mtime: 0, id: null }))
+    listing.answer = () => Promise.reject(new Error('would not list'))
+    await hear({ scan: true, back: true })
+    expect(space.unknown?.all).toBe(true)
+    listing.answer = () => Promise.resolve(listed())
+    await hear({ scan: true })
+    expect(space.unknown?.all).toBe(false)
+    expect(removed).not.toHaveBeenCalled()
+    watching.stop()
+  })
+  test('a folder that comes after it leaves unknown, by its event or by a scan', async () => {
+    const { space, watching, hear } = await cameBack({ now: true })
+    for (const name of ['Trip', 'Box']) {
+      space.entries.set(`${ROOT}/${name}`, {
+        id: name,
+        deleted: false,
+        kind: 'folder',
+        local_path: name,
+        mtime: 0,
+        size: 0,
+      })
+    }
+    await hear({ scan: true, back: true })
+    expect([...(space.unknown?.ids ?? [])]).toEqual(expect.arrayContaining(['Trip', 'Box']))
+    await hear({ changes: [{ kind: 'created', path: `${ROOT}/Trip`, dir: true, size: 0, mtime: 0, id: null }] })
+    expect(space.unknown?.ids.has('Trip'), 'its event').toBe(false)
+    listing.answer = () => Promise.resolve([{ path: `${ROOT}/Box`, dir: true, size: 0, mtime: 0, id: null }])
+    await hear({ scan: true })
+    expect(space.unknown?.ids.has('Box'), 'a scan').toBe(false)
+    watching.stop()
+  })
+  test('a look that was under way when it came back again leaves nothing in it known', async () => {
+    const { space, foreign, watching } = await cameBack({ now: true })
+    const asked: ((listed: unknown[]) => void)[] = []
+    listing.answer = () => new Promise((answer) => asked.push(answer))
+    const between: (boolean | undefined)[] = []
+    foreign.mockImplementation(() => {
+      between.push(space.unknown?.all)
+      return Promise.resolve()
+    })
+    watch.heard({ root: ROOT, changes: [], scan: true, back: true, gone: false })
+    await vi.waitFor(() => expect(asked).toHaveLength(1))
+    watch.heard({
+      root: ROOT,
+      changes: [{ kind: 'modified', path: files[0], dir: false, size: 1, mtime: 1, id: null }],
+      scan: false,
+      gone: false,
+    })
+    watch.heard({ root: ROOT, changes: [], scan: true, back: true, gone: false })
+    asked[0]?.([{ path: files[0], dir: false, size: 0, mtime: 0, id: null }])
+    await vi.waitFor(() => expect(between).toHaveLength(1))
+    expect(between, 'a look from before it went again settles nothing').toEqual([true])
+    await vi.waitFor(() => expect(asked).toHaveLength(2))
+    asked[1]?.([{ path: files[0], dir: false, size: 0, mtime: 0, id: null }])
+    await vi.waitFor(() => expect(space.unknown?.all).toBe(false))
+    watching.stop()
   })
 })

@@ -97,6 +97,7 @@ export class Mirror {
   private saving: ReturnType<typeof setTimeout> | undefined
   private stops: (() => void)[] = []
   private stopped = false
+  private unknown: { all: boolean; rels: Set<string> } | null = null
   constructor(
     private readonly folder: InternalFolder,
     private readonly disk: WorkDisk,
@@ -125,6 +126,7 @@ export class Mirror {
       }),
     )
     const unwatch = await this.disk.watch((news) => {
+      if (news.back) this.unknown = { all: true, rels: this.unknown?.rels ?? new Set() }
       void this.queue(() => this.fromWork(news))
     })
     if (this.halted()) unwatch()
@@ -174,6 +176,7 @@ export class Mirror {
     this.keep()
   }
   private async settle(only: ReadonlySet<string> | null): Promise<void> {
+    const held = this.unknown
     const store = new Map<string, { dir: boolean; modified: number }>()
     for (const { path, entry } of await this.folder.list()) {
       if (carried(path) && (!only || only.has(path))) {
@@ -189,7 +192,15 @@ export class Mirror {
       if (one.dir || !one.unlisted) work.set(rel, one)
     }
     if (!(await this.disk.rootThere())) throw new Error(`${this.disk.root} is gone`)
-    const unknown = (rel: string) => !work.has(rel) && unread.some((one) => rel === one || rel.startsWith(`${one}/`))
+    const now = this.unknown
+    for (const rel of work.keys()) now?.rels.delete(rel)
+    const unknown = (rel: string) =>
+      !work.has(rel) &&
+      (!!now?.all || !!now?.rels.has(rel) || unread.some((one) => rel === one || rel.startsWith(`${one}/`)))
+    if (now && !only) {
+      for (const rel of [...store.keys(), ...Object.keys(this.seen)]) if (!work.has(rel)) now.rels.add(rel)
+      if (now === held) now.all = false
+    }
     const paths = new Set(
       [...store.keys(), ...work.keys(), ...Object.keys(this.seen).filter((rel) => !only || only.has(rel))].filter(
         (rel) => !unknown(rel),

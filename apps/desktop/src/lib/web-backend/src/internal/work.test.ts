@@ -122,10 +122,32 @@ class Watched extends Disk {
   private goes: Going | null = null
   private told: ((news: SpaceNews) => void) | null = null
   override list() {
-    return this.refuses ? Promise.reject(new Error(`${ROOT} would not list`)) : super.list()
+    if (this.refuses) return Promise.reject(new Error(`${ROOT} would not list`))
+    const listed = super.list()
+    this.lists += 1
+    return this.listing ? this.listing.then(() => listed) : listed
+  }
+  private listing: Promise<void> | null = null
+  lists = 0
+  holdListing(): () => void {
+    let release: () => void = () => undefined
+    this.listing = new Promise((done) => (release = done))
+    return () => {
+      this.listing = null
+      release()
+    }
+  }
+  private held: Promise<void> | null = null
+  hold(): () => void {
+    let release: () => void = () => undefined
+    this.held = new Promise((done) => (release = done))
+    return () => {
+      this.held = null
+      release()
+    }
   }
   override stamp(rel: string) {
-    const answer = super.stamp(rel)
+    const answer = this.held ? this.held.then(() => super.stamp(rel)) : super.stamp(rel)
     if (this.goes === 'while its removals are read') this.there = false
     return answer
   }
@@ -133,8 +155,8 @@ class Watched extends Disk {
     this.told = heard
     return super.watch(heard)
   }
-  rescan() {
-    this.told?.({ root: ROOT, changes: [], scan: true, gone: false })
+  rescan(back = false) {
+    this.told?.({ root: ROOT, changes: [], scan: true, gone: false, ...(back ? { back: true as const } : {}) })
   }
   vanish(goes: Going) {
     this.goes = goes
@@ -357,5 +379,91 @@ describe("a kept space's working folder", () => {
       expect(await folder.readText('Lists/Milk.md'), goes).toBe('milk')
       await mirror.stop()
     }
+  })
+  test('a working folder read when it came back takes in what is there and removes nothing for what is not yet, then or later in the run', async () => {
+    const folder = await store()
+    await folder.write('Plan.md', 'ship it')
+    await folder.write('Lists/Milk.md', 'milk')
+    await folder.write('Old.md', 'old')
+    const disk = new Watched()
+    const { mirror } = await started(folder, disk)
+    disk.drop('Lists/Milk.md', false)
+    disk.drop('Old.md', false)
+    disk.put('Plan.md', 'shipped', false)
+    disk.rescan(true)
+    await mirror.settled()
+    expect(await folder.readText('Plan.md')).toBe('shipped')
+    expect(await folder.readText('Lists/Milk.md')).toBe('milk')
+    expect(await folder.readText('Old.md')).toBe('old')
+    disk.rescan()
+    await mirror.settled()
+    expect(await folder.readText('Lists/Milk.md'), 'a whole read later in the run removes nothing').toBe('milk')
+    await folder.write('Lists/Milk.md', 'milk, changed here')
+    await mirror.settled()
+    expect(disk.files.has('Lists/Milk.md'), 'nothing is written for what has not come back').toBe(false)
+    const old = (await folder.at('Old.md'))?.key
+    disk.put('Old.md', 'old, copied back')
+    await vi.waitFor(async () => expect(await folder.readText('Old.md')).toBe('old, copied back'))
+    expect((await folder.at('Old.md'))?.key).toBe(old)
+    disk.drop('Old.md')
+    await vi.waitFor(async () => expect(await folder.at('Old.md')).toBeNull())
+  })
+  test('a working folder that came back is read without removing what is not back yet when its store opens again', async () => {
+    const bytes = new MemoryBytes()
+    const first = await store(bytes)
+    await first.write('Plan.md', 'ship it')
+    await first.write('Old.md', 'old')
+    const disk = new Watched()
+    await (await started(first, disk)).mirror.stop()
+    bytes.locked.add(0)
+    const folder = await store(bytes)
+    expect(folder.now.kind).toBe('unreadable')
+    const mirror = new Mirror(folder, disk)
+    await mirror.start()
+    disk.drop('Old.md', false)
+    disk.rescan(true)
+    await mirror.settled()
+    bytes.locked.clear()
+    await folder.list()
+    expect(folder.now.kind).toBe('open')
+    await mirror.settled()
+    expect(await folder.readText('Old.md')).toBe('old')
+    await mirror.stop()
+  })
+  test('a store change waiting when the folder comes back writes nothing for what is not back', async () => {
+    const folder = await store()
+    await folder.write('Plan.md', 'ship it')
+    await folder.write('Lists/Milk.md', 'milk')
+    const disk = new Watched()
+    const { mirror } = await started(folder, disk)
+    disk.drop('Lists/Milk.md', false)
+    const release = disk.hold()
+    await folder.write('Plan.md', 'shipped')
+    await folder.write('Lists/Milk.md', 'milk, changed here')
+    disk.rescan(true)
+    release()
+    await mirror.settled()
+    expect(disk.files.has('Lists/Milk.md'), 'nothing is written for what has not come back').toBe(false)
+    expect(await folder.readText('Lists/Milk.md')).toBe('milk, changed here')
+    await mirror.stop()
+  })
+  test('a read under way when the folder comes back again settles nothing about it', async () => {
+    const folder = await store()
+    await folder.write('Plan.md', 'ship it')
+    await folder.write('Old.md', 'old')
+    const disk = new Watched()
+    const { mirror } = await started(folder, disk)
+    const release = disk.holdListing()
+    const lists = disk.lists
+    disk.rescan(true)
+    await vi.waitFor(() => expect(disk.lists).toBeGreaterThan(lists))
+    disk.drop('Old.md', false)
+    await folder.write('Old.md', 'old, changed here')
+    disk.rescan(true)
+    release()
+    await mirror.settled()
+    expect(disk.files.has('Old.md'), 'nothing is written for what has not come back').toBe(false)
+    expect(await folder.readText('Old.md')).toBe('old, changed here')
+    await mirror.stop()
   })
 })

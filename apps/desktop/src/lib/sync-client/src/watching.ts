@@ -12,7 +12,7 @@ import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
 import { isPictureCopy, keptShaped, samePath } from '../../platform/src/api'
 import type { Engine } from './engine'
-import type { SpaceState } from './places'
+import { arrived as arrivedIn, cameBack, isUnknown, type SpaceState } from './places'
 import { rootMounted, spaceThere } from './root-there'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
@@ -90,13 +90,15 @@ export async function watchFolders(how: Watching): Promise<Watched> {
   const heard = (news: SpaceNews) => {
     if (news.unwatched === 'limit') void limitReached()
     if (news.gone) return
+    const back = news.back ? spaceAt(how.engine, news.root) : undefined
+    if (back) cameBack(back)
     if (news.scan) {
       const again = started.has(news.root)
       started.add(news.root)
       queue.push({
         run: () => {
           if (again) behind(spaceAt(how.engine, news.root)?.id)
-          return scanned(how, news.root)
+          return scanned(how, news.root, news.back === true)
         },
         tree: true,
       })
@@ -110,7 +112,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
           behind(how.engine.placed(change.path)?.space.id)
           return changed(how, change)
         },
-        tree: change.kind !== 'modified' || !how.engine.entryAt(change.path),
+        tree: change.kind !== 'modified' || !how.engine.entryAt(change.path) || arriving(how.engine, change.path),
       })
     }
     void drain()
@@ -165,10 +167,24 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     },
   }
 }
+function arriving(engine: Engine, path: string): boolean {
+  const entry = engine.entryAt(path)
+  const space = engine.placed(path)?.space
+  return !!entry && !!space && isUnknown(space, entry.id)
+}
+async function arrive(engine: Engine, path: string, stamp?: { mtime: number; size: number }): Promise<void> {
+  await engine.foreign(path)
+  if (stamp) await engine.stamped(path, stamp.mtime, stamp.size)
+}
 async function changed(how: Watching, change: SpaceChange): Promise<void> {
   const engine = how.engine
   const placed = engine.placed(change.path)
   if (placed && !how.ready(placed.space.id)) return
+  const entry = engine.entryAt(change.path)
+  if (change.kind !== 'removed' && placed && entry && arrivedIn(placed.space, entry.id) && !change.dir) {
+    await arrive(engine, change.path)
+    if (change.kind !== 'renamed') return
+  }
   const disk = engine.core.world.disk
   if (change.kind === 'renamed') {
     if (!kept(engine, change.path, change.dir)) {
@@ -245,13 +261,16 @@ async function made(engine: Engine, path: string, dir: boolean) {
   const text = await engine.core.world.disk.read(path)
   if (text !== null) await engine.created(path, dir, text)
 }
-export async function scanned(how: Watching, root: string): Promise<void> {
+export async function scanned(how: Watching, root: string, back = false): Promise<void> {
   const engine = how.engine
   const space = spaceAt(engine, root)
+  if (back && space) cameBack(space)
   if (!space || !how.ready(space.id)) return
+  const held = space.unknown
   const inside = await (await keptMounts()).listInternal(root)
   const listed = inside ?? (keptShaped(root) ? null : await scanSpace(root))
   if (!listed) return
+  const holding = space.unknown !== null
   const known = [...space.entries.values()].filter(
     (entry) => entry.local_path && !entry.deleted && !hidden(entry.local_path) && !inForeignCopy(entry.local_path),
   )
@@ -266,14 +285,18 @@ export async function scanned(how: Watching, root: string): Promise<void> {
     const entry = space.at(inside)
     if (!entry) {
       if (!engine.ownWork(one.path)) await made(engine, one.path, one.dir)
-    } else if (!one.dir && (entry.mtime !== one.mtime || entry.size !== one.size)) {
-      await engine.foreign(one.path)
-      await engine.stamped(one.path, one.mtime, one.size)
+    } else if ((arrivedIn(space, entry.id) || entry.mtime !== one.mtime || entry.size !== one.size) && !one.dir) {
+      await arrive(engine, one.path, one)
     }
   }
   const mounted = await rootMounted(root)
   const most = known.filter((entry) => seen.has(space.key(entry.local_path))).length * 2 > known.length
-  if (mounted === true || (mounted === false && most)) await engine.core.mountSeen(space, mounted)
+  if (mounted === true || (mounted === false && most && !holding)) await engine.core.mountSeen(space, mounted)
+  if (space.unknown) {
+    for (const entry of known) if (!seen.has(space.key(entry.local_path))) space.unknown.ids.add(entry.id)
+    if (space.unknown === held) space.unknown.all = false
+    return
+  }
   for (const entry of [...space.entries.values()]) {
     if (!entry.local_path || entry.deleted || seen.has(space.key(entry.local_path))) continue
     if (hidden(entry.local_path) || inForeignCopy(entry.local_path)) continue
