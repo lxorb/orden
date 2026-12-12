@@ -326,40 +326,27 @@ fn with_chats(grant: &mut Grant) {
     }
 }
 const BUSY: &str = "the agents cannot be read just now";
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Held {
+    agents: Vec<Kept>,
+    threads: Threads,
+}
 #[derive(Default)]
-pub struct Grants(Mutex<Option<Vec<Kept>>>, Mutex<()>, Mutex<Option<Threads>>, AtomicBool);
+pub struct Grants(Mutex<Option<Held>>, Mutex<()>, AtomicBool);
 impl Grants {
-    fn with<T>(
-        &self,
-        app: &AppHandle,
-        with: impl FnOnce(&mut Vec<Kept>) -> T,
-    ) -> Result<T, String> {
+    fn with<T>(&self, app: &AppHandle, with: impl FnOnce(&mut Held) -> T) -> Result<T, String> {
         self.with_at(&file(app)?, &|said| told(app, said), with)
     }
     fn changed<T>(
         &self,
         app: &AppHandle,
-        change: impl FnOnce(&mut Vec<Kept>) -> Result<T, String>,
+        change: impl FnOnce(&mut Held) -> Result<T, String>,
     ) -> Result<T, String> {
         self.changed_at(&file(app)?, &|said| told(app, said), change)
     }
-    fn threads_with<T>(
-        &self,
-        app: &AppHandle,
-        with: impl FnOnce(&mut Threads) -> T,
-    ) -> Result<T, String> {
-        self.threads_with_at(&file(app)?, &|said| told(app, said), with)
-    }
-    fn threads_changed<T>(
-        &self,
-        app: &AppHandle,
-        change: impl FnOnce(&mut Threads) -> T,
-    ) -> Result<T, String> {
-        self.threads_changed_at(&file(app)?, &|said| told(app, said), change)
-    }
     fn told_once<T>(&self, read: Result<T, String>, say: &dyn Fn(&str)) -> Result<T, String> {
         let unread = read.is_err();
-        if self.3.swap(unread, Ordering::SeqCst) != unread {
+        if self.2.swap(unread, Ordering::SeqCst) != unread {
             if let Err(why) = &read {
                 say(why);
             }
@@ -370,70 +357,40 @@ impl Grants {
         &self,
         path: &Path,
         say: &dyn Fn(&str),
-        with: impl FnOnce(&mut Vec<Kept>) -> T,
+        with: impl FnOnce(&mut Held) -> T,
     ) -> Result<T, String> {
         let loaded = self.0.lock().map_err(|_| BUSY.to_string())?.is_some();
         let fresh = if loaded {
             None
         } else {
-            let (kept, trouble) = self.told_once(read_carried(path), say)?;
+            let (read, trouble) = self.told_once(read_carried(path), say)?;
             if let Some(trouble) = trouble {
                 say(&trouble);
             }
-            Some(kept)
+            Some(read)
         };
         let mut held = self.0.lock().map_err(|_| BUSY.to_string())?;
         if held.is_none() {
             *held = fresh;
         }
-        let kept = held.as_mut().ok_or(BUSY)?;
-        Ok(with(kept))
+        Ok(with(held.as_mut().ok_or(BUSY)?))
     }
     fn changed_at<T>(
         &self,
         path: &Path,
         say: &dyn Fn(&str),
-        change: impl FnOnce(&mut Vec<Kept>) -> Result<T, String>,
+        change: impl FnOnce(&mut Held) -> Result<T, String>,
     ) -> Result<T, String> {
         let writing = self.1.lock().map_err(|_| BUSY.to_string())?;
-        let (made, now) =
-            self.with_at(path, say, |kept| change(kept).map(|made| (made, kept.clone())))??;
-        let threads = self.threads_with_at(path, say, |threads| threads.clone())?;
-        write(path, &now, &threads)?;
-        drop(writing);
-        Ok(made)
-    }
-    fn threads_with_at<T>(
-        &self,
-        path: &Path,
-        say: &dyn Fn(&str),
-        with: impl FnOnce(&mut Threads) -> T,
-    ) -> Result<T, String> {
-        let loaded = self.2.lock().map_err(|_| BUSY.to_string())?.is_some();
-        let fresh = if loaded { None } else { Some(self.told_once(read_threads(path), say)?) };
-        let mut held = self.2.lock().map_err(|_| BUSY.to_string())?;
-        if held.is_none() {
-            *held = fresh;
-        }
-        Ok(with(held.as_mut().ok_or(BUSY)?))
-    }
-    fn threads_changed_at<T>(
-        &self,
-        path: &Path,
-        say: &dyn Fn(&str),
-        change: impl FnOnce(&mut Threads) -> T,
-    ) -> Result<T, String> {
-        let writing = self.1.lock().map_err(|_| BUSY.to_string())?;
-        let agents = self.with_at(path, say, |kept| kept.clone())?;
-        let mut threads = self.threads_with_at(path, say, |threads| threads.clone())?;
-        let made = change(&mut threads);
-        write(path, &agents, &threads)?;
-        self.threads_with_at(path, say, |held| *held = threads)?;
+        let mut next = self.with_at(path, say, |held| held.clone())?;
+        let made = change(&mut next)?;
+        write(path, &next.agents, &next.threads)?;
+        self.with_at(path, say, |held| *held = next)?;
         drop(writing);
         Ok(made)
     }
     pub fn thread_kinds(&self, app: &AppHandle, thread: &str) -> Vec<String> {
-        self.threads_with(app, |threads| threads.get(thread).cloned().unwrap_or_default())
+        self.with(app, |held| held.threads.get(thread).cloned().unwrap_or_default())
             .unwrap_or_default()
     }
     pub fn keep_kind(&self, app: &AppHandle, thread: &str, kind: String) -> Result<(), String> {
@@ -446,7 +403,10 @@ impl Grants {
         thread: &str,
         kind: String,
     ) -> Result<(), String> {
-        self.threads_changed_at(path, say, |threads| kept_kind(threads, thread, kind))
+        self.changed_at(path, say, |held| {
+            kept_kind(&mut held.threads, thread, kind);
+            Ok(())
+        })
     }
     pub fn forget_thread(&self, app: &AppHandle, thread: &str) -> Result<(), String> {
         self.forget_thread_at(&file(app)?, &|said| told(app, said), thread)
@@ -457,8 +417,9 @@ impl Grants {
         say: &dyn Fn(&str),
         thread: &str,
     ) -> Result<(), String> {
-        self.threads_changed_at(path, say, |threads| {
-            threads.remove(thread);
+        self.changed_at(path, say, |held| {
+            held.threads.remove(thread);
+            Ok(())
         })
     }
     pub fn carry_kinds(
@@ -467,13 +428,13 @@ impl Grants {
         thread: &str,
         kinds: Vec<String>,
     ) -> Result<bool, String> {
-        self.threads_changed(app, |threads| carried_kinds(threads, thread, kinds))
+        self.changed(app, |held| Ok(carried_kinds(&mut held.threads, thread, kinds)))
     }
     pub fn by_token(&self, app: &AppHandle, token: &str) -> Option<Grant> {
         let said = hashed(token);
-        self.with(app, |kept| {
+        self.with(app, |held| {
             let mut found = None;
-            for one in kept.iter() {
+            for one in &held.agents {
                 if same(&said, &one.token) && found.is_none() {
                     found = Some(one.grant.clone());
                 }
@@ -484,14 +445,14 @@ impl Grants {
         .flatten()
     }
     pub fn by_id(&self, app: &AppHandle, id: &str) -> Option<Grant> {
-        self.with(app, |kept| {
-            kept.iter().find(|one| one.grant.id == id).map(|one| one.grant.clone())
+        self.with(app, |held| {
+            held.agents.iter().find(|one| one.grant.id == id).map(|one| one.grant.clone())
         })
         .ok()
         .flatten()
     }
     pub fn all(&self, app: &AppHandle) -> Result<Vec<Grant>, String> {
-        self.with(app, |kept| kept.iter().map(|one| one.grant.clone()).collect())
+        self.with(app, |held| held.agents.iter().map(|one| one.grant.clone()).collect())
     }
     pub fn mint(
         &self,
@@ -500,7 +461,8 @@ impl Grants {
         make: impl FnOnce(String, &str) -> Grant,
     ) -> Result<(Grant, String), String> {
         let token = fresh_token()?;
-        self.changed(app, |kept| {
+        self.changed(app, |held| {
+            let kept = &mut held.agents;
             let ids: Vec<&str> = kept.iter().map(|one| one.grant.id.as_str()).collect();
             let grant = make(free_id(client, &ids), client);
             kept.push(Kept { grant: grant.clone(), token: hashed(&token) });
@@ -508,7 +470,8 @@ impl Grants {
         })
     }
     pub fn replace(&self, app: &AppHandle, grants: Vec<Grant>) -> Result<Vec<Grant>, String> {
-        self.changed(app, |kept| {
+        self.changed(app, |held| {
+            let kept = &mut held.agents;
             let mut next = Vec::with_capacity(kept.len());
             for grant in grants {
                 if let Some(one) = kept.iter().find(|one| one.grant.id == grant.id) {
@@ -547,7 +510,8 @@ impl Grants {
         id: &str,
         change: impl FnOnce(&mut Grant),
     ) -> Result<(), String> {
-        self.changed_at(path, say, |kept| {
+        self.changed_at(path, say, |held| {
+            let kept = &mut held.agents;
             let Some(one) = kept.iter_mut().find(|one| one.grant.id == id) else {
                 return Err("there is no such agent".to_string());
             };
@@ -564,6 +528,7 @@ pub fn cached(id: &str) -> Option<Grant> {
         .lock()
         .ok()?
         .as_ref()?
+        .agents
         .iter()
         .find(|one| one.grant.id == id)
         .map(|one| one.grant.clone())
@@ -580,7 +545,7 @@ fn known_scopes<'de, D: serde::Deserializer<'de>>(said: D) -> Result<Vec<Scope>,
 }
 #[cfg(test)]
 fn read(path: &std::path::Path) -> Vec<Kept> {
-    read_carried(path).map(|(kept, _)| kept).unwrap_or_default()
+    read_carried(path).map(|(held, _)| held.agents).unwrap_or_default()
 }
 fn read_file(path: &std::path::Path) -> Result<Option<(String, File)>, String> {
     let unread =
@@ -593,9 +558,9 @@ fn read_file(path: &std::path::Path) -> Result<Option<(String, File)>, String> {
             .map_err(|error| unread(error.to_string())),
     }
 }
-fn read_carried(path: &std::path::Path) -> Result<(Vec<Kept>, Option<String>), String> {
+fn read_carried(path: &std::path::Path) -> Result<(Held, Option<String>), String> {
     let Some((text, file)) = read_file(path)? else {
-        return Ok((Vec::new(), None));
+        return Ok((Held::default(), None));
     };
     let mut agents = file.agents;
     if !file.chats {
@@ -612,12 +577,12 @@ fn read_carried(path: &std::path::Path) -> Result<(Vec<Kept>, Option<String>), S
         undotted(&mut one.grant);
     }
     if file.carried >= CARRIED {
-        return Ok((agents, None));
+        return Ok((Held { agents, threads: file.threads }, None));
     }
     let mut grants: Vec<&mut Grant> = agents.iter_mut().map(|one| &mut one.grant).collect();
     crate::former_grants::carried(&mut grants, file.orden);
     let trouble = kept_carried(path, &text, &agents, &file.threads).err();
-    Ok((agents, trouble))
+    Ok((Held { agents, threads: file.threads }, trouble))
 }
 fn kept_carried(
     path: &std::path::Path,
@@ -640,9 +605,6 @@ fn kept_carried(
         Ok(()) => "the agents did not read back as carried, so the file is as it was".to_owned(),
         Err(error) => format!("the agents did not read back as carried: {error}"),
     })
-}
-fn read_threads(path: &std::path::Path) -> Result<Threads, String> {
-    Ok(read_file(path)?.map(|(_, file)| file.threads).unwrap_or_default())
 }
 fn write(path: &std::path::Path, kept: &[Kept], threads: &Threads) -> Result<(), String> {
     if let Some(dir) = path.parent() {
@@ -748,9 +710,8 @@ pub struct Minted {
 impl Grants {
     fn from(kept: Vec<Kept>) -> Self {
         Grants(
-            Mutex::new(Some(kept)),
+            Mutex::new(Some(Held { agents: kept, threads: Threads::new() })),
             Mutex::default(),
-            Mutex::new(Some(Threads::new())),
             AtomicBool::default(),
         )
     }
@@ -778,15 +739,16 @@ mod tests {
         kept_kind(&mut threads, "t1", "edit_note".into());
         kept_kind(&mut threads, "t1", "browser_click@shop.example".into());
         write(&path, &agents, &threads).expect("written");
-        assert_eq!(read_threads(&path), Ok(threads.clone()));
+        let threads_in = |path| read_carried(path).map(|(held, _)| held.threads);
+        assert_eq!(threads_in(&path), Ok(threads.clone()));
         assert_eq!(
-            read_threads(&path).expect("read")["t1"],
+            threads_in(&path).expect("read")["t1"],
             ["edit_note", "browser_click@shop.example"]
         );
         assert_eq!(super::read(&path).len(), 1);
         threads.remove("t1");
         write(&path, &agents, &threads).expect("written again");
-        assert_eq!(read_threads(&path), Ok(Threads::new()));
+        assert_eq!(threads_in(&path), Ok(Threads::new()));
     }
     #[test]
     fn an_always_carried_from_the_page_is_taken_once_per_thread_and_only_in_its_shape() {
@@ -822,12 +784,10 @@ mod tests {
     fn a_file_that_cannot_be_read_is_told_apart_from_one_not_there_yet() {
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("agents.json");
-        assert_eq!(read_carried(&path), Ok((Vec::new(), None)));
-        assert_eq!(read_threads(&path), Ok(Threads::new()));
+        assert_eq!(read_carried(&path), Ok((Held::default(), None)));
         for unread in [&b"not json"[..], &[0xff, 0xfe, 0x00][..]] {
             std::fs::write(&path, unread).expect("written");
             assert!(read_carried(&path).expect_err("unread").contains("nothing is written"));
-            assert!(read_threads(&path).expect_err("unread").contains("nothing is written"));
         }
     }
     #[test]
@@ -845,6 +805,21 @@ mod tests {
             assert_eq!(std::fs::read(&path).expect("the file"), unread);
             assert_eq!(said.get(), 1);
         }
+    }
+    #[test]
+    fn a_change_that_cannot_be_written_is_not_held_either() {
+        let (_dir, path) = written("not a folder");
+        let behind_a_file = path.join("agents.json");
+        let store = Grants::from(vec![kept("a", "t")]);
+        let said = |_: &str| {};
+        let before = store.with_at(&behind_a_file, &said, |held| held.clone()).expect("held");
+        let wrote = store.changed_at(&behind_a_file, &said, |held| {
+            held.agents.clear();
+            held.threads.insert("t1".into(), vec!["edit_note".into()]);
+            Ok(())
+        });
+        assert!(wrote.is_err());
+        assert_eq!(store.with_at(&behind_a_file, &said, |held| held.clone()), Ok(before));
     }
     #[test]
     fn a_grant_round_trips_through_the_file_shape() {
@@ -913,8 +888,9 @@ mod tests {
         })
         .to_string();
         let (_dir, path) = written(&text);
-        let (read, trouble) = read_carried(&path).expect("read");
+        let (held, trouble) = read_carried(&path).expect("read");
         assert_eq!(trouble, None);
+        let read = held.agents;
         let said: Vec<(&str, &str, &str)> = read
             .iter()
             .map(|one| (one.grant.id.as_str(), one.grant.client.as_str(), one.grant.name.as_str()))
@@ -1066,6 +1042,7 @@ mod tests {
                 .expect("lock")
                 .as_ref()
                 .expect("read")
+                .agents
                 .iter()
                 .find(|one| same(&hashed(token), &one.token))
                 .map(|one| one.grant.id.clone())
