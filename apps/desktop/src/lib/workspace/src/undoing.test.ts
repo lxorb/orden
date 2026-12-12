@@ -27,6 +27,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (refused.has(named) || refused.has(`${command} ${named}`))
       return Promise.reject(new Error(`${named} will not budge`))
     if (command === 'restore_trash') return Promise.resolve(restores.get(id) ?? '')
+    if (command === 'fresh_folder') return Promise.resolve(path)
     if (command === 'write_note' && typeof args?.fresh === 'string') {
       const name = disk.has(path) || late.has(path) ? path.replace(/\.md$/, ' 2.md') : path
       disk.set(name, content)
@@ -331,6 +332,26 @@ describe('an undo or a redo where the gate refuses to write', () => {
     expect(asked).toEqual([])
     expect(sent).toEqual([])
     expect(ws.undone.canRedo).toBe(true)
+  })
+})
+describe('a new folder taken back', () => {
+  test('is removed as a folder, never sent to the bin as a file, and made again by a redo', async () => {
+    const ws = store({ kind: 'create', path: '/s/New folder', folder: true })
+    await undoLastFileAction(ws)
+    expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['remove_empty_folder /s/New folder'])
+    expect(told).toContain('gone /s/New folder')
+    expect(ws.undone.stack).toEqual([])
+    sent.length = 0
+    await redoLastFileAction({ ...ws, undone: ws.undone } as unknown as import('./redoing').DoesAgain)
+    expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['fresh_folder /s/New folder'])
+    expect(ws.undone.last).toEqual({ kind: 'create', path: '/s/New folder', folder: true })
+  })
+  test('with something put in it since, stays, keeps what is in it and stays to undo', async () => {
+    refused.add('remove_empty_folder /s/New folder')
+    const ws = store({ kind: 'create', path: '/s/New folder', folder: true })
+    await undoLastFileAction(ws)
+    expect(sent.map((one) => one.command).filter((one) => one !== 'write_log')).toEqual(['remove_empty_folder'])
+    expect(ws.undone.stack).toHaveLength(1)
   })
 })
 describe('doing it again', () => {

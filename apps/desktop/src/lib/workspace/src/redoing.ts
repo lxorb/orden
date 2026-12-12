@@ -1,5 +1,5 @@
 import type { Bookmark } from '@orden/contracts'
-import { folderOf, nameOf } from '../../platform/src/api'
+import { folderOf, invoke, nameOf } from '../../platform/src/api'
 import { copyAgain, type Copies } from './copying'
 import type { FileAction } from '../../file-undo/src/api'
 import { putBack, writesOf } from './undoing'
@@ -55,6 +55,12 @@ async function again(ws: DoesAgain, action: FileAction): Promise<void> {
       await ws.undone.within(() => ws.remove(action.path, action.folder === true))
       break
     case 'create': {
+      if (action.folder) {
+        const path = await invoke<string>('fresh_folder', { path: action.path })
+        await ws.fileCame(path, 'folder')
+        ws.undone.record({ kind: 'create', path, folder: true })
+        break
+      }
       const path = await putBack({ ...action, kind: 'delete', content: action.content ?? '' })
       await ws.fileCame(path, 'file', undefined, action.back ?? action.trashId)
       ws.undone.record({ kind: 'create', path })

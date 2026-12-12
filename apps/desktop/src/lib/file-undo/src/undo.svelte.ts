@@ -24,7 +24,7 @@ export type FileAction =
       folders?: string[]
       tabs?: string[]
     }
-  | { kind: 'create'; path: string; content?: string; trashId?: string; back?: string }
+  | { kind: 'create'; path: string; content?: string; trashId?: string; back?: string; folder?: boolean }
   | { kind: 'many'; steps: FileAction[] }
   | { kind: 'keep'; root: string; before: Bookmark[]; after: Bookmark[] }
   | {

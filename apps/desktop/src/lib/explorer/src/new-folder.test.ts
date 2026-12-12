@@ -49,6 +49,11 @@ function filteredView() {
   }
   return view
 }
+test('a new folder made in a space is one undo away, as a folder', async () => {
+  await newFolder(filteredView() as never)
+  const [path = ''] = made
+  expect(workspace.undone.last).toEqual({ kind: 'create', path, folder: true })
+})
 test('a new folder made while a filter hides it is shown, and named under the name native made it with', async () => {
   const view = filteredView()
   await newFolder(view as never)
