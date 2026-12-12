@@ -1,15 +1,34 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, expectTypeOf, test } from 'vitest'
+import type { Writing } from '../src/lib/agent-host/src/api'
+import type { Reached } from '../src/lib/reader-verbs/src/api'
 import { code, SOURCE, walk } from './files'
 
 const READS = /\b(?:read_note|read_file|read_asset|fileBytes)\b/
 const GATE = 'lib/reader-verbs/src/guarded.ts'
-const KEPT: Record<string, string> = {
-  'lib/agent-host/src/verbs.ts': 'read_note there is the name of the agent verb in the table, not the command',
-  'lib/terminal/src/images.ts': 'reads a picture the person dropped or pasted on a terminal, for the terminal',
-  'lib/terminal/src/online/source.ts': 'reads a terminal tab’s own session file to connect it, never for an agent',
-}
+const KEPT = [
+  {
+    file: 'lib/agent-host/src/verbs.ts',
+    line: '  read_note: readNote,',
+    why: 'the name of the agent verb in the table, not the command',
+  },
+  {
+    file: 'lib/terminal/src/images.ts',
+    line: "import { fileBytes } from '../../platform/src/api'",
+    why: 'a picture the person dropped or pasted on a terminal is read for the terminal',
+  },
+  {
+    file: 'lib/terminal/src/images.ts',
+    line: '  return kind && { kind, bytes: () => fileBytes(path) }',
+    why: 'a picture the person dropped or pasted on a terminal is read for the terminal',
+  },
+  {
+    file: 'lib/terminal/src/online/source.ts',
+    line: "const noteAt = (path: string) => invoke<string>('read_note', { path }).catch(() => null)",
+    why: 'a terminal tab’s own session file is read to connect it, never for an agent',
+  },
+]
 const VERBS = /import\s*\{[^}]*\b(?:verbsOf|gatedBy)\b[^}]*\}\s*from\s*'[^']*agent-verbs\/src\/api'/
 const IMPORTS = /(?:from\s*|import\(\s*)'(\.{1,2}\/[^']+)'/g
 const moduleOf = (path: string) => path.split('/').slice(0, 3).join('/')
@@ -36,9 +55,56 @@ function agentCode(source: (path: string) => string): string[] {
   for (const one of starts) go(one)
   return [...found].sort()
 }
-function readsPastTheGate(source: (path: string) => string): string[] {
-  return agentCode(source).filter((path) => path !== GATE && !(path in KEPT) && READS.test(source(path)))
+const WRITES = /\.(?:writeNote|editNote)\(|\b(?:writeFile|writeBytes|writeTaking)\(|\b(?:write_note|write_bytes)\b/
+const WRITE_GATE = 'lib/agent-host/src/written.ts'
+const WRITTEN = [
+  {
+    file: 'lib/agent-host/src/verbs.ts',
+    line: '  write_note: writeNote,',
+    why: 'the name of the agent verb in the table, not the command',
+  },
+  {
+    file: 'lib/agent-host/src/reader-view.ts',
+    line: "  readersView(call, 'showing the scratchpad (write to it with write_note, tab scratchpad)')",
+    why: 'the verb named in a refusal, not the command',
+  },
+  {
+    file: 'lib/agent-host/src/tabs.ts',
+    line: "      if (words) await notes.writeNote(writerOf(call), { path: '', tab: made.id }, words)",
+    why: 'the words an agent gave a tab it has just opened, before it has any file',
+  },
+  {
+    file: 'lib/terminal/src/online/source.ts',
+    line: '        await writeFile(path, text)',
+    why: 'a terminal tab’s own session file is written to connect it, never for an agent',
+  },
+  {
+    file: 'lib/terminal/src/online/source.ts',
+    line: '        write: (text) => writeFile(path, text),',
+    why: 'a terminal tab’s own session file is written to connect it, never for an agent',
+  },
+]
+const CASTS = /\bas\s+(?:Writing|Reached)\b|(?<![\w$.)\]])<(?:Writing|Reached)>/
+interface Kept {
+  file: string
+  line: string
+  why: string
 }
+function past(source: (path: string) => string, gates: string[], names: RegExp, kept: Kept[]): string[] {
+  return agentCode(source).filter((path) => {
+    if (gates.includes(path)) return false
+    const lines = kept.filter((one) => one.file === path).map((one) => one.line.trim())
+    return names.test(
+      source(path)
+        .split('\n')
+        .filter((line) => !lines.includes(line.trim()))
+        .join('\n'),
+    )
+  })
+}
+const readsPastTheGate = (source: (path: string) => string) => past(source, [GATE], READS, KEPT)
+const writesPastTheGate = (source: (path: string) => string) => past(source, [WRITE_GATE], WRITES, WRITTEN)
+const castsPastTheGates = (source: (path: string) => string) => past(source, [GATE, WRITE_GATE], CASTS, [])
 test('an agent verb reads a file only through the gate that asks where the file really lies', () => {
   const source = (path: string) => readFileSync(join(SOURCE, path), 'utf8')
   expect(agentCode(source)).toEqual(expect.arrayContaining(['lib/time/src/agent.ts', 'lib/agent-host/src/canvas.ts']))
@@ -47,4 +113,37 @@ test('an agent verb reads a file only through the gate that asks where the file 
   const straight = (path: string) =>
     path === planted ? `${source(path)}\nconst bytes = fileBytes(path)` : source(path)
   expect(readsPastTheGate(straight)).toEqual([planted])
+})
+test('an agent verb writes over a file only through the gate that asks where the file really lies', () => {
+  const source = (path: string) => readFileSync(join(SOURCE, path), 'utf8')
+  expect(writesPastTheGate(source)).toEqual([])
+  const planted = 'lib/agent-host/src/canvas.ts'
+  const straight = (path: string) => (path === planted ? `${source(path)}\nawait writeFile(path, words)` : source(path))
+  expect(writesPastTheGate(straight)).toEqual([planted])
+})
+test('every line kept from the gates is still there', () => {
+  const source = (path: string) => readFileSync(join(SOURCE, path), 'utf8')
+  const gone = [...KEPT, ...WRITTEN].filter(
+    (one) =>
+      !source(one.file)
+        .split('\n')
+        .some((line) => line.trim() === one.line.trim()),
+  )
+  expect(gone).toEqual([])
+})
+test('no agent code makes a gate’s answer by itself', () => {
+  const source = (path: string) => readFileSync(join(SOURCE, path), 'utf8')
+  expect(castsPastTheGates(source)).toEqual([])
+  const planted = 'lib/agent-host/src/log.ts'
+  for (const forged of ['const note = { place, relative } as Writing', 'const note = <Writing>{ place, relative }']) {
+    const made = (path: string) => (path === planted ? `${source(path)}\n${forged}` : source(path))
+    expect(castsPastTheGates(made), forged).toEqual([planted])
+  }
+})
+test('a gate’s answer cannot be written out by hand', () => {
+  const named = { relative: 'x.md' } as unknown as { place: Writing['place']; relative: string }
+  const note = { ...named, reached: null }
+  expectTypeOf(note).not.toExtend<Writing>()
+  expectTypeOf('/s/Work/x.md').not.toExtend<Reached>()
+  expect(note.relative).toBe('x.md')
 })

@@ -1878,6 +1878,35 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
+    fn a_new_file_is_never_made_through_a_link_nor_in_a_folder_that_is_one() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let spaces = dir.path().join("Orden");
+        let elsewhere = dir.path().join("Private");
+        for folder in [spaces.join("Work"), spaces.join("Home"), elsewhere.clone()] {
+            std::fs::create_dir_all(folder).expect("a folder");
+        }
+        std::fs::write(spaces.join("Home/Secret.md"), "theirs").expect("a note");
+        assert!(link_to(&spaces.join("Home/Secret.md"), &spaces.join("Work/x.md")));
+        assert!(link_to(&spaces.join("Home/Gone.md"), &spaces.join("Work/gone.md")));
+        assert!(link_to(&elsewhere, &spaces.join("Work/Refs")));
+        for link in ["Work/x.md", "Work/gone.md"] {
+            let made =
+                super::claimed_as(&spaces.join(link), Some(b"mine"), super::Taken::Refuse, |_| {
+                    false
+                });
+            assert_eq!(made, Ok(None), "{link}");
+        }
+        assert_eq!(
+            std::fs::read_to_string(spaces.join("Home/Secret.md")).expect("the note"),
+            "theirs"
+        );
+        assert!(!spaces.join("Home/Gone.md").exists());
+        let inside = spaces.join("Work/Refs/new.md");
+        assert!(judged(&spaces, &inside.to_string_lossy()).is_err());
+        assert!(!elsewhere.join("new.md").exists());
+    }
+    #[cfg(unix)]
+    #[test]
     fn a_walk_never_starts_at_a_link_out_of_its_space() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let spaces = dir.path().join("Orden");

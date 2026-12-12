@@ -9,7 +9,7 @@ import { assetFolder, choices } from '../../modes/src/api'
 import { paperInches } from '../../files-out/src/api'
 import { notePath, relativeTo, invoke, decoded } from '../../platform/src/api'
 import { type Entry, keepPicture, picturesFound, workspace } from '../../workspace/src/api'
-import { notes } from './docs'
+import { noteEdited, writing } from './written'
 import { CAPTURE_AS, type CaptureAs, type Code, type Overview } from '../../agent-protocol/src/api'
 import {
   asked,
@@ -20,7 +20,6 @@ import {
   maybe,
   need,
   needScope,
-  writerOf,
   Refused,
   judgedForWriting,
   onDisk,
@@ -194,13 +193,8 @@ export async function captureToNote(call: Call): Promise<AgentAnswer> {
       return true
     },
     async () => {
-      await notes.editNote(
-        writerOf(call),
-        { path: relative, space: place.space.id },
-        [{ at: under === null ? { end: true } : { heading: under }, insert_after: section }],
-        undefined,
-        call.deadline,
-      )
+      const note = await writing(call, { place, relative })
+      await noteEdited(call, note, [{ at: under === null ? { end: true } : { heading: under }, insert_after: section }])
       return false
     },
     call.deadline,

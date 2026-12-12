@@ -28,7 +28,8 @@ export const agentReach =
   (call: Reaching): Reach =>
   (path) =>
     foldedPath(path) === path && pathInReach(call, path) && seen(path)
-export type Reached = string & { readonly reached: true }
+declare const made: unique symbol
+export type Reached = string & { readonly [made]: true }
 export async function readable(call: Reaching, path: string, shown: string): Promise<Reached> {
   unlocked(path, shown)
   const real = await reachedAt(call.caller.agent === null ? EVERYWHERE : agentReach(call), path)

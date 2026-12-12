@@ -3,13 +3,11 @@ import type { AgentAnswer } from '../../automation/src/api'
 import { invoke, notePath } from '../../platform/src/api'
 import { type Version, versionsOf, versionText } from '../../history/src/api'
 import { workspace } from '../../workspace/src/api'
-import { notes } from './docs'
 import {
   asked,
   type Call,
   done,
   need,
-  writerOf,
   Refused,
   judged,
   judgedForWriting,
@@ -17,20 +15,23 @@ import {
   type Place,
   placeOf,
   sharedSource,
-  writableAt,
 } from '../../agent-verbs/src/api'
 import { readable } from '../../reader-verbs/src/api'
+import { noteWritten, writing } from './written'
 
 function idOf(version: Version): string {
   return `${version.path === null ? 'account' : 'device'}:${version.at}`
 }
-async function noteOf(call: Call, writing = false): Promise<{ place: Place; relative: string; path: string }> {
+function located(call: Call, writes: boolean): { place: Place; relative: string; path: string } {
   const place = placeOf(call)
-  const asked = (writing ? judgedForWriting : judged)(need(call, 'path'))
+  const asked = (writes ? judgedForWriting : judged)(need(call, 'path'))
   const relative = notePath(asked) ?? asked
-  const path = onDisk(place, relative)
-  await readable(call, path, relative)
-  return { place, relative, path }
+  return { place, relative, path: onDisk(place, relative) }
+}
+async function noteOf(call: Call): Promise<{ place: Place; relative: string; path: string }> {
+  const note = located(call, false)
+  await readable(call, note.path, note.relative)
+  return note
 }
 export async function listVersions(call: Call): Promise<AgentAnswer> {
   const { place, relative, path } = await noteOf(call)
@@ -46,8 +47,8 @@ export async function listVersions(call: Call): Promise<AgentAnswer> {
   )
 }
 export async function restoreVersion(call: Call): Promise<AgentAnswer> {
-  const { place, relative, path } = await noteOf(call, true)
-  writableAt(place, path)
+  const { place, relative, path } = located(call, true)
+  const note = await writing(call, { place, relative })
   const wanted = need(call, 'version')
   const version = (await versionsOf(path)).find((one) => idOf(one) === wanted)
   if (!version) {
@@ -60,12 +61,6 @@ export async function restoreVersion(call: Call): Promise<AgentAnswer> {
   const question = await asked(call, 'deleting', `Put back ${shownPath(relative)} as it was at ${when}`)
   if (question) return question
   await invoke('snapshot_note', { path, content: now }).catch(() => undefined)
-  const wrote = await notes.writeNote(
-    writerOf(call),
-    { path: relative, space: place.space.id },
-    words,
-    undefined,
-    call.deadline,
-  )
+  const wrote = await noteWritten(call, note, words)
   return done({ ...wrote, restored: wanted })
 }

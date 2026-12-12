@@ -13,7 +13,6 @@ import {
 import type { AgentAnswer } from '../../automation/src/api'
 import { onDisk as there, folderOf, nameOf } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { writeFile } from '../../file-writes/src/api'
 import { DocError } from '../../agent-docs/src/api'
 import {
   asked,
@@ -22,7 +21,6 @@ import {
   done,
   maybe,
   need,
-  writerOf,
   Refused,
   judgedForWriting,
   onDisk,
@@ -34,7 +32,8 @@ import {
 } from '../../agent-verbs/src/api'
 import { inTurn } from '../../agent-docs/src/api'
 import { noteWords, readerBases, readerTodos, unlocked } from '../../reader-verbs/src/api'
-import { at, made, type Named, noteOf, readFirst } from './notes'
+import { at, made, noteOf } from './notes'
+import { fileWritten, noteWritten, writing, type Writing } from './written'
 import { notes } from './docs'
 
 type Refusing = (error: unknown) => never
@@ -70,14 +69,13 @@ export async function updateTask(call: Call): Promise<AgentAnswer> {
 function writableNote(call: Call, path: string) {
   return noteOf({ ...call, args: { ...call.args, tab: null, path } }, true)
 }
-async function rewritten<T>(call: Call, note: Named, work: (text: string) => { text: string; said: T }): Promise<T> {
-  await readFirst(call, note)
+async function rewritten<T>(call: Call, note: Writing, work: (text: string) => { text: string; said: T }): Promise<T> {
   for (let tries = 0; ; tries++) {
     const read = await notes.readNote(at(note), ['text'])
     const { text, said } = work(read.text ?? '')
     if (text === read.text) return said
     try {
-      await notes.writeNote(writerOf(call), at(note), text, read.rev, call.deadline)
+      await noteWritten(call, note, text, read.rev)
       return said
     } catch (error) {
       if (!(error instanceof DocError && error.code === 'rev_changed') || tries > 2) throw error
@@ -179,7 +177,7 @@ export async function editBase(call: Call): Promise<AgentAnswer> {
   const { place, relative, base } = await baseAt(call)
   const refused: Refusing = (await readerBases()).refused
   const path = onDisk(place, relative)
-  writableAt(place, path)
+  const note = await writing(call, { place, relative })
   baseEdited(base, call.args.ops, refused)
   const question = await asked(call, null, `Edit ${shownPath(nameOf(relative))} in ${place.space.name}`)
   if (question) return question
@@ -187,7 +185,7 @@ export async function editBase(call: Call): Promise<AgentAnswer> {
     const { text, base: now } = await baseAt(call)
     const next = baseEdited(now, call.args.ops, refused)
     const written = writeBase(next, text)
-    if (written !== text) await writeFile(path, written)
+    if (written !== text) await fileWritten(note, written)
     return { written: written !== text, next }
   })
   if (!written) return done({ path: relative, changed: false })

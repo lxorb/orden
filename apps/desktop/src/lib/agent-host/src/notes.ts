@@ -19,7 +19,6 @@ import {
   maybe,
   need,
   text,
-  writerOf,
   Refused,
   ranOut,
   namedTab,
@@ -37,17 +36,21 @@ import {
 import { heldIndex, indexOf } from './links'
 import { openFile } from './reader-view'
 import { createFile, fileKindOf } from './new-files'
-import { readable, seen, unlocked } from '../../reader-verbs/src/api'
+import { readable, seen } from '../../reader-verbs/src/api'
+import { at, type Named, noteEdited, noteWritten, writing, type Writing } from './written'
 import { notes } from './docs'
 import { pictureWritten } from '@orden/markdown/pictures-written'
 import { carryPictures, type Carried, givenPicture, moved, pictured, pictureNotes } from './pictures'
 
-export interface Named {
-  place: Place
-  relative: string
-  tab?: string
+export async function noteOf(call: Call, writes: true): Promise<Writing>
+export async function noteOf(call: Call, writes: false): Promise<Named>
+export async function noteOf(call: Call, writes: boolean): Promise<Named> {
+  const named = noteNamed(call, writes)
+  if (writes) return writing(call, named)
+  if (named.tab === undefined) await readable(call, onDisk(named.place, named.relative), named.relative)
+  return named
 }
-export async function noteOf(call: Call, writing: boolean): Promise<Named> {
+function noteNamed(call: Call, writing: boolean): Named {
   if (maybe(call, 'tab') === SCRATCHPAD_TAB) {
     namedOnce(call, SCRATCHPAD)
     return {
@@ -61,7 +64,7 @@ export async function noteOf(call: Call, writing: boolean): Promise<Named> {
     namedOnce(call, named.relative)
     if (named.relative !== null) {
       const args = { ...call.args, tab: null, path: named.relative, space: named.place.space.id }
-      return await noteOf({ ...call, args }, writing)
+      return noteNamed({ ...call, args }, writing)
     }
     const home = homeOfTab(named.tab)
     if (home === null) throw new Refused('no_such_tab', `tab ${named.tab.id} holds a note outside every space`)
@@ -74,10 +77,6 @@ export async function noteOf(call: Call, writing: boolean): Promise<Named> {
   const safe = writing ? judgedForWriting(asked) : judged(asked)
   const relative = notePath(safe)
   if (relative === null) throw new Refused('bad_arguments', `${safe} is not a markdown note`)
-  if (writing) {
-    unlocked(onDisk(place, relative), relative)
-    writableAt(place, onDisk(place, relative))
-  } else await readable(call, onDisk(place, relative), relative)
   return { place, relative }
 }
 function namedOnce(call: Call, relative: string | null): void {
@@ -89,20 +88,12 @@ function namedOnce(call: Call, relative: string | null): void {
     `path ${path} and tab ${maybe(call, 'tab')} name different notes: pass path for a note by its path, or tab alone for a tab or the scratchpad`,
   )
 }
-export function at({ place, relative, tab }: Named) {
-  return { path: relative, space: place.space.id, ...(tab === undefined ? {} : { tab }) }
-}
 function notePathOf(named: Named): string | null {
   return named.tab === undefined || named.relative ? onDisk(named.place, named.relative) : null
 }
-export async function readFirst(call: Call, named: Named): Promise<void> {
-  if (named.tab === undefined) await readable(call, onDisk(named.place, named.relative), named.relative)
-}
-async function picturesFor(call: Call, named: Named, texts: string[]): Promise<Carried> {
+async function picturesFor(named: Named, texts: string[]): Promise<Carried> {
   if (!pictured(texts)) return { moved: new Map(), waiting: [] }
-  const read = await readFirst(call, named)
-    .then(() => notes.readNote(at(named), ['text']))
-    .catch(() => null)
+  const read = await notes.readNote(at(named), ['text']).catch(() => null)
   return carryPictures(named.place, notePathOf(named), texts, read?.text ?? '')
 }
 const PICTURED = ['replace', 'insert_before', 'insert_after'] as const
@@ -164,11 +155,10 @@ export async function editNote(call: Call): Promise<AgentAnswer> {
   const { place, relative } = named
   const question = await asked(call, null, `Edit ${shownPath(relative)} in ${place.space.name}`)
   if (question) return question
-  await readFirst(call, named)
-  const carried = await picturesFor(call, named, editTexts(call.args.edits))
+  const carried = await picturesFor(named, editTexts(call.args.edits))
   const edits = editsCarried(call.args.edits, carried)
   return done({
-    ...(await notes.editNote(writerOf(call), at(named), edits, ifRev(call), call.deadline)),
+    ...(await noteEdited(call, named, edits, ifRev(call))),
     ...pictureNotes(carried),
   })
 }
@@ -179,9 +169,9 @@ export async function writeNote(call: Call): Promise<AgentAnswer> {
   if (said === null) throw new Refused('bad_arguments', 'say the content')
   const question = await asked(call, null, `Write ${shownPath(relative)} in ${place.space.name}`)
   if (question) return question
-  const carried = await picturesFor(call, named, [said])
+  const carried = await picturesFor(named, [said])
   const words = moved(said, carried)
-  const written = () => notes.writeNote(writerOf(call), at(named), words, ifRev(call), call.deadline)
+  const written = () => noteWritten(call, named, words, ifRev(call))
   const noted = pictureNotes(carried)
   if (named.tab) return done({ ...(await written()), ...noted })
   return done({
@@ -196,12 +186,11 @@ export async function appendNote(call: Call): Promise<AgentAnswer> {
   if (said === null) throw new Refused('bad_arguments', 'say the content')
   const question = await asked(call, null, `Add to ${shownPath(relative)} in ${place.space.name}`)
   if (question) return question
-  const carried = await picturesFor(call, named, [said])
+  const carried = await picturesFor(named, [said])
   const words = moved(said, carried)
   const under = maybe(call, 'under')
   const edit = { at: under === null ? { end: true } : { heading: under }, insert_after: words }
-  const added = () =>
-    readFirst(call, named).then(() => notes.editNote(writerOf(call), at(named), [edit], undefined, call.deadline))
+  const added = () => noteEdited(call, named, [edit])
   const noted = pictureNotes(carried)
   if (named.tab) return done({ ...(await added()), ...noted })
   return done({
@@ -233,10 +222,7 @@ export async function addPicture(call: Call): Promise<AgentAnswer> {
   const given = { data: maybe(call, 'data'), file: maybe(call, 'file') }
   const address = await givenPicture(place, notePathOf(named), given, carried)
   const line = pictureWritten(address, text(call, 'alt') ?? '', width, height)
-  const added = () =>
-    readFirst(call, named).then(() =>
-      notes.editNote(writerOf(call), at(named), [{ at: where, insert_after: line }], undefined, call.deadline),
-    )
+  const added = () => noteEdited(call, named, [{ at: where, insert_after: line }])
   const answer = named.tab
     ? await added()
     : await madeOrChanged(place, relative, () => made(place, relative, line, null), added, call.deadline)
@@ -274,7 +260,6 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
     workspace.itemMeta.set(joinPath(root, relative), { [own]: kept }, root)
     return done({ path: relative, key: own, value: kept, changed: true })
   }
-  await readFirst(call, named)
   for (let tries = 0; ; tries++) {
     const read = await notes.readNote(at(named), ['text'])
     const words = read.text ?? ''
@@ -282,7 +267,7 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
     if (!edit) return done({ path: relative, key, value, changed: false, rev: read.rev })
     const after = words.slice(0, edit.from) + edit.insert + words.slice(edit.to)
     try {
-      const wrote = await notes.writeNote(writerOf(call), at(named), after, read.rev, call.deadline)
+      const wrote = await noteWritten(call, named, after, read.rev)
       return done({ ...wrote, key, value, changed: true })
     } catch (error) {
       if (!(error instanceof DocError && error.code === 'rev_changed') || tries > 2) throw error
@@ -293,7 +278,6 @@ export async function setTask(call: Call): Promise<AgentAnswer> {
   const note = await noteOf(call, true)
   const { relative } = note
   const wanted = flag(call, 'done')
-  await readFirst(call, note)
   const read = await notes.readNote(at(note), ['text', 'tasks'])
   const row = taskIn(read.tasks ?? [], call.args.at)
   if (row.done === wanted) return done({ path: relative, rev: read.rev, changed: false })
@@ -305,7 +289,7 @@ export async function setTask(call: Call): Promise<AgentAnswer> {
   const box = task.box + 1
   const ticked = line.slice(0, box) + (wanted ? 'x' : ' ') + line.slice(box + 1)
   const edit = { at: row.anchor, replace: ticked }
-  return done(await notes.editNote(writerOf(call), at(note), [edit], read.rev, call.deadline))
+  return done(await noteEdited(call, note, [edit], read.rev))
 }
 export async function createNote(call: Call): Promise<AgentAnswer> {
   if (maybe(call, 'tab') !== null) throw new Refused('bad_arguments', 'a new note is made at a path')
@@ -379,3 +363,4 @@ export async function made(place: Place, relative: string, sent: string, open: C
   sync.nudge()
   return { path: relative, created: true }
 }
+export { at, type Named } from './written'

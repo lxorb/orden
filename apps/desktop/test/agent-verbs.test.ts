@@ -222,6 +222,8 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
       return Promise.resolve(files.has(real) || unreadable.has(real) || folders.has(real))
     }
     case 'write_note':
+      if (typeof args.fresh === 'string' && realOf.has(path)) return Promise.resolve(null)
+      realOf.delete(path)
       files.set(path, String(args.content))
       return Promise.resolve(freshAnswer(args))
     case 'rename_note': {
@@ -1345,6 +1347,126 @@ describe('what asks the reader first', () => {
           files.delete(path)
           files.delete(real)
         }
+      }
+    })
+    test('a note, a canvas, a base or a version is not written over through a link into a space the agent does not reach, and a new note is still made', async () => {
+      const kept: Record<string, [string, string]> = {
+        '/s/Work/x.md': ['/s/Home/Secret.md', '# Secret\n'],
+        '/s/Work/x.canvas': ['/s/Home/x.canvas', '{"nodes":[],"edges":[]}'],
+        '/s/Work/x.base': ['/s/Home/x.base', 'views:\n  - type: table\n    name: All\n'],
+      }
+      for (const [path, [real, words]] of Object.entries(kept)) {
+        realOf.set(path, real)
+        files.set(path, words)
+        files.set(real, words)
+      }
+      docs.writeNote.mockClear()
+      try {
+        const working = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
+        expect([
+          await call('write_note', { space: 'Work', path: 'x.md', content: 'mine' }, working),
+          await call('edit_canvas', { space: 'Work', path: 'x.canvas', ops: [{ op: 'add_card', text: 'x' }] }, working),
+          await call('edit_base', { space: 'Work', path: 'x.base', ops: [] }, working),
+          await call('restore_version', { space: 'Work', path: 'x.md', version: 'device:1' }, working),
+        ]).toMatchObject([{ code: 'not_found' }, { code: 'not_found' }, { code: 'not_found' }, { code: 'not_found' }])
+        expect(docs.writeNote).not.toHaveBeenCalled()
+        expect(Object.values(kept).map(([real]) => files.get(real))).toEqual(
+          Object.values(kept).map(([, words]) => words),
+        )
+        expect(await call('write_note', { space: 'Work', path: 'Fresh.md', content: 'mine' }, working)).toMatchObject({
+          status: 'ok',
+        })
+      } finally {
+        realOf.clear()
+        files.delete('/s/Work/Fresh.md')
+        for (const [path, [real]] of Object.entries(kept)) {
+          files.delete(path)
+          files.delete(real)
+        }
+      }
+    })
+    test('a write over a note, a canvas or a base that is a link the agent reaches goes where it is written, and the file the link points to stays as it was', async () => {
+      const linked: Record<string, [string, string]> = {
+        '/s/Work/y.md': ['/s/Work/real.md', '# Real\n'],
+        '/s/Work/y.canvas': ['/s/Work/real.canvas', '{"nodes":[],"edges":[]}'],
+        '/s/Work/y.base': ['/s/Work/real.base', 'views:\n  - type: table\n    name: All\n'],
+      }
+      for (const [path, [real, words]] of Object.entries(linked)) {
+        realOf.set(path, real)
+        files.set(path, words)
+        files.set(real, words)
+      }
+      docs.writeNote.mockClear()
+      try {
+        const working = agent({ spaces: ['Work'] })
+        await call('write_note', { space: 'Work', path: 'y.md', content: 'mine' }, working)
+        await call('edit_canvas', { space: 'Work', path: 'y.canvas', ops: [{ op: 'add_card', text: 'New' }] }, working)
+        await call(
+          'edit_base',
+          { space: 'Work', path: 'y.base', ops: [{ op: 'add_view', type: 'cards', name: 'Wall' }] },
+          working,
+        )
+        expect(docs.writeNote.mock.calls.map(([, at]) => at.path)).toEqual(['y.md'])
+        expect([files.get('/s/Work/y.canvas'), files.get('/s/Work/y.base')]).toEqual([
+          expect.stringContaining('New'),
+          expect.stringContaining('Wall'),
+        ])
+        expect(Object.values(linked).map(([real]) => files.get(real))).toEqual(
+          Object.values(linked).map(([, words]) => words),
+        )
+      } finally {
+        realOf.clear()
+        for (const [path, [real]] of Object.entries(linked)) {
+          files.delete(path)
+          files.delete(real)
+        }
+      }
+    })
+    test('a new note is not made at a link that leads nowhere, and nothing is made where it leads', async () => {
+      realOf.set('/s/Work/gone.md', '/s/Home/Gone.md')
+      try {
+        expect(
+          await call('write_note', { space: 'Work', path: 'gone.md', content: 'mine' }, agent({ spaces: ['Work'] })),
+        ).toMatchObject({
+          code: 'not_found',
+        })
+        expect([files.has('/s/Work/gone.md'), files.has('/s/Home/Gone.md')]).toEqual([false, false])
+      } finally {
+        realOf.clear()
+      }
+    })
+    test('a note is not written where the engine cannot tell whether it is there', async () => {
+      unsure.add('/s/Work/new.md')
+      try {
+        expect(
+          await call('write_note', { space: 'Work', path: 'new.md', content: 'mine' }, agent({ spaces: ['Work'] })),
+        ).toMatchObject({ code: 'not_found' })
+        expect(files.has('/s/Work/new.md')).toBe(false)
+      } finally {
+        unsure.clear()
+      }
+    })
+    test('the agent log and a captured page go into no note that is a link into a space the agent does not reach', async () => {
+      const secret = '# Secret\n'
+      files.set('/s/Home/Secret.md', secret)
+      for (const one of ['/s/Work/Session.md', '/s/Work/Kept.md']) {
+        realOf.set(one, '/s/Home/Secret.md')
+        files.set(one, secret)
+      }
+      log = [
+        { at: Date.parse('2026-09-30T09:00:01Z'), agent: 'claude-code', verb: 'read_note', args: {}, status: 'ok' },
+      ]
+      docs.editNote.mockClear()
+      try {
+        const working = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
+        expect([
+          await call('attach_agent_log', { space: 'Work', note: 'Session', session: '2026-09-30' }, working),
+          await call('capture_to_note', { tab: 'w1', as: 'clip', note: 'Kept' }, working),
+        ]).toMatchObject([{ code: 'not_found' }, { code: 'not_found' }])
+        expect(docs.editNote).not.toHaveBeenCalled()
+        expect(files.get('/s/Home/Secret.md')).toBe(secret)
+      } finally {
+        realOf.clear()
       }
     })
     test('a write that reads its note first reads it through no link into a space the agent does not reach', async () => {

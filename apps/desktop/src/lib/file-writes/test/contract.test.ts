@@ -96,8 +96,6 @@ test('only this module writes a file by save_asset, write_bytes or write_highlig
 test('a free name is only a first try: no file both picks a name and writes plainly, but those named here, each for its reason (a ratchet: it only narrows)', () => {
   const lib = join(import.meta.dirname, '../..')
   const allowed: Record<string, string> = {
-    'agent-host/src/tasks.ts':
-      'makes its row through writeIfAbsent, exact or refused; writeFile rewrites a note that is there',
     'files-out/src/save.ts':
       'exports outside the spaces; not cured: files beside an export and the phone Exports folder',
     'views/src/new-database.ts': 'not cured: the browser store does not know fresh_folder yet',

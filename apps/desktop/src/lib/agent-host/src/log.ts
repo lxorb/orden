@@ -1,14 +1,13 @@
 import { shownPath } from '@orden/markdown/shown'
 import type { AgentAnswer } from '../../automation/src/api'
 import { notePath, invoke } from '../../platform/src/api'
-import { notes } from './docs'
+import { noteEdited, writing } from './written'
 import {
   asked,
   type Call,
   done,
   maybe,
   need,
-  writerOf,
   Refused,
   judgedForWriting,
   onDisk,
@@ -83,14 +82,8 @@ export async function attachAgentLog(call: Call): Promise<AgentAnswer> {
     place,
     relative,
     () => made(place, relative, `${section}\n`, null),
-    () =>
-      notes.editNote(
-        writerOf(call),
-        { path: relative, space: place.space.id },
-        [{ at: { end: true }, insert_after: section }],
-        undefined,
-        call.deadline,
-      ),
+    async () =>
+      noteEdited(call, await writing(call, { place, relative }), [{ at: { end: true }, insert_after: section }]),
     call.deadline,
   )
   return done({ path: relative, calls: shown.length })
