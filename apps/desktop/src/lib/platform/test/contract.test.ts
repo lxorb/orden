@@ -473,3 +473,25 @@ test('words hash the same whatever their line endings', () => {
   expect(wordsHash('one\r\ntwo\r\n')).toBe(wordsHash('one\ntwo\n'))
   expect(wordsHash('one')).not.toBe(wordsHash('two'))
 })
+const APP = join(import.meta.dirname, '../../../..')
+function sources(folder: string): string[] {
+  return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((one) => /\.(ts|svelte)$/.test(one) && !one.endsWith('.test.ts'))
+    .map((one) => join(folder, one))
+}
+const LIB = join(APP, 'src/lib')
+const SYNC = ['sync-client/src', 'sync-mirror/src'].map((one) => join(LIB, one))
+const LANE = /\b(invokeArriving|writeArrived)\b|\.arriving\s*[<(]/
+const GATED_WRITERS =
+  /import\s*\{[^}]*\b(invoke|writeTaking|writeInTurn|writeNoteNew|writeFile|writeBytes|writeIfAbsent|writeNewNote|writeFresh|saveAsset|copyPath|writeHighlights)\b[^}]*\}\s*from\s*'[./]*(platform|file-writes)\/src\/api'/
+describe('what sync brings in', () => {
+  test('only sync takes the arriving lane past the gate, and sync takes no other way to the disk', () => {
+    const lanes = [join(LIB, 'platform/src'), join(LIB, 'sync-base-ports.ts'), ...SYNC]
+    const taking = sources(join(APP, 'src'))
+      .filter((file) => LANE.test(readFileSync(file, 'utf8')))
+      .filter((file) => !lanes.some((lane) => file === lane || file.startsWith(`${lane}/`)))
+    expect(taking).toEqual([])
+    const gated = SYNC.flatMap(sources).filter((file) => GATED_WRITERS.test(readFileSync(file, 'utf8')))
+    expect(gated).toEqual([])
+  })
+})

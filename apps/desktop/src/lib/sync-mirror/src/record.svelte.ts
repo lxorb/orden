@@ -1,6 +1,15 @@
 import { syncStore, workspaceView } from '@orden/contracts'
 import { isWebTarget } from '@orden/markdown/links'
-import { log, insideSpace, withinSpace, forget, isRecord, keepJson, stored, invoke } from '../../platform/src/api'
+import {
+  log,
+  insideSpace,
+  withinSpace,
+  forget,
+  isRecord,
+  keepJson,
+  stored,
+  invokeArriving,
+} from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Answer, Clash } from './conflicts'
 
@@ -56,7 +65,7 @@ class Record {
       judged !== null &&
       recorded !== judged &&
       notes?.idOf(judged) === null &&
-      (await invoke<string>('read_note', { path: judged }).then(
+      (await invokeArriving<string>('read_note', { path: judged }).then(
         () => true,
         () => false,
       ))
@@ -91,7 +100,7 @@ class Record {
         import('@orden/scan/settle'),
         import('./write-down'),
       ])
-      const ours = await invoke<string>('read_note', { path }).catch(() => null)
+      const ours = await invokeArriving<string>('read_note', { path }).catch(() => null)
       if (ours !== null) {
         const one = settleShortcuts(path, ours, clash.theirs, false)
         await writeDown(path, one, ours)

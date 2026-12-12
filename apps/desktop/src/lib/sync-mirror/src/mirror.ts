@@ -1,4 +1,4 @@
-import { isNumber, isRecord, isString, invoke } from '../../platform/src/api'
+import { isNumber, isRecord, isString, invokeArriving } from '../../platform/src/api'
 
 export interface Tracked {
   id: string
@@ -40,7 +40,7 @@ export interface Stamp {
   len: number
 }
 export async function fileStamp(path: string): Promise<Stamp | null> {
-  const found: unknown = await invoke('file_stamp', { path }).catch(() => null)
+  const found: unknown = await invokeArriving('file_stamp', { path }).catch(() => null)
   return isRecord(found) && isNumber(found.modified) && isNumber(found.len)
     ? { modified: found.modified, len: found.len }
     : null

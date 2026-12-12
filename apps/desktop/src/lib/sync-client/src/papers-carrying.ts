@@ -7,7 +7,7 @@ import {
   recordOf,
   stored,
   isString,
-  invoke,
+  invokeArriving,
   isNative,
   joinPath,
 } from '../../platform/src/api'
@@ -34,16 +34,16 @@ function how(token: string, whose: string): Carrying {
   return {
     exists: onDisk,
     async stamp(path) {
-      const stamp = await invoke<unknown>('file_stamp', { path }).catch(() => null)
+      const stamp = await invokeArriving<unknown>('file_stamp', { path }).catch(() => null)
       return stamp === null || stamp === undefined ? null : JSON.stringify(stamp)
     },
     async read(path) {
       return await fileBytes(path).catch(() => null)
     },
     async write(path, bytes) {
-      await invoke('write_bytes', { path, bytes })
+      await invokeArriving('write_bytes', { path, bytes })
     },
-    text: (path) => invoke<string>('read_note', { path }).catch(() => null),
+    text: (path) => invokeArriving<string>('read_note', { path }).catch(() => null),
     hash: (bytes) => sha256(bytes),
     async up(hash, bytes) {
       await api.putBlob(token, hash, 'application/pdf', bytes.slice().buffer)
@@ -59,10 +59,10 @@ function how(token: string, whose: string): Carrying {
 }
 async function onDisk(path: string): Promise<boolean> {
   if (isNative) {
-    const stamp = await invoke<unknown>('file_stamp', { path }).catch(() => null)
+    const stamp = await invokeArriving<unknown>('file_stamp', { path }).catch(() => null)
     return stamp !== null && stamp !== undefined
   }
-  return await invoke<unknown>('read_asset', { path }).then(
+  return await invokeArriving<unknown>('read_asset', { path }).then(
     (held) => typeof held === 'string',
     () => false,
   )

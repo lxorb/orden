@@ -1,5 +1,5 @@
 import { api } from '../../accounts/src/api'
-import { sha256, invoke } from '../../platform/src/api'
+import { sha256, invokeArriving } from '../../platform/src/api'
 
 const AT_ONCE = 100
 const LOOKED_AT = 12
@@ -19,9 +19,9 @@ interface Snapshot {
 }
 export async function baseOf(token: string, path: string, id: string, hash: string): Promise<string | null> {
   if (!hash) return null
-  const kept = await invoke<Snapshot[]>('list_snapshots', { path }).catch(() => [])
+  const kept = await invokeArriving<Snapshot[]>('list_snapshots', { path }).catch(() => [])
   for (const one of kept.slice(0, LOOKED_AT)) {
-    const text = await invoke<string>('read_snapshot', { path: one.path, notePath: path }).catch(() => null)
+    const text = await invokeArriving<string>('read_snapshot', { path: one.path, notePath: path }).catch(() => null)
     if (text !== null && (await sha256(text)) === hash) return text
   }
   const held = await api.saidAs(token, id, hash).catch(() => null)

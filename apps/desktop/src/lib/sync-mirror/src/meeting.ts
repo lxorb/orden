@@ -2,7 +2,7 @@ import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/
 import { inForeignCopy } from '@orden/sync-core'
 import { isUntouchedAgents } from '../../agents-seed/src/api'
 import { api } from '../../accounts/src/api'
-import { sha256, relativeTo, invoke } from '../../platform/src/api'
+import { sha256, relativeTo, invokeArriving } from '../../platform/src/api'
 import { type Entry, isUntouchedWelcome } from '@orden/contracts'
 import { behind, unixLines } from './ancestry'
 
@@ -26,7 +26,7 @@ export async function meeting(token: string, local: readonly Here[], remote: rea
 async function meets(token: string, root: string, spaceId: string): Promise<boolean> {
   const held = await notesOf(token, spaceId)
   if (!held.size) return false
-  const tree = await invoke<Entry>('read_tree', { root }).catch(() => null)
+  const tree = await invokeArriving<Entry>('read_tree', { root }).catch(() => null)
   if (!tree) return false
   const differing: { id: string; hash: string }[] = []
   for (const file of files(tree)) {
@@ -34,7 +34,7 @@ async function meets(token: string, root: string, spaceId: string): Promise<bool
     if (!words(path)) continue
     const theirs = held.get(path)
     if (!theirs) continue
-    const content = await invoke<string>('read_note', { path: file.path }).catch(() => null)
+    const content = await invokeArriving<string>('read_note', { path: file.path }).catch(() => null)
     if (content === null || isUntouchedWelcome(path, content) || isUntouchedAgents(path, content)) {
       continue
     }

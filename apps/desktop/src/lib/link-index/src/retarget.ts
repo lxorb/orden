@@ -245,7 +245,7 @@ export async function retargetIn(
             const edit = oneEdit(before, words)
             if (late && edit) late.edited([edit], words)
             await keepIt(before)
-            await writeInTurn(target, words, false)
+            await writeInTurn(target, words)
           })
           return words
         }).catch(refused)
