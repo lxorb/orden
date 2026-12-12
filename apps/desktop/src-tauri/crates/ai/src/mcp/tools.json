@@ -203,7 +203,7 @@
   },
   {
     "name": "browser_read",
-    "description": "The page's words, for reading: markdown (default), only the article, or plain text. To act, use browser_snapshot.",
+    "description": "The page's words, for reading (markdown by default). To act, use browser_snapshot.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -541,7 +541,7 @@
         "path": { "type": "string", "description": "Path inside the space, such as ideas/plan.md" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context, an unsaved one too, or \"scratchpad\" for the scratchpad."
+          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
         },
         "include": {
           "type": "array",
@@ -640,7 +640,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context, an unsaved one too, or \"scratchpad\" for the scratchpad."
+          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
         },
         "edits": {
           "type": "array",
@@ -687,7 +687,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context, an unsaved one too, or \"scratchpad\" for the scratchpad."
+          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
         },
         "content": { "type": "string" },
         "if_rev": { "type": "string" }
@@ -706,7 +706,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context, an unsaved one too, or \"scratchpad\" for the scratchpad."
+          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
         },
         "content": { "type": "string" },
         "under": { "type": "string" }
@@ -743,7 +743,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context, an unsaved one too, or \"scratchpad\" for the scratchpad."
+          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
         },
         "key": { "type": "string" },
         "value": { "description": "Words, a number, true or false, a list of words, or null." }
@@ -762,7 +762,7 @@
         "path": { "type": "string" },
         "tab": {
           "type": "string",
-          "description": "In place of path: a note tab's id from get_context, an unsaved one too, or \"scratchpad\" for the scratchpad."
+          "description": "In place of path: a note tab's id from get_context (unsaved too) or \"scratchpad\"."
         },
         "at": {
           "type": "object",
@@ -1120,7 +1120,7 @@
   },
   {
     "name": "workspace_tabs",
-    "description": "The reader's tabs. list, with `kind` online their online machine and its sessions, terminal all sessions here. open: a `path`, `url` or `view` (graph, scratchpad, settings at `section`). new: a tab of `kind` with no file (a note with `content`, web with `url`, terminal with `shell` and `cwd`, online). rename: a tab's `name`; a file's is renamed with its links. save: an unsaved tab at `path`. close, split, focus. move: to `pane` (an id from list) or `toward` a side, at `at`. arrange: `layout` columns, rows, even or single. Tabs open behind the reader's and never move their screen, keys or scroll; `background` false, focus, split, move, arrange and closing the front tab need workspace.focus, only when the reader asked to see it.",
+    "description": "The reader's tabs. list, with `kind` online their online machine and its sessions, terminal all sessions here. open: a `path`, `url` or `view` (settings at `section`). new: a tab of `kind` with no file (a note with `content`, web with `url`, terminal with `shell` and `cwd`, online). rename: a tab's `name`; a file's is renamed with its links. save: an unsaved tab at `path`. move: to `pane` (an id from list) or `toward` a side, at `at`. arrange: by `layout`. Tabs open behind the reader's and never move their screen, keys or scroll; `background` false, focus, split, move, arrange and closing the front tab need workspace.focus, only when the reader asked to see it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1154,7 +1154,7 @@
   },
   {
     "name": "bookmarks",
-    "description": "The bookmarks above the file list: list, add or remove one.",
+    "description": "The bookmarks above the file list.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1224,7 +1224,7 @@
   },
   {
     "name": "note_editor",
-    "description": "A note's editor on screen, by tab. selection; select (workspace.focus); mark: underlines with a message, yours alone, kept until you clear_marks or go; fold, unfold, reveal (workspace.focus) a line. Places are {line from 1, ch from 0}.",
+    "description": "A note's editor on screen, by tab. select (workspace.focus); mark: underlines with a message, yours alone, kept until you clear_marks or go; fold, unfold, reveal (workspace.focus) a line. Places are {line from 1, ch from 0}.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1272,7 +1272,7 @@
   },
   {
     "name": "time_blocks",
-    "description": "The tracker's schedule blocks: list a stretch (today if no from and to) with its Not set gaps; add, edit (start, end, activity, note, tags), move, split at a moment, merge two, delete; fill every Not set gap in a stretch with an activity; undo or redo the last schedule change.",
+    "description": "The tracker's schedule blocks: list a stretch (today if no from and to) with its Not set gaps; edit (start, end, activity, note, tags), split at a moment, merge two; fill every Not set gap in a stretch with an activity; undo or redo the last schedule change.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1297,7 +1297,7 @@
   },
   {
     "name": "time_activities",
-    "description": "The tracker's activities: list, create (name, tint, icon, parent), rename, recolor, icon (icon, null for none), archive, unarchive, move (to, 0 is first), delete.",
+    "description": "The tracker's activities: create (name, tint, icon, parent), icon (icon, null for none), move (to, 0 is first).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1318,7 +1318,7 @@
   },
   {
     "name": "time_summary",
-    "description": "Tracked time over a day, week, month or year around at (now if not said), or a custom from and to: minutes per activity, untracked minutes, the apps, websites, spaces and tabs used, and device activity and battery.",
+    "description": "Tracked time over a `range` around at (now if not said), or custom from and to: minutes per activity, untracked minutes, the apps, websites, spaces and tabs used, and device activity and battery.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1346,7 +1346,7 @@
   },
   {
     "name": "time_settings",
-    "description": "The tracker's settings: read them, or write recording, reminding, a goal (activity, per day or week, goal_minutes, null for none) or what a place counts as (lane app, site, space or tab, count_place, activity, null for nothing).",
+    "description": "The tracker's settings: read them, or write recording, reminding, a goal (activity, per, goal_minutes, null for none) or what a place counts as (lane, count_place, activity, null for nothing).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1365,7 +1365,7 @@
   },
   {
     "name": "explorer_tabs",
-    "description": "The reader's file explorer tabs, folders on this computer. op list; open a folder (path, absolute or ~/) in a tab behind; in a tab: go to a folder, select paths, trash (to the system trash), move or copy paths into to, rename a path to name, mkdir name. Each change can be undone. In a space use the note tools.",
+    "description": "The reader's file explorer tabs, folders on this computer. open a folder (path, absolute or ~/) in a tab behind; in a tab: go to a folder, select paths, trash (to the system trash), move or copy paths into to, rename a path to name, mkdir name. Each change can be undone. In a space use the note tools.",
     "inputSchema": {
       "type": "object",
       "properties": {
