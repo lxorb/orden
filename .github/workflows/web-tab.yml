@@ -471,6 +471,20 @@ jobs:
             *) python3 "${drive[@]}" ;;
           esac
 
+      - name: A start that arrives while Orden quits
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' quit-start ')) }}
+        timeout-minutes: 40
+        run: |
+          drive=(scripts/quit-start-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux)
+              python3 -m pip install --quiet --break-system-packages python-xlib
+              timeout 2300 xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
+              ;;
+            Windows) python "${drive[@]}" ;;
+            *) timeout 2300 python3 "${drive[@]}" ;;
+          esac
+
       - name: The rules the app found broken
         if: ${{ !cancelled() && env.EXE != '' }}
         run: |

@@ -296,7 +296,7 @@ def _close_on_linux(pid: int) -> int:
     shown.flush()
     shown.close()
     return closed
-def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> str | None:
+def ask_to_quit(process: subprocess.Popen[bytes]) -> str:
     if sys.platform == "darwin":
         from AppKit import NSRunningApplication
         running = NSRunningApplication.runningApplicationWithProcessIdentifier_(process.pid)
@@ -305,6 +305,9 @@ def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> s
         how = f"had {_close_on_windows(process.pid)} of its windows closed with WM_CLOSE"
     else:
         how = f"had {_close_on_linux(process.pid)} of its windows closed with WM_DELETE_WINDOW"
+    return how
+def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> str | None:
+    how = ask_to_quit(process)
     try:
         process.wait(seconds)
     except subprocess.TimeoutExpired:
