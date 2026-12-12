@@ -331,6 +331,20 @@ describe('the todos, with Orden closed', () => {
       'occurrence is a day as YYYY-MM-DD.',
     )
   })
+  test('a todo is refused past the limits a device keeps it to, in the words a device uses', async () => {
+    const key = await connector()
+    const many = Array.from({ length: 21 }, (_, at) => `l${at}`)
+    expect(await tool(key, 'add_task', { title: 'Pack', labels: many })).toBe('a todo has at most 20 labels')
+    expect(await tool(key, 'add_task', { title: 'Pack', labels: ['l'.repeat(51)] })).toBe(
+      'a label is at most 50 characters',
+    )
+    expect(await tool(key, 'add_task', { title: 't'.repeat(501) })).toBe('a title is at most 500 characters')
+    const added = await json(key, 'add_task', { title: 'Pack', labels: many.slice(0, 20) })
+    expect(await tool(key, 'update_task', { id: added.id, addLabels: ['one more'] })).toBe(
+      'a todo has at most 20 labels',
+    )
+    expect((await json(key, 'list_tasks')).todos.map((one) => one.title)).toEqual(['Pack'])
+  })
   test('are listed with the tools, and the base tools only once databases are turned on', async () => {
     const key = await connector()
     const names = async () => {
@@ -568,7 +582,7 @@ describe('limits a device holds the todos to', () => {
     const labels = Array.from({ length: 2000 }, (_, at) => `label-${at}`)
     const many = await tool(key, 'add_task', { title: 'Labels', labels })
     expect(long).toMatch(/too large/i)
-    expect(many).toMatch(/too large/i)
+    expect(many).toBe('a todo has at most 20 labels')
     const { sent, read } = await devicesRead()
     expect(read).toBe(sent)
   })

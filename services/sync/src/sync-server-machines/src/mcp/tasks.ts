@@ -4,6 +4,7 @@ import {
   labelsChanged,
   occurrenceOf,
   otherOccurrence,
+  overLimit,
   TICK_NOT_AGAIN,
   dueMoment,
   isClock,
@@ -339,9 +340,9 @@ function timeArg(args: Args, name: string): string | null | undefined {
 function patchOf(args: Args, was?: Todo): Fields {
   const patch: Fields = {}
   const title = words(args, 'title') ?? words(args, 'text')
-  if (title !== undefined) patch.title = title.slice(0, 500)
+  if (title !== undefined) patch.title = title
   else if (args.title !== undefined && args.title !== null) throw new Said('A todo needs a title.')
-  if (typeof args.description === 'string') patch.description = args.description.slice(0, 8000)
+  if (typeof args.description === 'string') patch.description = args.description
   const add = Array.isArray(args.addLabels) ? texts(args.addLabels) : undefined
   const remove = Array.isArray(args.removeLabels) ? texts(args.removeLabels) : undefined
   if (Array.isArray(args.labels) || add || remove) {
@@ -352,6 +353,8 @@ function patchOf(args: Args, was?: Todo): Fields {
       ...(remove ? { remove } : {}),
     })
   }
+  const over = overLimit(patch)
+  if (over) throw new Said(over)
   const times: { -readonly [K in keyof TodoTimes]?: TodoTimes[K] } = {}
   for (const name of ['start', 'deadline'] as const) {
     const day = dayArg(args, name)

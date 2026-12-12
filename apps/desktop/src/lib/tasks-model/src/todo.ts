@@ -1,4 +1,13 @@
-import { cleanLabel, isClock, labelsChanged, occurrenceOf, TICK_NOT_AGAIN, todoTimes } from '@orden/bases'
+import {
+  cleanLabel,
+  isClock,
+  labelsChanged,
+  occurrenceOf,
+  overLimit,
+  TICK_NOT_AGAIN,
+  TODO_LIMITS,
+  todoTimes,
+} from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
 import { inboxChangeOf, inboxStamp, type InboxFields, type InboxValue } from '@orden/sync-core'
 
@@ -43,13 +52,7 @@ export const occurrenceSeen = (row: {
   due?: string | undefined
 }): string | null | undefined =>
   row.occurrence !== undefined ? row.occurrence || null : row.repeat ? (row.due ?? null) : undefined
-export const LIMITS = {
-  title: 500,
-  description: 8000,
-  labels: 20,
-  label: 50,
-  subtasks: 50,
-} as const
+export const LIMITS = TODO_LIMITS
 export const KIND = 'todo'
 const DESCRIPTION_BYTES = 12_000
 const encoder = new TextEncoder()
@@ -148,23 +151,12 @@ export function checkedPatch(patch: TodoPatch): Result<TodoPatch> {
   if (patch.title !== undefined) {
     const title = patch.title.trim()
     if (title === '') return refused('a todo needs a title')
-    if (title.length > LIMITS.title) return refused(`a title is at most ${LIMITS.title} characters`)
     out.title = title
   }
-  if (patch.description !== undefined) {
-    if (patch.description.length > LIMITS.description) {
-      return refused(`a description is at most ${LIMITS.description} characters`)
-    }
-    out.description = patch.description
-  }
-  if (patch.labels !== undefined) {
-    const labels = [...new Set(patch.labels.map(cleanLabel).filter((one) => one !== ''))]
-    if (labels.length > LIMITS.labels) return refused(`a todo has at most ${LIMITS.labels} labels`)
-    if (labels.some((one) => one.length > LIMITS.label)) {
-      return refused(`a label is at most ${LIMITS.label} characters`)
-    }
-    out.labels = labels
-  }
+  if (patch.description !== undefined) out.description = patch.description
+  if (patch.labels !== undefined) out.labels = [...new Set(patch.labels.map(cleanLabel).filter((one) => one !== ''))]
+  const over = overLimit(out)
+  if (over) return refused(over)
   for (const key of ['start', 'deadline'] as const) {
     const day = patch[key]
     if (day === undefined) continue
