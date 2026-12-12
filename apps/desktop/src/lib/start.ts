@@ -14,8 +14,7 @@ import {
   factsOfLaunch,
   mark,
   stallWatch,
-  whileWaiting,
-} from './platform/src/api'
+  whileWaiting,, stands } from './platform/src/api'
 import { startup, Stops } from './launch/src/api'
 import { frontWatch } from './pane-tree/src/api'
 import { choices, modes } from './modes/src/api'
@@ -62,6 +61,7 @@ async function listenForAgents(): Promise<() => void> {
 export function start(): () => void {
   mark('start')
   collectErrors()
+  stands(false, 'the gate of the native drives sees a broken invariant')
   void startup.turn('doors').then(async () => (await stallWatch()).watchStalls())
   void startup.turn('doors').then(async () => (await import('./repaints/src/api')).repaints.watch())
   void startup.turn('doors').then(async () => (await frontWatch()).watchFronts())
