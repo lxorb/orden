@@ -327,6 +327,14 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     chats.keepDraft(CHAT, '', { as: 'kim', emptied: true })
     await vi.waitFor(() => expect(world.files.get('kim')?.drafts.has(CHAT)).toBe(false))
   })
+  test('are kept only for an account this run has held, never opening a store for an unknown one (lxorb/orden-issues#2198)', async () => {
+    await signedIn('bo')
+    chats.keepDraft(CHAT, 'not mine to keep', { as: 'stranger', emptied: false })
+    chats.keepDraft(CHAT, '', { as: 'stranger', emptied: true })
+    expect(await chats.answer(`c_8${'1'.repeat(31)}`, { body: 'forged', account: 'stranger' })).toBe(false)
+    await chats.reconnected()
+    expect([world.files.has('stranger'), world.sent]).toEqual([false, []])
+  })
   test('answered as sent or not, another account signed in meaning not (lxorb/orden-issues#2198)', async () => {
     await signedIn('jo')
     expect(await chats.answer(CHAT, { body: 'here', account: 'jo' })).toBe(true)

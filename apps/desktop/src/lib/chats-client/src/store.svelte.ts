@@ -125,6 +125,7 @@ class ChatsStore implements Chats {
     if (isNative && account.user) {
       const { nativeCache } = await import('./native-cache')
       cache = nativeCache(id)
+      this.held.add(id)
     }
     const engine = new ChatEngine(
       cache,
@@ -159,10 +160,10 @@ class ChatsStore implements Chats {
     this.ready = true
     await this.lookForPointers()
   }
-  private readonly deleted = new Set<string>()
+  private readonly held = new Set<string>()
   async forget(accountGone = false): Promise<void> {
     const cache = this.cache
-    if (accountGone && this.account) this.deleted.add(this.account)
+    if (accountGone && this.account) this.held.delete(this.account)
     this.stop()
     this.forgetFiles(true)
     if (cache) await leave(cache, accountGone).catch(() => undefined)
@@ -481,7 +482,7 @@ class ChatsStore implements Chats {
     return post
   }
   private async keepFor(as: string, key: string, text: string, join: boolean): Promise<void> {
-    if (this.deleted.has(as) || !isNative) return
+    if (!this.held.has(as) || !isNative) return
     const { nativeCache } = await import('./native-cache')
     const theirs = nativeCache(as)
     const before = (await theirs.drafts()).find((one) => one.chat === key)?.text ?? ''
