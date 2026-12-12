@@ -14,6 +14,8 @@ const world = vi.hoisted(() => ({
   refused: false,
   held: [] as (() => void)[],
   holding: false,
+  asked: [] as (() => void)[],
+  asking: false,
   sent: [] as string[],
   files: new Map<string, File>(),
 }))
@@ -26,6 +28,10 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
       const row = { id: CHAT, space: 'space', role: 'write', members: 2, lastSeq: 0, lastAt: null, lastBy: null }
       const listed = { ...row, readSeq: 0, mentions: 0, notify: null, mutedUntil: null, meta }
       return { chats: world.listed ? [listed] : [] }
+    }
+    if (path.endsWith('/members')) {
+      if (world.asking) await new Promise<void>((go) => world.asked.push(go))
+      return { members: [] }
     }
     const events = options.body?.events
     if (!path.endsWith('/events') || !events || !world.posting) throw new TypeError('Failed to fetch')
@@ -94,6 +100,8 @@ beforeEach(async () => {
     refused: false,
     held: [],
     holding: false,
+    asked: [],
+    asking: false,
     sent: [],
   })
   world.files = new Map()
@@ -170,5 +178,37 @@ describe('a chat the account stops listing (lxorb/orden-issues#2158)', () => {
     await chats.reconnected()
     await chats.retry(CHAT, message)
     await vi.waitFor(() => expect(world.sent).toEqual(['written while away']))
+  })
+})
+describe('words written as one account (lxorb/orden-issues#2175)', () => {
+  const sends = [
+    ['a share left for it', (chat: string) => chats.post(chat, { body: 'Ana’s', account: 'ana' })],
+    ['the composer', (chat: string) => chats.post(chat, { body: 'Ana’s' })],
+    ['a scheduled post', (chat: string) => chats.schedule(chat, { body: 'Ana’s' }, Date.now() + 3_600_000)],
+  ] as const
+  test.each(sends)(
+    'are never sent as another that signed in while they were on their way to the outbox (%s)',
+    async (_, write) => {
+      for (const [at, leaving] of (['signed out', 'deleted'] as const).entries()) {
+        await signedIn('ana')
+        world.asking = true
+        const posting = write(`c_${String(at + 2)}${'1'.repeat(31)}`)
+        await vi.waitFor(() => expect(world.asked).toHaveLength(1))
+        await chats.forget(leaving === 'deleted')
+        await signedIn('bo')
+        world.asking = false
+        for (const go of world.asked.splice(0)) go()
+        await expect(posting, leaving).rejects.toThrow()
+        await chats.reconnected()
+        expect([leaving, world.sent, [...(world.files.get('bo')?.outbox.keys() ?? [])]]).toEqual([leaving, [], []])
+        await chats.forget()
+      }
+    },
+  )
+  test('are sent as that account while it is the one here', async () => {
+    await signedIn('ana')
+    await chats.post(CHAT, { body: 'Ana’s', account: 'ana' })
+    await chats.post(CHAT, { body: 'Ana’s again' })
+    await vi.waitFor(() => expect(world.sent).toEqual(['Ana’s', 'Ana’s again']))
   })
 })

@@ -461,15 +461,21 @@ class ChatsStore implements Chats {
     if (mentions.length) post.mentions = mentions
     return post
   }
+  private sendAs(as: string | null, chat: string, event: Event): Promise<void> {
+    if (as === null || as !== this.account) throw new Error('written as another account')
+    return this.send(chat, event)
+  }
   async post(chat: string, draft: Draft): Promise<string> {
+    const as = draft.account ?? this.account
     const post = await this.postOf(chat, draft)
-    await this.send(chat, post)
+    await this.sendAs(as, chat, post)
     this.keepDraft(chat, '')
     return post.message
   }
   async schedule(chat: string, draft: Draft, sendAt: number): Promise<string> {
+    const as = draft.account ?? this.account
     const post = await this.postOf(chat, draft)
-    await this.send(chat, { kind: 'schedule', id: newId(), sendAt, post })
+    await this.sendAs(as, chat, { kind: 'schedule', id: newId(), sendAt, post })
     this.keepDraft(chat, '')
     return post.message
   }
@@ -506,6 +512,7 @@ class ChatsStore implements Chats {
     const engine = this.engine
     const me = this.me
     const cache = this.cache
+    const as = this.account
     if (!engine || !me || !cache) return null
     const now = Date.now()
     const waiting = engine
@@ -521,7 +528,7 @@ class ChatsStore implements Chats {
       .map((one) => one.message)
       .filter((one) => one.author === me && !one.deleted && now - one.at <= UNSEND_WITHIN)
       .at(-1)
-    if (!last) return null
+    if (!last || as !== this.account) return null
     await this.remove(chat, last.id)
     return last.body
   }

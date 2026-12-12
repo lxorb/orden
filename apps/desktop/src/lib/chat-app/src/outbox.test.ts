@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
   user: null as { id: string } | null,
-  forget: [] as ((kept: boolean, accountGone: boolean) => void)[],
+  forget: [] as ((kept: boolean, accountGone: boolean, user: string | null) => void)[],
 }))
 vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined })
 vi.mock('../../accounts/src/api', () => ({
@@ -11,17 +11,26 @@ vi.mock('../../accounts/src/api', () => ({
     get user() {
       return world.user
     },
-    forgetWithSession: (clear: (kept: boolean, accountGone: boolean) => void) => void world.forget.push(clear),
+    forgetWithSession: (clear: (kept: boolean, accountGone: boolean, user: string | null) => void) =>
+      void world.forget.push(clear),
   },
 }))
 const { leave, outbox } = await import('./outbox')
 interface Draft {
   body: string
   message?: string
+  account?: string
   files?: { name: string }[]
 }
 function carrier() {
-  const held = { online: true, up: true, posted: [] as { chat: string; draft: Draft }[], gone: 0 }
+  const held = {
+    online: true,
+    up: true,
+    posted: [] as { chat: string; draft: Draft }[],
+    gone: 0,
+    uploads: [] as (() => void)[],
+    slow: false,
+  }
   const box = outbox(
     {
       get ready() {
@@ -29,10 +38,12 @@ function carrier() {
       },
       post: (chat, draft) => {
         if (!held.online) return Promise.reject(new Error('offline'))
+        if (draft.account !== world.user?.id) return Promise.reject(new Error('another account is here'))
         held.posted.push({ chat, draft })
         return Promise.resolve()
       },
       refOf: async (file) => {
+        if (held.slow) await new Promise<void>((go) => held.uploads.push(go))
         if (!held.online) throw new Error('the file did not go up')
         return { hash: await file.text(), name: file.name, size: file.size, type: file.type }
       },
@@ -47,7 +58,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
-  for (const one of world.forget) one(false, true)
+  for (const one of world.forget) for (const user of ['ada', 'lucile']) one(false, true, user)
 })
 test('words and files left with no network go out once, in order, when it is back', async () => {
   const { held, box } = carrier()
@@ -76,7 +87,7 @@ test('a share of one account is never sent by another, outlives a sign-out, and 
   expect(await box.flush()).toBe(true)
   expect(held.posted).toEqual([])
   const stop = box.watch()
-  for (const one of world.forget) one(false, false)
+  for (const one of world.forget) one(false, false, 'ada')
   world.user = { id: 'ada' }
   await vi.waitFor(async () => expect(await box.flush()).toBe(true))
   expect(held.posted.map((one) => one.draft.body)).toEqual(['Mine'])
@@ -87,11 +98,51 @@ test('a share goes with its account when the account is deleted (lxorb/orden-iss
   held.up = false
   await leave([{ chat: 'c1', body: 'Mine', files: [] }])
   const stop = box.watch()
-  for (const one of world.forget) one(true, true)
+  world.user = null
+  for (const one of world.forget) one(true, true, 'ada')
   held.up = true
+  expect(await box.flush()).toBe(false)
+  world.user = { id: 'ada' }
   await vi.waitFor(async () => expect(await box.flush()).toBe(true))
   expect(held.posted).toEqual([])
   stop()
+})
+test('deleting an account takes its shares and leaves every other account’s (lxorb/orden-issues#2175)', async () => {
+  const { held, box } = carrier()
+  held.up = false
+  await leave([{ chat: 'c1', body: 'Ada’s', files: [] }])
+  world.user = { id: 'lucile' }
+  await leave([{ chat: 'c2', body: 'Lucile’s', files: [] }])
+  const stop = box.watch()
+  for (const one of world.forget) one(true, true, 'ada')
+  expect(await box.flush()).toBe(false)
+  held.up = true
+  await vi.waitFor(async () => expect(await box.flush()).toBe(true))
+  world.user = { id: 'ada' }
+  expect(await box.flush()).toBe(true)
+  expect(held.posted.map((one) => one.draft.body)).toEqual(['Lucile’s'])
+  stop()
+})
+test('a share on its way when its account leaves is never sent as the next one, and waits for its own (lxorb/orden-issues#2175)', async () => {
+  for (const deleted of [false, true]) {
+    const { held, box } = carrier()
+    held.slow = true
+    world.user = { id: 'ada' }
+    await leave([{ chat: 'c1', body: 'Ada’s', files: [FILE] }])
+    const stop = box.watch()
+    await vi.waitFor(() => expect(held.uploads).toHaveLength(1))
+    world.user = null
+    for (const one of world.forget) one(deleted, deleted, 'ada')
+    world.user = { id: 'lucile' }
+    held.slow = false
+    for (const go of held.uploads.splice(0)) go()
+    expect(await box.flush()).toBe(true)
+    expect([deleted, held.posted]).toEqual([deleted, []])
+    world.user = { id: 'ada' }
+    await vi.waitFor(async () => expect(await box.flush()).toBe(true))
+    expect([deleted, held.posted.map((one) => one.draft.body)]).toEqual([deleted, deleted ? [] : ['Ada’s']])
+    stop()
+  }
 })
 test('a share that could not go for three days is given up, and said so', async () => {
   const { held, box } = carrier()

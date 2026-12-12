@@ -45,6 +45,7 @@ export interface Draft {
   preview?: Preview
   alsoToChat?: boolean
   via?: { agent: string }
+  account?: string
 }
 export interface Scheduled {
   id: string

@@ -110,8 +110,8 @@ class Session {
   readonly known = $derived<Known | null>(this.user ?? (this.unreached ? this.lastKnown : null))
   readonly name = $derived(this.known ? called(this.known) : (this.guest?.name ?? null))
   readonly syncable = $derived(this.signedIn && !this.settling)
-  private readonly alsoForget = new Set<(kept: boolean, accountGone: boolean) => void>()
-  forgetWithSession(clear: (kept: boolean, accountGone: boolean) => void) {
+  private readonly alsoForget = new Set<(kept: boolean, accountGone: boolean, user: string | null) => void>()
+  forgetWithSession(clear: (kept: boolean, accountGone: boolean, user: string | null) => void) {
     this.alsoForget.add(clear)
   }
   private readonly unheard = new Set<() => void>()
@@ -397,6 +397,7 @@ class Session {
     void this.asked(token).then((done) => done || this.askLater(token, tries))
   }
   private forget(kept = false, accountGone = false) {
+    const user = this.user?.id ?? null
     clearTimeout(this.asking)
     arriving.reset()
     usage.reset()
@@ -416,7 +417,7 @@ class Session {
     this.deletedSpaces = []
     this.lockedSpaces = []
     this.listed = false
-    for (const clear of this.alsoForget) clear(kept, accountGone)
+    for (const clear of this.alsoForget) clear(kept, accountGone, user)
   }
   private resendTimer: ReturnType<typeof setInterval> | undefined
   private startResendTimer(seconds: number) {

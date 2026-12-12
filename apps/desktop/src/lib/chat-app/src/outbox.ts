@@ -20,7 +20,7 @@ interface Kept extends Parcel {
 }
 export interface Carrier {
   readonly ready: boolean
-  post(chat: string, draft: { body: string; message?: string; files?: FileRef[] }): Promise<unknown>
+  post(chat: string, draft: { body: string; message?: string; account?: string; files?: FileRef[] }): Promise<unknown>
   refOf(file: File): Promise<FileRef>
 }
 const STORE = 'parcels'
@@ -38,6 +38,18 @@ async function within<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) 
     tx.onabort = () => failed(tx.error ?? new Error('the shares to send could not be kept'))
   })
 }
+async function dropAll(user: string): Promise<void> {
+  await within('readwrite', (store) => {
+    const walking = store.openCursor()
+    walking.onsuccess = () => {
+      const at = walking.result
+      if (!at) return
+      if ((at.value as Kept).account === user) at.delete()
+      at.continue()
+    }
+    return walking
+  })
+}
 const fileOf = (one: ParcelFile): File => new File([new Uint8Array(one.bytes)], one.name, { type: one.type })
 export async function leave(parcels: readonly Parcel[]): Promise<void> {
   const who = account.user?.id
@@ -52,10 +64,16 @@ export function outbox(carrier: Carrier, gaveUp: () => void) {
   let running: Promise<boolean> | null = null
   let waits = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  let dropped: Promise<void> = Promise.resolve()
   async function send(one: Kept): Promise<boolean> {
     try {
       const files = await Promise.all(one.files.map((file) => carrier.refOf(fileOf(file))))
-      await carrier.post(one.chat, { body: one.body, message: one.id, ...(files.length ? { files } : {}) })
+      await carrier.post(one.chat, {
+        body: one.body,
+        message: one.id,
+        account: one.account,
+        ...(files.length ? { files } : {}),
+      })
     } catch (error) {
       if (Date.now() - (ulidTime(one.id) ?? 0) < PATIENCE) return false
       log('error', `share: not sent in three days: ${String(error)}`)
@@ -65,6 +83,7 @@ export function outbox(carrier: Carrier, gaveUp: () => void) {
     return true
   }
   async function sendAll(): Promise<boolean> {
+    await dropped
     const who = account.user?.id
     if (!carrier.ready || !who) return false
     const all = await within('readonly', (store) => store.getAll() as IDBRequest<Kept[]>)
@@ -93,8 +112,14 @@ export function outbox(carrier: Carrier, gaveUp: () => void) {
     watch(): () => void {
       const go = () => void flush()
       window.addEventListener('online', go)
-      account.forgetWithSession((_kept, accountGone) => {
-        if (accountGone) void within('readwrite', (store) => store.clear()).catch(() => undefined)
+      account.forgetWithSession((_kept, accountGone, user) => {
+        if (accountGone && user) {
+          dropped = dropped
+            .then(() => dropAll(user))
+            .catch((error: unknown) =>
+              log('warn', `share: a deleted account's shares were not dropped: ${String(error)}`),
+            )
+        }
       })
       go()
       return () => {
