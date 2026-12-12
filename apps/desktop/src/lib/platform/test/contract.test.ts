@@ -538,7 +538,7 @@ async function written(
 }
 function sources(folder: string): string[] {
   return readdirSync(folder, { recursive: true, encoding: 'utf8' })
-    .filter((one) => /\.(ts|svelte)$/.test(one) && !one.endsWith('.test.ts'))
+    .filter((one) => /\.(ts|svelte|js|mjs)$/.test(one) && !/\.test\.(ts|js|mjs)$/.test(one))
     .map((one) => join(folder, one))
 }
 const LIB = join(APP, 'src/lib')
