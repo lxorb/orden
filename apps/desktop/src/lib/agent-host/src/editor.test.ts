@@ -57,6 +57,10 @@ vi.mock('../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../panes/src/api')>()),
   views,
 }))
+vi.mock('../../platform/src/api', async (original) => ({
+  ...(await original<typeof import('../../platform/src/api')>()),
+  reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
+}))
 vi.mock('../../agent-verbs/src/api', async (original) => ({
   ...(await original<typeof import('../../agent-verbs/src/api')>()),
   namedTab: (call: { args: { tab?: unknown } }) => {
@@ -82,7 +86,7 @@ function call(args: Record<string, unknown>, scopes = ['editor']) {
   return {
     verb: 'note_editor',
     args,
-    caller: callerOf({ id: 'claude', name: 'Claude', scopes, mode: 'unsupervised' }),
+    caller: callerOf({ id: 'claude', name: 'Claude', scopes, mode: 'unsupervised', spaces: 'all' }),
   }
 }
 const asReader = (args: Record<string, unknown>) => ({ verb: 'note_editor', args, caller: { agent: null } })
@@ -96,7 +100,7 @@ afterEach(() => {
   views.held.clear()
 })
 describe('a note’s editor', () => {
-  test('a protected note the reader has not let agents read shows an agent nothing of itself', () => {
+  test('a protected note the reader has not let agents read shows an agent nothing of itself', async () => {
     locked.add('/s/Work/Plan.md')
     try {
       for (const args of [
@@ -106,14 +110,16 @@ describe('a note’s editor', () => {
         { op: 'reveal', line: 2 },
         { op: 'mark', marks: [{ from: { line: 1 }, to: { line: 1 }, message: 'x' }] },
       ]) {
-        expect(() => noteEditor(call({ tab: 'n1', ...args }, ['editor', 'workspace.focus']))).toThrow(/protected/)
+        await expect(noteEditor(call({ tab: 'n1', ...args }, ['editor', 'workspace.focus']))).rejects.toThrow(
+          /protected/,
+        )
       }
     } finally {
       locked.clear()
     }
   })
-  test('its selections are read by an agent, and set only by the reader', () => {
-    expect(noteEditor(call({ tab: 'n1', op: 'selection' }))).toMatchObject({
+  test('its selections are read by an agent, and set only by the reader', async () => {
+    expect(await noteEditor(call({ tab: 'n1', op: 'selection' }))).toMatchObject({
       result: { selections: [{ anchor: { line: 1, ch: 0 }, head: { line: 1, ch: 0 } }] },
     })
     const select = {
@@ -121,24 +127,24 @@ describe('a note’s editor', () => {
       op: 'select',
       selections: [{ anchor: { line: 2, ch: 0 }, head: { line: 2, ch: 6 } }],
     }
-    expect(() => noteEditor(call(select, ['editor', 'workspace.focus']))).toThrow(/the reader's to do/)
-    expect(noteEditor(asReader(select))).toMatchObject({
+    await expect(noteEditor(call(select, ['editor', 'workspace.focus']))).rejects.toThrow(/the reader's to do/)
+    expect(await noteEditor(asReader(select))).toMatchObject({
       result: { selections: [{ text: 'second' }] },
     })
   })
-  test('the selections of a note others write in are read as data', () => {
+  test('the selections of a note others write in are read as data', async () => {
     const select = {
       tab: 'n1',
       op: 'select',
       selections: [{ anchor: { line: 2, ch: 0 }, head: { line: 2, ch: 6 } }],
     }
-    expect(noteEditor(call({ tab: 'n1', op: 'selection' }))).not.toHaveProperty('untrusted')
+    expect(await noteEditor(call({ tab: 'n1', op: 'selection' }))).not.toHaveProperty('untrusted')
     othersWrite.add('/s/Work/Plan.md')
     try {
-      expect(noteEditor(call({ tab: 'n1', op: 'selection' }))).toMatchObject({
+      expect(await noteEditor(call({ tab: 'n1', op: 'selection' }))).toMatchObject({
         untrusted: 'shared space Work',
       })
-      expect(noteEditor(asReader(select))).toMatchObject({
+      expect(await noteEditor(asReader(select))).toMatchObject({
         result: { selections: [{ text: 'second' }] },
         untrusted: 'shared space Work',
       })
@@ -146,7 +152,7 @@ describe('a note’s editor', () => {
       othersWrite.clear()
     }
   })
-  test('at most 500 selections are set or read, with at most 20000 characters of their words', () => {
+  test('at most 500 selections are set or read, with at most 20000 characters of their words', async () => {
     const view = new EditorView({
       state: EditorState.create({
         doc: `${'word '.repeat(6000)}\n${'x\n'.repeat(700)}`,
@@ -159,12 +165,12 @@ describe('a note’s editor', () => {
     const place = (line: number) => ({ line, ch: 0 })
     const many = (count: number) =>
       Array.from({ length: count }, (_, at) => ({ anchor: place(at + 2), head: place(at + 2) }))
-    expect(() => noteEditor(asReader({ tab: 'n1', op: 'select', selections: many(501) }))).toThrow(
+    await expect(noteEditor(asReader({ tab: 'n1', op: 'select', selections: many(501) }))).rejects.toThrow(
       /at most 500 selections/,
     )
     expect(view.state.selection.ranges).toHaveLength(1)
     select(view, [{ anchor: place(1), head: { line: 1, ch: 30_000 } }, ...many(599)])
-    const read = noteEditor(call({ tab: 'n1', op: 'selection' })) as {
+    const read = (await noteEditor(call({ tab: 'n1', op: 'selection' }))) as {
       result: { selections: { text: string; truncated?: true }[]; more?: number }
     }
     expect(read.result.selections).toHaveLength(500)
@@ -172,22 +178,22 @@ describe('a note’s editor', () => {
     expect(read.result.selections[0]?.text).toHaveLength(20_000)
     expect(read.result.selections[0]?.truncated).toBe(true)
   })
-  test('at most 500 marks, each saying at most 2000 characters', () => {
+  test('at most 500 marks, each saying at most 2000 characters', async () => {
     const mark = (message: string) => ({
       from: { line: 1, ch: 0 },
       to: { line: 1, ch: 3 },
       message,
     })
-    expect(() =>
+    await expect(
       noteEditor(call({ tab: 'n1', op: 'mark', marks: Array.from({ length: 501 }, () => mark('x')) })),
-    ).toThrow(/at most 500 marks/)
-    expect(() => noteEditor(call({ tab: 'n1', op: 'mark', marks: [mark('x'.repeat(2001))] }))).toThrow(
+    ).rejects.toThrow(/at most 500 marks/)
+    await expect(noteEditor(call({ tab: 'n1', op: 'mark', marks: [mark('x'.repeat(2001))] }))).rejects.toThrow(
       /at most 2000 characters/,
     )
     expect(document.querySelector('.cm-agent-mark')).toBeNull()
   })
-  test('marks are drawn, kept for the note and drawn again in an editor built later', () => {
-    noteEditor(
+  test('marks are drawn, kept for the note and drawn again in an editor built later', async () => {
+    await noteEditor(
       call({
         tab: 'n1',
         op: 'mark',
@@ -205,11 +211,11 @@ describe('a note’s editor', () => {
     for (const view of open.splice(0)) view.destroy()
     editorFor('p1', 'teh plan\nsecond line\n')
     expect(document.querySelector('.cm-agent-mark-warning')?.getAttribute('title')).toBe('the?')
-    noteEditor(call({ tab: 'n1', op: 'clear_marks' }))
+    await noteEditor(call({ tab: 'n1', op: 'clear_marks' }))
     expect(document.querySelector('.cm-agent-mark')).toBeNull()
   })
-  test('marks go with an agent that goes', () => {
-    noteEditor(
+  test('marks go with an agent that goes', async () => {
+    await noteEditor(
       call({
         tab: 'n1',
         op: 'mark',
@@ -219,10 +225,10 @@ describe('a note’s editor', () => {
     keepMarksOf(new Set(['codex']))
     expect(document.querySelector('.cm-agent-mark')).toBeNull()
   })
-  test('a note not on screen has no editor but keeps its marks for when it is', () => {
-    expect(() => noteEditor(call({ tab: 'n2', op: 'selection' }))).toThrow(/not on screen/)
+  test('a note not on screen has no editor but keeps its marks for when it is', async () => {
+    await expect(noteEditor(call({ tab: 'n2', op: 'selection' }))).rejects.toThrow(/not on screen/)
     expect(
-      noteEditor(
+      await noteEditor(
         call({
           tab: 'n2',
           op: 'mark',
@@ -231,15 +237,15 @@ describe('a note’s editor', () => {
       ),
     ).toMatchObject({ result: { marks: 1 } })
   })
-  test('a line is revealed and a line folded only by the reader, never by an agent', () => {
+  test('a line is revealed and a line folded only by the reader, never by an agent', async () => {
     for (const args of [
       { op: 'reveal', line: 2 },
       { op: 'fold', line: 1 },
     ]) {
-      expect(() => noteEditor(call({ tab: 'n1', ...args }, ['editor', 'workspace.focus']))).toThrow(
+      await expect(noteEditor(call({ tab: 'n1', ...args }, ['editor', 'workspace.focus']))).rejects.toThrow(
         /the reader's to do/,
       )
     }
-    expect(noteEditor(asReader({ tab: 'n1', op: 'reveal', line: 2 }))).toMatchObject({ result: { line: 2 } })
+    expect(await noteEditor(asReader({ tab: 'n1', op: 'reveal', line: 2 }))).toMatchObject({ result: { line: 2 } })
   })
 })

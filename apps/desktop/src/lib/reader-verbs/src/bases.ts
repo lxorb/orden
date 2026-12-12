@@ -2,12 +2,12 @@ import type { Base, Context } from '@orden/bases'
 import { AgentError, clockOf, queryBase as queried, readBase } from '@orden/bases/agent'
 import { linkContext } from '@orden/bases/links'
 import { said, type Said } from '../../automation/src/api'
-import { insideSpace, invoke } from '../../platform/src/api'
+import { insideSpace } from '../../platform/src/api'
 import { reachedByOthersIn } from '../../sharing/src/api'
 import { guardedAt } from './guard'
-import { readable, seen } from './guarded'
+import { noteWords, seen } from './guarded'
 import { need } from './need'
-import { judgedForWriting, type Place } from './places'
+import { judgedForWriting, type Place, type Reaching } from './places'
 import { Refused } from './refused'
 
 export async function rowsStore() {
@@ -30,13 +30,13 @@ export function sourceOf(places: readonly Place[]): string | null {
   return shared.length ? `shared space ${shared.map((one) => one.space.name).join(', ')}` : null
 }
 export async function baseAt(
+  call: Reaching,
   place: Place,
   asked: string,
 ): Promise<{ place: Place; relative: string; text: string; base: Base }> {
   const relative = judgedForWriting(asked)
   if (!/\.base$/i.test(relative)) throw new Refused('bad_arguments', `${relative} is not a .base file`)
-  readable(insideSpace(place.space.root, relative), relative)
-  const text = await invoke<string>('read_note', { path: insideSpace(place.space.root, relative) }).catch(() => null)
+  const text = await noteWords(call, insideSpace(place.space.root, relative), relative)
   if (text === null) throw new Refused('no_such_file', `there is no ${relative} in ${place.space.name}`)
   try {
     return { place, relative, text, base: readBase(text) }
@@ -46,8 +46,8 @@ export async function baseAt(
     throw new Refused('bad_arguments', `${relative} does not read as a base${where}`)
   }
 }
-async function baseToAnswer(place: Place, asked: string) {
-  const found = await baseAt(place, asked)
+async function baseToAnswer(call: Reaching, place: Place, asked: string) {
+  const found = await baseAt(call, place, asked)
   const base = guardedAt(found.base, insideSpace(found.place.space.root, found.relative))
   if (!base) throw new Refused('bad_arguments', `${found.relative} could take too long to answer`)
   return { ...found, base }
@@ -59,9 +59,13 @@ function readYaml(yaml: string): Base {
     throw new Refused('bad_arguments', `the yaml does not read: ${String(error)}`)
   }
 }
-export async function queryBaseAt(place: Place, args: Said): Promise<{ answer: unknown; source: string | null }> {
+export async function queryBaseAt(
+  call: Reaching,
+  place: Place,
+  args: Said,
+): Promise<{ answer: unknown; source: string | null }> {
   const yaml = said(args, 'yaml')
-  const base = yaml === null ? (await baseToAnswer(place, need(args, 'path'))).base : readYaml(yaml)
+  const base = yaml === null ? (await baseToAnswer(call, place, need(args, 'path'))).base : readYaml(yaml)
   const rows = await rowsStore()
   const seenRows = rows.of(place.space.name).filter((row) => seen(insideSpace(place.space.root, row.path)))
   try {

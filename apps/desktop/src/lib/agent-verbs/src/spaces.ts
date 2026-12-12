@@ -1,34 +1,14 @@
-import type { Reach } from '@orden/contracts'
-import { holds, threadSpaceOf } from '../../automation/src/api'
-import { foldedPath, insideSpace, reachedAt, relativeTo, spaceHolding } from '../../platform/src/api'
+import { threadSpaceOf } from '../../automation/src/api'
+import { insideSpace, relativeTo, spaceHolding } from '../../platform/src/api'
 import { canWriteAt, reachedAs, reachedByOthersIn } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, maybe } from './call'
-import { type Place, placeFor, reachable, reaches, Refused, seen } from '../../reader-verbs/src/api'
+import { pathInReach, type Place, placeFor, reaches, reachesSpace, Refused } from '../../reader-verbs/src/api'
 
-export function reachesSpace(call: Call, id: string | null): boolean {
-  const agent = call.caller.agent
-  if (agent === null || agent.spaces === 'all') return true
-  return id !== null && reachable(call).some((one) => one.id === id)
-}
 export function homeOfTab(tab: Tab): string | null {
   if (tab.path === null) return tab.note.home ?? null
   return spaceHolding(workspace.spaces, tab.path)?.id ?? null
-}
-function pathInReach(call: Call, path: string): boolean {
-  const home = spaceHolding(workspace.spaces, path)
-  if (home) return reachesSpace(call, home.id)
-  return holds(call.caller, 'files')
-}
-export const agentReach =
-  (call: Call): Reach =>
-  (path) =>
-    foldedPath(path) === path && pathInReach(call, path) && seen(path)
-export async function reachedOnDisk(call: Call, path: string, shown: string): Promise<string> {
-  const real = await reachedAt(agentReach(call), path)
-  if (real === null) throw new Refused('not_found', `there is no ${shown}`)
-  return real
 }
 export function tabsInReach(call: Call): Tab[] {
   const agent = call.caller.agent
@@ -75,4 +55,14 @@ export function writableAt(place: Place, path: string): void {
     throw new Refused('read_only', `${place.space.name} is shared with you to read`)
   }
 }
-export { judged, judgedForWriting, type Place, placeFor, reachable } from '../../reader-verbs/src/api'
+export {
+  agentReach,
+  bytesAt,
+  judged,
+  judgedForWriting,
+  type Place,
+  placeFor,
+  reachable,
+  reachesSpace,
+  readable,
+} from '../../reader-verbs/src/api'

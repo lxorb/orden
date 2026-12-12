@@ -33,14 +33,14 @@ import {
   writableAt,
 } from '../../agent-verbs/src/api'
 import { inTurn } from '../../agent-docs/src/api'
-import { readable, readerBases, readerTodos } from '../../reader-verbs/src/api'
-import { at, made, noteOf } from './notes'
+import { noteWords, readerBases, readerTodos, unlocked } from '../../reader-verbs/src/api'
+import { at, made, type Named, noteOf, readFirst } from './notes'
 import { notes } from './docs'
 
 type Refusing = (error: unknown) => never
 async function baseAt(call: Call, name = 'path') {
   const place = placeOf(call)
-  return (await readerBases()).baseAt(place, need(call, name))
+  return (await readerBases()).baseAt(call, place, need(call, name))
 }
 function reachTodos(call: Call): void {
   if (!reachesSpace(call, null))
@@ -70,11 +70,8 @@ export async function updateTask(call: Call): Promise<AgentAnswer> {
 function writableNote(call: Call, path: string) {
   return noteOf({ ...call, args: { ...call.args, tab: null, path } }, true)
 }
-async function rewritten<T>(
-  call: Call,
-  note: ReturnType<typeof noteOf>,
-  work: (text: string) => { text: string; said: T },
-): Promise<T> {
+async function rewritten<T>(call: Call, note: Named, work: (text: string) => { text: string; said: T }): Promise<T> {
+  await readFirst(call, note)
   for (let tries = 0; ; tries++) {
     const read = await notes.readNote(at(note), ['text'])
     const { text, said } = work(read.text ?? '')
@@ -89,7 +86,7 @@ async function rewritten<T>(
 }
 export async function queryBase(call: Call): Promise<AgentAnswer> {
   const place = placeOf(call)
-  const { answer, source } = await (await readerBases()).queryBaseAt(place, call.args)
+  const { answer, source } = await (await readerBases()).queryBaseAt(call, place, call.args)
   return done(answer, source)
 }
 async function freePath(place: Place, folder: string, name: string): Promise<string> {
@@ -101,7 +98,7 @@ async function freePath(place: Place, folder: string, name: string): Promise<str
   }
   throw new Refused('exists', `${name} is taken a hundred times over in ${folder || 'the space'}`)
 }
-async function templateOf(place: Place, link: string | undefined, rows: readonly Row[]): Promise<string> {
+async function templateOf(call: Call, place: Place, link: string | undefined, rows: readonly Row[]): Promise<string> {
   if (!link) return ''
   const wanted = link.toLowerCase().replace(/\.md$/i, '')
   const found = rows.find(
@@ -110,8 +107,7 @@ async function templateOf(place: Place, link: string | undefined, rows: readonly
       (row.path.toLowerCase().replace(/\.md$/i, '') === wanted || row.file.basename.toLowerCase() === wanted),
   )
   if (!found) return ''
-  readable(onDisk(place, found.path), found.path)
-  return (await workspace.noteText(onDisk(place, found.path))) ?? ''
+  return (await noteWords(call, onDisk(place, found.path), found.path)) ?? ''
 }
 export async function addRow(call: Call): Promise<AgentAnswer> {
   const { place, relative, base } = await baseAt(call, 'base')
@@ -125,10 +121,10 @@ export async function addRow(call: Call): Promise<AgentAnswer> {
   const bases = await readerBases()
   const refused: Refusing = bases.refused
   const rows = await bases.rowsStore()
-  const template = await templateOf(place, where.template, rows.of(place.space.name))
+  const template = await templateOf(call, place, where.template, rows.of(place.space.name))
   const name = judgedForWriting(noteName(maybe(call, 'title') ?? 'Untitled'))
   const path = await freePath(place, folder, name)
-  readable(onDisk(place, path), path)
+  unlocked(onDisk(place, path), path)
   writableAt(place, onDisk(place, path))
   const question = await asked(call, null, `Make ${shownPath(path)} in ${place.space.name}`)
   if (question) return question
@@ -153,7 +149,7 @@ export async function editRows(call: Call): Promise<AgentAnswer> {
     throw new Refused('bad_arguments', 'properties is an object of property names and values')
   }
   const refused: Refusing = (await readerBases()).refused
-  const named = paths.map((path) => writableNote(call, path))
+  const named = await Promise.all(paths.map((path) => writableNote(call, path)))
   const question = await asked(call, null, `Set properties on ${named.length} notes`)
   if (question) return question
   const going = await stopWatch(call)

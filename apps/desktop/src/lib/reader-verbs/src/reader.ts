@@ -17,6 +17,6 @@ export const tasksReader: TasksReaderPort = {
     if (!basesOn()) {
       throw new Refused('not_granted', 'databases are turned off; the reader turns it on in Settings, Experimental')
     }
-    return (await queryBaseAt(placeFor({ caller: READER }, said(args, 'space')), args)).answer
+    return (await queryBaseAt({ caller: READER }, placeFor({ caller: READER }, said(args, 'space')), args)).answer
   },
 }

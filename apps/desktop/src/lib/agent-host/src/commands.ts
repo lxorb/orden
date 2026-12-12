@@ -160,12 +160,12 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   if (path !== null && !isExport(id)) throw new Refused('bad_arguments', `${id} opens no file dialog to take a path`)
   if (undoes(id)) await everySpaceInReach(call, id)
   if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
-  keptOut(id, scopes ?? [])
+  await keptOut(call, id, scopes ?? [])
   const category = ASKS[id] ?? (asksOfSetting(id) ? 'settings' : null)
   const question = await asked(call, category, found.label)
   if (question) return question
   sameFront(front, id)
-  keptOut(id, scopes ?? [])
+  await keptOut(call, id, scopes ?? [])
   if (path === null) {
     found.run(undefined, agentReach(call))
     return done({ id, label: found.label })
@@ -181,14 +181,14 @@ function sameFront(was: readonly unknown[], id: string): void {
     throw new Refused('failed', `${id} did not run: what is in front changed while it waited`)
   }
 }
-function keptOut(id: string, scopes: readonly Scope[]): void {
+async function keptOut(call: Call, id: string, scopes: readonly Scope[]): Promise<void> {
   const kept = keptFromAgents(id, {
     front: seen(workspace.active?.path ?? ''),
     space: protection.agentsMayAllOf(workspace.activeSpace?.root ?? ''),
     everywhere: protection.agentsMayAllOf(),
   })
   if (kept) throw new Refused('protected', kept)
-  reachesNothingShut(id, scopes)
+  await reachesNothingShut(call, id, scopes)
 }
 async function everySpaceInReach(call: Call, id: string): Promise<void> {
   const agent = call.caller.agent
@@ -197,10 +197,10 @@ async function everySpaceInReach(call: Call, id: string): Promise<void> {
   }
   await nothingLockedWaits(null)
 }
-function reachesNothingShut(id: string, scopes: readonly Scope[]): void {
+async function reachesNothingShut(call: Call, id: string, scopes: readonly Scope[]): Promise<void> {
   const note = workspace.active?.path
   const touches = isExport(id) || scopes.includes('notes.write')
-  if (note && touches) readable(note, 'The note in front')
+  if (note && touches) await readable(call, note, 'The note in front')
 }
 async function withPath(call: Call, found: Command, path: string): Promise<AgentAnswer> {
   const agent = call.caller.agent

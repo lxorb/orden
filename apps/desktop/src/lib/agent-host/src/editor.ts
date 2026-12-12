@@ -73,10 +73,10 @@ function listOf(call: Call, name: string, most: number): Record<string, unknown>
   return value.map((one) => (typeof one === 'object' && one !== null ? one : {}) as Record<string, unknown>)
 }
 const SEVERITIES: readonly Severity[] = ['error', 'warning', 'info']
-export function noteEditor(call: Call): AgentAnswer {
+export async function noteEditor(call: Call): Promise<AgentAnswer> {
   const agent = call.caller.agent
   const { tab, relative } = namedTab(call, ['note'], 'a note')
-  if (tab.note.path !== null) readable(tab.note.path, relative ?? tab.note.path)
+  if (tab.note.path !== null) await readable(call, tab.note.path, relative ?? tab.note.path)
   const op = need(call, 'op')
   const view = workspace.showing(tab.paneId) === tab ? views.of(tab.paneId) : undefined
   if (op === 'mark' || op === 'clear_marks') {

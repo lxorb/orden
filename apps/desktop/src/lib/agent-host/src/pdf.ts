@@ -27,16 +27,15 @@ import {
   type Place,
   placeOf,
   namedTab,
-  reachedOnDisk,
 } from '../../agent-verbs/src/api'
 import { pagesAsked, quadsOver, quoteIn, type Run, runsOf } from './pdf-text'
 
 const MOST_CHARACTERS = 200_000
-function pdfOf(call: Call): { place: Place; relative: string; path: string } {
+async function pdfOf(call: Call): Promise<{ place: Place; relative: string; path: string }> {
   if (maybe(call, 'tab') !== null) {
     const { place, relative } = namedTab(call, ['pdf'], 'a PDF')
     if (relative === null) throw new Refused('by_hand', 'that PDF is outside every space')
-    return pdfOf({
+    return await pdfOf({
       ...call,
       args: { ...call.args, tab: null, path: relative, space: place.space.id },
     })
@@ -44,8 +43,7 @@ function pdfOf(call: Call): { place: Place; relative: string; path: string } {
   const place = placeOf(call)
   const relative = judged(need(call, 'path'))
   if (!isPdfTarget(relative)) throw new Refused('bad_arguments', `${relative} is not a PDF`)
-  readable(onDisk(place, relative), relative)
-  return { place, relative, path: onDisk(place, relative) }
+  return { place, relative, path: await readable(call, onDisk(place, relative), relative) }
 }
 async function opened(path: string) {
   return openDocument(path).catch(() => {
@@ -53,8 +51,7 @@ async function opened(path: string) {
   })
 }
 export async function readPdf(call: Call): Promise<AgentAnswer> {
-  const { relative, path: given } = pdfOf(call)
-  const path = await reachedOnDisk(call, given, relative)
+  const { relative, path } = await pdfOf(call)
   const held = await opened(path)
   try {
     const count = held.doc.numPages
@@ -89,8 +86,7 @@ const HELD: Record<Held, string> = {
   damaged: 'the highlights file beside that PDF is damaged, so it was left as it is',
 }
 export async function pdfHighlights(call: Call): Promise<AgentAnswer> {
-  const { relative, path } = pdfOf(call)
-  await reachedOnDisk(call, path, relative)
+  const { relative, path } = await pdfOf(call)
   const sheet = await loadHighlights(path)
   switch (need(call, 'op')) {
     case 'list': {

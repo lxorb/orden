@@ -24,16 +24,16 @@ import { readable } from '../../reader-verbs/src/api'
 function idOf(version: Version): string {
   return `${version.path === null ? 'account' : 'device'}:${version.at}`
 }
-function noteOf(call: Call, writing = false): { place: Place; relative: string; path: string } {
+async function noteOf(call: Call, writing = false): Promise<{ place: Place; relative: string; path: string }> {
   const place = placeOf(call)
   const asked = (writing ? judgedForWriting : judged)(need(call, 'path'))
   const relative = notePath(asked) ?? asked
   const path = onDisk(place, relative)
-  readable(path, relative)
+  await readable(call, path, relative)
   return { place, relative, path }
 }
 export async function listVersions(call: Call): Promise<AgentAnswer> {
-  const { place, relative, path } = noteOf(call)
+  const { place, relative, path } = await noteOf(call)
   const versions = await versionsOf(path)
   return done(
     versions.map((one) => ({
@@ -46,7 +46,7 @@ export async function listVersions(call: Call): Promise<AgentAnswer> {
   )
 }
 export async function restoreVersion(call: Call): Promise<AgentAnswer> {
-  const { place, relative, path } = noteOf(call, true)
+  const { place, relative, path } = await noteOf(call, true)
   writableAt(place, path)
   const wanted = need(call, 'version')
   const version = (await versionsOf(path)).find((one) => idOf(one) === wanted)

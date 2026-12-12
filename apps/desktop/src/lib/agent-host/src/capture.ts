@@ -60,7 +60,7 @@ async function pageIn(call: Call, tab: string, shape: Shape): Promise<Page> {
       throw new Refused('no_such_tab', `there is no tab ${tab}: browser_tabs lists them`)
     }
     const behind = noteBehind(reader)
-    if (behind !== null) readable(behind, reader.shown)
+    if (behind !== null) await readable(call, behind, reader.shown)
     const known: Page = {
       url: webPages().addressOf(tab) ?? workspace.webAddressOf(reader) ?? '',
       title: reader.shown,

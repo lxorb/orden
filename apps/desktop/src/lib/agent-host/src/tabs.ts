@@ -300,7 +300,7 @@ async function saveTab(call: Call): Promise<AgentAnswer> {
   const tab = tabNamed(call)
   if (!isUnsaved(tab.note)) throw new Refused('exists', `tab ${tab.id} has a file already`)
   const behind = noteBehind(tab)
-  if (behind !== null) readable(behind, tab.shown)
+  if (behind !== null) await readable(call, behind, tab.shown)
   const place = placeFor(call, null)
   const relative = judgedForWriting(need(call, 'path'))
   const folder = folderOf(relative)

@@ -10,6 +10,7 @@ const BROKEN = [
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   invoke: (command: string) => (command === 'read_note' ? Promise.resolve(BROKEN) : Promise.resolve(null)),
+  reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {

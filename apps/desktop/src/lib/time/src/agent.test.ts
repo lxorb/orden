@@ -4,6 +4,7 @@ import type { Activity } from './records'
 
 const disk = new Map<string, Uint8Array>()
 const written = new Map<string, string>()
+const linked = new Set<string>()
 let answer: unknown = { status: 'ok' }
 vi.mock('./start.svelte', () => ({}))
 vi.mock('../../gates/src/api', async (importOriginal) => ({
@@ -17,6 +18,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return bytes ? Promise.resolve(bytes) : Promise.reject(new Error('gone'))
   },
   invoke: () => Promise.resolve(answer),
+  reachedAt: (_reach: unknown, path: string) => Promise.resolve(linked.has(path) ? null : path),
 }))
 vi.mock('../../file-writes/src/api', () => ({
   writeIfAbsent: (path: string, words: string) => {
@@ -340,6 +342,14 @@ describe('an agent at the time tracker', () => {
     disk.set('/notes/Time.json', new TextEncoder().encode(written.get('/notes/Time.json') ?? ''))
     expect(await result('time_files', { op: 'import', path: 'Time.json' })).toMatchObject({ records: 0 })
     expect(await run('time_files', { op: 'export', path: 'Time.txt' })).toMatchObject({ code: 'bad_arguments' })
+  })
+  test('brings in no file that is a link into a space the agent does not reach', async () => {
+    await result('time_files', { op: 'export', path: 'Out.json' })
+    disk.set('/notes/Linked.json', new TextEncoder().encode(written.get('/notes/Out.json') ?? ''))
+    linked.add('/notes/Linked.json')
+    expect(await run('time_files', { op: 'import', path: 'Linked.json' }, CONFIRMING)).toMatchObject({
+      code: 'not_found',
+    })
   })
   test('changes the tracker settings: recording, reminding, a goal and what a place counts as', async () => {
     await made('Study')

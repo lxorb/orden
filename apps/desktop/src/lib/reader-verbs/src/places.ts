@@ -14,6 +14,11 @@ export function reaches(call: Reaching, space: Space): boolean {
   const agent = call.caller.agent
   return agent === null || agent.spaces === 'all' || agent.spaces.includes(space.name)
 }
+export function reachesSpace(call: Reaching, id: string | null): boolean {
+  const agent = call.caller.agent
+  if (agent === null || agent.spaces === 'all') return true
+  return id !== null && reachable(call).some((one) => one.id === id)
+}
 export function reachable(call: Reaching): Space[] {
   return workspace.spaces.filter((space) => reaches(call, space))
 }

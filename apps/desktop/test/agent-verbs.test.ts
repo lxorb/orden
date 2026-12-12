@@ -1249,7 +1249,7 @@ describe('what asks the reader first', () => {
       const { reachedAt } = await import('../src/lib/platform/src/api')
       realOf.set('/s/Work/cat.png', '/s/Home/cat.png')
       realOf.set('/s/Work/Embedded.md', '/s/Home/Secret.md')
-      const reach = agentReach({ verb: 'export', args: {}, caller: agent({ spaces: ['Work'] }) })
+      const reach = agentReach({ caller: agent({ spaces: ['Work'] }) })
       try {
         expect([
           await assetWithin(reach)('/s/Work/cat.png'),
@@ -1266,7 +1266,7 @@ describe('what asks the reader first', () => {
       const { reachedAt } = await import('../src/lib/platform/src/api')
       realOf.set('/s/Work/cat.png', '/elsewhere/Home/cat.png')
       const reached = (scopes: string[]) => {
-        const reach = agentReach({ verb: 'export', args: {}, caller: agent({ spaces: ['Work'], scopes }) })
+        const reach = agentReach({ caller: agent({ spaces: ['Work'], scopes }) })
         return Promise.all(['/s/Work/cat.png', '/me/a.png', '/s/Work/own.png'].map((path) => reachedAt(reach, path)))
       }
       try {
@@ -1296,6 +1296,75 @@ describe('what asks the reader first', () => {
         realOf.clear()
         for (const one of ['/s/Home/Secret.md', '/s/Home/Secret.pdf', '/s/Work/x.md', '/s/Work/x.pdf'])
           files.delete(one)
+      }
+    })
+    test('a canvas, a base, a note drawn for a screenshot or a note named by its tab is not read through a link into a space the agent does not reach', async () => {
+      const linked: Record<string, [string, string]> = {
+        '/s/Work/x.canvas': ['/s/Home/x.canvas', '{"nodes":[],"edges":[]}'],
+        '/s/Work/x.base': ['/s/Home/x.base', 'views:\n  - type: table\n    name: All\n'],
+        '/s/Work/x.md': ['/s/Home/Secret.md', '# Secret\n'],
+      }
+      for (const [path, [real, words]] of Object.entries(linked)) {
+        realOf.set(path, real)
+        files.set(path, words)
+        files.set(real, words)
+      }
+      const tab = {
+        ...tabs[0],
+        id: 'tx',
+        path: '/s/Work/x.md',
+        shown: 'x',
+        note: { ...tabs[0]?.note, path: '/s/Work/x.md' },
+      } as (typeof tabs)[number]
+      tabs.push(tab)
+      try {
+        const working = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
+        expect([
+          await call('read_canvas', { space: 'Work', path: 'x.canvas' }, working),
+          await call('query_base', { space: 'Work', path: 'x.base' }, working),
+          await call('note_screenshot', { space: 'Work', path: 'x.md' }, working),
+          await call('note_editor', { tab: 'tx', op: 'selection' }, working),
+        ]).toMatchObject([{ code: 'not_found' }, { code: 'not_found' }, { code: 'not_found' }, { code: 'not_found' }])
+      } finally {
+        tabs.splice(tabs.indexOf(tab), 1)
+        realOf.clear()
+        for (const [path, [real]] of Object.entries(linked)) {
+          files.delete(path)
+          files.delete(real)
+        }
+      }
+    })
+    test('a write that reads its note first reads it through no link into a space the agent does not reach', async () => {
+      const secret = '# Secret\n- [ ] Buy milk\n'
+      files.set('/s/Home/Secret.md', secret)
+      files.set('/s/Work/x.md', secret)
+      realOf.set('/s/Work/x.md', '/s/Home/Secret.md')
+      docs.editNote.mockClear()
+      docs.writeNote.mockClear()
+      const { revOf } = await import('../src/lib/agent-docs/src/api')
+      try {
+        const working = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
+        const at = { space: 'Work', path: 'x.md' }
+        const edit = (quote: string) => ({ ...at, edits: [{ at: { quote }, replace: 'x' }] })
+        const answers = [
+          await call('edit_note', edit('Secret'), working),
+          await call('edit_note', edit('nowhere'), working),
+          await call('append_note', { ...at, content: 'More.' }, working),
+          await call('set_property', { ...at, key: 'status', value: 'yes' }, working),
+          await call('set_task', { ...at, at: { task: 'Buy milk' }, done: true }, working),
+          await call('add_picture', { ...at, data: base64(PNG) }, working),
+          await call('edit_rows', { space: 'Work', paths: ['x.md'], properties: { status: 'yes' } }, working),
+          await call('trash_file', { ...at, if_rev: 'r1' }, working),
+          await call('trash_file', { ...at, if_rev: revOf(secret) }, working),
+        ]
+        expect(answers).toMatchObject(answers.map(() => ({ code: 'not_found' })))
+        expect([answers[1], answers[8]]).toEqual([answers[0], answers[7]])
+        expect([docs.editNote.mock.calls.length, docs.writeNote.mock.calls.length]).toEqual([0, 0])
+        expect(files.get('/s/Home/Secret.md')).toBe(secret)
+      } finally {
+        realOf.clear()
+        files.delete('/s/Home/Secret.md')
+        files.delete('/s/Work/x.md')
       }
     })
     test('read_canvas reads no paper of a notebook outside the agent’s reach', async () => {

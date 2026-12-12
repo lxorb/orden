@@ -1,6 +1,7 @@
 import type { AgentAnswer } from '@orden/contracts'
 import {
   asked,
+  bytesAt,
   type Call,
   done,
   gatedBy,
@@ -10,6 +11,7 @@ import {
   need,
   onDisk,
   placeOf,
+  readable,
   Refused,
   text,
   type Verb,
@@ -18,7 +20,6 @@ import {
 } from '../../agent-verbs/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import { timeOn } from '../../gates/src/api'
-import { fileBytes } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { keyNamed, loadIcons, LUCIDE, readIcon, readTint, writtenIcon } from '../../ui-kit/src/api'
 import { placesOf } from './counted'
@@ -397,7 +398,8 @@ async function files(call: Call): Promise<AgentAnswer> {
     return done({ path: relative, written: true })
   }
   if (!/\.json$/i.test(relative)) throw new Refused('bad_arguments', 'import a .json')
-  const bytes = await fileBytes(path).catch(() => null)
+  const reached = await readable(call, path, relative)
+  const bytes = await bytesAt(reached).catch(() => null)
   if (!bytes) throw new Refused('no_such_file', `there is nothing at ${relative}`)
   const records = recordsIn(new TextDecoder().decode(bytes))
   if (!records) throw new Refused('bad_arguments', `${relative} holds no tracked time`)

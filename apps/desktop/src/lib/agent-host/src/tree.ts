@@ -24,7 +24,7 @@ import {
   writableAt,
 } from '../../agent-verbs/src/api'
 import { indexOf } from './links'
-import { readable, readableAll } from '../../reader-verbs/src/api'
+import { readable, unlocked, unlockedAll } from '../../reader-verbs/src/api'
 import { inFlight as moving } from '../../file-ops/src/api'
 import { readersView } from './reader-view'
 
@@ -100,9 +100,9 @@ export async function moveFile(call: Call): Promise<AgentAnswer> {
     throw new Refused('exists', `${to} is already there, and nothing is written over`)
   }
   const source = onDisk(place, from)
-  readable(source, from)
+  unlocked(source, from)
   writableAt(place, source)
-  readableAll(source, from)
+  unlockedAll(source, from)
   const question = await asked(call, null, `Move ${shownPath(from)} to ${shownPath(to)} in ${place.space.name}`)
   if (question) return question
   if (place.open) await movedIn(place.space.root, from, to)
@@ -130,11 +130,12 @@ export async function trashFile(call: Call): Promise<AgentAnswer> {
   if (workspace.keepsArchived(path)) {
     throw new Refused('archived', `${relative} is archived, and archived files are kept`)
   }
-  for (const held of everyPathIn(entry)) readable(held, relativeTo(place.space.root, held))
+  for (const held of everyPathIn(entry)) unlocked(held, relativeTo(place.space.root, held))
   writableAt(place, path)
-  readableAll(path, relative)
+  unlockedAll(path, relative)
   const rev = maybe(call, 'if_rev')
   if (rev !== null && !entry.is_dir) {
+    await readable(call, path, relative)
     const words = await workspace.noteText(path)
     if (words === null || revOf(words.replace(/\r\n?/g, '\n')) !== rev) {
       throw new Refused('rev_changed', `${relative} has changed since it was read`)

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
-const { readableAll } = await import('./api')
+const { unlockedAll } = await import('./api')
 const ROOT = '/space'
 const ORIGINAL = `${ROOT}/Work`
 describe.each([`${ROOT}/Work (# Name clash 2026-11-15 abc1234 #)`, `${ROOT}/Work-DESKTOP-AB12CD3`])(
@@ -15,7 +15,7 @@ describe.each([`${ROOT}/Work (# Name clash 2026-11-15 abc1234 #)`, `${ROOT}/Work
       protection.set(ROOT, `${ORIGINAL}/Secret.md`, 'password')
     })
     test('may not be moved or deleted by an agent', () => {
-      expect(() => readableAll(copy, copy)).toThrow(/protected/)
+      expect(() => unlockedAll(copy, copy)).toThrow(/protected/)
     })
     test('keeps the note inside locked when it moves', () => {
       protection.moved(copy, `${ROOT}/Moved`, ROOT)
