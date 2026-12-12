@@ -538,14 +538,21 @@ fn ask(
     tab: &str,
     key: &str,
 ) -> Option<Answer> {
-    approvals::ask(
-        app,
-        Asking {
-            site: url.and_then(policy::host_of).map(|host| policy::site_of(&host)),
-            tab: Some(tab.to_string()),
-            ..Asking::of(grant, category, summary, key.to_string())
-        },
-    )
+    approvals::ask(app, asking(grant, category, summary, url, tab, key))
+}
+fn asking<'a>(
+    grant: &'a Grant,
+    category: Category,
+    summary: String,
+    url: Option<&str>,
+    tab: &str,
+    key: &str,
+) -> Asking<'a> {
+    Asking {
+        site: url.and_then(policy::host_of).map(|host| policy::site_of(&host)),
+        tab: Some(tab.to_string()),
+        ..Asking::of(grant, category, summary, key.to_string())
+    }
 }
 fn shown(app: &AppHandle, grant: &Grant, own: &Tab, summary: String, key: &str) {
     approvals::granted(
@@ -1078,16 +1085,18 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     }
                     return Ok(acted(page));
                 }
-                ask(
+                approvals::ask_unoffered(
                     app,
-                    grant,
-                    Category::Takeover,
-                    takeover.reason.clone(),
-                    Some(&page.url()),
-                    &tab,
-                    &key,
+                    approvals::Unoffered::Takeover,
+                    asking(
+                        grant,
+                        Category::Takeover,
+                        takeover.reason.clone(),
+                        Some(&page.url()),
+                        &tab,
+                        &key,
+                    ),
                 )
-                .unwrap_or_else(|| acted(page))
             }
             other => Answer::error(
                 Code::BadArguments,
