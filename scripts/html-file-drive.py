@@ -50,10 +50,25 @@ def main() -> int:
     first = page(outside / "First page.html", "first page")
     second = page(outside / "second.htm", "second page")
     env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
-    process = subprocess.Popen([str(args.exe), str(first)], env=env, cwd=str(outside))
+    together = sys.platform != "darwin"
+    beside = page(outside / "beside.html", "beside page")
+    starts = [subprocess.Popen([str(args.exe), str(one)], env=env, cwd=str(outside)) for one in (first, beside)[: 1 + together]]
     wrong: list[str] = []
     try:
-        app = endpoint(config, process.pid, secret, 8)
+        app = endpoint(config, 0 if together else starts[0].pid, secret, 8)
+        if together:
+            holder = next((one for one in starts if one.pid == app.pid), None)
+            if holder is None:
+                raise SystemExit(f"neither of two Ordens started at once wrote the endpoint (pid {app.pid})")
+            guest = next(one for one in starts if one is not holder)
+            try:
+                left = guest.wait(60)
+            except subprocess.TimeoutExpired:
+                left = None
+            if left != 0:
+                wrong.append(f"of two Ordens started at once, the second did not hand its file over and leave: exit {left}")
+            if why := shown(app, "beside page", 90):
+                wrong.append(f"an HTML file of the second of two Ordens started at once: {why}")
         if why := shown(app, "first page", 90):
             wrong.append(f"an HTML file handed to Orden at launch: {why}")
         app.eval("if (!orden.workspace.spaces.length) await orden.workspace.addSpace('Pages'); return true", 60)
@@ -100,11 +115,34 @@ def main() -> int:
             elif why := shown(app, "other page"):
                 wrong.append(f"a link in it to another HTML file: {why}")
         handing = ["open", "-a", str(args.exe.parents[2]), "second.htm"] if sys.platform == "darwin" else [str(args.exe), "second.htm"]
-        subprocess.run(handing, env=env, cwd=str(outside), timeout=60, check=False)
+        try:
+            subprocess.run(handing, env=env, cwd=str(outside), timeout=60, check=False)
+        except subprocess.TimeoutExpired:
+            wrong.append("a second start with an HTML file was still running after 60 s instead of handing it over")
         if why := shown(app, "second page"):
             wrong.append(f"an HTML file handed to the running Orden: {why}")
+        if sys.platform.startswith("linux"):
+            alone = tempfile.mkdtemp(prefix="orden-html-config-")
+            apart = {name: value for name, value in env.items() if name != "DBUS_SESSION_BUS_ADDRESS"}
+            apart.update(XDG_CONFIG_HOME=alone, XDG_RUNTIME_DIR=alone)
+            try:
+                other = subprocess.run(
+                    [str(args.exe)], env=apart, cwd=str(outside), timeout=60, check=False, capture_output=True, text=True
+                )
+                said = f"exit {other.returncode}, {other.stderr.strip()[-300:]}"
+                kept_off = other.returncode == 2 and "another Orden runs on" in other.stderr
+            except subprocess.TimeoutExpired as late:
+                said = f"still running after 60 s, {str(late.stderr or '')[-300:]}"
+                kept_off = False
+            if not kept_off:
+                wrong.append(
+                    f"a second Orden with its own config folder and no bus was let onto the first one's data folder: {said}"
+                )
+            shutil.rmtree(alone, ignore_errors=True)
     finally:
-        ended(process)
+        for one in starts:
+            if one.poll() is None:
+                ended(one)
         shutil.rmtree(spaces, ignore_errors=True)
         shutil.rmtree(outside, ignore_errors=True)
     for one in wrong:

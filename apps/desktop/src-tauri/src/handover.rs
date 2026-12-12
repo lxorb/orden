@@ -13,34 +13,55 @@ enum Asked {
     Answered,
 }
 static ENDED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Before {
+    HandedOver,
+    NoOne,
+    #[cfg(windows)]
+    EndedIt,
+}
+impl Before {
+    #[cfg(windows)]
+    pub fn ended_the_old_one(self) -> bool {
+        self == Self::EndedIt
+    }
+    #[cfg(not(windows))]
+    pub fn ended_the_old_one(self) -> bool {
+        let _ = self;
+        false
+    }
+}
 #[cfg(windows)]
-pub fn handed_over(identifier: &str) -> bool {
+pub fn handed_over(identifier: &str) -> Before {
     let names = Names::of(identifier);
     let launch = arguments();
     match handed(&names, &launch, ANSWER) {
-        Found::Nothing => false,
-        Found::Handed => true,
+        Found::Nothing => Before::NoOne,
+        Found::Handed => Before::HandedOver,
         Found::Silent => match asked(&names, &launch) {
-            Asked::Answered | Asked::Leave => true,
-            Asked::End => {
-                if let Some(pid) = names.owner() {
-                    if ended(pid) {
-                        let _ = ENDED.set(pid);
-                    }
+            Asked::Answered | Asked::Leave => Before::HandedOver,
+            Asked::End => match names.owner() {
+                Some(pid) if ended(pid) => {
+                    let _ = ENDED.set(pid);
+                    Before::EndedIt
                 }
-                false
-            }
+                _ => Before::NoOne,
+            },
         },
     }
 }
 #[cfg(target_os = "linux")]
-pub fn handed_over(identifier: &str) -> bool {
+pub fn handed_over(identifier: &str) -> Before {
     let mut launch: Vec<String> =
         std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
     if let Some(token) = orden_base::linux::launched_with() {
         launch.push(format!("{}{token}", crate::launch::TOKEN_FLAG));
     }
-    on_the_bus(identifier, &launch).unwrap_or(false)
+    if on_the_bus(identifier, &launch).unwrap_or(false) {
+        Before::HandedOver
+    } else {
+        Before::NoOne
+    }
 }
 #[cfg(target_os = "linux")]
 fn on_the_bus(identifier: &str, launch: &[String]) -> zbus::Result<bool> {
@@ -71,8 +92,8 @@ fn on_the_bus(identifier: &str, launch: &[String]) -> zbus::Result<bool> {
     Ok(true)
 }
 #[cfg(not(any(windows, target_os = "linux")))]
-pub fn handed_over(_identifier: &str) -> bool {
-    false
+pub fn handed_over(_identifier: &str) -> Before {
+    Before::NoOne
 }
 pub fn said(app: &tauri::AppHandle) {
     if let Some(pid) = ENDED.get() {

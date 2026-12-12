@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::mpsc::channel;
 use std::sync::Mutex;
 
-use orden_base::{carry, clock, invariant, labels, lane, paths, sent, Held as _};
+use orden_base::{carry, clock, invariant, labels, lane, one_app, paths, sent, Held as _};
 use tauri::ipc::InvokeBody;
 
 #[test]
@@ -95,4 +95,262 @@ fn in_a_release_build_a_broken_invariant_answers_false_and_its_name_is_reported_
     assert_eq!(times("a release invariant"), 1);
     assert!(invariant::stands(true, "a kept invariant"));
     assert_eq!(times("a kept invariant"), 0);
+}
+const HOLDING: &str = "ORDEN_TEST_HOLDING";
+const WAITING: &str = "ORDEN_TEST_WAITING";
+const JOURNAL: &str = "ORDEN_TEST_JOURNAL";
+const NAMED: &str = "ORDEN_TEST_NAMED";
+struct Room {
+    test: &'static str,
+    _dir: tempfile::TempDir,
+    data: std::path::PathBuf,
+    journal: std::path::PathBuf,
+    tell: std::sync::mpsc::Sender<(String, String)>,
+    heard: std::sync::mpsc::Receiver<(String, String)>,
+    kept: std::cell::RefCell<Vec<(String, String)>>,
+}
+struct Orden {
+    child: std::process::Child,
+}
+impl Room {
+    fn new(test: &'static str) -> Self {
+        let dir = tempfile::tempdir().expect("a folder");
+        let data = dir.path().join("so.orden.Orden");
+        let journal = dir.path().join("journal");
+        let (tell, heard) = channel();
+        Self { test, _dir: dir, data, journal, tell, heard, kept: std::cell::RefCell::default() }
+    }
+    fn start(&self, name: &str, relaunched: bool) -> Orden {
+        self.start_on(name, &self.data.clone(), relaunched)
+    }
+    fn start_on(&self, name: &str, data: &Path, relaunched: bool) -> Orden {
+        use std::io::BufRead as _;
+        let mut command =
+            std::process::Command::new(std::env::current_exe().expect("the test binary"));
+        command
+            .args(["--exact", self.test, "--nocapture", "--test-threads=1", "-q"])
+            .env(HOLDING, data)
+            .env(JOURNAL, &self.journal)
+            .env(NAMED, name)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped());
+        if relaunched {
+            command.env(WAITING, "1");
+        }
+        let mut child = command.spawn().expect("a process");
+        let out = child.stdout.take().expect("its output");
+        let (tell, name) = (self.tell.clone(), name.to_owned());
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                if let Some(word) = line.strip_prefix("orden-test ") {
+                    if tell.send((name.clone(), word.to_owned())).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        Orden { child }
+    }
+    fn next(&self, wanted: impl Fn(&(String, String)) -> bool) -> (String, String) {
+        let kept = self.kept.borrow().iter().position(&wanted);
+        if let Some(at) = kept {
+            return self.kept.borrow_mut().remove(at);
+        }
+        loop {
+            let one = self
+                .heard
+                .recv_timeout(std::time::Duration::from_secs(120))
+                .expect("a word from a process before it ended");
+            if wanted(&one) {
+                return one;
+            }
+            self.kept.borrow_mut().push(one);
+        }
+    }
+    fn said(&self, name: &str) -> String {
+        self.next(|(who, _)| who == name).1
+    }
+    fn first_to_say(&self, word: &str) -> String {
+        self.next(|(_, what)| what == word).0
+    }
+    fn journal(&self) -> Vec<String> {
+        std::fs::read_to_string(&self.journal)
+            .expect("the journal")
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+    fn before(&self, earlier: &str, later: &str) -> bool {
+        let journal = self.journal();
+        let at = |line: &str| journal.iter().position(|one| one == line);
+        matches!((at(earlier), at(later)), (Some(one), Some(two)) if one < two)
+    }
+}
+impl Orden {
+    fn tell(&mut self, word: &str) {
+        use std::io::Write as _;
+        let input = self.child.stdin.as_mut().expect("its input");
+        writeln!(input, "{word}").and_then(|()| input.flush()).expect("told");
+    }
+    fn kill(mut self) {
+        self.child.kill().expect("the process killed");
+        self.child.wait().expect("the process gone");
+    }
+    fn gone(mut self) {
+        drop(self.child.stdin.take());
+        self.child.wait().expect("the process gone");
+    }
+}
+fn note(word: &str) {
+    use std::io::Write as _;
+    let name = std::env::var(NAMED).expect("a name");
+    let journal = std::env::var_os(JOURNAL).expect("a journal");
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(journal)
+        .and_then(|mut file| writeln!(file, "{name} {word}"))
+        .expect("noted");
+    let mut out = std::io::stdout();
+    writeln!(out, "orden-test {word}").and_then(|()| out.flush()).expect("said");
+}
+fn as_a_process() -> bool {
+    use std::io::BufRead as _;
+    let Some(data) = std::env::var_os(HOLDING) else {
+        return false;
+    };
+    note("asking");
+    match one_app::claim(Some(Path::new(&data)), std::env::var_os(WAITING).is_some()) {
+        one_app::Claim::Ours(folder) => {
+            note(if folder.unheld().is_none() { "holder" } else { "unheld" });
+            for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+                if line == "ready" {
+                    note("readying");
+                    folder.ready();
+                    note("ready");
+                }
+            }
+        }
+        one_app::Claim::Guest => note("guest"),
+    }
+    true
+}
+#[test]
+fn two_starts_at_once_give_one_holder_and_the_other_is_a_guest_only_once_the_holder_is_ready() {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new(
+        "two_starts_at_once_give_one_holder_and_the_other_is_a_guest_only_once_the_holder_is_ready",
+    );
+    let mut starts = [("a", room.start("a", false)), ("b", room.start("b", false))];
+    let holder = room.first_to_say("holder");
+    let other = if holder == "a" { "b" } else { "a" };
+    let (_, first) = starts.iter_mut().find(|(name, _)| *name == holder).expect("the holder");
+    first.tell("ready");
+    assert_eq!(room.first_to_say("guest"), other);
+    assert!(room.before(&format!("{holder} readying"), &format!("{other} guest")));
+    assert_eq!(room.journal().iter().filter(|line| line.ends_with(" holder")).count(), 1);
+    for (name, start) in starts {
+        if name == holder {
+            start.kill();
+        } else {
+            start.gone();
+        }
+    }
+}
+#[test]
+fn a_start_while_the_holder_is_starting_waits_until_it_is_ready_and_is_then_a_guest() {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new(
+        "a_start_while_the_holder_is_starting_waits_until_it_is_ready_and_is_then_a_guest",
+    );
+    let mut first = room.start("a", false);
+    assert_eq!(room.said("a"), "asking");
+    assert_eq!(room.said("a"), "holder");
+    let second = room.start("b", false);
+    assert_eq!(room.said("b"), "asking");
+    first.tell("ready");
+    assert_eq!(room.said("a"), "readying");
+    assert_eq!(room.said("b"), "guest");
+    assert!(room.before("a readying", "b guest"));
+    first.kill();
+    second.gone();
+}
+#[test]
+fn a_holder_that_ends_before_it_is_ready_leaves_the_folder_to_the_next_start() {
+    if as_a_process() {
+        return;
+    }
+    let room =
+        Room::new("a_holder_that_ends_before_it_is_ready_leaves_the_folder_to_the_next_start");
+    let first = room.start("a", false);
+    assert_eq!(room.said("a"), "asking");
+    assert_eq!(room.said("a"), "holder");
+    let second = room.start("b", false);
+    assert_eq!(room.said("b"), "asking");
+    first.kill();
+    assert_eq!(room.said("b"), "holder");
+    second.kill();
+    assert!(room.data.join(one_app::FILE).exists());
+}
+#[test]
+fn a_start_beside_a_ready_holder_is_a_guest_and_a_relaunch_takes_the_folder_once_the_holder_is_killed(
+) {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new(
+        "a_start_beside_a_ready_holder_is_a_guest_and_a_relaunch_takes_the_folder_once_the_holder_is_killed",
+    );
+    let mut first = room.start("a", false);
+    assert_eq!(room.said("a"), "asking");
+    assert_eq!(room.said("a"), "holder");
+    first.tell("ready");
+    assert_eq!(room.said("a"), "readying");
+    assert_eq!(room.said("a"), "ready");
+    let second = room.start("b", false);
+    assert_eq!(room.said("b"), "asking");
+    assert_eq!(room.said("b"), "guest");
+    let relaunch = room.start("c", true);
+    assert_eq!(room.said("c"), "asking");
+    first.kill();
+    assert_eq!(room.said("c"), "holder");
+    second.gone();
+    relaunch.kill();
+}
+#[test]
+fn another_data_folder_is_held_apart() {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new("another_data_folder_is_held_apart");
+    let first = room.start("a", false);
+    assert_eq!(room.said("a"), "asking");
+    assert_eq!(room.said("a"), "holder");
+    let probe =
+        room.start_on("b", &room.data.with_file_name("so.orden.Orden.probe.web-tab"), false);
+    assert_eq!(room.said("b"), "asking");
+    assert_eq!(room.said("b"), "holder");
+    first.kill();
+    probe.kill();
+}
+#[test]
+fn a_data_folder_that_cannot_be_locked_is_not_held_and_says_why() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("a file");
+    std::fs::write(&file, "").expect("a file where the folder would be");
+    let one_app::Claim::Ours(folder) = one_app::claim(Some(&file.join("so.orden.Orden")), false)
+    else {
+        panic!("a folder that cannot be made was given to another holder");
+    };
+    assert!(folder
+        .unheld()
+        .is_some_and(|why| why.starts_with("the data folder could not be locked")));
+    let one_app::Claim::Ours(nowhere) = one_app::claim(None, false) else {
+        panic!("no folder was given to another holder");
+    };
+    assert!(nowhere.unheld().is_some_and(|why| why.contains("no folder")));
 }

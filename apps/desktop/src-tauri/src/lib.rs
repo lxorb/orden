@@ -27,6 +27,8 @@ mod uris;
 #[cfg(desktop)]
 mod window_drag;
 
+#[cfg(desktop)]
+use orden_base::one_app;
 use orden_base::paths::{self, Picked};
 use orden_base::{logs, trace, Engine};
 use tauri::Manager;
@@ -435,6 +437,7 @@ compile_error!(
     "desktop builds from apps/desktop/src-tauri/linux/Cargo.toml: run scripts/linux-cef.sh first"
 );
 pub fn run() {
+    trace::begin();
     #[cfg(desktop)]
     orden_base::outside::remember();
     #[cfg(target_os = "linux")]
@@ -442,7 +445,52 @@ pub fn run() {
     #[cfg(mobile)]
     run_on(tauri::Builder::default());
     #[cfg(desktop)]
-    run_on(tauri::Builder::default().runtime(engine::cef_runtime()));
+    {
+        let identifier = env!("ORDEN_IDENTIFIER");
+        let Some(claim) = claimed(identifier) else {
+            return;
+        };
+        if matches!(claim, one_app::Claim::Ours(_)) {
+            orden_carry::old_home::carry_home(identifier);
+            orden_carry::old_engine::carry_storage(identifier);
+        }
+        trace::follow(identifier);
+        run_on(tauri::Builder::default().runtime(engine::cef_runtime()), claim);
+    }
+}
+#[cfg(desktop)]
+fn claimed(identifier: &str) -> Option<one_app::Claim> {
+    use handover::Before;
+    let relaunched = launch::relaunched(&std::env::args_os().collect::<Vec<_>>());
+    let before = if relaunched { Before::NoOne } else { handover::handed_over(identifier) };
+    if before == Before::HandedOver {
+        return None;
+    }
+    let data = dirs::data_local_dir().map(|dir| dir.join(identifier));
+    let claim = one_app::claim(data.as_deref(), relaunched || before.ended_the_old_one());
+    if !matches!(claim, one_app::Claim::Guest) {
+        return Some(claim);
+    }
+    match handover::handed_over(identifier) {
+        Before::HandedOver => None,
+        again if again.ended_the_old_one() => Some(one_app::claim(data.as_deref(), true)),
+        _ => Some(one_app::Claim::Guest),
+    }
+}
+#[cfg(desktop)]
+fn as_a_guest(builder: tauri::Builder<Engine>, mut context: tauri::Context) {
+    let _ = engine::take_ui_window(&mut context);
+    builder
+        .setup(|_| {
+            eprintln!("orden: another Orden runs on this data folder");
+            std::process::exit(2);
+        })
+        .build(context)
+        .unwrap_or_else(|error| {
+            eprintln!("Orden could not start: {error}");
+            std::process::exit(1);
+        })
+        .run(|_, _| {});
 }
 #[cfg(desktop)]
 #[must_use]
@@ -461,8 +509,7 @@ pub fn cef_helper() -> bool {
     engine::renderer::run();
     true
 }
-pub fn run_on(builder: tauri::Builder<Engine>) {
-    trace::begin();
+pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::Claim) {
     #[cfg(desktop)]
     if orden_placement::foreground::hold() {
         eprintln!(
@@ -475,11 +522,13 @@ pub fn run_on(builder: tauri::Builder<Engine>) {
     )]
     let mut context = tauri::generate_context!();
     #[cfg(desktop)]
-    trace::follow(&context.config().identifier);
-    #[cfg(desktop)]
-    if handover::handed_over(&context.config().identifier) {
-        return;
-    }
+    let builder = match claim {
+        one_app::Claim::Ours(folder) => builder.manage(folder),
+        one_app::Claim::Guest => {
+            as_a_guest(builder, context);
+            return;
+        }
+    };
     #[cfg(desktop)]
     trace::mark("engine chosen");
     #[cfg(desktop)]
@@ -736,6 +785,10 @@ fn ready(
     trace::mark("app built, window created");
     let handle = app.handle();
     #[cfg(desktop)]
+    if let Some(folder) = handle.try_state::<one_app::DataFolder>() {
+        folder.ready();
+    }
+    #[cfg(desktop)]
     first_of_all(handle);
     #[cfg(desktop)]
     let web_first = orden_notes::ahead::start(handle);
@@ -843,6 +896,14 @@ fn watched(handle: &tauri::AppHandle) {
         &format!("started Orden {} (pid {})", handle.package_info().version, std::process::id()),
     );
     handover::said(handle);
+    if let Some(why) = handle.try_state::<one_app::DataFolder>().and_then(|folder| folder.unheld())
+    {
+        logs::say(
+            handle,
+            "warn",
+            &format!("nothing keeps a second Orden off the data folder: {why}"),
+        );
+    }
     orden_crashes::stall::start(handle);
 }
 #[cfg(test)]
@@ -906,6 +967,18 @@ mod tests {
             }
         }
         hooks
+    }
+    #[test]
+    fn the_data_folder_is_claimed_and_carried_before_the_engine_reads_it() {
+        let source = std::fs::read_to_string(crate::app_dir().join("src").join("lib.rs"))
+            .expect("the app's source");
+        let run = &source[source.find("pub fn run() {").expect("run")..];
+        let run = &run[..run.find("\n}\n").expect("the end of run")];
+        let at = |word: &str| run.find(word).unwrap_or_else(|| panic!("run() calls {word}"));
+        assert!(at("claimed(") < at("carry_home("));
+        assert!(at("carry_home(") < at("carry_storage("));
+        assert!(at("carry_storage(") < at("engine::cef_runtime()"));
+        assert!(at("claimed(") < at("trace::follow("));
     }
     #[test]
     fn the_app_has_one_page_load_hook_as_a_second_would_replace_it() {
