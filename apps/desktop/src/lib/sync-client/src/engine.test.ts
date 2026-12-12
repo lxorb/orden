@@ -838,6 +838,17 @@ describe('a push the account refuses', () => {
     expect(pushes()).toBe(1)
     expect(one.engine.waiting(SPACE)).toBe(false)
   })
+  test('lowered to reading with an edit, a file that does not read as words goes to Recently deleted as it is, and the edit is kept as a version', async () => {
+    const { one } = await refusing('role')
+    const file = `${ROOT}/Plan.md`
+    const latin = new Uint8Array([0x6b, 0x65, 0x70, 0x74, 0x20, 0xe9, 0x0a])
+    one.disk.files.delete(file)
+    one.disk.bytes.set(file, latin)
+    await one.engine.pass(SPACE)
+    expect(one.disk.trashed.map((gone) => gone.bytes)).toEqual([latin])
+    expect(one.disk.kept.map((kept) => kept.text.startsWith('kept '))).toEqual([true])
+    expect(one.disk.files.get(file)).toBe(await textOn(one.account, PLAN))
+  })
   test('goes up once the account takes it, and the wait is over', async () => {
     const { one, said, pushes, later } = await refusing('large')
     await one.engine.pass(SPACE)

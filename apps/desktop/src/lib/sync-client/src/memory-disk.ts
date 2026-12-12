@@ -72,13 +72,14 @@ export class MemoryDisk implements Disk {
       this.folders.add(next)
     }
   }
-  readonly trashed: { path: string; text: string }[] = []
+  readonly trashed: { path: string; text: string; bytes?: Uint8Array }[] = []
   trash(path: string): Promise<void> {
     return settled(() => {
       const at = this.found(path) ?? path
       const text = this.files.get(at)
-      if (text === undefined) throw new Error(`nothing is at ${path}`)
-      this.trashed.push({ path: at, text })
+      const bytes = this.bytes.get(at)
+      if (text === undefined && !bytes) throw new Error(`nothing is at ${path}`)
+      this.trashed.push({ path: at, text: text ?? '', ...(bytes ? { bytes } : {}) })
       this.removeNow(at)
     })
   }

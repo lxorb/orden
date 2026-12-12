@@ -109,7 +109,8 @@ export async function setAside(
   try {
     if (!disk.trash) throw new Error('this disk has no Recently deleted')
     const was = await disk.read(full)
-    if (was === null || unixLines(was) !== unixLines(text)) {
+    if (was === null && (await disk.exists(full))) await disk.keep(full, text)
+    else if (was === null || unixLines(was) !== unixLines(text)) {
       if (was?.trim()) await disk.keep(full, was)
       await disk.write(full, text)
     }
