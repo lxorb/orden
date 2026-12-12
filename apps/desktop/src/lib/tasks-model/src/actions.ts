@@ -1,7 +1,7 @@
 import type { Priority as QuickPriority } from '@orden/markdown/task-line'
 import { momentOf, shownTodos, sortedTodos } from './query'
 import { openTodos, todos } from './start.svelte'
-import { fittedDescription, titledOf, type Priority, type Todo } from './todo'
+import { fittedDescription, occurrenceField, titledOf, type Priority, type Todo } from './todo'
 
 interface TaskOut {
   at: string
@@ -11,6 +11,7 @@ interface TaskOut {
   time?: string
   priority?: number
   repeat?: string
+  occurrence?: string
 }
 export function priorityOf(quick: QuickPriority | undefined): Priority {
   if (quick === 1) return 3
@@ -26,6 +27,7 @@ const taskOut = (todo: Todo): TaskOut => ({
   ...(todo.deadlineTime === null ? {} : { time: todo.deadlineTime }),
   ...(todo.priority === 0 ? {} : { priority: 4 - todo.priority }),
   ...(todo.repeat === null ? {} : { repeat: todo.repeat }),
+  ...occurrenceField(todo),
 })
 export async function addTask(text: string, options: { typed?: boolean } = {}): Promise<{ id: string } | null> {
   const said = text.trim()

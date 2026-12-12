@@ -59,6 +59,11 @@ describe('the to-dos from a terminal and a link', () => {
     ])
     expect(asked).toEqual([])
   })
+  test('a tick from the command line names the date it was for, after the todo', async () => {
+    asked.length = 0
+    await dispatch('tasks', {}, ['done', 't1', '2026-11-15'])
+    expect(asked).toEqual([{ name: 'update_task', args: { at: 't1', occurrence: '2026-11-15', done: true } }])
+  })
   test('says why in a sentence where the verb refused', async () => {
     expect(await dispatch('tasks', {}, ['done', 'gone'])).toEqual({
       ok: false,

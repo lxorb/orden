@@ -37,7 +37,7 @@
     const place = placeOf(one)
     ticked = { ...ticked, [place]: done }
     void import('../../tasks-model/src/api')
-      .then(({ tickTask }) => tickTask(one.at, done))
+      .then(({ occurrenceSeen, tickTask }) => tickTask(one.at, done, occurrenceSeen(one)))
       .catch(() => false)
       .then((landed) => {
         if (!landed && ticked[place] === done) ticked = { ...ticked, [place]: !done }

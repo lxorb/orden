@@ -36,6 +36,14 @@ export interface Todo {
 export type TodoPatch = Partial<Omit<Todo, 'id' | 'created' | 'doneAt'>>
 export type TodoChange = TodoPatch | ((now: Todo) => TodoPatch)
 export const occurrenceOf = (todo: Pick<Todo, 'start' | 'deadline'>): string | null => todo.deadline ?? todo.start
+export const occurrenceField = (todo: Pick<Todo, 'start' | 'deadline' | 'repeat'>): { occurrence?: string } =>
+  todo.repeat === null ? {} : { occurrence: occurrenceOf(todo) ?? '' }
+export const occurrenceSeen = (row: {
+  occurrence?: string | undefined
+  repeat?: string | undefined
+  due?: string | undefined
+}): string | null | undefined =>
+  row.occurrence !== undefined ? row.occurrence || null : row.repeat ? (row.due ?? null) : undefined
 export const LIMITS = {
   title: 500,
   description: 8000,

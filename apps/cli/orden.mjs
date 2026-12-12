@@ -107,7 +107,7 @@ const USAGE = `orden - drive the running Orden
   screenshot [--out FILE]
   tasks list [--label L] [--limit N] [--done]
   tasks add <text>
-  tasks done <at> [--undo]
+  tasks done <at> [<occurrence>] [--undo]
   base query <path> [--view V]
   react --chat C --message M --emoji E [--on false]
   eval <code> --yes

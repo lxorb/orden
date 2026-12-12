@@ -1,19 +1,21 @@
 import { AGENT_WINDOW_VERBS, BROWSER_VERBS } from '../../../agent-protocol/src/api'
-import type { Todo } from '../../../tasks-model/src/api'
+import { occurrenceField, type Todo } from '../../../tasks-model/src/api'
 import { DEFAULT_ASK, TASK_TOOLS, type TaskTool, taskAsk, taskMode, taskUses } from './prefs'
 
 const FINISH = [
-  'When it is done and you are sure it is, tick it with update_task (done: true) by its id below.',
+  'When it is done and you are sure it is, tick it with update_task (done: true) by its id below; if it has an Occurrence below, pass that date as occurrence, or an empty occurrence when it says none.',
   'If you are not sure, or what it asks is unclear, or you need something from me, leave it open and say what you need in its description with update_task.',
   'Always end with one of these two update_task calls: words in this chat alone are never read.',
 ].join(' ')
 export function askOf(todo: Todo, ask = DEFAULT_ASK): string {
   const own = ask.trim() || DEFAULT_ASK
+  const { occurrence } = occurrenceField(todo)
   const about = [
     `Todo: ${todo.title}`,
     `Id: ${todo.id}`,
     ...(todo.description.trim() ? [`Description: ${todo.description.trim()}`] : []),
     ...(todo.deadline ? [`Deadline: ${[todo.deadline, todo.deadlineTime].filter(Boolean).join(' ')}`] : []),
+    ...(occurrence === undefined ? [] : [`Occurrence: ${occurrence || 'none'}`]),
     ...(todo.subtasks.length
       ? [`Subtasks: ${todo.subtasks.map((one) => `${one.done ? '[x]' : '[ ]'} ${one.title}`).join('; ')}`]
       : []),

@@ -21,6 +21,8 @@ export interface Listed {
     due?: string
     time?: string
     priority?: number
+    repeat?: string
+    occurrence?: string
   }[]
 }
 export async function showTasks(host: Host, thread: Thread, args: string): Promise<void> {

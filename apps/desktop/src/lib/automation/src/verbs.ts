@@ -72,7 +72,7 @@ const VERBS: Record<string, Verb> = {
   },
   'tasks.add': { takes: ['text'], byLink: 'back', run: addTask },
   'tasks.done': {
-    takes: ['at'],
+    takes: ['at', 'occurrence'],
     run: async (args) => reader().updateTask({ ...spaceless(args), done: !yes(args, 'undo') }),
   },
   'base.query': { takes: ['path'], run: async (args) => reader().queryBase(args) },

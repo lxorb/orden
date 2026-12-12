@@ -31,6 +31,13 @@ describe('a todo done with AI', () => {
     expect(asked).toContain('update_task')
     expect(askOf(todo, 'Just do it.').startsWith('Just do it.')).toBe(true)
   })
+  test('a repeating one is asked with the date it is on, to be named when it is ticked', () => {
+    const asked = askOf({ ...todo, deadline: null, start: '2026-11-15', repeat: 'every week' }, '')
+    expect(asked).toContain('Occurrence: 2026-11-15')
+    expect(asked).toContain('pass that date as occurrence, or an empty occurrence when it says none')
+    expect(askOf({ ...todo, deadline: null, repeat: 'every week' }, '')).toContain('Occurrence: none')
+    expect(askOf(todo, '')).not.toContain('Occurrence:')
+  })
   test('may use only update_task and list_tasks, and the groups that are turned on', () => {
     expect(reachOf([])).toEqual(['update_task', 'list_tasks'])
     const browser = reachOf(['browser'])

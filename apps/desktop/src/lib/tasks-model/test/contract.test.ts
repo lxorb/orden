@@ -9,7 +9,9 @@ import {
   MemoryTodoDisk,
   MemoryTodoServer,
   momentOf,
+  occurrenceField,
   occurrenceOf,
+  occurrenceSeen,
   priorityOf,
   priorityTone,
   shownTodos,
@@ -312,6 +314,24 @@ describe('a repeating todo', () => {
     await store.update(id, { deadline: null })
     const stale = await store.update(id, { done: true }, '2026-11-15')
     expect(stale.ok || stale.error.message).toBe('the todo has no date now, not the date this tick was for')
+  })
+  test('a shown todo carries its occurrence only when it repeats, and a tick reads back the date it named', () => {
+    expect(occurrenceField(todo({ deadline: '2026-11-15' }))).toEqual({})
+    expect(occurrenceField(todo({ deadline: '2026-11-15', start: '2026-11-10', repeat: 'every month' }))).toEqual({
+      occurrence: '2026-11-15',
+    })
+    expect(occurrenceField(todo({ start: '2026-11-10', repeat: 'every month' }))).toEqual({ occurrence: '2026-11-10' })
+    expect(occurrenceField(todo({ repeat: 'every week' }))).toEqual({ occurrence: '' })
+    expect(
+      [
+        {},
+        { occurrence: '' },
+        { occurrence: '2026-11-15' },
+        { repeat: 'every month', due: '2026-11-15' },
+        { repeat: 'every month' },
+        { due: '2026-11-15' },
+      ].map(occurrenceSeen),
+    ).toEqual([undefined, null, '2026-11-15', '2026-11-15', null, undefined])
   })
   test('its rule reaches another device of the user', async () => {
     const server = new MemoryTodoServer()

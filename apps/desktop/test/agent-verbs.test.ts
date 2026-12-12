@@ -2148,6 +2148,14 @@ describe('to-dos and bases', () => {
     expect(todos.todo(id)?.deadline).toBe('2026-12-15')
     for (const one of rent) await todos.remove(one.id)
   })
+  test('a tick of a repeating todo with no date, passed an empty occurrence as Do with AI asks, is taken', async () => {
+    const { todos } = await import('../src/lib/tasks-model/src/api')
+    const added = await onTodos('add_task', { text: 'Water the plants', repeat: 'every week' })
+    const id = (added as { result: { id: string } }).result.id
+    expect(await onTodos('update_task', { id, done: true, occurrence: '' })).toMatchObject({ result: { id } })
+    expect(todos.todos.filter((one) => one.title === 'Water the plants' && one.done)).toHaveLength(1)
+    for (const one of todos.todos.filter((todo) => todo.title === 'Water the plants')) await todos.remove(one.id)
+  })
   test('an agent kept to some spaces reaches no todo, one granted every space reaches them all', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
     const kept = await todos.add({ title: 'Hidden plan' })
