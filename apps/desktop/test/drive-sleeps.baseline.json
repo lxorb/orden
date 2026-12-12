@@ -542,7 +542,7 @@
   "scripts/wayland-drive.py": 18,
   "scripts/wayland-launch.sh": 39,
   "scripts/wayland-pointer.py": 6,
-  "scripts/web-alone-drive.py": 19,
+  "scripts/web-alone-drive.py": 18,
   "scripts/web-corner-drive.py": 7,
   "scripts/web-cursor-probe.py": 13,
   "scripts/web-freeze-probe.py": 6,

@@ -46,7 +46,7 @@ LOCK = threading.Lock()
 TELL = (
     "<script>const count = {}; let failed = 0; let n = 0;"
     "const say = (kind, more) => { count[kind] = (count[kind] || 0) + 1;"
-    " const one = { name: NAME, kind, n: ++n, count, failed, seen: document.visibilityState, focus: document.hasFocus(), ...more };"
+    " const one = { name: NAME, life: performance.timeOrigin, kind, n: ++n, count, failed, seen: document.visibilityState, focus: document.hasFocus(), ...more };"
     " const go = (left, why) => fetch('/said', { method: 'POST', body: JSON.stringify({ ...one, why }) }).catch((error) => { failed++;"
     " if (left) setTimeout(() => go(left - 1, `${String(error)} ${document.visibilityState} ${Math.round(performance.now() - at)} ms`), 50) });"
     " const at = performance.now(); go(3) };"
@@ -54,7 +54,8 @@ TELL = (
     "for (const kind of ['mousedown', 'mouseup', 'pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(kind, (event) => say(kind, { buttons: event.buttons }), { capture: true });"
     "addEventListener('keydown', (event) => say('key', { key: event.key }), { capture: true });"
     "addEventListener('focus', () => say('focus')); addEventListener('blur', () => say('blur'));"
-    "document.addEventListener('visibilitychange', () => say('seen'));"
+    "const drawn = () => { if (document.visibilityState === 'visible') requestAnimationFrame(() => requestAnimationFrame(() => say('painted'))) };"
+    "document.addEventListener('visibilitychange', () => { say('seen'); drawn() }); say('seen'); drawn();"
     "document.addEventListener('freeze', () => say('freeze')); document.addEventListener('resume', () => say('resume'))</script>"
 )
 BUSY = (
@@ -106,7 +107,8 @@ return [...document.querySelectorAll('[data-pane]')].flatMap((node) => {
   const front = ws.tabs.find((one) => one.id === pane.activeTabId)
   const inside = (at) => at.x + at.width / 2 > box.x && at.x + at.width / 2 < box.right && at.y + at.height / 2 > box.y && at.y + at.height / 2 < box.bottom
   const shown = orden.pages.each().filter(([, one]) => one.shown && one.sent && one.sent.visible && !one.sent.away && inside(one.sent.pane)).map(([id]) => id)
-  return [{ id: pane.id, front: front ? front.id : null, kind: front ? front.kind : null, shown,
+  const tabs = ws.tabs.filter((one) => one.paneId === pane.id).map((one) => one.id)
+  return [{ id: pane.id, front: front ? front.id : null, kind: front ? front.kind : null, shown, tabs,
     box: { x: box.x, y: box.y, width: box.width, height: box.height } }]
 })
 """
@@ -335,10 +337,40 @@ class Drive:
             self.app.eval(f"orden.workspace.{way}(); return true")
             return way
         return self.closed()
+    def unsaid(self, pane: dict[str, Any]) -> str | None:
+        front = self.name_of(pane["front"])
+        with LOCK:
+            heard = list(HEARD)
+        for tab in pane.get("tabs", []):
+            name = self.name_of(tab)
+            if name not in COLOURS:
+                continue
+            lives = [one for _, who, one in heard if who == name and isinstance(one.get("n"), int)]
+            life = max((one.get("life") or 0 for one in lives), default=0)
+            said = sorted({int(one["n"]): one for one in lives if (one.get("life") or 0) == life}.items())
+            told = [one for _, one in said if one.get("kind") in ("seen", "painted")]
+            last = max((at for at, one in enumerate(told) if one.get("kind") == "seen"), default=None)
+            missing = sorted(set(range(1, said[-1][0] + 1)) - {n for n, _ in said}) if said else []
+            story = f"{name} said {[(n, one.get('kind'), one.get('seen')) for n, one in said[-4:]]}, missing {missing[:8]}"
+            if last is None:
+                return f"{story}, never what it shows"
+            if name != front and told[last].get("seen") != "hidden":
+                return f"{story}, not hidden though {front} is in front"
+            if name == front and told[last].get("seen") != "visible":
+                return f"{story}, not visible though it is in front"
+            if name == front and not any(one.get("kind") == "painted" for one in told[last:]):
+                return f"{story}, not painted since it showed"
+        return None
     def at_once(self, how: str, number: int) -> None:
-        time.sleep(self.luck.choice([0.0, 0.02, 0.06, 0.12, 0.25]))
         pane = self.focused()
+        stop = time.monotonic() + ARRIVES
+        while pane and self.unsaid(pane) is not None and time.monotonic() < stop:
+            pane = self.focused()
         if not pane:
+            return
+        why = self.unsaid(pane)
+        if why is not None:
+            self.wrong.append(f"switch {number}, {how}: the pane's pages did not say what they show: {why}")
             return
         held = self.app.eval(HELD)
         before, after, got = self.press(self.middle(pane, True))
