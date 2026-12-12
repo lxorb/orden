@@ -6,7 +6,6 @@ import { dndUntil, hush } from './hush.svelte'
 import { ChatNotices, type NoticeWorld } from './notify'
 import { inFront } from './on-screen'
 import { chats } from './store.svelte'
-import { unlessOtherAccount } from './shapes'
 
 const opening = () => import('./view/host-here').then(() => import('./view/open'))
 const world: NoticeWorld = {
@@ -46,14 +45,7 @@ const world: NoticeWorld = {
     const path = chats.entry(chat)?.path
     if (path) void opening().then(({ openChat }) => openChat(path, {}, message))
   },
-  reply: (chat, body, parent, as) =>
-    chats.post(chat, { body, account: as, ...(parent ? { parent } : {}) }).then(
-      () => true,
-      (error: unknown) => {
-        unlessOtherAccount(error)
-        return false
-      },
-    ),
+  reply: (chat, body, parent, as) => chats.answer(chat, { body, account: as, ...(parent ? { parent } : {}) }),
   read: (chat, seq) => void chats.markRead(chat, seq),
 }
 const notices = new ChatNotices(world, () => ({

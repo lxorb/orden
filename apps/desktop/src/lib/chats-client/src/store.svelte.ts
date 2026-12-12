@@ -28,6 +28,7 @@ import {
   type Hit,
   type Offer,
   OtherAccount,
+  unlessOtherAccount,
   type Scheduled,
   draftKeyOf,
 } from './shapes'
@@ -501,6 +502,15 @@ class ChatsStore implements Chats {
     if (as === null || as !== this.account) return this.refused(as, chat, draft)
     await this.send(chat, post)
     return post.message
+  }
+  answer(chat: string, draft: Draft): Promise<boolean> {
+    return this.post(chat, draft).then(
+      () => true,
+      (error: unknown) => {
+        unlessOtherAccount(error)
+        return false
+      },
+    )
   }
   async schedule(chat: string, draft: Draft, sendAt: number): Promise<string> {
     const as = draft.account ?? this.account

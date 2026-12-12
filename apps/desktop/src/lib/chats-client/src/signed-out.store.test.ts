@@ -318,6 +318,18 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     await vi.waitFor(() => expect(world.files.get('hal')?.drafts.get(`${CHAT}/m0`)?.text).toBe('a line'))
     expect(world.files.get('hal')?.drafts.get(CHAT)?.text).toBe('half a thought')
   })
+  test('answered as sent or not, another account signed in meaning not (lxorb/orden-issues#2198)', async () => {
+    await signedIn('jo')
+    expect(await chats.answer(CHAT, { body: 'here', account: 'jo' })).toBe(true)
+    world.asking = true
+    const answering = chats.answer(`c_9${'1'.repeat(31)}`, { body: 'away', account: 'jo' })
+    await vi.waitFor(() => expect(world.asked).toHaveLength(1))
+    await chats.forget()
+    await signedIn('bo')
+    world.asking = false
+    for (const go of world.asked.splice(0)) go()
+    expect(await answering).toBe(false)
+  })
   test('are sent as that account while it is the one here', async () => {
     await signedIn('ana')
     await chats.post(CHAT, { body: 'Ana’s', account: 'ana' })
