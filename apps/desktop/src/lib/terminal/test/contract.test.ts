@@ -45,9 +45,11 @@ beforeEach(() => {
   asked.stop = true
 })
 afterEach(() => {
+  const strays = holder.strays.map((one) => one.command)
   vi.useRealTimers()
   for (const page of pages.splice(0)) page.act(() => page.desk.clear())
   holder.reset()
+  expect(strays).toEqual([])
 })
 async function pageOf(label: string): Promise<Page> {
   const page = { label, act: (act) => holder.as(label, act) } as Page
@@ -210,6 +212,24 @@ describe('the page answers what the shell asks of its terminal', () => {
     expect(holder.typed('pixels-1')).toBe('\x1b[1;3R')
   })
 })
+describe('the page acknowledges what it has drawn', () => {
+  test('today: acknowledgements count bytes, so a question in acknowledged output that is not ASCII is not answered again after a reload', async () => {
+    const page = await pageOf('bytes')
+    const tab = await running(page, 'bytes-1')
+    const said = 'grüße 日本\x1b[6n'
+    holder.print('bytes-1', said)
+    await vi.waitFor(() => expect(holder.typed('bytes-1')).toBe('\x1b[1;11R'))
+    const acked = () => holder.asked('pty_seen', 'bytes').reduce((sum, one) => sum + Number(one.bytes), 0)
+    await vi.waitFor(() => expect(acked()).toBe(new TextEncoder().encode(said).length))
+    expect(screen(page, tab)).toBe('grüße 日本')
+    holder.reload('bytes')
+    const again = await pageOf('bytes')
+    const back = await running(again, 'bytes-1')
+    await vi.waitFor(() => expect(screen(again, back)).toBe('grüße 日本'))
+    holder.print('bytes-1', '!\x1b[6n')
+    await vi.waitFor(() => expect(holder.typed('bytes-1')).toBe('\x1b[1;11R\x1b[1;12R'))
+  })
+})
 describe('closing a tab ends its shell, and asks first when something runs in it', () => {
   test('a tab with nothing running closes without a question and its shell ends', async () => {
     const page = await pageOf('main')
@@ -240,11 +260,14 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     const page = await pageOf('main')
     const release = holder.stall('pty_spawn')
     const tab = await shown(page, 'orphan-1')
-    await vi.waitFor(() => expect(holder.asked('pty_spawn')).toHaveLength(1))
+    const later = await shown(page, 'orphan-2')
+    await vi.waitFor(() => expect(holder.asked('pty_spawn')).toHaveLength(2))
+    type(page, later, 'x')
     close(page, tab)
     await vi.waitFor(() => expect(holder.asked('pty_kill')).toHaveLength(1))
     release()
-    await vi.waitFor(() => expect(holder.runs('orphan-1')).toBe(true))
+    await vi.waitFor(() => expect(holder.typed('orphan-2')).toBe('x'))
+    expect(holder.runs('orphan-1')).toBe(true)
     expect(holder.asked('pty_kill')).toHaveLength(1)
   })
 })

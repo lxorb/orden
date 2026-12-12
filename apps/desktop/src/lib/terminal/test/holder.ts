@@ -43,15 +43,16 @@ const KILLED = 1
 const LOST = -1
 const REMOTE = /^ssh:./
 const calling = new AsyncLocalStorage<string>()
-function bytesOf(text: string): ArrayBuffer {
-  const encoded = new TextEncoder().encode(text)
-  const bytes = new Uint8Array(new ArrayBuffer(encoded.length))
-  bytes.set(encoded)
+const encoded = (text: string) => new TextEncoder().encode(text)
+function bytesOf(part: Uint8Array): ArrayBuffer {
+  const bytes = new Uint8Array(new ArrayBuffer(part.length))
+  bytes.set(part)
   return bytes.buffer
 }
 let made = 0
 export class FakeHolder {
   calls: Call[] = []
+  strays: Call[] = []
   histories = new Map<string, unknown>()
   private shells = new Map<string, Shell>()
   private routes = new Map<string, Route>()
@@ -91,6 +92,7 @@ export class FakeHolder {
   reset(): void {
     for (const command of [...this.stalled.keys()]) this.release(command)
     this.calls = []
+    this.strays = []
     this.histories = new Map()
     this.shells = new Map()
     this.routes = new Map()
@@ -106,9 +108,10 @@ export class FakeHolder {
   print(key: string, text: string): void {
     const shell = this.running(key)
     shell.output += text
+    const bytes = encoded(text)
     for (const one of shell.clients) {
-      one.at += text.length
-      this.send(one, bytesOf(text))
+      one.at += bytes.length
+      this.send(one, bytesOf(bytes))
     }
   }
   exit(key: string, code: number): void {
@@ -211,11 +214,12 @@ export class FakeHolder {
     shell.clients.push(client)
     this.giveTyping(shell, client)
     this.routes.set(id, { page, key, kept: args.kept !== false, remote: REMOTE.test(String(args.shell)) })
-    const screen = shell.output.slice(0, shell.taken)
-    const after = shell.output.slice(shell.taken)
-    client.at = shell.output.length
+    const ring = encoded(shell.output)
+    const screen = new TextDecoder().decode(ring.subarray(0, shell.taken))
+    const after = ring.subarray(shell.taken)
+    client.at = ring.length
     if (screen) this.send(client, { screen, cols: shell.size[0], rows: shell.size[1] })
-    if (after) this.send(client, bytesOf(after))
+    if (after.length) this.send(client, bytesOf(after))
     if (shell.exit !== null) this.told(shell, shell.exit)
     return { pid: this.nextPid++, fresh: !held }
   }
@@ -289,6 +293,10 @@ export class FakeHolder {
   private invoke(command: string, args: Args): Promise<unknown> {
     const page = calling.getStore() ?? ''
     this.calls.push({ page, command, args })
+    if (!page) {
+      this.strays.push({ page, command, args })
+      return Promise.reject(new Error(`${command} came from no window`))
+    }
     const answered = () => {
       try {
         return Promise.resolve(this.answer(page, command, args))
