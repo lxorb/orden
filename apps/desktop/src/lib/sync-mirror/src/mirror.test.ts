@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { providePort, WriteRefused } from '@orden/contracts'
 
 const { ApiError } = await import('../../accounts/src/api')
 const fake = vi.hoisted(() => {
@@ -284,6 +285,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
 }))
 const { newMirror, readMirror } = await import('./mirror')
 const { asidesBack, movedHere, pull, push } = await import('./pass')
+const { invoke } = await import('../../platform/src/api')
 type Clash = import('./conflicts').Clash
 const ROOT = '/Notes'
 const NOBODY: ReadonlySet<string> = new Set()
@@ -1811,5 +1813,35 @@ describe('what a pass says it sent', () => {
     await push(mirror, 'token', NOBODY, { sent: (path) => sent.push(path) })
     expect(fake.calls).toContain('createNote New.md')
     expect(sent.sort()).toEqual(['New.md', 'Old.md'])
+  })
+})
+describe('a space shared to read', () => {
+  test('still receives what another device did there: a new note, a change, a rename and a delete', async () => {
+    const gate = providePort('writes.gate', {
+      refuses: (path) => (path === ROOT || path.startsWith(`${ROOT}/`) ? 'read' : null),
+    })
+    try {
+      const { mirror, id } = await paired('Plan.md', 'base\n')
+      const gone = fake.addRemote('Old.md', 'old\n')
+      fake.disk.set(`${ROOT}/Old.md`, 'old\n')
+      await pull(mirror, 'token', NOBODY)
+      fake.addRemote('New.md', 'new\n')
+      fake.editRemote(id, 'base\nfrom elsewhere\n')
+      await pull(mirror, 'token', new Set([id]))
+      fake.renameRemote(id, 'Trip/Later.md')
+      fake.deleteRemote(gone)
+      await pull(mirror, 'token', new Set([id, gone]))
+      expect(Object.fromEntries([...fake.disk].filter(([path]) => path.startsWith(`${ROOT}/`)))).toEqual({
+        [`${ROOT}/New.md`]: 'new\n',
+        [`${ROOT}/Trip/Later.md`]: 'base\nfrom elsewhere\n',
+      })
+      await expect(invoke('write_note', { path: `${ROOT}/Mine.md`, content: 'mine' })).rejects.toBeInstanceOf(
+        WriteRefused,
+      )
+      expect(fake.disk.has(`${ROOT}/Mine.md`)).toBe(false)
+    } finally {
+      gate()
+      providePort('writes.gate', { refuses: () => null })
+    }
   })
 })
