@@ -171,7 +171,14 @@ export function canWriteAt(path: string): boolean {
   const space = workspaceView().spaces.find((one) => samePath(one.root, path) || within(one.root, path) !== null)
   return !space || canWrite(space.root)
 }
-providePort('writes.gate', { refuses: (path) => (canWriteAt(path) ? null : 'read') })
+providePort('writes.gate', {
+  refuses: (path) => {
+    if (canWriteAt(path)) return null
+    const space = workspaceView().spaces.find((one) => samePath(one.root, path) || within(one.root, path) !== null)
+    return space && roleOf(space.root) === null ? 'unguarded' : 'read'
+  },
+  holdsSpaceAt: (path) => workspaceView().spaces.some((one) => samePath(one.root, path)),
+})
 export function canWriteIn(
   note: { path: string | null; shared: string | null; reads?: boolean } | null | undefined,
 ): boolean {

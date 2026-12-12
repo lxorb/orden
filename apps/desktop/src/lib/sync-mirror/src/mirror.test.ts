@@ -1819,6 +1819,7 @@ describe('a space shared to read', () => {
   test('still receives what another device did there: a new note, a change, a rename and a delete', async () => {
     const gate = providePort('writes.gate', {
       refuses: (path) => (path === ROOT || path.startsWith(`${ROOT}/`) ? 'read' : null),
+      holdsSpaceAt: () => false,
     })
     try {
       const { mirror, id } = await paired('Plan.md', 'base\n')
@@ -1841,7 +1842,7 @@ describe('a space shared to read', () => {
       expect(fake.disk.has(`${ROOT}/Mine.md`)).toBe(false)
     } finally {
       gate()
-      providePort('writes.gate', { refuses: () => null })
+      providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
     }
   })
 })

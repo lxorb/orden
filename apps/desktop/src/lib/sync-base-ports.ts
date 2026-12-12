@@ -26,7 +26,7 @@ providePort('sync.host', {
   },
   platform: () => platform(),
   invoke: (command, args) => invoke(command, args),
-  arriving: (command, args) => invokeArriving(command, args),
+  invokeArriving: (command, args) => invokeArriving(command, args),
   joinPath: (dir, relative) => joinPath(dir, relative),
 })
 providePort('sync.storage', {

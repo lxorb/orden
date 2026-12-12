@@ -274,7 +274,8 @@ describe('a write refused', () => {
     expect(refused.name).toBe('WriteRefused')
     expect([refused.path, refused.why]).toEqual(['/s/Shared/Plan.md', 'read'])
     expect(new Error('disk full')).not.toBeInstanceOf(WriteRefused)
-    expect(new WriteRefused('/s/a.md', 'unguarded').message).toContain('no write gate')
+    expect(new WriteRefused('/s/a.md', 'unguarded').message).toContain('nothing says')
+    expect(new WriteRefused('', 'unclear').message).toBe('a write does not name its place plainly')
   })
 })
 describe('ports', () => {

@@ -15,7 +15,7 @@ export const isNative = () => host().isNative
 export const isDesktop = () => host().isDesktop
 export const platform = () => host().platform()
 export function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  return host().arriving<T>(command, args)
+  return host().invokeArriving<T>(command, args)
 }
 export const joinPath = (dir: string, relative: string) => host().joinPath(dir, relative)
 export const stored = (key: string) => storage().json(key)

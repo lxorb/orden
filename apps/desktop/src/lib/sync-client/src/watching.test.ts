@@ -17,8 +17,8 @@ vi.mock('../../crate/src/api', async (original) => ({
     return Promise.resolve()
   },
 }))
-const host: Pick<SyncHostPort, 'arriving'> = {
-  arriving: <T>(command: string, args?: Record<string, unknown>) => {
+const host: Pick<SyncHostPort, 'invokeArriving'> = {
+  invokeArriving: <T>(command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'root_there') return Promise.resolve(roots.there(path) as T)
     if (command === 'root_mounted') return Promise.resolve(roots.mounted(path) as T)

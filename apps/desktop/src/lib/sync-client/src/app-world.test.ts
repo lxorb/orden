@@ -305,7 +305,7 @@ describe('a space shared to read', () => {
         oneWriteAt(path, (turn) => turn.write(write)),
     })
   test('still receives what another device did there: a new note, a change, a rename, a move, a delete, a folder and a file', async () => {
-    const gate = providePort('writes.gate', { refuses: SHARED })
+    const gate = providePort('writes.gate', { refuses: SHARED, holdsSpaceAt: () => false })
     try {
       notes.set('/Shared/Plan.md', '# Plan\n')
       notes.set('/Shared/Old.md', '# Old\n')
@@ -328,7 +328,7 @@ describe('a space shared to read', () => {
       expect(notes.has('/Shared/Mine.md')).toBe(false)
     } finally {
       gate()
-      providePort('writes.gate', { refuses: () => null })
+      providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
     }
   })
 })

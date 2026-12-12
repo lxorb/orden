@@ -2,7 +2,7 @@ import type { DialogAnswer } from '@orden/contracts'
 import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
-import { joinPath } from '../../../platform/src/api'
+import { invoke, joinPath } from '../../../platform/src/api'
 import { mountOf } from './roots'
 
 interface Listed {
@@ -88,7 +88,7 @@ export async function exportSpaceTo(
   const files = (await filesOf(root)).filter((file) => !leftOut(file.path))
   for (const file of files) {
     const path = joinPath(into, diskPath(file.path))
-    await crate('write_bytes', { path, bytes: await bytesOut(file, metaOf) })
+    await invoke('write_bytes', { path, bytes: await bytesOut(file, metaOf) })
   }
   return into
 }

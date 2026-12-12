@@ -421,6 +421,15 @@ describe('what may be done before the account has listed its spaces', () => {
     expect(canWriteAt('Notes/plan.md')).toBe(false)
     expect(canWriteAt('Notes')).toBe(false)
   })
+  test('and the write gate says it does not know, not that the space is shared to read, and knows a whole space by its root', () => {
+    world.mirrors = { Notes: 'space-1', Theirs: 'space-2' }
+    world.kept = { Theirs: 'read' }
+    const gate = needPort('writes.gate')
+    expect(gate.refuses('Notes/plan.md')).toBe('unguarded')
+    expect(gate.refuses('Theirs/plan.md')).toBe('read')
+    expect(gate.holdsSpaceAt('Theirs')).toBe(true)
+    expect(gate.holdsSpaceAt('Theirs/plan.md')).toBe(false)
+  })
   test('leaves a folder that mirrors nothing the reader’s own', () => {
     world.locals = ['Local']
     expect(roleOf('Local')).toBe('owner')
