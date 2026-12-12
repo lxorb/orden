@@ -1,4 +1,4 @@
-import { dayIn, isOverdue, type Todo } from '../../tasks-model/src/api'
+import { dayIn, isOverdue, occurrenceOf, type Todo } from '../../tasks-model/src/api'
 import type { TodoView } from './nav.svelte'
 
 export interface DayGroup {
@@ -7,7 +7,7 @@ export interface DayGroup {
   readonly late: boolean
   readonly todos: readonly Todo[]
 }
-export const dayFor = (todo: Todo): string | null => todo.deadline ?? todo.start
+export const dayFor = (todo: Todo): string | null => occurrenceOf(todo)
 const isLate = (todo: Todo, now: string): boolean => !todo.done && isOverdue(todo, now)
 export function inView(todo: Todo, view: TodoView, today: string): boolean {
   if (view === 'all') return true

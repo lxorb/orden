@@ -27,6 +27,7 @@ export {
   todoTimes,
 } from './todo-times'
 export { nextDate, parseRule, ruleText } from './recurrence'
+export { cleanLabel, labelsChanged, occurrenceOf, otherOccurrence, TICK_NOT_AGAIN } from './todo-changes'
 export { DEFAULT_SUMMARIES } from './summaries'
 export { fromTodoist } from './todoist'
 export { readRollup, readReverse, reverseFormula, type Rollup, rollupFormula, ROLLUPS, type RollupSpec } from './rollup'

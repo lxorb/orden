@@ -1,9 +1,10 @@
 import { said, type Said, yes } from '../../automation/src/api'
 import {
-  cleanLabel,
   isPriority,
+  labelsChanged,
   type Priority,
   sortedTodos,
+  TICK_NOT_AGAIN,
   type Todo,
   type TodoPatch,
   todos,
@@ -112,16 +113,20 @@ export async function todoNamed(args: Said): Promise<Todo> {
 }
 export async function updateTodo(args: Said, id: string) {
   const patch = patchOf(args)
-  const adding = (textsOf(args.addLabels) ?? []).map(cleanLabel)
-  const removing = (textsOf(args.removeLabels) ?? []).map(cleanLabel)
+  const add = textsOf(args.addLabels)
+  const remove = textsOf(args.removeLabels)
   const labelled = (now: Todo) => ({
     ...patch,
-    labels: [...(patch.labels ?? now.labels).filter((one) => !removing.includes(one)), ...adding],
+    labels: labelsChanged(now.labels, {
+      ...(patch.labels ? { labels: patch.labels } : {}),
+      ...(add ? { add } : {}),
+      ...(remove ? { remove } : {}),
+    }),
   })
   const seen = whenArg(args, 'occurrence')
   if (seen && !/^\d{4}-\d{2}-\d{2}$/.test(seen)) throw new Refused('bad_arguments', 'occurrence is a day as YYYY-MM-DD')
-  const kept = await todos.update(id, adding.length || removing.length ? labelled : patch, seen)
+  const kept = await todos.update(id, add || remove ? labelled : patch, seen)
   if (kept.ok) return todoOut(kept.value)
   if (kept.error.kind !== 'conflict') throw new Refused('bad_arguments', kept.error.message)
-  throw new Refused('rev_changed', `${kept.error.message}; do not tick it again with the old date`)
+  throw new Refused('rev_changed', `${kept.error.message}; ${TICK_NOT_AGAIN}`)
 }

@@ -1,4 +1,4 @@
-import { timesWith, timeWithoutDay } from '@orden/bases'
+import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
 import { type Kept, TodoRecords, type TodoDisk, type TodoServer } from './records'
 import { dayOf, nextOrder } from './query'
@@ -223,8 +223,7 @@ export class TodoStore {
     if (patch.done === false && !was.done && back) return this.moveBack(records, was, back)
     if (patch.done === true && !was.done && was.repeat !== null) {
       const day = occurrenceOf(was)
-      if (saw !== undefined && saw !== day)
-        return stale(`the todo ${day ? `is on ${day} now, not on` : 'has no date now, not'} the date this tick was for`)
+      if (saw !== undefined && saw !== day) return stale(otherOccurrence(day))
       const { doneCopyId, nextRepeat } = loaded[1]
       const today = dayOf(this.world.now())
       const next = nextRepeat({ repeat: was.repeat, start: was.start, deadline: was.deadline }, today)

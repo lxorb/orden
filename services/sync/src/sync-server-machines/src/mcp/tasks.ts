@@ -1,6 +1,10 @@
 import {
   type Context,
   doneCopyId,
+  labelsChanged,
+  occurrenceOf,
+  otherOccurrence,
+  TICK_NOT_AGAIN,
   dueMoment,
   isClock,
   nextRepeat,
@@ -73,7 +77,7 @@ export const TASK_TOOLS = [
   {
     name: 'update_task',
     description:
-      'Change one todo by its `id`: `done`, `title`, `description`, `labels`, `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept.',
+      'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -82,6 +86,9 @@ export const TASK_TOOLS = [
         title: string,
         description: string,
         labels: { type: 'array', items: string },
+        addLabels: { type: 'array', items: string },
+        removeLabels: { type: 'array', items: string },
+        occurrence: string,
         start: string,
         startTime: string,
         deadline: string,
@@ -335,14 +342,15 @@ function patchOf(args: Args, was?: Todo): Fields {
   if (title !== undefined) patch.title = title.slice(0, 500)
   else if (args.title !== undefined && args.title !== null) throw new Said('A todo needs a title.')
   if (typeof args.description === 'string') patch.description = args.description.slice(0, 8000)
-  if (Array.isArray(args.labels)) {
-    patch.labels = [
-      ...new Set(
-        texts(args.labels)
-          .map((one) => one.trim())
-          .filter(Boolean),
-      ),
-    ]
+  const add = Array.isArray(args.addLabels) ? texts(args.addLabels) : undefined
+  const remove = Array.isArray(args.removeLabels) ? texts(args.removeLabels) : undefined
+  if (Array.isArray(args.labels) || add || remove) {
+    const labels = Array.isArray(args.labels) ? texts(args.labels) : undefined
+    patch.labels = labelsChanged(was?.labels ?? [], {
+      ...(labels ? { labels } : {}),
+      ...(add ? { add } : {}),
+      ...(remove ? { remove } : {}),
+    })
   }
   const times: { -readonly [K in keyof TodoTimes]?: TodoTimes[K] } = {}
   for (const name of ['start', 'deadline'] as const) {
@@ -457,7 +465,10 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   const before = was ? todoOf(id, was) : null
   if (!was || !before) throw new Said(`There is no todo ${id}.`)
   const patch = patchOf(args, before)
+  const seen = dayArg(args, 'occurrence')
   if (patch.done === true && !before.done && before.repeat) {
+    const day = occurrenceOf(before)
+    if (seen !== undefined && seen !== day) throw new Said(`${otherOccurrence(day)}; ${TICK_NOT_AGAIN}.`)
     const today = clockOf(new Date(), await zoneOf(env, token.user_id)).today
     const next = nextRepeat({ repeat: before.repeat, start: before.start, deadline: before.deadline }, today)
     if (next) {

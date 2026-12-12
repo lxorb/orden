@@ -1,4 +1,4 @@
-import { isClock, todoTimes } from '@orden/bases'
+import { cleanLabel, isClock, labelsChanged, occurrenceOf, TICK_NOT_AGAIN, todoTimes } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
 import { inboxChangeOf, inboxStamp, type InboxFields, type InboxValue } from '@orden/sync-core'
 
@@ -35,7 +35,6 @@ export interface Todo {
 }
 export type TodoPatch = Partial<Omit<Todo, 'id' | 'created' | 'doneAt'>>
 export type TodoChange = TodoPatch | ((now: Todo) => TodoPatch)
-export const occurrenceOf = (todo: Pick<Todo, 'start' | 'deadline'>): string | null => todo.deadline ?? todo.start
 export const occurrenceField = (todo: Pick<Todo, 'start' | 'deadline' | 'repeat'>): { occurrence?: string } =>
   todo.repeat === null ? {} : { occurrence: occurrenceOf(todo) ?? '' }
 export const occurrenceSeen = (row: {
@@ -84,7 +83,7 @@ const isDay = (value: unknown): value is string =>
   typeof value === 'string' && DAY.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
 export const isPriority = (value: unknown): value is Priority =>
   typeof value === 'number' && (PRIORITIES as readonly number[]).includes(value)
-export const cleanLabel = (label: string): string => label.trim().replace(/\s+/g, ' ')
+export { cleanLabel, labelsChanged, occurrenceOf, TICK_NOT_AGAIN }
 const text = (value: InboxValue | undefined, fallback = ''): string => (typeof value === 'string' ? value : fallback)
 const texts = (value: InboxValue | undefined): string[] =>
   Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
