@@ -1,5 +1,5 @@
 import { OWN_FILE as INBOX_PATH, syncDeletes } from '@orden/sync-core'
-import { fileBytes, sha256, deviceName, iCloud, isPictureCopy, onDisk } from '../../platform/src/api'
+import { fileBytes, fileThere, sha256, deviceName, iCloud, isPictureCopy, onDisk } from '../../platform/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
 import { holderOf } from '@orden/markdown/pages'
@@ -35,8 +35,7 @@ const stamped = (path: string) =>
         (there) => there === true,
         () => false,
       )
-const thereOrUnsure = (path: string): Promise<boolean> =>
-  isNative() ? invoke<boolean>('file_there', { path }).catch(() => true) : stamped(path)
+const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileThere(path) : stamped(path))
 function diskOf(telling: Telling): Disk {
   const trashed = async (path: string, kind: FileKind) => {
     const { id } = await invoke<{ id: string }>('trash_item', {

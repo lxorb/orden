@@ -189,27 +189,37 @@ const shell = {
   output: null as { onmessage: (message: unknown) => void } | null,
 }
 const realOf = new Map<string, string>()
+const unsure = new Set<string>()
 function crate(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   asked.push({ command, args })
   const path = typeof args.path === 'string' ? args.path : ''
   switch (command) {
     case 'held_at': {
       const real = realOf.get(path) ?? path
+      if (![files, folders, unreadable, pictures.bytes].some((one) => one.has(real))) return Promise.resolve(null)
       const rootOf = (one: string) => /^\/s\/[^/.]+(?=\/)/.exec(one)?.[0] ?? null
       return Promise.resolve({ root: rootOf(real), written: rootOf(path), path: real })
     }
     case 'read_tree':
       return Promise.resolve(treeOf(String(args.root)))
-    case 'read_note':
-      if (unreadable.has(path)) return Promise.reject(new Error('stream did not contain valid UTF-8'))
-      return files.has(path) ? Promise.resolve(files.get(path)) : Promise.reject(new Error('gone'))
+    case 'read_note': {
+      const real = realOf.get(path) ?? path
+      if (unreadable.has(real)) return Promise.reject(new Error('stream did not contain valid UTF-8'))
+      return files.has(real) ? Promise.resolve(files.get(real)) : Promise.reject(new Error('gone'))
+    }
+    case 'file_there':
+      if (unsure.has(path)) return Promise.reject(new Error('the disk did not answer'))
+      return Promise.resolve(
+        realOf.has(path) || [files, folders, unreadable, pictures.bytes].some((one) => one.has(path)),
+      )
     case 'path_exists': {
       const came = appearing.get(path)
       if (came !== undefined) {
         appearing.delete(path)
         files.set(path, came)
       }
-      return Promise.resolve(files.has(path) || unreadable.has(path) || folders.has(path))
+      const real = realOf.get(path) ?? path
+      return Promise.resolve(files.has(real) || unreadable.has(real) || folders.has(real))
     }
     case 'write_note':
       files.set(path, String(args.content))
@@ -628,6 +638,7 @@ beforeEach(() => {
   files.set('/s/Home/Old.md', '# Old soup\n')
   files.set('/s/Home/board.canvas', '{"nodes":[],"edges":[]}')
   files.set('/s/Secret/Diary.md', '# Diary\n')
+  files.set('/s/Work/Docs.url', '[InternetShortcut]\nURL=https://docs.example/a\n')
   for (const key of Object.keys(marks)) Reflect.deleteProperty(marks, key)
   asked.length = 0
   indexed.length = 0
@@ -1249,6 +1260,7 @@ describe('what asks the reader first', () => {
       const { reachedAt } = await import('../src/lib/platform/src/api')
       realOf.set('/s/Work/cat.png', '/s/Home/cat.png')
       realOf.set('/s/Work/Embedded.md', '/s/Home/Secret.md')
+      for (const one of ['/s/Home/cat.png', '/s/Work/own.png', '/s/Home/Secret.md']) files.set(one, 'there')
       const reach = agentReach({ caller: agent({ spaces: ['Work'] }) })
       try {
         expect([
@@ -1265,6 +1277,7 @@ describe('what asks the reader first', () => {
       const { agentReach } = await import('../src/lib/agent-verbs/src/api')
       const { reachedAt } = await import('../src/lib/platform/src/api')
       realOf.set('/s/Work/cat.png', '/elsewhere/Home/cat.png')
+      for (const one of ['/elsewhere/Home/cat.png', '/me/a.png', '/s/Work/own.png']) files.set(one, 'there')
       const reached = (scopes: string[]) => {
         const reach = agentReach({ caller: agent({ spaces: ['Work'], scopes }) })
         return Promise.all(['/s/Work/cat.png', '/me/a.png', '/s/Work/own.png'].map((path) => reachedAt(reach, path)))
@@ -1367,6 +1380,25 @@ describe('what asks the reader first', () => {
         files.delete('/s/Work/x.md')
       }
     })
+    test('a paper is not read where the engine cannot tell whether it is there, or where a link leads nowhere', async () => {
+      const { pagesFromPdf } = await import('@orden/markdown/pages')
+      const { writeCanvas } = await import('@orden/markdown/canvas')
+      const SHEET = [{ width: 816, height: 1056 }]
+      const nodes = ['Maybe.pdf', 'Dangle.pdf'].flatMap((file, at) =>
+        pagesFromPdf(file, SHEET).nodes.map((node) => ({ ...node, id: `p${String(at)}`, y: at * 2000 })),
+      )
+      files.set('/s/Work/Paper.pages', writeCanvas({ ...pagesFromPdf('Maybe.pdf', SHEET), nodes }))
+      unsure.add('/s/Work/Maybe.pdf')
+      realOf.set('/s/Work/Dangle.pdf', '/s/Home/none.pdf')
+      papersRead.length = 0
+      try {
+        await call('read_canvas', { space: 'Work', path: 'Paper.pages' }, agent({ spaces: ['Work'] }))
+        expect(papersRead).toEqual([])
+      } finally {
+        unsure.clear()
+        realOf.clear()
+      }
+    })
     test('read_canvas reads no paper of a notebook outside the agent’s reach', async () => {
       const { pagesFromPdf } = await import('@orden/markdown/pages')
       const { writeCanvas } = await import('@orden/markdown/canvas')
@@ -1376,6 +1408,7 @@ describe('what asks the reader first', () => {
         pagesFromPdf(file, SHEET).nodes.map((node) => ({ ...node, id: `p${String(at)}`, y: at * 2000 })),
       )
       files.set('/s/Work/Paper.pages', writeCanvas({ ...pagesFromPdf('Own.pdf', SHEET), nodes }))
+      for (const paper of ['/s/Home/Secret.pdf', '/s/Home/x.pdf']) files.set(paper, '%PDF')
       papersRead.length = 0
       expect(
         await call('read_canvas', { space: 'Work', path: 'Paper.pages' }, agent({ spaces: ['Work'] })),
@@ -2963,6 +2996,7 @@ describe('a panel thread works in its own space', () => {
       expect(files.get('/s/Home/board.canvas')).not.toContain('Hi')
     })
     test('a PDF is read from the tab’s space', async () => {
+      files.set('/s/Work/paper.pdf', '%PDF')
       openDocument.mockClear()
       await call('read_pdf', { tab: 'p9' }, fromHome())
       expect(openDocument).toHaveBeenCalledWith('/s/Work/paper.pdf')
