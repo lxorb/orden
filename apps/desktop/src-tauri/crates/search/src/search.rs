@@ -10,7 +10,7 @@ use crate::fuzzy::{without_words, Fuzzy, FuzzyHit};
 use crate::matcher::{Hit, Matcher, Note};
 use crate::query::Query;
 use crate::tags::tags_in;
-use orden_base::paths::{files_in, is_shortcut, relative_to, walked_in_spaces};
+use orden_base::paths::{files_in, is_shortcut, relative_to, space_of, walked_in_spaces};
 use orden_notes::notes::{stamp_of, words_of, Stamp};
 
 const CAP: usize = 24_000_000;
@@ -113,7 +113,7 @@ fn body_of(path: &Path) -> Option<Arc<str>> {
 #[tauri::command(async)]
 pub fn warm_search(app: AppHandle, root: String) -> Result<Warmth, String> {
     let dir = walked_in_spaces(&app, &root)?;
-    let paths = notes_in(&dir);
+    let paths = notes_in(&dir, &space_of(&app, &dir));
     {
         let mut warm = held();
         if warm.root.as_deref() != Some(dir.as_path()) {
@@ -162,7 +162,7 @@ pub fn search_space(
     let mut pending: Vec<Hit> = Vec::new();
     let mut loose: Vec<FuzzyHit> = Vec::new();
     let mut found = 0;
-    for path in notes_in(&dir) {
+    for path in notes_in(&dir, &space_of(app, &dir)) {
         if found >= limit {
             break;
         }
@@ -221,7 +221,7 @@ fn send(window: &tauri::Window, id: u32, pending: &mut Vec<Hit>, loose: Vec<Fuzz
 pub fn space_tags(app: AppHandle, root: String) -> Result<Vec<Tag>, String> {
     let dir = walked_in_spaces(&app, &root)?;
     let mut counts: HashMap<String, usize> = HashMap::new();
-    for path in notes_in(&dir) {
+    for path in notes_in(&dir, &space_of(&app, &dir)) {
         let Some(body) = body_of(&path) else {
             continue;
         };
@@ -252,15 +252,15 @@ fn left_out(relative: &str, excluded: &HashSet<&str>) -> bool {
     }
     false
 }
-fn notes_in(dir: &Path) -> Vec<PathBuf> {
-    let (mut notes, others) = files_in(dir);
+fn notes_in(dir: &Path, space: &Path) -> Vec<PathBuf> {
+    let (mut notes, others) = files_in(dir, space);
     notes.extend(others.into_iter().filter(|path| is_shortcut(path)));
     notes.sort();
     notes
 }
 #[cfg(test)]
 mod tests {
-    use super::{body_of, held, left_out, Warm};
+    use super::{body_of, held, left_out, notes_in, Warm};
     use orden_notes::notes::{Stamp, MOST_NOTE_BYTES};
     use std::collections::HashSet;
     use std::fs;
@@ -272,6 +272,17 @@ mod tests {
     }
     fn stamp(len: u64) -> Stamp {
         Stamp { modified: 1, created: 1, len }
+    }
+    #[test]
+    fn a_note_linked_in_from_another_space_is_not_searched_in_this_one() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (work, home) = (dir.path().join("Work"), dir.path().join("Home"));
+        fs::create_dir_all(&work).expect("a space");
+        fs::create_dir_all(&home).expect("another space");
+        fs::write(work.join("One.md"), "words").expect("a note");
+        fs::write(home.join("secret.md"), "words").expect("a note of the other space");
+        assert!(orden_base::paths::file_link(&home.join("secret.md"), &work.join("x.md")));
+        assert_eq!(notes_in(&work, &work), [work.join("One.md")]);
     }
     #[test]
     fn what_is_held_is_counted_once_per_note() {

@@ -53,7 +53,9 @@ test('the card hears of a note made after it came', async () => {
   const held = () => scratchpad.live!.state.facet(noteIndex)
   expect(resolveNote(held(), 'Plan')).toBe(null)
   links.noteSaved('/spaces/Work/notes/Plan.md', '# Plan\n')
-  flushSync()
+  await vi.waitFor(() => {
+    flushSync()
+    expect(resolveNote(held(), 'Plan')?.path).toBe('notes/Plan.md')
+  })
   expect(held()).toBe(links.index(PAD))
-  expect(resolveNote(held(), 'Plan')?.path).toBe('notes/Plan.md')
 })

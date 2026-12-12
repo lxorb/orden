@@ -52,6 +52,8 @@ import {
   type Turn,
   writeInTurn,
   mark,
+  staysInItsSpace,
+  isNative,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import type { Hit } from '@orden/scan/search/match'
@@ -305,6 +307,7 @@ class Links {
     this.scanning = true
     this.notes = []
     this.files = []
+    this.away = []
     this.since = []
     this.changed()
     let landed: () => void = () => undefined
@@ -327,7 +330,8 @@ class Links {
       notes: found?.notes ?? [],
       files: found?.files ?? [],
     })
-    this.notes = held.notes
+    this.away = [...this.away, ...(found?.away ?? []).filter((one) => !this.away.includes(one))]
+    this.notes = held.notes.filter((note) => !this.leadsAway(note.path))
     this.files = held.files
     this.since = []
     this.changed()
@@ -482,6 +486,9 @@ class Links {
     this.version++
   }
   noteSaved(path: string, content: string, arrived = false) {
+    this.saved(path, content, arrived, false)
+  }
+  private saved(path: string, content: string, arrived: boolean, asked: boolean) {
     if (this === links) for (const hear of hearing) hear(path, content, arrived)
     const relative = this.relative(path)
     if (!relative) {
@@ -489,7 +496,26 @@ class Links {
       elsewhere.saved(path, content)
       return
     }
-    if (isHiddenPath(relative)) return
+    if (isHiddenPath(relative) || this.leadsAway(relative)) return
+    if (asked || !isNative || this.notes.some((note) => note.path === relative)) {
+      this.take(path, relative, content)
+      return
+    }
+    const mine = this.scans
+    void this.staysIn(path, relative).then((stays) => {
+      if (stays && this.scans === mine) this.take(path, relative, content)
+    })
+  }
+  private async staysIn(path: string, relative: string): Promise<boolean> {
+    const mine = this.scans
+    if (await staysInItsSpace(path)) return true
+    if (this.scans === mine && !this.leadsAway(relative)) {
+      this.noteGone(path)
+      this.away = [...this.away, relative]
+    }
+    return false
+  }
+  private take(path: string, relative: string, content: string) {
     if (!isMarkdownPath(relative)) this.fileAdded(relative)
     if (isChatTarget(relative) || isTermTarget(relative)) {
       elsewhere.saved(path, content)
@@ -555,6 +581,7 @@ class Links {
     const covered = carried(relative, relative)
     const inside = (one: string) => covered(one) !== null
     const gone = (notes: readonly ScannedNote[]) => notes.filter((note) => !inside(note.path))
+    this.away = this.away.filter((one) => !inside(one))
     this.editFiles((files) => (files.some(inside) ? files.filter((one) => !inside(one)) : files))
     if (!this.scanning && gone(this.notes).length === this.notes.length) return
     this.edit(gone)
@@ -564,12 +591,13 @@ class Links {
     if (!relative || isHiddenPath(relative)) return
     const mine = this.scans
     if (!folder) {
+      if (!(await this.staysIn(path, relative))) return
       if (!readsWords(relative)) {
         this.fileAdded(relative)
         return
       }
       const content = await invoke<string>('read_note', { path }).catch(() => null)
-      if (content !== null && this.scans === mine) this.noteSaved(path, content)
+      if (content !== null && this.scans === mine) this.saved(path, content, false, true)
       if (isPagesTarget(relative) && (await onDisk(paperOf(path))) && this.scans === mine) {
         this.fileAdded(paperOf(relative))
       }
@@ -578,6 +606,7 @@ class Links {
     const found = await scanLinks(path)
     if (!found || this.scans !== mine) return
     const within = (one: string) => `${relative}/${one}`
+    this.away = [...this.away, ...(found.away ?? []).map(within)]
     this.fileAdded(...found.files.map(within))
     this.put(...found.notes.map((note) => ({ ...note, path: within(note.path) })))
   }
@@ -591,6 +620,7 @@ class Links {
     }
     const carry = carried(was, now)
     const moved = (path: string) => carry(path) ?? path
+    this.away = this.away.map(moved)
     this.editFiles((files) => (files.some((path) => moved(path) !== path) ? files.map(moved).sort() : files))
     this.edit((notes) => {
       const staying = new Set(
@@ -610,6 +640,10 @@ class Links {
     const was = this.relative(from)
     const now = this.relative(to)
     return !!was && !!now && isHiddenPath(was) && !isHiddenPath(now)
+  }
+  private away: readonly string[] = []
+  private leadsAway(relative: string): boolean {
+    return this.away.some((one) => relative === one || relative.startsWith(`${one}/`))
   }
   private relative(path: string): string | null {
     const root = this.root

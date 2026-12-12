@@ -155,7 +155,7 @@ pub fn same_pdf(app: AppHandle, from: String, space: String) -> Result<Option<St
 }
 fn same_in(root: &Path, pdf: &Path) -> Option<PathBuf> {
     let size = pdf.metadata().ok()?.len();
-    let (_, others) = files_in(root);
+    let (_, others) = files_in(root, root);
     others.into_iter().find(|one| {
         is_pdf(one)
             && one.metadata().is_ok_and(|meta| meta.len() == size)

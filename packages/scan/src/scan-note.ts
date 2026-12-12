@@ -40,6 +40,7 @@ export interface ScannedNote {
 export interface SpaceLinks {
   notes: ScannedNote[]
   files: string[]
+  away?: string[]
 }
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 const BASE_FENCE = /^[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)/m

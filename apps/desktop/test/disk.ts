@@ -65,6 +65,8 @@ export class Disk {
   }
   private answer(command: string, args: Record<string, unknown>, path: string): unknown {
     switch (command) {
+      case 'held_at':
+        return { root: '', written: '', path }
       case 'read_note': {
         const at = this.spelled(path)
         const held = at === null ? undefined : this.files.get(at)

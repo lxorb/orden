@@ -1,16 +1,21 @@
 import { EVERYWHERE, type Reach } from '@orden/contracts'
 import { samePath } from './space-paths'
-import { invoke } from './tauri'
+import { invoke, isNative } from './tauri'
 
 interface Held {
   root: string | null
   written: string | null
   path: string
 }
+const heldAt = (path: string) => invoke<Held | null>('held_at', { path }).catch(() => null)
+const inItsSpace = (held: Held | null): held is Held =>
+  typeof held?.path === 'string' && samePath(held.written ?? null, held.root ?? null)
 export async function reachedAt(reach: Reach, path: string): Promise<string | null> {
   if (reach === EVERYWHERE) return path
   if (!reach(path)) return null
-  const held = await invoke<Held | null>('held_at', { path }).catch(() => null)
-  if (typeof held?.path !== 'string') return null
-  return samePath(held.written ?? null, held.root ?? null) && reach(held.path) ? held.path : null
+  const held = await heldAt(path)
+  return inItsSpace(held) && reach(held.path) ? held.path : null
+}
+export async function staysInItsSpace(path: string): Promise<boolean> {
+  return !isNative || inItsSpace(await heldAt(path))
 }

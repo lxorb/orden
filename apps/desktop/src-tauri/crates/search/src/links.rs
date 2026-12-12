@@ -9,7 +9,7 @@ use crate::front_matter;
 use crate::tags::tags_in;
 use crate::tasks::task_at;
 use orden_base::paths::{
-    files_in, is_canvas, is_pages, is_shortcut, relative_to, walked_in_spaces,
+    is_canvas, is_pages, is_shortcut, relative_to, space_of, walked_files, walked_in_spaces,
 };
 use orden_notes::notes::{words_of, words_stamped};
 
@@ -127,11 +127,13 @@ pub struct Note {
 pub struct SpaceLinks {
     notes: Vec<Note>,
     files: Vec<String>,
+    away: Vec<String>,
 }
 #[tauri::command(async)]
 pub fn scan_links(app: AppHandle, root: String) -> Result<SpaceLinks, String> {
     let dir = walked_in_spaces(&app, &root)?;
-    let (notes, others) = files_in(&dir);
+    let walk = walked_files(&dir, &space_of(&app, &dir));
+    let (notes, others) = (walk.notes, walk.others);
     let mut out = Vec::with_capacity(notes.len());
     for path in notes {
         let Ok((body, meta)) = words_stamped(&path) else {
@@ -155,6 +157,7 @@ pub fn scan_links(app: AppHandle, root: String) -> Result<SpaceLinks, String> {
     Ok(SpaceLinks {
         notes: out,
         files: others.iter().map(|path| relative_to(&dir, path)).collect(),
+        away: walk.away.iter().map(|path| relative_to(&dir, path)).collect(),
     })
 }
 fn note_at(relative: String, body: &str) -> Note {

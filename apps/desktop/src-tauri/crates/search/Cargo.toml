@@ -19,4 +19,5 @@ serde_json.workspace = true
 icu_properties = "2"
 
 [dev-dependencies]
+orden-base = { path = "../base", features = ["testing"] }
 tempfile.workspace = true

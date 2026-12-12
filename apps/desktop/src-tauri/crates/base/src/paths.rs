@@ -600,23 +600,35 @@ impl Seen {
         self.0.insert(fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()))
     }
 }
-pub fn files_in(dir: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let mut notes = Vec::new();
-    let mut others = Vec::new();
-    let limit = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    gather(dir, &limit, 0, &mut Seen::default(), &mut notes, &mut others);
-    notes.sort();
-    others.sort();
-    (notes, others)
+#[derive(Default)]
+pub struct Walk {
+    pub notes: Vec<PathBuf>,
+    pub others: Vec<PathBuf>,
+    pub away: Vec<PathBuf>,
 }
-fn gather(
-    dir: &Path,
-    limit: &Path,
-    depth: usize,
-    seen: &mut Seen,
-    notes: &mut Vec<PathBuf>,
-    others: &mut Vec<PathBuf>,
-) {
+pub fn space_of(app: &AppHandle, dir: &Path) -> PathBuf {
+    spaces_dir(app)
+        .ok()
+        .and_then(|spaces| space_root(&spaces, dir))
+        .unwrap_or_else(|| dir.to_path_buf())
+}
+pub fn really_inside(real_space: &Path, path: &Path) -> bool {
+    fs::canonicalize(path).is_ok_and(|real| inside(real_space, &real))
+}
+pub fn files_in(dir: &Path, space: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let walk = walked_files(dir, space);
+    (walk.notes, walk.others)
+}
+pub fn walked_files(dir: &Path, space: &Path) -> Walk {
+    let mut walk = Walk::default();
+    let limit = fs::canonicalize(space).unwrap_or_else(|_| space.to_path_buf());
+    gather(dir, &limit, 0, &mut Seen::default(), &mut walk);
+    walk.notes.sort();
+    walk.others.sort();
+    walk.away.sort();
+    walk
+}
+fn gather(dir: &Path, limit: &Path, depth: usize, seen: &mut Seen, walk: &mut Walk) {
     if depth >= MAX_DEPTH || !seen.first_time(dir) {
         return;
     }
@@ -628,14 +640,14 @@ fn gather(
         if entry.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
-        if path.is_dir() {
-            if fs::canonicalize(&path).is_ok_and(|real| inside(limit, &real)) {
-                gather(&path, limit, depth + 1, seen, notes, others);
-            }
+        if entry.file_type().is_ok_and(|kind| kind.is_symlink()) && !really_inside(limit, &path) {
+            walk.away.push(path);
+        } else if path.is_dir() {
+            gather(&path, limit, depth + 1, seen, walk);
         } else if is_markdown(&path) {
-            notes.push(path);
+            walk.notes.push(path);
         } else if !entry.file_name().to_string_lossy().ends_with(HIGHLIGHTS) {
-            others.push(path);
+            walk.others.push(path);
         }
     }
 }
@@ -920,6 +932,14 @@ pub fn claimed_as(
         None => Ok((!refused.get()).then_some(spot)),
     }
 }
+#[cfg(any(test, feature = "testing"))]
+pub fn file_link(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(target, link);
+    made.is_ok()
+}
 #[cfg(all(any(test, feature = "testing"), unix))]
 pub fn link_to(target: &Path, link: &Path) -> bool {
     std::os::unix::fs::symlink(target, link).is_ok()
@@ -1010,12 +1030,12 @@ pub fn pipe_in(folder: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::{
-        a_shareable_folder, at_most, copy_held, drop_held, files_in, fnv1a, folded, folder_key,
-        folder_key_as, folder_named, free_spot, held_paper, highlights_of, inside, inside_as,
-        is_base, is_canvas, is_markdown, is_pages, is_pdf, is_shortcut, judged, judged_as,
-        judged_below, judged_beyond, judged_space, kept_folder_named, link_to, move_held, paper_of,
-        path_key_as, piece_of, same_path, space_root, unspoken, upcased, write_atomically, Naming,
-        Picked, ORIGIN,
+        a_shareable_folder, at_most, copy_held, drop_held, file_link, files_in, fnv1a, folded,
+        folder_key, folder_key_as, folder_named, free_spot, held_paper, highlights_of, inside,
+        inside_as, is_base, is_canvas, is_markdown, is_pages, is_pdf, is_shortcut, judged,
+        judged_as, judged_below, judged_beyond, judged_space, kept_folder_named, link_to,
+        move_held, paper_of, path_key_as, piece_of, same_path, space_root, unspoken, upcased,
+        walked_files, write_atomically, Naming, Picked, ORIGIN,
     };
     #[cfg(unix)]
     use super::{stays_in_space, walked};
@@ -1874,7 +1894,7 @@ mod tests {
         std::fs::write(here.join("paper.pdf"), "").expect("a pdf");
         std::fs::write(here.join("paper.pdf.highlights.json"), "{}").expect("its highlights");
         std::fs::write(here.join("notes.json"), "{}").expect("a plain json file");
-        let (_notes, others) = files_in(here);
+        let (_notes, others) = files_in(here, here);
         assert_eq!(names(&others), ["notes.json", "paper.pdf"]);
     }
     #[test]
@@ -1888,7 +1908,7 @@ mod tests {
         std::fs::write(here.join("Deep/notes.txt"), "").expect("a text file");
         std::fs::write(here.join("Deep/pic.png"), "").expect("a picture");
         std::fs::write(here.join(".hidden/Three.md"), "").expect("a hidden note");
-        let (notes, others) = files_in(here);
+        let (notes, others) = files_in(here, here);
         assert_eq!(names(&notes), ["One.md", "Two.markdown"]);
         assert_eq!(names(&others), ["notes.txt", "pic.png"]);
     }
@@ -1920,8 +1940,42 @@ mod tests {
         std::fs::write(elsewhere.join("Diary.md"), "").expect("a note outside");
         assert!(link_to(&elsewhere, &here.join("Refs")));
         assert!(link_to(&here.join("Notes"), &here.join("Same")));
-        let (notes, _others) = files_in(&here);
+        let (notes, _others) = files_in(&here, &here);
         assert_eq!(names(&notes), ["Plan.md"]);
+    }
+    #[test]
+    fn a_file_linked_in_from_outside_its_space_is_not_one_of_its_notes() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let at = |one: &str| dir.path().join(one);
+        for folder in ["Work/Notes", "Home", "Elsewhere"] {
+            std::fs::create_dir_all(at(folder)).expect("a folder");
+        }
+        for note in ["Work/One.md", "Work/Notes/Plan.md", "Home/secret.md", "Elsewhere/diary.md"] {
+            std::fs::write(at(note), "words").expect("a note");
+        }
+        for (target, link) in [
+            ("Home/secret.md", "Work/x.md"),
+            ("Work/Notes/Plan.md", "Work/y.md"),
+            ("Elsewhere/diary.md", "Work/z.md"),
+            ("Home/gone.md", "Work/gone.md"),
+        ] {
+            assert!(file_link(&at(target), &at(link)), "{link}");
+        }
+        std::fs::hard_link(at("Home/secret.md"), at("Work/h.md")).expect("a hard link");
+        let (notes, _others) = files_in(&at("Work"), &at("Work"));
+        assert_eq!(names(&notes), ["One.md", "Plan.md", "h.md", "y.md"]);
+        std::fs::create_dir_all(at("Work/Sub")).expect("a folder in the space");
+        for (target, link) in
+            [("Work/Notes/Plan.md", "Work/Sub/in.md"), ("Home/secret.md", "Work/Sub/out.md")]
+        {
+            assert!(file_link(&at(target), &at(link)), "{link}");
+        }
+        let walk = walked_files(&at("Work/Sub"), &at("Work"));
+        assert_eq!(names(&walk.notes), ["in.md"]);
+        assert_eq!(names(&walk.away), ["out.md"]);
+        assert!(link_to(&at("Work"), &at("Linked")));
+        let (notes, _others) = files_in(&at("Linked"), &at("Linked"));
+        assert_eq!(names(&notes), ["One.md", "Plan.md", "h.md", "in.md", "y.md"]);
     }
     #[test]
     fn stops_before_it_runs_out_of_stack() {
@@ -1932,7 +1986,7 @@ mod tests {
         }
         std::fs::create_dir_all(&deep).expect("a very deep folder");
         std::fs::write(deep.join("Buried.md"), "").expect("a buried note");
-        let (notes, others) = files_in(dir.path());
+        let (notes, others) = files_in(dir.path(), dir.path());
         assert!(notes.is_empty());
         assert!(others.is_empty());
     }
@@ -1952,7 +2006,7 @@ mod tests {
             link_to(&here.join("Work"), &here.join("Home").join("to-work")),
             "a link from Home into Work"
         );
-        let (notes, others) = files_in(here);
+        let (notes, others) = files_in(here, here);
         assert_eq!(names(&notes), ["One.md", "Two.md"]);
         assert!(others.is_empty());
     }
@@ -1965,7 +2019,7 @@ mod tests {
         std::fs::write(inner.join("One.md"), "").expect("a note");
         assert!(link_to(here, &inner.join("up")), "one link back up");
         assert!(link_to(here, &inner.join("over")), "a second link back up");
-        let (notes, others) = files_in(here);
+        let (notes, others) = files_in(here, here);
         assert_eq!(names(&notes), ["One.md"]);
         assert!(others.is_empty());
     }
