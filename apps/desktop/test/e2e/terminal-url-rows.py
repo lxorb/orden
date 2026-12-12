@@ -1,8 +1,10 @@
+import sys
 from playwright.sync_api import Browser, Page
 from harness import Drive
 
 DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
+LINK = "Meta" if sys.platform == "darwin" else "Control"
 OPEN = """async () => {
   const ws = window.ordenApp.workspace
   window.__opened = []
@@ -88,10 +90,10 @@ def point(page: Page, x: int, y: int) -> tuple[float, float]:
 def opens(page: Page, x: int, y: int) -> list[str]:
     page.evaluate("() => { window.__opened = [] }")
     at = point(page, x, y)
-    page.keyboard.down("Control")
+    page.keyboard.down(LINK)
     page.mouse.down()
     page.mouse.up()
-    page.keyboard.up("Control")
+    page.keyboard.up(LINK)
     page.wait_for_timeout(150)
     return page.evaluate("() => window.__opened")
 def case(page: Page, kind: str) -> None:
@@ -109,7 +111,7 @@ def case(page: Page, kind: str) -> None:
                 wrong(f"[{kind}] pointing at row {y} underlines {''.join(under)!r}")
         got = opens(page, 5, y)
         if got != [url]:
-            wrong(f"[{kind}] a Ctrl+click on row {y} opens {got!r}, not the whole address")
+            wrong(f"[{kind}] a {LINK}+click on row {y} opens {got!r}, not the whole address")
     if drawn["below"] is not None:
         y = drawn["below"]
         point(page, 3, y)
@@ -117,7 +119,7 @@ def case(page: Page, kind: str) -> None:
             wrong(f"[{kind}] the sentence under the address is underlined")
         got = opens(page, 3, y)
         if got:
-            wrong(f"[{kind}] a Ctrl+click on the sentence under the address opens {got!r}")
+            wrong(f"[{kind}] a {LINK}+click on the sentence under the address opens {got!r}")
     DRIVE.shot(page, f"url-rows-{kind}")
 def drive(browser: Browser) -> None:
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 820})
