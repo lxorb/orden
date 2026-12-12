@@ -138,6 +138,7 @@ macro_rules! desktop_commands {
             orden_agents::commands::agents_stop,
             orden_agents::commands::agents_resume,
             orden_agents::commands::agents_answer,
+            orden_agents::commands::agents_keep_always,
             orden_agents::commands::agents_ask,
             orden_agents::commands::agents_dialog_path,
             orden_agent_web::commands::agents_state,

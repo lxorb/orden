@@ -114,6 +114,19 @@ fn forget_always(app: &AppHandle, thread: &str) {
     }
 }
 #[tauri::command(async)]
+pub fn agents_keep_always(
+    webview: tauri::Webview,
+    app: AppHandle,
+    thread: String,
+    kinds: Vec<String>,
+) -> Result<bool, String> {
+    orden_base::labels::from_the_app(&webview)?;
+    if !crate::is_thread(&thread) {
+        return Err("that is no thread".to_owned());
+    }
+    state(&app).grants.carry_kinds(&app, &thread, kinds)
+}
+#[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn agents_ask(
     webview: tauri::Webview,

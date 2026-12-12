@@ -268,11 +268,32 @@ struct File {
     threads: Threads,
 }
 pub type Threads = BTreeMap<String, Vec<String>>;
+pub fn kind_shaped(kind: &str) -> bool {
+    let (verb, site) = kind.split_once('@').map_or((kind, None), |(verb, site)| (verb, Some(site)));
+    let said = |part: &str| !part.is_empty() && !part.chars().any(char::is_control);
+    said(verb) && !verb.contains(':') && site.is_none_or(said)
+}
 pub fn kept_kind(threads: &mut Threads, thread: &str, kind: String) {
     let kinds = threads.entry(thread.to_owned()).or_default();
     if !kinds.contains(&kind) {
         kinds.push(kind);
     }
+}
+pub fn carried_kinds(threads: &mut Threads, thread: &str, kinds: Vec<String>) -> bool {
+    if threads.contains_key(thread) {
+        return false;
+    }
+    let mut kept = Vec::new();
+    for kind in kinds {
+        if kind_shaped(&kind) && !kept.contains(&kind) {
+            kept.push(kind);
+        }
+    }
+    if kept.is_empty() {
+        return false;
+    }
+    threads.insert(thread.to_owned(), kept);
+    true
 }
 const CARRIED: u32 = 1;
 pub const SIDEBAR: &str = "Orden ";
@@ -439,6 +460,14 @@ impl Grants {
         self.threads_changed_at(path, say, |threads| {
             threads.remove(thread);
         })
+    }
+    pub fn carry_kinds(
+        &self,
+        app: &AppHandle,
+        thread: &str,
+        kinds: Vec<String>,
+    ) -> Result<bool, String> {
+        self.threads_changed(app, |threads| carried_kinds(threads, thread, kinds))
     }
     pub fn by_token(&self, app: &AppHandle, token: &str) -> Option<Grant> {
         let said = hashed(token);
@@ -758,6 +787,36 @@ mod tests {
         threads.remove("t1");
         write(&path, &agents, &threads).expect("written again");
         assert_eq!(read_threads(&path), Ok(Threads::new()));
+    }
+    #[test]
+    fn an_always_carried_from_the_page_is_taken_once_per_thread_and_only_in_its_shape() {
+        let mut threads = Threads::new();
+        let given =
+            vec!["edit_note".into(), "edit_note".into(), "edit_note:a".into(), String::new()];
+        assert!(carried_kinds(&mut threads, "t1", given));
+        assert_eq!(threads["t1"], ["edit_note"]);
+        assert!(!carried_kinds(&mut threads, "t1", vec!["trash_file".into()]));
+        assert_eq!(threads["t1"], ["edit_note"]);
+        for bad in ["", "edit_note:a", "verb@", "@site", "a\nb"] {
+            assert!(!kind_shaped(bad), "{bad}");
+            assert!(!carried_kinds(&mut threads, "t2", vec![bad.into()]), "{bad}");
+        }
+        assert!(!threads.contains_key("t2"));
+    }
+    #[test]
+    fn every_kind_the_crate_makes_is_in_the_shape_a_carry_takes() {
+        use crate::approvals::kind_of;
+        for (verb, site) in [
+            ("edit_note", None),
+            ("mcp__f__echo", None),
+            ("browser_click", Some("shop.example")),
+            ("explorer_mkdir", Some("C:\\Users\\John Doe\\Notes")),
+            ("explorer_move", Some("/home/me@work/a b")),
+            ("http", Some("http:docs.example")),
+        ] {
+            let kind = kind_of(verb, site);
+            assert!(kind_shaped(&kind), "{kind}");
+        }
     }
     #[test]
     fn a_file_that_cannot_be_read_is_told_apart_from_one_not_there_yet() {

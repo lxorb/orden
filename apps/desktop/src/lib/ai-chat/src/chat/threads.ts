@@ -581,6 +581,19 @@ export function unreadOf(heads: readonly ThreadHead[]): Set<string> {
   }
   return unread
 }
+const OWN_PREFIX = /^(?:mcp__orden__|orden[.:_]{1,2})/
+function carryAlways(value: unknown, text: string, thread: Thread): void {
+  const kept = isRecord(value) && Array.isArray(value.always) ? value.always.filter(isString) : []
+  if (!kept.length || !isNative || thread.elsewhere) return
+  const kinds = kept.map((one) => one.replace(OWN_PREFIX, ''))
+  void invoke('agents_keep_always', { thread: thread.id, kinds })
+    .then(async () => {
+      const now = await invoke<string | null>('ai_thread_read', { space: thread.space, id: thread.id })
+      const since = now !== text || owedThread(thread.id)
+      if (!since) await keepThread(thread)
+    })
+    .catch(() => undefined)
+}
 export async function readThread(space: string, id: string): Promise<Thread | null> {
   const store = isNative ? null : await web()
   const text = store
@@ -594,6 +607,7 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
     return null
   }
   const thread = threadIn(value)
+  if (thread) carryAlways(value, text, thread)
   if (!thread?.elsewhere) return thread
   if ((await answerHeld(id)) ?? (await saidAnswering(id))) {
     readHere.set(id, ownFields(thread))

@@ -3,6 +3,9 @@ import { memoryStorage } from '../../../../../test/disk'
 
 const disk = new Map<string, { head: unknown; body: string }>()
 const writes: string[] = []
+const carried: Record<string, unknown>[] = []
+const reads: string[] = []
+let carrying: Promise<void> = Promise.resolve()
 let slowly: Promise<void> = Promise.resolve()
 vi.mock('../../../platform/src/tauri', () => ({
   isNative: true,
@@ -16,7 +19,12 @@ vi.mock('../../../platform/src/tauri', () => ({
         disk.set(key, { head: args.head, body: String(args.body) })
         return null
       case 'ai_thread_read':
+        reads.push(key)
         return disk.get(key)?.body ?? null
+      case 'agents_keep_always':
+        carried.push(args)
+        await carrying
+        return null
       case 'ai_threads_list':
         return [...disk.entries()].filter(([at]) => at.startsWith(`${String(args.space)}/`)).map(([, one]) => one.head)
       case 'ai_thread_delete':
@@ -63,11 +71,13 @@ const {
   findParents,
   forgetSpace,
   headOf,
+  keepOwed,
   keepThread,
   listThreads,
   newThread,
   otherWindowDeleted,
   readThread,
+  storedThread,
   threadIn,
   unclaimAnswer,
   unreadOf,
@@ -122,6 +132,9 @@ function had(): Thread {
   thread.usage = { input: 3_000, cached: 1_000, output: 20, reasoning: 0, window: 1_000_000 }
   return thread
 }
+async function carriedOut(id: string): Promise<void> {
+  await vi.waitFor(() => expect(reads.filter((one) => one === `space-1/${id}`)).toHaveLength(2))
+}
 beforeEach(() => {
   disk.clear()
   writes.length = 0
@@ -144,6 +157,102 @@ describe('a thread kept', () => {
     expect(heads[0]?.words).toBe('What is in Birds.md? Herons stand still. And then?')
     expect(await listThreads('space-2')).toEqual([])
   })
+  test('kept with an Always the page kept before hands it to its owner once, and its file keeps no copy after (lxorb/orden-issues#2188)', async () => {
+    const old = { ...had(), id: 'old-always' }
+    disk.set('space-1/old-always', {
+      head: null,
+      body: JSON.stringify({ ...old, always: ['edit_note', 'mcp__orden__read_note', 'browser_click@shop.example'] }),
+    })
+    carried.length = 0
+    const read = await readThread('space-1', 'old-always')
+    expect(read).not.toHaveProperty('always')
+    await vi.waitFor(() =>
+      expect(carried).toEqual([
+        { thread: 'old-always', kinds: ['edit_note', 'read_note', 'browser_click@shop.example'] },
+      ]),
+    )
+    await vi.waitFor(() => expect(disk.get('space-1/old-always')?.body).not.toContain('"always"'))
+    carried.length = 0
+    await readThread('space-1', 'old-always')
+    expect(carried).toEqual([])
+  })
+  test('read with an Always the page kept before and deleted at once, stays deleted (lxorb/orden-issues#2188)', async () => {
+    disk.set('space-1/gone-always', {
+      head: null,
+      body: JSON.stringify({ ...had(), id: 'gone-always', always: ['edit_note'] }),
+    })
+    let letGo = (): void => undefined
+    carrying = new Promise((resolve) => (letGo = resolve))
+    reads.length = 0
+    try {
+      await readThread('space-1', 'gone-always')
+      await deleteThread('space-1', 'gone-always')
+    } finally {
+      letGo()
+      carrying = Promise.resolve()
+    }
+    await carriedOut('gone-always')
+    await storedThread('space-1', 'gone-always')
+    expect(disk.has('space-1/gone-always')).toBe(false)
+  })
+  test.each([
+    [
+      'written since its read',
+      async (read: Thread) => {
+        await writeThread({ ...read, title: 'Newer' })
+        return () => Promise.resolve()
+      },
+    ],
+    [
+      'still being written in this window',
+      async (read: Thread) => {
+        let wrote = (): void => undefined
+        slowly = new Promise((resolve) => (wrote = resolve))
+        const kept = keepThread({ ...read, title: 'Newer' })
+        return async () => {
+          wrote()
+          await kept
+        }
+      },
+    ],
+    [
+      'owed by this window after a write that failed',
+      async (read: Thread) => {
+        const failing = Promise.reject(new Error('the disk is full'))
+        failing.catch(() => undefined)
+        slowly = failing
+        await keepThread({ ...read, title: 'Newer' }).catch(() => undefined)
+        slowly = Promise.resolve()
+        return async () => {
+          await Promise.all(keepOwed())
+        }
+      },
+    ],
+  ] as const)(
+    'read with an Always the page kept before and %s, keeps the newer version (lxorb/orden-issues#2188)',
+    async (_, meanwhile) => {
+      const id = 'newer-always'
+      disk.set(`space-1/${id}`, {
+        head: null,
+        body: JSON.stringify({ ...had(), id, always: ['edit_note'] }),
+      })
+      let letGo = (): void => undefined
+      carrying = new Promise((resolve) => (letGo = resolve))
+      reads.length = 0
+      const after = await readThread('space-1', id)
+        .then((read) => {
+          if (!read) throw new Error('not read')
+          return meanwhile(read)
+        })
+        .finally(() => {
+          letGo()
+          carrying = Promise.resolve()
+        })
+      await carriedOut(id)
+      await after()
+      expect(await storedThread('space-1', id)).toMatchObject({ title: 'Newer' })
+    },
+  )
   test('goes with its space, and no other space’s does', async () => {
     const here = had()
     const there = { ...had(), id: 'there', space: 'space-2' }
