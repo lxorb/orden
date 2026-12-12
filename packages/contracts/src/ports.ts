@@ -30,6 +30,7 @@ import type { ThemePorts } from './theme'
 import { NO_TIME_PLACES, type TimeOpenPort, type TimePlacesPort, type TimePorts } from './time'
 import type { VoicePorts } from './voice'
 import { NO_WEB_PAGES, type WebPagesPort, type WebPorts } from './web'
+import type { WritePorts } from './writes'
 import {
   NO_WORKSPACE_NOTES,
   NO_WORKSPACE_VIEW,
@@ -55,7 +56,8 @@ export type PortMap = AccountPorts &
   TimePorts &
   VoicePorts &
   WebPorts &
-  WorkspacePorts
+  WorkspacePorts &
+  WritePorts
 export type PortName = keyof PortMap
 const provided = new Map<PortName, unknown>()
 const waiting = new Map<PortName, ((port: unknown) => void)[]>()
