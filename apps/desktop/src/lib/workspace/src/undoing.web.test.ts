@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const files = new Map<string, string>()
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
+  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
   invoke: (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'file_stamp') return Promise.resolve(null)
@@ -12,7 +13,13 @@ vi.mock('../../platform/src/tauri', () => ({
       return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
     }
     if (command === 'read_asset') return Promise.reject(new Error('no such asset'))
-    if (command === 'write_note') files.set(path, typeof args?.content === 'string' ? args.content : '')
+    const content = typeof args?.content === 'string' ? args.content : ''
+    if (command === 'write_note' && typeof args?.fresh === 'string') {
+      const at = files.has(path) ? path.replace(/\.md$/, ' 2.md') : path
+      files.set(at, content)
+      return Promise.resolve(at.slice(at.lastIndexOf('/') + 1))
+    }
+    if (command === 'write_note') files.set(path, content)
     return Promise.resolve(undefined)
   },
 }))

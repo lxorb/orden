@@ -5,7 +5,7 @@ import { readWebFile, writeShortcut } from '@orden/scan/shortcut'
 import type { Space } from './workspace.svelte'
 import type { ClosedTabs } from '../../session/src/api'
 import { type NoteDoc, type Tab, UNTITLED, draftFile } from '../../documents/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeFile, writeNewNote } from '../../file-writes/src/api'
 import { services } from './services'
 
 export interface Places {
@@ -37,21 +37,25 @@ export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, f
     const name = await ws.freeNameOnDisk(dir, named)
     if (ws.freeName(dir, name) === name) target = joinPath(dir, name)
   }
+  let landed = target
   const kept = await claim(target, async () => {
     const own = over ? (readWebFile(target, over.text)?.own ?? null) : await ownFor(tab, url)
     const fresh = writeShortcut(url, title, new Date(), undefined, page.kept ?? undefined, own)
     const text = over ? settleShortcuts(target, over.text, fresh, true) : fresh
-    if (!over) ws.showEntry(ws.freshEntry(target, false))
-    await writeFile(target, text)
+    if (over) await writeFile(target, text)
+    else {
+      landed = await writeNewNote(target, text)
+      ws.showEntry(ws.freshEntry(landed, false))
+    }
     await ws.loadTree()
-    tab.note.path = target
-    tab.note.name = nameOf(target)
+    tab.note.path = landed
+    tab.note.name = nameOf(landed)
     tab.note.replace(text, false)
-    ws.remember(target)
+    ws.remember(landed)
     return tab.note
   })
   if (kept !== tab.note) return null
-  return target
+  return landed
 }
 export async function keepTerm(
   ws: Places & { fileCame(path: string, kind: 'file'): Promise<void> },
@@ -71,11 +75,11 @@ export async function keepTerm(
     const free = await ws.freeNameOnDisk(dir, `${name}.term`)
     if (ws.freeName(dir, free) === free) target = joinPath(dir, free)
   }
-  const at = target
+  let at = target
   const words = tab.doc
   const kept = await claim(at, async () => {
+    at = await writeNewNote(at, words)
     ws.showEntry(ws.freshEntry(at, false))
-    await writeFile(at, words)
     await ws.fileCame(at, 'file')
     await ws.loadTree()
     tab.note.path = at

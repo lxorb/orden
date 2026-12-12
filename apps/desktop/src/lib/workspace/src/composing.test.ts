@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { freshAnswer } from '../../../../test/disk'
 
 const sent: string[] = []
 const told: string[] = []
@@ -14,7 +15,10 @@ vi.mock('../../platform/src/tauri', () => ({
       const held = disk.get(path)
       return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
     }
-    if (command === 'write_note') disk.set(path, content)
+    if (command === 'write_note') {
+      disk.set(path, content)
+      return Promise.resolve(freshAnswer(args) ?? null)
+    }
     if (command === 'delete_note') disk.delete(path)
     return Promise.resolve('')
   },

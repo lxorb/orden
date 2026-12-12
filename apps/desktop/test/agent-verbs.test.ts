@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { answerThreadSpaces, callerOf, type Caller, READER } from '../src/lib/automation/src/api'
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
 import { type FileOp, FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
-import { memoryStorage } from './disk'
+import { freshAnswer, memoryStorage } from './disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
@@ -207,7 +207,7 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
     }
     case 'write_note':
       files.set(path, String(args.content))
-      return Promise.resolve()
+      return Promise.resolve(freshAnswer(args))
     case 'rename_note': {
       const from = String(args.from)
       const to = String(args.to)

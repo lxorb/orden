@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { freshAnswer } from '../../../../test/disk'
 
 const DAY = 24 * 60 * 60 * 1000
 interface Entry {
@@ -42,7 +43,7 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
       case 'snapshot_note':
       case 'write_note':
         if (command === 'write_note') notes.set(path, text(args?.content))
-        return undefined
+        return command === 'write_note' ? freshAnswer(args) : undefined
       case 'read_tree':
         if (text(args?.root) !== '/space') throw new Error('not a folder')
         return {

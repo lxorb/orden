@@ -13,6 +13,7 @@ import {
   oneWriteAt,
   readText,
   writeInTurn,
+  writeNoteNew,
 } from '../../platform/src/api'
 import { applied, appliedToFile, type Edit, endingsLike } from '@orden/scan/search/replace'
 import { links, type Retargeting } from '../../link-index/src/api'
@@ -21,7 +22,7 @@ import { keptAway } from '../../away/src/api'
 import type { Bookmark, Entry } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
 import { type NoteDoc, writeEdited } from '../../documents/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeFile, writeNewNote } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import type { Binning, FileAction, FileActions, Kept } from '../../file-undo/src/api'
 import { services } from './services'
@@ -223,8 +224,8 @@ async function cameOver(action: Extract<FileAction, { kind: 'delete' }>, restore
   return to
 }
 async function writeBeside(path: string, content: string): Promise<string> {
-  const at = await freeBeside(path)
-  await writeInTurn(at, content)
+  const at = await writeNoteNew(path, content, 'next')
+  if (at === null) throw new Error(`${path} could not be put back`)
   return at
 }
 async function freeBeside(path: string): Promise<string> {
@@ -378,8 +379,7 @@ async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge'
     throw new Error(`${action.into} has been written in since the merge`)
   }
   await writeFile(action.into, action.intoContent)
-  const from = await freeBeside(action.from)
-  await writeFile(from, action.fromContent)
+  const from = await writeNewNote(action.from, action.fromContent)
   if (action.back) await ws.fileCame(from, 'file', undefined, action.back)
   ws.reload(action.into, action.intoContent)
   const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)

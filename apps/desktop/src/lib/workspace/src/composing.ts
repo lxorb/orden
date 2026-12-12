@@ -12,7 +12,7 @@ import {
   joinPath,
 } from '../../platform/src/api'
 import { type Tab, UNTITLED } from '../../documents/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeFile, writeNewNote } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'
 
 export interface Composes {
@@ -113,11 +113,10 @@ async function carve(
   for (let other = 2; links.takesOver(joinPath(folder, file)) && other < 100; other++) {
     file = await ws.freeNameOnDisk(folder, `${wanted.name} ${other}.md`)
   }
-  const created = joinPath(folder, file)
   const stem = file.replace(/\.md$/, '')
   const named = cut(stem) ?? wanted
   const carved = { ...named, taken: bodyFor(stem, named.taken) }
-  await writeFile(created, carved.taken)
+  const created = await writeNewNote(joinPath(folder, file), carved.taken)
   keptLike(ws, path, created)
   await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
   await writeFile(path, carved.kept)

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { freshAnswer, memoryStorage } from './disk'
 
 const files = new Map<string, string>()
 const folders = new Set<string>()
@@ -47,7 +47,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       }
       case 'write_note':
         files.set(path, text(args?.content))
-        return Promise.resolve()
+        return Promise.resolve(freshAnswer(args))
       case 'read_tree': {
         const root = text(args?.root)
         return root === '/space' || folders.has(root)

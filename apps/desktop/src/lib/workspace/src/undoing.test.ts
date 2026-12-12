@@ -6,8 +6,10 @@ const refused = new Set<string>()
 const disk = new Map<string, string>()
 const restores = new Map<string, string>()
 const trees = new Map<string, unknown>()
+const late = new Set<string>()
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
+  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
   platform: () => 'linux',
   invoke: (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
@@ -23,6 +25,11 @@ vi.mock('../../platform/src/tauri', () => ({
     if (refused.has(named) || refused.has(`${command} ${named}`))
       return Promise.reject(new Error(`${named} will not budge`))
     if (command === 'restore_trash') return Promise.resolve(restores.get(id) ?? '')
+    if (command === 'write_note' && typeof args?.fresh === 'string') {
+      const name = disk.has(path) || late.has(path) ? path.replace(/\.md$/, ' 2.md') : path
+      disk.set(name, content)
+      return Promise.resolve(name.slice(name.lastIndexOf('/') + 1))
+    }
     if (command === 'read_note') return Promise.resolve(disk.get(path) ?? '')
     if (command === 'file_stamp') return Promise.resolve(disk.has(path) ? { modified: 0 } : '')
     return Promise.resolve('')
@@ -85,16 +92,13 @@ beforeEach(() => {
   refused.clear()
   disk.clear()
   restores.clear()
+  late.clear()
 })
 describe('an entry that goes back', () => {
   test('comes off the stack, and the rows and the strip are written again', async () => {
     const ws = store({ kind: 'delete', path: '/s/a.md', content: '# a' })
     await undoLastFileAction(ws)
-    expect(sent).toEqual([
-      { command: 'file_stamp', path: '/s/a.md', content: '' },
-      { command: 'read_tree', path: '', content: '' },
-      { command: 'write_note', path: '/s/a.md', content: '# a' },
-    ])
+    expect(sent).toEqual([{ command: 'write_note', path: '/s/a.md', content: '# a' }])
     expect(ws.undone.stack).toEqual([])
     expect(ws.loaded).toBe(1)
     expect(ws.wrote).toBe(1)
@@ -126,7 +130,7 @@ describe('an entry that cannot go back', () => {
     refused.add('trash-1')
     const ws = store({ kind: 'delete', path: '/s/a.md', content: '# a', trashId: 'trash-1' })
     await undoLastFileAction(ws)
-    expect(sent.map((one) => one.command)).toEqual(['restore_trash', 'file_stamp', 'read_tree', 'write_note'])
+    expect(sent.map((one) => one.command)).toEqual(['restore_trash', 'write_note'])
     expect(ws.undone.stack).toEqual([])
   })
 })
@@ -333,6 +337,30 @@ describe('a name put back', () => {
     expect(told).toEqual(['moved /s/f/a.md -> /s/a.md'])
   })
 })
+describe('a note put back where a note was made meanwhile', () => {
+  test('a deletion put back lands beside it, never over it', async () => {
+    late.add('/s/a.md')
+    const ws = store({ kind: 'delete', path: '/s/a.md', content: '# a' })
+    await undoLastFileAction(ws)
+    expect(disk.get('/s/a 2.md')).toBe('# a')
+    expect(disk.has('/s/a.md')).toBe(false)
+  })
+  test('a merge taken back puts the note that left beside it, never over it', async () => {
+    late.add('/s/a.md')
+    disk.set('/s/b.md', '# b\n\n# a')
+    const ws = store({
+      kind: 'merge',
+      from: '/s/a.md',
+      fromContent: '# a',
+      into: '/s/b.md',
+      intoContent: '# b',
+      intoAfter: '# b\n\n# a',
+    })
+    await undoLastFileAction(ws)
+    expect(disk.get('/s/a 2.md')).toBe('# a')
+    expect(told).toContain('retargeted /s/b.md -> /s/a 2.md')
+  })
+})
 describe('a merge and a carve put back', () => {
   const MERGE = {
     kind: 'merge',
@@ -406,7 +434,8 @@ describe('a merge and a carve put back', () => {
     disk.set('/s/a.md', '# a, arrived since')
     const ws = store({ ...MERGE })
     await undoLastFileAction(ws)
-    expect(sent.filter((one) => one.command === 'write_note').map((one) => one.path)).toEqual(['/s/b.md', '/s/a 2.md'])
+    expect(disk.get('/s/a 2.md')).toBe('# a')
+    expect(disk.get('/s/a.md')).toBe('# a, arrived since')
     expect(told).toContain('retargeted /s/b.md -> /s/a 2.md')
   })
   test('a split writes the note whole again and takes the carved one away', async () => {
@@ -530,12 +559,7 @@ describe('a gesture of several', () => {
       ],
     })
     await undoLastFileAction(ws)
-    expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual([
-      'rename_note ',
-      'file_stamp /s/A/b.md',
-      'read_tree ',
-      'write_note /s/A/b.md',
-    ])
+    expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['rename_note ', 'write_note /s/A/b.md'])
     expect(told).toEqual(['moved /s/A.md -> /s/A/A.md', 'back /s/A/b.md'])
     expect(ws.undone.stack).toEqual([])
     expect(ws.undone.next?.kind).toBe('many')
@@ -649,8 +673,6 @@ describe('a folder deleted', () => {
     expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual([
       'create_folder /s/A',
       'create_folder /s/A/B',
-      'file_stamp /s/A/B/b.md',
-      'read_tree ',
       'write_note /s/A/B/b.md',
     ])
     expect(told.at(-1)).toBe('back /s/A')

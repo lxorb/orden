@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { freshAnswer, memoryStorage } from './disk'
 
 const files = new Map<string, string>()
 const asked: string[] = []
@@ -34,10 +34,10 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       }
       case 'write_note':
         files.set(path, text(args?.content))
-        return undefined
+        return freshAnswer(args)
       case 'write_bytes':
         files.set(path, new TextDecoder().decode(args?.bytes as Uint8Array))
-        return undefined
+        return freshAnswer(args)
       case 'rename_note': {
         const from = text(args?.from)
         const held = files.get(from)

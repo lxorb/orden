@@ -1,3 +1,4 @@
+import { freePath } from '@orden/markdown/paths'
 export interface Entry {
   name: string
   path: string
@@ -44,6 +45,21 @@ export class Disk {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
   }
+  private written(path: string, args: Record<string, unknown>, words: string): string | null | undefined {
+    const fresh = text(args.fresh)
+    if (!fresh) {
+      this.files.set(this.spelled(path) ?? path, words)
+      return undefined
+    }
+    const folder = fresh.slice(0, fresh.lastIndexOf('/'))
+    const held = (name: string) =>
+      [...this.files.keys(), ...this.folders].some((one) => this.under(one, `${folder}/${name}`))
+    const asked = fresh.slice(folder.length + 1)
+    if (args.taken === 'refuse' && held(asked)) return null
+    const name = freePath(asked, held)
+    this.files.set(`${folder}/${name}${path.slice(fresh.length)}`, words)
+    return `${name}${path.slice(fresh.length)}`
+  }
   private answer(command: string, args: Record<string, unknown>, path: string): unknown {
     switch (command) {
       case 'read_note': {
@@ -54,14 +70,13 @@ export class Disk {
         return held
       }
       case 'write_note':
-        this.files.set(this.spelled(path) ?? path, text(args.content))
-        return undefined
+        return this.written(path, args, text(args.content))
       case 'write_bytes':
-        this.files.set(
-          this.spelled(path) ?? path,
+        return this.written(
+          path,
+          args,
           args.bytes instanceof Uint8Array ? String.fromCharCode(...args.bytes) : atob(text(args.base64)),
         )
-        return undefined
       case 'rename_note': {
         const from = this.spelled(text(args.from))
         const to = text(args.to)
@@ -165,3 +180,5 @@ export function memoryStorage(store = new Map<string, string>()): Storage {
     clear: () => store.clear(),
   }
 }
+export const freshAnswer = (args?: Record<string, unknown>): string | undefined =>
+  typeof args?.fresh === 'string' ? String(args.path).slice(args.fresh.lastIndexOf('/') + 1) : undefined

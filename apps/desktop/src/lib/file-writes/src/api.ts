@@ -1,15 +1,5 @@
 import { links } from '../../link-index/src/api'
-import {
-  folderOf,
-  hearNoteWrites,
-  onDisk,
-  invoke,
-  joinPath,
-  oneWriteAt,
-  writeInTurn,
-  writeNewInTurn,
-  writeTaking,
-} from '../../platform/src/api'
+import { hearNoteWrites, landedAt, onDisk, invoke, oneWriteAt, writeNoteNew, writeTaking } from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 
@@ -45,15 +35,11 @@ export async function writeFile(path: string, content: string): Promise<void> {
   wroteHere(path)
 }
 export async function writeIfAbsent(path: string, content: string): Promise<boolean> {
-  const made = await oneWriteAt(path, async (turn) => {
-    if (await onDisk(path)) return false
-    await turn.write(() => writeInTurn(path, content))
-    return true
-  })
-  if (!made) return false
-  links.noteSaved(path, content)
-  await hearing?.made(path)
-  wroteHere(path)
+  const made = await oneWriteAt(path, async (turn) =>
+    (await onDisk(path)) ? null : turn.write(() => writeNoteNew(path, content, 'refuse')),
+  )
+  if (made === null) return false
+  await told(made, content)
   return true
 }
 export async function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
@@ -63,18 +49,22 @@ export async function writeBytes(path: string, bytes: Uint8Array): Promise<void>
   })
 }
 export async function writeFresh(path: string, bytes: Uint8Array, fresh = path): Promise<string> {
-  const landed = await invoke<string | null>('write_bytes', { path, bytes, fresh })
-  const made = landed ? joinPath(folderOf(fresh), landed) : path
+  const made = landedAt(fresh, await invoke<unknown>('write_bytes', { path, bytes, fresh, taken: 'next' }))
+  if (made === null) throw new Error(`${path} was not made`)
   await links.cameBack(made, false)
   await hearing?.made(made)
   return made
 }
 export async function writeNewNote(path: string, content: string): Promise<string> {
-  const made = await writeNewInTurn(path, content)
+  const made = await writeNoteNew(path, content, 'next')
+  if (made === null) throw new Error(`${path} was not made`)
+  await told(made, content)
+  return made
+}
+async function told(made: string, content: string) {
   links.noteSaved(made, content)
   await hearing?.made(made)
   wroteHere(made)
-  return made
 }
 function besideNote(notePath: string, relative: string): string {
   const parts = notePath.split(/[/\\]/).slice(0, -1)

@@ -1,15 +1,23 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { freshAnswer } from '../../../../test/disk'
 
 const order: string[] = []
 const said: { kind: string; path: string; text: string }[] = []
 let alone = false
 let there = false
+let appears = false
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
-  invoke: (command: string) => {
+  invoke: (command: string, args?: { taken?: string; fresh?: string }) => {
     order.push(command)
+    if (command === 'write_note' && appears && args?.taken === 'refuse') {
+      there = true
+      return Promise.resolve(null)
+    }
+    if (command === 'write_note' && args?.fresh !== undefined) return Promise.resolve(freshAnswer(args))
     return Promise.resolve(command === 'path_exists' ? there : undefined)
   },
+  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: { noteSaved: (path: string) => void order.push(`index ${path}`) },
@@ -37,6 +45,7 @@ afterEach(() => {
   said.length = 0
   alone = false
   there = false
+  appears = false
 })
 describe('a file written', () => {
   test('in its turn, and said within it', async () => {
@@ -57,5 +66,10 @@ describe('a file written', () => {
     there = true
     expect(await writeIfAbsent('/s/a.md', '')).toBe(false)
     expect(order).toEqual(['turn /s/a.md', 'path_exists', 'turn over /s/a.md'])
+  })
+  test('only if absent: a note that appears between the look and the write is not written over, and was there', async () => {
+    appears = true
+    expect(await writeIfAbsent('/s/a.md', 'mine')).toBe(false)
+    expect(order).not.toContain('index /s/a.md')
   })
 })

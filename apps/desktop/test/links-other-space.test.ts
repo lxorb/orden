@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
-import { memoryStorage } from './disk'
+import { freshAnswer, memoryStorage } from './disk'
 
 const disk = new Map<string, string>()
 const sent: { command: string; path: string; folder?: unknown; bytes?: unknown }[] = []
@@ -28,7 +28,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
         return Promise.resolve('../assets/clip.pdf')
       case 'write_note':
         disk.set(path, text(args?.content))
-        return Promise.resolve(undefined)
+        return Promise.resolve(freshAnswer(args))
       case 'file_stamp':
         return Promise.resolve(disk.has(path) ? { modified: 1, len: 1 } : null)
       default:

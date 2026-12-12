@@ -37,7 +37,7 @@ function listing(root: string, papers = false): Entry {
   }
   for (const path of [...folders].sort()) if (path.startsWith(`${root}/`)) folderFor(path)
   for (const path of [...files.keys()].sort()) {
-    if (!path.startsWith(`${root}/`)) continue
+    if (!path.startsWith(`${root}/`) || late.has(path)) continue
     if (!papers && path.endsWith('.pages.pdf') && files.has(path.slice(0, -4))) continue
     folderFor(path.slice(0, path.lastIndexOf('/'))).children.push(entry(path, false))
   }
@@ -48,6 +48,7 @@ function listing(root: string, papers = false): Entry {
   return order(tree)
 }
 const disk = { folds: false }
+const late = new Set<string>()
 const asDisk = (path: string) =>
   disk.folds ? path.normalize('NFC').toLowerCase().replaceAll('\u03c2', '\u03c3') : path
 const heldAs = (path: string) =>
@@ -74,9 +75,13 @@ vi.mock('./tauri', async (importOriginal) => ({
         if (held === undefined) throw new Error(`no such note: ${path}`)
         return held
       }
-      case 'write_note':
-        files.set(path, text(args?.content))
-        return undefined
+      case 'write_note': {
+        const fresh = text(args?.fresh)
+        if (fresh && args?.taken === 'refuse' && heldAs(fresh) !== null) throw new Error(`${fresh} is already there`)
+        const at = fresh ? claimed(fresh, true) : path
+        files.set(at, text(args?.content))
+        return fresh ? at.slice(fresh.lastIndexOf('/') + 1) : undefined
+      }
       case 'create_folder':
         folders.add(path)
         return undefined
@@ -169,7 +174,7 @@ vi.mock('./tauri', async (importOriginal) => ({
         return listing(text(args?.root), options?.papers === true)
       }
       case 'file_stamp':
-        return files.has(path) || locked.has(path) ? { modified: 1, len: 1 } : null
+        return (files.has(path) && !late.has(path)) || locked.has(path) ? { modified: 1, len: 1 } : null
       default:
         return undefined
     }
@@ -243,6 +248,7 @@ beforeEach(async () => {
   files.clear()
   folders.clear()
   locked.clear()
+  late.clear()
   unread.dismiss()
   sent.length = 0
   files.set('/space/Beta.md', '# Beta')
@@ -677,6 +683,42 @@ describe('files dropped from outside', () => {
     expect(files.has('/space/Beta 2.md')).toBe(false)
     expect(files.has('/space/Trip/a.md')).toBe(false)
     expect(files.get('/space/Beta.md')).toBe('# Beta')
+  })
+})
+describe('a new note, made where its name was taken after it was looked for', () => {
+  const makers: [string, string, string, () => Promise<unknown>][] = [
+    ['a note', 'Race.md', 'Race 2.md', () => workspace.createNote('/space/Work', 'Race.md')],
+    ['a canvas', 'Race.canvas', 'Race 2.canvas', () => workspace.createCanvas('/space/Work', 'Race.canvas')],
+    ['a notebook', 'Race.pages', 'Race 2.pages', () => workspace.createPages('/space/Work', 'Race.pages')],
+    ['a note from words', 'Race.md', 'Race 2.md', () => workspace.noteFrom('# Race\n\nwords', '/space/Work')],
+    ['a website', 'Race.url', 'Race 2.url', () => workspace.createWebsite('/space/Work', 'Race')],
+    ['a part taken out of a note', 'Race.md', 'Race 2.md', () => takenOut('/space/Work/Plan.md', '# Race\n\nwords\n')],
+    ['a web tab kept', 'Race.url', 'Race 2.url', () => keptAs('web')],
+    ['a terminal kept', 'Race.term', 'Race 2.term', () => keptAs('terminal')],
+  ]
+  async function takenOut(path: string, part: string) {
+    await workspace.open(path)
+    const text = `# Plan\n\n${part}`
+    workspace.active?.note.replace(text, false)
+    await workspace.extractSelection(text.indexOf(part), text.length)
+  }
+  async function keptAs(kind: 'web' | 'terminal') {
+    workspace.openBlank('Race')
+    const blank = workspace.active
+    const words = kind === 'terminal' ? JSON.stringify({ v: 1, machine: 'm1', session: 's1' }) : ''
+    const tab = blank && workspace.turn(blank.id, { kind, words, title: 'Race' })
+    if (tab) await workspace.save(tab, '/space/Work')
+  }
+  test.each(makers)('%s never writes over it, and is shown where the disk made it', async (_, taken, made, make) => {
+    files.set(`/space/Work/${taken}`, 'theirs')
+    late.add(`/space/Work/${taken}`)
+    await make()
+    late.clear()
+    expect(files.get(`/space/Work/${taken}`)).toBe('theirs')
+    expect(files.has(`/space/Work/${made}`)).toBe(true)
+    await workspace.loadTree()
+    expect(rows()).toContain(`/space/Work/${made}`)
+    expect(workspace.tabs.map((tab) => tab.path)).not.toContain(`/space/Work/${taken}`)
   })
 })
 describe('a PDF opened with Orden', () => {

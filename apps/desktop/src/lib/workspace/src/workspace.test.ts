@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { freshAnswer, memoryStorage } from '../../../../test/disk'
 
 const DRAWN =
   '{\n\t"nodes": [],\n\t"edges": [],\n\t"orden": {\n\t\t"version": 1,\n\t\t"ink": [' +
@@ -44,6 +44,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       throw new Error(`${pathOf(args)} is outside the notes folder`)
     }
     if (command === 'write_note' && holding.write) await holding.write
+    if (command === 'write_note' && freshAnswer(args) !== undefined) return freshAnswer(args)
     if (command === 'trash_words') {
       const id = `t${String(trash.length + 1)}`
       trash.push({ id, path: pathOf(args), content: String(args?.content) })

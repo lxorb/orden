@@ -1,5 +1,6 @@
 import { type NoteIndex, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { freshAnswer } from '../../../../test/disk'
 import type { ImportPlan, Planned } from './plan'
 
 const wrote: { command: string; path: string }[] = []
@@ -46,6 +47,9 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'set_file_times' && args.path === timeless) return Promise.reject(new Error('read-only'))
     if (command === 'set_file_times') timed.push(args)
     wrote.push({ command, path: String(args.path) })
+    if (command === 'write_bytes' && typeof args.fresh === 'string') {
+      return Promise.resolve(freshAnswer(args))
+    }
     return Promise.resolve()
   },
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,

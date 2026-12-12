@@ -1,5 +1,6 @@
 import { type AgentHeard, providePort, runAgentVerb, settingsWindow, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { freshAnswer } from './disk'
 import { callerOf, type Caller } from '../src/lib/automation/src/api'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
@@ -123,6 +124,7 @@ vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     asked.push({ command, args })
     if (command === 'path_exists') return Promise.resolve(others.has(String(args.path)))
+    if (command === 'write_note' && args.fresh !== undefined) return Promise.resolve(freshAnswer(args))
     return Promise.resolve(command === 'agents_ask' ? answer : null)
   },
 }))

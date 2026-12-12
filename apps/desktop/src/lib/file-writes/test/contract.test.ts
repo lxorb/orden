@@ -19,9 +19,11 @@ vi.mock('../../platform/src/api', () => ({
       command === 'save_asset' ? `${String(args.folder)}/${String(args.name)}` : answers.get(String(args.fresh)),
     )
   },
-  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
-  folderOf: (path: string) => path.slice(0, path.lastIndexOf('/')),
-  writeNewInTurn: (path: string) => Promise.resolve(answers.get(path) ?? path),
+  writeNoteNew: (path: string) => Promise.resolve(answers.get(path) ?? path),
+  landedAt: (fresh: string, landed: unknown) => {
+    if (typeof landed !== 'string') throw new Error(`${fresh} was not said to be made`)
+    return `${fresh.slice(0, fresh.lastIndexOf('/'))}/${landed}`
+  },
   oneWriteAt: <T>(_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<T>) =>
     run({ write: (work) => work() }),
   writeInTurn: (path: string, words: string) => void disk.set(path, words),
@@ -192,8 +194,8 @@ describe('a new file', () => {
       'across /s/plan 2.md',
     ])
   })
-  test('where the store answers nothing, is where it was asked to go', async () => {
-    expect(await writeFresh('/s/a.png', new Uint8Array([1]))).toBe('/s/a.png')
+  test('a store that does not say where it made the file fails the write rather than guess', async () => {
+    await expect(writeFresh('/s/a.png', new Uint8Array([1]))).rejects.toThrow()
   })
 })
 describe('saving a file beside a note', () => {

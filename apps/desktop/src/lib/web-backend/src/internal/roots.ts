@@ -61,7 +61,7 @@ const ON_DISK: Record<string, string> = {
   pty_spawn: 'folder',
   same_pdf: 'space',
 }
-export const PATH_ARGS = ['path', 'root', 'from', 'to', 'notePath'] as const
+export const PATH_ARGS = ['path', 'root', 'from', 'to', 'notePath', 'fresh'] as const
 export function forInternal(command: string, args?: Record<string, unknown>): boolean {
   if (!mounted.size) return false
   if (TRASH_COMMANDS.has(command)) return true

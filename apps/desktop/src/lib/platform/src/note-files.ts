@@ -21,10 +21,17 @@ export async function writeInTurn(path: string, content: string, arrived = false
 }
 export const writeTaking = (path: string, content: string, arrived = false): Promise<void> =>
   oneWriteAt(path, (turn) => turn.write(() => writeInTurn(path, content, arrived)))
-export async function writeNewInTurn(path: string, content: string): Promise<string> {
-  const landed = await invoke<string | null>('write_note', { path, content, fresh: path })
-  const made = landed ? joinPath(folderOf(path), landed) : path
+export type Taken = 'next' | 'refuse'
+export async function writeNoteNew(path: string, content: string, taken: Taken): Promise<string | null> {
+  const landed = await invoke<unknown>('write_note', { path, content, fresh: path, taken })
+  const made = landedAt(path, landed)
+  if (made === null) return null
   if (!windows.alone) windows.say('words', { path: made, text: content })
   ear?.(made)
   return made
+}
+export function landedAt(fresh: string, landed: unknown): string | null {
+  if (typeof landed === 'string') return joinPath(folderOf(fresh), landed)
+  if (landed === null) return null
+  throw new Error(`${fresh} was not said to be made`)
 }

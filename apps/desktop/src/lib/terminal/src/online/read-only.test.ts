@@ -12,6 +12,10 @@ vi.mock('../../../file-writes/src/api', async (original) => ({
     written.push({ path, text })
     return Promise.resolve()
   },
+  writeNewNote: (path: string, text: string) => {
+    written.push({ path, text })
+    return Promise.resolve(path)
+  },
 }))
 vi.mock('../../../accounts/src/account.svelte', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../accounts/src/account.svelte')>()

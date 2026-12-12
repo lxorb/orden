@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { freshAnswer } from '../../../../test/disk'
 
 const notes: Record<string, string> = {}
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -7,6 +8,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'path_exists') return Promise.resolve(path in notes)
+    if (typeof args?.fresh === 'string') return Promise.resolve(freshAnswer(args))
     if (command !== 'read_note') return Promise.resolve(undefined)
     const doc = notes[path]
     return doc === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(doc)

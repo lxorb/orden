@@ -131,7 +131,7 @@ import {
 } from '../../space-kept/src/api'
 import { notesOnly, protection, unlocks } from '../../protect/src/api'
 import { DeviceView } from './device.svelte'
-import { writeFile } from '../../file-writes/src/api'
+import { writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
 import {
   type Along,
   type Frame,
@@ -1848,7 +1848,7 @@ class Workspace {
     await this.made(dir, 'pages', name, blankPages(modes.pagesPaper))
   }
   private async made(dir: string, kind: 'note' | 'canvas' | 'pages', name: string, text: string, titling = false) {
-    const path = joinPath(dir, name)
+    const path = await writeNewNote(joinPath(dir, name), text)
     this.showEntry(this.freshEntry(path, false))
     if (!samePath(dir, this.activeSpace?.root)) this.device.expand(dir)
     const fresh = new Tab(this.document({ kind, path, name: nameOf(path), text, dirty: false }), this.panes.focusedId)
@@ -1857,7 +1857,6 @@ class Workspace {
     this.remember(path)
     this.dropScaffolding(tab)
     if (titling) this.titling = path
-    await writeFile(path, text)
     this.undone.record({ kind: 'create', path })
     await this.loadTree()
     this.persist()
@@ -2898,9 +2897,9 @@ class Workspace {
     const dir = folder ?? this.activeSpace?.root
     if (!dir || !(await this.takesWritesAt(dir))) return null
     const stem = nameFromContent(text) ?? UNTITLED
-    const path = joinPath(dir, await this.freeNameOnDisk(dir, `${stem}.md`))
+    const name = await this.freeNameOnDisk(dir, `${stem}.md`)
+    const path = await writeNewNote(joinPath(dir, name), bodyFor(shownName(name), text))
     this.showEntry(this.freshEntry(path, false))
-    await writeFile(path, bodyFor(shownName(nameOf(path)), text))
     await this.loadTree()
     this.persist()
     return path
@@ -3306,7 +3305,7 @@ class Workspace {
     const path = insideSpace(root, safe)
     if (await onDisk(path)) return path
     if (!(await this.takesWritesAt(path))) return null
-    await writeFile(path, '')
+    await writeIfAbsent(path, '')
     await this.loadTree()
     return path
   }

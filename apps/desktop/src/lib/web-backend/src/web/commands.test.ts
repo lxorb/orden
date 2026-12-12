@@ -274,6 +274,31 @@ describe('notes', () => {
     await expect(webInvoke('set_file_times', { path: '/Notes/Gone.md', modified: 1 })).rejects.toThrow()
   })
 })
+describe('a file made new', () => {
+  test('never takes the place of one there: it steps to the next name, or is refused when it must have its own', async () => {
+    await write('/Notes/Idea.md', 'there')
+    await write('/Notes/Trip/a.md', 'theirs')
+    expect(await webInvoke('write_note', { path: '/Notes/Idea.md', content: 'new', fresh: '/Notes/Idea.md' })).toBe(
+      'Idea 2.md',
+    )
+    expect(
+      await webInvoke('write_note', {
+        path: '/Notes/Idea.md',
+        content: 'new',
+        fresh: '/Notes/Idea.md',
+        taken: 'refuse',
+      }),
+    ).toBeNull()
+    const bytes = new Uint8Array([1, 2])
+    expect(await webInvoke('write_bytes', { path: '/Notes/Trip/a.png', bytes, fresh: '/Notes/Trip' })).toBe(
+      'Trip 2/a.png',
+    )
+    expect(disk.files.get('/Notes/Idea.md')?.content).toBe('there')
+    expect(disk.files.get('/Notes/Idea 2.md')?.content).toBe('new')
+    expect(disk.files.get('/Notes/Trip/a.md')?.content).toBe('theirs')
+    expect(disk.assets.has('/Notes/Trip 2/a.png')).toBe(true)
+  })
+})
 describe('renaming', () => {
   test('takes everything under a folder along', async () => {
     await write('/Notes/Work/a.md', 'a')

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { freshAnswer } from '../../../../test/disk'
 import { sourceOf, type Source } from './sources'
 import { linkWriting, setLinkWriting } from '../../link-format/src/api'
 
@@ -124,6 +125,7 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'set_file_times') times.set(path, Number(args.modified))
     if (command === 'file_stamp') return Promise.resolve(times.has(path) ? { modified: times.get(path) } : null)
+    if (typeof args.fresh === 'string') return Promise.resolve(freshAnswer(args))
     return Promise.resolve()
   },
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,

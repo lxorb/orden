@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { freshAnswer, memoryStorage } from './disk'
 
 const files = new Map<string, string>()
 const share = vi.hoisted(() => ({ readOnly: false }))
@@ -18,7 +18,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       }
       case 'write_note':
         files.set(path, text(args?.content))
-        return undefined
+        return freshAnswer(args)
       case 'read_tree': {
         const root = text(args?.root)
         if (root !== '/space') throw new Error('root is not a directory')

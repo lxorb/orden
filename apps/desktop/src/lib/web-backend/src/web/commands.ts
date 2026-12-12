@@ -25,6 +25,7 @@ import {
   type Turn,
 } from '../../../platform/src/api'
 import { holderOf, paperOf } from '@orden/markdown/pages'
+import { freePath } from '@orden/markdown/paths'
 import { staleSnapshots } from '../../../snapshots/src/api'
 import { markedPlane, type PlaneMarks, planeMarks } from '@orden/scan/canvas'
 import { scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
@@ -771,6 +772,20 @@ function spaceNamed(name: string): string {
 }
 const there = ({ path, raw }: Args) => (raw !== true && keptAway.under(path).length > 0) || stats.holds(normalise(path))
 const secretKey = (name: string) => `ai-key/${name}`
+async function freshAt(path: string, fresh: string, taken: unknown): Promise<string | null> {
+  const asked = normalise(fresh)
+  const at = (one: string) => normalise(`${parent(asked)}/${one}`)
+  const held = async (one: string) => keptAway.under(at(one)).length > 0 || (await stats.holds(at(one)))
+  const tried = new Set<string>()
+  let name = basename(asked)
+  while (await held(name)) {
+    if (taken === 'refuse') return null
+    tried.add(name)
+    name = freePath(basename(asked), (one) => tried.has(one))
+  }
+  return `${at(name)}${normalise(path).slice(asked.length)}`
+}
+const below = (fresh: string, at: string) => at.slice(parent(normalise(fresh)).length).replace(/^\/+/, '')
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
     const row = await wordsAt(path, raw)
@@ -779,7 +794,12 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return row.content
   },
   read_file: ({ path, start = 0, most = Infinity, raw }) => readFile(path, start, most, raw),
-  async write_note({ path, content, arrived, raw }) {
+  async write_note({ path, content, arrived, raw, fresh, taken }) {
+    if (typeof fresh === 'string') {
+      const at = await freshAt(path, fresh, taken)
+      if (at !== null) await writeNote(at, content)
+      return at === null ? null : below(fresh, at)
+    }
     if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
     await writeNote(path, content)
   },
@@ -791,8 +811,12 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if (asset) return assets.put({ ...asset, modified })
     throw new Error(`no file at ${path}`)
   },
-  write_bytes: ({ path, bytes, base64 }) =>
-    writeBytes(path, bytes instanceof Uint8Array ? toBase64(bytes) : base64, assetType(path)),
+  async write_bytes({ path, bytes, base64, fresh, taken }) {
+    const at = typeof fresh === 'string' ? await freshAt(path, fresh, taken) : path
+    if (at === null) return null
+    await writeBytes(at, bytes instanceof Uint8Array ? toBase64(bytes) : base64, assetType(at))
+    return typeof fresh === 'string' ? below(fresh, at) : undefined
+  },
   async delete_note({ path }) {
     await files.remove(normalise(path))
     await assets.remove(normalise(path))
