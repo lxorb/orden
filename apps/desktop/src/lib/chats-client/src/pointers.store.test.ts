@@ -13,6 +13,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 const store = vi.hoisted(() => ({
   remoteIdFor: () => 'remote-away',
+  roleKept: () => 'owner',
   wrote: () => undefined,
   nudge: () => undefined,
   pass: vi.fn(() => Promise.resolve(true)),

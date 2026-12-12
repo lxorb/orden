@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { serveSyncStore } from '../../../../test/sync-store'
-import { providePort, workspaceView } from '@orden/contracts'
+import { needPort, providePort, workspaceView } from '@orden/contracts'
 import '../../sharing-ports'
 
 interface Held {
@@ -385,6 +385,15 @@ describe('what may be done in a space', () => {
     world.mirrors = { Notes: 'space-1' }
     account.spaces = [remote('space-1', 'read', true)]
     expect(canWriteAt('Notes')).toBe(false)
+  })
+  test('is what the one write gate answers, which every write into a space asks', () => {
+    world.mirrors = { Theirs: 'space-1', Mine: 'space-2' }
+    account.spaces = [remote('space-1', 'read', true), remote('space-2', 'owner')]
+    const gate = needPort('writes.gate')
+    expect(gate.refuses('Theirs/plan.md')).toBe('read')
+    expect(gate.refuses('Theirs')).toBe('read')
+    expect(gate.refuses('Mine/plan.md')).toBeNull()
+    expect(gate.refuses('/elsewhere/loose.md')).toBeNull()
   })
   test('leaves a note in no space alone, which is every note outside one', () => {
     world.mirrors = { Notes: 'space-1' }

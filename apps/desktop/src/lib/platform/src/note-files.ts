@@ -1,5 +1,5 @@
-import { invoke, joinPath } from './tauri'
-import { invokeArriving } from './writes'
+import { joinPath } from './tauri'
+import { invoke, invokeArriving } from './writes'
 import { folderOf } from './space-paths'
 import { oneWriteAt, windows } from './windows'
 
