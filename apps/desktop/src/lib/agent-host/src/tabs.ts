@@ -354,7 +354,7 @@ export async function workspaceTabs(call: Call): Promise<AgentAnswer> {
       if (pane === null) {
         throw new Refused('bad_arguments', 'say pane, a pane id from list, or toward: left, right, up or down')
       }
-      const at = 'at' in call.args ? Number(call.args.at) : null
+      const at = call.args.at == null ? null : Number(call.args.at)
       view.moveTabTo(call, tab, pane, at !== null && Number.isInteger(at) && at >= 0 ? at : null)
       return tabsAnswer(call)
     }

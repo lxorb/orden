@@ -788,6 +788,8 @@ describe('tabs moved and panes arranged (#1078)', () => {
     expect(workspace.moveTab).toHaveBeenLastCalledWith('n1', 'p2', 0)
     await call('workspace_tabs', { op: 'move', tab: 'c1', toward: 'left' }, reader)
     expect(workspace.moveTab).toHaveBeenLastCalledWith('c1', 'p1', null)
+    await call('workspace_tabs', { op: 'move', tab: 'n1', pane: 'p2', at: null }, reader)
+    expect(workspace.moveTab).toHaveBeenLastCalledWith('n1', 'p2', null)
     expect(await call('workspace_tabs', { op: 'move', tab: 'n1', toward: 'up' }, reader)).toMatchObject({
       code: 'bad_arguments',
     })
@@ -848,6 +850,11 @@ describe('the reader terminals', () => {
     expect(asked.find((one) => one.command === 'agents_ask')?.args).toMatchObject({
       category: 'terminal',
     })
+  })
+  test('type: enter null is enter not given, so a line still ends with Enter', async () => {
+    running.add('t1')
+    await call('type_terminal', { tab: 't1', text: 'git log', enter: null, wait_ms: 1 })
+    expect(screen.typed).toEqual(['git log\r'])
   })
   test('type: at most 100 keys and a line of 10000 characters, refused before anything is typed', async () => {
     running.add('t1')

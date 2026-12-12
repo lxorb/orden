@@ -292,6 +292,7 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
 export async function setTask(call: Call): Promise<AgentAnswer> {
   const note = await noteOf(call, true)
   const { relative } = note
+  if (typeof call.args.done !== 'boolean') throw new Refused('bad_arguments', 'set_task takes done as true or false')
   const wanted = flag(call, 'done')
   await readFirst(call, note)
   const read = await notes.readNote(at(note), ['text', 'tasks'])

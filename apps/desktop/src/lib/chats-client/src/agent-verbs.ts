@@ -195,7 +195,7 @@ export async function react(call: Call): Promise<AgentAnswer> {
   const chat = chatFor(call, store)
   const message = need(call, 'message')
   const emoji = need(call, 'emoji')
-  const on = call.args.on === undefined ? true : flag(call, 'on')
+  const on = call.args.on == null ? true : flag(call, 'on')
   mayPost(chat)
   await seqOf(store, chat, message)
   const question = await askFirst(call, chat, `#${chat.name}: ${emoji} ${on ? '+' : '-'}`)

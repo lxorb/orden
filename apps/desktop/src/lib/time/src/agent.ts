@@ -171,7 +171,7 @@ async function tracker(call: Call): Promise<AgentAnswer> {
     time.stop()
     return done({ stopped })
   }
-  const activity = op === 'switch' || 'activity' in call.args ? activityNamed(call) : time.lastUsed()
+  const activity = op === 'switch' || call.args.activity != null ? activityNamed(call) : time.lastUsed()
   if (!activity) throw new Refused('bad_arguments', 'say activity: there is none to go on with')
   const question = await asked(call, null, `Start ${activity.name}`)
   if (question) return question
@@ -430,7 +430,7 @@ async function settings(call: Call): Promise<AgentAnswer> {
     ['reminding', (on: boolean) => time.remind(on)],
   ] as const) {
     const value = call.args[key]
-    if (value === undefined) continue
+    if (value == null) continue
     if (typeof value !== 'boolean') throw new Refused('bad_arguments', `${key} is true or false`)
     changes.push(() => set(value))
     said.push(`${key} ${value ? 'on' : 'off'}`)
@@ -446,7 +446,7 @@ async function settings(call: Call): Promise<AgentAnswer> {
     changes.push(() => time.setGoal(activity.id, per, minutes === null ? null : minutes * 60_000))
     said.push(`a goal for ${activity.name}`)
   }
-  if ('count_place' in call.args) {
+  if (call.args.count_place != null) {
     const lane = LANES.find((one) => one === maybe(call, 'lane'))
     if (!lane) throw new Refused('bad_arguments', `lane is one of ${LANES.join(', ')}`)
     const place = need(call, 'count_place')

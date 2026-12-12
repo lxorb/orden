@@ -707,6 +707,22 @@ describe('another space, without switching', () => {
     expect(workspace.close).not.toHaveBeenCalled()
     expect(workspace.activate).not.toHaveBeenCalled()
   })
+  test('set_property with value null takes the property off, a value being something a note can be without', async () => {
+    files.set('/s/Home/Soup.md', '---\nstatus: draft\n---\n# Soup\n')
+    expect(await call('set_property', { space: 'Home', path: 'Soup', key: 'status', value: null })).toMatchObject({
+      ok: true,
+    })
+    expect(docs.writeNote).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), '# Soup\n', 'r1', undefined)
+  })
+  test('set_task with done null is refused by name and changes nothing, done being whether to tick it', async () => {
+    files.set('/s/Home/Soup.md', '# Soup\n\n- [x] Buy milk\n')
+    expect(await call('set_task', { space: 'Home', path: 'Soup', at: { task: 'Buy milk' }, done: null })).toMatchObject(
+      {
+        code: 'bad_arguments',
+      },
+    )
+    expect(files.get('/s/Home/Soup.md')).toBe('# Soup\n\n- [x] Buy milk\n')
+  })
   test('a folder is listed as a folder, an empty one too, and a kind asked for leaves folders out', async () => {
     folders.add('/s/Home/Empty')
     folders.add('/s/Home/Old')

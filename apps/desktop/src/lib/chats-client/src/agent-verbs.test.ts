@@ -258,6 +258,11 @@ describe('what an agent says in a chat', () => {
       code: 'not_found',
     })
   })
+  test('reacts with on null as with on not given, and does not take the reaction back', async () => {
+    const message = store.ordered(thesis)[1]?.id ?? ''
+    expect(said(await call('react', { chat: 'thesis', message, emoji: '👍', on: null }))).toMatch(/^Reacted 👍/)
+    await vi.waitFor(() => expect(store.ordered(thesis)[1]?.reactions['👍']).toEqual([ME]))
+  })
   test('a reader of the space may say nothing, and the reader’s own command line is not asked', async () => {
     store = new FixtureChats(ME)
     const read = store.add(

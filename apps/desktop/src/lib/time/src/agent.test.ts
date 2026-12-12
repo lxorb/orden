@@ -256,6 +256,17 @@ describe('an agent at the time tracker', () => {
     await result('time_tracker', { op: 'stop' })
     expect(await result('time_tracker', { op: 'status' })).toMatchObject({ running: [] })
   })
+  test('starts the latest activity when activity is null, as when it is not given', async () => {
+    await made('Study', 'Reading')
+    await result('time_tracker', { op: 'start', activity: 'Reading' })
+    await result('time_tracker', { op: 'stop' })
+    const unnamed = await result<{ activity: { name: string } }>('time_tracker', { op: 'start' })
+    await result('time_tracker', { op: 'stop' })
+    expect(await result('time_tracker', { op: 'start', activity: null })).toMatchObject({
+      activity: { name: unnamed.activity.name },
+    })
+    await result('time_tracker', { op: 'stop' })
+  })
   test('adds, edits, moves, splits, merges and deletes blocks, and undoes', async () => {
     await made('Study')
     const at = (hours: number) => iso(DAY + hours * H)
@@ -370,6 +381,22 @@ describe('an agent at the time tracker', () => {
     expect(await result('time_settings', { op: 'read' })).toMatchObject({
       count_as: [{ lane: 'site', place: 'arxiv.org', activity: { name: 'Study' } }],
     })
+  })
+  test('null leaves a setting as it was, but takes off a goal or an icon, which can be none', async () => {
+    await made('Study')
+    await result('time_settings', { op: 'write', recording: false, activity: 'Study', per: 'week', goal_minutes: 600 })
+    expect(await result('time_settings', { op: 'write', recording: null, reminding: true })).toMatchObject({
+      recording: false,
+      reminding: true,
+    })
+    expect(
+      await result('time_settings', { op: 'write', activity: 'Study', per: 'week', goal_minutes: null }),
+    ).toMatchObject({ goals: [] })
+    expect(
+      await result('time_settings', { op: 'write', reminding: false, count_place: null, lane: null }),
+    ).toMatchObject({ reminding: false })
+    await result('time_activities', { op: 'icon', activity: 'Study', icon: 'book-open' })
+    expect(await result('time_activities', { op: 'icon', activity: 'Study', icon: null })).toMatchObject({ icon: null })
   })
   test('in confirm mode a delete asks first, and nothing goes until it is answered', async () => {
     await made('Reading')

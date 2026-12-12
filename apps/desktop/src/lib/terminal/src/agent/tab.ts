@@ -194,7 +194,7 @@ async function typed(call: Call, text: string, patience: number, rest: number): 
     throw new Refused('bad_arguments', `keys is a list of up to ${MOST_KEYS} keys`)
   }
   const keys = listed.map(String)
-  const enter = 'enter' in call.args ? flag(call, 'enter') : text !== '' || !keys.length
+  const enter = call.args.enter == null ? text !== '' || !keys.length : flag(call, 'enter')
   if (!text && !enter && !keys.length) throw new Refused('bad_arguments', 'say the text or keys')
   const judged = keyBytes(keys, false)
   if ('unknown' in judged) {
