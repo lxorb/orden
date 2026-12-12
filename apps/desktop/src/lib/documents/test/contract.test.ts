@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { providePort } from '@orden/contracts'
 import {
   type Across,
   draftFile,
@@ -76,5 +77,19 @@ describe('an open document', () => {
     const refused = await writeEdited(doc, '/s/Plan.md', 'words', null, () => Promise.reject(new Error('locked')))
     expect(refused).toBeNull()
     expect(owed).toEqual(['words'])
+  })
+  test('words of a note in a space shared to read are not written, nor owed to be written again, and stay in the note', async () => {
+    const owed: string[] = []
+    oweTo((one) => owed.push(one.text))
+    meetAcross(null)
+    const gate = providePort('writes.gate', { refuses: (path) => (path.startsWith('/Theirs/') ? 'read' : null) })
+    const doc = note('my words', '/Theirs/Plan.md')
+    const said = await writeEdited(doc, '/Theirs/Plan.md', 'my words', null)
+    gate()
+    providePort('writes.gate', { refuses: () => null })
+    expect(said).toBeNull()
+    expect(owed).toEqual([])
+    expect(doc.text).toBe('my words')
+    expect(doc.dirty).toBe(true)
   })
 })

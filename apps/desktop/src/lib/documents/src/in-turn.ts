@@ -1,3 +1,4 @@
+import { WriteRefused } from '@orden/contracts'
 import { invoke, log, writeTaking } from '../../platform/src/api'
 import type { NoteDoc } from './documents.svelte'
 
@@ -60,6 +61,10 @@ export function writeEdited(
         return written.words
       },
       (error: unknown) => {
+        if (error instanceof WriteRefused) {
+          log('warn', `save: ${path} - ${error.message}`)
+          return null
+        }
         log('error', `save: ${path} - ${String(error)}`)
         if (through) through.owe(note)
         else owed?.(note)
