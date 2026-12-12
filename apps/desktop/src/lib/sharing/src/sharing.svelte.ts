@@ -31,7 +31,14 @@ import {
 import { type Origin, originOf, trustsHtml } from './trust'
 import type { NoteDoc } from '../../documents/src/api'
 import { keeping } from '../../file-ops/src/api'
-import { sayNotice, syncStore, whenPortProvided, workspaceView, type WorkspaceSpace } from '@orden/contracts'
+import {
+  providePort,
+  sayNotice,
+  syncStore,
+  whenPortProvided,
+  workspaceView,
+  type WorkspaceSpace,
+} from '@orden/contracts'
 
 const remoteIdFor = (root: string) => syncStore()?.remoteIdFor(root) ?? null
 const idOf = (path: string) => syncStore()?.idOf(path) ?? null
@@ -164,6 +171,7 @@ export function canWriteAt(path: string): boolean {
   const space = workspaceView().spaces.find((one) => samePath(one.root, path) || within(one.root, path) !== null)
   return !space || canWrite(space.root)
 }
+providePort('writes.gate', { refuses: (path) => (canWriteAt(path) ? null : 'read') })
 export function canWriteIn(
   note: { path: string | null; shared: string | null; reads?: boolean } | null | undefined,
 ): boolean {

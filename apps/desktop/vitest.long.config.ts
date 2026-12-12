@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     include: ['src/lib/sync-client/test/walks/*.long.ts'],
     environment: 'node',
-    setupFiles: ['src/lib/backend-ports.ts'],
+    setupFiles: ['src/lib/backend-ports.ts', 'test/writes-open.ts'],
     testTimeout: 0,
   },
 })

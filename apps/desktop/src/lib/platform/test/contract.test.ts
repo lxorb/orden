@@ -13,6 +13,8 @@ import {
   fromBase64,
   heardLinks,
   hiddenUnder,
+  invoke,
+  invokeArriving,
   imagePath,
   imageUrl,
   insideOnly,
@@ -49,15 +51,19 @@ import {
   toBase64,
   tokensOut,
   under,
+  UNSEEN,
   waited,
   within,
   withinSpace,
   withOrWithout,
   wordsHash,
+  WRITES,
 } from '../src/api'
 import { assetRoute, assetStorePath } from '../src/asset-route'
 import { answeredCase } from '../src/space-paths'
 import { afterQuiet, LATE } from '../src/timing'
+import { ELSEWHERE } from './elsewhere'
+import { needPort, providePort, type WriteGate, WriteRefused } from '@orden/contracts'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -474,6 +480,57 @@ test('words hash the same whatever their line endings', () => {
   expect(wordsHash('one')).not.toBe(wordsHash('two'))
 })
 const APP = join(import.meta.dirname, '../../../..')
+function commandsOfTheApp(): string[] {
+  const rust = readFileSync(join(APP, 'src-tauri/src/lib.rs'), 'utf8')
+  const lists = [...rust.matchAll(/(?:generate_handler|commands)!\[([^\]]*)\]/g)].map((one) => one[1] ?? '')
+  return lists.flatMap((list) =>
+    [...list.matchAll(/(?:^|\s)(?:[a-z_0-9]+::)*([a-z_0-9]+)\s*,/g)].map((one) => one[1] ?? ''),
+  )
+}
+function commandsOfTheBrowser(): string[] {
+  const web = readFileSync(join(APP, 'src/lib/web-backend/src/web/commands.ts'), 'utf8')
+  const block = (name: string) => {
+    const start = web.indexOf('= {', web.indexOf(`const ${name}`)) + 3
+    let depth = 1
+    let at = start
+    while (depth > 0) {
+      if (web[at] === '{') depth += 1
+      else if (web[at] === '}') depth -= 1
+      at += 1
+    }
+    return web.slice(start, at - 1)
+  }
+  return [
+    ...[...block('COMMANDS').matchAll(/^ {2}(?:async )?([a-z_0-9]+)(?=\(|:|,)/gm)].map((one) => one[1] ?? ''),
+    ...[...block('UNSUPPORTED').matchAll(/^ {2}([a-z_0-9]+)(?=:)/gm)].map((one) => one[1] ?? ''),
+  ]
+}
+async function written(
+  gate: WriteGate | null,
+  run: () => Promise<unknown>,
+): Promise<{ sent: string[]; said: unknown }> {
+  const backend = needPort('backend.web')
+  const sent: string[] = []
+  const away = providePort('backend.web', {
+    invoke: <T>(command: string, args?: Record<string, unknown>) => {
+      sent.push(`${command} ${JSON.stringify(args ?? {})}`)
+      return Promise.resolve(undefined as T)
+    },
+  })
+  const held = providePort('writes.gate', gate ?? OPEN)
+  if (!gate) held()
+  try {
+    const said = await run().then(
+      () => null,
+      (error: unknown) => error,
+    )
+    return { sent, said }
+  } finally {
+    away()
+    providePort('backend.web', backend)
+    providePort('writes.gate', OPEN)
+  }
+}
 function sources(folder: string): string[] {
   return readdirSync(folder, { recursive: true, encoding: 'utf8' })
     .filter((one) => /\.(ts|svelte)$/.test(one) && !one.endsWith('.test.ts'))
@@ -484,7 +541,59 @@ const SYNC = ['sync-client/src', 'sync-mirror/src'].map((one) => join(LIB, one))
 const LANE = /\b(invokeArriving|writeArrived)\b|\.arriving\s*[<(]/
 const GATED_WRITERS =
   /import\s*\{[^}]*\b(invoke|writeTaking|writeInTurn|writeNoteNew|writeFile|writeBytes|writeIfAbsent|writeNewNote|writeFresh|saveAsset|copyPath|writeHighlights)\b[^}]*\}\s*from\s*'[./]*(platform|file-writes)\/src\/api'/
-describe('what sync brings in', () => {
+const OPEN: WriteGate = { refuses: () => null }
+const READ_ONLY: WriteGate = { refuses: (path) => (path.startsWith('/Shared/') ? 'read' : null) }
+describe('a write into a space asks the one gate first', () => {
+  test('every command of the app and of the browser is named once: a write and how its paths are found, a write whose place the call does not name, or one that writes into no space', () => {
+    const named = new Map<string, number>()
+    for (const one of [...Object.keys(WRITES), ...UNSEEN, ...ELSEWHERE]) named.set(one, (named.get(one) ?? 0) + 1)
+    const commands = [...new Set([...commandsOfTheApp(), ...commandsOfTheBrowser()])]
+    expect(commands.length).toBeGreaterThan(300)
+    expect(commands.filter((one) => !named.has(one))).toEqual([])
+    expect([...named].filter(([, times]) => times > 1).map(([one]) => one)).toEqual([])
+    expect([...named.keys()].filter((one) => !commands.includes(one))).toEqual([])
+  })
+  test('a write the gate refuses never reaches the disk, and says which path and why', async () => {
+    const { sent, said } = await written(READ_ONLY, () =>
+      invoke('write_note', { path: '/Shared/Plan.md', content: 'x' }),
+    )
+    expect(sent).toEqual([])
+    expect(said).toBeInstanceOf(WriteRefused)
+    expect([(said as WriteRefused).path, (said as WriteRefused).why]).toEqual(['/Shared/Plan.md', 'read'])
+  })
+  test('a write the gate lets through, and a read anywhere, reach the disk as asked', async () => {
+    const { sent, said } = await written(READ_ONLY, async () => {
+      await invoke('write_note', { path: '/Mine/Plan.md', content: 'x' })
+      await invoke('read_note', { path: '/Shared/Plan.md' })
+    })
+    expect(said).toBeNull()
+    expect(sent).toEqual(['write_note {"path":"/Mine/Plan.md","content":"x"}', 'read_note {"path":"/Shared/Plan.md"}'])
+  })
+  test('while no gate is set every write is refused, so nothing can write before the gate is there', async () => {
+    const { sent, said } = await written(null, () => invoke('create_folder', { path: '/Mine/New' }))
+    expect(sent).toEqual([])
+    expect((said as WriteRefused).why).toBe('unguarded')
+  })
+  test('a rename, a move or a trash out of a space shared to read is refused; a copy out of it, and letting the whole space go from this machine, are let through', async () => {
+    const refused = [
+      () => invoke('rename_note', { from: '/Shared/a.md', to: '/Mine/a.md' }),
+      () => invoke('rename_note', { from: '/Mine/a.md', to: '/Shared/a.md' }),
+      () => invoke('explorer_transfer', { sources: ['/Shared/a.md'], folder: '/Mine', how: 'move' }),
+      () => invoke('explorer_put', { pairs: [{ from: '/Shared/a.md', to: '/Mine/a.md' }], how: 'move' }),
+      () => invoke('explorer_trash', { paths: ['/Mine/b.md', '/Shared/a.md'] }),
+      () => invoke('trash_item', { path: '/Shared/a.md', kind: 'note' }),
+      () => invoke('explorer_untrash', { tickets: [{ path: '/Shared/a.md', back: 'x', at: 1 }] }),
+      () => invoke('save_asset', { notePath: '/Shared/a.md', folder: 'pictures', name: 'p.png' }),
+    ]
+    for (const run of refused) expect((await written(READ_ONLY, run)).said).toBeInstanceOf(WriteRefused)
+    const copied = [
+      () => invoke('explorer_transfer', { sources: ['/Shared/a.md'], folder: '/Mine', how: 'copy' }),
+      () => invoke('explorer_put', { pairs: [{ from: '/Shared/a.md', to: '/Mine/a.md' }], how: 'copy' }),
+      () => invoke('copy_path', { from: '/Shared/a.md', to: '/Mine/a.md' }),
+      () => invoke('trash_item', { path: '/Shared', kind: 'space' }),
+    ]
+    for (const run of copied) expect((await written(READ_ONLY, run)).said).toBeNull()
+  })
   test('only sync takes the arriving lane past the gate, and sync takes no other way to the disk', () => {
     const lanes = [join(LIB, 'platform/src'), join(LIB, 'sync-base-ports.ts'), ...SYNC]
     const taking = sources(join(APP, 'src'))
@@ -493,5 +602,19 @@ describe('what sync brings in', () => {
     expect(taking).toEqual([])
     const gated = SYNC.flatMap(sources).filter((file) => GATED_WRITERS.test(readFileSync(file, 'utf8')))
     expect(gated).toEqual([])
+  })
+  test('inside this module a write command is sent only through the gate or the arriving lane, never past both', () => {
+    const named = new RegExp(`'(${Object.keys(WRITES).join('|')})'`)
+    const raw = sources(SRC)
+      .filter((file) => !file.endsWith('/writes.ts') && named.test(readFileSync(file, 'utf8')))
+      .filter((file) => /import\s*\{[^}]*\binvoke\b[^}]*\}\s*from\s*'\.\/tauri'/.test(readFileSync(file, 'utf8')))
+    expect(raw.map((file) => file.slice(SRC.length + 1))).toEqual([])
+  })
+  test('what sync brings in goes by the arriving lane, past the gate, so a space shared to read still receives', async () => {
+    const { sent, said } = await written(READ_ONLY, () =>
+      invokeArriving('write_note', { path: '/Shared/Plan.md', content: 'theirs', arrived: true }),
+    )
+    expect(said).toBeNull()
+    expect(sent).toEqual(['write_note {"path":"/Shared/Plan.md","content":"theirs","arrived":true}'])
   })
 })
