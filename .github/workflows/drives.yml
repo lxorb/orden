@@ -9,6 +9,10 @@ on:
         description: 'Only the drives whose name holds one of these words, comma separated'
         required: false
         default: ''
+      platforms:
+        description: 'The systems the browser drives run on, space separated (linux macos windows), or all; linux when empty'
+        required: false
+        default: ''
       native:
         description: 'Also run the drives of a Windows probe build, as the nightly run does'
         type: boolean
@@ -68,18 +72,37 @@ jobs:
           fi
           { echo "ref=$sha"; echo go=false; echo nightly=false; } >>"$GITHUB_OUTPUT"
 
-  drives:
+  pick:
     needs: which
     if: ${{ needs.which.outputs.go == 'true' }}
-    name: ${{ matrix.lane == '1/1' && 'drives' || format('drives {0}', matrix.lane) }}
+    permissions: {}
+    uses: ./.github/workflows/pick.yml
+    with:
+      only: ${{ inputs.platforms || 'linux' }}
+      all: >-
+        [{"runner":"ubuntu-latest","os":"linux"},
+        {"runner":"macos-latest","os":"macos"},
+        {"runner":"windows-latest","os":"windows"}]
+
+  drives:
+    needs: [which, pick]
+    if: ${{ needs.which.outputs.go == 'true' }}
+    name: ${{ format('drives{0}{1}', matrix.system.os != 'linux' && format(' {0}', matrix.system.os) || '', matrix.lane != '1/1' && format(' {0}', matrix.lane) || '') }}
     strategy:
       fail-fast: false
       matrix:
+        system: ${{ fromJSON(needs.pick.outputs.matrix) }}
         lane: ${{ fromJSON(inputs.only == '' && '["1/4", "2/4", "3/4", "4/4"]' || '["1/1"]') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.system.runner }}
     permissions:
       contents: read
     timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      PY: ${{ matrix.system.os == 'windows' && 'python' || 'python3' }}
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -95,6 +118,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: The browsers the drives hold
+        if: runner.os == 'Linux'
         run: |
           python3 -m pip install --quiet --break-system-packages playwright pillow python-xlib
           bash scripts/ci-apt.sh --playwright chromium webkit firefox
@@ -102,18 +126,29 @@ jobs:
           fetch=(timeout 8m python3 -m playwright install chromium webkit firefox)
           "${fetch[@]}" || "${fetch[@]}"
 
+      - uses: ./.github/actions/mac-python
+        with:
+          more: playwright
+
+      - name: The browsers the drives hold, on macOS and Windows
+        if: runner.os != 'Linux'
+        timeout-minutes: 20
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then "$PY" -m pip install --quiet playwright pillow; fi
+          "$PY" -m playwright install chromium webkit firefox
+
       - name: Drives
         env:
           ONLY: ${{ inputs.only }}
           LANE: ${{ matrix.lane }}
         run: |
-          python3 apps/desktop/test/e2e/run-all.py --jobs 2 --shard "$LANE" ${ONLY:+--only "$ONLY"}
+          "$PY" apps/desktop/test/e2e/run-all.py --jobs 2 --shard "$LANE" ${ONLY:+--only "$ONLY"}
 
       - name: The skipped drives
         if: always()
         env:
           ONLY: ${{ inputs.only }}
-        run: python3 scripts/skipped-drives.py
+        run: $PY scripts/skipped-drives.py
 
       - name: The table
         if: always()
@@ -126,8 +161,9 @@ jobs:
         if: always()
         env:
           LANE: ${{ matrix.lane }}
+          SYSTEM: ${{ matrix.system.os != 'linux' && format('-{0}', matrix.system.os) || '' }}
         run: |
-          if [ "$LANE" = 1/1 ]; then echo name=drives >>"$GITHUB_OUTPUT"; else echo "name=drives-lane-${LANE%%/*}" >>"$GITHUB_OUTPUT"; fi
+          if [ "$LANE" = 1/1 ]; then echo "name=drives$SYSTEM" >>"$GITHUB_OUTPUT"; else echo "name=drives$SYSTEM-lane-${LANE%%/*}" >>"$GITHUB_OUTPUT"; fi
           . scripts/stop-app.sh && stop_app 'test/e2e/' || true
           mkdir -p "$RUNNER_TEMP/drives"
           if [ -d apps/desktop/test/e2e/shots ]; then
