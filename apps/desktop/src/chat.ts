@@ -5,7 +5,7 @@ import '@orden/themes'
 import { mount } from 'svelte'
 import { account } from './lib/accounts/src/api'
 import { ChatNav, hostFor, loadChatApp, watchHanded, watchOutbox, watchPhone } from './lib/chat-app/src/api'
-import { clearPushed, tellQuiet, watchPush, watchTaken } from './lib/chat-push/src/api'
+import { clearPushed, clearWhenLeaving, tellQuiet, watchPush, watchTaken } from './lib/chat-push/src/api'
 import {
   chatFiles,
   chatHosting,
@@ -74,6 +74,7 @@ const sharing = {
 watchHanded(nav, sharing)
 watchOutbox(sharing)
 watchPush('chat')
+clearWhenLeaving()
 watchTaken((chat, seq) => void chats.markRead(chat, seq))
 watchPhone(nav, {
   quiet: () => ({ hours: hush.hours, dndUntil: dndUntil(), previews: hush.previews, sound: hush.sound }),

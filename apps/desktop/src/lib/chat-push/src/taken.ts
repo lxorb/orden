@@ -1,4 +1,5 @@
 import { isChatId } from '@orden/chats'
+import { account } from '../../accounts/src/api'
 import { frameWord, method } from '../../platform/src/api'
 
 export interface Taken {
@@ -50,4 +51,15 @@ export async function clearPushed(chat: string): Promise<void> {
   } catch {
     return
   }
+}
+export function clearWhenLeaving(): void {
+  account.forgetWithSession(() => {
+    const clear = method('pushClearAll')
+    if (!clear) return
+    void frameWord()
+      .then((said) => {
+        if (said) clear(said)
+      })
+      .catch(() => undefined)
+  })
 }

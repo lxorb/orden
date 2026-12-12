@@ -67,6 +67,17 @@ object ChatNotes {
     clear(context, chat)
   }
 
+  fun clearAll(context: Context) {
+    val prefs = prefs(context)
+    val edit = prefs.edit()
+    for (key in prefs.all.keys) if (key.startsWith(LINES)) edit.remove(key)
+    edit.apply()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+    val shown = NotificationManagerCompat.from(context)
+    for (one in manager.activeNotifications) if (one.tag == TAG || one.tag == SPACES) shown.cancel(one.tag, one.id)
+  }
+
   fun clear(context: Context, chat: String) {
     if (chat.isEmpty()) return
     prefs(context).edit().remove(LINES + chat).apply()

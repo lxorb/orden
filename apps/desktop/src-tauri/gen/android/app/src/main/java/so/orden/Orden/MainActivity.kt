@@ -452,6 +452,11 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
+    fun pushClearAll(said: String) {
+      if (said == frame) ChatNotes.clearAll(this@MainActivity)
+    }
+
+    @JavascriptInterface
     fun pushQuiet(said: String, json: String) {
       if (said == frame) ChatNotes.quiet(this@MainActivity, json)
     }

@@ -23,6 +23,7 @@ export interface OrdenSystem {
   askExactAlarms(): void
   pushToken(said: string): string
   pushClear(said: string, chat: string): void
+  pushClearAll(said: string): void
   pushQuiet(said: string, json: string): void
   pushTaken(said: string): string
   trackState(said: string, json: string): void
