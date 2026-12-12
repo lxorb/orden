@@ -209,6 +209,7 @@ export class Saving {
     for (const one of notes) {
       if (!this.waiting.delete(one)) continue
       void this.write(one).catch((error: unknown) => {
+        if (refusedSave(one.path, error)) return
         this.waiting.add(one)
         log('error', `save: ${one.path ?? 'a draft'} - ${String(error)}`)
       })
