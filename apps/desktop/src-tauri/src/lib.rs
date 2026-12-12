@@ -469,7 +469,7 @@ fn claimed(identifier: &str) -> Option<one_app::Claim> {
         return None;
     }
     let data = dirs::data_local_dir().map(|dir| dir.join(identifier));
-    let claim = one_app::claim(data.as_deref(), relaunched || before.ended_the_old_one());
+    let claim = one_app::claim(data.as_deref(), claim_waits(before));
     if !matches!(claim, one_app::Claim::Guest) {
         return Some(claim);
     }
@@ -481,6 +481,10 @@ fn claimed(identifier: &str) -> Option<one_app::Claim> {
         return Some(one_app::claim(data.as_deref(), true));
     }
     Some(one_app::Claim::Guest)
+}
+#[cfg(desktop)]
+fn claim_waits(before: handover::Before) -> bool {
+    before.ended_the_old_one()
 }
 #[cfg(desktop)]
 fn as_a_guest(builder: tauri::Builder<Engine>, mut context: tauri::Context) {
@@ -978,6 +982,33 @@ mod tests {
             }
         }
         hooks
+    }
+    #[cfg(desktop)]
+    #[test]
+    fn a_relaunch_beside_a_ready_orden_is_its_guest_and_waits_for_one_that_is_leaving() {
+        use orden_base::one_app::{claim, Claim};
+        let dir = tempfile::tempdir().expect("a folder");
+        let Claim::Ours(holder) = claim(Some(dir.path()), false) else {
+            panic!("a new folder held by another");
+        };
+        holder.ready().expect("ready");
+        let relaunch = || {
+            let (tell, heard) = std::sync::mpsc::channel();
+            let data = dir.path().to_path_buf();
+            std::thread::spawn(move || {
+                let _ = tell
+                    .send(claim(Some(&data), crate::claim_waits(crate::handover::Before::NoOne)));
+            });
+            heard
+        };
+        let beside =
+            relaunch().recv_timeout(std::time::Duration::from_secs(60)).expect("an answer");
+        assert!(matches!(beside, Claim::Guest), "a relaunch beside a ready Orden is its guest");
+        holder.leaving();
+        let after = relaunch();
+        drop(holder);
+        let held = after.recv_timeout(std::time::Duration::from_secs(60)).expect("an answer");
+        assert!(matches!(held, Claim::Ours(ref folder) if folder.unheld().is_none()));
     }
     #[test]
     fn the_data_folder_is_claimed_and_carried_before_the_engine_reads_it() {
