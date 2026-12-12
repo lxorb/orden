@@ -16,8 +16,13 @@ pub enum DataFolder {
 }
 pub struct Holder {
     _held: File,
-    ready: Mutex<Option<File>>,
-    starting: Mutex<Option<File>>,
+    ready: File,
+    now: Mutex<Readiness>,
+}
+enum Readiness {
+    Starting { _lock: File },
+    Ready,
+    Leaving,
 }
 #[derive(Debug)]
 pub enum Unheld {
@@ -29,23 +34,32 @@ impl DataFolder {
         let Self::Held(holder) = self else {
             return Ok(());
         };
-        let mut starting = holder.starting.lock().unwrap_or_else(PoisonError::into_inner);
-        if starting.is_none() {
-            return Ok(());
+        let mut now = holder.now.lock().unwrap_or_else(PoisonError::into_inner);
+        if matches!(*now, Readiness::Starting { .. }) {
+            locked(&holder.ready)?;
+            *now = Readiness::Ready;
         }
-        if let Some(ready) = holder.ready.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
-            locked(ready)?;
-        }
-        starting.take();
         Ok(())
     }
     pub fn leaving(&self) {
-        if let Self::Held(holder) = self {
-            if let Some(ready) = holder.ready.lock().unwrap_or_else(PoisonError::into_inner).take()
-            {
-                let _ = ready.unlock();
-            }
+        let Self::Held(holder) = self else {
+            return;
+        };
+        let mut now = holder.now.lock().unwrap_or_else(PoisonError::into_inner);
+        if matches!(*now, Readiness::Ready) && holder.ready.unlock().is_ok() {
+            *now = Readiness::Leaving;
         }
+    }
+    pub fn back(&self) -> io::Result<()> {
+        let Self::Held(holder) = self else {
+            return Ok(());
+        };
+        let mut now = holder.now.lock().unwrap_or_else(PoisonError::into_inner);
+        if matches!(*now, Readiness::Leaving) {
+            locked(&holder.ready)?;
+            *now = Readiness::Ready;
+        }
+        Ok(())
     }
     pub fn unheld(&self) -> Option<String> {
         match self {
@@ -85,8 +99,12 @@ fn claimed(data: &Path, wait: bool) -> io::Result<Option<Holder>> {
         eprintln!("orden: waiting for the Orden before this one on {} to end", data.display());
         locked(&held)?;
     }
-    let ready = Mutex::new(Some(opened(&data.join(READY))?));
-    Ok(Some(Holder { _held: held, ready, starting: Mutex::new(Some(starting)) }))
+    let ready = opened(&data.join(READY))?;
+    Ok(Some(Holder {
+        _held: held,
+        ready,
+        now: Mutex::new(Readiness::Starting { _lock: starting }),
+    }))
 }
 fn tried(file: &File) -> io::Result<bool> {
     match file.try_lock() {

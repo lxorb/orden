@@ -232,10 +232,10 @@ impl Room {
         let (tell, heard) = channel();
         Self { test, _dir: dir, data, journal, tell, heard, kept: std::cell::RefCell::default() }
     }
-    fn start(&self, name: &str, relaunched: bool) -> Orden {
-        self.start_on(name, &self.data.clone(), relaunched)
+    fn start(&self, name: &str, waiting: bool) -> Orden {
+        self.start_on(name, &self.data.clone(), waiting)
     }
-    fn start_on(&self, name: &str, data: &Path, relaunched: bool) -> Orden {
+    fn start_on(&self, name: &str, data: &Path, waiting: bool) -> Orden {
         use std::io::BufRead as _;
         let mut command =
             std::process::Command::new(std::env::current_exe().expect("the test binary"));
@@ -246,7 +246,7 @@ impl Room {
             .env(NAMED, name)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped());
-        if relaunched {
+        if waiting {
             command.env(WAITING, "1");
         }
         let mut child = command.spawn().expect("a process");
@@ -423,13 +423,13 @@ fn a_holder_that_ends_before_it_is_ready_leaves_the_folder_to_the_next_start() {
     assert!(room.data.join(one_app::FILE).exists());
 }
 #[test]
-fn a_start_beside_a_ready_holder_is_a_guest_and_a_relaunch_takes_the_folder_once_the_holder_is_killed(
+fn a_start_beside_a_ready_holder_is_a_guest_and_a_waiting_claim_takes_the_folder_once_the_holder_is_killed(
 ) {
     if as_a_process() {
         return;
     }
     let room = Room::new(
-        "a_start_beside_a_ready_holder_is_a_guest_and_a_relaunch_takes_the_folder_once_the_holder_is_killed",
+        "a_start_beside_a_ready_holder_is_a_guest_and_a_waiting_claim_takes_the_folder_once_the_holder_is_killed",
     );
     let mut first = room.start("a", false);
     assert_eq!(room.said("a"), "asking");
@@ -440,12 +440,12 @@ fn a_start_beside_a_ready_holder_is_a_guest_and_a_relaunch_takes_the_folder_once
     let second = room.start("b", false);
     assert_eq!(room.said("b"), "asking");
     assert_eq!(room.said("b"), "guest");
-    let relaunch = room.start("c", true);
+    let waiting = room.start("c", true);
     assert_eq!(room.said("c"), "asking");
     first.kill();
     assert_eq!(room.said("c"), "holder");
     second.gone();
-    relaunch.kill();
+    waiting.kill();
 }
 #[test]
 fn a_start_while_the_holder_is_leaving_waits_until_it_is_gone_and_then_holds_the_folder() {

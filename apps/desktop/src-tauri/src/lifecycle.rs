@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, ExitRequestApi, Manager, RunEvent, WindowEvent};
 
 use crate::launch;
 use orden_base::labels::document_windows;
+use orden_base::one_app::DataFolder;
 
 const QUIT: &str = "orden://quit";
 const QUIT_ASK: &str = "orden://quit-ask";
@@ -26,8 +27,16 @@ impl Quitting {
     fn now(&self) -> u8 {
         self.0.load(Ordering::SeqCst)
     }
-    fn set(&self, to: u8) {
+    fn set(&self, to: u8, folder: Option<&DataFolder>) {
         self.0.store(to, Ordering::SeqCst);
+        let Some(folder) = folder else {
+            return;
+        };
+        if to == ASKING || to == LEAVING {
+            folder.leaving();
+        } else {
+            let _ = folder.back();
+        }
     }
 }
 #[derive(Default)]
@@ -106,9 +115,6 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             exit_requested(app, code, &api);
         }
         RunEvent::Exit => {
-            if let Some(folder) = app.try_state::<orden_base::one_app::DataFolder>() {
-                folder.leaving();
-            }
             orden_crashes::crashes::ended_well();
             orden_pty::terminal::end_all(app);
             orden_ai::ai_cli::end_all(app);
@@ -218,7 +224,7 @@ pub fn quit(app: &AppHandle) {
         quit_now(app);
         return;
     };
-    quitting.set(CONFIRMING);
+    quitting.set(CONFIRMING, folder(app).as_deref());
     let _ = app.emit_to(asker.label(), QUIT_ASK, ());
 }
 fn listening_windows(app: &AppHandle, except: Option<&str>) -> Vec<tauri::Window> {
@@ -240,7 +246,7 @@ pub fn quit_confirmed(webview: tauri::Webview) {
 }
 pub fn quit_now(app: &AppHandle) {
     let quitting = state(app);
-    quitting.set(ASKING);
+    quitting.set(ASKING, folder(app).as_deref());
     orden_placement::placement::note_every_window(app);
     let windows = document_windows(app);
     if windows.is_empty() {
@@ -403,7 +409,7 @@ mod asked_to_quit {
     }
 }
 fn leave(app: &AppHandle) {
-    state(app).set(LEAVING);
+    state(app).set(LEAVING, folder(app).as_deref());
     #[cfg(target_os = "macos")]
     if asked_to_quit::answer(app, true) {
         return;
@@ -414,7 +420,7 @@ fn exit_requested(app: &AppHandle, code: Option<i32>, api: &ExitRequestApi) {
     let quitting = state(app);
     match on_exit(code, quitting.now(), cfg!(target_os = "macos")) {
         Exit::Pass => {
-            quitting.set(LEAVING);
+            quitting.set(LEAVING, folder(app).as_deref());
         }
         Exit::Stay => api.prevent_exit(),
         Exit::Ask => {
@@ -422,6 +428,9 @@ fn exit_requested(app: &AppHandle, code: Option<i32>, api: &ExitRequestApi) {
             quit(app);
         }
     }
+}
+fn folder(app: &AppHandle) -> Option<tauri::State<'_, DataFolder>> {
+    app.try_state::<DataFolder>()
 }
 fn state(app: &AppHandle) -> tauri::State<'_, Quitting> {
     app.state::<Quitting>()
@@ -449,12 +458,36 @@ fn on_exit(code: Option<i32>, now: u8, mac: bool) -> Exit {
 #[cfg(test)]
 mod tests {
     use super::{
-        helpers_stay, installer_may_start, on_exit, Exit, Installer, ASKING, CONFIRMING, LEAVING,
-        RUNNING,
+        helpers_stay, installer_may_start, on_exit, Exit, Installer, Quitting, ASKING, CONFIRMING,
+        LEAVING, RUNNING,
     };
+    use orden_base::one_app;
     use std::sync::Arc;
     use std::time::Duration;
 
+    #[test]
+    fn the_ready_lock_is_held_exactly_while_orden_is_not_quitting_and_the_folder_always() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let one_app::Claim::Ours(folder) = one_app::claim(Some(dir.path()), false) else {
+            panic!("a new folder held by another");
+        };
+        folder.ready().expect("ready");
+        let free = |name: &str| {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(dir.path().join(name))
+                .expect("the lock file")
+                .try_lock()
+                .is_ok()
+        };
+        let quitting = Quitting::default();
+        for to in [RUNNING, CONFIRMING, ASKING, RUNNING, LEAVING, CONFIRMING, ASKING, LEAVING] {
+            quitting.set(to, Some(&folder));
+            assert_eq!(free(one_app::READY), to == ASKING || to == LEAVING, "state {to}");
+            assert!(!free(one_app::FILE), "the folder is held in state {to}");
+        }
+    }
     #[test]
     fn only_the_last_window_closing_starts_the_installer() {
         assert!(!installer_may_start(true, RUNNING, 1));

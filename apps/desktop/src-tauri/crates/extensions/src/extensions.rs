@@ -479,7 +479,7 @@ async fn amo_update(app: &AppHandle, one: &Kept) -> Result<bool, String> {
 }
 #[tauri::command]
 pub fn extensions_restart(app: AppHandle) {
-    app.restart()
+    app.request_restart();
 }
 #[tauri::command]
 pub async fn extensions_page(app: AppHandle, id: String, options: bool) -> Result<String, String> {
