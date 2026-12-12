@@ -260,7 +260,7 @@ fn notes_in(dir: &Path) -> Vec<PathBuf> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{body_of, held, left_out, Warm};
+    use super::{body_of, held, left_out, notes_in, Warm};
     use orden_notes::notes::{Stamp, MOST_NOTE_BYTES};
     use std::collections::HashSet;
     use std::fs;
@@ -272,6 +272,18 @@ mod tests {
     }
     fn stamp(len: u64) -> Stamp {
         Stamp { modified: 1, created: 1, len }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_note_linked_in_from_another_space_is_not_searched_in_this_one() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (work, home) = (dir.path().join("Work"), dir.path().join("Home"));
+        fs::create_dir_all(&work).expect("a space");
+        fs::create_dir_all(&home).expect("another space");
+        fs::write(work.join("One.md"), "words").expect("a note");
+        fs::write(home.join("secret.md"), "words").expect("a note of the other space");
+        std::os::unix::fs::symlink(home.join("secret.md"), work.join("x.md")).expect("a link");
+        assert_eq!(notes_in(&work), [work.join("One.md")]);
     }
     #[test]
     fn what_is_held_is_counted_once_per_note() {

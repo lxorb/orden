@@ -623,15 +623,18 @@ fn gather(
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
+    let within = |one: &Path| fs::canonicalize(one).is_ok_and(|real| inside(limit, &real));
     for entry in entries.flatten() {
         let path = entry.path();
         if entry.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
         if path.is_dir() {
-            if fs::canonicalize(&path).is_ok_and(|real| inside(limit, &real)) {
+            if within(&path) {
                 gather(&path, limit, depth + 1, seen, notes, others);
             }
+        } else if entry.file_type().is_ok_and(|kind| kind.is_symlink()) && !within(&path) {
+            continue;
         } else if is_markdown(&path) {
             notes.push(path);
         } else if !entry.file_name().to_string_lossy().ends_with(HIGHLIGHTS) {
@@ -1922,6 +1925,38 @@ mod tests {
         assert!(link_to(&here.join("Notes"), &here.join("Same")));
         let (notes, _others) = files_in(&here);
         assert_eq!(names(&notes), ["Plan.md"]);
+    }
+    fn file_link(target: &Path, link: &Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(target, link);
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(target, link);
+        made.is_ok()
+    }
+    #[test]
+    fn a_file_linked_in_from_outside_its_space_is_not_one_of_its_notes() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let at = |one: &str| dir.path().join(one);
+        for folder in ["Work/Notes", "Home", "Elsewhere"] {
+            std::fs::create_dir_all(at(folder)).expect("a folder");
+        }
+        for note in ["Work/One.md", "Work/Notes/Plan.md", "Home/secret.md", "Elsewhere/diary.md"] {
+            std::fs::write(at(note), "words").expect("a note");
+        }
+        for (target, link) in [
+            ("Home/secret.md", "Work/x.md"),
+            ("Work/Notes/Plan.md", "Work/y.md"),
+            ("Elsewhere/diary.md", "Work/z.md"),
+            ("Home/gone.md", "Work/gone.md"),
+        ] {
+            if !file_link(&at(target), &at(link)) {
+                eprintln!("this system makes no link to a file here: the case is not run");
+                return;
+            }
+        }
+        std::fs::hard_link(at("Home/secret.md"), at("Work/h.md")).expect("a hard link");
+        let (notes, _others) = files_in(&at("Work"));
+        assert_eq!(names(&notes), ["One.md", "Plan.md", "h.md", "y.md"]);
     }
     #[test]
     fn stops_before_it_runs_out_of_stack() {
