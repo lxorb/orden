@@ -375,7 +375,7 @@
   "apps/desktop/test/e2e/task-box-look.py": 2,
   "apps/desktop/test/e2e/terminal-reconnect.py": 2,
   "apps/desktop/test/e2e/terminal-take-over.py": 4,
-  "apps/desktop/test/e2e/terminal-url-rows.py": 4,
+  "apps/desktop/test/e2e/terminal-url-rows.py": 3,
   "apps/desktop/test/e2e/text-size.py": 8,
   "apps/desktop/test/e2e/text-tool.py": 9,
   "apps/desktop/test/e2e/theme-button.py": 12,

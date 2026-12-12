@@ -92,7 +92,6 @@ def opens(page: Page, x: int, y: int) -> list[str]:
     page.mouse.down()
     page.mouse.up()
     page.keyboard.up(MOD)
-    page.wait_for_timeout(150)
     return page.evaluate("() => window.__opened")
 def case(page: Page, kind: str) -> None:
     drawn = page.evaluate(WRITE, kind)
