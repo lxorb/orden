@@ -2,7 +2,7 @@
   {
     "name": "get_context",
     "description": "Where the reader is: the space, every open tab (id, kind, title, path or url, pane, front, unsaved, preview), the selected tab and its selection (a note's words, caret and lines on screen; a canvas's picked ids; a terminal's selection; a PDF's page), and if they type. Each kind's tools take its tab id: notes, canvases, terminals, and web tabs through browser_ tools.",
-    "inputSchema": { "type": "object", "properties": {} },
+    "inputSchema": { "type": "object", "properties": { "space": { "type": "string" } } },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
   {
@@ -503,7 +503,9 @@
           "description": "Space name or id; the open one when left out."
         },
         "folder": { "type": "string", "description": "Only inside this folder." },
-        "kind": { "type": "string", "enum": ["note", "canvas", "page", "pdf", "web"] }
+        "kind": { "type": "string", "enum": ["note", "canvas", "page", "pdf", "web"] },
+        "archived": { "type": "boolean" },
+        "limit": { "type": "integer" }
       }
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
@@ -513,7 +515,7 @@
     "description": "Find notes containing some text, as Orden's search finds them, one space/path: line a line.",
     "inputSchema": {
       "type": "object",
-      "properties": { "query": { "type": "string" }, "space": { "type": "string" } },
+      "properties": { "query": { "type": "string" }, "space": { "type": "string" }, "limit": { "type": "integer" } },
       "required": ["query"]
     },
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
@@ -613,7 +615,7 @@
   },
   {
     "name": "pdf_highlights",
-    "description": "A PDF's highlights: list them, or add one found by the words it covers (`quote`), with a page, a colour and a comment.",
+    "description": "A PDF's highlights: list them, or add one found by the words it covers (`quote`), with a page and a colour.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -623,8 +625,7 @@
         "op": { "type": "string", "enum": ["list", "add"] },
         "quote": { "type": "string" },
         "page": { "type": "integer" },
-        "colour": { "type": "string" },
-        "comment": { "type": "string" }
+        "colour": { "type": "string" }
       },
       "required": ["op"]
     },
@@ -723,6 +724,7 @@
       "properties": {
         "space": { "type": "string" },
         "path": { "type": "string" },
+        "tab": { "type": "string", "description": "In place of path, as in edit_note." },
         "data": { "type": "string" },
         "file": { "type": "string" },
         "alt": { "type": "string" },
@@ -810,7 +812,7 @@
   },
   {
     "name": "update_task",
-    "description": "Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline`, `startTime`, `deadlineTime` as HH:MM (`\"\"` takes one off), `priority` 0 to 3, `repeat` as such a rule (`\"\"` takes it off); done on a repeating todo moves it on and keeps a done copy; pass the `deadline` (or `start`) you read as `occurrence`: rev_changed means it now has another date; do not tick it again with the old one.",
+    "description": "Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline`, `startTime`, `deadlineTime` as HH:MM (`\"\"` takes one off), `priority` 0 to 3, `repeat` as such a rule (`\"\"` takes it off); done on a repeating todo moves it on and keeps a done copy; pass the `deadline` (or `start`) you read as `occurrence`: rev_changed means it now has another date; do not tick it again with the old one. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was. A repeating todo without a date is named by an empty `occurrence`.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -822,12 +824,12 @@
         "addLabels": { "type": "array", "items": { "type": "string" } },
         "removeLabels": { "type": "array", "items": { "type": "string" } },
         "occurrence": { "type": "string" },
-        "start": { "type": "string" },
-        "startTime": { "type": "string" },
-        "deadline": { "type": "string" },
-        "deadlineTime": { "type": "string" },
+        "start": { "type": ["string", "null"] },
+        "startTime": { "type": ["string", "null"] },
+        "deadline": { "type": ["string", "null"] },
+        "deadlineTime": { "type": ["string", "null"] },
         "priority": { "type": "integer" },
-        "repeat": { "type": "string" }
+        "repeat": { "type": ["string", "null"] }
       },
       "required": ["id"]
     },
@@ -879,7 +881,7 @@
   },
   {
     "name": "edit_base",
-    "description": "Change a .base file, every key not named kept. `ops`: add_view {name, type, filters, order, sort, groupBy, limit}, edit_view {view, ...}, remove_view {name}, set_filter {filter, view?}, add_formula {name, formula}, add_property {name, displayName}.",
+    "description": "Change a .base file, every key not named kept. `ops`: add_view {name, type, filters, order, sort, groupBy, limit, rows}, edit_view {view, ...}, remove_view {name}, set_filter {filter, view?}, add_formula {name, formula}, add_property {name, displayName}.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -986,7 +988,7 @@
     "description": "Write this session's calls into a note, with links to the pages and notes they touched.",
     "inputSchema": {
       "type": "object",
-      "properties": { "note": { "type": "string" }, "session": { "type": "string" } },
+      "properties": { "space": { "type": "string" }, "note": { "type": "string" }, "session": { "type": "string" } },
       "required": ["note"]
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
@@ -1010,7 +1012,7 @@
     "description": "Move a note, file or folder to Recently deleted, where the reader can restore it.",
     "inputSchema": {
       "type": "object",
-      "properties": { "space": { "type": "string" }, "path": { "type": "string" } },
+      "properties": { "space": { "type": "string" }, "path": { "type": "string" }, "if_rev": { "type": "string" } },
       "required": ["path"]
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
@@ -1120,7 +1122,7 @@
   },
   {
     "name": "workspace_tabs",
-    "description": "The reader's tabs. list, with `kind` online their online machine and its sessions, terminal all sessions here. open: a `path`, `url` or `view` (settings at `section`). new: a tab of `kind` with no file (a note with `content`, web with `url`, terminal with `shell` and `cwd`, online). rename: a tab's `name`; a file's is renamed with its links. save: an unsaved tab at `path`. move: to `pane` (an id from list) or `toward` a side, at `at`. arrange: by `layout`. Tabs open behind the reader's and never move their screen, keys or scroll; `background` false, focus, split, move, arrange and closing the front tab need workspace.focus, only when the reader asked to see it.",
+    "description": "The reader's tabs. list, with `kind` online their online machine and its sessions, terminal all sessions here. open: a `path`, `url` or `view` (settings at `section`). new: a tab of `kind` with no file (a note with `content`, web with `url`, terminal with `shell` and `cwd`, online). rename: a tab's `name`; a file's is renamed with its links. save: an unsaved tab at `path`. move: to `pane` (an id from list) or `toward` a side, at `at`. arrange: by `layout`. Tabs open behind the reader's and never move their screen, keys or scroll; focus, split, move, arrange and closing the front tab need workspace.focus, only when the reader asked to see it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1142,7 +1144,6 @@
         "shell": { "type": "string" },
         "cwd": { "type": "string" },
         "name": { "type": "string" },
-        "background": { "type": "boolean" },
         "pane": { "type": "string" },
         "toward": { "type": "string", "enum": ["left", "right", "up", "down"] },
         "at": { "type": "integer" },
@@ -1154,13 +1155,15 @@
   },
   {
     "name": "bookmarks",
-    "description": "The bookmarks above the file list.",
+    "description": "The bookmarks above the file list: a path, a note's `heading`, or a search `query`.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "op": { "type": "string", "enum": ["list", "add", "remove"] },
         "space": { "type": "string" },
-        "path": { "type": "string" }
+        "path": { "type": "string" },
+        "heading": { "type": "string" },
+        "query": { "type": "string" }
       },
       "required": ["op"]
     },
@@ -1228,6 +1231,7 @@
     "inputSchema": {
       "type": "object",
       "properties": {
+        "space": { "type": "string" },
         "tab": { "type": "string" },
         "op": {
           "type": "string",
@@ -1390,7 +1394,9 @@
       "properties": {
         "command": { "type": "string" },
         "cwd": { "type": "string" },
-        "tab": { "type": "string" }
+        "tab": { "type": "string" },
+        "space": { "type": "string" },
+        "timeout_ms": { "type": "integer" }
       },
       "required": ["command"]
     }

@@ -67,15 +67,15 @@ function priorityArg(args: Said): Priority | undefined {
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 function patchOf(args: Said): TodoPatch {
   const patch: Mutable<TodoPatch> = {}
-  const title = said(args, 'title') ?? said(args, 'text')
+  const title = said(args, 'title')
   if (title !== null) patch.title = title
   const description = args.description
   if (typeof description === 'string') patch.description = description
-  const labels = textsOf(args.labels) ?? textsOf(args.tags)
+  const labels = textsOf(args.labels)
   if (labels !== undefined) patch.labels = labels
   const start = whenArg(args, 'start')
   if (start !== undefined) patch.start = start
-  const deadline = whenArg(args, 'deadline' in args ? 'deadline' : 'due')
+  const deadline = whenArg(args, 'deadline')
   if (deadline !== undefined) patch.deadline = deadline
   for (const name of ['startTime', 'deadlineTime'] as const) {
     const time = whenArg(args, name, 'a time as HH:MM')
@@ -85,7 +85,6 @@ function patchOf(args: Said): TodoPatch {
   if (priority !== undefined) patch.priority = priority
   const repeat = repeatArg(args)
   if (repeat !== undefined) patch.repeat = repeat
-  if (args.done !== undefined && args.done !== null) patch.done = yes(args, 'done')
   return patch
 }
 export function listTodos(args: Said) {
@@ -98,21 +97,24 @@ export function listTodos(args: Said) {
   )
   return { total: shown.length, todos: shown.slice(0, limit).map(todoOut) }
 }
-export const todoTitle = (args: Said): string => said(args, 'title') ?? need(args, 'text')
+export const todoTitle = (args: Said): string => need(args, 'title')
 export async function addTodo(args: Said, title: string) {
   const made = await todos.add({ ...patchOf(args), title, done: false })
   if (!made.ok) throw new Refused('bad_arguments', made.error.message)
   return todoOut(made.value)
 }
 export async function todoNamed(args: Said): Promise<Todo> {
-  const id = said(args, 'id') ?? need(args, 'at')
+  const id = need(args, 'id')
   await todos.ready()
   const was = todos.todo(id)
   if (!was) throw new Refused('no_such_file', `there is no todo ${id}`)
   return was
 }
 export async function updateTodo(args: Said, id: string) {
-  const patch = patchOf(args)
+  const patch: TodoPatch = {
+    ...patchOf(args),
+    ...(args.done === undefined || args.done === null ? {} : { done: yes(args, 'done') }),
+  }
   const add = textsOf(args.addLabels)
   const remove = textsOf(args.removeLabels)
   const labelled = (now: Todo) => ({

@@ -41,6 +41,7 @@ const MOST_READ = 2000
 const AT_ONCE = 32
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 const string = { type: 'string' }
+const clearable = { type: ['string', 'null'] }
 export const TASK_TOOLS = [
   {
     name: 'list_tasks',
@@ -80,7 +81,7 @@ export const TASK_TOOLS = [
   {
     name: 'update_task',
     description:
-      'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was.',
+      'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was. A repeating todo without a date is named by an empty `occurrence`.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -93,12 +94,12 @@ export const TASK_TOOLS = [
         addLabels: { type: 'array', items: string },
         removeLabels: { type: 'array', items: string },
         occurrence: string,
-        start: string,
-        startTime: string,
-        deadline: string,
-        deadlineTime: string,
+        start: clearable,
+        startTime: clearable,
+        deadline: clearable,
+        deadlineTime: clearable,
         priority: { type: 'integer' },
-        repeat: string,
+        repeat: clearable,
       },
       required: ['id'],
     },

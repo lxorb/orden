@@ -81,7 +81,7 @@ function styled(card: TextCard, op: Record<string, unknown>): TextCard {
   const wantFit = flag(op, 'fit') ?? fit === true
   const wantSize = fontSizeOf(op)
   const nextSize = wantSize === undefined ? size : (wantSize ?? undefined)
-  const said = op.color === undefined ? op.colour : op.color
+  const said = op.color
   const nextColour = said === undefined ? color : said === null || said === '' ? undefined : colourIn(said)
   return {
     ...rest,
@@ -128,7 +128,7 @@ export function applied(
           ...(colour ? { color: colour } : {}),
           ...(printed === undefined ? {} : { bare: true, size: printed }),
         }
-        const card = styled(plain, { ...op, color: undefined, colour: undefined })
+        const card = styled(plain, { ...op, color: undefined })
         const line = Math.ceil((card.size ?? 0) * LEADING + 16)
         card.height = sized(op, 'height', Math.max(DEFAULT_HEIGHT, line))
         now = withNode(now, card)

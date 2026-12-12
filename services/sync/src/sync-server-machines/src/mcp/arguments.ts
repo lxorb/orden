@@ -18,7 +18,10 @@ function fits(type: string, value: unknown): boolean {
   return typeof value === 'object' && !Array.isArray(value)
 }
 export function refusedArguments(
-  tools: readonly { name: string; inputSchema: { properties: Readonly<Record<string, { type: string }>> } }[],
+  tools: readonly {
+    name: string
+    inputSchema: { properties: Readonly<Record<string, { type: string | readonly string[] }>> }
+  }[],
   name: string,
   args: Readonly<Record<string, unknown>>,
 ): string | null {
@@ -26,7 +29,10 @@ export function refusedArguments(
   if (!tool) return null
   const properties = tool.inputSchema.properties
   const aliases = ALIASES[name] ?? {}
-  const typeOf = (key: string) => (Object.hasOwn(properties, key) ? properties[key]?.type : undefined)
+  const typeOf = (key: string) => {
+    const type = Object.hasOwn(properties, key) ? properties[key]?.type : undefined
+    return typeof type === 'string' ? type : type?.find((one) => one !== 'null')
+  }
   const keyOf = (key: string) => (Object.hasOwn(aliases, key) ? aliases[key] : key) ?? key
   const unknown = Object.keys(args).filter((key) => typeOf(keyOf(key)) === undefined)
   if (unknown.length) return `${name} takes no ${unknown.join(', ')}.`
