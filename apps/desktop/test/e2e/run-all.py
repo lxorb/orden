@@ -34,11 +34,12 @@ class Result:
     shots: str
     note: str = ""
     code: int = 0
+def words_of(only: str) -> list[str]:
+    return [one for one in re.split(r"[\s,]+", only) if one]
 def drives(only: str | None, shard: str | None) -> list[Path]:
     found = sorted(one for one in HERE.glob("*.py") if one.name not in NOT_A_DRIVE)
     if only:
-        words = [one.strip() for one in only.split(",") if one.strip()]
-        found = [one for one in found if any(word in one.name for word in words)]
+        found = [one for one in found if any(word in one.name for word in words_of(only))]
     if shard:
         at, of = (int(one) for one in shard.split("/"))
         found = [one for index, one in enumerate(found) if index % of == at - 1]
@@ -114,7 +115,7 @@ def interrupted(*_: object) -> None:
 def main() -> int:
     ask = argparse.ArgumentParser(description="run every e2e drive on one build")
     ask.add_argument("--no-build", action="store_true", help="reuse apps/desktop/dist")
-    ask.add_argument("--only", help="run the drives whose name holds this word (or any of a,b,c)")
+    ask.add_argument("--only", help="run the drives whose name holds one of these words, split by commas or spaces")
     ask.add_argument("--list", action="store_true", help="say what would run and stop")
     ask.add_argument("--jobs", type=int, default=JOBS, help=f"drives at once (here, {JOBS})")
     ask.add_argument("--shard", help="i/n: every n-th drive from the i-th, for splitting a run")
@@ -124,6 +125,10 @@ def main() -> int:
     if hasattr(signal, "SIGHUP"):
         signal.signal(signal.SIGHUP, interrupted)
     found = drives(said.only, said.shard)
+    idle = [word for word in words_of(said.only or "") if not any(word in one.name for one in drives(None, None))]
+    if idle:
+        print(f"no drive's name holds {', '.join(idle)}", flush=True)
+        return 1
     if not found:
         print("no drives matched", flush=True)
         return 1

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: 'Only the drives whose name holds one of these words, comma separated'
+        description: 'Only the drives whose name holds one of these words, split by commas or spaces; a word no drive holds fails the run'
         required: false
         default: ''
       platforms:
