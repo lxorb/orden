@@ -91,7 +91,8 @@ async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Pr
     forgetHome(root)
   }
   for (const root of plan.discard) if (await removed(root)) forgetSeedSpace()
-  for (const root of [...plan.detach, ...plan.drop]) pairing.unpair(root)
+  for (const root of plan.detach) pairing.unpair(root)
+  for (const root of plan.drop) if (!(await pairing.unsent?.(root))) pairing.unpair(root)
   const shared = (id: string) => account.spaces.find((one) => one.id === id)?.role !== 'owner'
   for (const { root, spaceId } of plan.pair) pairing.pair(root, spaceId, shared(spaceId))
   if (account.user) {
@@ -106,6 +107,7 @@ async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Pr
   const paired = () => pairing.pairs()
   for (const space of plan.adopt) {
     if (owes !== null && endsOwed(owes).has(space.id)) continue
+    if (paired().some((one) => one.spaceId === space.id)) continue
     const taken =
       shared(space.id) ||
       workspace.spaces.some(

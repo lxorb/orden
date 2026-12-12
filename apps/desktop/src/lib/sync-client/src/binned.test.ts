@@ -433,3 +433,41 @@ describe('a note made on two devices with the same words, renamed or moved here 
     expect(kept).toEqual([t === 'rename' ? 'Kept.md' : 'Work/Same.md'])
   })
 })
+function away(device: FreshDevice) {
+  const root = device.space().row.root
+  const there = { yes: true }
+  Object.assign(device.engine.core.world, { there: () => Promise.resolve(there.yes) })
+  return async () => {
+    there.yes = false
+    for (const path of [...device.disk.files.keys()]) if (path.startsWith(`${root}/`)) await device.disk.remove(path)
+    device.disk.folders.delete(root)
+  }
+}
+describe('a paired space whose folder is away, kept because it holds something unsent (lxorb/orden-issues#2223)', () => {
+  test('sends the words written here and not sent yet while its folder is away', async () => {
+    const { account, network, here, there } = await two()
+    network.on = false
+    const at = full(here, 'Plan.md')
+    await here.disk.write(at, `${(await here.disk.read(at)) ?? ''}\nmk77z not sent\n`)
+    await here.engine.foreign(at)
+    await away(here)()
+    network.on = true
+    await passes(here, there)
+    const view = await account.view()
+    expect(view.texts.n1).toContain('mk77z')
+  })
+  test('sends a delete made here and not sent yet while its folder is away', async () => {
+    const { account, network, here, there } = await two()
+    network.on = false
+    const at = full(here, 'Plan.md')
+    await here.engine.removing(at, async () => {
+      await here.disk.remove(at)
+      return null
+    })
+    await away(here)()
+    network.on = true
+    await passes(here, there)
+    const view = await account.view()
+    expect(view.entries.map((one) => one.name)).toEqual(['Ideas.md'])
+  })
+})

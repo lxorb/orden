@@ -111,12 +111,10 @@ export function planSpaces(input: {
   }
   plan.remove.push(...homeless)
   for (const mirror of mirrors) {
-    if (!roots.has(mirror.root)) {
-      plan.drop.push(mirror.root)
-      continue
-    }
-    if (gone.has(mirror.spaceId)) plan.remove.push(mirror.root)
-    else if (!remoteById.has(mirror.spaceId)) {
+    const had = remoteById.has(mirror.spaceId) && !gone.has(mirror.spaceId)
+    if (!roots.has(mirror.root)) (had ? plan.drop : plan.detach).push(mirror.root)
+    else if (gone.has(mirror.spaceId)) plan.remove.push(mirror.root)
+    else if (!had) {
       if (mirror.shared) plan.remove.push(mirror.root)
       else plan.detach.push(mirror.root)
     }

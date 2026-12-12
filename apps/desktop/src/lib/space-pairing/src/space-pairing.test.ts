@@ -290,6 +290,44 @@ describe('a space a guest has to sign in for (lxorb/orden-issues#1973)', () => {
     expect(await removedWith(['team'], null)).toEqual(['kept'])
   })
 })
+describe('a paired space whose folder is not there (lxorb/orden-issues#2223)', () => {
+  async function awayWith(unsent: boolean, theAccount?: 'deleted it' | 'is without it') {
+    signedIn('u1', theAccount === undefined ? ['Work'] : [])
+    if (theAccount === 'deleted it') account.deletedSpaces = ['u1-Work']
+    world.spaces = []
+    const unpaired: string[] = []
+    const { pairs, pairing: held } = pairing()
+    pairs.push({ root: '/Work', spaceId: 'u1-Work', shared: false })
+    await pairSpaces('token-u1', {
+      ...held,
+      unpair: (root: string) => {
+        unpaired.push(root)
+        pairs.splice(
+          pairs.findIndex((one) => one.root === root),
+          1,
+        )
+      },
+      unsent: () => Promise.resolve(unsent),
+    })
+    return {
+      unpaired,
+      pairs: pairs.map((one) => `${one.spaceId} ${one.root}`),
+      adopted: world.adopted.map((one) => one.name),
+    }
+  }
+  test('is kept, and not brought down again, while it holds something unsent', async () => {
+    expect(await awayWith(true)).toEqual({ unpaired: [], pairs: ['u1-Work /Work'], adopted: [] })
+  })
+  test('deleted on the account is let go of, even holding something unsent', async () => {
+    expect((await awayWith(true, 'deleted it')).unpaired).toEqual(['/Work'])
+  })
+  test('no longer a space of the account is let go of, even holding something unsent', async () => {
+    expect((await awayWith(true, 'is without it')).unpaired).toEqual(['/Work'])
+  })
+  test('with nothing unsent is let go of and brought down again, as before', async () => {
+    expect(await awayWith(false)).toEqual({ unpaired: ['/Work'], pairs: ['u1-Work /Work 2'], adopted: ['Work'] })
+  })
+})
 describe('a round of pairing that starts before the window has read its spaces', () => {
   test('reads them first, so a space this device keeps is not made again as a copy', async () => {
     world.restored = false
