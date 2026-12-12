@@ -1,0 +1,46 @@
+import { type Call, onDisk, type Place, writableAt, writerOf } from '../../agent-verbs/src/api'
+import { writeFile } from '../../file-writes/src/api'
+import { fileThere } from '../../platform/src/api'
+import { readable, type Reached, unlocked } from '../../reader-verbs/src/api'
+import { notes } from './docs'
+
+export interface Named {
+  place: Place
+  relative: string
+  tab?: string
+}
+interface Judged extends Named {
+  reached: Reached | null
+}
+export function at({ place, relative, tab }: Named) {
+  return { path: relative, space: place.space.id, ...(tab === undefined ? {} : { tab }) }
+}
+export class Writing {
+  readonly #judged: Readonly<Judged>
+  private constructor(judged: Judged) {
+    this.#judged = Object.freeze(judged)
+    Object.freeze(this)
+  }
+  static async of(call: Call, note: Named): Promise<Writing> {
+    if (note.tab !== undefined) return new Writing({ ...note, reached: null })
+    const path = onDisk(note.place, note.relative)
+    unlocked(path, note.relative)
+    writableAt(note.place, path)
+    const reached = await readable(call, path, note.relative).catch(async (error: unknown) => {
+      if (await fileThere(path)) throw error
+      return null
+    })
+    return new Writing({ ...note, reached })
+  }
+  get judged(): Judged {
+    return { ...this.#judged }
+  }
+}
+export const writing = (call: Call, note: Named) => Writing.of(call, note)
+export const judgedNote = (note: Writing): Judged => note.judged
+export const noteWritten = (call: Call, note: Writing, text: string, ifRev?: string) =>
+  notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.deadline)
+export const noteEdited = (call: Call, note: Writing, edits: unknown, ifRev?: string) =>
+  notes.editNote(writerOf(call), at(note.judged), edits, ifRev, call.deadline)
+export const fileWritten = (note: Writing, words: string) =>
+  writeFile(onDisk(note.judged.place, note.judged.relative), words)
