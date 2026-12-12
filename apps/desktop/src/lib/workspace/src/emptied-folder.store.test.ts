@@ -26,6 +26,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       held.binned.push(path)
       return { id }
     }
+    if (command === 'list_trash') return [...held.trash].map(([id, one]) => ({ id, from: one.root }))
     if (command === 'restore_trash' && held.trash.has(String(args?.id))) {
       const kept = held.trash.get(String(args?.id))!
       for (const one of kept.folders) d.folders.add(one)

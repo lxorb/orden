@@ -245,7 +245,7 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
     }
     return writeBeside(action.path, action.content)
   }
-  const restored = await invoke<string>('restore_trash', { id: action.trashId, place: action.path }).catch(() => null)
+  const restored = await invoke<string>('restore_trash', { id: action.trashId }).catch(() => null)
   if (restored !== null) return action.trashedAt ? cameOver(action, restored) : restored || action.path
   if (!action.content) throw new Error('the deleted note is no longer in the trash')
   return writeBeside(action.path, action.content)

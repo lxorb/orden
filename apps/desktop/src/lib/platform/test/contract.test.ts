@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
 import {
   assetType,
@@ -542,6 +542,27 @@ function sources(folder: string): string[] {
     .map((one) => join(folder, one))
 }
 const LIB = join(APP, 'src/lib')
+const lazy = (text: string) => text.replace('IMPORT', 'import')
+const DOORS = ['@tauri-apps/api/core', '__TAURI_INTERNALS__', '__TAURI__']
+const TAURI_ROOT = /@tauri-apps\/api['"`]/
+const CRATE = /crate\/src\/(?:api|native)/g
+const QUIET =
+  /(import|export)(\s+type)?\s*\{([^}]*)\}\s*from\s*['"`][^'"`]*crate\/src\/(?:api|native)[^'"`]*['"`]|const\s*\{([^}]*)\}\s*=\s*await\s+import\(\s*['"`][^'"`]*crate\/src\/(?:api|native)[^'"`]*['"`]\s*\)/g
+function pastTheGate(text: string): boolean {
+  if (DOORS.some((one) => text.includes(one)) || TAURI_ROOT.test(text)) return true
+  const mentions = [...text.matchAll(CRATE)].length
+  const quiet = [...text.matchAll(QUIET)].filter(
+    (one) => one[2] !== undefined || !/\binvoke\b/.test(one[3] ?? one[4] ?? ''),
+  ).length
+  return mentions > quiet
+}
+const REPO = join(APP, '../..')
+function underSources(): string[] {
+  const packages = readdirSync(join(REPO, 'packages')).map((one) => join(REPO, 'packages', one, 'src'))
+  return [join(APP, 'src'), ...packages.filter((one) => existsSync(one))]
+    .flatMap(sources)
+    .filter((file) => !file.includes(`${sep}test${sep}`))
+}
 const SYNC = ['sync-client/src', 'sync-mirror/src'].map((one) => join(LIB, one))
 const LANE = /\b(invokeArriving|writeArrived)\b/
 const GATED_WRITERS =
@@ -601,7 +622,6 @@ describe('a write into a space asks the one gate first', () => {
       () => invoke('explorer_untrash', { tickets: [{ path: '/Shared/a.md', back: 'x', at: 1 }] }),
       () => invoke('save_asset', { notePath: '/Shared/a.md', folder: 'pictures', name: 'p.png' }),
       () => invoke('trash_item', { path: '/Shared/a.md', kind: 'space' }),
-      () => invoke('restore_trash', { id: 'x', place: '/Shared/a.md' }),
     ]
     for (const run of refused) expect((await written(READ_ONLY, run)).said).toBeInstanceOf(WriteRefused)
     const copied = [
@@ -612,13 +632,48 @@ describe('a write into a space asks the one gate first', () => {
     ]
     for (const run of copied) expect((await written(READ_ONLY, run)).said).toBeNull()
   })
+  test('a restore from the trash is judged by where the trash says the item goes back, never by what the call says', async () => {
+    const backend = needPort('backend.web')
+    const sent: string[] = []
+    providePort('backend.web', {
+      invoke: <T>(command: string) => {
+        sent.push(command)
+        if (command === 'list_trash')
+          return Promise.resolve([
+            { id: 'theirs', from: 'Shared/a.md' },
+            { id: 'mine', from: '/spaces/Mine/b.md' },
+          ] as T)
+        if (command === 'spaces_root') return Promise.resolve('/spaces' as T)
+        return Promise.resolve(undefined as T)
+      },
+    })
+    providePort('writes.gate', {
+      refuses: (path) => (path.startsWith('/spaces/Shared/') ? 'read' : null),
+      holdsSpaceAt: () => false,
+    })
+    try {
+      const said = (id: string, also: Record<string, unknown> = {}) =>
+        invoke('restore_trash', { id, ...also }).then(
+          () => null,
+          (error: unknown) => (error as WriteRefused).why,
+        )
+      expect(await said('theirs', { place: '/spaces/Mine/a.md' })).toBe('read')
+      expect(await said('nowhere')).toBe('unclear')
+      expect(await said('mine')).toBeNull()
+      expect(sent.filter((one) => one === 'restore_trash')).toHaveLength(1)
+    } finally {
+      providePort('backend.web', backend)
+      providePort('writes.gate', OPEN)
+    }
+  })
   test('a write whose place is not plain, or not named at all, is refused', async () => {
     const unclear = [
       () => invoke('write_note', { path: '/Mine/../Shared/a.md', content: 'x' }),
       () => invoke('write_note', { path: '/Mine/./a.md', content: 'x' }),
       () => invoke('write_note', { path: 'C:\\Mine\\..\\Shared\\a.md', content: 'x' }),
       () => invoke('write_note', { path: '', content: 'x' }),
-      () => invoke('restore_trash', { id: 'x' }),
+      () => invoke('rename_note', { from: 7, to: '/Mine/a.md' }),
+      () => invoke('explorer_untrash', { tickets: [{ back: 'x', at: 1 }] }),
       () => invoke('explorer_trash', { paths: [] }),
     ]
     for (const run of unclear) {
@@ -661,49 +716,90 @@ describe('a write into a space asks the one gate first', () => {
   })
   test('the app is reached past the gate only by the files named here, each for its reason, and those that write into no space send no write command that way', () => {
     const past: Record<string, { why: string; writes: boolean }> = {
-      'platform/src/tauri.ts': { why: 'the gate’s own way to the app, behind writes.ts', writes: true },
-      'web-backend/src/internal/route.ts': {
+      'apps/desktop/src/early.ts': {
+        why: 'asks two things the app has read before the app itself loads',
+        writes: false,
+      },
+      'apps/desktop/src/lib/platform/src/tauri.ts': {
+        why: 'the gate’s own way to the app, behind writes.ts; also asks whether it runs in the app and how files are shown',
+        writes: true,
+      },
+      'apps/desktop/src/lib/web-backend/src/web/store.ts': { why: 'asks whether it runs in the app', writes: false },
+      'apps/desktop/src/lib/web-backend/src/internal/route.ts': {
         why: 'the internal backend, reached only behind the gated invoke',
         writes: true,
       },
-      'web-backend/src/internal/bytes.ts': {
+      'apps/desktop/src/lib/web-backend/src/internal/bytes.ts': {
         why: 'the internal backend’s own store, behind the gated invoke',
         writes: true,
       },
-      'web-backend/src/internal/work.ts': {
-        why: 'the internal backend’s own work folders, behind the gated invoke',
+      'apps/desktop/src/lib/web-backend/src/internal/work.ts': {
+        why: 'the working copies of kept spaces, which the start of the app makes (keepWorking from start.ts) and the internal backend uses behind the gated invoke',
         writes: true,
       },
-      'web-backend/src/internal/spaces.ts': { why: 'makes, renames and lets go of whole spaces', writes: true },
-      'web-backend/src/internal/convert.ts': {
+      'apps/desktop/src/lib/web-backend/src/internal/spaces.ts': {
+        why: 'makes, renames and lets go of whole spaces',
+        writes: true,
+      },
+      'apps/desktop/src/lib/web-backend/src/internal/convert.ts': {
         why: 'carries a space between engines and keeps its backup in Orden’s own folder',
         writes: true,
       },
-      'web-backend/src/internal/export.ts': {
+      'apps/desktop/src/lib/web-backend/src/internal/export.ts': {
         why: 'reads the space it exports; writes through the gated invoke',
         writes: false,
       },
-      'quick-add/src/shortcuts.ts': { why: 'keeps its marker in Orden’s own folder', writes: true },
-      'sync-client/src/native-sync-store.ts': { why: 'sync’s own store, not the files', writes: false },
-      'dictation/src/listening.ts': { why: 'dictation, which writes no file', writes: false },
+      'apps/desktop/src/lib/quick-add/src/shortcuts.ts': {
+        why: 'keeps its marker in Orden’s own folder',
+        writes: true,
+      },
+      'apps/desktop/src/lib/sync-client/src/native-sync-store.ts': {
+        why: 'sync’s own store, not the files',
+        writes: false,
+      },
+      'apps/desktop/src/lib/dictation/src/listening.ts': { why: 'dictation, which writes no file', writes: false },
     }
-    const named = Object.keys(WRITES).join('|')
-    const taking = sources(LIB).flatMap((file) => {
+    const crate = join(LIB, 'crate', 'src')
+    const passing = underSources().filter(
+      (file) => !file.startsWith(`${crate}${sep}`) && pastTheGate(readFileSync(file, 'utf8')),
+    )
+    const named = (file: string) => relative(REPO, file).split(sep).join('/')
+    expect(passing.map(named).sort()).toEqual(Object.keys(past).sort())
+    const commands = Object.keys(WRITES).join('|')
+    const sending = passing.filter((file) => {
       const text = readFileSync(file, 'utf8')
-      const found = [
-        ...text.matchAll(
-          /import\s*\{([^}]*)\}\s*from\s*'[./]*crate\/src\/(?:api|native)'|const\s*\{([^}]*)\}\s*=\s*await import\('[./]*crate\/src\/(?:api|native)'\)/g,
-        ),
-      ]
-        .map((one) => one[1] ?? one[2] ?? '')
-        .flatMap((list) => /\binvoke(?:\s+as\s+(\w+))?\b/.exec(list) ?? [])
-      if (!found.length) return []
       const alias = /\binvoke\s+as\s+(\w+)/.exec(text)?.[1] ?? 'invoke'
-      const sends = new RegExp(`\\b${alias}(?:<[^>]*>)?\\(\\s*'(${named})'`).test(text)
-      return [{ file: file.slice(LIB.length + 1), sends }]
+      return !past[named(file)]?.writes && new RegExp(`\\b${alias}(?:<[^>]*>)?\\(\\s*'(${commands})'`).test(text)
     })
-    expect(taking.map((one) => one.file).sort()).toEqual(Object.keys(past).sort())
-    expect(taking.filter((one) => one.sends && !past[one.file]?.writes).map((one) => one.file)).toEqual([])
+    expect(sending).toEqual([])
+    expect(
+      underSources()
+        .filter((file) => readFileSync(file, 'utf8').includes('@tauri-apps/api/core'))
+        .map(named),
+    ).toEqual(['apps/desktop/src/lib/crate/src/native.ts'])
+  })
+  test('a file passes the gate whenever it could reach the app’s own invoke, however it is written', () => {
+    const doors = [
+      "import { invoke } from '@tauri-apps/api/core'",
+      "import { core } from '@tauri-apps/api'\ncore.invoke('write_note', {})",
+      'const app = (window as never as { __TAURI_INTERNALS__: { invoke: () => void } }).__TAURI_INTERNALS__',
+      "window.__TAURI__.core.invoke('write_note', {})",
+      "import * as door from '../../crate/src/api'\ndoor.invoke('write_note', {})",
+      lazy("await (await IMPORT('../../crate/src/api')).invoke('write_note', {})"),
+      lazy('await (await IMPORT(`../../crate/src/api`)).invoke("write_note", {})'),
+      "import { invoke } from '../../crate/src/api.ts'",
+      "export { invoke } from '../../crate/src/api'",
+      "import { Channel, invoke as crate } from '../../crate/src/native'",
+    ]
+    for (const door of doors) expect([door, pastTheGate(door)]).toEqual([door, true])
+    const quiet = [
+      "import { Channel } from '../../crate/src/api'",
+      "export { Channel } from '../../crate/src/api'",
+      "import type { Listed } from '../../crate/src/api'",
+      lazy("const { Channel } = await IMPORT('../../crate/src/api')"),
+      "import { listen } from '@tauri-apps/api/event'",
+    ]
+    for (const one of quiet) expect([one, pastTheGate(one)]).toEqual([one, false])
   })
   test('inside this module a write command is sent only through the gate or the arriving lane, never past both', () => {
     const named = new RegExp(`'(${Object.keys(WRITES).join('|')})'`)

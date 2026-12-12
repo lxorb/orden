@@ -1,5 +1,5 @@
 import { portOf, type WriteGate, WriteRefused } from '@orden/contracts'
-import { invoke as invokeArriving } from './tauri'
+import { invoke as invokeArriving, joinPath } from './tauri'
 
 export { invokeArriving }
 
@@ -10,6 +10,15 @@ const at =
   (args) =>
     keys.map((key) => args[key])
 const moving = (args: Args) => args.how !== 'copy'
+const PLACED = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/
+async function trashedFrom(id: unknown): Promise<unknown> {
+  const listed: unknown = await invokeArriving('list_trash').catch(() => [])
+  const from = (Array.isArray(listed) ? (listed as { id?: unknown; from?: unknown }[]) : []).find(
+    (one) => one.id === id,
+  )?.from
+  if (typeof from !== 'string') return []
+  return PLACED.test(from) ? from : joinPath(await invokeArriving<string>('spaces_root'), from)
+}
 export const WRITES: Readonly<Record<string, Named>> = {
   write_note: at('path'),
   write_bytes: at('path'),
@@ -24,7 +33,7 @@ export const WRITES: Readonly<Record<string, Named>> = {
   save_asset: at('notePath'),
   write_highlights: at('path'),
   trash_item: (args, gate) => (typeof args.path === 'string' && gate.holdsSpaceAt(args.path) ? null : [args.path]),
-  restore_trash: at('place'),
+  restore_trash: (args) => trashedFrom(args.id),
   print_pdf: at('output'),
   run_pandoc: at('output'),
   explorer_make: at('folder'),
@@ -40,34 +49,44 @@ export const WRITES: Readonly<Record<string, Named>> = {
   explorer_untrash: (args) =>
     (Array.isArray(args.tickets) ? (args.tickets as { path?: unknown }[]) : []).map((ticket) => ticket.path),
 }
-function pathsOf(named: unknown): string[] {
+function pathsOf(named: unknown): string[] | null {
   if (typeof named === 'string') return [named]
-  return Array.isArray(named) ? named.flatMap(pathsOf) : []
+  if (!Array.isArray(named)) return null
+  const all = named.map(pathsOf)
+  return all.some((one) => one === null) ? null : (all.flat() as string[])
 }
 const NO_GATE: WriteGate = { refuses: () => 'unguarded', holdsSpaceAt: () => false }
 const UNCLEAR = /(?:^|[\\/])\.{1,2}(?:[\\/]|$)/
-function refusal(command: string, args: Args | undefined): WriteRefused | null {
+function judged(paths: string[], gate: WriteGate): WriteRefused | null {
+  if (!paths.length) return new WriteRefused('', 'unclear')
+  for (const path of paths) {
+    if (!path || UNCLEAR.test(path)) return new WriteRefused(path, 'unclear')
+    const why = gate.refuses(path)
+    if (why) return new WriteRefused(path, why)
+  }
+  return null
+}
+function refusal(command: string, args: Args | undefined): WriteRefused | null | Promise<WriteRefused | null> {
   const named = Object.hasOwn(WRITES, command) ? WRITES[command] : undefined
   if (!named) return null
   const gate = portOf('writes.gate')
   const asked = named(args ?? {}, gate.ok ? gate.value : NO_GATE)
   if (asked === null) return null
-  const paths = pathsOf(asked)
-  if (!gate.ok) return new WriteRefused(paths[0] ?? '', 'unguarded')
-  if (!paths.length) return new WriteRefused('', 'unclear')
-  for (const path of paths) {
-    if (!path || UNCLEAR.test(path)) return new WriteRefused(path, 'unclear')
-    const why = gate.value.refuses(path)
-    if (why) return new WriteRefused(path, why)
+  const judge = (found: unknown) => {
+    const paths = pathsOf(found)
+    if (!gate.ok) return new WriteRefused(paths?.[0] ?? '', 'unguarded')
+    return paths === null ? new WriteRefused('', 'unclear') : judged(paths, gate.value)
   }
-  return null
+  return asked instanceof Promise ? asked.then(judge) : judge(asked)
 }
 export function invoke<T>(command: string, args?: Args): Promise<T> {
-  let refused: WriteRefused | null
+  let refused: WriteRefused | null | Promise<WriteRefused | null>
   try {
     refused = refusal(command, args)
   } catch (error: unknown) {
     return Promise.reject(error instanceof Error ? error : new Error(String(error)))
   }
+  if (refused instanceof Promise)
+    return refused.then((one) => (one ? Promise.reject(one) : invokeArriving<T>(command, args)))
   return refused ? Promise.reject(refused) : invokeArriving<T>(command, args)
 }
