@@ -197,6 +197,10 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
       sheet.asked.push(options.title)
       return Promise.resolve(sheet.answer)
     },
+    confirmTicking: (options: { title: string }) => {
+      sheet.asked.push(options.title)
+      return Promise.resolve(null)
+    },
   },
 }))
 vi.mock('../../save-place/src/api', () => ({
@@ -725,6 +729,36 @@ describe('a new note, made where its name was taken after it was looked for', ()
     await workspace.loadTree()
     expect(rows()).toContain(`/space/Work/${made}`)
     expect(workspace.tabs.map((tab) => tab.path)).not.toContain(`/space/Work/${taken}`)
+  })
+})
+describe('a move that cannot go', () => {
+  test('into a folder of its own stays, is left, and says it cannot go inside itself', async () => {
+    folders.add('/space/Work/Sub')
+    await workspace.loadTree()
+    const { left } = await workspace.moveLeaving(['/space/Work'], '/space/Work/Sub', false, true)
+    expect(left).toEqual(['/space/Work'])
+    expect(gateNote.said).toBe('Work cannot go inside itself')
+    expect(writing()).toEqual([])
+    gateNote.dismiss()
+  })
+  test('into the folder it is in stays, is left, and says it is already there', async () => {
+    const { left } = await workspace.moveLeaving(['/space/Work/Plan.md'], '/space/Work', false, true)
+    expect(left).toEqual(['/space/Work/Plan.md'])
+    expect(gateNote.said).toBe('Plan is already there')
+    gateNote.dismiss()
+  })
+  test('carried from a space not in front, when the person answers no, leaves the whole cut', async () => {
+    workspace.spaces = [
+      { id: 's', name: 'Notes', root: '/space' },
+      { id: 'o', name: 'Other', root: '/other' },
+    ]
+    files.set('/other/a.md', 'a')
+    files.set('/other/b.md', 'b')
+    const { carry } = await import('../../explorer/src/api')
+    const cut = ['/other/a.md', '/other/b.md']
+    expect(await carry(null, cut, '/space/Work', 'move')).toEqual(cut)
+    expect(sheet.asked.at(-1)).toMatch(/^Move /)
+    expect(writing()).toEqual([])
   })
 })
 describe('a PDF opened with Orden', () => {

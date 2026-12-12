@@ -2576,9 +2576,18 @@ class Workspace {
       this.clearSelection()
       return { left: [...paths], copied: false }
     }
+    const stuck = outermost(paths).filter(
+      (path) => samePath(folderOf(path), intoFolder) || within(path, intoFolder) !== null,
+    )
+    const [first] = stuck
+    if (first !== undefined) {
+      const name = shownName(nameOf(first))
+      const { gateNote } = await import('./notices.svelte')
+      gateNote.show(within(first, intoFolder) !== null ? `${name} cannot go inside itself` : `${name} is already there`)
+    }
     const stayed: string[] = []
     await this.nestFor(intoFolder, paths)
-    for (const path of outermost(paths)) {
+    for (const path of outermost(paths).filter((one) => !stuck.includes(one))) {
       await this.undone
         .within(() => this.move(path, intoFolder, undefined, true))
         .catch((error: unknown) => {
@@ -2587,7 +2596,7 @@ class Workspace {
         })
     }
     this.clearSelection()
-    const left = paths.filter((path) => stayed.some((one) => within(one, path) !== null))
+    const left = paths.filter((path) => [...stuck, ...stayed].some((one) => within(one, path) !== null))
     if (!stayed.length) return { left, copied: false }
     const { failed } = await import('./notices.svelte')
     failed.tell(() => void this.moveMany(stayed, intoFolder, undoing, true))
