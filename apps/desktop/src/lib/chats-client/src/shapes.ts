@@ -46,6 +46,7 @@ export interface Draft {
   alsoToChat?: boolean
   via?: { agent: string }
   account?: string
+  kept?: boolean
 }
 export const draftKeyOf = (chat: string, parent?: string): string => (parent ? `${chat}/${parent}` : chat)
 export class OtherAccount extends Error {

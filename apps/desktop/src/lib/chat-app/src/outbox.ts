@@ -20,7 +20,10 @@ interface Kept extends Parcel {
 }
 export interface Carrier {
   readonly ready: boolean
-  post(chat: string, draft: { body: string; message?: string; account?: string; files?: FileRef[] }): Promise<unknown>
+  post(
+    chat: string,
+    draft: { body: string; message?: string; account?: string; kept?: boolean; files?: FileRef[] },
+  ): Promise<unknown>
   refOf(file: File): Promise<FileRef>
 }
 const STORE = 'parcels'
@@ -72,6 +75,7 @@ export function outbox(carrier: Carrier, gaveUp: () => void) {
         body: one.body,
         message: one.id,
         account: one.account,
+        kept: true,
         ...(files.length ? { files } : {}),
       })
     } catch (error) {

@@ -20,6 +20,7 @@ export interface Words {
 }
 export interface NoticeWorld {
   me(): Who | null
+  account(): string | null
   chat(chat: string): Promise<Told | null>
   authorOf(chat: string, message: string): Promise<Who | null>
   nameOf(chat: string, who: Who): Promise<string>
@@ -30,7 +31,7 @@ export interface NoticeWorld {
   show(notice: Notice): void
   unshow(tag: string): void
   open(chat: string, message: string): void
-  reply(chat: string, body: string, parent?: string): Promise<void>
+  reply(chat: string, body: string, parent: string | undefined, as: string): Promise<boolean>
   read(chat: string, seq: number): void
 }
 const LONGEST_LINE = 200
@@ -52,6 +53,7 @@ export class ChatNotices {
   private readonly told = new Map<string, number>()
   private readonly showing = new Map<string, number>()
   private readonly turns = new Map<string, Promise<void>>()
+  private readonly rung = new Set<string>()
   constructor(
     private readonly world: NoticeWorld,
     private readonly words: () => Words,
@@ -69,6 +71,15 @@ export class ChatNotices {
       this.showing.delete(chat)
       this.world.unshow(chat)
     }
+  }
+  ring(notice: Notice & { tag: string }): void {
+    this.rung.add(notice.tag)
+    this.world.show(notice)
+  }
+  forget(): void {
+    for (const tag of [...this.showing.keys(), ...this.rung]) this.world.unshow(tag)
+    this.showing.clear()
+    this.rung.clear()
   }
   private keep(chat: string, seq: number): void {
     this.told.set(chat, Math.max(this.told.get(chat) ?? 0, seq))
@@ -123,6 +134,7 @@ export class ChatNotices {
     }
   }
   private async show(id: string, chat: Told, message: Message, chosen: Chosen): Promise<void> {
+    const as = this.world.account()
     const words = this.words()
     const name = chosen.previews ? await this.world.nameOf(id, message.author) : ''
     this.showing.set(id, message.seq)
@@ -136,13 +148,19 @@ export class ChatNotices {
       reply: {
         placeholder: words.reply,
         send: words.send,
-        replied: (text) => void this.answer(id, message, text),
+        replied: (text) => void this.answered(id, message, text, as),
       },
     })
   }
-  private async answer(id: string, message: Message, text: string): Promise<void> {
-    await this.world.reply(id, text.trim(), message.parent)
+  async answered(
+    id: string,
+    message: Message,
+    text: string,
+    as: string | null = this.world.account(),
+  ): Promise<boolean> {
+    if (!as || !(await this.world.reply(id, text.trim(), message.parent, as))) return false
     this.world.read(id, message.seq)
     this.read(id, message.seq)
+    return true
   }
 }

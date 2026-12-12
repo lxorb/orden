@@ -6,10 +6,12 @@ import { dndUntil, hush } from './hush.svelte'
 import { ChatNotices, type NoticeWorld } from './notify'
 import { inFront } from './on-screen'
 import { chats } from './store.svelte'
+import { unlessOtherAccount } from './shapes'
 
 const opening = () => import('./view/host-here').then(() => import('./view/open'))
 const world: NoticeWorld = {
   me: () => chats.me,
+  account: () => chats.accountId,
   chat(chat) {
     const entry = chats.entry(chat)
     if (!entry) return Promise.resolve(null)
@@ -44,9 +46,14 @@ const world: NoticeWorld = {
     const path = chats.entry(chat)?.path
     if (path) void opening().then(({ openChat }) => openChat(path, {}, message))
   },
-  async reply(chat, body, parent) {
-    await chats.post(chat, { body, ...(parent ? { parent } : {}) })
-  },
+  reply: (chat, body, parent, as) =>
+    chats.post(chat, { body, account: as, ...(parent ? { parent } : {}) }).then(
+      () => true,
+      (error: unknown) => {
+        unlessOtherAccount(error)
+        return false
+      },
+    ),
   read: (chat, seq) => void chats.markRead(chat, seq),
 }
 const notices = new ChatNotices(world, () => ({
@@ -61,7 +68,7 @@ const ringing = import('./view/reminders.svelte').then(({ reminders }) => {
   reminders.ringWith({
     leads: () => hub.leads,
     ring: (one) =>
-      show({
+      notices.ring({
         title: 'Reminder',
         body: one.line,
         tag: `reminder:${one.id}`,
@@ -71,7 +78,10 @@ const ringing = import('./view/reminders.svelte').then(({ reminders }) => {
   return reminders
 })
 let remindersAsked = false
-account.forgetWithSession(() => (remindersAsked = false))
+account.forgetWithSession(() => {
+  remindersAsked = false
+  notices.forget()
+})
 chats.watch(() => {
   residency.chats = chats.list.length > 0
   if (!remindersAsked && chats.ready) {

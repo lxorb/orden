@@ -182,7 +182,8 @@ describe('a chat the account stops listing (lxorb/orden-issues#2158)', () => {
 })
 describe('words written as one account (lxorb/orden-issues#2175)', () => {
   const sends = [
-    ['a share left for it', (chat: string, as: string) => chats.post(chat, { body: 'Cy’s', account: as })],
+    ['a share left for it', (chat: string, as: string) => chats.post(chat, { body: 'Cy’s', account: as, kept: true })],
+    ['a reply from its notification', (chat: string, as: string) => chats.post(chat, { body: 'Cy’s', account: as })],
     ['the composer', (chat: string) => chats.post(chat, { body: 'Cy’s' })],
     ['a scheduled post', (chat: string) => chats.schedule(chat, { body: 'Cy’s' }, Date.now() + 3_600_000)],
   ] as const

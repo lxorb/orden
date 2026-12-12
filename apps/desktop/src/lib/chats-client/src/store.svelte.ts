@@ -491,7 +491,7 @@ class ChatsStore implements Chats {
     ])
   }
   private async refused(as: string | null, chat: string, draft: Draft): Promise<never> {
-    if (as !== null && draft.account === undefined && draft.body)
+    if (as !== null && !draft.kept && draft.body)
       await this.keepFor(as, draftKeyOf(chat, draft.parent), draft.body, true)
     throw new OtherAccount()
   }

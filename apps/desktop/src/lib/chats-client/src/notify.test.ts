@@ -14,11 +14,15 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
   const shown: Notice[] = []
   const unshown: string[] = []
   const opened: string[] = []
-  const replies: { body: string; parent?: string }[] = []
+  const replies: { body: string; parent?: string; as?: string }[] = []
   const reads: number[] = []
   let seen = false
+  let me: Who | null = ME
+  let id: string | null = 'me'
+  let refusing: Error | 'account' | null = null
   const made: NoticeWorld = {
-    me: () => ME,
+    me: () => me,
+    account: () => id,
     chat: () =>
       Promise.resolve({
         place: '#thesis',
@@ -43,9 +47,10 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
     show: (notice) => shown.push(notice),
     unshow: (tag) => unshown.push(tag),
     open: (_chat, id) => opened.push(id),
-    reply: (_chat, body, parent) => {
-      replies.push(parent ? { body, parent } : { body })
-      return Promise.resolve()
+    reply: (_chat, body, parent, as) => {
+      if (refusing) return refusing === 'account' ? Promise.resolve(false) : Promise.reject(refusing)
+      replies.push({ body, ...(parent ? { parent } : {}), as })
+      return Promise.resolve(true)
     },
     read: (_chat, seq) => reads.push(seq),
   }
@@ -67,6 +72,11 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
         log.filter((one) => one.seq <= upTo),
       ),
     look: (on: boolean) => (seen = on),
+    switchTo: (who: Who | null) => {
+      me = who
+      id = who ? who.slice(who.indexOf(':') + 1) : null
+    },
+    refuse: (why: Error | 'account') => (refusing = why),
   }
 }
 const settled = () => new Promise((done) => setTimeout(done, 0))
@@ -151,7 +161,7 @@ describe('ChatNotices', () => {
     await settled()
     one.shown[0]?.reply?.replied(' on it ')
     await settled()
-    expect(one.replies).toEqual([{ body: 'on it', parent: 'm0' }])
+    expect(one.replies).toEqual([{ body: 'on it', parent: 'm0', as: 'me' }])
     expect(one.reads).toEqual([1])
     expect(one.unshown).toEqual([CHAT])
   })
@@ -166,6 +176,36 @@ describe('ChatNotices', () => {
     one.arrive(2)
     await settled()
     expect(one.shown).toHaveLength(1)
+  })
+  it('sends a reply as the account the notification was shown for, whoever is signed in now (lxorb/orden-issues#2194)', async () => {
+    const one = world([message(1)])
+    one.arrive(1)
+    await settled()
+    one.switchTo('user:other')
+    one.shown[0]?.reply?.replied('on it')
+    await settled()
+    expect(one.replies).toEqual([{ body: 'on it', as: 'me' }])
+  })
+  it('keeps a reply the account refuses from reading the chat, and lets any other failure through (lxorb/orden-issues#2194)', async () => {
+    const one = world([message(1)])
+    one.arrive(1)
+    await settled()
+    one.refuse('account')
+    await expect(one.notices.answered(CHAT, message(1), 'on it')).resolves.toBe(false)
+    expect([one.replies, one.reads]).toEqual([[], []])
+    one.refuse(new Error('the disk is full'))
+    await expect(one.notices.answered(CHAT, message(1), 'on it')).rejects.toThrow('the disk is full')
+  })
+  it('takes back every notification of the session that ends, reminders included, and does not tell them again (lxorb/orden-issues#2194)', async () => {
+    const one = world([message(1)])
+    one.arrive(1)
+    await settled()
+    one.notices.ring({ title: 'Reminder', body: 'call', tag: 'reminder:r1' })
+    one.notices.forget()
+    expect([...one.unshown].sort()).toEqual([CHAT, 'reminder:r1'])
+    one.arrive(1)
+    await settled()
+    expect(one.shown).toHaveLength(2)
   })
   it('tells what an open chat placed, skipping what was deleted', async () => {
     const one = world([])
