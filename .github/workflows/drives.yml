@@ -435,18 +435,10 @@ jobs:
           sparse-checkout: scripts
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: ${{ inputs.only == '' }}
         continue-on-error: true
         with:
-          pattern: drives-lane-*
+          pattern: ${{ inputs.only == '' && 'drives{,-macos,-windows}-lane-*' || 'drives{,-macos,-windows}' }}
           path: lanes
-
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: ${{ inputs.only != '' }}
-        continue-on-error: true
-        with:
-          name: drives
-          path: lanes/drives
 
       - name: The failed browser drives of every lane
         id: web
