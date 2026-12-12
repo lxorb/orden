@@ -18,7 +18,19 @@ import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { account } from '../../accounts/src/api'
 import type { ChatPlaces } from '@orden/contracts'
 import { samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
-import type { ChatEntry, ChatMember, Chats, ChatView, Draft, HistoryAsk, Hit, Offer, Scheduled } from './shapes'
+import {
+  type ChatEntry,
+  type ChatMember,
+  type Chats,
+  type ChatView,
+  type Draft,
+  type HistoryAsk,
+  type Hit,
+  type Offer,
+  OtherAccount,
+  type Scheduled,
+  draftKeyOf,
+} from './shapes'
 import { type ChatCache, isMain, leave, MemoryCache } from './cache'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ChatEngine, type Remote } from './engine'
@@ -90,6 +102,9 @@ class ChatsStore implements Chats {
   private missing = false
   private where: ChatPlaces | null = null
   private stops: (() => void)[] = []
+  get accountId(): string | null {
+    return this.account
+  }
   get me(): Who | null {
     if (account.user) return `user:${account.user.id}`
     if (account.guest) return `guest:${account.guest.id}`
@@ -142,8 +157,10 @@ class ChatsStore implements Chats {
     this.ready = true
     await this.lookForPointers()
   }
+  private readonly deleted = new Set<string>()
   async forget(accountGone = false): Promise<void> {
     const cache = this.cache
+    if (accountGone && this.account) this.deleted.add(this.account)
     this.stop()
     this.forgetFiles(true)
     if (cache) await leave(cache, accountGone).catch(() => undefined)
@@ -461,22 +478,35 @@ class ChatsStore implements Chats {
     if (mentions.length) post.mentions = mentions
     return post
   }
-  private sendAs(as: string | null, chat: string, event: Event): Promise<void> {
-    if (as === null || as !== this.account) throw new Error('written as another account')
-    return this.send(chat, event)
+  private async keepFor(as: string, key: string, text: string, join: boolean): Promise<void> {
+    if (this.deleted.has(as) || !isNative) return
+    const { nativeCache } = await import('./native-cache')
+    const theirs = nativeCache(as)
+    const before = (await theirs.drafts()).find((one) => one.chat === key)?.text ?? ''
+    const held = join && (before === text || before.endsWith(`\n\n${text}`))
+    const kept = held ? before : join && before ? `${before}\n\n${text}` : text
+    if (kept === before) return
+    await theirs.write([
+      kept ? { t: 'draft', draft: { chat: key, text: kept, at: Date.now() } } : { t: 'undraft', chat: key },
+    ])
+  }
+  private async refused(as: string | null, chat: string, draft: Draft): Promise<never> {
+    if (as !== null && draft.account === undefined && draft.body)
+      await this.keepFor(as, draftKeyOf(chat, draft.parent), draft.body, true)
+    throw new OtherAccount()
   }
   async post(chat: string, draft: Draft): Promise<string> {
     const as = draft.account ?? this.account
     const post = await this.postOf(chat, draft)
-    await this.sendAs(as, chat, post)
-    this.keepDraft(chat, '')
+    if (as === null || as !== this.account) return this.refused(as, chat, draft)
+    await this.send(chat, post)
     return post.message
   }
   async schedule(chat: string, draft: Draft, sendAt: number): Promise<string> {
     const as = draft.account ?? this.account
     const post = await this.postOf(chat, draft)
-    await this.sendAs(as, chat, { kind: 'schedule', id: newId(), sendAt, post })
-    this.keepDraft(chat, '')
+    if (as === null || as !== this.account) return this.refused(as, chat, draft)
+    await this.send(chat, { kind: 'schedule', id: newId(), sendAt, post })
     return post.message
   }
   async scheduled(chat: string): Promise<Scheduled[]> {
@@ -674,7 +704,7 @@ class ChatsStore implements Chats {
   private readonly offered = new Set<(offer: Offer) => void>()
   private readonly waitingOffers = new Map<string, Offer>()
   offer(chat: string, text: string, more: { parent?: string; note?: string } = {}): void {
-    const key = more.parent ? `${chat}/${more.parent}` : chat
+    const key = draftKeyOf(chat, more.parent)
     this.keepDraft(key, text)
     const offer: Offer = { chat, text, ...more }
     this.waitingOffers.set(key, offer)
@@ -685,7 +715,7 @@ class ChatsStore implements Chats {
     return () => this.offered.delete(listener)
   }
   takeOffer(chat: string, parent?: string): Offer | null {
-    const key = parent ? `${chat}/${parent}` : chat
+    const key = draftKeyOf(chat, parent)
     const offer = this.waitingOffers.get(key) ?? null
     this.waitingOffers.delete(key)
     return offer
@@ -707,7 +737,11 @@ class ChatsStore implements Chats {
     const at = await this.remoteNote(path)
     return at ? await http.shareNote(chat, at.space, at.note) : false
   }
-  keepDraft(chat: string, text: string): void {
+  keepDraft(chat: string, text: string, as: string | null = this.account): void {
+    if (as !== null && as !== this.account) {
+      if (text) void this.keepFor(as, chat, text, false).catch(() => undefined)
+      return
+    }
     if ((this.drafts.get(chat) ?? '') === text) return
     if (text) this.drafts.set(chat, text)
     else this.drafts.delete(chat)

@@ -18,19 +18,20 @@ import {
   type Who,
 } from '@orden/chats'
 import type { ChatCategory } from '@orden/chats/wire'
-import type {
-  ChatEntry,
-  ChatMember,
-  Chats,
-  ChatView,
-  Draft,
-  HistoryAsk,
-  Hit,
-  Offer,
-  Presence,
-  RepliesView,
-  Scheduled,
-  Shown,
+import {
+  type ChatEntry,
+  type ChatMember,
+  type Chats,
+  type ChatView,
+  type Draft,
+  draftKeyOf,
+  type HistoryAsk,
+  type Hit,
+  type Offer,
+  type Presence,
+  type RepliesView,
+  type Scheduled,
+  type Shown,
 } from '../shapes'
 import { dayOf } from './when'
 import { neverShared } from '../web-notes'
@@ -60,6 +61,7 @@ const shown = (message: Message): Shown => ({ ...message, sending: false, refuse
 const isMain = (message: Message) => message.parent === undefined || message.alsoToChat
 export class FixtureChats implements Chats {
   readonly me: Who
+  readonly accountId: string | null = 'me'
   list = $state.raw<ChatEntry[]>([])
   ready = true
   readonly blocked: readonly Who[] = []
@@ -265,7 +267,6 @@ export class FixtureChats implements Chats {
   }
   async post(chat: string, draft: Draft): Promise<string> {
     const post = this.postOf(chat, draft)
-    this.keepDraft(chat, '')
     await this.send(chat, post)
     return post.message
   }
@@ -361,14 +362,14 @@ export class FixtureChats implements Chats {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- the fixture's own books
   readonly reaches = new Map<string, { missing: ChatMember[]; share: boolean }>()
   offer(chat: string, text: string, more: { parent?: string; note?: string } = {}): void {
-    const key = more.parent ? `${chat}/${more.parent}` : chat
+    const key = draftKeyOf(chat, more.parent)
     this.keepDraft(key, text)
     const offer: Offer = { chat, text, ...more }
     this.waitingOffers.set(key, offer)
     for (const hear of this.offered) hear(offer)
   }
   takeOffer(chat: string, parent?: string): Offer | null {
-    const key = parent ? `${chat}/${parent}` : chat
+    const key = draftKeyOf(chat, parent)
     const offer = this.waitingOffers.get(key) ?? null
     this.waitingOffers.delete(key)
     return offer

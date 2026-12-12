@@ -3,7 +3,7 @@ import { chatLink } from '@orden/chats/links'
 import { copyText } from '../../../ui-controls/src/api'
 import { host } from './host'
 import { chatsView } from './chats-view.svelte'
-import type { ChatEntry, ChatView, Draft, Shown } from '../shapes'
+import { type ChatEntry, type ChatView, type Draft, type Shown, unlessOtherAccount } from '../shapes'
 import { trimmed } from './compose'
 import { type Item, rowsOf } from './rows'
 import { quickReactions } from './quick-reactions.svelte'
@@ -83,20 +83,26 @@ export class ChatPage {
     const body = trimmed(text)
     if (!body && !more.files?.length && !more.poll) return
     const quote = this.aside?.kind === 'quote' && !more.parent ? this.aside.message.id : undefined
-    void store().post(this.id, {
-      body,
-      ...(quote ? { quote } : {}),
-      ...(more.parent ? { parent: more.parent } : {}),
-      ...(more.alsoToChat ? { alsoToChat: true } : {}),
-      ...(more.files?.length ? { files: more.files } : {}),
-      ...(more.poll ? { poll: more.poll } : {}),
-      ...(more.preview ? { preview: more.preview } : {}),
-    })
+    void store()
+      .post(this.id, {
+        body,
+        ...(quote ? { quote } : {}),
+        ...(more.parent ? { parent: more.parent } : {}),
+        ...(more.alsoToChat ? { alsoToChat: true } : {}),
+        ...(more.files?.length ? { files: more.files } : {}),
+        ...(more.poll ? { poll: more.poll } : {}),
+        ...(more.preview ? { preview: more.preview } : {}),
+      })
+      .catch(unlessOtherAccount)
     if (!more.parent) this.aside = null
   }
   schedule(text: string, sendAt: number, files: FileRef[] = []): void {
     const body = trimmed(text)
-    if (body || files.length) void store().schedule(this.id, { body, ...(files.length ? { files } : {}) }, sendAt)
+    if (body || files.length) {
+      void store()
+        .schedule(this.id, { body, ...(files.length ? { files } : {}) }, sendAt)
+        .catch(unlessOtherAccount)
+    }
   }
   reschedule(held: Post, text: string, sendAt: number | null): void {
     const body = trimmed(text)
@@ -111,7 +117,9 @@ export class ChatPage {
       ...(held.preview ? { preview: held.preview } : {}),
       ...(held.alsoToChat ? { alsoToChat: true } : {}),
     }
-    void (sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt))
+    void (sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt)).catch(
+      unlessOtherAccount,
+    )
   }
   unsend(): Promise<string | null> {
     return store().unsend(this.id)

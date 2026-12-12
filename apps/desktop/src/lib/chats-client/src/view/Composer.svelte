@@ -15,7 +15,7 @@
   import { DIVIDER, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
-  import type { Scheduled } from '../shapes'
+  import { draftKeyOf, type Scheduled } from '../shapes'
   import { firstLine } from './body'
   import { host as chatsHost } from './host'
   import type { ChatPage } from './chat.svelte'
@@ -48,7 +48,8 @@
     onpicker: (from: HTMLElement, insert: (emoji: string) => void) => void
     onpoll?: (send: (poll: Poll) => void) => void
   } = $props()
-  const draftKey = $derived(parent ? `${page.id}/${parent}` : page.id)
+  const draftKey = $derived(draftKeyOf(page.id, parent))
+  let typedAs = store().accountId
   let host = $state<HTMLDivElement>()
   let editor = $state<Kit.EditorView | null>(null)
   let kit = $state.raw<typeof Kit | null>(null)
@@ -74,7 +75,7 @@
     if (!editor) return
     const words = editor.state.doc.toString()
     dropped = linkedNote(words) ?? (words.trim() ? offered : null)
-    store().keepDraft(draftKey, words)
+    store().keepDraft(draftKey, words, typedAs)
   }, 600)
   const aside = $derived(parent ? null : page.aside)
   const choices = $derived(mention ? mentionChoices(mention.query, page.members, page.me, mention.from === 0) : [])
@@ -92,7 +93,7 @@
       gone = true
       keep.cancel()
       if (stop) stop()
-      else store().keepDraft(draftKey, text())
+      else store().keepDraft(draftKey, text(), typedAs)
       attachments.clear()
     }
   })
@@ -114,6 +115,7 @@
       onChange: (doc) => {
         empty = doc.length === 0
         if (doc.length) page.view.typed(parent)
+        typedAs = store().accountId
         keep()
       },
       onSelection: (one) => {
@@ -152,7 +154,7 @@
     })
     return () => {
       unoffer()
-      store().keepDraft(draftKey, made.state.doc.toString())
+      store().keepDraft(draftKey, made.state.doc.toString(), typedAs)
       made.destroy()
     }
   }

@@ -47,6 +47,15 @@ export interface Draft {
   via?: { agent: string }
   account?: string
 }
+export const draftKeyOf = (chat: string, parent?: string): string => (parent ? `${chat}/${parent}` : chat)
+export class OtherAccount extends Error {
+  constructor() {
+    super('written as another account')
+  }
+}
+export function unlessOtherAccount(error: unknown): void {
+  if (!(error instanceof OtherAccount)) throw error
+}
 export interface Scheduled {
   id: string
   sendAt: number
@@ -102,6 +111,7 @@ export interface ChatView extends MessageList {
 export interface Chats {
   readonly list: readonly ChatEntry[]
   readonly ready: boolean
+  readonly accountId: string | null
   readonly me: Who | null
   readonly blocked: readonly Who[]
   hides(who: Who | null): boolean
@@ -134,7 +144,7 @@ export interface Chats {
   linking(names: readonly string[]): Promise<Hit[]>
   history(chat: string, ask: HistoryAsk): Promise<Message[]>
   draft(chat: string): string
-  keepDraft(chat: string, text: string): void
+  keepDraft(chat: string, text: string, as?: string | null): void
   offer(chat: string, text: string, more?: { parent?: string; note?: string }): void
   offers(listener: (offer: Offer) => void): () => void
   takeOffer(chat: string, parent?: string): Offer | null
