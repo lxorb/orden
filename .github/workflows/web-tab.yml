@@ -102,6 +102,15 @@ jobs:
           ONLY: ${{ inputs.only }}
         run: |
           picked=$(grep -E "outputs\.words\), ' [a-z-]+ '" .github/workflows/web-tab.yml)
+          while IFS= read -r line; do
+            marks=$(grep -oE "outputs\.words\), ' " <<<"$line" | wc -l || true)
+            told=$(grep -oE "runner\.os" <<<"$line" | wc -l || true)
+            plain=$(grep -oE "runner\.os (==|!=) '[A-Za-z]+'" <<<"$line" | wc -l || true)
+            if ! grep -qE '^ *if: [$][{][{] .* [}][}]$' <<<"$line" || [ "$marks" -ne 1 ] || [ "$told" -ne "$plain" ] || [ "$told" -gt 1 ] || grep -q "matrix\." <<<"$line"; then
+              echo "::error::this step reads a drive's systems only from a one line if: with at most one runner.os == or != and no matrix; it cannot read: $line"
+              exit 1
+            fi
+          done <<<"$picked"
           known=$(grep -oE "outputs\.words\), ' [a-z-]+ '" <<<"$picked" | cut -d"'" -f2 | tr -d ' ' | sort -u)
           here=$(while IFS= read -r line; do
             is=$(grep -oE "runner\.os == '[A-Za-z]+'" <<<"$line" | cut -d"'" -f2 || true)
