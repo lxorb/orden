@@ -776,6 +776,17 @@ describe('something made, taken back', () => {
     expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['rename_note ', 'remove_empty_folder /s/A'])
   })
 })
+async function syncSays(paths: Record<string, string>, brought: readonly string[]) {
+  const { sync } = await import('../../sync-store/src/api')
+  const pathOf = vi.spyOn(sync, 'pathOf').mockImplementation((id) => paths[id] ?? null)
+  const back = vi
+    .spyOn(sync, 'broughtBack')
+    .mockImplementation((id, path) => Promise.resolve(brought.includes(id) && paths[id] === path))
+  return () => {
+    pathOf.mockRestore()
+    back.mockRestore()
+  }
+}
 describe('a folder deleted', () => {
   test('signed in comes back as the folders and the words it held', async () => {
     const ws = store({
@@ -819,8 +830,7 @@ describe('a folder deleted', () => {
     expect(disk.get('/s/A/theirs.md')).toBe('# theirs')
   })
   test('writes nothing beside a note sync has already brought back (lxorb/orden-issues#2029)', async () => {
-    const { sync } = await import('../../sync-store/src/api')
-    const pathOf = vi.spyOn(sync, 'pathOf').mockImplementation((id) => (id === 'kept' ? '/s/A/kept.md' : null))
+    const restore = await syncSays({ kept: '/s/A/kept.md' }, ['kept'])
     disk.set('/s/A/kept.md', '# kept, and written in elsewhere')
     const ws = store({
       kind: 'delete',
@@ -833,13 +843,31 @@ describe('a folder deleted', () => {
       ],
     })
     await undoLastFileAction(ws)
-    pathOf.mockRestore()
+    restore()
     expect(sent.filter((one) => one.command === 'write_note').map((one) => one.path)).toEqual(['/s/A/gone.md'])
     expect(told.at(-1)).toBe('back /s/A')
   })
+  test('puts the old words back beside a note of its name made again outside Orden, which sync does not say it brought back (lxorb/orden-issues#2213)', async () => {
+    const restore = await syncSays({ kept: '/s/A/kept.md' }, [])
+    disk.set('/s/A/kept.md', '# made in Finder')
+    const ws = store({
+      kind: 'delete',
+      path: '/s/A',
+      content: '',
+      folder: true,
+      notes: [
+        { path: '/s/A/kept.md', content: '# kept, the old words', id: 'kept' },
+        { path: '/s/A/gone.md', content: '# gone', id: 'gone' },
+      ],
+    })
+    await undoLastFileAction(ws)
+    restore()
+    expect(disk.get('/s/A/kept.md')).toBe('# made in Finder')
+    expect(disk.get('/s/A 2/kept.md')).toBe('# kept, the old words')
+    expect(disk.get('/s/A 2/gone.md')).toBe('# gone')
+  })
   test('whose note sync brought back elsewhere comes back beside a folder of its name made since, never into it', async () => {
-    const { sync } = await import('../../sync-store/src/api')
-    const pathOf = vi.spyOn(sync, 'pathOf').mockImplementation((id) => (id === 'kept' ? '/s/Archive/kept.md' : null))
+    const restore = await syncSays({ kept: '/s/Archive/kept.md' }, ['kept'])
     disk.set('/s/Archive/kept.md', '# kept')
     disk.set('/s/A/theirs.md', '# theirs')
     const ws = store({
@@ -853,7 +881,7 @@ describe('a folder deleted', () => {
       ],
     })
     await undoLastFileAction(ws)
-    pathOf.mockRestore()
+    restore()
     expect(disk.get('/s/A 2/gone.md')).toBe('# gone')
     expect(disk.has('/s/A/gone.md')).toBe(false)
   })

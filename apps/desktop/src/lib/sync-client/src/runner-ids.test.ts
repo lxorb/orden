@@ -62,6 +62,28 @@ describe('the id sync gave a file', () => {
     open.current = null
   })
 })
+describe('whether a note at a path is the one sync brought back', () => {
+  test('is asked of the window running sync by one that does not run it, both its id and its words', async () => {
+    const open = runner as unknown as Open
+    const asked: unknown[] = []
+    open.current = null
+    open.accountId = 'account'
+    open.leaderId = 'window-2'
+    const answers: Record<string, unknown> = { 'id-at': { id: 'a1', own: true }, holds: true }
+    open.ask = (what, args) => {
+      asked.push([what, args])
+      return Promise.resolve(answers[what])
+    }
+    expect(await runner.broughtBack('a1', '/s/A/kept.md')).toBe(true)
+    expect(asked).toEqual([
+      ['id-at', { path: '/s/A/kept.md' }],
+      ['holds', { path: '/s/A/kept.md' }],
+    ])
+    answers.holds = false
+    expect(await runner.broughtBack('a1', '/s/A/kept.md')).toBe(false)
+    expect(await runner.broughtBack('another', '/s/A/kept.md')).toBe(false)
+  })
+})
 describe('the space sync keeps for a folder', () => {
   test('is found under any spelling of that folder', () => {
     const open = runner as unknown as Open & { local: boolean }

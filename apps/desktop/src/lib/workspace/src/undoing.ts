@@ -253,7 +253,7 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
 async function backAt(id: string): Promise<string | null> {
   const { sync } = await import('../../sync-store/src/api')
   const there = sync.pathOf(id)
-  return there !== null && (await onDisk(there)) ? there : null
+  return there !== null && (await sync.broughtBack(id, there)) ? there : null
 }
 async function cameOver(action: Extract<FileAction, { kind: 'delete' }>, restored: string) {
   const left = action.trashedAt

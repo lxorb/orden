@@ -464,6 +464,10 @@ class Sync {
   private reads(spaceId: string): boolean {
     return account.spaces.find((one) => one.id === spaceId)?.role === 'read'
   }
+  async broughtBack(id: string, path: string): Promise<boolean> {
+    if (this.v2) return this.v2.broughtBack(id, path)
+    return this.tracked(path)?.id === id && (await this.holds(path))
+  }
   pathOf(id: string): string | null {
     if (this.v2) return this.v2.fileOf(id)
     for (const mirror of Object.values(this.mirrors)) {

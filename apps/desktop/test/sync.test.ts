@@ -1666,6 +1666,17 @@ describe('what the account holds of a file', () => {
     await mirrored({}, { 'a.md': '# a' })
     expect(await sync.holds('/Notes/a.md')).toBe(false)
   })
+  test('a note sync brought back and another device changed is the one it brought back, on the first engine too (lxorb/orden-issues#2213)', async () => {
+    fake.disk.set('/Notes/A/kept.md', '# kept, written in on another device')
+    await mirrored({}, { 'A/kept.md': '# kept, written in on another device' })
+    expect(await sync.broughtBack('n-A/kept.md', '/Notes/A/kept.md')).toBe(true)
+    expect(await sync.broughtBack('another', '/Notes/A/kept.md')).toBe(false)
+  })
+  test('a note of its name made again outside Orden is not the one sync brought back, on the first engine too (lxorb/orden-issues#2213)', async () => {
+    fake.disk.set('/Notes/A/kept.md', '# made in Finder')
+    await mirrored({}, { 'A/kept.md': '# kept, the old words' })
+    expect(await sync.broughtBack('n-A/kept.md', '/Notes/A/kept.md')).toBe(false)
+  })
   test('a note as it was pushed is held, whichever line endings the file keeps', async () => {
     fake.disk.set('/Notes/a.md', '# a\r\nb')
     await mirrored({}, { 'a.md': '# a\nb' })

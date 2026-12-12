@@ -25,6 +25,7 @@ function engine() {
   }
   return {
     entryAt: (path: string) => entries.get(path) ?? null,
+    placed: (path: string) => (path.startsWith('/Notes/') ? { space: { row: { role: 'owner' } } } : null),
     core: {
       isHeld: (id: string) => held.has(id),
       hasPending: (id: string) => pending.has(id),
@@ -114,6 +115,23 @@ describe('a note', () => {
     await inStep('/Notes/a.md', 'note', '# a')
     held.add('/Notes/a.md')
     expect(await runner.holds('/Notes/a.md')).toBe(false)
+  })
+})
+describe('a note the account brought back after it was deleted here', () => {
+  test('is the one brought back while the words on disk are those sync wrote, even if another device changed them', async () => {
+    await inStep('/Notes/A/kept.md', 'note', '# kept, written in on another device')
+    expect(await runner.broughtBack('/Notes/A/kept.md', '/Notes/A/kept.md')).toBe(true)
+  })
+  test('is not where a note of its name was made again outside Orden while sync still names the old path', async () => {
+    await inStep('/Notes/A/kept.md', 'note', '# kept, the old words')
+    disk.set('/Notes/A/kept.md', '# made in Finder')
+    expect(await runner.broughtBack('/Notes/A/kept.md', '/Notes/A/kept.md')).toBe(false)
+  })
+  test('is not known, and so not taken as brought back, where the entry there is another or sync is not running', async () => {
+    await inStep('/Notes/A/kept.md', 'note', '# kept')
+    expect(await runner.broughtBack('another', '/Notes/A/kept.md')).toBe(false)
+    Object.assign(runner, { current: null })
+    expect(await runner.broughtBack('/Notes/A/kept.md', '/Notes/A/kept.md')).toBe(false)
   })
 })
 describe('a note this browser keeps no words of', () => {

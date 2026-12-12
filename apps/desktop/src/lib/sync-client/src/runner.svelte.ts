@@ -1224,6 +1224,10 @@ class Runner {
     const said = await this.ask('id-at', { path })
     return isIdAt(said) ? said : { none: 'not-running' }
   }
+  async broughtBack(id: string, path: string): Promise<boolean> {
+    const at = await this.idAt(path)
+    return 'id' in at && at.id === id && (await this.holds(path))
+  }
   async holds(path: string, how: HoldCheck = {}): Promise<boolean> {
     if (!this.engine && this.accountId) return (await this.ask('holds', { path })) === true
     const engine = this.engine
