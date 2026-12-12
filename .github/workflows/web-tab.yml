@@ -26,6 +26,7 @@ on:
       - scripts/gesture-drive.py
       - scripts/edge-drive.py
       - scripts/native_app.py
+      - scripts/said-invariants.py
       - scripts/outside-drop-drive.py
       - scripts/pinch-drive.py
       - scripts/sign-in-drive.py
@@ -454,3 +455,11 @@ jobs:
           path: terminals
           if-no-files-found: ignore
           retention-days: 5
+
+      - name: The rules the app found broken
+        if: ${{ !cancelled() && env.EXE != '' }}
+        run: |
+          case "$RUNNER_OS" in
+            Windows) python scripts/said-invariants.py --identifier "$IDENTIFIER" ;;
+            *) python3 scripts/said-invariants.py --identifier "$IDENTIFIER" ;;
+          esac
