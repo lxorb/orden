@@ -77,12 +77,13 @@ describe('the memory disk looks at a file as read_note and file_there do (notes.
     await disk.writeBytes('/s/Words.md', new TextEncoder().encode('# Words\n'))
     await disk.writeBytes('/s/Latin.md', new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
     await disk.mkdir('/s/Folder.md')
+    await disk.write('/s/Empty.md', '')
     const looked = await Promise.all(
-      ['/s/Plan.md', '/s/Words.md', '/s/Latin.md', '/s/Folder.md', '/s/Gone.md'].map(async (path) =>
+      ['/s/Plan.md', '/s/Words.md', '/s/Latin.md', '/s/Folder.md', '/s/Gone.md', '/s/Empty.md'].map(async (path) =>
         said(await disk.look(path)),
       ),
     )
-    expect(looked).toEqual(['# Plan\n', '# Words\n', 'unread', 'unread', 'gone'])
+    expect(looked).toEqual(['# Plan\n', '# Words\n', 'unread', 'unread', 'gone', ''])
   })
   test('refuses to remove what is not there, as delete_note and trash_item do', async () => {
     const disk = new MemoryDisk()

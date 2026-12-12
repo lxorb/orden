@@ -122,6 +122,9 @@ export class MemoryDisk implements Disk {
     }
     for (const one of [...this.folders]) if (inside(one)) this.folders.delete(one)
   }
+  folder(path: string): Promise<boolean> {
+    return Promise.resolve(this.folders.has(this.found(path) ?? path))
+  }
   holds(folder: string): Promise<readonly string[] | null> {
     const at = this.found(folder) ?? folder
     if (this.files.has(at) || this.bytes.has(at)) return Promise.resolve(null)

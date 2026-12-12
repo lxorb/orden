@@ -7,7 +7,8 @@ import { type Doc, MINE } from './docs'
 import { holdsDocument, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
 import { foldIn } from './ingest'
-import { project, wrote } from './project'
+import { project, saidUnsynced, wrote } from './project'
+import { wordsToMake } from './world'
 import { GONE_KEPT, goneRow, outgoingBytes } from './records'
 import { put, remove, type Change, type EntryRow } from './store'
 
@@ -416,8 +417,12 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     }
     if (entry.seq === null && !making(space, entry.id)) {
       const text = holdsDocument(entry.kind)
-        ? ((await core.world.disk.read(core.world.join(space.row.root, at))) ?? '')
+        ? await wordsToMake(core.world.disk, core.world.join(space.row.root, at))
         : undefined
+      if (text === null) {
+        saidUnsynced(core, entry)
+        continue
+      }
       const again = await made(core, space, {
         path: at,
         folder: entry.kind === 'folder',
@@ -447,7 +452,9 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
       if (folded) itself(space, entry.id, changes)
       const shape = shapeOf(entry.kind)
       if (shape && !core.hasDoc(entry.id)) {
-        const text = (await core.world.disk.read(core.world.join(space.row.root, at))) ?? ''
+        const read = await wordsToMake(core.world.disk, core.world.join(space.row.root, at))
+        if (read === null) saidUnsynced(core, entry)
+        const text = read ?? ''
         const doc = core.made(entry.id, shape, 1)
         if (text) doc.write((live) => turn(shape, live, '', text, MINE))
         doc.flush()

@@ -35,7 +35,7 @@ import { project, wrote } from './project'
 import { keepLosers, rejoin } from './rejoin'
 import { againstBytes } from './records'
 import { type Change, type EntryRow, type SyncStore } from './store'
-import type { World } from './world'
+import { absurd, type World } from './world'
 
 type Listeners = { [T in keyof EngineEvents]: Set<(event: EngineEvents[T]) => void> }
 export interface Starting {
@@ -383,8 +383,19 @@ export class Engine implements AskedEngine {
         .sort((a, b) => a.rest.split('/').length - b.rest.split('/').length)
       await this.remove(from)
       if (!inside.length) {
-        const text = await this.core.world.disk.read(to)
-        await this.make(to, text === null, text ?? undefined)
+        const seen = await this.core.world.disk.look(to)
+        switch (seen.kind) {
+          case 'text':
+            await this.make(to, false, seen.text)
+            break
+          case 'gone':
+            break
+          case 'unread':
+            if (await this.folderAt(to)) await this.make(to, true)
+            break
+          default:
+            absurd(seen)
+        }
       }
       for (const one of inside) {
         const path = this.core.world.join(now.space.row.root, `${now.path}${one.rest}`)
@@ -488,6 +499,9 @@ export class Engine implements AskedEngine {
       if (entry && entry.local_path !== wanted.get(id)) return true
     }
     return false
+  }
+  private async folderAt(path: string): Promise<boolean> {
+    return (await this.core.world.disk.folder?.(path).catch(() => false)) ?? false
   }
   private async heldPaper(path: string): Promise<boolean> {
     const holder = holderOf(path)

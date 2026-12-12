@@ -5,6 +5,9 @@ import type { Blobs } from './files'
 export type Route = 'prepare' | 'ops' | 'feed' | 'pull' | 'push' | 'keep'
 export type FileKind = 'file' | 'folder'
 export type Read = { kind: 'text'; text: string } | { kind: 'gone' } | { kind: 'unread' }
+export function absurd(never: never): never {
+  throw new Error(`no such case: ${JSON.stringify(never)}`)
+}
 export interface Disk {
   read(path: string): Promise<string | null>
   look(path: string): Promise<Read>
@@ -17,6 +20,7 @@ export interface Disk {
   exists(path: string): Promise<boolean>
   evicted(path: string): Promise<boolean>
   holds?(folder: string): Promise<readonly string[] | null>
+  folder?(path: string): Promise<boolean>
 }
 export interface Account {
   ask(route: Route, body: Framed, space: string): Promise<unknown>
@@ -37,4 +41,17 @@ export interface World {
   blobs?: Blobs
   lazy?: boolean
   there?(space: { row: { root: string }; mounted: boolean }): Promise<boolean>
+}
+export async function wordsToMake(disk: Disk, path: string): Promise<string | null> {
+  const seen = await disk.look(path)
+  switch (seen.kind) {
+    case 'text':
+      return seen.text
+    case 'gone':
+      return ''
+    case 'unread':
+      return null
+    default:
+      return absurd(seen)
+  }
 }

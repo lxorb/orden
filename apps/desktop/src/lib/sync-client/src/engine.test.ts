@@ -1222,6 +1222,28 @@ describe('a move to another space', () => {
     await here.engine.moved(`${ROOT}/Trip`, `${WORK_ROOT}/Trip`)
     expect(held(here, WORK)).toEqual(['Trip folder'])
   })
+  test('a file nobody made a note of that does not read is made no folder there, and a note once it reads', async () => {
+    const here = await twoSpaces()
+    await here.disk.writeBytes(`${ROOT}/Latin.md`, new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
+    await here.disk.move(`${ROOT}/Latin.md`, `${WORK_ROOT}/Latin.md`)
+    await here.engine.moved(`${ROOT}/Latin.md`, `${WORK_ROOT}/Latin.md`)
+    expect(held(here, WORK)).toEqual([])
+    await here.disk.write(`${WORK_ROOT}/Latin.md`, '# Latin, saved again as words\n')
+    await here.engine.created(`${WORK_ROOT}/Latin.md`, false, '# Latin, saved again as words\n')
+    expect(held(here, WORK)).toEqual(['Latin.md note'])
+  })
+  test('a folder nobody made a note of is made a folder there only when the disk is sure it is one', async () => {
+    const here = await twoSpaces()
+    for (const name of ['Sure', 'Unsure']) {
+      await here.disk.mkdir(`${ROOT}/${name}`)
+      await here.disk.move(`${ROOT}/${name}`, `${WORK_ROOT}/${name}`)
+    }
+    const sure = here.disk.folder.bind(here.disk)
+    here.disk.folder = (path: string) =>
+      path.endsWith('/Unsure') ? Promise.reject(new Error('would not say')) : sure(path)
+    for (const name of ['Sure', 'Unsure']) await here.engine.moved(`${ROOT}/${name}`, `${WORK_ROOT}/${name}`)
+    expect(held(here, WORK)).toEqual(['Sure folder'])
+  })
   test('takes a folder with everything in it, each as the kind it was (#413)', async () => {
     const here = await twoSpaces()
     await here.disk.mkdir(`${ROOT}/Trip`)

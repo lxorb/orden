@@ -6,10 +6,19 @@ const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
 const open = runner as unknown as { current: unknown; hearsWrites(): () => void }
+const looks = new Map<string, { kind: 'text'; text: string } | { kind: 'unread' }>()
 function engineHearing() {
   const told: string[] = []
   open.current = {
-    core: { spaces: new Map(), world: { disk: { read: () => Promise.resolve(null) } } },
+    core: {
+      spaces: new Map(),
+      world: {
+        disk: {
+          read: () => Promise.resolve(null),
+          look: (path: string) => Promise.resolve(looks.get(path) ?? { kind: 'gone' }),
+        },
+      },
+    },
     waiting: () => false,
     entryAt: () => null,
     placed: (path: string) => (path.startsWith('/s/') ? { path: path.slice(3) } : null),
@@ -40,6 +49,7 @@ function engineHearing() {
 }
 afterEach(() => {
   open.current = null
+  looks.clear()
 })
 describe('every file the app writes in a space (#2301)', () => {
   test('reaches the engine: a new file through the workspace as made, and words as saved', async () => {
@@ -51,6 +61,15 @@ describe('every file the app writes in a space (#2301)', () => {
     await vi.waitFor(() =>
       expect(told).toEqual(['saved /s/Plan.md words', 'created /s/assets/minutes.pdf false undefined']),
     )
+    done()
+  })
+  test('a note made that does not read is not made empty, and is made with its words once it reads', async () => {
+    const { told, done } = engineHearing()
+    looks.set('/s/Latin.md', { kind: 'unread' })
+    await runner.follow({ op: 'created', kind: 'file', path: '/s/Latin.md', root: '/s' })
+    looks.set('/s/Latin.md', { kind: 'text', text: '# Latin\n' })
+    await runner.follow({ op: 'created', kind: 'file', path: '/s/Latin.md', root: '/s' })
+    await vi.waitFor(() => expect(told).toEqual(['created /s/Latin.md false # Latin\n']))
     done()
   })
   test('a file rewritten by its bytes reaches the engine as changed, to be read again and sent (#2301)', async () => {

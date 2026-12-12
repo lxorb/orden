@@ -114,6 +114,7 @@ function diskOf(telling: Telling): Disk {
       await invoke('create_folder', { path, arrived: true })
     },
     holds,
+    folder,
     exists: thereOrUnsure,
     evicted: async (path) => (await iCloud()).evictedHere(path),
   }
@@ -126,6 +127,17 @@ interface Listed {
   is_dir: boolean
   unlisted?: boolean
   children?: Listed[]
+}
+async function folder(path: string): Promise<boolean> {
+  const tree = await invoke<Listed>('read_tree', { root: path, options: { showHidden: true }, ...raw() }).catch(
+    () => null,
+  )
+  if (!tree || tree.unlisted || !tree.is_dir) return false
+  if (isNative() || tree.children?.length) return true
+  return invoke<unknown>('path_exists', { path: joinPath(path, '.keep'), raw: true }).then(
+    (there) => there === true,
+    () => false,
+  )
 }
 async function holds(folder: string): Promise<readonly string[] | null> {
   const tree = await invoke<Listed>('read_tree', {

@@ -6,6 +6,7 @@ const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
 const trashed: Record<string, unknown>[] = []
 const unreadable = new Set<string>()
+const trees = new Map<string, unknown>()
 const deleted: string[] = []
 const saved: unknown[][] = []
 const rootIs: { there: boolean; mounted: boolean | null } = { there: true, mounted: false }
@@ -62,6 +63,11 @@ vi.mock('../../platform/src/tauri', () => ({
       return rootIs.mounted === null ? Promise.reject(new Error('no device')) : Promise.resolve(rootIs.mounted)
     }
     if (command === 'file_stamp') return Promise.resolve(null)
+    if (command === 'read_tree') {
+      const root = (args as { root?: string }).root ?? ''
+      const tree = trees.get(root)
+      return tree ? Promise.resolve(tree) : Promise.reject(new Error(`no folder at ${root}`))
+    }
     if (command === 'path_exists' || command === 'file_there') {
       if (host.unsure) return Promise.reject(new Error('the disk would not say'))
       return Promise.resolve(notes.has(path) || unreadable.has(path))
@@ -265,12 +271,43 @@ describe('a file looked at', () => {
       unreadable.add('/s/Latin.md')
       const { disk } = appWorld(() => null, telling)
       expect(await disk.look('/s/Plan.md')).toEqual({ kind: 'text', text: '# Plan\n' })
+      notes.set('/s/Empty.md', '')
+      expect(await disk.look('/s/Empty.md')).toEqual({ kind: 'text', text: '' })
       expect(await disk.look('/s/Gone.md')).toEqual({ kind: 'gone' })
       expect(await disk.look('/s/Latin.md')).toEqual({ kind: 'unread' })
       host.unsure = true
       expect(await disk.look('/s/Gone.md')).toEqual({ kind: 'unread' })
     },
   )
+})
+describe('a folder asked after', () => {
+  test('is one when its own listing reads, whatever its children, and not one when that listing fails', async () => {
+    trees.set('/s/Trip', {
+      path: '/s/Trip',
+      is_dir: true,
+      children: [{ path: '/s/Trip/x', is_dir: false, unlisted: true }],
+    })
+    trees.set('/s/Shut', { path: '/s/Shut', is_dir: true, unlisted: true })
+    const { disk } = appWorld(() => null, {} as Parameters<typeof appWorld>[1])
+    expect(await disk.folder?.('/s/Trip')).toBe(true)
+    expect(await disk.folder?.('/s/Shut')).toBe(false)
+    expect(await disk.folder?.('/s/Plan.md')).toBe(false)
+    trees.clear()
+  })
+  test('in the browser, whose listing makes a folder of any path, is one only with something in it', async () => {
+    trees.set('/s/Trip', { path: '/s/Trip', is_dir: true, children: [{ path: '/s/Trip/Map.md', is_dir: false }] })
+    trees.set('/s/Latin.md', { path: '/s/Latin.md', is_dir: true, children: [] })
+    trees.set('/s/Empty', { path: '/s/Empty', is_dir: true, children: [] })
+    notes.set('/s/Empty/.keep', '')
+    const { disk } = appWorld(() => null, {} as Parameters<typeof appWorld>[1])
+    expect(await disk.folder?.('/s/Trip')).toBe(true)
+    expect(await disk.folder?.('/s/Latin.md')).toBe(false)
+    expect(await disk.folder?.('/s/Empty')).toBe(true)
+    notes.delete('/s/Empty/.keep')
+    host.native = true
+    expect(await disk.folder?.('/s/Empty')).toBe(true)
+    trees.clear()
+  })
 })
 describe('a note removed for good', () => {
   const telling = { gone: () => Promise.resolve() } as unknown as Parameters<typeof appWorld>[1]
