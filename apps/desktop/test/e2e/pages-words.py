@@ -1,11 +1,10 @@
 import base64
 import os
 from playwright.sync_api import Browser, Page
-from harness import Drive
+from harness import MOD, Drive
 
 DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
-MOD = "Control"
 SEED = """
 async ({ path, data }) => {
   const open = indexedDB.open('orden')

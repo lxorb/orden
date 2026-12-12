@@ -59,7 +59,7 @@ HARMLESS = (
 def harmless(error: Any, origin: str | None = None) -> bool:
     said = str(getattr(error, "message", None) or error).strip()
     return said.startswith(HARMLESS)
-MOD = "Control"
+MOD = "Meta" if sys.platform == "darwin" else "Control"
 WORKER_PATIENCE = 90
 DROPPED = b"Network connection lost"
 BUILD_PATIENCE = 600
