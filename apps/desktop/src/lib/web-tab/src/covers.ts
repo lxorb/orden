@@ -15,7 +15,7 @@ export interface Layer {
 }
 const NOTICES = '[data-notices]'
 const CARDS = `${NOTICES} > *`
-export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe'] as const
+export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe', 'cm-tooltip'] as const
 const ANY = [...COVERS.map((one) => `.${one}`), '[data-covers]', CARDS].join(', ')
 export const UNCUT = ['orden-scrim', 'orden-swipe-room'] as const
 const UNDER = UNCUT.map((one) => `.${one}`).join(', ')
@@ -66,7 +66,7 @@ export function reachOf(shadow: string): number {
 export function dims(hole: HTMLElement): boolean {
   const box = boxOf(hole)
   for (const node of document.querySelectorAll(DIMS)) {
-    if (seen(node) && meets(boxOf(node), box)) return true
+    if (standing(node) === 'drawn' && meets(boxOf(node), box)) return true
   }
   return false
 }
@@ -137,25 +137,38 @@ function trailed(node: Element, box: Rect): Rect {
   trails.set(node, kept)
   return kept.reduce((all, one) => joined(all, one.box), box)
 }
-function seen(node: Element): boolean {
-  if (typeof node.checkVisibility !== 'function') return true
-  return node.checkVisibility({ visibilityProperty: true })
+type Standing = 'drawn' | 'hidden' | 'held'
+function standing(node: Element): Standing {
+  let hidden = getComputedStyle(node).visibility === 'hidden'
+  let held = false
+  let plain = true
+  for (let at: Element | null = node; at; at = at.parentElement) {
+    if (at !== node && at.matches(ANY)) plain = false
+    const inline = at instanceof HTMLElement && at !== node && at !== document.body ? at.style : null
+    if (plain && inline && (inline.display === 'none' || inline.visibility === 'hidden')) held = true
+    if (getComputedStyle(at).display === 'none') hidden = true
+  }
+  return hidden ? (held ? 'held' : 'hidden') : 'drawn'
 }
-export function layersOver(hole: HTMLElement): Layer[] {
-  const found: Layer[] = []
+export function coverOver(hole: HTMLElement): { layers: Layer[]; held: Element | null } {
+  const layers: Layer[] = []
+  let held: Element | null = null
   const among = running()
   for (const node of document.querySelectorAll(ANY)) {
-    if (hole.contains(node) || !seen(node)) continue
+    const stands = standing(node)
+    if (stands === 'held') held ??= node
+    if (hole.contains(node) || stands !== 'drawn') continue
     const box = trailed(node, restingBox(node, among))
-    found.push({
+    layers.push({
       box: node.matches(EDGE) && box.x > 0 ? { ...box, x: 0, width: box.x + box.width } : box,
       radius: radiusOf(node),
       reach: reachOf(getComputedStyle(node).boxShadow),
       node,
     })
   }
-  return [...found, ...strangersOver(hole, found)]
+  return { layers, held }
 }
+export const layersOver = (hole: HTMLElement): Layer[] => coverOver(hole).layers
 function radiusOf(node: Element): number {
   return parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0
 }
@@ -176,20 +189,18 @@ function outermost(node: Element, hole: HTMLElement): Element {
   }
   return top
 }
-function strangersOver(hole: HTMLElement, known: readonly Layer[] = []): Layer[] {
-  if (typeof document.elementFromPoint !== 'function') return []
+export function strangerOver(hole: HTMLElement): Element | null {
+  if (typeof document.elementFromPoint !== 'function') return null
   const box = hole.getBoundingClientRect()
-  const found = new Set<Element>()
   for (const x of [0.08, 0.5, 0.92]) {
     for (const y of [0.08, 0.5, 0.92]) {
       const on = document.elementFromPoint(box.x + box.width * x, box.y + box.height * y)
       if (on === null || on === hole || hole.contains(on) || on.contains(hole)) continue
       if (on.closest(ANY) || on.closest(UNDER)) continue
-      const top = outermost(on, hole)
-      if (!known.some((one) => one.node === top)) found.add(top)
+      return outermost(on, hole)
     }
   }
-  return [...found].map((node) => ({ box: boxOf(node), radius: radiusOf(node), node }))
+  return null
 }
 export function noticeRows(): Element[] {
   return [...document.querySelectorAll(NOTICES)]
@@ -236,7 +247,7 @@ function arrivals(records: readonly Change[]): Element[] {
   )
   const came: Element[] = []
   for (const one of new Set(touched)) {
-    if (!one.isConnected || !seen(one)) {
+    if (!one.isConnected || standing(one) !== 'drawn') {
       drawn.delete(one)
       continue
     }
@@ -279,8 +290,18 @@ export function watchArrivals(tell: () => unknown): () => void {
   arriving ??= new MutationObserver((records) => {
     if (hushed || !records.some(bringsLayer)) return
     const came = arrivals(records)
-    const owed = [...told].map((one) => one()).filter((one): one is Promise<unknown> => one instanceof Promise)
+    const owed: Promise<unknown>[] = []
+    let broken: { error: unknown } | null = null
+    for (const one of told) {
+      try {
+        const said = one()
+        if (said instanceof Promise) owed.push(said)
+      } catch (error) {
+        broken ??= { error }
+      }
+    }
     if (owed.length > 0 && came.length > 0) hold(came, owed)
+    if (broken) throw broken.error
   })
   if (told.size === 1) {
     arriving.observe(document.body, {

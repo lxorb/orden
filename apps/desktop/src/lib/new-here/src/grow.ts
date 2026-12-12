@@ -59,6 +59,7 @@ function edgeOver(accent: string) {
   edge.setAttribute('fill', 'none')
   edge.setAttribute('stroke-width', '1')
   edge.style.stroke = accent
+  edge.dataset.covers = ''
   layer.append(edge)
   document.body.append(layer)
   return { layer, edge }
@@ -134,6 +135,7 @@ export function growInto(card: HTMLElement, here: HTMLElement, piece: Piece): Gr
       card.style.clipPath = `path('${pathOf(inside)}')`
       edge.setAttribute('d', pathOf(points))
       edge.style.opacity = String(Math.max(0, 1 - grownBy / EDGE_GONE))
+      if (grownBy >= EDGE_GONE) edge.remove()
       ghost.style.opacity = String(Math.max(0, 1 - grownBy / GHOST_GONE))
     }
     const done = () => {

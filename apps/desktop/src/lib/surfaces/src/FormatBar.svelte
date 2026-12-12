@@ -174,6 +174,7 @@
 {:else if at}
   <div
     class="orden-bar orden-bar-at"
+    data-covers
     role="toolbar"
     aria-label="Format"
     bind:this={bar}

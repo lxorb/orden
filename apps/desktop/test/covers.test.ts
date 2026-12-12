@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'svelte/compiler'
 import { expect, test } from 'vitest'
-import { svelte, walk } from './files'
+import { code, ROOT, svelte, walk } from './files'
 import { COVERS, UNCUT } from '../src/lib/web-tab/src/covers'
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url))
@@ -54,6 +54,18 @@ const NEVER_OVER_A_PAGE: Record<string, string> = {
   'lib/chat-app/src/ChatApp.svelte .chat-app': 'the whole of Orden Chat, which holds no web tab',
   'lib/todo-app/src/TodoApp.svelte .todo': 'the whole of Orden Todo, which holds no web tab',
   'lib/track-app/src/TrackApp.svelte .track': 'the whole of Orden Track, which holds no web tab',
+  'apps/desktop/src/lib/files-out/src/frame.ts': 'a frame of no size and no opacity that only hands a file out',
+  'apps/desktop/src/lib/terminal/src/agent/tab.ts': 'a hidden terminal held off the window',
+  'apps/desktop/src/lib/faces/src/text-zoom.ts': 'a hidden probe that measures the text size',
+  'apps/desktop/src/lib/export/src/image.ts': 'a hidden frame off the window that draws a note as a picture',
+  'apps/desktop/src/lib/pages/src/laid.ts': 'a hidden stage off the window that lays out pages',
+  'apps/desktop/src/lib/ui-controls/src/clipboard.ts':
+    'a field of no opacity that holds text to copy, put in and taken out within one call',
+  'apps/desktop/src/lib/ui-controls/src/choose-files.ts': 'the file input of no opacity, off the window',
+  'packages/editor/src/run/run.ts': 'a hidden frame of one pixel off the window that runs code',
+  'apps/desktop/src/lib/ui-kit/src/portal.ts':
+    'portal moves a holder whose layers mark themselves, and the element hang fixes on the window carries the mark (see use:hang below)',
+  'packages/themes/src/export.css .running-footer': 'drawn only on printed pages, where no web page is',
 }
 const MADE_BY: Record<string, string> = {
   'lib/sidebar/src/Tree.svelte .row.carried': 'lib/sidebar/src/tree-lift.ts',
@@ -185,13 +197,86 @@ test('a layer a script makes is registered by the script that makes it', () => {
   }
 })
 test('nothing is excused that is in the registry after all, or is no layer any more', () => {
-  for (const key of Object.keys(NEVER_OVER_A_PAGE)) {
+  for (const key of Object.keys(NEVER_OVER_A_PAGE).filter((one) => one.split(' ')[0]?.endsWith('.svelte'))) {
     const one = found.filter((each) => each.key === key)
     expect(one.length, key).toBeGreaterThan(0)
     expect(
       one.every((each) => !each.registered),
       key,
     ).toBe(true)
+  }
+})
+const HUNG = /document\.(?:body|documentElement)\.(?:append|appendChild|prepend|insertBefore)\(/
+const FIXED = /position(?::\s*['"]?|\s*=\s*['"])fixed|var\(--z-/
+const MARKED = /dataset\.covers\s*=|setAttribute\(\s*['"]data-covers['"]/
+const MARKS: readonly string[] = [...COVERS, ...UNCUT]
+const stylesheets = [
+  ...walk(join(ROOT, 'packages'), (path) => path.endsWith('.css') && path.includes(`${sep}src${sep}`), [
+    'node_modules',
+  ]),
+  ...walk(SRC, (path) => path.endsWith('.css')),
+]
+const placedByStylesheets = stylesheets.flatMap((path) => {
+  const file = path.slice(ROOT.length).replaceAll('\\', '/')
+  const text = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  return [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, prelude = '', body = '']) =>
+    /position:\s*fixed/.test(body) || RUNG.test(body)
+      ? subjects(prelude.replace(/\s+/g, ' ')).flatMap(({ classes }) =>
+          classes.filter((one) => !MARKS.includes(one)).map((one) => ({ file, name: one })),
+        )
+      : [],
+  )
+})
+const windowClasses = placedByStylesheets.filter(({ file, name }) => !(`${file} .${name}` in NEVER_OVER_A_PAGE))
+const scripts = [
+  ...walk(SRC, (path) => code(path) && path.endsWith('.ts')),
+  ...walk(join(ROOT, 'packages'), (path) => code(path) && path.endsWith('.ts'), ['node_modules', 'test', 'dist']),
+].map((path) => [path.slice(ROOT.length).replaceAll('\\', '/'), readFileSync(path, 'utf8')] as const)
+const classed = (text: string, name: string) =>
+  new RegExp(`['"\`][^'"\`]*(?<![\\w-])${name}(?![\\w-])[^'"\`]*['"\`]`).test(text)
+test('a layer a script hangs on the window is marked where it is made, or says why no page is under it', () => {
+  const hanging = scripts.filter(
+    ([, text]) => (HUNG.test(text) && FIXED.test(text)) || windowClasses.some(({ name }) => classed(text, name)),
+  )
+  expect(hanging.length).toBeGreaterThan(5)
+  const bare = hanging
+    .filter(([file, text]) => !MARKED.test(text) && !(file in NEVER_OVER_A_PAGE))
+    .map(([file]) => file)
+  expect(bare).toEqual([])
+  for (const file of Object.keys(NEVER_OVER_A_PAGE).filter((key) => key.endsWith('.ts'))) {
+    const one = hanging.find(([each]) => each === file)
+    expect(one, file).toBeDefined()
+    expect(MARKED.test(one?.[1] ?? ''), file).toBe(false)
+  }
+})
+test('every element a stylesheet of the window places over the panes, or hang fixes onto it, is in the registry, or says why not', () => {
+  expect(windowClasses.map((one) => one.name)).toContain('orden-bar-at')
+  expect(windowClasses.filter((one) => !one.name.includes('-')).map((one) => `${one.file} .${one.name}`)).toEqual([])
+  const bare: string[] = []
+  for (const path of walk(SRC, svelte)) {
+    const file = path.slice(SRC.length).replaceAll('\\', '/')
+    const tree = parse(readFileSync(path, 'utf8'), { modern: true })
+    for (const { node, inside } of elements(tree.fragment)) {
+      const placed = windowClasses.filter(({ name }) => classesOf(node).includes(name)).map((one) => one.name)
+      const moved = (node.attributes ?? [])
+        .filter((one) => one.type === 'UseDirective' && one.name === 'hang')
+        .map((one) => `use:${one.name ?? ''}`)
+      if ((placed.length === 0 && moved.length === 0) || inside || registered(node)) continue
+      const key = `${file} ${[...placed.map((one) => `.${one}`), ...moved].join(' ')}`
+      if (!(key in NEVER_OVER_A_PAGE)) bare.push(key)
+    }
+  }
+  expect(bare).toEqual([])
+  for (const key of Object.keys(NEVER_OVER_A_PAGE).filter((one) => one.includes('.css '))) {
+    const [file = '', name = ''] = key.split(' .')
+    expect(
+      placedByStylesheets.some((one) => one.file === file && one.name === name),
+      key,
+    ).toBe(true)
+    expect(
+      scripts.some(([, text]) => classed(text, name) && MARKED.test(text)),
+      key,
+    ).toBe(false)
   }
 })
 const PLACED_INSIDE: Record<string, string> = {

@@ -27,6 +27,7 @@ export function onPlane(host: string, camera: { x: number; y: number; scale: num
   }
 }
 const SIZE = 48
+const REACH = SIZE
 const SVG = 'http://www.w3.org/2000/svg'
 const AI_BODY = '#7c6bf5'
 const dark = () => document.documentElement.dataset.theme !== 'light'
@@ -45,8 +46,10 @@ export class Pointer {
     this.root.setAttribute('aria-hidden', 'true')
     Object.assign(this.root.style, {
       position: 'fixed',
-      left: '0',
-      top: '0',
+      left: `${-REACH}px`,
+      top: `${-REACH}px`,
+      width: `${REACH * 2}px`,
+      height: `${REACH * 2}px`,
       zIndex: '2147483647',
       pointerEvents: 'none',
       willChange: 'transform',
@@ -54,8 +57,8 @@ export class Pointer {
     })
     Object.assign(this.ring.style, {
       position: 'absolute',
-      left: '-30px',
-      top: '-30px',
+      left: `${REACH - 30}px`,
+      top: `${REACH - 30}px`,
       width: '60px',
       height: '60px',
       borderRadius: '50%',
@@ -67,8 +70,8 @@ export class Pointer {
       const dot = document.createElement('div')
       Object.assign(dot.style, {
         position: 'absolute',
-        left: '-17px',
-        top: '-17px',
+        left: `${REACH - 17}px`,
+        top: `${REACH - 17}px`,
         width: '34px',
         height: '34px',
         borderRadius: '50%',
@@ -84,8 +87,8 @@ export class Pointer {
       svg.setAttribute('viewBox', '0 0 32 32')
       Object.assign(svg.style, {
         position: 'absolute',
-        left: '-5.5px',
-        top: '-38.5px',
+        left: `${REACH - 5.5}px`,
+        top: `${REACH - 38.5}px`,
         overflow: 'visible',
         filter: 'drop-shadow(0 2px 3px rgb(0 0 0 / 0.35))',
       })
@@ -105,8 +108,8 @@ export class Pointer {
         svg.setAttribute('viewBox', '0 0 256 256')
         Object.assign(svg.style, {
           position: 'absolute',
-          left: `${(-hot[0] * SIZE) / 256}px`,
-          top: `${(-hot[1] * SIZE) / 256}px`,
+          left: `${REACH - (hot[0] * SIZE) / 256}px`,
+          top: `${REACH - (hot[1] * SIZE) / 256}px`,
           overflow: 'visible',
           display: name === 'arrow' ? 'block' : 'none',
           filter: 'drop-shadow(0 2px 3px rgb(0 0 0 / 0.3))',
@@ -129,8 +132,8 @@ export class Pointer {
       tag.textContent = label
       Object.assign(tag.style, {
         position: 'absolute',
-        left: '34px',
-        top: '30px',
+        left: `${REACH + 34}px`,
+        top: `${REACH + 30}px`,
         padding: '2px 8px',
         borderRadius: '8px',
         background: AI_BODY,
@@ -141,6 +144,7 @@ export class Pointer {
       this.root.append(tag)
     }
     this.paint()
+    this.root.dataset.covers = ''
     document.body.append(this.root)
   }
   private paint(): void {

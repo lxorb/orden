@@ -6,7 +6,7 @@
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
-  import { dur, fade, invoke, isDesktop, openExternal } from '../../platform/src/api'
+  import { dur, fade, invoke, isDesktop, openExternal, stands } from '../../platform/src/api'
   import { chrome, landed } from '../../theme/src/api'
   import { startup } from '../../launch/src/api'
   import { hiddenKinds, passOn } from '../../gates/src/api'
@@ -29,7 +29,8 @@
     boxOf,
     cutOf,
     dims,
-    layersOver,
+    coverOver,
+    strangerOver,
     hushArrivals,
     moving,
     noticeRows,
@@ -69,7 +70,6 @@
 
   const { tab: given, focused, shown = true }: { tab: Tab; focused: boolean; shown?: boolean } = $props()
   const tab = untrack(() => given)
-  const LEAVING = 300
   const CALM_FRAMES = 3
   const OVERVIEW = '[data-opens="overview"], .orden-glyph.overview'
   const page = $derived(pages.of(tab.id))
@@ -103,19 +103,19 @@
       height: box.height - inset * 2,
     }
   }
-  function coverOf(box: Rect): { box: Rect; cut: Cut | null; plain?: Cut | null } {
+  function coverOf(box: Rect): { box: Rect; cut: Cut | null; plain?: Cut | null; held?: Element | null } {
     if (page.filling) return { box, cut: null }
     if (filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null) return { box, cut: ALL }
     if (!hole) return { box, cut: null }
-    const layers = layersOver(hole)
+    const { layers, held } = coverOver(hole)
     watchLayers(layers)
-    if (dims(hole)) return { box, cut: ALL }
+    if (dims(hole)) return { box, cut: ALL, held }
     const whole = cutOf(box, layers, true)
     if (!whole) page.under = null
     const plain = cutOf(box, layers)
-    if (page.groundedIn(box)) return { box, cut: whole, plain }
+    if (page.groundedIn(box)) return { box, cut: whole, plain, held }
     if (!plain && whole) pages.ground(tab.id)
-    return { box, cut: plain }
+    return { box, cut: plain, held }
   }
   let watched: Element[] = []
   function watchLayers(layers: readonly Layer[]) {
@@ -140,7 +140,6 @@
   const NO_ROOM = 'no room'
   let last: Rect | null = null
   let ready = false
-  let leaving = 0
   const watching = typeof ResizeObserver === 'function' ? new ResizeObserver(() => now()) : null
   $effect(() => {
     const room = hole
@@ -233,27 +232,30 @@
     last = at
     const visible = cut === null
     const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
-    if (visible) leaving = 0
-    else if (overlays.depth === 0) {
-      if (leaving === 0) leaving = Date.now() + LEAVING
-      if (Date.now() < leaving) follow()
-    }
     if (!visible && hole && moving(hole)) follow()
     const frame = frameOf()
     const said = JSON.stringify([at, cut, frame?.window, devicePixelRatio, corner])
-    if (said === told && page.live) {
-      if (cut && !cut.all && !page.grounded) pages.ground(tab.id)
-      return
+    try {
+      if (said === told && page.live) {
+        if (cut && !cut.all && !page.grounded) pages.ground(tab.id)
+        return
+      }
+      told = said
+      page.space = space
+      if (!page.live) page.own = apart
+      return pages.show(tab.id, address, at, visible, {
+        cut,
+        frame,
+        corner,
+        ...('plain' in covered ? { plain: covered.plain } : {}),
+      })
+    } finally {
+      stands(
+        !hole || cut?.all === true || strangerOver(hole) === null,
+        'everything over a web page that shows is a layer',
+      )
+      stands(!covered.held, 'a layer is hidden only by itself or by leaving')
     }
-    told = said
-    page.space = space
-    if (!page.live) page.own = apart
-    return pages.show(tab.id, address, at, visible, {
-      cut,
-      frame,
-      corner,
-      ...('plain' in covered ? { plain: covered.plain } : {}),
-    })
   }
   const address = $derived(page.url ?? tab.address ?? workspace.webAddressOf(tab) ?? '')
   const own = $derived(isOwnPage(address))

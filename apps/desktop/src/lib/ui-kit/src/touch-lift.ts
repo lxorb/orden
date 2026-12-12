@@ -79,6 +79,7 @@ export function touchLift(node: HTMLElement, host: Lifting) {
       zIndex: 'var(--z-carried)',
       transform: 'scale(1.03)',
     })
+    copy.dataset.covers = ''
     document.body.append(copy)
     ghost = copy
     window.addEventListener('touchmove', move, { passive: false })
