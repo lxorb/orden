@@ -39,6 +39,13 @@ describe('a change to a todo, the same on a device and on the account', () => {
     const spaced = `${'x'.repeat(30)}  ${'y'.repeat(30)}`
     expect(overLimit({ labels: labelsChanged([spaced], { add: ['short'] }) }, { labels: [spaced] })).toBeNull()
   })
+  test('labels are counted as they are kept, cleaned and once each, so empty and repeated old labels make no room', () => {
+    const labels = (count: number) => Array.from({ length: count }, (_, at) => `l${at}`)
+    const was = { labels: [...labels(19), 'l0', ' l1 ', '', '  '] }
+    expect(overLimit({ labels: labels(21) }, was)).toBe('a todo has at most 20 labels')
+    expect(overLimit({ labels: [...labels(20), 'l0', ' l1 '] }, was)).toBeNull()
+    expect(overLimit({ labels: labels(20) }, was)).toBeNull()
+  })
   test('a tick names the date a todo is on, its deadline or else its start, and a stale one says where it is', () => {
     expect(occurrenceOf({ start: '2026-11-10', deadline: '2026-11-15' })).toBe('2026-11-15')
     expect(occurrenceOf({ start: '2026-11-10', deadline: null })).toBe('2026-11-10')

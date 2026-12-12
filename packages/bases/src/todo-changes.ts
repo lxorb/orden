@@ -14,7 +14,9 @@ export function overLimit(todo: Limited, was: Limited = {}): string | null {
   if (todo.description !== undefined && longer(todo.description.length, was.description?.length, most.description)) {
     return `a description is at most ${most.description} characters`
   }
-  if (todo.labels !== undefined && longer(todo.labels.length, was.labels?.length, most.labels)) {
+  const kept = (labels: readonly string[] | undefined) =>
+    labels && [...new Set(labels.map(cleanLabel))].filter((one) => one !== '').length
+  if (todo.labels !== undefined && longer(kept(todo.labels) ?? 0, kept(was.labels), most.labels)) {
     return `a todo has at most ${most.labels} labels`
   }
   const before = was.labels?.map(cleanLabel)

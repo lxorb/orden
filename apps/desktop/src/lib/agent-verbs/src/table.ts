@@ -1,13 +1,14 @@
-import type { AgentAnswer, AgentVerb, AgentVerbs } from '@orden/contracts'
+import { type AgentAnswer, type AgentVerb, type AgentVerbs, aliasedArgs } from '@orden/contracts'
 import type { Call } from './call'
 import { answerOf, Refused } from './problem'
 import { keepingView } from './view'
 
 export type Verb = (call: Call) => AgentAnswer | Promise<AgentAnswer>
 function ran(verb: Verb): AgentVerb {
-  return (name, args, caller, deadline) =>
+  return (name, sent, caller, deadline) =>
     keepingView(name, async () => {
       try {
+        const args = aliasedArgs(name, sent)
         return await verb(deadline ? { verb: name, args, caller, deadline } : { verb: name, args, caller })
       } catch (error) {
         return answerOf(error)

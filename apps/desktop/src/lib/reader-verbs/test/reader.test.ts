@@ -33,7 +33,7 @@ describe('the reader port, with no agent verb anywhere', () => {
     expect(await reader.listTasks({ done: true })).toMatchObject({ total: 1 })
   })
   test('refuses in the words an agent hears', async () => {
-    await expect(reader.addTask({})).rejects.toThrow('say text')
+    await expect(reader.addTask({})).rejects.toThrow('say title')
     await expect(reader.updateTask({ at: 'nothing', done: true })).rejects.toThrow('there is no todo nothing')
     await expect(reader.addTask({ text: 'x', priority: '7' })).rejects.toThrow('priority is 0, 1, 2 or 3')
     await expect(reader.updateTask({ at: 'nothing' })).rejects.toBeInstanceOf(Refused)

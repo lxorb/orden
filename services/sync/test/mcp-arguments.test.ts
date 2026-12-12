@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 
-type Listed = readonly { name: string; inputSchema: { properties: Record<string, { type: string }> } }[]
+type Listed = readonly {
+  name: string
+  inputSchema: { properties: Record<string, { type: string | readonly string[] }> }
+}[]
 const WRONG: Record<string, { values: unknown[]; kind: string }> = {
   string: { values: [7], kind: 'words' },
   integer: { values: ['5', 1.5], kind: 'a whole number' },
@@ -51,7 +54,8 @@ describe('every tool of the account', () => {
   })
   test('says no to an argument of the wrong kind, by its name and the kind it takes', async () => {
     for (const { name, inputSchema } of await listed()) {
-      for (const [argument, { type }] of Object.entries(inputSchema.properties)) {
+      for (const [argument, { type: said }] of Object.entries(inputSchema.properties)) {
+        const type = typeof said === 'string' ? said : said.filter((one) => one !== 'null').join()
         const wrong = WRONG[type]
         if (!wrong) throw new Error(`no wrong value for a ${type}`)
         for (const value of wrong.values) {

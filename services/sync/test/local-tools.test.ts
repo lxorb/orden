@@ -7,7 +7,7 @@ import { TOOLS as NOTE_TOOLS } from '../src/sync-server-machines/src/mcp/tools'
 
 const TOOLS = [...NOTE_TOOLS, ...TASK_TOOLS, ...CHAT_TOOLS]
 interface Schema {
-  type?: string
+  type?: string | readonly string[]
   properties?: Record<string, Schema>
   required?: string[]
 }
@@ -28,7 +28,7 @@ describe('the local server beside the connector', () => {
       const ours = mine.inputSchema.properties ?? {}
       for (const [argument, schema] of Object.entries(theirs)) {
         expect(ours[argument], `${name} takes no ${argument}`).toBeDefined()
-        expect(ours[argument]?.type, `${name}.${argument}`).toBe(schema.type)
+        expect(ours[argument]?.type, `${name}.${argument}`).toEqual(schema.type)
       }
       const needed = new Set(connector.inputSchema.required ?? [])
       for (const argument of mine.inputSchema.required ?? []) {

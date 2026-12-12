@@ -133,7 +133,7 @@ function ifRev(call: Call): string | undefined {
   return maybe(call, 'if_rev') ?? undefined
 }
 function wordsSent(call: Call): string | null {
-  return text(call, 'content') ?? text(call, 'text')
+  return text(call, 'content')
 }
 export async function readNote(call: Call): Promise<AgentAnswer> {
   const named = await noteOf(call, false)
