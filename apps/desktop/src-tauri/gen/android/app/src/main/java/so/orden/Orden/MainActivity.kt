@@ -29,6 +29,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
@@ -39,6 +40,7 @@ class MainActivity : TauriActivity() {
 
     const val EXTRA_TICK = "so.orden.Orden.tick"
     const val EXTRA_TICK_SPACE = "so.orden.Orden.tick.space"
+    const val EXTRA_TICK_OCCURRENCE = "so.orden.Orden.tick.occurrence"
 
     const val EXTRA_LINK = "so.orden.Orden.link"
 
@@ -82,8 +84,7 @@ class MainActivity : TauriActivity() {
 
   @Volatile private var command = ""
   @Volatile private var opening = ""
-  @Volatile private var ticking = ""
-  @Volatile private var tickingIn = ""
+  private val ticking = AtomicReference(Ticking.NONE)
   @Volatile private var link = ""
   private var drawn = false
   @Volatile private var reply = ""
@@ -191,8 +192,9 @@ class MainActivity : TauriActivity() {
     if (asked.isNotEmpty()) command = asked
     if (note.isNotEmpty()) opening = note
     if (tick.isNotEmpty()) {
-      ticking = tick
-      tickingIn = intent.getStringExtra(EXTRA_TICK_SPACE) ?: ""
+      ticking.set(
+        Ticking(tick, intent.getStringExtra(EXTRA_TICK_SPACE) ?: "", intent.getStringExtra(EXTRA_TICK_OCCURRENCE)),
+      )
     }
 
     val linked = if (ours) intent.getStringExtra(EXTRA_LINK) ?: "" else ""
@@ -379,16 +381,13 @@ class MainActivity : TauriActivity() {
       val json = JSONObject()
       json.put("command", command)
       json.put("open", opening)
-      json.put("tick", ticking)
-      json.put("tickSpace", tickingIn)
+      ticking.getAndSet(Ticking.NONE).into(json)
       json.put("link", link)
       json.put("reply", reply)
       link = ""
       reply = ""
       command = ""
       opening = ""
-      ticking = ""
-      tickingIn = ""
       return json.toString()
     }
 

@@ -1,4 +1,4 @@
-import { REMIND_AT, remindersOf, sortedTodos, type Todo } from '../../tasks-model/src/api'
+import { occurrenceField, REMIND_AT, remindersOf, sortedTodos, type Todo } from '../../tasks-model/src/api'
 import type { TodoScreen, TodoView } from './nav.svelte'
 import { inView } from './views'
 
@@ -10,12 +10,13 @@ interface Asked {
   command: string
   open: string
   tick: string
+  tickOccurrence?: string
   link: string
 }
 export interface PhoneHost {
   add(words: string): void
   open(id: string): void
-  tick(id: string, seen?: string): void
+  tick(id: string, seen?: string | null): void
   go(to: TodoScreen | TodoView): void
 }
 const words = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -29,7 +30,13 @@ function read(json: string): unknown {
 export function askedOf(json: string): Asked {
   const held = read(json)
   const one = typeof held === 'object' && held !== null ? (held as Record<string, unknown>) : {}
-  return { command: words(one.command), open: words(one.open), tick: words(one.tick), link: words(one.link) }
+  return {
+    command: words(one.command),
+    open: words(one.open),
+    tick: words(one.tick),
+    ...(typeof one.tickOccurrence === 'string' ? { tickOccurrence: one.tickOccurrence } : {}),
+    link: words(one.link),
+  }
 }
 export function placeOf(link: string): TodoScreen | TodoView | 'add' | null {
   const found = LINK.exec(link.trim())?.[1]
@@ -89,7 +96,9 @@ export function widgetOf(todos: readonly Todo[], today: string): string {
     today: {
       title: 'Today',
       empty: 'Nothing left for today',
-      tasks: due.slice(0, MOST).map((one) => ({ text: one.title, at: one.id, space: '', path: one.id })),
+      tasks: due
+        .slice(0, MOST)
+        .map((one) => ({ text: one.title, at: one.id, space: '', path: one.id, ...occurrenceField(one) })),
     },
   })
 }

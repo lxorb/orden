@@ -56,6 +56,19 @@ describe('today', () => {
     expect(rows).toHaveLength(5)
     expect(rows[1]).toEqual({ text: 'Task 1', at: 't1' })
   })
+  test('a repeating todo on the home screen carries the date it shows, for its tick to name', () => {
+    expect(
+      todayRows([
+        { text: 'Pay rent', at: 't1', occurrence: '2026-11-15' },
+        { text: 'Water', at: 't2', occurrence: '' },
+        { text: 'Read', at: 't3' },
+      ]),
+    ).toEqual([
+      { text: 'Pay rent', at: 't1', occurrence: '2026-11-15' },
+      { text: 'Water', at: 't2', occurrence: '' },
+      { text: 'Read', at: 't3' },
+    ])
+  })
   test("a task's escapes are not on the home screen", () => {
     const rows = todayRows([{ text: 'milk \\$3 \\~5', at: 't1' }])
     expect(rows[0]?.text).toBe('milk $3 ~5')

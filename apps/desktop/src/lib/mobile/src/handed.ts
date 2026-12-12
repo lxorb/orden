@@ -11,6 +11,7 @@ interface Asked {
   command: string
   open: string
   tick: string
+  tickOccurrence?: string
 }
 export const HANDED: ReadonlySet<string> = new Set(['new', 'search-space', 'record', 'quick-add'])
 export function askedFrom(json: string): Asked {
@@ -29,6 +30,7 @@ export function askedFrom(json: string): Asked {
     command: HANDED.has(words(held.command)) ? words(held.command) : '',
     open: words(held.open),
     tick: words(held.tick),
+    ...(typeof held.tickOccurrence === 'string' ? { tickOccurrence: held.tickOccurrence } : {}),
   }
 }
 async function run(id: string): Promise<boolean> {
@@ -76,15 +78,17 @@ async function take(): Promise<void> {
   const open = asked.open ? openable(asked.open) : null
   if (open) await workspace.open(open).catch(() => undefined)
   if (asked.command) await run(asked.command)
-  if (asked.tick) await ticked(asked.tick)
+  if (asked.tick) await ticked(asked.tick, asked.tickOccurrence)
   await taken(word)
 }
-async function ticked(at: string): Promise<void> {
+async function ticked(at: string, occurrence: string | undefined): Promise<void> {
   if (__ORDEN_APP__ !== 'orden') return
-  const { tickTask } = await import('../../tasks-model/src/api')
-  await tickTask(at, true).catch((error: unknown) => {
+  const { occurrenceSeen, tickTask } = await import('../../tasks-model/src/api')
+  const kept = await tickTask(at, true, occurrenceSeen({ occurrence })).catch((error: unknown) => {
     log('error', `handed: a task could not be ticked: ${String(error)}`)
+    return null
   })
+  if (kept === false) log('error', `handed: the todo ${at} was not ticked: it is gone or on another date`)
 }
 function importing(): ImportBringPort | null {
   const port = portOf('import.bring')

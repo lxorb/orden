@@ -9,6 +9,7 @@ import android.content.Intent
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
+import org.json.JSONArray
 import org.json.JSONObject
 
 class TodayWidget : AppWidgetProvider() {
@@ -99,7 +100,8 @@ class TodayWidget : AppWidgetProvider() {
         context,
         intent(context)
           .putExtra(MainActivity.EXTRA_TICK, task.at)
-          .putExtra(MainActivity.EXTRA_TICK_SPACE, task.space),
+          .putExtra(MainActivity.EXTRA_TICK_SPACE, task.space)
+          .apply { task.occurrence?.let { putExtra(MainActivity.EXTRA_TICK_OCCURRENCE, it) } },
         at,
       )
 
@@ -118,17 +120,7 @@ class TodayWidget : AppWidgetProvider() {
 
       return try {
         val today = JSONObject(held).optJSONObject("today") ?: return fallback
-        val listed = today.optJSONArray("tasks")
-        val tasks = mutableListOf<Task>()
-        for (at in 0 until (listed?.length() ?: 0)) {
-          val one = listed?.optJSONObject(at) ?: continue
-          val text = one.optString("text")
-          val anchor = one.optString("at")
-          if (text.isEmpty() || anchor.isEmpty()) continue
-          tasks.add(Task(text, anchor, one.optString("space"), one.optString("path")))
-          if (tasks.size == ROWS.size) break
-        }
-
+        val tasks = tasksOf(today.optJSONArray("tasks"), ROWS.size)
         val title = today.optString("title")
         Today(if (title.isEmpty()) fallback.title else title, today.optString("empty"), tasks)
       } catch (error: Exception) {
@@ -137,7 +129,27 @@ class TodayWidget : AppWidgetProvider() {
       }
     }
 
-    private class Task(val text: String, val at: String, val space: String, val path: String)
+    internal fun tasksOf(listed: JSONArray?, most: Int): List<Task> {
+      val tasks = mutableListOf<Task>()
+      for (at in 0 until (listed?.length() ?: 0)) {
+        val one = listed?.optJSONObject(at) ?: continue
+        val text = one.optString("text")
+        val anchor = one.optString("at")
+        if (text.isEmpty() || anchor.isEmpty()) continue
+        val occurrence = if (one.has("occurrence")) one.optString("occurrence") else null
+        tasks.add(Task(text, anchor, one.optString("space"), one.optString("path"), occurrence))
+        if (tasks.size == most) break
+      }
+      return tasks
+    }
+
+    internal class Task(
+      val text: String,
+      val at: String,
+      val space: String,
+      val path: String,
+      val occurrence: String?,
+    )
 
     private class Today(val title: String, val empty: String, val tasks: List<Task>)
   }

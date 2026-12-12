@@ -182,6 +182,10 @@ describe('what the phone hands the page', () => {
       tick: 't1',
       link: 'orden-todo://board',
     })
+    expect(askedOf('{"tick":"t1","tickSpace":"2026-11-15","tickOccurrence":"2026-11-16"}').tickOccurrence).toBe(
+      '2026-11-16',
+    )
+    expect(askedOf('{"tick":"t1","tickOccurrence":""}').tickOccurrence).toBe('')
     expect(askedOf('not json')).toEqual({ command: '', open: '', tick: '', link: '' })
     expect(askedOf('{"command":7}').command).toBe('')
     expect(
@@ -234,12 +238,15 @@ describe('reminders and the widget', () => {
     expect(REMIND_BEFORE).toEqual([-1, 0, 5, 15, 30, 60])
     expect(REMIND_BEFORE.map(remindWords)).toEqual(['Off', 'At 9:00', 'At 8:55', 'At 8:45', 'At 8:30', 'At 8:00'])
   })
-  test('the widget lists what is left for today, at most five, each ticked by its id', () => {
+  test('the widget lists what is left for today, at most five, each ticked by its id and the date it shows', () => {
     const list = Array.from({ length: 7 }, (_, at) => todo({ title: `t${String(at)}`, deadline: TODAY }))
     const read = JSON.parse(widgetOf([...list, todo({ deadline: '2026-12-09' })], TODAY)) as {
       today: { tasks: { text: string; at: string; path: string }[] }
     }
     expect(read.today.tasks).toHaveLength(5)
     expect(read.today.tasks[0]).toEqual({ text: 't0', at: list[0]?.id, space: '', path: list[0]?.id })
+    const rent = todo({ title: 'Pay rent', deadline: TODAY, repeat: 'every month' })
+    const shown = JSON.parse(widgetOf([rent], TODAY)) as typeof read
+    expect(shown.today.tasks[0]).toMatchObject({ at: rent.id, occurrence: TODAY })
   })
 })

@@ -12,6 +12,7 @@ export interface WidgetRow {
 export interface TodayRow {
   text: string
   at: string
+  occurrence?: string
 }
 interface WidgetState {
   title: string
@@ -19,8 +20,15 @@ interface WidgetState {
   notes: WidgetRow[]
   today: { title: string; empty: string; tasks: TodayRow[] }
 }
-export function todayRows(tasks: readonly { text: string; at: string }[], most = MOST): TodayRow[] {
-  return tasks.slice(0, most).map((one) => ({ text: shownWords(one.text), at: one.at }))
+export function todayRows(
+  tasks: readonly { text: string; at: string; occurrence?: string }[],
+  most = MOST,
+): TodayRow[] {
+  return tasks.slice(0, most).map((one) => ({
+    text: shownWords(one.text),
+    at: one.at,
+    ...(one.occurrence === undefined ? {} : { occurrence: one.occurrence }),
+  }))
 }
 export function widgetRows(notes: readonly Entry[], kept: readonly string[], most = MOST): WidgetRow[] {
   const rows: WidgetRow[] = []

@@ -354,10 +354,14 @@ describe('the Today widget', () => {
     expect(read(SOURCE, 'lib', 'mobile', 'src', 'widgets.svelte.ts')).toContain("title: 'Todos'")
     expect(strings).not.toMatch(/for today/)
   })
-  test('ticks through the page, which reads the anchor the activity hands over', () => {
+  test('ticks through the page, which reads the anchor and the date of the row the activity hands over', () => {
     expect(kotlin).toContain('MainActivity.EXTRA_TICK')
-    expect(activity).toContain('json.put("tick", ticking)')
-    expect(read(SOURCE, 'lib', 'mobile', 'src', 'handed.ts')).toContain('tickTask(at, true)')
+    expect(kotlin).toContain('putExtra(MainActivity.EXTRA_TICK_OCCURRENCE, it)')
+    expect(activity).toContain('intent.getStringExtra(EXTRA_TICK_OCCURRENCE)')
+    expect(activity).toContain('ticking.getAndSet(Ticking.NONE).into(json)')
+    expect(read(SOURCE, 'lib', 'mobile', 'src', 'handed.ts')).toContain(
+      'tickTask(at, true, occurrenceSeen({ occurrence }))',
+    )
     expect(widgets).toContain('TodayWidget.refresh(context)')
   })
 })

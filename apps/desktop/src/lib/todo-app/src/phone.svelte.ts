@@ -1,5 +1,5 @@
 import { afterQuiet, answer, frameWord, heardLinks, method, wordSaid } from '../../platform/src/api'
-import type { Todo } from '../../tasks-model/src/api'
+import { occurrenceSeen, type Todo } from '../../tasks-model/src/api'
 import { letGo } from '../../share-sheet/src/api'
 import { alarmsHere, type PhoneAlarms } from './alarms'
 import { askedOf, placeOf, planOf, pressesOf, widgetOf, type PhoneHost } from './phone'
@@ -28,7 +28,7 @@ export function followHanded(host: PhoneHost): () => void {
       if (gone) return
       const asked = askedOf(handed(word))
       went(host, asked.link, asked.command)
-      if (asked.tick) host.tick(asked.tick)
+      if (asked.tick) host.tick(asked.tick, occurrenceSeen({ occurrence: asked.tickOccurrence }))
       if (asked.open) host.open(asked.open)
       const shared = asking ? '' : (method('shared')?.(word) ?? '')
       if (!shared) return

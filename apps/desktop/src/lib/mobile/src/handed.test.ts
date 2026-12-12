@@ -12,10 +12,15 @@ describe('what the press asked for', () => {
       open: '/Notes/Plan.md',
     })
   })
-  test('a task a Today box asked to tick, the space the widget still sends left out', () => {
+  test('a task a Today box asked to tick, with the date its row showed, the space the widget still sends left out', () => {
     expect(askedFrom('{"tick":"t1","tickSpace":"Home"}')).toEqual({
       ...nothing,
       tick: 't1',
+    })
+    expect(askedFrom('{"tick":"t1","tickSpace":"2026-11-15","tickOccurrence":"2026-11-16"}')).toEqual({
+      ...nothing,
+      tick: 't1',
+      tickOccurrence: '2026-11-16',
     })
   })
   test('only a command a tile or a widget sends', () => {

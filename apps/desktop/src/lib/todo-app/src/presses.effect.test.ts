@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto'
 import { providePort } from '@orden/contracts'
 import { expect, test } from 'vitest'
-import { addTask, tickTask, todos } from '../../tasks-model/src/api'
-import { planOf, pressesOf } from './api'
+import { addTask, occurrenceSeen, tickTask, todos } from '../../tasks-model/src/api'
+import { askedOf, planOf, pressesOf, widgetOf } from './api'
 
 providePort('sync.account', {
   token: null,
@@ -30,4 +30,20 @@ test('Done pressed twice on the reminder of a repeating todo ticks the date it r
     '2099-11-15',
   ])
   expect(todos.todo(made.id)?.deadline).toBe('2099-12-15')
+})
+test('Done pressed twice on the widget row of a repeating todo ticks the date the row showed once', async () => {
+  const made = await addTask('Water plants', { typed: false })
+  if (!made) throw new Error('no todo')
+  const today = new Date().toISOString().slice(0, 10)
+  await todos.update(made.id, { deadline: today, repeat: 'every week' })
+  const widget = JSON.parse(widgetOf(todos.todos, today)) as { today: { tasks: { at: string; occurrence?: string }[] } }
+  const row = widget.today.tasks.find((one) => one.at === made.id)
+  expect(row?.occurrence).toBe(today)
+  const handed = JSON.stringify({ tick: row?.at, tickSpace: '', tickOccurrence: row?.occurrence })
+  for (const asked of [askedOf(handed), askedOf(handed)]) {
+    await tickTask(asked.tick, true, occurrenceSeen({ occurrence: asked.tickOccurrence }))
+  }
+  expect(todos.todos.filter((one) => one.title === 'Water plants' && one.done).map((one) => one.deadline)).toEqual([
+    today,
+  ])
 })
