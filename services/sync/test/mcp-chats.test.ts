@@ -87,6 +87,18 @@ afterEach(() => {
   env.close()
 })
 describe('chats through the connector', () => {
+  test('a file name kept before names were cleaned reaches an agent as its last part, without hidden characters (lxorb/orden-issues#2210)', async () => {
+    const message = await say(owner, 'the report')
+    const named = `x/../a\u202Eb\u{E0041}.pdf`
+    const files = JSON.stringify([{ hash: 'a'.repeat(64), name: named, size: 1, type: 'application/pdf' }])
+    logs
+      .of(chat)
+      .state.db.exec(`update messages set json = json_set(json, '$.files', json('${files}')) where id = '${message}'`)
+    const read = await tool(await connector(owner), 'read_chat', { chat })
+    expect(read).toContain('ab.pdf')
+    expect(read).not.toContain('x/..')
+    expect(read).not.toMatch(/\p{Cf}/u)
+  })
   test('a chat the reader shut to agents is neither listed, read, found nor posted in', async () => {
     const key = await connector(owner)
     await call(env, `/v1/protected/spaces/${space}`, {

@@ -35,6 +35,7 @@ import {
 } from '../shapes'
 import { dayOf } from './when'
 import { neverShared } from '../web-notes'
+import { fileNameOf } from '@orden/chats/file-name'
 
 const OPENING = 100
 const PAGE = 200
@@ -654,6 +655,6 @@ function pictureOf(hash: string): string {
 }
 const hexOf = (random: () => number, length: number) =>
   Array.from({ length }, () => Math.floor(random() * 16).toString(16)).join('')
-export function fixtureFile(random: () => number, more: Omit<FileRef, 'hash'>): FileRef {
-  return { hash: hexOf(random, 64), ...more }
+export function fixtureFile(random: () => number, more: Omit<FileRef, 'hash' | 'name'> & { name: string }): FileRef {
+  return { hash: hexOf(random, 64), ...more, name: fileNameOf(more.name) }
 }

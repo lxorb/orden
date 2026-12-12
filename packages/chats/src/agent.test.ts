@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { chatsText, hitsText, messagesText, momentOf, untrusted } from './agent'
 import type { Message, Who } from './types'
 import { eventOf, messageOf } from './wire'
+import { fileNameOf } from './file-name'
 
 const ME: Who = 'user:me'
 const LUCILE: Who = 'user:lucile'
@@ -100,7 +101,7 @@ describe('a chat as an agent reads it', () => {
       [
         message({
           body: '',
-          files: [{ hash: 'h', name: 'figure.png', size: 1, type: 'image/png' }],
+          files: [{ hash: 'h', name: fileNameOf('figure.png'), size: 1, type: 'image/png' }],
           poll: { question: 'Friday?', answers: ['yes', 'no'], several: false, votes: {} },
         }),
         message({ id: 'gone', deleted: true, body: '' }),

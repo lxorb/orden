@@ -2,6 +2,7 @@ import type { FileRef } from '@orden/chats'
 import { MOST_FILES } from '@orden/chats/limits'
 import { prepared } from './prepare'
 import { store } from './source.svelte'
+import { fileNameOf } from '@orden/chats/file-name'
 
 export async function put(file: Blob): Promise<string> {
   const hash = await store().upload(new Uint8Array(await file.arrayBuffer()))
@@ -16,7 +17,7 @@ export async function refOf(file: File): Promise<FileRef> {
   ])
   return {
     hash,
-    name: ready.name,
+    name: fileNameOf(ready.name),
     size: ready.blob.size,
     type: ready.type,
     ...(ready.width ? { width: ready.width } : {}),

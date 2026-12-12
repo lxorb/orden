@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Notice } from '../../notify/src/api'
 import { type Chosen, ChatNotices, lineOf, type NoticeWorld, type Told } from './notify'
 import { messageOf } from './test-account'
+import { fileNameOf } from '@orden/chats/file-name'
 
 const ME: Who = 'user:me'
 const LUCILE: Who = 'user:lucile'
@@ -224,7 +225,7 @@ describe('lineOf', () => {
   it('is the poll or the file where there are no words', () => {
     const poll = { question: 'Lunch?', answers: ['a', 'b'], several: false, votes: {} }
     expect(lineOf(message(1, { body: '', poll }))).toBe('Lunch?')
-    const file = { hash: 'h', name: 'figure.png', size: 1, type: 'image/png' }
+    const file = { hash: 'h', name: fileNameOf('figure.png'), size: 1, type: 'image/png' }
     expect(lineOf(message(1, { body: '', files: [file] }))).toBe('figure.png')
   })
 })

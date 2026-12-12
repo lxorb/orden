@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Action, type Judged, judged, may, mayEvent, samePost } from './roles'
 import type { Event, FileRef, Message, Poll, Post, Posting, Role } from './types'
+import { fileNameOf } from './file-name'
 
 const TABLE: [Action, Posting, [boolean, boolean, boolean]][] = [
   ['read', 'writers', [true, true, true]],
@@ -118,7 +119,7 @@ describe('the order the account judges an event in', () => {
   })
 })
 describe('two posts of one message say the same', () => {
-  const file: FileRef = { hash: 'f'.repeat(64), name: 'a.png', size: 1, type: 'image/png', width: 4 }
+  const file: FileRef = { hash: 'f'.repeat(64), name: fileNameOf('a.png'), size: 1, type: 'image/png', width: 4 }
   const poll: Poll = { question: 'q', answers: ['a', 'b'], several: false }
   const post: Post = { kind: 'post', id: 'e1', message: 'm1', body: 'hi', parent: 'm0', files: [file], poll }
   it('when their words, files, poll, parent, quote and place match, whatever their ids, mentions or preview', () => {
@@ -132,14 +133,18 @@ describe('two posts of one message say the same', () => {
     ).toBe(true)
   })
   it('whatever order the keys of a file or a poll were written in', () => {
-    const files: FileRef[] = [{ width: 4, type: 'image/png', size: 1, name: 'a.png', hash: 'f'.repeat(64) }]
+    const files: FileRef[] = [{ width: 4, type: 'image/png', size: 1, name: fileNameOf('a.png'), hash: 'f'.repeat(64) }]
     expect(samePost(post, { ...post, files, poll: { several: false, answers: ['a', 'b'], question: 'q' } })).toBe(true)
+  })
+  it('when one was kept before its file name was cleaned, and the other names that file by its last part (lxorb/orden-issues#2210)', () => {
+    const kept = JSON.parse(JSON.stringify({ ...post, files: [{ ...file, name: 'pictures/a.png' }] })) as Post
+    expect(samePost(kept, post)).toBe(true)
   })
   const bare: Post = { kind: 'post', id: 'e1', message: 'm1', body: 'hi', parent: 'm0', files: [file] }
   const others: [string, Post][] = [
     ['words', { ...post, body: 'hello' }],
     ['files', { ...post, files: [] }],
-    ['file names', { ...post, files: [{ ...file, name: 'b.png' }] }],
+    ['file names', { ...post, files: [{ ...file, name: fileNameOf('b.png') }] }],
     ['file bytes', { ...post, files: [{ ...file, hash: 'e'.repeat(64) }] }],
     ['poll answers', { ...post, poll: { ...poll, answers: ['b', 'a'] } }],
     ['poll kinds', { ...post, poll: { ...poll, several: true } }],

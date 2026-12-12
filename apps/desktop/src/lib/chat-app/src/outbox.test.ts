@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { fileNameOf } from '@orden/chats/file-name'
 
 const world = vi.hoisted(() => ({
   user: null as { id: string } | null,
@@ -45,7 +46,7 @@ function carrier() {
       refOf: async (file) => {
         if (held.slow) await new Promise<void>((go) => held.uploads.push(go))
         if (!held.online) throw new Error('the file did not go up')
-        return { hash: await file.text(), name: file.name, size: file.size, type: file.type }
+        return { hash: await file.text(), name: fileNameOf(file.name), size: file.size, type: file.type }
       },
     },
     () => held.gone++,

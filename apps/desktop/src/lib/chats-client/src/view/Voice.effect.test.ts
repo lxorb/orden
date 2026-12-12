@@ -1,12 +1,13 @@
 import { mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
+import { fileNameOf } from '@orden/chats/file-name'
 
 const heard = vi.hoisted(() => ({ wordsInVoice: vi.fn<(bytes: ArrayBuffer) => Promise<string>>() }))
 vi.mock('../voice', () => heard)
 vi.mock('./urls.svelte', () => ({ fileUrl: () => 'blob:voice' }))
 const Voice = (await import('./Voice.svelte')).default
-const file = { hash: 'a'.repeat(64), name: 'voice.webm', size: 1, type: 'audio/webm', seconds: 42 }
+const file = { hash: 'a'.repeat(64), name: fileNameOf('voice.webm'), size: 1, type: 'audio/webm', seconds: 42 }
 let target: HTMLElement
 let shown: ReturnType<typeof mount>
 Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {

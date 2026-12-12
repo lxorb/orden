@@ -561,6 +561,27 @@ describe('chats', () => {
       expect((await send(people.writer, chat, edit)).results[0]).toMatchObject({ refused: 'gone' })
       expect((await send(people.reader, chat, edit)).results[0]).toMatchObject({ refused: 'gone' })
     })
+    test('a scheduled post that no longer reads is neither placed nor dropped, and the one beside it is placed (lxorb/orden-issues#2210)', async () => {
+      const chat = await chatOfOwner()
+      const bad = postOf('broken')
+      const good = postOf('at nine')
+      await send(
+        people.writer,
+        chat,
+        { kind: 'schedule', id: id(), sendAt: T0 + 260_000, post: bad },
+        { kind: 'schedule', id: id(), sendAt: T0 + 260_000, post: good },
+      )
+      const db = logs.of(chat).state.db
+      db.exec(`update scheduled set post = '{"broken":true}' where message = '${bad.message}'`)
+      at(260_000)
+      await fire(logs.of(chat))
+      expect(
+        (await events(people.owner, chat)).events.map((one) => (one.kind === 'post' ? one.body : one.kind)),
+      ).toEqual(['at nine'])
+      expect(db.prepare('select message from scheduled where message = ?').all(bad.message)).toEqual([
+        { message: bad.message },
+      ])
+    })
     test('a scheduled post taken back while it is being sent is not placed', async () => {
       const chat = await chatOfOwner()
       const later = postOf('at nine')
@@ -1380,6 +1401,58 @@ describe('chats', () => {
       await send(people.writer, chat, { kind: 'delete', id: id(), target: post.message })
       expect(await fetched(people.reader)).toBe(404)
       expect(env.db.prepare('select hash from chat_files where chat_id = ?').all(chat)).toEqual([])
+    })
+    test('a file named with folders by an older device, and a preview titled like a path, are kept by their last part (lxorb/orden-issues#2210)', async () => {
+      const chat = await chatOfOwner()
+      const hash = await upload(people.writer, new Uint8Array([1, 2, 3, 6]))
+      const picture = await upload(people.writer, new Uint8Array([7, 7, 7, 6]))
+      const post = postOf('see https://example.com', {
+        files: [{ ...file(hash), name: '../../a/b.pdf' }],
+        preview: { url: 'https://example.com', title: 'x/../evil', picture },
+      })
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+      const names = env.db.prepare('select hash, name from chat_files where chat_id = ? order by name').all(chat)
+      expect(names).toEqual([
+        { hash, name: 'b.pdf' },
+        { hash: picture, name: 'evil' },
+      ])
+      expect((await state(people.reader, chat)).messages[0]?.files.map((one) => one.name)).toEqual(['b.pdf'])
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+    })
+    test('a page of messages that no longer read still leads to the history before it (lxorb/orden-issues#2210)', async () => {
+      const chat = await chatOfOwner()
+      const posts = ['oldest', 'bad one', 'bad two', 'newest'].map((body) => postOf(body))
+      await send(people.writer, chat, ...posts)
+      const broken = posts
+        .slice(1, 3)
+        .map((one) => `'${one.message}'`)
+        .join(', ')
+      logs.of(chat).state.db.exec(`update messages set json = '{"broken":true}' where id in (${broken})`)
+      const bodies: string[] = []
+      let next: number | null = Number.MAX_SAFE_INTEGER
+      while (next !== null) {
+        const { json } = await call(env, `/v2/chats/${chat}/state?limit=2&before=${String(next)}`, {
+          token: people.reader,
+        })
+        const page = statePageOf(json)
+        if (!page) throw new Error(`not a state page: ${JSON.stringify(json)}`)
+        bodies.push(...page.messages.map((one) => one.body))
+        next = page.next
+      }
+      expect(bodies).toEqual(['newest', 'oldest'])
+    })
+    test('a post resent after its file name was kept with folders, before names were cleaned, is the same post (lxorb/orden-issues#2210)', async () => {
+      const chat = await chatOfOwner()
+      const hash = await upload(people.writer, new Uint8Array([1, 2, 3, 7]))
+      const post = postOf('the picture', { files: [{ ...file(hash), name: 'a.png' }] })
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+      logs
+        .of(chat)
+        .state.db.exec(
+          `update events set body = replace(body, '"a.png"', '"pictures/a.png"') where message = '${post.message}'`,
+        )
+      const again = await send(people.writer, chat, { ...post, id: id() })
+      expect(again.results[0]).not.toHaveProperty('refused')
     })
     test('a file is let go though another message says its hash in words', async () => {
       const chat = await chatOfOwner()

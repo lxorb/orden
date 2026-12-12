@@ -1,6 +1,6 @@
 import { CHAT_EXTENSION, type Event, type Message, matches, parseSearch, type Who } from '@orden/chats'
 import { EVENTS_A_MINUTE, LONGEST_SEARCH } from '@orden/chats/limits'
-import { newChatOf, postEventsOf } from '@orden/chats/wire'
+import { messageOf, newChatOf, postEventsOf } from '@orden/chats/wire'
 import { Hono } from 'hono'
 import {
   askHub,
@@ -492,7 +492,8 @@ export async function searched(
         body: JSON.stringify({ words }),
       })
       if (!answer?.ok) return []
-      const { messages } = await answer.json<{ messages: Message[] }>()
+      const sent = (await answer.json<{ messages?: unknown }>()).messages
+      const messages = Array.isArray(sent) ? sent.flatMap((one) => messageOf(one) ?? []) : []
       const names = new Map((await membersOf(env, id)).map((one) => [one.who, one.name ?? '']))
       const name = await chatName(env, id)
       return messages

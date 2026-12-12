@@ -13,10 +13,11 @@ import {
   steppedTo,
   VOICE_BARS,
 } from './media'
+import { fileNameOf } from '@orden/chats/file-name'
 
 const file = (type: string, more: Partial<FileRef> = {}): FileRef => ({
   hash: 'a'.repeat(64),
-  name: 'x',
+  name: fileNameOf('x'),
   size: 1,
   type,
   ...more,

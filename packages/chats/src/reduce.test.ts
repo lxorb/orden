@@ -2,6 +2,7 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { apply, type ChatState, chatState } from './reduce'
 import type { Event, Logged, Message, Post, Posting, Who } from './types'
+import { fileNameOf } from './file-name'
 
 const EMIL: Who = 'user:emil'
 const LUCILE: Who = 'user:lucile'
@@ -68,7 +69,7 @@ describe('a post', () => {
           mentions: [LUCILE],
           via: { agent: 'Claude Code' },
           preview: { url: 'https://example.com', title: 'Example' },
-          files: [{ hash: 'a'.repeat(64), name: 'a.png', size: 3, type: 'image/png' }],
+          files: [{ hash: 'a'.repeat(64), name: fileNameOf('a.png'), size: 3, type: 'image/png' }],
         }),
       ]),
     )
@@ -147,7 +148,7 @@ describe('an edit', () => {
     expect(message(state, 'm1').editedAt).toBeUndefined()
   })
   it('replaces the files only when it names files', () => {
-    const file = (name: string) => ({ hash: 'b'.repeat(64), name, size: 1, type: 'text/plain' })
+    const file = (name: string) => ({ hash: 'b'.repeat(64), name: fileNameOf(name), size: 1, type: 'text/plain' })
     const state = stateOf(
       log(
         [EMIL, post('m1', 'one', { files: [file('a.txt')] })],

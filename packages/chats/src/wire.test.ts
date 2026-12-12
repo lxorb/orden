@@ -24,12 +24,13 @@ import {
   statePageOf,
   text,
 } from './wire'
+import { fileNameOf } from './file-name'
 
 const CHAT = 'c_3f9a0c1e5b7d4f2a8c6e0b1d3f5a7c9e'
 const HASH = 'ab'.repeat(32)
 const PICTURE: FileRef = {
   hash: HASH,
-  name: 'figure-4.png',
+  name: fileNameOf('figure-4.png'),
   size: 48_213,
   type: 'image/png',
   width: 1200,
@@ -38,7 +39,7 @@ const PICTURE: FileRef = {
 }
 const VOICE: FileRef = {
   hash: HASH,
-  name: 'voice.ogg',
+  name: fileNameOf('voice.ogg'),
   size: 9000,
   type: 'audio/ogg',
   seconds: 42,
@@ -443,5 +444,59 @@ describe('a reaction named after what every object holds', () => {
     })
     const read = messageOf(JSON.parse(JSON.stringify(state.messages.get('m'))))
     expect(Object.keys(read?.reactions ?? {})).toEqual(['__proto__'])
+  })
+})
+describe('a file name from another person, wherever it comes in (lxorb/orden-issues#2210)', () => {
+  const HOSTILE = [
+    ['../x', 'x'],
+    ['a/b.pdf', 'b.pdf'],
+    ['C:\\x', 'x'],
+    ['a\\..\\b', 'b'],
+    ['evil\u202Etxt.exe', 'eviltxt.exe'],
+    ['bell\u0007.txt', 'bell.txt'],
+    ['..', 'File'],
+    ['/', 'File'],
+    [`${'d/'.repeat(120)}x.pdf`, 'x.pdf'],
+  ] as const
+  const named = (name: string) => ({ ...PICTURE, name })
+  const post = (name: string) => ({ kind: 'post', id: 'e1', message: 'm1', body: '', files: [named(name)] })
+  const logged = (name: string) => ({ ...post(name), seq: 1, at: 10, author: 'user:emil' })
+  const message = (name: string) => {
+    const state = chatState()
+    apply(state, {
+      kind: 'post',
+      id: 'e1',
+      message: 'm1',
+      body: '',
+      files: [PICTURE],
+      seq: 1,
+      at: 10,
+      author: 'user:emil',
+    })
+    const one = [...state.messages.values()][0]
+    return { ...one, files: [named(name)] }
+  }
+  const filed = (one: Event | Logged | undefined) => (one?.kind === 'post' ? one.files?.[0]?.name : undefined)
+  const ways: [string, (name: string) => string | undefined][] = [
+    ['postEventsOf', (name) => filed(postEventsOf(wired({ events: [post(name)] }))?.events[0])],
+    ['eventOf', (name) => filed(eventOf(wired(post(name))) ?? undefined)],
+    ['eventsPageOf', (name) => filed(eventsPageOf(wired({ events: [logged(name)], more: false }))?.events[0])],
+    ['messageOf', (name) => messageOf(wired(message(name)))?.files[0]?.name],
+    [
+      'statePageOf',
+      (name) =>
+        statePageOf(wired({ messages: [message(name)], meta: chatState().meta, seq: 1, next: null }))?.messages[0]
+          ?.files[0]?.name,
+    ],
+    [
+      'serverFrameOf',
+      (name) => {
+        const frame = serverFrameOf(JSON.stringify({ t: 'events', events: [logged(name)] }))
+        return frame?.t === 'events' ? filed(frame.events[0]) : undefined
+      },
+    ],
+  ]
+  it.each(ways)('comes out of %s as a name, never a path', (_, read) => {
+    expect(HOSTILE.map(([given]) => read(given))).toEqual(HOSTILE.map(([, kept]) => kept))
   })
 })

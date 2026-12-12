@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { messageOf } from '../test-account'
 import { estimate } from './estimate'
 import type { Item } from './rows'
+import { fileNameOf } from '@orden/chats/file-name'
 
 function row(more: Partial<Message> = {}, head = true): Item {
   return {
@@ -23,7 +24,7 @@ test('long words wrap into more lines at a narrower column', () => {
 test('a picture is as tall as it will be drawn, from the size the sender stated', () => {
   const picture = row({
     body: '',
-    files: [{ hash: 'a', name: 'p', size: 1, type: 'image/webp', width: 960, height: 720 }],
+    files: [{ hash: 'a', name: fileNameOf('p'), size: 1, type: 'image/webp', width: 960, height: 720 }],
   })
   expect(estimate(picture, 1000)).toBe(30 + 360 + 6)
 })

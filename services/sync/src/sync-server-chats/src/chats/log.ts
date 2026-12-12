@@ -1,7 +1,7 @@
 import type { Event, Logged, Message, Post, Who } from '@orden/chats'
 import { hiddenEvent, seenBy } from '@orden/chats/hidden'
 import { MOST_BEHIND, MOST_PAGE, TYPING_EVERY } from '@orden/chats/limits'
-import { clientFrameOf, isWho, type Refusal, type ServerFrame } from '@orden/chats/wire'
+import { clientFrameOf, eventOf, isWho, messageOf, type Refusal, type ServerFrame } from '@orden/chats/wire'
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
   places,
@@ -112,6 +112,10 @@ function say(socket: WebSocket, frame: ServerFrame): void {
 function wholeIn(value: string | null): number | null {
   if (value === null || !/^\d{1,16}$/.test(value)) return null
   return Number(value)
+}
+function scheduledPost(text: string): Post | null {
+  const post = eventOf(JSON.parse(text))
+  return post?.kind === 'post' ? post : null
 }
 export class ChatLog implements DurableObject {
   private ready = false
@@ -531,12 +535,11 @@ export class ChatLog implements DurableObject {
         who,
       )
       .toArray()
-      .map((one) => ({
-        id: one.id,
-        sendAt: one.send_at,
-        post: JSON.parse(one.post) as Post,
-        ...(one.refused ? { refused: one.refused as Refusal } : {}),
-      }))
+      .flatMap((one) => {
+        const post = scheduledPost(one.post)
+        if (!post) return []
+        return [{ id: one.id, sendAt: one.send_at, post, ...(one.refused ? { refused: one.refused as Refusal } : {}) }]
+      })
   }
   private async placeDue(now: number): Promise<void> {
     const chat = this.chatId()
@@ -578,7 +581,8 @@ export class ChatLog implements DurableObject {
     const id = hubIdOf(who)
     const guest = who.startsWith('guest:')
     const reached = await reachAs(this.env, { id, guest }, chat)
-    const post = JSON.parse(one.post) as Post
+    const post = scheduledPost(one.post)
+    if (!post) throw new Error(`scheduled post ${one.id} does not read as a post, so it waits unplaced`)
     const answer = reached
       ? await this.take(
           { who, id, guest, role: reached.role, ...(one.device ? { device: one.device } : {}) },
@@ -670,7 +674,7 @@ export class ChatLog implements DurableObject {
   private messageById(id: string | null): Message | null {
     if (!id) return null
     const row = this.sql.exec<{ json: string }>('select json from messages where id = ?', id).toArray()[0]
-    return row ? (JSON.parse(row.json) as Message) : null
+    return row ? messageOf(JSON.parse(row.json)) : null
   }
   private statePage(query: URLSearchParams, hides: ReadonlySet<Who>) {
     const limit = Math.max(1, Math.min(wholeIn(query.get('limit')) ?? MOST_MESSAGES, MOST_MESSAGES))
@@ -690,17 +694,22 @@ export class ChatLog implements DurableObject {
       .toArray()
     const messages: Message[] = []
     let bytes = 0
+    let read = 0
+    let last: number | null = null
     for (const row of rows.slice(0, limit)) {
       bytes += row.json.length
-      if (bytes > MOST_PAGE_BYTES && messages.length) break
-      messages.push(JSON.parse(row.json) as Message)
+      if (bytes > MOST_PAGE_BYTES && read) break
+      read += 1
+      last = row.seq
+      const message = messageOf(JSON.parse(row.json))
+      if (message) messages.push(message)
     }
-    const more = messages.length < rows.length
+    const more = read < rows.length
     return {
       messages: this.seenWithout(messages, hides),
       meta: metaOf(this.sql),
       seq: head,
-      next: more ? (messages.at(-1)?.seq ?? null) : null,
+      next: more ? last : null,
     }
   }
   private seenWithout(messages: readonly Message[], hides: ReadonlySet<Who>): Message[] {
@@ -756,7 +765,7 @@ export class ChatLog implements DurableObject {
           )
           .toArray()
     return this.seenWithout(
-      rows.map((row) => JSON.parse(row.json) as Message),
+      rows.flatMap((row) => messageOf(JSON.parse(row.json)) ?? []),
       hides,
     )
   }

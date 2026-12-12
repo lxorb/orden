@@ -1,6 +1,7 @@
 import { apply, chatState, judged, samePost } from '@orden/chats'
 import type { Event, FileRef, Logged, Mention, Message, Meta, Post, Preview, Role, Who } from '@orden/chats'
 import { BURST_POSTS, BURST_SECONDS, EVENTS_A_MINUTE } from '@orden/chats/limits'
+import { fileNameOf } from '@orden/chats/file-name'
 import type { Refusal } from '@orden/chats/wire'
 
 export const INVALID: Refusal = 'invalid'
@@ -221,7 +222,7 @@ export function place(
 function namedBy(files: readonly FileRef[] | undefined, preview: Preview | undefined): FileRef[] {
   const picture = preview?.picture
   const named = [...(files ?? [])]
-  if (picture) named.push({ hash: picture, name: preview.title, size: 0, type: 'image/webp' })
+  if (picture) named.push({ hash: picture, name: fileNameOf(preview.title), size: 0, type: 'image/webp' })
   return named
 }
 function frees(event: Event): boolean {

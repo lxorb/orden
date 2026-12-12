@@ -1,4 +1,5 @@
 import type { Event, FileRef, Message, Poll, Post, Posting, Role, Who } from './types'
+import { fileNameOf } from './file-name'
 
 export type Action =
   'read' | 'post' | 'edit-own' | 'delete-own' | 'delete-any' | 'pin' | 'topic' | 'posting' | 'slowmode'
@@ -67,7 +68,10 @@ export function judged(
   return null
 }
 const sameFile = (one: FileRef, other: FileRef | undefined) =>
-  one.hash === other?.hash && one.name === other.name && one.size === other.size && one.type === other.type
+  one.hash === other?.hash &&
+  fileNameOf(one.name) === fileNameOf(other.name) &&
+  one.size === other.size &&
+  one.type === other.type
 const samePoll = (one: Poll | undefined, other: Poll | undefined) =>
   one === undefined || other === undefined
     ? one === other
