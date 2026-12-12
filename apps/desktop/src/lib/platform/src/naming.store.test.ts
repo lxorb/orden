@@ -695,7 +695,13 @@ describe('a new note, made where its name was taken after it was looked for', ()
     ['a part taken out of a note', 'Race.md', 'Race 2.md', () => takenOut('/space/Work/Plan.md', '# Race\n\nwords\n')],
     ['a web tab kept', 'Race.url', 'Race 2.url', () => keptAs('web')],
     ['a terminal kept', 'Race.term', 'Race 2.term', () => keptAs('terminal')],
+    ['a note made a website', 'Race.url', 'Race 2.url', () => madeWebsite('/space/Work/Race.md')],
   ]
+  async function madeWebsite(path: string) {
+    files.set(path, '---\nurl: https://race.example/\ntitle: Race\n---\n# Race\n\n<https://race.example/>\n')
+    await workspace.loadTree()
+    await workspace.openWeb(path)
+  }
   async function takenOut(path: string, part: string) {
     await workspace.open(path)
     const text = `# Plan\n\n${part}`

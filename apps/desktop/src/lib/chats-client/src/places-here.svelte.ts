@@ -3,7 +3,7 @@ import { CHAT_EXTENSION, chatOf, chatText } from '@orden/chats'
 import { untrack } from 'svelte'
 import { isRetiredChat } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeNewNote } from '../../file-writes/src/api'
 import { chatsOn } from '../../gates/src/api'
 import { invoke, joinPath, spaceHolding } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
@@ -17,9 +17,11 @@ async function make(folder: string, name: string): Promise<ChatPlace | null> {
   if (!space || !remote) return null
   const pointer = await makeChat(remote)
   if (!pointer) return null
-  const path = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}${CHAT_EXTENSION}`))
   const text = chatText(pointer)
-  await writeFile(path, text)
+  const path = await writeNewNote(
+    joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}${CHAT_EXTENSION}`)),
+    text,
+  )
   await workspace.fileCame(path, 'file')
   sync.wrote(path, text)
   void sync.pass().catch(() => false)

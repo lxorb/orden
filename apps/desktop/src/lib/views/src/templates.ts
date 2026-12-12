@@ -16,7 +16,7 @@ import {
   vaultTemplates,
 } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeNewNote } from '../../file-writes/src/api'
 import { nowHere } from './days'
 
 export const templatesFolder = async (root: string): Promise<string> => (await vaultTemplates(root)) || 'Templates'
@@ -68,8 +68,7 @@ export async function pickTemplate(): Promise<void> {
   const dir = active && within(space.root, active, space.root) !== null ? folderOf(active) : space.root
   const make = async (template: string) => {
     const name = await workspace.freeNameOnDisk(dir, 'Untitled.md')
-    const path = joinPath(dir, name)
-    await writeFile(path, await templateWords(template, shownName(name)))
+    const path = await writeNewNote(joinPath(dir, name), await templateWords(template, shownName(name)))
     await workspace.loadTree()
     await workspace.fileCame(path, 'file')
     await workspace.open(path)

@@ -93,6 +93,37 @@ test('only this module writes a file by save_asset, write_bytes or write_highlig
     .filter((path) => /['"`](save_asset|write_bytes|write_highlights)['"`]/.test(readFileSync(join(lib, path), 'utf8')))
   expect(found).toEqual([])
 })
+test('a free name is only a first try: no file both picks a name and writes plainly, but those named here, each for its reason (a ratchet: it only narrows)', () => {
+  const lib = join(import.meta.dirname, '../..')
+  const allowed: Record<string, string> = {
+    'agent-host/src/tasks.ts':
+      'makes its row through writeIfAbsent, exact or refused; writeFile rewrites a note that is there',
+    'files-out/src/save.ts':
+      'exports outside the spaces; not cured: files beside an export and the phone Exports folder',
+    'views/src/new-database.ts': 'not cured: the browser store does not know fresh_folder yet',
+    'views/src/running.ts': 'reads the list for a name; writeFile rewrites the template that is there',
+    'web-backend/src/web/commands.ts': 'is the browser store, whose claim is the one this rule leans on',
+    'web-tab/src/convert.ts': 'writeFile rewrites the note that became a website',
+    'workspace/src/composing.ts': 'writeFile rewrites the note a part was taken out of',
+    'workspace/src/copying.ts': 'writeInTurn rewrites the links of copied notes that are there',
+    'workspace/src/placing.ts': 'writeFile rewrites a same-site shortcut on purpose (over)',
+    'workspace/src/saving.svelte.ts':
+      'not cured: a draft claims its name and is written later by the save of the editor',
+    'workspace/src/undoing.ts':
+      'renames with rename_note, which never replaces; its writes rewrite notes that are there',
+  }
+  const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(/
+  const writes = /\bwrite(File|Bytes|InTurn|Taking)\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
+  const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
+    .map((path) => path.split('\\').join('/'))
+    .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
+    .filter((path) => {
+      const text = readFileSync(join(lib, path), 'utf8')
+      return picks.test(text) && writes.test(text)
+    })
+    .sort()
+  expect(found).toEqual(Object.keys(allowed).sort())
+})
 test('a note written anywhere outside the open editor is written in its turn, so sync hears it', () => {
   const lib = join(import.meta.dirname, '../..')
   const writers = [

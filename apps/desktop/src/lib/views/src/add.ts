@@ -7,7 +7,7 @@ import { templatePath, templateWords } from './templates'
 import { rows } from '../../rows/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { workspace } from '../../workspace/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeNewNote } from '../../file-writes/src/api'
 import { bare, isNoteProperty } from './columns'
 
 export interface NewNote {
@@ -100,8 +100,7 @@ export async function addNote(
     joinedProperties(place.properties, groupProperties(group), askedProperties(made.properties)),
   )
   Object.assign(props, idFor(base, space))
-  const path = joinPath(dir, name)
-  await writeFile(path, withProperties(words, props))
+  const path = await writeNewNote(joinPath(dir, name), withProperties(words, props))
   await workspace.loadTree()
   await workspace.fileCame(path, 'file')
   if (made.open !== false) await workspace.open(path)

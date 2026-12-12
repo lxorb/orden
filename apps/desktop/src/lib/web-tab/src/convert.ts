@@ -11,7 +11,7 @@ import {
   joinPath,
 } from '../../platform/src/api'
 import { type NoteDoc } from '../../documents/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeFile, writeNewNote } from '../../file-writes/src/api'
 import type { Space } from '../../workspace/src/api'
 import type { Protection } from '../../protect/src/api'
 import { keptBody, webTitleOf, webUrlOf } from './note'
@@ -45,11 +45,9 @@ export async function asShortcut(ws: Converts, path: string): Promise<string | n
   const said = there === null ? null : readWebFile(shortcut, there)
   const already = said !== null && sameSite(said.home ?? said.url, url)
   const free = taken && !already ? await ws.freeNameOnDisk(folderOf(path), nameOf(shortcut)) : null
-  const target = free === null ? shortcut : joinPath(folderOf(path), free)
-  if (!already) {
-    ws.showEntry(ws.freshEntry(target, false))
-    await writeFile(target, written)
-  }
+  const wanted = free === null ? shortcut : joinPath(folderOf(path), free)
+  const target = already ? wanted : await writeNewNote(wanted, written)
+  if (!already) ws.showEntry(ws.freshEntry(target, false))
   ws.protection.copied(path, target, ws.rootHolding(path), ws.rootHolding(target))
   const kept = keptBody(text)
   if (kept === null) {

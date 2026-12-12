@@ -5,7 +5,7 @@ import { storeBeside, workspace } from '../../../workspace/src/api'
 import { canWriteAt } from '../../../sharing/src/api'
 import { folderOf, joinPath } from '../../../platform/src/api'
 import { showQuickAdd } from '@orden/contracts'
-import { writeFile } from '../../../file-writes/src/api'
+import { writeNewNote } from '../../../file-writes/src/api'
 import type { ChatPage } from './chat.svelte'
 import { noteNameOf, quoted, taskWords } from './keep-words'
 import { nameOf } from './people'
@@ -30,7 +30,7 @@ export async function saveAsNote(page: ChatPage, message: Message, space: string
   if (!entry?.path || !canWriteAt(entry.path)) return
   const folder = folderOf(entry.path)
   const name = noteNameOf(message.body, entry.name ?? 'Chat')
-  const path = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}.md`))
+  const asked = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}.md`))
   const replies = message.replies ? await store().history(page.id, { parent: message.id, limit: 200 }) : []
   const parts: string[] = []
   for (const one of [message, ...replies.filter((reply) => !reply.deleted)]) {
@@ -42,12 +42,12 @@ export async function saveAsNote(page: ChatPage, message: Message, space: string
             .then((answer) => answer.arrayBuffer())
             .catch(() => null)
         : null
-      const kept = bytes ? await storeBeside(bytes, path, file.name) : null
+      const kept = bytes ? await storeBeside(bytes, asked, file.name) : null
       if (kept) files.push(kept)
     }
     parts.push(quoted(nameOf(one.author, page.members, space), fullTime(one.at), one.body, files))
   }
-  await writeFile(path, `${parts.join('\n\n')}\n\n${linkBack(page, message)}\n`)
+  const path = await writeNewNote(asked, `${parts.join('\n\n')}\n\n${linkBack(page, message)}\n`)
   await workspace.fileCame(path, 'file')
   await workspace.open(path)
 }

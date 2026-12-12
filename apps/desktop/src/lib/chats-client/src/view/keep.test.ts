@@ -5,9 +5,9 @@ const wrote = vi.hoisted(() => [] as string[])
 const readOnly = vi.hoisted(() => new Set<string>())
 vi.mock('../../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../../file-writes/src/api')>()),
-  writeFile: (path: string) => {
+  writeNewNote: (path: string) => {
     wrote.push(path)
-    return Promise.resolve()
+    return Promise.resolve(path)
   },
 }))
 vi.mock('../../../workspace/src/api', () => ({

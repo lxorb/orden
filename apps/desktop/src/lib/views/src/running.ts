@@ -21,7 +21,7 @@ import { notify } from '../../notify/src/api'
 import { rows, noteRowsOf, type RowsChange } from '../../rows/src/api'
 import { basesOn } from '../../gates/src/api'
 import { workspace } from '../../workspace/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeFile, writeIfAbsent } from '../../file-writes/src/api'
 import { writeEach } from './act'
 import { type HeldBase, planned } from './automate'
 import { guardedAt } from './guard'
@@ -247,11 +247,13 @@ async function makeRepeats(turn: Turn) {
     await turn.write(async () => {
       await invoke('create_folder', { path: to }).catch(() => undefined)
       const title = `${row.file.basename} ${due.day}`
-      const name = await workspace.freeNameOnDisk(to, `${title}.md`)
-      if (name === `${title}.md`) {
-        const words = await templateWords(path, title)
-        const at = joinPath(to, name)
-        await writeFile(at, due.missed.length ? withProperties(words, { missed: due.missed }) : words)
+      const at = joinPath(to, `${title}.md`)
+      const words = await templateWords(path, title)
+      const listed = workspace.freeName(to, `${title}.md`) !== `${title}.md`
+      if (
+        !listed &&
+        (await writeIfAbsent(at, due.missed.length ? withProperties(words, { missed: due.missed }) : words))
+      ) {
         await workspace.fileCame(at, 'file')
       }
       await writeFile(path, withProperties(template, { made: due.day }))

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const { written, template, moved, plan, before, writing, trusted, ran, shut } = vi.hoisted(() => ({
+const { written, listed, template, moved, plan, before, writing, trusted, ran, shut } = vi.hoisted(() => ({
   shut: new Set<string>(),
   trusted: { yes: true },
   ran: [] as { base: { guarded?: boolean } }[][],
   writing: { pairs: [] as unknown[], changed: true, now: 0, most: 0, hold: Promise.resolve() },
   before: [] as unknown[][],
   written: new Map<string, string>(),
+  listed: new Set<string>(),
   template: { folder: '' },
   moved: [] as string[],
   plan: { folder: '' },
@@ -44,7 +45,7 @@ vi.mock('../../workspace/src/api', () => ({
     move: async (from: string, to: string) => void moved.push(`${from} -> ${to}`),
     activeSpace: { id: 'shared', name: 'Shared', root: '/s/Shared' },
     documentAt: () => null,
-    freeName: (_dir: string, wanted: string) => wanted,
+    freeName: (dir: string, wanted: string) => (listed.has(`${dir}/${wanted}`) ? `${wanted} 2` : wanted),
     freeNameOnDisk: (dir: string, wanted: string) =>
       Promise.resolve(written.has(`${dir}/${wanted}`) ? wanted.replace(/\.md$/, ' 2.md') : wanted),
     fileCame: async () => undefined,
@@ -79,6 +80,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),
   writeFile: async (path: string, content: string) => void written.set(path, content),
+  writeIfAbsent: async (path: string, content: string) => !written.has(path) && !!written.set(path, content),
 }))
 vi.mock('../../protect/src/api', () => ({
   protection: { locked: (path: string) => [...shut].some((one) => path.startsWith(one)) },
@@ -174,6 +176,13 @@ describe("a repeating template's note", () => {
     template.folder = 'Journal'
     await repeatTemplates()
     expect(written.has('/s/Shared/Journal/Daily 2026-10-24.md')).toBe(true)
+  })
+  test('is not made where the list holds its name though the disk does not, as a note kept away does', async () => {
+    template.folder = 'Journal'
+    listed.add('/s/Shared/Journal/Daily 2026-10-24.md')
+    await repeatTemplates()
+    listed.clear()
+    expect(written.has('/s/Shared/Journal/Daily 2026-10-24.md')).toBe(false)
   })
   test('is not made, nor the template written, while the template is behind a lock', async () => {
     template.folder = 'Journal'

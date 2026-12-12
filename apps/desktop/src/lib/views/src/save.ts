@@ -2,7 +2,7 @@ import { basesOn } from '../../gates/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { joinPath } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeNewNote } from '../../file-writes/src/api'
 import { openBaseFile } from './open'
 
 function baseFileName(name: string): string {
@@ -19,8 +19,7 @@ export function copiesToBase(): boolean {
 export async function copyToBase(yaml: string, name: string): Promise<string | null> {
   const root = workspace.activeSpace?.root
   if (root === undefined || !copiesToBase()) return null
-  const path = joinPath(root, await workspace.freeNameOnDisk(root, baseFileName(name)))
-  await writeFile(path, yaml)
+  const path = await writeNewNote(joinPath(root, await workspace.freeNameOnDisk(root, baseFileName(name))), yaml)
   await workspace.loadTree()
   await workspace.fileCame(path, 'file')
   openBaseFile(path)
