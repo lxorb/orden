@@ -382,13 +382,14 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     drive.typed(shell.mark(marks / "after-off") + "\r")
     check(drive.wrote(marks / "after-off") == "42", f"6. off, it is the same shell, still holding its mark ({drive.wrote(marks / 'after-off', 1)!r})")
     check(drive.button(TERMINAL_TURN) is None, f"6. off, a terminal offers no turn button ({drive.button(TERMINAL_TURN)!r})")
-    drive.run(
-        "orden.workspace.openUnsaved('explorer', JSON.stringify({ folder: "
+    opened = drive.run(
+        "return orden.workspace.openUnsaved('explorer', JSON.stringify({ folder: "
         + json.dumps(str(tmp))
-        + ", back: [], ahead: [] }), 'Off'); return true"
+        + ", back: [], ahead: [] }), 'Off').id"
     )
-    time.sleep(2)
-    check(drive.button(EXPLORER_TURN) is None, f"6. off, an explorer offers no turn button ({drive.button(EXPLORER_TURN)!r})")
+    gone = drive.app.until(f"return !orden.workspace.tabs.some((one) => one.id === {json.dumps(opened)}) || null", 10)
+    check(isinstance(opened, str) and gone is True, f"6. off, an explorer asked for is closed at once ({opened!r})")
+    check(drive.button(EXPLORER_TURN) is None, f"6. off, no explorer turn button is drawn ({drive.button(EXPLORER_TURN)!r})")
     drive.shot("6-off")
     gate(drive, True)
     terminal(drive, tmp, "turn-again", shell.id)

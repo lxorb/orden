@@ -536,7 +536,7 @@
   "scripts/textsize-drive.py": 9,
   "scripts/todo-picks-drive.py": 15,
   "scripts/tools-freeze-drive.py": 23,
-  "scripts/turn-drive.py": 24,
+  "scripts/turn-drive.py": 23,
   "scripts/watch-drive.py": 5,
   "scripts/wayland-418.py": 24,
   "scripts/wayland-drive.py": 18,
