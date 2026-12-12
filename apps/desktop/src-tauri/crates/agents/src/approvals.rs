@@ -513,6 +513,22 @@ mod tests {
         }
     }
     #[test]
+    fn the_card_offers_always_for_the_very_categories_the_crate_keeps_it_for() {
+        let page = include_str!("../../../../src/lib/ai-chat/src/chat/approvals.ts");
+        let (_, list) = page.split_once("const EVERYDAY = new Set([").expect("EVERYDAY");
+        let (list, _) = list.split_once("])").expect("its end");
+        let mut offered: Vec<&str> = list.split('\'').skip(1).step_by(2).collect();
+        let mut kept: Vec<String> = ALWAYS_OFFERED
+            .iter()
+            .map(|category| {
+                serde_json::to_value(category).expect("a name").as_str().expect("text").to_owned()
+            })
+            .collect();
+        offered.sort_unstable();
+        kept.sort();
+        assert_eq!(offered, kept);
+    }
+    #[test]
     fn an_always_is_kept_before_anyone_can_see_the_question_allowed() {
         let mut grant = Grant::own("order-agent".into(), "Order");
         grant.thread = Some("order-t".into());
