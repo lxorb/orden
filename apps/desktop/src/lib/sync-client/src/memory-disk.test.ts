@@ -56,3 +56,36 @@ describe('the memory disk removes a file as the app does (app-world.ts remove)',
     expect(await disk.exists('/s/Plan.md')).toBe(false)
   })
 })
+describe('the memory disk looks at a file as read_note and file_there do (notes.rs words_of, there_or_unsure)', () => {
+  const said = (read: Awaited<ReturnType<MemoryDisk['look']>>) => {
+    switch (read.kind) {
+      case 'text':
+        return read.text
+      case 'gone':
+        return 'gone'
+      case 'unread':
+        return 'unread'
+      default: {
+        const left: never = read
+        return left
+      }
+    }
+  }
+  test('words past a byte order mark, nothing for nothing there, and unread for bytes that are not words or a folder', async () => {
+    const disk = new MemoryDisk()
+    await disk.write('/s/Plan.md', '\uFEFF# Plan\n')
+    await disk.writeBytes('/s/Words.md', new TextEncoder().encode('# Words\n'))
+    await disk.writeBytes('/s/Latin.md', new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
+    await disk.mkdir('/s/Folder.md')
+    const looked = await Promise.all(
+      ['/s/Plan.md', '/s/Words.md', '/s/Latin.md', '/s/Folder.md', '/s/Gone.md'].map(async (path) =>
+        said(await disk.look(path)),
+      ),
+    )
+    expect(looked).toEqual(['# Plan\n', '# Words\n', 'unread', 'unread', 'gone'])
+  })
+  test('refuses to remove what is not there, as delete_note and trash_item do', async () => {
+    const disk = new MemoryDisk()
+    await expect(disk.remove('/s/Gone.md', 'file')).rejects.toThrow('nothing is at /s/Gone.md')
+  })
+})

@@ -1,7 +1,7 @@
 import { nameKey, syncDeletes } from '@orden/sync-core'
 import { iCloud, isReserved } from '../../platform/src/api'
 import { folderOf, nameOf } from './places'
-import type { Disk, FileKind, World } from './world'
+import type { Disk, FileKind, Read, World } from './world'
 
 const bare = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
 function settled<T>(run: () => T): Promise<T> {
@@ -9,6 +9,14 @@ function settled<T>(run: () => T): Promise<T> {
     return Promise.resolve(run())
   } catch (error) {
     return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+  }
+}
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+function wordsOf(bytes: Uint8Array): string | null {
+  try {
+    return strict.decode(bytes)
+  } catch {
+    return null
   }
 }
 export class MemoryDisk implements Disk {
@@ -28,6 +36,15 @@ export class MemoryDisk implements Disk {
   }
   read(path: string): Promise<string | null> {
     return settled(() => this.files.get(this.found(path) ?? path) ?? null)
+  }
+  look(path: string): Promise<Read> {
+    return settled(() => {
+      const at = this.found(path) ?? path
+      const bytes = this.bytes.get(at)
+      const text = this.files.get(at) ?? (bytes ? wordsOf(bytes) : null)
+      if (text !== null) return { kind: 'text', text: text.replace(/^\uFEFF/, '') }
+      return bytes || this.folders.has(at) ? { kind: 'unread' } : { kind: 'gone' }
+    })
   }
   write(path: string, text: string): Promise<void> {
     return settled(() => {
@@ -90,6 +107,7 @@ export class MemoryDisk implements Disk {
       const at = this.found(path) ?? path
       const text = this.files.get(at)
       const folder = kind === 'folder' || (kind === undefined && this.folders.has(at))
+      if (text === undefined && !this.bytes.has(at) && !this.folders.has(at)) throw new Error(`nothing is at ${path}`)
       if (text?.trim()) this.kept.push({ path: at, text })
       if (!syncDeletes(at, folder ? 'folder' : 'file') || (!folder && text === undefined && this.bytes.has(at))) {
         this.bin(at)

@@ -4,8 +4,10 @@ import type { Blobs } from './files'
 
 export type Route = 'prepare' | 'ops' | 'feed' | 'pull' | 'push' | 'keep'
 export type FileKind = 'file' | 'folder'
+export type Read = { kind: 'text'; text: string } | { kind: 'gone' } | { kind: 'unread' }
 export interface Disk {
   read(path: string): Promise<string | null>
+  look(path: string): Promise<Read>
   write(path: string, text: string): Promise<void>
   keep(path: string, text: string): Promise<void>
   move(from: string, to: string, kind: FileKind): Promise<void>

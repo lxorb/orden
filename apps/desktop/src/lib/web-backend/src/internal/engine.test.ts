@@ -54,6 +54,13 @@ function commandsDisk(): Disk {
   const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/'))
   return {
     read: (path) => webInvoke<string>('read_note', { path }).catch(() => null),
+    async look(path) {
+      const text = await webInvoke<string>('read_note', { path }).catch(() => null)
+      if (text !== null) return { kind: 'text', text }
+      return (await webInvoke<boolean>('path_exists', { path }).catch(() => true))
+        ? { kind: 'unread' }
+        : { kind: 'gone' }
+    },
     async write(path, text) {
       await webInvoke('create_folder', { path: folderOf(path) })
       await webInvoke('write_note', { path, content: text })

@@ -35,6 +35,13 @@ const stamped = (path: string) =>
         (there) => there === true,
         () => false,
       )
+const seen = (path: string): Promise<boolean> =>
+  isNative()
+    ? invoke<boolean>('file_there', { path }).catch(() => true)
+    : invoke<unknown>('path_exists', { path, ...raw() }).then(
+        (there) => there === true,
+        () => true,
+      )
 const thereOrUnsure = (path: string): Promise<boolean> =>
   isNative() ? invoke<boolean>('file_there', { path }).catch(() => true) : stamped(path)
 function diskOf(telling: Telling): Disk {
@@ -49,6 +56,11 @@ function diskOf(telling: Telling): Disk {
   }
   return {
     read: (path) => invoke<string>('read_note', { path, ...raw() }).catch(() => null),
+    async look(path) {
+      const text = await invoke<string>('read_note', { path, ...raw() }).catch(() => null)
+      if (text !== null) return { kind: 'text', text }
+      return (await seen(path)) ? { kind: 'unread' } : { kind: 'gone' }
+    },
     async write(path, text) {
       await into(telling, path)
       const fresh = !(await stamped(path))

@@ -8,8 +8,11 @@ const unreadable = new Set<string>()
 const deleted: string[] = []
 const saved: unknown[][] = []
 const rootIs: { there: boolean; mounted: boolean | null } = { there: true, mounted: false }
+const host = { native: false, unsure: false }
 vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
+  get isNative() {
+    return host.native
+  },
   isDesktop: false,
   platform: () => 'web',
   joinPath: (dir: string, name: string) => `${dir}/${name}`,
@@ -54,7 +57,10 @@ vi.mock('../../platform/src/tauri', () => ({
       return rootIs.mounted === null ? Promise.reject(new Error('no device')) : Promise.resolve(rootIs.mounted)
     }
     if (command === 'file_stamp') return Promise.resolve(null)
-    if (command === 'path_exists') return Promise.resolve(notes.has(path) || unreadable.has(path))
+    if (command === 'path_exists' || command === 'file_there') {
+      if (host.unsure) return Promise.reject(new Error('the disk would not say'))
+      return Promise.resolve(notes.has(path) || unreadable.has(path))
+    }
     if (command === 'delete_note') {
       deleted.push(path)
       notes.delete(path)
@@ -84,6 +90,8 @@ beforeEach(() => {
   saved.length = 0
   unreadable.clear()
   deleted.length = 0
+  host.native = false
+  host.unsure = false
 })
 describe("the browser's disk, as the v2 engine sees it", () => {
   const telling = {} as Parameters<typeof appWorld>[1]
@@ -241,6 +249,22 @@ describe('a file another device deleted', () => {
     await appWorld(() => null, telling).disk.remove('/s/Scan.pdf', 'file')
     expect(gone).toEqual([['/s/Scan.pdf', 'file', 'trash:/s/Scan.pdf']])
   })
+})
+describe('a file looked at', () => {
+  const telling = {} as Parameters<typeof appWorld>[1]
+  test.each([false, true])(
+    'reads as words, is not there, or is there and does not read (native: %s)',
+    async (native) => {
+      host.native = native
+      unreadable.add('/s/Latin.md')
+      const { disk } = appWorld(() => null, telling)
+      expect(await disk.look('/s/Plan.md')).toEqual({ kind: 'text', text: '# Plan\n' })
+      expect(await disk.look('/s/Gone.md')).toEqual({ kind: 'gone' })
+      expect(await disk.look('/s/Latin.md')).toEqual({ kind: 'unread' })
+      host.unsure = true
+      expect(await disk.look('/s/Gone.md')).toEqual({ kind: 'unread' })
+    },
+  )
 })
 describe('a note removed for good', () => {
   const telling = { gone: () => Promise.resolve() } as unknown as Parameters<typeof appWorld>[1]
