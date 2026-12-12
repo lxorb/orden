@@ -18,6 +18,15 @@ def config_of(identifier: str) -> pathlib.Path:
     return pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / identifier
 def failed(said: Any) -> bool:
     return said in (None, False) or (isinstance(said, dict) and "error" in said)
+def waited(look: Callable[[], Any], seconds: float = 30, every: float = 0.25) -> Any:
+    last: Any = None
+    stop = time.monotonic() + seconds
+    while time.monotonic() < stop:
+        last = look()
+        if not failed(last):
+            return last
+        time.sleep(every)
+    return None if isinstance(last, dict) else last
 class App:
     def __init__(self, port: int, secret: str, patience: float = 20, pid: int = 0) -> None:
         self.port, self.secret, self.patience, self.pid = port, secret, patience, pid
@@ -39,14 +48,7 @@ class App:
         said = self.answer(code, seconds)
         return said.get("value") if said.get("ok", said.get("status") == "ok") else said
     def until(self, code: str, seconds: float = 30, every: float = 0.25) -> Any:
-        last: Any = None
-        stop = time.monotonic() + seconds
-        while time.monotonic() < stop:
-            last = self.eval(code)
-            if not failed(last):
-                return last
-            time.sleep(every)
-        return None if isinstance(last, dict) else last
+        return waited(lambda: self.eval(code), seconds, every)
 def endpoint(
     config: pathlib.Path,
     pid: int = 0,
