@@ -1,17 +1,6 @@
 import type { DialogAnswer } from '@orden/contracts'
-import { downloadStarted, giveOut } from '../../downloads/src/api'
-import {
-  keep,
-  storedText,
-  folderOf,
-  nameOf,
-  invoke,
-  isMobile,
-  isNative,
-  joinPath,
-  handOut,
-  handsOut,
-} from '../../platform/src/api'
+import { chooseSaveTarget, downloadStarted, giveOut, savedTo } from '../../downloads/src/api'
+import { folderOf, nameOf, invoke, isMobile, isNative, joinPath, handOut, handsOut } from '../../platform/src/api'
 import { writeBytes, writeFile as writeText } from '../../file-writes/src/api'
 import { numbered } from '@orden/markdown/paths'
 import { stemOf } from '@orden/markdown/shown'
@@ -28,12 +17,7 @@ export type Payload =
       folder: boolean
       relink?: (landed: ReadonlyMap<string, string>) => string | Uint8Array
     }
-const FOLDER_KEY = 'orden:export-folder'
 const EXPORTS = 'Exports'
-function remember(target: string) {
-  const folder = folderOf(target)
-  if (folder) keep(FOLDER_KEY, folder)
-}
 export async function chooseTarget(
   name: string,
   extension: string,
@@ -45,13 +29,7 @@ export async function chooseTarget(
     if (chosen) downloadStarted(nameOf(chosen))
     return chosen
   }
-  const { save } = await import('@tauri-apps/plugin-dialog')
-  const file = fileNameFor(name, extension)
-  const folder = storedText(FOLDER_KEY)
-  const target = await save({
-    defaultPath: folder ? joinPath(folder, file) : file,
-    filters: [{ name: label, extensions: [extension] }],
-  })
+  const target = await chooseSaveTarget(fileNameFor(name, extension), [{ name: label, extensions: [extension] }])
   if (target) downloadStarted(nameOf(target))
   return target
 }
@@ -167,7 +145,7 @@ export async function deliver(
   if (!target) return null
   await writePayload(target, payload)
   if (answer) return target
-  remember(target)
+  await savedTo(target)
   await reveal(target)
   return target
 }

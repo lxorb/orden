@@ -4,7 +4,7 @@
   import { decodeTarget } from '@orden/markdown/links'
   import type { Shown } from '../shapes'
   import { cubicOut } from 'svelte/easing'
-  import { downloadStarted } from '../../../downloads/src/api'
+  import { downloadStarted, savesHere } from '../../../downloads/src/api'
   import { dur, fade, fly, localNumber, scale, slide } from '../../../platform/src/api'
   import { host } from './host'
   import { Avatar } from '../../../faces/src/api'
@@ -21,7 +21,7 @@
   import PollCard from './PollCard.svelte'
   import Reactions from './Reactions.svelte'
   import { readableSize } from '../../../accounts/src/api'
-  import { fileUrl } from './urls.svelte'
+  import { fileUrl, saveFile } from './urls.svelte'
   import { tip } from './tips.svelte'
   import Voice from './Voice.svelte'
   import { clockOf, fullTime, timeOf } from './when'
@@ -241,7 +241,8 @@
           class="file"
           href={fileUrl(page.id, file.hash)}
           download={file.name}
-          onclick={(event) => downloadStarted(file.name, { element: event.currentTarget })}
+          onclick={(event) =>
+            savesHere() ? saveFile(event, page.id, file) : downloadStarted(file.name, { element: event.currentTarget })}
           use:tip={() => file.name}
         >
           <Glyph name="file" />

@@ -1,8 +1,41 @@
-import { handOut, handsOut } from '../../platform/src/api'
-import { downloadStarted } from './api'
+import { portOf } from '@orden/contracts'
+import { diskName } from '@orden/markdown/disk-names'
+import { folderOf, handOut, handsOut, joinPath, keep, nameOf, storedText } from '../../platform/src/api'
+import { said } from '../../ui-kit/src/api'
+import { downloadStarted, lastPress, savesHere, type Origin } from './api'
 
-function linked(name: string, blob: Blob) {
-  downloadStarted(name)
+const FOLDER_KEY = 'orden:export-folder'
+const LONGEST = 200
+const ENDING = 16
+type Handed = Blob | (() => Promise<Blob>)
+const bytesOf = async (handed: Handed): Promise<Blob> => (typeof handed === 'function' ? handed() : handed)
+function savedName(name: string): string {
+  const last = nameOf(name)
+    .replace(/\p{Cc}/gu, '')
+    .replace(/^[.\s]+|[.\s]+$/g, '')
+  const dot = last.lastIndexOf('.')
+  const ending = dot > 0 && last.length - dot <= ENDING ? last.slice(dot) : ''
+  const stem = Array.from(last.slice(0, last.length - ending.length))
+    .slice(0, LONGEST - ending.length)
+    .join('')
+    .replace(/[.\s]+$/, '')
+  return stem ? diskName(stem + ending) : 'File'
+}
+export async function chooseSaveTarget(
+  file: string,
+  filters?: { name: string; extensions: string[] }[],
+): Promise<string | null> {
+  const { save } = await import('@tauri-apps/plugin-dialog')
+  const named = savedName(file)
+  const folder = storedText(FOLDER_KEY)
+  return save({ defaultPath: folder ? joinPath(folder, named) : named, ...(filters ? { filters } : {}) })
+}
+export function savedTo(target: string): void {
+  const folder = folderOf(target)
+  if (folder) keep(FOLDER_KEY, folder)
+}
+function linked(name: string, blob: Blob, from: Origin) {
+  downloadStarted(name, from)
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -10,14 +43,41 @@ function linked(name: string, blob: Blob) {
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
-export function giveOut(name: string, blob: Blob): Promise<boolean> {
-  if (!handsOut()) {
-    linked(name, blob)
-    return Promise.resolve(true)
+async function saying(name: string, from: Origin): Promise<void> {
+  const press = lastPress()
+  const { started } = await import('./flight')
+  void started(name, from, press)
+}
+const going = new Set<string>()
+async function savedHere(name: string, handed: Handed, from: Origin, key: string): Promise<string | null> {
+  if (going.has(key)) return null
+  going.add(key)
+  try {
+    const writer = portOf('files.write')
+    if (!writer.ok) throw new Error(writer.error.message)
+    const target = await chooseSaveTarget(name)
+    if (!target) return null
+    const bytes = new Uint8Array(await (await bytesOf(handed)).arrayBuffer())
+    await saying(nameOf(target), from)
+    await writer.value.write(target, bytes)
+    savedTo(target)
+    return nameOf(target)
+  } catch {
+    said.say('That did not work')
+    return null
+  } finally {
+    going.delete(key)
   }
-  return handOut(name, blob).then((handed) => {
-    if (handed !== null) return handed
-    linked(name, blob)
-    return true
-  })
+}
+export async function giveOut(name: string, handed: Handed, from: Origin, key: string): Promise<string | null> {
+  if (savesHere()) return savedHere(name, handed, from, key)
+  const blob = await bytesOf(handed)
+  if (!handsOut()) {
+    linked(name, blob, from)
+    return name
+  }
+  const given = await handOut(name, blob)
+  if (given === false) return null
+  if (given === null) linked(name, blob, from)
+  return name
 }

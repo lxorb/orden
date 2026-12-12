@@ -1,4 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity'
+import { giveOut } from '../../../downloads/src/api'
 import type { Chats } from '../shapes'
 import { store } from './source.svelte'
 
@@ -92,4 +93,14 @@ function again(): void {
     was.tries = 0
     free(key)
   }
+}
+export function saveFile(event: MouseEvent, chat: string, file: { name: string; hash: string }): void {
+  event.preventDefault()
+  const element = event.currentTarget instanceof Element ? event.currentTarget : null
+  const blob = async (): Promise<Blob> => {
+    const one = await store().fileBlob(chat, file.hash)
+    if (!one) throw new Error(`${file.name} did not come`)
+    return one
+  }
+  void giveOut(file.name, blob, { element }, `${chat}/${file.hash}`)
 }

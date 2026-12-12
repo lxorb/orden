@@ -6,7 +6,8 @@ import { csvOf, jsonOf, recordsIn } from '../written'
 const NAME = 'Time'
 async function kept(extension: string, mime: string, text: string): Promise<string | null> {
   const name = `${NAME}.${extension}`
-  return (await giveOut(name, new Blob([text], { type: mime }))) ? `Saved ${name}` : null
+  const saved = await giveOut(name, new Blob([text], { type: mime }))
+  return saved ? `Saved ${saved}` : null
 }
 export const exportCsv = (): Promise<string | null> =>
   kept('csv', 'text/csv', csvOf(time.spans, time.activities, Date.now()))

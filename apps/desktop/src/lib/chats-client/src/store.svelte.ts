@@ -768,12 +768,25 @@ class ChatsStore implements Chats {
     return (await http.putBlob(hash, bytes)) ? hash : null
   }
   private readonly urls = new Map<string, Promise<string | null>>()
+  private readonly blobs = new Map<string, Promise<Blob | null>>()
   fileEpoch = $state(0)
+  fileBlob(chat: string, hash: string): Promise<Blob | null> {
+    const key = `${this.me}/${chat}/${hash}`
+    let blob = this.blobs.get(key)
+    if (!blob) {
+      blob = http.fileOf(chat, hash).then((one) => {
+        if (!one && this.blobs.get(key) === blob) this.blobs.delete(key)
+        return one
+      })
+      this.blobs.set(key, blob)
+    }
+    return blob
+  }
   fileUrl(chat: string, hash: string): Promise<string | null> {
     const key = `${this.me}/${chat}/${hash}`
     let url = this.urls.get(key)
     if (!url) {
-      url = http.fileOf(chat, hash).then((blob) => {
+      url = this.fileBlob(chat, hash).then((blob) => {
         if (blob) return URL.createObjectURL(blob)
         if (this.urls.get(key) === url) this.urls.delete(key)
         return null
@@ -785,6 +798,7 @@ class ChatsStore implements Chats {
   private forgetFiles(all: boolean): void {
     const mine = `${this.me}/`
     this.fileEpoch++
+    for (const key of this.blobs.keys()) if (all || !key.startsWith(mine)) this.blobs.delete(key)
     for (const [key, url] of this.urls) {
       if (!all && key.startsWith(mine)) continue
       this.urls.delete(key)

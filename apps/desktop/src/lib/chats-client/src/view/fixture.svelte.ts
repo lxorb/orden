@@ -418,6 +418,14 @@ export class FixtureChats implements Chats {
     this.files.set(hash, url)
     return hash
   }
+  async fileBlob(chat: string, hash: string): Promise<Blob | null> {
+    const url = await this.fileUrl(chat, hash)
+    if (!url) return null
+    return fetch(url).then(
+      (answer) => (answer.ok ? answer.blob() : null),
+      () => null,
+    )
+  }
   fileUrl(_chat: string, hash: string): Promise<string | null> {
     return Promise.resolve(this.files.get(hash) ?? pictureOf(hash))
   }
