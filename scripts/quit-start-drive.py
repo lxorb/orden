@@ -75,9 +75,49 @@ def tail(path: pathlib.Path, lines: int = 12) -> list[str]:
     except OSError:
         return []
     return [said.unnamed(one)[:240] for one in text[-lines:] if one.strip()]
+class Launched:
+    def __init__(self, pid: int) -> None:
+        self.pid = pid
+        self.returncode: int | None = None
+    def poll(self) -> int | None:
+        try:
+            os.kill(self.pid, 0)
+        except OSError:
+            self.returncode = -1
+        return self.returncode
+    def kill(self) -> None:
+        if self.poll() is None:
+            os.kill(self.pid, 9)
+def others_of(exe: pathlib.Path, known: set[int]) -> list[int]:
+    listed = subprocess.run(["ps", "-axo", "pid=,args="], capture_output=True, text=True, check=False, timeout=10).stdout
+    found = []
+    for line in listed.splitlines():
+        pid, _, args = line.strip().partition(" ")
+        if args.strip().startswith(str(exe)) and int(pid) not in known:
+            found.append(int(pid))
+    return found
+def opened(exe: pathlib.Path, page: pathlib.Path, spaces: pathlib.Path, room: pathlib.Path, first: int, start: float) -> Launched | None:
+    bundle = exe.parents[2]
+    asked = subprocess.Popen(["open", "--env", f"ORDEN_SPACES_DIR={spaces}", "--stderr", str(room / "second.err"), "-a", str(bundle), str(page)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    print(f"{stamp(start)} open -a {bundle.name} handed.html asked", flush=True)
+    try:
+        out, err = asked.communicate(timeout=20)
+        print(f"{stamp(start)} open ended with {asked.returncode} {(out + err).decode(errors='replace').strip()[:200]}", flush=True)
+    except subprocess.TimeoutExpired:
+        asked.kill()
+        print(f"{stamp(start)} open did not end in 20 s", flush=True)
+    stop = time.monotonic() + 5
+    while time.monotonic() < stop:
+        found = others_of(exe, {first})
+        if found:
+            print(f"{stamp(start)} a second Orden process runs: pid {found[0]}", flush=True)
+            return Launched(found[0])
+        time.sleep(0.1)
+    print(f"{stamp(start)} no second Orden process within 5 s after open", flush=True)
+    return None
 def stamp(start: float) -> str:
     return f"{time.monotonic() - start:7.3f} s"
-def once(exe: pathlib.Path, identifier: str, gap: float, attempt: int, logs: pathlib.Path) -> str:
+def once(exe: pathlib.Path, identifier: str, gap: float, attempt: int, logs: pathlib.Path, how: str) -> str:
     config = config_of(identifier)
     fresh(config)
     shutil.rmtree(logs, ignore_errors=True)
@@ -93,7 +133,7 @@ def once(exe: pathlib.Path, identifier: str, gap: float, attempt: int, logs: pat
     env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
     err = {"first": room / "first.err", "second": room / "second.err"}
     first = subprocess.Popen([str(exe)], env=env, cwd=str(outside), stdout=subprocess.DEVNULL, stderr=err["first"].open("wb"))
-    second: subprocess.Popen[bytes] | None = None
+    second: subprocess.Popen[bytes] | Launched | None = None
     print(f"\n== gap {int(gap * 1000)} ms, try {attempt}", flush=True)
     try:
         app = endpoint(config, first.pid, secret, 8)
@@ -104,8 +144,14 @@ def once(exe: pathlib.Path, identifier: str, gap: float, attempt: int, logs: pat
         print(f"{stamp(start)} first {how}", flush=True)
         if gap:
             time.sleep(gap)
-        second = subprocess.Popen([str(exe), str(page)], env=env, cwd=str(outside), stdout=subprocess.DEVNULL, stderr=err["second"].open("wb"))
-        print(f"{stamp(start)} second started pid {second.pid}", flush=True)
+        if how == "open":
+            second = opened(exe, page, spaces, room, first.pid, start)
+        else:
+            second = subprocess.Popen([str(exe), str(page)], env=env, cwd=str(outside), stdout=subprocess.DEVNULL, stderr=err["second"].open("wb"))
+            print(f"{stamp(start)} second started pid {second.pid}", flush=True)
+        if second is None:
+            second = Launched(-1)
+            second.returncode = -1
         pids = {"first": first.pid, "second": second.pid}
         ends: dict[str, str] = {}
         looks = (0.5, 2.0, 5.0, 15.0, 30.0)
@@ -130,7 +176,9 @@ def once(exe: pathlib.Path, identifier: str, gap: float, attempt: int, logs: pat
         print(f"{stamp(start)} the file: first {where['first']}, second {where['second']}", flush=True)
     finally:
         for process in (first, second):
-            if process is not None and process.poll() is None:
+            if isinstance(process, Launched):
+                process.kill()
+            elif process is not None and process.poll() is None:
                 ended(process)
     for name, path in err.items():
         for line in tail(path):
@@ -159,7 +207,12 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
     parser.add_argument("--identifier", required=True)
+    parser.add_argument("--how", choices=("exec", "open"), default="exec")
     args = parser.parse_args()
+    if args.how == "open":
+        import plistlib
+        info = plistlib.loads((args.exe.parents[1] / "Info.plist").read_bytes())
+        print(f"the bundle {args.exe.parents[2]} has the id {info.get('CFBundleIdentifier')}", flush=True)
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     logs = said.logs_of(args.identifier)
@@ -167,12 +220,12 @@ def main() -> int:
     for gap in GAPS:
         for attempt in range(1, TRIES + 1):
             try:
-                table.append((gap, attempt, once(args.exe, args.identifier, gap, attempt, logs)))
+                table.append((gap, attempt, once(args.exe, args.identifier, gap, attempt, logs, args.how)))
             except BaseException as error:
                 table.append((gap, attempt, f"drive failed: {str(error)[:200]}"))
     print("\nTABLE", flush=True)
     for gap, attempt, result in table:
-        print(f"TABLE {sys.platform} gap {int(gap * 1000):5d} ms try {attempt}: {result}", flush=True)
+        print(f"TABLE {sys.platform} {args.how} gap {int(gap * 1000):5d} ms try {attempt}: {result}", flush=True)
     return 0
 if __name__ == "__main__":
     raise SystemExit(main())
