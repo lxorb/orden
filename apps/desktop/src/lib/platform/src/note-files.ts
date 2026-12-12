@@ -1,4 +1,5 @@
 import { invoke, joinPath } from './tauri'
+import { invokeArriving } from './writes'
 import { folderOf } from './space-paths'
 import { oneWriteAt, windows } from './windows'
 
@@ -14,13 +15,20 @@ export function hearNoteWrites(one: (path: string) => void): () => void {
     if (ear === one) ear = null
   }
 }
-export async function writeInTurn(path: string, content: string, arrived = false): Promise<void> {
-  await invoke('write_note', arrived ? { path, content, arrived } : { path, content })
+export async function writeInTurn(path: string, content: string): Promise<void> {
+  await invoke('write_note', { path, content })
   if (!windows.alone) windows.say('words', { path, text: content })
-  if (!arrived) ear?.(path)
+  ear?.(path)
 }
-export const writeTaking = (path: string, content: string, arrived = false): Promise<void> =>
-  oneWriteAt(path, (turn) => turn.write(() => writeInTurn(path, content, arrived)))
+export const writeTaking = (path: string, content: string): Promise<void> =>
+  oneWriteAt(path, (turn) => turn.write(() => writeInTurn(path, content)))
+export const writeArrived = (path: string, content: string): Promise<void> =>
+  oneWriteAt(path, (turn) =>
+    turn.write(async () => {
+      await invokeArriving('write_note', { path, content, arrived: true })
+      if (!windows.alone) windows.say('words', { path, text: content })
+    }),
+  )
 export type Taken = 'next' | 'refuse'
 export async function writeNoteNew(path: string, content: string, taken: Taken): Promise<string | null> {
   const landed = await invoke<unknown>('write_note', { path, content, fresh: path, taken })

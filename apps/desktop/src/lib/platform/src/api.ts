@@ -138,7 +138,16 @@ export {
   spaceOf,
   under,
 } from './web-paths'
-export { hearNoteWrites, keepVersion, landedAt, readText, writeInTurn, writeNoteNew, writeTaking } from './note-files'
+export {
+  hearNoteWrites,
+  keepVersion,
+  landedAt,
+  readText,
+  writeArrived,
+  writeInTurn,
+  writeNoteNew,
+  writeTaking,
+} from './note-files'
 export type { Taken } from './note-files'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
@@ -187,3 +196,4 @@ export function keyboardOutOfPages(): void {
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')
 export { reachedAt } from './reached'
+export { invokeArriving } from './writes'

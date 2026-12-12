@@ -16,7 +16,7 @@ import {
   nameOf,
   relativeTo,
   samePath,
-  invoke,
+  invokeArriving,
   joinPath,
   passing,
   within,
@@ -68,7 +68,7 @@ async function theirsIsNewer(path: string, updatedAt: number): Promise<boolean> 
 async function ownNotes(root: string, tree: Entry): Promise<Entry[]> {
   const path = insideSpace(root, INBOX_PATH)
   if (flatten(tree).some((one) => samePath(one.path, path))) return []
-  const there = await invoke<string>('read_note', { path }).then(
+  const there = await invokeArriving<string>('read_note', { path }).then(
     () => true,
     () => false,
   )
@@ -186,7 +186,7 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
           keep()
           waiting?.wrote?.(target)
         }
-        const local = await invoke<string>('read_note', { path: target }).catch(() => null)
+        const local = await invokeArriving<string>('read_note', { path: target }).catch(() => null)
         if (local === null && tracked !== undefined) continue
         if (local === null && (await fileStamp(target)) !== null) {
           log('warn', `sync: ${target} unreadable, not written over`)
@@ -298,7 +298,7 @@ async function movedThere(
     mirror.moving = { id: one.id, from, to }
     waiting?.save?.()
     const renamed = async () => {
-      const done = await invoke('rename_note', {
+      const done = await invokeArriving('rename_note', {
         from: full(from),
         to: full(to),
         arrived: true,
@@ -398,7 +398,7 @@ async function asideFound(root: string, path: string, id: string): Promise<strin
   return null
 }
 async function present(path: string): Promise<boolean> {
-  const read = await invoke<string>('read_note', { path }).then(
+  const read = await invokeArriving<string>('read_note', { path }).then(
     () => true,
     () => false,
   )
@@ -421,7 +421,7 @@ async function shownAgain(
     const path = `${folder ? `${folder}/` : ''}${n === 1 ? name : `${stem} ${n}${ext}`}`
     const theirs = mirror.notes[path] && mirror.notes[path].id !== id
     if (avoid.has(path) || theirs || (await present(full(path)))) continue
-    const done = await invoke('rename_note', {
+    const done = await invokeArriving('rename_note', {
       from: full(aside),
       to: full(path),
       arrived: true,
@@ -501,7 +501,7 @@ async function deletedThere(
   mirror.offered = without(mirror.offered, path)
   mirror.notes = without(mirror.notes, path)
   const target = joinPath(mirror.root, path)
-  const local = await invoke<string>('read_note', { path: target }).catch(() => null)
+  const local = await invokeArriving<string>('read_note', { path: target }).catch(() => null)
   if (local === null && (await fileStamp(target)) === null) return
   if (local === null || !(joined.has(remote.id) || (await holdsSameWords(local, tracked.hash)))) {
     log('info', `sync: ${target} was deleted elsewhere after it was written in here, so it stays`)
@@ -511,10 +511,10 @@ async function deletedThere(
     log('info', `sync: ${target} was deleted elsewhere and is archived here, so it stays`)
     return
   }
-  await invoke('snapshot_note', { path: target, content: local }).catch(() => undefined)
+  await invokeArriving('snapshot_note', { path: target, content: local }).catch(() => undefined)
   const how = syncDeletes(target, 'file')
-    ? invoke('delete_note', { path: target })
-    : invoke('trash_item', { path: target, kind: 'note', arrived: true })
+    ? invokeArriving('delete_note', { path: target })
+    : invokeArriving('trash_item', { path: target, kind: 'note', arrived: true })
   await how.catch((error: unknown) => {
     log('warn', `sync: ${target} was deleted elsewhere and stays, the trash refused it - ${String(error)}`)
   })
@@ -567,7 +567,7 @@ async function toldAgain(
     }
     const at = joinPath(mirror.root, one.from)
     if (!(await present(joinPath(mirror.root, one.to)))) {
-      const words = await invoke<string>('read_note', { path: at }).catch(() => null)
+      const words = await invokeArriving<string>('read_note', { path: at }).catch(() => null)
       if (words === null && !(await present(at))) {
         told(mirror, id)
         continue
@@ -664,7 +664,7 @@ async function movedOne(
   const tracked = mirror.notes[was]
   if (!tracked) return false
   if (inForeignCopy(now) && !inForeignCopy(was)) return false
-  const content = await invoke<string>('read_note', {
+  const content = await invokeArriving<string>('read_note', {
     path: joinPath(mirror.root, now),
   }).catch(() => null)
   if (content === null) return false
@@ -755,7 +755,7 @@ async function wordsWaitIn(token: string, id: string, hash: string, unplaced: re
   }
   if (!lines.size) return false
   for (const one of unplaced) {
-    one.lines ??= linesOf(await invoke<string>('read_note', { path: one.path }).catch(() => ''))
+    one.lines ??= linesOf(await invokeArriving<string>('read_note', { path: one.path }).catch(() => ''))
     let shared = 0
     for (const line of lines) if (one.lines.has(line)) shared += 1
     if (shared * 2 >= lines.size) return true
@@ -795,7 +795,7 @@ function noteRefused(
 export async function push(mirror: Mirror, token: string, joined: Joined, sending: Sending = {}): Promise<boolean> {
   const held = sending.held ?? new Set<string>()
   const root = mirror.root
-  const tree = await invoke<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null)
+  const tree = await invokeArriving<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null)
   if (!tree || tree.unlisted) return false
   const waits = unsettled.get(mirror) ?? new Set<string>()
   const unread = unlistedIn(tree).map((one) => `${relativeTo(root, one.path)}/`)
@@ -829,7 +829,7 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
       if (!mirror.notes[path]) unplaced.push({ path: file.path, hash: null })
       continue
     }
-    const content = await invoke<string>('read_note', { path: file.path }).catch((error: unknown) => {
+    const content = await invokeArriving<string>('read_note', { path: file.path }).catch((error: unknown) => {
       log('warn', `sync: ${file.path} not sent - ${String(error)}`)
       return null
     })
@@ -995,7 +995,7 @@ async function pushFiles(
     const wanted = new Set(missing)
     for (const file of manifest) {
       if (!wanted.has(file.hash)) continue
-      const bytes = await invoke<ArrayBuffer>('read_file', {
+      const bytes = await invokeArriving<ArrayBuffer>('read_file', {
         path: joinPath(root, file.path),
       }).catch(() => null)
       if (bytes) {
@@ -1031,7 +1031,7 @@ function contentTypeOf(path: string): string {
   return 'application/pdf'
 }
 async function hashFile(path: string): Promise<string | null> {
-  const bytes = await invoke<ArrayBuffer>('read_file', { path }).catch(() => null)
+  const bytes = await invokeArriving<ArrayBuffer>('read_file', { path }).catch(() => null)
   return bytes === null ? null : sha256(bytes)
 }
 function same(was: Record<string, TrackedFile>, now: Record<string, TrackedFile>): boolean {
@@ -1133,7 +1133,7 @@ async function keepBoth(
   if (typeof theirs?.version !== 'number') return
   const here = joinPath(mirror.root, path)
   const sent = isString(server.content) ? server.content : ''
-  const ours = await invoke<string>('read_note', { path: here })
+  const ours = await invokeArriving<string>('read_note', { path: here })
   const place = theirs.id === tracked.id && isString(theirs.path) ? theirs.path : path
   const together = await settled(path, ours, sent, () => Promise.resolve(false))
   if (together !== null) {

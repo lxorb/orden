@@ -1,4 +1,4 @@
-import { invoke, writeTaking } from '../../platform/src/api'
+import { invokeArriving, writeArrived } from '../../platform/src/api'
 
 export class NotWritten extends Error {
   constructor(
@@ -9,11 +9,11 @@ export class NotWritten extends Error {
   }
 }
 export async function writeDown(path: string, content: string, was?: string | null) {
-  const previous = was === undefined ? await invoke<string>('read_note', { path }).catch(() => null) : was
+  const previous = was === undefined ? await invokeArriving<string>('read_note', { path }).catch(() => null) : was
   if (previous !== null && previous !== content && previous.trim()) {
-    await invoke('snapshot_note', { path, content: previous }).catch(() => undefined)
+    await invokeArriving('snapshot_note', { path, content: previous }).catch(() => undefined)
   }
-  await writeTaking(path, content, true).catch((error: unknown) => {
+  await writeArrived(path, content).catch((error: unknown) => {
     throw new NotWritten(path, error)
   })
 }

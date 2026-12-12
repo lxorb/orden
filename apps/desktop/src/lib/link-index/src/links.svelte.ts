@@ -1162,7 +1162,7 @@ class Links {
       } else {
         const write = async () => {
           await keepIt()
-          await writeInTurn(absolute, after, false)
+          await writeInTurn(absolute, after)
         }
         await (turn ? turn.write(write) : write())
       }

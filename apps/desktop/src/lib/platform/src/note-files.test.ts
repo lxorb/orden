@@ -12,7 +12,7 @@ vi.mock('./windows', () => ({
   oneWriteAt: (_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<unknown>) =>
     run({ write: (work) => work() }),
 }))
-const { hearNoteWrites, writeInTurn, writeTaking } = await import('./note-files')
+const { hearNoteWrites, writeArrived, writeInTurn, writeTaking } = await import('./note-files')
 afterEach(() => {
   order.length = 0
 })
@@ -26,7 +26,7 @@ describe('a note the app writes', () => {
   })
   test('is not heard when sync itself wrote what arrived', async () => {
     const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
-    await writeInTurn('/s/Plan.md', 'theirs', true)
+    await writeArrived('/s/Plan.md', 'theirs')
     deaf()
     expect(order).toEqual(['write_note /s/Plan.md arrived'])
   })

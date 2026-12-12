@@ -1,4 +1,4 @@
-import { log, invoke } from '../../platform/src/api'
+import { log, invokeArriving } from '../../platform/src/api'
 import { sameWebNote, settleShortcuts } from '@orden/scan/settle'
 import { writeDown } from './write-down'
 
@@ -36,14 +36,14 @@ export async function foldWebCopies(files: readonly Listed[]): Promise<Folded[]>
 }
 async function foldInto(note: Listed, copy: Listed): Promise<boolean> {
   const [ours, theirs] = await Promise.all([
-    invoke<string>('read_note', { path: note.path }),
-    invoke<string>('read_note', { path: copy.path }),
+    invokeArriving<string>('read_note', { path: note.path }),
+    invokeArriving<string>('read_note', { path: copy.path }),
   ])
   if (!sameWebNote(note.path, ours, theirs)) return false
   const one = settleShortcuts(note.path, ours, theirs, copy.modified > note.modified)
   if (one !== ours) await writeDown(note.path, one, ours)
-  await invoke('snapshot_note', { path: copy.path, content: theirs }).catch(() => undefined)
-  await invoke('trash_item', { path: copy.path, kind: 'note' })
+  await invokeArriving('snapshot_note', { path: copy.path, content: theirs }).catch(() => undefined)
+  await invokeArriving('trash_item', { path: copy.path, kind: 'note' })
   note.modified = Math.max(note.modified, copy.modified)
   return true
 }

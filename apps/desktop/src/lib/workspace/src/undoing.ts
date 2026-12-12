@@ -376,7 +376,7 @@ async function putWordsBack(ws: PutsBack, action: Extract<FileAction, { kind: 'r
       if (file === null) throw new Error(`${note.path} will not read, so nothing is written over it`)
       const now = endingsLike(file, note.after)
       const words = now === note.after ? note.content : carriedPast(note, file, now)
-      await turn.write(() => writeInTurn(note.path, words, false))
+      await turn.write(() => writeInTurn(note.path, words))
       return words
     })
     links.noteSaved(note.path, down)

@@ -181,7 +181,7 @@ async function writeClosed(ws: HoldsNotes, change: Change, keeping: Keeping): Pr
     const down = foreign ? appliedToFile(read, edits) : after
     await turn.write(async () => {
       await keep(change.path, read, keeping)
-      await writeInTurn(change.path, down, false)
+      await writeInTurn(change.path, down)
     })
     return { read, now, same, edits, after, down }
   })
