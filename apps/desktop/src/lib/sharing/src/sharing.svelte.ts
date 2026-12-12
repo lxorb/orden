@@ -167,15 +167,17 @@ function canWrite(root: string): boolean {
   const role = roleOf(root)
   return role === 'owner' || role === 'write'
 }
+const spaceAt = (path: string) =>
+  workspaceView().spaces.find((one) => samePath(one.root, path) || within(one.root, path) !== null)
 export function canWriteAt(path: string): boolean {
-  const space = workspaceView().spaces.find((one) => samePath(one.root, path) || within(one.root, path) !== null)
+  const space = spaceAt(path)
   return !space || canWrite(space.root)
 }
 providePort('writes.gate', {
   refuses: (path) => {
-    if (canWriteAt(path)) return null
-    const space = workspaceView().spaces.find((one) => samePath(one.root, path) || within(one.root, path) !== null)
-    return space && roleOf(space.root) === null ? 'unguarded' : 'read'
+    const space = spaceAt(path)
+    if (!space || canWrite(space.root)) return null
+    return roleOf(space.root) === null ? 'unguarded' : 'read'
   },
   holdsSpaceAt: (path) => workspaceView().spaces.some((one) => samePath(one.root, path)),
 })

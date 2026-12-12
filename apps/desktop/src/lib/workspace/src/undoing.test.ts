@@ -5,6 +5,7 @@ const sent: { command: string; path: string; content: string }[] = []
 const refused = new Set<string>()
 const disk = new Map<string, string>()
 const restores = new Map<string, string>()
+const trashed = new Map<string, string>()
 const trees = new Map<string, unknown>()
 const shut = new Set<string>()
 const inShut = (path: string) => [...shut].some((root) => path === root || path.startsWith(`${root}/`))
@@ -17,6 +18,8 @@ vi.mock('../../platform/src/tauri', () => ({
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''
     const id = typeof args?.id === 'string' ? args.id : ''
+    if (command === 'list_trash')
+      return Promise.resolve([...restores, ...trashed].map(([one, from]) => ({ id: one, from: from || '/s/gone.md' })))
     sent.push({ command, path, content })
     if (command === 'read_tree') {
       const root = typeof args?.root === 'string' ? args.root : ''
@@ -76,6 +79,7 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
     },
     bin: (path: string, folder: boolean) => {
       told.push(folder ? `binned folder ${path}` : `binned ${path}`)
+      trashed.set(`t-${path}`, path)
       return Promise.resolve({ content: '# new', trashId: `t-${path}` })
     },
     retarget: (from: string, to: string) => {
@@ -100,6 +104,7 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
 }
 beforeEach(() => {
   sent.length = 0
+  trashed.clear()
   told.length = 0
   backs.length = 0
   refused.clear()
@@ -142,6 +147,7 @@ describe('an entry that cannot go back', () => {
   })
   test('and a deletion the trash refuses falls back to the snapshot', async () => {
     refused.add('trash-1')
+    trashed.set('trash-1', '/s/a.md')
     const ws = store({ kind: 'delete', path: '/s/a.md', content: '# a', trashId: 'trash-1' })
     await undoLastFileAction(ws)
     expect(sent.map((one) => one.command)).toEqual(['restore_trash', 'write_note'])
@@ -897,6 +903,7 @@ describe('a folder deleted', () => {
     expect(disk.has('/s/A/gone.md')).toBe(false)
   })
   test('signed out comes back out of the trash whole', async () => {
+    trashed.set('f1', '/s/A')
     const ws = store({ kind: 'delete', path: '/s/A', content: '', folder: true, trashId: 'f1' })
     await undoLastFileAction(ws)
     expect(sent).toEqual([{ command: 'restore_trash', path: '', content: '' }])

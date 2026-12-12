@@ -13,7 +13,7 @@ async function spaceRoot(path: string): Promise<string> {
 }
 export async function restored(item: TrashItem): Promise<void> {
   if (item.source === 'device') {
-    const back = await invoke<string>('restore_trash', { id: item.ref, place: await spaceRoot(item.from ?? '') })
+    const back = await invoke<string>('restore_trash', { id: item.ref })
     const at = item.kind === 'space' ? await spaceRoot(back) : back
     workspace.undone.forget(item.ref)
     if (item.kind === 'space' && item.from !== undefined) await workspace.spaceCameBack(await spaceRoot(item.from), at)

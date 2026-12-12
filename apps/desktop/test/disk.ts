@@ -119,6 +119,8 @@ export class Disk {
         this.files.delete(at)
         return { id }
       }
+      case 'list_trash':
+        return [...this.trash].map(([id, kept]) => ({ id, from: kept.path }))
       case 'restore_trash': {
         const kept = this.trash.get(text(args.id))
         if (!kept) throw new Error('not in the trash')
