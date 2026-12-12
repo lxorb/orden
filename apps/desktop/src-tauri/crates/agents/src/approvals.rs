@@ -112,6 +112,22 @@ pub fn ask_with(asking: Asking<'_>, kinds: &[String], tell: impl FnOnce(Event)) 
     }
     Some(ask_telling(asking, tell))
 }
+#[derive(Clone, Copy, Debug)]
+pub enum Unoffered {
+    Pairing,
+    Takeover,
+}
+impl From<Unoffered> for Category {
+    fn from(unoffered: Unoffered) -> Self {
+        match unoffered {
+            Unoffered::Pairing => Category::Pairing,
+            Unoffered::Takeover => Category::Takeover,
+        }
+    }
+}
+pub fn ask_unoffered(app: &AppHandle, unoffered: Unoffered, asking: Asking<'_>) -> Answer {
+    ask_telling(Asking { category: unoffered.into(), ..asking }, told(app))
+}
 fn told(app: &AppHandle) -> impl FnOnce(Event) + '_ {
     move |event| {
         let _ = app.emit(EVENT, event);
@@ -489,6 +505,12 @@ mod tests {
         let mut other = grant.clone();
         other.thread = Some("kinds-other".into());
         assert!(asks(&other, &threads, Category::Writing, "verb_writing:x", None));
+    }
+    #[test]
+    fn a_category_never_offered_an_always_is_none_the_card_offers_it_for() {
+        for unoffered in [Unoffered::Pairing, Unoffered::Takeover] {
+            assert!(!ALWAYS_OFFERED.contains(&unoffered.into()), "{unoffered:?}");
+        }
     }
     #[test]
     fn an_always_is_kept_before_anyone_can_see_the_question_allowed() {
