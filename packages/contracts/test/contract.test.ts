@@ -80,6 +80,7 @@ import {
   whenPortProvided,
   type Result,
   type SpaceId,
+  WriteRefused,
 } from '@orden/contracts'
 
 describe('branded ids', () => {
@@ -263,6 +264,17 @@ describe('shell extension points', () => {
     expect(isEventName('orden://open-url')).toBe(true)
     expect(isEventName('orden://')).toBe(false)
     expect(isEventName('https://open-url')).toBe(false)
+  })
+})
+describe('a write refused', () => {
+  it('is its own kind of error, naming the path and why, so a caller can tell it from a failed disk', () => {
+    const refused = new WriteRefused('/s/Shared/Plan.md', 'read')
+    expect(refused).toBeInstanceOf(Error)
+    expect(refused).toBeInstanceOf(WriteRefused)
+    expect(refused.name).toBe('WriteRefused')
+    expect([refused.path, refused.why]).toEqual(['/s/Shared/Plan.md', 'read'])
+    expect(new Error('disk full')).not.toBeInstanceOf(WriteRefused)
+    expect(new WriteRefused('/s/a.md', 'unguarded').message).toContain('no write gate')
   })
 })
 describe('ports', () => {
