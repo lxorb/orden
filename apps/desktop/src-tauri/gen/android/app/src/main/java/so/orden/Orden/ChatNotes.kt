@@ -72,7 +72,6 @@ object ChatNotes {
     val edit = prefs.edit()
     for (key in prefs.all.keys) if (key.startsWith(LINES)) edit.remove(key)
     edit.apply()
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     val shown = NotificationManagerCompat.from(context)
     for (one in manager.activeNotifications) if (one.tag == TAG || one.tag == SPACES) shown.cancel(one.tag, one.id)
@@ -83,7 +82,6 @@ object ChatNotes {
     prefs(context).edit().remove(LINES + chat).apply()
     val shown = NotificationManagerCompat.from(context)
     shown.cancel(TAG, ChatPushes.noteId(chat))
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     val left = manager.activeNotifications.filter { it.tag == TAG && it.id != ChatPushes.noteId(chat) }
     for (one in manager.activeNotifications.filter { it.tag == SPACES }) {
@@ -116,7 +114,7 @@ object ChatNotes {
       NotificationManager.IMPORTANCE_HIGH,
     )
     val id = ChatPushes.noteId(push.chat)
-    val link = ChatPushes.link(push.chat, push.message, push.to)
+    val link = ChatPushes.link(push.chat, push.message, push.to, push.parent)
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName(context.getString(R.string.chat_you)).build())
     for (one in lines) {
       style.addMessage(one.words, one.at, Person.Builder().setName(one.title).build())
