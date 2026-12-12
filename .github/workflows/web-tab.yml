@@ -27,6 +27,7 @@ on:
       - scripts/edge-drive.py
       - scripts/native_app.py
       - scripts/said-invariants.py
+      - scripts/quit-drive.py
       - scripts/outside-drop-drive.py
       - scripts/pinch-drive.py
       - scripts/sign-in-drive.py
@@ -455,6 +456,20 @@ jobs:
           path: terminals
           if-no-files-found: ignore
           retention-days: 5
+
+      - name: The app quits as a person quits it, and leaves nothing behind
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' quit ')) }}
+        timeout-minutes: 5
+        run: |
+          drive=(scripts/quit-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux)
+              python3 -m pip install --quiet --break-system-packages python-xlib
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
+              ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
 
       - name: The rules the app found broken
         if: ${{ !cancelled() && env.EXE != '' }}

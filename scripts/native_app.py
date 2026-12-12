@@ -261,3 +261,53 @@ def shells_ended(ask: Callable[[str], Any], seconds: float = 20) -> list[str]:
         if time.monotonic() > stop:
             return held if isinstance(held, list) else [str(held)]
         time.sleep(0.25)
+def _close_on_windows(pid: int) -> int:
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    found: list[int] = []
+    def each(hwnd: int, _lparam: int) -> bool:
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        name = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, name, 256)
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and name.value == "Tauri Window":
+            found.append(hwnd)
+        return True
+    user32.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(each), 0)
+    for hwnd in found:
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)
+    return len(found)
+def _close_on_linux(pid: int) -> int:
+    from Xlib import X, display, protocol
+    shown = display.Display()
+    deleting = shown.intern_atom("WM_DELETE_WINDOW")
+    protocols = shown.intern_atom("WM_PROTOCOLS")
+    owner = shown.intern_atom("_NET_WM_PID")
+    closed = 0
+    for window in shown.screen().root.query_tree().children:
+        said = window.get_full_property(owner, X.AnyPropertyType)
+        if not said or pid not in said.value or window.get_attributes().map_state != X.IsViewable:
+            continue
+        if deleting not in (window.get_wm_protocols() or []):
+            continue
+        window.send_event(protocol.event.ClientMessage(window=window, client_type=protocols, data=(32, [deleting, X.CurrentTime, 0, 0, 0])))
+        closed += 1
+    shown.flush()
+    shown.close()
+    return closed
+def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> str | None:
+    if sys.platform == "darwin":
+        from AppKit import NSRunningApplication
+        running = NSRunningApplication.runningApplicationWithProcessIdentifier_(process.pid)
+        how = f"was sent the Quit Apple Event ({'taken' if running is not None and running.terminate() else 'not taken'})"
+    elif sys.platform == "win32":
+        how = f"had {_close_on_windows(process.pid)} of its windows closed with WM_CLOSE"
+    else:
+        how = f"had {_close_on_linux(process.pid)} of its windows closed with WM_DELETE_WINDOW"
+    try:
+        process.wait(seconds)
+    except subprocess.TimeoutExpired:
+        return f"the app {how} and did not end within {seconds:.0f} s"
+    print(f"the app {how} and ended with {process.returncode}", flush=True)
+    return None if process.returncode == 0 else f"the app {how} and ended with {process.returncode}"
