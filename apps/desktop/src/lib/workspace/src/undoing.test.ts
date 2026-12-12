@@ -6,6 +6,8 @@ const refused = new Set<string>()
 const disk = new Map<string, string>()
 const restores = new Map<string, string>()
 const trees = new Map<string, unknown>()
+const shut = new Set<string>()
+const inShut = (path: string) => [...shut].some((root) => path === root || path.startsWith(`${root}/`))
 const late = new Set<string>()
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
@@ -80,6 +82,11 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
     persist: () => {
       kept.wrote += 1
     },
+    takesWritesAt: async (...paths: string[]) => {
+      const takes = !paths.some(inShut)
+      if (!takes) told.push('gate')
+      return takes
+    },
     loaded: 0,
     wrote: 0,
   }
@@ -92,6 +99,7 @@ beforeEach(() => {
   refused.clear()
   disk.clear()
   restores.clear()
+  shut.clear()
   late.clear()
 })
 describe('an entry that goes back', () => {
@@ -238,6 +246,91 @@ describe('a copy taken back', () => {
     const ws = store({ kind: 'copy', made: [{ path: '/s/map.png', folder: false }] })
     await undoLastFileAction(ws)
     expect(ws.undone.ahead).toEqual([])
+  })
+})
+describe('an undo or a redo where the gate refuses to write', () => {
+  const kinds: [string, FileAction][] = [
+    ['a move', { kind: 'move', from: '/ro/a.md', to: '/ro/Work/a.md' }],
+    ['a rename', { kind: 'rename', from: '/ro/a.md', to: '/ro/b.md' }],
+    ['a deletion', { kind: 'delete', path: '/ro/a.md', content: '# a' }],
+    ['a note made', { kind: 'create', path: '/ro/a.md' }],
+    [
+      'a merge',
+      {
+        kind: 'merge',
+        from: '/ro/a.md',
+        fromContent: '# a',
+        into: '/ro/b.md',
+        intoContent: '# b',
+        intoAfter: '# b\n# a',
+      },
+    ],
+    [
+      'a split',
+      {
+        kind: 'split',
+        from: '/ro/a.md',
+        fromContent: '# a',
+        fromAfter: '[[b]]',
+        created: '/ro/b.md',
+        createdContent: '# b',
+      },
+    ],
+    ['a replacement', { kind: 'replace', notes: [{ path: '/ro/a.md', content: 'a', after: 'b', edits: [] }] }],
+    ['an import', { kind: 'import', paths: ['/ro/a.md'], wrote: {} }],
+    ['a copy', { kind: 'copy', made: [{ path: '/ro/a.md', folder: false, from: '/s/a.md' }] }],
+    ['an archiving', { kind: 'archive', root: '/ro', archived: ['/ro/a.md'], restored: [], closed: [] }],
+    ['a bookmark move', { kind: 'keep', root: '/ro', before: [], after: [] }],
+    [
+      'a gesture of several, one of them there',
+      {
+        kind: 'many',
+        steps: [
+          { kind: 'move', from: '/s/a.md', to: '/s/Work/a.md' },
+          { kind: 'delete', path: '/ro/b.md', content: '# b' },
+        ],
+      },
+    ],
+  ]
+  test.each(kinds)('%s is not undone, stays to undo, writes nothing and says why', async (_, action) => {
+    shut.add('/ro')
+    const ws = store(structuredClone(action))
+    await undoLastFileAction(ws)
+    expect(sent).toEqual([])
+    expect(ws.undone.stack).toHaveLength(1)
+    expect(told).toEqual(['gate'])
+  })
+  test('a refused undo can be skipped, and the one below it is undone next', async () => {
+    const ws = store({ kind: 'rename', from: '/s/a.md', to: '/s/b.md' })
+    ws.undone.record({ kind: 'rename', from: '/ro/c.md', to: '/ro/d.md' })
+    shut.add('/ro')
+    await undoLastFileAction(ws)
+    const { failed } = await import('./notices.svelte')
+    failed.giveUp()
+    await undoLastFileAction(ws)
+    expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['rename_note '])
+    expect(ws.undone.stack).toEqual([])
+  })
+  test('a refused redo can be skipped, and is gone from what there is to redo', async () => {
+    const ws = store({ kind: 'rename', from: '/ro/a.md', to: '/ro/b.md' })
+    await undoLastFileAction(ws)
+    shut.add('/ro')
+    await redoLastFileAction({ ...ws, undone: ws.undone } as unknown as DoesAgain)
+    const { failed } = await import('./notices.svelte')
+    failed.giveUp()
+    expect(ws.undone.canRedo).toBe(false)
+  })
+  test('a redo the gate refuses is not done, stays to redo, and writes nothing', async () => {
+    const ws = store({ kind: 'rename', from: '/ro/a.md', to: '/ro/b.md' })
+    const asked: string[] = []
+    const does = { ...ws, undone: ws.undone, rename: async (path: string) => void asked.push(path) }
+    await undoLastFileAction(ws)
+    shut.add('/ro')
+    sent.length = 0
+    await redoLastFileAction(does as unknown as import('./redoing').DoesAgain)
+    expect(asked).toEqual([])
+    expect(sent).toEqual([])
+    expect(ws.undone.canRedo).toBe(true)
   })
 })
 describe('doing it again', () => {

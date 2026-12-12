@@ -168,6 +168,7 @@ export class FileActions {
   }
   giveUp(action: FileAction) {
     this.stack = this.stack.filter((one) => one !== action)
+    this.ahead = this.ahead.filter((one) => one !== action)
   }
   drop() {
     const last = this.last

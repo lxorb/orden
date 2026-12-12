@@ -45,10 +45,15 @@ export interface PutsBack {
   persist(): void
   readonly bookmarks: { put(root: string, list: Bookmark[]): void }
   bin(path: string, isFolder: boolean, how?: Binning): Promise<Kept | null>
+  takesWritesAt(...paths: string[]): Promise<boolean>
 }
 export async function undoLastFileAction(ws: PutsBack): Promise<void> {
   const action = ws.undone.last
   if (!action) return
+  if (!(await ws.takesWritesAt(...writesOf(action)))) {
+    await refused(ws, action)
+    return
+  }
   if (action.kind === 'many') {
     const left = await undoSteps(ws, action.steps)
     if (left.length) {
@@ -64,6 +69,35 @@ export async function undoLastFileAction(ws: PutsBack): Promise<void> {
   ws.undone.drop()
   await ws.loadTree()
   ws.persist()
+}
+export function writesOf(action: FileAction): string[] {
+  switch (action.kind) {
+    case 'move':
+    case 'rename':
+      return [action.from, action.to]
+    case 'delete':
+    case 'create':
+      return [action.path]
+    case 'many':
+      return action.steps.flatMap(writesOf)
+    case 'keep':
+    case 'archive':
+    case 'unarchive':
+      return [action.root]
+    case 'merge':
+      return [action.from, action.into]
+    case 'split':
+    case 'extract':
+      return [action.from, action.created]
+    case 'replace':
+      return action.notes.map((one) => one.path)
+    case 'import':
+      return action.paths
+    case 'copy':
+      return action.made.map((one) => one.path)
+    case 'outside':
+      return []
+  }
 }
 async function undoSteps(ws: PutsBack, steps: readonly FileAction[]): Promise<FileAction[]> {
   const stayed: FileAction[] = []

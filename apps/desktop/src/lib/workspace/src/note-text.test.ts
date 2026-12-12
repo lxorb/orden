@@ -78,6 +78,7 @@ function space(notes: Record<string, string>, openAt?: string) {
     },
     loadTree: () => Promise.resolve(),
     persist: () => undefined,
+    takesWritesAt: () => Promise.resolve(true),
   }
   return { ws: ws as unknown as HoldsNotes & { flushed: number }, edits }
 }

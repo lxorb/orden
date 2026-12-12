@@ -2,7 +2,7 @@ import type { Bookmark } from '@orden/contracts'
 import { folderOf, nameOf } from '../../platform/src/api'
 import { copyAgain, type Copies } from './copying'
 import type { FileAction } from '../../file-undo/src/api'
-import { putBack } from './undoing'
+import { putBack, writesOf } from './undoing'
 import { services } from './services'
 
 export interface DoesAgain extends Copies {
@@ -14,10 +14,20 @@ export interface DoesAgain extends Copies {
   readonly bookmarks: { put(root: string, list: Bookmark[]): void }
   loadTree(): Promise<void>
   persist(): void
+  takesWritesAt(...paths: string[]): Promise<boolean>
 }
 export async function redoLastFileAction(ws: DoesAgain): Promise<void> {
   const action = ws.undone.next
   if (!action) return
+  if (!(await ws.takesWritesAt(...writesOf(action)))) {
+    const { failed } = await import('./notices.svelte')
+    failed.tell(
+      () => void ws.redoFileAction(),
+      true,
+      () => ws.undone.giveUp(action),
+    )
+    return
+  }
   const rest = ws.undone.ahead.slice(0, -1)
   try {
     await ws.undone.within(() => ws.undone.batch(() => again(ws, action)))
