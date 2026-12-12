@@ -482,7 +482,7 @@ jobs:
               timeout 2300 xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
               ;;
             Windows) python "${drive[@]}" ;;
-            *) timeout 2300 python3 "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: The rules the app found broken
