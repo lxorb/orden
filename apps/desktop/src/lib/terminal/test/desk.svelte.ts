@@ -5,6 +5,9 @@ export class Desk<T extends { id: string }> {
   add(tab: T): void {
     this.tabs = [...this.tabs, tab]
   }
+  clear(): void {
+    this.tabs = []
+  }
   close(id: string): void {
     this.tabs = this.tabs.filter((one) => one.id !== id)
   }

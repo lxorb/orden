@@ -1,12 +1,18 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { vi } from 'vitest'
 
 type Args = Record<string, unknown>
 type Raw = { index: number; message: unknown } | { index: number; end: true }
+interface Usage {
+  cpu: number
+  memory: number
+}
 interface Client {
   id: string
   page: string
   output: { id: number }
   writer: boolean
+  at: number
   acked: number
 }
 interface Shell {
@@ -16,14 +22,17 @@ interface Shell {
   taken: number
   size: [number, number]
   clients: Client[]
+  exit: number | null
   busy: boolean
   folder: string | null
   program: string | null
+  usage: Usage | null
 }
 interface Route {
   page: string
   key: string
   kept: boolean
+  remote: boolean
 }
 export interface Call {
   page: string
@@ -32,22 +41,25 @@ export interface Call {
 }
 const KILLED = 1
 const LOST = -1
+const REMOTE = /^ssh:./
+const calling = new AsyncLocalStorage<string>()
 function bytesOf(text: string): ArrayBuffer {
   const encoded = new TextEncoder().encode(text)
   const bytes = new Uint8Array(new ArrayBuffer(encoded.length))
   bytes.set(encoded)
   return bytes.buffer
 }
+let made = 0
 export class FakeHolder {
-  readonly calls: Call[] = []
-  readonly histories = new Map<string, unknown>()
-  private readonly shells = new Map<string, Shell>()
-  private readonly routes = new Map<string, Route>()
+  calls: Call[] = []
+  histories = new Map<string, unknown>()
+  private shells = new Map<string, Shell>()
+  private routes = new Map<string, Route>()
+  private starts = new Map<string, number>()
+  private stalled = new Map<string, (() => void)[]>()
   private readonly callbacks = new Map<number, (raw: Raw) => void>()
   private readonly indexes = new Map<number, number>()
-  private readonly stalled = new Map<string, (() => void)[]>()
   private nextCallback = 1
-  private tabs = 0
   private nextPid = 100
   constructor(system = 'linux') {
     Object.assign(window, {
@@ -65,44 +77,51 @@ export class FakeHolder {
       __TAURI_OS_PLUGIN_INTERNALS__: { platform: system, version: '10.0.22631', family: 'unix', arch: 'x86_64' },
     })
   }
-  async page<T>(load: () => Promise<T>): Promise<T> {
+  async page<T>(window: string, load: () => Promise<T>): Promise<T> {
     vi.resetModules()
-    return load()
+    return calling.run(window, load)
   }
-  tabId(page: string): string {
-    this.tabs += 1
-    return `${page}_${this.tabs}`
+  as<T>(window: string, act: () => T): T {
+    return calling.run(window, act)
+  }
+  tabId(window: string): string {
+    made += 1
+    return `${window}_${made}`
+  }
+  reset(): void {
+    for (const command of [...this.stalled.keys()]) this.release(command)
+    this.calls = []
+    this.histories = new Map()
+    this.shells = new Map()
+    this.routes = new Map()
+    this.starts = new Map()
   }
   reload(page: string): void {
-    for (const [id, route] of this.routes) {
-      if (route.page !== page) continue
-      this.routes.delete(id)
-      const shell = this.shells.get(route.key)
-      if (!shell) continue
-      if (route.kept) shell.clients = shell.clients.filter((one) => one.id !== id)
-      else this.end(shell, id)
-    }
+    for (const [id, route] of this.routes) if (route.page === page) this.letGo(id, route, false)
   }
   stall(command: string): () => void {
     this.stalled.set(command, [])
-    return () => {
-      const waiting = this.stalled.get(command) ?? []
-      this.stalled.delete(command)
-      for (const go of waiting) go()
-    }
+    return () => this.release(command)
   }
   print(key: string, text: string): void {
     const shell = this.running(key)
     shell.output += text
-    for (const one of shell.clients) this.send(one, bytesOf(text))
+    for (const one of shell.clients) {
+      one.at += text.length
+      this.send(one, bytesOf(text))
+    }
   }
   exit(key: string, code: number): void {
-    this.gone(this.running(key), code)
+    const shell = this.running(key)
+    shell.exit = code
+    this.told(shell, code)
   }
   lose(key: string): void {
-    this.gone(this.running(key), LOST)
+    const shell = this.running(key)
+    this.shells.delete(key)
+    this.told(shell, LOST)
   }
-  now(key: string, how: { busy?: boolean; folder?: string | null; program?: string | null }): void {
+  now(key: string, how: { busy?: boolean; folder?: string | null; program?: string | null; usage?: Usage }): void {
     Object.assign(this.running(key), how)
   }
   typed(key: string): string {
@@ -112,33 +131,53 @@ export class FakeHolder {
     return this.shells.get(key)?.size ?? null
   }
   runs(key: string): boolean {
+    return this.shells.get(key)?.exit === null
+  }
+  keeps(key: string): boolean {
     return this.shells.has(key)
+  }
+  started(key: string): number {
+    return this.starts.get(key) ?? 0
   }
   asked(command: string, page?: string): Args[] {
     return this.calls
       .filter((one) => one.command === command && (page === undefined || one.page === page))
       .map((one) => one.args)
   }
+  private release(command: string): void {
+    const waiting = this.stalled.get(command) ?? []
+    this.stalled.delete(command)
+    for (const go of waiting) go()
+  }
   private running(key: string): Shell {
     const shell = this.shells.get(key)
-    if (!shell) throw new Error(`no shell runs under ${key}`)
+    if (shell?.exit !== null) throw new Error(`no shell runs under ${key}`)
     return shell
   }
   private send(client: Client, message: unknown): void {
     const index = this.indexes.get(client.output.id) ?? 0
     this.indexes.set(client.output.id, index + 1)
-    this.callbacks.get(client.output.id)?.({ index, message })
+    calling.run(client.page, () => this.callbacks.get(client.output.id)?.({ index, message }))
   }
-  private gone(shell: Shell, code: number): void {
-    this.shells.delete(shell.key)
-    for (const one of shell.clients) {
+  private told(shell: Shell, code: number): void {
+    const clients = shell.clients
+    if (clients.length > 0) this.shells.delete(shell.key)
+    shell.clients = []
+    for (const one of clients) {
       this.routes.delete(one.id)
       this.send(one, { exit: code })
     }
   }
-  private end(shell: Shell, by: string): void {
-    shell.clients = shell.clients.filter((one) => one.id !== by)
-    this.gone(shell, KILLED)
+  private letGo(id: string, route: Route, killing: boolean): void {
+    this.routes.delete(id)
+    const shell = this.shells.get(route.key)
+    if (!shell) return
+    shell.clients = shell.clients.filter((one) => one.id !== id)
+    if (!killing && route.kept) return
+    if (shell.exit !== null) return
+    shell.exit = KILLED
+    this.shells.delete(shell.key)
+    this.told(shell, KILLED)
   }
   private owned(page: string, args: Args): { route: Route; shell: Shell; client: Client } {
     const id = String(args.id)
@@ -152,28 +191,32 @@ export class FakeHolder {
     const id = String(args.id)
     if (this.routes.has(id)) throw new Error(`terminal ${id} is already running`)
     const key = typeof args.key === 'string' && args.key ? args.key : id
-    const size: [number, number] = [Number(args.cols), Number(args.rows)]
     const held = this.shells.get(key)
-    const shell = held ?? {
+    const shell: Shell = held ?? {
       key,
       output: '',
       typed: [],
       taken: 0,
-      size,
+      size: [Number(args.cols), Number(args.rows)],
       clients: [],
+      exit: null,
       busy: false,
       folder: typeof args.folder === 'string' ? args.folder : null,
       program: null,
+      usage: null,
     }
+    if (!held) this.starts.set(key, this.started(key) + 1)
     this.shells.set(key, shell)
-    const client = { id, page, output: args.output as { id: number }, writer: true, acked: shell.taken }
+    const client = { id, page, output: args.output as { id: number }, writer: true, at: 0, acked: shell.taken }
     shell.clients.push(client)
     this.giveTyping(shell, client)
-    this.routes.set(id, { page, key, kept: args.kept !== false })
+    this.routes.set(id, { page, key, kept: args.kept !== false, remote: REMOTE.test(String(args.shell)) })
     const screen = shell.output.slice(0, shell.taken)
     const after = shell.output.slice(shell.taken)
+    client.at = shell.output.length
     if (screen) this.send(client, { screen, cols: shell.size[0], rows: shell.size[1] })
     if (after) this.send(client, bytesOf(after))
+    if (shell.exit !== null) this.told(shell, shell.exit)
     return { pid: this.nextPid++, fresh: !held }
   }
   private giveTyping(shell: Shell, writer: Client): void {
@@ -192,7 +235,7 @@ export class FakeHolder {
         return this.spawn(page, args)
       case 'pty_write': {
         const { shell, client } = this.owned(page, args)
-        if (client.writer) shell.typed.push(String(args.data))
+        if (client.writer && shell.exit === null) shell.typed.push(String(args.data))
         return null
       }
       case 'pty_resize': {
@@ -202,21 +245,24 @@ export class FakeHolder {
       }
       case 'pty_kill':
       case 'pty_detach': {
-        const { shell, client } = this.owned(page, args)
-        this.routes.delete(client.id)
-        if (command === 'pty_kill') this.end(shell, client.id)
-        else shell.clients = shell.clients.filter((one) => one !== client)
+        const id = String(args.id)
+        const route = this.routes.get(id)
+        if (route?.page === page) this.letGo(id, route, command === 'pty_kill')
         return null
       }
-      case 'pty_busy':
-        return this.owned(page, args).shell.busy
+      case 'pty_busy': {
+        const { route, shell } = this.owned(page, args)
+        return route.remote || shell.busy
+      }
       case 'pty_folder':
         return this.owned(page, args).shell.folder
       case 'pty_program':
         return this.owned(page, args).shell.program
+      case 'pty_usage':
+        return this.owned(page, args).shell.usage
       case 'pty_seen': {
         const { shell, client } = this.owned(page, args)
-        client.acked += Number(args.bytes)
+        client.acked = Math.min(client.acked + Number(args.bytes), client.at)
         shell.taken = Math.max(shell.taken, client.acked)
         return null
       }
@@ -241,7 +287,7 @@ export class FakeHolder {
     }
   }
   private invoke(command: string, args: Args): Promise<unknown> {
-    const page = typeof args.id === 'string' ? (args.id.split('_')[0] ?? '') : ''
+    const page = calling.getStore() ?? ''
     this.calls.push({ page, command, args })
     const answered = () => {
       try {
