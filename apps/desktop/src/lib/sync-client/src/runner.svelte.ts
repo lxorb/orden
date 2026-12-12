@@ -891,11 +891,6 @@ class Runner {
     const core = engine.core
     const roots = workspace().spaces.map((space) => space.root)
     const changes: Parameters<typeof core.commit>[0][number][] = []
-    for (const space of [...core.spaces.values()]) {
-      if (!roots.some((root) => samePath(root, space.row.root))) {
-        changes.push(...core.forgetSpace(space.id))
-      }
-    }
     for (const root of roots) {
       if ([...core.spaces.values()].some((space) => samePath(space.row.root, root))) continue
       changes.push(...core.addSpace(localSpaceId(Math.random), root, 'owner'))
@@ -1148,6 +1143,11 @@ class Runner {
         if (op.kind === 'space') {
           const space = spaceRooted(engine.core.spaces.values(), op.from)
           if (space) {
+            const there = spaceRooted(engine.core.spaces.values(), op.to)
+            if (there && there !== space) {
+              log('warn', `sync: ${op.from} became ${op.to}, which sync knows as a space already; both are kept`)
+              return
+            }
             await engine.core.commit(engine.core.rootMoved(space.id, op.to))
             void this.named(space.id, op.to)
           }

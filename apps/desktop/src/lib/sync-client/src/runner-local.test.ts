@@ -57,6 +57,8 @@ vi.mock('./app-world', () => {
 })
 vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
+const { MemoryStore } = await import('./memory-store')
+const { put, get, scan } = await import('./store')
 const { account } = await import('../../accounts/src/account.svelte')
 describe('the engine kept signed out', () => {
   beforeEach(async () => {
@@ -91,8 +93,6 @@ describe('the engine kept signed out', () => {
   })
   test('follows a space whose folder moved before the page ran, keeping its ids (#552)', async () => {
     said.length = 0
-    const { MemoryStore } = await import('./memory-store')
-    const { put, get } = await import('./store')
     const local = new MemoryStore('local')
     stores.set('local', local)
     const id = '7d'.repeat(16)
@@ -135,10 +135,83 @@ describe('the engine kept signed out', () => {
       stores.delete('local')
     }
   })
+  test('keeps a space whose folder is away, its ids, what it knows of its notes and its mount, has it back as itself, and forgets it only when the person removes it (lxorb/orden-issues#2203)', async () => {
+    said.length = 0
+    const mountKey = (space: string) => `mount:${space}`
+    const local = new MemoryStore('local')
+    stores.set('local', local)
+    const id = '4e'.repeat(16)
+    await local.open().write([
+      put('spaces', { space_id: 'local-4', root: '/Drive/Notes', cursor: 1, role: 'owner', store: null }),
+      put('entries', {
+        id,
+        space_id: 'local-4',
+        kind: 'note',
+        parent: null,
+        name: 'Plan.md',
+        local_path: 'Plan.md',
+        file_key: null,
+        written_hash: null,
+        mtime: null,
+        size: null,
+        seq: 1,
+        deleted: false,
+      }),
+      put('meta', { key: mountKey('local-4'), value: 1 }),
+    ])
+    const { workspace } = await import('../../workspace/src/api')
+    workspace.spaces = []
+    const kept = async () => {
+      const store = local.open()
+      const [space] = await store.read([get('spaces', 'local-4')])
+      const [entry] = await store.read([get('entries', id)])
+      const [mount] = await store.read([get('meta', mountKey('local-4'))])
+      return { space: space?.root, entry: entry?.id, mount: mount?.value }
+    }
+    try {
+      await runner.startLocal()
+      await runner.passNow()
+      expect(await kept()).toEqual({ space: '/Drive/Notes', entry: id, mount: 1 })
+      workspace.spaces = [{ id: 'w4', name: 'Notes', root: '/Drive/Notes' }]
+      await runner.passNow()
+      expect(await kept()).toEqual({ space: '/Drive/Notes', entry: id, mount: 1 })
+      await runner.forget('/Drive/Notes')
+      expect(await kept()).toEqual({ space: undefined, entry: undefined, mount: undefined })
+    } finally {
+      await runner.stop()
+      workspace.spaces = []
+      stores.delete('local')
+    }
+  })
+  test('renamed onto a folder sync already knows as a space, keeps both and forgets neither (lxorb/orden-issues#2203)', async () => {
+    said.length = 0
+    const local = new MemoryStore('local')
+    stores.set('local', local)
+    await local
+      .open()
+      .write([
+        put('spaces', { space_id: 'local-6', root: '/Spaces/Notes', cursor: 1, role: 'owner', store: null }),
+        put('spaces', { space_id: 'local-7', root: '/Spaces/Ideas', cursor: 1, role: 'owner', store: null }),
+      ])
+    const { workspace } = await import('../../workspace/src/api')
+    workspace.spaces = [{ id: 'w7', name: 'Ideas', root: '/Spaces/Ideas' }]
+    try {
+      await runner.startLocal()
+      await runner.passNow()
+      await runner.follow({ op: 'moved', kind: 'space', from: '/Spaces/Notes', to: '/Spaces/Ideas', root: null })
+      const [spaces] = await local.open().read([scan('spaces')])
+      expect(spaces.map((one) => [one.space_id, one.root]).sort()).toEqual([
+        ['local-6', '/Spaces/Notes'],
+        ['local-7', '/Spaces/Ideas'],
+      ])
+    } finally {
+      await runner.stop()
+      workspace.spaces = []
+      stores.delete('local')
+    }
+  })
   test('carries the ids of what it kept into the account’s store, for each space’s first pass', async () => {
     said.length = 0
-    const { MemoryStore } = await import('./memory-store')
-    const { put, get } = await import('./store')
     const local = new MemoryStore('local')
     stores.set('local', local)
     const id = '3c'.repeat(16)
@@ -170,8 +243,6 @@ describe('the engine kept signed out', () => {
   })
   test('is handed the ids of what the account kept, signing out, and which account they came from', async () => {
     said.length = 0
-    const { MemoryStore } = await import('./memory-store')
-    const { put, get } = await import('./store')
     const kept = new MemoryStore('u3')
     stores.set('u3', kept)
     const id = '5f0c1d7e-2b8a-4c1e-9d3f-0a1b2c3d4e5f'
