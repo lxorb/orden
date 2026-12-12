@@ -117,13 +117,42 @@ pub fn take_startup_pdfs(
     pending.take(Handed::Pdfs, window.label())
 }
 pub fn second_launch_heard(app: &AppHandle, argv: Vec<String>, cwd: String) {
+    if crate::lifecycle::leaving(app) {
+        started_again(&argv, &cwd);
+        return;
+    }
     let later = app.clone();
     std::thread::spawn(move || {
         let answering = later.clone();
-        let _ = later.run_on_main_thread(move || second_launch(&answering, &argv, &cwd));
+        let (left, at) = (argv.clone(), cwd.clone());
+        if later.run_on_main_thread(move || second_launch(&answering, &argv, &cwd)).is_err() {
+            started_again(&left, &at);
+        }
+    });
+}
+pub fn started_again(argv: &[String], cwd: &str) {
+    let carried: Vec<String> =
+        argv.iter().skip(1).filter(|one| one.as_str() != RELAUNCHED_FLAG).cloned().collect();
+    let cwd = cwd.to_owned();
+    std::thread::spawn(move || {
+        let Ok(program) = std::env::current_exe() else {
+            return;
+        };
+        let _ = orden_base::outside::command(program)
+            .args(carried)
+            .arg(RELAUNCHED_FLAG)
+            .current_dir(cwd)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
     });
 }
 fn second_launch(app: &AppHandle, argv: &[String], cwd: &str) {
+    if crate::lifecycle::leaving(app) {
+        started_again(argv, cwd);
+        return;
+    }
     if in_background(argv) {
         return;
     }
@@ -276,6 +305,9 @@ fn open_window(app: &AppHandle, label: &str) -> Result<(), String> {
     opened(window_builder(app, label))
 }
 fn open_again(app: &AppHandle) -> Result<(), String> {
+    if crate::lifecycle::leaving(app) {
+        return Err("Orden is quitting".to_owned());
+    }
     let label = reopened_label(app);
     if label != MAIN {
         return open_window(app, &label);
