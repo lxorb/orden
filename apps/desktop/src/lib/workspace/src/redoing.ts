@@ -40,6 +40,7 @@ export async function redoLastFileAction(ws: DoesAgain): Promise<void> {
   await ws.loadTree()
   ws.persist()
 }
+const emptied = (path: string) => invoke('remove_empty_folder', { path }).catch(() => undefined)
 async function again(ws: DoesAgain, action: FileAction): Promise<void> {
   switch (action.kind) {
     case 'move':
@@ -52,6 +53,12 @@ async function again(ws: DoesAgain, action: FileAction): Promise<void> {
       await ws.undone.within(() => ws.rename(action.from, nameOf(action.to)))
       break
     case 'delete':
+      if (action.restored) {
+        for (const path of action.restored) await ws.undone.within(() => ws.remove(path, false))
+        for (const path of [...(action.folders ?? [])].reverse()) await emptied(path)
+        await emptied(action.path)
+        break
+      }
       await ws.undone.within(() => ws.remove(action.path, action.folder === true))
       break
     case 'create': {

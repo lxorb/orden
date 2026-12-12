@@ -27,7 +27,10 @@ vi.mock('../../platform/src/tauri', () => ({
     if (refused.has(named) || refused.has(`${command} ${named}`))
       return Promise.reject(new Error(`${named} will not budge`))
     if (command === 'restore_trash') return Promise.resolve(restores.get(id) ?? '')
-    if (command === 'fresh_folder') return Promise.resolve(path)
+    if (command === 'fresh_folder') {
+      const held = [...disk.keys()].some((one) => one.startsWith(`${path}/`))
+      return Promise.resolve(held ? `${path} 2` : path)
+    }
     if (command === 'write_note' && typeof args?.fresh === 'string') {
       const name = disk.has(path) || late.has(path) ? path.replace(/\.md$/, ' 2.md') : path
       disk.set(name, content)
@@ -47,6 +50,8 @@ vi.mock('../../link-index/src/api', () => ({
 }))
 const { accountHoldsAll, undoLastFileAction } = await import('./undoing')
 const { redoLastFileAction } = await import('./redoing')
+type DoesAgain = import('./redoing').DoesAgain
+const skipped = async () => (await (await import('./api')).notices()).failed.giveUp()
 const { FileActions } = await import('../../file-undo/src/api')
 type PutsBack = import('./undoing').PutsBack
 type FileAction = import('../../file-undo/src/api').FileAction
@@ -306,8 +311,7 @@ describe('an undo or a redo where the gate refuses to write', () => {
     ws.undone.record({ kind: 'rename', from: '/ro/c.md', to: '/ro/d.md' })
     shut.add('/ro')
     await undoLastFileAction(ws)
-    const { failed } = await import('./notices.svelte')
-    failed.giveUp()
+    await skipped()
     await undoLastFileAction(ws)
     expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['rename_note '])
     expect(ws.undone.stack).toEqual([])
@@ -317,8 +321,7 @@ describe('an undo or a redo where the gate refuses to write', () => {
     await undoLastFileAction(ws)
     shut.add('/ro')
     await redoLastFileAction({ ...ws, undone: ws.undone } as unknown as DoesAgain)
-    const { failed } = await import('./notices.svelte')
-    failed.giveUp()
+    await skipped()
     expect(ws.undone.canRedo).toBe(false)
   })
   test('a redo the gate refuses is not done, stays to redo, and writes nothing', async () => {
@@ -328,7 +331,7 @@ describe('an undo or a redo where the gate refuses to write', () => {
     await undoLastFileAction(ws)
     shut.add('/ro')
     sent.length = 0
-    await redoLastFileAction(does as unknown as import('./redoing').DoesAgain)
+    await redoLastFileAction(does as unknown as DoesAgain)
     expect(asked).toEqual([])
     expect(sent).toEqual([])
     expect(ws.undone.canRedo).toBe(true)
@@ -342,7 +345,7 @@ describe('a new folder taken back', () => {
     expect(told).toContain('gone /s/New folder')
     expect(ws.undone.stack).toEqual([])
     sent.length = 0
-    await redoLastFileAction({ ...ws, undone: ws.undone } as unknown as import('./redoing').DoesAgain)
+    await redoLastFileAction({ ...ws, undone: ws.undone } as unknown as DoesAgain)
     expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['fresh_folder /s/New folder'])
     expect(ws.undone.last).toEqual({ kind: 'create', path: '/s/New folder', folder: true })
   })
@@ -369,7 +372,7 @@ describe('doing it again', () => {
       rename: async (path: string, name: string) => void asked.push(`rename ${path} -> ${name}`),
       remove: async (path: string) => void asked.push(`remove ${path}`),
     }
-    return { ws: does as unknown as PutsBack & import('./redoing').DoesAgain, asked }
+    return { ws: does as unknown as PutsBack & DoesAgain, asked }
   }
   test('asks for the same operation, and it is one undo away again', async () => {
     const { ws, asked } = again({ kind: 'move', from: '/s/a.md', to: '/s/Work/a.md' })
@@ -737,7 +740,7 @@ describe('a gesture of several', () => {
         ws.undone.record({ kind: 'delete', path, content: '' })
       },
       rename: () => Promise.resolve(),
-    }) as unknown as PutsBack & import('./redoing').DoesAgain
+    }) as unknown as PutsBack & DoesAgain
     await undoLastFileAction(does)
     await redoLastFileAction(does)
     expect(asked).toEqual(['remove /s/A/b.md', 'move /s/c.md -> /s/W'])
@@ -752,7 +755,7 @@ describe('something made, taken back', () => {
       move: () => Promise.resolve(),
       rename: () => Promise.resolve(),
       remove: () => Promise.resolve(),
-    }) as unknown as PutsBack & import('./redoing').DoesAgain
+    }) as unknown as PutsBack & DoesAgain
     await undoLastFileAction(does)
     expect(told).toEqual(['binned /s/New.md', 'gone /s/New.md'])
     expect(does.undone.next).toEqual({
@@ -785,11 +788,35 @@ describe('a folder deleted', () => {
     })
     await undoLastFileAction(ws)
     expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual([
-      'create_folder /s/A',
+      'fresh_folder /s/A',
       'create_folder /s/A/B',
       'write_note /s/A/B/b.md',
     ])
     expect(told.at(-1)).toBe('back /s/A')
+  })
+  test('where a folder of its name has come since, comes back beside it, never into it, and a redo takes away only what came back', async () => {
+    disk.set('/s/A/theirs.md', '# theirs')
+    const ws = store({
+      kind: 'delete',
+      path: '/s/A',
+      content: '',
+      folder: true,
+      notes: [{ path: '/s/A/B/b.md', content: '# b' }],
+      folders: ['/s/A/B'],
+    })
+    await undoLastFileAction(ws)
+    expect(disk.get('/s/A 2/B/b.md')).toBe('# b')
+    expect(told.at(-1)).toBe('back /s/A 2')
+    const asked: string[] = []
+    const does = { ...ws, undone: ws.undone, remove: async (path: string) => void asked.push(`remove ${path}`) }
+    sent.length = 0
+    await redoLastFileAction(does as unknown as DoesAgain)
+    expect(asked).toEqual(['remove /s/A 2/B/b.md'])
+    expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual([
+      'remove_empty_folder /s/A 2/B',
+      'remove_empty_folder /s/A 2',
+    ])
+    expect(disk.get('/s/A/theirs.md')).toBe('# theirs')
   })
   test('writes nothing beside a note sync has already brought back (lxorb/orden-issues#2029)', async () => {
     const { sync } = await import('../../sync-store/src/api')
@@ -809,6 +836,26 @@ describe('a folder deleted', () => {
     pathOf.mockRestore()
     expect(sent.filter((one) => one.command === 'write_note').map((one) => one.path)).toEqual(['/s/A/gone.md'])
     expect(told.at(-1)).toBe('back /s/A')
+  })
+  test('whose note sync brought back elsewhere comes back beside a folder of its name made since, never into it', async () => {
+    const { sync } = await import('../../sync-store/src/api')
+    const pathOf = vi.spyOn(sync, 'pathOf').mockImplementation((id) => (id === 'kept' ? '/s/Archive/kept.md' : null))
+    disk.set('/s/Archive/kept.md', '# kept')
+    disk.set('/s/A/theirs.md', '# theirs')
+    const ws = store({
+      kind: 'delete',
+      path: '/s/A',
+      content: '',
+      folder: true,
+      notes: [
+        { path: '/s/A/kept.md', content: '# kept', id: 'kept' },
+        { path: '/s/A/gone.md', content: '# gone', id: 'gone' },
+      ],
+    })
+    await undoLastFileAction(ws)
+    pathOf.mockRestore()
+    expect(disk.get('/s/A 2/gone.md')).toBe('# gone')
+    expect(disk.has('/s/A/gone.md')).toBe(false)
   })
   test('signed out comes back out of the trash whole', async () => {
     const ws = store({ kind: 'delete', path: '/s/A', content: '', folder: true, trashId: 'f1' })

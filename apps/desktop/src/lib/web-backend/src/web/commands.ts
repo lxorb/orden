@@ -835,6 +835,11 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   async create_folder({ path }) {
     await writeNote(join(path, KEEP), '')
   },
+  async fresh_folder({ path }) {
+    const at = (await freshAt(path, path, 'next')) ?? path
+    await writeNote(join(at, KEEP), '')
+    return at
+  },
   delete_folder: ({ path }) => removeFolder(path),
   remove_empty_folder: ({ path }) => removeEmptyFolder(path),
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),

@@ -231,12 +231,12 @@ describe('a folder deleted signed in, undone after a note took a name in it', ()
     await workspace.undoFileAction()
     expect(files().get('/space/Journal/2026-10-19.md')).toBe('# Today\nthe old words\n')
   })
-  test('puts the old note back beside the new one, which keeps its words', async () => {
+  test('puts the old folder back beside the new one, never into it, and the new one keeps its words', async () => {
     await workspace.remove('/space/Journal', true)
     files().set('/space/Journal/2026-10-19.md', '# Today\nwritten since\n')
     await workspace.undoFileAction()
     expect(files().get('/space/Journal/2026-10-19.md')).toBe('# Today\nwritten since\n')
-    expect(files().get('/space/Journal/2026-10-19 2.md')).toBe('# Today\nthe old words\n')
+    expect(files().get('/space/Journal 2/2026-10-19.md')).toBe('# Today\nthe old words\n')
   })
 })
 describe('a block of a note open in another tab, named from a link', () => {

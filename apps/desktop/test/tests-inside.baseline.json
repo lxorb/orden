@@ -1538,7 +1538,7 @@
   "apps/desktop/src/lib/workspace/src/tree-order.store.test.ts": 3,
   "apps/desktop/src/lib/workspace/src/undo-follows.store.test.ts": 4,
   "apps/desktop/src/lib/workspace/src/undo-turns.store.test.ts": 3,
-  "apps/desktop/src/lib/workspace/src/undoing.test.ts": 9,
+  "apps/desktop/src/lib/workspace/src/undoing.test.ts": 7,
   "apps/desktop/src/lib/workspace/src/undoing.web.test.ts": 2,
   "apps/desktop/src/lib/workspace/src/unread.store.test.ts": 3,
   "apps/desktop/src/lib/workspace/src/web-note-browser.store.test.ts": 3,

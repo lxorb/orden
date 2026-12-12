@@ -299,6 +299,13 @@ describe('a file made new', () => {
     expect(disk.assets.has('/Notes/Trip 2/a.png')).toBe(true)
   })
 })
+describe('a folder made new', () => {
+  test('steps past a folder of its name and answers where it was made', async () => {
+    await write('/Notes/Trip/a.md', 'theirs')
+    expect(await webInvoke('fresh_folder', { path: '/Notes/Trip' })).toBe('/Notes/Trip 2')
+    expect(disk.files.get('/Notes/Trip/a.md')?.content).toBe('theirs')
+  })
+})
 describe('renaming', () => {
   test('takes everything under a folder along', async () => {
     await write('/Notes/Work/a.md', 'a')

@@ -60,6 +60,9 @@ export class Disk {
     this.files.set(`${folder}/${name}${path.slice(fresh.length)}`, words)
     return `${name}${path.slice(fresh.length)}`
   }
+  private holdsUnder(path: string): boolean {
+    return [...this.files.keys(), ...this.folders].some((one) => this.under(one, path))
+  }
   private answer(command: string, args: Record<string, unknown>, path: string): unknown {
     switch (command) {
       case 'read_note': {
@@ -77,6 +80,12 @@ export class Disk {
           args,
           args.bytes instanceof Uint8Array ? String.fromCharCode(...args.bytes) : atob(text(args.base64)),
         )
+      case 'fresh_folder': {
+        let at = path
+        for (let number = 2; this.spelled(at) !== null || this.holdsUnder(at); number += 1) at = `${path} ${number}`
+        this.folders.add(at)
+        return at
+      }
       case 'rename_note': {
         const from = this.spelled(text(args.from))
         const to = text(args.to)

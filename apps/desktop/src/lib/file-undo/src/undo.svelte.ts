@@ -22,6 +22,7 @@ export type FileAction =
       folder?: boolean
       notes?: { path: string; content: string; id?: string }[]
       folders?: string[]
+      restored?: string[]
       tabs?: string[]
     }
   | { kind: 'create'; path: string; content?: string; trashId?: string; back?: string; folder?: boolean }

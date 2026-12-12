@@ -37,6 +37,7 @@ export const FILE_COMMANDS = new Set([
   'rename_note',
   'copy_path',
   'create_folder',
+  'fresh_folder',
   'delete_folder',
   'remove_empty_folder',
   'read_tree',

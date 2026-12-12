@@ -220,12 +220,22 @@ async function uncopy(ws: PutsBack, action: Extract<FileAction, { kind: 'copy' }
 }
 export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): Promise<string> {
   if (!action.trashId && action.notes) {
-    await invoke('create_folder', { path: action.path })
-    for (const path of action.folders ?? []) await invoke('create_folder', { path })
+    const missing: { path: string; content: string }[] = []
+    let ours = false
     for (const note of action.notes) {
-      if (!note.id || (await backAt(note.id)) === null) await writeBeside(note.path, note.content)
+      const there = note.id ? await backAt(note.id) : null
+      if (there === null) missing.push(note)
+      else if (within(action.path, there) !== null) ours = true
     }
-    return action.path
+    const top = ours ? action.path : await invoke<string>('fresh_folder', { path: action.path })
+    if (ours) await invoke('create_folder', { path: top })
+    const at = (path: string) => movedTo(path, action.path, top) ?? path
+    for (const path of action.folders ?? []) await invoke('create_folder', { path: at(path) })
+    const restored: string[] = []
+    for (const note of missing) restored.push(await writeBeside(at(note.path), note.content))
+    action.restored = restored
+    action.folders = (action.folders ?? []).map(at)
+    return top
   }
   const already = action.back && !action.folder ? await backAt(action.back) : null
   if (already !== null) return already
