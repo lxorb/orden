@@ -7,7 +7,7 @@ import { PDF_TO_CSS } from './pages'
 import { runsOfItems, textOfRuns } from './find'
 import type { AwayDraw } from './paper-away'
 import type { Reach } from '@orden/contracts'
-import { fileBytes, foldedPath, pathKey, placesOf, samePath, idle, mark } from '../../platform/src/api'
+import { fileBytes, foldedPath, pathKey, placesOf, reachedAt, samePath, idle, mark } from '../../platform/src/api'
 import { repaints } from '../../repaints/src/api'
 import { isPagesTarget } from '@orden/markdown/links'
 import { paperOf as ownPaper } from '@orden/markdown/pages'
@@ -65,7 +65,10 @@ export interface PaperAt {
   root: string | null
   shared?: string | null
 }
-export const paperInReach = (at: PaperAt, reach: Reach): boolean => paperPlaces(at.file, at.note, at.root).every(reach)
+export const paperInReach = async (at: PaperAt, reach: Reach): Promise<boolean> =>
+  (await Promise.all(paperPlaces(at.file, at.note, at.root).map((one) => reachedAt(reach, one)))).every(
+    (one) => one !== null,
+  )
 function keyOf(at: PaperAt): string {
   const places = paperPlaces(at.file, at.note, at.root)
   return at.shared ? [...places, `#${at.shared}`].join('\n') : places.join('\n')

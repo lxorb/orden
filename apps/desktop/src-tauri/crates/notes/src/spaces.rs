@@ -23,16 +23,16 @@ pub fn spaces_root(app: AppHandle) -> Result<String, String> {
 }
 #[tauri::command(async)]
 pub fn list_spaces(app: AppHandle) -> Result<Vec<Space>, String> {
-    let dir = paths::spaces_root(&app)?;
-    let mut spaces = Vec::new();
-    let entries = fs::read_dir(&dir).map_err(|error| cannot("read", &dir, &error))?;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-        if path.is_dir() && !name.starts_with('.') {
-            spaces.push(Space { name, path: path.to_string_lossy().to_string() });
-        }
-    }
+    let mut spaces: Vec<Space> = orden_base::real::space_roots(&paths::spaces_root(&app)?)?
+        .into_iter()
+        .map(|path| Space {
+            name: path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            path: path.to_string_lossy().to_string(),
+        })
+        .collect();
     spaces.sort_by_key(|space| space.name.to_lowercase());
     Ok(spaces)
 }

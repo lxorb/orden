@@ -1,6 +1,6 @@
 import type { Reach } from '@orden/contracts'
 import { holds, threadSpaceOf } from '../../automation/src/api'
-import { foldedPath, insideSpace, relativeTo, spaceHolding } from '../../platform/src/api'
+import { foldedPath, insideSpace, reachedAt, relativeTo, spaceHolding } from '../../platform/src/api'
 import { canWriteAt, reachedAs, reachedByOthersIn } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -25,6 +25,11 @@ export const agentReach =
   (call: Call): Reach =>
   (path) =>
     foldedPath(path) === path && pathInReach(call, path) && seen(path)
+export async function reachedOnDisk(call: Call, path: string, shown: string): Promise<string> {
+  const real = await reachedAt(agentReach(call), path)
+  if (real === null) throw new Refused('not_found', `there is no ${shown}`)
+  return real
+}
 export function tabsInReach(call: Call): Tab[] {
   const agent = call.caller.agent
   if (agent === null) return workspace.tabs

@@ -1,3 +1,4 @@
+use orden_base::real::plain;
 use orden_base::Held as _;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -119,25 +120,6 @@ fn newest_from<T>(
     })
     .max_by_key(|(_, _, when)| *when)
     .map(|(item, _, _)| item)
-}
-#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
-fn plain(path: &Path) -> PathBuf {
-    use std::path::{Component, Prefix};
-    let mut parts = path.components();
-    match parts.next() {
-        Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::VerbatimDisk(drive) => {
-                let mut out = PathBuf::from(format!("{}:", char::from(drive)));
-                out.push(std::path::MAIN_SEPARATOR_STR);
-                for part in parts.filter(|part| !matches!(part, Component::RootDir)) {
-                    out.push(part);
-                }
-                out
-            }
-            _ => path.to_path_buf(),
-        },
-        _ => path.to_path_buf(),
-    }
 }
 #[cfg(test)]
 mod tests {

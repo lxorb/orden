@@ -6,7 +6,7 @@ import { links, pictureBeside, picturePath, picturesOf, picturesWrittenOut } fro
 import { choices } from '../../modes/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
 import { customSheet, theme, themeSheet } from '../../theme/src/api'
-import { assetPath, isNative } from '../../platform/src/api'
+import { assetPath, isNative, reachedAt } from '../../platform/src/api'
 import { assetWithin, policyFor } from '../../files-out/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { RunOptions } from './run'
@@ -70,7 +70,7 @@ export async function renderOptions(
     picturesWritten: (source: string) => picturesWrittenOut(source, target.path),
     readNote: async (name: string) => {
       const found = await links.embedNote(name, target.path)
-      return found?.path !== undefined && reach(found.path) ? found : null
+      return found?.path !== undefined && (await reachedAt(reach, found.path)) !== null ? found : null
     },
     link: (link) => links.relativeTarget(link, target.path),
     escapeHtml: !target.trusted,

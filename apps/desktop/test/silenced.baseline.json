@@ -34,7 +34,7 @@
   "apps/desktop/src-tauri/crates/documents/src/handed_pdfs.rs": 1,
   "apps/desktop/src-tauri/crates/documents/src/pandoc.rs": 1,
   "apps/desktop/src-tauri/crates/documents/src/phone_print.rs": 1,
-  "apps/desktop/src-tauri/crates/explorer/src/explorer/bin.rs": 2,
+  "apps/desktop/src-tauri/crates/explorer/src/explorer/bin.rs": 1,
   "apps/desktop/src-tauri/crates/explorer/src/explorer/jobs.rs": 1,
   "apps/desktop/src-tauri/crates/explorer/src/explorer/kinds.rs": 4,
   "apps/desktop/src-tauri/crates/explorer/src/explorer/kinds/icons.rs": 1,

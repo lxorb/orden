@@ -27,6 +27,7 @@ import {
   type Place,
   placeOf,
   namedTab,
+  reachedOnDisk,
 } from '../../agent-verbs/src/api'
 import { pagesAsked, quadsOver, quoteIn, type Run, runsOf } from './pdf-text'
 
@@ -52,7 +53,8 @@ async function opened(path: string) {
   })
 }
 export async function readPdf(call: Call): Promise<AgentAnswer> {
-  const { relative, path } = pdfOf(call)
+  const { relative, path: given } = pdfOf(call)
+  const path = await reachedOnDisk(call, given, relative)
   const held = await opened(path)
   try {
     const count = held.doc.numPages
@@ -88,6 +90,7 @@ const HELD: Record<Held, string> = {
 }
 export async function pdfHighlights(call: Call): Promise<AgentAnswer> {
   const { relative, path } = pdfOf(call)
+  await reachedOnDisk(call, path, relative)
   const sheet = await loadHighlights(path)
   switch (need(call, 'op')) {
     case 'list': {

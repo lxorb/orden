@@ -124,6 +124,10 @@ vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     asked.push({ command, args })
     if (command === 'path_exists') return Promise.resolve(others.has(String(args.path)))
+    if (command === 'held_at') {
+      const root = workspace.spaces.find((one) => String(args.path).startsWith(`${one.root}/`))?.root ?? null
+      return Promise.resolve({ root, written: root, path: args.path })
+    }
     if (command === 'write_note' && args.fresh !== undefined) return Promise.resolve(freshAnswer(args))
     return Promise.resolve(command === 'agents_ask' ? answer : null)
   },

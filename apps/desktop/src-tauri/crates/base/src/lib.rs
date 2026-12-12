@@ -16,6 +16,7 @@ pub mod paths;
 pub mod printed;
 #[cfg(desktop)]
 pub mod program;
+pub mod real;
 pub mod sent;
 #[cfg(desktop)]
 pub mod stat;

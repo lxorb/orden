@@ -25,7 +25,7 @@ async function eachPage<T>(
   }
   for (const [file, sheets] of byFile) {
     const at = { file, note: place.note, root: place.root }
-    const bytes = paperInReach(at, place.reach) ? await paperBytesOf(at).catch(() => null) : null
+    const bytes = (await paperInReach(at, place.reach)) ? await paperBytesOf(at).catch(() => null) : null
     const held = bytes ? await openBytes(bytes).catch(() => null) : null
     if (!held) continue
     try {

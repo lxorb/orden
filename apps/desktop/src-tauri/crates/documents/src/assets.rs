@@ -37,6 +37,12 @@ pub async fn read_file(
     })
     .await
 }
+#[tauri::command(async)]
+pub fn held_at(app: AppHandle, path: String) -> Option<orden_base::real::Held> {
+    let target = readable(&app, &path).ok()?;
+    let spaces = spaces_dir(&app).ok()?;
+    orden_base::real::held_at(&target, &spaces, &orden_base::real::space_roots(&spaces).ok()?)
+}
 fn readable(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     let refused = match in_spaces(app, path) {
         Ok(target) => return Ok(target),

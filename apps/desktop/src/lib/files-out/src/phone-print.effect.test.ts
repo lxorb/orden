@@ -29,7 +29,9 @@ afterEach(() => {
 describe('printing on a phone', () => {
   test('hands the whole page to the phone’s own print screen, pictures inside it', async () => {
     const frames = vi.spyOn(document.body, 'append')
-    await printWithPictures('<title>Trip</title><p>Trip</p><img src="pic.png">', (src) => `/space/${src}`)
+    await printWithPictures('<title>Trip</title><p>Trip</p><img src="pic.png">', (src) =>
+      Promise.resolve(`/space/${src}`),
+    )
     expect(printed).toEqual(['<title>Trip</title><p>Trip</p><img src="data:image/png;base64,AAAA">'])
     expect(frames).not.toHaveBeenCalled()
   })

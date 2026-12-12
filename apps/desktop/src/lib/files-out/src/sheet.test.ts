@@ -41,7 +41,7 @@ URL.revokeObjectURL = (link: string) => {
   revoke(link)
 }
 const PAGE = '<p><img src="a.png" alt="a"></p><svg><image href="b.jpg"/></svg><img src="a.png">'
-const resolve = (src: string) => `/space/${src}`
+const resolve = (src: string) => Promise.resolve(`/space/${src}`)
 function printedPage(): string {
   const page = world.printed[0]
   if (typeof page !== 'string') throw new Error('the page was not printed as words')
@@ -107,7 +107,7 @@ describe('a page with pictures written whole, for a PDF file', () => {
   test('and printed, keeps no address of a picture its resolve refuses, for the page to load itself', async () => {
     const page =
       '<img src="asset://localhost/%2Fs%2FHome%2Fx.png"><img src="c.png"><img src="http://asset.localhost/y.png">'
-    const work = (src: string) => (src === 'c.png' ? '/space/c.png' : null)
+    const work = (src: string) => Promise.resolve(src === 'c.png' ? '/space/c.png' : null)
     expect(await ((await wholeSheet(page, work)) as Blob).text()).toBe(
       `<img src=""><img src="data:image/png;base64,${btoa('/space/c.png')}"><img src="">`,
     )

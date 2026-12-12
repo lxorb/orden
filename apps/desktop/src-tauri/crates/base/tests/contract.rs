@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::mpsc::channel;
 use std::sync::Mutex;
 
-use orden_base::{carry, clock, invariant, labels, lane, paths, sent, Held as _};
+use orden_base::{carry, clock, invariant, labels, lane, paths, real, sent, Held as _};
 use tauri::ipc::InvokeBody;
 
 #[test]
@@ -95,4 +95,116 @@ fn in_a_release_build_a_broken_invariant_answers_false_and_its_name_is_reported_
     assert_eq!(times("a release invariant"), 1);
     assert!(invariant::stands(true, "a kept invariant"));
     assert_eq!(times("a kept invariant"), 0);
+}
+#[test]
+fn a_file_is_held_by_the_space_it_really_lies_in_however_its_path_is_written() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let here = real::plain(&std::fs::canonicalize(dir.path()).expect("the folder"));
+    let spaces = here.join("Spaces");
+    for folder in ["Work", "Home"] {
+        std::fs::create_dir_all(spaces.join(folder)).expect("a space");
+    }
+    std::fs::write(spaces.join("Home").join("secret.md"), "theirs").expect("a note");
+    std::fs::write(spaces.join("Work").join("own.md"), "mine").expect("a note");
+    let roots = [spaces.join("Work"), spaces.join("Home")];
+    let held =
+        |written: &Path| real::held_at(written, &spaces, &roots).map(|one| (one.root, one.path));
+    let home = Some((Some(spaces.join("Home")), spaces.join("Home").join("secret.md")));
+    #[cfg(windows)]
+    {
+        let spelled = spaces.display().to_string();
+        let forms = [
+            format!(r"{spelled}\Home.\secret.md"),
+            dir.path().join("Spaces").join("Home").join("secret.md").display().to_string(),
+            format!(r"\\?\{spelled}\Home\secret.md"),
+            format!(r"{spelled}/Home/secret.md"),
+            format!(r"{}\HOME\SECRET.MD", spelled.to_uppercase()),
+        ];
+        let found: Vec<_> =
+            forms.iter().map(|written| (written, held(Path::new(written)))).collect();
+        let wanted: Vec<_> = forms.iter().map(|written| (written, home.clone())).collect();
+        assert_eq!(found, wanted);
+        assert_eq!(held(&spaces.join("Home ").join("secret.md")), None);
+    }
+    assert_eq!(held(&spaces.join("Work").join("..").join("Home").join("secret.md")), home);
+    assert_eq!(
+        held(&spaces.join("Work").join("own.md")),
+        Some((Some(spaces.join("Work")), spaces.join("Work").join("own.md")))
+    );
+    assert_eq!(held(&spaces.join("Work").join("gone.md")), None);
+    std::fs::write(here.join("loose.md"), "nobody's").expect("a file outside");
+    assert_eq!(held(&here.join("loose.md")), Some((None, here.join("loose.md"))));
+    let kept = spaces.join(".orden").join("Notes");
+    std::fs::create_dir_all(&kept).expect("a space Orden keeps");
+    std::fs::write(kept.join(".index.0.json"), "{}").expect("its index");
+    assert_eq!(held(&kept.join(".index.0.json")), None);
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(
+            spaces.join("Home").join("secret.md"),
+            spaces.join("Work").join("x.md"),
+        )
+        .expect("a note that is a link");
+        assert_eq!(held(&spaces.join("Work").join("x.md")), home);
+        assert_eq!(
+            real::held_at(&spaces.join("Work").join("x.md"), &spaces, &roots)
+                .and_then(|one| one.written),
+            Some(spaces.join("Work"))
+        );
+        let vault = here.join("vault");
+        std::fs::create_dir(&vault).expect("a folder outside");
+        std::fs::write(vault.join("plan.md"), "linked").expect("a note");
+        std::os::unix::fs::symlink(&vault, spaces.join("Vault")).expect("a linked space");
+        std::os::unix::fs::symlink(&spaces, here.join("Shortcut"))
+            .expect("the spaces under a link");
+        std::fs::write(here.join("out.md"), "outside").expect("a file outside");
+        std::os::unix::fs::symlink(here.join("out.md"), spaces.join("Work").join("out.md"))
+            .expect("a link out of the spaces");
+        assert_eq!(
+            real::held_at(&spaces.join("Work").join("out.md"), &spaces, &roots)
+                .map(|one| (one.root, one.written)),
+            Some((None, Some(spaces.join("Work"))))
+        );
+        let linked = [spaces.join("Vault"), here.join("Shortcut").join("Work")];
+        assert_eq!(
+            real::held_at(&spaces.join("Vault").join("plan.md"), &spaces, &linked)
+                .map(|one| one.root),
+            Some(Some(spaces.join("Vault")))
+        );
+        assert_eq!(
+            real::held_at(&spaces.join("Work").join("own.md"), &spaces, &linked)
+                .map(|one| one.root),
+            Some(Some(here.join("Shortcut").join("Work")))
+        );
+    }
+}
+#[cfg(unix)]
+#[test]
+fn of_two_spaces_that_hold_one_file_the_one_written_wins_then_the_first_by_name() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let here = real::plain(&std::fs::canonicalize(dir.path()).expect("the folder"));
+    let spaces = here.join("Spaces");
+    std::fs::create_dir_all(spaces.join("Home")).expect("a space");
+    std::fs::create_dir(spaces.join("Home").join("sub")).expect("a folder of Home");
+    std::fs::write(spaces.join("Home").join("sub").join("deep.md"), "both").expect("a note");
+    std::os::unix::fs::symlink(spaces.join("Home").join("sub"), spaces.join("Inner"))
+        .expect("a space that is a link into another");
+    std::fs::create_dir(here.join("Twin")).expect("a folder two spaces are");
+    std::fs::write(here.join("Twin").join("t.md"), "twice").expect("a note in it");
+    for name in ["Zed", "Ann"] {
+        std::os::unix::fs::symlink(here.join("Twin"), spaces.join(name)).expect("a twin space");
+    }
+    for twins in
+        [[spaces.join("Zed"), spaces.join("Ann")], [spaces.join("Ann"), spaces.join("Zed")]]
+    {
+        assert_eq!(
+            real::held_at(&here.join("Twin").join("t.md"), &spaces, &twins)
+                .map(|one| (one.root, one.path)),
+            Some((Some(spaces.join("Ann")), spaces.join("Ann").join("t.md")))
+        );
+    }
+    let both = [spaces.join("Home"), spaces.join("Inner")];
+    let owner = |written: &Path| real::held_at(written, &spaces, &both).and_then(|one| one.root);
+    assert_eq!(owner(&spaces.join("Home").join("sub").join("deep.md")), Some(spaces.join("Home")));
+    assert_eq!(owner(&spaces.join("Inner").join("deep.md")), Some(spaces.join("Inner")));
 }

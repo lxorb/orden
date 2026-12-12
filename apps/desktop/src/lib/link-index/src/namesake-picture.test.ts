@@ -10,14 +10,16 @@ const NOTES: Record<string, string> = {
 const FILES = ['Projects/Alpha/cover.jpg', 'Projects/Beta/cover.jpg']
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string) =>
+  invoke: (command: string, args?: { path?: string }) =>
     Promise.resolve(
-      command === 'scan_links'
-        ? {
-            notes: Object.entries(NOTES).map(([path, content]) => scanNote(path, content)),
-            files: FILES,
-          }
-        : undefined,
+      command === 'held_at'
+        ? { root: ROOT, written: ROOT, path: args?.path }
+        : command === 'scan_links'
+          ? {
+              notes: Object.entries(NOTES).map(([path, content]) => scanNote(path, content)),
+              files: FILES,
+            }
+          : undefined,
     ),
 }))
 const { links, notePicture } = await import('./api')
@@ -40,6 +42,6 @@ describe('two folders that each keep a cover.jpg beside their note', () => {
       },
       EVERYWHERE,
     )
-    expect(options.resolveImage?.('cover.jpg')).toBe(`${ROOT}/Projects/Beta/cover.jpg`)
+    expect(await options.resolveImage?.('cover.jpg')).toBe(`${ROOT}/Projects/Beta/cover.jpg`)
   })
 })

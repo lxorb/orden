@@ -68,6 +68,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     command === 'read_asset'
       ? Promise.resolve(`data:image/png;base64,${args?.path ?? ''}`)
       : Promise.resolve(command === 'pdf_supported' ? world.desktop : null),
+  reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),

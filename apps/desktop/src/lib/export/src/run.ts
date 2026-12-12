@@ -59,7 +59,7 @@ async function partsOf(note: Note, options: RunOptions) {
   return { body, css: buildStyles(body, note.source, options) }
 }
 const picturesOf = (sources: readonly string[], options: RunOptions) =>
-  readPictures(sources, options.resolveImage ?? ((src) => src))
+  readPictures(sources, options.resolveImage ?? ((src) => Promise.resolve(src)))
 function paperFor(note: Note, options: RunOptions, title: string): PaperTwips {
   const setup = pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP)
   return paperTwips(setup, title, runningDate(note.source, options.date))

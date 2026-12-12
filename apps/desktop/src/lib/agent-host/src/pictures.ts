@@ -1,6 +1,6 @@
 import { pictureLinks, pictureName, pictureSource, picturesMoved } from '@orden/markdown/pictures-written'
 import { BASE } from '../../accounts/src/api'
-import { decoded, pictureBytes } from '../../platform/src/api'
+import { decoded, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
 import { Refused, type Place } from '../../agent-verbs/src/api'
 import { indexOf } from './links'
@@ -12,7 +12,9 @@ export interface Carried {
 async function foundPicture(place: Place, note: string | null, target: string): Promise<FoundPicture | null> {
   const index = await indexOf(place).catch(() => null)
   const { findPicture } = await picturesFound()
-  return findPicture(place.space.root, note, target, (name, from) => index?.fileFor(name, from) ?? null)
+  const found = await findPicture(place.space.root, note, target, (name, from) => index?.fileFor(name, from) ?? null)
+  const inPlace = (path: string) => withinSpace(place.space.root, path) !== null
+  return found?.inside && (await reachedAt(inPlace, found.inside)) === null ? null : found
 }
 async function fileOf(bytes: Uint8Array, name: string): Promise<File> {
   const { pictureFile } = await picturesFound()

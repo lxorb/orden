@@ -33,7 +33,7 @@ import { diskPathOf } from '../../web-backend/src/api'
 
 export interface HtmlOptions {
   bare?: boolean
-  resolveImage?: (src: string) => string | null
+  resolveImage?: (src: string) => Promise<string | null>
   policy?: string
   pictures?: PictureResolver
   scheme?: Scheme

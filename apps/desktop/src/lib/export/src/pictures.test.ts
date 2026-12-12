@@ -102,7 +102,7 @@ describe('naming the pictures inside a package', () => {
   })
   const inline = (mime: string) => `data:${mime};base64,${toBase64(PNG)}`
   test('keeps the name a picture came with', async () => {
-    const read = await readPictures([inline('image/png'), 'x'], () => 'x')
+    const read = await readPictures([inline('image/png'), 'x'], () => Promise.resolve('x'))
     expect(read[0]?.name).toBe('picture.png')
   })
   test('gives two pictures of the same name one name each', async () => {

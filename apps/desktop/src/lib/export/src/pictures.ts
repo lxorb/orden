@@ -54,7 +54,7 @@ async function remoteBytes(src: string): Promise<{ mime: string; bytes: Uint8Arr
   if (!picture || !buffer) return null
   return { mime: declaredMime(picture.type) ?? mimeOf(src), bytes: new Uint8Array(buffer) }
 }
-export type Resolve = (src: string) => string | null
+export type Resolve = (src: string) => Promise<string | null>
 export async function readPictures(sources: readonly string[], resolve?: Resolve): Promise<Picture[]> {
   const read = await Promise.all(
     sources.map(async (src): Promise<Omit<Picture, 'name'> | null> => {
@@ -64,7 +64,7 @@ export async function readPictures(sources: readonly string[], resolve?: Resolve
         const fetched = await remoteBytes(src)
         return fetched ? { src, ...fetched } : null
       }
-      const path = resolve?.(src) ?? null
+      const path = resolve ? await resolve(src) : null
       if (path === null) return null
       const bytes = await fileBytes(path).catch(() => null)
       return bytes?.length ? { src, mime: mimeOf(src), bytes } : null

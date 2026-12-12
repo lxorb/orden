@@ -96,29 +96,25 @@ pub fn judged(
             "{asked} ends a name in a dot or a space, which Windows drops: it would reach another file"
         ));
     }
+    let shown = match using {
+        Use::List => true,
+        Use::Look => seen(&path) || path.parent().is_some_and(seen),
+        Use::Change => path.parent().is_some_and(seen),
+        Use::Into => seen(&path),
+    };
+    if !shown {
+        return Err(unseen(&path));
+    }
     stored(fences, real, &path)?;
     match using {
-        Use::List => {}
-        Use::Look => {
-            if !seen(&path) && !path.parent().is_some_and(seen) {
-                return Err(unseen(&path));
-            }
-        }
+        Use::List | Use::Look => {}
         Use::Change => {
-            if !path.parent().is_some_and(seen) {
-                return Err(unseen(&path));
-            }
             if is_top(fences, &path) {
                 return Err(format!("{} is not something to change", path.display()));
             }
             fenced(fences, real, &path, true)?;
         }
-        Use::Into => {
-            if !seen(&path) {
-                return Err(unseen(&path));
-            }
-            fenced(fences, real, &path, false)?;
-        }
+        Use::Into => fenced(fences, real, &path, false)?,
     }
     Ok(path)
 }
@@ -247,6 +243,21 @@ mod tests {
         assert!(judge(&seen, "/home/me/Pictures", Use::Into).is_ok());
         assert!(judge(&seen, "/home/me/Pictures/sub/a.png", Use::Look).is_err());
         assert!(judge(&seen, "/home/me/Pictures/sub", Use::Into).is_err());
+    }
+    #[test]
+    fn a_path_no_tab_has_shown_is_refused_before_the_disk_is_asked() {
+        let seen = Explored::default();
+        let asked = std::cell::Cell::new(0);
+        let real = |one: &Path| {
+            asked.set(asked.get() + 1);
+            one.to_path_buf()
+        };
+        for path in ["//host/share/a.png", "/home/me/Pictures/a.png"] {
+            for using in [Use::Look, Use::Change, Use::Into] {
+                assert!(judged(&fences(), &|one| seen.seen(one), &real, path, using).is_err());
+            }
+        }
+        assert_eq!(asked.get(), 0);
     }
     #[test]
     fn a_name_with_spaces_at_its_ends_is_that_name_and_not_its_neighbour() {

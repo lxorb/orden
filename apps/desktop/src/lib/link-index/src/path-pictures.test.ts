@@ -16,6 +16,8 @@ const landing = (path: string) =>
     .split('/')
     .reduce<string[]>((at, one) => (one === '..' ? at.slice(0, -1) : [...at, one]), [])
     .join('/')
+const rootOf = (path: string) => [ROOT, OTHER].find((root) => path.startsWith(`${root}/`)) ?? null
+const heldAt = (path: string) => ({ root: rootOf(landing(path)), written: rootOf(path), path: landing(path) })
 const delivered = vi.hoisted(() => [] as unknown[])
 vi.mock('../../files-out/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../files-out/src/api')>()),
@@ -38,18 +40,20 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       : null,
   invoke: (command: string, args?: { root?: string; path?: string }) =>
     Promise.resolve(
-      command === 'read_asset' && args?.path?.endsWith('.png')
-        ? `data:image/png;base64,${landing(args.path).startsWith(`${OTHER}/`) ? SCAN : CAT}`
-        : command === 'read_note'
-          ? NOTES[args?.path?.slice(ROOT.length + 1) ?? '']
-          : command === 'scan_links'
-            ? args?.root === OTHER
-              ? { notes: [], files: ['Private/scan.png'] }
-              : {
-                  notes: Object.entries(NOTES).map(([path, content]) => scanNote(path, content)),
-                  files: FILES,
-                }
-            : undefined,
+      command === 'held_at'
+        ? heldAt(args?.path ?? '')
+        : command === 'read_asset' && args?.path?.endsWith('.png')
+          ? `data:image/png;base64,${landing(args.path).startsWith(`${OTHER}/`) ? SCAN : CAT}`
+          : command === 'read_note'
+            ? NOTES[args?.path?.slice(ROOT.length + 1) ?? '']
+            : command === 'scan_links'
+              ? args?.root === OTHER
+                ? { notes: [], files: ['Private/scan.png'] }
+                : {
+                    notes: Object.entries(NOTES).map(([path, content]) => scanNote(path, content)),
+                    files: FILES,
+                  }
+              : undefined,
     ),
 }))
 const { links, notePicture } = await import('./api')
@@ -86,7 +90,7 @@ describe('a picture embedded by its path in the space, from a note in a folder',
       { source: NOTES['Journal/Day.md'] ?? '', name: 'Day.md', path: DAY, trusted: true },
       EVERYWHERE,
     )
-    expect(options.resolveImage?.('trips/cat.png')).toBe(`${ROOT}/trips/cat.png`)
+    expect(await options.resolveImage?.('trips/cat.png')).toBe(`${ROOT}/trips/cat.png`)
   })
 })
 describe('a picture of another space named in a note', () => {

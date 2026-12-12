@@ -33,6 +33,7 @@ import {
   placeOf,
   sharedSource,
   writableAt,
+  reachedOnDisk,
 } from '../../agent-verbs/src/api'
 import { heldIndex, indexOf } from './links'
 import { openFile } from './reader-view'
@@ -126,6 +127,7 @@ function wordsSent(call: Call): string | null {
 export async function readNote(call: Call): Promise<AgentAnswer> {
   const named = noteOf(call, false)
   const { place, relative } = named
+  if (named.tab === undefined) await reachedOnDisk(call, onDisk(place, relative), relative)
   const read: NoteRead = await notes.readNote(at(named), call.args.include)
   if (!place.open && (read.links !== undefined || read.backlinks !== undefined)) {
     const index = await indexOf(place)

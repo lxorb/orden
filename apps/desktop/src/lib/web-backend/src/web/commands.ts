@@ -845,6 +845,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
   path_exists: there,
   file_there: there,
+  held_at: async ({ path }) =>
+    (await stats.holds(normalise(path)))
+      ? { root: spaceOf(normalise(path)), written: spaceOf(normalise(path)), path }
+      : null,
   root_there: there,
   root_mounted: () => false,
   async let_go_note({ path }) {

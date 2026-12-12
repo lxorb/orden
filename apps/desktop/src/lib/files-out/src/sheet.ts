@@ -9,6 +9,7 @@ import {
   mimeOfPath,
   pageBytes,
   pictureBytes,
+  reachedAt,
   toBase64,
 } from '../../platform/src/api'
 import { type PaperInches, printInFrame, printsInFrame } from './frame'
@@ -45,13 +46,11 @@ export const SHEET_POLICY = contentPolicy(' asset: http://asset.localhost')
 export function localSources(html: string): string[] {
   return sourcesOf(html, (src) => assetPath(src) !== null || !/^(data:|https?:|\/\/)/i.test(src))
 }
-type Resolve = (src: string) => string | null
+type Resolve = (src: string) => Promise<string | null>
 export const assetWithin =
   (reach: Reach): Resolve =>
-  (src) => {
-    const path = foldedPath(assetPath(src) ?? src)
-    return reach(path) ? path : null
-  }
+  (src) =>
+    reachedAt(reach, foldedPath(assetPath(src) ?? src))
 export async function inlineImages(given: string, resolve: Resolve): Promise<string> {
   const html = await withKeptPictures(given)
   const sources = localSources(html)
@@ -62,7 +61,7 @@ export async function assetsOf(sources: readonly string[], resolve: Resolve): Pr
   const inlined = new Map<string, string>()
   await Promise.all(
     sources.map(async (src) => {
-      const path = resolve(src)
+      const path = await resolve(src)
       const data = path === null ? '' : await invoke<string>('read_asset', { path }).catch(() => null)
       if (data !== null) inlined.set(src, data)
     }),
@@ -152,7 +151,7 @@ async function linked(sources: readonly string[], resolve: Resolve): Promise<Map
   const links = new Map<string, string>()
   await Promise.all(
     sources.map(async (src) => {
-      const path = resolve(src)
+      const path = await resolve(src)
       const picture = path === null ? null : await pictureOf(path, mimeOfPath(src) ?? 'image/png')
       if (path === null || picture) links.set(src, picture ? URL.createObjectURL(picture) : '')
     }),

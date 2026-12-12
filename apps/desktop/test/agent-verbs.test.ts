@@ -188,10 +188,16 @@ const shell = {
   hangs: false,
   output: null as { onmessage: (message: unknown) => void } | null,
 }
+const realOf = new Map<string, string>()
 function crate(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   asked.push({ command, args })
   const path = typeof args.path === 'string' ? args.path : ''
   switch (command) {
+    case 'held_at': {
+      const real = realOf.get(path) ?? path
+      const rootOf = (one: string) => /^\/s\/[^/.]+(?=\/)/.exec(one)?.[0] ?? null
+      return Promise.resolve({ root: rootOf(real), written: rootOf(path), path: real })
+    }
     case 'read_tree':
       return Promise.resolve(treeOf(String(args.root)))
     case 'read_note':
@@ -1211,6 +1217,85 @@ describe('what asks the reader first', () => {
         ])
       } finally {
         protection.set('/s/Home', '/s/Home/Kept', null)
+      }
+    })
+    test('read_canvas reads no paper that a link or a spelling the system reads otherwise takes out of the agent’s reach', async () => {
+      const { pagesFromPdf } = await import('@orden/markdown/pages')
+      const { writeCanvas } = await import('@orden/markdown/canvas')
+      const SHEET = [{ width: 816, height: 1056 }]
+      const files_ = ['Linked.pdf', '/s/Home./Secret.pdf', 'Own.pdf']
+      realOf.set('/s/Work/Linked.pdf', '/s/Home/Secret.pdf')
+      realOf.set('/s/Home./Secret.pdf', '/s/Home/Secret.pdf')
+      const nodes = files_.flatMap((file, at) =>
+        pagesFromPdf(file, SHEET).nodes.map((node) => ({ ...node, id: `p${String(at)}`, y: at * 2000 })),
+      )
+      files.set('/s/Work/Paper.pages', writeCanvas({ ...pagesFromPdf('Own.pdf', SHEET), nodes }))
+      for (const paper of ['/s/Work/Own.pdf', '/s/Home/Secret.pdf']) files.set(paper, '%PDF')
+      const read = async (scopes: string[]) => {
+        papersRead.length = 0
+        await call('read_canvas', { space: 'Work', path: 'Paper.pages' }, agent({ spaces: ['Work'], scopes }))
+        return [...papersRead]
+      }
+      try {
+        expect([await read([...EVERY, 'files']), await read(EVERY)]).toEqual([['Own.pdf'], ['Own.pdf']])
+      } finally {
+        realOf.clear()
+        for (const paper of ['/s/Work/Own.pdf', '/s/Home/Secret.pdf']) files.delete(paper)
+      }
+    })
+    test('a picture or an embedded note drawn for an agent through a link into a space it does not reach is left out', async () => {
+      const { assetWithin } = await import('../src/lib/files-out/src/api')
+      const { agentReach } = await import('../src/lib/agent-verbs/src/api')
+      const { reachedAt } = await import('../src/lib/platform/src/api')
+      realOf.set('/s/Work/cat.png', '/s/Home/cat.png')
+      realOf.set('/s/Work/Embedded.md', '/s/Home/Secret.md')
+      const reach = agentReach({ verb: 'export', args: {}, caller: agent({ spaces: ['Work'] }) })
+      try {
+        expect([
+          await assetWithin(reach)('/s/Work/cat.png'),
+          await assetWithin(reach)('/s/Work/own.png'),
+          await reachedAt(reach, '/s/Work/Embedded.md'),
+          await reachedAt(reach, '/s/Work/Plan.md'),
+        ]).toEqual([null, '/s/Work/own.png', null, '/s/Work/Plan.md'])
+      } finally {
+        realOf.clear()
+      }
+    })
+    test('a file that a link takes out of every space is refused even with the files grant, and a file outside every space is read with it only', async () => {
+      const { agentReach } = await import('../src/lib/agent-verbs/src/api')
+      const { reachedAt } = await import('../src/lib/platform/src/api')
+      realOf.set('/s/Work/cat.png', '/elsewhere/Home/cat.png')
+      const reached = (scopes: string[]) => {
+        const reach = agentReach({ verb: 'export', args: {}, caller: agent({ spaces: ['Work'], scopes }) })
+        return Promise.all(['/s/Work/cat.png', '/me/a.png', '/s/Work/own.png'].map((path) => reachedAt(reach, path)))
+      }
+      try {
+        expect([await reached([...EVERY, 'files']), await reached(EVERY)]).toEqual([
+          [null, '/me/a.png', '/s/Work/own.png'],
+          [null, null, '/s/Work/own.png'],
+        ])
+      } finally {
+        realOf.clear()
+      }
+    })
+    test('a note or a PDF an agent asks for by a path that is a link into a space it does not reach is not there', async () => {
+      files.set('/s/Home/Secret.md', '# Secret\n')
+      files.set('/s/Home/Secret.pdf', '%PDF')
+      realOf.set('/s/Work/x.md', '/s/Home/Secret.md')
+      realOf.set('/s/Work/x.pdf', '/s/Home/Secret.pdf')
+      files.set('/s/Work/x.md', '# Secret\n')
+      files.set('/s/Work/x.pdf', '%PDF')
+      try {
+        const working = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
+        expect([
+          await call('read_note', { space: 'Work', path: 'x.md' }, working),
+          await call('read_pdf', { space: 'Work', path: 'x.pdf' }, working),
+          await call('pdf_highlights', { space: 'Work', path: 'x.pdf', op: 'list' }, working),
+        ]).toMatchObject([{ code: 'not_found' }, { code: 'not_found' }, { code: 'not_found' }])
+      } finally {
+        realOf.clear()
+        for (const one of ['/s/Home/Secret.md', '/s/Home/Secret.pdf', '/s/Work/x.md', '/s/Work/x.pdf'])
+          files.delete(one)
       }
     })
     test('read_canvas reads no paper of a notebook outside the agent’s reach', async () => {
@@ -3203,6 +3288,17 @@ describe('a picture an agent writes into a note (lxorb/orden-issues#1872)', () =
     expect(sent).toMatch(KEPT)
     expect(sent).not.toContain('plot.png')
     expect(files.has('/s/Work/assets/plot.png')).toBe(true)
+  })
+  test('that is a link in the space into another space is not carried, and the write is refused', async () => {
+    picture('/s/Work/assets/leak.png')
+    picture('/s/Home/private.png')
+    realOf.set('/s/Work/assets/leak.png', '/s/Home/private.png')
+    try {
+      const answered = await call('append_note', { path: 'Plan', content: '![](assets/leak.png)' })
+      expect(answered).toMatchObject({ status: 'error', code: 'not_found' })
+    } finally {
+      realOf.clear()
+    }
   })
   test('that Orden cannot find refuses the write, names the picture and says how to add it', async () => {
     const answered = await call('write_note', { path: 'Lost', content: '![](assets/nowhere.png)\n' })

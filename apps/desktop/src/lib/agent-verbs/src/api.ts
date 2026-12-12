@@ -14,6 +14,7 @@ export {
   placeOf,
   agentReach,
   reachable,
+  reachedOnDisk,
   reachesSpace,
   sharedSource,
   tabsInReach,

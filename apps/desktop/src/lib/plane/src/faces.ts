@@ -28,7 +28,7 @@ export async function pdfFaces(
   const { paperPicture, paperInReach, holdPaper } = await import('../../pdf/src/api')
   const faces = new Map<string, string>()
   for (const [key, { file, page }] of wanted) {
-    if (!paperInReach({ ...at, file }, reach)) continue
+    if (!(await paperInReach({ ...at, file }, reach))) continue
     const release = holdPaper({ ...at, file })
     try {
       const face = await paperPicture({ ...at, file }, page).catch(() => null)
