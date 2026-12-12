@@ -22,8 +22,12 @@ export interface ArchivePort {
   unarchive(path: string): Promise<void>
   show(path: string | null): Promise<void>
 }
+interface FileWritePort {
+  write(path: string, bytes: Uint8Array): Promise<void>
+}
 export interface FilePorts {
   readonly 'explorer.show': ExplorerShowPort
   readonly 'explorer.carry': ExplorerCarryPort
   readonly archive: ArchivePort
+  readonly 'files.bytes': FileWritePort
 }

@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { FileRef } from '@orden/chats'
   import { cubicOut } from 'svelte/easing'
-  import { downloadStarted } from '../../../downloads/src/api'
+  import { downloadStarted, savesHere } from '../../../downloads/src/api'
   import { fade, LAYER, scale } from '../../../platform/src/api'
   import { closeOnBack, overlays } from '../../../ui-kit/src/api'
   import { Glyph } from '../../../chat-kit/src/api'
   import { isVideo } from './media'
-  import { fileUrl } from './urls.svelte'
+  import { fileUrl, saveFile } from './urls.svelte'
 
   const { chat, files, start, onclose }: { chat: string; files: FileRef[]; start: number; onclose: () => void } =
     $props()
@@ -78,7 +78,8 @@
         class="orden-glyph"
         href={fileUrl(chat, file.hash)}
         download={file.name}
-        onclick={(event) => downloadStarted(file.name, { element: event.currentTarget })}
+        onclick={(event) =>
+          savesHere() ? saveFile(event, chat, file) : downloadStarted(file.name, { element: event.currentTarget })}
         aria-label="Save"
         title="Save"><Glyph name="save" /></a
       >

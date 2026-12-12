@@ -5,8 +5,15 @@ import type { Chats } from '../shapes'
 import { computed, root, watch } from '../../../../../test/effects/runes.svelte'
 import { elapse } from '../../../../../test/effects/settle'
 
+const given = vi.hoisted(() => [] as { name: string; key: string; take: () => Promise<Blob> }[])
+vi.mock('../../../downloads/src/api', () => ({
+  giveOut: (name: string, take: () => Promise<Blob>, _from: unknown, key: string) => {
+    given.push({ name, key, take })
+    return Promise.resolve(name)
+  },
+}))
 const { useStore } = await import('./source.svelte')
-const { fileUrl } = await import('./urls.svelte')
+const { fileUrl, saveFile } = await import('./urls.svelte')
 type Ask = (chat: string, hash: string) => Promise<string | null>
 const storeOf = (me: Who | null, ask: Ask) => ({ me, fileUrl: ask }) as unknown as Chats
 const use = (ask: Ask) => useStore(storeOf('user:a', ask))
@@ -210,4 +217,26 @@ test('signing out and back in as the same reader asks again: the last addresses 
   expect(after.shown()).toBe('blob:2')
   expect(ask).toHaveBeenCalledTimes(2)
   after.close()
+})
+test("a chat file saved on the desktop is handed out from the store's own bytes, keyed by its chat and hash (lxorb/orden-issues#2205)", async () => {
+  given.length = 0
+  const bytes = new Blob(['chat file'])
+  useStore({
+    me: 'user:a',
+    fileBlob: (_chat: string, hash: string) => Promise.resolve(hash === 'h1' ? bytes : null),
+  } as unknown as Chats)
+  const link = document.createElement('a')
+  const clicked = (hash: string) => {
+    const event = new MouseEvent('click', { cancelable: true })
+    link.addEventListener('click', (heard) => saveFile(heard, 'c1', { name: 'Notes.txt', hash }), { once: true })
+    link.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect([clicked('h1'), clicked('gone')]).toEqual([true, true])
+  expect(given.map(({ name, key }) => [name, key])).toEqual([
+    ['Notes.txt', 'c1/h1'],
+    ['Notes.txt', 'c1/gone'],
+  ])
+  expect(await given[0]?.take()).toBe(bytes)
+  await expect(given[1]?.take()).rejects.toThrow('Notes.txt did not come')
 })

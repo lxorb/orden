@@ -1,4 +1,5 @@
 import { providePort, type TimeSpaceSeen, whenPortProvided } from '@orden/contracts'
+import { writeBytes } from './file-writes/src/api'
 import { beginSetup } from './onboarding/src/api'
 import { pdfTabs } from './pages/src/api'
 import { askPlace } from './save-place/src/api'
@@ -22,6 +23,7 @@ import { workspace } from './workspace/src/api'
 import { serveWorkspace } from './workspace/src/services'
 import { openTodoNote } from './todo-notes'
 
+providePort('files.bytes', { write: writeBytes })
 serveWorkspace({
   scratchpad: {
     get on() {

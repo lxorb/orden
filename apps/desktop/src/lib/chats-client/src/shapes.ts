@@ -156,6 +156,7 @@ export interface Chats {
   noteReach(chat: string, path: string): Promise<{ missing: ChatMember[]; share: boolean } | null>
   shareNote(chat: string, path: string): Promise<boolean>
   upload(bytes: Uint8Array): Promise<string | null>
+  fileBlob(chat: string, hash: string): Promise<Blob | null>
   fileUrl(chat: string, hash: string): Promise<string | null>
   readonly fileEpoch: number
   preview(url: string): Promise<Preview | null>

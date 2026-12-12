@@ -132,7 +132,7 @@ describe('writing an export', () => {
     expect(paths).toContain('fs::rename(&copy, target)')
   })
   test('asks the desktop where to save, which needs the save dialog', () => {
-    expect(read('../src/lib/files-out/src/save.ts')).toContain("import('@tauri-apps/plugin-dialog')")
+    expect(read('../src/lib/downloads/src/give-out.ts')).toContain("import('@tauri-apps/plugin-dialog')")
     expect(capabilities.permissions).toContain('dialog:allow-save')
   })
   test('shows the finished file in the file manager, which the opener covers', () => {
