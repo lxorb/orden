@@ -35,3 +35,25 @@ test('words a save may not write, once the space became one shared to read, are 
     providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
   }
 })
+test('and the same when a move or a rename settles them first', async () => {
+  d.folders.add(ROOT)
+  d.files.set(PATH, 'mine\n')
+  workspace.spaces = [{ id: 'theirs', name: 'Theirs', root: ROOT }]
+  workspace.activeSpaceId = 'theirs'
+  await workspace.loadTree()
+  await workspace.open(PATH)
+  const note = workspace.tabs[0]!.note
+  const gate = providePort('writes.gate', {
+    refuses: (path) => (path.startsWith(`${ROOT}/`) ? 'read' : null),
+    holdsSpaceAt: (path) => path === ROOT,
+  })
+  try {
+    note.replace('mine, moved\n')
+    for (let round = 0; round < 4; round++) await workspace.savedUnder([ROOT])
+    expect(workspace.writing).toBe(false)
+    expect(d.files.get(PATH)).toBe('mine\n')
+  } finally {
+    gate()
+    providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
+  }
+})
