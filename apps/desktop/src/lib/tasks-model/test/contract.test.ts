@@ -306,6 +306,13 @@ describe('a repeating todo', () => {
     expect(store.todo(id)).toMatchObject({ deadline: '2026-12-15', done: false })
     expect(copies().map((one) => one.deadline)).toEqual(['2026-11-15'])
   })
+  test('a tick for a date the todo no longer has says that it has no date now', async () => {
+    const { store, add } = await opened()
+    const id = await add('every month', null, '2026-11-15')
+    await store.update(id, { deadline: null })
+    const stale = await store.update(id, { done: true }, '2026-11-15')
+    expect(stale.ok || stale.error.message).toBe('the todo has no date now, not the date this tick was for')
+  })
   test('its rule reaches another device of the user', async () => {
     const server = new MemoryTodoServer()
     const one = world(server)

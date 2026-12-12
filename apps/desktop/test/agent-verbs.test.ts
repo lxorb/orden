@@ -2137,7 +2137,9 @@ describe('to-dos and bases', () => {
     expect(await onTodos('update_task', tick)).toMatchObject({ result: { deadline: '2026-12-15', done: false } })
     const again = await onTodos('update_task', tick)
     expect(again).toMatchObject({ code: 'rev_changed' })
-    expect(JSON.stringify(again)).toContain('the todo is on 2026-12-15 now')
+    expect(JSON.stringify(again)).toContain(
+      'the todo is on 2026-12-15 now, not on the date this tick was for; do not tick it again with the old date',
+    )
     expect(await onTodos('update_task', { ...tick, occurrence: 'next week' })).toMatchObject({
       code: 'bad_arguments',
     })

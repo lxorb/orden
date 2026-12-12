@@ -224,7 +224,7 @@ export class TodoStore {
     if (patch.done === true && !was.done && was.repeat !== null) {
       const day = occurrenceOf(was)
       if (saw !== undefined && saw !== day)
-        return stale(`the todo is on ${day ?? 'no date'} now, not on the date this tick was for`)
+        return stale(`the todo ${day ? `is on ${day} now, not on` : 'has no date now, not'} the date this tick was for`)
       const { doneCopyId, nextRepeat } = loaded[1]
       const today = dayOf(this.world.now())
       const next = nextRepeat({ repeat: was.repeat, start: was.start, deadline: was.deadline }, today)
