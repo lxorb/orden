@@ -316,6 +316,17 @@ describe('an undo or a redo where the gate refuses to write', () => {
     expect(sent.map((one) => `${one.command} ${one.path}`)).toEqual(['rename_note '])
     expect(ws.undone.stack).toEqual([])
   })
+  test('a refused undo retried asks for that very action, so a file action done since is not the one undone', async () => {
+    const refusedOne: FileAction = { kind: 'rename', from: '/ro/c.md', to: '/ro/d.md' }
+    const ws = store(refusedOne)
+    const retried: (FileAction | undefined)[] = []
+    Object.assign(ws, { undoFileAction: (only?: FileAction) => void retried.push(only) })
+    shut.add('/ro')
+    await undoLastFileAction(ws)
+    ws.undone.record({ kind: 'rename', from: '/s/a.md', to: '/s/b.md' })
+    ;(await (await import('./api')).notices()).failed.again()
+    expect(retried).toEqual([refusedOne])
+  })
   test('a refused redo can be skipped, and is gone from what there is to redo', async () => {
     const ws = store({ kind: 'rename', from: '/ro/a.md', to: '/ro/b.md' })
     await undoLastFileAction(ws)

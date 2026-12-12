@@ -38,7 +38,7 @@ export interface PutsBack {
   fileMoved(from: string, to: string, kind: Kind): Promise<void>
   fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
   fileCame(path: string, kind: 'file' | 'folder', key?: string, back?: string, putBack?: boolean): Promise<void>
-  undoFileAction(): Promise<void>
+  undoFileAction(only?: FileAction): Promise<void>
   renameOnDisk(from: string, to: string, kind: Kind): Promise<void>
   holdingUnder(path: string, run: () => Promise<void>): Promise<void>
   loadTree(): Promise<void>
@@ -112,7 +112,7 @@ async function undoSteps(ws: PutsBack, steps: readonly FileAction[]): Promise<Fi
 async function refused(ws: PutsBack, action: FileAction) {
   const { failed } = await import('./notices.svelte')
   failed.tell(
-    () => void ws.undoFileAction(),
+    () => void ws.undoFileAction(action),
     true,
     () => ws.undone.giveUp(action),
   )
