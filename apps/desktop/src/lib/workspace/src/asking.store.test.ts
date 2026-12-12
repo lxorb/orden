@@ -14,14 +14,19 @@ const { Disk, memoryStorage } = await import('../../../../test/disk')
 const hard = new Disk()
 disk.current = hard
 vi.stubGlobal('localStorage', memoryStorage())
-const shared = vi.hoisted(() => ({ answer: null as boolean | null, asked: 0 }))
-vi.mock('../../sharing/src/sharing.svelte', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/sharing.svelte')>()),
-  mayLeaveShared: () => {
-    shared.asked++
-    return Promise.resolve(shared.answer)
-  },
-}))
+const shared = vi.hoisted(() => ({ answer: null as boolean | null, asked: 0, readOnly: [] as string[] }))
+vi.mock('../../sharing/src/sharing.svelte', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../sharing/src/sharing.svelte')>()
+  return {
+    ...real,
+    canWriteAt: (path: string) =>
+      !shared.readOnly.some((root) => path === root || path.startsWith(`${root}/`)) && real.canWriteAt(path),
+    mayLeaveShared: () => {
+      shared.asked++
+      return Promise.resolve(shared.answer)
+    },
+  }
+})
 const { workspace, fileClipboard, fileAsking } = await import('./api')
 const { modes } = await import('../../modes/src/api')
 const { prompt } = await import('../../ui-kit/src/api')
@@ -67,6 +72,45 @@ describe('changing several files at once', () => {
     expect(held()).toContain('/space/Box/a.md')
     await workspace.undoFileAction()
     expect(held()).toEqual([...START].sort())
+  })
+  test('a move from a space not in front answers that all of it stayed whenever it does not go, and nothing when it does', async () => {
+    const elsewhere = ['/away/x.md', '/away/y.md']
+    const ownCopy = vi.spyOn(prompt, 'confirm')
+    const refusals: Record<string, () => void> = {
+      'the question is cancelled': () => answers(null),
+      'its folder may only be read and no own copy is wanted': () => {
+        shared.readOnly = ['/away']
+        ownCopy.mockResolvedValueOnce(false)
+      },
+      'leaving the shared space is refused': () => {
+        shared.answer = false
+      },
+      'leaving the shared space is refused, with no question about moving': () => {
+        modes.setConfirm('confirmMove', false)
+        shared.answer = false
+      },
+    }
+    const answered: Record<string, unknown> = {}
+    for (const [name, refuse] of Object.entries({ ...refusals, 'it goes': () => undefined })) {
+      hard.folders.add('/away')
+      for (const path of elsewhere) hard.files.set(path, 'words')
+      workspace.spaces = [
+        { id: 's', name: 'Notes', root: ROOT },
+        { id: 'away', name: 'Away', root: '/away' },
+      ]
+      answers({ ticked: false })
+      modes.setConfirm('confirmMove', true)
+      shared.answer = null
+      shared.readOnly = []
+      refuse()
+      answered[name] = await workspace.moveLeaving(elsewhere, BOX)
+    }
+    shared.readOnly = []
+    ownCopy.mockRestore()
+    expect(answered).toEqual({
+      ...Object.fromEntries(Object.keys(refusals).map((name) => [name, { left: elsewhere, copied: false }])),
+      'it goes': { left: [], copied: false },
+    })
   })
   test('changes nothing and keeps what was picked when it is cancelled', async () => {
     answers(null)

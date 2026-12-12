@@ -209,6 +209,10 @@ export type { NoteDoc, Tab, TabKind } from '../../documents/src/api'
 export type { Entry } from '@orden/contracts'
 export type NewKind = 'note' | 'canvas' | 'pages' | 'web' | 'database'
 export const SHARED_TO_READ = 'This folder is shared with you to read'
+interface Moved {
+  left: string[]
+  copied: boolean
+}
 export interface Naming {
   path: string
   appending: boolean
@@ -2546,15 +2550,19 @@ class Workspace {
     return (await import('./asking')).mayChangePaths(verb, paths, to)
   }
   async moveMany(paths: string[], intoFolder: string, undoing = false, asked = undoing): Promise<boolean> {
+    const { left, copied } = await this.moveLeaving(paths, intoFolder, undoing, asked)
+    return !copied && !left.length
+  }
+  async moveLeaving(paths: string[], intoFolder: string, undoing = false, asked = undoing): Promise<Moved> {
     const going = paths.filter((path) => !samePath(folderOf(path), intoFolder))
     if (asked || !this.asksFor('confirmMove', going)) {
       return this.undone.step(() => this.movingMany(paths, intoFolder, undoing))
     }
     const may = await (await import('./asking')).mayMove(going, intoFolder)
-    if (may === false) return false
+    if (may === false) return { left: [...paths], copied: false }
     return this.undone.step(() => this.movingMany(paths, intoFolder, undoing, may !== null))
   }
-  private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked = undoing): Promise<boolean> {
+  private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked = undoing): Promise<Moved> {
     const { canWriteAt } = await import('../../sharing/src/api')
     if (![intoFolder, ...paths].every((path) => canWriteAt(path))) {
       const copying =
@@ -2563,11 +2571,11 @@ class Workspace {
         (await this.asksOwnCopy(outermost(paths).map((one) => nameOf(one))))
       if (copying) await this.copyMany(paths, intoFolder, true)
       this.clearSelection()
-      return false
+      return { left: copying ? [] : [...paths], copied: copying }
     }
     if (!asked && (await mayLeaveShared(paths, intoFolder)) === false) {
       this.clearSelection()
-      return false
+      return { left: [...paths], copied: false }
     }
     const stayed: string[] = []
     await this.nestFor(intoFolder, paths)
@@ -2580,10 +2588,11 @@ class Workspace {
         })
     }
     this.clearSelection()
-    if (!stayed.length) return true
+    const left = paths.filter((path) => stayed.some((one) => within(one, path) !== null))
+    if (!stayed.length) return { left, copied: false }
     const { failed } = await import('./notices.svelte')
     failed.tell(() => void this.moveMany(stayed, intoFolder, undoing, true))
-    return false
+    return { left, copied: false }
   }
   private async nestFor(intoFolder: string, arriving: string[]) {
     const nesting = noteToNest(this.tree, intoFolder)

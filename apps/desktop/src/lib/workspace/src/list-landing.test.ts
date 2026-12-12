@@ -6,6 +6,7 @@ const ops = vi.hoisted(() => ({
   tree: new Map<string, { path: string; name: string; is_dir: boolean }>(),
   carried: new Map<string, unknown>(),
   did: [] as string[],
+  left: [] as string[],
 }))
 vi.mock('./workspace.svelte', () => ({
   workspace: {
@@ -24,6 +25,12 @@ vi.mock('./workspace.svelte', () => ({
       ops.did.push(
         `copy ${paths.join(',')} -> ${into} (${paths.every((one) => ops.carried.has(one) || ops.tree.has(one))})`,
       )
+    },
+    moveLeaving: (paths: string[], into: string) => {
+      ops.did.push(
+        `move ${paths.join(',')} -> ${into} (${paths.every((one) => ops.carried.has(one) || ops.tree.has(one))})`,
+      )
+      return Promise.resolve({ left: ops.left, copied: false })
     },
     moveMany: (paths: string[], into: string) => {
       ops.did.push(
@@ -67,4 +74,22 @@ test('a cut pasted through the explorer stays cut for what did not go, and only 
   fileClipboard.hold(['/home/me/Downloads/a.txt', ...left], true)
   await fileClipboard.paste('/A')
   expect([fileClipboard.paths, fileClipboard.cut]).toEqual([left, true])
+})
+test('a cut moved within the spaces that did not all go stays cut for what did not go, and only that', async () => {
+  ops.tree = new Map(['/A/a.md', '/A/b.md'].map((path) => [path, { path, name: path.slice(3), is_dir: false }]))
+  ops.left = ['/A/b.md']
+  fileClipboard.hold(['/A/a.md', '/A/b.md'], true)
+  await fileClipboard.paste('/B')
+  expect([fileClipboard.paths, fileClipboard.cut]).toEqual([['/A/b.md'], true])
+  ops.left = []
+})
+test('a cut from a space not in front whose move is not wanted stays cut whole, though the list in front no longer holds it', async () => {
+  const cut = ['/A/a.md', '/A/b.md']
+  ops.tree = new Map(cut.map((path) => [path, { path, name: path.slice(3), is_dir: false }]))
+  fileClipboard.hold(cut, true)
+  ops.tree = new Map()
+  ops.left = [...cut]
+  await fileClipboard.paste('/B')
+  expect([fileClipboard.paths, fileClipboard.cut]).toEqual([cut, true])
+  ops.left = []
 })

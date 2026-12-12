@@ -76,8 +76,14 @@ class FileClipboard {
     if (!this.cut) return workspace.carrying(away, () => workspace.copyMany(paths, into))
     const cut = { paths: this.paths, held: this.held }
     this.hold([], false)
-    const went = await workspace.carrying(away, () => workspace.moveMany(paths, into))
-    if (!went && !this.paths.length) Object.assign(this, { ...cut, cut: true })
+    const { left } = await workspace.carrying(away, () => workspace.moveLeaving(paths, into))
+    if (left.length && !this.paths.length) {
+      Object.assign(this, {
+        paths: left,
+        held: new Map([...cut.held].filter(([path]) => left.includes(path))),
+        cut: true,
+      })
+    }
   }
 }
 export const fileClipboard = new FileClipboard()

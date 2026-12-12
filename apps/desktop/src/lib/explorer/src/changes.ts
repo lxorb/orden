@@ -123,17 +123,20 @@ export async function trash(view: ExplorerView, paths: readonly string[], asked 
   })
   await view.reload()
 }
-async function toTrash(paths: readonly string[], tell: (said: string) => void): Promise<boolean> {
+async function toTrash(paths: readonly string[], tell: (said: string) => void): Promise<string[]> {
   try {
-    record([{ op: 'trashed', tickets: await trashPaths(paths) }])
-    return true
+    const tickets = await trashPaths(paths)
+    record([{ op: 'trashed', tickets }])
+    return tickets.map((one) => one.path)
   } catch (error) {
     const stopped = error as Partial<Trashing>
     if (stopped.went?.length) record([{ op: 'trashed', tickets: stopped.went }])
     tell(stayedSaid(stopped.failed) ?? message(error, 'could not move this to the trash'))
-    return false
+    return stopped.went?.map((one) => one.path) ?? []
   }
 }
+const leftOf = (paths: readonly string[], gone: readonly string[]): string[] =>
+  paths.filter((one) => !gone.some((path) => samePath(path, one)))
 export async function removeForGood(view: ExplorerView, paths: readonly string[]) {
   if (!paths.length || !takesChanges(view)) return
   const { inside, outside } = split(paths)
@@ -205,9 +208,9 @@ export async function carry(
   const left: string[] = []
   await workspace.undone.batch(async () => {
     if (into) {
-      if (inside.length && how === 'move' && !(await workspace.moveMany(inside, folder, false, settled)))
-        left.push(...inside)
-      else if (inside.length && how === 'copy') await workspace.copyMany(inside, folder, settled)
+      if (inside.length && how === 'move')
+        left.push(...(await workspace.moveLeaving(inside, folder, false, settled)).left)
+      else if (inside.length) await workspace.copyMany(inside, folder, settled)
       if (outside.length) left.push(...(await bringInto(outside, folder, how === 'move', tell)))
       return
     }
@@ -256,8 +259,13 @@ async function across(
   record(steps)
   const [failed] = done.failed
   if (failed) tell(`${nameOf(failed.path)}: ${failed.why}`)
-  const carried = new Set(done.done.map((one) => one.from))
-  return { left: sources.filter((one) => !carried.has(one)), stayed: kept.map((one) => one.from) }
+  return {
+    left: leftOf(
+      sources,
+      done.done.map((one) => one.from),
+    ),
+    stayed: kept.map((one) => one.from),
+  }
 }
 async function clashFor(names: readonly string[]): Promise<Clash | null> {
   const [only, ...more] = names
@@ -299,8 +307,7 @@ async function bringInto(paths: readonly string[], folder: string, moving: boole
   const whole = [...brought].flatMap(([path, files]) =>
     !partly.has(path) && files.every((one) => landed.has(one)) ? [path] : [],
   )
-  if (moving && whole.length && !(await toTrash(whole, tell))) return [...paths]
-  return paths.filter((one) => !whole.includes(one))
+  return leftOf(paths, moving && whole.length ? await toTrash(whole, tell) : whole)
 }
 async function gather(path: string, under: string, into: PickedFile[]): Promise<boolean> {
   const listing = await listFolder(path).catch(() => null)

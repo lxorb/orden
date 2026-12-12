@@ -34,6 +34,9 @@ const workspace = {
   removeMany: vi.fn((_paths: string[], _asked?: boolean) => Promise.resolve()),
   rename: vi.fn(() => Promise.resolve()),
   moveMany: vi.fn(() => Promise.resolve(true)),
+  moveLeaving: vi.fn((_paths: string[], _into: string, _undoing?: boolean, _asked?: boolean) =>
+    Promise.resolve({ left: [] as string[], copied: false }),
+  ),
   copyMany: vi.fn(() => Promise.resolve()),
   bringIn: vi.fn((files: PickedFile[]) => Promise.resolve(files)),
   asksOwnCopy: vi.fn(() => Promise.resolve(true)),
@@ -556,14 +559,30 @@ describe("a file explorer's changes", () => {
       ['Not all of Linked could be brought in, so it stays'],
     ])
   })
-  test('a move into a space whose originals will not all go to the bin keeps those that went for undo, names the rest, and says it did not all go', async () => {
+  test('a move into a space whose originals will not all go to the bin keeps those that went for undo, names the rest, and leaves only the rest', async () => {
     const sources = ['/home/me/Downloads/a.txt', '/home/me/Downloads/b.txt']
     const ticket = { path: sources[0] ?? '', back: 'x', at: 1 }
     crate.trashPaths.mockRejectedValueOnce({ went: [ticket], failed: [{ path: sources[1], why: 'b.txt: in use' }] })
     const here = view()
-    await expect(carry(here as never, sources, '/home/me/Orden/Work', 'move')).resolves.toEqual(sources)
+    await expect(carry(here as never, sources, '/home/me/Orden/Work', 'move')).resolves.toEqual([sources[1]])
     expect(recorded).toEqual([{ kind: 'outside', steps: [{ op: 'trashed', tickets: [ticket] }] }])
     expect(here.tell).toHaveBeenCalledWith('b.txt: in use')
+  })
+  test('a move within the spaces that did not all go leaves what the workspace says it did not move, from any space', async () => {
+    const sources = ['/home/me/Orden/Shared/a.md', '/home/me/Orden/Shared/b.md']
+    workspace.moveLeaving.mockResolvedValueOnce({ left: [sources[1] ?? ''], copied: false })
+    await expect(carry(null, sources, '/home/me/Orden/Work/In', 'move')).resolves.toEqual([sources[1]])
+  })
+  test('a transfer that carried some and failed the rest leaves only the rest, however the engine spells what it carried', async () => {
+    const sources = ['/home/me/Downloads/Caf\u00e9.txt', '/home/me/Downloads/b.txt']
+    crate.transfer.mockResolvedValueOnce({
+      done: [{ from: sources[0]?.normalize('NFD') ?? '', to: '/home/me/Music/Caf\u00e9.txt' }],
+      replaced: [],
+      skipped: [],
+      failed: [{ path: sources[1] ?? '', why: 'in use' }],
+      cancelled: false,
+    })
+    await expect(carry(null, sources, '/home/me/Music', 'move')).resolves.toEqual([sources[1]])
   })
   test('rename names that swap places through names of their own first, as one undo', async () => {
     await renameMany(view() as never, [
@@ -666,7 +685,7 @@ describe("a file explorer's changes", () => {
       const inside = ['/home/me/Orden/Work/a.md', '/home/me/Orden/Work/b.md']
       await carry(null, inside, '/home/me/Orden/Work/Done', 'move')
       expect(many).toEqual([])
-      expect(workspace.moveMany).toHaveBeenCalledWith(inside, '/home/me/Orden/Work/Done', false, false)
+      expect(workspace.moveLeaving).toHaveBeenCalledWith(inside, '/home/me/Orden/Work/Done', false, false)
     })
     test('and an agent, which has its own question, is not asked twice', async () => {
       await carry(view() as never, two, '/home/me/Music', 'copy', { fenced: true })
