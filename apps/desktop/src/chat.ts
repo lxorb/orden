@@ -17,6 +17,7 @@ import {
   loadChatsPanel,
   loadChatTab,
   loadKept,
+  unlessOtherAccount,
   wakeChats,
 } from './lib/chats-client/src/api'
 import { hub } from './lib/hub/src/api'
@@ -60,6 +61,14 @@ const sharing = {
     return chats.ready
   },
   post: (chat: string, draft: Parameters<typeof chats.post>[1]) => chats.post(chat, draft),
+  answer: (chat: string, draft: Parameters<typeof chats.post>[1]) =>
+    chats.post(chat, draft).then(
+      () => true,
+      (error: unknown) => {
+        unlessOtherAccount(error)
+        return false
+      },
+    ),
   refOf: (file: File) => chatFiles().then((one) => one.refOf(file)),
 }
 watchHanded(nav, sharing)

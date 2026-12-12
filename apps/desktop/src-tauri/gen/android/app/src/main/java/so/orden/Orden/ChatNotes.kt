@@ -105,7 +105,7 @@ object ChatNotes {
       NotificationManager.IMPORTANCE_HIGH,
     )
     val id = ChatPushes.noteId(push.chat)
-    val link = ChatPushes.link(push.chat, push.message)
+    val link = ChatPushes.link(push.chat, push.message, push.to)
     val style = NotificationCompat.MessagingStyle(Person.Builder().setName(context.getString(R.string.chat_you)).build())
     for (one in lines) {
       style.addMessage(one.words, one.at, Person.Builder().setName(one.title).build())

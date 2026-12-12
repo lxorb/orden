@@ -67,6 +67,7 @@ export async function pushPost(env: Env, posted: Posted, now: number): Promise<n
         from: logged.author,
         reason,
         text: text ? 'yes' : 'no',
+        to: row.user_id,
       }
       const delivery = await sendPush(
         env,

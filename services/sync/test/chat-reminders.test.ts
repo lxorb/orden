@@ -137,6 +137,7 @@ describe('a chat reminder', () => {
       title: 'Reminder',
       body: 'Read the draft by Friday',
       from: `user:${ownerId}`,
+      to: (await call(env, '/v1/me', { token: writer })).json.user.id,
     })
     expect(await sendChatReminders(env, T0 + 31 * MINUTE)).toBe(0)
     expect(pushed).toHaveLength(1)

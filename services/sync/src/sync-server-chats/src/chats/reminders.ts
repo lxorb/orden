@@ -150,6 +150,7 @@ export async function sendChatReminders(
       from: isWho(one.author) ? one.author : `user:${one.user_id}`,
       reason: 'reminder',
       text: one.line ? 'yes' : 'no',
+      to: one.user_id,
     }
     const delivered = await Promise.all(
       targets.map((target) =>

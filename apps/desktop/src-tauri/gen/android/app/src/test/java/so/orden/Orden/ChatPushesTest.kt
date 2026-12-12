@@ -55,6 +55,15 @@ class ChatPushesTest {
   }
 
   @Test
+  fun aPushNamesTheAccountItWasSentToAndItsLinkCarriesIt() {
+    assertEquals("u2", ChatPushes.of(push + ("to" to "u2"))?.to)
+    assertEquals("", ChatPushes.of(push)?.to)
+    assertNull(ChatPushes.of(push + ("to" to "not an id")))
+    assertEquals("orden-chat://chat/$chat?message=m1&as=u2", ChatPushes.link(chat, "m1", "u2"))
+    assertEquals("orden-chat://chat/$chat?message=m1", ChatPushes.link(chat, "m1", ""))
+  }
+
+  @Test
   fun aReminderPushIsRead() {
     assertEquals("reminder", ChatPushes.of(push + ("reason" to "reminder"))?.reason)
   }

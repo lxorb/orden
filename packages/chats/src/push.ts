@@ -18,6 +18,7 @@ export interface ChatPush {
   from: Who
   reason: ChatPushReason
   text: 'yes' | 'no'
+  to?: string
 }
 export const LONGEST_PUSH_TEXT = 240
 const REASONS: readonly ChatPushReason[] = ['mention', 'reply', 'direct', 'all', 'reminder']
@@ -30,16 +31,21 @@ export function pushText(body: string): string {
   if (letters.length <= LONGEST_PUSH_TEXT) return line
   return `${letters.slice(0, LONGEST_PUSH_TEXT - 1).join('')}…`
 }
-export const chatPushLink = (chat: string, message?: string): string =>
-  message === undefined ? `${PREFIX}${chat}` : `${PREFIX}${chat}?message=${message}`
-export function chatPushLinkOf(url: string): { chat: string; message?: string } | null {
+export const chatPushLink = (chat: string, message?: string, as?: string): string =>
+  message === undefined
+    ? `${PREFIX}${chat}`
+    : `${PREFIX}${chat}?message=${message}${as === undefined ? '' : `&as=${as}`}`
+export function chatPushLinkOf(url: string): { chat: string; message?: string; as?: string } | null {
   if (!url.startsWith(PREFIX)) return null
   const [chat, query, ...rest] = url.slice(PREFIX.length).split('?')
   if (rest.length > 0 || !isChatId(chat)) return null
   if (query === undefined) return { chat }
-  const message = new URLSearchParams(query).get('message')
+  const asked = new URLSearchParams(query)
+  const message = asked.get('message')
+  const as = asked.get('as')
   if (message === null) return { chat }
-  return MESSAGE.test(message) ? { chat, message } : null
+  if (!MESSAGE.test(message) || (as !== null && !MESSAGE.test(as))) return null
+  return { chat, message, ...(as === null ? {} : { as }) }
 }
 export function chatPushOf(data: unknown): ChatPush | null {
   if (typeof data !== 'object' || data === null) return null
@@ -52,7 +58,24 @@ export function chatPushOf(data: unknown): ChatPush | null {
   if (typeof message !== 'string' || !MESSAGE.test(message)) return null
   if (typeof seq !== 'string' || !WHOLE.test(seq) || typeof at !== 'string' || !WHOLE.test(at)) return null
   if (text !== 'yes' && text !== 'no') return null
-  return { kind: 'chat', v: '1', id, title, body, chat, space, message, seq, at, from, reason, text }
+  const { to } = one
+  if (to !== undefined && (typeof to !== 'string' || !MESSAGE.test(to))) return null
+  return {
+    kind: 'chat',
+    v: '1',
+    id,
+    title,
+    body,
+    chat,
+    space,
+    message,
+    seq,
+    at,
+    from,
+    reason,
+    text,
+    ...(to === undefined ? {} : { to }),
+  }
 }
 export interface PushQuiet {
   hours: Hours | null

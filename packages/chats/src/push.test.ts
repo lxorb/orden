@@ -21,6 +21,10 @@ describe('the chat push a phone receives', () => {
   test('is read back as it was sent', () => {
     expect(chatPushOf(PUSH)).toEqual(PUSH)
   })
+  test('names the account it was sent to, and is read without it as an older account sent it (lxorb/orden-issues#2194)', () => {
+    expect(chatPushOf({ ...PUSH, to: 'u2' })).toEqual({ ...PUSH, to: 'u2' })
+    expect(chatPushOf({ ...PUSH, to: 'not an id' })).toBeNull()
+  })
   test.each(['kind', 'v', 'chat', 'space', 'message', 'seq', 'at', 'from', 'reason', 'text', 'title', 'body', 'id'])(
     'is refused without its %s',
     (key) => {
@@ -51,6 +55,11 @@ describe('the link a chat push opens', () => {
     expect(chatPushLink(CHAT, 'msg1')).toBe(`orden-chat://chat/${CHAT}?message=msg1`)
     expect(chatPushLinkOf(chatPushLink(CHAT, 'msg1'))).toEqual({ chat: CHAT, message: 'msg1' })
     expect(chatPushLinkOf(chatPushLink(CHAT))).toEqual({ chat: CHAT })
+  })
+  test('names the account it was sent to, when the push did (lxorb/orden-issues#2194)', () => {
+    expect(chatPushLink(CHAT, 'msg1', 'u2')).toBe(`orden-chat://chat/${CHAT}?message=msg1&as=u2`)
+    expect(chatPushLinkOf(chatPushLink(CHAT, 'msg1', 'u2'))).toEqual({ chat: CHAT, message: 'msg1', as: 'u2' })
+    expect(chatPushLinkOf(`orden-chat://chat/${CHAT}?message=msg1&as=a/b`)).toBeNull()
   })
   test('is refused for another scheme, another chat id or a message that is not an id', () => {
     expect(chatPushLinkOf(`orden://chat/${CHAT}`)).toBeNull()

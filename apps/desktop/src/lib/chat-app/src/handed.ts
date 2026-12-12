@@ -1,3 +1,4 @@
+import { chatPushLinkOf } from '@orden/chats/push'
 import { answer, frameWord, heardLinks, method } from '../../platform/src/api'
 import { letGo } from '../../share-sheet/src/api'
 import type { ChatNav } from './nav.svelte'
@@ -14,7 +15,7 @@ interface Listed {
 interface Store {
   readonly ready: boolean
   readonly list: readonly Listed[]
-  post(chat: string, draft: { body: string }): Promise<unknown>
+  answer(chat: string, draft: { body: string; account?: string }): Promise<boolean>
 }
 const PATIENCE = 8000
 export function handedOf(json: string): Handed {
@@ -38,7 +39,8 @@ export async function openHanded(
   for (let spent = 0; !chats.ready && spent < PATIENCE; spent += 100) await waited(100)
   if (!nav.follow(handed.link, chats.list) || nav.chat === null) return false
   const reply = handed.reply.trim()
-  if (reply) await chats.post(nav.chat, { body: reply })
+  const as = chatPushLinkOf(handed.link)?.as
+  if (reply) await chats.answer(nav.chat, { body: reply, ...(as ? { account: as } : {}) })
   return true
 }
 export function watchHanded(nav: ChatNav, chats: Store & ShareChats): () => void {

@@ -125,6 +125,7 @@ describe('a chat push', () => {
         reason: 'mention',
         body: 'Lunch, Wren?',
         text: 'yes',
+        to: ids.writer,
       })
     })
     test('of everyone goes to every other member', async () => {

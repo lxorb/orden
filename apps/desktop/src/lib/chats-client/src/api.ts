@@ -3,6 +3,7 @@ import './shell-parts'
 export { dndUntil, hush } from './hush.svelte'
 export { sendRows } from './send-rows'
 export type { ChatEntry, Chats } from './shapes'
+export { unlessOtherAccount } from './shapes'
 const hosted = () => (__ORDEN_APP__ === 'orden' ? import('./view/host-here') : Promise.resolve(null))
 const elsewhere = (): Promise<never> => Promise.reject(new Error('only the full Orden keeps chats in files'))
 export const chatStore = () => import('./store.svelte')

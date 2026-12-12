@@ -120,7 +120,7 @@ describe('the Orden Chat shell', () => {
     const store = {
       ready: false,
       list: CHATS,
-      post: (chat: string, draft: { body: string }) => Promise.resolve(void posted.push([chat, draft.body])),
+      answer: (chat: string, draft: { body: string }) => Promise.resolve(posted.push([chat, draft.body]) > 0),
     }
     let waits = 0
     const waited = () => {
@@ -136,5 +136,21 @@ describe('the Orden Chat shell', () => {
       false,
     )
     expect(posted).toHaveLength(1)
+  })
+  test('a reply typed on a push goes as the account the push was sent to, and an older push without one as the account here (lxorb/orden-issues#2194)', async () => {
+    const nav = new ChatNav()
+    const answered: { body: string; account?: string }[] = []
+    const store = {
+      ready: true,
+      list: CHATS,
+      answer: (_chat: string, draft: { body: string; account?: string }) =>
+        Promise.resolve(answered.push(draft) > 0 && draft.account !== 'gone'),
+    }
+    await openHanded({ link: `orden-chat://chat/${B}?message=m9&as=u2`, reply: 'mine' }, nav, store)
+    await openHanded({ link: `orden-chat://chat/${B}?message=m9`, reply: 'older' }, nav, store)
+    expect(await openHanded({ link: `orden-chat://chat/${B}?message=m9&as=gone`, reply: 'kept' }, nav, store)).toBe(
+      true,
+    )
+    expect(answered).toEqual([{ body: 'mine', account: 'u2' }, { body: 'older' }, { body: 'kept', account: 'gone' }])
   })
 })
