@@ -14,6 +14,7 @@ on the note's own paper whatever is behind the frame.
 
 > A quote, in the muted colour.
 """
+REDUCED = "() => matchMedia('(prefers-reduced-transparency: reduce)').matches"
 PICTURES = {
     "bright": """
       const g = c.createLinearGradient(0, 0, 0, h)
@@ -200,6 +201,14 @@ def tints(page: Any, scheme: str) -> None:
 def drive(browser: Any) -> None:
     for scheme in ("dark", "light"):
         page = DRIVE.page(browser, viewport={"width": 1240, "height": 760}, color_scheme=scheme, reduced_motion="reduce")
+        said = page.evaluate(REDUCED)
+        media = page.context.new_cdp_session(page)
+        media.send("Emulation.setEmulatedMedia", {"features": [
+            {"name": "prefers-color-scheme", "value": scheme},
+            {"name": "prefers-reduced-motion", "value": "reduce"},
+            {"name": "prefers-reduced-transparency", "value": "no-preference"},
+        ]})
+        say(f"{scheme}: the system asks for reduced transparency: {said}; the page is given none: {not page.evaluate(REDUCED)}")
         DRIVE.open(page)
         DRIVE.seed(page, NOTE)
         DRIVE.open_note(page, "Under a picture")
