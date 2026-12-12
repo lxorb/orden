@@ -29,6 +29,7 @@ const toldOthers = (kind: string) => (windowsLine()?.said ?? []).filter((one) =>
 const reads = vi.hoisted(() => ({ count: 0, limit: Infinity }))
 const kept = vi.hoisted(() => new Map<string, Map<string, { head: unknown; body: string }>>())
 const stoppedCalls = vi.hoisted(() => [] as string[])
+const goneCalls = vi.hoisted(() => [] as string[])
 const deleted = vi.hoisted(() => [] as string[])
 const refusing = vi.hoisted(() => ({ delete: false, write: false, after: null as Promise<void> | null }))
 const slow = vi.hoisted(() => ({
@@ -49,6 +50,7 @@ vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
   isNative: true,
   invoke: (command: string, args: Record<string, unknown>) => {
     if (command === 'agents_stop') stoppedCalls.push(String(args.thread))
+    if (command === 'agents_stop' && args.gone === true) goneCalls.push(String(args.thread))
     const space = String(args.space)
     const shelf = kept.get(space) ?? new Map<string, { head: unknown; body: string }>()
     kept.set(space, shelf)
@@ -2334,7 +2336,7 @@ describe('a running chat', () => {
     expect(stoppedCalls).toEqual([started.id])
   })
   test.each(['stop', 'archive', 'delete'] as const)(
-    'on %s, tells the crate to end the calls of the chat and of each helper under it, once each',
+    'on %s, tells the crate to end the calls of the chat and of each helper under it, once each, and that a deleted chat is gone with its Always (lxorb/orden-issues#2188)',
     async (how) => {
       const chat = await asked(['work', 'home'])
       const id = String(chat.thread?.id)
@@ -2346,10 +2348,12 @@ describe('a running chat', () => {
       )
       if ('refused' in started) throw new Error(started.refused)
       stoppedCalls.length = 0
+      goneCalls.length = 0
       if (how === 'stop') chat.stop()
       if (how === 'archive') chat.archive(id)
       if (how === 'delete') await chat.remove(id)
       await waitFor(() => expect([...stoppedCalls].sort()).toEqual([id, started.id].sort()))
+      expect(goneCalls).toEqual(how === 'delete' ? [id] : [])
     },
   )
 })

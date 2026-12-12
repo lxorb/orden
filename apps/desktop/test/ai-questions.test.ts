@@ -84,7 +84,6 @@ function start(...questions: Args[]) {
     },
   })
   const thread: Thread = newThread('Notes', 'p1', 'm', 'auto', 'approve')
-  thread.always = ['ask_reader']
   const states: string[] = []
   const stopper = new AbortController()
   const hear = (event: EngineEvent) => {

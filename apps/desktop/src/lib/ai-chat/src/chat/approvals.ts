@@ -1,6 +1,6 @@
 import { type AgentAsked, portOf } from '@orden/contracts'
 import { invoke, isDesktop } from '../../../platform/src/api'
-import type { Part, Question, Thread, ToolOutput } from '../../../ai-providers/src/api'
+import type { Part, Question, ToolOutput } from '../../../ai-providers/src/api'
 
 const OPENCODE = 'per_'
 const READER = 'ask_'
@@ -23,16 +23,6 @@ export interface Answers {
 const EVERYDAY = new Set(['writing', 'settings', 'showing', 'tools'])
 export function alwaysOffered(category: string | undefined): boolean {
   return category !== undefined && EVERYDAY.has(category)
-}
-function alwaysKey(verb: string, site: string | undefined): string {
-  return site ? `${verb}@${site}` : verb
-}
-export function always(thread: Thread, verb: string, category: string | undefined, site?: string): boolean {
-  return alwaysOffered(category) && (thread.always?.includes(alwaysKey(verb, site)) ?? false)
-}
-export function sayAlways(thread: Thread, verb: string, site?: string): void {
-  const key = alwaysKey(verb, site)
-  if (!thread.always?.includes(key)) thread.always = [...(thread.always ?? []), key]
 }
 function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
@@ -98,10 +88,11 @@ export const crateAnswers: Answers = {
       )
     }
     if (id.startsWith(READER)) {
-      if (!allow) await replyTo(id, null)
+      if (allow) return false
+      await replyTo(id, null)
       return true
     }
-    return invoke('agents_answer', { id, allow, always: false }).then(
+    return invoke('agents_answer', { id, allow, always: false, inThread: always }).then(
       () => true,
       () => false,
     )

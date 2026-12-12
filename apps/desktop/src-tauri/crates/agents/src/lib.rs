@@ -202,6 +202,7 @@ pub fn pair_client(app: &AppHandle, caller: &Caller, pair: &verbs::Pair) -> Answ
         let asked = approvals::ask(
             app,
             approvals::Asking {
+                built_in: false,
                 agent: PAIRING,
                 name: &client,
                 category: Category::Pairing,
@@ -211,7 +212,8 @@ pub fn pair_client(app: &AppHandle, caller: &Caller, pair: &verbs::Pair) -> Answ
                 key: key.clone(),
                 thread: None,
             },
-        );
+        )
+        .unwrap_or_else(|| Answer::error(Code::Failed, "nothing was asked"));
         if !matches!(asked, Answer::NeedsApproval { .. }) || started.elapsed() >= wait {
             return asked;
         }

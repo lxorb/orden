@@ -135,7 +135,6 @@ export interface Thread {
   model: string
   effort: Effort
   mode: Mode
-  always?: string[]
   without?: string[]
   only?: string[]
   turns: Turn[]

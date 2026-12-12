@@ -68,7 +68,7 @@ test('Approve and Deny show the keys that answer them, as the reader has them (#
   void unmount(shown)
   target.remove()
 })
-test('a card stays answered once its answer went through; only an answer refused or thrown frees it, and then no Always is kept (lxorb/orden-issues#2168)', async () => {
+test('a card stays answered once its answer went through; only an answer refused or thrown frees it, and Always goes to the owner of the question with the answer (lxorb/orden-issues#2168, #2188)', async () => {
   const { crateAnswers } = await sidebarParts()
   const outcomes: Record<string, () => Promise<boolean>> = {
     sent: () => Promise.resolve(true),
@@ -77,7 +77,7 @@ test('a card stays answered once its answer went through; only an answer refused
   }
   for (const [outcome, answered] of Object.entries(outcomes)) {
     const send = vi.spyOn(crateAnswers, 'answer').mockImplementation(answered)
-    const thread = { space: 'work', always: [] as string[] }
+    const thread = { space: 'work' }
     const part = {
       kind: 'tool',
       id: 'f',
@@ -101,8 +101,14 @@ test('a card stays answered once its answer went through; only an answer refused
     ).toEqual([!freed, !freed, !freed])
     buttons()[1]?.click()
     await settle()
-    expect(thread.always, outcome).toEqual([])
-    expect(send.mock.calls.length, outcome).toBe(freed ? 2 : 1)
+    expect(send.mock.calls, outcome).toEqual(
+      freed
+        ? [
+            [`q-${outcome}`, false, false],
+            [`q-${outcome}`, true, true],
+          ]
+        : [[`q-${outcome}`, false, false]],
+    )
     send.mockRestore()
     void unmount(shown)
     target.remove()

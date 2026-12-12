@@ -251,7 +251,7 @@ describe('a call that asks the reader, in a program’s session', () => {
       },
     })
     answer = () => []
-    const on = thread(CLAUDE, { always: ['ask_reader'] })
+    const on = thread(CLAUDE)
     const sent = built.send(on, draft('go'), () => undefined, new AbortController().signal)
     await vi.waitFor(() => expect(opened[0]?.said).toHaveLength(1))
     const say = (text: string) => opened[0] && line(opened[0].channel, text)
@@ -277,35 +277,7 @@ describe('a call that asks the reader, in a program’s session', () => {
     expect(given).toEqual([['ask_1', false]])
     expect(rows().map((one) => one.state)).toEqual(['ok', 'ok', 'error'])
   })
-  test('Always in the thread does not answer a question about the terminal', async () => {
-    const go = held()
-    const { built, given, raise } = questions()
-    const on = thread(CLAUDE, { always: ['run_terminal'] })
-    const sent = built.send(on, draft('run it'), () => undefined, new AbortController().signal)
-    await vi.waitFor(() => expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' }))
-    const verb = (on.turns.at(-1)?.parts[1] as { verb: string }).verb
-    on.always = [verb]
-    raise(verb, 'orden-cc', 'terminal')
-    expect(given).toEqual([])
-    expect(on.turns.at(-1)?.parts[1]).toMatchObject({
-      state: 'asking',
-      result: { approval: 'q1', category: 'terminal' },
-    })
-    go()
-    await sent
-  })
-  test('Always in the thread answers yes at once, and a question left open is answered no', async () => {
-    const go = held()
-    const { built, given, raise } = questions()
-    const on = thread(CLAUDE, { always: ['read_note'] })
-    const controller = new AbortController()
-    const sent = built.send(on, draft('what waits?'), () => undefined, controller.signal)
-    await vi.waitFor(() => expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' }))
-    raise('read_note')
-    expect(given).toEqual([{ id: 'q1', allow: true }])
-    expect(on.turns.at(-1)?.parts[1]).toMatchObject({ state: 'running' })
-    go()
-    await sent
+  test('a question left open when the turn stops is answered no', async () => {
     const asked = held(true)
     const second = questions()
     const other = thread(CLAUDE)
@@ -890,7 +862,7 @@ describe('a question raised in one of two threads on one program', () => {
         },
       },
     })
-    const a = thread(CLAUDE, { id: 'thread-a', always: ['read_note'] })
+    const a = thread(CLAUDE, { id: 'thread-a' })
     const b = thread(CLAUDE, { id: 'thread-b' })
     const sentA = built.send(a, draft('what waits?'), () => undefined, new AbortController().signal)
     const sentB = built.send(b, draft('what waits?'), () => undefined, new AbortController().signal)
@@ -913,15 +885,10 @@ describe('a question raised in one of two threads on one program', () => {
     expect(asking).toMatchObject({ asks: 'Copy Gym.md to Archive/', approval: 'q1' })
     expect(after).toMatchObject({ asks: 'Copy Gym.md to Archive/', text: 'Herons wade.' })
   })
-  test('waits in the row of the thread that raised it, and another thread’s Always never answers it', async () => {
+  test('waits in the row of the thread that raised it, and the other thread is left alone', async () => {
     const { given, states } = await twoAsked({ thread: 'thread-b' })
     expect(given).toEqual([])
     expect(states).toEqual(['running', 'asking'])
-  })
-  test('is answered by the Always of the thread that raised it, and the other thread is left alone', async () => {
-    const { given, states } = await twoAsked({ thread: 'thread-a' })
-    expect(given).toEqual([{ id: 'q1', allow: true }])
-    expect(states).toEqual(['running', 'running'])
   })
 })
 describe('a long chat whose program session ended, seeded again', () => {

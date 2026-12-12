@@ -80,7 +80,7 @@
   "apps/desktop/src/lib/ai-chat/src/chat/catalogue.test.ts": 2,
   "apps/desktop/src/lib/ai-chat/src/chat/completions.test.ts": 4,
   "apps/desktop/src/lib/ai-chat/src/chat/effort.test.ts": 1,
-  "apps/desktop/src/lib/ai-chat/src/chat/engine.test.ts": 14,
+  "apps/desktop/src/lib/ai-chat/src/chat/engine.test.ts": 13,
   "apps/desktop/src/lib/ai-chat/src/chat/gemini.test.ts": 12,
   "apps/desktop/src/lib/ai-chat/src/chat/learned.test.ts": 4,
   "apps/desktop/src/lib/ai-chat/src/chat/live.test.ts": 7,

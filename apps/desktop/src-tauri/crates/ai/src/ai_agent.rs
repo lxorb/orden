@@ -912,7 +912,7 @@ mod tests {
         assert!(approvals::any(&approval).is_some_and(|one| one.category == Category::Tools
             && one.summary == "Use shout from Fake"
             && one.verb == exposed("shout")));
-        approvals::answer_telling(&approval, true, |_| {}).expect("answered");
+        approvals::answer_telling(&approval, true, |_| {}, |_| {}).expect("answered");
         let (ran, answer) = call(json!({ "b": [1, 2], "a": 1 }));
         assert_eq!(status(&ran), "ran");
         assert!(matches!(answer, Answer::Ok { .. }));
@@ -920,7 +920,7 @@ mod tests {
         assert_eq!(status(&call(json!({ "a": 1, "b": [1, 2] })).0), "needs_approval");
         assert_eq!(status(&call(json!({ "a": 2, "b": [1, 2] })).0), "needs_approval");
         assert_eq!(outside.calls.borrow().len(), 1);
-        approvals::answer_telling(&approval, false, |_| {}).expect("answered");
+        approvals::answer_telling(&approval, false, |_| {}, |_| {}).expect("answered");
         assert_ne!(
             outside_key("mcp__a__b", &json!({ "a": 1 })),
             outside_key("mcp__a__b", &json!({ "a": 2 }))
@@ -949,7 +949,7 @@ mod tests {
         assert!(
             approvals::any(&approval).is_some_and(|one| one.thread.as_deref() == Some("thread-a"))
         );
-        approvals::answer_telling(&approval, true, |_| {}).expect("answered");
+        approvals::answer_telling(&approval, true, |_| {}, |_| {}).expect("answered");
         let (elsewhere, _) = call(&other);
         assert_eq!(status(&elsewhere), "needs_approval");
         assert_ne!(elsewhere["_meta"][META]["approval"], approval.as_str());
@@ -964,7 +964,7 @@ mod tests {
             outside_call(&outside, &grant, Mode::Approve, &exposed("shout"), json!({}))
                 .expect("a tool");
         let approval = asked["_meta"][META]["approval"].as_str().expect("approval").to_owned();
-        approvals::answer_telling(&approval, false, |_| {}).expect("answered");
+        approvals::answer_telling(&approval, false, |_| {}, |_| {}).expect("answered");
         let (denied, answer) =
             outside_call(&outside, &grant, Mode::Approve, &exposed("shout"), json!({}))
                 .expect("a tool");

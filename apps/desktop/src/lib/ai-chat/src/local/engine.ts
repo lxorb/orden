@@ -36,7 +36,7 @@ import {
   type Session,
   steers,
 } from '../../../ai-providers/src/api'
-import { always, type Answers, type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
+import { type Answers, type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import { agentOf } from '../review/changes'
 
 const {
@@ -440,10 +440,6 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
         if (asked.agent !== agent || (asked.thread && asked.thread !== thread.id)) return
         const calls = askedAt(turn.parts, asked) >= 0
         if (!calls && !asked.thread) return
-        if (calls && always(thread, asked.verb, asked.category, asked.site)) {
-          void answers.answer(asked.id, true)
-          return
-        }
         open.set(asked.id, asked)
         place()
         void answers.answered(asked.id, over.signal).then(() => {

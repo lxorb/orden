@@ -308,10 +308,14 @@ fn reachable(app: &AppHandle, grant: Option<&Grant>, url: &Url) -> Result<(), An
         return Ok(());
     }
     let summary = format!("Send requests to {site}");
-    Err(approvals::ask(
+    if let Some(answer) = approvals::ask(
         app,
         Asking { site: Some(always), ..Asking::of(grant, Category::Writing, summary, key) },
-    ))
+    ) {
+        return Err(answer);
+    }
+    remember(&grant.id, &site);
+    Ok(())
 }
 fn decided(grant: &Grant, url: &Url, before: bool) -> Result<Reach, Answer> {
     let host = host(url);

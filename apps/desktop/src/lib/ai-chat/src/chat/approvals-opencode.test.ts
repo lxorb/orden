@@ -31,9 +31,9 @@ test('a permission OpenCode asked is answered to OpenCode: once, always or a ref
   ])
   expect(invoked).toEqual([])
 })
-test('Orden’s own approvals still go to the app', async () => {
+test('Orden’s own approvals still go to the app, an Always in the thread with them (lxorb/orden-issues#2188)', async () => {
   await crateAnswers.answer('q7', true, true)
-  expect(invoked).toEqual([['agents_answer', { id: 'q7', allow: true, always: false }]])
+  expect(invoked).toEqual([['agents_answer', { id: 'q7', allow: true, always: false, inThread: true }]])
 })
 test('an answer says whether it went through, to OpenCode and to the app alike (lxorb/orden-issues#2168)', async () => {
   for (const id of ['per_9', 'q9']) {

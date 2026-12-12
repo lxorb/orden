@@ -1,6 +1,6 @@
 #![cfg(not(any(target_os = "android", target_os = "ios")))]
-use orden_agents::approvals::{answer_telling, unless_allowed_telling, Asking};
-use orden_agents::grants::{Chat, Grant, Scope};
+use orden_agents::approvals::{answer_telling, ask_with, kind_of, unless_allowed_telling, Asking};
+use orden_agents::grants::{kept_kind, Chat, Grant, Scope, Threads};
 use orden_agents::verbs::{Answer, ApprovalAnswer, Category, Event};
 use orden_agents::{may_ask_the_window, session_of, thread_of, Caller};
 
@@ -47,13 +47,13 @@ fn a_question_names_the_thread_whose_call_raised_it_and_its_answer_stays_there()
     );
     let from_y = asked(&y, &mut heard).expect("y is asked on its own");
     assert_ne!(from_x, from_y);
-    answer_telling(&from_y, true, |_| {}).expect("answered");
+    answer_telling(&from_y, true, |_| {}, |_| {}).expect("answered");
     assert_eq!(asked(&x, &mut heard), Some(from_x.clone()));
     assert_eq!(asked(&y, &mut heard), None);
     let again_y = asked(&y, &mut heard).expect("an allowance is spent once");
-    answer_telling(&again_y, false, |_| {}).expect("answered");
+    answer_telling(&again_y, false, |_| {}, |_| {}).expect("answered");
     assert_eq!(asked(&x, &mut heard), Some(from_x.clone()));
-    answer_telling(&from_x, true, |_| {}).expect("answered");
+    answer_telling(&from_x, true, |_| {}, |_| {}).expect("answered");
     assert_eq!(asked(&x, &mut heard), None);
     let bare = Grant::own("contract-cc".into(), "CC");
     assert!(asked(&bare, &mut heard).is_some());
@@ -61,15 +61,44 @@ fn a_question_names_the_thread_whose_call_raised_it_and_its_answer_stays_there()
     assert_eq!(thread_of(&serde_json::json!({ "thread": "x".repeat(81) })), None);
 }
 #[test]
+fn an_always_in_a_thread_covers_every_call_of_its_kind_in_that_thread_and_no_other() {
+    let (x, y) = (in_thread("always-x"), in_thread("always-y"));
+    let mut heard = Vec::new();
+    let first = asked(&x, &mut heard).expect("x is asked");
+    let mut threads = Threads::new();
+    answer_telling(
+        &first,
+        true,
+        |one| {
+            kept_kind(
+                &mut threads,
+                one.thread.as_deref().expect("a thread"),
+                kind_of(&one.verb, one.site.as_deref()),
+            );
+        },
+        |_| {},
+    )
+    .expect("answered");
+    let again = |grant: &Grant, key: &str| {
+        let kinds =
+            threads.get(grant.thread.as_deref().unwrap_or_default()).cloned().unwrap_or_default();
+        ask_with(Asking::of(grant, Category::Writing, "Edit".into(), key.into()), &kinds, |_| {})
+            .is_some()
+    };
+    assert!(!again(&x, "edit_note:b.md"));
+    assert!(again(&y, "edit_note:b.md"));
+}
+#[test]
 fn a_question_keeps_its_first_answer_and_a_later_one_changes_nothing_and_tells_nothing() {
     let grant = Grant::own("contract-once".into(), "Once");
     let mut heard = Vec::new();
     let id = asked(&grant, &mut heard).expect("asked");
     heard.clear();
-    let first = answer_telling(&id, true, |event| heard.push(event)).expect("answered");
+    let first = answer_telling(&id, true, |_| {}, |event| heard.push(event)).expect("answered");
     assert_eq!(first.answer, ApprovalAnswer::Allowed);
     assert_eq!(heard.len(), 1);
-    let again = answer_telling(&id, false, |event| heard.push(event)).expect("answered again");
+    let again =
+        answer_telling(&id, false, |_| {}, |event| heard.push(event)).expect("answered again");
     assert_eq!(again.answer, ApprovalAnswer::Allowed);
     assert_eq!(heard.len(), 1);
 }

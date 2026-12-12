@@ -4,16 +4,20 @@ use tauri::AppHandle;
 use crate::verbs::{self, Answer, Approval, ApprovalAnswer, Category, Code};
 use crate::{approvals, files, log, state, stop, Caller};
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agents_stop(
     webview: tauri::Webview,
     app: AppHandle,
     agent: Option<String>,
     thread: Option<String>,
+    gone: Option<bool>,
 ) -> Result<bool, String> {
     orden_base::labels::from_the_app(&webview)?;
     if let Some(thread) = thread.filter(|one| crate::is_thread(one)) {
         stop::end_thread(&app, &thread);
+        if gone.unwrap_or(false) {
+            forget_always(&app, &thread);
+        }
         return Ok(false);
     }
     Ok(match agent {
@@ -24,7 +28,7 @@ pub fn agents_stop(
         None => stop::stop(&app),
     })
 }
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agents_resume(
     webview: tauri::Webview,
     app: AppHandle,
@@ -67,9 +71,14 @@ pub fn agents_answer(
     id: String,
     allow: bool,
     always: bool,
+    in_thread: Option<bool>,
 ) -> Result<Approval, String> {
     orden_base::labels::from_the_app(&webview)?;
-    let approval = approvals::answer(&app, &id, allow)?;
+    let wanted = in_thread.unwrap_or(false);
+    let mut kept = false;
+    let approval = approvals::answer(&app, &id, allow, |approval| {
+        kept = wanted && keep_always(&app, approval);
+    })?;
     if always && approval.answer == ApprovalAnswer::Allowed {
         if let Some(site) = approval.site.clone() {
             let category = approval.category;
@@ -81,7 +90,28 @@ pub fn agents_answer(
             });
         }
     }
+    if wanted && allow && !kept {
+        return Err("Always was not kept".to_owned());
+    }
     Ok(approval)
+}
+fn keep_always(app: &AppHandle, approval: &Approval) -> bool {
+    let Some(thread) = approval.thread.as_deref() else {
+        return false;
+    };
+    let kind = approvals::kind_of(&approval.verb, approval.site.as_deref());
+    match state(app).grants.keep_kind(app, thread, kind) {
+        Ok(()) => true,
+        Err(why) => {
+            orden_base::logs::say(app, "warn", &format!("agents: an Always was not kept: {why}"));
+            false
+        }
+    }
+}
+fn forget_always(app: &AppHandle, thread: &str) {
+    if let Err(why) = state(app).grants.forget_thread(app, thread) {
+        orden_base::logs::say(app, "warn", &format!("agents: a chat's Always stays: {why}"));
+    }
 }
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
@@ -99,13 +129,13 @@ pub fn agents_ask(
         return Answer::error(Code::NotGranted, why);
     }
     let thread = crate::thread_of(&serde_json::json!({ "thread": thread }));
-    if approvals::allowed(&agent, thread.as_deref(), &key) {
-        return Answer::ok(verbs::Nothing {});
-    }
     let Some(mut grant) = state(&app).grants.by_id(&app, &agent) else {
         return Answer::error(Code::NotGranted, "there is no such agent");
     };
     grant.thread = thread;
+    if approvals::allowed(&agent, grant.thread.as_deref(), &key) {
+        return Answer::ok(verbs::Nothing {});
+    }
     if !grant.asks(category) || site.as_deref().is_some_and(|site| grant.always(site, category)) {
         return Answer::ok(verbs::Nothing {});
     }
@@ -113,6 +143,7 @@ pub fn agents_ask(
         &app,
         approvals::Asking { site, ..approvals::Asking::of(&grant, category, summary, key) },
     )
+    .unwrap_or_else(|| Answer::ok(verbs::Nothing {}))
 }
 #[tauri::command(async)]
 pub fn agents_log(

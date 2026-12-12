@@ -185,9 +185,11 @@ describe('a file read back', () => {
     expect(threadIn({ id: 'x' })).toBeNull()
     expect(threadIn('a thread')).toBeNull()
   })
-  test('written in Ask, which Approve replaced, reads as Approve, and keeps its Always', () => {
-    const read = threadIn({ ...kept, mode: 'ask', always: ['edit_note', 3] })
-    expect(read).toMatchObject({ mode: 'approve', always: ['edit_note'] })
+  test('written in Ask, which Approve replaced, reads as Approve', () => {
+    expect(threadIn({ ...kept, mode: 'ask' })).toMatchObject({ mode: 'approve' })
+  })
+  test('drops an Always it kept before: the owner of a question keeps that now (lxorb/orden-issues#2188)', () => {
+    expect(threadIn({ ...kept, always: ['edit_note'] })).not.toHaveProperty('always')
   })
   test('keeps the tools a task done with AI was not given, after a restart too', () => {
     const read = threadIn({ ...kept, mode: 'auto', without: ['browser_open', 7, 'write_note'] })

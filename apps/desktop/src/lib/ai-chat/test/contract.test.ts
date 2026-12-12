@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { askPart, chatReplies, chatsUnread, helperRun, lookAtLaunch, type Panel } from '../src/api'
+import { askPart, chatReplies, chatsUnread, helperRun, lookAtLaunch, type Panel, sidebarParts } from '../src/api'
 
 const LOCAL = {
   id: 'compatible-1',
@@ -19,6 +19,7 @@ vi.mock('../../workspace/src/api', () => ({
     documents: [],
     leftOutOf: () => [],
     noteText: () => Promise.resolve(null),
+    fileOps: { follow: () => () => undefined },
   },
   agentMarks: { open: null },
 }))
@@ -41,6 +42,7 @@ vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   invoke: (command: string, args: Record<string, unknown>) => {
     invoked.push({ command, args })
+    if (command === 'agents_answer' && args.id === 'q-gone') return Promise.reject(new Error('no such question'))
     if (command === 'ai_cli_open') programLine.out = args.output as { onmessage: (value: unknown) => void }
     if (command === 'ai_cli_say' && (args.say as { kind?: string }).kind === 'turn') {
       setTimeout(() => {
@@ -554,5 +556,18 @@ describe('the reader’s standing instructions', () => {
     instructionsKept.set('')
     expect(instructionsKept.text).toBe('')
     expect(standingInstructions()).toBe('')
+  })
+})
+describe('an answer to a question an agent asked', () => {
+  test('says whether it went through, and hands Always to the owner of the question with the answer', async () => {
+    const { crateAnswers } = await sidebarParts()
+    invoked.length = 0
+    expect(await crateAnswers.answer('q1', true, true)).toBe(true)
+    expect(invoked.filter((one) => one.command === 'agents_answer').map((one) => one.args)).toEqual([
+      { id: 'q1', allow: true, always: false, inThread: true },
+    ])
+    expect(await crateAnswers.answer('q-gone', true)).toBe(false)
+    expect(await crateAnswers.answer('ask_1', true)).toBe(false)
+    expect(await crateAnswers.answer('ask_1', false)).toBe(true)
   })
 })

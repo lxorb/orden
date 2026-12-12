@@ -9,7 +9,7 @@ export const { compactsAt, crateAnswers, DEFAULT_ASK, dictation, estimate, estim
 export const { filled, followPath, following, forkAt, instructionsSent, lasted, linkedAnswer } = parts
 export const { mentionAt, mentionOf, minutes, noteInFront, ordered, outsideTool, quick, side, railOpen } = parts
 export const { pathMenu, ranked, rememberRail, rememberTaskAsk, rememberTaskMode, rememberTaskUses } = parts
-export const { replyTo, review, sameMention, sayAlways, seconds, SELECTION_CHIP, selectionHere } = parts
+export const { replyTo, review, sameMention, seconds, SELECTION_CHIP, selectionHere } = parts
 export const { sourcesFor, spaceNamed, switchBranch, TASK_TOOLS, taskAsk, taskMode } = parts
 export const { taskUses, toggleFollow, tokens, verbOf } = parts
 export const { agentName, FIRST_AGENT, openCodeAgents, openCodeSessions } = parts

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { AskCard } from '../../../chat-kit/src/api'
-  import { alwaysOffered, crateAnswers, sayAlways } from '../chat-parts'
+  import { alwaysOffered, crateAnswers } from '../chat-parts'
   import type { Part, Thread } from '../../../ai-providers/src/api'
   import { workspace } from '../../../workspace/src/api'
   import Asked from './Asked.svelte'
@@ -12,7 +12,7 @@
     thread,
     keyed = false,
   }: { part: Extract<Part, { kind: 'tool' }>; thread: Thread | null; keyed?: boolean } = $props()
-  let answering = $state(false)
+  let given = $state(false)
   const approveKeys = $derived(keyed && shortcuts.keys('ai.approve'))
   const denyKeys = $derived(keyed && shortcuts.keys('ai.deny'))
   const root = $derived(workspace.spaces.find((one) => one.id === thread?.space)?.root ?? null)
@@ -23,10 +23,9 @@
   })
   async function answer(allow: boolean, always = false) {
     const approval = part.result?.approval
-    if (!approval || answering) return
-    answering = true
-    answering = await crateAnswers.answer(approval, allow, always).catch(() => false)
-    if (answering && always && thread) sayAlways(thread, part.verb, part.result?.site)
+    if (!approval || given) return
+    given = true
+    given = await crateAnswers.answer(approval, allow, always).catch(() => false)
   }
 </script>
 
@@ -34,18 +33,18 @@
   <p dir="auto">{asks}</p>
   <Asked {part} {thread} />
   {#snippet answers()}
-    <button class="orden-button" disabled={answering} onclick={() => void answer(true)}
+    <button class="orden-button" disabled={given} onclick={() => void answer(true)}
       >Approve{#if approveKeys}<kbd class="orden-keys">{approveKeys}</kbd>{/if}</button
     >
     {#if thread && alwaysOffered(part.result?.category)}
       <button
         class="orden-button is-quiet"
-        disabled={answering}
+        disabled={given}
         title="Always in this thread"
         onclick={() => void answer(true, true)}>Always</button
       >
     {/if}
-    <button class="orden-button is-quiet" disabled={answering} onclick={() => void answer(false)}
+    <button class="orden-button is-quiet" disabled={given} onclick={() => void answer(false)}
       >Deny{#if denyKeys}<kbd class="orden-keys">{denyKeys}</kbd>{/if}</button
     >
   {/snippet}

@@ -379,7 +379,12 @@ fn judged_times(
     if approvals::allowed(&grant.id, grant.thread.as_deref(), &key) {
         return cleared();
     }
-    Err(ask(app, grant, question.category, summary, Some(&page.url()), place.id(), &key))
+    if let Some(answer) =
+        ask(app, grant, question.category, summary, Some(&page.url()), place.id(), &key)
+    {
+        return Err(answer);
+    }
+    cleared()
 }
 fn said_times(summary: String, times: u8) -> String {
     if times > 1 {
@@ -532,7 +537,7 @@ fn ask(
     url: Option<&str>,
     tab: &str,
     key: &str,
-) -> Answer {
+) -> Option<Answer> {
     approvals::ask(
         app,
         Asking {
@@ -878,15 +883,11 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                             named.join(", "),
                             policy::host_of(&page.url()).unwrap_or_default()
                         );
-                        return Err(ask(
-                            app,
-                            grant,
-                            Category::Files,
-                            summary,
-                            Some(&page.url()),
-                            &tab,
-                            &key,
-                        ));
+                        if let Some(answer) =
+                            ask(app, grant, Category::Files, summary, Some(&page.url()), &tab, &key)
+                        {
+                            return Err(answer);
+                        }
                     }
                     let facts = page.facts(&target)?;
                     if facts.kind == "file" {
@@ -971,7 +972,7 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                             &held.message,
                         );
                         if !approvals::allowed(&grant.id, grant.thread.as_deref(), &key) {
-                            return Err(ask(
+                            if let Some(answer) = ask(
                                 app,
                                 grant,
                                 question.category,
@@ -979,7 +980,9 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                                 Some(&held.url),
                                 place.id(),
                                 &key,
-                            ));
+                            ) {
+                                return Err(answer);
+                            }
                         }
                     }
                 }
@@ -1046,7 +1049,7 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     shown(app, grant, own, format!("Show {title}"), &key);
                     return Ok(acted(page));
                 }
-                ask(
+                if let Some(answer) = ask(
                     app,
                     grant,
                     Category::Showing,
@@ -1054,7 +1057,12 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     Some(&own.url),
                     &own.id,
                     &key,
-                )
+                ) {
+                    answer
+                } else {
+                    shown(app, grant, own, format!("Show {title}"), &key);
+                    acted(page)
+                }
             }
             Verb::Takeover(takeover) => {
                 let Caller::Agent(grant) = caller else {
@@ -1079,6 +1087,7 @@ fn act(app: &AppHandle, caller: &Caller, place: &Place, page: &Page<'_>, verb: V
                     &tab,
                     &key,
                 )
+                .unwrap_or_else(|| acted(page))
             }
             other => Answer::error(
                 Code::BadArguments,

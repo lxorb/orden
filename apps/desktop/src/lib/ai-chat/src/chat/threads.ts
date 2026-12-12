@@ -424,7 +424,6 @@ export function threadIn(value: unknown, gone = false): Thread | null {
       ? (value.compaction as unknown as Compaction)
       : undefined
   const updated = isNumber(value.updated) ? value.updated : 0
-  const always = Array.isArray(value.always) ? value.always.filter(isString) : []
   const kept = Array.isArray(value.without) ? value.without.filter(isString) : []
   const only = Array.isArray(value.only) ? value.only.filter(isString) : null
   const rest = [
@@ -453,7 +452,6 @@ export function threadIn(value: unknown, gone = false): Thread | null {
     model,
     effort: isEffort(effort) ? effort : 'auto',
     mode: modeIn(mode) ?? FIRST_MODE,
-    ...(always.length ? { always } : {}),
     ...(kept.length ? { without: kept } : {}),
     ...(only ? { only } : {}),
     turns,

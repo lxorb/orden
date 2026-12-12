@@ -17,7 +17,7 @@ import {
   type Usage,
 } from '../../../ai-providers/src/api'
 import { anthropic } from './anthropic'
-import { always, type Answers, askedAt, askedResult, ASKS, crateAnswers } from './approvals'
+import { type Answers, askedAt, askedResult, ASKS, crateAnswers } from './approvals'
 import { catalogue, unlisted, windowIn } from './catalogue'
 import { compactionOf, compactThread } from './compact'
 import { completions } from './completions'
@@ -387,16 +387,13 @@ export function createApiEngine(setup: Setup): Engine {
         let output = await ask()
         for (let asked = 0; output.approval && asked < MOST_ASKS; asked++) {
           const approval = output.approval
-          if (always(thread, call.name, output.category, output.site)) await answers.answer(approval, true)
-          else {
-            written(call, output)
-            if (!(await answers.answered(approval, signal))) {
-              if (signal.aborted) await answers.answer(approval, false)
-              output = { text: 'The reader said no.', images: [], error: true }
-              break
-            }
-            replaced(call, { state: 'running' })
+          written(call, output)
+          if (!(await answers.answered(approval, signal))) {
+            if (signal.aborted) await answers.answer(approval, false)
+            output = { text: 'The reader said no.', images: [], error: true }
+            break
           }
+          replaced(call, { state: 'running' })
           output = await ask()
         }
         while (call.name === ASKS && output.waits) {

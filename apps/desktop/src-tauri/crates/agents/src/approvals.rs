@@ -19,8 +19,16 @@ struct Held {
 }
 static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
 static NEXT: AtomicU64 = AtomicU64::new(1);
+const ALWAYS_OFFERED: [Category; 4] =
+    [Category::Writing, Category::Settings, Category::Showing, Category::Tools];
 fn held() -> std::sync::MutexGuard<'static, Vec<Held>> {
     HELD.held()
+}
+pub fn kind_of(verb: &str, site: Option<&str>) -> String {
+    site.map_or_else(|| verb.to_owned(), |site| format!("{verb}@{site}"))
+}
+fn always_kept(kinds: &[String], key: &str, site: Option<&str>, category: Category) -> bool {
+    ALWAYS_OFFERED.contains(&category) && kinds.contains(&kind_of(verb_of(key), site))
 }
 pub fn key(verb: &str, tab: Option<&str>, element: Option<&str>) -> String {
     format!("{verb}:{}:{}", tab.unwrap_or_default(), element.unwrap_or_default())
@@ -55,6 +63,7 @@ pub fn allowed(agent: &str, thread: Option<&str>, key: &str) -> bool {
     }
 }
 pub struct Asking<'a> {
+    pub built_in: bool,
     pub agent: &'a str,
     pub name: &'a str,
     pub category: Category,
@@ -67,6 +76,7 @@ pub struct Asking<'a> {
 impl<'a> Asking<'a> {
     pub fn of(grant: &'a Grant, category: Category, summary: String, key: String) -> Self {
         Asking {
+            built_in: grant.built_in,
             agent: &grant.id,
             name: &grant.name,
             category,
@@ -79,11 +89,28 @@ impl<'a> Asking<'a> {
     }
 }
 pub fn unless_allowed(app: &AppHandle, asking: Asking<'_>) -> Option<Answer> {
-    unless_allowed_telling(asking, told(app))
+    if allowed(asking.agent, asking.thread.as_deref(), &asking.key) {
+        return None;
+    }
+    ask(app, asking)
 }
 pub fn unless_allowed_telling(asking: Asking<'_>, tell: impl FnOnce(Event)) -> Option<Answer> {
-    (!allowed(asking.agent, asking.thread.as_deref(), &asking.key))
-        .then(|| ask_telling(asking, tell))
+    if allowed(asking.agent, asking.thread.as_deref(), &asking.key) {
+        return None;
+    }
+    ask_with(asking, &[], tell)
+}
+fn kinds_for(app: &AppHandle, asking: &Asking<'_>) -> Vec<String> {
+    match (asking.built_in, asking.thread.as_deref()) {
+        (true, Some(thread)) => crate::state(app).grants.thread_kinds(app, thread),
+        _ => Vec::new(),
+    }
+}
+pub fn ask_with(asking: Asking<'_>, kinds: &[String], tell: impl FnOnce(Event)) -> Option<Answer> {
+    if always_kept(kinds, &asking.key, asking.site.as_deref(), asking.category) {
+        return None;
+    }
+    Some(ask_telling(asking, tell))
 }
 fn told(app: &AppHandle) -> impl FnOnce(Event) + '_ {
     move |event| {
@@ -113,8 +140,9 @@ pub fn granted(app: &AppHandle, asking: Asking<'_>, answer: ApprovalAnswer) -> A
     let _ = app.emit(EVENT, Event::Answered { approval: approval.clone() });
     approval
 }
-pub fn ask(app: &AppHandle, asking: Asking<'_>) -> Answer {
-    ask_telling(asking, told(app))
+pub fn ask(app: &AppHandle, asking: Asking<'_>) -> Option<Answer> {
+    let kinds = kinds_for(app, &asking);
+    ask_with(asking, &kinds, told(app))
 }
 fn ask_telling(asking: Asking<'_>, tell: impl FnOnce(Event)) -> Answer {
     let mut all = held();
@@ -165,10 +193,20 @@ fn ask_telling(asking: Asking<'_>, tell: impl FnOnce(Event)) -> Answer {
 fn verb_of(key: &str) -> &str {
     key.split(':').next().unwrap_or_default()
 }
-pub fn answer(app: &AppHandle, id: &str, allow: bool) -> Result<Approval, String> {
-    answer_telling(id, allow, told(app))
+pub fn answer(
+    app: &AppHandle,
+    id: &str,
+    allow: bool,
+    keep: impl FnOnce(&Approval),
+) -> Result<Approval, String> {
+    answer_telling(id, allow, keep, told(app))
 }
-pub fn answer_telling(id: &str, allow: bool, tell: impl FnOnce(Event)) -> Result<Approval, String> {
+pub fn answer_telling(
+    id: &str,
+    allow: bool,
+    keep: impl FnOnce(&Approval),
+    tell: impl FnOnce(Event),
+) -> Result<Approval, String> {
     let approval = {
         let mut all = held();
         let one =
@@ -176,11 +214,19 @@ pub fn answer_telling(id: &str, allow: bool, tell: impl FnOnce(Event)) -> Result
         if one.approval.answer != ApprovalAnswer::Pending {
             return Ok(one.approval.clone());
         }
-        one.approval.answer = match (allow, one.approval.category) {
+        let answer = match (allow, one.approval.category) {
             (true, Category::Takeover) => ApprovalAnswer::Done,
             (true, _) => ApprovalAnswer::Allowed,
             (false, _) => ApprovalAnswer::Denied,
         };
+        let given = Approval { answer, ..one.approval.clone() };
+        if answer == ApprovalAnswer::Allowed
+            && ALWAYS_OFFERED.contains(&given.category)
+            && given.thread.is_some()
+        {
+            keep(&given);
+        }
+        one.approval = given;
         one.at = Instant::now();
         one.approval.clone()
     };
@@ -328,7 +374,8 @@ mod tests {
         assert!(
             matches!(unless_allowed_telling(asking(), |_| {}), Some(Answer::NeedsApproval { approval: again, .. }) if again == approval)
         );
-        let said = answer_telling(&approval, true, |event| heard.push(event)).expect("answered");
+        let said =
+            answer_telling(&approval, true, |_| {}, |event| heard.push(event)).expect("answered");
         assert_eq!(said.answer, ApprovalAnswer::Allowed);
         assert!(matches!(heard.last(), Some(Event::Answered { .. })));
         assert!(unless_allowed_telling(asking(), |_| {}).is_none());
@@ -361,6 +408,142 @@ mod tests {
         assert_eq!(any(&mine).map(|one| one.answer), Some(ApprovalAnswer::Expired));
         assert_eq!(any(&other).map(|one| one.answer), Some(ApprovalAnswer::Pending));
         assert!(ended_in("ending-x").is_empty());
+    }
+    const EVERY: [Category; 15] = [
+        Category::Paying,
+        Category::Sending,
+        Category::Publishing,
+        Category::Deleting,
+        Category::SigningIn,
+        Category::Settings,
+        Category::Terminal,
+        Category::Files,
+        Category::Writing,
+        Category::Trashing,
+        Category::Unread,
+        Category::Showing,
+        Category::Takeover,
+        Category::Pairing,
+        Category::Tools,
+    ];
+    fn always_said(
+        grant: &Grant,
+        threads: &mut crate::grants::Threads,
+        category: Category,
+        key: &str,
+        site: Option<&str>,
+    ) {
+        let asking = Asking {
+            site: site.map(str::to_owned),
+            ..Asking::of(grant, category, "Ask".into(), key.into())
+        };
+        let Some(Answer::NeedsApproval { approval, .. }) = ask_with(asking, &[], |_| {}) else {
+            panic!("asked nothing");
+        };
+        answer_telling(
+            &approval,
+            true,
+            |one| {
+                let thread = one.thread.clone().expect("a thread");
+                crate::grants::kept_kind(threads, &thread, kind_of(&one.verb, one.site.as_deref()));
+            },
+            |_| {},
+        )
+        .expect("answered");
+    }
+    fn asks(
+        grant: &Grant,
+        threads: &crate::grants::Threads,
+        category: Category,
+        key: &str,
+        site: Option<&str>,
+    ) -> bool {
+        let kinds =
+            grant.thread.as_deref().and_then(|one| threads.get(one)).cloned().unwrap_or_default();
+        let asking = Asking {
+            site: site.map(str::to_owned),
+            ..Asking::of(grant, category, "Ask".into(), key.into())
+        };
+        ask_with(asking, &kinds, |_| {}).is_some()
+    }
+    #[test]
+    fn an_always_kept_with_a_yes_lets_every_question_of_that_kind_in_the_thread_through_and_no_other(
+    ) {
+        let mut grant = Grant::own("kinds-agent".into(), "Kinds");
+        grant.thread = Some("kinds-t".into());
+        let mut threads = crate::grants::Threads::new();
+        for category in EVERY {
+            let verb = format!("verb_{category:?}").to_lowercase();
+            always_said(&grant, &mut threads, category, &format!("{verb}:first"), None);
+            let offered = ALWAYS_OFFERED.contains(&category);
+            assert_eq!(
+                asks(&grant, &threads, category, &format!("{verb}:second"), None),
+                !offered,
+                "{category:?}"
+            );
+        }
+        always_said(&grant, &mut threads, Category::Showing, "browser_show:a1:", Some("a.example"));
+        assert!(!asks(&grant, &threads, Category::Showing, "browser_show:a2:", Some("a.example")));
+        assert!(asks(&grant, &threads, Category::Showing, "browser_show:a2:", Some("b.example")));
+        assert!(asks(&grant, &threads, Category::Paying, "verb_writing:x", None));
+        let mut other = grant.clone();
+        other.thread = Some("kinds-other".into());
+        assert!(asks(&other, &threads, Category::Writing, "verb_writing:x", None));
+    }
+    #[test]
+    fn an_always_is_kept_before_anyone_can_see_the_question_allowed() {
+        let mut grant = Grant::own("order-agent".into(), "Order");
+        grant.thread = Some("order-t".into());
+        let asking = Asking::of(&grant, Category::Writing, "Edit".into(), "edit_note:o".into());
+        let Some(Answer::NeedsApproval { approval, .. }) = ask_with(asking, &[], |_| {}) else {
+            panic!("asked nothing");
+        };
+        let mut kept = false;
+        answer_telling(
+            &approval,
+            true,
+            |_| {
+                assert!(HELD.try_lock().is_err());
+                kept = true;
+            },
+            |_| {},
+        )
+        .expect("answered");
+        assert!(kept);
+    }
+    #[test]
+    fn an_always_is_handed_to_its_keeper_only_by_the_yes_that_answered_the_question() {
+        let mut grant = Grant::own("always-agent".into(), "Always");
+        grant.thread = Some("always-t".into());
+        let ask = |key: &str| match ask_with(
+            Asking::of(&grant, Category::Writing, "Edit".into(), key.into()),
+            &[],
+            |_| {},
+        ) {
+            Some(Answer::NeedsApproval { approval, .. }) => approval,
+            other => panic!("asked nothing: {other:?}"),
+        };
+        let mut kept = Vec::new();
+        let no = ask("edit_note:c");
+        answer_telling(&no, false, |one| kept.push(one.id.clone()), |_| {}).expect("answered");
+        let late =
+            answer_telling(&no, true, |one| kept.push(one.id.clone()), |_| {}).expect("answered");
+        assert_eq!(late.answer, ApprovalAnswer::Denied);
+        let yes = ask("edit_note:d");
+        answer_telling(&yes, true, |_| {}, |_| {}).expect("answered");
+        answer_telling(&yes, true, |one| kept.push(one.id.clone()), |_| {}).expect("answered");
+        assert!(kept.is_empty());
+        let bare = Grant::own("bare-agent".into(), "Bare");
+        let alone = match ask_with(
+            Asking::of(&bare, Category::Writing, "Edit".into(), "edit_note:e".into()),
+            &[],
+            |_| {},
+        ) {
+            Some(Answer::NeedsApproval { approval, .. }) => approval,
+            other => panic!("asked nothing: {other:?}"),
+        };
+        answer_telling(&alone, true, |one| kept.push(one.id.clone()), |_| {}).expect("answered");
+        assert!(kept.is_empty());
     }
     #[test]
     fn a_key_names_the_verb_the_tab_and_the_element() {

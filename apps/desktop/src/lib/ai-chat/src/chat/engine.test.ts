@@ -11,7 +11,6 @@ const { forgetLearnt, learnt } = await import('./learned')
 const { newThread } = await import('./threads')
 const { body, events } = await import('./recorded/read')
 const { watching } = await import('./sends')
-const { always: alwaysCovers, alwaysOffered, sayAlways } = await import('./approvals')
 const { tokensIn } = await import('./window')
 const { pacing, TRIES } = await import('./request')
 const waits: number[] = []
@@ -350,61 +349,6 @@ describe('a call that asks the reader first', () => {
       state: 'error',
       result: { text: 'The reader said no.' },
     })
-  })
-  test('a tool said Always to in the thread is approved without waiting', async () => {
-    answers = [stream('anthropic-1'), stream('anthropic-2')]
-    const { engine, given, waited } = asking(() => null)
-    const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
-    sayAlways(thread, 'read_note')
-    await sent(engine, thread)
-    expect(waited).toEqual([])
-    expect(given).toEqual([{ id: 'q1', allow: true }])
-    expect(thread.turns[1]?.parts[2]).toMatchObject({ state: 'ok' })
-  })
-})
-describe('Always in a thread', () => {
-  test.each(['paying', 'sending', 'deleting', 'signing_in', 'terminal', 'publishing', 'files'])(
-    'never answers a question about %s',
-    async (category) => {
-      answers = [stream('anthropic-1'), stream('anthropic-2')]
-      const { engine, given, waited } = askingOf(() => false, category)
-      const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
-      sayAlways(thread, 'read_note')
-      await engine.send(
-        thread,
-        { text: 'What is in Birds.md?', attachments: [] },
-        () => undefined,
-        new AbortController().signal,
-      )
-      expect(waited).toEqual(['q1'])
-      expect(given).toEqual([{ id: 'q1', allow: false }])
-      expect(calls).toEqual([])
-    },
-  )
-  test('nor a question that says nothing of what it is about', () => {
-    const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
-    sayAlways(thread, 'read_note')
-    expect(alwaysCovers(thread, 'read_note', undefined)).toBe(false)
-    expect(alwaysCovers(thread, 'read_note', 'writing')).toBe(true)
-  })
-  test.each(['trashing', 'unread'])('nor one about %s', (category) => {
-    const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
-    sayAlways(thread, 'trash_file')
-    expect(alwaysCovers(thread, 'trash_file', category)).toBe(false)
-    expect(alwaysOffered(category)).toBe(false)
-  })
-  test('said on one site, it is about that site', () => {
-    const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
-    sayAlways(thread, 'browser_click', 'shop.example')
-    expect(alwaysCovers(thread, 'browser_click', 'writing', 'shop.example')).toBe(true)
-    expect(alwaysCovers(thread, 'browser_click', 'writing', 'evil.example')).toBe(false)
-    const before = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
-    sayAlways(before, 'browser_click')
-    expect(alwaysCovers(before, 'browser_click', 'writing', 'shop.example')).toBe(false)
-    expect(alwaysCovers(before, 'browser_click', 'writing')).toBe(true)
-    expect(alwaysOffered('terminal')).toBe(false)
-    expect(alwaysOffered('writing')).toBe(true)
-    expect(alwaysOffered('tools')).toBe(true)
   })
 })
 describe('where the reader is', () => {
