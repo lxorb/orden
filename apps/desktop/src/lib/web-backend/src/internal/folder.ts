@@ -143,7 +143,7 @@ export class InternalFolder {
     await folder.fresh().catch(() => undefined)
     return folder
   }
-  private keyOf(path: string): string {
+  keyOf(path: string): string {
     return this.world.foldsCase ? nameKey(path) : path.normalize('NFC')
   }
   get now(): Reading {
@@ -274,7 +274,7 @@ export class InternalFolder {
     for (const one of this.paths.values()) if (one.entry.key === key) return one
     return null
   }
-  private spelled(path: string): string {
+  spelled(path: string): string {
     return this.paths.get(this.keyOf(path))?.path ?? path
   }
   async holds(path: string): Promise<boolean> {
@@ -341,10 +341,12 @@ export class InternalFolder {
       })
     })
   }
-  async write(path: string, what: string | Uint8Array): Promise<void> {
-    return this.op(() =>
+  async write(path: string, what: string | Uint8Array, was?: number | null): Promise<number | null> {
+    let wrote: number | null = null
+    await this.op(() =>
       this.change(async () => {
         const there = this.atNow(path)
+        if (was !== undefined && (there?.modified ?? null) !== was) return null
         if (there && !there.key) throw new Error(`${path} is a folder`)
         const at = this.world.now()
         const size = typeof what === 'string' ? what.length : what.byteLength
@@ -352,6 +354,7 @@ export class InternalFolder {
         if (typeof what === 'string') await this.bytes.writeText(key, what)
         else await this.bytes.write(key, what)
         const now = there ? this.namedFor(path, key) : null
+        wrote = at
         if (now) {
           this.paths.set(this.keyOf(now.path), { path: now.path, entry: { ...now.entry, modified: at, size } })
           return [{ kind: 'modified', path: now.path, dir: false, size, mtime: at, id: key }]
@@ -363,6 +366,7 @@ export class InternalFolder {
         return changes
       }),
     )
+    return wrote
   }
   async stamp(path: string, modified: number, made?: number): Promise<void> {
     return this.op(() =>
@@ -439,12 +443,13 @@ export class InternalFolder {
       })
     })
   }
-  async remove(path: string): Promise<void> {
+  async remove(path: string, was?: number): Promise<void> {
     return this.op(async () => {
       let keys: string[] = []
       await this.change(() => {
         const going = this.under(path)
-        if (!going.length) return null
+        const kept = this.atNow(path)?.modified !== was || going.some((one) => one.rest && one.entry.key)
+        if (!going.length || (was !== undefined && kept)) return null
         this.forget(going)
         keys = going.flatMap((one) => (one.entry.key ? [one.entry.key] : []))
         const { path: at = path, entry } = going.find((one) => one.rest === '') ?? {}

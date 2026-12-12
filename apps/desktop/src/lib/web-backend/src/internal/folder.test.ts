@@ -16,6 +16,17 @@ async function opened(bytes: InternalBytes = new MemoryBytes(), over: Partial<In
   return InternalFolder.open('/spaces/.orden/one', bytes, world(over))
 }
 describe('a folder Orden keeps', () => {
+  test('the store kept in memory reads words as the app reads a note: past its byte order mark, and none for bytes that are not words', async () => {
+    const bytes = new MemoryBytes()
+    await bytes.write('a', new TextEncoder().encode('\uFEFF# A\n'))
+    await bytes.write('b', new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
+    await bytes.writeText('c', 'words')
+    await bytes.write('c', new Uint8Array([0x23]))
+    expect(await bytes.readText('a')).toBe('# A\n')
+    expect(await bytes.readText('b')).toBeNull()
+    expect(await bytes.readText('c')).toBe('#')
+    expect(await bytes.read('a')).toEqual(new TextEncoder().encode('\uFEFF# A\n'))
+  })
   test('keeps a file under a key, with the folders above it', async () => {
     const bytes = new MemoryBytes()
     const folder = await opened(bytes)

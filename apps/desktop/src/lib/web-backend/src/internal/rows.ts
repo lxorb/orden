@@ -107,7 +107,9 @@ export function internalRows(folder: InternalFolder, root: string, words: (path:
       return entry ? asset(normalise(path), entry) : undefined
     },
     paths: async () => (await listing()).filter(({ path, entry }) => entry.key && !words(path)).map(({ path }) => path),
-    put: (row) => folder.write(inSpace(row.path), fromBase64(row.data)),
+    async put(row) {
+      await folder.write(inSpace(row.path), fromBase64(row.data))
+    },
     async remove(path) {
       if (words(path) || isKeep(path)) return
       const at = inSpace(path)

@@ -1,5 +1,13 @@
 import type { InternalBytes, InternalWorld, Piece } from './folder'
 
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+function words(bytes: Uint8Array): string | null {
+  try {
+    return strict.decode(bytes)
+  } catch {
+    return null
+  }
+}
 export class MemoryBytes implements InternalBytes {
   readonly texts = new Map<string, string>()
   readonly blobs = new Map<string, Uint8Array>()
@@ -9,10 +17,12 @@ export class MemoryBytes implements InternalBytes {
   failSlots = false
   readText(key: string) {
     const blob = this.blobs.get(key)
-    return Promise.resolve(this.texts.get(key) ?? (blob ? new TextDecoder().decode(blob) : null))
+    const text = this.texts.get(key) ?? (blob ? words(blob) : null)
+    return Promise.resolve(text?.replace(/^\uFEFF/, '') ?? null)
   }
   writeText(key: string, text: string) {
     this.writes += 1
+    this.blobs.delete(key)
     this.texts.set(key, text)
     return Promise.resolve()
   }
@@ -23,6 +33,7 @@ export class MemoryBytes implements InternalBytes {
   }
   write(key: string, bytes: Uint8Array) {
     this.writes += 1
+    this.texts.delete(key)
     this.blobs.set(key, bytes)
     return Promise.resolve()
   }
