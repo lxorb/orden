@@ -140,8 +140,8 @@ def once(exe: pathlib.Path, identifier: str, gap: float, attempt: int, logs: pat
         ready = app.until("return orden.workspace && orden.workspace.tabs ? true : null", 60)
         print(f"first ready ({ready}) pid {first.pid}: {'; '.join(windows_of({'first': first.pid}))}", flush=True)
         start = time.monotonic()
-        how = ask_to_quit(first)
-        print(f"{stamp(start)} first {how}", flush=True)
+        asked = ask_to_quit(first)
+        print(f"{stamp(start)} first {asked}", flush=True)
         if gap:
             time.sleep(gap)
         if how == "open":
