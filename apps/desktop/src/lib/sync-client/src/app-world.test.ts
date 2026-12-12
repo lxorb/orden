@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
 const trashed: Record<string, unknown>[] = []
+const unreadable = new Set<string>()
+const deleted: string[] = []
 const saved: unknown[][] = []
 const rootIs: { there: boolean; mounted: boolean | null } = { there: true, mounted: false }
 vi.mock('../../platform/src/tauri', () => ({
@@ -43,6 +45,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'trash_item') {
       trashed.push({ ...args })
       notes.delete(path)
+      unreadable.delete(path)
       if (path.endsWith('.pdf') && (args as { alone?: boolean }).alone !== true) notes.delete(`${path}.highlights.json`)
       return Promise.resolve({ id: `trash:${path}` })
     }
@@ -51,7 +54,13 @@ vi.mock('../../platform/src/tauri', () => ({
       return rootIs.mounted === null ? Promise.reject(new Error('no device')) : Promise.resolve(rootIs.mounted)
     }
     if (command === 'file_stamp') return Promise.resolve(null)
-    if (command === 'path_exists') return Promise.resolve(notes.has(path))
+    if (command === 'path_exists') return Promise.resolve(notes.has(path) || unreadable.has(path))
+    if (command === 'delete_note') {
+      deleted.push(path)
+      notes.delete(path)
+      unreadable.delete(path)
+      return Promise.resolve()
+    }
     if (command === 'read_note' && notes.has(path)) return Promise.resolve(notes.get(path))
     return Promise.reject(new Error(`nothing at ${path}`))
   },
@@ -73,6 +82,8 @@ beforeEach(() => {
   renames.length = 0
   trashed.length = 0
   saved.length = 0
+  unreadable.clear()
+  deleted.length = 0
 })
 describe("the browser's disk, as the v2 engine sees it", () => {
   const telling = {} as Parameters<typeof appWorld>[1]
@@ -229,6 +240,17 @@ describe('a file another device deleted', () => {
     } as unknown as Parameters<typeof appWorld>[1]
     await appWorld(() => null, telling).disk.remove('/s/Scan.pdf', 'file')
     expect(gone).toEqual([['/s/Scan.pdf', 'file', 'trash:/s/Scan.pdf']])
+  })
+})
+describe('a note removed for good', () => {
+  const telling = { gone: () => Promise.resolve() } as unknown as Parameters<typeof appWorld>[1]
+  test('is removed when it reads, and goes to Recently deleted as it is when it does not', async () => {
+    const { disk } = appWorld(() => null, telling)
+    await disk.remove('/s/Plan.md', 'file')
+    unreadable.add('/s/Latin.md')
+    await disk.remove('/s/Latin.md', 'file')
+    expect(deleted).toEqual(['/s/Plan.md'])
+    expect(trashed).toEqual([{ path: '/s/Latin.md', kind: 'note', alone: true, arrived: true }])
   })
 })
 describe('a space whose folder is not there', () => {

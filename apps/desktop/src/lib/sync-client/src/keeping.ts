@@ -114,6 +114,7 @@ async function lettingGo(
   if (!mayLetGo(core, space, entry)) return false
   if (core.world.join(space.row.root, entry.local_path) !== full) return false
   const text = await core.world.disk.read(full)
+  if (text === null && (await core.world.disk.exists(full))) return false
   if (text !== null && (await core.world.digest(unixLines(text))) !== entry.written_hash) return false
   if (how.leaving) {
     const docSeq = core.numbers.get(entry.id)?.pulled ?? 0

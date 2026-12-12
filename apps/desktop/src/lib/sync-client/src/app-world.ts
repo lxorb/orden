@@ -85,11 +85,9 @@ function diskOf(telling: Telling): Disk {
     },
     async remove(path, kind) {
       await into(telling, path)
-      if (kind === 'file') {
-        const words = await invoke<string>('read_note', { path, ...raw() }).catch(() => null)
-        if (words?.trim()) await invoke('snapshot_note', { path, content: words }).catch(() => undefined)
-      }
-      if (!syncDeletes(path, kind)) {
+      const words = kind === 'file' ? await invoke<string>('read_note', { path, ...raw() }).catch(() => null) : ''
+      if (words?.trim()) await invoke('snapshot_note', { path, content: words }).catch(() => undefined)
+      if (!syncDeletes(path, kind) || (words === null && (await thereOrUnsure(path)))) {
         await trashed(path, kind)
         return
       }

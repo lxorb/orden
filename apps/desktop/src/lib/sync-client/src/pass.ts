@@ -746,7 +746,7 @@ async function mergeDays(core: Core, space: SpaceState) {
     }
     const theirs = await core.doc(into)
     if (!theirs || !target || core.hasPending(into) || core.isHeld(into)) continue
-    if (core.pinned.has(mine)) continue
+    if (core.pinned.has(mine) || !(await readIn(core, space, mine))) continue
     changes.push(...(await handedOver(core, space, mine)), ...handedOn(space, mine, into))
     const base = create.mergeable?.text ?? ''
     const remote = theirs.text()
@@ -795,6 +795,14 @@ async function mergeDays(core: Core, space: SpaceState) {
     space.changed()
     await core.commit(changes)
   }
+}
+async function readIn(core: Core, space: SpaceState, mine: string): Promise<boolean> {
+  const path = space.entries.get(mine)?.local_path
+  if (!path) return true
+  const full = core.world.join(space.row.root, path)
+  const text = await core.world.disk.read(full)
+  if (text === null) return !(await core.world.disk.exists(full))
+  return (await core.world.digest(unixLines(text))) === space.entries.get(mine)?.written_hash
 }
 async function handedOver(core: Core, space: SpaceState, mine: string): Promise<Change[]> {
   const path = space.entries.get(mine)?.local_path

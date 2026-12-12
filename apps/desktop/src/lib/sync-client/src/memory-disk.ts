@@ -1,7 +1,7 @@
-import { nameKey } from '@orden/sync-core'
+import { nameKey, syncDeletes } from '@orden/sync-core'
 import { iCloud, isReserved } from '../../platform/src/api'
 import { folderOf, nameOf } from './places'
-import type { Disk, World } from './world'
+import type { Disk, FileKind, World } from './world'
 
 const bare = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
 function settled<T>(run: () => T): Promise<T> {
@@ -76,15 +76,25 @@ export class MemoryDisk implements Disk {
   trash(path: string): Promise<void> {
     return settled(() => {
       const at = this.found(path) ?? path
-      const text = this.files.get(at)
-      const bytes = this.bytes.get(at)
-      if (text === undefined && !bytes) throw new Error(`nothing is at ${path}`)
-      this.trashed.push({ path: at, text: text ?? '', ...(bytes ? { bytes } : {}) })
-      this.removeNow(at)
+      if (!this.files.has(at) && !this.bytes.has(at)) throw new Error(`nothing is at ${path}`)
+      this.bin(at)
     })
   }
-  remove(path: string): Promise<void> {
-    return settled(() => this.removeNow(path))
+  private bin(at: string) {
+    const bytes = this.bytes.get(at)
+    this.trashed.push({ path: at, text: this.files.get(at) ?? '', ...(bytes ? { bytes } : {}) })
+    this.removeNow(at)
+  }
+  remove(path: string, kind?: FileKind): Promise<void> {
+    return settled(() => {
+      const at = this.found(path) ?? path
+      const text = this.files.get(at)
+      const folder = kind === 'folder' || (kind === undefined && this.folders.has(at))
+      if (text?.trim()) this.kept.push({ path: at, text })
+      if (!syncDeletes(at, folder ? 'folder' : 'file') || (!folder && text === undefined && this.bytes.has(at))) {
+        this.bin(at)
+      } else this.removeNow(at)
+    })
   }
   private removeNow(path: string) {
     const at = this.found(path) ?? path

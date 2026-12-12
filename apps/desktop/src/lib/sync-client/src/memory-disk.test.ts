@@ -35,3 +35,24 @@ describe('the memory disk refuses what a real disk refuses (lxorb/orden-issues#2
     await expect(new MemoryDisk('mac').write('/r/a:b.md', 'x')).resolves.toBeUndefined()
   })
 })
+describe('the memory disk removes a file as the app does (app-world.ts remove)', () => {
+  test('a note that reads is kept as a version and removed, one that does not, a picture and a folder go to Recently deleted as they are', async () => {
+    const disk = new MemoryDisk()
+    const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x0a])
+    const picture = new Uint8Array([0x89, 0x50])
+    await disk.write('/s/Plan.md', '# Plan\n')
+    await disk.writeBytes('/s/Latin.md', latin)
+    await disk.writeBytes('/s/cat.png', picture)
+    await disk.mkdir('/s/Old')
+    for (const path of ['/s/Plan.md', '/s/Latin.md', '/s/cat.png']) await disk.remove(path, 'file')
+    await disk.remove('/s/Old', 'folder')
+    expect(disk.kept).toEqual([{ path: '/s/Plan.md', text: '# Plan\n' }])
+    expect(disk.trashed.map((gone) => [gone.path, gone.bytes])).toEqual([
+      ['/s/Latin.md', latin],
+      ['/s/cat.png', picture],
+      ['/s/Old', undefined],
+    ])
+    expect(await disk.exists('/s/Old')).toBe(false)
+    expect(await disk.exists('/s/Plan.md')).toBe(false)
+  })
+})
