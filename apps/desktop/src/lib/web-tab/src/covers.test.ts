@@ -8,6 +8,7 @@ import {
   hushArrivals,
   HOLDS_AT_MOST,
   layersOver,
+  strangerOver,
   moving,
   noticeRows,
   reachOf,
@@ -57,20 +58,36 @@ describe('what of a page the app is over', () => {
       hollows: [{ x: 100, y: 50, width: 500, height: 400, radius: 0 }],
     })
   })
-  test('something unmarked over the page is a hollow of its outermost part beside the page, never all of it', () => {
+  test('something unmarked over the page cuts nothing: it is named, by its outermost part beside the page, as what should have been a layer (lxorb/orden-issues#2193)', () => {
     document.body.innerHTML = '<main><div class="hole"></div></main><div class="wrap"><span class="tip"></span></div>'
     const hole = boxed('.hole', PAGE)
     boxed('.wrap', { x: 700, y: 350, width: 100, height: 100 })
     const tip = document.querySelector('.tip')!
     document.elementFromPoint = (x: number, y: number) => (x >= 700 && x <= 800 && y >= 350 && y <= 450 ? tip : hole)
     try {
-      expect(cutOf(PAGE, layersOver(hole))).toEqual({
-        all: false,
-        hollows: [{ x: 400, y: 250, width: 100, height: 100, radius: 0 }],
-      })
+      expect(cutOf(PAGE, layersOver(hole))).toBeNull()
+      expect(strangerOver(hole)).toBe(document.querySelector('.wrap'))
     } finally {
       Reflect.deleteProperty(document, 'elementFromPoint')
     }
+  })
+  test("a layer at rest at no opacity is still over the page, as a pane's drop zone waits there to light up under a drag (lxorb/orden-issues#2193)", () => {
+    document.body.innerHTML = '<div class="hole"></div><div class="zone" data-covers style="opacity: 0"></div>'
+    const hole = boxed('.hole', PAGE)
+    boxed('.zone', { x: 700, y: 350, width: 100, height: 100 })
+    expect(cutOf(PAGE, layersOver(hole))).toEqual({
+      all: false,
+      hollows: [{ x: 400, y: 250, width: 100, height: 100, radius: 0 }],
+    })
+  })
+  test('a CodeMirror tooltip over the page is a layer, as every tooltip CodeMirror draws carries cm-tooltip (lxorb/orden-issues#2193)', () => {
+    document.body.innerHTML = '<div class="hole"></div><div class="cm-editor"><div class="cm-tooltip"></div></div>'
+    const hole = boxed('.hole', PAGE)
+    boxed('.cm-tooltip', { x: 700, y: 350, width: 100, height: 100 })
+    expect(cutOf(PAGE, layersOver(hole))).toEqual({
+      all: false,
+      hollows: [{ x: 400, y: 250, width: 100, height: 100, radius: 0 }],
+    })
   })
   test('a layer with no size yet is not over anything', () => {
     expect(cutOf(PAGE, [float(400, 120, 0, 0)])).toBeNull()
@@ -483,6 +500,26 @@ describe('a window that moves every frame', () => {
     expect(looked).not.toHaveBeenCalled()
     expect(bringsLayer({ ...styled, attributeName: 'class' })).toBe(true)
     looked.mockRestore()
+  })
+  test('every page is told of a layer even when telling one of them breaks (lxorb/orden-issues#2193)', async () => {
+    document.body.innerHTML = '<main></main>'
+    let other = 0
+    const broken = vi.fn()
+    const stopOne = watchArrivals(() => {
+      throw new Error('this page broke')
+    })
+    const stopOther = watchArrivals(() => (other += 1))
+    window.addEventListener('error', broken)
+    try {
+      document.querySelector('main')!.append(Object.assign(document.createElement('div'), { className: 'orden-layer' }))
+      await Promise.resolve()
+      expect(other).toBe(1)
+      expect(broken).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('error', broken)
+      stopOne()
+      stopOther()
+    }
   })
   test('while pages are held still, nothing that arrives is told', async () => {
     document.body.innerHTML = '<main></main>'

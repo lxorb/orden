@@ -608,8 +608,8 @@ test('a web tab that mounts under a layer on its way out still asks for its page
   if (!tab) return
   pages.of(tab.id).url = 'https://example.com/under'
   const leaving = document.createElement('div')
+  leaving.dataset.covers = ''
   document.body.append(leaving)
-  over = leaving
   asked.length = 0
   const app = mount(WebTab, { target, props: { tab, focused: true } })
   flushSync()
@@ -618,13 +618,181 @@ test('a web tab that mounts under a layer on its way out still asks for its page
   await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
   expect(asked.filter((one) => one.command === 'web_place').at(-1)?.args.visible).toBe(false)
   asked.length = 0
-  over = null
   leaving.remove()
   await frames()
   expect(asked.filter((one) => one.command === 'web_open')).toHaveLength(0)
   expect(asked.filter((one) => one.command === 'web_place').at(-1)?.args.visible).toBe(true)
   void unmount(app)
 })
+test('a web page under a layer shows again as soon as the layer goes, however long it stayed (lxorb/orden-issues#2193)', async () => {
+  await launched()
+  workspace.openWebsite()
+  const tab = workspace.tabs.at(-1)
+  if (!tab) return
+  pages.of(tab.id).url = 'https://example.com/covered'
+  const app = mount(WebTab, { target, props: { tab, focused: true } })
+  onTestFinished(() => void unmount(app))
+  flushSync()
+  await frames()
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
+  expect(placedWhole()).toBe(true)
+  for (const stays of [0, 400, 5_000]) {
+    const cover = document.createElement('div')
+    cover.dataset.covers = ''
+    document.body.append(cover)
+    onTestFinished(() => cover.remove())
+    await frames()
+    expect(placedWhole(), `covered, staying ${String(stays)} ms`).toBe(false)
+    await elapse(stays)
+    cover.remove()
+    await frames()
+    expect(placedWhole(), `uncovered after ${String(stays)} ms`).toBe(true)
+  }
+})
+test('a web page shows again when the layer over it hides itself in place, and a layer hidden by what holds it is said as a broken rule (lxorb/orden-issues#2193)', async () => {
+  await launched()
+  workspace.openWebsite()
+  const tab = workspace.tabs.at(-1)
+  if (!tab) return
+  pages.of(tab.id).url = 'https://example.com/hidden'
+  const app = mount(WebTab, { target, props: { tab, focused: true } })
+  onTestFinished(() => void unmount(app))
+  flushSync()
+  await frames()
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
+  const covering = async () => {
+    const holder = document.createElement('div')
+    const layer = document.createElement('div')
+    layer.dataset.covers = ''
+    holder.append(layer)
+    document.body.append(holder)
+    onTestFinished(() => holder.remove())
+    await frames()
+    expect(placedWhole()).toBe(false)
+    return { holder, layer }
+  }
+  const hides: Record<string, (layer: HTMLElement) => void> = {
+    hidden: (layer) => (layer.hidden = true),
+    'display: none': (layer) => (layer.style.display = 'none'),
+  }
+  for (const [how, hide] of Object.entries(hides)) {
+    const { holder, layer } = await covering()
+    hide(layer)
+    await frames()
+    expect(placedWhole(), how).toBe(true)
+    holder.remove()
+    await frames()
+  }
+  const { holder } = await covering()
+  holder.style.display = 'none'
+  expect(() => resized(target.querySelector('.hole') ?? target)).toThrow(
+    'invariant broken: a layer is hidden only by itself or by leaving',
+  )
+  holder.remove()
+  await frames()
+})
+test('a layer over a web page is cut round even while something unmarked is over it too (lxorb/orden-issues#2193)', async () => {
+  await launched()
+  workspace.openWebsite()
+  const tab = workspace.tabs.at(-1)
+  if (!tab) return
+  pages.of(tab.id).url = 'https://example.com/both'
+  const app = mount(WebTab, { target, props: { tab, focused: true } })
+  onTestFinished(() => void unmount(app))
+  flushSync()
+  await frames()
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
+  const said: string[] = []
+  const heard = (event: ErrorEvent) => {
+    said.push(event.message)
+    event.preventDefault()
+  }
+  window.addEventListener('error', heard)
+  onTestFinished(() => window.removeEventListener('error', heard))
+  const stranger = document.createElement('div')
+  document.body.append(stranger)
+  onTestFinished(() => stranger.remove())
+  over = stranger
+  onTestFinished(() => {
+    over = null
+  })
+  asked.length = 0
+  const menu = document.createElement('div')
+  menu.dataset.covers = ''
+  document.body.append(menu)
+  onTestFinished(() => menu.remove())
+  await vi.waitFor(() => expect(said.join()).toContain('everything over a web page is a layer'), {
+    timeout: 1000,
+    interval: 0,
+  })
+  await vi.waitFor(() => expect(asked.some((one) => one.command === 'web_place')).toBe(true), {
+    timeout: 1000,
+    interval: 0,
+  })
+  expect(placedWhole()).toBe(false)
+})
+test('something over a web page that is no layer is said as a broken rule, and leaves the page as it was (lxorb/orden-issues#2193)', async () => {
+  await launched()
+  workspace.openWebsite()
+  const tab = workspace.tabs.at(-1)
+  if (!tab) return
+  pages.of(tab.id).url = 'https://example.com/stranger'
+  const app = mount(WebTab, { target, props: { tab, focused: true } })
+  onTestFinished(() => void unmount(app))
+  flushSync()
+  await frames()
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
+  const placings = asked.filter((one) => one.command === 'web_place').length
+  const stranger = document.createElement('div')
+  document.body.append(stranger)
+  onTestFinished(() => stranger.remove())
+  over = stranger
+  expect(() => resized(target.querySelector('.hole') ?? target)).toThrow(
+    'invariant broken: everything over a web page is a layer',
+  )
+  over = null
+  expect(asked.filter((one) => one.command === 'web_place')).toHaveLength(placings)
+  expect(placedWhole()).toBe(true)
+})
+test('a downloaded file flying over a web page is a layer the page makes room for (lxorb/orden-issues#2193)', async () => {
+  await launched()
+  workspace.openWebsite()
+  const tab = workspace.tabs.at(-1)
+  if (!tab) return
+  pages.of(tab.id).url = 'https://example.com/flown'
+  const app = mount(WebTab, { target, props: { tab, focused: true } })
+  onTestFinished(() => void unmount(app))
+  flushSync()
+  await frames()
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 10_000, interval: 0 })
+  expect(placedWhole()).toBe(true)
+  const { downloadStarted } = await import('../../src/lib/downloads/src/api')
+  const playing: Animation[] = []
+  const flying = vi.spyOn(Element.prototype, 'animate').mockImplementation(function played(this: Element) {
+    const one = {
+      cancel: () => undefined,
+      finish: () => undefined,
+      finished: new Promise(() => undefined),
+      playState: 'running',
+      effect: { target: this, getComputedTiming: () => ({ endTime: 1000 }), getKeyframes: () => [] },
+    } as unknown as Animation
+    playing.push(one)
+    return one
+  })
+  document.getAnimations = () => playing
+  onTestFinished(() => {
+    flying.mockRestore()
+    Reflect.deleteProperty(document, 'getAnimations')
+    for (const card of document.querySelectorAll('[data-flight]')) card.remove()
+  })
+  downloadStarted('report.pdf')
+  await frames()
+  expect(placedWhole()).toBe(false)
+})
+function placedWhole(): boolean {
+  const last = asked.filter((one) => one.command === 'web_place').at(-1)?.args
+  return last?.visible === true && !(last.cut as Cut | null | undefined)
+}
 async function opened(url: string) {
   await launched()
   workspace.openWebsite()

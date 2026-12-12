@@ -154,6 +154,7 @@ export async function started(name: string, from: Origin, press: Press | null = 
   const end = target ? middleOf(target.box) : cornerOf({ width: innerWidth, height: innerHeight })
   listen()
   const card = flyer(start)
+  card.dataset.covers = ''
   document.body.append(card)
   const flight = card.animate(framesOf(start, end, target !== null), {
     duration: dur(flightMs(start, end)),

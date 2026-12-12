@@ -78,6 +78,7 @@ export function bubblesScene(stage: Stage, you: () => Pointer): LoopScene {
         opacity: '0.92',
         boxShadow: '0 14px 34px rgb(0 0 0 / 0.35)',
       })
+      ghost.dataset.covers = ''
       document.body.append(ghost)
     }
     const at: Point | null = moveAt(ms, moves).at

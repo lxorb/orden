@@ -15,7 +15,7 @@ export interface Layer {
 }
 const NOTICES = '[data-notices]'
 const CARDS = `${NOTICES} > *`
-export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe'] as const
+export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe', 'cm-tooltip'] as const
 const ANY = [...COVERS.map((one) => `.${one}`), '[data-covers]', CARDS].join(', ')
 export const UNCUT = ['orden-scrim', 'orden-swipe-room'] as const
 const UNDER = UNCUT.map((one) => `.${one}`).join(', ')
@@ -138,8 +138,19 @@ function trailed(node: Element, box: Rect): Rect {
   return kept.reduce((all, one) => joined(all, one.box), box)
 }
 function seen(node: Element): boolean {
-  if (typeof node.checkVisibility !== 'function') return true
-  return node.checkVisibility({ visibilityProperty: true })
+  if (getComputedStyle(node).visibility === 'hidden') return false
+  for (let at: Element | null = node; at; at = at.parentElement) {
+    if (getComputedStyle(at).display === 'none') return false
+  }
+  return true
+}
+export function hiddenByHolder(): Element | null {
+  for (const node of document.querySelectorAll(ANY)) {
+    for (let at = node.parentElement; at && at !== document.body; at = at.parentElement) {
+      if (at instanceof HTMLElement && (at.style.display === 'none' || at.style.visibility === 'hidden')) return node
+    }
+  }
+  return null
 }
 export function layersOver(hole: HTMLElement): Layer[] {
   const found: Layer[] = []
@@ -154,7 +165,7 @@ export function layersOver(hole: HTMLElement): Layer[] {
       node,
     })
   }
-  return [...found, ...strangersOver(hole, found)]
+  return found
 }
 function radiusOf(node: Element): number {
   return parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0
@@ -176,20 +187,18 @@ function outermost(node: Element, hole: HTMLElement): Element {
   }
   return top
 }
-function strangersOver(hole: HTMLElement, known: readonly Layer[] = []): Layer[] {
-  if (typeof document.elementFromPoint !== 'function') return []
+export function strangerOver(hole: HTMLElement): Element | null {
+  if (typeof document.elementFromPoint !== 'function') return null
   const box = hole.getBoundingClientRect()
-  const found = new Set<Element>()
   for (const x of [0.08, 0.5, 0.92]) {
     for (const y of [0.08, 0.5, 0.92]) {
       const on = document.elementFromPoint(box.x + box.width * x, box.y + box.height * y)
       if (on === null || on === hole || hole.contains(on) || on.contains(hole)) continue
       if (on.closest(ANY) || on.closest(UNDER)) continue
-      const top = outermost(on, hole)
-      if (!known.some((one) => one.node === top)) found.add(top)
+      return outermost(on, hole)
     }
   }
-  return [...found].map((node) => ({ box: boxOf(node), radius: radiusOf(node), node }))
+  return null
 }
 export function noticeRows(): Element[] {
   return [...document.querySelectorAll(NOTICES)]
@@ -279,8 +288,18 @@ export function watchArrivals(tell: () => unknown): () => void {
   arriving ??= new MutationObserver((records) => {
     if (hushed || !records.some(bringsLayer)) return
     const came = arrivals(records)
-    const owed = [...told].map((one) => one()).filter((one): one is Promise<unknown> => one instanceof Promise)
+    const owed: Promise<unknown>[] = []
+    let broken: { error: unknown } | null = null
+    for (const one of told) {
+      try {
+        const said = one()
+        if (said instanceof Promise) owed.push(said)
+      } catch (error) {
+        broken ??= { error }
+      }
+    }
     if (owed.length > 0 && came.length > 0) hold(came, owed)
+    if (broken) throw broken.error
   })
   if (told.size === 1) {
     arriving.observe(document.body, {

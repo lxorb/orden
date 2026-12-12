@@ -120,6 +120,7 @@ export function todosScene(you: () => Pointer): LoopScene {
             boxShadow: '0 14px 34px rgb(0 0 0 / 0.3)',
             transform: `translate(${box.left}px, ${box.top}px) rotate(-1.5deg)`,
           })
+          ghost.dataset.covers = ''
           document.body.append(ghost)
           row.style.opacity = '0.25'
         }

@@ -53,3 +53,12 @@ test('and when the window holds another editor than the one it stood over', () =
   flushSync()
   expect(callout()).toBe(false)
 })
+test('stands over a selection as a layer, which a web page beside the note makes room for (lxorb/orden-issues#2193)', () => {
+  const view = writing()
+  const props = reactive<{ view: EditorView | undefined }>({ view })
+  shown = mount(FormatBar, { target, props }) as typeof shown
+  flushSync()
+  shown?.follow(view)
+  flushSync()
+  expect(target.querySelector('.orden-bar-at')?.hasAttribute('data-covers')).toBe(true)
+})

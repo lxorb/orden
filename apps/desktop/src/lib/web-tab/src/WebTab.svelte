@@ -6,7 +6,7 @@
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
-  import { dur, fade, invoke, isDesktop, openExternal } from '../../platform/src/api'
+  import { dur, fade, invoke, isDesktop, openExternal, stands } from '../../platform/src/api'
   import { chrome, landed } from '../../theme/src/api'
   import { startup } from '../../launch/src/api'
   import { hiddenKinds, passOn } from '../../gates/src/api'
@@ -30,6 +30,8 @@
     cutOf,
     dims,
     layersOver,
+    strangerOver,
+    hiddenByHolder,
     hushArrivals,
     moving,
     noticeRows,
@@ -69,7 +71,6 @@
 
   const { tab: given, focused, shown = true }: { tab: Tab; focused: boolean; shown?: boolean } = $props()
   const tab = untrack(() => given)
-  const LEAVING = 300
   const CALM_FRAMES = 3
   const OVERVIEW = '[data-opens="overview"], .orden-glyph.overview'
   const page = $derived(pages.of(tab.id))
@@ -140,7 +141,6 @@
   const NO_ROOM = 'no room'
   let last: Rect | null = null
   let ready = false
-  let leaving = 0
   const watching = typeof ResizeObserver === 'function' ? new ResizeObserver(() => now()) : null
   $effect(() => {
     const room = hole
@@ -233,27 +233,27 @@
     last = at
     const visible = cut === null
     const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
-    if (visible) leaving = 0
-    else if (overlays.depth === 0) {
-      if (leaving === 0) leaving = Date.now() + LEAVING
-      if (Date.now() < leaving) follow()
-    }
     if (!visible && hole && moving(hole)) follow()
     const frame = frameOf()
     const said = JSON.stringify([at, cut, frame?.window, devicePixelRatio, corner])
-    if (said === told && page.live) {
-      if (cut && !cut.all && !page.grounded) pages.ground(tab.id)
-      return
+    try {
+      if (said === told && page.live) {
+        if (cut && !cut.all && !page.grounded) pages.ground(tab.id)
+        return
+      }
+      told = said
+      page.space = space
+      if (!page.live) page.own = apart
+      return pages.show(tab.id, address, at, visible, {
+        cut,
+        frame,
+        corner,
+        ...('plain' in covered ? { plain: covered.plain } : {}),
+      })
+    } finally {
+      stands(!hole || strangerOver(hole) === null, 'everything over a web page is a layer')
+      stands(hiddenByHolder() === null, 'a layer is hidden only by itself or by leaving')
     }
-    told = said
-    page.space = space
-    if (!page.live) page.own = apart
-    return pages.show(tab.id, address, at, visible, {
-      cut,
-      frame,
-      corner,
-      ...('plain' in covered ? { plain: covered.plain } : {}),
-    })
   }
   const address = $derived(page.url ?? tab.address ?? workspace.webAddressOf(tab) ?? '')
   const own = $derived(isOwnPage(address))
