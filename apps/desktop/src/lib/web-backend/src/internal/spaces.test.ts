@@ -1,3 +1,4 @@
+import { providePort } from '@orden/contracts'
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/disk'
@@ -180,6 +181,15 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 const said = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(said))
 const { internalInvoke } = await import('./route')
+providePort('backend.web', {
+  invoke: <T>(command: string, args: Record<string, unknown> = {}) => {
+    try {
+      return Promise.resolve(disk.crate(command, args) as T)
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+    }
+  },
+})
 const call = <T>(command: string, args: Record<string, unknown> = {}) => internalInvoke<T>(command, args)
 function workspace(...roots: string[]) {
   const said: string[] = []

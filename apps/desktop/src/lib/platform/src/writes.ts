@@ -1,10 +1,10 @@
-import { portOf, WriteRefused } from '@orden/contracts'
+import { portOf, type WriteGate, WriteRefused } from '@orden/contracts'
 import { invoke as invokeArriving } from './tauri'
 
 export { invokeArriving }
 
 type Args = Record<string, unknown>
-type Named = (args: Args) => unknown
+type Named = (args: Args, gate: WriteGate) => unknown
 const at =
   (...keys: string[]): Named =>
   (args) =>
@@ -23,7 +23,8 @@ export const WRITES: Readonly<Record<string, Named>> = {
   set_file_times: at('path'),
   save_asset: at('notePath'),
   write_highlights: at('path'),
-  trash_item: (args) => (args.kind === 'space' ? [] : [args.path]),
+  trash_item: (args, gate) => (typeof args.path === 'string' && gate.holdsSpaceAt(args.path) ? null : [args.path]),
+  restore_trash: at('place'),
   print_pdf: at('output'),
   run_pandoc: at('output'),
   explorer_make: at('folder'),
@@ -39,24 +40,34 @@ export const WRITES: Readonly<Record<string, Named>> = {
   explorer_untrash: (args) =>
     (Array.isArray(args.tickets) ? (args.tickets as { path?: unknown }[]) : []).map((ticket) => ticket.path),
 }
-export const UNSEEN: readonly string[] = ['restore_trash']
 function pathsOf(named: unknown): string[] {
   if (typeof named === 'string') return [named]
   return Array.isArray(named) ? named.flatMap(pathsOf) : []
 }
+const NO_GATE: WriteGate = { refuses: () => 'unguarded', holdsSpaceAt: () => false }
+const UNCLEAR = /(?:^|[\\/])\.{1,2}(?:[\\/]|$)/
 function refusal(command: string, args: Args | undefined): WriteRefused | null {
   const named = Object.hasOwn(WRITES, command) ? WRITES[command] : undefined
   if (!named) return null
-  const paths = pathsOf(named(args ?? {}))
   const gate = portOf('writes.gate')
+  const asked = named(args ?? {}, gate.ok ? gate.value : NO_GATE)
+  if (asked === null) return null
+  const paths = pathsOf(asked)
+  if (!gate.ok) return new WriteRefused(paths[0] ?? '', 'unguarded')
+  if (!paths.length) return new WriteRefused('', 'unclear')
   for (const path of paths) {
-    if (!gate.ok) return new WriteRefused(path, 'unguarded')
+    if (!path || UNCLEAR.test(path)) return new WriteRefused(path, 'unclear')
     const why = gate.value.refuses(path)
     if (why) return new WriteRefused(path, why)
   }
   return null
 }
 export function invoke<T>(command: string, args?: Args): Promise<T> {
-  const refused = refusal(command, args)
+  let refused: WriteRefused | null
+  try {
+    refused = refusal(command, args)
+  } catch (error: unknown) {
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)))
+  }
   return refused ? Promise.reject(refused) : invokeArriving<T>(command, args)
 }

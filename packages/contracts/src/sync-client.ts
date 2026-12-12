@@ -7,7 +7,7 @@ export interface SyncHostPort {
   readonly isDesktop: boolean
   platform(): string
   invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>
-  arriving<T>(command: string, args?: Record<string, unknown>): Promise<T>
+  invokeArriving<T>(command: string, args?: Record<string, unknown>): Promise<T>
   joinPath(dir: string, relative: string): string
 }
 export interface SyncStoragePort {

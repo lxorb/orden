@@ -1,15 +1,21 @@
-export type WriteRefusal = 'read' | 'unguarded'
+export type WriteRefusal = 'read' | 'unguarded' | 'unclear'
+const SAID: Record<WriteRefusal, (path: string) => string> = {
+  read: (path) => `${path} is in a space shared to read`,
+  unguarded: (path) => `${path} was not written: nothing says whether it may be`,
+  unclear: (path) => `${path || 'a write'} does not name its place plainly`,
+}
 export class WriteRefused extends Error {
   constructor(
     readonly path: string,
     readonly why: WriteRefusal,
   ) {
-    super(why === 'read' ? `${path} is in a space shared to read` : `${path} was not written: no write gate is set`)
+    super(SAID[why](path))
     this.name = 'WriteRefused'
   }
 }
 export interface WriteGate {
-  refuses(path: string): 'read' | null
+  refuses(path: string): 'read' | 'unguarded' | null
+  holdsSpaceAt(path: string): boolean
 }
 export interface WritePorts {
   readonly 'writes.gate': WriteGate

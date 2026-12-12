@@ -33,7 +33,10 @@ describe('a web page’s copy in a space shared to read', () => {
         return Promise.resolve(undefined as T)
       },
     })
-    const gate = providePort('writes.gate', { refuses: (path) => (path.startsWith('/S/') ? 'read' : null) })
+    const gate = providePort('writes.gate', {
+      refuses: (path) => (path.startsWith('/S/') ? 'read' : null),
+      holdsSpaceAt: () => false,
+    })
     try {
       const folded = await foldWebCopies([...disk.keys()].map((path, at) => ({ path, modified: at })))
       expect(folded).toEqual([{ kept: '/S/Docs.url', gone: '/S/Docs (from another device 2026-10-01).url' }])
@@ -41,7 +44,7 @@ describe('a web page’s copy in a space shared to read', () => {
       await expect(invoke('trash_item', { path: '/S/Docs.url', kind: 'note' })).rejects.toBeInstanceOf(WriteRefused)
     } finally {
       gate()
-      providePort('writes.gate', { refuses: () => null })
+      providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
       providePort('backend.web', backend)
     }
   })

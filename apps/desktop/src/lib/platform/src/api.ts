@@ -195,4 +195,4 @@ export function keyboardOutOfPages(): void {
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')
 export { reachedAt } from './reached'
-export { invoke, invokeArriving, UNSEEN, WRITES } from './writes'
+export { invoke, invokeArriving, WRITES } from './writes'

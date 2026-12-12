@@ -27,7 +27,10 @@ test('a notebook’s paper in a space shared to read still comes down from the a
       return Promise.resolve(undefined as T)
     },
   })
-  const gate = providePort('writes.gate', { refuses: (path) => (path.startsWith('/Shared/') ? 'read' : null) })
+  const gate = providePort('writes.gate', {
+    refuses: (path) => (path.startsWith('/Shared/') ? 'read' : null),
+    holdsSpaceAt: () => false,
+  })
   try {
     await carryNow(() => [{ path: '/Shared/Lecture.pages', id: 'n1', writes: false, space: 'Shared' }])
     expect(disk.get('/Shared/Lecture.pages.pdf')).toEqual(new Uint8Array([1, 2, 3]))
@@ -36,7 +39,7 @@ test('a notebook’s paper in a space shared to read still comes down from the a
     ).rejects.toBeInstanceOf(WriteRefused)
   } finally {
     gate()
-    providePort('writes.gate', { refuses: () => null })
+    providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
     providePort('backend.web', backend)
   }
 })

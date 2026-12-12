@@ -82,11 +82,14 @@ describe('an open document', () => {
     const owed: string[] = []
     oweTo((one) => owed.push(one.text))
     meetAcross(null)
-    const gate = providePort('writes.gate', { refuses: (path) => (path.startsWith('/Theirs/') ? 'read' : null) })
+    const gate = providePort('writes.gate', {
+      refuses: (path) => (path.startsWith('/Theirs/') ? 'read' : null),
+      holdsSpaceAt: () => false,
+    })
     const doc = note('my words', '/Theirs/Plan.md')
     const said = await writeEdited(doc, '/Theirs/Plan.md', 'my words', null)
     gate()
-    providePort('writes.gate', { refuses: () => null })
+    providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
     expect(said).toBeNull()
     expect(owed).toEqual([])
     expect(doc.text).toBe('my words')
