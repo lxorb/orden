@@ -1,8 +1,7 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use std::cell::RefCell;
 use std::fs;
-use std::io::{ErrorKind, Read as _};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 use tauri::ipc::{InvokeBody, Request};
@@ -14,9 +13,9 @@ pub mod icloud;
 use orden_base::carry::{copy_whole, move_whole, rename_new};
 use orden_base::clock;
 use orden_base::paths::{
-    at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held, first_spot,
-    in_spaces, is_pdf, made, move_held, move_paper, named_for_every_machine, openable,
-    paper_in_the_way, same_entry, spaces_dir, write_in_place,
+    at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held, in_spaces, is_pdf,
+    made, move_held, move_paper, named_for_every_machine, openable, paper_in_the_way, same_entry,
+    spaces_dir, write_in_place,
 };
 
 pub const MOST_NOTE_BYTES: u64 = 64 * 1024 * 1024;
@@ -301,16 +300,7 @@ pub fn fresh_folder(app: AppHandle, path: String) -> Result<String, String> {
     fresh_folder_at(&wanted).map(|made| made.display().to_string())
 }
 pub fn fresh_folder_at(wanted: &Path) -> Result<PathBuf, String> {
-    let failed = RefCell::new(None);
-    let made = first_spot(wanted, false, |spot| match fs::create_dir(spot) {
-        Ok(()) => true,
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => false,
-        Err(error) => {
-            *failed.borrow_mut() = Some(cannot("create", spot, &error));
-            true
-        }
-    });
-    failed.into_inner().map_or(Ok(made), Err)
+    orden_base::paths::claimed(wanted, None, |_| false)
 }
 fn folder_made(target: &Path) -> Result<(), String> {
     for folder in target.ancestors().take_while(|folder| !folder.exists()) {
