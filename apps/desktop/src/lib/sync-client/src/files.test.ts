@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { settleFiles } from './files'
+import { recoverLost, settleFiles } from './files'
 import { settleDisk } from './pass'
 import { MemoryDisk } from './memory-disk'
 import { SpaceState } from './places'
@@ -157,6 +157,29 @@ describe('a file changed on another device, in a space whose folder is not there
     expect(downs).toEqual(['a'])
     const written = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(written ?? new Uint8Array())).toBe('from the account')
+  })
+})
+describe('a look for files the account lost, in a space whose folder is not there', () => {
+  test('is not made while it is away, and is made once it is back', async () => {
+    const { entry, space, core } = fixture('{"v":1}')
+    entry.local_path = 'App.application'
+    entry.file_key = 'hash:{"v":1}'
+    entry.written_hash = entry.file_key
+    const asked: string[][] = []
+    const on = { there: false }
+    const blobs = Object.assign(core.world.blobs, {
+      have: (_space: string, hashes: string[]) => {
+        asked.push(hashes)
+        return Promise.resolve(new Set(hashes))
+      },
+    })
+    const world = Object.assign(core.world, { blobs, there: () => Promise.resolve(on.there) })
+    const room = { full: false, unanswered: new Map() }
+    expect(await recoverLost({ ...core, world } as never, space, () => true, room)).toBe(true)
+    expect(asked).toEqual([])
+    on.there = true
+    expect(await recoverLost({ ...core, world } as never, space, () => true, room)).toBe(true)
+    expect(asked).toEqual([['hash:{"v":1}']])
   })
 })
 describe('a file changed here in a space this account can only read', () => {

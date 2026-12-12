@@ -2085,9 +2085,7 @@ describe('changes from another device to a space whose folder is not there', () 
       Object.assign(disk, kept, { exists })
     }
   }
-  test('are not written while it is away, say nothing for each note, and land once it is back', async () => {
-    const account = new ReferenceAccount(new Clock(), SEEDED)
-    const here = await device(account, 'd0')
+  const changedThere = async (account: ReferenceAccount) => {
     const there = await device(account, 'd1')
     for (const [id, name] of [
       [PLAN, 'Plan.md'],
@@ -2099,17 +2097,53 @@ describe('changes from another device to a space whose folder is not there', () 
       await there.engine.saved(`${ROOT}/${name}`, doc?.text() ?? '')
     }
     await there.engine.pass(SPACE)
-    const said: string[] = []
-    here.engine.core.events.said = (words) => said.push(words)
-    const back = away(here)
-    await here.engine.pass(SPACE)
-    expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
-    expect(said).toEqual([])
-    expect([...here.engine.core.wanted(SPACE).keys()].sort()).toEqual([PLAN, 'n2'])
-    back()
-    await here.engine.pass(SPACE)
+  }
+  const landed = (here: Device) => {
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(`From there. ${SEEDED[0]?.text ?? ''}`)
     expect(here.disk.files.get(`${ROOT}/Ideas.md`)).toBe(`From there. ${SEEDED[1]?.text ?? ''}`)
+  }
+  test('are not pulled while it is away, and land once it is back', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    await changedThere(account)
+    const back = away(here)
+    const from = here.routes.length
+    await here.engine.pass(SPACE)
+    expect(here.routes.slice(from)).not.toContain('pull')
+    expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
+    back()
+    await here.engine.pass(SPACE)
+    landed(here)
+  })
+  test('whose folder goes while they are written say nothing for each note, and land once it is back', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    await changedThere(account)
+    const said: string[] = []
+    here.engine.core.events.said = (words) => said.push(words)
+    const write = here.disk.write.bind(here.disk)
+    here.disk.write = () => {
+      here.there = false
+      return Promise.reject(new Error(`${ROOT} is not there`))
+    }
+    await here.engine.pass(SPACE)
+    expect(said).toEqual([])
+    expect([...here.engine.core.wanted(SPACE).keys()].sort()).toEqual([PLAN, 'n2'])
+    here.disk.write = write
+    here.there = true
+    await here.engine.pass(SPACE)
+    landed(here)
+  })
+  test('that cannot be written into a folder that is there are said', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    await changedThere(account)
+    const said: string[] = []
+    here.engine.core.events.said = (words) => said.push(words)
+    here.disk.write = () => Promise.reject(new Error('the disk is full'))
+    await here.engine.pass(SPACE)
+    expect(said).toHaveLength(2)
+    expect(said[0]).toContain('the disk is full')
   })
   test('a delete and a move from there change nothing here while it is away, and are done once it is back', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)

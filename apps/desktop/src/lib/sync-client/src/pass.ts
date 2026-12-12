@@ -640,6 +640,7 @@ async function pullDocs(
   alive: () => boolean,
   only?: ReadonlySet<string>,
 ): Promise<number | null> {
+  if (core.world.there && !(await core.world.there(space))) return 0
   await core.commit([...(await cameBackUnsent(core, space)), ...(await unfiled(core, space))])
   const due = [...space.entries.values()].filter(
     (entry) => (!only || only.has(entry.id)) && pullable(core, space, entry),
