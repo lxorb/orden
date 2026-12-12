@@ -7,6 +7,7 @@ import os
 import pathlib
 import re
 import sys
+from fresh_app import places
 
 HOMES = re.compile(r"(/home/|/Users/|[A-Za-z]:[\\/]Users[\\/])[^/\\\s]+", re.IGNORECASE)
 MARKERS = {"running.json"}
@@ -14,12 +15,7 @@ TOKENS = re.compile(r"\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{6,}|\b(?:sk|pk
 
 
 def logs_of(identifier: str) -> pathlib.Path:
-    home = pathlib.Path.home()
-    if sys.platform == "darwin":
-        return home / "Library" / "Logs" / identifier
-    if os.name == "nt":
-        return pathlib.Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / identifier / "logs"
-    return pathlib.Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share") / identifier / "logs"
+    return places(identifier)["logs"]
 
 
 def kept(folder: pathlib.Path) -> tuple[list[dict[str, object]], list[str]]:

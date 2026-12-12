@@ -38,7 +38,7 @@ def main() -> int:
     if "probe" not in args.identifier and os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     config = config_of(args.identifier)
-    fresh(config)
+    fresh(config, real=os.environ.get("GITHUB_ACTIONS") == "true")
     secret = secrets.token_hex(32)
     (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-opencode-spaces-"))

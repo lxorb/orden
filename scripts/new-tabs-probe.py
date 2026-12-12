@@ -49,6 +49,7 @@ import time
 import urllib.error
 import urllib.request
 from ctypes import wintypes
+from fresh_app import fresh
 from native_app import endpoint
 from probe_app import run_probe, refuse_updating
 
@@ -82,14 +83,10 @@ class Quiet(http.server.BaseHTTPRequestHandler):
 def config_dir(identifier: str) -> pathlib.Path:
     roaming = os.environ.get("APPDATA") or str(pathlib.Path.home() / "AppData" / "Roaming")
     return pathlib.Path(roaming) / identifier
-def local_dir(identifier: str) -> pathlib.Path:
-    local = os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home() / "AppData" / "Local")
-    return pathlib.Path(local) / identifier
 def wipe(identifier: str) -> None:
     if "probe" not in identifier:
         raise SystemExit(f"{identifier} is not a probe identifier; refusing to wipe it")
-    for path in (config_dir(identifier), local_dir(identifier)):
-        shutil.rmtree(path, ignore_errors=True)
+    fresh(config_dir(identifier))
 def allow_eval(identifier: str) -> None:
     path = config_dir(identifier) / "automation.json"
     said = json.loads(path.read_text(encoding="utf-8"))

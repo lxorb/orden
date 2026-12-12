@@ -8,14 +8,11 @@ import time
 import urllib.error
 import urllib.request
 from typing import Any, Callable
+from fresh_app import places
 import crash_told
 
 def config_of(identifier: str) -> pathlib.Path:
-    if sys.platform == "win32":
-        return pathlib.Path(os.environ["APPDATA"]) / identifier
-    if sys.platform == "darwin":
-        return pathlib.Path.home() / "Library" / "Application Support" / identifier
-    return pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config") / identifier
+    return places(identifier)["config"]
 def failed(said: Any) -> bool:
     return said in (None, False) or (isinstance(said, dict) and "error" in said)
 def waited(look: Callable[[], Any], seconds: float = 30, every: float = 0.25) -> Any:
