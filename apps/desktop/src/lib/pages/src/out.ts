@@ -42,8 +42,7 @@ import {
   sharpness,
   svgToPng,
 } from '../../pdf/src/api'
-import { isDesktop } from '../../platform/src/api'
-import { chooseTarget, download, printInFrame, printsInFrame, writeFile, zipOf } from '../../files-out/src/api'
+import { deliver, printInFrame, printsInFrame, zipOf } from '../../files-out/src/api'
 import { laidOut, localFaces, type Run, type TextCard } from './laid'
 import { escapeAll } from '@orden/markdown/html'
 import { stemOf } from '@orden/markdown/shown'
@@ -226,15 +225,7 @@ async function handOver(
   mime: string,
   answer: DialogAnswer | undefined,
 ): Promise<string | undefined> {
-  const file = `${name}.${extension}`
-  if (!isDesktop) {
-    download(file, { bytes, mime })
-    return file
-  }
-  const target = await chooseTarget(file, extension, label, answer)
-  if (!target) return
-  await writeFile(target, bytes)
-  return target
+  return (await deliver(`${name}.${extension}`, extension, label, { bytes, mime }, answer)) ?? undefined
 }
 export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | undefined): Promise<string | undefined> {
   const pages = sheetsOf(pagesOf(given.canvas))

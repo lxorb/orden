@@ -1,22 +1,20 @@
 import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
 import { shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
-import { decoded, pageBytes, invoke, isDesktop } from '../../platform/src/api'
+import { decoded, invoke, isDesktop } from '../../platform/src/api'
 import {
   assetsOf,
   assetWithin,
   INLINED_POLICY,
   inlinedOnly,
   chooseTarget,
-  download,
-  handOver,
+  deliver,
   inlineImages,
   localSources,
   printsInFrame,
   printWithPictures,
   SHEET_POLICY,
   wholeSheet,
-  writeFile,
   writtenPdf,
   printingInstead,
 } from '../../files-out/src/api'
@@ -390,15 +388,13 @@ export async function inlinedSvg(svg: string, reach: Reach): Promise<string> {
 }
 export async function exportCanvasSvg(drawing: Drawing, answer: DialogAnswer | undefined) {
   const { whole } = await readySvg(drawing, chosenPalette(drawing))
-  const file = `${stem(drawing.name)}.svg`
-  if (!isDesktop) {
-    download(file, { pieces: new Blob([whole], { type: 'image/svg+xml' }) })
-    return file
-  }
-  const target = await chooseTarget(drawing.name, 'svg', 'SVG', answer)
-  if (!target) return
-  await writeFile(target, await pageBytes(whole))
-  return target
+  return deliver(
+    `${stem(drawing.name)}.svg`,
+    'svg',
+    'SVG',
+    { pieces: new Blob([whole], { type: 'image/svg+xml' }) },
+    answer,
+  )
 }
 export async function canvasPng(
   drawing: Drawing,
@@ -408,15 +404,13 @@ export async function canvasPng(
   const blob = await svgToPng(svg, whole).catch(() => null)
   return blob ? { blob, box: viewOf(svg) } : null
 }
-export async function exportCanvasPng(drawing: Drawing) {
+export async function exportCanvasPng(drawing: Drawing, answer: DialogAnswer | undefined) {
   const blob = (await canvasPng(drawing))?.blob
   if (!blob) {
     message(new Error('that drawing could not be turned into a picture'), 'Nothing here')
     return
   }
-  const name = `${stem(drawing.name)}.png`
-  handOver(name, blob)
-  return name
+  return deliver(`${stem(drawing.name)}.png`, 'png', 'PNG', { pieces: blob }, answer)
 }
 function sheetOf(drawing: Drawing, faces: Faces) {
   const drawn = canvasSvg(drawing.canvas, paletteOf('light'), drawing.path, drawing.root, false, drawing.trusted, faces)

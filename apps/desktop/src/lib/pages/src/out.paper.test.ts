@@ -17,12 +17,14 @@ const held = vi.hoisted(() => ({
   zipped: [] as { path: string; body: unknown }[],
   printed: 0,
   desktop: false,
-  answers: [] as unknown[],
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   fileBytes: () => Promise.resolve(held.bytes),
   get isDesktop() {
+    return held.desktop
+  },
+  get isNative() {
     return held.desktop
   },
 }))
@@ -51,16 +53,22 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
     return Promise.resolve(number <= 2 ? { width: 1, page: number } : null)
   },
 }))
+const offered = vi.hoisted(() => [] as string[])
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  save: (asked: { defaultPath: string }) => {
+    offered.push(asked.defaultPath)
+    return Promise.resolve(null)
+  },
+}))
+vi.mock('../../downloads/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../downloads/src/api')>()),
+  giveOut: () => Promise.resolve(true),
+}))
 vi.mock('../../files-out/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../files-out/src/api')>()),
   zipOf: (entries: { path: string; body: unknown }[]) => {
     held.zipped = entries
     return Promise.resolve(new Uint8Array())
-  },
-  download: () => undefined,
-  chooseTarget: (...args: unknown[]) => {
-    held.answers.push(args[3])
-    return Promise.resolve(null)
   },
   printInFrame: () => {
     held.printed++
@@ -119,7 +127,6 @@ afterEach(() => {
   held.zipped = []
   held.printed = 0
   held.desktop = false
-  held.answers = []
   busy.clear()
 })
 describe('a sheet made from a paper, as a picture', () => {
@@ -231,11 +238,19 @@ test('pages of more than one size, printed give every sheet a paper of its own s
 })
 describe('pages saved with the answer to their dialog', () => {
   test('hand that answer to the dialog, as SVG, PNG and PDF', async () => {
-    const answer = () => Promise.resolve(null)
+    const answer = vi.fn(() => Promise.resolve(null))
     held.desktop = true
     await exportPagesSvg(out(paperNote()), answer)
     await exportPagesPng(out(paperNote()), answer)
     await exportPagesPdf(out(paperNote()), answer)
-    expect(held.answers).toEqual([answer, answer, answer])
+    expect(answer.mock.calls).toEqual([[true], [true], [true]])
+  })
+  test('are offered under their whole name, with only their own ending taken off', async () => {
+    held.desktop = true
+    offered.length = 0
+    const named = { ...out(paperNote()), name: 'Plan.v2.pages' }
+    await exportPagesSvg(named, undefined)
+    await exportPagesPdf(named, undefined)
+    expect(offered.map((one) => one.slice(one.lastIndexOf('/') + 1))).toEqual(['Plan.v2 pages.zip', 'Plan.v2.pdf'])
   })
 })

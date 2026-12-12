@@ -799,9 +799,9 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
         : []),
     ],
     [
-      { label: 'Export as PNG', icon: Download, run: () => void exportAs(store, view, 'png') },
-      { label: 'Export as SVG', icon: Download, run: () => void exportAs(store, view, 'svg') },
-      { label: 'Export as PDF', icon: Download, run: () => void exportAs(store, view, 'pdf') },
+      { label: 'Export as PNG', icon: Download, run: () => exportAs(store, view, 'png') },
+      { label: 'Export as SVG', icon: Download, run: () => exportAs(store, view, 'svg') },
+      { label: 'Export as PDF', icon: Download, run: () => exportAs(store, view, 'pdf') },
     ],
   )
 }
@@ -830,7 +830,10 @@ const arrangeRows = (store: CanvasStore, several: boolean, many: boolean): MenuE
         ]
       : [],
   )
-async function exportAs(store: CanvasStore, view: MenuView, how: 'png' | 'svg' | 'pdf') {
+function exportAs(store: CanvasStore, view: MenuView, how: 'png' | 'svg' | 'pdf') {
+  busy.start('Exporting', () => exporting(store, view, how), `export-${how}`)
+}
+async function exporting(store: CanvasStore, view: MenuView, how: 'png' | 'svg' | 'pdf') {
   const drawing = {
     canvas: store.canvas,
     palette: view.palette,
@@ -840,7 +843,7 @@ async function exportAs(store: CanvasStore, view: MenuView, how: 'png' | 'svg' |
     trusted: view.trusted,
     reach: EVERYWHERE,
   }
-  if (how === 'png') await exportCanvasPng(drawing)
+  if (how === 'png') await exportCanvasPng(drawing, undefined)
   else if (how === 'svg') await exportCanvasSvg(drawing, undefined)
   else await exportCanvasPdf(drawing, undefined)
 }

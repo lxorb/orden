@@ -63,9 +63,6 @@ export function download(name: string, payload: Payload) {
       : 'text' in payload
         ? new Blob([payload.text], { type: payload.mime })
         : new Blob([payload.bytes.slice()], { type: payload.mime })
-  handOver(name, blob)
-}
-export function handOver(name: string, blob: Blob) {
   void giveOut(name, blob)
 }
 export async function writeFile(path: string, body: string | Uint8Array): Promise<void> {

@@ -35,7 +35,7 @@ export function exportCommands(): Row[] {
   const drawingOut = async (id: ExportId, answer: DialogAnswer | undefined, reach: Reach) => {
     const picture = await import('../../plane/src/api')
     const drawing = picture.drawingOf(openOut(), reach)
-    if (id === 'png') await picture.exportCanvasPng(drawing)
+    if (id === 'png') await picture.exportCanvasPng(drawing, answer)
     else if (id === 'svg') await picture.exportCanvasSvg(drawing, answer)
     else if (id === 'pdf') await picture.exportCanvasPdf(drawing, answer)
   }

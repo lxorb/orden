@@ -9,6 +9,11 @@ vi.stubGlobal('localStorage', {
   key: () => null,
   length: 0,
 })
+const exporting = vi.hoisted(() => ({ fails: false }))
+vi.mock('../../plane/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../plane/src/api')>()),
+  exportCanvasPng: () => (exporting.fails ? Promise.reject(new Error('the disk is full')) : Promise.resolve(null)),
+}))
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { CanvasStore } = await import('./store.svelte')
 const { blankCanvas, readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
@@ -623,6 +628,18 @@ describe('something locked in place', () => {
     rows(store, locked)
       .find((row) => row?.label === label)
       ?.run()
+  test('an export from its menu that fails says so, as every export does', async () => {
+    const { busy } = await import('../../ui-kit/src/api')
+    const { store } = opened()
+    exporting.fails = true
+    try {
+      press(store, null, 'Export as PNG')
+      await vi.waitFor(() => expect(busy.trouble).toBe('Exporting: the disk is full'))
+    } finally {
+      exporting.fails = false
+      busy.clear()
+    }
+  })
   test('is locked from the menu of what is picked, and let go of', () => {
     const { store } = opened()
     store.edit({ ...store.canvas, nodes: [card('a')] })

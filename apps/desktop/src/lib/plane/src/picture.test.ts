@@ -7,8 +7,29 @@ const world = vi.hoisted(() => ({
   printed: [] as string[],
   pages: [] as number[],
   desktop: false,
-  answers: [] as unknown[],
   target: null as string | null,
+  written: [] as { path: string; bytes: number }[],
+  offered: [] as string[],
+}))
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  save: (asked: { defaultPath: string }) => {
+    world.offered.push(asked.defaultPath)
+    return Promise.resolve(world.target)
+  },
+}))
+vi.mock('../../downloads/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../downloads/src/api')>()),
+  giveOut: (_name: string, blob: Blob) => {
+    world.saved.push(blob)
+    return Promise.resolve(true)
+  },
+}))
+vi.mock('../../file-writes/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../file-writes/src/api')>()),
+  writeBytes: (path: string, bytes: Uint8Array) => {
+    world.written.push({ path, bytes: bytes.length })
+    return Promise.resolve()
+  },
 }))
 vi.mock('../../link-index/src/api', async () => {
   const { imageUrl } = await import('../../platform/src/api')
@@ -24,12 +45,7 @@ vi.mock('../../link-index/src/api', async () => {
 })
 vi.mock('../../files-out/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../files-out/src/api')>()),
-  chooseTarget: (...args: unknown[]) => {
-    world.answers.push(args[3])
-    return Promise.resolve(world.target)
-  },
   writtenPdf: () => Promise.resolve(false),
-  download: (_name: string, payload: { pieces: Blob }) => world.saved.push(payload.pieces),
   printWithPictures: (html: string) => {
     world.printed.push(html)
     return Promise.resolve()
@@ -40,6 +56,9 @@ const { choices } = await import('../../modes/src/api')
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   get isDesktop() {
+    return world.desktop
+  },
+  get isNative() {
     return world.desktop
   },
   assetUrl: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
@@ -59,7 +78,8 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
   },
 }))
 const { readCanvas } = await import('@orden/markdown/canvas')
-const { canvasSvg, exportCanvasPdf, exportCanvasSvg, inlinedSvg, printCanvas } = await import('./picture')
+const { canvasSvg, exportCanvasPdf, exportCanvasPng, exportCanvasSvg, inlinedSvg, printCanvas } =
+  await import('./picture')
 const { busy } = await import('../../ui-kit/src/api')
 const HOSTILE = '<img src=x onerror="alert(1)">'
 const plane = () =>
@@ -109,6 +129,63 @@ describe('a picture of somebody else’s plane', () => {
     )
     expect(world.saved).toHaveLength(1)
     expect(await world.saved[0]?.text()).not.toMatch(/<im(g|age) [^>]*onerror/)
+  })
+})
+describe('a picture of a plane taken out of the app on the desktop', () => {
+  test('as a PNG, is written where the person chose, never left to the window to download', async () => {
+    class Drawn {
+      decoding = ''
+      private loaded: (() => void) | null = null
+      addEventListener(kind: string, heard: () => void) {
+        if (kind === 'load') this.loaded = heard
+      }
+      set src(_: string) {
+        this.loaded?.()
+      }
+    }
+    vi.stubGlobal('Image', Drawn)
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: () => undefined,
+    } as never)
+    const blob = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toBlob')
+      .mockImplementation((done) => done(new Blob(['a picture'], { type: 'image/png' })))
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click')
+    world.desktop = true
+    world.target = '/home/me/Pictures/Board.png'
+    world.saved = []
+    world.written = []
+    try {
+      const drawing = {
+        canvas: plane(),
+        palette: {},
+        path: null,
+        root: null,
+        name: 'Board.canvas',
+        trusted: true,
+        reach: EVERYWHERE,
+      }
+      world.offered = []
+      await expect(exportCanvasPng(drawing, undefined)).resolves.toBe('/home/me/Pictures/Board.png')
+      expect(world.written).toEqual([{ path: '/home/me/Pictures/Board.png', bytes: 9 }])
+      await exportCanvasPng({ ...drawing, name: 'Plan.v2.canvas' }, undefined)
+      await exportCanvasSvg({ ...drawing, name: 'Plan.v2.canvas' }, undefined)
+      await exportCanvasPng({ ...drawing, name: '' }, undefined)
+      expect(world.offered.map((one) => one.slice(one.lastIndexOf('/') + 1))).toEqual([
+        'Board.png',
+        'Plan.v2.png',
+        'Plan.v2.svg',
+        'Canvas.png',
+      ])
+      expect([world.saved, clicked.mock.calls]).toEqual([[], []])
+    } finally {
+      world.desktop = false
+      world.target = null
+      vi.unstubAllGlobals()
+      context.mockRestore()
+      blob.mockRestore()
+      clicked.mockRestore()
+    }
   })
 })
 describe('a picture of a plane with pictures on it, saved', () => {
@@ -389,7 +466,7 @@ describe('a PDF lying on a plane, taken out of the app', () => {
 })
 describe('a plane saved with the answer to its dialog', () => {
   test('hands that answer to the dialog, as an SVG and as a PDF, and never prints in front of the reader', async () => {
-    const answer = () => Promise.resolve(null)
+    const answer = vi.fn(() => Promise.resolve(null))
     const drawing = {
       canvas: readCanvas(JSON.stringify({ nodes: [], edges: [] })),
       palette: {},
@@ -399,7 +476,6 @@ describe('a plane saved with the answer to its dialog', () => {
       trusted: false,
       reach: EVERYWHERE,
     }
-    world.answers = []
     world.printed = []
     world.desktop = true
     try {
@@ -408,7 +484,7 @@ describe('a plane saved with the answer to its dialog', () => {
     } finally {
       world.desktop = false
     }
-    expect(world.answers).toEqual([answer, answer])
+    expect(answer.mock.calls).toEqual([[true], [true]])
     expect(world.printed).toEqual([])
     await expect(exportCanvasPdf(drawing, answer)).rejects.toThrow()
     expect(world.printed).toEqual([])

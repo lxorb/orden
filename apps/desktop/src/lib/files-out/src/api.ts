@@ -1,4 +1,4 @@
-export { chooseTarget, deliver, download, handOver, type Payload, writeFile } from './save'
+export { chooseTarget, deliver, type Payload, writeFile } from './save'
 export { saveCopy } from './copy'
 export { remotePath, reveal, showLabel } from './reveal'
 export { printInFrame, printsInFrame } from './frame'
