@@ -1055,7 +1055,7 @@ def main() -> int:
     site = site_of()
     url = f"http://127.0.0.1:{site.server_address[1]}/"
     config = config_of(args.identifier)
-    fresh(config)
+    fresh(config, real=os.environ.get("GITHUB_ACTIONS") == "true")
     secret = secrets.token_hex(32)
     (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-overview-perf-"))

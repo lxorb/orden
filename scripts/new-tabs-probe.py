@@ -49,7 +49,8 @@ import time
 import urllib.error
 import urllib.request
 from ctypes import wintypes
-from native_app import endpoint
+from fresh_app import fresh
+from native_app import config_of, endpoint
 from probe_app import run_probe, refuse_updating
 
 PORT = 23760
@@ -79,19 +80,12 @@ class Quiet(http.server.BaseHTTPRequestHandler):
         self.wfile.write(PAGE)
     def log_message(self, *args: object) -> None:
         return
-def config_dir(identifier: str) -> pathlib.Path:
-    roaming = os.environ.get("APPDATA") or str(pathlib.Path.home() / "AppData" / "Roaming")
-    return pathlib.Path(roaming) / identifier
-def local_dir(identifier: str) -> pathlib.Path:
-    local = os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home() / "AppData" / "Local")
-    return pathlib.Path(local) / identifier
 def wipe(identifier: str) -> None:
     if "probe" not in identifier:
         raise SystemExit(f"{identifier} is not a probe identifier; refusing to wipe it")
-    for path in (config_dir(identifier), local_dir(identifier)):
-        shutil.rmtree(path, ignore_errors=True)
+    fresh(config_of(identifier))
 def allow_eval(identifier: str) -> None:
-    path = config_dir(identifier) / "automation.json"
+    path = config_of(identifier) / "automation.json"
     said = json.loads(path.read_text(encoding="utf-8"))
     said["eval"] = True
     path.write_text(json.dumps(said), encoding="utf-8")
@@ -219,9 +213,9 @@ def main() -> int:
     wipe(args.identifier)
     environment = {**os.environ, SPACES_DIR: str(spaces)}
     first = run_probe(exe, env=environment)
-    endpoint(config_dir(args.identifier), first.pid, seconds=150)
+    endpoint(config_of(args.identifier), first.pid, seconds=150)
     allow_eval(args.identifier)
-    say(f"eval turned on in {config_dir(args.identifier) / 'automation.json'}")
+    say(f"eval turned on in {config_of(args.identifier) / 'automation.json'}")
     first.terminate()
     try:
         first.wait(timeout=15)
@@ -234,7 +228,7 @@ def main() -> int:
         if not hwnd:
             raise SystemExit("the window never appeared")
         say(f"window 0x{hwnd:X}, pid {app.pid}")
-        up = endpoint(config_dir(args.identifier), app.pid, seconds=150)
+        up = endpoint(config_of(args.identifier), app.pid, seconds=150)
         port, secret = up.port, up.secret
         time.sleep(2.0)
         say(f"endpoint on {port}")

@@ -16,7 +16,8 @@ import time
 import urllib.error
 import urllib.request
 from ctypes import wintypes
-from native_app import endpoint
+from fresh_app import fresh
+from native_app import config_of, endpoint
 from probe_app import run_probe, sized
 
 PORT_FROM = 22300
@@ -104,19 +105,12 @@ def space(port: int) -> pathlib.Path:
             encoding="utf-8",
         )
     return made
-def config_dir(identifier: str) -> pathlib.Path:
-    roaming = os.environ.get("APPDATA") or str(pathlib.Path.home() / "AppData" / "Roaming")
-    return pathlib.Path(roaming) / identifier
-def local_dir(identifier: str) -> pathlib.Path:
-    local = os.environ.get("LOCALAPPDATA") or str(pathlib.Path.home() / "AppData" / "Local")
-    return pathlib.Path(local) / identifier
 def wipe(identifier: str) -> None:
     if "probe" not in identifier:
         raise SystemExit(f"{identifier} is not a probe identifier: refusing to delete its folders")
-    for one in (config_dir(identifier), local_dir(identifier)):
-        shutil.rmtree(one, ignore_errors=True)
+    fresh(config_of(identifier))
 def allow_eval(identifier: str) -> None:
-    path = config_dir(identifier) / "automation.json"
+    path = config_of(identifier) / "automation.json"
     said = json.loads(path.read_text(encoding="utf-8"))
     said["eval"] = True
     path.write_text(json.dumps(said), encoding="utf-8")
@@ -239,7 +233,7 @@ def memory(pid: int) -> int:
         return 0
 def launch(exe: pathlib.Path, identifier: str) -> tuple[subprocess.Popen[bytes], App, int]:
     app = run_probe(exe, quiet=True)
-    up = endpoint(config_dir(identifier), app.pid, seconds=90)
+    up = endpoint(config_of(identifier), app.pid, seconds=90)
     hwnd = 0
     until = time.perf_counter() + 90
     while time.perf_counter() < until and not hwnd:

@@ -26,6 +26,8 @@ on:
       - scripts/gesture-drive.py
       - scripts/edge-drive.py
       - scripts/native_app.py
+      - scripts/fresh_app.py
+      - scripts/fresh-app-check.py
       - scripts/said-invariants.py
       - scripts/quit-drive.py
       - scripts/outside-drop-drive.py
@@ -173,6 +175,14 @@ jobs:
             sudo chown root:root "$sandbox"
             sudo chmod 4755 "$sandbox"
           fi
+
+      - name: Each drive starts from a probe app with nothing kept, and only a probe's folders are cleared
+        if: ${{ !cancelled() }}
+        run: |
+          case "$RUNNER_OS" in
+            Windows) python scripts/fresh-app-check.py ;;
+            *) python3 scripts/fresh-app-check.py ;;
+          esac
 
       - name: A web tab, and the app still answers
         if: ${{ !steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-tab ') }}
