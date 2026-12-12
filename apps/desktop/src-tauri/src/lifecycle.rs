@@ -88,6 +88,24 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
     match event {
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
+            orden_base::logs::say(
+                app,
+                "info",
+                &format!("the system opened {} item(s) in Orden", urls.len()),
+            );
+            if leaving(app) {
+                let argv: Vec<String> = std::iter::once(String::new())
+                    .chain(urls.iter().map(|url| {
+                        url.to_file_path().map_or_else(
+                            |()| url.to_string(),
+                            |path| path.to_string_lossy().into_owned(),
+                        )
+                    }))
+                    .collect();
+                let cwd = std::env::current_dir().unwrap_or_default();
+                launch::started_again(&argv, &cwd.to_string_lossy());
+                return;
+            }
             launch::hand_over(
                 app,
                 launch::Handed::Pages,
