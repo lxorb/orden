@@ -1,5 +1,6 @@
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { providePort, WriteRefused } from '@orden/contracts'
 
 const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
@@ -45,6 +46,10 @@ vi.mock('../../platform/src/tauri', () => ({
       }
       return Promise.resolve()
     }
+    if (command === 'write_bytes') {
+      notes.set(path, `bytes ${String((args as { bytes?: Uint8Array }).bytes?.length ?? 0)}`)
+      return Promise.resolve()
+    }
     if (command === 'trash_item') {
       trashed.push({ ...args })
       notes.delete(path)
@@ -80,6 +85,7 @@ vi.mock('../../crate/src/api', async (original) => ({
   scanSpace: () => Promise.resolve([]),
 }))
 const { appWorld } = await import('./app-world')
+const { invoke, oneWriteAt } = await import('../../platform/src/api')
 beforeEach(() => {
   rootIs.there = true
   rootIs.mounted = false
@@ -309,5 +315,44 @@ describe('a space whose folder is not there', () => {
     rootIs.mounted = true
     await disk.write('/s/New.md', 'words')
     expect(notes.get('/s/New.md')).toBe('words')
+  })
+})
+describe('a space shared to read', () => {
+  const SHARED = (path: string) => (path === '/Shared' || path.startsWith('/Shared/') ? 'read' : null)
+  const world = () =>
+    appWorld(() => null, {
+      written: () => undefined,
+      holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+      moved: () => Promise.resolve(),
+      gone: () => Promise.resolve(),
+      writing: (path: string, _text: string, write: () => Promise<unknown>) =>
+        oneWriteAt(path, (turn) => turn.write(write)),
+    })
+  test('still receives what another device did there: a new note, a change, a rename, a move, a delete, a folder and a file', async () => {
+    const gate = providePort('writes.gate', { refuses: SHARED })
+    try {
+      notes.set('/Shared/Plan.md', '# Plan\n')
+      notes.set('/Shared/Old.md', '# Old\n')
+      const { disk, blobs } = world()
+      await disk.write('/Shared/New.md', '# New\n')
+      await disk.write('/Shared/Plan.md', '# Plan, changed\n')
+      await disk.move('/Shared/Plan.md', '/Shared/Later.md', 'file')
+      await disk.move('/Shared/Later.md', '/Shared/Trip/Later.md', 'file')
+      await disk.remove('/Shared/Old.md', 'file')
+      await disk.mkdir('/Shared/Folder')
+      await blobs?.write('/Shared/cat.png', new Uint8Array([1, 2, 3]))
+      expect(Object.fromEntries([...notes].filter(([path]) => path.startsWith('/Shared/')))).toEqual({
+        '/Shared/New.md': '# New\n',
+        '/Shared/Trip/Later.md': '# Plan, changed\n',
+        '/Shared/cat.png': 'bytes 3',
+      })
+      await expect(invoke('write_note', { path: '/Shared/Mine.md', content: 'mine' })).rejects.toBeInstanceOf(
+        WriteRefused,
+      )
+      expect(notes.has('/Shared/Mine.md')).toBe(false)
+    } finally {
+      gate()
+      providePort('writes.gate', { refuses: () => null })
+    }
   })
 })
