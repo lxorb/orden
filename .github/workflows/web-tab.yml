@@ -101,11 +101,23 @@ jobs:
         env:
           ONLY: ${{ inputs.only }}
         run: |
-          known=$(grep -oE "outputs\.words\), ' [a-z-]+ '" .github/workflows/web-tab.yml | cut -d"'" -f2 | tr -d ' ' | sort -u)
+          picked=$(grep -E "outputs\.words\), ' [a-z-]+ '" .github/workflows/web-tab.yml)
+          known=$(grep -oE "outputs\.words\), ' [a-z-]+ '" <<<"$picked" | cut -d"'" -f2 | tr -d ' ' | sort -u)
+          here=$(while IFS= read -r line; do
+            is=$(grep -oE "runner\.os == '[A-Za-z]+'" <<<"$line" | cut -d"'" -f2 || true)
+            not=$(grep -oE "runner\.os != '[A-Za-z]+'" <<<"$line" | cut -d"'" -f2 || true)
+            if { [ -z "$is" ] || [ "$is" = "$RUNNER_OS" ]; } && [ "$not" != "$RUNNER_OS" ]; then
+              grep -oE "outputs\.words\), ' [a-z-]+ '" <<<"$line" | cut -d"'" -f2 | tr -d ' '
+            fi
+          done <<<"$picked" | sort -u)
           asked=$(tr ', ' '\n\n' <<<"$ONLY" | grep . | sort -u || true)
           unknown=$(comm -23 <(echo "$asked") <(echo "$known"))
           if [ -n "$unknown" ]; then
             echo "::error::web-tab.yml runs no drive named $(echo $unknown); it runs $(echo $known)"
+            exit 1
+          fi
+          if [ -z "$(comm -12 <(echo "$asked") <(echo "$here"))" ]; then
+            echo "::error::none of $(echo $asked) runs on $RUNNER_OS; here web-tab.yml runs $(echo $here)"
             exit 1
           fi
           echo "words=$(echo $asked)" >>"$GITHUB_OUTPUT"
