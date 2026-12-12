@@ -1,5 +1,5 @@
 import type { Message, Who } from '@orden/chats'
-import { isWho } from '@orden/chats/wire'
+import { isWho, messageOf } from '@orden/chats/wire'
 import { Hono } from 'hono'
 import { mailer, mayMail, newId, now, oneLine, within, type Env, type Variables } from '../../../sync-server/src/api'
 import { askChat } from './ask'
@@ -70,7 +70,7 @@ async function messageIn(env: Env, chat: string, id: string): Promise<Message | 
   const query = new URLSearchParams({ id }).toString()
   const answer = await askChat(env, chat, 'message', {}, { url: `https://chats.invalid/${chat}?${query}` })
   if (!answer?.ok) return null
-  return (await answer.json<{ message: Message | null }>()).message
+  return messageOf((await answer.json<{ message?: unknown }>()).message)
 }
 async function reaches(env: Env, chat: string, who: Who): Promise<boolean> {
   const id = who.slice(who.indexOf(':') + 1)

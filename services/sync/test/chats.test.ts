@@ -1381,6 +1381,36 @@ describe('chats', () => {
       expect(await fetched(people.reader)).toBe(404)
       expect(env.db.prepare('select hash from chat_files where chat_id = ?').all(chat)).toEqual([])
     })
+    test('a file named with folders by an older device, and a preview titled like a path, are kept by their last part (lxorb/orden-issues#2210)', async () => {
+      const chat = await chatOfOwner()
+      const hash = await upload(people.writer, new Uint8Array([1, 2, 3, 6]))
+      const picture = await upload(people.writer, new Uint8Array([7, 7, 7, 6]))
+      const post = postOf('see https://example.com', {
+        files: [{ ...file(hash), name: '../../a/b.pdf' }],
+        preview: { url: 'https://example.com', title: 'x/../evil', picture },
+      })
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+      const names = env.db.prepare('select hash, name from chat_files where chat_id = ? order by name').all(chat)
+      expect(names).toEqual([
+        { hash, name: 'b.pdf' },
+        { hash: picture, name: 'evil' },
+      ])
+      expect((await state(people.reader, chat)).messages[0]?.files.map((one) => one.name)).toEqual(['b.pdf'])
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+    })
+    test('a post resent after its file name was kept with folders, before names were cleaned, is the same post (lxorb/orden-issues#2210)', async () => {
+      const chat = await chatOfOwner()
+      const hash = await upload(people.writer, new Uint8Array([1, 2, 3, 7]))
+      const post = postOf('the picture', { files: [{ ...file(hash), name: 'a.png' }] })
+      expect((await send(people.writer, chat, post)).results[0]).toMatchObject({ seq: 1 })
+      logs
+        .of(chat)
+        .state.db.exec(
+          `update events set body = replace(body, '"a.png"', '"pictures/a.png"') where message = '${post.message}'`,
+        )
+      const again = await send(people.writer, chat, { ...post, id: id() })
+      expect(again.results[0]).not.toHaveProperty('refused')
+    })
     test('a file is let go though another message says its hash in words', async () => {
       const chat = await chatOfOwner()
       const hash = await upload(people.writer, new Uint8Array([1, 2, 3, 5]))

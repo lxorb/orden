@@ -14,6 +14,7 @@ import {
   WAVE_BARS,
 } from './limits'
 import { isChatId } from './pointer'
+import { fileNameOf } from './file-name'
 import type {
   Event,
   FileRef,
@@ -171,7 +172,7 @@ export function fileRefOf(value: unknown): FileRef | null {
   if (!isCount(size) || size > MOST_FILE_BYTES) return null
   const side = (one: unknown) => (isCount(one) && one > 0 && one <= MOST_PIXELS ? one : null)
   return filled<FileRef>(
-    { hash, name, size, type },
+    { hash, name: fileNameOf(name), size, type },
     {
       width: optional(value.width, side),
       height: optional(value.height, side),

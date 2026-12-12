@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hasModifiers, hasOf, type Hit, matches, parseSearch, type SearchQuery } from './search'
 import type { Message, Who } from './types'
+import { fileNameOf } from './file-name'
 
 const TODAY = '2026-10-07'
 const query = (fields: Partial<SearchQuery>): SearchQuery => ({
@@ -111,7 +112,7 @@ const hit = (message: Message): Hit => ({
 })
 const found = (text: string, message: Message): boolean => matches(parseSearch(text, TODAY), hit(message))
 describe('hasOf', () => {
-  const file = (type: string) => ({ hash: 'a'.repeat(64), name: 'x', size: 1, type })
+  const file = (type: string) => ({ hash: 'a'.repeat(64), name: fileNameOf('x'), size: 1, type })
   it('reads what a message has', () => {
     expect(hasOf(messageOf({ body: 'see https://example.com' }))).toEqual(['link'])
     expect(hasOf(messageOf({ preview: { url: 'https://a.ch', title: 'A' } }))).toEqual(['link'])

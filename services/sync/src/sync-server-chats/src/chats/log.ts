@@ -1,7 +1,7 @@
 import type { Event, Logged, Message, Post, Who } from '@orden/chats'
 import { hiddenEvent, seenBy } from '@orden/chats/hidden'
 import { MOST_BEHIND, MOST_PAGE, TYPING_EVERY } from '@orden/chats/limits'
-import { clientFrameOf, isWho, type Refusal, type ServerFrame } from '@orden/chats/wire'
+import { clientFrameOf, eventOf, isWho, messageOf, type Refusal, type ServerFrame } from '@orden/chats/wire'
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
   places,
@@ -531,12 +531,11 @@ export class ChatLog implements DurableObject {
         who,
       )
       .toArray()
-      .map((one) => ({
-        id: one.id,
-        sendAt: one.send_at,
-        post: JSON.parse(one.post) as Post,
-        ...(one.refused ? { refused: one.refused as Refusal } : {}),
-      }))
+      .flatMap((one) => {
+        const post = eventOf(JSON.parse(one.post))
+        if (post?.kind !== 'post') return []
+        return [{ id: one.id, sendAt: one.send_at, post, ...(one.refused ? { refused: one.refused as Refusal } : {}) }]
+      })
   }
   private async placeDue(now: number): Promise<void> {
     const chat = this.chatId()
@@ -670,7 +669,7 @@ export class ChatLog implements DurableObject {
   private messageById(id: string | null): Message | null {
     if (!id) return null
     const row = this.sql.exec<{ json: string }>('select json from messages where id = ?', id).toArray()[0]
-    return row ? (JSON.parse(row.json) as Message) : null
+    return row ? messageOf(JSON.parse(row.json)) : null
   }
   private statePage(query: URLSearchParams, hides: ReadonlySet<Who>) {
     const limit = Math.max(1, Math.min(wholeIn(query.get('limit')) ?? MOST_MESSAGES, MOST_MESSAGES))
@@ -693,7 +692,8 @@ export class ChatLog implements DurableObject {
     for (const row of rows.slice(0, limit)) {
       bytes += row.json.length
       if (bytes > MOST_PAGE_BYTES && messages.length) break
-      messages.push(JSON.parse(row.json) as Message)
+      const message = messageOf(JSON.parse(row.json))
+      if (message) messages.push(message)
     }
     const more = messages.length < rows.length
     return {
@@ -756,7 +756,7 @@ export class ChatLog implements DurableObject {
           )
           .toArray()
     return this.seenWithout(
-      rows.map((row) => JSON.parse(row.json) as Message),
+      rows.flatMap((row) => messageOf(JSON.parse(row.json)) ?? []),
       hides,
     )
   }

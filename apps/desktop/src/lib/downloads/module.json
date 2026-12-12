@@ -1,5 +1,5 @@
 {
   "name": "downloads",
   "layer": "foundation",
-  "dependsOn": ["contracts", "markdown", "platform", "ui-kit"]
+  "dependsOn": ["chats", "contracts", "markdown", "platform", "ui-kit"]
 }

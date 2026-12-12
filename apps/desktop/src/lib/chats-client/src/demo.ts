@@ -4,6 +4,7 @@ import { chatSpaces } from '../../gates/src/api'
 import { FixtureChats } from './view/fixture.svelte'
 import { openChat } from './view/open'
 import { useStore } from './view/source.svelte'
+import { fileNameOf } from '@orden/chats/file-name'
 
 const whoOf = (id: string): Who => `user:${id}`
 export function demoChats(me: ChatsDemoPerson): ChatsDemo {
@@ -28,7 +29,7 @@ export function demoChats(me: ChatsDemoPerson): ChatsDemo {
       const type = /\.(jpe?g)$/i.test(url) ? 'image/jpeg' : /\.webp$/i.test(url) ? 'image/webp' : 'image/png'
       const file = {
         hash: store.filed(url),
-        name: name ?? url.slice(url.lastIndexOf('/') + 1),
+        name: fileNameOf(name ?? url),
         size: 0,
         type,
         width,

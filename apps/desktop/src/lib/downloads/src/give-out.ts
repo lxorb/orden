@@ -1,3 +1,4 @@
+import { fileNameOf } from '@orden/chats/file-name'
 import { portOf } from '@orden/contracts'
 import { diskName } from '@orden/markdown/disk-names'
 import { folderOf, handOut, handsOut, joinPath, keep, nameOf, storedText } from '../../platform/src/api'
@@ -10,11 +11,8 @@ const ENDING = 16
 type Handed = Blob | (() => Promise<Blob>)
 const bytesOf = async (handed: Handed): Promise<Blob> => (typeof handed === 'function' ? handed() : handed)
 const fits = (name: string): boolean => name.length <= MOST && new TextEncoder().encode(name).length <= MOST
-const UNSEEN = /\p{Cc}|(?![\u200C\u200D])\p{Cf}/gu
 function savedName(name: string): string {
-  const last = nameOf(name)
-    .replace(UNSEEN, '')
-    .replace(/^[.\s]+|[.\s]+$/g, '')
+  const last = fileNameOf(name).replace(/^[.\s]+|[.\s]+$/g, '')
   const dot = last.lastIndexOf('.')
   const ending = dot > 0 && last.length - dot <= ENDING ? last.slice(dot) : ''
   const stem = Array.from(last.slice(0, last.length - ending.length))

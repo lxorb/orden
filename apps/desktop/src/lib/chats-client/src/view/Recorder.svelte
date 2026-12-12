@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fileNameOf } from '@orden/chats/file-name'
   import { host } from './host'
   import { elapsed } from '../../../platform/src/api'
   import type { FileRef } from '@orden/chats'
@@ -60,7 +61,7 @@
       const hash = await put(new Blob([bytes], { type }))
       onsend({
         hash,
-        name: `voice.${one.extension}`,
+        name: fileNameOf(`voice.${one.extension}`),
         size: bytes.byteLength,
         type,
         seconds: heard.seconds ?? seconds,

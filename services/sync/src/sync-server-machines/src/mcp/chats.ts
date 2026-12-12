@@ -1,7 +1,7 @@
 import { type Message, may, mentionsIn, type Post, ulid, type Who } from '@orden/chats'
 import { chatsText, hitsText, type Listed, messagesText, oneLine, type Reading } from '@orden/chats/agent'
 import { EVENTS_A_MINUTE, LONGEST_SEARCH, MOST_BODY } from '@orden/chats/limits'
-import { postEventsOf } from '@orden/chats/wire'
+import { messageOf as messageFrom, postEventsOf } from '@orden/chats/wire'
 import { askInChunks, places, shutFor, within, type Env, type Whoever } from '../../../sync-server/src/api'
 import { accountById } from '../../../sync-server-accounts/src/api'
 import {
@@ -164,13 +164,14 @@ async function stateOf(env: Env, reached: Reached, query: Record<string, string>
   const url = `https://chats.invalid/${reached.chat}/state?${new URLSearchParams(query).toString()}`
   const answer = await askChat(env, reached.chat, 'state', asking(reached), { url })
   if (!answer?.ok) return []
-  return (await answer.json<{ messages: Message[] }>()).messages
+  const { messages } = await answer.json<{ messages?: unknown }>()
+  return Array.isArray(messages) ? messages.flatMap((one) => messageFrom(one) ?? []) : []
 }
 async function messageOf(env: Env, reached: Reached, id: string): Promise<Message | null> {
   const url = `https://chats.invalid/${reached.chat}/message?id=${encodeURIComponent(id)}`
   const answer = await askChat(env, reached.chat, 'message', asking(reached), { url })
   if (!answer?.ok) return null
-  return (await answer.json<{ message: Message | null }>()).message
+  return messageFrom((await answer.json<{ message?: unknown }>()).message)
 }
 async function listChats(env: Env, who: Whoever, args: Record<string, unknown>) {
   const space = words(args, 'space')?.toLowerCase()

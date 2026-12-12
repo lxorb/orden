@@ -1,3 +1,4 @@
+import type { FileName } from './file-name'
 export type Who = `user:${string}` | `guest:${string}` | `program:${string}`
 export type Mention = Who | 'here' | 'everyone'
 export type Role = 'read' | 'write' | 'owner'
@@ -11,7 +12,7 @@ export interface Pointer {
 }
 export interface FileRef {
   hash: string
-  name: string
+  name: FileName
   size: number
   type: string
   width?: number
