@@ -161,8 +161,12 @@ class Drive:
     def button(self, which: str) -> str | None:
         said = self.run(f"return [...document.querySelectorAll({json.dumps(which)})].find((one) => one.offsetParent !== null)?.getAttribute('aria-label') ?? null")
         return said if isinstance(said, str) else None
+    def drawn(self, which: str, seconds: float = 10) -> str | None:
+        said = self.app.until(f"return [...document.querySelectorAll({json.dumps(which)})].find((one) => one.offsetParent !== null)?.getAttribute('aria-label') ?? null", seconds)
+        return said if isinstance(said, str) else None
     def press(self, which: str) -> bool:
-        return self.run(f"const one = [...document.querySelectorAll({json.dumps(which)})].find((one) => one.offsetParent !== null); one?.click(); return !!one") is True
+        pressed = self.app.until(f"const one = [...document.querySelectorAll({json.dumps(which)})].find((one) => one.offsetParent !== null); one?.click(); return !!one", 10) is True
+        return pressed or check(False, f"{which} is drawn and pressed")
     def chord(self, letter: str) -> None:
         forward(self.app, self.pid)
         time.sleep(0.3)
@@ -272,7 +276,9 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     check(shown.get("kind") == "explorer", f"2. the button shows a file explorer in its place ({shown.get('kind')})")
     check(same(drive.folder(), deep), f"2. the explorer is on {deep} ({drive.folder()})")
     check(shown.get("tabs") == tabs, f"2. the strip keeps {tabs} tabs ({shown.get('tabs')})")
-    check(drive.button(EXPLORER_TURN) is not None and drive.button(EXPLORER_TURN).startswith("Back to the terminal"), f"2. the explorer offers Back to the terminal ({drive.button(EXPLORER_TURN)!r})")
+    asked = time.monotonic()
+    label = drive.drawn(EXPLORER_TURN)
+    check(label is not None and label.startswith("Back to the terminal"), f"2. the explorer offers Back to the terminal ({label!r}, drawn {time.monotonic() - asked:.2f} s after the tab showed an explorer)")
     drive.shot("2-explorer")
     drive.press('button[aria-label="Folder above"]')
     check(until(lambda: same(drive.folder(), tmp / "a"), 10), f"3. the explorer goes up to {tmp / 'a'} ({drive.folder()})")
@@ -352,7 +358,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     made = until(lambda: drive.active().get("kind") == "explorer" and drive.active().get("id") != shown.get("id") and drive.active(), 10) or {}
     check(bool(made), "5. Ctrl+Alt+E opens a new file explorer")
     start = drive.folder()
-    label = drive.button(EXPLORER_TURN)
+    label = drive.drawn(EXPLORER_TURN)
     check(label is not None and label.startswith("Terminal here"), f"5. it offers Terminal here ({label!r})")
     drive.press(EXPLORER_TURN)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "5. it turns into a terminal")
@@ -396,7 +402,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     restart(drive)
     again = until(lambda: drive.active().get("kind") and drive.active(), 30) or {}
     check(again.get("kind") == "explorer", f"7. after a restart the tab still shows the explorer ({again.get('kind')})")
-    label = drive.button(EXPLORER_TURN)
+    label = drive.drawn(EXPLORER_TURN, 30)
     check(label is not None and label.startswith("Back to the terminal"), f"7. and offers Back to the terminal ({label!r})")
     drive.press(EXPLORER_TURN)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "7. which turns it into its terminal")
