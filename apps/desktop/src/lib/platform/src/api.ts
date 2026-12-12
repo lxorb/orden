@@ -49,6 +49,7 @@ export {
   shownName,
   TITLE_CHARS,
 } from '@orden/markdown/note-name'
+export { fileThere } from './file-there'
 export { isVault, onDisk, VAULT_MARK, vaultTemplates } from './on-disk'
 export { filledIn, meet, readSpaces, spacesOf, withOrWithout, without } from './records'
 export { Kept, merged } from './kept.svelte'

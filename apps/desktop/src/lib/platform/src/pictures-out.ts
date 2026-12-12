@@ -1,6 +1,7 @@
 import { pictureBytes } from './images'
 import { folderOf } from './space-paths'
 import { invoke, joinPath } from './tauri'
+import { fileThere } from './file-there'
 
 const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const HOSTS = ['orden.so', 'www.orden.so', 'api.orden.so', 'nibeditor.com', 'www.nibeditor.com', 'api.nibeditor.com']
@@ -24,7 +25,7 @@ async function fill(notePath: string, disk: string): Promise<void> {
     const target = joinPath(folder, name)
     if (looked.has(target)) continue
     looked.add(target)
-    if (await invoke<boolean>('file_there', { path: target }).catch(() => true)) continue
+    if (await fileThere(target)) continue
     const bytes = await pictureBytes(`${BASE}/i/${name}`).catch(() => null)
     if (!bytes) {
       looked.delete(target)
