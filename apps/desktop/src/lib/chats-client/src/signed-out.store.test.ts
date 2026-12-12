@@ -16,6 +16,9 @@ const world = vi.hoisted(() => ({
   holding: false,
   asked: [] as (() => void)[],
   asking: false,
+  window: [] as Row[],
+  read: [] as (() => void)[],
+  reading: false,
   sent: [] as string[],
   files: new Map<string, File>(),
 }))
@@ -52,6 +55,10 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       drafts: new Map<string, Row>(),
     }
     if (command === 'chat_store_read') {
+      if (world.reading && (asked.asks ?? []).some((ask) => ask.t === 'window')) {
+        world.reading = false
+        return new Promise<void>((go) => world.read.push(go)).then(() => [world.window])
+      }
       return Promise.resolve(
         (asked.asks ?? []).map((ask) => {
           if (ask.t === 'chats') return [...file.chats.values()]
@@ -102,6 +109,9 @@ beforeEach(async () => {
     holding: false,
     asked: [],
     asking: false,
+    window: [],
+    read: [],
+    reading: false,
     sent: [],
   })
   world.files = new Map()
@@ -256,6 +266,34 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     chats.keepDraft(CHAT, 'typed by Fay', 'fay')
     await vi.waitFor(() => expect(world.files.get('fay')?.drafts.get(CHAT)?.text).toBe('typed by Fay'))
     expect(world.files.get('bo')?.drafts.get(CHAT)).toBeUndefined()
+  })
+  test('are not taken back by Unsend as another account that signed in while it read them (lxorb/orden-issues#2194)', async () => {
+    await signedIn('dee')
+    const words = {
+      id: 'm1',
+      seq: 1,
+      at: Date.now(),
+      author: 'user:dee',
+      body: 'Dee’s',
+      alsoToChat: false,
+      files: [],
+      mentions: [],
+      reactions: {},
+      pinned: false,
+      history: [],
+      deleted: false,
+      replies: 0,
+    }
+    world.window = [{ json: JSON.stringify(words), upto: 1, marks: null }]
+    world.reading = true
+    const unsending = chats.unsend(CHAT)
+    await vi.waitFor(() => expect(world.read).toHaveLength(1))
+    await chats.forget()
+    await signedIn('bo')
+    for (const go of world.read.splice(0)) go()
+    expect(await unsending).toBeNull()
+    await chats.reconnected()
+    expect([world.sent, [...(world.files.get('bo')?.outbox.keys() ?? [])]]).toEqual([[], []])
   })
   test('sent from anywhere but the composer leave the draft that account has begun (lxorb/orden-issues#2194)', async () => {
     await signedIn('ivy')
