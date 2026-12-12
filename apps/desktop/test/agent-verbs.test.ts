@@ -2310,6 +2310,49 @@ describe('to-dos and bases', () => {
     expect(todos.todos.filter((one) => one.title === 'Water the plants' && one.done)).toHaveLength(1)
     for (const one of todos.todos.filter((todo) => todo.title === 'Water the plants')) await todos.remove(one.id)
   })
+  test('null leaves a field as it was, but clears a day, a time and a repeat, as on the account', async () => {
+    const { todos } = await import('../src/lib/tasks-model/src/api')
+    const result = (answer: unknown) => (answer as { result: Record<string, unknown> }).result
+    const full = {
+      text: 'Pack',
+      description: 'bags',
+      labels: ['home'],
+      start: '2099-11-10',
+      startTime: '09:00',
+      deadline: '2099-11-15',
+      deadlineTime: '10:00',
+      priority: 2,
+      repeat: 'every month',
+    }
+    const id = (result(await onTodos('add_task', full)) as { id: string }).id
+    const kept = { title: 'Pack', description: 'bags', labels: ['home'], priority: 2, done: false }
+    const left = { title: null, description: null, labels: null, addLabels: null, removeLabels: null, done: null }
+    expect(result(await onTodos('update_task', { id, ...left }))).toMatchObject({ ...kept, start: '2099-11-10' })
+    expect(result(await onTodos('update_task', { id, title: null, text: 'Pack the bags' }))).toMatchObject({
+      title: 'Pack the bags',
+    })
+    expect(result(await onTodos('update_task', { id, priority: null }))).toMatchObject({ priority: 2 })
+    expect(result(await onTodos('update_task', { id, done: true, occurrence: null }))).toMatchObject({
+      deadline: '2099-12-15',
+      done: false,
+    })
+    const cleared = { start: null, deadline: null, repeat: null }
+    const after = result(await onTodos('update_task', { id, ...cleared, startTime: null, deadlineTime: null }))
+    expect(after).toMatchObject({ start: null, deadline: null })
+    expect(after).not.toHaveProperty('repeat')
+    expect(after).not.toHaveProperty('startTime')
+    const listed = result(await onTodos('list_tasks', { label: null, done: null, limit: null })) as {
+      todos: { title: string }[]
+    }
+    expect(listed.todos.map((one) => one.title)).toContain('Pack the bags')
+    const dateless = (result(await onTodos('add_task', { text: 'Water', repeat: 'every week' })) as { id: string }).id
+    expect(result(await onTodos('update_task', { id: dateless, done: true, occurrence: null }))).toMatchObject({
+      id: dateless,
+    })
+    for (const one of todos.todos.filter((todo) => ['Pack the bags', 'Water'].includes(todo.title))) {
+      await todos.remove(one.id)
+    }
+  })
   test('an agent kept to some spaces reaches no todo, one granted every space reaches them all', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
     const kept = await todos.add({ title: 'Hidden plan' })

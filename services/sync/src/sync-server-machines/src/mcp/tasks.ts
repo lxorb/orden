@@ -80,7 +80,7 @@ export const TASK_TOOLS = [
   {
     name: 'update_task',
     description:
-      'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again.',
+      'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -370,7 +370,7 @@ function patchOf(args: Args, was?: Todo): Fields {
   const dayless = timeWithoutDay(times, was)
   if (dayless) throw new Said(`${dayless} needs a ${dayless === 'startTime' ? 'start' : 'deadline'}.`)
   Object.assign(patch, was ? timesWith(times, was) : times)
-  if (args.priority !== undefined) {
+  if (args.priority != null) {
     if (![0, 1, 2, 3].includes(args.priority as number)) throw new Said('priority is 0, 1, 2 or 3.')
     patch.priority = args.priority
   }
@@ -412,7 +412,7 @@ async function keep(env: Env, userId: string, id: string, fields: Fields): Promi
   if (kept === 'full') throw new Said('That is more todos than an account keeps.')
 }
 async function list(env: Env, token: TokenRow, args: Args): Promise<unknown> {
-  if (args.limit !== undefined && !(Number.isInteger(args.limit) && Number(args.limit) > 0)) {
+  if (args.limit != null && !(Number.isInteger(args.limit) && Number(args.limit) > 0)) {
     throw new Said('limit is a whole number of todos, one or more.')
   }
   const limit = typeof args.limit === 'number' ? args.limit : 50
@@ -473,7 +473,7 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   const before = was ? todoOf(id, was) : null
   if (!was || !before) throw new Said(`There is no todo ${id}.`)
   const patch = patchOf(args, before)
-  const seen = dayArg(args, 'occurrence')
+  const seen = args.occurrence === null ? undefined : dayArg(args, 'occurrence')
   if (patch.done === true && !before.done && before.repeat) {
     const day = occurrenceOf(before)
     if (seen !== undefined && seen !== day) throw new Said(`${otherOccurrence(day)}; ${TICK_NOT_AGAIN}.`)
@@ -607,7 +607,7 @@ function refusedArguments(name: string, args: Args): string | null {
   const unknown = Object.keys(args).filter((key) => typeOf(keyOf(key)) === undefined)
   if (unknown.length) return `${name} takes no ${unknown.join(', ')}.`
   for (const [alias, key] of Object.entries(aliases)) {
-    if (args[alias] !== undefined && args[key] !== undefined) return `${name} takes ${key} or ${alias}, not both.`
+    if (args[alias] != null && args[key] != null) return `${name} takes ${key} or ${alias}, not both.`
   }
   for (const [key, value] of Object.entries(args)) {
     const type = typeOf(keyOf(key)) ?? 'object'

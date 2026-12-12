@@ -59,7 +59,7 @@ function repeatArg(args: Said): string | null | undefined {
 }
 function priorityArg(args: Said): Priority | undefined {
   const sent = args.priority
-  if (sent === undefined) return undefined
+  if (sent === undefined || sent === null) return undefined
   const value = typeof sent === 'string' && /^\s*\d+\s*$/.test(sent) ? Number(sent) : sent
   if (!isPriority(value)) throw new Refused('bad_arguments', 'priority is 0, 1, 2 or 3')
   return value
@@ -123,7 +123,7 @@ export async function updateTodo(args: Said, id: string) {
       ...(remove ? { remove } : {}),
     }),
   })
-  const seen = whenArg(args, 'occurrence')
+  const seen = args.occurrence === null ? undefined : whenArg(args, 'occurrence')
   if (seen && !/^\d{4}-\d{2}-\d{2}$/.test(seen)) throw new Refused('bad_arguments', 'occurrence is a day as YYYY-MM-DD')
   const kept = await todos.update(id, add || remove ? labelled : patch, seen)
   if (kept.ok) return todoOut(kept.value)

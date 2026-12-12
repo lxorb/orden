@@ -385,6 +385,40 @@ describe('the todos, with Orden closed', () => {
       labels: [`${'x'.repeat(30)} ${'y'.repeat(30)}`, 'short'],
     })
   })
+  test('null leaves a field as it was, but clears a day, a time and a repeat, as on Orden', async () => {
+    const key = await connector()
+    const full = {
+      title: 'Pack',
+      description: 'bags',
+      labels: ['home'],
+      start: '2099-11-10',
+      startTime: '09:00',
+      deadline: '2099-11-15',
+      deadlineTime: '10:00',
+      priority: 2,
+      repeat: 'every month',
+    }
+    const id = (await json(key, 'add_task', full)).id as string
+    const kept = { title: 'Pack', description: 'bags', labels: ['home'], priority: 2, done: false }
+    const left = { title: null, description: null, labels: null, addLabels: null, removeLabels: null, done: null }
+    expect(await json(key, 'update_task', { id, ...left })).toMatchObject({ ...kept, start: '2099-11-10' })
+    expect(await json(key, 'update_task', { id, title: null, text: 'Pack the bags' })).toMatchObject({
+      title: 'Pack the bags',
+    })
+    expect(await json(key, 'update_task', { id, priority: null })).toMatchObject({ priority: 2 })
+    expect(await json(key, 'update_task', { id, done: true, occurrence: null })).toMatchObject({
+      deadline: '2099-12-15',
+      done: false,
+    })
+    const cleared = { start: null, startTime: null, deadline: null, deadlineTime: null, repeat: null }
+    expect(await json(key, 'update_task', { id, ...cleared })).toMatchObject(cleared)
+    const listed = await json(key, 'list_tasks', { label: null, done: null, limit: null })
+    expect(listed.todos.map((one) => one.title)).toEqual(['Pack the bags'])
+    const dateless = (await json(key, 'add_task', { title: 'Water', repeat: 'every week' })).id as string
+    expect(await json(key, 'update_task', { id: dateless, done: true, occurrence: null })).toMatchObject({
+      id: dateless,
+    })
+  })
   test('a tick sent again with the date it was read on does not tick the next date', async () => {
     const key = await connector()
     const added = await json(key, 'add_task', { title: 'Pay rent', deadline: '2026-11-15', repeat: 'every month' })
