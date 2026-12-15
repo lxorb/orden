@@ -4,7 +4,14 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
-const BLIND = /['"]read_note['"][^\n]*?\)\s*(?:\.catch\(\(\) => (?:null|undefined|''|"")\)|\?\? ''|\|\| '')/g
+const EMPTY = String.raw`\)*\s*(?:\?\?|\|\|) ''`
+const BLIND = new RegExp(
+  [
+    String.raw`['"]read_note['"]\s*,\s*\{[^}]*\}\s*\)\s*(?:\.catch\(\(\) => (?:null|undefined|''|"")\)|${EMPTY})`,
+    String.raw`\breadText\([^()]*(?:\([^()]*\)[^()]*)*\)${EMPTY}`,
+  ].join('|'),
+  'g',
+)
 const OWNER = 'apps/desktop/src/lib/platform/src/note-files.ts'
 const AWAY = /(?:^|\/)(?:sync-client|node_modules|dist|build)\/|\.(?:test|long)\.[jt]s$|(?:^|\/)tests?\//
 
