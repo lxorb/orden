@@ -1,6 +1,7 @@
 import { freeName as freeWhole } from '@orden/markdown/paths'
 import { invoke as crate } from '../../../crate/src/api'
-import { joinPath, KEPT_HOME, platform, safeName } from '../../../platform/src/api'
+import { absurd } from '@orden/contracts'
+import { folderOf, joinPath, KEPT_HOME, lookThrough, platform, safeName } from '../../../platform/src/api'
 import { mountOf } from './roots'
 
 interface Space {
@@ -27,15 +28,27 @@ export function keptSpaces(): Promise<Space[]> {
   return finding
 }
 const fromOf = new Map<string, string>()
+const fromUnread = new Set<string>()
 const FROM = '.from'
 const RETIRED = '.retired'
 export const CONVERTING = '.converting'
-async function lines(name: string): Promise<string[]> {
-  const said = await crate<string>('read_note', { path: joinPath(await home(), name) }).catch(() => '')
-  return said.split('\n').filter(Boolean)
+async function lines(name: string): Promise<string[] | null> {
+  const path = joinPath(await home(), name)
+  const read = await lookThrough(crate, path)
+  switch (read.kind) {
+    case 'text':
+      return read.text.split('\n').filter(Boolean)
+    case 'gone':
+      return []
+    case 'unread':
+      return null
+    default:
+      return absurd(read)
+  }
 }
 async function addLine(name: string, line: string): Promise<void> {
   const had = await lines(name)
+  if (had === null) throw new Error(`${name} will not read, so nothing is written over it`)
   if (had.includes(line)) return
   await crate('write_note', {
     path: joinPath(await home(), name),
@@ -46,6 +59,7 @@ async function find(): Promise<Space[]> {
   const at = await home()
   const tree = await crate<Listed>('read_tree', { root: at, options: { every: true } }).catch(() => null)
   const out: Space[] = []
+  fromUnread.clear()
   for (const one of tree?.children ?? []) {
     if (!one.is_dir) continue
     const converting = joinPath(one.path, CONVERTING)
@@ -55,15 +69,20 @@ async function find(): Promise<Space[]> {
       await crate('write_note', { path: root, content: '' }).catch(() => undefined)
     }
     await mounted(root, one.path)
-    const was = await crate<string>('read_note', { path: joinPath(one.path, FROM) }).catch(() => '')
-    if (was.trim()) fromOf.set(root, was.trim())
+    const was = await lookThrough(crate, joinPath(one.path, FROM))
+    if (was.kind === 'text' && was.text.trim()) fromOf.set(root, was.text.trim())
+    if (was.kind === 'unread') fromUnread.add(root)
     out.push({ name: one.name, path: root })
   }
   return out
 }
 export async function keptFrom(): Promise<string[]> {
   await keptSpaces()
-  return [...fromOf.values(), ...(await lines(RETIRED))]
+  const retired = await lines(RETIRED)
+  const odd = [...fromUnread].map((root) => joinPath(folderOf(root), FROM))
+  if (retired === null) odd.push(RETIRED)
+  if (odd.length) throw new Error(`${odd.join(', ')} will not read, so nothing is converted`)
+  return [...fromOf.values(), ...(retired ?? [])]
 }
 export async function keptCameFrom(): Promise<{ root: string; from: string }[]> {
   await keptSpaces()
@@ -75,7 +94,7 @@ export function keptFolder(root: string): { name: string; readText(path: string)
 }
 export async function listedWith(folders: readonly Space[]): Promise<Space[]> {
   const kept = await keptSpaces()
-  const gone = new Set(await keptFrom())
+  const gone = new Set([...fromOf.values(), ...((await lines(RETIRED)) ?? [])])
   return [...folders.filter((one) => !gone.has(one.path)), ...kept].sort((a, b) =>
     a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1,
   )
@@ -154,9 +173,10 @@ export async function removeKept(root: string, forGood: boolean): Promise<unknow
   const found = mountOf(root)
   if (!found || found.inside) throw new Error(`${root} is not a space kept here`)
   const folder = found.mount.folder.name
+  const was = fromOf.get(root)
+  if (was && (await lines(RETIRED)) === null) throw new Error(`${RETIRED} will not read, so nothing is written over it`)
   await (await work()).letGoWorking(folder, 'gone')
   await found.mount.folder.retire()
-  const was = fromOf.get(root)
   if (was) {
     await addLine(RETIRED, was)
     fromOf.delete(root)

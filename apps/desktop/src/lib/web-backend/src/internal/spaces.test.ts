@@ -234,6 +234,7 @@ async function tapped<T>(
   }
 }
 const read = (path: string) => call('read_note', { path })
+const convertAll = async (ws: ReturnType<typeof workspace>['ws']) => (await import('./convert')).convertAll(ws)
 const put = (path: string, content: string) => call('write_note', { path, content })
 afterEach(async () => {
   for (const space of await call<{ path: string }[]>('list_spaces')) {
@@ -514,7 +515,6 @@ describe('a space that is a folder', () => {
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
   })
   test('is converted whatever this device has stored, one an older build turned back too', async () => {
-    const { convertAll } = await import('./convert')
     for (const stored of [null, 'off', 'on']) {
       if (stored === null) localStorage.removeItem('orden:keep-spaces')
       else localStorage.setItem('orden:keep-spaces', stored)
@@ -534,6 +534,29 @@ describe('a space that is a folder', () => {
       '/spaces/.orden/Notes off/Notes off',
       '/spaces/.orden/Notes on/Notes on',
     ])
+  })
+})
+describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-issues#2240)', () => {
+  async function kept() {
+    disk.dirs.add('/spaces/Notes')
+    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
+    await convertAll(workspace('/spaces/Notes').ws)
+  }
+  const odd = new Uint8Array([0xff, 0xfe, 0x00])
+  test('is not written over when a space is removed, and the space stays', async () => {
+    await kept()
+    disk.files.set('/spaces/.orden/.retired', odd)
+    await expect(call('delete_space', { path: '/spaces/.orden/Notes/Notes' })).rejects.toThrow('will not read')
+    expect(disk.files.get('/spaces/.orden/.retired')).toBe(odd)
+    expect(await read('/spaces/.orden/Notes/Notes/Plan.md')).toBe('ship it')
+    disk.files.delete('/spaces/.orden/.retired')
+  })
+  test('stops a folder from being converted again rather than taken for empty', async () => {
+    await kept()
+    disk.files.set('/spaces/.orden/.retired', odd)
+    disk.dirs.add('/spaces/Other')
+    await expect(convertAll(workspace('/spaces/Other').ws)).rejects.toThrow('will not read')
+    disk.files.delete('/spaces/.orden/.retired')
   })
 })
 describe('a space written out as Markdown and folders', () => {
