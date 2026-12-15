@@ -232,6 +232,22 @@ async function readFile(path: string, start: number, most: number, raw: unknown)
   if (!words) throw new Error(`no file at ${path}`)
   return new TextEncoder().encode(words.content).slice(start, start + most).buffer
 }
+const strictWords = new TextDecoder('utf-8', { fatal: true })
+function isWords(base64: string): boolean {
+  try {
+    strictWords.decode(fromBase64(base64))
+    return true
+  } catch {
+    return false
+  }
+}
+async function unreadAt(path: string): Promise<boolean> {
+  const at = normalise(path)
+  const row = await files.get(at)
+  if (row) return tooLarge(row.content)
+  const asset = await assets.get(at)
+  return asset !== undefined && !(readsAsText(at) && isWords(asset.data))
+}
 async function writeNote(path: string, content: string) {
   await files.write(normalise(path), content, now(), isCanvas(path) || isPages(path) ? planeMarks(content) : undefined)
 }
@@ -801,6 +817,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
       return at === null ? null : below(fresh, at)
     }
     if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
+    if (await unreadAt(path)) await trashItem(path, 'note', true, arrived === true)
     await writeNote(path, content)
   },
   async set_file_times({ path, modified, created }) {

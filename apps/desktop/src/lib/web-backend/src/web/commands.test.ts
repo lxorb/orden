@@ -199,6 +199,38 @@ describe('a note too large to be one', () => {
     expect(await at('€ and more')).toBe('€ and more')
   })
 })
+describe('a write over a file that will not read as words (lxorb/orden-issues#2240)', () => {
+  const trashed = async () => (await webInvoke<{ from: string }[]>('list_trash')).map((one) => one.from)
+  test('sets bytes at that place aside in Recently deleted, then writes', async () => {
+    await webInvoke('write_bytes', { path: '/Notes/photo.png', base64: 'AQI=' })
+    await write('/Notes/photo.png', 'words now')
+    expect(await read('/Notes/photo.png')).toBe('words now')
+    expect(await trashed()).toEqual(['/Notes/photo.png'])
+    expect([...disk.assets.values()].map((one) => one.data)).toEqual(['AQI='])
+  })
+  test('sets a note too large to read aside, then writes', async () => {
+    disk.files.set('/Notes/Dump.md', {
+      path: '/Notes/Dump.md',
+      content: 'x'.repeat(MOST_NOTE_BYTES + 1),
+      created: 1,
+      modified: 1,
+    })
+    await write('/Notes/Dump.md', 'short')
+    expect(await read('/Notes/Dump.md')).toBe('short')
+    expect(await trashed()).toEqual(['/Notes/Dump.md'])
+  })
+  test('sets nothing aside where a note reads, is empty or is not there', async () => {
+    await write('/Notes/Idea.md', 'one')
+    await write('/Notes/Blank.md', '')
+    for (const path of ['/Notes/Idea.md', '/Notes/Blank.md', '/Notes/New.md']) await write(path, 'two')
+    expect(await trashed()).toEqual([])
+  })
+  test('writes nothing where the bytes cannot be set aside', async () => {
+    disk.assets.set('/.trash/odd.png', { path: '/.trash/odd.png', type: 'image/png', data: 'AQI=', modified: 1 })
+    await expect(write('/.trash/odd.png', 'words')).rejects.toThrow()
+    expect(disk.files.has('/.trash/odd.png')).toBe(false)
+  })
+})
 describe('a name a disk could not hold', () => {
   test('is a note or folder name like any other, since a space keeps notes by their names, not as files', async () => {
     await write('/Notes/Plan.md', '# Plan')
