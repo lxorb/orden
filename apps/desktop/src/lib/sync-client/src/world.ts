@@ -1,13 +1,10 @@
-import type { Read } from '@orden/contracts'
+import { absurd, type Read } from '@orden/contracts'
 import type { Framed } from '@orden/sync-core'
 import type { Classify } from './classify'
 import type { Blobs } from './files'
 
 export type Route = 'prepare' | 'ops' | 'feed' | 'pull' | 'push' | 'keep'
 export type FileKind = 'file' | 'folder'
-export function absurd(never: never): never {
-  throw new Error(`no such case: ${JSON.stringify(never)}`)
-}
 export interface Disk {
   look(path: string): Promise<Read>
   write(path: string, text: string): Promise<void>

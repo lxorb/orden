@@ -1,15 +1,17 @@
 import type { Read } from '@orden/contracts'
-import { fileThere } from './file-there'
 import { joinPath } from './tauri'
 import { invoke, invokeArriving } from './writes'
 import { folderOf } from './space-paths'
 import { oneWriteAt, windows } from './windows'
 
-export async function look(path: string, raw = false): Promise<Read> {
-  const text = await invoke<string>('read_note', raw ? { path, raw } : { path }).catch(() => null)
+type Call = <T>(command: string, args: Record<string, unknown>) => Promise<T>
+export async function lookThrough(call: Call, path: string, raw = false): Promise<Read> {
+  const how = raw ? { path, raw } : { path }
+  const text = await call<string>('read_note', how).catch(() => null)
   if (text !== null) return { kind: 'text', text }
-  return (await fileThere(path, raw)) ? { kind: 'unread' } : { kind: 'gone' }
+  return (await call<boolean>('file_there', how).catch(() => true)) ? { kind: 'unread' } : { kind: 'gone' }
 }
+export const look = (path: string, raw = false): Promise<Read> => lookThrough(invoke, path, raw)
 export const readText = (path: string): Promise<string | null> =>
   look(path).then((read) => (read.kind === 'text' ? read.text : null))
 export async function keepVersion(path: string, content: string): Promise<void> {

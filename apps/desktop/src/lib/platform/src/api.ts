@@ -143,6 +143,7 @@ export {
   keepVersion,
   landedAt,
   look,
+  lookThrough,
   readText,
   writeArrived,
   writeInTurn,

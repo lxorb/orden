@@ -1,3 +1,4 @@
+import { absurd } from '@orden/contracts'
 import {
   foreignCopy,
   inForeignCopy,
@@ -35,7 +36,7 @@ import { project, wrote } from './project'
 import { keepLosers, rejoin } from './rejoin'
 import { againstBytes } from './records'
 import { type Change, type EntryRow, type SyncStore } from './store'
-import { absurd, type World, wordsToKeep } from './world'
+import { type World, wordsToKeep } from './world'
 
 type Listeners = { [T in keyof EngineEvents]: Set<(event: EngineEvents[T]) => void> }
 export interface Starting {
