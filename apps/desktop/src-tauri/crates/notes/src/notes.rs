@@ -60,14 +60,29 @@ pub fn write_note(
         let top = chosen(&app, &top)?;
         return fresh_written(&target, &top, content.as_bytes(), taken.unwrap_or_default());
     }
-    if !may_arrive(arrived) && !target.exists() && target.starts_with(spaces_dir(&app)?) {
+    let spaces = spaces_dir(&app)?;
+    if !may_arrive(arrived) && !target.exists() && target.starts_with(&spaces) {
         named_for_every_machine(&target)?;
     }
-    note_written(&target, &path, &content).map(|()| None)
+    note_written(&spaces, &target, &path, &content).map(|()| None)
 }
-fn note_written(target: &Path, shown: &str, content: &str) -> Result<(), String> {
+fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Result<(), String> {
+    if fs::symlink_metadata(target).is_ok_and(|meta| meta.is_file()) && words_of(target).is_err() {
+        aside_unless_gone(spaces, target)?;
+    }
     let body = as_written(target, content);
     write_file(target, shown, body.as_bytes())
+}
+fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
+    match crate::trash::set_aside(spaces, target) {
+        Err(_)
+            if fs::symlink_metadata(target)
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            Ok(())
+        }
+        done => done.map(drop),
+    }
 }
 fn as_written(target: &Path, content: &str) -> String {
     let body = if crlf(target) {
@@ -417,7 +432,110 @@ mod tests {
         super::bytes_written(Path::new(&path), &path, &base64)
     }
     fn write_note(path: String, content: String) -> Result<(), String> {
-        super::note_written(Path::new(&path), &path, &content)
+        let target = Path::new(&path);
+        super::note_written(target.parent().expect("a folder"), target, &path, &content)
+    }
+    fn set_aside(dir: &tempfile::TempDir) -> Vec<std::path::PathBuf> {
+        let Ok(slots) = fs::read_dir(dir.path().join(orden_base::paths::TRASH)) else {
+            return Vec::new();
+        };
+        slots
+            .filter_map(Result::ok)
+            .filter(|slot| slot.path().is_dir())
+            .flat_map(|slot| fs::read_dir(slot.path()).expect("a slot").filter_map(Result::ok))
+            .map(|held| held.path())
+            .collect()
+    }
+    #[test]
+    fn a_save_over_a_file_that_is_not_words_keeps_its_bytes_in_recently_deleted() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let target = path(&dir, "note.md");
+        fs::write(&target, [0xff, 0xfe, 0x00, b'x']).expect("a file that is not words");
+        write_note(target.clone(), "new\n".to_string()).expect("the write to land");
+        assert_eq!(fs::read(&target).expect("the file back"), b"new\n");
+        let kept = set_aside(&dir);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(fs::read(&kept[0]).expect("the old bytes"), [0xff, 0xfe, 0x00, b'x']);
+        let manifest = dir.path().join(orden_base::paths::TRASH).join("manifest.json");
+        assert!(fs::read_to_string(manifest).expect("the manifest").contains("note.md"));
+    }
+    #[test]
+    fn a_save_over_a_note_too_large_to_read_keeps_it_in_recently_deleted() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let target = path(&dir, "huge.md");
+        fs::File::create(&target)
+            .and_then(|file| file.set_len(super::MOST_NOTE_BYTES + 1))
+            .expect("a note past the limit");
+        write_note(target.clone(), "small\n".to_string()).expect("the write to land");
+        assert_eq!(fs::read(&target).expect("the file back"), b"small\n");
+        let kept = set_aside(&dir);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(fs::metadata(&kept[0]).expect("the old note").len(), super::MOST_NOTE_BYTES + 1);
+    }
+    #[test]
+    fn a_save_over_words_an_empty_file_or_nothing_sets_nothing_aside() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        fs::write(path(&dir, "words.md"), "old words\n").expect("a note");
+        fs::write(path(&dir, "empty.md"), "").expect("an empty note");
+        for name in ["words.md", "empty.md", "none.md"] {
+            write_note(path(&dir, name), "new\n".to_string()).expect("the write to land");
+            assert_eq!(fs::read(path(&dir, name)).expect("the file back"), b"new\n");
+        }
+        assert!(!dir.path().join(orden_base::paths::TRASH).exists());
+    }
+    #[test]
+    fn a_save_that_cannot_set_the_old_file_aside_writes_nothing() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        fs::write(dir.path().join(orden_base::paths::TRASH), "").expect("a trash that cannot hold");
+        let target = path(&dir, "note.md");
+        fs::write(&target, [0xff, b'x']).expect("a file that is not words");
+        assert!(write_note(target.clone(), "new\n".to_string()).is_err());
+        assert_eq!(fs::read(&target).expect("the file untouched"), [0xff, b'x']);
+    }
+    #[test]
+    fn a_file_gone_before_it_could_be_set_aside_does_not_stop_the_save() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let gone = dir.path().join("gone.md");
+        assert_eq!(super::aside_unless_gone(dir.path(), &gone), Ok(()));
+        write_note(path(&dir, "gone.md"), "new\n".to_string()).expect("the write to land");
+        assert_eq!(fs::read(&gone).expect("the file back"), b"new\n");
+        assert!(set_aside(&dir).is_empty());
+    }
+    #[test]
+    fn a_save_over_words_behind_a_mark_sets_nothing_aside() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let target = path(&dir, "marked.md");
+        fs::write(&target, b"\xEF\xBB\xBFold\n").expect("a marked note");
+        write_note(target.clone(), "new\n".to_string()).expect("the write to land");
+        assert_eq!(fs::read(&target).expect("the file back"), b"\xEF\xBB\xBFnew\n");
+        assert!(set_aside(&dir).is_empty());
+    }
+    #[test]
+    fn a_utf16_file_is_set_aside_once_and_the_next_save_keeps_nothing_more() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let target = path(&dir, "wide.md");
+        fs::write(&target, [0xff, 0xfe, b'h', 0, b'i', 0]).expect("a utf-16 file");
+        write_note(target.clone(), "one\n".to_string()).expect("the first save");
+        write_note(target.clone(), "two\n".to_string()).expect("the second save");
+        assert_eq!(fs::read(&target).expect("the file back"), b"two\n");
+        let kept = set_aside(&dir);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(fs::read(&kept[0]).expect("the old bytes"), [0xff, 0xfe, b'h', 0, b'i', 0]);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_save_over_a_link_still_replaces_the_link_and_sets_nothing_aside() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let elsewhere = tempfile::tempdir().expect("another folder");
+        let linked = elsewhere.path().join("raw.md");
+        fs::write(&linked, [0xff, b'x']).expect("a file that is not words");
+        let target = path(&dir, "note.md");
+        std::os::unix::fs::symlink(&linked, &target).expect("a link");
+        write_note(target.clone(), "new\n".to_string()).expect("the write to land");
+        assert!(!fs::symlink_metadata(&target).expect("the note").file_type().is_symlink());
+        assert_eq!(fs::read(&target).expect("the file back"), b"new\n");
+        assert_eq!(fs::read(&linked).expect("the linked file"), [0xff, b'x']);
+        assert!(set_aside(&dir).is_empty());
     }
     #[test]
     fn a_name_windows_keeps_lands_when_it_arrived_and_not_when_it_is_new() {

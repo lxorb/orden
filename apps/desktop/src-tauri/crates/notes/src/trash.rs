@@ -81,6 +81,11 @@ fn trashed(
         }
     })
 }
+pub(crate) fn set_aside(base: &Path, source: &Path) -> Result<TrashEntry, String> {
+    let (from, name) = manifest_place(base, source)?;
+    let _guard = MANIFEST_LOCK.held();
+    trashed(&trash_in(base)?, source, from, name, "note".into(), true, false)
+}
 #[tauri::command(async)]
 pub fn trash_words(app: AppHandle, path: String, content: String) -> Result<TrashEntry, String> {
     let (_, from, name) = placed(&app, &path)?;
@@ -266,7 +271,10 @@ pub fn purge_trash_older_than(app: AppHandle, age: u64) -> Result<u32, String> {
     Ok(u32::try_from(old.len()).unwrap_or(u32::MAX))
 }
 fn trash_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = spaces_dir(app)?.join(TRASH);
+    trash_in(&spaces_dir(app)?)
+}
+fn trash_in(base: &Path) -> Result<PathBuf, String> {
+    let dir = base.join(TRASH);
     made(&dir)?;
     Ok(dir)
 }
