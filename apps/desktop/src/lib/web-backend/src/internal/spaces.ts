@@ -89,7 +89,11 @@ export async function keptCameFrom(): Promise<{ root: string; from: string }[]> 
   await keptSpaces()
   return [...fromOf].map(([root, from]) => ({ root, from }))
 }
-export function keptFolder(root: string): { name: string; readText(path: string): Promise<string | null> } | null {
+export function keptFolder(root: string): {
+  name: string
+  readText(path: string): Promise<string | null>
+  read(path: string): Promise<Uint8Array | null>
+} | null {
   const found = mountOf(root)
   return found && !found.inside ? found.mount.folder : null
 }

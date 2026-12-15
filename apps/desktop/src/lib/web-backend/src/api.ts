@@ -14,6 +14,7 @@ interface Space {
 interface KeptFolder {
   name: string
   readText(path: string): Promise<string | null>
+  read(path: string): Promise<Uint8Array | null>
 }
 interface WebMeta {
   get(key: string): Promise<string | undefined>

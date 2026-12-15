@@ -88,6 +88,13 @@ async function backupOf(from: string, rest: string): Promise<string | null> {
   }
   return null
 }
+type Kept = NonNullable<Awaited<ReturnType<typeof keptFolder>>>
+async function keptText(kept: Kept, rest: string): Promise<string> {
+  const text = await kept.readText(rest)
+  if (text !== null) return text
+  if ((await kept.read(rest)) !== null) throw new Error(`${rest} will not read, so nothing is written over it`)
+  return ''
+}
 async function leftBehind(add: Add): Promise<number> {
   const left = await crate<string | null>('shortcuts_left_inbox').catch(() => null)
   if (!left) return 0
@@ -98,7 +105,7 @@ async function leftBehind(add: Add): Promise<number> {
     const now = await textOf(left)
     if (now === null) return 0
     const marker = joinPath(kept.name, TAKEN)
-    const before = (await textOf(marker)) ?? (await backupOf(from, rest)) ?? (await kept.readText(rest)) ?? ''
+    const before = (await textOf(marker)) ?? (await backupOf(from, rest)) ?? (await keptText(kept, rest))
     if (before === now) return 0
     let count = 0
     for (const task of tasksSince(before, now)) {
@@ -115,12 +122,21 @@ async function exclusive<T>(run: () => Promise<T>): Promise<T> {
   if (!locks || !(await locksWork(locks))) return run()
   return locks.request(TAKING, run) as Promise<T>
 }
+let said = ''
 export const takeAdded = (add: Add = addedHere): Promise<number> =>
   exclusive(async () => {
-    const behind = await leftBehind(add).catch((error: unknown) => {
-      log('warn', `shortcuts: the old inbox was not read: ${String(error)}`)
-      return 0
-    })
+    const behind = await leftBehind(add).then(
+      (count) => {
+        said = ''
+        return count
+      },
+      (error: unknown) => {
+        const words = `shortcuts: the old inbox was not read: ${String(error)}`
+        if (words !== said) log('warn', words)
+        said = words
+        return 0
+      },
+    )
     return behind + (await waiting(add))
   })
 export async function hearShortcuts(): Promise<void> {

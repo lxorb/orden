@@ -54,7 +54,9 @@ vi.mock('../../web-backend/src/api', async (importOriginal) => ({
       path === '/Orden/.orden/Notes/Notes'
         ? {
             name: '/Orden/.orden/Notes',
-            readText: (rel: string) => Promise.resolve(disk.kept.get(rel) ?? null),
+            readText: (rel: string) => Promise.resolve(disk.odd.has(rel) ? null : (disk.kept.get(rel) ?? null)),
+            read: (rel: string) =>
+              Promise.resolve(disk.kept.has(rel) ? new TextEncoder().encode(disk.kept.get(rel)) : null),
           }
         : null,
     ),
@@ -123,6 +125,15 @@ describe('a task an older build wrote into the folder a space was moved out of',
     expect(await takeAdded(add)).toBe(0)
     expect(added).toEqual([])
     expect(disk.notes.get(marker)).toBe('not words')
+  })
+  test('is not added again where the kept copy, with no mark and no backup, will not read (lxorb/orden-issues#2240)', async () => {
+    disk.left = OLD
+    disk.notes.set(OLD, '- [ ] old\n- [ ] new one\n')
+    disk.kept.set('.Inbox.md', 'not words')
+    disk.odd.add('.Inbox.md')
+    expect(await takeAdded(add)).toBe(0)
+    expect(added).toEqual([])
+    expect(disk.notes.has(`/Orden/.orden/Notes/${TAKEN}`)).toBe(false)
   })
   test('is left alone in a folder that is still a space', async () => {
     disk.left = '/Orden/Work/.Inbox.md'
