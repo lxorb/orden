@@ -28,8 +28,8 @@ beforeEach(async () => {
   }
 })
 afterEach(() => {
-  env.close()
   vi.useRealTimers()
+  env.close()
 })
 async function baseFile(path: string, yaml: string) {
   const hash = 'b'.repeat(64)

@@ -2265,7 +2265,10 @@ describe('to-dos and bases', () => {
   afterEach(async () => {
     vi.useRealTimers()
     const { todos } = await import('../src/lib/tasks-model/src/api')
-    for (const one of todos.todos.filter((todo) => !existing.has(todo.id))) await todos.remove(one.id)
+    const added = todos.todos.filter((todo) => !existing.has(todo.id))
+    const removed = await Promise.allSettled(added.map((one) => todos.remove(one.id)))
+    const failed = removed.find((one) => one.status === 'rejected')
+    if (failed) throw failed.reason
   })
   test('a todo is listed, added and changed through the model, with no space', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
