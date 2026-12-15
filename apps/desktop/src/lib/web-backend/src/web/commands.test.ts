@@ -1104,6 +1104,11 @@ describe('reading a whole space for the link index', () => {
     expect(found.notes.at(-1)?.path).toBe(`note-${String(MANY - 1).padStart(3, '0')}.md`)
     expect(found.notes[5]?.links).toHaveLength(1)
   })
+  test('does not find the links of a note whose place now holds bytes that are not words (#2263)', async () => {
+    await write('/Notes/N.md', 'see [[Other]]\n')
+    await webInvoke('write_bytes', { path: '/Notes/N.md', base64: '//4=' })
+    expect((await scan()).notes.map((one) => one.path)).not.toContain('N.md')
+  })
   test('leaves out the scaffolding and keeps the files beside the notes', async () => {
     await write('/Notes/Idea.md', '# idea')
     await write('/Notes/Deep/.keep', '')
