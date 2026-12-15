@@ -1,6 +1,7 @@
 import { rowName, shownName } from '../../platform/src/api'
 import {
   bringMade,
+  holdUnread,
   goes,
   lostBytes,
   type Making,
@@ -142,6 +143,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
   const making: Making = { ready: new Set(), held: new Set() }
   for (let round = 0; round < 1000; round += 1) {
     if (!(await bringMade(core, space, alive, room, making))) return false
+    await holdUnread(core, space, making)
     if (!space.outbox.some((one) => goes(one, making))) return true
     const waiting = space.outbox.filter((one) => one.record.t === 'op' && !one.record.sent)
     const folded = fitted(

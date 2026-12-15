@@ -2,6 +2,7 @@ import { OPS_BATCH, type CreateOp, type Op } from '@orden/sync-core'
 import type { Core, Holding, Refusal } from './core'
 import { shownName } from '../../platform/src/api'
 import { readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
+import { shapeOf } from './kinds'
 import { againstBytes, outgoingBytes } from './records'
 import type { Outboxed, SpaceState } from './places'
 import { put, type Change, type EntryRow } from './store'
@@ -128,6 +129,18 @@ async function raised(
   }
   if (stored === 'full' && fits) room.least = size
   return taken(core, entry, read.hash, stored, room)
+}
+export async function holdUnread(core: Core, space: SpaceState, making: Making): Promise<void> {
+  for (const one of space.outbox) {
+    if (one.record.t !== 'op' || one.record.sent) continue
+    const op = one.record.op
+    if (op.t !== 'create' || !shapeOf(op.kind) || making.held.has(op.id)) continue
+    const entry = space.entries.get(op.id)
+    if (!entry?.local_path || (await core.doc(op.id))?.text()) continue
+    if ((await core.world.disk.look(core.world.join(space.row.root, entry.local_path))).kind !== 'unread') continue
+    making.held.add(op.id)
+    readRefused(core, entry)
+  }
 }
 export async function bringMade(
   core: Core,

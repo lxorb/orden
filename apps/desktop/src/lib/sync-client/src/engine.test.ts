@@ -2290,3 +2290,47 @@ describe('a note another device deletes, whose file here does not read as words'
     expect(here.disk.trashed.map((gone) => gone.bytes)).toEqual([latin])
   })
 })
+describe('a note whose create waits to be sent while its file does not read as words (lxorb/orden-issues#2238)', () => {
+  const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x0a])
+  async function waiting() {
+    const here = await device()
+    here.online = false
+    const at = `${ROOT}/Latin.md`
+    await here.disk.writeBytes(at, latin)
+    await here.engine.created(at, false)
+    here.online = true
+    return { here, at, names: async () => (await here.account.view()).entries.map((one) => one.name) }
+  }
+  test('is not sent as an empty note, and is sent with its words once it reads', async () => {
+    const { here, at, names } = await waiting()
+    await here.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    expect(await names()).not.toContain('Latin.md')
+    expect(here.disk.bytes.get(at)).toEqual(latin)
+    await here.disk.write(at, '# Latin, saved again as words\n')
+    await here.engine.foreign(at)
+    await here.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    const view = await here.account.view()
+    const note = view.entries.find((one) => one.name === 'Latin.md')
+    expect(view.texts[note?.id ?? '']).toBe('# Latin, saved again as words\n')
+  })
+  test('deleted while it waits, never reaches the account', async () => {
+    const { here, at, names } = await waiting()
+    await here.engine.pass(SPACE)
+    await here.disk.remove(at, 'file')
+    await here.engine.removed(at)
+    await here.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    expect(await names()).not.toContain('Latin.md')
+    expect(here.engine.core.spaces.get(SPACE)?.outbox).toEqual([])
+  })
+  test('an empty note that reads as no words is sent as it is', async () => {
+    const here = await device()
+    const at = `${ROOT}/Empty.md`
+    await here.disk.write(at, '')
+    await here.engine.created(at, false)
+    await here.engine.pass(SPACE)
+    expect((await here.account.view()).entries.map((one) => one.name)).toContain('Empty.md')
+  })
+})
