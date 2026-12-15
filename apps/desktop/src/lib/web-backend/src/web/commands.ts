@@ -190,15 +190,23 @@ export function readsAsText(path: string): boolean {
     /\.(base|url|webloc|term|chat)$/i.test(path)
   )
 }
-const wordsOf = (base64: string) => new TextDecoder().decode(fromBase64(base64))
+const strictWords = new TextDecoder('utf-8', { fatal: true })
+function wordsOf(base64: string): string | null {
+  try {
+    return strictWords.decode(fromBase64(base64))
+  } catch {
+    return null
+  }
+}
 async function writeBytes(path: string, base64: string, type: string) {
   const at = normalise(path)
-  if (!readsAsText(at)) {
+  const words = readsAsText(at) ? wordsOf(base64) : null
+  if (words === null) {
     await assets.put({ path: at, type, data: base64, modified: now() })
     return
   }
   if (await assets.get(at)) await assets.remove(at)
-  await writeNote(at, wordsOf(base64))
+  await writeNote(at, words)
 }
 async function textRow(path: string): Promise<FileRow | undefined> {
   const at = normalise(path)
@@ -206,12 +214,15 @@ async function textRow(path: string): Promise<FileRow | undefined> {
   if (!readsAsText(at)) return file
   const asset = await assets.get(at)
   if (!asset) return file
-  await assets.remove(at)
   if (file && file.modified >= asset.modified) {
+    await assets.remove(at)
     await files.put(file)
     return file
   }
-  await writeNote(at, wordsOf(asset.data))
+  const words = wordsOf(asset.data)
+  if (words === null) return undefined
+  await assets.remove(at)
+  await writeNote(at, words)
   return await files.get(at)
 }
 async function wordsAt(path: string, raw: unknown): Promise<FileRow | undefined> {
@@ -226,28 +237,25 @@ function pieceOf(base64: string, start: number, most: number): Uint8Array {
   return bytes.slice(start - group * 3, start - group * 3 + most)
 }
 async function readFile(path: string, start: number, most: number, raw: unknown): Promise<ArrayBufferLike> {
-  const asset = readsAsText(path) ? undefined : await assets.get(normalise(path))
+  const text = readsAsText(path) ? await wordsAt(path, raw) : undefined
+  const asset = text ? undefined : await assets.get(normalise(path))
   if (asset) return pieceOf(asset.data, start, most).buffer
-  const words = await wordsAt(path, raw)
+  const words = text ?? (await wordsAt(path, raw))
   if (!words) throw new Error(`no file at ${path}`)
   return new TextEncoder().encode(words.content).slice(start, start + most).buffer
 }
-const strictWords = new TextDecoder('utf-8', { fatal: true })
-function isWords(base64: string): boolean {
-  try {
-    strictWords.decode(fromBase64(base64))
-    return true
-  } catch {
-    return false
-  }
+async function noteAt(path: string, raw: unknown): Promise<string | null> {
+  const row = await wordsAt(path, raw)
+  if (row && !tooLarge(row.content)) return row.content
+  if (row) throw new Error(TOO_LARGE)
+  if (await assets.get(normalise(path))) throw new Error('no such note')
+  return null
 }
-async function unreadAt(path: string): Promise<boolean> {
-  const at = normalise(path)
-  const row = await files.get(at)
-  if (row) return tooLarge(row.content)
-  const asset = await assets.get(at)
-  return asset !== undefined && !(readsAsText(at) && isWords(asset.data))
-}
+const unreadAt = (path: string) =>
+  noteAt(path, true).then(
+    () => false,
+    () => true,
+  )
 async function writeNote(path: string, content: string) {
   await files.write(normalise(path), content, now(), isCanvas(path) || isPages(path) ? planeMarks(content) : undefined)
 }
@@ -804,10 +812,9 @@ async function freshAt(path: string, fresh: string, taken: unknown): Promise<str
 const below = (fresh: string, at: string) => at.slice(parent(normalise(fresh)).length).replace(/^\/+/, '')
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
-    const row = await wordsAt(path, raw)
-    if (!row) throw new Error('no such note')
-    if (tooLarge(row.content)) throw new Error(TOO_LARGE)
-    return row.content
+    const words = await noteAt(path, raw)
+    if (words === null) throw new Error('no such note')
+    return words
   },
   read_file: ({ path, start = 0, most = Infinity, raw }) => readFile(path, start, most, raw),
   async write_note({ path, content, arrived, raw, fresh, taken }) {

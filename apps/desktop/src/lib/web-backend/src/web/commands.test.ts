@@ -208,6 +208,20 @@ describe('a write over a file that will not read as words (lxorb/orden-issues#22
     expect(await trashed()).toEqual(['/Notes/photo.png'])
     expect([...disk.assets.values()].map((one) => one.data)).toEqual(['AQI='])
   })
+  test('of a note keeps bytes that are not words as they are, and reads as there but unread (#2263)', async () => {
+    await webInvoke('write_bytes', { path: '/Notes/odd.md', base64: '//4=' })
+    await expect(read('/Notes/odd.md')).rejects.toThrow()
+    expect(disk.assets.get('/Notes/odd.md')?.data).toBe('//4=')
+    expect([...new Uint8Array(await webInvoke<ArrayBuffer>('read_file', { path: '/Notes/odd.md' }))]).toEqual([
+      255, 254,
+    ])
+    const { lookThrough } = await import('../../../platform/src/api')
+    expect(await lookThrough(webInvoke, '/Notes/odd.md', true)).toEqual({ kind: 'unread' })
+    await write('/Notes/odd.md', 'words now')
+    expect(await read('/Notes/odd.md')).toBe('words now')
+    expect(await trashed()).toEqual(['/Notes/odd.md'])
+    expect([...disk.assets.values()].map((one) => one.data)).toEqual(['//4='])
+  })
   test('sets a note too large to read aside, then writes', async () => {
     disk.files.set('/Notes/Dump.md', {
       path: '/Notes/Dump.md',
