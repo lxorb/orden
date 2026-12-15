@@ -15,6 +15,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return undefined
   },
   readText: (path: string) => Promise.resolve(notes.get(path) ?? ''),
+  look: (path: string) => Promise.resolve({ kind: 'text', text: notes.get(path) ?? '' }),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })

@@ -2,7 +2,7 @@ import '../../sync-ports'
 import { expect, test, vi } from 'vitest'
 
 const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-const refused = vi.hoisted(() => ({ times: 0 }))
+const refused = vi.hoisted(() => ({ times: 0, unsure: false }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
@@ -11,6 +11,9 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     if (command === 'write_note' && refused.times > 0) {
       refused.times -= 1
       return Promise.reject(new Error('no room'))
+    }
+    if (refused.unsure && ['file_there', 'file_stamp', 'path_exists'].includes(command)) {
+      return Promise.reject(new Error('the disk would not say'))
     }
     return disk.current!.invoke(command, args)
   },
@@ -89,4 +92,13 @@ test('a write that did not go down asks the account nothing new until it has', a
   await vi.waitFor(() => expect(d.files.get(PATH)).toBe(after), { timeout: 5000 })
   await pass()
   expect(offers).toEqual(['a [[old]]\n', after])
+})
+test('a note asked for blank is not opened blank where the disk will not say whether one is there (lxorb/orden-issues#2240)', async () => {
+  await opened('')
+  d.files.delete(PATH)
+  workspace.tabs = []
+  refused.unsure = true
+  await workspace.open(`${ROOT}/b.md`, { blank: true })
+  refused.unsure = false
+  expect(workspace.tabs).toEqual([])
 })

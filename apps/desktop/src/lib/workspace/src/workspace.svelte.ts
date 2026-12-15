@@ -70,6 +70,7 @@ import {
   oneWriteAt,
   mark,
   markPainted,
+  look,
   readText,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
@@ -2140,7 +2141,8 @@ class Workspace {
     this.showTab(await this.opened.opening(path, () => this.openNote(path, options)), options)
   }
   private async openNote(path: string, options: OpenHow & { blank?: boolean }): Promise<NoteDoc | null> {
-    const found = await readText(path)
+    const read = await look(path)
+    const found = read.kind === 'text' ? read.text : null
     if (found === null && (arriving.coming.has(path) || keptAway.at(path))) {
       const waiting = this.document({
         kind: 'note',
@@ -2155,7 +2157,8 @@ class Workspace {
       this.persist()
       return waiting
     }
-    const doc = found ?? ((await unread(path)) || !options.blank ? null : '')
+    if (read.kind === 'unread') return import('./notices.svelte').then((one) => one.unread.say(path)).then(() => null)
+    const doc = found ?? (options.blank ? '' : null)
     if (doc === null) return null
     const unwritten = found === null
     const previewing = options.preview ? this.replaceablePreview() : null

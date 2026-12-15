@@ -1,4 +1,4 @@
-import { log, onDisk } from '../../platform/src/api'
+import { fileThere, log } from '../../platform/src/api'
 import { askSheet } from '@orden/contracts'
 import { UNDO_LINGER, undoToast } from '../../undo-toast/src/api'
 
@@ -32,11 +32,14 @@ class GateNote extends Lingering {
 }
 class Unread extends Lingering {
   shown = $state(false)
-  async there(path: string): Promise<boolean> {
-    if (!(await onDisk(path).catch(() => false))) return false
+  say(path: string) {
     log('warn', `open: ${path} is there and would not read`)
     this.shown = true
     this.told()
+  }
+  async there(path: string): Promise<boolean> {
+    if (!(await fileThere(path))) return false
+    this.say(path)
     return true
   }
   override dismiss() {

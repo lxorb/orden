@@ -17,7 +17,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
           ? 'bplist00\u00d1\u0001\u0002SURL'
           : command === 'read_note'
             ? '[InternetShortcut]\r\n'
-            : command === 'path_exists' && args?.path === BINARY
+            : (command === 'path_exists' || command === 'file_there') && args?.path === BINARY
               ? true
               : undefined,
     ),
