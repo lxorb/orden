@@ -3,7 +3,7 @@ import { isCanvasTarget, isChatTarget, isPagesTarget, isTermTarget, isWebTarget,
 import { SvelteMap } from 'svelte/reactivity'
 import { saysNothing } from '@orden/scan/note'
 import { ICON_COLOUR_KEY, ICON_KEY } from '../../ui-kit/src/api'
-import { isMarkdownPath, noteName, onDisk, pathKey, within, invoke } from '../../platform/src/api'
+import { isMarkdownPath, noteName, onDisk, pathKey, within, readText } from '../../platform/src/api'
 import { readWebFile } from '@orden/scan/shortcut'
 
 interface Worn {
@@ -78,10 +78,7 @@ class Elsewhere {
   }
   private async read(asked: { path: string }, key: string) {
     const { path } = asked
-    const [content, paper] = await Promise.all([
-      invoke<string>('read_note', { path }).catch(() => null),
-      isPagesTarget(path) ? holdsItsPaper(path) : false,
-    ])
+    const [content, paper] = await Promise.all([readText(path), isPagesTarget(path) ? holdsItsPaper(path) : false])
     const worn = content === null ? NOTHING : await wornBy(path, content)
     if (this.asked.get(key) === asked) this.held.set(key, { ...worn, paper })
   }

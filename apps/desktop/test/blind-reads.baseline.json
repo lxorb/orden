@@ -1,12 +1,5 @@
 {
-  "apps/desktop/src/lib/agent-docs/src/index.ts": 1,
-  "apps/desktop/src/lib/chats-client/src/places-here.svelte.ts": 2,
-  "apps/desktop/src/lib/import/src/sidebar-landing.ts": 2,
-  "apps/desktop/src/lib/link-index/src/links.svelte.ts": 2,
-  "apps/desktop/src/lib/link-index/src/marks-elsewhere.svelte.ts": 1,
   "apps/desktop/src/lib/reader-verbs/src/guarded.ts": 1,
-  "apps/desktop/src/lib/sync-store/src/sync.svelte.ts": 1,
-  "apps/desktop/src/lib/terminal/src/online/source.ts": 1,
   "apps/desktop/src/lib/web-backend/src/internal/convert.ts": 1,
   "apps/desktop/src/lib/web-backend/src/internal/work.ts": 1,
   "apps/desktop/src/lib/web-tab/src/carry-in.ts": 1,

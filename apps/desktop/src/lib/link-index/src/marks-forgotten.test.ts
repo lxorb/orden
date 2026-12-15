@@ -7,6 +7,7 @@ vi.mock('../../platform/src/api', async (original) => ({
     command === 'read_note'
       ? new Promise<string>((done) => reads.push(done))
       : Promise.reject(new Error(`no ${command} here`)),
+  readText: () => new Promise<string>((done) => reads.push(done)),
 }))
 const { elsewhere } = await import('./marks-elsewhere.svelte')
 const settled = () => new Promise((done) => setTimeout(done, 10))

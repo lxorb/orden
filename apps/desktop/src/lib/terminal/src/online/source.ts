@@ -1,7 +1,7 @@
 import { termOf } from '@orden/online/term'
 import { IMAGE_PART, type ImageKind, inputChunks, MOST_INPUT, INPUT_RATE, type ServerFrame } from '@orden/online/wire'
 import { account, ApiError, BASE } from '../../../accounts/src/api'
-import { invoke, toBase64, isDesktop, isNative } from '../../../platform/src/api'
+import { toBase64, isDesktop, isNative, readText } from '../../../platform/src/api'
 import type { Said, Source } from '../source'
 import { viewport } from '../../../ui-kit/src/api'
 import { writeFile } from '../../../file-writes/src/api'
@@ -17,7 +17,7 @@ const LOOK_EVERY = 100
 const PASS_AT_MOST = 3_000
 const ASK_EVERY = 250
 const pause = (ms: number) => new Promise((settle) => setTimeout(settle, ms))
-const noteAt = (path: string) => invoke<string>('read_note', { path }).catch(() => null)
+const noteAt = (path: string) => readText(path)
 async function termIdOf(path: string, until: number): Promise<string | null> {
   const { runner } = await import('../../../sync-client/src/api')
   for (;;) {

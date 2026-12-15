@@ -10,13 +10,13 @@ import {
   nudgeDelay,
   pollDelay,
   RECONCILE_INTERVAL,
-  invoke,
   isDesktop,
   isNative,
   joinPath,
   rootedAt,
   samePath,
   within,
+  readText,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { untrack } from 'svelte'
@@ -543,7 +543,7 @@ class Sync {
     if (id !== undefined && joined.has(id)) return
     const shown = workspace().shownText(path)
     if (shown === null) return
-    const content = await invoke<string>('read_note', { path }).catch(() => null)
+    const content = await readText(path)
     if (content === null || unixLines(content) === shown) return
     if (id !== undefined) rooms.letGoUnreached(id)
     workspace().reload(path, content)

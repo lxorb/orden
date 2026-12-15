@@ -27,6 +27,7 @@ vi.mock('../../platform/src/api', async (original) => ({
     if (command === 'read_note') return Promise.resolve('[[Plan]] the words of Home')
     return Promise.reject(new Error(`no ${command} here`))
   },
+  readText: () => Promise.resolve('[[Plan]] the words of Home'),
 }))
 const { spaceLinks } = await import('./api')
 const { startup } = await import('../../launch/src/api')

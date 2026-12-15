@@ -10,7 +10,10 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     Promise.resolve(
       command === 'read_note' && typeof args?.path === 'string' ? (notes.get(args.path) ?? '') : undefined,
     ),
-  look: (path: string) => Promise.resolve({ kind: 'text', text: notes.get(path) ?? '' }),
+  look: (path: string) => {
+    const text = notes.get(path)
+    return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
+  },
 }))
 const { chosen, pick } = await import('./picking.svelte')
 const { workspace } = await import('../../workspace/src/api')

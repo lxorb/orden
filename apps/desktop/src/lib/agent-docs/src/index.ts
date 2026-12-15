@@ -2,7 +2,7 @@ import { documentOf } from '@orden/editor'
 import { links } from '../../link-index/src/api'
 import { protection } from '../../protect/src/api'
 import { isScratchpad, pad } from '../../scratchpad/src/api'
-import { withinSpace, invoke, keepVersion } from '../../platform/src/api'
+import { withinSpace, keepVersion, readText } from '../../platform/src/api'
 import { theme } from '../../theme/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -32,7 +32,7 @@ workspace.fileOps.follow((op) => {
   if (op.op === 'removed') tracksRemoved(op.path)
   if (op.op !== 'created') return undefined
   if (op.key) tracksMoved(`unsaved:${op.key}`, op.path)
-  return tracksCame(op.path, (path) => invoke<string>('read_note', { path }).catch(() => null), op.putBack === true)
+  return tracksCame(op.path, (path) => readText(path), op.putBack === true)
 })
 export interface NoteDocs {
   readNote(at: NoteAt, include?: unknown): Promise<NoteRead>

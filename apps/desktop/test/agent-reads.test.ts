@@ -23,11 +23,6 @@ const KEPT = [
     line: '  return kind && { kind, bytes: () => fileBytes(path) }',
     why: 'a picture the person dropped or pasted on a terminal is read for the terminal',
   },
-  {
-    file: 'lib/terminal/src/online/source.ts',
-    line: "const noteAt = (path: string) => invoke<string>('read_note', { path }).catch(() => null)",
-    why: 'a terminal tab’s own session file is read to connect it, never for an agent',
-  },
 ]
 const VERBS = /import\s*\{[^}]*\b(?:verbsOf|gatedBy)\b[^}]*\}\s*from\s*'[^']*agent-verbs\/src\/api'/
 const IMPORTS = /(?:from\s*|import\(\s*)'(\.{1,2}\/[^']+)'/g

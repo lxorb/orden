@@ -50,6 +50,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       ? Promise.reject(new Error('the file is held'))
       : Promise.resolve(text)
   },
+  readText: (path: string) => Promise.resolve(disk.locked.has(path) ? null : (disk.files.get(path) ?? null)),
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: { spaces: [{ id: 'space-1', name: 'Space', root: '/space' }] },

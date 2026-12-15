@@ -1,5 +1,5 @@
 import { busy } from '../../ui-kit/src/api'
-import { folderOf, relativeTo, invoke, joinPath, safeName, withinSpace } from '../../platform/src/api'
+import { folderOf, relativeTo, joinPath, safeName, withinSpace, readText } from '../../platform/src/api'
 import { readShortcut } from '@orden/scan/shortcut'
 import { type Space, workspace } from '../../workspace/src/api'
 import { applyImport } from './apply'
@@ -63,9 +63,7 @@ async function landSpace(plan: SpacePlan, told?: Landed): Promise<Space | null> 
   return space
 }
 async function unseen(root: string, files: readonly Planned[]): Promise<Planned[]> {
-  const there = await Promise.all(
-    files.map((file) => invoke<string>('read_note', { path: joinPath(root, file.path) }).catch(() => null)),
-  )
+  const there = await Promise.all(files.map((file) => readText(joinPath(root, file.path))))
   const beside = await pagesBeside(root, files)
   return files.filter((file, at) => {
     if (file.kind !== 'note') return true
@@ -87,9 +85,7 @@ async function pagesBeside(root: string, files: readonly Planned[]): Promise<Map
     .map((entry) => withinSpace(root, entry.path))
     .filter((path): path is string => !!path && SHORTCUT.test(path))
     .filter((path) => folders.has(nameKey(folderOf(path))))
-  const read = await Promise.all(
-    held.map((path) => invoke<string>('read_note', { path: joinPath(root, path) }).catch(() => null)),
-  )
+  const read = await Promise.all(held.map((path) => readText(joinPath(root, path))))
   const pages = new Map<string, Set<string>>()
   held.forEach((path, at) => {
     const shortcut = readShortcut(read[at])

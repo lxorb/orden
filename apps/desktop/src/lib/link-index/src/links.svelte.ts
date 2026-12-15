@@ -596,7 +596,7 @@ class Links {
         this.fileAdded(relative)
         return
       }
-      const content = await invoke<string>('read_note', { path }).catch(() => null)
+      const content = await readText(path)
       if (content !== null && this.scans === mine) this.saved(path, content, false, true)
       if (isPagesTarget(relative) && (await onDisk(paperOf(path))) && this.scans === mine) {
         this.fileAdded(paperOf(relative))
@@ -1236,8 +1236,7 @@ class Links {
     if (found === null || root === null) return null
     const path = insideSpace(root, found)
     if (this.lockedAt(path)) return null
-    const text =
-      root === other ? await invoke<string>('read_note', { path }).catch(() => null) : await this.readNote(found)
+    const text = root === other ? await readText(path) : await this.readNote(found)
     return text === null ? null : { path, text }
   }
   relativeTarget(link: FoundLink, from: string | null): string | null {
