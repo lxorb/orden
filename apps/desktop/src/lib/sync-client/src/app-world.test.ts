@@ -91,7 +91,7 @@ vi.mock('../../crate/src/api', async (original) => ({
   scanSpace: () => Promise.resolve([]),
 }))
 const { appWorld } = await import('./app-world')
-const { invoke, oneWriteAt } = await import('../../platform/src/api')
+const { invoke, look, oneWriteAt } = await import('../../platform/src/api')
 beforeEach(() => {
   rootIs.there = true
   rootIs.mounted = false
@@ -104,6 +104,26 @@ beforeEach(() => {
   deleted.length = 0
   host.native = false
   host.unsure = false
+})
+describe('one look at a file, for sync and for everyone else', () => {
+  for (const native of [true, false]) {
+    test(`sync and the platform tell a note, a missing file and an unreadable one apart alike (${native ? 'native' : 'web'})`, async () => {
+      notes.set('/s/Plan.md', 'plan')
+      unreadable.add('/s/Odd.md')
+      const { disk } = appWorld(() => null, {} as Parameters<typeof appWorld>[1])
+      host.native = native
+      const seen = async (path: string) => {
+        const ours = await disk.look(path)
+        expect(await look(path, !native)).toEqual(ours)
+        return ours
+      }
+      expect(await seen('/s/Plan.md')).toEqual({ kind: 'text', text: 'plan' })
+      expect(await seen('/s/Gone.md')).toEqual({ kind: 'gone' })
+      expect(await seen('/s/Odd.md')).toEqual({ kind: 'unread' })
+      host.unsure = true
+      expect(await seen('/s/Gone.md')).toEqual({ kind: 'unread' })
+    })
+  }
 })
 describe("the browser's disk, as the v2 engine sees it", () => {
   const telling = {} as Parameters<typeof appWorld>[1]
