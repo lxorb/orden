@@ -29,6 +29,8 @@ const world = vi.hoisted(() => {
         const held = here.disk.get(path)
         return held === undefined ? Promise.reject(new Error(`no ${path}`)) : answer(held)
       }
+      case 'file_there':
+        return answer(here.disk.has(path))
       case 'write_note':
         here.disk.set(path, text(args.content))
         return answer(undefined)

@@ -4,11 +4,13 @@ import { apart } from './apart'
 import { record } from '../../sync-mirror/src/api'
 
 const wrote: { command: string; path: string; content: string }[] = []
+const odd = new Set<string>()
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     wrote.push({ command, path: text(args.path), content: text(args.content) })
     if (command === 'read_note') return Promise.reject(new Error('no such file'))
+    if (command === 'file_there') return Promise.resolve(odd.has(text(args.path)))
     return Promise.resolve(undefined)
   },
   joinPath: (...parts: string[]) => parts.join('/'),
@@ -20,6 +22,7 @@ const THEIRS = '# Plan\n\nwhat the room holds\n'
 describe('a device and the room that each wrote while apart', () => {
   beforeEach(() => {
     wrote.length = 0
+    odd.clear()
     record.forgetEverything()
   })
   test("keeps the room's copy beside the note and then offers its own", async () => {
@@ -28,6 +31,14 @@ describe('a device and the room that each wrote while apart', () => {
       { command: 'write_note', path: conflictPath(NOTE.path), content: THEIRS },
     ])
     expect(record.clashes).toEqual([])
+  })
+  test("sets a file that will not read under the room's copy's name aside before writing there (lxorb/orden-issues#2240)", async () => {
+    odd.add(conflictPath(NOTE.path))
+    expect(await apart('both', NOTE, THEIRS)).toBe('offer')
+    expect(wrote.filter((one) => one.command !== 'read_note' && one.command !== 'file_there')).toEqual([
+      { command: 'trash_item', path: conflictPath(NOTE.path), content: '' },
+      { command: 'write_note', path: conflictPath(NOTE.path), content: THEIRS },
+    ])
   })
   test('lets the later copy stand for the rule that says so', async () => {
     expect(await apart('newest', NOTE, THEIRS)).toBe('take')

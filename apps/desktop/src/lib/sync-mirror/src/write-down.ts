@@ -1,4 +1,5 @@
-import { invokeArriving, writeArrived } from '../../platform/src/api'
+import { absurd, type Read } from '@orden/contracts'
+import { invokeArriving, look, writeArrived } from '../../platform/src/api'
 
 export class NotWritten extends Error {
   constructor(
@@ -8,10 +9,24 @@ export class NotWritten extends Error {
     super(cause instanceof Error ? cause.message : String(cause))
   }
 }
+const known = (was: string | null): Read => (was === null ? { kind: 'gone' } : { kind: 'text', text: was })
 export async function writeDown(path: string, content: string, was?: string | null) {
-  const previous = was === undefined ? await invokeArriving<string>('read_note', { path }).catch(() => null) : was
-  if (previous !== null && previous !== content && previous.trim()) {
-    await invokeArriving('snapshot_note', { path, content: previous }).catch(() => undefined)
+  const seen = was === undefined ? await look(path) : known(was)
+  switch (seen.kind) {
+    case 'text':
+      if (seen.text !== content && seen.text.trim()) {
+        await invokeArriving('snapshot_note', { path, content: seen.text }).catch(() => undefined)
+      }
+      break
+    case 'unread':
+      await invokeArriving('trash_item', { path, kind: 'note', alone: true, arrived: true }).catch((error: unknown) => {
+        throw new NotWritten(path, error)
+      })
+      break
+    case 'gone':
+      break
+    default:
+      absurd(seen)
   }
   await writeArrived(path, content).catch((error: unknown) => {
     throw new NotWritten(path, error)

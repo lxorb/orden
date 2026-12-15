@@ -40,6 +40,7 @@ const fake = vi.hoisted(() => {
   const text = (value: unknown) => (typeof value === 'string' ? value : '')
   function invoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
     const path = text(args.path)
+    if (command === 'file_there') return Promise.resolve(disk.has(path) as T)
     if (command === 'read_note') {
       const held = disk.get(path)
       if (held === undefined) return Promise.reject(new Error(`no such file: ${path}`))
