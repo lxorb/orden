@@ -115,8 +115,7 @@ export async function pdfHighlights(call: Call): Promise<AgentAnswer> {
       }))
       if (typeof written === 'string') throw new Refused('failed', HELD[written])
       marksWritten(path)
-      const comment = maybe(call, 'comment') === null ? {} : { comment: 'not kept' }
-      return done({ id: mark.id, page: mark.page, text: mark.text, ...comment })
+      return done({ id: mark.id, page: mark.page, text: mark.text })
     }
     default:
       throw new Refused('bad_arguments', 'op is one of list, add')

@@ -1,3 +1,4 @@
+import { agentArguments } from '../../../agent-protocol/src/api'
 import { isDesktop, invoke } from '../../../platform/src/api'
 import type { Provider } from '../../../ai-providers/src/api'
 import { READER_TABS, rightsKey } from '../../../ai-providers/src/api'
@@ -83,8 +84,10 @@ export const crateTools: Tools = {
   async call(provider, mode, name, args, thread) {
     try {
       if (name === 'run_agent' || name === 'agent_result') {
+        const checked = await agentArguments(name, record(args))
+        if ('refused' in checked) return { text: checked.refused, images: [], error: true }
         const { answerText, helperHere } = await import('../helpers/run')
-        const answered = await helperHere(name, record(args), { thread: thread?.id ?? null, mode, ...reachOf(thread) })
+        const answered = await helperHere(name, checked.args, { thread: thread?.id ?? null, mode, ...reachOf(thread) })
         return {
           text: answerText(answered),
           images: [],

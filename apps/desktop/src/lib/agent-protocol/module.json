@@ -1,5 +1,5 @@
 {
   "name": "agent-protocol",
   "layer": "foundation",
-  "dependsOn": ["contracts"]
+  "dependsOn": ["contracts", "platform"]
 }

@@ -134,7 +134,7 @@ export interface AppCommandsPort {
   rows(view: object | undefined): Promise<readonly CommandExtension[]>
 }
 export interface EditorMenuPort {
-  show(event: MouseEvent, view: object, path: string | null): void
+  show(event: { readonly clientX: number; readonly clientY: number }, view: object, path: string | null): void
 }
 export interface SurfacePorts {
   readonly 'commands.app': AppCommandsPort

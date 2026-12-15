@@ -96,8 +96,8 @@ describe('an agent given every space', () => {
     expect(added).toEqual([{ title: 'Call mum', done: false }])
     expect('space' in made).toBe(false)
   })
-  test('changes a todo and drops a space it is given', async () => {
-    await updateTask({ verb: 'update_task', caller: caller('all'), args: { id: 't2', done: true, space: 'A' } })
+  test('changes a todo, which belongs to no space', async () => {
+    await updateTask({ verb: 'update_task', caller: caller('all'), args: { id: 't2', done: true } })
     expect(updates).toEqual([{ id: 't2', patch: { done: true } }])
   })
 })

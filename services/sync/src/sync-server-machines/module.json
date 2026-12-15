@@ -4,6 +4,7 @@
   "dependsOn": [
     "bases",
     "chats",
+    "contracts",
     "markdown",
     "online",
     "rooms",

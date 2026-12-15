@@ -674,6 +674,9 @@ importers:
       '@orden/chats':
         specifier: workspace:*
         version: link:../../packages/chats
+      '@orden/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@orden/markdown':
         specifier: workspace:*
         version: link:../../packages/markdown

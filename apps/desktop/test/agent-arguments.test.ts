@@ -13,10 +13,6 @@ const TABLES = [
   'explorer/src/agent-verbs.ts',
 ].map((one) => join(SOURCE, 'lib', one))
 const READERS = new Set(['need', 'maybe', 'text', 'flag', 'count', 'said', 'words', 'yes', 'side'])
-const READ_TO_TURN_DOWN: Readonly<Record<string, readonly string[]>> = {
-  create_note: ['tab'],
-  pdf_highlights: ['comment'],
-}
 interface Tool {
   name: string
   inputSchema: { properties?: Record<string, unknown> }
@@ -177,15 +173,14 @@ describe('an agent verb reads only the arguments its tool names', () => {
     expect([...(reads.get('add_task') ?? [])]).toEqual(expect.arrayContaining(['title', 'startTime', 'deadlineTime']))
     expect([...(reads.get('react') ?? [])]).toEqual(expect.arrayContaining(['on', 'emoji']))
   })
+  test('every verb ran() runs has its tool’s schema, as an agent’s call to one without is refused', () => {
+    expect([...reads.keys()].filter((verb) => !TOOLS.has(verb))).toEqual([])
+  })
   test('every argument a verb reads is in its tool’s schema, or an alias in the one table', () => {
     const strays = [...reads].flatMap(([verb, names]) => {
-      const named = TOOLS.get(verb)
-      if (!named) return []
+      const named = TOOLS.get(verb) ?? []
       const aliases = Object.keys(AGENT_ALIASES[verb] ?? {})
-      const refused = READ_TO_TURN_DOWN[verb] ?? []
-      return [...names]
-        .filter((one) => !named.includes(one) && !aliases.includes(one) && !refused.includes(one))
-        .map((one) => `${verb}: ${one}`)
+      return [...names].filter((one) => !named.includes(one) && !aliases.includes(one)).map((one) => `${verb}: ${one}`)
     })
     expect(strays).toEqual([])
   })

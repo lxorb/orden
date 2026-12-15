@@ -13,6 +13,7 @@ import { answerThreadSpaces, callerOf, type Caller, READER } from '../src/lib/au
 import { AGENT_WINDOW_VERBS } from '../src/lib/agent-protocol/src/api'
 import { type FileOp, FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
 import { freshAnswer, memoryStorage } from './disk'
+import { TOOL_TABLE } from './tool-table'
 
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
@@ -268,7 +269,8 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
 }
 vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: (command: string, args?: Record<string, unknown>) => crate(command, args),
+  invoke: (command: string, args?: Record<string, unknown>) =>
+    command === 'ai_tool_table' ? Promise.resolve(TOOL_TABLE) : crate(command, args),
 }))
 vi.mock('../src/lib/crate/src/native', async (original) => ({
   ...(await original<typeof import('../src/lib/crate/src/native')>()),
@@ -835,8 +837,14 @@ describe('another space, without switching', () => {
     const listed = await call('list_spaces', {})
     expect(listed).toMatchObject({ result: [{ name: 'Work', open: true }, { name: 'Home' }] })
     expect(JSON.stringify(listed)).not.toContain('Secret')
-    for (const verb of ['read_note', 'list_notes', 'search_notes', 'trash_file']) {
-      expect(await call(verb, { space: 'Secret', path: 'Diary', query: 'x' }), verb).toMatchObject({
+    const asked: Record<string, Record<string, unknown>> = {
+      read_note: { path: 'Diary' },
+      list_notes: {},
+      search_notes: { query: 'x' },
+      trash_file: { path: 'Diary' },
+    }
+    for (const [verb, args] of Object.entries(asked)) {
+      expect(await call(verb, { space: 'Secret', ...args }), verb).toMatchObject({
         code: 'no_such_space',
         message: 'there is no space called Secret',
       })
@@ -904,7 +912,7 @@ describe('the tree', () => {
 describe('the reader tabs', () => {
   test('opens behind the tab in front, and moves nothing the reader sees, whatever it was granted', async () => {
     const focused = agent({ scopes: [...EVERY, 'workspace.focus'], mode: 'autonomous' })
-    await call('workspace_tabs', { op: 'open', path: 'Pinned.md', background: false }, focused)
+    await call('workspace_tabs', { op: 'open', path: 'Pinned.md' }, focused)
     expect(workspace.openEntry).toHaveBeenCalledWith('/s/Work/Pinned.md', {
       activate: false,
       beside: true,
@@ -985,8 +993,11 @@ describe('the reader tabs', () => {
         })
       }
       expect(workspace.close).not.toHaveBeenCalledWith('x1')
-      for (const verb of ['read_terminal', 'type_terminal']) {
-        expect(await call(verb, { tab: 'x1', text: 'ls' }, onlyWork()), verb).toMatchObject({
+      for (const [verb, args] of [
+        ['read_terminal', { tab: 'x1' }],
+        ['type_terminal', { tab: 'x1', text: 'ls' }],
+      ] as const) {
+        expect(await call(verb, args, onlyWork()), verb).toMatchObject({
           code: 'no_such_tab',
         })
       }
@@ -2415,6 +2426,27 @@ describe('what the crate asks', () => {
     ).toBe('## Title\n\nA **bold** word.')
   })
 })
+describe('an agent’s call, held to its tool’s schema before any verb runs', () => {
+  test('an argument the tool does not take, or of another kind, is refused by its name', async () => {
+    expect(await call('list_notes', { folders: 'Projects' })).toMatchObject({
+      code: 'bad_arguments',
+      message: 'list_notes takes no folders.',
+    })
+    expect(await call('list_notes', { limit: 'ten' })).toMatchObject({
+      code: 'bad_arguments',
+      message: 'list_notes takes limit as a whole number.',
+    })
+    expect(await call('search_notes', { query: 'plan', space: ['Work'] })).toMatchObject({
+      message: 'search_notes takes space as words.',
+    })
+  })
+  test('null where the schema takes no null is an argument not given', async () => {
+    expect(await call('list_notes', { folder: null, kind: null })).toMatchObject({ status: 'ok' })
+  })
+  test('the reader’s own command line is not held to it, as its words come typed', async () => {
+    expect(await call('list_notes', { limit: '2' }, READER)).toMatchObject({ status: 'ok' })
+  })
+})
 describe('to-dos and bases', () => {
   const written = () => docs.writeNote.mock.calls.map((one) => String(one[2]))
   const onTodos = (verb: string, args: Record<string, unknown>) => call(verb, args, agent({ spaces: 'all' }))
@@ -2437,16 +2469,24 @@ describe('to-dos and bases', () => {
   })
   test('a todo is listed, added and changed through the model, with no space', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
-    const added = await onTodos('add_task', { text: 'Call mum', deadline: '2026-10-06', priority: 3, space: 'Work' })
+    expect(await onTodos('add_task', { text: 'Call mum', space: 'Work' })).toMatchObject({
+      code: 'bad_arguments',
+      message: 'add_task takes no space.',
+    })
+    const added = await onTodos('add_task', { text: 'Call mum', deadline: '2026-10-06', priority: 3 })
     expect(added).toMatchObject({
       result: { title: 'Call mum', deadline: '2026-10-06', priority: 3, done: false },
     })
     const id = (added as { result: { id: string } }).result.id
     expect(Object.keys(todos.todo(id) ?? {})).not.toContain('space')
-    const listed = await onTodos('list_tasks', { space: 'Secret' })
+    expect(await onTodos('list_tasks', { space: 'Secret' })).toMatchObject({
+      code: 'bad_arguments',
+      message: 'list_tasks takes no space.',
+    })
+    const listed = await onTodos('list_tasks', {})
     expect(listed).toMatchObject({ result: { total: 1, todos: [{ id, title: 'Call mum' }] } })
     expect(JSON.stringify(listed)).not.toContain('space')
-    expect(await onTodos('update_task', { id, done: true, labels: ['family'], space: 'Work' })).toMatchObject({
+    expect(await onTodos('update_task', { id, done: true, labels: ['family'] })).toMatchObject({
       result: { done: true, labels: ['family'] },
     })
     expect(Object.keys(todos.todo(id) ?? {})).not.toContain('space')
@@ -2624,9 +2664,13 @@ describe('to-dos and bases', () => {
       cleared: undefined,
     })
   })
-  test('a new todo starts not done, as the hosted server makes it', async () => {
+  test('a new todo starts not done, as the hosted server makes it, and done is no argument of add_task', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
-    const added = await onTodos('add_task', { text: 'Call mum', done: true })
+    expect(await onTodos('add_task', { text: 'Call mum', done: true })).toMatchObject({
+      code: 'bad_arguments',
+      message: 'add_task takes no done.',
+    })
+    const added = await call('add_task', { text: 'Call mum', done: true }, READER)
     const id = (added as { result: { id: string } }).result.id
     const made = todos.todo(id)
     await todos.remove(id)
@@ -2635,13 +2679,18 @@ describe('to-dos and bases', () => {
   })
   test('a priority sent as the words a terminal types is still a priority', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
-    const added = await onTodos('add_task', { text: 'Call mum', priority: '2' })
+    const typed = (verb: string, args: Record<string, unknown>) => call(verb, args, READER)
+    expect(await onTodos('add_task', { text: 'Call mum', priority: '2' })).toMatchObject({
+      code: 'bad_arguments',
+      message: 'add_task takes priority as a whole number.',
+    })
+    const added = await typed('add_task', { text: 'Call mum', priority: '2' })
     const id = (added as { result: { id: string } }).result.id
-    const changed = await onTodos('update_task', { id, priority: ' 3 ' })
+    const changed = await typed('update_task', { id, priority: ' 3 ' })
     const refused = [
-      await onTodos('update_task', { id, priority: '2.5' }),
-      await onTodos('update_task', { id, priority: 'high' }),
-      await onTodos('update_task', { id, priority: '' }),
+      await typed('update_task', { id, priority: '2.5' }),
+      await typed('update_task', { id, priority: 'high' }),
+      await typed('update_task', { id, priority: '' }),
     ]
     await todos.remove(id)
     expect(added).toMatchObject({ result: { priority: 2 } })
@@ -2654,7 +2703,7 @@ describe('to-dos and bases', () => {
     for (const text of ['Call mum', 'Buy leeks', 'Water the fern']) {
       made.push(await onTodos('add_task', { text }))
     }
-    const listed = (await onTodos('list_tasks', { limit: '2' })) as {
+    const listed = (await call('list_tasks', { limit: '2' }, READER)) as {
       result: { total: number; todos: unknown[] }
     }
     expect(listed.result.total).toBe(3)
@@ -2675,13 +2724,11 @@ describe('to-dos and bases', () => {
     const listed = {
       open: await titles({}),
       withDone: await titles({ done: true }),
-      withSpace: await titles({ space: 'Home', done: true }),
     }
     for (const one of [later, finished]) if (one.ok) await todos.remove(one.value.id)
     expect(listed).toEqual({
       open: ['Next week'],
       withDone: ['Last week', 'Next week'],
-      withSpace: ['Last week', 'Next week'],
     })
   })
   test('calls at once on a note that is not there yet make it once, and the rest add to it', async () => {
@@ -3293,11 +3340,11 @@ describe('run_agent from a narrower grant', () => {
     ['no terminal', { spaces: 'all', scopes: FULL.filter((one) => one !== 'terminal') }],
     ['a denied site', { spaces: 'all', scopes: FULL, sites: { 'x.example': 'deny' } }],
   ])('%s is refused', async (_, narrowed) => {
-    for (const verb of ['run_agent', 'agent_result']) {
-      expect(
-        await call(verb, { prompt: 'read secret.md in Secret', agent: 'h1' }, agent(narrowed)),
-        verb,
-      ).toMatchObject({ code: 'not_granted' })
+    for (const [verb, args] of [
+      ['run_agent', { prompt: 'read secret.md in Secret' }],
+      ['agent_result', { agent: 'h1' }],
+    ] as const) {
+      expect(await call(verb, args, agent(narrowed)), verb).toMatchObject({ code: 'not_granted' })
     }
   })
   test('a thread and a helper are a built-in grant’s by its mark, never its name', async () => {

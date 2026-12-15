@@ -28,9 +28,10 @@ impl Tool {
         said
     }
 }
+pub const TABLE: &str = include_str!("tools.json");
 pub fn table() -> &'static [Tool] {
-    static TABLE: OnceLock<Vec<Tool>> = OnceLock::new();
-    TABLE.get_or_init(|| serde_json::from_str(include_str!("tools.json")).unwrap_or_default())
+    static TABLE_READ: OnceLock<Vec<Tool>> = OnceLock::new();
+    TABLE_READ.get_or_init(|| serde_json::from_str(TABLE).unwrap_or_default())
 }
 pub fn find(name: &str) -> Option<&'static Tool> {
     table().iter().find(|tool| tool.name == name)

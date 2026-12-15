@@ -176,7 +176,7 @@ providePort('commands.app', {
   },
 })
 providePort('editor.menu', {
-  show: (event, view, path) =>
+  show: (event: MouseEvent, view, path) =>
     void Promise.all([import('./editor-menu/src/api'), commandRowsLoaded()]).then(([one]) =>
       one.showEditorMenu(event, view as Parameters<typeof one.showEditorMenu>[1], path),
     ),

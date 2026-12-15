@@ -9,7 +9,7 @@ mod results;
 mod rpc;
 mod server;
 mod shared;
-mod tools;
+pub(crate) mod tools;
 
 #[must_use]
 pub fn serve() -> i32 {

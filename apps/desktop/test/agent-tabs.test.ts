@@ -2,6 +2,7 @@ import { type AgentHeard, providePort, runAgentVerb, settingsWindow, webPages } 
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from './disk'
 import { callerOf, type Caller } from '../src/lib/automation/src/api'
+import { TOOL_TABLE } from './tool-table'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const work = { id: 'work', name: 'Work', root: '/s/Work' }
@@ -122,6 +123,7 @@ const others = new Set(['/s/Work/Report.pages.pdf'])
 vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
+    if (command === 'ai_tool_table') return Promise.resolve(TOOL_TABLE)
     asked.push({ command, args })
     if (command === 'path_exists') return Promise.resolve(others.has(String(args.path)))
     if (command === 'held_at') {
@@ -524,8 +526,15 @@ describe('a tab of every kind, made behind the reader', () => {
     expect(workspace.openUnsaved.mock.lastCall?.[4]).toBe(false)
     expect(workspace.activate).not.toHaveBeenCalled()
   })
-  test('never in front, even asked for and granted workspace.focus', async () => {
-    await call('workspace_tabs', { op: 'new', kind: 'note', background: false }, agent(focusing))
+  test('never in front, and asking for it is refused by name, even granted workspace.focus', async () => {
+    expect(await call('workspace_tabs', { op: 'new', kind: 'note', background: false }, agent(focusing))).toMatchObject(
+      {
+        code: 'bad_arguments',
+        message: 'workspace_tabs takes no background.',
+      },
+    )
+    expect(workspace.openUnsaved).not.toHaveBeenCalled()
+    await call('workspace_tabs', { op: 'new', kind: 'note' }, agent(focusing))
     expect(workspace.openUnsaved.mock.lastCall?.[4]).toBe(false)
     expect(workspace.activate).not.toHaveBeenCalled()
   })
@@ -574,7 +583,7 @@ describe('a tab of every kind, made behind the reader', () => {
 })
 describe('opening', () => {
   test('a page behind; the graph and the scratchpad only by the reader, never by an agent', async () => {
-    await call('workspace_tabs', { op: 'open', url: 'https://docs.example/a', background: false }, agent(focusing))
+    await call('workspace_tabs', { op: 'open', url: 'https://docs.example/a' }, agent(focusing))
     expect(workspace.openPage).toHaveBeenCalledWith('https://docs.example/a', 'behind')
     for (const view of ['graph', 'scratchpad']) {
       expect(await call('workspace_tabs', { op: 'open', view }, agent(focusing)), view).toMatchObject({
@@ -996,8 +1005,8 @@ describe('the reader terminals', () => {
     ).toMatchObject({ status: 'needs_approval' })
     expect(madeOnline).not.toHaveBeenCalled()
     answer = { status: 'ok', result: {} }
-    await call('workspace_tabs', { op: 'new', kind: 'online', background: false })
-    await call('workspace_tabs', { op: 'new', kind: 'online', background: false }, agent(focusing))
+    await call('workspace_tabs', { op: 'new', kind: 'online' })
+    await call('workspace_tabs', { op: 'new', kind: 'online' }, agent(focusing))
     expect(madeOnline.mock.calls).toEqual([
       ['n1', false],
       ['n1', false],
@@ -1113,13 +1122,13 @@ describe('an agent, whatever it is granted (#2402)', () => {
     ['trash_file', { path: 'Plan.md' }],
     ['create_folder', { path: 'Ideas' }],
     ['workspace_tabs', { op: 'list' }],
-    ['workspace_tabs', { op: 'open', path: 'Pinned.md', background: false }],
-    ['workspace_tabs', { op: 'open', url: 'https://docs.example/', background: false }],
+    ['workspace_tabs', { op: 'open', path: 'Pinned.md' }],
+    ['workspace_tabs', { op: 'open', url: 'https://docs.example/' }],
     ['workspace_tabs', { op: 'open', view: 'graph' }],
     ['workspace_tabs', { op: 'open', view: 'settings', section: 'ai' }],
     ['workspace_tabs', { op: 'open', view: 'scratchpad' }],
-    ['workspace_tabs', { op: 'new', kind: 'note', background: false }],
-    ['workspace_tabs', { op: 'new', kind: 'canvas', background: false }],
+    ['workspace_tabs', { op: 'new', kind: 'note' }],
+    ['workspace_tabs', { op: 'new', kind: 'canvas' }],
     ['workspace_tabs', { op: 'rename', tab: 'd1', name: 'Later' }],
     ['workspace_tabs', { op: 'save', tab: 'd1', path: 'Later.md' }],
     ['workspace_tabs', { op: 'close', tab: 'n1' }],

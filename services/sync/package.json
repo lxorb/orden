@@ -30,6 +30,7 @@
     "@lezer/yaml": "^1.0.4",
     "@orden/bases": "workspace:*",
     "@orden/chats": "workspace:*",
+    "@orden/contracts": "workspace:*",
     "@orden/markdown": "workspace:*",
     "@orden/online": "workspace:*",
     "@orden/pass": "workspace:*",

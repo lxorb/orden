@@ -1,5 +1,15 @@
 import { EditorState, EditorView } from '@orden/editor'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+vi.mock('../../src/lib/platform/src/api', async (original) => {
+  const real = await original<typeof import('../../src/lib/platform/src/api')>()
+  const { TOOL_TABLE } = await import('../tool-table')
+  return {
+    ...real,
+    invoke: (command: string, args?: Record<string, unknown>) =>
+      command === 'ai_tool_table' ? Promise.resolve(TOOL_TABLE) : real.invoke(command, args),
+  }
+})
 
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { callerOf } = await import('../../src/lib/automation/src/api')

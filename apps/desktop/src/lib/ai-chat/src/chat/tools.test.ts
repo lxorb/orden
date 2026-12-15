@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { TOOL_TABLE } from '../../../../../test/tool-table'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let answer: unknown = null
@@ -6,6 +7,7 @@ vi.mock('../../../platform/src/tauri', () => ({
   isNative: true,
   isDesktop: true,
   invoke: (command: string, args: Record<string, unknown>) => {
+    if (command === 'ai_tool_table') return Promise.resolve(TOOL_TABLE)
     asked.push({ command, args })
     return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)
   },

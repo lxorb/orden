@@ -1,6 +1,7 @@
 import type { AgentAnswer, AgentCaller } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Activity } from './records'
+import { TOOL_TABLE } from '../../../../test/tool-table'
 
 const disk = new Map<string, Uint8Array>()
 const written = new Map<string, string>()
@@ -17,7 +18,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     const bytes = disk.get(path)
     return bytes ? Promise.resolve(bytes) : Promise.reject(new Error('gone'))
   },
-  invoke: () => Promise.resolve(answer),
+  invoke: (command: string) => Promise.resolve(command === 'ai_tool_table' ? TOOL_TABLE : answer),
   reachedAt: (_reach: unknown, path: string) => Promise.resolve(linked.has(path) ? null : path),
 }))
 vi.mock('../../file-writes/src/api', () => ({

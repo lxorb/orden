@@ -50,6 +50,9 @@ export async function noteOf(call: Call): Promise<Named> {
 export function noteWriting(call: Call): Promise<Writing> {
   return writing(call, noteNamed(call, true))
 }
+function notePathWriting(call: Call): Promise<Writing> {
+  return writing(call, noteAtPath(call, true))
+}
 function noteNamed(call: Call, writing: boolean): Named {
   if (maybe(call, 'tab') === SCRATCHPAD_TAB) {
     namedOnce(call, SCRATCHPAD)
@@ -72,6 +75,9 @@ function noteNamed(call: Call, writing: boolean): Named {
     tabsOwnSpace(call, named.tab, place)
     return { place, relative: '', tab: named.tab.id }
   }
+  return noteAtPath(call, writing)
+}
+function noteAtPath(call: Call, writing: boolean): Named {
   const place = placeOf(call)
   const asked = need(call, 'path')
   const safe = writing ? judgedForWriting(asked) : judged(asked)
@@ -299,10 +305,9 @@ export async function setTask(call: Call): Promise<AgentAnswer> {
   return done(await noteEdited(call, sealed, [edit], read.rev))
 }
 export async function createNote(call: Call): Promise<AgentAnswer> {
-  if (maybe(call, 'tab') !== null) throw new Refused('bad_arguments', 'a new note is made at a path')
   const kind = fileKindOf(call)
   if (kind !== 'note') return createFile(call, placeOf(call), kind, made)
-  const { place, relative } = judgedNote(await noteWriting(call))
+  const { place, relative } = judgedNote(await notePathWriting(call))
   if ((await workspace.noteText(onDisk(place, relative))) !== null) {
     throw new Refused('exists', `${relative} is already there, and nothing is written over`)
   }

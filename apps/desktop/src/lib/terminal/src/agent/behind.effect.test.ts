@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { TOOL_TABLE } from '../../../../../test/tool-table'
 
 const none = () => undefined
 window.matchMedia = () =>
@@ -17,7 +18,7 @@ globalThis.ResizeObserver = class {
 Object.defineProperty(document, 'fonts', { value: { load: () => Promise.resolve([]) } })
 vi.mock('../../../platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../../../platform/src/tauri')>()),
-  invoke: () => Promise.resolve(null),
+  invoke: (command: string) => Promise.resolve(command === 'ai_tool_table' ? TOOL_TABLE : null),
 }))
 const { agentMarks, workspace } = await import('../../../workspace/src/api')
 const { onViewSlip, verbsOf, done } = await import('../../../agent-verbs/src/api')
