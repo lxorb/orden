@@ -1,5 +1,5 @@
 import { type Entry, webPages } from '@orden/contracts'
-import { nameFromTitle, shownName, nameOf, invoke, isDesktop, joinPath } from '../../platform/src/api'
+import { nameFromTitle, shownName, nameOf, invoke, isDesktop, joinPath, readText } from '../../platform/src/api'
 import { sameSite, settleShortcuts } from '@orden/scan/settle'
 import { readWebFile, writeShortcut } from '@orden/scan/shortcut'
 import type { Space } from './workspace.svelte'
@@ -118,7 +118,7 @@ function originOf(url: string): string | null {
 }
 async function sameNoteAt(ws: Places, path: string, url: string): Promise<{ path: string; text: string } | null> {
   if (ws.documentAt(path)) return null
-  const text = await invoke<string>('read_note', { path }).catch(() => null)
+  const text = await readText(path)
   const said = text === null ? null : readWebFile(path, text)
   if (text === null || !said || !sameSite(said.home ?? said.url, url)) return null
   return { path, text }

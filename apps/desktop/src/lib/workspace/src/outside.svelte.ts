@@ -8,9 +8,9 @@ import {
   isMarkdownPath,
   within,
   withinSpace,
-  invoke,
   afterQuiet,
   windows,
+  readText,
 } from '../../platform/src/api'
 import { onUnwatched, landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '../../crate/src/api'
 import { sync } from '../../sync-store/src/api'
@@ -31,7 +31,7 @@ async function lookAt(path: string): Promise<void> {
   await workspace.holdingUnder(path, async () => {
     const note = workspace.documentAt(path)
     if (!note || !holdsWords(note.kind)) return
-    const read = await invoke<string>('read_note', { path }).catch(() => null)
+    const read = await readText(path)
     if (read === null) return
     const disk = unixLines(read)
     if (disk === note.onDisk) return
@@ -115,7 +115,7 @@ export async function heardChange(change: SpaceChange): Promise<void> {
     return
   }
   if (isMarkdownPath(change.path)) {
-    const read = await invoke<string>('read_note', { path: change.path }).catch(() => null)
+    const read = await readText(change.path)
     if (read !== null) links.noteSaved(change.path, read)
   }
 }

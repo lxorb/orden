@@ -15,6 +15,7 @@ import {
   parent,
   samePath,
   writeInTurn,
+  readText,
 } from '../../platform/src/api'
 import type { Protection } from '../../protect/src/api'
 import type { ItemMetaStore } from '../../space-kept/src/api'
@@ -115,7 +116,7 @@ async function notesCopied(entry: Entry, path: string) {
   const { protection } = await import('../../protect/src/api')
   for (const note of notesIn(entry)) {
     const at = path + note.path.slice(entry.path.length)
-    const text = await invoke<string | null>('read_note', { path: at }).catch(() => null)
+    const text = await readText(at)
     if (text === null) continue
     const kept = (numbered ? withoutIds(at, text) : null) ?? text
     const words = (await links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined)) ?? kept

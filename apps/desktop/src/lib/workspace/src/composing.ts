@@ -10,6 +10,7 @@ import {
   withinSpace,
   invoke,
   joinPath,
+  readText,
 } from '../../platform/src/api'
 import { type Tab, UNTITLED } from '../../documents/src/api'
 import { writeFile, writeNewNote } from '../../file-writes/src/api'
@@ -48,7 +49,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const { canWriteAt } = await import('../../sharing/src/api')
   if (!mergeable(root, from, canWriteAt) || !mergeable(root, into, canWriteAt)) return
   ws.flush()
-  const words = (path: string) => ws.documentAt(path)?.text ?? invoke<string>('read_note', { path }).catch(() => null)
+  const words = (path: string) => ws.documentAt(path)?.text ?? readText(path)
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
   const joined = merged(intoContent, (await links.rebased(fromContent, from, into)) ?? fromContent)

@@ -68,6 +68,7 @@ import {
   oneWriteAt,
   mark,
   markPainted,
+  readText,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
@@ -785,10 +786,7 @@ class Workspace {
     this.spacesHeard()
     if (this.activeSpaceId) await this.loadTree()
     await firstScreen.arm(state, async (front) =>
-      front.path === null
-        ? null
-        : ((await ahead.noteAheadPeek(front.path)) ??
-          invoke<string>('read_note', { path: front.path }).catch(() => null)),
+      front.path === null ? null : ((await ahead.noteAheadPeek(front.path)) ?? readText(front.path)),
     )
     await startup.shown()
     markPainted('tree painted')
@@ -833,8 +831,7 @@ class Workspace {
       if (!othersInStorage(slot)) return
       const { asDrafts, takeSessionsLeft } = await loadSessionsLeft()
       const waiting = await takeSessionsLeft(slot, async (drafts) => {
-        const says = async (path: string) =>
-          this.opened.at(path)?.latest ?? (await invoke<string>('read_note', { path }).catch(() => null))
+        const says = async (path: string) => this.opened.at(path)?.latest ?? (await readText(path))
         const tabs = await this.tabsFrom(
           await asDrafts(drafts, says, (path) => this.spaceIdAt(path)),
           this.panes.focusedId,
@@ -965,7 +962,7 @@ class Workspace {
     const back = await cameBack(
       { ...draft, path },
       {
-        read: (one) => invoke<string>('read_note', { path: one }).catch(() => null),
+        read: (one) => readText(one),
         exists: onDisk,
         keepVersion: (one, content) => invoke('snapshot_note', { path: one, content }),
         spaceOf: (one) => this.spaceIdAt(one),
@@ -992,7 +989,7 @@ class Workspace {
   private async drafted(draft: Draft): Promise<NoteDoc | null> {
     const path = draft.path
     if (path === null) return null
-    const text = (await ahead.noteAhead(path)) ?? (await invoke<string>('read_note', { path }).catch(() => null))
+    const text = (await ahead.noteAhead(path)) ?? (await readText(path))
     if (text === null) return null
     if (draft.kind === 'canvas' || draft.kind === 'pages') {
       const { parseAhead } = await import('@orden/markdown/canvas')
@@ -1596,7 +1593,7 @@ class Workspace {
     this.previewTabId = tab.id
   }
   private async openPlane(path: string, how: OpenHow): Promise<NoteDoc | null> {
-    const text = await invoke<string>('read_note', { path }).catch(() => null)
+    const text = await readText(path)
     if (text === null) return unread(path).then(() => null)
     const { parseAhead } = await import('@orden/markdown/canvas')
     if (!parseAhead(text)) return unread(path).then(() => null)
@@ -1642,7 +1639,7 @@ class Workspace {
     this.showTab(await this.opened.opening(opening, () => this.openSite(opening, how)), how)
   }
   private async browseOldWebsite(path: string, how: OpenHow) {
-    const text = await invoke<string>('read_note', { path }).catch(() => null)
+    const text = await readText(path)
     const url = await services().sites.webUrlOf(text)
     if (url === null) {
       await this.open(path, how)
@@ -1653,7 +1650,7 @@ class Workspace {
   }
   private async handedOut(path: string): Promise<boolean> {
     if (isDesktop) return false
-    const text = await invoke<string>('read_note', { path }).catch(() => null)
+    const text = await readText(path)
     const said = readWebFile(path, text)
     if (!said) return false
     await openExternal(said.url)
@@ -1661,7 +1658,7 @@ class Workspace {
     return true
   }
   private async openSite(opening: string, how: OpenHow): Promise<NoteDoc | null> {
-    const text = await invoke<string>('read_note', { path: opening }).catch(() => null)
+    const text = await readText(opening)
     const said = readWebFile(opening, text)
     if (said === null && /\.webloc$/i.test(opening.trim())) return unread(opening).then(() => null)
     if (!isDesktop && (said || viewport.touch)) {
@@ -1825,7 +1822,7 @@ class Workspace {
       })
   }
   private async openDeck(path: string, page: number | null, how: OpenHow): Promise<NoteDoc | null> {
-    const text = await invoke<string>('read_note', { path }).catch(() => null)
+    const text = await readText(path)
     if (text === null) return unread(path).then(() => null)
     const { parseAhead } = await import('@orden/markdown/canvas')
     if (!parseAhead(text)) return unread(path).then(() => null)
@@ -2141,7 +2138,7 @@ class Workspace {
     this.showTab(await this.opened.opening(path, () => this.openNote(path, options)), options)
   }
   private async openNote(path: string, options: OpenHow & { blank?: boolean }): Promise<NoteDoc | null> {
-    const found = await invoke<string>('read_note', { path }).catch(() => null)
+    const found = await readText(path)
     if (found === null && (arriving.coming.has(path) || keptAway.at(path))) {
       const waiting = this.document({
         kind: 'note',
@@ -2264,7 +2261,7 @@ class Workspace {
     this.persist()
   }
   private async stepped(tab: Tab, path: string): Promise<NoteDoc | null> {
-    const text = await invoke<string>('read_note', { path }).catch(() => null)
+    const text = await readText(path)
     if (text === null) return unread(path).then(() => null)
     const note = this.document({ kind: 'note', path, name: nameOf(path), text, dirty: false })
     tab.note = note
@@ -3168,7 +3165,7 @@ class Workspace {
   async arrived(path: string) {
     const waiting = this.tabs.filter((tab) => tab.coming && samePath(tab.path, path))
     if (!waiting.length) return
-    const content = await invoke<string>('read_note', { path }).catch(() => null)
+    const content = await readText(path)
     if (content === null) return
     this.reload(path, content)
     for (const tab of waiting) tab.coming = false
@@ -3186,7 +3183,7 @@ class Workspace {
       const path = note.path
       const holding = note.arrivals
       const revision = note.revision
-      const fresh = await invoke<string>('read_note', { path }).catch(() => null)
+      const fresh = await readText(path)
       if (fresh === null) continue
       if (!samePath(note.path, path) || note.arrivals !== holding || note.revision !== revision) {
         continue

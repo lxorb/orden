@@ -17,13 +17,5 @@
   "apps/desktop/src/lib/web-backend/src/internal/work.ts": 1,
   "apps/desktop/src/lib/web-tab/src/carry-in.ts": 1,
   "apps/desktop/src/lib/web-tab/src/convert.ts": 2,
-  "apps/desktop/src/lib/web-tab/src/own-data.ts": 1,
-  "apps/desktop/src/lib/workspace/src/across.ts": 1,
-  "apps/desktop/src/lib/workspace/src/composing.ts": 1,
-  "apps/desktop/src/lib/workspace/src/copying.ts": 1,
-  "apps/desktop/src/lib/workspace/src/outside.svelte.ts": 2,
-  "apps/desktop/src/lib/workspace/src/placing.ts": 1,
-  "apps/desktop/src/lib/workspace/src/shared-twins.ts": 1,
-  "apps/desktop/src/lib/workspace/src/undoing.ts": 3,
-  "apps/desktop/src/lib/workspace/src/workspace.svelte.ts": 13
+  "apps/desktop/src/lib/web-tab/src/own-data.ts": 1
 }

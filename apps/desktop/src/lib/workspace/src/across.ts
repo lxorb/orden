@@ -12,6 +12,7 @@ import {
   type Turn,
   type Windows,
   windows as theWindows,
+  readText,
 } from '../../platform/src/api'
 import { type NoteDoc, unixLines } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
@@ -262,7 +263,7 @@ export async function startAcross(): Promise<Across> {
     joined: (note) => sync.engine?.joinedOf(note) ?? null,
     livesWith: (note, from) => sync.engine?.livesWith(note, from) ?? false,
     noteSaved: (path, text, arrived) => links.noteSaved(path, text, arrived),
-    read: (path) => invoke<string>('read_note', { path }).catch(() => null),
+    read: (path) => readText(path),
     exists: onDisk,
     reachable: (path) => {
       const root = workspace.rootHolding(path)

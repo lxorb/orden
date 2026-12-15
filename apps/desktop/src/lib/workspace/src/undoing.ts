@@ -204,7 +204,7 @@ async function unimport(ws: PutsBack, action: Extract<FileAction, { kind: 'impor
       if (kept !== false) await ws.fileGone(path, 'file', kept?.trashId ?? kept?.back)
       continue
     }
-    const now = await invoke<string>('read_note', { path }).catch(() => null)
+    const now = await readText(path)
     if (now === null || (await sha256(now)) !== wrote) continue
     const gone = await invoke('delete_note', { path })
       .then(() => true)
@@ -288,7 +288,7 @@ async function freeBeside(path: string): Promise<string> {
 async function stillSays(ws: PutsBack, path: string, words: string): Promise<boolean> {
   const open = ws.documentAt(path)
   if (open) open.flush()
-  const now = open?.text ?? (await invoke<string>('read_note', { path }).catch(() => null))
+  const now = open?.text ?? (await readText(path))
   if (now === null) return false
   return now.replace(/\r\n/g, '\n') === words.replace(/\r\n/g, '\n')
 }
@@ -311,7 +311,7 @@ export async function heldIn(path: string): Promise<Pick<Kept, 'notes' | 'folder
         continue
       }
       if (CLUTTER.test(one.name)) continue
-      const content = await invoke<string>('read_note', { path: one.path }).catch(() => null)
+      const content = await readText(one.path)
       if (content === null) return false
       size += content.length
       if (size > HELD) return false

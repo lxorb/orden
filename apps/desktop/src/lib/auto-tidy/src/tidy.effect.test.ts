@@ -6,6 +6,7 @@ import { memoryStorage } from '../../../../test/disk'
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: (command: string) => Promise.resolve(command === 'read_note' ? '' : undefined),
+  readText: () => Promise.resolve(''),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, agentMarks } = await import('../../workspace/src/api')
