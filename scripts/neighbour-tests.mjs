@@ -1,8 +1,15 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const DESKTOP = 'apps/desktop'
+const READS = /readFileSync|readdirSync|readFile\(|readdir\(|import\.meta\.glob|globSync|ls-files|statSync|existsSync/
+const IMPORTED = /(from|import\(|mock\(|require\(|importActual(<[^>]*>)?\()\s*(['"`])[^'"`]*\3/g
+const JOINED =
+  /(?:(?:const|let)\s+(\w+)\s*=\s*)?(?:join|resolve)\(\s*(import\.meta\.dirname|__dirname|\w+)\s*((?:,\s*'[^']*'\s*)*)[,)]/g
+const EXPECTED = /\.toEqual\(\[[^\]]*\]\)/g
+const FROM_ROOT = /import\s*\{[^}]*\bROOT\b[^}]*\}\s*from\s*'[^']*test\/files'/
 const NAMED = /['"`](\.{1,2}\/[^'"`\n?]+|@orden\/[^'"`\n?]+)/g
 
 export function neighbourTests(changed, tests, modules) {
@@ -35,6 +42,44 @@ export function desktopTests(root) {
       .map((file) => [file, readFileSync(join(root, file), 'utf8')]),
   )
 }
+
+export function scanningTests(files, modules, read) {
+  const dirs = modules.map((one) => one.dir).sort((a, b) => b.length - a.length)
+  const homeOf = (path) =>
+    dirs.find((dir) => `${path}/`.startsWith(`${dir}/`)) ?? /^(packages|services)\/[^/]+/.exec(path)?.[0]
+  return files.filter((test) => {
+    if (posix.dirname(test) === `${DESKTOP}/test`) return false
+    const text = read(test)
+    if (!READS.test(text)) return false
+    const home = homeOf(test) ?? test.replace(/\.test\.ts$/, '')
+    const app = test.startsWith(`${DESKTOP}/`) ? DESKTOP : home
+    const body = text.replace(IMPORTED, '').replace(EXPECTED, '')
+    const paths = [...body.matchAll(/(['"`])([^'"`\n$]*)\1/g)].map(([, , path]) => {
+      if (/^\.\.?\//.test(path)) return posix.join(posix.dirname(test), path)
+      if (/^(apps|packages|services|scripts|crates)\//.test(path)) return path
+      if (/^\/?(src|test|src-tauri|public)\//.test(path)) return posix.join(app, path)
+    })
+    const known = new Map([
+      ['import.meta.dirname', posix.dirname(test)],
+      ['__dirname', posix.dirname(test)],
+    ])
+    if (FROM_ROOT.test(text)) known.set('ROOT', '.')
+    for (const [, name, base, parts] of body.matchAll(JOINED)) {
+      if (!known.has(base)) continue
+      const path = posix.join(known.get(base), ...[...parts.matchAll(/'([^']*)'/g)].map((one) => one[1]))
+      paths.push(path)
+      if (name) known.set(name, path)
+    }
+    for (const [, base, rest] of body.matchAll(/`\$\{(\w+)\}([^`$]*)`/g))
+      if (known.has(base)) paths.push(posix.join(known.get(base), rest))
+    return paths.some((path) => path && !`${path}/`.startsWith(`${home}/`) && !path.startsWith(`${home}.`))
+  })
+}
+
+export const testFiles = (root) =>
+  execFileSync('git', ['ls-files', '-co', '--exclude-standard', '*.test.ts'], { cwd: root, encoding: 'utf8' })
+    .split('\n')
+    .filter((file) => file && existsSync(join(root, file)))
 
 if (process.argv[2] === 'list') {
   const root = process.cwd()

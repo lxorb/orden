@@ -63,6 +63,7 @@ jobs:
             esac
           done <<<"$changed"
           parts=()
+          scans=$(cat scripts/scanning-tests.txt 2>/dev/null || true)
           guards='git fetch -q --depth=1 origin "$GITHUB_SHA"
           git show "$GITHUB_SHA:scripts/guard-failures.mjs" >"$RUNNER_TEMP/guard-failures.mjs"
           node "$RUNNER_TEMP/guard-failures.mjs" landcheck'
@@ -76,7 +77,7 @@ jobs:
           if [ "$every" != true ]; then
             parts+=("$(jq -nc --arg cmd "$guards" '{name: "desktop guards", cmd: $cmd}')")
             git show "$GITHUB_SHA:scripts/neighbour-tests.mjs" >"$RUNNER_TEMP/neighbour-tests.mjs"
-            near=$(node "$RUNNER_TEMP/neighbour-tests.mjs" list <<<"$changed")
+            near=$({ node "$RUNNER_TEMP/neighbour-tests.mjs" list <<<"$changed"; sed -n 's#^apps/desktop/##p' <<<"$scans"; } | sort -u)
             of=$((($(grep -c . <<<"$near" || true) + 249) / 250))
             for ((i = 0; i < of; i++)); do
               files=$(awk -v of="$of" -v i="$i" 'NR % of == i' <<<"$near" | while IFS= read -r one; do printf '%q ' "$one"; done)
@@ -86,6 +87,19 @@ jobs:
           for p in $(printf '%s\n' "${pkgs[@]}" | sort -u); do
             parts+=("$(jq -nc --arg name "$p" --arg cmd "pnpm --filter ./$p test" '{name: $name, cmd: $cmd}')")
           done
+          elsewhere='f='
+          for p in $(grep -oE '^(packages|services)/[^/]+' <<<"$scans" | sort -u); do
+            [[ " ${pkgs[*]} " == *" $p "* ]] && continue
+            files=$(grep "^$p/" <<<"$scans" | while IFS= read -r one; do printf '%q ' "${one#"$p"/}"; done)
+            elsewhere+="
+          pnpm --filter ./$p exec vitest run --passWithNoTests $files|| f=\"\$f $p\""
+          done
+          if [ "$elsewhere" != 'f=' ]; then
+            elsewhere+='
+          echo "FAILED PACKAGES:${f:- none}"
+          [ -z "$f" ]'
+            parts+=("$(jq -nc --arg cmd "$elsewhere" '{name: "package scans", cmd: $cmd}')")
+          fi
           parts+=("$(jq -nc '{name: "check", cmd: "pnpm check"}')")
           lint=$({ echo "$changed"; git diff --name-only "$base~30" "$base"; } | grep -E '\.(ts|svelte|js|mjs|cjs)$' | sort -u |
             while IFS= read -r one; do if [ -f "$one" ]; then printf '%q ' "$one"; fi; done)
