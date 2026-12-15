@@ -35,6 +35,8 @@ providePort('writes.gate', {
   refuses: (path) => (path === THEIRS || path.startsWith(`${THEIRS}/`) ? why : null),
   holdsSpaceAt: (path) => path === THEIRS || path === '/notes/Mine',
 })
+const { gateNote: told } = await notices()
+providePort('shell.notice', { say: (words) => told.show(words) })
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
 const NOTE = `${THEIRS}/a.md`

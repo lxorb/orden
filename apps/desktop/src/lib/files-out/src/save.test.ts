@@ -201,3 +201,25 @@ describe('a save handed the answer to its dialog', () => {
     expect(shown).toBe(1)
   })
 })
+describe('a file saved into a folder shared to be read', () => {
+  test('is told as the folder shared to read, writes nothing there and is not revealed', async () => {
+    const { providePort } = await import('@orden/contracts')
+    const { SHARED_TO_READ } = await import('../../platform/src/api')
+    const said: string[] = []
+    const gate = providePort('writes.gate', {
+      refuses: (path) => (path.startsWith('/theirs/') ? 'read' : null),
+      holdsSpaceAt: () => false,
+    })
+    const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+    try {
+      typed = '/theirs/Trip.md'
+      expect(await deliver('Trip', 'md', 'Markdown', { text: '# Trip', mime: 'text/markdown' }, undefined)).toBeNull()
+      expect(said).toEqual([SHARED_TO_READ])
+      expect(written()).toEqual(new Map())
+      expect(revealed).toEqual([])
+    } finally {
+      gate()
+      told()
+    }
+  })
+})

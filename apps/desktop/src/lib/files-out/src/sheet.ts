@@ -2,6 +2,7 @@ import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
 import { mapSources, sourcesOf } from '@orden/markdown/sources'
 import { busy } from '../../ui-kit/src/api'
 import {
+  asked,
   assetPath,
   foldedPath,
   invoke,
@@ -72,10 +73,10 @@ export function swapSources(html: string, wanted: ReadonlyMap<string, string>): 
   if (!wanted.size) return html
   return mapSources(html, (src) => wanted.get(src) ?? null)
 }
-export async function writtenPdf(html: string | Blob, target: string, page: PaperInches): Promise<boolean> {
+export async function writtenPdf(html: string | Blob, target: string, page: PaperInches): Promise<boolean | null> {
   try {
-    await invoke('print_pdf', { bytes: await pageBytes(html), output: target, page })
-    return true
+    const bytes = await pageBytes(html)
+    return await asked(() => invoke('print_pdf', { bytes, output: target, page }).then(() => true))
   } catch {
     return false
   }

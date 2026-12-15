@@ -78,7 +78,8 @@ async function exportPdf(note: Note, options: RunOptions, answer: DialogAnswer |
   const html = await pageOf(note, { ...plain, scheme: 'light' })
   const page = paperInches(pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP))
   if (target) {
-    if (await writtenPdf(await wholeSheet(html, resolveImage), target, page)) return target
+    const written = await writtenPdf(await wholeSheet(html, resolveImage), target, page)
+    if (written !== false) return written && target
   }
   printingInstead(target, answer)
   await printWithPictures(html, resolveImage, page)

@@ -10,7 +10,7 @@ import {
 import { exportCss, themeCss } from '@orden/themes/raw'
 import { accentTokens, DEFAULT_ACCENT, type Scheme } from '../../theme/src/api'
 import { busy } from '../../ui-kit/src/api'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { asked, invoke, isDesktop } from '../../platform/src/api'
 import { type Fence, prepareNote } from '../../fences/src/api'
 import { titleOf } from './document'
 import { inlinePictures, type Picture } from './pictures'
@@ -141,12 +141,9 @@ export async function exportPandoc(
   if (!spec) return
   const target = await chooseTarget(name, spec.extension, spec.label, answer)
   if (!target) return
-  const missing = await invoke<string[]>('run_pandoc', {
-    source,
-    output: target,
-    format,
-    note: note === null ? null : await diskPathOf(note),
-  })
+  const at = note === null ? null : await diskPathOf(note)
+  const missing = await asked(() => invoke<string[]>('run_pandoc', { source, output: target, format, note: at }))
+  if (missing === null) return
   if (missing.length) {
     busy.failed(
       missing.length === 1

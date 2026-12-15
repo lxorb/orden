@@ -449,7 +449,8 @@ export async function exportCanvasPdf(drawing: Drawing, answer: DialogAnswer | u
   const faces = await facesOf(drawing)
   if (target) {
     const { html, page } = sheetOf(drawing, faces)
-    if (await writtenPdf(await wholeSheet(html, assetWithin(drawing.reach)), target, page)) return target
+    const written = await writtenPdf(await wholeSheet(html, assetWithin(drawing.reach)), target, page)
+    if (written !== false) return written ? target : undefined
   }
   printingInstead(target, answer)
   await printSheet(drawing, faces)

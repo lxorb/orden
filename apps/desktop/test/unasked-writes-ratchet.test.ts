@@ -28,6 +28,15 @@ test('a gated write that lets a refusal through is counted, however it is writte
   expect(unasked(`await asked(() => writeFile(a, b))\nawait writeFile(c, d)`)).toBe(1)
 })
 
+test('a gated write is counted through a cast, a template without parts, or a function nested inside asked()', () => {
+  expect(unasked(`void (invoke as Call)('write_note', { path })`)).toBe(1)
+  expect(unasked(`await invoke!('write_note', { path })`)).toBe(1)
+  expect(unasked('<button onclick={() => invoke(`write_note`, { path })}>Save</button>', true)).toBe(1)
+  expect(unasked('await invoke(`write_note`, { path })')).toBe(1)
+  expect(unasked(`await asked(async () => {\n  later(() => writeFile(a, b))\n})`)).toBe(1)
+  expect(unasked(`await asked(async () => {\n  await writeFile(a, b)\n})`)).toBe(0)
+})
+
 test('a gated write inside asked(), caught quietly by name, only declared, or only written in a comment or string is not counted', () => {
   expect(unasked(`await asked(() => writeNewNote(joinPath(dir, name), text))`)).toBe(0)
   expect(unasked(`await asked(async () => {\n  await invoke('rename_note', { from, to })\n})`)).toBe(0)

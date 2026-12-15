@@ -60,6 +60,8 @@ import {
   stored,
   log,
   invoke,
+  quietly,
+  SHARED_TO_READ,
   isDesktop,
   isNative,
   joinPath,
@@ -209,7 +211,7 @@ export interface Space {
 export type { NoteDoc, Tab, TabKind } from '../../documents/src/api'
 export type { Entry } from '@orden/contracts'
 export type NewKind = 'note' | 'canvas' | 'pages' | 'web' | 'database'
-export const SHARED_TO_READ = 'This folder is shared with you to read'
+export { SHARED_TO_READ }
 interface Moved {
   left: string[]
   copied: boolean
@@ -2112,7 +2114,7 @@ class Workspace {
     if (this.entryAt(joinPath(back.into, nameOf(back.note)))) return
     await this.undone.within(() => this.move(back.note, back.into, 'follows'))
     this.hideEntry(back.folder)
-    await invoke('remove_empty_folder', { path: back.folder }).catch(() => undefined)
+    await invoke('remove_empty_folder', { path: back.folder }).catch(quietly)
     await this.loadTree()
   }
   showNote() {
@@ -2904,7 +2906,7 @@ class Workspace {
     if (!dir) return null
     const stem = nameFromContent(text) ?? UNTITLED
     const name = await this.freeNameOnDisk(dir, `${stem}.md`)
-    const { asked } = await import('./asked')
+    const { asked } = await import('../../platform/src/api')
     const path = await asked(() => writeNewNote(joinPath(dir, name), bodyFor(shownName(name), text)))
     if (path === null) return null
     this.showEntry(this.freshEntry(path, false))

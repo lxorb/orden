@@ -1,7 +1,7 @@
 import { basesOn } from '../../gates/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { joinPath } from '../../platform/src/api'
-import { asked, workspace } from '../../workspace/src/api'
+import { asked, joinPath } from '../../platform/src/api'
+import { workspace } from '../../workspace/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import { openBaseFile } from './open'
 

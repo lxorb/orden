@@ -1,6 +1,16 @@
 import type { DialogAnswer } from '@orden/contracts'
 import { chooseSaveTarget, downloadStarted, giveOut, savedTo } from '../../downloads/src/api'
-import { folderOf, nameOf, invoke, isMobile, isNative, joinPath, handOut, handsOut } from '../../platform/src/api'
+import {
+  asked,
+  folderOf,
+  nameOf,
+  invoke,
+  isMobile,
+  isNative,
+  joinPath,
+  handOut,
+  handsOut,
+} from '../../platform/src/api'
 import { writeBytes, writeFile as writeText } from '../../file-writes/src/api'
 import { numbered } from '@orden/markdown/paths'
 import { stemOf } from '@orden/markdown/shown'
@@ -143,7 +153,7 @@ export async function deliver(
   if (isMobile) return saveOnPhone(file, payload)
   const target = await chooseTarget(name, extension, label, answer)
   if (!target) return null
-  await writePayload(target, payload)
+  if ((await asked(() => writePayload(target, payload))) === null) return null
   if (answer) return target
   await savedTo(target)
   await reveal(target)

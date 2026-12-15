@@ -12,9 +12,7 @@
   "apps/desktop/src/lib/explorer/src/changes.ts": 1,
   "apps/desktop/src/lib/explorer/src/commands.ts": 7,
   "apps/desktop/src/lib/explorer/src/drag.ts": 1,
-  "apps/desktop/src/lib/export/src/render.ts": 1,
   "apps/desktop/src/lib/files-out/src/save.ts": 6,
-  "apps/desktop/src/lib/files-out/src/sheet.ts": 1,
   "apps/desktop/src/lib/import/src/apply.ts": 3,
   "apps/desktop/src/lib/import/src/run.svelte.ts": 1,
   "apps/desktop/src/lib/import/src/taken-back.ts": 1,
@@ -51,5 +49,5 @@
   "apps/desktop/src/lib/workspace/src/saving.svelte.ts": 1,
   "apps/desktop/src/lib/workspace/src/space-changes.ts": 1,
   "apps/desktop/src/lib/workspace/src/undoing.ts": 18,
-  "apps/desktop/src/lib/workspace/src/workspace.svelte.ts": 4
+  "apps/desktop/src/lib/workspace/src/workspace.svelte.ts": 3
 }

@@ -1,9 +1,11 @@
+import { providePort, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-const world = vi.hoisted(() => ({ asked: [] as unknown[], refuse: null as string | null }))
+const world = vi.hoisted(() => ({ asked: [] as unknown[], refuse: null as string | null, shared: false }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
   invoke: (command: string, args?: Record<string, unknown>) => {
+    if (world.shared) return Promise.reject(new WriteRefused(String(args?.output), 'read'))
     world.asked.push({ command, output: args?.output, bytes: args?.bytes })
     return world.refuse ? Promise.reject(new Error(world.refuse)) : Promise.resolve(undefined)
   },
@@ -17,6 +19,7 @@ const PAGE = { width: 8.27, height: 11.69, margin: 0.5, landscape: false }
 beforeEach(() => {
   world.asked = []
   world.refuse = null
+  world.shared = false
   busy.clear()
 })
 afterEach(() => {
@@ -64,5 +67,21 @@ describe('a PDF that could not be written', () => {
     expect(() => printingInstead('/agent/plan.pdf', answer)).toThrow('could not be written')
     expect(() => printingInstead(null, answer)).toThrow('could not be written')
     expect(busy.trouble).toBeNull()
+  })
+})
+describe('a PDF written into a folder shared to be read', () => {
+  test('is told as the folder shared to read, writes nothing and asks for no print dialog instead', async () => {
+    const { SHARED_TO_READ } = await import('../../platform/src/api')
+    const said: string[] = []
+    const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+    try {
+      world.shared = true
+      expect(await writtenPdf('<p>hello</p>', '/theirs/plan.pdf', PAGE)).toBeNull()
+      expect(said).toEqual([SHARED_TO_READ])
+      expect(world.asked).toEqual([])
+      expect(busy.trouble).toBeNull()
+    } finally {
+      told()
+    }
   })
 })

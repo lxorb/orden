@@ -62,7 +62,15 @@ interface Reading {
   isFunction(node: unknown): boolean
   caughtBy(node: unknown): string | null
 }
-const named = (node: unknown) => {
+const named = (node: unknown): string | null => {
+  const shell = node as ts.Node
+  if (
+    ts.isParenthesizedExpression(shell) ||
+    ts.isAsExpression(shell) ||
+    ts.isSatisfiesExpression(shell) ||
+    ts.isNonNullExpression(shell)
+  )
+    return named(shell.expression)
   if (ts.isIdentifier(node as ts.Node)) return (node as ts.Identifier).text
   if (ts.isPropertyAccessExpression(node as ts.Node)) return (node as ts.PropertyAccessExpression).name.text
   return null
@@ -98,7 +106,8 @@ const treeName = (node: unknown): string | null => {
   const one = node as Tree | null
   if (one?.type === 'Identifier') return one.name as string
   if (one?.type === 'MemberExpression') return treeName(one.property)
-  if (one?.type === 'ChainExpression') return treeName(one.expression)
+  if (['ChainExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression'].includes(one?.type ?? ''))
+    return treeName(one?.expression)
   return null
 }
 const parents = new WeakMap<object, Tree>()
@@ -112,6 +121,8 @@ const OF_TREE: Reading = {
   literals: (node) => {
     const one = node as Tree | undefined
     if (one?.type === 'Literal' && typeof one.value === 'string') return [one.value]
+    if (one?.type === 'TemplateLiteral' && !(one.expressions as unknown[]).length)
+      return [String((one.quasis as { value: { cooked: string } }[])[0]?.value.cooked)]
     if (one?.type === 'ConditionalExpression')
       return [...OF_TREE.literals(one.consequent), ...OF_TREE.literals(one.alternate)]
     return []
@@ -137,10 +148,13 @@ function judge(reading: Reading, node: unknown, above: readonly unknown[]): bool
     ((call.callee === 'invoke' || call.callee === 'crate') &&
       reading.literals(call.first).some((one) => COMMAND.has(one)))
   if (!writes || reading.caughtBy(node) === QUIET) return false
-  return !above.some((one, at) => {
-    const outer = reading.call(one)
-    return outer?.callee === 'asked' && reading.isFunction(outer.first) && above[at + 1] === outer.first
-  })
+  let body = above.length - 1
+  while (body >= 0 && !reading.isFunction(above[body])) body--
+  return (
+    body < 1 ||
+    reading.call(above[body - 1])?.first !== above[body] ||
+    reading.call(above[body - 1])?.callee !== 'asked'
+  )
 }
 
 function ofTs(source: string): number {
