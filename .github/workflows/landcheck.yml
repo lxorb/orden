@@ -88,7 +88,7 @@ jobs:
           done
           parts+=("$(jq -nc '{name: "check", cmd: "pnpm check"}')")
           lint=$({ echo "$changed"; git diff --name-only "$base~30" "$base"; } | grep -E '\.(ts|svelte|js|mjs|cjs)$' | sort -u |
-            while IFS= read -r one; do [ -f "$one" ] && printf '%q ' "$one"; done)
+            while IFS= read -r one; do if [ -f "$one" ]; then printf '%q ' "$one"; fi; done)
           if grep -qE '^(eslint\.config\.js|scripts/modules\.mjs|pnpm-lock\.yaml|(.*/)?module\.json|(.*/)?package\.json|(.*/)?tsconfig[^/]*\.json)$' <<<"$changed"; then lint=.; fi
           budgets='f=
           bash scripts/static.sh || f="$f static"
