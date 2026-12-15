@@ -17,6 +17,7 @@ export interface Device {
     files: Map<string, string>
     kept: unknown[]
     read(path: string): Promise<string | null>
+    look(path: string): Promise<{ kind: 'text'; text: string } | { kind: 'gone' } | { kind: 'unread' }>
     exists(path: string): Promise<boolean>
     readBytes(path: string): Promise<Uint8Array | null>
     writeBytes(path: string, bytes: Uint8Array): Promise<void>

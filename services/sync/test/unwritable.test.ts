@@ -216,12 +216,12 @@ async function firstPassOverShut(words: string) {
     world: { list(root: string): Promise<{ path: string; dir: boolean }[]> }
   }
   const shut = `${desk.root}/shut/`
-  const { read, exists } = {
-    read: desk.disk.read.bind(desk.disk),
+  const { look, exists } = {
+    look: desk.disk.look.bind(desk.disk),
     exists: desk.disk.exists.bind(desk.disk),
   }
   const state = { locked: true }
-  desk.disk.read = (path) => (state.locked && path.startsWith(shut) ? Promise.resolve(null) : read(path))
+  desk.disk.look = (path) => (state.locked && path.startsWith(shut) ? Promise.resolve({ kind: 'unread' }) : look(path))
   desk.disk.exists = (path) => (state.locked && path.startsWith(shut) ? Promise.resolve(true) : exists(path))
   const open = core.world.list.bind(core.world)
   core.world.list = async (root) => (await open(root)).filter((one) => !state.locked || !one.path.startsWith('shut/'))
@@ -256,8 +256,9 @@ test('and when it reads with other words, they are the note edited, not a second
 })
 test('a note v1 knew that no listing shows but still reads is the note, not a delete', async () => {
   const { desk, core, first } = await firstPassOverShut('inside\n')
-  const read = desk.disk.read.bind(desk.disk)
-  desk.disk.read = (path) => (path.endsWith('/shut/inside.md') ? Promise.resolve('inside\n') : read(path))
+  const look = desk.disk.look.bind(desk.disk)
+  desk.disk.look = (path) =>
+    path.endsWith('/shut/inside.md') ? Promise.resolve({ kind: 'text', text: 'inside\n' }) : look(path)
   expect(await first()).toBe(true)
   await desk.engine.pass(at.space)
   await at.rooms.settle()
