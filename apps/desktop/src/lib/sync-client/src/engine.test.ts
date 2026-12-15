@@ -1210,27 +1210,29 @@ describe('a move to another space', () => {
       .map((entry) => `${entry.local_path} ${entry.kind}`)
       .sort()
   }
-  test('a note that will not read is made in no other space as an empty note', async () => {
+  test('a note that will not read is made in another space without words, to wait for them', async () => {
     const here = await twoSpaces()
     await here.disk.mkdir(`${ROOT}/Trip`)
     await here.engine.created(`${ROOT}/Trip`, true)
     await here.disk.write(`${ROOT}/Trip/Map.md`, '# Map\n')
     await here.engine.created(`${ROOT}/Trip/Map.md`, false, '# Map\n')
     await here.disk.move(`${ROOT}/Trip`, `${WORK_ROOT}/Trip`)
-    const read = here.disk.read.bind(here.disk)
-    here.disk.read = (path: string) => (path === `${WORK_ROOT}/Trip/Map.md` ? Promise.resolve(null) : read(path))
+    await here.disk.writeBytes(`${WORK_ROOT}/Trip/Map.md`, new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
     await here.engine.moved(`${ROOT}/Trip`, `${WORK_ROOT}/Trip`)
-    expect(held(here, WORK)).toEqual(['Trip folder'])
+    expect(held(here, WORK)).toEqual(['Trip folder', 'Trip/Map.md note'])
+    const map = here.engine.entryAt(`${WORK_ROOT}/Trip/Map.md`)
+    expect((await here.engine.core.doc(map?.id ?? ''))?.text()).toBe('')
   })
-  test('a file nobody made a note of that does not read is made no folder there, and a note once it reads', async () => {
+  test('a file nobody made a note of that does not read is made a note without words there, not a folder, and never written over', async () => {
     const here = await twoSpaces()
-    await here.disk.writeBytes(`${ROOT}/Latin.md`, new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
+    const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x0a])
+    await here.disk.writeBytes(`${ROOT}/Latin.md`, latin)
     await here.disk.move(`${ROOT}/Latin.md`, `${WORK_ROOT}/Latin.md`)
     await here.engine.moved(`${ROOT}/Latin.md`, `${WORK_ROOT}/Latin.md`)
-    expect(held(here, WORK)).toEqual([])
-    await here.disk.write(`${WORK_ROOT}/Latin.md`, '# Latin, saved again as words\n')
-    await here.engine.created(`${WORK_ROOT}/Latin.md`, false, '# Latin, saved again as words\n')
     expect(held(here, WORK)).toEqual(['Latin.md note'])
+    const latinNote = here.engine.entryAt(`${WORK_ROOT}/Latin.md`)
+    expect((await here.engine.core.doc(latinNote?.id ?? ''))?.text()).toBe('')
+    expect(here.disk.bytes.get(`${WORK_ROOT}/Latin.md`)).toEqual(latin)
   })
   test('a folder nobody made a note of is made a folder there only when the disk is sure it is one', async () => {
     const here = await twoSpaces()

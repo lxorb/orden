@@ -63,13 +63,15 @@ describe('every file the app writes in a space (#2301)', () => {
     )
     done()
   })
-  test('a note made that does not read is not made empty, and is made with its words once it reads', async () => {
+  test('a note made that does not read is made without words, not with words it does not have', async () => {
     const { told, done } = engineHearing()
     looks.set('/s/Latin.md', { kind: 'unread' })
     await runner.follow({ op: 'created', kind: 'file', path: '/s/Latin.md', root: '/s' })
     looks.set('/s/Latin.md', { kind: 'text', text: '# Latin\n' })
     await runner.follow({ op: 'created', kind: 'file', path: '/s/Latin.md', root: '/s' })
-    await vi.waitFor(() => expect(told).toEqual(['created /s/Latin.md false # Latin\n']))
+    await vi.waitFor(() =>
+      expect(told).toEqual(['created /s/Latin.md false undefined', 'created /s/Latin.md false # Latin\n']),
+    )
     done()
   })
   test('a file rewritten by its bytes reaches the engine as changed, to be read again and sent (#2301)', async () => {

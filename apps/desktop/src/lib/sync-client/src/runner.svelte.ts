@@ -61,7 +61,7 @@ import { placesOf } from './placing'
 import { manages } from './manages'
 import type { Carried } from './papers-carried'
 import { holdsDocument, joinsAs, shapeOf, turn, unixLines } from './kinds'
-import { wordsToMake } from './world'
+import { wordsToKeep } from './world'
 import { hub } from './hub.svelte'
 import { firstPass, mirrorsAsSent, mirrorsFrom, type V1Listing, type V1Space } from './migrate'
 import {
@@ -1131,13 +1131,15 @@ class Runner {
     const done = (async () => {
       if (op.op === 'created') {
         const document = op.key ? workspace().documents.find((one) => one.key === op.key) : undefined
-        const text =
+        const kept =
           op.kind === 'folder' || !holdsDocument(kindOfName(op.path))
-            ? undefined
-            : (document?.latest ?? (await wordsToMake(engine.core.world.disk, op.path)))
+            ? {}
+            : document
+              ? { text: document.latest }
+              : await wordsToKeep(engine.core.world.disk, op.path)
         const mergeable = this.mergeables.delete(op.path) ? '' : undefined
         const back = op.back ? await engine.restored(op.path, op.back) : false
-        if (!back && text !== null) await engine.created(op.path, op.kind === 'folder', text, mergeable)
+        if (!back && kept) await engine.created(op.path, op.kind === 'folder', kept.text, mergeable)
         this.rebind()
       } else if (op.op === 'moved') {
         if (op.kind === 'space') {

@@ -472,12 +472,13 @@ describe('a paired space whose folder is away, kept because it holds something u
   })
 })
 describe('a note brought back from Recently deleted that does not read as words (lxorb/orden-issues#2238)', () => {
-  test('is not made empty: it is said unsynced, keeps its bytes, and is made with its words once it reads', async () => {
+  test('is not made empty: it is said unsynced, keeps its bytes and its id, and goes with its words once it reads', async () => {
     const { account, network, here } = await two()
     network.on = false
     const at = full(here, 'Latin.md')
     await here.disk.write(at, '# Latin\n')
     await here.engine.created(at, false, '# Latin\n')
+    const id = here.engine.entryAt(at)?.id
     const told: string[] = []
     here.engine.on('unsynced', (event) => told.push(event.name))
     await here.engine.removing(at, async () => {
@@ -494,10 +495,11 @@ describe('a note brought back from Recently deleted that does not read as words 
     expect(here.disk.bytes.get(at)).toEqual(latin)
     expect((await account.view()).entries.some((one) => one.name === 'Latin.md')).toBe(false)
     await here.disk.write(at, '# Latin, saved again as words\n')
-    await here.engine.created(at, false, '# Latin, saved again as words\n')
+    await here.engine.foreign(at)
     await passes(here)
     const view = await account.view()
     const latinNote = view.entries.find((one) => one.name === 'Latin.md')
+    expect(latinNote?.id).toBe(id)
     expect(view.texts[latinNote?.id ?? '']).toBe('# Latin, saved again as words\n')
   })
 })

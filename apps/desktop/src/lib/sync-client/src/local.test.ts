@@ -16,12 +16,15 @@ interface Here {
   launch(): Promise<Engine>
 }
 async function signedOut(
-  files: Record<string, string> = {},
+  files: Record<string, string | Uint8Array> = {},
   carried: ReadonlyMap<string, string> = new Map(),
 ): Promise<Here> {
   const disk = new MemoryDisk()
   disk.folders.add(ROOT)
-  for (const [path, text] of Object.entries(files)) await disk.write(`${ROOT}/${path}`, text)
+  for (const [path, text] of Object.entries(files)) {
+    if (typeof text === 'string') await disk.write(`${ROOT}/${path}`, text)
+    else await disk.writeBytes(`${ROOT}/${path}`, text)
+  }
   const store = new MemoryStore('here')
   const asked: string[] = []
   const world: World = {
@@ -44,7 +47,7 @@ async function signedOut(
       for (const folder of disk.folders) {
         if (folder.startsWith(`${at}/`)) listed.push({ path: folder.slice(at.length + 1), dir: true })
       }
-      for (const file of disk.files.keys()) {
+      for (const file of [...disk.files.keys(), ...disk.bytes.keys()]) {
         if (file.startsWith(`${at}/`)) listed.push({ path: file.slice(at.length + 1), dir: false })
       }
       return Promise.resolve(listed)
@@ -95,6 +98,15 @@ describe('a space used signed out', () => {
     expect(here.asked).toEqual([])
     expect(here.engine.waiting(here.space)).toBe(false)
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe('ship it')
+  })
+  test('gives a note that does not read as words an entry without words, and leaves its file as it is', async () => {
+    const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x0a])
+    const here = await signedOut({ 'Plan.md': 'ship it', 'Latin.md': latin })
+    await here.engine.pass(here.space)
+    const latinNote = spaceOf(here).at('Latin.md')
+    expect(latinNote?.kind).toBe('note')
+    expect((await here.engine.core.doc(latinNote?.id ?? ''))?.text()).toBe('')
+    expect(here.disk.bytes.get(`${ROOT}/Latin.md`)).toEqual(latin)
   })
   test('keeps an entry its id through a rename and a move, and the disk where they put it', async () => {
     const here = await signedOut({ 'Plan.md': 'ship it', 'Work/Notes.md': 'eggs' })

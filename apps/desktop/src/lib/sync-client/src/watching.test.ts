@@ -119,7 +119,9 @@ describe('a launch scan', () => {
   })
 })
 describe('what is heard while a first pass runs', () => {
-  const started = async () => {
+  const started = async (
+    seen: { kind: 'text'; text: string } | { kind: 'unread' } = { kind: 'text', text: 'words' },
+  ) => {
     const created = vi.fn(() => Promise.resolve())
     const entries = new Map()
     const space = {
@@ -146,7 +148,11 @@ describe('what is heard while a first pass runs', () => {
             foldsCase: false,
             blobs: {},
             join: (root: string, path: string) => `${root}/${path}`,
-            disk: { exists: () => Promise.resolve(true), read: () => Promise.resolve('words') },
+            disk: {
+              exists: () => Promise.resolve(true),
+              read: () => Promise.resolve(seen.kind === 'text' ? seen.text : null),
+              look: () => Promise.resolve(seen),
+            },
           },
         },
       },
@@ -160,6 +166,14 @@ describe('what is heard while a first pass runs', () => {
     return { created, watched, hear, passed: () => (ready = true) }
   }
   const file = { path: `${ROOT}/late.md`, dir: false, size: 5, mtime: 1, id: null }
+  test('a note that does not read is made without words, to wait for them', async () => {
+    const { created, watched, hear, passed } = await started({ kind: 'unread' })
+    await hear({ changes: [{ kind: 'created', ...file }] })
+    listing.answer = () => Promise.resolve([file])
+    passed()
+    watched.caughtUp('s')
+    await vi.waitFor(() => expect(created).toHaveBeenCalledWith(file.path, false, undefined))
+  })
   test('is read once it is over, not at the next launch', async () => {
     const { created, watched, hear, passed } = await started()
     await hear({ scan: true })
@@ -222,7 +236,11 @@ describe('a rename another program makes', () => {
             foldsCase: false,
             blobs: {},
             join: (root: string, path: string) => `${root}/${path}`,
-            disk: { exists: () => Promise.resolve(true), read: () => Promise.resolve('words') },
+            disk: {
+              exists: () => Promise.resolve(true),
+              read: () => Promise.resolve('words'),
+              look: () => Promise.resolve({ kind: 'text', text: 'words' }),
+            },
           },
         },
       },
@@ -290,6 +308,7 @@ describe('a note another program moves', () => {
             disk: {
               exists: (path: string) => Promise.resolve(there.includes(path)),
               read: () => Promise.resolve('words'),
+              look: () => Promise.resolve({ kind: 'text', text: 'words' }),
             },
           },
         },
@@ -569,6 +588,7 @@ describe('a space whose folder came back', () => {
             disk: {
               exists: (path: string) => Promise.resolve(on.there.has(path)),
               read: () => Promise.resolve('words'),
+              look: () => Promise.resolve({ kind: 'text', text: 'words' }),
             },
           },
         },

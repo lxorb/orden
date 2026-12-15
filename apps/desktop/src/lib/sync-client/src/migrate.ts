@@ -13,6 +13,7 @@ import { project, wrote } from './project'
 import type { Change, EntryRow } from './store'
 import { pullResponseOf, PULL_BATCH, type FeedItem, type Op } from '@orden/sync-core'
 import * as Y from 'yjs'
+import { wordsToKeep } from './world'
 
 export interface V1Space {
   cursor: number
@@ -202,12 +203,13 @@ export async function firstPass(
     if (stray.dir || renamed.some((one) => one.path === stray.path)) continue
     const document = !!shapeOf(kindOfName(stray.path))
     if (!document && !world.blobs) continue
-    const text = document ? await world.disk.read(full(stray.path)) : undefined
+    const kept = document ? await wordsToKeep(world.disk, full(stray.path)) : {}
+    if (kept === null) continue
     const madeHere = await made(core, space, {
       path: stray.path,
       folder: false,
       ...idOf(stray.path),
-      ...(text === null || text === undefined ? {} : { text: unixLines(text) }),
+      ...(kept.text === undefined ? {} : { text: unixLines(kept.text) }),
     })
     changes.push(...madeHere.changes)
   }

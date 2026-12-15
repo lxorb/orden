@@ -42,15 +42,15 @@ export interface World {
   lazy?: boolean
   there?(space: { row: { root: string }; mounted: boolean }): Promise<boolean>
 }
-export async function wordsToMake(disk: Disk, path: string): Promise<string | null> {
+export async function wordsToKeep(disk: Disk, path: string): Promise<{ text?: string } | null> {
   const seen = await disk.look(path)
   switch (seen.kind) {
     case 'text':
-      return seen.text
+      return { text: seen.text }
     case 'gone':
-      return ''
-    case 'unread':
       return null
+    case 'unread':
+      return {}
     default:
       return absurd(seen)
   }

@@ -6,6 +6,7 @@ import { holdsDocument, unixLines } from './kinds'
 import { flushAll, madeAnew, refused, settleDisk, type Passed, unpassed } from './pass'
 import type { SpaceState } from './places'
 import { get, put, remove, scan, type Change, type SyncStore } from './store'
+import { wordsToKeep } from './world'
 
 export const LOCAL_STORE = 'local'
 const PREFIX = 'local-'
@@ -44,8 +45,9 @@ export async function localFirst(
     await core.oneAt(full, async () => {
       if (space.at(one.path)) return
       const document = !one.dir && holdsDocument(kindOfName(one.path))
-      const text = document ? await world.disk.read(full) : undefined
-      if (text === null) return
+      const kept = document ? await wordsToKeep(world.disk, full) : {}
+      if (kept === null) return
+      const text = kept.text
       const id = carried.get(space.key(one.path))
       const madeHere = await made(core, space, {
         path: one.path,

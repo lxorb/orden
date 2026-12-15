@@ -35,7 +35,7 @@ import { project, wrote } from './project'
 import { keepLosers, rejoin } from './rejoin'
 import { againstBytes } from './records'
 import { type Change, type EntryRow, type SyncStore } from './store'
-import { absurd, type World } from './world'
+import { absurd, type World, wordsToKeep } from './world'
 
 type Listeners = { [T in keyof EngineEvents]: Set<(event: EngineEvents[T]) => void> }
 export interface Starting {
@@ -391,7 +391,7 @@ export class Engine implements AskedEngine {
           case 'gone':
             break
           case 'unread':
-            if (await this.folderAt(to)) await this.make(to, true)
+            await this.make(to, await this.folderAt(to))
             break
           default:
             absurd(seen)
@@ -402,8 +402,8 @@ export class Engine implements AskedEngine {
         if (one.kind === 'folder') await this.make(path, true)
         else if (!holdsDocument(one.kind)) await this.make(path, false)
         else {
-          const text = await this.core.world.disk.read(path)
-          if (text !== null) await this.make(path, false, text)
+          const kept = await wordsToKeep(this.core.world.disk, path)
+          if (kept) await this.make(path, false, kept.text)
         }
       }
       return

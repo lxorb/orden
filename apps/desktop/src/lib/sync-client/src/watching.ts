@@ -19,6 +19,7 @@ import { kindOfName } from './create'
 import { relative } from './engine'
 import { madeTwice } from './twins'
 import { workspace } from './ports'
+import { wordsToKeep } from './world'
 
 const BATCH = 100
 function hidden(path: string): boolean {
@@ -258,8 +259,8 @@ async function made(engine: Engine, path: string, dir: boolean) {
     await engine.created(path, dir)
     return
   }
-  const text = await engine.core.world.disk.read(path)
-  if (text !== null) await engine.created(path, dir, text)
+  const kept = await wordsToKeep(engine.core.world.disk, path)
+  if (kept) await engine.created(path, dir, kept.text)
 }
 export async function scanned(how: Watching, root: string, back = false): Promise<void> {
   const engine = how.engine
