@@ -2901,10 +2901,12 @@ class Workspace {
   }
   async noteFrom(text: string, folder?: string): Promise<string | null> {
     const dir = folder ?? this.activeSpace?.root
-    if (!dir || !(await this.takesWritesAt(dir))) return null
+    if (!dir) return null
     const stem = nameFromContent(text) ?? UNTITLED
     const name = await this.freeNameOnDisk(dir, `${stem}.md`)
-    const path = await writeNewNote(joinPath(dir, name), bodyFor(shownName(name), text))
+    const { asked } = await import('./asked')
+    const path = await asked(() => writeNewNote(joinPath(dir, name), bodyFor(shownName(name), text)))
+    if (path === null) return null
     this.showEntry(this.freshEntry(path, false))
     await this.loadTree()
     this.persist()

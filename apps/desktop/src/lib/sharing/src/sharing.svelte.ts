@@ -169,16 +169,16 @@ function canWrite(root: string): boolean {
 }
 const spaceAt = (path: string) =>
   workspaceView().spaces.find((one) => samePath(one.root, path) || within(one.root, path) !== null)
-export function canWriteAt(path: string): boolean {
+function refuses(path: string): 'read' | 'unguarded' | null {
   const space = spaceAt(path)
-  return !space || canWrite(space.root)
+  if (!space || canWrite(space.root)) return null
+  return roleOf(space.root) === null ? 'unguarded' : 'read'
+}
+export function canWriteAt(path: string): boolean {
+  return refuses(path) === null
 }
 providePort('writes.gate', {
-  refuses: (path) => {
-    const space = spaceAt(path)
-    if (!space || canWrite(space.root)) return null
-    return roleOf(space.root) === null ? 'unguarded' : 'read'
-  },
+  refuses,
   holdsSpaceAt: (path) => workspaceView().spaces.some((one) => samePath(one.root, path)),
 })
 export function canWriteIn(

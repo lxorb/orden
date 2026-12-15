@@ -29,6 +29,12 @@ const disk = new Disk()
 held.disk = disk
 vi.stubGlobal('localStorage', memoryStorage())
 const { notices, SHARED_TO_READ, workspace } = await import('./api')
+let why: 'read' | 'unguarded' = 'read'
+const { providePort } = await import('@orden/contracts')
+providePort('writes.gate', {
+  refuses: (path) => (path === THEIRS || path.startsWith(`${THEIRS}/`) ? why : null),
+  holdsSpaceAt: (path) => path === THEIRS || path === '/notes/Mine',
+})
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
 const NOTE = `${THEIRS}/a.md`
@@ -70,6 +76,7 @@ beforeEach(async () => {
     { id: 'theirs', name: 'Theirs', root: THEIRS },
   ]
   workspace.activeSpaceId = 'theirs'
+  why = 'read'
   await workspace.loadTree()
   ;(await notices()).gateNote.dismiss()
 })
@@ -103,4 +110,16 @@ test('a draft a phone keeps on its own as another tab comes in front says nothin
   } finally {
     touch.mockRestore()
   }
+})
+test('a space whose role is not known is told as shared to read, by the check before a write and by the gate alike', async () => {
+  const { gateNote } = await notices()
+  why = 'unguarded'
+  const told: string[] = []
+  for (const write of [() => workspace.noteFrom('Some words', THEIRS), () => workspace.createNote(THEIRS, 'New')]) {
+    gateNote.dismiss()
+    await write()
+    told.push(gateNote.said ?? '')
+  }
+  expect(told).toEqual([SHARED_TO_READ, SHARED_TO_READ])
+  expect([...disk.files.keys()].filter((one) => one.startsWith(`${THEIRS}/`))).toEqual([NOTE])
 })

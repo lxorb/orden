@@ -47,6 +47,11 @@ vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
+const { providePort } = await import('@orden/contracts')
+providePort('writes.gate', {
+  refuses: (path) => (share.readOnly && (path === '/space' || path.startsWith('/space/')) ? 'read' : null),
+  holdsSpaceAt: (path) => path === '/space',
+})
 const { keepInNote } = await import('../src/lib/agents/src/ui/keep')
 beforeEach(() => {
   files.clear()

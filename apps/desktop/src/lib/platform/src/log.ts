@@ -1,3 +1,4 @@
+import type { WriteRefused } from '@orden/contracts'
 import { invoke, isDesktop, isNative } from './tauri'
 
 export type Level = 'info' | 'warn' | 'error'
@@ -34,6 +35,8 @@ function report(error: unknown) {
   const stack = error instanceof Error ? (error.stack ?? '') : ''
   void invoke('crash_report_js', { message: tokensOut(message), stack: tokensOut(stack) }).catch(() => undefined)
 }
+const refusedToRead = (error: unknown) =>
+  error instanceof Error && error.name === 'WriteRefused' && (error as WriteRefused).why === 'read'
 export function collectErrors() {
   let resizeLoopSaid = false
   window.addEventListener('error', (event) => {
@@ -46,6 +49,10 @@ export function collectErrors() {
     report(event.error ?? event.message)
   })
   window.addEventListener('unhandledrejection', (event) => {
+    if (refusedToRead(event.reason)) {
+      log('warn', describe(event.reason))
+      return
+    }
     log('error', describe(event.reason))
     report(event.reason)
   })
