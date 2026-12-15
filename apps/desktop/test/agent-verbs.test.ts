@@ -2253,9 +2253,19 @@ describe('what the crate asks', () => {
 describe('to-dos and bases', () => {
   const written = () => docs.writeNote.mock.calls.map((one) => String(one[2]))
   const onTodos = (verb: string, args: Record<string, unknown>) => call(verb, args, agent({ spaces: 'all' }))
-  beforeEach(() => {
+  const TODAY = new Date('2026-12-12T12:00:00.000Z')
+  let existing = new Set<string>()
+  beforeEach(async () => {
+    vi.setSystemTime(TODAY)
     files.set('/s/Home/Soup.md', '# Soup\n\n- [ ] Buy milk #shop\n')
     files.set('/s/Secret/Diary.md', '# Diary\n- [ ] Hidden 📅 2026-01-01\n')
+    const { todos } = await import('../src/lib/tasks-model/src/api')
+    existing = new Set(todos.todos.map((one) => one.id))
+  })
+  afterEach(async () => {
+    vi.useRealTimers()
+    const { todos } = await import('../src/lib/tasks-model/src/api')
+    for (const one of todos.todos.filter((todo) => !existing.has(todo.id))) await todos.remove(one.id)
   })
   test('a todo is listed, added and changed through the model, with no space', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
@@ -2486,11 +2496,10 @@ describe('to-dos and bases', () => {
   test('every todo is listed, one that starts later and one done another day too', async () => {
     const { todos } = await import('../src/lib/tasks-model/src/api')
     const later = await todos.add({ title: 'Next week', start: '2099-01-01' })
-    vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-10T10:00:00.000Z'))
     const finished = await todos.add({ title: 'Last week' })
     if (finished.ok) await todos.update(finished.value.id, { done: true })
-    vi.useRealTimers()
+    vi.setSystemTime(TODAY)
     const titles = async (args: Record<string, unknown>) =>
       ((await onTodos('list_tasks', args)) as { result: { todos: { title: string }[] } }).result.todos
         .map((one) => one.title)

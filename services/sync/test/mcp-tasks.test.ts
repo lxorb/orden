@@ -7,8 +7,9 @@ import { doneCopyId } from '@orden/bases'
 let env: TestEnv
 let token: string
 let space: string
-const today = new Date().toISOString().slice(0, 10)
+const today = '2026-12-12'
 beforeEach(async () => {
+  vi.setSystemTime(new Date(`${today}T12:00:00.000Z`))
   env = testEnv()
   env.ROOMS = running(env).ROOMS
   token = await signIn(env, 'a@b.dev')
@@ -26,7 +27,10 @@ beforeEach(async () => {
     await call(env, `/v1/spaces/${space}/notes`, { token, body: { path, content } })
   }
 })
-afterEach(() => env.close())
+afterEach(() => {
+  env.close()
+  vi.useRealTimers()
+})
 async function baseFile(path: string, yaml: string) {
   const hash = 'b'.repeat(64)
   await env.NOTES.put(`blobs/${hash}`, yaml)

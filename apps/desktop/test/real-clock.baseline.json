@@ -1,0 +1,7 @@
+{
+  "apps/desktop/src/lib/tasks-model/test/board.test.ts": 1,
+  "apps/desktop/src/lib/todo-reminders/src/scheduler.test.ts": 1,
+  "apps/desktop/src/lib/todo-reminders/src/start.effect.test.ts": 2,
+  "apps/desktop/test/agent-verbs.test.ts": 7,
+  "services/sync/test/mcp-tasks.test.ts": 2
+}
