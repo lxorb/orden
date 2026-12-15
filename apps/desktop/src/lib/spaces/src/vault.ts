@@ -1,7 +1,7 @@
 import { account, type RemoteSpace, request } from '../../accounts/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
-import { isVault, samePath, VAULT_MARK, vaultTemplates } from '../../platform/src/api'
+import { isVault, quietly, samePath, VAULT_MARK, vaultTemplates } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
 export async function adoptVault(root: string, remote: RemoteSpace): Promise<void> {
@@ -18,7 +18,7 @@ export async function adoptVault(root: string, remote: RemoteSpace): Promise<voi
   }
   if (!workspace.spaces.some((one) => samePath(one.root, root))) return
   if (theirs !== null && theirs !== mine) {
-    await writeFile(`${root}/${VAULT_MARK}`, JSON.stringify({ folder: theirs || undefined })).catch(() => undefined)
+    await writeFile(`${root}/${VAULT_MARK}`, JSON.stringify({ folder: theirs || undefined })).catch(quietly)
   }
   if (theirs !== null || mine !== null) await links.seeVault(root)
 }

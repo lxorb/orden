@@ -10,7 +10,6 @@ import {
   invoke,
   joinPath,
   asked,
-  quietly,
 } from '../../platform/src/api'
 import { type NoteDoc } from '../../documents/src/api'
 import { writeFile, writeNewNote } from '../../file-writes/src/api'
@@ -56,7 +55,7 @@ export async function asShortcut(ws: Converts, path: string): Promise<string | n
   if (kept === null) {
     const binned = await oldNoteGone(ws, path)
     if (binned) await ws.fileGone(path, 'file', binned.back)
-  } else await writeFile(path, kept).catch(quietly)
+  } else if ((await asked(() => writeFile(path, kept))) === null) return null
   await ws.loadTree()
   return target
 }

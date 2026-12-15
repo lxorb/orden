@@ -92,6 +92,27 @@ beforeEach(() => {
   signedIn = true
 })
 afterEach(() => vi.restoreAllMocks())
+async function refusedFor(notes: Record<string, string>, path: string) {
+  const { needPort, providePort } = await import('@orden/contracts')
+  const { SHARED_TO_READ } = await import('../../platform/src/api')
+  const { ws } = store(notes)
+  const said: string[] = []
+  const open = needPort('writes.gate')
+  providePort('writes.gate', {
+    refuses: (one) => (one.startsWith(`${SPACE}/`) ? 'read' : null),
+    holdsSpaceAt: () => false,
+  })
+  const heard = providePort('shell.notice', { say: (words: string) => said.push(words) })
+  const before = [...disk.entries()]
+  try {
+    expect(await asShortcut(ws, path)).toBeNull()
+  } finally {
+    providePort('writes.gate', open)
+    heard()
+  }
+  expect(said).toEqual([SHARED_TO_READ])
+  expect([...disk.entries()]).toEqual(before)
+}
 describe('a note that is a website', () => {
   const NOTE = `${SPACE}/Svelte docs.md`
   test('is written as a shortcut beside it, and the note goes', async () => {
@@ -104,25 +125,17 @@ describe('a note that is a website', () => {
     expect(told).toEqual([`saved ${SPACE}/Svelte docs.url`, `gone ${NOTE} from bin-${NOTE}`])
   })
   test('in a space shared to be read is told so, and neither the shortcut nor a change is written', async () => {
-    const { needPort, providePort } = await import('@orden/contracts')
-    const { SHARED_TO_READ } = await import('../../platform/src/api')
-    const { ws } = store({ [NOTE]: urlNote('https://svelte.dev', 'Svelte docs') })
-    const said: string[] = []
-    const open = needPort('writes.gate')
-    providePort('writes.gate', {
-      refuses: (path) => (path.startsWith(`${SPACE}/`) ? 'read' : null),
-      holdsSpaceAt: () => false,
-    })
-    const heard = providePort('shell.notice', { say: (words: string) => said.push(words) })
-    const before = [...disk.entries()]
-    try {
-      expect(await asShortcut(ws, NOTE)).toBeNull()
-    } finally {
-      providePort('writes.gate', open)
-      heard()
-    }
-    expect(said).toEqual([SHARED_TO_READ])
-    expect([...disk.entries()]).toEqual(before)
+    await refusedFor({ [NOTE]: urlNote('https://svelte.dev', 'Svelte docs') }, NOTE)
+  })
+  test('in a space shared to be read with its shortcut already there is told so, and the note keeps its words', async () => {
+    const there = '[InternetShortcut]\r\nURL=https://svelte.dev\r\nTitle=Svelte docs\r\n'
+    await refusedFor(
+      {
+        [NOTE]: urlNote('https://svelte.dev', 'Svelte docs', '\nMy own words.\n'),
+        [`${SPACE}/Svelte docs.url`]: there,
+      },
+      NOTE,
+    )
   })
   test('locked, leaves a shortcut as locked', async () => {
     const { Protection } = await import('../../protect/src/protection.svelte')

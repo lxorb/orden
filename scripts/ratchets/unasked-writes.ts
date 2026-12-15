@@ -61,6 +61,8 @@ interface Reading {
   literals(node: unknown): string[]
   isFunction(node: unknown): boolean
   caughtBy(node: unknown): string | null
+  links(outer: unknown, inner: unknown): boolean
+  settles(outer: unknown, inner: unknown): boolean
 }
 const named = (node: unknown): string | null => {
   const shell = node as ts.Node
@@ -89,6 +91,15 @@ const OF_TS: Reading = {
     return []
   },
   isFunction: (node) => ts.isArrowFunction(node as ts.Node) || ts.isFunctionExpression(node as ts.Node),
+  links: (outer, inner) => {
+    const one = outer as ts.Node
+    if (ts.isPropertyAccessExpression(one) || ts.isParenthesizedExpression(one)) return one.expression === inner
+    return ts.isCallExpression(one) && (one.expression === inner || THROUGH.has(named(one.expression) ?? ''))
+  },
+  settles: (outer, inner) => {
+    const one = outer as ts.Node
+    return ts.isAwaitExpression(one) || ts.isReturnStatement(one) || (ts.isArrowFunction(one) && one.body === inner)
+  },
   caughtBy: (node) => {
     const one = node as ts.Node
     const { parent } = one
@@ -128,6 +139,20 @@ const OF_TREE: Reading = {
     return []
   },
   isFunction: (node) => ['ArrowFunctionExpression', 'FunctionExpression'].includes((node as Tree).type ?? ''),
+  links: (outer, inner) => {
+    const one = outer as Tree
+    if (one.type === 'MemberExpression') return one.object === inner
+    if (one.type === 'ChainExpression') return one.expression === inner
+    return one.type === 'CallExpression' && (one.callee === inner || THROUGH.has(treeName(one.callee) ?? ''))
+  },
+  settles: (outer, inner) => {
+    const one = outer as Tree
+    return (
+      one.type === 'AwaitExpression' ||
+      one.type === 'ReturnStatement' ||
+      (one.type === 'ArrowFunctionExpression' && one.body === inner)
+    )
+  },
   caughtBy: (node) => {
     const member = parents.get(node as object)
     if (member?.type !== 'MemberExpression' || member.object !== node || treeName(member.property) !== 'catch')
@@ -155,7 +180,12 @@ function judge(reading: Reading, node: unknown, above: readonly unknown[]): bool
     return at
   }
   let body = enclosing(above.length - 1)
-  while (body > 0 && THROUGH.has(reading.call(above[body - 1])?.callee ?? '')) body = enclosing(body - 1)
+  while (body > 0 && THROUGH.has(reading.call(above[body - 1])?.callee ?? '')) {
+    let top = body - 1
+    while (top > 0 && reading.links(above[top - 1], above[top])) top--
+    if (top === 0 || !reading.settles(above[top - 1], above[top])) break
+    body = enclosing(top - 1)
+  }
   return (
     body < 1 ||
     reading.call(above[body - 1])?.first !== above[body] ||

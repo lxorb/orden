@@ -1,4 +1,4 @@
-import { folderOf, invoke, samePath } from '../../platform/src/api'
+import { folderOf, invoke, quietly, samePath } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
 export async function takenBack(paths: readonly string[], under: string): Promise<void> {
@@ -14,6 +14,6 @@ export async function takenBack(paths: readonly string[], under: string): Promis
       folders.add(folder)
   }
   const deepestFirst = [...folders].sort((one, two) => two.length - one.length)
-  for (const folder of deepestFirst) await invoke('remove_empty_folder', { path: folder }).catch(() => undefined)
+  for (const folder of deepestFirst) await invoke('remove_empty_folder', { path: folder }).catch(quietly)
   await workspace.loadTree()
 }

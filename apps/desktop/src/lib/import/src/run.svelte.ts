@@ -1,6 +1,16 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
-import { identifier, invoke, isRecord, log, samePath, spaceHolding, VAULT_MARK, within } from '../../platform/src/api'
+import {
+  identifier,
+  invoke,
+  isRecord,
+  log,
+  quietly,
+  samePath,
+  spaceHolding,
+  VAULT_MARK,
+  within,
+} from '../../platform/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import type { Tab } from '../../documents/src/api'
 import { busy, message } from '../../ui-kit/src/api'
@@ -205,7 +215,7 @@ export class ImportRun {
   }
   private async marked(sources: readonly Source[]) {
     const mark = await vaultMark(sources)
-    if (mark !== null) await writeFile(`${this.under}/${VAULT_MARK}`, mark).catch(() => undefined)
+    if (mark !== null) await writeFile(`${this.under}/${VAULT_MARK}`, mark).catch(quietly)
   }
   private async written(plan: ImportPlan, folder: string): Promise<[Planned, string][]> {
     const space = this.space
