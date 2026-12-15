@@ -14,7 +14,6 @@ function engineHearing() {
       spaces: new Map(),
       world: {
         disk: {
-          read: () => Promise.resolve(null),
           look: (path: string) => Promise.resolve(looks.get(path) ?? { kind: 'gone' }),
         },
       },

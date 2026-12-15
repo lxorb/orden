@@ -1217,7 +1217,7 @@ describe('a note kept away', () => {
     } as unknown as Parameters<typeof appWorld>[1])
     expect(await world.disk.exists('/Notes/Plan.md')).toBe(false)
     expect(await world.disk.exists('/Notes')).toBe(false)
-    expect(await world.disk.read('/Notes/Plan.md')).toBeNull()
+    expect(await world.disk.look('/Notes/Plan.md')).toEqual({ kind: 'gone' })
     expect(await world.list?.('/Notes')).toEqual([])
     await world.disk.write('/Notes/Plan.md', 'Ship Monday')
     expect(disk.files.get('/Notes/Plan.md')?.content).toBe('Ship Monday')

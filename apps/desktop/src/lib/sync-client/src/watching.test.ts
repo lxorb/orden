@@ -150,7 +150,6 @@ describe('what is heard while a first pass runs', () => {
             join: (root: string, path: string) => `${root}/${path}`,
             disk: {
               exists: () => Promise.resolve(true),
-              read: () => Promise.resolve(seen.kind === 'text' ? seen.text : null),
               look: () => Promise.resolve(seen),
             },
           },
@@ -238,7 +237,6 @@ describe('a rename another program makes', () => {
             join: (root: string, path: string) => `${root}/${path}`,
             disk: {
               exists: () => Promise.resolve(true),
-              read: () => Promise.resolve('words'),
               look: () => Promise.resolve({ kind: 'text', text: 'words' }),
             },
           },
@@ -307,7 +305,6 @@ describe('a note another program moves', () => {
             join: (root: string, path: string) => `${root}/${path}`,
             disk: {
               exists: (path: string) => Promise.resolve(there.includes(path)),
-              read: () => Promise.resolve('words'),
               look: () => Promise.resolve({ kind: 'text', text: 'words' }),
             },
           },
@@ -587,7 +584,6 @@ describe('a space whose folder came back', () => {
             join: (root: string, path: string) => `${root}/${path}`,
             disk: {
               exists: (path: string) => Promise.resolve(on.there.has(path)),
-              read: () => Promise.resolve('words'),
               look: () => Promise.resolve({ kind: 'text', text: 'words' }),
             },
           },

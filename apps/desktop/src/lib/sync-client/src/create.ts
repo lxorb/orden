@@ -441,8 +441,8 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     } else if (holdsDocument(entry.kind)) {
       const doc = await core.doc(entry.id)
       if (!doc) core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
-      const text = await core.world.disk.read(core.world.join(space.row.root, at))
-      if (text !== null) changes.push(...(await wrote(core, entry, text)))
+      const seen = await core.world.disk.look(core.world.join(space.row.root, at))
+      if (seen.kind === 'text') changes.push(...(await wrote(core, entry, seen.text)))
       if (doc) changes.push(...(await project(core, space, entry, doc)))
     }
     if (making(space, entry.id, true)) {
@@ -505,8 +505,9 @@ async function movedOn(
   doc: Doc,
   went: string | undefined,
 ): Promise<Change[] | null> {
-  const text = await core.world.disk.read(core.world.join(space.row.root, entry.local_path))
-  if (went === undefined || text === null) return null
+  const seen = await core.world.disk.look(core.world.join(space.row.root, entry.local_path))
+  if (went === undefined || seen.kind !== 'text') return null
+  const text = seen.text
   if (went === entry.written_hash && (await core.world.digest(unixLines(text))) !== went) return null
   return [...(await wrote(core, entry, text)), ...(await project(core, space, entry, doc))]
 }

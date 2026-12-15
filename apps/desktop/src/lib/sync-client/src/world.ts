@@ -9,7 +9,6 @@ export function absurd(never: never): never {
   throw new Error(`no such case: ${JSON.stringify(never)}`)
 }
 export interface Disk {
-  read(path: string): Promise<string | null>
   look(path: string): Promise<Read>
   write(path: string, text: string): Promise<void>
   keep(path: string, text: string): Promise<void>

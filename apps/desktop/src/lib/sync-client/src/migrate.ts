@@ -77,8 +77,8 @@ export async function firstPass(
     const tracked = left.has(path) ? undefined : v1?.notes[path]
     const entry = tracked ? space.entries.get(tracked.id) : undefined
     if (!tracked || !entry?.deleted || claimed.has(entry.id)) return null
-    const read = await world.disk.read(full(path))
-    return read !== null && (await hashesOf(core, read)).includes(tracked.hash) ? entry : null
+    const seen = await world.disk.look(full(path))
+    return seen.kind === 'text' && (await hashesOf(core, seen.text)).includes(tracked.hash) ? entry : null
   }
   const byPlace = (path: string, folder: boolean): EntryRow | null => {
     const key = space.key(path)
@@ -122,8 +122,8 @@ export async function firstPass(
     entry.local_path = listed.path
     changes.push(...core.entryChanges([entry]))
     if (listed.dir || !shapeOf(entry.kind)) continue
-    const read = await world.disk.read(full(listed.path))
-    if (read !== null) await match(entry, unixLines(read), v1?.notes[listed.path])
+    const seen = await world.disk.look(full(listed.path))
+    if (seen.kind === 'text') await match(entry, unixLines(seen.text), v1?.notes[listed.path])
   }
   const idOf = (path: string): { id?: string } => {
     const id = carried.get(space.key(path))
@@ -249,9 +249,9 @@ async function renamedHere(
   const loose: { path: string; file: string; hashes: string[] }[] = []
   for (const stray of strays) {
     if (stray.dir || !shapeOf(kindOfName(stray.path))) continue
-    const read = await core.world.disk.read(core.world.join(space.row.root, stray.path))
-    if (read === null) continue
-    loose.push({ path: stray.path, file: unixLines(read), hashes: await hashesOf(core, read) })
+    const seen = await core.world.disk.look(core.world.join(space.row.root, stray.path))
+    if (seen.kind !== 'text') continue
+    loose.push({ path: stray.path, file: unixLines(seen.text), hashes: await hashesOf(core, seen.text) })
   }
   const out: Renamed[] = []
   for (const [id, untold] of Object.entries(v1?.untold ?? {})) {
@@ -454,8 +454,9 @@ async function provenOne(core: Core, space: SpaceState, remote: V1Note): Promise
     return null
   }
   const doc = await core.doc(entry.id)
-  const read = await core.world.disk.read(core.world.join(space.row.root, entry.local_path))
-  if (!doc || read === null) return null
+  const seen = await core.world.disk.look(core.world.join(space.row.root, entry.local_path))
+  if (!doc || seen.kind !== 'text') return null
+  const read = seen.text
   if (core.isHeld(entry.id)) return { id: entry.id, version: UNPROVEN, hash: '' }
   const agreed = await core.world.digest(doc.confirmedText())
   if (agreed === remote.hash || (await hashesOf(core, read)).includes(remote.hash)) {

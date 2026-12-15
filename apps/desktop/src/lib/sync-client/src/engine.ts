@@ -505,7 +505,7 @@ export class Engine implements AskedEngine {
   }
   private async heldPaper(path: string): Promise<boolean> {
     const holder = holderOf(path)
-    return holder !== null && (await this.core.world.disk.read(holder)) !== null
+    return holder !== null && (await this.core.world.disk.look(holder)).kind === 'text'
   }
   removed(path: string, back?: string): Promise<void> {
     return this.core.use(() => this.remove(path, back))

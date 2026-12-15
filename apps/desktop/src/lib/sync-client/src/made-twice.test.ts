@@ -66,10 +66,10 @@ describe('a space read for the first time while a file lands in it', () => {
     const { disk, engine, state } = await here(() => (landed ? [{ path: 'Plan.md', dir: false }] : []))
     const path = `${ROOT}/Plan.md`
     await disk.write(path, '# Plan\n')
-    const read = disk.read.bind(disk)
-    disk.read = async (at) => {
+    const look = disk.look.bind(disk)
+    disk.look = async (at) => {
       for (let turn = 0; turn < 4; turn += 1) await later()
-      return read(at)
+      return look(at)
     }
     landed = true
     await Promise.all([localFirst(engine.core, state, new Map()), later().then(() => engine.created(path, false))])

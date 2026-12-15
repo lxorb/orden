@@ -437,8 +437,9 @@ export async function madeAnew(core: Core, space: SpaceState, id: string): Promi
   if (!entry?.local_path || entry.seq !== null) return []
   const path = entry.local_path
   const full = core.world.join(space.row.root, path)
-  const text = holdsDocument(entry.kind) ? await core.world.disk.read(full) : undefined
-  if (text === null) return []
+  const seen = holdsDocument(entry.kind) ? await core.world.disk.look(full) : null
+  if (seen && seen.kind !== 'text') return []
+  const text = seen?.text
   space.entries.delete(id)
   space.changed()
   const changes: Change[] = [remove('entries', id), ...core.forgetChanges(id)]
@@ -454,8 +455,9 @@ async function remade(core: Core, space: SpaceState, id: string): Promise<Change
   const entry = space.entries.get(id)
   if (!entry?.local_path) return []
   const full = core.world.join(space.row.root, entry.local_path)
-  const text = holdsDocument(entry.kind) ? await core.world.disk.read(full) : undefined
-  if (text === null) return []
+  const seen = holdsDocument(entry.kind) ? await core.world.disk.look(full) : null
+  if (seen && seen.kind !== 'text') return []
+  const text = seen?.text
   const path = entry.local_path
   entry.local_path = ''
   const again = await made(core, space, {

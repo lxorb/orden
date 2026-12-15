@@ -31,7 +31,12 @@ function engine() {
       hasPending: (id: string) => pending.has(id),
       touched,
       world: {
-        disk: { read: (path: string) => Promise.resolve(disk.get(path) ?? null) },
+        disk: {
+          look: (path: string) => {
+            const text = disk.get(path)
+            return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
+          },
+        },
         digest: (text: string) => sha256(text),
         blobs: {
           read: (path: string) => Promise.resolve(bytes(path)),

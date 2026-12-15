@@ -1242,9 +1242,9 @@ class Runner {
     if (core.isHeld(entry.id)) return false
     if (holdsDocument(entry.kind)) {
       if (core.hasPending(entry.id)) return false
-      const words = await core.world.disk.read(path)
-      if (words === null || !spend(how, words.length)) return false
-      return (await core.world.digest(unixLines(words))) === entry.written_hash
+      const seen = await core.world.disk.look(path)
+      if (seen.kind !== 'text' || !spend(how, seen.text.length)) return false
+      return (await core.world.digest(unixLines(seen.text))) === entry.written_hash
     }
     if (core.touched.has(entry.id) || entry.file_key !== entry.written_hash) return false
     const blobs = core.world.blobs

@@ -59,7 +59,6 @@ function diskOf(telling: Telling): Disk {
     await telling.gone(path, kind, id)
   }
   return {
-    read: (path) => invoke<string>('read_note', { path, ...raw() }).catch(() => null),
     look,
     async write(path, text) {
       await into(telling, path)

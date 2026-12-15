@@ -53,7 +53,6 @@ async function kept(root: string) {
 function commandsDisk(): Disk {
   const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/'))
   return {
-    read: (path) => webInvoke<string>('read_note', { path }).catch(() => null),
     async look(path) {
       const text = await webInvoke<string>('read_note', { path }).catch(() => null)
       if (text !== null) return { kind: 'text', text }

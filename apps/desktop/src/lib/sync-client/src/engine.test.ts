@@ -1781,9 +1781,7 @@ describe('a note the disk will not read', () => {
     const path = `${ROOT}/${note.name}`
     const told: string[] = []
     one.engine.on('unsynced', (event) => told.push(event.name))
-    const read = one.disk.read.bind(one.disk)
     const state = { refused: true }
-    one.disk.read = (at) => (state.refused && at === path ? Promise.resolve(null) : read(at))
     const look = one.disk.look.bind(one.disk)
     one.disk.look = (at) => (state.refused && at === path ? Promise.resolve({ kind: 'unread' }) : look(at))
     return { one, desk, note: { ...note, name: 'Plan' }, path, told, state }
