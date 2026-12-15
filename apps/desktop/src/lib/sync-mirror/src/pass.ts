@@ -188,9 +188,10 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
           keep()
           waiting?.wrote?.(target)
         }
-        const local = await readText(target)
+        const seen = await look(target)
+        const local = seen.kind === 'text' ? seen.text : null
         if (local === null && tracked !== undefined) continue
-        if (local === null && (await fileStamp(target)) !== null) {
+        if (seen.kind === 'unread') {
           log('warn', `sync: ${target} unreadable, not written over`)
           continue
         }
@@ -503,8 +504,9 @@ async function deletedThere(
   mirror.offered = without(mirror.offered, path)
   mirror.notes = without(mirror.notes, path)
   const target = joinPath(mirror.root, path)
-  const local = await readText(target)
-  if (local === null && (await fileStamp(target)) === null) return
+  const seen = await look(target)
+  if (seen.kind === 'gone') return
+  const local = seen.kind === 'text' ? seen.text : null
   if (local === null || !(joined.has(remote.id) || (await holdsSameWords(local, tracked.hash)))) {
     log('info', `sync: ${target} was deleted elsewhere after it was written in here, so it stays`)
     return
@@ -569,8 +571,9 @@ async function toldAgain(
     }
     const at = joinPath(mirror.root, one.from)
     if (!(await present(joinPath(mirror.root, one.to)))) {
-      const words = await readText(at)
-      if (words === null && !(await present(at))) {
+      const seen = await look(at)
+      const words = seen.kind === 'text' ? seen.text : null
+      if (seen.kind === 'gone') {
         told(mirror, id)
         continue
       }

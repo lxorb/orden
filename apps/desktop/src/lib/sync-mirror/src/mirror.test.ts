@@ -27,6 +27,7 @@ const fake = vi.hoisted(() => {
   const history = new Map<string, string[]>()
   const modified = new Map<string, number>()
   const unreadable = new Set<string>()
+  const unsure = { yes: false }
   const renamed: { hook: (() => void) | null } = { hook: null }
   const refusing: { delete: Error | null; moving: Set<string> } = {
     delete: null,
@@ -40,6 +41,9 @@ const fake = vi.hoisted(() => {
   const text = (value: unknown) => (typeof value === 'string' ? value : '')
   function invoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
     const path = text(args.path)
+    if (unsure.yes && (command === 'file_there' || command === 'file_stamp')) {
+      return Promise.reject(new Error('the disk would not say'))
+    }
     if (command === 'file_there') return Promise.resolve(disk.has(path) as T)
     if (command === 'read_note') {
       const held = disk.get(path)
@@ -243,6 +247,7 @@ const fake = vi.hoisted(() => {
     history.clear()
     modified.clear()
     unreadable.clear()
+    unsure.yes = false
     trash.clear()
     readsLeft.clear()
     blobs.clear()
@@ -255,6 +260,7 @@ const fake = vi.hoisted(() => {
     seq = 0
   }
   return {
+    unsure,
     addRemote,
     api,
     blobsPut,
@@ -1273,6 +1279,14 @@ describe('a file that is there but will not read', () => {
     await pull(newMirror('s-one', ROOT), 'token', NOBODY)
     expect(fake.disk.get(`${ROOT}/note.md`)).toBe('written in some other encoding\n')
     expect(fake.calls).toEqual([])
+  })
+  test('is not written over where the disk will not say whether it is there (lxorb/orden-issues#2240)', async () => {
+    fake.addRemote('note.md', 'what the account holds\n')
+    fake.disk.set(`${ROOT}/note.md`, 'written in some other encoding\n')
+    fake.unreadable.add(`${ROOT}/note.md`)
+    fake.unsure.yes = true
+    await pull(newMirror('s-one', ROOT), 'token', NOBODY)
+    expect(fake.disk.get(`${ROOT}/note.md`)).toBe('written in some other encoding\n')
   })
   test('beside a note deleted here, as a picture is, does not keep that note on the account (lxorb/orden-issues#2240)', async () => {
     const { mirror, id } = await paired('note.md', 'the words\n')
