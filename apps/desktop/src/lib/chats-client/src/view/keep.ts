@@ -2,8 +2,7 @@ import type { Message } from '@orden/chats'
 import { isWho } from '@orden/chats/wire'
 import { chatLink } from '@orden/chats/links'
 import { storeBeside, workspace } from '../../../workspace/src/api'
-import { canWriteAt } from '../../../sharing/src/api'
-import { folderOf, joinPath } from '../../../platform/src/api'
+import { asked, folderOf, joinPath } from '../../../platform/src/api'
 import { showQuickAdd } from '@orden/contracts'
 import { writeNewNote } from '../../../file-writes/src/api'
 import type { ChatPage } from './chat.svelte'
@@ -27,10 +26,10 @@ export function addAsTask(page: ChatPage, message: Message, space: string | null
 }
 export async function saveAsNote(page: ChatPage, message: Message, space: string | null): Promise<void> {
   const entry = page.entry
-  if (!entry?.path || !canWriteAt(entry.path)) return
+  if (!entry?.path || !(await workspace.takesWritesAt(entry.path))) return
   const folder = folderOf(entry.path)
   const name = noteNameOf(message.body, entry.name ?? 'Chat')
-  const asked = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}.md`))
+  const wanted = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}.md`))
   const replies = message.replies ? await store().history(page.id, { parent: message.id, limit: 200 }) : []
   const parts: string[] = []
   for (const one of [message, ...replies.filter((reply) => !reply.deleted)]) {
@@ -42,12 +41,13 @@ export async function saveAsNote(page: ChatPage, message: Message, space: string
             .then((answer) => answer.arrayBuffer())
             .catch(() => null)
         : null
-      const kept = bytes ? await storeBeside(bytes, asked, file.name) : null
+      const kept = bytes ? await storeBeside(bytes, wanted, file.name) : null
       if (kept) files.push(kept)
     }
     parts.push(quoted(nameOf(one.author, page.members, space), fullTime(one.at), one.body, files))
   }
-  const path = await writeNewNote(asked, `${parts.join('\n\n')}\n\n${linkBack(page, message)}\n`)
+  const path = await asked(() => writeNewNote(wanted, `${parts.join('\n\n')}\n\n${linkBack(page, message)}\n`))
+  if (path === null) return
   await workspace.fileCame(path, 'file')
   await workspace.open(path)
 }

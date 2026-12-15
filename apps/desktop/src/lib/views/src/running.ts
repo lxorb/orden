@@ -14,6 +14,7 @@ import {
   joinPath,
   nameOf,
   shownName,
+  quietly,
 } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { protection } from '../../protect/src/api'
@@ -151,7 +152,7 @@ async function run(space: string, path: string, removed: readonly Row[]) {
     const inside = said ? insideOnly(said) : ''
     if (inside === null) continue
     const folder = inside ? insideSpace(root, inside) : root
-    await invoke('create_folder', { path: folder }).catch(() => undefined)
+    await invoke('create_folder', { path: folder }).catch(quietly)
     await workspace.move(insideSpace(root, move.row.path), folder).catch(() => undefined)
   }
   for (const notice of plan.notices) {
@@ -245,18 +246,20 @@ async function makeRepeats(turn: Turn) {
     if (inside === null) continue
     const to = inside ? insideSpace(space.root, inside) : space.root
     await turn.write(async () => {
-      await invoke('create_folder', { path: to }).catch(() => undefined)
+      await invoke('create_folder', { path: to }).catch(quietly)
       const title = `${row.file.basename} ${due.day}`
       const at = joinPath(to, `${title}.md`)
       const words = await templateWords(path, title)
       const listed = workspace.freeName(to, `${title}.md`) !== `${title}.md`
       if (
         !listed &&
-        (await writeIfAbsent(at, due.missed.length ? withProperties(words, { missed: due.missed }) : words))
+        (await writeIfAbsent(at, due.missed.length ? withProperties(words, { missed: due.missed }) : words).catch(
+          quietly,
+        ))
       ) {
         await workspace.fileCame(at, 'file')
       }
-      await writeFile(path, withProperties(template, { made: due.day }))
+      await writeFile(path, withProperties(template, { made: due.day })).catch(quietly)
     })
   }
   await workspace.loadTree()

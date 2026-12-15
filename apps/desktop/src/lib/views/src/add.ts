@@ -1,11 +1,10 @@
 import { type Base, nextId, noteValues, rowsInBase, type Value } from '@orden/bases'
 import { noteName, plainValue, rowPlace, withProperties } from '@orden/bases/agent'
-import { joinPath, insideOnly, folderOf, insideSpace, spaceHolding } from '../../platform/src/api'
+import { asked, joinPath, insideOnly, folderOf, insideSpace, spaceHolding } from '../../platform/src/api'
 import { contextFor } from './context'
 import { nowHere, todayHere } from './days'
 import { templatePath, templateWords } from './templates'
 import { rows } from '../../rows/src/api'
-import { canWriteAt } from '../../sharing/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import { bare, isNoteProperty } from './columns'
@@ -89,7 +88,6 @@ export async function addNote(
   const folder = place.folder !== undefined && place.folder !== '' ? insideOnly(place.folder) : undefined
   if (folder === null) return null
   const dir = folder !== undefined ? insideSpace(space.root, folder) : file ? folderOf(file) : space.root
-  if (!canWriteAt(dir)) return null
   const title = noteName(made.title ?? 'Untitled')
   const name = await workspace.freeNameOnDisk(dir, `${title}.md`)
   const link = made.template === undefined ? (view?.orden.template ?? base.orden.template) : made.template
@@ -100,7 +98,8 @@ export async function addNote(
     joinedProperties(place.properties, groupProperties(group), askedProperties(made.properties)),
   )
   Object.assign(props, idFor(base, space))
-  const path = await writeNewNote(joinPath(dir, name), withProperties(words, props))
+  const path = await asked(() => writeNewNote(joinPath(dir, name), withProperties(words, props)))
+  if (path === null) return null
   await workspace.loadTree()
   await workspace.fileCame(path, 'file')
   if (made.open !== false) await workspace.open(path)

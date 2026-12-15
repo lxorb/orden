@@ -48,6 +48,7 @@ const listed: { path: string; name: string }[] = []
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     documentAt: () => null,
+    takesWritesAt: () => Promise.resolve(true),
     get tabs() {
       return tabs
     },

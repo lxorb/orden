@@ -5,7 +5,7 @@ import { isRetiredChat } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import { chatsOn } from '../../gates/src/api'
-import { invoke, joinPath, spaceHolding } from '../../platform/src/api'
+import { asked, invoke, joinPath, spaceHolding } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 import { workspace } from '../../workspace/src/api'
 import { makeChat } from './http'
@@ -14,14 +14,13 @@ const isPointer = (path: string) => path.toLowerCase().endsWith(CHAT_EXTENSION)
 async function make(folder: string, name: string): Promise<ChatPlace | null> {
   const space = spaceHolding(workspace.spaces, folder)
   const remote = space ? sync.remoteIdFor(space.root) : null
-  if (!space || !remote) return null
+  if (!space || !remote || !(await workspace.takesWritesAt(folder))) return null
   const pointer = await makeChat(remote)
   if (!pointer) return null
   const text = chatText(pointer)
-  const path = await writeNewNote(
-    joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}${CHAT_EXTENSION}`)),
-    text,
-  )
+  const at = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}${CHAT_EXTENSION}`))
+  const path = await asked(() => writeNewNote(at, text))
+  if (path === null) return null
   await workspace.fileCame(path, 'file')
   sync.wrote(path, text)
   void sync.pass().catch(() => false)

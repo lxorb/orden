@@ -103,6 +103,27 @@ describe('a note that is a website', () => {
     expect(shown).toEqual([`${SPACE}/Svelte docs.url`])
     expect(told).toEqual([`saved ${SPACE}/Svelte docs.url`, `gone ${NOTE} from bin-${NOTE}`])
   })
+  test('in a space shared to be read is told so, and neither the shortcut nor a change is written', async () => {
+    const { needPort, providePort } = await import('@orden/contracts')
+    const { SHARED_TO_READ } = await import('../../platform/src/api')
+    const { ws } = store({ [NOTE]: urlNote('https://svelte.dev', 'Svelte docs') })
+    const said: string[] = []
+    const open = needPort('writes.gate')
+    providePort('writes.gate', {
+      refuses: (path) => (path.startsWith(`${SPACE}/`) ? 'read' : null),
+      holdsSpaceAt: () => false,
+    })
+    const heard = providePort('shell.notice', { say: (words: string) => said.push(words) })
+    const before = [...disk.entries()]
+    try {
+      expect(await asShortcut(ws, NOTE)).toBeNull()
+    } finally {
+      providePort('writes.gate', open)
+      heard()
+    }
+    expect(said).toEqual([SHARED_TO_READ])
+    expect([...disk.entries()]).toEqual(before)
+  })
   test('locked, leaves a shortcut as locked', async () => {
     const { Protection } = await import('../../protect/src/protection.svelte')
     const protection = new Protection()

@@ -14,6 +14,7 @@ import {
   within,
   joinPath,
   vaultTemplates,
+  asked,
 } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
@@ -68,7 +69,9 @@ export async function pickTemplate(): Promise<void> {
   const dir = active && within(space.root, active, space.root) !== null ? folderOf(active) : space.root
   const make = async (template: string) => {
     const name = await workspace.freeNameOnDisk(dir, 'Untitled.md')
-    const path = await writeNewNote(joinPath(dir, name), await templateWords(template, shownName(name)))
+    const words = await templateWords(template, shownName(name))
+    const path = await asked(() => writeNewNote(joinPath(dir, name), words))
+    if (path === null) return
     await workspace.loadTree()
     await workspace.fileCame(path, 'file')
     await workspace.open(path)

@@ -1,4 +1,4 @@
-import { shownName, nameOf } from '../../platform/src/api'
+import { shownName, nameOf, quietly } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { type Tab } from '../../documents/src/api'
 import { writeFile } from '../../file-writes/src/api'
@@ -18,6 +18,6 @@ export async function aimed(ws: { keep(id: string): void; persist(): void }, tab
       ? rewriteShortcut(was, { url, title, when: new Date(), home: null, icon: null })
       : writeShortcut(url, title, new Date())
   tab.note.replace(content, false)
-  await writeFile(tab.path, content).catch(() => undefined)
+  await writeFile(tab.path, content).catch(quietly)
   ws.persist()
 }

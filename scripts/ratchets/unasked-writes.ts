@@ -138,6 +138,7 @@ const OF_TREE: Reading = {
   },
 }
 const QUIET = 'quietly'
+const THROUGH = new Set(['then', 'map', 'all', 'allSettled', 'finally'])
 const COMMAND = new Set(COMMANDS)
 
 function judge(reading: Reading, node: unknown, above: readonly unknown[]): boolean {
@@ -148,8 +149,13 @@ function judge(reading: Reading, node: unknown, above: readonly unknown[]): bool
     ((call.callee === 'invoke' || call.callee === 'crate') &&
       reading.literals(call.first).some((one) => COMMAND.has(one)))
   if (!writes || reading.caughtBy(node) === QUIET) return false
-  let body = above.length - 1
-  while (body >= 0 && !reading.isFunction(above[body])) body--
+  const enclosing = (from: number) => {
+    let at = from
+    while (at >= 0 && !reading.isFunction(above[at])) at--
+    return at
+  }
+  let body = enclosing(above.length - 1)
+  while (body > 0 && THROUGH.has(reading.call(above[body - 1])?.callee ?? '')) body = enclosing(body - 1)
   return (
     body < 1 ||
     reading.call(above[body - 1])?.first !== above[body] ||

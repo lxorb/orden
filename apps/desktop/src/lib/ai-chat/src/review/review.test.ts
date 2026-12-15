@@ -1,5 +1,6 @@
 import { EditorState, type TransactionSpec } from '@orden/editor'
 import { reviewMarks, reviewMarksOf } from '@orden/editor/review'
+import { providePort, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { NoteDoc } from '../../../documents/src/api'
 import type { Thread, Turn } from '../../../ai-providers/src/chat/types'
@@ -13,6 +14,7 @@ const fake = vi.hoisted(() => ({
   moves: [] as string[][],
   undone: { stack: [] as { kind: string; path: string; content: string }[] },
   unwritable: new Set<string>(),
+  shared: new Set<string>(),
   rewound: [] as string[],
   held: new Map<string, Thread>(),
 }))
@@ -112,6 +114,7 @@ vi.mock('../../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../../file-writes/src/api')>()),
   writeFile: (path: string, words: string) => {
     if (fake.unwritable.has(path)) return Promise.reject(new Error('the disk is full'))
+    if (fake.shared.has(path)) return Promise.reject(new WriteRefused(path, 'read'))
     fake.desk.disk.set(path, words)
     return Promise.resolve()
   },
@@ -287,6 +290,23 @@ describe('a rewind', () => {
     expect(fake.removed).toEqual(['/space/Made.md'])
     await review.putBack(thread, null)
     expect(fake.desk.fileOf('Made.md')).toBe('new words')
+  })
+  test('and puts back nothing in a folder shared to be read, telling so', async () => {
+    const thread = await madeNote()
+    await review.rewind(thread, 'make', 'notes', null)
+    fake.desk.disk.delete('/space/Made.md')
+    const said: string[] = []
+    const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+    fake.shared.add('/space/Made.md')
+    try {
+      await review.putBack(thread, null)
+    } finally {
+      fake.shared.clear()
+      told()
+    }
+    const { SHARED_TO_READ } = await import('../../../platform/src/api')
+    expect(said).toEqual([SHARED_TO_READ])
+    expect(fake.desk.disk.has('/space/Made.md')).toBe(false)
   })
   test('and puts it back only where nothing is at its name', async () => {
     const thread = await madeNote()

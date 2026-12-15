@@ -35,6 +35,10 @@ test('a gated write is counted through a cast, a template without parts, or a fu
   expect(unasked('await invoke(`write_note`, { path })')).toBe(1)
   expect(unasked(`await asked(async () => {\n  later(() => writeFile(a, b))\n})`)).toBe(1)
   expect(unasked(`await asked(async () => {\n  await writeFile(a, b)\n})`)).toBe(0)
+  expect(unasked(`void asked(() => ready.then(() => writeFile(a, b)))`)).toBe(0)
+  expect(unasked(`void asked(() => Promise.all(xs.map((x) => writeFile(x, b))))`)).toBe(0)
+  expect(unasked(`void asked(() => ready.then(() => later(() => writeFile(a, b))))`)).toBe(1)
+  expect(unasked(`void ready.then(() => writeFile(a, b))`)).toBe(1)
 })
 
 test('a gated write inside asked(), caught quietly by name, only declared, or only written in a comment or string is not counted', () => {

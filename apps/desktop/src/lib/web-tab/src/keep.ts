@@ -1,4 +1,4 @@
-import { SAVE_AT_MOST, SAVE_DELAY, afterQuiet, type Later, writeInTurn } from '../../platform/src/api'
+import { SAVE_AT_MOST, SAVE_DELAY, afterQuiet, type Later, quietly, writeInTurn } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { protection } from '../../protect/src/api'
 import { owes, writing } from '../../parting/src/api'
@@ -33,7 +33,7 @@ export function keepPage(kept: Kept) {
   }
   const write = () => {
     waiting.delete(kept.path)
-    writing(writeFile(kept, home, icon))
+    writing(keptAgain(kept, home, icon))
   }
   if (held) {
     held.write = write
@@ -53,7 +53,7 @@ export function keepNow(path: string) {
   held.later.cancel()
   held.write()
 }
-async function writeFile(kept: Kept, home: string | null, icon: string | null): Promise<void> {
+async function keptAgain(kept: Kept, home: string | null, icon: string | null): Promise<void> {
   if (!canWriteAt(kept.path) || pageLock.state(kept.path) !== null) return
   const text = kept.text()
   const content = /\.webloc$/i.test(kept.path.trim()) ? aimWebloc(text, kept.url) : shortcutFor(kept, text, home, icon)
@@ -61,7 +61,7 @@ async function writeFile(kept: Kept, home: string | null, icon: string | null): 
   if (protection.locked(kept.path)) return
   kept.wrote(content)
   links.noteSaved(kept.path, content)
-  await writeInTurn(kept.path, content).catch(() => undefined)
+  await writeInTurn(kept.path, content).catch(quietly)
 }
 function shortcutFor(kept: Kept, text: string, home: string | null, icon: string | null): string {
   const said = readWebFile(kept.path, text)

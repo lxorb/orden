@@ -9,6 +9,8 @@ import {
   withoutExtension,
   invoke,
   joinPath,
+  asked,
+  quietly,
 } from '../../platform/src/api'
 import { type NoteDoc } from '../../documents/src/api'
 import { writeFile, writeNewNote } from '../../file-writes/src/api'
@@ -46,14 +48,15 @@ export async function asShortcut(ws: Converts, path: string): Promise<string | n
   const already = said !== null && sameSite(said.home ?? said.url, url)
   const free = taken && !already ? await ws.freeNameOnDisk(folderOf(path), nameOf(shortcut)) : null
   const wanted = free === null ? shortcut : joinPath(folderOf(path), free)
-  const target = already ? wanted : await writeNewNote(wanted, written)
+  const target = already ? wanted : await asked(() => writeNewNote(wanted, written))
+  if (target === null) return null
   if (!already) ws.showEntry(ws.freshEntry(target, false))
   ws.protection.copied(path, target, ws.rootHolding(path), ws.rootHolding(target))
   const kept = keptBody(text)
   if (kept === null) {
     const binned = await oldNoteGone(ws, path)
     if (binned) await ws.fileGone(path, 'file', binned.back)
-  } else await writeFile(path, kept).catch(() => undefined)
+  } else await writeFile(path, kept).catch(quietly)
   await ws.loadTree()
   return target
 }

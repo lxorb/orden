@@ -3,7 +3,7 @@ import { carryIntoEditors, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
 import { agentDocs } from '../../../agent-docs/src/api'
 import { busy } from '../../../ui-kit/src/api'
-import { insideSpace, notePath, withinSpace, dur, onDisk, onceAFrame } from '../../../platform/src/api'
+import { asked, insideSpace, notePath, withinSpace, dur, onDisk, onceAFrame } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { writeFile } from '../../../file-writes/src/api'
@@ -437,7 +437,7 @@ class Review {
     if (one.kind === 'made') {
       if ((await workspace.noteText(one.path).catch(() => null)) !== null) return true
       if (await onDisk(one.path)) return true
-      await writeFile(one.path, one.words)
+      if ((await asked(() => writeFile(one.path, one.words))) === null) return true
       await workspace.fileCame(one.path, 'file')
       await workspace.loadTree()
       this.filesDone.delete(one.id)

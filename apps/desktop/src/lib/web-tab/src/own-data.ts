@@ -2,8 +2,7 @@ import Box from 'lucide/dist/esm/icons/box.mjs'
 import Globe from 'lucide/dist/esm/icons/globe.mjs'
 import type { IconNode } from 'lucide'
 import { menu, prompt } from '../../ui-kit/src/api'
-import { canWriteAt } from '../../sharing/src/api'
-import { samePath, invoke } from '../../platform/src/api'
+import { asked, samePath, invoke } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import { sitesSince } from './clearing'
@@ -48,7 +47,7 @@ export async function showWebData(path: string): Promise<void> {
   )
 }
 async function choose(path: string, where: Where): Promise<void> {
-  if (!canWriteAt(path)) return
+  if (!(await workspace.takesWritesAt(path))) return
   keepNow(path)
   const text = await textOf(path)
   if (text === null) return
@@ -68,7 +67,7 @@ async function choose(path: string, where: Where): Promise<void> {
   const content = withOwn(path, text, own)
   if (content === null) return
   workspace.documentAt(path)?.replace(content, false)
-  await writeFile(path, content)
+  if ((await asked(() => writeFile(path, content))) === null) return
   const said = own ? 'This note keeps its own web data now' : 'Back on the shared web data'
   for (const tab of workspace.tabs) {
     if (tab.kind !== 'web') continue

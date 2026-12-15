@@ -1,9 +1,22 @@
+import { providePort, WriteRefused } from '@orden/contracts'
+import { readBase } from '@orden/bases'
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../workspace/src/api', () => ({ workspace: { spaces: [] } }))
+const theirs = { id: 'theirs', name: 'Theirs', root: '/theirs' }
+vi.mock('../../workspace/src/api', () => ({
+  workspace: {
+    spaces: [theirs],
+    activeSpace: theirs,
+    freeNameOnDisk: (_dir: string, wanted: string) => Promise.resolve(wanted),
+    loadTree: () => Promise.resolve(),
+  },
+}))
+vi.mock('../../file-writes/src/api', () => ({
+  writeNewNote: (path: string) => Promise.reject(new WriteRefused(path, 'read')),
+}))
 vi.mock('../../rows/src/api', () => ({ rows: {} }))
 vi.mock('./templates', () => ({}))
-const { groupProperties } = await import('./add')
+const { addNote, groupProperties } = await import('./add')
 test('a note added in a group carries the group’s value, a truth or a date as much as a word', () => {
   expect(groupProperties({ property: 'note.status', key: 'Doing' })).toEqual({ status: 'Doing' })
   expect(groupProperties({ property: 'note.size', key: 3 })).toEqual({ size: 3 })
@@ -62,4 +75,17 @@ test('a note made from a template keeps the template’s own tags beside the gro
   })
   expect(withTemplate('tags: [project]\n', { tags: ['urgent'] })).toEqual({ tags: ['urgent'] })
   expect(withTemplate(words, { size: 3 })).toEqual({ size: 3 })
+})
+test('a note added to a base in a folder shared to be read is told so and nothing is made', async () => {
+  const { SHARED_TO_READ } = await import('../../platform/src/api')
+  const said: string[] = []
+  const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+  try {
+    expect(
+      await addNote(readBase('views:\n  - type: table\n    name: All\n'), 0, null, undefined, { title: 'Plan' }),
+    ).toBeNull()
+  } finally {
+    told()
+  }
+  expect(said).toEqual([SHARED_TO_READ])
 })
