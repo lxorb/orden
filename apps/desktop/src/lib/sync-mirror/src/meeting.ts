@@ -2,7 +2,7 @@ import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/
 import { inForeignCopy } from '@orden/sync-core'
 import { isUntouchedAgents } from '../../agents-seed/src/api'
 import { api } from '../../accounts/src/api'
-import { sha256, relativeTo, invokeArriving } from '../../platform/src/api'
+import { sha256, relativeTo, invokeArriving, readText } from '../../platform/src/api'
 import { type Entry, isUntouchedWelcome } from '@orden/contracts'
 import { behind, unixLines } from './ancestry'
 
@@ -34,7 +34,7 @@ async function meets(token: string, root: string, spaceId: string): Promise<bool
     if (!words(path)) continue
     const theirs = held.get(path)
     if (!theirs) continue
-    const content = await invokeArriving<string>('read_note', { path: file.path }).catch(() => null)
+    const content = await readText(file.path)
     if (content === null || isUntouchedWelcome(path, content) || isUntouchedAgents(path, content)) {
       continue
     }

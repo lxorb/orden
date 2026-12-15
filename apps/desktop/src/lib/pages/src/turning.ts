@@ -1,5 +1,5 @@
 import { lentMoved, pageSizes, warmPdf } from '../../pdf/src/api'
-import { onDisk, invoke } from '../../platform/src/api'
+import { onDisk, invoke, readText } from '../../platform/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import type { Turning } from './from-pdf'
 
@@ -8,7 +8,7 @@ export function turningIn(root: string | null, move: (from: string, to: string) 
   return {
     root,
     exists: onDisk,
-    read: (path) => invoke<string>('read_note', { path }).catch(() => null),
+    read: (path) => readText(path),
     write: writeFile,
     move: async (from, to) => {
       await move(from, to)

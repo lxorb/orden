@@ -9,6 +9,7 @@ import {
   keepJson,
   stored,
   invokeArriving,
+  readText,
 } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Answer, Clash } from './conflicts'
@@ -100,7 +101,7 @@ class Record {
         import('@orden/scan/settle'),
         import('./write-down'),
       ])
-      const ours = await invokeArriving<string>('read_note', { path }).catch(() => null)
+      const ours = await readText(path)
       if (ours !== null) {
         const one = settleShortcuts(path, ours, clash.theirs, false)
         await writeDown(path, one, ours)

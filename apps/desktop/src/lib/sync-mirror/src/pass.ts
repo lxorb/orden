@@ -21,6 +21,7 @@ import {
   joinPath,
   passing,
   within,
+  readText,
 } from '../../platform/src/api'
 import { settleShortcuts } from '@orden/scan/settle'
 import { baseOf, behind, unixLines } from './ancestry'
@@ -187,7 +188,7 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
           keep()
           waiting?.wrote?.(target)
         }
-        const local = await invokeArriving<string>('read_note', { path: target }).catch(() => null)
+        const local = await readText(target)
         if (local === null && tracked !== undefined) continue
         if (local === null && (await fileStamp(target)) !== null) {
           log('warn', `sync: ${target} unreadable, not written over`)
@@ -502,7 +503,7 @@ async function deletedThere(
   mirror.offered = without(mirror.offered, path)
   mirror.notes = without(mirror.notes, path)
   const target = joinPath(mirror.root, path)
-  const local = await invokeArriving<string>('read_note', { path: target }).catch(() => null)
+  const local = await readText(target)
   if (local === null && (await fileStamp(target)) === null) return
   if (local === null || !(joined.has(remote.id) || (await holdsSameWords(local, tracked.hash)))) {
     log('info', `sync: ${target} was deleted elsewhere after it was written in here, so it stays`)
@@ -568,7 +569,7 @@ async function toldAgain(
     }
     const at = joinPath(mirror.root, one.from)
     if (!(await present(joinPath(mirror.root, one.to)))) {
-      const words = await invokeArriving<string>('read_note', { path: at }).catch(() => null)
+      const words = await readText(at)
       if (words === null && !(await present(at))) {
         told(mirror, id)
         continue
@@ -665,9 +666,7 @@ async function movedOne(
   const tracked = mirror.notes[was]
   if (!tracked) return false
   if (inForeignCopy(now) && !inForeignCopy(was)) return false
-  const content = await invokeArriving<string>('read_note', {
-    path: joinPath(mirror.root, now),
-  }).catch(() => null)
+  const content = await readText(joinPath(mirror.root, now))
   if (content === null) return false
   try {
     if (held.has(tracked.id)) {

@@ -1,4 +1,4 @@
-import { invoke, onDisk } from '../../platform/src/api'
+import { onDisk, readText } from '../../platform/src/api'
 import { pageSizes } from '../../pdf/src/api'
 import { adoptBeside as adopt, asItself as itself, asPageNote as pageNote, noteHolding } from './from-pdf'
 import { turningIn } from './turning'
@@ -11,7 +11,7 @@ export const heldBy = (path: string, root: string | null): Promise<string | null
   noteHolding(path, {
     root,
     exists: onDisk,
-    read: (one) => invoke<string>('read_note', { path: one }).catch(() => null),
+    read: (one) => readText(one),
   })
 export const asItself = (path: string): Promise<string> => itself(path, pageSizes)
 export const asPageNote = (

@@ -1,4 +1,4 @@
-import { sha256, invokeArriving } from '../../platform/src/api'
+import { sha256, invokeArriving, readText } from '../../platform/src/api'
 import { type HoldCheck, spend } from '@orden/sync-core'
 import type { Mirror } from './mirror'
 
@@ -6,7 +6,7 @@ export async function mirrorHolds(mirror: Mirror, relative: string, path: string
   const note = mirror.notes[relative]
   if (note) {
     if (mirror.offered[relative] !== undefined) return false
-    const words = await invokeArriving<string>('read_note', { path }).catch(() => null)
+    const words = await readText(path)
     if (words === null || !spend(how, words.length)) return false
     return sameWords(words, note.hash)
   }
