@@ -311,6 +311,14 @@ describe('a folder asked after', () => {
 })
 describe('a note removed for good', () => {
   const telling = { gone: () => Promise.resolve() } as unknown as Parameters<typeof appWorld>[1]
+  test('in the browser, when the disk cannot say whether a note that does not read is there, it goes to Recently deleted', async () => {
+    const { disk } = appWorld(() => null, telling)
+    unreadable.add('/s/Latin.md')
+    host.unsure = true
+    await disk.remove('/s/Latin.md', 'file')
+    expect(deleted).toEqual([])
+    expect(trashed).toEqual([{ path: '/s/Latin.md', kind: 'note', alone: true, arrived: true }])
+  })
   test('is removed when it reads, and goes to Recently deleted as it is when it does not', async () => {
     const { disk } = appWorld(() => null, telling)
     await disk.remove('/s/Plan.md', 'file')

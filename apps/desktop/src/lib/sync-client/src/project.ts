@@ -62,14 +62,15 @@ export async function project(
   if (holder && holder !== entry) return []
   const text = doc.text()
   const full = core.world.join(space.row.root, path)
-  const was = await core.world.disk.read(full)
+  const seen = await core.world.disk.look(full)
+  const was = seen.kind === 'text' ? seen.text : null
   const same = was !== null && unixLines(was) === unixLines(text)
   if (!entry.local_path && !same && was !== null) return []
-  if (!entry.local_path && !same && (await core.world.disk.exists(full))) {
+  if (!entry.local_path && !same && seen.kind === 'unread') {
     notWritten(core, space, entry, doc, new Error('its place on the disk will not read'))
     return []
   }
-  if (was === null && entry.local_path && (await core.world.disk.exists(full))) {
+  if (seen.kind === 'unread' && entry.local_path) {
     readRefused(core, entry)
     return []
   }
@@ -108,8 +109,9 @@ export async function setAside(
   const full = core.world.join(space.row.root, path)
   try {
     if (!disk.trash) throw new Error('this disk has no Recently deleted')
-    const was = await disk.read(full)
-    if (was === null && (await disk.exists(full))) await disk.keep(full, text)
+    const seen = await disk.look(full)
+    const was = seen.kind === 'text' ? seen.text : null
+    if (seen.kind === 'unread') await disk.keep(full, text)
     else if (was === null || unixLines(was) !== unixLines(text)) {
       if (was?.trim()) await disk.keep(full, was)
       await disk.write(full, text)

@@ -140,7 +140,7 @@ async function sendKeeps(
   return true
 }
 async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
-  const making: Making = { ready: new Set(), held: new Set() }
+  const making: Making = { ready: new Set(), held: new Set(), looked: new Set() }
   for (let round = 0; round < 1000; round += 1) {
     if (!(await bringMade(core, space, alive, room, making))) return false
     await holdUnread(core, space, making)
@@ -802,9 +802,9 @@ async function readIn(core: Core, space: SpaceState, mine: string): Promise<bool
   const path = space.entries.get(mine)?.local_path
   if (!path) return true
   const full = core.world.join(space.row.root, path)
-  const text = await core.world.disk.read(full)
-  if (text === null) return !(await core.world.disk.exists(full))
-  return (await core.world.digest(unixLines(text))) === space.entries.get(mine)?.written_hash
+  const seen = await core.world.disk.look(full)
+  if (seen.kind !== 'text') return seen.kind === 'gone'
+  return (await core.world.digest(unixLines(seen.text))) === space.entries.get(mine)?.written_hash
 }
 async function handedOver(core: Core, space: SpaceState, mine: string): Promise<Change[]> {
   const path = space.entries.get(mine)?.local_path

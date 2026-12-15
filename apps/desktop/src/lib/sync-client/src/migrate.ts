@@ -49,11 +49,11 @@ export async function firstPass(
   const shown = new Set(listed.map((one) => space.key(one.path)))
   for (const path of Object.keys(v1?.notes ?? {})) {
     if (shown.has(space.key(path))) continue
-    if ((await world.disk.read(full(path))) !== null) {
+    const seen = await world.disk.look(full(path))
+    if (seen.kind === 'unread') return false
+    if (seen.kind === 'text') {
       everything.push({ path, dir: false })
       shown.add(space.key(path))
-    } else if (await world.disk.exists(full(path))) {
-      return false
     }
   }
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))

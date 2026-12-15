@@ -77,6 +77,7 @@ const stalled = (room: Room): boolean => room.unanswered.size >= UNANSWERED_AT_M
 export interface Making {
   readonly ready: Set<string>
   readonly held: Set<string>
+  readonly looked: Set<string>
 }
 function makesFile(one: Outboxed): CreateOp | null {
   if (one.record.t !== 'op' || one.record.sent) return null
@@ -134,7 +135,8 @@ export async function holdUnread(core: Core, space: SpaceState, making: Making):
   for (const one of space.outbox) {
     if (one.record.t !== 'op' || one.record.sent) continue
     const op = one.record.op
-    if (op.t !== 'create' || !shapeOf(op.kind) || making.held.has(op.id)) continue
+    if (op.t !== 'create' || !shapeOf(op.kind) || making.held.has(op.id) || making.looked.has(op.id)) continue
+    making.looked.add(op.id)
     const entry = space.entries.get(op.id)
     if (!entry?.local_path || (await core.doc(op.id))?.text()) continue
     if ((await core.world.disk.look(core.world.join(space.row.root, entry.local_path))).kind !== 'unread') continue

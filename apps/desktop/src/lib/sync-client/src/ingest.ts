@@ -59,13 +59,11 @@ export async function foldedLate(core: Core, space: SpaceState): Promise<Change[
 export async function foldIn(core: Core, space: SpaceState, entry: EntryRow): Promise<Change[]> {
   if (!entry.local_path || core.isHeld(entry.id)) return []
   const full = core.world.join(space.row.root, entry.local_path)
-  const read = await core.world.disk.read(full)
-  if (read === null) {
-    if (await core.world.disk.exists(full)) readRefused(core, entry)
-    else core.unreadFor.delete(entry.id)
-    return []
-  }
-  core.unreadFor.delete(entry.id)
+  const seen = await core.world.disk.look(full)
+  if (seen.kind === 'unread') readRefused(core, entry)
+  else core.unreadFor.delete(entry.id)
+  if (seen.kind !== 'text') return []
+  const read = seen.text
   const file = unixLines(read)
   const doc = await core.doc(entry.id)
   if (!doc) return []

@@ -1784,8 +1784,21 @@ describe('a note the disk will not read', () => {
     const read = one.disk.read.bind(one.disk)
     const state = { refused: true }
     one.disk.read = (at) => (state.refused && at === path ? Promise.resolve(null) : read(at))
+    const look = one.disk.look.bind(one.disk)
+    one.disk.look = (at) => (state.refused && at === path ? Promise.resolve({ kind: 'unread' }) : look(at))
     return { one, desk, note: { ...note, name: 'Plan' }, path, told, state }
   }
+  test('is not written over by the account when the disk cannot say whether it is there', async () => {
+    const { one, desk, note, path } = await refusing()
+    const theirs = `caf\u00e9, saved by another program\n${note.text}`
+    one.disk.files.set(path, theirs)
+    one.disk.exists = () => Promise.resolve(false)
+    await desk.disk.write(path, `${note.text}and the desk wrote this\n`)
+    await desk.engine.foreign(path)
+    await desk.engine.pass(SPACE)
+    await one.engine.pass(SPACE)
+    expect(one.disk.files.get(path)).toBe(theirs)
+  })
   test('is not written over by the account, and is said to be not syncing if it lasts', async () => {
     const { one, desk, note, path, told, state } = await refusing()
     const theirs = `caf\u00e9, saved by another program\n${note.text}`

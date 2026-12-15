@@ -9,7 +9,7 @@ import { spaceThere } from './root-there'
 import { invoke, isDesktop, isNative, joinPath, platform, remote } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
-import type { Disk, FileKind, World } from './world'
+import type { Disk, FileKind, Read, World } from './world'
 
 export interface Telling {
   holdingWrites(from: string, run: () => Promise<void>, stalled: () => Promise<void>): Promise<void>
@@ -37,12 +37,17 @@ const stamped = (path: string) =>
       )
 const seen = (path: string): Promise<boolean> =>
   isNative()
-    ? invoke<boolean>('file_there', { path }).catch(() => true)
+    ? fileThere(path)
     : invoke<unknown>('path_exists', { path, ...raw() }).then(
         (there) => there === true,
         () => true,
       )
 const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileThere(path) : stamped(path))
+async function look(path: string): Promise<Read> {
+  const text = await invoke<string>('read_note', { path, ...raw() }).catch(() => null)
+  if (text !== null) return { kind: 'text', text }
+  return (await seen(path)) ? { kind: 'unread' } : { kind: 'gone' }
+}
 function diskOf(telling: Telling): Disk {
   const trashed = async (path: string, kind: FileKind) => {
     const { id } = await invoke<{ id: string }>('trash_item', {
@@ -55,11 +60,7 @@ function diskOf(telling: Telling): Disk {
   }
   return {
     read: (path) => invoke<string>('read_note', { path, ...raw() }).catch(() => null),
-    async look(path) {
-      const text = await invoke<string>('read_note', { path, ...raw() }).catch(() => null)
-      if (text !== null) return { kind: 'text', text }
-      return (await seen(path)) ? { kind: 'unread' } : { kind: 'gone' }
-    },
+    look,
     async write(path, text) {
       await into(telling, path)
       const fresh = !(await stamped(path))
@@ -96,9 +97,11 @@ function diskOf(telling: Telling): Disk {
     },
     async remove(path, kind) {
       await into(telling, path)
-      const words = kind === 'file' ? await invoke<string>('read_note', { path, ...raw() }).catch(() => null) : ''
-      if (words?.trim()) await invoke('snapshot_note', { path, content: words }).catch(() => undefined)
-      if (!syncDeletes(path, kind) || (words === null && (await thereOrUnsure(path)))) {
+      const found = kind === 'file' ? await look(path) : null
+      if (found?.kind === 'text' && found.text.trim()) {
+        await invoke('snapshot_note', { path, content: found.text }).catch(() => undefined)
+      }
+      if (!syncDeletes(path, kind) || found?.kind === 'unread') {
         await trashed(path, kind)
         return
       }
