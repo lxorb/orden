@@ -210,6 +210,7 @@ export function start(): () => void {
           ...heard,
         ]),
       )
+      .catch((error: unknown) => log('warn', `after the spaces moved in: ${String(error)}`))
     if (__ORDEN_APP__ === 'orden') void startup.turn('rooms').then(() => oneWindow())
   }
   let fetched: Promise<Across> | null = null
