@@ -551,6 +551,13 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
     expect(await read('/spaces/.orden/Notes/Notes/Plan.md')).toBe('ship it')
     disk.files.delete('/spaces/.orden/.retired')
   })
+  test('where a kept space says where it came from, stops that folder from being converted again', async () => {
+    await kept()
+    disk.files.set('/spaces/.orden/Notes/.from', odd)
+    disk.dirs.add('/spaces/Other')
+    await expect(convertAll(workspace('/spaces/Other').ws)).rejects.toThrow('.from will not read')
+    disk.files.set('/spaces/.orden/Notes/.from', '/spaces/Notes')
+  })
   test('stops a folder from being converted again rather than taken for empty', async () => {
     await kept()
     disk.files.set('/spaces/.orden/.retired', odd)

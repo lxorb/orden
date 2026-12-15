@@ -6,6 +6,7 @@ const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
 const trashed: Record<string, unknown>[] = []
 const unreadable = new Set<string>()
+const asked: { command: string; raw: boolean | undefined }[] = []
 const trees = new Map<string, unknown>()
 const deleted: string[] = []
 const saved: unknown[][] = []
@@ -18,8 +19,9 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: false,
   platform: () => 'web',
   joinPath: (dir: string, name: string) => `${dir}/${name}`,
-  invoke: (command: string, args?: { path?: string; from?: string; to?: string }) => {
+  invoke: (command: string, args?: { path?: string; from?: string; to?: string; raw?: boolean }) => {
     const path = args?.path ?? ''
+    if (['read_note', 'file_there', 'path_exists'].includes(command)) asked.push({ command, raw: args?.raw })
     if (command === 'create_folder') return Promise.resolve()
     if (command === 'write_note') {
       notes.set(path, (args as { content: string }).content)
@@ -112,6 +114,7 @@ describe('one look at a file, for sync and for everyone else', () => {
       unreadable.add('/s/Odd.md')
       const { disk } = appWorld(() => null, {} as Parameters<typeof appWorld>[1])
       host.native = native
+      asked.length = 0
       const seen = async (path: string) => {
         const ours = await disk.look(path)
         expect(await look(path, !native)).toEqual(ours)
@@ -122,6 +125,8 @@ describe('one look at a file, for sync and for everyone else', () => {
       expect(await seen('/s/Odd.md')).toEqual({ kind: 'unread' })
       host.unsure = true
       expect(await seen('/s/Gone.md')).toEqual({ kind: 'unread' })
+      expect(new Set(asked.map((one) => one.command))).toEqual(new Set(['read_note', 'file_there']))
+      expect(asked.every((one) => one.raw === (native ? undefined : true))).toBe(true)
     })
   }
 })

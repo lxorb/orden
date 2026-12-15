@@ -76,13 +76,14 @@ async function find(): Promise<Space[]> {
   }
   return out
 }
+const keptOnes = (retired: readonly string[]) => [...fromOf.values(), ...retired]
 export async function keptFrom(): Promise<string[]> {
   await keptSpaces()
   const retired = await lines(RETIRED)
   const odd = [...fromUnread].map((root) => joinPath(folderOf(root), FROM))
   if (retired === null) odd.push(RETIRED)
   if (odd.length) throw new Error(`${odd.join(', ')} will not read, so nothing is converted`)
-  return [...fromOf.values(), ...(retired ?? [])]
+  return keptOnes(retired ?? [])
 }
 export async function keptCameFrom(): Promise<{ root: string; from: string }[]> {
   await keptSpaces()
@@ -94,7 +95,7 @@ export function keptFolder(root: string): { name: string; readText(path: string)
 }
 export async function listedWith(folders: readonly Space[]): Promise<Space[]> {
   const kept = await keptSpaces()
-  const gone = new Set([...fromOf.values(), ...((await lines(RETIRED)) ?? [])])
+  const gone = new Set(keptOnes((await lines(RETIRED)) ?? []))
   return [...folders.filter((one) => !gone.has(one.path)), ...kept].sort((a, b) =>
     a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1,
   )
