@@ -203,6 +203,7 @@ async function writeBytes(path: string, base64: string, type: string) {
   const words = readsAsText(at) ? wordsOf(base64) : null
   if (words === null) {
     await assets.put({ path: at, type, data: base64, modified: now() })
+    if (readsAsText(at) && (await files.get(at))) await files.remove(at)
     return
   }
   if (await assets.get(at)) await assets.remove(at)
@@ -214,14 +215,13 @@ async function textRow(path: string): Promise<FileRow | undefined> {
   if (!readsAsText(at)) return file
   const asset = await assets.get(at)
   if (!asset) return file
-  if (file && file.modified >= asset.modified) {
-    await assets.remove(at)
-    await files.put(file)
-    return file
-  }
   const words = wordsOf(asset.data)
   if (words === null) return undefined
   await assets.remove(at)
+  if (file && file.modified >= asset.modified) {
+    await files.put(file)
+    return file
+  }
   await writeNote(at, words)
   return await files.get(at)
 }

@@ -222,6 +222,23 @@ describe('a write over a file that will not read as words (lxorb/orden-issues#22
     expect(await trashed()).toEqual(['/Notes/odd.md'])
     expect([...disk.assets.values()].map((one) => one.data)).toEqual(['//4='])
   })
+  test('written over a note, keeps its bytes the one holder of the place through a rename and the trash (#2263)', async () => {
+    await write('/Notes/N.md', 'old words')
+    await webInvoke('write_bytes', { path: '/Notes/N.md', base64: '//4=' })
+    await webInvoke('rename_note', { from: '/Notes/N.md', to: '/Notes/M.md' })
+    await expect(read('/Notes/M.md')).rejects.toThrow()
+    expect(disk.assets.get('/Notes/M.md')?.data).toBe('//4=')
+    const { id } = await webInvoke<{ id: string }>('trash_item', { path: '/Notes/M.md', kind: 'note' })
+    await webInvoke('restore_trash', { id })
+    await expect(read('/Notes/M.md')).rejects.toThrow()
+    expect(disk.assets.get('/Notes/M.md')?.data).toBe('//4=')
+  })
+  test('left beside an older note by an earlier build, is not dropped for it (#2263)', async () => {
+    disk.files.set('/Notes/L.md', { path: '/Notes/L.md', content: 'older words', created: 1, modified: 5 })
+    disk.assets.set('/Notes/L.md', { path: '/Notes/L.md', type: 'text/markdown', data: '//4=', modified: 1 })
+    await expect(read('/Notes/L.md')).rejects.toThrow()
+    expect(disk.assets.get('/Notes/L.md')?.data).toBe('//4=')
+  })
   test('sets a note too large to read aside, then writes', async () => {
     disk.files.set('/Notes/Dump.md', {
       path: '/Notes/Dump.md',
