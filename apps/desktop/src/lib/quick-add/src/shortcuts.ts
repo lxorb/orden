@@ -1,4 +1,5 @@
-import { KEPT_HOME, locksHere, locksWork, log, nameOf, within, joinPath } from '../../platform/src/api'
+import { absurd } from '@orden/contracts'
+import { KEPT_HOME, locksHere, locksWork, log, lookThrough, nameOf, within, joinPath } from '../../platform/src/api'
 import { keptCameFrom, keptFolder } from '../../web-backend/src/api'
 import { invoke as crate } from '../../crate/src/api'
 import { hearHere } from '../../windows/src/api'
@@ -35,7 +36,19 @@ async function waiting(add: Add): Promise<number> {
   }
   return count
 }
-const textOf = (path: string) => crate<string>('read_note', { path }).catch(() => null)
+async function textOf(path: string): Promise<string | null> {
+  const read = await lookThrough(crate, path)
+  switch (read.kind) {
+    case 'text':
+      return read.text
+    case 'gone':
+      return null
+    case 'unread':
+      throw new Error(`${path} will not read, so nothing is written over it`)
+    default:
+      return absurd(read)
+  }
+}
 function lineCounts(text: string): Map<string, number> {
   const counts = new Map<string, number>()
   for (const line of text.split(/\r?\n/)) {

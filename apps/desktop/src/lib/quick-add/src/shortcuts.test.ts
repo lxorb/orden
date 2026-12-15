@@ -6,6 +6,7 @@ const disk = vi.hoisted(() => ({
   left: null as string | null,
   backups: [] as string[],
   kept: new Map<string, string>(),
+  odd: new Set<string>(),
 }))
 vi.mock('../../crate/src/native', () => ({
   invoke: (command: string, args: { path?: string; id?: string; content?: string }) => {
@@ -28,9 +29,11 @@ vi.mock('../../crate/src/native', () => ({
           })),
         })
       case 'read_note': {
-        const said = disk.notes.get(args.path ?? '')
+        const said = disk.odd.has(args.path ?? '') ? undefined : disk.notes.get(args.path ?? '')
         return said === undefined ? Promise.reject(new Error('no note')) : Promise.resolve(said)
       }
+      case 'file_there':
+        return Promise.resolve(disk.notes.has(args.path ?? ''))
       case 'write_note':
         disk.notes.set(args.path ?? '', args.content ?? '')
         return Promise.resolve()
@@ -68,6 +71,7 @@ beforeEach(() => {
   disk.waiting = []
   disk.left = null
   disk.backups = []
+  disk.odd.clear()
   added.length = 0
 })
 describe('a task from Shortcuts', () => {
@@ -109,6 +113,16 @@ describe('a task an older build wrote into the folder a space was moved out of',
     disk.kept.set('.Inbox.md', '- [ ] old\n')
     expect(await takeAdded(add)).toBe(1)
     expect(added).toEqual(['new one'])
+  })
+  test('is not added again, nor its mark written over, where the mark will not read (lxorb/orden-issues#2240)', async () => {
+    disk.left = OLD
+    const marker = `/Orden/.orden/Notes/${TAKEN}`
+    disk.notes.set(OLD, '- [ ] old\n- [ ] new one\n')
+    disk.notes.set(marker, 'not words')
+    disk.odd.add(marker)
+    expect(await takeAdded(add)).toBe(0)
+    expect(added).toEqual([])
+    expect(disk.notes.get(marker)).toBe('not words')
   })
   test('is left alone in a folder that is still a space', async () => {
     disk.left = '/Orden/Work/.Inbox.md'
