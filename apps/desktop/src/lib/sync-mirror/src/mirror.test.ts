@@ -1274,6 +1274,14 @@ describe('a file that is there but will not read', () => {
     expect(fake.disk.get(`${ROOT}/note.md`)).toBe('written in some other encoding\n')
     expect(fake.calls).toEqual([])
   })
+  test('beside a note deleted here, as a picture is, does not keep that note on the account (lxorb/orden-issues#2240)', async () => {
+    const { mirror, id } = await paired('note.md', 'the words\n')
+    fake.disk.delete(`${ROOT}/note.md`)
+    fake.disk.set(`${ROOT}/photo.png`, 'bytes of a picture\n')
+    fake.unreadable.add(`${ROOT}/photo.png`)
+    await push(mirror, 'token', NOBODY)
+    expect(fake.calls).toContain(`deleteNote ${id}`)
+  })
   test('is left out of a push rather than ending it for every note after it', async () => {
     const mirror = newMirror('s-one', ROOT)
     fake.disk.set(`${ROOT}/a.md`, 'will not read\n')

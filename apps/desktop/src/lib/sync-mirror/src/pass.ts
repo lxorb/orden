@@ -17,6 +17,7 @@ import {
   relativeTo,
   samePath,
   invokeArriving,
+  look,
   joinPath,
   passing,
   within,
@@ -28,7 +29,7 @@ import { ASIDE, ASIDES, isAside } from './former-aside'
 import { fileStamp, type Mirror, type Moving, type Tracked, type TrackedFile } from './mirror'
 import { type Folded, foldWebCopies } from './web-copies'
 import { NotWritten, writeDown } from './write-down'
-import { askSheet, type Entry, isUntouchedWelcome } from '@orden/contracts'
+import { absurd, askSheet, type Entry, isUntouchedWelcome } from '@orden/contracts'
 
 function ordered<T extends { path: string }>(
   notes: readonly T[],
@@ -755,7 +756,20 @@ async function wordsWaitIn(token: string, id: string, hash: string, unplaced: re
   }
   if (!lines.size) return false
   for (const one of unplaced) {
-    one.lines ??= linesOf(await invokeArriving<string>('read_note', { path: one.path }).catch(() => ''))
+    if (!one.lines) {
+      const read = await look(one.path)
+      switch (read.kind) {
+        case 'text':
+          one.lines = linesOf(read.text)
+          break
+        case 'gone':
+        case 'unread':
+          one.lines = new Set()
+          break
+        default:
+          absurd(read)
+      }
+    }
     let shared = 0
     for (const line of lines) if (one.lines.has(line)) shared += 1
     if (shared * 2 >= lines.size) return true
