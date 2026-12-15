@@ -1,5 +1,14 @@
 import { OWN_FILE as INBOX_PATH, syncDeletes } from '@orden/sync-core'
-import { fileBytes, fileThere, sha256, deviceName, iCloud, isPictureCopy, onDisk } from '../../platform/src/api'
+import {
+  fileBytes,
+  fileThere,
+  look as lookOnDisk,
+  sha256,
+  deviceName,
+  iCloud,
+  isPictureCopy,
+  onDisk,
+} from '../../platform/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
 import { holderOf } from '@orden/markdown/pages'
@@ -9,7 +18,8 @@ import { spaceThere } from './root-there'
 import { invoke, isDesktop, isNative, joinPath, platform, remote } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
-import type { Disk, FileKind, Read, World } from './world'
+import type { Read } from '@orden/contracts'
+import type { Disk, FileKind, World } from './world'
 
 export interface Telling {
   holdingWrites(from: string, run: () => Promise<void>, stalled: () => Promise<void>): Promise<void>
@@ -35,19 +45,8 @@ const stamped = (path: string) =>
         (there) => there === true,
         () => false,
       )
-const seen = (path: string): Promise<boolean> =>
-  isNative()
-    ? fileThere(path)
-    : invoke<unknown>('path_exists', { path, ...raw() }).then(
-        (there) => there === true,
-        () => true,
-      )
 const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileThere(path) : stamped(path))
-async function look(path: string): Promise<Read> {
-  const text = await invoke<string>('read_note', { path, ...raw() }).catch(() => null)
-  if (text !== null) return { kind: 'text', text }
-  return (await seen(path)) ? { kind: 'unread' } : { kind: 'gone' }
-}
+const look = (path: string): Promise<Read> => lookOnDisk(path, !isNative())
 function diskOf(telling: Telling): Disk {
   const trashed = async (path: string, kind: FileKind) => {
     const { id } = await invoke<{ id: string }>('trash_item', {

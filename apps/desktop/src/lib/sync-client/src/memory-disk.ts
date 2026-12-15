@@ -1,7 +1,8 @@
 import { nameKey, syncDeletes } from '@orden/sync-core'
 import { iCloud, isReserved } from '../../platform/src/api'
 import { folderOf, nameOf } from './places'
-import type { Disk, FileKind, Read, World } from './world'
+import type { Read } from '@orden/contracts'
+import type { Disk, FileKind, World } from './world'
 
 const bare = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
 function settled<T>(run: () => T): Promise<T> {

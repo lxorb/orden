@@ -377,4 +377,5 @@ export {
 } from './time'
 export { FORMER_NAMES, formerNames } from './former-names'
 export { isUntouchedWelcome, WELCOME, WELCOME_NAME, WELCOME_PATH, WELCOME_SPACE } from './welcome'
+export type { Read } from './reads'
 export { type WriteGate, type WritePorts, type WriteRefusal, WriteRefused } from './writes'

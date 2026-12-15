@@ -142,6 +142,7 @@ export {
   hearNoteWrites,
   keepVersion,
   landedAt,
+  look,
   readText,
   writeArrived,
   writeInTurn,

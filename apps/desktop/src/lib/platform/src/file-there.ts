@@ -1,3 +1,4 @@
 import { invoke } from './tauri'
 
-export const fileThere = (path: string): Promise<boolean> => invoke<boolean>('file_there', { path }).catch(() => true)
+export const fileThere = (path: string, raw = false): Promise<boolean> =>
+  invoke<boolean>('file_there', raw ? { path, raw } : { path }).catch(() => true)
