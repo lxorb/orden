@@ -6,7 +6,7 @@ interface Module {
   dir: string
   lang: string
 }
-const { scanningTests, testFiles } = await import('../../../scripts/neighbour-tests.mjs')
+const { packageNeighbours, scanningTests, testFiles } = await import('../../../scripts/neighbour-tests.mjs')
 const { findModules } = (await import('../../../scripts/modules.mjs')) as unknown as {
   findModules: (root: string) => Module[]
 }
@@ -54,5 +54,30 @@ describe('the tests the landing check runs whatever changed', () => {
       `${LIB}/a/test/root.test.ts`,
       `${LIB}/a/test/template.test.ts`,
     ])
+  })
+})
+
+describe('the packages the landing check runs for code they reach in another place', () => {
+  test('run the sync service in every landing, whatever changed', () => {
+    expect(read('.github/workflows/landcheck.yml')).toMatch(/^ {10}pkgs\+=\(services\/sync\)$/m)
+  })
+
+  test('count an import, a named path and a URL of another place, and not one of its own', () => {
+    const sources = {
+      'services/a': "import { x } from '@orden/b'",
+      'services/c': 'new URL(`../../../apps/desktop/src/lib/m/${file}`, import.meta.url)',
+      'services/d': "readFileSync('../../packages/e/src/f.ts')",
+      'services/g': "import { y } from '@orden/q'\nimport { z } from '../src/own'",
+      'services/h': "import { w } from 'services/h/src/own'",
+    }
+    const fake = [{ dir: `${LIB}/m` }]
+    expect(
+      packageNeighbours(
+        ['packages/b/src/x.ts', `${LIB}/m/src/n.ts`, 'packages/e/src/f.ts', 'services/h/src/own.ts'],
+        sources,
+        fake,
+      ),
+    ).toEqual(['services/a', 'services/c', 'services/d'])
+    expect(packageNeighbours(['packages/b/src/x.test.ts'], sources, fake)).toEqual([])
   })
 })

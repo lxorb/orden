@@ -76,6 +76,37 @@ export function scanningTests(files, modules, read) {
   })
 }
 
+const REACHED = /@orden\/([\w-]+)|\b((?:apps|packages|services|crates)\/[\w./-]+)/g
+const PACKAGE = /^(packages|services)\/[^/]+/
+
+export function packageNeighbours(changed, sources, modules) {
+  const dirs = modules.map((one) => one.dir).sort((a, b) => b.length - a.length)
+  const unitOf = (path) =>
+    dirs.find((dir) => `${path}/`.startsWith(`${dir}/`)) ?? PACKAGE.exec(path)?.[0] ?? path.replace(/\.[^./]+$/, '')
+  const touched = new Set(changed.filter((one) => !one.endsWith('.test.ts')).map(unitOf))
+  return Object.keys(sources).filter((pkg) =>
+    [...sources[pkg].matchAll(REACHED)].some(([, name, path]) => {
+      const at = (name ? `packages/${name}` : path).replace(/\/+$/, '')
+      return PACKAGE.exec(at)?.[0] !== pkg && touched.has(unitOf(at))
+    }),
+  )
+}
+
+export function packageSources(root) {
+  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'packages', 'services'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter((file) => /\.(ts|mts|mjs|js|svelte)$/.test(file) && existsSync(join(root, file)))
+  const sources = {}
+  for (const file of files) {
+    const pkg = PACKAGE.exec(file)[0]
+    sources[pkg] = `${sources[pkg] ?? ''}${readFileSync(join(root, file), 'utf8')}\n`
+  }
+  return sources
+}
+
 export const testFiles = (root) =>
   execFileSync('git', ['ls-files', '-co', '--exclude-standard', '*.test.ts'], { cwd: root, encoding: 'utf8' })
     .split('\n')
@@ -87,4 +118,12 @@ if (process.argv[2] === 'list') {
   const changed = readFileSync(0, 'utf8').split('\n').filter(Boolean)
   const modules = findModules(root).filter((one) => one.lang === 'ts')
   for (const one of neighbourTests(changed, desktopTests(root), modules)) console.log(one.slice(DESKTOP.length + 1))
+}
+
+if (process.argv[2] === 'packages') {
+  const root = process.cwd()
+  const { findModules } = await import(pathToFileURL(join(root, 'scripts/modules.mjs')).href)
+  const changed = readFileSync(0, 'utf8').split('\n').filter(Boolean)
+  const modules = findModules(root).filter((one) => one.lang === 'ts')
+  for (const one of packageNeighbours(changed, packageSources(root), modules)) console.log(one)
 }

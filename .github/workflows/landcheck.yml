@@ -62,6 +62,11 @@ jobs:
                 if [ -f "$p/package.json" ] && jq -e .scripts.test "$p/package.json" >/dev/null; then pkgs+=("$p"); fi ;;
             esac
           done <<<"$changed"
+          git show "$GITHUB_SHA:scripts/neighbour-tests.mjs" >"$RUNNER_TEMP/neighbour-tests.mjs"
+          while IFS= read -r p; do
+            if [ -n "$p" ] && jq -e .scripts.test "$p/package.json" >/dev/null 2>&1; then pkgs+=("$p"); fi
+          done < <(node "$RUNNER_TEMP/neighbour-tests.mjs" packages <<<"$changed")
+          pkgs+=(services/sync)
           parts=()
           scans=$(cat scripts/scanning-tests.txt 2>/dev/null || true)
           guards='git fetch -q --depth=1 origin "$GITHUB_SHA"
@@ -76,7 +81,6 @@ jobs:
           fi
           if [ "$every" != true ]; then
             parts+=("$(jq -nc --arg cmd "$guards" '{name: "desktop guards", cmd: $cmd}')")
-            git show "$GITHUB_SHA:scripts/neighbour-tests.mjs" >"$RUNNER_TEMP/neighbour-tests.mjs"
             near=$({ node "$RUNNER_TEMP/neighbour-tests.mjs" list <<<"$changed"; sed -n 's#^apps/desktop/##p' <<<"$scans"; } | sort -u)
             of=$((($(grep -c . <<<"$near" || true) + 249) / 250))
             for ((i = 0; i < of; i++)); do
