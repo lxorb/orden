@@ -1,4 +1,4 @@
-import { mark, sendTrace } from '../../platform/src/api'
+import { log, mark, sendTrace } from '../../platform/src/api'
 
 const STAGES = ['index', 'search', 'icons', 'rooms', 'doors', 'left', 'right'] as const
 type Stage = (typeof STAGES)[number]
@@ -75,5 +75,13 @@ export class Stops {
   end(): void {
     this.ended = true
     for (const stop of this.held.splice(0).reverse()) stop()
+  }
+}
+export type Step = readonly [string, () => Promise<unknown>]
+export async function eachInTurn(steps: readonly Step[]): Promise<void> {
+  for (const [name, run] of steps) {
+    await Promise.resolve()
+      .then(run)
+      .catch((error: unknown) => log('warn', `${name}: ${String(error)}`))
   }
 }

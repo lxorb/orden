@@ -16,7 +16,7 @@ import {
   stallWatch,
   whileWaiting,
 } from './platform/src/api'
-import { startup, Stops } from './launch/src/api'
+import { eachInTurn, type Step, startup, Stops } from './launch/src/api'
 import { frontWatch } from './pane-tree/src/api'
 import { choices, modes } from './modes/src/api'
 import { warmDoors } from './features'
@@ -189,15 +189,27 @@ export function start(): () => void {
     }),
   )
   if (isDesktop) {
-    void (async () => {
-      await startup.turn('right')
-      await convertAll(workspace)
-      await keepWorking()
-      if (__ORDEN_APP__ === 'orden' && platform() === 'macos') {
-        const { quickShortcuts } = await import('./quick-add/src/api')
-        await (await quickShortcuts()).hearShortcuts()
-      }
-    })().catch((error: unknown) => log('warn', `after the spaces moved in: ${String(error)}`))
+    const heard: Step[] =
+      __ORDEN_APP__ === 'orden' && platform() === 'macos'
+        ? [
+            [
+              'shortcuts',
+              async () => {
+                const { quickShortcuts } = await import('./quick-add/src/api')
+                await (await quickShortcuts()).hearShortcuts()
+              },
+            ],
+          ]
+        : []
+    void startup
+      .turn('right')
+      .then(() =>
+        eachInTurn([
+          ['spaces moved in', () => convertAll(workspace)],
+          ['working folders', () => keepWorking()],
+          ...heard,
+        ]),
+      )
     if (__ORDEN_APP__ === 'orden') void startup.turn('rooms').then(() => oneWindow())
   }
   let fetched: Promise<Across> | null = null
