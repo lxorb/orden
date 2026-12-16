@@ -998,7 +998,9 @@ class Runner {
         void revived(path, (one) => this.tracked(one)?.id, roots).catch(() => undefined)
       }
     },
-    said: (path, text) => windows.say('words', { path, text }),
+    said: (path, text) => {
+      if (!windows.alone) windows.say('words', { path, text })
+    },
   }
   private treeTimer: ReturnType<typeof setTimeout> | undefined
   private treeStale() {
