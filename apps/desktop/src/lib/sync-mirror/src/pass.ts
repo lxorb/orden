@@ -29,7 +29,7 @@ import { type Clash, type ConflictRule, DEFAULT_RULE } from './conflicts'
 import { ASIDE, ASIDES, isAside } from './former-aside'
 import { fileStamp, type Mirror, type Moving, type Tracked, type TrackedFile } from './mirror'
 import { type Folded, foldWebCopies } from './web-copies'
-import { NotWritten, whileAsSeen, writeOver, writeDown } from './write-down'
+import { NotWritten, renaming, whileAsSeen, writeOver, writeDown } from './write-down'
 import { absurd, askSheet, ChangedSince, type Entry, isUntouchedWelcome, needPort } from '@orden/contracts'
 
 function ordered<T extends { path: string }>(
@@ -304,11 +304,7 @@ async function movedThere(
     mirror.moving = { id: one.id, from, to }
     waiting?.save?.()
     const renamed = async () => {
-      const done = await invokeArriving('rename_note', {
-        from: full(from),
-        to: full(to),
-        arrived: true,
-      }).then(
+      const done = await renaming(full(from), full(to)).then(
         () => true,
         (error: unknown) => {
           log('warn', `sync: ${full(from)} not moved to ${full(to)} - ${String(error)}`)
@@ -427,14 +423,13 @@ async function shownAgain(
     const path = `${folder ? `${folder}/` : ''}${n === 1 ? name : `${stem} ${n}${ext}`}`
     const theirs = mirror.notes[path] && mirror.notes[path].id !== id
     if (avoid.has(path) || theirs || (await present(full(path)))) continue
-    const done = await invokeArriving('rename_note', {
-      from: full(aside),
-      to: full(path),
-      arrived: true,
-    }).then(
-      () => true,
-      () => false,
-    )
+    const back = () => renaming(full(aside), full(path))
+    const done = await needPort('sync.workspace')
+      .holdingWrites(full(aside), back, back)
+      .then(
+        () => true,
+        () => false,
+      )
     if (!done) break
     if (mirror.notes[aside]) rekey(mirror as Mirror, aside, path)
     await waiting?.moved?.(full(aside), full(path))

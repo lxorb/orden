@@ -8,19 +8,26 @@ import type { Clash } from './conflicts'
 const KEY = 'orden:sync-log'
 const spaces = [{ id: 'work', name: 'Work', root: '/Work' }]
 const reloaded: { path: string; content: string }[] = []
+const reads: (string | null)[] = []
+const disk = { full: false, broken: false }
 providePort('workspace.view', {
   ...workspaceView(),
   spaces,
-  reload: (path, content) => void reloaded.push({ path, content }),
+  reload: (path, content) => {
+    if (disk.broken) throw new Error('the editor broke')
+    reloaded.push({ path, content })
+  },
 })
 const invoked: { command: string; path: string }[] = []
-const reads: string[] = []
-const disk = { full: false }
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown>) => {
     invoked.push({ command, path: String(args.path) })
-    if (command === 'read_note' && reads.length) return Promise.resolve(reads.shift())
+    if (command === 'read_note' && reads.length) {
+      const read = reads.shift()
+      return read === null ? Promise.reject(new Error('stream did not contain valid UTF-8')) : Promise.resolve(read)
+    }
+    if (command === 'file_there') return Promise.resolve(true)
     if (command === 'write_note' && disk.full) return Promise.reject(new Error('the disk is full'))
     return Promise.resolve(command === 'read_note' ? 'what is here' : undefined)
   },
@@ -57,6 +64,7 @@ beforeEach(() => {
   reloaded.length = 0
   reads.length = 0
   disk.full = false
+  disk.broken = false
   record.restore()
 })
 function held(clashes: Clash[]) {
@@ -159,6 +167,18 @@ describe('taking the other copy', () => {
     await record.settle(record.clashes[0]!, 'theirs')
     expect(record.clashes).toHaveLength(1)
     expect(reloaded).toEqual([])
+  })
+  test('leaves the note waiting, and its file where it is, when a file that would not read reads by the time it is put in the bin', async () => {
+    held([aClash('/Work/Plan.md')])
+    reads.push(null, 'typed meanwhile')
+    await record.settle(record.clashes[0]!, 'theirs')
+    expect(invoked.map((one) => one.command)).not.toContain('trash_item')
+    expect(record.clashes).toHaveLength(1)
+  })
+  test('still throws what is not a refused write', async () => {
+    held([aClash('/Work/Plan.md')])
+    disk.broken = true
+    await expect(record.settle(record.clashes[0]!, 'theirs')).rejects.toThrow('the editor broke')
   })
 })
 describe('keeping both', () => {

@@ -293,13 +293,39 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
 }))
 const { newMirror, readMirror } = await import('./mirror')
 const { asidesBack, movedHere, pull, push } = await import('./pass')
-const { invoke } = await import('../../platform/src/api')
+const { invoke, oneWriteAt } = await import('../../platform/src/api')
+const { fakeLocks } = await import('../../../../test/fake-locks')
 type Clash = import('./conflicts').Clash
 const ROOT = '/Notes'
 const NOBODY: ReadonlySet<string> = new Set()
 beforeEach(() => {
   fake.reset()
 })
+async function rewritingWhile(path: string, act: () => Promise<unknown>) {
+  const locks = fakeLocks()
+  let goOn!: () => void
+  const second = new Promise<void>((go) => (goOn = go))
+  let asked = 0
+  const request = (name: string, ...rest: unknown[]): unknown => {
+    if (name.startsWith('orden:file:') && ++asked === 2) goOn()
+    return (locks.request as (...all: unknown[]) => unknown)(name, ...rest)
+  }
+  vi.stubGlobal('navigator', { locks: { request, query: () => locks.query() } })
+  try {
+    let reading!: () => void
+    const read = new Promise<void>((go) => (reading = go))
+    const rewrite = oneWriteAt(path, async (turn) => {
+      const words = await invoke<string>('read_note', { path })
+      reading()
+      await second
+      await turn.write(() => invoke('write_note', { path, content: `${words}[[Trip]]\n` }))
+    })
+    await read
+    await Promise.all([act().finally(goOn), rewrite])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}
 async function paired(path: string, content: string) {
   const id = fake.addRemote(path, content)
   fake.disk.set(`${ROOT}/${path}`, content)
@@ -1441,6 +1467,13 @@ describe('a note deleted on another device', () => {
   })
 })
 describe('a note renamed on another device', () => {
+  test('is moved here only after a rewrite in its turn, which goes with it and leaves no file behind', async () => {
+    const { mirror, id } = await paired('One.md', '# One\n')
+    fake.renameRemote(id, 'Two.md')
+    await rewritingWhile(`${ROOT}/One.md`, () => pull(mirror, 'token', NOBODY))
+    expect(fake.disk.has(`${ROOT}/One.md`)).toBe(false)
+    expect(fake.disk.get(`${ROOT}/Two.md`)).toBe('# One\n[[Trip]]\n')
+  })
   test('is moved here rather than written beside the old name', async () => {
     const { mirror, id } = await paired('One.md', '# One\n')
     fake.renameRemote(id, 'Two.md')
@@ -1633,6 +1666,16 @@ describe('a note renamed on another device', () => {
     const shown = [...fake.disk.entries()].filter(([path]) => !path.split('/').pop()!.startsWith('.'))
     expect(shown.map(([, words]) => words)).toContain('# A.md\n\nTyped while it waited.\n')
     expect([...fake.trash.values()].map((one) => one.content)).not.toContain('# A.md\n\nTyped while it waited.\n')
+  })
+  test('puts a note waiting aside back only after a rewrite in its turn, which goes with it', async () => {
+    const { mirror, ids } = await swapping()
+    const aside = `.nib-moving-${ids[0]}-A.md`
+    mirror.notes = { [aside]: mirror.notes['A.md']!, 'B.md': mirror.notes['B.md']! }
+    fake.disk.delete(`${ROOT}/A.md`)
+    fake.disk.set(`${ROOT}/${aside}`, '# A.md\n')
+    await rewritingWhile(`${ROOT}/${aside}`, () => asidesBack(ROOT, mirror.notes))
+    expect(fake.disk.has(`${ROOT}/${aside}`)).toBe(false)
+    expect(fake.disk.get(`${ROOT}/A.md`)).toBe('# A.md\n[[Trip]]\n')
   })
   test('puts a note waiting aside back where sync v2 will read it', async () => {
     const { mirror, ids } = await swapping()
