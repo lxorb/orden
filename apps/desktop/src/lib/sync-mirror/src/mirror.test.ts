@@ -1288,6 +1288,21 @@ describe('a file that is there but will not read', () => {
     await pull(newMirror('s-one', ROOT), 'token', NOBODY)
     expect(fake.disk.get(`${ROOT}/note.md`)).toBe('written in some other encoding\n')
   })
+  test.each([
+    ['will not read', false],
+    ['will not read, and the disk will not say whether it is there', true],
+  ])(
+    'left where a move began, and it %s, is neither deleted on the account nor let go (lxorb/orden-issues#2240)',
+    async (_, unsure) => {
+      const { mirror, id } = await paired('A.md', '# A\n')
+      mirror.untold = { [id]: { from: 'A.md', to: 'B.md', tries: 0 } }
+      fake.unreadable.add(`${ROOT}/A.md`)
+      fake.unsure.yes = unsure
+      await pull(mirror, 'token', NOBODY)
+      expect(fake.calls).not.toContain(`deleteNote ${id}`)
+      expect(mirror.untold).toHaveProperty(id)
+    },
+  )
   test('beside a note deleted here, as a picture is, does not keep that note on the account (lxorb/orden-issues#2240)', async () => {
     const { mirror, id } = await paired('note.md', 'the words\n')
     fake.disk.delete(`${ROOT}/note.md`)
@@ -1386,6 +1401,15 @@ describe('a note deleted on another device', () => {
   test('is kept when the file here will not read, since nobody can say it is unchanged', async () => {
     const { mirror, id } = await paired('Plan.md', '# Plan\n')
     fake.unreadable.add(`${ROOT}/Plan.md`)
+    fake.deleteRemote(id)
+    await pull(mirror, 'token', NOBODY)
+    expect(fake.disk.get(`${ROOT}/Plan.md`)).toBe('# Plan\n')
+    expect(fake.calls).toEqual([])
+  })
+  test('is kept, too, where the disk will not say whether it is there (lxorb/orden-issues#2240)', async () => {
+    const { mirror, id } = await paired('Plan.md', '# Plan\n')
+    fake.unreadable.add(`${ROOT}/Plan.md`)
+    fake.unsure.yes = true
     fake.deleteRemote(id)
     await pull(mirror, 'token', NOBODY)
     expect(fake.disk.get(`${ROOT}/Plan.md`)).toBe('# Plan\n')

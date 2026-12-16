@@ -6,7 +6,7 @@ import type { Reached } from '../src/lib/reader-verbs/src/api'
 import { code, SOURCE, walk } from './files'
 
 const READS =
-  /\b(?:read_note|read_file|read_asset|fileBytes)\b|\bimport\s*\{[^}]*\b(?:readText|look|lookThrough)\b[^}]*\}\s*from\s*['"](?:\.\.\/)+platform\/src\/api['"]/
+  /\b(?:read_note|read_file|read_asset|fileBytes)\b|\bimport\s*\{[^}]*\b(?:readText|look|lookThrough)\b[^}]*\}\s*from\s*['"](?:\.\.\/)+platform\/src\/api['"]|\bimport\s*\*\s*as\s+\w+\s+from\s*['"](?:\.\.\/)+platform\/src\/api['"]|from\s*['"](?:\.\.\/)+platform\/src\/note-files['"]/
 const GATE = 'lib/reader-verbs/src/guarded.ts'
 const KEPT = [
   {
@@ -123,11 +123,14 @@ test('an agent verb reads a file only through the gate that asks where the file 
     path === planted ? `${source(path)}\nconst bytes = fileBytes(path)` : source(path)
   expect(readsPastTheGate(straight)).toEqual([planted])
   const host = 'lib/agent-host/src/canvas.ts'
-  const looked = (path: string) =>
-    path === host
-      ? `import { readText } from '../../platform/src/api'\n${source(path)}\nconst words = await readText(path)`
-      : source(path)
-  expect(readsPastTheGate(looked)).toEqual([host])
+  for (const brought of [
+    `import { readText } from '../../platform/src/api'`,
+    `import * as platform from '../../platform/src/api'`,
+    `import { look } from '../../platform/src/note-files'`,
+  ]) {
+    const looked = (path: string) => (path === host ? `${brought}\n${source(path)}` : source(path))
+    expect(readsPastTheGate(looked)).toEqual([host])
+  }
 })
 test('an agent verb writes over a file only through the gate that asks where the file really lies', () => {
   const source = (path: string) => readFileSync(join(SOURCE, path), 'utf8')
