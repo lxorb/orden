@@ -2,6 +2,7 @@ import { carving, merged, type Split } from '../../link-format/src/api'
 import { links, type Retargeting } from '../../link-index/src/api'
 import { bodyFor } from '@orden/markdown/note-name'
 import {
+  movedTo,
   folderOf,
   isMarkdownPath,
   nameOf,
@@ -42,15 +43,23 @@ export function mergeable(root: string | null, path: string, writable: (path: st
 export function carvable(path: string, writable: (path: string) => boolean): boolean {
   return isMarkdownPath(path) && writable(path)
 }
-function halfMerged(steps: readonly FileAction[], from: string, into: string): boolean {
-  return steps.some((step) =>
-    step.kind === 'many'
-      ? halfMerged(step.steps, from, into)
-      : step.kind === 'replace' &&
-        !!step.merging &&
-        samePath(step.merging.from, from) &&
-        samePath(step.merging.into, into),
-  )
+const movedBy = (step: FileAction, path: string): string =>
+  step.kind === 'many'
+    ? step.steps.reduce((at, one) => movedBy(one, at), path)
+    : step.kind === 'move' || step.kind === 'rename'
+      ? (movedTo(path, step.from, step.to) ?? path)
+      : path
+function halfMerged(steps: readonly FileAction[], from: string, into: string, later = (path: string) => path): boolean {
+  return steps.some((step, at) => {
+    const now = (path: string) => later(steps.slice(at + 1).reduce((was, one) => movedBy(one, was), path))
+    if (step.kind === 'many') return halfMerged(step.steps, from, into, now)
+    return (
+      step.kind === 'replace' &&
+      !!step.merging &&
+      samePath(now(step.merging.from), from) &&
+      samePath(now(step.merging.into), into)
+    )
+  })
 }
 export async function mergeInto(ws: Composes, from: string, into: string): Promise<void> {
   if (samePath(from, into)) return

@@ -259,6 +259,33 @@ describe('a merge left half done, its target shut meanwhile, is merged again onl
     await workspace.mergeInto(IDEA, PLAN).catch(() => undefined)
     expect(doubled()).toBe(false)
   })
+  test.each([
+    ['its target', PLAN, `${ROOT}/Plan2.md`],
+    ['the note it came from', IDEA, `${ROOT}/Idea2.md`],
+  ])('even when %s is renamed after it', async (_, renamed, now) => {
+    await halfMerge()
+    await workspace.rename(renamed, now.slice(ROOT.length + 1))
+    expect(disk.files.has(now)).toBe(true)
+    const from = renamed === IDEA ? now : IDEA
+    const into = renamed === PLAN ? now : PLAN
+    await workspace.mergeInto(from, into).catch(() => undefined)
+    expect((disk.files.get(into) ?? '').split('# Idea')).toHaveLength(2)
+    expect(disk.files.has(from)).toBe(true)
+    await workspace.undoFileAction()
+    await workspace.undoFileAction()
+    await workspace.writesSettled()
+    expect(disk.files.get(PLAN)).toBe(ORIGINAL)
+  })
+  test('and a move heard from outside carries it along', async () => {
+    const step = {
+      kind: 'replace' as const,
+      notes: [{ path: PLAN, content: '', after: '', edits: [] }],
+      merging: { from: IDEA, into: PLAN },
+    }
+    workspace.undone.record(step)
+    await workspace.undone.moved(PLAN, `${HOME}/Plan.md`)
+    expect(step.merging).toEqual({ from: IDEA, into: `${HOME}/Plan.md` })
+  })
   test('with links rewritten in notes one of which is shut, nothing is lost and one undo puts the rest back', async () => {
     for (const path of [OTHER, SHUT]) disk.files.set(path, 'see [[Idea]]\n')
     await workspace.loadTree()
