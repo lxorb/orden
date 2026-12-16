@@ -163,6 +163,21 @@ describe('a merge that cannot finish puts its note back as it was, and a split l
     await settled(PLAN)
     expect(disk.files.get(IDEA)).toBe('# Idea\n')
   })
+  test('a merge stopped by a shut target, merged again once it opens and undone twice, leaves both notes as they were', async () => {
+    await workspace.open(PLAN)
+    meanwhile = { on: 'snapshot_note', path: PLAN, run: () => void readOnly.add(ROOT) }
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('half merged')
+    readOnly.clear()
+    await workspace.mergeInto(IDEA, PLAN)
+    expect(text(PLAN)?.split('# Idea')).toHaveLength(2)
+    await workspace.undoFileAction()
+    await workspace.undoFileAction()
+    await workspace.writesSettled()
+    expect(disk.files.get(PLAN)).toBe(ORIGINAL)
+    expect(disk.files.get(IDEA)).toBe('# Idea\n')
+    expect(text(PLAN)).toBe(ORIGINAL)
+    expect(workspace.undone.stack).toEqual([])
+  })
   test('a merge whose other note was typed in meanwhile keeps that note and what was typed', async () => {
     await workspace.open(IDEA)
     await workspace.open(PLAN)

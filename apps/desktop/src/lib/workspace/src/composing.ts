@@ -58,13 +58,13 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const stop = async (why: string) => {
     const step = putBack([{ path: into, ...wrote }, ...relinks])
     const { putWordsBack } = await import('./undoing')
-    const back = await putWordsBack(ws, step).then(
-      () => true,
-      () => false,
+    const kept = await putWordsBack(ws, step).then(
+      () => null,
+      (error: unknown) => String(error),
     )
-    if (back) throw new Error(`${from} is not merged: ${why}`)
+    if (kept === null) throw new Error(`${from} is not merged: ${why}`)
     ws.undone.record(step)
-    throw new Error(`${from} is half merged into ${into}: undo puts it back`)
+    throw new Error(`${from} is half merged into ${into}: undo puts it back (${kept})`)
   }
   if (wrote.kind !== 'written') await stop(`${into} was not written (${wrote.kind}) ${wrote.why}`)
   keptLike(ws, from, into)
