@@ -66,14 +66,17 @@ describe('when a member was last in a space, and from where', () => {
   })
   test('an access keeps the city and country and nothing of the address', async () => {
     const member = await joined(env, owner, space, 'b@example.com', 'write')
+    const rows = () => ({
+      space_members: env.db.prepare('select * from space_members order by rowid').all() as Record<string, unknown>[],
+      guest_members: env.db.prepare('select * from guest_members order by rowid').all(),
+    })
+    const before = rows()
     await opened(member, ZURICH)
-    expect(seenRow('b@example.com')).toEqual({ seen_at: Date.now(), seen_city: 'Zurich', seen_country: 'CH' })
-    const everything = JSON.stringify([
-      ...env.db.prepare('select * from space_members').all(),
-      ...env.db.prepare('select * from guest_members').all(),
-    ])
-    expect(everything).not.toContain(IP)
-    expect(everything).not.toContain('3303')
+    const seen = { seen_at: Date.now(), seen_city: 'Zurich', seen_country: 'CH' }
+    expect(rows()).toEqual({
+      space_members: before.space_members.map((row) => (row.email === 'b@example.com' ? { ...row, ...seen } : row)),
+      guest_members: before.guest_members,
+    })
     vi.setSystemTime(Date.now() + 11 * 60_000)
     await opened(member)
     expect(seenRow('b@example.com')).toEqual({ seen_at: Date.now(), seen_city: 'Zurich', seen_country: 'CH' })

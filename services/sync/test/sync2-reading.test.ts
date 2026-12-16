@@ -153,7 +153,7 @@ describe('the search', () => {
   })
 })
 describe('who may ask', () => {
-  const SECRET = 'the code is 4711'
+  const SECRET = 'the code is quokka'
   async function linkGuest(item: string): Promise<{ token: string; id: string }> {
     const at = `/v1/spaces/${space}/share/link?item=${item}`
     const { json } = await call(env, at, {
@@ -168,16 +168,16 @@ describe('who may ask', () => {
   }
   async function reaches(as: string, id: string): Promise<{ index: number; search: number }> {
     const asked = await index([id], as)
-    const found = await search({ q: '4711', limit: 10 }, as)
-    if (asked.status !== 200) expect(asked.text).not.toContain('4711')
-    if (found.status !== 200) expect(found.text).not.toContain('4711')
+    const found = await search({ q: 'quokka', limit: 10 }, as)
+    if (asked.status !== 200) expect(asked.text).not.toContain('quokka')
+    if (found.status !== 200) expect(found.text).not.toContain('quokka')
     return { index: asked.status, search: found.status }
   }
   test('a member of the space reads both, at the read role, and a guest of it neither', async () => {
     const id = await made('Plans.md', `# Plans\n\n${SECRET}\n`)
     const reader = await invited(env, token, space, 'reader@example.com', 'read')
     expect(indexAnswerOf((await index([id], reader)).json)?.[0]).toMatchObject({ id })
-    expect(searchAnswerOf((await search({ q: '4711', limit: 10 }, reader)).json)?.hits).toEqual([
+    expect(searchAnswerOf((await search({ q: 'quokka', limit: 10 }, reader)).json)?.hits).toEqual([
       expect.objectContaining({ id, text: SECRET }),
     ])
     const guest = await pastGuest(env, space, 'read')
@@ -214,9 +214,9 @@ describe('who may ask', () => {
     expect(indexAnswerOf(asked.json)).toEqual([{ id, refused: 'gone' }])
     const found = await call(env, `/v2/spaces/${theirs}/search`, {
       token: stranger,
-      body: { query: parseQuery('4711'), terms: [], limit: 10 },
+      body: { query: parseQuery('quokka'), terms: [], limit: 10 },
     })
     expect(searchAnswerOf(found.json)?.hits).toEqual([])
-    expect(asked.text + found.text).not.toContain('4711')
+    expect(asked.text + found.text).not.toContain('quokka')
   })
 })
