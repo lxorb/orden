@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from './disk'
+import { withLook } from './look'
 
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: (command: string) => Promise.resolve(command === 'read_note' ? '# a' : undefined),
+  invoke: withLook((command: string) => Promise.resolve(command === 'read_note' ? '# a' : undefined)),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')

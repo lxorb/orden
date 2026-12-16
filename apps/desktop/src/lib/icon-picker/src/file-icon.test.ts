@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { readCanvas } from '@orden/markdown/canvas'
 import { memoryStorage } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const BOARD = `${JSON.stringify({ nodes: [], edges: [] }, null, '\t')}\n`
 const MARKED_BOARD = `${JSON.stringify({ nodes: [], edges: [], orden: { version: 1, icon: 'rocket' } }, null, '\t')}\n`
@@ -23,7 +24,7 @@ const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'strin
 const sent: { command: string; path: string; content: string }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = pathOf(args)
     const content = typeof args?.content === 'string' ? args.content : ''
     sent.push({ command, path, content })
@@ -35,7 +36,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     const doc = notes[path]
     if (doc === undefined) throw new Error(`no such note: ${path}`)
     return doc
-  },
+  }),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { setFileIcon } = await import('./file-icon')

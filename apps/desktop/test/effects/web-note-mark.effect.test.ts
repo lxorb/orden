@@ -1,11 +1,12 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { flushSync, mount, unmount } from 'svelte'
+import { withLook } from '../look'
 
 const file = { text: '' }
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
   isDesktop: true,
-  invoke: (command: string) => Promise.resolve(command === 'read_note' ? file.text : undefined),
+  invoke: withLook((command: string) => Promise.resolve(command === 'read_note' ? file.text : undefined)),
 }))
 const heard = new Map<string, (event: { payload: unknown }) => void>()
 vi.mock('../../src/lib/windows/src/api', async (importOriginal) => ({

@@ -113,6 +113,7 @@ describe('the link index', () => {
       const path = String(args.path)
       if (command === 'path_exists') return disk.has(path)
       if (command === 'read_note') return disk.get(path) ?? Promise.reject(new Error(path))
+      if (command === 'look_note') return disk.has(path) ? { kind: 'text', text: disk.get(path) } : { kind: 'gone' }
       if (command === 'write_note') return void disk.set(path, String(args.content))
       if (command === 'scan_links') return { notes: index.held(), files: papers() }
       return null

@@ -22,6 +22,7 @@ import {
   breathe,
   inTurn,
   isDesktop,
+  sha256,
   type Turn,
 } from '../../../platform/src/api'
 import { holderOf, paperOf } from '@orden/markdown/pages'
@@ -49,7 +50,7 @@ import {
   trees,
 } from './store'
 import { markSeedSpace, markSeeded, wasSeeded } from '../../../seeded/src/api'
-import { WELCOME, WELCOME_PATH, WELCOME_SPACE } from '@orden/contracts'
+import { type Read, WELCOME, WELCOME_PATH, WELCOME_SPACE } from '@orden/contracts'
 
 interface Entry {
   name: string
@@ -815,6 +816,13 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const words = await noteAt(path, raw)
     if (words === null) throw new Error('no such note')
     return words
+  },
+  async look_note(args): Promise<Read> {
+    const row = await wordsAt(args.path, args.raw)
+    const held = row?.content ?? (await assets.get(normalise(args.path)))?.data
+    if (held === undefined) return (await there(args)) ? { kind: 'unread' } : { kind: 'gone' }
+    const token = await sha256(held)
+    return row && !tooLarge(row.content) ? { kind: 'text', text: row.content, token } : { kind: 'unread', token }
   },
   read_file: ({ path, start = 0, most = Infinity, raw }) => readFile(path, start, most, raw),
   async write_note({ path, content, arrived, raw, fresh, taken }) {

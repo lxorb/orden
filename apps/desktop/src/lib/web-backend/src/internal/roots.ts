@@ -31,6 +31,7 @@ export function mounts(): Mounted[] {
 }
 export const FILE_COMMANDS = new Set([
   'read_note',
+  'look_note',
   'write_note',
   'write_bytes',
   'delete_note',

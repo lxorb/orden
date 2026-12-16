@@ -1,18 +1,19 @@
 import { expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const disk = vi.hoisted(() => ({ written: [] as string[], kept: new Map<string, string>() }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
-  invoke: (command: string, args?: { path?: string; name?: string; content?: string }) => {
+  invoke: withLook((command: string, args?: { path?: string; name?: string; content?: string }) => {
     if (command === 'write_note') disk.written.push(args?.path ?? '')
     if (command === 'write_note') disk.kept.set(args?.path ?? '', args?.content ?? '')
     if (command === 'read_note') return Promise.resolve(disk.kept.get(args?.path ?? '') ?? '')
     if (command === 'save_asset') return Promise.resolve(`assets/${args?.name ?? ''}`)
     if (command === 'path_exists') return Promise.resolve(false)
     return Promise.resolve(undefined)
-  },
+  }),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { putPicture } = await import('./insert-picture')

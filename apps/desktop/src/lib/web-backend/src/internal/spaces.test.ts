@@ -2,6 +2,7 @@ import { providePort } from '@orden/contracts'
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/disk'
+import { withLook } from '../../../../../test/look'
 
 const disk = vi.hoisted(() => {
   const files = new Map<string, string | Uint8Array>()
@@ -163,13 +164,13 @@ const disk = vi.hoisted(() => {
   }
 })
 vi.mock('../../../crate/src/native', () => ({
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
+  invoke: withLook((command: string, args: Record<string, unknown> = {}) => {
     try {
       return Promise.resolve(disk.crate(command, args))
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
-  },
+  }),
 }))
 const dialogs = vi.hoisted(() => ({ opened: 0 }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({

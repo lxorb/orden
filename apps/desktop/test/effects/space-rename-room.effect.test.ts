@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { flushSync } from 'svelte'
+import { withLook } from '../look'
 
 const answer = vi.hoisted(() => {
   let release: () => void = () => undefined
@@ -28,7 +29,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     switch (command) {
       case 'read_note':
         return '# Together\n'
@@ -46,7 +47,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 await import('../../src/lib/sync-ports')
 const { account } = await import('../../src/lib/accounts/src/account.svelte')

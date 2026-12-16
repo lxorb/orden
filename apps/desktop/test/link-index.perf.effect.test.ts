@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
+import { withLook } from './look'
 
 const ROOT = '/space'
 let notes: Record<string, string> = {}
 let files: string[] = []
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path.slice(ROOT.length + 1) : ''
     switch (command) {
       case 'scan_links':
@@ -22,7 +23,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 let compared = 0
 vi.mock('@orden/editor', async (importOriginal) => {

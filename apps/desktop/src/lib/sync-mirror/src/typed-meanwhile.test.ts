@@ -2,6 +2,7 @@ import '../../sync-ports'
 import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { RemoteNote } from '../../accounts/src/api'
+import { withLook } from '../../../../test/look'
 
 const page = vi.hoisted(() => ({ notes: [] as RemoteNote[], theirs: '' }))
 vi.mock('../../accounts/src/api', async (original) => {
@@ -22,7 +23,7 @@ const ROOT = '/s'
 let PATH = ''
 let typing: (() => Promise<void>) | null = null
 providePort('backend.web', {
-  invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async <T>(command: string, args?: Record<string, unknown>) => {
     if (command === 'list_snapshots') return [] as T
     const out = await d.invoke(command === 'path_exists' ? 'file_there' : command, args)
     if (command === 'read_note' && args?.path === PATH && typing) {
@@ -31,7 +32,7 @@ providePort('backend.web', {
       await type()
     }
     return out as T
-  },
+  }),
 })
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../../workspace/src/api')

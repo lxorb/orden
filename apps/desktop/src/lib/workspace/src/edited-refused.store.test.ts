@@ -1,3 +1,4 @@
+import { withLook } from '../../../../test/look'
 import '../../sync-ports'
 import { expect, test, vi } from 'vitest'
 
@@ -7,7 +8,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
     if (command === 'write_note' && refused.times > 0) {
       refused.times -= 1
       return Promise.reject(new Error('no room'))
@@ -16,7 +17,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       return Promise.reject(new Error('the disk would not say'))
     }
     return disk.current!.invoke(command, args)
-  },
+  }),
 }))
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const d = new Disk()

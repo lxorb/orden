@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
+import { withLook } from '../look'
 import { idle } from './settle'
 
 const ROOT = '/space'
@@ -9,7 +10,7 @@ const NOTES: Record<string, string> = {
 }
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  invoke: (command: string, args?: { path?: string }) =>
+  invoke: withLook((command: string, args?: { path?: string }) =>
     Promise.resolve(
       command === 'scan_links'
         ? {
@@ -20,6 +21,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
           ? (NOTES[(args?.path ?? '').slice(ROOT.length + 1)] ?? null)
           : undefined,
     ),
+  ),
 }))
 const { links } = await import('../../src/lib/link-index/src/api')
 const { startup } = await import('../../src/lib/launch/src/api')

@@ -1,3 +1,4 @@
+import { withLook } from '../../../../test/look'
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -14,7 +15,7 @@ vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
   platform: () => 'linux',
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''
     const id = typeof args?.id === 'string' ? args.id : ''
@@ -42,7 +43,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'read_note') return Promise.resolve(disk.get(path) ?? '')
     if (command === 'file_stamp') return Promise.resolve(disk.has(path) ? { modified: 0 } : '')
     return Promise.resolve('')
-  },
+  }),
 }))
 const told: string[] = []
 const backs: (string | undefined)[] = []

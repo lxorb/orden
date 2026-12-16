@@ -1,6 +1,7 @@
 import '../src/lib/sync-ports'
 import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { withLook } from './look'
 const { Disk, memoryStorage } = await import('./disk')
 const disk = new Disk()
 const ROOT = '/space'
@@ -8,7 +9,7 @@ const PLAN = `${ROOT}/Plan.md`
 const WORDS = 'see [[Idea]]\n'
 const refusing = { times: 0, opening: false, gate: false, held: [] as (string | null | undefined)[] }
 providePort('backend.web', {
-  invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async <T>(command: string, args?: Record<string, unknown>) => {
     if (command === 'read_note' && args?.path === PLAN && refusing.opening) {
       refusing.opening = false
       await workspace.open(PLAN)
@@ -20,7 +21,7 @@ providePort('backend.web', {
     }
     if (command === 'path_exists') return (disk.spelled(String(args?.path)) !== null) as T
     return disk.invoke(command, args) as Promise<T>
-  },
+  }),
 })
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')

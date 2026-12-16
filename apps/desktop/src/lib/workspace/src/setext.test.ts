@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const disk = new Map<string, string>()
 const read: string[] = []
@@ -6,7 +7,7 @@ const kept = new Map<string, unknown>()
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
   platform: () => 'linux',
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'read_note') {
       read.push(path)
@@ -15,7 +16,7 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'write_note' && typeof args?.content === 'string') disk.set(path, args.content)
     return Promise.resolve('')
-  },
+  }),
 }))
 vi.mock('../../link-index/src/api', () => ({ links: { noteSaved: () => undefined } }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))

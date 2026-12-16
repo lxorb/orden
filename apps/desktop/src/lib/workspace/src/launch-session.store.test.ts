@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const held = vi.hoisted(() => ({
   disk: null as import('../../../../test/disk').Disk | null,
@@ -13,7 +14,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     held.asked.push(command)
     const stops = held.count++ === held.stopAt || held.stopOn === command
     if (stops) {
@@ -28,7 +29,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       ]
     }
     return held.disk!.invoke(command, args)
-  },
+  }),
 }))
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const d = new Disk()

@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
+import { withLook } from '../../../../test/look'
 
 const ROOT = '/space'
 const FIXTURE = `---
@@ -49,7 +50,7 @@ const BODIES: Record<string, string> = {
 const FILES = ['shot.png']
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     switch (command) {
       case 'scan_links':
@@ -65,7 +66,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 vi.mock('../../link-index/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../link-index/src/api')>()),

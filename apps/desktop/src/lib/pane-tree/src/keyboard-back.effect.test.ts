@@ -1,16 +1,17 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const asked = vi.hoisted(() => [] as string[])
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: (command: string, args?: { path?: string }) => {
+  invoke: withLook((command: string, args?: { path?: string }) => {
     asked.push(command)
     if (command === 'read_note') return Promise.resolve(`Words of ${args?.path ?? ''}.`)
     return Promise.resolve(undefined)
-  },
+  }),
 }))
 vi.mock('../../surfaces/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../surfaces/src/api')>()),

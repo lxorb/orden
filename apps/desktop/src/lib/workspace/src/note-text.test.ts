@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
+import { withLook } from '../../../../test/look'
 
 const sent: { command: string; path: string; content: string }[] = []
 const told: string[] = []
@@ -13,7 +14,7 @@ vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
   isDesktop: false,
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''
     sent.push({ command, path, content })
@@ -25,7 +26,7 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'write_note') disk.set(path, endings.kept ? keptEndings(disk.get(path), content) : content)
     return ''
-  },
+  }),
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {

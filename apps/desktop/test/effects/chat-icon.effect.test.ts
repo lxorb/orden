@@ -1,17 +1,18 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { withLook } from '../look'
 
 const CHAT = 'c_3f9a0c1e5b7d4f2a8c6e0b1d3f5a7c9e'
 const files: Record<string, string> = {}
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  invoke: (command: string, args: { path?: string; content?: string } = {}) => {
+  invoke: withLook((command: string, args: { path?: string; content?: string } = {}) => {
     const path = String(args.path)
     if (command === 'write_note') files[path] = String(args.content)
     if (command !== 'read_note') return Promise.resolve(undefined)
     const held = files[path]
     return held === undefined ? Promise.reject(new Error('no such file')) : Promise.resolve(held)
-  },
+  }),
 }))
 await import('../../src/lib/chats-client/src/view/host-here')
 const ChatMark = (await import('../../src/lib/chats-client/src/view/ChatMark.svelte')).default

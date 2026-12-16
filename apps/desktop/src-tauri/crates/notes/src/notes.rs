@@ -18,6 +18,9 @@ use orden_base::paths::{
     spaces_dir, write_in_place,
 };
 use orden_base::trees::trees_of;
+use sha2::{Digest as _, Sha256};
+
+use crate::space_watch::identity::held;
 
 pub const MOST_NOTE_BYTES: u64 = 64 * 1024 * 1024;
 pub const TOO_LARGE: &str = "that note is too large";
@@ -46,6 +49,65 @@ pub fn words_stamped(target: &Path) -> Result<(String, fs::Metadata), String> {
     let (bytes, meta) = at_most_stamped(target, MOST_NOTE_BYTES)?.ok_or(TOO_LARGE)?;
     let words = String::from_utf8(bytes).map_err(|error| cannot("read", target, &error))?;
     Ok((unmarked(words), meta))
+}
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Look {
+    Text {
+        text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
+    Unread {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
+    Gone,
+}
+#[tauri::command]
+pub async fn look_note(app: AppHandle, path: String) -> Result<Look, String> {
+    orden_base::lane::off_the_runtime(move || -> Result<Look, String> {
+        let target = openable(&app, &path)?;
+        #[cfg(target_os = "macos")]
+        if icloud::fetched(&app, &target).is_err() {
+            return Ok(unopened(&target));
+        }
+        Ok(looked(&target))
+    })
+    .await
+}
+pub fn looked(target: &Path) -> Look {
+    looked_as(target, held)
+}
+fn looked_as(target: &Path, identity: fn(&fs::File) -> Option<String>) -> Look {
+    let Ok((bytes, token)) = tokened(target, identity) else {
+        return unopened(target);
+    };
+    match bytes.map(String::from_utf8) {
+        Some(Ok(words)) => Look::Text { text: unmarked(words), token },
+        _ => Look::Unread { token },
+    }
+}
+fn unopened(target: &Path) -> Look {
+    if there_or_unsure(target) {
+        Look::Unread { token: None }
+    } else {
+        Look::Gone
+    }
+}
+type Tokened = (Option<Vec<u8>>, Option<String>);
+fn tokened(target: &Path, identity: fn(&fs::File) -> Option<String>) -> std::io::Result<Tokened> {
+    let mut file = orden_base::paths::opened_file(target)?;
+    let id = identity(&file);
+    let mut hash = Sha256::new_with_prefix(id.as_deref().unwrap_or_default());
+    hash.update([0_u8]);
+    let mut bytes = Vec::new();
+    (&mut file).take(MOST_NOTE_BYTES + 1).read_to_end(&mut bytes)?;
+    hash.update(&bytes);
+    let more = std::io::copy(&mut file, &mut hash)?;
+    let whole = more == 0 && u64::try_from(bytes.len()).is_ok_and(|len| len <= MOST_NOTE_BYTES);
+    let token = id.map(|_| format!("{:x}", hash.finalize()));
+    Ok((whole.then_some(bytes), token))
 }
 #[tauri::command]
 pub async fn write_note(
@@ -502,6 +564,16 @@ mod tests {
         assert_eq!(super::words_of(&note), Ok("words".to_string()));
         go.send(()).expect("let go");
         holder.join().expect("the holder");
+    }
+    #[test]
+    fn a_file_whose_identity_cannot_be_had_has_no_token() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (words, odd) = (dir.path().join("a.md"), dir.path().join("b.md"));
+        fs::write(&words, "words").expect("a note");
+        fs::write(&odd, [0x80_u8]).expect("not words");
+        let words_seen = super::Look::Text { text: "words".to_owned(), token: None };
+        assert_eq!(super::looked_as(&words, |_| None), words_seen);
+        assert_eq!(super::looked_as(&odd, |_| None), super::Look::Unread { token: None });
     }
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff];
     fn path(dir: &tempfile::TempDir, name: &str) -> String {

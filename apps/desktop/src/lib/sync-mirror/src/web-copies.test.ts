@@ -2,6 +2,7 @@ import '../../no-workspace-ports'
 import { needPort, providePort, WriteRefused } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import { invoke } from '../../platform/src/api'
+import { withLook } from '../../../../test/look'
 import { copiedFrom, foldWebCopies } from './web-copies'
 
 describe('the note a web page’s copy was made of', () => {
@@ -25,14 +26,14 @@ describe('a web page’s copy in a space shared to read', () => {
     ])
     const backend = needPort('backend.web')
     providePort('backend.web', {
-      invoke: <T>(command: string, args?: Record<string, unknown>) => {
+      invoke: withLook(<T>(command: string, args?: Record<string, unknown>) => {
         const path = typeof args?.path === 'string' ? args.path : ''
         if (command === 'read_note') return Promise.resolve(disk.get(path) as T)
         if (command === 'trash_item') return Promise.resolve(void disk.delete(path) as T)
         if (command === 'write_note' && typeof args?.content === 'string')
           return Promise.resolve(void disk.set(path, args.content) as T)
         return Promise.resolve(undefined as T)
-      },
+      }),
     })
     const gate = providePort('writes.gate', {
       refuses: (path) => (path.startsWith('/S/') ? 'read' : null),
@@ -60,7 +61,7 @@ describe('a web page’s copy that changes while it is folded', () => {
     ])
     const backend = needPort('backend.web')
     providePort('backend.web', {
-      invoke: <T>(command: string, args?: Record<string, unknown>) => {
+      invoke: withLook(<T>(command: string, args?: Record<string, unknown>) => {
         const path = typeof args?.path === 'string' ? args.path : ''
         if (command === 'read_note') {
           const text = disk.get(path)
@@ -71,7 +72,7 @@ describe('a web page’s copy that changes while it is folded', () => {
         if (command === 'write_note' && typeof args?.content === 'string')
           return Promise.resolve(void disk.set(path, args.content) as T)
         return Promise.resolve(undefined as T)
-      },
+      }),
     })
     try {
       expect(await foldWebCopies([...disk.keys()].map((path, at) => ({ path, modified: at })))).toEqual([])

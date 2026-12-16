@@ -3400,8 +3400,10 @@ dependencies = [
  "orden-base",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tempfile",
+ "winapi-util",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 import type { Bookmark } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from './disk'
+import { withLook } from './look'
 
 const { ApiError } = await import('../src/lib/accounts/src/client')
 const fake = vi.hoisted(() => {
@@ -312,7 +313,7 @@ const fake = vi.hoisted(() => {
 })
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: fake.invoke,
+  invoke: withLook(fake.invoke),
 }))
 vi.mock('../src/lib/accounts/src/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/accounts/src/client')>()),

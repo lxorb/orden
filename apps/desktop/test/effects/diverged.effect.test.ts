@@ -1,3 +1,4 @@
+import { withLook } from '../look'
 import '../../src/lib/sync-ports'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -8,8 +9,9 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   isDesktop: true,
   isNative: true,
   platform: () => 'windows',
-  invoke: (command: string, args?: Record<string, unknown>) =>
+  invoke: withLook((command: string, args?: Record<string, unknown>) =>
     Promise.resolve(command === 'read_note' ? `# ${String(args?.path)}` : undefined),
+  ),
 }))
 Element.prototype.animate = () =>
   ({

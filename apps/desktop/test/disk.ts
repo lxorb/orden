@@ -1,4 +1,5 @@
 import { freePath } from '@orden/markdown/paths'
+import { withLook } from './look'
 export interface Entry {
   name: string
   path: string
@@ -36,7 +37,7 @@ export class Disk {
     this.trash.clear()
     this.sent.length = 0
   }
-  invoke = (command: string, args: Record<string, unknown> = {}): Promise<unknown> => {
+  invoke = withLook((command: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     const path = text(args.path)
     this.sent.push(`${command} ${path || text(args.from) || text(args.root)}`)
     try {
@@ -44,7 +45,7 @@ export class Disk {
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
-  }
+  })
   private written(path: string, args: Record<string, unknown>, words: string): string | null | undefined {
     const fresh = text(args.fresh)
     if (!fresh) {

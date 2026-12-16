@@ -1,6 +1,7 @@
 import '../../sync-ports'
 import { needPort, providePort } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const d = new Disk()
@@ -15,7 +16,7 @@ const race = {
   written: Promise.resolve(),
 }
 providePort('backend.web', {
-  invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async <T>(command: string, args?: Record<string, unknown>) => {
     const asked = command === 'path_exists' ? 'file_there' : command
     if (command === 'read_note' && args?.path === PATH && race.saveRead) {
       const reading = race.saveRead
@@ -33,7 +34,7 @@ providePort('backend.web', {
     }
     if (command === 'write_note' && args?.path === PATH && args.arrived !== true) race.wrote()
     return out as T
-  },
+  }),
 })
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../../workspace/src/api')

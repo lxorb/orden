@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const SITE = '/space/Site.url'
 const BLANK = '/space/Blank.url'
@@ -9,7 +10,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   isDesktop: false,
   isNative: false,
   openExternal: async (url: string) => void handed.push(url),
-  invoke: (command: string, args?: Record<string, unknown>) =>
+  invoke: withLook((command: string, args?: Record<string, unknown>) =>
     Promise.resolve(
       command === 'read_note' && args?.path === SITE
         ? '[InternetShortcut]\r\nURL=https://example.com/site\r\n'
@@ -21,6 +22,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
               ? true
               : undefined,
     ),
+  ),
 }))
 const { workspace } = await import('./api')
 const { unread } = await import('./notices.svelte')

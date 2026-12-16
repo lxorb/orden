@@ -1,5 +1,6 @@
 import { providePort, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const FILES: Record<string, string> = {
   '/Work/Plan.md': '---\nicon: rocket\nicon-color: violet\n---\n# Plan\n',
@@ -33,7 +34,7 @@ const reads: string[] = []
 const relative = (path: string) => (path.startsWith(`${index.root}/`) ? path.slice(index.root.length + 1) : path)
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string, args: { path?: string; root?: string } = {}) => {
+  invoke: withLook((command: string, args: { path?: string; root?: string } = {}) => {
     if (command === 'file_stamp' || command === 'path_exists') {
       asked.push(String(args.path))
       const there = PAPERS.has(String(args.path))
@@ -43,7 +44,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     reads.push(String(args.path))
     const held = FILES[String(args.path)]
     return held === undefined ? Promise.reject(new Error('no such note')) : Promise.resolve(held)
-  },
+  }),
 }))
 vi.mock('../../link-index/src/api', async (original) => ({
   ...(await original<typeof import('../../link-index/src/api')>()),

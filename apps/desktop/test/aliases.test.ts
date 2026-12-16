@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Hit } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
 import { scanNote, type SpaceLinks } from '@orden/scan/note'
+import { withLook } from './look'
 
 const ROOT = '/space'
 let notes: Record<string, string> = {}
 let written: { path: string; content: string }[] = []
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: (command: string, args: Record<string, unknown>) => {
+  invoke: withLook((command: string, args: Record<string, unknown>) => {
     if (command === 'scan_links') {
       const found: SpaceLinks = {
         notes: Object.entries(notes).map(([path, content]) => scanNote(path, content)),
@@ -28,7 +29,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
     }
     if (command === 'snapshot_note') return Promise.resolve(null)
     return Promise.resolve(null)
-  },
+  }),
 }))
 vi.mock('../src/lib/search/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/search/src/api')>()),

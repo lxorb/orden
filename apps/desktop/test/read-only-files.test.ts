@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer, memoryStorage } from './disk'
+import { withLook } from './look'
 
 const files = new Map<string, string>()
 const asked: string[] = []
@@ -23,7 +24,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     asked.push(command)
     const path = text(args?.path)
     switch (command) {
@@ -72,7 +73,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/sharing/src/sharing.svelte')>()),

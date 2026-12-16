@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listed } from '../../space-pairing/src/seed-space'
 import { memoryStorage } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const notes = new Map<string, string>()
 let reading: (() => void) | null = null
@@ -11,7 +12,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = text(args?.path)
     switch (command) {
       case 'create_space': {
@@ -45,7 +46,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 vi.stubGlobal('localStorage', memoryStorage())

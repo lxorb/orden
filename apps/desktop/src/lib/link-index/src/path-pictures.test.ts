@@ -2,6 +2,7 @@ import { EVERYWHERE, type Reach } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { renderMarkdown } from '@orden/markdown'
 import { noteLinks } from '@orden/editor/note-links'
+import { withLook } from '../../../../test/look'
 import { scanNote } from '@orden/scan/note'
 
 const ROOT = '/space'
@@ -38,7 +39,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     /^(?:asset:\/\/localhost\/|https?:\/\/asset\.localhost\/)/i.test(url)
       ? decodeURIComponent(url.replace(/^[a-z]+:\/\/(asset\.)?localhost\//i, ''))
       : null,
-  invoke: (command: string, args?: { root?: string; path?: string }) =>
+  invoke: withLook((command: string, args?: { root?: string; path?: string }) =>
     Promise.resolve(
       command === 'held_at'
         ? heldAt(args?.path ?? '')
@@ -55,6 +56,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
                   }
               : undefined,
     ),
+  ),
 }))
 const { links, notePicture } = await import('./api')
 const { startup } = await import('../../launch/src/api')

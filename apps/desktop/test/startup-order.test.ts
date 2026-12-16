@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from './disk'
+import { withLook } from './look'
 
 let frames = 0
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => {
@@ -24,7 +25,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   isNative: true,
   isDesktop: false,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const { workspace } = await import('../src/lib/workspace/src/api')
     sent.push({ command, listed: !!workspace.tree, frames })
     const root = typeof args?.root === 'string' ? args.root : '/space'
@@ -57,7 +58,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')

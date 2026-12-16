@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { computed, root } from './runes.svelte'
+import { withLook } from '../look'
 
 const notes = new Map<string, string>()
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -8,7 +9,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = text(args?.path)
     switch (command) {
       case 'read_note':
@@ -30,7 +31,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 Element.prototype.animate = () =>
   ({

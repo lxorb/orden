@@ -1,3 +1,4 @@
+import { withLook } from './look'
 import {
   agentVerbNames,
   type AgentHeard,
@@ -269,8 +270,9 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
 }
 vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: (command: string, args?: Record<string, unknown>) =>
+  invoke: withLook((command: string, args?: Record<string, unknown>) =>
     command === 'ai_tool_table' ? Promise.resolve(TOOL_TABLE) : crate(command, args),
+  ),
 }))
 vi.mock('../src/lib/crate/src/native', async (original) => ({
   ...(await original<typeof import('../src/lib/crate/src/native')>()),

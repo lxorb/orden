@@ -4,11 +4,12 @@ import { readTask } from '@orden/markdown/task-line'
 import { rowsOf } from '@orden/bases/rows'
 import { scanNote } from '@orden/scan/note'
 import { scanRows } from '@orden/bases/scan'
+import { withLook } from '../../../../test/look'
 
 const disk = new Map<string, string>()
 const sent: string[] = []
 vi.mock('../../platform/src/tauri', () => ({
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'read_note') {
       const held = disk.get(path)
@@ -20,7 +21,7 @@ vi.mock('../../platform/src/tauri', () => ({
       sent.push(`write ${path}`)
     }
     return Promise.resolve('')
-  },
+  }),
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: { noteSaved: (path: string) => void sent.push(`saved ${path}`) },

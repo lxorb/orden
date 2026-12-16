@@ -437,6 +437,31 @@ describe('an invariant, stated by its name alone', () => {
     }
   })
 })
+describe('a look at a note', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+  test('hands on the token the backend answered as it came, with words brought in or without words', async () => {
+    const picture = `${'c3'.repeat(32)}.png`
+    const answers: Record<string, unknown> = {
+      '/s/a.md': { kind: 'text', text: `![](assets/${picture})`, token: 'one' },
+      '/s/b.md': { kind: 'unread', token: 'two' },
+      '/s/c.md': { kind: 'unread' },
+      '/s/d.md': { kind: 'gone' },
+    }
+    const invoke = (command: string, args: { path: string }) =>
+      Promise.resolve(command === 'look_note' ? answers[args.path] : true)
+    vi.stubGlobal('window', { __TAURI_INTERNALS__: { invoke }, __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'linux' } })
+    vi.resetModules()
+    const app = await import('../src/api')
+    expect(await app.look('/s/a.md')).toEqual({
+      kind: 'text',
+      text: expect.stringMatching(`/i/${picture}\\)$`),
+      token: 'one',
+    })
+    for (const path of ['/s/b.md', '/s/c.md', '/s/d.md']) expect(await app.look(path)).toEqual(answers[path])
+  })
+})
 describe('links the phone opens the app with', () => {
   test('are not heard in the web build, and stopping hearing them is harmless', () => {
     const heard: string[] = []

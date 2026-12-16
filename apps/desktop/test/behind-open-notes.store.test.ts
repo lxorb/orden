@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { writeShortcut } from '@orden/scan/shortcut'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { withLook } from './look'
 const { Disk, memoryStorage } = await import('./disk')
 const disk = new Disk()
 const ROOT = '/space'
@@ -29,7 +30,7 @@ function type(path: string, words: string) {
   note.live.edit([{ from: 0, to: 0, insert: words }], { userEvent: 'input' })
 }
 providePort('backend.web', {
-  invoke: async <T>(command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async <T>(command: string, args?: Record<string, unknown>) => {
     const meant = meanwhile
     if (meant?.on === command && (meant.path === undefined || args?.path === meant.path)) {
       meanwhile = null
@@ -37,7 +38,7 @@ providePort('backend.web', {
     }
     if (command === 'path_exists') return (disk.spelled(String(args?.path)) !== null) as T
     return disk.invoke(command, args) as Promise<T>
-  },
+  }),
 })
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')

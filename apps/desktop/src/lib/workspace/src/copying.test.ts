@@ -1,6 +1,7 @@
 import type { Entry } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const { told, disk, reads, scanned } = vi.hoisted(() => ({
   reads: [] as string[],
@@ -10,7 +11,7 @@ const { told, disk, reads, scanned } = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: async (command: string, args: { from: string; to: string; path: string; content: string }) => {
+  invoke: withLook(async (command: string, args: { from: string; to: string; path: string; content: string }) => {
     if (command === 'scan_links') {
       const { scanNote } = await import('@orden/scan/note')
       return { notes: scanned.notes.map((one) => scanNote(one, disk.get(`/s/${one}`) ?? '')), files: scanned.files }
@@ -25,7 +26,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       return void told.push(`write ${args.path}`)
     }
     told.push(`${command} ${args.from} -> ${args.to}`)
-  },
+  }),
 }))
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),

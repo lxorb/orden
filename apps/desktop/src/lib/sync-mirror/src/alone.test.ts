@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const { ApiError } = await import('../../accounts/src/api')
 const fake = vi.hoisted(() => {
@@ -181,7 +182,7 @@ const fake = vi.hoisted(() => {
 })
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: fake.invoke,
+  invoke: withLook(fake.invoke),
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),

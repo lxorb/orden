@@ -1,5 +1,6 @@
 import { createEditor, type EditorView } from '@orden/editor'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { withLook } from '../look'
 
 const NAMES = ['One', 'Two', 'Three', 'Four', 'Five']
 vi.hoisted(() => {
@@ -12,11 +13,11 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'read_note') return Promise.resolve(`# ${path}`)
     return Promise.resolve(undefined)
-  },
+  }),
 }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { roving } = await import('../../src/lib/ui-kit/src/api')

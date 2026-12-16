@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { withLook } from './look'
 
 const SITE = '/space/Site.url'
 const handed: string[] = []
@@ -11,12 +12,13 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
     handed.push(url)
     return Promise.resolve()
   },
-  invoke: (command: string, args?: Record<string, unknown>) =>
+  invoke: withLook((command: string, args?: Record<string, unknown>) =>
     Promise.resolve(
       command === 'read_note' && args?.path === SITE
         ? '[InternetShortcut]\r\nURL=https://example.com/site\r\n'
         : undefined,
     ),
+  ),
 }))
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { Tab } = await import('../src/lib/documents/src/api')

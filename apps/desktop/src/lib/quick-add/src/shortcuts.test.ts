@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const disk = vi.hoisted(() => ({
   notes: new Map<string, string>(),
@@ -9,7 +10,7 @@ const disk = vi.hoisted(() => ({
   odd: new Set<string>(),
 }))
 vi.mock('../../crate/src/native', () => ({
-  invoke: (command: string, args: { path?: string; id?: string; content?: string }) => {
+  invoke: withLook((command: string, args: { path?: string; id?: string; content?: string }) => {
     switch (command) {
       case 'shortcuts_added':
         return Promise.resolve(disk.waiting.map((one) => ({ ...one })))
@@ -40,7 +41,7 @@ vi.mock('../../crate/src/native', () => ({
       default:
         return Promise.reject(new Error(`no ${command} here`))
     }
-  },
+  }),
 }))
 vi.mock('../../windows/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../windows/src/api')>()),

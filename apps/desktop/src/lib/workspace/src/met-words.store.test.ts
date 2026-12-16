@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 const versions = vi.hoisted(() => [] as string[])
@@ -7,11 +8,11 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     if (command === 'snapshot_note') versions.push(String(args?.content))
     if (command === 'read_note' && slow.hold) await slow.hold
     return disk.current!.invoke(command, args)
-  },
+  }),
 }))
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const d = new Disk()

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { scanNote, scanShortcut } from '@orden/scan/note'
 import { memoryStorage } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const KEPT = 'data:image/png;base64,iVBORw0KGgo='
 const CHAT = 'c_3f9a0c1e5b7d4f2a8c6e0b1d3f5a7c9e'
@@ -17,7 +18,7 @@ let notes: Record<string, string> = { ...SPACE }
 const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'string' ? args.path : '')
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = pathOf(args)
     if (command === 'scan_links') {
       const held = Object.keys(notes).map((one) => one.slice('/space/'.length))
@@ -38,7 +39,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     const doc = notes[path]
     if (doc === undefined) throw new Error(`no such note: ${path}`)
     return doc
-  },
+  }),
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { pushIcon: () => Promise.resolve() } }))
 vi.stubGlobal('localStorage', memoryStorage())

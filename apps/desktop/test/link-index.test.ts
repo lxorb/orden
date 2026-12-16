@@ -3,6 +3,7 @@ import { shownName } from '@orden/markdown/note-name'
 import { scanNote } from '@orden/scan/note'
 import type { Hit } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
+import { withLook } from './look'
 
 const ROOT = '/space'
 let notes: Record<string, string> = {}
@@ -20,7 +21,7 @@ const stringOf = (args: Record<string, unknown> | undefined, name: string) => {
 }
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = stringOf(args, 'path')
     switch (command) {
       case 'scan_links': {
@@ -63,7 +64,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 const readOnly = new Set<string>()
 const theirs = new Set<string>()

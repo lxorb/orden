@@ -128,3 +128,82 @@ fn a_fresh_folder_never_takes_a_name_already_there() {
     assert_eq!(std::fs::read_dir(&wanted).expect("the first").count(), 0);
     assert!(notes::fresh_folder_at(&dir.path().join("gone").join("New folder")).is_err());
 }
+fn token(note: &std::path::Path) -> String {
+    match notes::looked(note) {
+        notes::Look::Text { token: Some(token), .. }
+        | notes::Look::Unread { token: Some(token) } => token,
+        other => panic!("{} has no token: {other:?}", note.display()),
+    }
+}
+#[test]
+fn a_look_answers_the_words_with_a_token_and_a_missing_file_as_gone() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let note = dir.path().join("a.md");
+    std::fs::write(&note, "\u{feff}# A\n").expect("a note");
+    let notes::Look::Text { text, token } = notes::looked(&note) else {
+        panic!("words");
+    };
+    assert_eq!(text, "# A\n");
+    assert!(token.is_some());
+    assert_eq!(notes::looked(&note), notes::Look::Text { text, token });
+    assert_eq!(notes::looked(&dir.path().join("b.md")), notes::Look::Gone);
+}
+#[test]
+fn the_same_words_in_another_file_have_another_token() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (one, two) = (dir.path().join("a.md"), dir.path().join("b.md"));
+    std::fs::write(&one, "words").expect("a note");
+    std::fs::write(&two, "words").expect("another note");
+    assert_ne!(token(&one), token(&two));
+}
+#[test]
+fn a_token_changes_with_every_byte_and_comes_back_with_the_same_bytes_in_the_same_file() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let note = dir.path().join("a.md");
+    std::fs::write(&note, "words").expect("a note");
+    let first = token(&note);
+    std::fs::write(&note, "wordz").expect("one byte changed in place");
+    assert_ne!(token(&note), first);
+    std::fs::write(&note, "words").expect("changed back in place");
+    assert_eq!(token(&note), first);
+}
+#[test]
+fn a_renamed_file_keeps_its_token() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (before, after) = (dir.path().join("a.md"), dir.path().join("b.md"));
+    std::fs::write(&before, "words").expect("a note");
+    let first = token(&before);
+    std::fs::rename(&before, &after).expect("renamed");
+    assert_eq!(token(&after), first);
+}
+#[test]
+fn a_file_that_does_not_read_as_words_is_unread_with_a_token() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (bytes, large) = (dir.path().join("a.md"), dir.path().join("b.md"));
+    std::fs::write(&bytes, [0x80, 0x80]).expect("not words");
+    let most = usize::try_from(notes::MOST_NOTE_BYTES).expect("a size");
+    std::fs::write(&large, vec![b'a'; most + 2]).expect("too large");
+    for note in [&bytes, &large] {
+        assert!(matches!(notes::looked(note), notes::Look::Unread { token: Some(_) }));
+    }
+    let first = token(&large);
+    std::fs::write(&large, [vec![b'a'; most + 1], vec![b'b']].concat())
+        .expect("its last byte changed");
+    assert_ne!(token(&large), first);
+}
+#[cfg(unix)]
+#[test]
+fn a_note_behind_a_link_has_the_token_of_the_file_it_links_to() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (file, link) = (dir.path().join("a.md"), dir.path().join("b.md"));
+    std::fs::write(&file, "words").expect("a note");
+    std::os::unix::fs::symlink(&file, &link).expect("a link");
+    assert_eq!(token(&link), token(&file));
+}
+#[test]
+fn what_cannot_be_opened_as_a_file_is_unread_with_no_token() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = dir.path().join("a.md");
+    std::fs::create_dir(&folder).expect("a folder named like a note");
+    assert_eq!(notes::looked(&folder), notes::Look::Unread { token: None });
+}

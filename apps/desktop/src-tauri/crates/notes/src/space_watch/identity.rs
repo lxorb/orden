@@ -44,20 +44,32 @@ pub fn folder_identity(path: &Path) -> Option<String> {
     let (id, whole) = identified(path)?;
     whole.then_some(id)
 }
+#[cfg(windows)]
+pub fn held(file: &std::fs::File) -> Option<String> {
+    let info = winapi_util::file::information(file).ok()?;
+    Some(format!("{:x}:{:x}", info.volume_serial_number(), info.file_index()))
+}
 #[cfg(unix)]
-fn identified(path: &Path) -> Option<(String, bool)> {
+pub fn held(file: &std::fs::File) -> Option<String> {
+    Some(named(&file.metadata().ok()?))
+}
+#[cfg(unix)]
+fn named(meta: &std::fs::Metadata) -> String {
     use std::os::unix::fs::MetadataExt;
 
-    let meta = std::fs::symlink_metadata(path).ok()?;
     let born = meta
         .created()
         .ok()
         .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|since| since.as_nanos());
-    let id = match born {
+    match born {
         Some(born) => format!("{:x}:{:x}:{born:x}", meta.dev(), meta.ino()),
         None => format!("{:x}:{:x}", meta.dev(), meta.ino()),
-    };
+    }
+}
+#[cfg(unix)]
+fn identified(path: &Path) -> Option<(String, bool)> {
+    let id = named(&std::fs::symlink_metadata(path).ok()?);
     #[cfg(target_os = "linux")]
     let (id, whole) = match generation(path) {
         Ok(Some(generation)) => (format!("{id}:{generation:x}"), true),

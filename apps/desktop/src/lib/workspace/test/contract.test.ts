@@ -172,8 +172,8 @@ describe('opening a note another space holds', () => {
   test('opens it in the space in sight, and leaves the other its own tab, archived or not', async () => {
     const gone = providePort('backend.web', {
       invoke: <T>(command: string, args?: Record<string, unknown>) =>
-        command === 'read_note' && args?.path === PATH
-          ? Promise.resolve('# Plan\n' as T)
+        command === 'look_note' && args?.path === PATH
+          ? Promise.resolve({ kind: 'text', text: '# Plan\n' } as T)
           : Promise.reject(new Error(`${command} is not here`)),
     })
     try {
@@ -253,6 +253,7 @@ describe('a chat deleted on any path', () => {
             : Promise.resolve({ id: `t-${String(args?.path)}` } as T)
         }
         if (command === 'read_tree') return Promise.resolve(tree() as T)
+        if (command === 'look_note') return Promise.resolve({ kind: 'gone' } as T)
         return Promise.resolve(null as T)
       },
     })
@@ -531,8 +532,8 @@ describe('the spaces every window shares', () => {
       invoke: <T>(command: string, args?: Record<string, unknown>) =>
         command === 'list_spaces'
           ? Promise.resolve(roots().map((one) => ({ name: one.name, path: one.root })) as T)
-          : command === 'read_note' && args?.path === '/w/Work/Plan.md'
-            ? Promise.resolve('# Plan\n' as T)
+          : command === 'look_note' && args?.path === '/w/Work/Plan.md'
+            ? Promise.resolve({ kind: 'text', text: '# Plan\n' } as T)
             : Promise.reject(new Error(`${command} is not here`)),
     })
   }

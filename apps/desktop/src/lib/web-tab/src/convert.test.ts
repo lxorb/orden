@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const sent: { command: string; path: string; content: string }[] = []
 const disk = new Map<string, string>()
@@ -7,7 +8,7 @@ const told: string[] = []
 let signedIn = true
 const open = new Set<string>()
 vi.mock('../../platform/src/tauri', () => ({
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''
     sent.push({ command, path, content })
@@ -22,7 +23,7 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'delete_note' || command === 'trash_item') disk.delete(path)
     return Promise.resolve('')
-  },
+  }),
   isNative: false,
   joinPath: (dir: string, relative: string) => (dir ? `${dir}/${relative}` : relative),
 }))

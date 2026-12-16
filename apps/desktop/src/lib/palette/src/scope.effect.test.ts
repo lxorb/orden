@@ -1,3 +1,4 @@
+import { withLook } from '../../../../test/look'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { SCOPE_KEY } from './scope'
@@ -19,11 +20,11 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../platform/src/tauri')>()
   return {
     ...real,
-    invoke: (command: string, args?: Record<string, unknown>) => {
+    invoke: withLook((command: string, args?: Record<string, unknown>) => {
       if (command === 'read_tree') return Promise.resolve(TREES[String(args?.root)] ?? null)
       if (command === 'read_note') return Promise.resolve('')
       return real.invoke(command, args)
-    },
+    }),
   }
 })
 vi.mock('../../commands/src/api', async (importOriginal) => {

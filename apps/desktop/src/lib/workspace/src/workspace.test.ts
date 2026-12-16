@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const DRAWN =
   '{\n\t"nodes": [],\n\t"edges": [],\n\t"orden": {\n\t\t"version": 1,\n\t\t"ink": [' +
@@ -29,7 +30,7 @@ const disk: { tree: unknown } = { tree: undefined }
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     sent.push({
       command,
       path: pathOf(args),
@@ -70,7 +71,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     const doc = notes[path]
     if (doc === undefined) throw new Error(`no such note: ${path}`)
     return doc
-  },
+  }),
 }))
 const sheet = { asked: [] as string[], answer: null as string | null }
 const BESIDE_PAPER = JSON.stringify({

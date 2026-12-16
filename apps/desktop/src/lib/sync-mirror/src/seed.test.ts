@@ -1,6 +1,7 @@
 import '../../no-workspace-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { WELCOME, WELCOME_NAME } from '@orden/contracts'
+import { withLook } from '../../../../test/look'
 
 const fake = vi.hoisted(() => {
   interface Entry {
@@ -130,7 +131,7 @@ const fake = vi.hoisted(() => {
 })
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: fake.invoke,
+  invoke: withLook(fake.invoke),
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),

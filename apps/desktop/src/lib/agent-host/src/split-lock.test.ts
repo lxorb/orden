@@ -1,18 +1,19 @@
 import { expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const notes: Record<string, string> = {}
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'path_exists') return Promise.resolve(path in notes)
     if (typeof args?.fresh === 'string') return Promise.resolve(freshAnswer(args))
     if (command !== 'read_note') return Promise.resolve(undefined)
     const doc = notes[path]
     return doc === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(doc)
-  },
+  }),
 }))
 function memoryStorage(): Storage {
   const store = new Map<string, string>()

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freePath } from '@orden/markdown/paths'
+import { withLook } from '../../../../test/look'
 
 const files = new Map<string, string>()
 const folders = new Set<string>()
@@ -65,7 +66,7 @@ vi.mock('./tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./tauri')>()),
   isDesktop: true,
   isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = text(args?.path)
     sent.push(`${command} ${path || text(args?.from)}`)
     switch (command) {
@@ -180,7 +181,7 @@ vi.mock('./tauri', async (importOriginal) => ({
       default:
         return undefined
     }
-  },
+  }),
 }))
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),

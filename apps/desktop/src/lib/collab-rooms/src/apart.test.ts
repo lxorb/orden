@@ -1,6 +1,7 @@
 import '../../no-workspace-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { conflictPath } from '@orden/markdown/paths'
+import { withLook } from '../../../../test/look'
 import { apart } from './apart'
 import { record } from '../../sync-mirror/src/api'
 
@@ -8,13 +9,13 @@ const wrote: { command: string; path: string; content: string }[] = []
 const odd = new Set<string>()
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 vi.mock('../../platform/src/tauri', () => ({
-  invoke: (command: string, args: Record<string, unknown>) => {
+  invoke: withLook((command: string, args: Record<string, unknown>) => {
     wrote.push({ command, path: text(args.path), content: text(args.content) })
     if (command === 'read_note') return Promise.reject(new Error('no such file'))
     if (command === 'file_there') return Promise.resolve(odd.has(text(args.path)))
     if (command === 'trash_item') odd.delete(text(args.path))
     return Promise.resolve(undefined)
-  },
+  }),
   joinPath: (...parts: string[]) => parts.join('/'),
   isDesktop: false,
   isNative: false,

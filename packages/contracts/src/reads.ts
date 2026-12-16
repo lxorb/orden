@@ -1,4 +1,5 @@
-export type Read = { kind: 'text'; text: string } | { kind: 'gone' } | { kind: 'unread' }
+export type Read =
+  { kind: 'text'; text: string; token?: string } | { kind: 'gone' } | { kind: 'unread'; token?: string }
 export function absurd(never: never): never {
   throw new Error(`no such case: ${JSON.stringify(never)}`)
 }

@@ -2,6 +2,7 @@ import '../../no-workspace-ports'
 import { conflictPath } from '@orden/markdown/paths'
 import { needPort, providePort, workspaceView } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 import { serveSyncStore } from '../../../../test/sync-store'
 import type { Clash } from './conflicts'
 
@@ -21,7 +22,7 @@ providePort('sync.workspace', {
 const invoked: { command: string; path: string }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string, args: Record<string, unknown>) => {
+  invoke: withLook((command: string, args: Record<string, unknown>) => {
     invoked.push({ command, path: String(args.path) })
     if (command === 'read_note' && reads.length) {
       const read = reads.shift()
@@ -30,7 +31,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     if (command === 'file_there') return Promise.resolve(true)
     if (command === 'write_note' && disk.full) return Promise.reject(new Error('the disk is full'))
     return Promise.resolve(command === 'read_note' ? 'what is here' : undefined)
-  },
+  }),
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),

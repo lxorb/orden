@@ -1,3 +1,4 @@
+import { withLook } from '../../../../test/look'
 import { describe, expect, test, vi } from 'vitest'
 import { registerCommandRows } from '@orden/contracts'
 import type { MenuItem } from '../../ui-kit/src/menu-item'
@@ -105,13 +106,13 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
 const written = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string, args?: { path?: string; content?: string }) => {
+  invoke: withLook((command: string, args?: { path?: string; content?: string }) => {
     const path = args?.path ?? ''
     if (command === 'write_note') written.set(path, args?.content ?? '')
     if (command !== 'read_note') return Promise.resolve(undefined)
     const held = written.get(path) ?? (/(\.(pages|pdf)|\/\.keep)$/.test(path) ? undefined : CANVAS)
     return held === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(held)
-  },
+  }),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })

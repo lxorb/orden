@@ -1,4 +1,4 @@
-import { needPort } from '@orden/contracts'
+import { needPort, type Read } from '@orden/contracts'
 import { assetRoute, assetStorePath } from './asset-route'
 
 const PHONES = new Set<string>(['android', 'ios'])
@@ -39,13 +39,16 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
       return await invoke<T>(command, { ...args, content: goingOut(path, args.content) })
     }
     const answer = await invoke<T>(command, args)
-    if (path === null || command !== 'read_note' || typeof answer !== 'string') return answer
-    const { comingIn } = await import('./pictures-out')
-    return comingIn(path, answer) as T
+    if (path === null) return answer
+    if (command === 'read_note' && typeof answer === 'string') return (await cameIn(path, answer)) as T
+    const read = command === 'look_note' ? (answer as Read) : null
+    if (read?.kind === 'text') return { ...read, text: await cameIn(path, read.text) } as T
+    return answer
   } finally {
     asking.delete(call)
   }
 }
+const cameIn = async (path: string, text: string) => (await import('./pictures-out')).comingIn(path, text)
 interface WindowLike {
   minimize(): Promise<void>
   toggleMaximize(): Promise<void>

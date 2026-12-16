@@ -1,4 +1,4 @@
-mod identity;
+pub(crate) mod identity;
 mod known;
 mod walk;
 mod watching;

@@ -216,7 +216,7 @@ describe('a write over a file that will not read as words (lxorb/orden-issues#22
       255, 254,
     ])
     const { lookThrough } = await import('../../../platform/src/api')
-    expect(await lookThrough(webInvoke, '/Notes/odd.md', true)).toEqual({ kind: 'unread' })
+    expect(await lookThrough(webInvoke, '/Notes/odd.md', true)).toEqual({ kind: 'unread', token: expect.any(String) })
     await write('/Notes/odd.md', 'words now')
     expect(await read('/Notes/odd.md')).toBe('words now')
     expect(await trashed()).toEqual(['/Notes/odd.md'])
@@ -335,6 +335,17 @@ describe('notes', () => {
     expect(disk.files.get('/Notes/Old.md')).toMatchObject({ modified: 1_600_000_000_000, created: 1_500_000_000_000 })
     expect(disk.assets.get('/Notes/old.png')?.modified).toBe(1_600_000_000_000)
     await expect(webInvoke('set_file_times', { path: '/Notes/Gone.md', modified: 1 })).rejects.toThrow()
+  })
+  test('are looked at with a token that follows their words, and a gone one has none', async () => {
+    const look = (path: string) => webInvoke<{ kind: string; text?: string; token?: string }>('look_note', { path })
+    await write('/Notes/Idea.md', 'words')
+    const first = await look('/Notes/Idea.md')
+    expect(first).toEqual({ kind: 'text', text: 'words', token: expect.any(String) })
+    await write('/Notes/Idea.md', 'wordz')
+    expect((await look('/Notes/Idea.md')).token).not.toBe(first.token)
+    await write('/Notes/Idea.md', 'words')
+    expect(await look('/Notes/Idea.md')).toEqual(first)
+    expect(await look('/Notes/Gone.md')).toEqual({ kind: 'gone' })
   })
 })
 describe('a file made new', () => {

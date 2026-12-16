@@ -1,3 +1,4 @@
+import { withLook } from '../../../../test/look'
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { providePort, WriteRefused } from '@orden/contracts'
@@ -19,7 +20,7 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: false,
   platform: () => 'web',
   joinPath: (dir: string, name: string) => `${dir}/${name}`,
-  invoke: (command: string, args?: { path?: string; from?: string; to?: string; raw?: boolean }) => {
+  invoke: withLook((command: string, args?: { path?: string; from?: string; to?: string; raw?: boolean }) => {
     const path = args?.path ?? ''
     if (['read_note', 'file_there', 'path_exists'].includes(command)) asked.push({ command, raw: args?.raw })
     if (command === 'create_folder') return Promise.resolve()
@@ -82,7 +83,7 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'read_note' && notes.has(path)) return Promise.resolve(notes.get(path))
     return Promise.reject(new Error(`nothing at ${path}`))
-  },
+  }),
 }))
 vi.mock('../../accounts/src/client', () => ({ api: {}, BASE: '' }))
 vi.mock('../../link-index/src/api', () => ({

@@ -1,13 +1,14 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
 import { freshAnswer, memoryStorage } from './disk'
+import { withLook } from './look'
 
 const disk = new Map<string, string>()
 const sent: { command: string; path: string; folder?: unknown; bytes?: unknown }[] = []
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = text(args?.path)
     sent.push({ command, path, folder: args?.folder, bytes: args?.bytes })
     switch (command) {
@@ -34,7 +35,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       default:
         return Promise.resolve(undefined)
     }
-  },
+  }),
 }))
 const searched: string[] = []
 vi.mock('../src/lib/search/src/api', async (importOriginal) => ({

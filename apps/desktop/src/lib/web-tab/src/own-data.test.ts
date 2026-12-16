@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const files = new Map<string, string>()
 const cleared: unknown[] = []
@@ -6,14 +7,14 @@ const asked: string[] = []
 let rows: { label: string; run: () => void }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string, args: Record<string, unknown>) => {
+  invoke: withLook((command: string, args: Record<string, unknown>) => {
     if (command === 'read_note') {
       const text = files.get(String(args.path))
       return text === undefined ? Promise.reject(new Error('missing')) : Promise.resolve(text)
     }
     if (command === 'web_clear') cleared.push(args.stores)
     return Promise.resolve(undefined)
-  },
+  }),
 }))
 vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),

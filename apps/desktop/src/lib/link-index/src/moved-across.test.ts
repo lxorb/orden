@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
+import { withLook } from '../../../../test/look'
 
 const BODIES: Record<string, string> = {
   '/space/Start.md': 'See [[Plan]] and [[Later]].',
@@ -8,7 +9,7 @@ const BODIES: Record<string, string> = {
 }
 vi.mock('../../platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../../platform/src/tauri')>()),
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'scan_links') {
       return {
@@ -22,7 +23,7 @@ vi.mock('../../platform/src/tauri', async (original) => ({
       return body
     }
     return undefined
-  },
+  }),
 }))
 const { spaceLinks } = await import('./api')
 const { startup } = await import('../../launch/src/api')

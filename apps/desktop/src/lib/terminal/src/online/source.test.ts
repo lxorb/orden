@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type ClientFrame, IMAGE_PART, type ServerFrame } from '@orden/online/wire'
+import { withLook } from '../../../../../test/look'
 import { ApiError } from '../../../accounts/src/client'
 import type { Said } from '../source'
 import { termSession } from './calls'
@@ -35,7 +36,7 @@ vi.mock('../../../sync-client/src/runner.svelte', () => ({
 }))
 vi.mock('../../../platform/src/tauri', async (real) => ({
   ...(await real<typeof import('../../../platform/src/tauri')>()),
-  invoke: () => Promise.resolve(seen.words),
+  invoke: withLook(() => Promise.resolve(seen.words)),
 }))
 vi.mock('../../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../../file-writes/src/api')>()),

@@ -1,5 +1,6 @@
 import '../../no-workspace-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 
 const world = vi.hoisted(() => {
   interface Entry {
@@ -78,7 +79,7 @@ const world = vi.hoisted(() => {
 })
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: world.invoke,
+  invoke: withLook(world.invoke),
 }))
 const { call, signIn, testEnv, worker } = await import('../test/service')
 type Env = ReturnType<typeof testEnv>

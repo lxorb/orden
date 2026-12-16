@@ -1,6 +1,7 @@
 import { providePort, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const DAY = 24 * 60 * 60 * 1000
 interface Entry {
@@ -26,7 +27,7 @@ const calls: string[] = []
 const heard: string[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string, args?: Record<string, unknown>) => answered(command, args),
+  invoke: withLook((command: string, args?: Record<string, unknown>) => answered(command, args)),
 }))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),

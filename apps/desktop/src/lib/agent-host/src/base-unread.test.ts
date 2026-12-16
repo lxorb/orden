@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { withLook } from '../../../../test/look'
 import { callerOf } from '../../automation/src/api'
 
 const disk = vi.hoisted(() => ({ unread: false, wrote: [] as string[] }))
@@ -11,12 +12,12 @@ const BROKEN = [
 ].join('\n')
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
-  invoke: (command: string) => {
+  invoke: withLook((command: string) => {
     if (command === 'write_note') disk.wrote.push(command)
     if (command === 'file_there') return Promise.resolve(true)
     if (command !== 'read_note') return Promise.resolve(null)
     return disk.unread ? Promise.reject(new Error('stream did not contain valid UTF-8')) : Promise.resolve(BROKEN)
-  },
+  }),
   reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))
 vi.mock('../../workspace/src/api', () => ({

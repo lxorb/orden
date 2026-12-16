@@ -37,6 +37,7 @@ macro_rules! commands {
     ($($desktop:tt)*) => {
         tauri::generate_handler![
             orden_notes::notes::read_note,
+            orden_notes::notes::look_note,
             orden_notes::notes::write_note,
             orden_notes::notes::write_bytes,
             orden_notes::notes::delete_note,
@@ -1662,7 +1663,7 @@ mod space_locks {
         "print_pdf",
         "run_pandoc",
     ];
-    const READ_A_SPACE: [&str; 27] = [
+    const READ_A_SPACE: [&str; 28] = [
         "held_at",
         "read_asset",
         "same_pdf",
@@ -1690,6 +1691,7 @@ mod space_locks {
         "space_tags",
         "page_carry",
         "read_note",
+        "look_note",
     ];
     const MAKE_A_SPACE: [&str; 2] = ["create_space", "take_in_outside"];
     const WRITE_A_SPACE_BEYOND_COMMANDS: [(&str, &str, &str, usize); 4] = [

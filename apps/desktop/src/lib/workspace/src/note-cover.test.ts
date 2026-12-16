@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { withLook } from '../../../../test/look'
 
 const SPACE: Record<string, string> = {
   '/space/plain.md': '# Plain\n\nwords\n',
@@ -12,7 +13,7 @@ const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'strin
 const sent: { command: string; path: string; content: string }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = pathOf(args)
     const content = typeof args?.content === 'string' ? args.content : ''
     sent.push({ command, path, content })
@@ -24,7 +25,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     const doc = notes[path]
     if (doc === undefined) throw new Error(`no such note: ${path}`)
     return doc
-  },
+  }),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { removeCover, setCover } = await import('./note-cover')
