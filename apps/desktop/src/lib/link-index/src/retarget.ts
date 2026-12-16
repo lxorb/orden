@@ -234,7 +234,8 @@ export async function retargetIn(
             const edit = oneEdit(before, words)
             if (edit) doc.edited([edit], words)
           }
-          return doc.writeTo(target, words, knew, () => keepIt(before))
+          const written = await doc.writeTo(target, words, knew, () => keepIt(before))
+          return written ?? (samePath(absolute, target) ? null : words)
         })().catch(refused)
       : await oneWriteAt(target, async (turn) => {
           const got = await fresh()

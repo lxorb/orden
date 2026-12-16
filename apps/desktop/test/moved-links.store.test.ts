@@ -1,0 +1,80 @@
+import '../src/lib/sync-ports'
+import { providePort } from '@orden/contracts'
+import { beforeEach, expect, test, vi } from 'vitest'
+const { Disk, memoryStorage } = await import('./disk')
+const disk = { current: new Disk() as InstanceType<typeof Disk> | null }
+providePort('backend.web', {
+  invoke: <T>(command: string, args?: Record<string, unknown>) => disk.current?.invoke(command, args) as Promise<T>,
+})
+vi.stubGlobal('localStorage', memoryStorage())
+const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
+await (await acrossStarting()).startAcross()
+const { links } = await import('../src/lib/link-index/src/api')
+await import('../src/lib/features')
+const { startup } = await import('../src/lib/launch/src/api')
+const ROOT = '/space'
+const WORDS = '![shot](assets/abc.png) see [i](Idea.md)\n'
+const DOWN = '![shot](../assets/abc.png) see [i](../Idea.md)\n'
+const UP = '![shot](../../assets/abc.png) see [i](../../Idea.md)\n'
+const file = (path: string) => disk.current?.files.get(`${ROOT}/${path}`)
+beforeEach(async () => {
+  const one = disk.current
+  if (!one) throw new Error('no disk')
+  one.reset()
+  one.files.set(`${ROOT}/Plan.md`, WORDS)
+  one.files.set(`${ROOT}/Idea.md`, '# Idea\n')
+  one.files.set(`${ROOT}/assets/abc.png`, '')
+  one.folders.add(`${ROOT}/assets`)
+  one.folders.add(`${ROOT}/Work`)
+  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.activeSpaceId = 's'
+  workspace.tabs = []
+  workspace.undone.stack = []
+  await workspace.loadTree()
+  void startup.shown()
+  await links.build(ROOT)
+  links.noteSaved(`${ROOT}/Plan.md`, WORDS)
+  links.noteSaved(`${ROOT}/Idea.md`, '# Idea\n')
+  links.fileAdded('assets/abc.png')
+})
+async function settled() {
+  await workspace.writesSettled()
+}
+test('an open note moved into a folder and the move undone has its links back where they were, on disk and in the note', async () => {
+  await workspace.open(`${ROOT}/Plan.md`)
+  const note = workspace.active?.note
+  await workspace.move(`${ROOT}/Plan.md`, `${ROOT}/Work`)
+  await settled()
+  expect(file('Work/Plan.md')).toBe(DOWN)
+  await workspace.undoFileAction()
+  await settled()
+  expect(file('Plan.md')).toBe(WORDS)
+  expect(note?.text).toBe(WORDS)
+})
+test('and the move done again rewrites them again', async () => {
+  await workspace.open(`${ROOT}/Plan.md`)
+  await workspace.move(`${ROOT}/Plan.md`, `${ROOT}/Work`)
+  await settled()
+  await workspace.undoFileAction()
+  await settled()
+  await workspace.redoFileAction()
+  await settled()
+  expect(file('Work/Plan.md')).toBe(DOWN)
+  expect(workspace.active?.note.text).toBe(DOWN)
+})
+test('an open note inside a folder moved into another, and the move undone, has its links back', async () => {
+  disk.current?.files.delete(`${ROOT}/Plan.md`)
+  disk.current?.files.set(`${ROOT}/Work/Plan.md`, DOWN)
+  disk.current?.folders.add(`${ROOT}/Archive`)
+  await workspace.loadTree()
+  links.noteSaved(`${ROOT}/Work/Plan.md`, DOWN)
+  await workspace.open(`${ROOT}/Work/Plan.md`)
+  const note = workspace.active?.note
+  await workspace.move(`${ROOT}/Work`, `${ROOT}/Archive`)
+  await settled()
+  expect(file('Archive/Work/Plan.md')).toBe(UP)
+  await workspace.undoFileAction()
+  await settled()
+  expect(file('Work/Plan.md')).toBe(DOWN)
+  expect(note?.text).toBe(DOWN)
+})
