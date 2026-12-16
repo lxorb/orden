@@ -1,3 +1,4 @@
+import '../../no-workspace-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { conflictPath } from '@orden/markdown/paths'
 import { apart } from './apart'
@@ -11,6 +12,7 @@ vi.mock('../../platform/src/tauri', () => ({
     wrote.push({ command, path: text(args.path), content: text(args.content) })
     if (command === 'read_note') return Promise.reject(new Error('no such file'))
     if (command === 'file_there') return Promise.resolve(odd.has(text(args.path)))
+    if (command === 'trash_item') odd.delete(text(args.path))
     return Promise.resolve(undefined)
   },
   joinPath: (...parts: string[]) => parts.join('/'),

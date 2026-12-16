@@ -1,3 +1,4 @@
+import '../../no-workspace-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { WELCOME, WELCOME_NAME } from '@orden/contracts'
 

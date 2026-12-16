@@ -82,18 +82,18 @@ class Record {
     if (elsewhere) {
       log('warn', 'sync: a note waiting to be settled has gone, so its other copy is kept beside')
       if (answer !== 'mine') {
-        const [{ conflictPath }, { writeDown }] = await Promise.all([
+        const [{ conflictPath }, { writeCopy }] = await Promise.all([
           import('@orden/markdown/paths'),
           import('./write-down'),
         ])
-        await writeDown(conflictPath(path), clash.theirs)
+        await writeCopy(conflictPath(path), clash.theirs)
       }
       this.forget(clash.path)
       return
     }
     if (answer === 'theirs') {
-      const { writeDown } = await import('./write-down')
-      await writeDown(path, clash.theirs)
+      const { writeCopy } = await import('./write-down')
+      await writeCopy(path, clash.theirs)
       workspaceView().reload(path, clash.theirs)
     }
     if (answer === 'both' && isWebTarget(path)) {
@@ -104,15 +104,15 @@ class Record {
       const ours = await readText(path)
       if (ours !== null) {
         const one = settleShortcuts(path, ours, clash.theirs, false)
-        await writeDown(path, one, ours)
+        await writeDown(path, one, { kind: 'text', text: ours })
         workspaceView().reload(path, one)
       }
     } else if (answer === 'both') {
-      const [{ conflictPath }, { writeDown }] = await Promise.all([
+      const [{ conflictPath }, { writeCopy }] = await Promise.all([
         import('@orden/markdown/paths'),
         import('./write-down'),
       ])
-      await writeDown(conflictPath(path), clash.theirs)
+      await writeCopy(conflictPath(path), clash.theirs)
     }
     this.forget(clash.path)
     if (followed) void notes.moved(recorded, path)

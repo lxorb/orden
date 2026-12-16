@@ -1,3 +1,4 @@
+import '../../no-workspace-ports'
 import { conflictPath } from '@orden/markdown/paths'
 import { providePort, workspaceView } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -61,6 +62,7 @@ describe('a path read back out of storage', () => {
     held([aClash('/Work/Plan.md')])
     await record.settle(record.clashes[0]!, 'theirs')
     expect(invoked).toEqual([
+      { command: 'read_note', path: '/Work/Plan.md' },
       { command: 'read_note', path: '/Work/Plan.md' },
       { command: 'snapshot_note', path: '/Work/Plan.md' },
       { command: 'write_note', path: '/Work/Plan.md' },
@@ -142,6 +144,7 @@ describe('keeping both', () => {
     await record.settle(record.clashes[0]!, 'both')
     const copy = conflictPath('/Work/Plan.md')
     expect(invoked).toEqual([
+      { command: 'read_note', path: copy },
       { command: 'read_note', path: copy },
       { command: 'snapshot_note', path: copy },
       { command: 'write_note', path: copy },

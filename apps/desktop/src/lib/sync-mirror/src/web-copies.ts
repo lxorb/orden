@@ -41,7 +41,7 @@ async function foldInto(note: Listed, copy: Listed): Promise<boolean> {
   ])
   if (!sameWebNote(note.path, ours, theirs)) return false
   const one = settleShortcuts(note.path, ours, theirs, copy.modified > note.modified)
-  if (one !== ours) await writeDown(note.path, one, ours)
+  if (one !== ours) await writeDown(note.path, one, { kind: 'text', text: ours })
   await invokeArriving('snapshot_note', { path: copy.path, content: theirs }).catch(() => undefined)
   await invokeArriving('trash_item', { path: copy.path, kind: 'note' })
   note.modified = Math.max(note.modified, copy.modified)

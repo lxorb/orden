@@ -1,3 +1,4 @@
+import '../../no-workspace-ports'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => {
