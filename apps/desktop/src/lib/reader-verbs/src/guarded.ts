@@ -1,6 +1,6 @@
-import { EVERYWHERE, type Reach } from '@orden/contracts'
+import { absurd, EVERYWHERE, type Reach } from '@orden/contracts'
 import { holds } from '../../automation/src/api'
-import { fileBytes, foldedPath, invoke, reachedAt, spaceHolding } from '../../platform/src/api'
+import { fileBytes, foldedPath, invoke, lookThrough, reachedAt, spaceHolding } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Reaching, reachesSpace } from './places'
@@ -36,9 +36,20 @@ export async function readable(call: Reaching, path: string, shown: string): Pro
   if (real === null) throw new Refused('not_found', `there is no ${shown}`)
   return real as Reached
 }
-export const wordsAt = (path: Reached): Promise<string | null> =>
-  invoke<string>('read_note', { path }).catch(() => null)
+export async function wordsAt(path: Reached, shown: string): Promise<string | null> {
+  const read = await lookThrough(invoke, path)
+  switch (read.kind) {
+    case 'text':
+      return read.text
+    case 'gone':
+      return null
+    case 'unread':
+      throw new Refused('failed', `${shown} could not be read`)
+    default:
+      return absurd(read)
+  }
+}
 export const bytesAt = (path: Reached): Promise<Uint8Array> => fileBytes(path)
 export async function noteWords(call: Reaching, path: string, shown: string): Promise<string | null> {
-  return wordsAt(await readable(call, path, shown))
+  return wordsAt(await readable(call, path, shown), shown)
 }

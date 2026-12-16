@@ -1,9 +1,8 @@
 import { expect, test } from 'vitest'
-import { explain, held } from '../../../scripts/ratchet'
-import { blind } from '../../../scripts/ratchets/blind-reads'
+import { blind, count } from './blind-reads'
 
-test('no read outside sync and the platform look takes a failed read for an empty note more often than its baseline', async () => {
-  expect(explain('blind-reads', await held('blind-reads'))).toBe('')
+test('no read outside sync and the platform look takes a failed read for an empty note (lxorb/orden-issues#2240)', () => {
+  expect(count()).toEqual({})
 })
 
 test('a read that takes failure for nothing is counted, however it is written', () => {

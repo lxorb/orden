@@ -90,7 +90,7 @@ async function canvasAt(target: Target): Promise<Canvas> {
     open.flush()
     return parse(open.text)
   }
-  const words = target.reached === null ? null : await wordsAt(target.reached)
+  const words = target.reached === null ? null : await wordsAt(target.reached, target.relative)
   if (words === null) throw new Refused('no_such_file', 'there is no canvas there')
   return parse(words)
 }
@@ -178,12 +178,12 @@ async function edited(target: Target, ops: unknown, sizes: ReadonlyMap<string, n
     throw new Refused('no_such_file', 'there is no canvas there')
   }
   return inTurn(path, async () => {
-    const was = await wordsAt(reached)
+    const was = await wordsAt(reached, target.relative)
     if (was === null) throw new Refused('no_such_file', 'there is no canvas there')
     const before = parse(was)
     const done = applied(before, ops, sizes)
     const mine = stamped(before, done.canvas, Date.now())
-    const now = (await wordsAt(reached)) ?? was
+    const now = (await wordsAt(reached, target.relative)) ?? was
     const kept = now === was ? mine : merged(mine, parse(now))
     await invoke('snapshot_note', { path, content: now }).catch(() => undefined)
     await fileWritten(note, writeCanvas(kept))
