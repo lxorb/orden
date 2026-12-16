@@ -1,3 +1,4 @@
+import { providePort, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 
@@ -14,6 +15,7 @@ const notes = new Map<string, string>()
 const unreadable = new Set<string>()
 let deviceTrash: Entry[] = []
 let landsAt: string | null = null
+let refusing = false
 function onlyTrashed(): Entry {
   const [entry] = deviceTrash
   if (!entry) throw new Error('nothing is in the device trash')
@@ -74,6 +76,7 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
         return [...deviceTrash].sort((a, b) => b.trashedAt - a.trashedAt)
       case 'restore_trash': {
         const entry = deviceTrash.find((one) => one.id === args?.id)
+        if (refusing) throw new WriteRefused(entry?.from ?? '', 'read')
         if (!entry) throw new Error('nothing to restore')
         deviceTrash = deviceTrash.filter((one) => one !== entry)
         notes.set(entry.from, 'restored')
@@ -221,6 +224,24 @@ describe('signed out', () => {
     expect(calls).toContain('restore_trash')
     expect(notes.get('/space/Idea.md')).toBe('restored')
     expect(trash.items).toEqual([])
+  })
+  test('restoring into a space that became shared to read since is told so, and nothing comes back', async () => {
+    await workspace.remove('/space/Idea.md', false)
+    await trash.load()
+    const [only] = trash.items
+    if (!only) throw new Error('the deleted note is not in the list')
+    const said: string[] = []
+    const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+    refusing = true
+    try {
+      await trash.restore(only)
+    } finally {
+      refusing = false
+      told()
+    }
+    const { SHARED_TO_READ } = await import('../../platform/src/api')
+    expect(said).toEqual([SHARED_TO_READ])
+    expect(notes.has('/space/Idea.md')).toBe(false)
   })
   test('a protected note is protected again once it is put back, or the deletion undone', async () => {
     protection.set('/space', '/space/Idea.md', 'password')

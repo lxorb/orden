@@ -1,6 +1,6 @@
 import { account, api } from '../../accounts/src/api'
 import { sync } from '../../sync-store/src/api'
-import { folderOf, invoke, joinPath, KEPT_HOME, nameOf } from '../../platform/src/api'
+import { asked, folderOf, invoke, joinPath, KEPT_HOME, nameOf } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { protection } from '../../protect/src/api'
 import type { TrashItem } from './trash.svelte'
@@ -13,7 +13,8 @@ async function spaceRoot(path: string): Promise<string> {
 }
 export async function restored(item: TrashItem): Promise<void> {
   if (item.source === 'device') {
-    const back = await invoke<string>('restore_trash', { id: item.ref })
+    const back = await asked(() => invoke<string>('restore_trash', { id: item.ref }))
+    if (back === null) return
     const at = item.kind === 'space' ? await spaceRoot(back) : back
     workspace.undone.forget(item.ref)
     if (item.kind === 'space' && item.from !== undefined) await workspace.spaceCameBack(await spaceRoot(item.from), at)
