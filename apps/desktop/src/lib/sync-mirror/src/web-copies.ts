@@ -1,6 +1,6 @@
 import { log, invokeArriving } from '../../platform/src/api'
 import { sameWebNote, settleShortcuts } from '@orden/scan/settle'
-import { writeDown } from './write-down'
+import { whileAsSeen, writeDown } from './write-down'
 
 const STAMP = / \(from another device \d{4}-\d{2}-\d{2}\)(?: \d+)?/gu
 export function copiedFrom(path: string): string | null {
@@ -42,8 +42,10 @@ async function foldInto(note: Listed, copy: Listed): Promise<boolean> {
   if (!sameWebNote(note.path, ours, theirs)) return false
   const one = settleShortcuts(note.path, ours, theirs, copy.modified > note.modified)
   if (one !== ours) await writeDown(note.path, one, { kind: 'text', text: ours })
-  await invokeArriving('snapshot_note', { path: copy.path, content: theirs }).catch(() => undefined)
-  await invokeArriving('trash_item', { path: copy.path, kind: 'note' })
+  await whileAsSeen(copy.path, { kind: 'text', text: theirs }, async (_now, write) => {
+    await invokeArriving('snapshot_note', { path: copy.path, content: theirs }).catch(() => undefined)
+    await write(() => invokeArriving('trash_item', { path: copy.path, kind: 'note' }))
+  })
   note.modified = Math.max(note.modified, copy.modified)
   return true
 }

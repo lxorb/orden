@@ -1,3 +1,4 @@
+import '../../no-workspace-ports'
 import { needPort, providePort, WriteRefused } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import { invoke } from '../../platform/src/api'
@@ -45,6 +46,37 @@ describe('a web page’s copy in a space shared to read', () => {
     } finally {
       gate()
       providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
+      providePort('backend.web', backend)
+    }
+  })
+})
+describe('a web page’s copy that changes while it is folded', () => {
+  test('is not taken off the disk', async () => {
+    const COPY = '/S/Docs (from another device 2026-10-01).url'
+    const SHORTCUT = '[InternetShortcut]\nURL=https://example.com/\n'
+    const disk = new Map([
+      ['/S/Docs.url', SHORTCUT],
+      [COPY, SHORTCUT],
+    ])
+    const backend = needPort('backend.web')
+    providePort('backend.web', {
+      invoke: <T>(command: string, args?: Record<string, unknown>) => {
+        const path = typeof args?.path === 'string' ? args.path : ''
+        if (command === 'read_note') {
+          const text = disk.get(path)
+          if (path === COPY) disk.set(COPY, '[InternetShortcut]\nURL=https://example.com/elsewhere\n')
+          return Promise.resolve(text as T)
+        }
+        if (command === 'trash_item') return Promise.resolve(void disk.delete(path) as T)
+        if (command === 'write_note' && typeof args?.content === 'string')
+          return Promise.resolve(void disk.set(path, args.content) as T)
+        return Promise.resolve(undefined as T)
+      },
+    })
+    try {
+      expect(await foldWebCopies([...disk.keys()].map((path, at) => ({ path, modified: at })))).toEqual([])
+      expect(disk.has(COPY)).toBe(true)
+    } finally {
       providePort('backend.web', backend)
     }
   })
