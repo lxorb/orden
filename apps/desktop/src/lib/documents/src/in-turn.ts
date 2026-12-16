@@ -14,24 +14,32 @@ export interface Across {
 }
 let across: Across | null = null
 let acrossSoon: (() => Promise<Across>) | null = null
+let fetching: Promise<Across> | null = null
 export function meetAcross(one: Across) {
   across = one
 }
 export function fetchAcross(fetch: () => Promise<Across>) {
   acrossSoon = fetch
+  fetching = null
 }
 export const acrossNow = (): Across | null => across
+function soon(): Promise<Across> | null {
+  if (!acrossSoon) return null
+  fetching ??= acrossSoon().catch((error: unknown) => {
+    fetching = null
+    throw error
+  })
+  return fetching
+}
 export function writer(): Across | Promise<Across> {
-  if (across) return across
-  if (acrossSoon) return acrossSoon()
-  return Promise.reject(new Error('no writer for open notes'))
+  return across ?? soon() ?? Promise.reject(new Error('no writer for open notes'))
 }
 function atWriter(use: (one: Across) => void): void {
   if (across) {
     use(across)
     return
   }
-  void acrossSoon?.().then(use, () => undefined)
+  void soon()?.then(use, () => undefined)
 }
 export const wroteHere = (path: string): void => atWriter((one) => one.wroteHere(path))
 const arrivedLane = (note: NoteDoc, content: string) => {

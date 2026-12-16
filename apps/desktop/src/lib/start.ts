@@ -27,20 +27,11 @@ import { forgetDeveloper, hiddenKinds } from './gates/src/api'
 import { gate } from './onboarding/src/api'
 import { shortcuts } from './shortcuts/src/api'
 import { theme } from './theme/src/api'
-import { fetchAcross } from './documents/src/api'
+import { fetchAcross, writer } from './documents/src/api'
 import { convertAll, keepWorking } from './web-backend/src/api'
 import { updates } from './updates/src/api'
 import { startRunner } from './views/src/api'
-import {
-  acrossStarting,
-  type Across,
-  blankTabs,
-  closing,
-  featureGates,
-  outsideHearing,
-  pull,
-  workspace,
-} from './workspace/src/api'
+import { acrossStarting, blankTabs, closing, featureGates, outsideHearing, pull, workspace } from './workspace/src/api'
 import { providePort } from '@orden/contracts'
 
 providePort('keys', {
@@ -214,10 +205,8 @@ export function start(): () => void {
       .catch((error: unknown) => log('warn', `after the spaces moved in: ${String(error)}`))
     if (__ORDEN_APP__ === 'orden') void startup.turn('rooms').then(() => oneWindow())
   }
-  let fetched: Promise<Across> | null = null
-  const across = () => (fetched ??= acrossStarting().then(({ startAcross }) => startAcross()))
-  fetchAcross(across)
-  void startup.turn('rooms').then(across)
+  fetchAcross(() => acrossStarting().then(({ startAcross }) => startAcross()))
+  void startup.turn('rooms').then(writer)
   const reporting = !import.meta.env.DEV && !__DRIVEABLE__
   if (isDesktop) {
     void startup.turn('rooms').then(() => outsideHearing().then(({ hearOutside }) => hearOutside()))

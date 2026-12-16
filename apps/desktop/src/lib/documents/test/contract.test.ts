@@ -63,6 +63,26 @@ describe('an open document', () => {
     expect(doc.dirty).toBe(true)
     expect(doc.text).toBe('words')
   })
+  test('a writer that failed to load is fetched again for the next write, and one that loaded is fetched once', async () => {
+    vi.resetModules()
+    const fresh = await import('../src/api')
+    let tries = 0
+    fresh.fetchAcross(() => {
+      tries += 1
+      if (tries === 1) return Promise.reject(new Error('the chunk did not load'))
+      return Promise.resolve({
+        wroteHere: () => undefined,
+        owe: () => undefined,
+        listed: () => undefined,
+        writing: (one: NoteDoc) => Promise.resolve({ words: one.text, revision: one.revision }),
+      })
+    })
+    const doc = note('words', '/s/Plan.md')
+    expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBeNull()
+    expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBe('words')
+    expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBe('words')
+    expect(tries).toBe(2)
+  })
   test('words go through sync while it writes across, and a write that fails before is owed', async () => {
     const owed: string[] = []
     const through: string[] = []

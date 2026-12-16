@@ -36,7 +36,12 @@ const { NoteDoc, Tab, UNTITLED, fetchAcross } = await import('../../documents/sr
 type Across = import('../../documents/src/api').Across
 const { writesAsTold } = await import('../../../../test/writes-as-told')
 let writer: Across | null = writesAsTold
-fetchAcross(() => (writer ? Promise.resolve(writer) : Promise.reject(new Error('no writer for open notes'))))
+fetchAcross(() =>
+  Promise.resolve({
+    ...writesAsTold,
+    writing: (...args) => (writer ? writer.writing(...args) : Promise.reject(new Error('no writer for open notes'))),
+  }),
+)
 type Writes = import('./saving.svelte').Writes
 type Doc = import('../../documents/src/api').NoteDoc
 type Entry = import('./workspace.svelte').Entry
