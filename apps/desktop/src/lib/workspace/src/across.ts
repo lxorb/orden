@@ -193,7 +193,7 @@ export class Across {
     await oneWriteAt(path, async (turn) => {
       if (!samePath(note.path, path)) return
       if (note.live.holdingBack) {
-        note.dirty = true
+        note.unlanded()
         this.desk.owed(note)
         return
       }
@@ -212,7 +212,8 @@ export class Across {
       if (note.dirty) this.desk.owed(note)
       throw error
     }
-    note.dirty = note.latest !== disk || holdingBack(note)
+    if (holdingBack(note)) note.unlanded()
+    else if (note.latest === disk) note.landedAt(note.revision)
     if (note.dirty) this.desk.owed(note)
   }
   private async heardOp(op: FileOp) {

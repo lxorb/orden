@@ -1820,13 +1820,13 @@ describe('a new tab left alone', () => {
     expect(open(blank.id)).toBe(true)
   })
   test('in front of a pane left for another goes, and the keyboard stays where it went', () => {
-    workspace.openUnsaved('note', 'first').note.dirty = true
+    workspace.openUnsaved('note', 'first').note.unlanded()
     const left = workspace.panes.focusedId
     workspace.newTab()
     const blank = workspace.active!
     workspace.split('row')
     const right = workspace.panes.focusedId
-    workspace.openUnsaved('note', 'beside').note.dirty = true
+    workspace.openUnsaved('note', 'beside').note.unlanded()
     workspace.closeLeftBlank()
     expect(open(blank.id)).toBe(false)
     expect(workspace.tabs.filter((one) => workspace.isNewTab(one))).toEqual([])
@@ -1834,7 +1834,7 @@ describe('a new tab left alone', () => {
     expect(workspace.showing(left)?.doc).toBe('first')
   })
   test('stays as the only tab of a pane on screen', () => {
-    workspace.openUnsaved('note', 'first').note.dirty = true
+    workspace.openUnsaved('note', 'first').note.unlanded()
     const left = workspace.panes.focusedId
     workspace.split('row')
     const copy = workspace.active
@@ -2555,7 +2555,7 @@ describe('the welcome note, once there are real notes', () => {
     listing([WELCOME, '/space/a.md'])
     await workspace.open(WELCOME)
     const opened = workspace.tabs.find((one) => one.path === WELCOME)
-    if (opened) opened.dirty = true
+    opened?.note.unlanded()
     await workspace.leaveTheWelcomeNote()
     expect(workspace.tabs.some((one) => one.path === WELCOME)).toBe(true)
   })

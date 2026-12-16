@@ -33,13 +33,13 @@ export class NoteDoc {
   readonly kind: TabKind
   path = $state<string | null>(null)
   name = $state('')
-  dirty = $state(false)
   reads = $state(false)
   readonly shared: string | null
   readonly live: SharedDoc
   private words = $state('')
   private behind = false
   revision = $state(0)
+  private landed = $state<number | null>(null)
   private own = false
   private takingIn = false
   restoredAt: number | null = null
@@ -59,7 +59,7 @@ export class NoteDoc {
     this.home = start.home ?? null
     this.path = start.path
     this.name = start.name
-    this.dirty = start.dirty
+    this.landed = start.dirty ? null : 0
     this.own = start.dirty
     this.words = unixLines(start.text)
     this.before = start.path !== null && !start.dirty ? start.text : null
@@ -71,10 +71,21 @@ export class NoteDoc {
       this.revision++
       this.retitle()
       this.heard(arrived === true)
-      if (this.quiet) return
-      this.dirty = true
-      edited(this)
+      if (!this.quiet) edited(this)
     }
+  }
+  get dirty(): boolean {
+    return this.revision !== this.landed
+  }
+  landedAt(revision: number) {
+    this.landed = revision
+    if (this.landed === this.revision) this.own = false
+  }
+  unlanded() {
+    this.landed = null
+  }
+  letGo() {
+    this.landedAt(this.revision)
   }
   private heard(arrived: boolean) {
     if (!this.takingIn && !(arrived && !this.quiet)) this.own = true
@@ -84,9 +95,6 @@ export class NoteDoc {
   }
   arrivedOnly(content: string): boolean {
     return !this.own && content === this.latest
-  }
-  private settled() {
-    this.own = false
   }
   get text(): string {
     return this.words
@@ -133,36 +141,36 @@ export class NoteDoc {
   }
   replace(
     written: string,
-    dirty = true,
+    edit = true,
     changed?: { from: string; changes: readonly { from: number; to: number; insert: string }[] },
   ) {
     const text = unixLines(written)
     const known = changed && !this.behind && this.words === changed.from
-    const put = () => this.live.replace(text, dirty, known ? changed.changes : undefined)
-    if (dirty) put()
+    const put = () => this.live.replace(text, edit, known ? changed.changes : undefined)
+    if (edit) put()
     else this.quietly(put)
     this.words = text
     this.behind = false
-    this.dirty = dirty
-    if (!dirty) this.onDisk = text
-    if (!dirty && this.before !== null) this.before = written
+    if (edit) return
+    this.onDisk = text
+    this.landedAt(this.revision)
+    if (this.before !== null) this.before = written
   }
   readFromDisk(text: string) {
     this.replace(text, false)
-    this.settled()
   }
-  edited(changes: readonly { from: number; to: number; insert: string }[], text: string, written = false) {
+  edited(changes: readonly { from: number; to: number; insert: string }[], text: string, wrote?: string) {
     const from = text.includes('\r') ? this.asFile() : this.words
-    this.applyLive(inEditorCount(from, changes).edits, text, written)
+    this.applyLive(inEditorCount(from, changes).edits, text, wrote)
   }
-  take(edits: readonly Edit[], before: string, written = false): { text: string; edits: Edit[]; flat: string } {
+  take(edits: readonly Edit[], before: string, wrote?: string): { text: string; edits: Edit[]; flat: string } {
     this.flush()
     const flat = this.words
     const worked = inEditorCount(before, edits)
     const file = this.asFile(before)
     const carried = this.live.carried(worked.edits, worked.words, true) ?? worked.edits
     const text = file === flat ? applied(flat, carried) : appliedToFile(file, carried)
-    this.applyLive(carried, text, written)
+    this.applyLive(carried, text, wrote)
     return { text, edits: carried, flat }
   }
   private asFile(read?: string): string {
@@ -171,13 +179,14 @@ export class NoteDoc {
     }
     return this.words
   }
-  private applyLive(changes: readonly Edit[], text: string, written: boolean) {
+  private applyLive(changes: readonly Edit[], text: string, wrote?: string) {
     this.quietly(() => this.live.edit(changes))
     this.words = unixLines(text)
     this.behind = false
-    this.dirty = !written
-    if (written) this.onDisk = text
     if (this.before !== null) this.before = text
+    if (wrote === undefined) return
+    this.onDisk = wrote
+    if (this.words === this.onDisk) this.landedAt(this.revision)
   }
   took(change: { from: number; to: number; insert: string } | null, to: string) {
     if (!change) return
@@ -208,15 +217,14 @@ export class NoteDoc {
     this.quietly(() => this.live.takeOn(text))
     this.words = text
     this.behind = false
-    this.dirty = false
+    this.landedAt(this.revision)
   }
   arrivals = $state(0)
   written(path: string, name: string, revision: number) {
-    const moved = !samePath(this.path, path)
-    if (!moved) this.name = name
-    this.dirty = moved || this.revision !== revision
-    if (!this.dirty) this.settled()
     this.before = null
+    if (!samePath(this.path, path)) return
+    this.name = name
+    this.landedAt(revision)
   }
 }
 export class Tab {
@@ -289,8 +297,5 @@ export class Tab {
   }
   get dirty(): boolean {
     return this.note.dirty
-  }
-  set dirty(to: boolean) {
-    this.note.dirty = to
   }
 }

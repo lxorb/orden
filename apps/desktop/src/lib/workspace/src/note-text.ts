@@ -218,6 +218,5 @@ function carriedPast(before: string, now: string, edits: readonly Edit[]): Edit[
   return carried
 }
 function catchUp(note: NoteDoc, edits: readonly Edit[], before: string, written: string) {
-  const { text } = note.take(edits, before, true)
-  if (text !== written) note.dirty = true
+  note.take(edits, before, written)
 }

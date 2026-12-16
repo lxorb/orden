@@ -296,7 +296,7 @@ export class Saving {
     if (path === null) return null
     if (note.kind === 'pages') await this.ws.keepPaper(note, path)
     note.name = nameOf(path)
-    note.dirty = true
+    note.unlanded()
     this.making.add(note)
     this.keep(note, { owed: true })
     this.ws.born(path)

@@ -168,7 +168,7 @@ describe('what never closes', () => {
       add('Chat', 'chat', '/space/c.chat'),
     ]
     const dirty = add('Dirty')
-    dirty.dirty = true
+    dirty.note.unlanded()
     const running = add('Running', 'terminal', '/space/run.term')
     running.running = { name: 'top', program: 'top', host: null, colour: null }
     workspace.activate(add('Front').id)

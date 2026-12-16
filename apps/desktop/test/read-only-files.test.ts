@@ -313,7 +313,6 @@ describe('an open note in a space shared to be read', () => {
     if (!tab) throw new Error('Plan.md did not open')
     tab.note.replace('MINE # Plan', true)
     const caught = tab.note.latest
-    tab.note.dirty = false
     tab.note.live.arrived([{ from: 11, to: 11, insert: ' for May' }])
     await downFor(tab.note, '/theirs/Plan.md')(caught).catch(() => null)
     expect(files.get('/theirs/Plan.md')).toBe('# Plan')

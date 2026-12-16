@@ -1302,27 +1302,24 @@ class Workspace {
     if (here !== undefined) return here
     return await this.adoptSpace('Notes')
   }
-  private holdsUnwritten(note: NoteDoc): boolean {
-    return note.dirty && note.holdsOwn
-  }
   keepUnsavedUnder(path: string) {
     for (const note of this.documents) {
-      if (note.path !== null && within(path, note.path) !== null && this.holdsUnwritten(note)) this.keepAsDraft(note)
+      if (note.path !== null && within(path, note.path) !== null && note.holdsOwn) this.keepAsDraft(note)
     }
   }
   fileWentFrom(note: NoteDoc) {
-    if (this.holdsUnwritten(note)) {
+    if (note.holdsOwn) {
       this.keepAsDraft(note)
       return
     }
-    note.dirty = false
+    note.letGo()
     this.closeEach(this.tabs.filter((tab) => tab.note === note).map((tab) => tab.id))
   }
   keepAsDraft(note: NoteDoc) {
     note.home = this.spaceOf(note)
     note.path = null
     note.onDisk = null
-    note.dirty = true
+    note.unlanded()
     this.scheduleSession()
   }
   spaceOf(note: NoteDoc): string | null {

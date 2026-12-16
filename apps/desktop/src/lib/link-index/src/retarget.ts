@@ -253,7 +253,7 @@ export async function retargetIn(
             await writeInTurn(target, words)
             const late = open(absolute)
             const edit = oneEdit(before, words)
-            if (late && edit && late.text === before.replace(/\r\n?/g, '\n')) late.edited([edit], words, true)
+            if (late && edit && late.text === before.replace(/\r\n?/g, '\n')) late.edited([edit], words, words)
           })
           return words
         }).catch(refused)

@@ -855,6 +855,36 @@ describe('what saving keeps of a note', () => {
     expect(beforeFirst).toEqual([])
     expect(order).toEqual(['moved'])
   })
+  test('Typing during a write keeps the note unsaved and its own', async () => {
+    const it = open(A)
+    const air = gate()
+    holding = air.shut
+    const asked = it.saving.now(it.note, A)
+    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
+    holding = null
+    it.type('# a typed')
+    air.go()
+    await asked
+    expect(it.note.dirty).toBe(true)
+    expect(it.note.holdsOwn).toBe(true)
+  })
+  test('An older landing after a newer one leaves the note unsaved', async () => {
+    const it = open(A)
+    const [one, two] = [gate(), gate()]
+    holding = one.shut
+    const first = it.saving.now(it.note, A)
+    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
+    it.type('# a newer')
+    holding = two.shut
+    const second = it.saving.now(it.note, A)
+    await vi.waitFor(() => expect(written(A)).toHaveLength(2))
+    holding = null
+    two.go()
+    await second
+    one.go()
+    await first
+    expect(it.note.dirty).toBe(true)
+  })
   test('An asked write leaves no record behind', async () => {
     const it = open(A)
     it.closed()

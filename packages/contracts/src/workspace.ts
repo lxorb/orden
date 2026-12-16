@@ -10,7 +10,7 @@ export interface OpenNote {
   readonly text: string
   readonly onDisk: string | null
   flush(): void
-  edited(changes: readonly TextChange[], text: string, written?: boolean): void
+  edited(changes: readonly TextChange[], text: string, wrote?: string): void
 }
 export type Saved =
   | { readonly kind: 'written'; readonly words: string }

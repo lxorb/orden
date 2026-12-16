@@ -73,9 +73,44 @@ describe('an open document', () => {
     doc.edited([{ from: 0, to: 0, insert: 'new ' }], 'new words')
     expect(doc.dirty).toBe(true)
     expect(doc.onDisk).toBe('words')
-    doc.take([{ from: 0, to: 4, insert: '' }], 'new words', true)
+    doc.take([{ from: 0, to: 4, insert: '' }], 'new words', 'words')
     expect(doc.dirty).toBe(false)
     expect(doc.onDisk).toBe('words')
+  })
+  test('a note is unsaved exactly when its revision is not the last one landed, and its own words are always unsaved', () => {
+    const broken: string[] = []
+    for (let seed = 1; seed <= 200; seed++) {
+      let state = seed
+      const pick = (n: number) => {
+        state = (state * 1103515245 + 12345) % 2147483648
+        return state % n
+      }
+      const doc = note('words', '/s/Plan.md')
+      let landed: number | null = doc.revision
+      let own = false
+      for (let step = 0; step < 25; step++) {
+        const move = pick(6)
+        if (move === 0) {
+          doc.live.edit([{ from: 0, to: 0, insert: 'x' }])
+          own = true
+        } else if (move === 1) doc.live.arrived([{ from: 0, to: 0, insert: 'y' }])
+        else if (move === 2 || move === 3) {
+          landed = move === 2 ? doc.revision : pick(doc.revision + 1)
+          doc.landedAt(landed)
+          if (landed === doc.revision) own = false
+        } else if (move === 4) {
+          doc.unlanded()
+          landed = null
+        } else {
+          doc.letGo()
+          landed = doc.revision
+          own = false
+        }
+        if (doc.dirty !== (doc.revision !== landed) || doc.holdsOwn !== own || (doc.holdsOwn && !doc.dirty))
+          broken.push(`seed ${String(seed)} step ${String(step)}`)
+      }
+    }
+    expect(broken).toEqual([])
   })
   test('an open note’s file is written by nothing but Saving', async () => {
     const LIB = join(HERE, '..')

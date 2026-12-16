@@ -254,6 +254,19 @@ describe('what the watch says, with no engine to hear it', () => {
     expect(workspace.active?.note.latest).toContain('typed')
     expect(d.files.has('/s/n.md')).toBe(false)
   })
+  test("A note whose file went holding only others' words closes and reopens as today", async () => {
+    await fresh({ '/s/n.md': 'mine\n' })
+    await workspace.open('/s/n.md')
+    const note = workspace.active?.note
+    if (!note) throw new Error('nothing open')
+    d.files.delete('/s/n.md')
+    note.live.arrived([{ from: 0, to: 0, insert: 'theirs ' }])
+    await workspace.writesSettled()
+    expect(workspace.tabs).toEqual([])
+    expect(note.dirty).toBe(false)
+    expect(workspace.closed.stack.at(-1)?.draft).toMatchObject({ path: '/s/n.md', doc: '', dirty: false })
+    expect(d.files.has('/s/n.md')).toBe(false)
+  })
   test('a file said gone that is back stays', async () => {
     await fresh({ '/s/n.md': 'mine\n' })
     await workspace.open('/s/n.md')

@@ -49,7 +49,7 @@ beforeEach(async () => {
   await workspace.open(at('Dirty'))
   await workspace.open(at('Plan'))
   const dirty = workspace.tabs.find((tab) => tab.path === at('Dirty'))
-  if (dirty) dirty.dirty = true
+  dirty?.note.unlanded()
   flushSync()
   await workspace.selectSpace('food')
   await workspace.open(`${FOOD.root}/Food.md`)

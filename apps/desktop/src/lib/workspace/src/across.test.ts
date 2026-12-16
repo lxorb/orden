@@ -79,7 +79,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     draftOf: (note) => {
       note.path = null
       note.onDisk = null
-      note.dirty = true
+      note.unlanded()
     },
     joined: () => null,
     livesWith: () => live,
@@ -111,12 +111,11 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     const written = await across.writing(note, path, async (down) => {
       disk.set(path, down)
     })
-    if (written !== null) note.dirty = note.latest !== written.words
+    if (written !== null) note.landedAt(written.revision)
     return written
   }
   const type = (note: NoteDoc, words: string) => {
     note.live.edit([{ from: note.live.text.length, to: note.live.text.length, insert: words }])
-    note.dirty = true
   }
   const failRead = (on: boolean) => {
     failing = on
@@ -229,7 +228,6 @@ describe('one note in two windows', () => {
     const inA = a.open(BASE)
     const inB = b.open(BASE)
     inB.live.edit([{ from: 0, to: 0, insert: 'TOP ' }])
-    inB.dirty = true
     a.type(inA, 'FROM-A ')
     await a.save(inA)
     await wires.deliver()
@@ -458,7 +456,6 @@ describe('whatever order the news arrives in', () => {
           const line = pick(lines.length)
           const from = lines.slice(0, line).join('\n').length + (line ? 1 : 0)
           note.live.edit([{ from, to: from, insert: `${token} ` }])
-          note.dirty = true
         } else if (move === 1) {
           running.push(window.save(note))
         } else if (wires.flight.length) {
@@ -541,7 +538,7 @@ function savingLikeTheCrate(window: ReturnType<typeof aWindow>, disk: Map<string
       const crlf = (disk.get(path) ?? '').includes('\r\n')
       disk.set(path, crlf ? down.replace(/\n/g, '\r\n') : down)
     })
-    if (written !== null) note.dirty = note.latest !== written.words
+    if (written !== null) note.landedAt(written.revision)
     return written
   }
 }
@@ -562,7 +559,7 @@ describe('a file with CRLF endings', () => {
     doc.replace('p\r\nq', true)
     doc.flush()
     expect(doc.text).toBe('p\nq')
-    doc.edited([], 'p\r\nq', true)
+    doc.edited([], 'p\r\nq', 'p\r\nq')
     expect(doc.dirty).toBe(false)
     expect(doc.onDisk).toBe('p\nq')
   })
@@ -804,6 +801,27 @@ describe('a merge that throws does not stop the saving', () => {
     replacing.mockRestore()
     expect(await a.save(inA)).toBeTruthy()
     expect(disk.get(PATH)).toBe(`TOP ${BASE}FROM-B `)
+  })
+  test('A merge from disk that fails halfway on a clean note is owed', async () => {
+    const { disk, a } = twoWindows()
+    const note = a.open(BASE)
+    await a.across.heardSoFar()
+    const arrived = note.live.arrived.bind(note.live)
+    const halfway = vi.spyOn(note.live, 'arrived').mockImplementation((changes) => {
+      const [one] = changes as { from: number; to: number; insert: string }[]
+      if (one) arrived([{ ...one, insert: one.insert.slice(0, 3) }])
+      throw new RangeError('Invalid change range')
+    })
+    const replacing = vi.spyOn(note.live, 'replace').mockImplementation(() => {
+      throw new RangeError('no')
+    })
+    disk.set(PATH, `${BASE}FROM-B `)
+    await a.across.wroteHere(PATH)
+    halfway.mockRestore()
+    replacing.mockRestore()
+    expect(note.latest).toBe(`${BASE}FRO`)
+    expect(note.dirty).toBe(true)
+    expect(a.owed).toEqual([note])
   })
 })
 describe('while an input method is composing', () => {
