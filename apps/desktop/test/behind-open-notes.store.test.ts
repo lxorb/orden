@@ -10,6 +10,8 @@ const HOME = '/home'
 const PLAN = `${ROOT}/Plan.md`
 const IDEA = `${ROOT}/Idea.md`
 const NOTE = `${ROOT}/sub/Note.md`
+const OTHER = `${ROOT}/Other.md`
+const SHUT = `${ROOT}/sub/Shut.md`
 const readOnly = vi.hoisted(() => new Set<string>())
 const shut = (path: string) => [...readOnly].some((root) => path === root || path.startsWith(`${root}/`))
 vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
@@ -40,6 +42,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')
+const { joinLast } = await import('../src/lib/file-undo/src/api')
 await import('../src/lib/features')
 const { startup } = await import('../src/lib/launch/src/api')
 const TYPED = 'typed meanwhile '
@@ -217,6 +220,73 @@ describe('a merge that cannot finish puts its note back as it was, and a split l
     await workspace.undoFileAction()
     expect(text(PLAN)).toBe(now)
     expect(workspace.undone.stack).toHaveLength(1)
+  })
+})
+describe('a merge left half done, its target shut meanwhile, is merged again only after its undo', () => {
+  const ORIGINAL = 'first\n\nsecond\n'
+  const halfMerge = async () => {
+    await workspace.open(IDEA)
+    meanwhile = {
+      on: 'snapshot_note',
+      path: IDEA,
+      run: () => {
+        type(IDEA, TYPED)
+        readOnly.add(ROOT)
+      },
+    }
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('half merged')
+    readOnly.clear()
+  }
+  const doubled = () => (disk.files.get(PLAN) ?? '').split('# Idea').length > 2
+  test('even when a change of the target is joined after it', async () => {
+    await halfMerge()
+    const half = disk.files.get(PLAN) ?? ''
+    expect(await workspace.writeNoteText(PLAN, half, `${half}more\n`)).toBe(true)
+    await joinLast(workspace.undone)
+    await workspace.mergeInto(IDEA, PLAN).catch(() => undefined)
+    expect(doubled()).toBe(false)
+    await workspace.undoFileAction()
+    await workspace.undoFileAction()
+    await workspace.writesSettled()
+    expect(disk.files.get(PLAN)).toBe(ORIGINAL)
+  })
+  test('even when it was recorded with other steps as one', async () => {
+    await workspace.undone.step(async () => {
+      workspace.undone.record({ kind: 'import', paths: [], wrote: {} })
+      await halfMerge()
+    })
+    expect(workspace.undone.last?.kind).toBe('many')
+    await workspace.mergeInto(IDEA, PLAN).catch(() => undefined)
+    expect(doubled()).toBe(false)
+  })
+  test('with links rewritten in notes one of which is shut, nothing is lost and one undo puts the rest back', async () => {
+    for (const path of [OTHER, SHUT]) disk.files.set(path, 'see [[Idea]]\n')
+    await workspace.loadTree()
+    await links.build(ROOT)
+    for (const path of [OTHER, SHUT]) links.noteSaved(path, 'see [[Idea]]\n')
+    links.noteSaved(IDEA, '# Idea\n')
+    links.noteSaved(PLAN, 'first\n\nsecond\n')
+    await workspace.open(IDEA)
+    meanwhile = {
+      on: 'snapshot_note',
+      path: IDEA,
+      run: () => {
+        type(IDEA, TYPED)
+        readOnly.add(`${ROOT}/sub`)
+      },
+    }
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('half merged')
+    expect(disk.files.get(PLAN)).toBe(ORIGINAL)
+    expect(disk.files.get(OTHER)).toBe('see [[Idea]]\n')
+    expect(disk.files.get(SHUT)).toBe('see [[Plan]]\n')
+    expect(text(IDEA)).toBe(`${TYPED}# Idea\n`)
+    readOnly.clear()
+    await workspace.undoFileAction()
+    await workspace.writesSettled()
+    expect(disk.files.get(SHUT)).toBe('see [[Idea]]\n')
+    expect(disk.files.get(PLAN)).toBe(ORIGINAL)
+    expect(disk.files.get(OTHER)).toBe('see [[Idea]]\n')
+    expect(workspace.undone.stack).toEqual([])
   })
 })
 describe('in a space shared to be read', () => {

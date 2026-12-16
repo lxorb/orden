@@ -14,7 +14,7 @@ import {
 } from '../../platform/src/api'
 import { type Tab, UNTITLED, unixLines } from '../../documents/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
-import type { FileActions } from '../../file-undo/src/api'
+import type { FileAction, FileActions } from '../../file-undo/src/api'
 import { putBack, writeAt, type WritesAt } from './write-at'
 
 export interface Composes extends WritesAt {
@@ -42,11 +42,19 @@ export function mergeable(root: string | null, path: string, writable: (path: st
 export function carvable(path: string, writable: (path: string) => boolean): boolean {
   return isMarkdownPath(path) && writable(path)
 }
-const halfway = new WeakMap<object, string>()
+function halfMerged(steps: readonly FileAction[], from: string, into: string): boolean {
+  return steps.some((step) =>
+    step.kind === 'many'
+      ? halfMerged(step.steps, from, into)
+      : step.kind === 'replace' &&
+        !!step.merging &&
+        samePath(step.merging.from, from) &&
+        samePath(step.merging.into, into),
+  )
+}
 export async function mergeInto(ws: Composes, from: string, into: string): Promise<void> {
   if (samePath(from, into)) return
-  const asked = `${from}\n${into}`
-  if (ws.undone.stack.some((step) => halfway.get(step) === asked)) {
+  if (halfMerged(ws.undone.stack, from, into)) {
     throw new Error(`${from} is half merged into ${into}: undo puts it back`)
   }
   const root = ws.activeSpace?.root ?? null
@@ -68,8 +76,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
       () => false,
     )
     if (back) throw new Error(`${from} is not merged: ${why}`)
-    halfway.set(step, asked)
-    ws.undone.record(step)
+    ws.undone.record({ ...step, merging: { from, into } })
     throw new Error(`${from} is half merged into ${into}: undo puts it back`)
   }
   if (wrote.kind !== 'written') await stop(`${into} was not written (${wrote.kind}) ${wrote.why}`)
