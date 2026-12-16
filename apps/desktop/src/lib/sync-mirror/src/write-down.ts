@@ -36,7 +36,7 @@ export async function writeDown(path: string, content: string, was: Read) {
     })
   })
 }
-export async function writeCopy(path: string, content: string) {
+export async function writeOver(path: string, content: string) {
   const seen = await look(path)
   if (seen.kind !== 'unread') return writeDown(path, content, seen)
   await invokeArriving('trash_item', { path, kind: 'note', alone: true, arrived: true }).catch((error: unknown) => {

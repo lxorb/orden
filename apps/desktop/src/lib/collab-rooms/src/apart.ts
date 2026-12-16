@@ -20,7 +20,7 @@ export async function apart(rule: ConflictRule, note: Apart, theirs: string): Pr
     })
     return 'wait'
   }
-  const { writeCopy } = await writingDown()
-  await writeCopy(conflictPath(note.path), theirs)
+  const { writeOver } = await writingDown()
+  await writeOver(conflictPath(note.path), theirs)
   return 'offer'
 }

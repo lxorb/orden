@@ -29,7 +29,7 @@ import { type Clash, type ConflictRule, DEFAULT_RULE } from './conflicts'
 import { ASIDE, ASIDES, isAside } from './former-aside'
 import { fileStamp, type Mirror, type Moving, type Tracked, type TrackedFile } from './mirror'
 import { type Folded, foldWebCopies } from './web-copies'
-import { NotWritten, whileAsSeen, writeCopy, writeDown } from './write-down'
+import { NotWritten, whileAsSeen, writeOver, writeDown } from './write-down'
 import { absurd, askSheet, ChangedSince, type Entry, isUntouchedWelcome } from '@orden/contracts'
 
 function ordered<T extends { path: string }>(
@@ -254,7 +254,7 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
             wrote()
             continue
           }
-          if (rule === 'both') await writeCopy(conflictPath(target), content)
+          if (rule === 'both') await writeOver(conflictPath(target), content)
           wrote()
           continue
         }
@@ -1208,7 +1208,7 @@ async function keepBoth(
       return
     }
   } else {
-    await writeCopy(conflictPath(here), sent)
+    await writeOver(conflictPath(here), sent)
   }
   const { note } = await api.writeNote(token, tracked.id, place, ours, theirs.version)
   mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
