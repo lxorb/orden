@@ -108,6 +108,10 @@ pub(super) fn asked(app: &AppHandle, path: &str, using: Use) -> Result<PathBuf, 
     let explored = app.state::<Explored>();
     judged(&Fences::of(app), &|one| explored.seen(one), &orden_base::paths::real, path, using)
 }
+pub(super) fn touches(app: &AppHandle) -> impl Fn(&Path) -> Result<(), String> {
+    let fences = Fences::of(app);
+    move |path: &Path| reach::touched(&fences, &orden_base::paths::real, path)
+}
 pub(super) fn lent(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
     let explored = app.state::<Explored>();
     reach::lent(&Fences::of(app), &|one| explored.seen(one), &orden_base::paths::real, path)

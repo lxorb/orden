@@ -102,13 +102,8 @@ pub(crate) fn judged(
     if !path.is_absolute() {
         return Err(format!("{asked} is not a full path"));
     }
-    if !spoken(&path) {
-        return Err(format!("{asked} is not a file name"));
-    }
-    if cfg!(windows) && path.components().any(stripped_by_win32) {
-        return Err(format!(
-            "{asked} ends a name in a dot or a space, which Windows drops: it would reach another file"
-        ));
+    if let Some(why) = unnamed(&path) {
+        return Err(format!("{asked} {why}"));
     }
     let shown = match using {
         Use::List => true,
@@ -119,18 +114,54 @@ pub(crate) fn judged(
     if !shown {
         return Err(unseen(&path));
     }
-    stored(fences, real, &path)?;
     match using {
-        Use::List | Use::Look => {}
-        Use::Change => {
-            if is_top(fences, &path) {
-                return Err(format!("{} is not something to change", path.display()));
-            }
-            fenced(fences, real, &path, true)?;
+        Use::List | Use::Look => stored(fences, real, &path)?,
+        Use::Change => touched(fences, real, &path)?,
+        Use::Into => {
+            stored(fences, real, &path)?;
+            fenced(fences, real, &path, false)?;
         }
-        Use::Into => fenced(fences, real, &path, false)?,
     }
     Ok(path)
+}
+fn unnamed(path: &Path) -> Option<&'static str> {
+    if !spoken(path) {
+        return Some("is not a file name");
+    }
+    if cfg!(windows) && path.components().any(stripped_by_win32) {
+        return Some(
+            "ends a name in a dot or a space, which Windows drops: it would reach another file",
+        );
+    }
+    None
+}
+pub(crate) fn touched(
+    fences: &Fences,
+    real: &impl Fn(&Path) -> PathBuf,
+    path: &Path,
+) -> Result<(), String> {
+    if let Some(why) = unnamed(path) {
+        return Err(format!("{} {why}", path.display()));
+    }
+    if fences.spaces.is_none() {
+        return Err(format!("{}: the spaces folder is not decided yet", path.display()));
+    }
+    if is_top(fences, path) {
+        return Err(format!("{} is not something to change", path.display()));
+    }
+    stored(fences, real, path)?;
+    fenced(fences, real, path, true)
+}
+#[cfg(test)]
+pub(crate) fn fenced_tree(dir: &Path) -> (PathBuf, Fences) {
+    let root = orden_base::real::plain(&std::fs::canonicalize(dir).expect("the folder"));
+    let spaces = root.join("Documents").join("Orden");
+    let own = root.join(".config").join("orden");
+    std::fs::create_dir_all(spaces.join("Work")).expect("a space");
+    std::fs::write(spaces.join("Work").join("plan.md"), "plan").expect("a note");
+    std::fs::create_dir_all(&own).expect("orden's own folder");
+    let fences = Fences { spaces: Some(spaces), own: vec![own], home: Some(root.clone()) };
+    (root, fences)
 }
 #[derive(serde::Serialize, Debug, PartialEq, Eq)]
 pub struct Refusal {

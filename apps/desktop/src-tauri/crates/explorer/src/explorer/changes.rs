@@ -5,7 +5,7 @@ use tauri::AppHandle;
 
 use super::bin::{self, Ticket};
 use super::jobs::Failed;
-use super::listing::asked;
+use super::listing::{asked, touches};
 use super::reach::Use;
 
 pub(super) fn bad_name(name: &str) -> Option<String> {
@@ -30,11 +30,19 @@ pub async fn explorer_make(
             return Err(why);
         }
         let folder = asked(&app, &folder, Use::Into)?;
-        let bytes = file.then_some(&[][..]);
-        let path = orden_base::paths::claimed(&folder.join(name.trim()), bytes, |_| false)?;
-        Ok(path.display().to_string())
+        made(&folder, &name, file, &touches(&app)).map(|path| path.display().to_string())
     })
     .await
+}
+fn made(
+    folder: &Path,
+    name: &str,
+    file: bool,
+    may: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
+    let path = folder.join(name.trim());
+    may(&path)?;
+    orden_base::paths::claimed(&path, file.then_some(&[][..]), |_| false)
 }
 #[tauri::command]
 pub async fn explorer_write(
@@ -46,7 +54,7 @@ pub async fn explorer_write(
     let bytes = bytes.into_owned();
     orden_base::lane::off_the_runtime(move || {
         let folder = asked(&app, &said.folder, Use::Into)?;
-        wrote(&folder, &said, &bytes).map(|path| path.display().to_string())
+        wrote(&folder, &said, &bytes, &touches(&app)).map(|path| path.display().to_string())
     })
     .await
 }
@@ -59,8 +67,14 @@ struct Written {
     #[serde(default)]
     fresh: bool,
 }
-fn wrote(folder: &Path, said: &Written, bytes: &[u8]) -> Result<PathBuf, String> {
+fn wrote(
+    folder: &Path,
+    said: &Written,
+    bytes: &[u8],
+    may: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
     let path = placed(folder, &said.under)?;
+    may(&path)?;
     if said.fresh {
         if let Some((top, _)) = said.under.split_once('/') {
             let top = folder.join(top);
@@ -94,22 +108,28 @@ pub async fn explorer_rename(app: AppHandle, path: String, name: String) -> Resu
             return Err(why);
         }
         let from = asked(&app, &path, Use::Change)?;
-        let to = from
-            .parent()
-            .map(|folder| folder.join(name.trim()))
-            .ok_or_else(|| format!("{} has no folder", from.display()))?;
-        renamed(&from, &to)?;
-        Ok(to.display().to_string())
+        renamed(&from, &name, &touches(&app)).map(|to| to.display().to_string())
     })
     .await
 }
-pub(super) fn renamed(from: &Path, to: &Path) -> Result<(), String> {
-    let taken = fs::symlink_metadata(to).is_ok();
-    if taken && !orden_base::paths::same_entry(from, to) {
+fn renamed(
+    from: &Path,
+    name: &str,
+    may: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
+    let to = from
+        .parent()
+        .map(|folder| folder.join(name.trim()))
+        .ok_or_else(|| format!("{} has no folder", from.display()))?;
+    may(&to)?;
+    let taken = fs::symlink_metadata(&to).is_ok();
+    if taken && !orden_base::paths::same_entry(from, &to) {
         return Err(format!("{} is there already", to.display()));
     }
-    let moved = if taken { fs::rename(from, to) } else { orden_base::carry::rename_new(from, to) };
-    moved.map_err(|why| format!("{}: {why}", from.display()))
+    let moved =
+        if taken { fs::rename(from, &to) } else { orden_base::carry::rename_new(from, &to) };
+    moved.map_err(|why| format!("{}: {why}", from.display()))?;
+    Ok(to)
 }
 #[tauri::command]
 pub async fn explorer_trash(app: AppHandle, paths: Vec<String>) -> Result<Vec<Ticket>, Trashing> {
@@ -186,8 +206,10 @@ pub(super) fn gone(path: &Path) -> Result<(), String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{bad_name, gone_each, renamed, trashed_each, wrote, Ticket, Written};
+    use super::super::reach::{fenced_tree, judged, touched, Explored, Use};
+    use super::{bad_name, gone_each, made, renamed, trashed_each, wrote, Ticket, Written};
     use std::fs;
+    use std::path::Path;
 
     #[test]
     fn trashing_several_goes_past_one_that_will_not_go_and_names_it() {
@@ -241,14 +263,109 @@ mod tests {
             more: false,
             fresh,
         };
-        assert!(wrote(dir.path(), &said("Photos/b.png", true), b"new").is_err());
+        let any = |_: &Path| Ok::<(), String>(());
+        assert!(wrote(dir.path(), &said("Photos/b.png", true), b"new", &any).is_err());
         assert!(!mine.join("b.png").exists());
-        assert!(wrote(dir.path(), &said("Photos.png", true), b"new").is_ok());
-        assert!(wrote(dir.path(), &said("Photos.png", true), b"again").is_err());
-        wrote(dir.path(), &said("Photos 2/b.png", true), b"new").expect("a new folder");
-        wrote(dir.path(), &said("Photos 2/c.png", false), b"new").expect("into it");
+        assert!(wrote(dir.path(), &said("Photos.png", true), b"new", &any).is_ok());
+        assert!(wrote(dir.path(), &said("Photos.png", true), b"again", &any).is_err());
+        wrote(dir.path(), &said("Photos 2/b.png", true), b"new", &any).expect("a new folder");
+        wrote(dir.path(), &said("Photos 2/c.png", false), b"new", &any).expect("into it");
         assert!(dir.path().join("Photos 2").join("c.png").is_file());
         assert_eq!(fs::read_to_string(mine.join("a.png")).expect("kept"), "mine");
+    }
+    #[test]
+    fn a_drop_never_writes_through_a_shown_folder_into_a_space_or_orden_s_own() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (root, fences) = fenced_tree(dir.path());
+        let may = |to: &Path| touched(&fences, &orden_base::paths::real, to);
+        let documents = root.join("Documents");
+        for (under, more) in
+            [("Orden/Work/new.md", false), ("Orden/Work/plan.md", true), ("Orden/Else/a.md", false)]
+        {
+            let why = wrote(&documents, &said(under, more), b"in", &may).expect_err(under);
+            assert!(why.contains("is in your spaces"), "{why}");
+        }
+        let space = documents.join("Orden");
+        assert!(!space.join("Work").join("new.md").exists());
+        assert!(!space.join("Else").exists());
+        assert_eq!(fs::read_to_string(space.join("Work").join("plan.md")).expect("kept"), "plan");
+        let own = wrote(&root, &said(".config/orden/grants.json", false), b"in", &may);
+        assert!(own.expect_err("orden's own").contains("Orden's own folder"));
+        wrote(&documents, &said("Letters/a.txt", false), b"in", &may).expect("beside the spaces");
+    }
+    fn said(under: &str, more: bool) -> Written {
+        Written { folder: String::new(), under: under.to_owned(), more, fresh: false }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_name_shaped_like_a_short_alias_never_slips_into_a_space() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (root, fences) = fenced_tree(dir.path());
+        let may = |to: &Path| touched(&fences, &orden_base::paths::real, to);
+        let documents = root.join("Documents");
+        for under in ["Orden/Work/A~1.md", "Orden/NEW~1/x.md", "Orden/.orden/K~1.md"] {
+            let why = wrote(&documents, &said(under, false), b"in", &may).expect_err(under);
+            assert!(why.ends_with("is not a file name"), "{why}");
+        }
+        let space = documents.join("Orden");
+        assert!(!space.join("Work").join("A~1.md").exists());
+        assert!(!space.join("NEW~1").exists());
+        assert!(made(&space, "A~1.md", true, &may).is_err());
+        assert!(!space.join("A~1.md").exists());
+    }
+    #[test]
+    fn nothing_is_written_while_the_spaces_folder_is_not_known() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (root, mut fences) = fenced_tree(dir.path());
+        fences.spaces = None;
+        let may = |to: &Path| touched(&fences, &orden_base::paths::real, to);
+        let why = wrote(&root, &said("Letters/a.txt", false), b"in", &may).expect_err("unknown");
+        assert!(why.ends_with("the spaces folder is not decided yet"), "{why}");
+        assert!(made(&root, "Letters", false, &may).is_err());
+        assert!(!root.join("Letters").exists());
+    }
+    #[test]
+    fn a_made_or_renamed_name_never_is_the_spaces_folder_or_in_a_space() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (root, fences) = fenced_tree(dir.path());
+        let may = |to: &Path| touched(&fences, &orden_base::paths::real, to);
+        let documents = root.join("Documents");
+        let work = documents.join("Orden").join("Work");
+        for (folder, name) in [(&documents, "Orden"), (&work, "new.md")] {
+            let why = made(folder, name, true, &may).expect_err(name);
+            assert!(why.contains("is in your spaces"), "{why}");
+        }
+        assert!(!documents.join("Orden 2").exists());
+        assert!(!work.join("new.md").exists());
+        let letters = documents.join("Letters");
+        fs::write(&letters, "letters").expect("a file to rename");
+        let why = renamed(&letters, "Orden", &may).expect_err("onto the spaces");
+        assert!(why.contains("is in your spaces"), "{why}");
+        assert_eq!(fs::read_to_string(&letters).expect("kept"), "letters");
+        made(&documents, "Plans", false, &may).expect("beside the spaces");
+        renamed(&letters, "Old letters", &may).expect("beside the spaces");
+        assert!(documents.join("Plans").is_dir() && documents.join("Old letters").is_file());
+    }
+    #[test]
+    fn nothing_is_binned_in_a_space_above_the_spaces_or_through_a_link_into_one() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (root, fences) = fenced_tree(dir.path());
+        let seen = Explored::default();
+        let trash = |path: &Path| {
+            seen.saw(path.parent().expect("a folder"));
+            let asked = path.display().to_string();
+            judged(&fences, &|one| seen.seen(one), &orden_base::paths::real, &asked, Use::Change)
+        };
+        let (documents, desktop) = (root.join("Documents"), root.join("Desktop"));
+        let work = documents.join("Orden").join("Work");
+        fs::create_dir_all(&desktop).expect("a desktop");
+        for refused in [work.join("plan.md"), work.clone(), documents, root.join(".config")] {
+            assert!(trash(&refused).is_err(), "{}", refused.display());
+        }
+        trash(&desktop.join("a.txt")).expect("a file beside the spaces");
+        if orden_base::paths::link_to(&work, &desktop.join("work")) {
+            assert!(trash(&desktop.join("work").join("plan.md")).is_err());
+        }
     }
     #[test]
     fn a_dropped_file_lands_under_the_folder_and_nowhere_else() {
@@ -276,10 +393,11 @@ mod tests {
         let (one, other) = (dir.path().join("one.txt"), dir.path().join("other.txt"));
         fs::write(&one, "1").expect("one");
         fs::write(&other, "2").expect("other");
-        assert!(renamed(&one, &other).is_err());
+        let any = |_: &Path| Ok::<(), String>(());
+        assert!(renamed(&one, "other.txt", &any).is_err());
         assert_eq!(fs::read_to_string(&other).expect("other"), "2");
         let third = dir.path().join("third.txt");
-        renamed(&one, &third).expect("renamed");
+        assert_eq!(renamed(&one, "third.txt", &any), Ok(third.clone()));
         assert!(third.is_file() && !one.exists());
     }
     #[cfg(unix)]

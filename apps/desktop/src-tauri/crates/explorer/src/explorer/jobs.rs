@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter as _, Manager as _};
 
 use super::bin::{self, Ticket};
 use super::changes::gone;
-use super::listing::{asked, listed, Entry};
+use super::listing::{asked, listed, touches, Entry};
 use super::reach::{Explored, Use};
 use orden_base::paths::{first_spot, inside, path_key, taken};
 
@@ -176,7 +176,7 @@ pub async fn explorer_transfer(
         let running = Job::begin(&job);
         let mut out = Transferred::default();
         let item_how = |from: &Path| hows.get(from).copied().unwrap_or(how);
-        let plan = planned_by(&froms, &folder, &item_how, clash, &mut out);
+        let plan = planned_by(&froms, &folder, &item_how, clash, &touches(&app), &mut out);
         let mut meter = Meter {
             app: Some(&app),
             job: &job,
@@ -231,13 +231,14 @@ fn planned(
     clash: Clash,
     out: &mut Transferred,
 ) -> Vec<(PathBuf, PathBuf)> {
-    planned_by(froms, folder, &|_| how, clash, out)
+    planned_by(froms, folder, &|_| how, clash, &|_| Ok(()), out)
 }
 fn planned_by(
     froms: &[PathBuf],
     folder: &Path,
     how: &dyn Fn(&Path) -> How,
     clash: Clash,
+    may: &dyn Fn(&Path) -> Result<(), String>,
     out: &mut Transferred,
 ) -> Vec<(PathBuf, PathBuf)> {
     let mut plan = Vec::new();
@@ -285,6 +286,10 @@ fn planned_by(
                 }
                 Clash::Keep => to = free(&to),
             }
+        }
+        if let Err(why) = may(&to) {
+            out.failed.push(failed(from, why));
+            continue;
         }
         landing.insert(path_key(&to));
         plan.push((from.clone(), to));
@@ -635,11 +640,11 @@ fn walk_matching(
 #[cfg(test)]
 mod tests {
     use super::{
-        carried, planned, put_all, walk_matching, Clash, How, Job, Meter, Searched, Stop,
-        Transferred,
+        carried, planned, planned_by, put_all, walk_matching, Clash, How, Job, Meter, Searched,
+        Stop, Transferred,
     };
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn a_clash_is_decided_before_anything_is_written() {
@@ -751,6 +756,35 @@ mod tests {
         }
         assert!(inner.join("a.jpg").exists());
         assert!(outer.join("kept.txt").exists());
+    }
+    fn nothing_replaces_the_spaces_or_a_folder_holding_them(how: How) {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (root, fences) = super::super::reach::fenced_tree(dir.path());
+        let may = |to: &Path| super::super::reach::touched(&fences, &orden_base::paths::real, to);
+        let desktop = root.join("Desktop");
+        let documents = root.join("Documents");
+        for (name, into) in [("Orden", documents), ("Documents", root)] {
+            let from = desktop.join(name);
+            fs::create_dir_all(&from).expect("a folder of that name");
+            let froms = std::slice::from_ref(&from);
+            let mut out = Transferred::default();
+            let plan = planned_by(froms, &into, &|_| how, Clash::Replace, &may, &mut out);
+            assert!(plan.is_empty(), "{plan:?}");
+            assert_eq!(out.failed.len(), 1);
+            assert!(out.failed[0].why.contains("is in your spaces"), "{}", out.failed[0].why);
+            let mut out = Transferred::default();
+            let plan = planned_by(froms, &into, &|_| how, Clash::Keep, &may, &mut out);
+            assert_eq!(plan, [(from, into.join(format!("{name} 2")))]);
+        }
+        assert!(fences.spaces.expect("spaces").join("Work").join("plan.md").is_file());
+    }
+    #[test]
+    fn a_copy_never_replaces_the_spaces_or_a_folder_holding_them() {
+        nothing_replaces_the_spaces_or_a_folder_holding_them(How::Copy);
+    }
+    #[test]
+    fn a_move_never_replaces_the_spaces_or_a_folder_holding_them() {
+        nothing_replaces_the_spaces_or_a_folder_holding_them(How::Move);
     }
     fn meter() -> Meter<'static> {
         Meter { app: None, job: "test", total: 0, bytes: 0, items: 0, count: 0, said: None }
