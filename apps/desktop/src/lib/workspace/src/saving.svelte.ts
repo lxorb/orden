@@ -28,6 +28,10 @@ interface Writing {
   tail: Promise<void> | null
   air: { done: Promise<void>; late: boolean } | null
 }
+interface Failed {
+  note: NoteDoc
+  error: unknown
+}
 export interface Writes {
   readonly tabs: Tab[]
   readonly documents: NoteDoc[]
@@ -81,9 +85,12 @@ export class Saving {
     this.ws.scheduleSession()
   }
   owed(note: NoteDoc) {
-    if (note.shared !== null || note.reads || !holdsWords(note.kind) || isDraft(note)) return
+    if (this.owe(note)) this.soon()
+  }
+  private owe(note: NoteDoc): boolean {
+    if (note.shared !== null || note.reads || !holdsWords(note.kind) || isDraft(note)) return false
     this.keep(note, { owed: true })
-    this.soon()
+    return true
   }
   private keep(note: NoteDoc, change: Partial<Writing>) {
     const writing: Writing = { owed: false, tail: null, air: null, ...this.notes.get(note), ...change }
@@ -151,35 +158,39 @@ export class Saving {
   }
   private async save(notes: readonly NoteDoc[]): Promise<boolean> {
     for (const note of notes) this.keep(note, { owed: false })
-    const refused: NoteDoc[] = []
-    const unread: NoteDoc[] = []
+    const missed: Failed[] = []
     await Promise.all(
       notes.map((note) =>
         this.write(note).catch((error: unknown) => {
-          if (refusedSave(note.path, error)) return
-          refused.push(note)
+          if (!this.missed(note, error)) return
           this.keep(note, { owed: true })
-          if (error instanceof Error && error.name === 'WillNotRead') unread.push(note)
-          log('error', `save: ${note.path ?? 'a draft'} - ${String(error)}`)
+          missed.push({ note, error })
         }),
       ),
     )
-    if (!refused.length) return true
+    return this.failed(missed[0])
+  }
+  private missed(note: NoteDoc, error: unknown): boolean {
+    if (refusedSave(note.path, error)) return false
+    log('error', `save: ${note.path ?? 'a draft'} - ${String(error)}`)
+    return true
+  }
+  private async failed(first: Failed | undefined): Promise<boolean> {
+    if (!first) return true
     this.failures += 1
     this.retry()
-    if (this.failures === REFUSALS_TOLD) await this.tell(refused, unread)
+    if (this.failures === REFUSALS_TOLD) await this.tell(first)
     return false
   }
-  private async tell(refused: readonly NoteDoc[], unread: readonly NoteDoc[]) {
-    const first = refused[0]
-    if (!first) return
+  private async tell({ note, error }: Failed) {
     const { sync } = await import('../../sync-store/src/api')
-    const error = unread.includes(first)
-      ? `${first.shown} could not be written: its file can’t be read. It may be over 64 MB or not UTF-8 text.`
-      : `${first.shown} could not be written.`
-    this.said = { error, was: sync.status === 'error' ? 'off' : sync.status }
+    const said =
+      error instanceof Error && error.name === 'WillNotRead'
+        ? `${note.shown} could not be written: its file can’t be read. It may be over 64 MB or not UTF-8 text.`
+        : `${note.shown} could not be written.`
+    this.said = { error: said, was: sync.status === 'error' ? 'off' : sync.status }
     sync.status = 'error'
-    sync.lastError = error
+    sync.lastError = said
   }
   private async untell() {
     const said = this.said
@@ -274,8 +285,10 @@ export class Saving {
       await first()
       if (samePath(note.path, path)) return await this.writeOne(note)
     } catch (error) {
-      if (refusedSave(path, error)) return { kind: 'refused', why: String(error) }
-      log('error', `save: ${path} - ${String(error)}`)
+      if (!this.missed(note, error)) return { kind: 'refused', why: String(error) }
+      this.owe(note)
+      await this.failed({ note, error })
+      return DEFERRED
     }
     this.owed(note)
     return DEFERRED
@@ -296,14 +309,19 @@ export class Saving {
     if (!canWriteAt(folder)) return null
     const path = await this.claim(note, folder, file)
     if (path === null) return null
-    if (note.kind === 'pages') await this.ws.keepPaper(note, path)
-    note.name = nameOf(path)
-    note.unlanded()
-    this.making.add(note)
-    this.keep(note, { owed: true })
-    this.ws.born(path)
-    this.soon.cancel()
     try {
+      if (note.kind === 'pages') {
+        await this.ws.keepPaper(note, path).catch((error: unknown) => {
+          note.path = null
+          throw error
+        })
+      }
+      note.name = nameOf(path)
+      note.unlanded()
+      this.making.add(note)
+      this.keep(note, { owed: true })
+      this.ws.born(path)
+      this.soon.cancel()
       await this.saveWaiting()
     } finally {
       this.claims.get(path)?.()

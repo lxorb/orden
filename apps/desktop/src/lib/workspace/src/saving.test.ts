@@ -67,7 +67,7 @@ const versions = () => sent.filter((one) => one.command === 'snapshot_note')
 const stores: InstanceType<typeof Saving>[] = []
 interface Starting {
   text?: string
-  kind?: 'note' | 'canvas'
+  kind?: 'note' | 'canvas' | 'pages'
 }
 function open(path: string | null, { text = '# a', kind = 'note' }: Starting = {}) {
   let tree = listing(path?.startsWith(`${SPACE}/`) ? [path] : [])
@@ -458,15 +458,18 @@ describe('a write the disk refuses', () => {
     expect(written(B)).toEqual([{ command: 'write_note', path: B, content: '# b typed' }])
     expect(other.dirty).toBe(false)
   })
-  test('and the third refusal in a row is on the light', async () => {
+  test.each<[string, (it: ReturnType<typeof open>) => unknown, boolean, number]>([
+    ['the pause', ({ note }) => note.replace('# a typed'), true, 400],
+    ['an asked write', ({ note, saving }) => saving.now(note, A), false, 0],
+  ])('and the third refusal in a row is on the light, when %s began it', async (_, start, typed, first) => {
     vi.useFakeTimers()
-    const { note } = open(A)
+    const it = open(A)
     refusing.set(A, 10)
-    note.replace('# a typed')
-    await vi.advanceTimersByTimeAsync(400 + 2000 + 4000)
+    await start(it)
+    await vi.advanceTimersByTimeAsync(first + 2000 + 4000)
     expect(light.status).toBe('error')
     expect(light.lastError).toContain('a')
-    expect(note.dirty).toBe(true)
+    expect(it.note.dirty).toBe(typed)
   })
 })
 describe('a note renamed while its write was in the air', () => {
@@ -1014,5 +1017,71 @@ describe('what saving keeps of a note', () => {
     await saving
     expect(inside).toEqual([0])
     expect(written(A)).toHaveLength(1)
+  })
+  test('A WriteRefused asked by now() is dropped and not tried again', async () => {
+    const it = open(A)
+    writer = refusedOnce()
+    expect(await it.saving.now(it.note, A)).toMatchObject({ kind: 'refused' })
+    await it.saving.settled()
+    expect(written(A)).toEqual([])
+    expect(it.saving.writing).toBe(false)
+  })
+  test('A page whose paper is not kept leaves its place free and stays a draft', async () => {
+    const it = open(null, { text: '', kind: 'pages' })
+    it.ws.keepPaper = () => Promise.reject(new Error('the paper module did not load'))
+    await expect(it.saving.place(it.note, SPACE, 'Paper.pages')).rejects.toThrow('did not load')
+    expect(it.note.path).toBe(null)
+    it.ws.keepPaper = () => Promise.resolve()
+    expect(await it.saving.place(it.note, SPACE, 'Paper.pages')).toBe(`${SPACE}/Paper.pages`)
+  })
+  test('A note that only reads is not owed again when its asked write fails', async () => {
+    const it = open(A)
+    it.note.reads = true
+    const saved = await it.saving.now(it.note, A, () => Promise.reject(new Error('no version')))
+    await it.saving.settled()
+    expect(saved).toEqual({ kind: 'deferred' })
+    expect(written(A)).toEqual([])
+    expect(it.saving.writing).toBe(false)
+  })
+  test('A background write that fails while its note only reads for a moment is owed again', async () => {
+    const it = open(A)
+    const air = gate()
+    holding = air.shut
+    refusing.set(A, 1)
+    it.type('# a typed')
+    const round = it.saving.settled()
+    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
+    holding = null
+    it.note.reads = true
+    air.go()
+    await round
+    it.note.reads = false
+    await it.saving.settled()
+    expect(written(A).at(-1)?.content).toBe('# a typed')
+    expect(written(A)).toHaveLength(2)
+    expect(it.note.dirty).toBe(false)
+  })
+  test('A write that fails while another of its round is in the air is owed at once, so a delete flushes it', async () => {
+    const it = open(A)
+    const B = `${SPACE}/b.md`
+    const other = it.beside(B)
+    const slow = gate()
+    writer = {
+      ...writesAsTold,
+      writing: (note, path, down) =>
+        (path === B ? slow.shut : Promise.resolve()).then(() => writesAsTold.writing(note, path, down)),
+    }
+    refusing.set(A, 1)
+    it.type('# a typed')
+    other.replace('# b typed')
+    const round = it.saving.settled()
+    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
+    await turns()
+    await it.saving.settledUnder([A])
+    const flushed = written(A).length
+    slow.go()
+    await round
+    writer = writesAsTold
+    expect(flushed).toBe(2)
   })
 })
