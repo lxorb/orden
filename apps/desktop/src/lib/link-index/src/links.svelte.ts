@@ -161,6 +161,15 @@ export function carried(was: string, now: string): (path: string) => string | nu
     return path === paper ? paperOf(now) : null
   }
 }
+function beforeMove(was: string, now: string, how: Retargeting) {
+  const carry = how.moved ? carried(now, was) : () => null
+  const path = (at: string) => carry(at) ?? at
+  const note = (one: ScannedNote): ScannedNote => {
+    const at = path(one.path)
+    return at === one.path ? one : { ...one, path: at, name: noteName(at) }
+  }
+  return { path, note }
+}
 const scanLinks = (root: string): Promise<SpaceLinks | null> =>
   invoke<SpaceLinks | undefined>('scan_links', { root }).then(
     (found) => (found ? { ...found, files: found.files.filter((one) => !isChatTarget(one)) } : null),
@@ -1085,7 +1094,9 @@ class Links {
     const { retargetIn } = await import('./retarget')
     const here = () => this.root !== null && samePath(root, this.root)
     if (here() && this.scanning && startup.reached('index')) await this.scanned()
-    if (here() && !this.scanning && !this.readAfter(was, now)) {
+    const indexed = () => here() && !this.scanning && !this.readAfter(was, now)
+    const scanned = indexed() ? await this.caughtUp(root, was, now, how) : null
+    if (indexed()) {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- one pass's notes, thrown away after it
       const rescanned = new Map<string, { from: ScannedNote; after: string }>()
       const touched = await retargetIn(
@@ -1115,17 +1126,13 @@ class Links {
       if (touched) this.changed()
       return touched
     }
-    const found = await scanLinks(root)
+    const found = scanned ?? (await scanLinks(root))
     if (!found) return 0
-    const carry = how.part === undefined ? carried(now, was) : () => null
-    const back = (path: string) => carry(path) ?? path
-    const notes = found.notes.map((note) => {
-      const path = back(note.path)
-      return path === note.path ? note : { ...note, path, name: noteName(path) }
-    })
+    const back = beforeMove(was, now, how)
+    const notes = found.notes.map(back.note)
     const index: NoteIndex = {
       notes: notes.map(refOf),
-      files: found.files.map(back),
+      files: found.files.map(back.path),
       path: null,
       read: nothing,
     }
@@ -1137,6 +1144,37 @@ class Links {
     )
     if (touched && this.others.delete(root)) this.changed()
     return touched
+  }
+  private async caughtUp(root: string, was: string, now: string, how: Retargeting): Promise<SpaceLinks | null> {
+    const mine = this.scans
+    const held = new Set(this.notes)
+    const found = how.only ? null : await scanLinks(root)
+    const got = found?.notes ?? (how.only ? await this.readEach(how.only) : [])
+    const notes = got.map(beforeMove(was, now, how).note)
+    if (this.scans !== mine || this.scanning) return found
+    const read = new Map(notes.map((one) => [this.keyOf(one.path), one]))
+    const onDisk = (one: ScannedNote) => {
+      const there = read.get(this.keyOf(one.path))
+      return there ? { ...there, path: one.path, name: one.name } : one
+    }
+    this.edit((current) => {
+      const known = new Set([...held, ...current].map((one) => this.keyOf(one.path)))
+      const unheard = notes.filter((one) => !known.has(this.keyOf(one.path)) && !this.leadsAway(one.path))
+      return [...current.map((one) => (held.has(one) ? onDisk(one) : one)), ...unheard]
+    })
+    return found
+  }
+  private async readEach(paths: readonly string[]): Promise<ScannedNote[]> {
+    const { scanCanvas } = await import('@orden/scan/canvas')
+    const read = async (path: string) => {
+      const relative = this.relative(path)
+      const text = relative === null ? null : await readText(path)
+      if (relative === null || text === null) return []
+      return [
+        isCanvasTarget(relative) || isPagesTarget(relative) ? scanCanvas(relative, text) : scanNote(relative, text),
+      ]
+    }
+    return (await Promise.all(paths.map(read))).flat()
   }
   private readAfter(was: string, now: string): boolean {
     const held = (top: string) => {

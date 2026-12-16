@@ -9,6 +9,7 @@ let notes: Record<string, string> = {}
 let files: string[] = []
 let written: string[] = []
 let reads = 0
+let scansAsked = 0
 let afterWrite: ((relative: string) => void) | null = null
 let snapshots: string[] = []
 const unwritable = new Set<string>()
@@ -23,6 +24,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
     const path = stringOf(args, 'path')
     switch (command) {
       case 'scan_links': {
+        scansAsked += 1
         const scan = holding.get(stringOf(args, 'root'))?.shift()
         if (!scan) {
           const root = stringOf(args, 'root')
@@ -1499,7 +1501,7 @@ describe('a move that leaves a bare link pointing at a namesake', () => {
     await space({ 'Plan.md': '# Plan', 'a/Draft.md': '# Draft', 'a/n.md': 'see [[Plan]]\n' })
     notes['a/Plan.md'] = notes['a/Draft.md'] ?? ''
     delete notes['a/Draft.md']
-    await links.retarget(at('a/Draft.md'), at('a/Plan.md'), ROOT)
+    await links.retarget(at('a/Draft.md'), at('a/Plan.md'), ROOT, () => null, { moved: true })
     links.notesMoved(at('a/Draft.md'), at('a/Plan.md'))
     expect(notes['a/n.md']).toBe('see [[/Plan]]\n')
     expect(links.backlinks(at('Plan.md')).map((one) => one.path)).toEqual(['a/n.md'])
@@ -1558,7 +1560,7 @@ describe('a move that leaves a bare link pointing at a namesake', () => {
     })
     notes['Bob.md'] = notes['Draft.md'] ?? ''
     delete notes['Draft.md']
-    await links.retarget(at('Draft.md'), at('Bob.md'), ROOT)
+    await links.retarget(at('Draft.md'), at('Bob.md'), ROOT, () => null, { moved: true })
     links.notesMoved(at('Draft.md'), at('Bob.md'))
     expect(notes['x.md']).toBe('see [[Robert|Bob]] and [[Robert#Intro|Bob]] and ![[Robert]]\n| [[Robert\\|Bob]] |\n')
     expect(links.backlinks(at('People/Robert.md')).map((one) => one.path)).toEqual(['x.md', 'x.md', 'x.md', 'x.md'])
@@ -1630,14 +1632,14 @@ describe('a rename while the space is still being read', () => {
   })
   test('rewrites the links even when the rows were read after the rename', async () => {
     const scan = await opening({ 'Roadmap.md': '# Plan', 'One.md': 'see [[Plan]]\n' })
-    const renamed = links.retarget(at('Plan.md'), at('Roadmap.md'), ROOT)
+    const renamed = links.retarget(at('Plan.md'), at('Roadmap.md'), ROOT, () => null, { moved: true })
     await scan.land()
     expect(await renamed).toBe(1)
     expect(notes['One.md']).toBe('see [[Roadmap]]\n')
   })
   test('and when a folder was renamed before its rows were read', async () => {
     const scan = await opening({ 'later/Plan.md': '# Plan', 'One.md': 'see [[ideas/Plan]]\n' })
-    const renamed = links.retarget(at('ideas'), at('later'), ROOT)
+    const renamed = links.retarget(at('ideas'), at('later'), ROOT, () => null, { moved: true })
     await scan.land()
     expect(await renamed).toBe(1)
     expect(notes['One.md']).toBe('see [[later/Plan]]\n')
@@ -1792,5 +1794,103 @@ describe('an alias with a slash in it', () => {
     })
     expect(links.targetOf(at('Build.md'), { kind: 'wikilink', target: 'CI/CD' })).toBe('Continuous integration.md')
     expect(links.backlinks(at('Continuous integration.md')).map((one) => one.path)).toEqual(['Build.md'])
+  })
+})
+describe('a note changed on disk where the index did not hear it', () => {
+  test('has its links rewritten by a retarget all the same, and a save made while the disk is read stands', async () => {
+    await space({ 'Idea.md': '# Idea\n', 'Plan.md': '# Plan\n', 'Told.md': '# Told\n', 'Unheard.md': '# Unheard\n' })
+    notes['Unheard.md'] = '# Unheard\n\nsee [[Idea]]\n'
+    notes['Made.md'] = 'from [[Idea]]\n'
+    notes['Told.md'] = '# Told\n\nold [[Idea]]\n'
+    let go: () => void = () => undefined
+    let taken: () => void = () => undefined
+    const asked = new Promise<void>((done) => (taken = done))
+    const rows = { notes: Object.entries(notes).map(([one, text]) => scanNote(one, text)), files: [] }
+    holding.set(ROOT, [{ rows, gate: new Promise<void>((done) => (go = done)), taken }])
+    const retargeted = links.retarget(at('Idea.md'), at('Plan.md'), ROOT)
+    await Promise.race([asked, retargeted])
+    notes['Told.md'] = '# Told\n\nsaved\n'
+    links.noteSaved(at('Told.md'), notes['Told.md'])
+    go()
+    await retargeted
+    expect(['Unheard.md', 'Made.md', 'Told.md'].map((one) => notes[one])).toEqual([
+      '# Unheard\n\nsee [[Plan]]\n',
+      'from [[Plan]]\n',
+      '# Told\n\nsaved\n',
+    ])
+    const from = (path: string) => links.backlinks(at(path)).map((one) => one.path)
+    expect([from('Plan.md').sort(), from('Idea.md')]).toEqual([['Made.md', 'Unheard.md'], []])
+  })
+  test.each([
+    ['Projects', 'Area/Projects', 'Projects/Plan.md', 'Area/Projects/Plan.md', '../Other.md', '../../Other.md'],
+    ['Plan.md', 'Projects/Plan.md', 'Plan.md', 'Projects/Plan.md', 'Other.md', '../Other.md'],
+  ])(
+    'a move of %s rewrites what the moved note says on disk, reading the space once',
+    async (was, now, before, after, link, moved) => {
+      await space({ [before]: '# Plan\n', 'Other.md': '# Other\n' })
+      notes = { 'Other.md': '# Other\n', [after]: `[o](${link})\n` }
+      scansAsked = 0
+      await links.retarget(at(was), at(now), ROOT, () => null, { moved: true })
+      expect([notes[after], scansAsked]).toEqual([`[o](${moved})\n`, 1])
+      notes = { 'Other.md': '# Other\n', [before]: notes[after] ?? '' }
+      links.notesMoved(at(now), at(was))
+      scansAsked = 0
+      await links.retarget(at(now), at(was), ROOT, () => null, { moved: true })
+      expect([notes[before], scansAsked]).toEqual([`[o](${link})\n`, 1])
+    },
+  )
+  test('a folder move rewrites a note in it the index never heard of, and the links into that note', async () => {
+    await space({ 'Projects/Plan.md': '# Plan\n', 'Other.md': '# Other\n' })
+    notes = {
+      'Area/Work/Plan.md': '# Plan\n',
+      'Area/Work/New.md': '[o](../Other.md)\n',
+      'Other.md': '[n](Projects/New.md) and [[Projects/New]]\n',
+    }
+    scansAsked = 0
+    await links.retarget(at('Projects'), at('Area/Work'), ROOT, () => null, { moved: true })
+    expect([notes['Area/Work/New.md'], notes['Other.md'], scansAsked]).toEqual([
+      '[o](../../Other.md)\n',
+      '[n](Area/Work/New.md) and [[Area/Work/New]]\n',
+      1,
+    ])
+  })
+  test('a merge of a note the index never heard of rewrites the links in the note it went into', async () => {
+    await space({ 'Plan.md': '# Plan\n' })
+    notes['Idea.md'] = '# Idea\n'
+    notes['Plan.md'] = '# Plan\n\nsee [[Idea]]\n'
+    await links.retarget(at('Idea.md'), at('Plan.md'), ROOT)
+    expect([notes['Plan.md'], notes['Idea.md']]).toEqual(['# Plan\n\nsee [[Plan]]\n', '# Idea\n'])
+  })
+  test('a note gone while the disk is read does not come back', async () => {
+    await space({
+      'Idea.md': '# Idea\n',
+      'Plan.md': '# Plan\n',
+      'Stay.md': 'see [[Idea]]\n',
+      'Gone.md': 'see [[Idea]]\n',
+    })
+    let go: () => void = () => undefined
+    let taken: () => void = () => undefined
+    const asked = new Promise<void>((done) => (taken = done))
+    const rows = { notes: Object.entries(notes).map(([one, text]) => scanNote(one, text)), files: [] }
+    holding.set(ROOT, [{ rows, gate: new Promise<void>((done) => (go = done)), taken }])
+    const retargeted = links.retarget(at('Idea.md'), at('Plan.md'), ROOT)
+    await Promise.race([asked, retargeted])
+    delete notes['Gone.md']
+    links.noteGone(at('Gone.md'))
+    go()
+    await retargeted
+    expect([notes['Stay.md'], written, links.held().some((one) => one.path === 'Gone.md')]).toEqual([
+      'see [[Plan]]\n',
+      ['Stay.md'],
+      false,
+    ])
+  })
+  test('a retarget held to some notes reads only those, and not the space', async () => {
+    await space({ 'Idea.md': '# Idea\n', 'Plan.md': '# Plan\n', 'Kept.md': '# Kept\n', 'Left.md': '# Left\n' })
+    notes['Kept.md'] = 'see [[Idea]]\n'
+    notes['Left.md'] = 'see [[Idea]]\n'
+    scansAsked = 0
+    await links.retarget(at('Idea.md'), at('Plan.md'), ROOT, () => null, { only: [at('Kept.md')] })
+    expect([notes['Kept.md'], notes['Left.md'], scansAsked]).toEqual(['see [[Plan]]\n', 'see [[Idea]]\n', 0])
   })
 })
