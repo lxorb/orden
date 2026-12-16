@@ -1,5 +1,5 @@
 import { asSeen, ChangedSince, needPort, type Read } from '@orden/contracts'
-import { invokeArriving, look, oneWriteAt, windows } from '../../platform/src/api'
+import { invokeArriving, look, oneWriteAt, writeArrivedInTurn } from '../../platform/src/api'
 
 export class NotWritten extends Error {
   constructor(
@@ -31,10 +31,7 @@ export async function writeDown(path: string, content: string, was: Read) {
     if (now.kind === 'text' && now.text !== content && now.text.trim()) {
       await invokeArriving('snapshot_note', { path, content: now.text }).catch(() => undefined)
     }
-    await write(async () => {
-      await invokeArriving('write_note', { path, content, arrived: true })
-      if (!windows.alone) windows.say('words', { path, text: content })
-    }).catch((error: unknown) => {
+    await write(() => writeArrivedInTurn(path, content)).catch((error: unknown) => {
       throw new NotWritten(path, error)
     })
   })

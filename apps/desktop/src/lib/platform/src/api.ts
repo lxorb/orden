@@ -148,6 +148,7 @@ export {
   readText,
   writeArrived,
   writeInTurn,
+  writeArrivedInTurn,
   writeNoteNew,
   writeTaking,
 } from './note-files'

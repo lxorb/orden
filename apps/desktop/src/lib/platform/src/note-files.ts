@@ -31,13 +31,12 @@ export async function writeInTurn(path: string, content: string): Promise<void> 
 }
 export const writeTaking = (path: string, content: string): Promise<void> =>
   oneWriteAt(path, (turn) => turn.write(() => writeInTurn(path, content)))
+export async function writeArrivedInTurn(path: string, content: string): Promise<void> {
+  await invokeArriving('write_note', { path, content, arrived: true })
+  if (!windows.alone) windows.say('words', { path, text: content })
+}
 export const writeArrived = (path: string, content: string): Promise<void> =>
-  oneWriteAt(path, (turn) =>
-    turn.write(async () => {
-      await invokeArriving('write_note', { path, content, arrived: true })
-      if (!windows.alone) windows.say('words', { path, text: content })
-    }),
-  )
+  oneWriteAt(path, (turn) => turn.write(() => writeArrivedInTurn(path, content)))
 export type Taken = 'next' | 'refuse'
 export async function writeNoteNew(path: string, content: string, taken: Taken): Promise<string | null> {
   const landed = await invoke<unknown>('write_note', { path, content, fresh: path, taken })
