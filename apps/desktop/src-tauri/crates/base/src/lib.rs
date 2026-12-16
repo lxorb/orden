@@ -22,6 +22,7 @@ pub mod sent;
 #[cfg(desktop)]
 pub mod stat;
 pub mod trace;
+pub mod trees;
 #[cfg(desktop)]
 pub mod usage;
 

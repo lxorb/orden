@@ -17,6 +17,7 @@ use orden_base::paths::{
     made, move_held, move_paper, named_for_every_machine, openable, paper_in_the_way, same_entry,
     spaces_dir, write_in_place,
 };
+use orden_base::trees::trees_of;
 
 pub const MOST_NOTE_BYTES: u64 = 64 * 1024 * 1024;
 pub const TOO_LARGE: &str = "that note is too large";
@@ -46,8 +47,8 @@ pub fn words_stamped(target: &Path) -> Result<(String, fs::Metadata), String> {
     let words = String::from_utf8(bytes).map_err(|error| cannot("read", target, &error))?;
     Ok((unmarked(words), meta))
 }
-#[tauri::command(async)]
-pub fn write_note(
+#[tauri::command]
+pub async fn write_note(
     app: AppHandle,
     path: String,
     content: String,
@@ -55,16 +56,20 @@ pub fn write_note(
     fresh: Option<String>,
     taken: Option<Taken>,
 ) -> Result<Option<String>, String> {
-    let target = chosen(&app, &path)?;
-    if let Some(top) = fresh {
-        let top = chosen(&app, &top)?;
-        return fresh_written(&target, &top, content.as_bytes(), taken.unwrap_or_default());
-    }
-    let spaces = spaces_dir(&app)?;
-    if !may_arrive(arrived) && !target.exists() && target.starts_with(&spaces) {
-        named_for_every_machine(&target)?;
-    }
-    note_written(&spaces, &target, &path, &content).map(|()| None)
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<Option<String>, String> {
+            let target = chosen(&app, &path)?;
+            if let Some(top) = fresh {
+                let top = chosen(&app, &top)?;
+                return fresh_written(&target, &top, content.as_bytes(), taken.unwrap_or_default());
+            }
+            let spaces = spaces_dir(&app)?;
+            if !may_arrive(arrived) && !target.exists() && target.starts_with(&spaces) {
+                named_for_every_machine(&target)?;
+            }
+            note_written(&spaces, &target, &path, &content).map(|()| None)
+        })
+        .await
 }
 fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Result<(), String> {
     if fs::symlink_metadata(target).is_ok_and(|meta| meta.is_file()) && words_of(target).is_err() {
@@ -123,32 +128,43 @@ struct Written {
     fresh: Option<String>,
     taken: Option<Taken>,
 }
-#[tauri::command(async)]
-pub fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
+#[tauri::command]
+pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
     if let InvokeBody::Json(serde_json::Value::Object(args)) = request.body() {
         let path = args
             .get("path")
             .and_then(serde_json::Value::as_str)
-            .ok_or("a write needs the path it goes to")?;
+            .ok_or("a write needs the path it goes to")?
+            .to_owned();
         let base64 = args
             .get("base64")
             .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| format!("{path} was handed nothing to write"))?;
+            .ok_or_else(|| format!("{path} was handed nothing to write"))?
+            .to_owned();
         if args.contains_key("fresh") {
             return Err(format!("{path} is new, so it has to come as bytes"));
         }
-        let target = chosen(&app, path)?;
-        return bytes_written(&target, path, base64).map(|()| None);
+        return trees_of(&app, &[&path])
+            .held_off(move || -> Result<Option<String>, String> {
+                let target = chosen(&app, &path)?;
+                bytes_written(&target, &path, &base64).map(|()| None)
+            })
+            .await;
     }
     let (Written { path, fresh, taken }, bytes) =
         orden_base::sent::raw_sent(request.headers(), request.body())?;
-    let target = chosen(&app, &path)?;
-    match fresh {
-        Some(top) => {
-            fresh_written(&target, &chosen(&app, &top)?, &bytes, taken.unwrap_or_default())
-        }
-        None => write_file(&target, &path, &bytes).map(|()| None),
-    }
+    let bytes = bytes.into_owned();
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<Option<String>, String> {
+            let target = chosen(&app, &path)?;
+            match fresh {
+                Some(top) => {
+                    fresh_written(&target, &chosen(&app, &top)?, &bytes, taken.unwrap_or_default())
+                }
+                None => write_file(&target, &path, &bytes).map(|()| None),
+            }
+        })
+        .await
 }
 fn bytes_written(target: &Path, shown: &str, base64: &str) -> Result<(), String> {
     let bytes = BASE64
@@ -199,15 +215,19 @@ fn write_file(target: &Path, shown: &str, bytes: &[u8]) -> Result<(), String> {
     made(parent)?;
     write_in_place(target, bytes)
 }
-#[tauri::command(async)]
-pub fn delete_note(app: AppHandle, path: String) -> Result<(), String> {
-    let target = in_spaces(&app, &path)?;
-    fs::remove_file(&target).map_err(|error| cannot("delete", &target, &error))?;
-    drop_held(&target);
-    Ok(())
+#[tauri::command]
+pub async fn delete_note(app: AppHandle, path: String) -> Result<(), String> {
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<(), String> {
+            let target = in_spaces(&app, &path)?;
+            fs::remove_file(&target).map_err(|error| cannot("delete", &target, &error))?;
+            drop_held(&target);
+            Ok(())
+        })
+        .await
 }
-#[tauri::command(async)]
-pub fn rename_note(
+#[tauri::command]
+pub async fn rename_note(
     app: AppHandle,
     from: String,
     to: String,
@@ -215,9 +235,19 @@ pub fn rename_note(
     alone: Option<bool>,
     arrived: Option<bool>,
 ) -> Result<(), String> {
-    let source = in_spaces(&app, &from)?;
-    let target = in_spaces(&app, &to)?;
-    renamed_as(&source, &target, hold == Some(true), alone == Some(true), may_arrive(arrived))
+    trees_of(&app, &[&from, &to])
+        .held_off(move || -> Result<(), String> {
+            let source = in_spaces(&app, &from)?;
+            let target = in_spaces(&app, &to)?;
+            renamed_as(
+                &source,
+                &target,
+                hold == Some(true),
+                alone == Some(true),
+                may_arrive(arrived),
+            )
+        })
+        .await
 }
 #[cfg(test)]
 fn renamed(source: &Path, target: &Path, hold: bool, alone: bool) -> Result<(), String> {
@@ -279,11 +309,15 @@ fn stepping_name(source: &Path) -> Option<PathBuf> {
     name.push(".orden-renaming");
     Some(source.with_file_name(name))
 }
-#[tauri::command(async)]
-pub fn copy_path(app: AppHandle, from: String, to: String) -> Result<(), String> {
-    let source = in_spaces(&app, &from)?;
-    let target = in_spaces(&app, &to)?;
-    copied(&source, &target)
+#[tauri::command]
+pub async fn copy_path(app: AppHandle, from: String, to: String) -> Result<(), String> {
+    trees_of(&app, &[&from, &to])
+        .held_off(move || -> Result<(), String> {
+            let source = in_spaces(&app, &from)?;
+            let target = in_spaces(&app, &to)?;
+            copied(&source, &target)
+        })
+        .await
 }
 fn copied(source: &Path, target: &Path) -> Result<(), String> {
     named_for_every_machine(target)?;
@@ -300,19 +334,31 @@ fn copied(source: &Path, target: &Path) -> Result<(), String> {
     copy_held(source, target);
     Ok(())
 }
-#[tauri::command(async)]
-pub fn create_folder(app: AppHandle, path: String, arrived: Option<bool>) -> Result<(), String> {
-    let target = in_spaces(&app, &path)?;
-    if may_arrive(arrived) {
-        return made(&target);
-    }
-    folder_made(&target)
+#[tauri::command]
+pub async fn create_folder(
+    app: AppHandle,
+    path: String,
+    arrived: Option<bool>,
+) -> Result<(), String> {
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<(), String> {
+            let target = in_spaces(&app, &path)?;
+            if may_arrive(arrived) {
+                return made(&target);
+            }
+            folder_made(&target)
+        })
+        .await
 }
-#[tauri::command(async)]
-pub fn fresh_folder(app: AppHandle, path: String) -> Result<String, String> {
-    let wanted = in_spaces(&app, &path)?;
-    named_for_every_machine(&wanted)?;
-    fresh_folder_at(&wanted).map(|made| made.display().to_string())
+#[tauri::command]
+pub async fn fresh_folder(app: AppHandle, path: String) -> Result<String, String> {
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<String, String> {
+            let wanted = in_spaces(&app, &path)?;
+            named_for_every_machine(&wanted)?;
+            fresh_folder_at(&wanted).map(|made| made.display().to_string())
+        })
+        .await
 }
 pub fn fresh_folder_at(wanted: &Path) -> Result<PathBuf, String> {
     orden_base::paths::claimed(wanted, None, |_| false)
@@ -323,15 +369,23 @@ fn folder_made(target: &Path) -> Result<(), String> {
     }
     made(target)
 }
-#[tauri::command(async)]
-pub fn delete_folder(app: AppHandle, path: String) -> Result<(), String> {
-    let target = orden_base::paths::below_spaces(&app, &path)?;
-    fs::remove_dir_all(&target).map_err(|error| cannot("delete", &target, &error))
+#[tauri::command]
+pub async fn delete_folder(app: AppHandle, path: String) -> Result<(), String> {
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<(), String> {
+            let target = orden_base::paths::below_spaces(&app, &path)?;
+            fs::remove_dir_all(&target).map_err(|error| cannot("delete", &target, &error))
+        })
+        .await
 }
-#[tauri::command(async)]
-pub fn remove_empty_folder(app: AppHandle, path: String) -> Result<(), String> {
-    let target = orden_base::paths::below_spaces(&app, &path)?;
-    fs::remove_dir(&target).map_err(|error| cannot("delete", &target, &error))
+#[tauri::command]
+pub async fn remove_empty_folder(app: AppHandle, path: String) -> Result<(), String> {
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<(), String> {
+            let target = orden_base::paths::below_spaces(&app, &path)?;
+            fs::remove_dir(&target).map_err(|error| cannot("delete", &target, &error))
+        })
+        .await
 }
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub struct Stamp {
@@ -339,14 +393,18 @@ pub struct Stamp {
     pub created: u64,
     pub len: u64,
 }
-#[tauri::command(async)]
-pub fn set_file_times(
+#[tauri::command]
+pub async fn set_file_times(
     app: AppHandle,
     path: String,
     modified: u64,
     created: Option<u64>,
 ) -> Result<(), String> {
-    times_set(&in_spaces(&app, &path)?, modified, created)
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<(), String> {
+            times_set(&in_spaces(&app, &path)?, modified, created)
+        })
+        .await
 }
 fn times_set(target: &Path, modified: u64, created: Option<u64>) -> Result<(), String> {
     let at = |millis: u64| UNIX_EPOCH + Duration::from_millis(millis);

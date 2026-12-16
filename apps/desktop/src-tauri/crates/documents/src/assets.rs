@@ -9,6 +9,7 @@ use orden_base::paths::{
     at_most, claimed, folded, held_paper, in_spaces, inside, is_reserved, made, piece_of,
     really_under, space_root, spaces_dir,
 };
+use orden_base::trees::trees_of;
 
 const LIMIT: u64 = LIMIT_MB * 1024 * 1024;
 const LIMIT_MB: u64 = 12;
@@ -81,19 +82,26 @@ struct Kept {
     #[serde(default)]
     fresh: bool,
 }
-#[tauri::command(async)]
-pub fn save_asset(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
-    let (Kept { note_path, folder, name, fresh }, bytes) =
-        orden_base::sent::raw_sent(request.headers(), request.body())?;
-    let note = in_spaces(&app, &note_path)?;
+#[tauri::command]
+pub async fn save_asset(
+    app: AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<String, String> {
+    let (kept, bytes) = orden_base::sent::raw_sent::<Kept>(request.headers(), request.body())?;
+    let bytes = bytes.into_owned();
+    trees_of(&app, &[&kept.note_path]).held_off(move || saved(&app, kept, &bytes)).await
+}
+fn saved(app: &AppHandle, kept: Kept, bytes: &[u8]) -> Result<String, String> {
+    let Kept { note_path, folder, name, fresh } = kept;
+    let note = in_spaces(app, &note_path)?;
     let note_folder = note.parent().ok_or_else(|| format!("{note_path} has no folder"))?;
-    let limit = space_root(&spaces_dir(&app)?, note_folder)
+    let limit = space_root(&spaces_dir(app)?, note_folder)
         .ok_or_else(|| format!("{note_path} is not in a space"))?;
     let relative = trimmed(&folder);
     let dir = asset_dir(note_folder, relative, &limit)?;
     made(&dir)?;
     let safe = safe_name(&name).ok_or("that picture has no name that can be written")?;
-    let target = stored(&dir, &safe, &bytes, fresh)?;
+    let target = stored(&dir, &safe, bytes, fresh)?;
     let file = target.file_name().and_then(OsStr::to_str).ok_or("could not name the picture")?;
     Ok(if relative.is_empty() { file.to_string() } else { format!("{relative}/{file}") })
 }

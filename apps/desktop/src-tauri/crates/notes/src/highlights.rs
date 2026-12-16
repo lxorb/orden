@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 use orden_base::paths::{cannot, highlights_of, in_spaces, is_pdf, write_in_place};
+use orden_base::trees::trees_of;
 
 const LIMIT: u64 = 8 * 1024 * 1024;
 fn sidecar_of(pdf: &Path) -> Result<PathBuf, String> {
@@ -45,9 +46,13 @@ fn write_sidecar(target: &Path, content: &str) -> Result<(), String> {
 pub fn read_highlights(app: AppHandle, path: String) -> Result<String, String> {
     read_sidecar(&sidecar_of(&in_spaces(&app, &path)?)?)
 }
-#[tauri::command(async)]
-pub fn write_highlights(app: AppHandle, path: String, content: String) -> Result<(), String> {
-    write_sidecar(&sidecar_of(&in_spaces(&app, &path)?)?, &content)
+#[tauri::command]
+pub async fn write_highlights(app: AppHandle, path: String, content: String) -> Result<(), String> {
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<(), String> {
+            write_sidecar(&sidecar_of(&in_spaces(&app, &path)?)?, &content)
+        })
+        .await
 }
 #[cfg(test)]
 mod tests {

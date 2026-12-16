@@ -13,6 +13,7 @@ use orden_base::paths::{
     rejoins_highlights, restore_held, spaces_dir, stays_in_space, write_atomically, HIGHLIGHTS,
     TRASH,
 };
+use orden_base::trees::trees_of;
 
 const MANIFEST: &str = "manifest.json";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
@@ -31,8 +32,8 @@ pub struct TrashEntry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub arrived: bool,
 }
-#[tauri::command(async)]
-pub fn trash_item(
+#[tauri::command]
+pub async fn trash_item(
     app: AppHandle,
     path: String,
     kind: String,
@@ -42,13 +43,17 @@ pub fn trash_item(
     if !KINDS.contains(&kind.as_str()) {
         return Err(format!("{kind} is not something Orden can delete"));
     }
-    let (source, from, name) = placed(&app, &path)?;
-    if !source.exists() {
-        return Err("nothing is there".into());
-    }
-    let _guard = MANIFEST_LOCK.held();
-    let dir = trash_dir(&app)?;
-    trashed(&dir, &source, from, name, kind, alone == Some(true), arrived == Some(true))
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<TrashEntry, String> {
+            let (source, from, name) = placed(&app, &path)?;
+            if !source.exists() {
+                return Err("nothing is there".into());
+            }
+            let _guard = MANIFEST_LOCK.held();
+            let dir = trash_dir(&app)?;
+            trashed(&dir, &source, from, name, kind, alone == Some(true), arrived == Some(true))
+        })
+        .await
 }
 fn trashed(
     dir: &Path,
@@ -189,12 +194,27 @@ pub fn list_trash(app: AppHandle) -> Result<Vec<TrashEntry>, String> {
     entries.sort_by_key(|entry| std::cmp::Reverse(entry.trashed_at));
     Ok(entries)
 }
-#[tauri::command(async)]
-pub fn restore_trash(app: AppHandle, id: String) -> Result<String, String> {
-    let base = spaces_dir(&app)?;
+#[tauri::command]
+pub async fn restore_trash(app: AppHandle, id: String) -> Result<String, String> {
+    orden_base::lane::off_the_runtime(move || -> Result<String, String> {
+        let base = spaces_dir(&app)?;
+        let back = restore_place(&app, &base, &id);
+        trees_of(&app, &[&back]).hold(|| -> Result<String, String> {
+            let _guard = MANIFEST_LOCK.held();
+            let dir = trash_dir(&app)?;
+            restored(&base, &dir, &id)
+        })
+    })
+    .await
+}
+fn restore_place(app: &AppHandle, base: &Path, id: &str) -> String {
     let _guard = MANIFEST_LOCK.held();
-    let dir = trash_dir(&app)?;
-    restored(&base, &dir, &id)
+    trash_dir(app)
+        .ok()
+        .and_then(|dir| read_manifest(&dir).into_iter().find(|entry| entry.id == id))
+        .and_then(|entry| restore_target(base, &entry).ok())
+        .map(|target| target.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 fn restored(base: &Path, dir: &Path, id: &str) -> Result<String, String> {
     let mut entries = read_manifest(dir);

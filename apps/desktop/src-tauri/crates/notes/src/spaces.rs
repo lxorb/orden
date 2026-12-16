@@ -8,6 +8,7 @@ use tauri::AppHandle;
 use crate::notes::{move_entry, respelled};
 use orden_base::paths::same_entry;
 use orden_base::paths::{self, a_space, cannot, is_reserved};
+use orden_base::trees::trees_of;
 
 const MAX_NAME: usize = 64;
 const MOST_NAME_BYTES: usize = 200;
@@ -53,14 +54,19 @@ pub fn create_space(app: AppHandle, name: String) -> Result<Space, String> {
     }
     Err(format!("there are already too many spaces called {wanted}"))
 }
-#[tauri::command(async)]
-pub fn rename_space(app: AppHandle, from: String, name: String) -> Result<Space, String> {
-    let source = a_space(&app, &from)?;
+#[tauri::command]
+pub async fn rename_space(app: AppHandle, from: String, name: String) -> Result<Space, String> {
     let wanted = folder_name(&name).ok_or("that name cannot be used for a folder")?;
-    let target = source.with_file_name(&wanted);
-    rename_folder(&source, &target, same_entry)?;
-    crate::trash::space_renamed(&app, &source, &target);
-    Ok(space_at(&target))
+    let to = Path::new(&from).with_file_name(&wanted).to_string_lossy().into_owned();
+    trees_of(&app, &[&from, &to])
+        .held_off(move || -> Result<Space, String> {
+            let source = a_space(&app, &from)?;
+            let target = source.with_file_name(&wanted);
+            rename_folder(&source, &target, same_entry)?;
+            crate::trash::space_renamed(&app, &source, &target);
+            Ok(space_at(&target))
+        })
+        .await
 }
 fn rename_folder(
     source: &Path,
@@ -76,13 +82,17 @@ fn rename_folder(
     }
     move_entry(source, target, respelling)
 }
-#[tauri::command(async)]
-pub fn delete_space(app: AppHandle, path: String) -> Result<(), String> {
-    let target = a_space(&app, &path)?;
-    if !target.is_dir() {
-        return Err(format!("{path} is not a space"));
-    }
-    fs::remove_dir_all(&target).map_err(|error| cannot("delete", &target, &error))
+#[tauri::command]
+pub async fn delete_space(app: AppHandle, path: String) -> Result<(), String> {
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<(), String> {
+            let target = a_space(&app, &path)?;
+            if !target.is_dir() {
+                return Err(format!("{path} is not a space"));
+            }
+            fs::remove_dir_all(&target).map_err(|error| cannot("delete", &target, &error))
+        })
+        .await
 }
 fn space_at(path: &Path) -> Space {
     Space {
