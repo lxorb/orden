@@ -9,7 +9,8 @@ use tauri::AppHandle;
 use std::os::windows::process::CommandExt;
 
 use crate::assets::safe_name;
-use orden_base::paths::{chosen, in_spaces, inside, space_root, spaces_dir};
+use orden_base::paths::{cannot, chosen, in_spaces, inside, space_root, spaces_dir};
+use orden_base::trees::trees_of;
 
 const READ_AS: &str =
     "markdown_strict+pipe_tables+backtick_code_blocks+strikeout+task_lists+tex_math_dollars";
@@ -272,9 +273,28 @@ pub async fn run_pandoc(
             None => None,
         };
         let place = place.as_ref().map(|(folder, space)| Place { folder, space });
-        convert(&source, &target, &format, place.as_ref())
+        let trees = trees_of(&app, &[&output]);
+        let beside = trees.hold(|| beside(&target))?;
+        let converted = convert(&source, &beside, &format, place.as_ref());
+        trees.hold(|| {
+            let missing = converted?;
+            beside
+                .persist(&target)
+                .map(|()| missing)
+                .map_err(|error| cannot("write", &target, &error.error))
+        })
     })
     .await
+}
+fn beside(target: &Path) -> Result<tempfile::TempPath, String> {
+    let folder = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
+    let ending = target.extension().map(|one| format!(".{}", one.to_string_lossy()));
+    tempfile::Builder::new()
+        .prefix(".orden-converting-")
+        .suffix(ending.as_deref().unwrap_or_default())
+        .tempfile_in(folder)
+        .map(tempfile::NamedTempFile::into_temp_path)
+        .map_err(|error| cannot("write", target, &error))
 }
 struct Place<'a> {
     folder: &'a Path,

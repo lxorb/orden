@@ -1640,3 +1640,120 @@ mod tests {
         }
     }
 }
+#[cfg(test)]
+mod space_locks {
+    const WRITE_A_SPACE: [&str; 18] = [
+        "write_note",
+        "write_bytes",
+        "delete_note",
+        "rename_note",
+        "copy_path",
+        "create_folder",
+        "fresh_folder",
+        "delete_folder",
+        "remove_empty_folder",
+        "set_file_times",
+        "trash_item",
+        "restore_trash",
+        "write_highlights",
+        "save_asset",
+        "rename_space",
+        "delete_space",
+        "print_pdf",
+        "run_pandoc",
+    ];
+    const READ_A_SPACE: [&str; 27] = [
+        "held_at",
+        "read_asset",
+        "same_pdf",
+        "import_document",
+        "explorer_list",
+        "explorer_places",
+        "read_highlights",
+        "file_stamp",
+        "file_there",
+        "note_evicted",
+        "path_taken",
+        "settle_outside",
+        "space_watch",
+        "working_watch",
+        "working_unwatch",
+        "root_there",
+        "root_mounted",
+        "file_identity",
+        "spaces_root",
+        "list_spaces",
+        "read_tree",
+        "scan_links",
+        "warm_search",
+        "search_space",
+        "space_tags",
+        "page_carry",
+        "read_note",
+    ];
+    const MAKE_A_SPACE: [&str; 2] = ["create_space", "take_in_outside"];
+    const INTO_A_SPACE: [&str; 8] = [
+        "in_spaces(",
+        "chosen(",
+        "below_spaces(",
+        "a_space(",
+        "walked_in_spaces(",
+        "openable(",
+        "spaces_dir(",
+        "spaces_root(",
+    ];
+    fn calls(body: &str, name: &str) -> bool {
+        body.match_indices(name)
+            .any(|(at, _)| !body[..at].ends_with(|one: char| one.is_alphanumeric() || one == '_'))
+    }
+    fn commands() -> Vec<(String, String, String)> {
+        let mut found = Vec::new();
+        for (file, path) in crate::sources() {
+            if !file.starts_with("crates/") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("a source");
+            let mut rest = source.as_str();
+            while let Some(at) = rest.find("#[tauri::command") {
+                rest = &rest[at..];
+                let Some(named) = rest.find("fn ") else { break };
+                let name: String = rest[named + 3..]
+                    .chars()
+                    .take_while(|one| one.is_alphanumeric() || *one == '_')
+                    .collect();
+                let end = rest.find("\n}\n").map_or(rest.len(), |at| at + 2);
+                found.push((file.clone(), name, rest[named.min(end)..end].to_string()));
+                rest = &rest[end..];
+            }
+        }
+        found
+    }
+    #[test]
+    fn every_command_that_writes_a_space_takes_its_lock() {
+        let found = commands();
+        let mut late = Vec::new();
+        for writer in WRITE_A_SPACE {
+            let bodies: Vec<_> = found.iter().filter(|(_, name, _)| name == writer).collect();
+            assert!(!bodies.is_empty(), "{writer} is no command");
+            for (file, _, body) in bodies {
+                if !calls(body, "trees_of(") {
+                    late.push(format!("{file} {writer}"));
+                }
+            }
+        }
+        assert!(late.is_empty(), "writes a space without its lock: {late:#?}");
+        let unknown: Vec<String> = found
+            .iter()
+            .filter(|(_, name, body)| {
+                INTO_A_SPACE.iter().any(|into| calls(body, into))
+                    && !WRITE_A_SPACE
+                        .iter()
+                        .chain(&READ_A_SPACE)
+                        .chain(&MAKE_A_SPACE)
+                        .any(|one| name == one)
+            })
+            .map(|(file, name, _)| format!("{file} {name}"))
+            .collect();
+        assert!(unknown.is_empty(), "reaches a space, say whether it writes: {unknown:#?}");
+    }
+}

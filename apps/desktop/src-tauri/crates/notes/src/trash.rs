@@ -13,7 +13,7 @@ use orden_base::paths::{
     rejoins_highlights, restore_held, spaces_dir, stays_in_space, write_atomically, HIGHLIGHTS,
     TRASH,
 };
-use orden_base::trees::trees_of;
+use orden_base::trees::{trees_in, trees_of, Trees};
 
 const MANIFEST: &str = "manifest.json";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
@@ -198,23 +198,50 @@ pub fn list_trash(app: AppHandle) -> Result<Vec<TrashEntry>, String> {
 pub async fn restore_trash(app: AppHandle, id: String) -> Result<String, String> {
     orden_base::lane::off_the_runtime(move || -> Result<String, String> {
         let base = spaces_dir(&app)?;
-        let back = restore_place(&app, &base, &id);
-        trees_of(&app, &[&back]).hold(|| -> Result<String, String> {
+        let dir = {
             let _guard = MANIFEST_LOCK.held();
-            let dir = trash_dir(&app)?;
-            restored(&base, &dir, &id)
-        })
+            trash_dir(&app)?
+        };
+        restored_held(&base, &dir, &id, |_| {})
     })
     .await
 }
-fn restore_place(app: &AppHandle, base: &Path, id: &str) -> String {
-    let _guard = MANIFEST_LOCK.held();
-    trash_dir(app)
-        .ok()
-        .and_then(|dir| read_manifest(&dir).into_iter().find(|entry| entry.id == id))
+fn restored_held(
+    base: &Path,
+    dir: &Path,
+    id: &str,
+    seen: impl Fn(Option<&Trees>),
+) -> Result<String, String> {
+    let mut looked = {
+        let _guard = MANIFEST_LOCK.held();
+        place_of(base, dir, id)
+    };
+    seen(None);
+    for _ in 0..2 {
+        let outcome = looked.hold(|| {
+            let _guard = MANIFEST_LOCK.held();
+            let now = place_of(base, dir, id);
+            if now != looked {
+                return Err(now);
+            }
+            seen(Some(&now));
+            Ok(restored(base, dir, id))
+        });
+        match outcome {
+            Ok(done) => return done,
+            Err(now) => looked = now,
+        }
+    }
+    Err("the trash changed while it was being restored, so try again".into())
+}
+fn place_of(base: &Path, dir: &Path, id: &str) -> Trees {
+    let back = read_manifest(dir)
+        .into_iter()
+        .find(|entry| entry.id == id)
         .and_then(|entry| restore_target(base, &entry).ok())
         .map(|target| target.to_string_lossy().into_owned())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    trees_in(Some(base), &[&back])
 }
 fn restored(base: &Path, dir: &Path, id: &str) -> Result<String, String> {
     let mut entries = read_manifest(dir);
@@ -362,8 +389,9 @@ fn is_name(name: &str) -> bool {
 mod tests {
     use super::{
         follows, is_name, is_slot, manifest_place, purge, read_manifest, recorded, restore_target,
-        trashed, write_manifest, TrashEntry, MANIFEST,
+        restored_held, trashed, write_manifest, TrashEntry, MANIFEST,
     };
+    use orden_base::trees::trees_in;
     use std::path::{Path, PathBuf};
 
     fn entry(id: &str, name: &str, from: &str) -> TrashEntry {
@@ -686,6 +714,31 @@ mod tests {
         std::os::unix::fs::symlink(&elsewhere, base.join("Work/Drop")).expect("a link out");
         assert!(super::restored(&base, &base.join(".trash"), &id).is_err());
         assert!(!elsewhere.join("x.md").exists());
+    }
+    #[test]
+    fn a_restore_whose_space_is_renamed_meanwhile_lands_under_the_new_space_s_lock() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let base = dir.path();
+        std::fs::create_dir_all(base.join("Alpha")).expect("a space");
+        std::fs::create_dir(base.join(".trash")).expect("the trash");
+        std::fs::write(base.join("Alpha/note.md"), "words").expect("a note");
+        let source = base.join("Alpha/note.md");
+        let (from, name) = manifest_place(base, &source).expect("a place");
+        let trash = base.join(".trash");
+        let id = trashed(&trash, &source, from, name, "note".into(), false, false).expect("in").id;
+        let held = std::sync::Mutex::new(Vec::new());
+        let back = restored_held(base, &trash, &id, |step| match step {
+            None => {
+                std::fs::rename(base.join("Alpha"), base.join("Beta")).expect("renamed");
+                follows(&trash, "Alpha", "Beta").expect("the trash follows");
+            }
+            Some(trees) => held.lock().unwrap().push(trees.clone()),
+        });
+        let beta = base.join("Beta/note.md");
+        assert_eq!(back, Ok(beta.to_string_lossy().into_owned()));
+        assert_eq!(std::fs::read_to_string(&beta).expect("back"), "words");
+        let beta = beta.to_string_lossy().into_owned();
+        assert_eq!(held.into_inner().unwrap(), [trees_in(Some(base), &[&beta])]);
     }
     fn a_space() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("a temp folder");

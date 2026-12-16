@@ -73,8 +73,9 @@ pub async fn print_pdf(app: AppHandle, request: tauri::ipc::Request<'_>) -> Resu
     let html = String::from_utf8(bytes.into_owned())
         .map_err(|_| "the page to write is not text".to_owned())?;
     let output = chosen(&app, &output)?.to_string_lossy().into_owned();
+    let trees = orden_base::trees::trees_of(&app, &[&output]);
     in_hidden_window(&app, html, PATIENCE, move |webview, done| {
-        printer::print(webview, &output, &page, done)
+        printer::print(webview, &output, &page, &trees, done)
     })
     .await
     .map_err(
@@ -230,6 +231,7 @@ fn written_alone(path: &std::path::Path, html: &str) -> std::io::Result<()> {
 mod printer {
     use super::{printing, PdfPage, Printable, Value, ENGINE, PATIENCE};
     use base64::Engine as _;
+    use orden_base::trees::Trees;
     use std::path::Path;
     use std::sync::mpsc::Sender;
 
@@ -237,6 +239,7 @@ mod printer {
         window: &Printable,
         output: &str,
         page: &PdfPage,
+        trees: &Trees,
         done: Sender<Result<(), String>>,
     ) -> Result<(), String> {
         let call = ENGINE.get().ok_or("the engine that prints was never handed over")?.call;
@@ -247,7 +250,7 @@ mod printer {
         if bytes.is_empty() {
             return Err("the engine printed nothing".into());
         }
-        orden_base::paths::write_atomically(Path::new(output), &bytes)?;
+        trees.hold(|| orden_base::paths::write_atomically(Path::new(output), &bytes))?;
         let _ = done.send(Ok(()));
         Ok(())
     }

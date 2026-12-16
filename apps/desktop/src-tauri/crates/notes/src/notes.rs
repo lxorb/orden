@@ -482,6 +482,27 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
+    #[test]
+    fn a_read_goes_through_while_its_space_is_held() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let note = dir.path().join("Alpha").join("read.md");
+        fs::create_dir_all(note.parent().expect("a folder")).expect("a space");
+        fs::write(&note, "words").expect("a note");
+        let shown = note.to_string_lossy().into_owned();
+        let trees = orden_base::trees::trees_in(Some(dir.path()), &[&shown]);
+        let (holding, held) = std::sync::mpsc::channel::<()>();
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let holder = std::thread::spawn(move || {
+            trees.hold(|| {
+                holding.send(()).expect("told");
+                let _ = wait.recv();
+            });
+        });
+        held.recv().expect("held");
+        assert_eq!(super::words_of(&note), Ok("words".to_string()));
+        go.send(()).expect("let go");
+        holder.join().expect("the holder");
+    }
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff];
     fn path(dir: &tempfile::TempDir, name: &str) -> String {
         dir.path().join(name).to_string_lossy().to_string()

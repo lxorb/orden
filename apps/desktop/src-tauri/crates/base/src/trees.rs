@@ -7,17 +7,24 @@ use tauri::AppHandle;
 
 static TREES: Mutex<BTreeMap<String, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trees(Vec<String>);
 pub fn trees_of(app: &AppHandle, paths: &[&str]) -> Trees {
-    let spaces = spaces_dir(app).ok();
-    Trees(paths.iter().map(|path| tree_key(spaces.as_deref(), Path::new(path))).collect())
+    trees_in(spaces_dir(app).ok().as_deref(), paths)
+}
+pub fn trees_in(spaces: Option<&Path>, paths: &[&str]) -> Trees {
+    let mut keys: Vec<String> =
+        paths.iter().map(|path| tree_key(spaces, Path::new(path))).collect();
+    keys.sort();
+    keys.dedup();
+    Trees(keys)
 }
 impl Trees {
     pub async fn held_off<T: Send + 'static>(self, work: impl FnOnce() -> T + Send + 'static) -> T {
         crate::lane::off_the_runtime(move || self.hold(work)).await
     }
-    pub fn hold<T>(self, work: impl FnOnce() -> T) -> T {
-        held(self.0, |_| {}, work)
+    pub fn hold<T>(&self, work: impl FnOnce() -> T) -> T {
+        held(self.0.clone(), |_| {}, work)
     }
 }
 fn tree_key(spaces: Option<&Path>, path: &Path) -> String {
@@ -115,17 +122,13 @@ mod tests {
         assert_eq!(hear.try_iter().collect::<Vec<_>>(), ["let go", "moved"]);
     }
     #[test]
-    fn a_held_space_holds_up_no_other_space_and_no_read() {
+    fn a_held_space_holds_up_no_other_space() {
         let spaces = spaces("other");
         let key = |rest: &[&str]| key(&spaces, rest);
         let (said, hear) = channel();
-        let dir = spaces.join("Alpha");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("read.md"), "words").unwrap();
-        let (writer, go) = holding(key(&["Alpha", "read.md"]), &said);
+        let (writer, go) = holding(key(&["Alpha", "note.md"]), &said);
         assert_eq!(heard(&hear), "holding");
         never_waits(vec![key(&["Beta", "note.md"])]);
-        assert_eq!(std::fs::read_to_string(dir.join("read.md")).unwrap(), "words");
         go.send(()).unwrap();
         writer.join().unwrap();
     }
