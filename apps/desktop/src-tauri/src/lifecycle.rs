@@ -157,15 +157,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_web::keyboard::window_came_back(app, &label);
         }
         RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { .. }, .. } => {
-            launch::told(&format!("window {label} asked to close"));
-            let quitting = state(app);
-            let documents = document_windows(app);
-            let others = documents.iter().filter(|window| window.label() != label).count();
-            let tray = orden_agents::shell::in_tray();
-            let to = on_close(quitting.now(), cfg!(target_os = "macos"), tray, others);
-            if documents.len() > others && to != quitting.now() {
-                quitting.set(to, folder(app).as_deref());
-            }
+            close_asked(app, &label);
         }
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {
             launch::told(&format!("window {label} destroyed"));
@@ -475,6 +467,17 @@ pub fn quit_state(app: &AppHandle) -> u8 {
 }
 pub fn leaving(app: &AppHandle) -> bool {
     app.try_state::<Quitting>().is_some_and(|quitting| decided(quitting.now()))
+}
+fn close_asked(app: &AppHandle, label: &str) {
+    launch::told(&format!("window {label} asked to close"));
+    let quitting = state(app);
+    let documents = document_windows(app);
+    let others = documents.iter().filter(|window| window.label() != label).count();
+    let tray = orden_agents::shell::in_tray();
+    let to = on_close(quitting.now(), cfg!(target_os = "macos"), tray, others);
+    if documents.len() > others && to != quitting.now() {
+        quitting.set(to, folder(app).as_deref());
+    }
 }
 fn decided(now: u8) -> bool {
     matches!(now, ASKING | LEAVING | CLOSING)
