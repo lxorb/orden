@@ -1,4 +1,4 @@
-import { inTurn, locksHere, locksWork, type Turn } from './locks'
+import { inTurn, locksHere, locksWork, TURN_HUNG_AFTER, type Turn } from './locks'
 import { pathKey } from './space-paths'
 
 export interface Said {
@@ -109,7 +109,7 @@ export const windows = /* @__PURE__ */ new Windows(() =>
 )
 const FILE_TURN_AT_MOST = 3_000
 export const oneWriteAt = <T>(path: string, run: (turn: Turn) => Promise<T>): Promise<T> =>
-  inTurn(() => `orden:file:${pathKey(path)}`, run, FILE_TURN_AT_MOST)
+  inTurn(() => `orden:file:${pathKey(path)}`, run, FILE_TURN_AT_MOST, TURN_HUNG_AFTER)
 export function turnsAt<T>(paths: readonly string[], run: (turn: Turn) => Promise<T>): Promise<T> {
   const [first, ...rest] = [...new Map(paths.map((path) => [pathKey(path), path])).entries()]
     .sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))

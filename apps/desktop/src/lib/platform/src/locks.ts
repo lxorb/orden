@@ -52,6 +52,7 @@ class TurnLost extends Error {
 }
 const freeTurn: Turn = { write: async (work) => work() }
 const ASK_EVERY = 1_000
+export const TURN_HUNG_AFTER = 30_000
 const SILENT_FOR = 15
 const heldHere = new Map<string, number>()
 const answers = new Map<string, Set<() => void>>()
@@ -184,7 +185,12 @@ let showWaiting: ((until: Promise<unknown>) => void) | null = null
 export function whileWaiting(show: (until: Promise<unknown>) => void): void {
   showWaiting = show
 }
-export async function inTurn<T>(name: () => string, run: (turn: Turn) => Promise<T>, patience: number): Promise<T> {
+export async function inTurn<T>(
+  name: () => string,
+  run: (turn: Turn) => Promise<T>,
+  patience: number,
+  hungAfter?: number,
+): Promise<T> {
   const locks = locksHere()
   if (!locks || !(await locksWork(locks))) return run(freeTurn)
   turnLine()
@@ -214,19 +220,26 @@ export async function inTurn<T>(name: () => string, run: (turn: Turn) => Promise
         } catch (error) {
           if (!(error instanceof TurnLost && error.turn === turn)) throw error
           letGo()
-          return inTurn(name, run, patience)
+          return inTurn(name, run, patience, hungAfter && hungAfter * 2)
         }
       })().then(resolve, reject)
     }
     let held = false
+    let release = (): void => undefined
     const granted = () => {
       if (started) return undefined
       held = true
       holding(key, 1)
       still = stillHeld(key)
-      return go()?.finally(letGo)
+      return new Promise<void>((freed) => {
+        release = freed
+        void go()?.finally(letGo)
+        if (hungAfter !== undefined) after(hungAfter, giveUp)
+      })
     }
     const letGo = () => {
+      release()
+      clearTimeout(timer)
       if (!held) return
       held = false
       holding(key, -1)
@@ -236,10 +249,18 @@ export async function inTurn<T>(name: () => string, run: (turn: Turn) => Promise
       letGo()
       void go()
     }
-    const timer = setTimeout(() => {
-      if (heldHere.has(key)) void go()
-      else if (turnLine()) showWaiting?.(beginning)
-    }, patience)
+    const giveUp = () => {
+      lost = true
+      letGo()
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const after = (wait: number, then: () => void) => {
+      clearTimeout(timer)
+      timer = setTimeout(then, wait)
+    }
+    after(patience, () => {
+      if (!heldHere.has(key) && turnLine()) showWaiting?.(beginning)
+    })
     const watching = setTimeout(() => {
       if (!started && turnLine())
         watch(

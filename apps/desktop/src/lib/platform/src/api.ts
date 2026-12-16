@@ -33,6 +33,7 @@ export {
   locksWork,
   stillHeld,
   whileWaiting,
+  TURN_HUNG_AFTER,
 } from './locks'
 export type { Turn } from './locks'
 export { collectErrors, log, recentLog, tokensOut } from './log'

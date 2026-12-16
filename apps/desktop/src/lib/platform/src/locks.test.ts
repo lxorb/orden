@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
-import { freed, ifFree, inTurn, locksWork } from './locks'
+import { fakeLocks } from '../../../../test/fake-locks'
+import { freed, ifFree, inTurn, locksWork, TURN_HUNG_AFTER } from './locks'
 
 type Run = (lock: Lock | null) => unknown
 interface Holding {
@@ -119,42 +120,108 @@ test('a file another window holds past the patience is waited for, never written
   await mine
   expect(ran).toEqual(['here'])
 })
-test('a turn this window itself holds past the patience still goes on', async () => {
-  using(browser().as(1))
-  const ran: string[] = []
-  const outer = inTurn(
-    () => 'orden:file:b',
-    () =>
-      inTurn(
-        () => 'orden:file:b',
-        async () => void ran.push('inner'),
+const realLocks = globalThis.navigator.locks
+const anotherWindow = () => {
+  vi.resetModules()
+  return import('./locks')
+}
+const bothLocks = [
+  ['the real locks', () => realLocks],
+  ['the stand-in locks', fakeLocks],
+] as const
+test.each(
+  bothLocks.flatMap(([name, locks]) => (['reading', 'writing'] as const).map((hung) => [name, hung, locks] as const)),
+)(
+  'with %s, a turn hung while %s past its limit gives itself up to a writer in the same window, its holder reads again instead of writing over that writer, and a run again that hangs gives itself up past twice the limit',
+  async (_, hung, locks) => {
+    using(locks())
+    let disk = 'X'
+    let runs = 0
+    let held: () => void = () => undefined
+    let holding = new Promise<void>((done) => (held = done))
+    let resume: () => void = () => undefined
+    const stuck = () => new Promise<void>((done) => (resume = done))
+    const holder = inTurn(
+      () => `orden:file:hung-${hung}`,
+      async (turn) => {
+        runs += 1
+        const was = disk
+        if (runs <= 2) {
+          held()
+          await (hung === 'reading' && runs === 1 ? stuck() : turn.write(stuck))
+        }
+        await turn.write(() => (disk = `${was}+mine`))
+      },
+      3_000,
+      TURN_HUNG_AFTER,
+    )
+    let timers = 0
+    for (const [round, word] of ['Z', 'Y'].entries()) {
+      await holding
+      holding = new Promise<void>((done) => (held = done))
+      const sync = inTurn(
+        () => `orden:file:hung-${hung}`,
+        (turn) => turn.write(() => (disk = `${disk}${word}`)),
         3_000,
-      ),
-    3_000,
-  )
-  await vi.advanceTimersByTimeAsync(3_100)
-  await outer
-  expect(ran).toEqual(['inner'])
-})
-test('a turn this window itself holds is never taken from it while a turn inside waits out a long patience', async () => {
-  using(browser().as(1))
-  const ran: string[] = []
-  const outer = inTurn(
-    () => 'orden:file:h',
-    async (turn) => {
-      await inTurn(
-        () => 'orden:file:h',
-        async () => void ran.push('inner'),
-        30_000,
+        TURN_HUNG_AFTER,
       )
-      return turn.write(() => 'outer wrote')
-    },
-    3_000,
-  )
-  await vi.advanceTimersByTimeAsync(31_000)
-  expect(await outer).toBe('outer wrote')
-  expect(ran).toEqual(['inner'])
-})
+      await vi.advanceTimersByTimeAsync(TURN_HUNG_AFTER * 2 ** round + 100)
+      await sync
+      timers = vi.getTimerCount()
+      resume()
+    }
+    await holder
+    expect(disk).toBe('XZY+mine')
+    expect(runs).toBe(3)
+    expect(vi.getTimerCount()).toBe(timers)
+  },
+)
+test.each(
+  bothLocks.flatMap(([name, locks]) =>
+    (
+      [
+        ['ab', 4_000, 'before', 'this', 'file', 'ab'],
+        ['ab', 10_000, 'before', 'this', 'file', 'ab'],
+        ['ab', 4_000, 'while', 'this', 'file', 'ab'],
+        ['ab', 4_000, 'while', 'another', 'file', 'ab'],
+        ['ab', 35_000, 'before', 'this', 'other', 'ab'],
+        ['a', 35_000, 'before', 'this', 'file', 'aa'],
+        ['ab', 35_000, 'before', 'another', 'file', 'abab'],
+        ['a', 70_000, 'before', 'this', 'file', 'aaa'],
+      ] as const
+    ).map((row) => [name, ...row, locks] as const),
+  ),
+)(
+  'with %s, writers %s each slow for %i ms %s they write, in %s window, on a %s turn, all finish and keep every word, run as %s',
+  async (_, words, slow, when, where, kind, ran, locks) => {
+    using(locks())
+    let disk = 'X'
+    const runs: string[] = []
+    const late = () => new Promise((later) => setTimeout(later, slow))
+    const writer = (word: string, turns: typeof inTurn) =>
+      turns(
+        () => `orden:${kind}:slow-${words}-${slow}-${when}-${where}`,
+        async (turn) => {
+          runs.push(word)
+          await turn.write(() => undefined)
+          const was = disk
+          if (when === 'before') await late()
+          await turn.write(async () => {
+            if (when === 'while') await late()
+            disk = `${was}${word}`
+          })
+        },
+        3_000,
+        kind === 'file' ? TURN_HUNG_AFTER : undefined,
+      )
+    const all = [writer('a', inTurn)]
+    if (words === 'ab') all.push(writer('b', where === 'another' ? (await anotherWindow()).inTurn : inTurn))
+    await vi.advanceTimersByTimeAsync(5 * slow)
+    await Promise.all(all)
+    expect(disk).toBe(`X${words}`)
+    expect(runs.join('')).toBe(ran)
+  },
+)
 test('a window whose locks are slow, where locks answered before, waits for them', async () => {
   await locksWork(browser().as(1))
   const slow = browser(5_000).as(2)
@@ -250,22 +317,26 @@ test.each([
     using(one.as(1))
     let disk = 'base'
     let resume: () => void = () => undefined
+    let held: () => void = () => undefined
+    const holding = new Promise<void>((done) => (held = done))
     let runs = 0
     const stale = inTurn(
       () => 'orden:file:f',
       async (turn) => {
         runs += 1
         const read = disk
-        if (runs === 1) await new Promise<void>((done) => (resume = done))
+        if (runs === 1) {
+          held()
+          await new Promise<void>((done) => (resume = done))
+        }
         await turn.write(() => (disk = `${read}+A`))
       },
       3_000,
     )
-    await vi.advanceTimersByTimeAsync(10)
+    await holding
     const line = ours()
     if (line) line.stuck = true
-    vi.resetModules()
-    const other = await import('./locks')
+    const other = await anotherWindow()
     using(one.as(2))
     let done: () => void = () => undefined
     const taking = other.inTurn(

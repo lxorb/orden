@@ -109,7 +109,7 @@ vi.mock('../../save-place/src/api', () => ({
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
 const { fakeLocks } = await import('../../../../test/fake-locks')
-const { GIVE_UP } = await import('../../parting/src/api')
+const { TURN_HUNG_AFTER } = await import('../../platform/src/api')
 const { workspace } = await import('./workspace.svelte')
 await (await (await import('./api')).acrossStarting()).startAcross()
 await import('../../workspace-ports')
@@ -2378,9 +2378,9 @@ describe('a note writes itself, wherever it is', () => {
     const deleted = { yet: false }
     const deleting = workspace.remove('/space/a.md', false).then(() => (deleted.yet = true))
     let waited = 0
-    for (; !deleted.yet && waited < 30_000; waited += 500) await vi.advanceTimersByTimeAsync(500)
+    for (; !deleted.yet && waited < 2 * TURN_HUNG_AFTER; waited += 500) await vi.advanceTimersByTimeAsync(500)
     vi.stubGlobal('navigator', real)
-    expect(waited).toBeLessThanOrEqual(GIVE_UP + 3_000 + 500)
+    expect(waited).toBeLessThanOrEqual(TURN_HUNG_AFTER + 500)
     await deleting
     expect(sent.map((one) => one.command)).toContain('trash_item')
     holding.write = null
