@@ -9,6 +9,8 @@ import {
   isPictureCopy,
   onDisk,
   oneWriteAt,
+  pathKey,
+  type Turn,
 } from '../../platform/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
@@ -48,33 +50,57 @@ const stamped = (path: string) =>
       )
 const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileThere(path) : stamped(path))
 const look = (path: string): Promise<Read> => lookOnDisk(path, !isNative())
+function turnsAt<T>(paths: readonly string[], run: (turn: Turn) => Promise<T>): Promise<T> {
+  const [first, ...rest] = [...new Map(paths.map((path) => [pathKey(path), path])).entries()]
+    .sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
+    .map(([, path]) => path)
+  if (first === undefined) return run({ write: async (work) => work() })
+  return oneWriteAt(first, (outer) =>
+    turnsAt(rest, (inner) => run({ write: (work) => outer.write(() => inner.write(work)) })),
+  )
+}
 function diskOf(telling: Telling): Disk {
-  const trashed = async (path: string, kind: FileKind) => {
-    const { id } = await invoke<{ id: string }>('trash_item', {
+  const acting = <T>(
+    path: string,
+    also: readonly string[],
+    act: (turn: Turn) => Promise<T>,
+    then: (done: T) => unknown,
+  ) =>
+    telling.holdingWrites(
       path,
-      kind: kind === 'folder' ? 'folder' : 'note',
-      alone: true,
-      arrived: true,
-    })
-    await telling.gone(path, kind, id)
-  }
-  const holding = (path: string, run: () => Promise<void>) =>
-    telling.holdingWrites(path, run, () => Promise.reject(new Error(`${path} has a write that has not answered`)))
+      async () => {
+        await then(await turnsAt([path, ...also], act))
+      },
+      () => Promise.reject(new Error(`${path} has a write that has not answered`)),
+    )
+  const trashing = (path: string, kind: FileKind, turn: Turn) =>
+    turn.write(() =>
+      invoke<{ id: string }>('trash_item', {
+        path,
+        kind: kind === 'folder' ? 'folder' : 'note',
+        alone: true,
+        arrived: true,
+      }),
+    )
   return {
     look,
     async write(path, text, was) {
       await into(telling, path)
       const fresh = !(await stamped(path))
       await invoke('create_folder', { path: parentOf(path), arrived: true }).catch(() => undefined)
-      await holding(path, async () => {
-        await oneWriteAt(path, async (turn) => {
+      await acting(
+        path,
+        [],
+        async (turn) => {
           if (!asSeen(await look(path), was)) throw new ChangedSince(path)
           await turn.write(() => invoke('write_note', { path, content: text, arrived: true }))
           telling.said?.(path, text)
-        })
-        links.noteSaved(path, text, true)
-        telling.written(path, fresh)
-      })
+        },
+        () => {
+          links.noteSaved(path, text, true)
+          telling.written(path, fresh)
+        },
+      )
     },
     keep: (path, text) =>
       invoke('snapshot_note', { path, content: text }).then(
@@ -85,29 +111,41 @@ function diskOf(telling: Telling): Disk {
       await into(telling, to)
       await invoke('create_folder', { path: parentOf(to), arrived: true }).catch(() => undefined)
       const hold = kind === 'file' && holderOf(to) !== null
-      await holding(from, async () => {
-        await invoke('rename_note', { from, to, alone: true, arrived: true, ...(hold ? { hold } : {}), ...raw() })
-        await telling.moved(from, to, kind)
-      })
+      await acting(
+        from,
+        [to],
+        (turn) =>
+          turn.write(() =>
+            invoke('rename_note', { from, to, alone: true, arrived: true, ...(hold ? { hold } : {}), ...raw() }),
+          ),
+        () => telling.moved(from, to, kind),
+      )
     },
     async remove(path, kind) {
       await into(telling, path)
-      await holding(path, async () => {
-        const found = kind === 'file' ? await look(path) : null
-        if (found?.kind === 'text' && found.text.trim()) {
-          await invoke('snapshot_note', { path, content: found.text }).catch(() => undefined)
-        }
-        if (!syncDeletes(path, kind) || found?.kind === 'unread') {
-          await trashed(path, kind)
-          return
-        }
-        await invoke('delete_note', { path })
-        await telling.gone(path, kind)
-      })
+      await acting(
+        path,
+        [],
+        async (turn) => {
+          const found = kind === 'file' ? await look(path) : null
+          if (found?.kind === 'text' && found.text.trim()) {
+            await invoke('snapshot_note', { path, content: found.text }).catch(() => undefined)
+          }
+          if (!syncDeletes(path, kind) || found?.kind === 'unread') return (await trashing(path, kind, turn)).id
+          await turn.write(() => invoke('delete_note', { path }))
+          return undefined
+        },
+        (back) => (back === undefined ? telling.gone(path, kind) : telling.gone(path, kind, back)),
+      )
     },
     trash: async (path) => {
       await into(telling, path)
-      await holding(path, () => trashed(path, 'file'))
+      await acting(
+        path,
+        [],
+        (turn) => trashing(path, 'file', turn),
+        ({ id }) => telling.gone(path, 'file', id),
+      )
     },
     async mkdir(path) {
       await into(telling, path)

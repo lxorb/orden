@@ -421,48 +421,109 @@ describe('a write by sync', () => {
     expect(notes.get('/s/Plan.md')).toBe('from there\n')
   })
 })
+function fileTurns() {
+  let goOn!: () => void
+  const second = new Promise<void>((go) => (goOn = go))
+  const tails = new Map<string, Promise<unknown>>()
+  const asked: string[] = []
+  const locks = {
+    request(name: string, ...rest: unknown[]) {
+      const run = rest.at(-1) as (lock: unknown) => unknown
+      const options = (rest.length > 1 ? rest[0] : {}) as { ifAvailable?: boolean }
+      if (options.ifAvailable) return Promise.resolve(run({ name }))
+      if (name.startsWith('orden:file:') && asked.push(name) === 2) goOn()
+      const done = (tails.get(name) ?? Promise.resolve()).then(() => run({ name }))
+      tails.set(
+        name,
+        done.catch(() => undefined),
+      )
+      return done
+    },
+  }
+  vi.stubGlobal('navigator', { locks })
+  return { second, goOn, asked }
+}
+const holdingOnly = {
+  written: () => undefined,
+  moved: () => Promise.resolve(),
+  gone: () => Promise.resolve(),
+  holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+} as unknown as Parameters<typeof appWorld>[1]
+async function rewritingWhile(path: string, act: (disk: ReturnType<typeof appWorld>['disk']) => Promise<void>) {
+  const { second, goOn } = fileTurns()
+  try {
+    const { disk } = appWorld(() => null, holdingOnly)
+    let reading!: () => void
+    const read = new Promise<void>((go) => (reading = go))
+    const retargeting = oneWriteAt(path, async (turn) => {
+      const words = await invoke<string>('read_note', { path })
+      reading()
+      await second
+      await turn.write(() => invoke('write_note', { path, content: `${words}[[Trip]]\n` }))
+    })
+    await read
+    const synced = act(disk)
+    void synced.catch(() => undefined).finally(goOn)
+    return { synced, retargeting }
+  } catch (error) {
+    vi.unstubAllGlobals()
+    throw error
+  }
+}
 describe('a write by sync beside another write of the file in its turn', () => {
   test('waits for that turn and does not write over what it wrote', async () => {
     const PLAN = '/s/Plan.md'
-    let goOn!: () => void
-    const gate = new Promise<void>((go) => (goOn = go))
-    const tails = new Map<string, Promise<unknown>>()
-    let asked = 0
-    const locks = {
-      request(name: string, ...rest: unknown[]) {
-        const run = rest.at(-1) as (lock: unknown) => unknown
-        const options = (rest.length > 1 ? rest[0] : {}) as { ifAvailable?: boolean }
-        if (options.ifAvailable) return Promise.resolve(run({ name }))
-        if (name.startsWith('orden:file:') && ++asked === 2) goOn()
-        const done = (tails.get(name) ?? Promise.resolve()).then(() => run({ name }))
-        tails.set(
-          name,
-          done.catch(() => undefined),
-        )
-        return done
-      },
-    }
-    vi.stubGlobal('navigator', { locks })
     try {
-      const { disk } = appWorld(() => null, {
-        written: () => undefined,
-        holdingWrites: (_from: string, run: () => Promise<void>) => run(),
-      } as unknown as Parameters<typeof appWorld>[1])
-      const arrived = invoke
-      let reading!: () => void
-      const read = new Promise<void>((go) => (reading = go))
-      const retargeting = oneWriteAt(PLAN, async (turn) => {
-        const words = await arrived<string>('read_note', { path: PLAN })
-        reading()
-        await gate
-        await turn.write(() => arrived('write_note', { path: PLAN, content: `${words}[[Trip]]\n` }))
-      })
-      await read
-      const synced = disk.write(PLAN, '# Plan\nfrom there\n', { kind: 'text', text: '# Plan\n' })
-      void synced.catch(() => undefined).finally(goOn)
+      const { synced, retargeting } = await rewritingWhile(PLAN, (disk) =>
+        disk.write(PLAN, '# Plan\nfrom there\n', { kind: 'text', text: '# Plan\n' }),
+      )
       await expect(synced).rejects.toMatchObject({ name: 'ChangedSince' })
       await retargeting
       expect(notes.get(PLAN)).toBe('# Plan\n[[Trip]]\n')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+describe('a move, a removal or a trashing by sync beside a rewrite of the file in its turn', () => {
+  const PLAN = '/s/Plan.md'
+  for (const [name, act] of [
+    ['a removal', (disk: ReturnType<typeof appWorld>['disk']) => disk.remove(PLAN, 'file')],
+    [
+      'a trashing',
+      (disk: ReturnType<typeof appWorld>['disk']) => disk.trash?.(PLAN) ?? Promise.reject(new Error('no trash')),
+    ],
+  ] as const) {
+    test(`${name} waits for that turn, so the rewrite does not bring the file back`, async () => {
+      try {
+        const { synced, retargeting } = await rewritingWhile(PLAN, act)
+        await Promise.all([synced, retargeting])
+        expect(notes.has(PLAN)).toBe(false)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+  }
+  test('a move waits for that turn, so the rewrite goes with the file and leaves none behind', async () => {
+    try {
+      const { synced, retargeting } = await rewritingWhile(PLAN, (disk) => disk.move(PLAN, '/s/Trip/Plan.md', 'file'))
+      await Promise.all([synced, retargeting])
+      expect(notes.has(PLAN)).toBe(false)
+      expect(notes.get('/s/Trip/Plan.md')).toBe('# Plan\n[[Trip]]\n')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  test('a move takes the turns of both paths in one order, whichever way it goes', async () => {
+    const { asked } = fileTurns()
+    try {
+      const { disk } = appWorld(() => null, holdingOnly)
+      notes.set('/s/B.md', 'b')
+      await disk.move('/s/B.md', '/s/A.md', 'file')
+      const there = asked.splice(0)
+      await disk.move('/s/A.md', '/s/B.md', 'file')
+      expect(there).toHaveLength(2)
+      expect(asked).toEqual(there)
     } finally {
       vi.unstubAllGlobals()
     }
