@@ -59,6 +59,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
   let live = false
   let moved: (() => void) | null = null
   let reading: (() => void) | null = null
+  let held: { reached: () => void; until: Promise<void> } | null = null
   const documents: NoteDoc[] = []
   const heard: FileOp[] = []
   const owed: NoteDoc[] = []
@@ -87,8 +88,15 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     read: async (path) => {
       await Promise.resolve()
       const read = failing ? null : (disk.get(path) ?? null)
-      reading?.()
+      const run = reading
       reading = null
+      run?.()
+      const gate = held
+      held = null
+      if (gate) {
+        gate.reached()
+        await gate.until
+      }
       return read
     },
     exists: async (path) => disk.has(path) || failing,
@@ -129,6 +137,13 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
   const whileReading = (run: () => void) => {
     reading = run
   }
+  const holdRead = () => {
+    let release: () => void = () => undefined
+    let reached: () => void = () => undefined
+    const at = new Promise<void>((done) => (reached = done))
+    held = { reached, until: new Promise<void>((done) => (release = done)) }
+    return { at, release }
+  }
   const renamedSoon = (note: NoteDoc, to: string) => {
     moved = () => {
       note.path = to
@@ -150,6 +165,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     liveWithOthers,
     renamedSoon,
     whileReading,
+    holdRead,
     draftOf: (note: NoteDoc) => desk.draftOf(note),
   }
 }
@@ -528,6 +544,55 @@ describe('around one write', () => {
     expect(inB.path).toBe('/Notes/Moved.md')
     expect(b.owed).toEqual([inB])
     expect(disk.has(PATH)).toBe(false)
+  })
+})
+describe('without locks, a read that another write of the same note overtook (lxorb/orden-issues#2285)', () => {
+  beforeEach(() => vi.stubGlobal('navigator', {}))
+  test('a write does not put the old file back over the words written meanwhile and typed since', async () => {
+    const { disk, b } = twoWindows()
+    const inB = b.open(BASE)
+    b.type(inB, 'typed ')
+    await b.across.heardSoFar()
+    const read = b.holdRead()
+    const slow = b.save(inB)
+    await read.at
+    await b.save(inB)
+    b.type(inB, 'more ')
+    read.release()
+    await slow
+    expect(disk.get(PATH)).toBe(`${BASE}typed more `)
+    expect(inB.latest).toBe(`${BASE}typed more `)
+  })
+  test('news of the file does not take the old file back into the note', async () => {
+    const { disk, b } = twoWindows()
+    const inB = b.open(BASE)
+    b.type(inB, 'typed ')
+    await b.across.heardSoFar()
+    const read = b.holdRead()
+    const hearing = b.across.wroteHere(PATH)
+    await read.at
+    await b.save(inB)
+    read.release()
+    await hearing
+    expect(disk.get(PATH)).toBe(`${BASE}typed `)
+    expect(inB.latest).toBe(`${BASE}typed `)
+  })
+  test('a write whose every read is overtaken stops after a few and is refused, its words kept', async () => {
+    const { disk, b } = twoWindows()
+    const inB = b.open(BASE)
+    b.type(inB, 'typed ')
+    await b.across.heardSoFar()
+    let reads = 0
+    const overtaken = () => {
+      reads += 1
+      inB.onDisk = `${BASE}${String(reads)}`
+      if (reads < 10) b.whileReading(overtaken)
+    }
+    b.whileReading(overtaken)
+    await expect(b.save(inB)).rejects.toThrow(PATH)
+    expect(reads).toBe(3)
+    expect(disk.get(PATH)).toBe(BASE)
+    expect(inB.latest).toBe(`${BASE}typed `)
   })
 })
 function savingLikeTheCrate(window: ReturnType<typeof aWindow>, disk: Map<string, string>) {

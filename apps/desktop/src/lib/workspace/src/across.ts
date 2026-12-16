@@ -44,6 +44,7 @@ export interface Written {
 }
 const GONE = Symbol('gone')
 const RENAME_NEWS = 500
+const READS = 3
 const asText = (note: NoteDoc) =>
   note.kind === 'note' && (note.path === null || !(isCanvasTarget(note.path) || isPagesTarget(note.path)))
 const holdingBack = (note: NoteDoc) => note.live.holdingBack
@@ -115,7 +116,27 @@ export class Across {
     turn: Turn,
   ): Promise<Written | typeof GONE | null> {
     if (this.letGo(note, path)) return null
-    const disk = await this.onTheDisk(path)
+    return this.steady(
+      note,
+      () => this.onTheDisk(path),
+      (disk) => this.met(note, path, write, turn, disk),
+    )
+  }
+  private async steady<T>(note: NoteDoc, read: () => Promise<string | null>, then: (disk: string | null) => T) {
+    for (let reads = 0; reads < READS; reads += 1) {
+      const known = note.onDisk
+      const disk = await read()
+      if (note.onDisk === known) return then(disk)
+    }
+    throw new Error(`${note.path ?? 'a draft'} was written here during every read`)
+  }
+  private async met(
+    note: NoteDoc,
+    path: string,
+    write: (words: string) => Promise<unknown>,
+    turn: Turn,
+    disk: string | null,
+  ): Promise<Written | typeof GONE | null> {
     if (this.elsewhere(note, path)) return null
     if (disk === null && note.onDisk !== null) {
       const reachable = await this.desk.reachable(path)
@@ -197,8 +218,13 @@ export class Across {
         this.desk.owed(note)
         return
       }
-      const disk = await this.onTheDisk(path).catch(() => null)
-      if (disk !== null && disk !== note.onDisk) await turn.write(() => this.tookFromDisk(note, path, disk))
+      await this.steady(
+        note,
+        () => this.onTheDisk(path).catch(() => null),
+        async (disk) => {
+          if (disk !== null && disk !== note.onDisk) await turn.write(() => this.tookFromDisk(note, path, disk))
+        },
+      )
     })
   }
   private async tookFromDisk(note: NoteDoc, path: string, disk: string) {
