@@ -19,9 +19,9 @@ import { applied, appliedToFile, type Edit, endingsLike } from '@orden/scan/sear
 import { links, type Retargeting } from '../../link-index/src/api'
 import type { HoldCheck } from '@orden/sync-core'
 import { keptAway } from '../../away/src/api'
-import type { Bookmark, Entry } from '@orden/contracts'
+import { absurd, type Bookmark, type Entry, type Saved } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
-import { type NoteDoc, writeEdited } from '../../documents/src/api'
+import type { NoteDoc } from '../../documents/src/api'
 import { writeFile, writeNewNote } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import type { Binning, FileAction, FileActions, Kept } from '../../file-undo/src/api'
@@ -32,6 +32,7 @@ export interface PutsBack {
   readonly archive: Archive
   openEntry(path: string, how?: { activate?: boolean }): Promise<void>
   documentAt(path: string): NoteDoc | null
+  saveNow(note: NoteDoc, path: string): Promise<Saved>
   entryAt(path: string): Entry | null
   reload(path: string, content: string): void
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
@@ -357,18 +358,32 @@ async function unarchive(ws: PutsBack, action: Extract<FileAction, { kind: 'arch
 }
 async function putWordsBack(ws: PutsBack, action: Extract<FileAction, { kind: 'replace' }>) {
   for (const note of action.notes) {
-    if (ws.documentAt(note.path)) continue
+    if (note.down || ws.documentAt(note.path)) continue
     const now = await readText(note.path)
     if (now === null) throw new Error(`${note.path} will not read, so nothing is written over it`)
   }
   for (const note of action.notes) {
+    if (note.down) continue
     const open = ws.documentAt(note.path)
     if (open) {
-      open.flush()
-      const knew = open.onDisk
-      open.take(note.edits, note.after)
-      const written = await writeEdited(open, note.path, knew)
-      if (written !== null) links.noteSaved(note.path, written)
+      if (note.taken !== open.key) {
+        open.flush()
+        if (note.taken === undefined) open.take(note.edits, note.after)
+        else await mergeBack(open, note)
+        note.taken = open.key
+      }
+      const saved = await ws.saveNow(open, note.path)
+      switch (saved.kind) {
+        case 'written':
+        case 'deferred':
+          break
+        case 'refused':
+        case 'gone':
+          throw new Error(`${note.path} was not written: ${saved.why}`)
+        default:
+          absurd(saved)
+      }
+      note.down = true
       continue
     }
     const down = await oneWriteAt(note.path, async (turn) => {
@@ -380,7 +395,19 @@ async function putWordsBack(ws: PutsBack, action: Extract<FileAction, { kind: 'r
       return words
     })
     links.noteSaved(note.path, down)
+    note.down = true
   }
+  for (const note of action.notes) {
+    delete note.taken
+    delete note.down
+  }
+}
+async function mergeBack(open: NoteDoc, note: { content: string; after: string }) {
+  const { mergedOn } = await import('@orden/sync-core')
+  const content = note.content.replace(/\r\n?/g, '\n')
+  const merged = mergedOn(note.after.replace(/\r\n?/g, '\n'), open.text, content)
+  const edit = oneEdit(open.text, merged)
+  if (edit) open.edited([edit], merged)
 }
 function carriedPast(note: { after: string; edits: readonly Edit[] }, file: string, now: string): string {
   const since = oneEdit(note.after, now)

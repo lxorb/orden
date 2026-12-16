@@ -1,19 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { providePort } from '@orden/contracts'
-import {
-  type Across,
-  draftFile,
-  hasWords,
-  holdsWords,
-  isDraft,
-  meetAcross,
-  NoteDoc,
-  Tab,
-  unixLines,
-  writeEdited,
-} from '../src/api'
+import { type Across, draftFile, hasWords, holdsWords, isDraft, NoteDoc, Tab, unixLines } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
@@ -55,85 +43,65 @@ describe('an open document', () => {
     expect(holdsWords('terminal')).toBe(false)
     expect(unixLines('a\r\nb\rc')).toBe('a\nb\nc')
   })
-  test('with no writer met, words are not written another way, and stay in the note', async () => {
+  test('with no writer met, there is no writer to write with', async () => {
     vi.resetModules()
-    const ports = await import('@orden/contracts')
-    const asked: string[] = []
-    ports.providePort('backend.web', {
-      invoke: <T>(command: string) => {
-        asked.push(command)
-        return Promise.resolve(null as T)
-      },
-    })
-    ports.providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
     const fresh = await import('../src/api')
-    const doc = note('words', '/s/Plan.md')
-    expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBeNull()
-    expect(asked.filter((command) => command === 'write_note')).toEqual([])
-    expect(doc.dirty).toBe(true)
-    expect(doc.text).toBe('words')
+    await expect(fresh.writer()).rejects.toThrow('no writer for open notes')
   })
   test('a writer that failed to load is fetched again for the next write, and one that loaded is fetched once', async () => {
     vi.resetModules()
     const fresh = await import('../src/api')
     let tries = 0
+    const found: Across = {
+      wroteHere: () => undefined,
+      listed: () => undefined,
+      writing: (one: NoteDoc) => Promise.resolve({ words: one.text, revision: one.revision }),
+    }
     fresh.fetchAcross(() => {
       tries += 1
       if (tries === 1) return Promise.reject(new Error('the chunk did not load'))
-      return Promise.resolve({
-        wroteHere: () => undefined,
-        owe: () => undefined,
-        listed: () => undefined,
-        writing: (one: NoteDoc) => Promise.resolve({ words: one.text, revision: one.revision }),
-      })
+      return Promise.resolve(found)
     })
-    const doc = note('words', '/s/Plan.md')
-    expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBeNull()
-    expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBe('words')
-    expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBe('words')
+    await expect(fresh.writer()).rejects.toThrow('the chunk did not load')
+    await expect(fresh.writer()).resolves.toBe(found)
+    await expect(fresh.writer()).resolves.toBe(found)
     expect(tries).toBe(2)
   })
-  test('words go through sync while it writes across, and a write that fails before is owed', async () => {
-    const owed: string[] = []
-    const through: string[] = []
-    const across: Across = {
-      wroteHere: () => undefined,
-      owe: (one) => owed.push(one.text),
-      listed: () => undefined,
-      writing: (one, path) => {
-        through.push(path)
-        return Promise.resolve({ words: one.text, revision: one.revision })
-      },
-    }
-    meetAcross(across)
+  test('a change taken in by a tool is not taken for written until it is', () => {
     const doc = note('words', '/s/Plan.md')
-    expect(await writeEdited(doc, '/s/Plan.md', null)).toBe('words')
-    expect(through).toEqual(['/s/Plan.md'])
-    expect(doc.dirty).toBe(false)
-    const refused = await writeEdited(doc, '/s/Plan.md', null, () => Promise.reject(new Error('locked')))
-    expect(refused).toBeNull()
-    expect(owed).toEqual(['words'])
-  })
-  test('words of a note in a space shared to read are not written, nor owed to be written again, and stay in the note', async () => {
-    const owed: string[] = []
-    meetAcross({
-      wroteHere: () => undefined,
-      owe: (one) => owed.push(one.text),
-      listed: () => undefined,
-      writing: (one, _path, write) => write(one.text).then(() => ({ words: one.text, revision: one.revision })),
-    })
-    const gate = providePort('writes.gate', {
-      refuses: (path) => (path.startsWith('/Theirs/') ? 'read' : null),
-      holdsSpaceAt: () => false,
-    })
-    const doc = note('my words', '/Theirs/Plan.md')
-    const said = await writeEdited(doc, '/Theirs/Plan.md', null)
-    gate()
-    providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
-    expect(said).toBeNull()
-    expect(owed).toEqual([])
-    expect(doc.text).toBe('my words')
+    doc.onDisk = 'words'
+    doc.edited([{ from: 0, to: 0, insert: 'new ' }], 'new words')
     expect(doc.dirty).toBe(true)
+    expect(doc.onDisk).toBe('words')
+    doc.take([{ from: 0, to: 4, insert: '' }], 'new words', true)
+    expect(doc.dirty).toBe(false)
+    expect(doc.onDisk).toBe('words')
+  })
+  test('an open note’s file is written by nothing but Saving', async () => {
+    const LIB = join(HERE, '..')
+    const all = sources(LIB).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))
+    expect(all.filter((one) => /\.writing\(\w+, /.test(one.text)).map((one) => one.at)).toEqual([
+      'workspace/src/saving.svelte.ts',
+    ])
+    const writers = all
+      .filter((one) => /^(documents|link-index|workspace|scratchpad)\//.test(one.at))
+      .filter((one) => /\b(writeFile|writeInTurn)\(/.test(one.text))
+      .map((one) => one.at)
+      .sort()
+    expect(writers).toEqual([
+      'link-index/src/links.svelte.ts',
+      'link-index/src/retarget.ts',
+      'scratchpad/src/pad.ts',
+      'workspace/src/composing.ts',
+      'workspace/src/copying.ts',
+      'workspace/src/leaving-space.ts',
+      'workspace/src/note-text.ts',
+      'workspace/src/placing.ts',
+      'workspace/src/undoing.ts',
+    ])
+    const api = await import('../src/api')
+    expect(Object.keys(api).filter((name) => /^write(Edited|To)$/.test(name))).toEqual([])
+    expect('writeTo' in NoteDoc.prototype || 'wroteAs' in NoteDoc.prototype).toBe(false)
   })
   test('the writer of open notes has one holder, met in one place', () => {
     const LIB = join(HERE, '..')

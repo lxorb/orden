@@ -9,17 +9,7 @@ export {
   unixLines,
 } from './documents.svelte'
 export { draftFile, fileNamed, hasWords, isDraft, isUnsaved, offeredName } from './drafts'
-export {
-  type Across,
-  acrossNow,
-  downFor,
-  fetchAcross,
-  meetAcross,
-  refusedSave,
-  writeEdited,
-  writer,
-  wroteHere,
-} from './in-turn'
+export { type Across, acrossNow, downFor, fetchAcross, meetAcross, refusedSave, writer, wroteHere } from './in-turn'
 export { OpenDocuments, secondWebTabs } from './open'
 export { holdsRetiredTab, isRetiredChat, isRetiredTab } from './retired-tabs'
 export { countText } from './counts'

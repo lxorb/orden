@@ -54,7 +54,8 @@ test('a session’s scratchpad tab comes back, and is the scratchpad while it is
       closed: [{ draft: draft(PAD, 'Old words\n', false), paneId: 'p1', at: 1 }],
     }),
   )
-  const { workspace } = await import('../../src/lib/workspace/src/api')
+  const { workspace, acrossStarting } = await import('../../src/lib/workspace/src/api')
+  await (await acrossStarting()).startAcross()
   await workspace.restore()
   flushSync()
   expect(workspace.tabs.map((one) => one.path)).toEqual([PLAN, PAD])

@@ -10,7 +10,7 @@ import {
   type Wikilink,
 } from '@orden/markdown/links'
 import type { ScannedNote } from '@orden/scan/note'
-import type { OpenNote } from '@orden/contracts'
+import { absurd, type OpenNote, workspaceNotes } from '@orden/contracts'
 import {
   breathe,
   folderOf,
@@ -224,34 +224,40 @@ export async function retargetIn(
           if (!got) return null
           const { before } = got
           let { words } = got
-          const knew = doc.onDisk
           drawing.relinked =
             drawn !== null &&
             rewrite !== null &&
             drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))
+          const edit = drawing.relinked ? null : oneEdit(before, words)
           if (drawing.relinked) words = doc.text
-          else {
-            const edit = oneEdit(before, words)
-            if (edit) doc.edited([edit], words)
+          if (edit) doc.edited([edit], words)
+          const saved = await workspaceNotes().saveNow(doc, target, () => keepIt(before))
+          switch (saved.kind) {
+            case 'written':
+              return saved.words
+            case 'deferred':
+              return words
+            case 'refused':
+            case 'gone':
+              return refused(saved.why)
+            default:
+              return absurd(saved)
           }
-          const written = await doc.writeTo(target, words, knew, () => keepIt(before))
-          return written ?? (samePath(absolute, target) ? null : words)
         })().catch(refused)
       : await oneWriteAt(target, async (turn) => {
           const got = await fresh()
           if (!got) return null
           const { before, words } = got
           await turn.write(async () => {
-            const late = open(absolute)
-            const edit = oneEdit(before, words)
-            if (late && edit) late.edited([edit], words)
             await keepIt(before)
             await writeInTurn(target, words)
+            const late = open(absolute)
+            const edit = oneEdit(before, words)
+            if (late && edit && late.text === before.replace(/\r\n?/g, '\n')) late.edited([edit], words, true)
           })
           return words
         }).catch(refused)
     if (after === null) continue
-    if (drawing.relinked) doc?.wroteAs(after)
     for (const hear of hearing) hear(target, after, false)
     told?.push(target)
     how.wrote?.push({ path: target, before: drawing.before, after })

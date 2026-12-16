@@ -8,7 +8,6 @@ interface Written {
 }
 export interface Across {
   wroteHere(path: string): void
-  owe(note: NoteDoc): void
   listed(): void
   writing(note: NoteDoc, path: string, write: (words: string) => Promise<unknown>): Promise<Written | null>
 }
@@ -55,30 +54,4 @@ export function refusedSave(path: string | null, error: unknown): boolean {
   if (!(error instanceof WriteRefused)) return false
   log('warn', `save: ${path ?? 'a draft'} - ${error.message}`)
   return true
-}
-export function writeEdited(
-  note: NoteDoc,
-  path: string,
-  knew: string | null,
-  first: () => Promise<unknown> = () => Promise.resolve(),
-): Promise<string | null> {
-  note.onDisk = knew
-  note.dirty = true
-  const down = downFor(note, path)
-  return first()
-    .then(writer)
-    .then((found) => found.writing(note, path, down))
-    .then(
-      (written) => {
-        if (written === null) return null
-        note.dirty = note.revision !== written.revision
-        return written.words
-      },
-      (error: unknown) => {
-        if (refusedSave(path, error)) return null
-        log('error', `save: ${path} - ${String(error)}`)
-        atWriter((one) => one.owe(note))
-        return null
-      },
-    )
 }

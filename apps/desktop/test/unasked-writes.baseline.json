@@ -18,7 +18,7 @@
   "apps/desktop/src/lib/pages/src/turning.ts": 1,
   "apps/desktop/src/lib/pdf/src/sidecar.ts": 1,
   "apps/desktop/src/lib/quick-add/src/shortcuts.ts": 1,
-  "apps/desktop/src/lib/scratchpad/src/pad.ts": 2,
+  "apps/desktop/src/lib/scratchpad/src/pad.ts": 1,
   "apps/desktop/src/lib/terminal/src/online/source.ts": 2,
   "apps/desktop/src/lib/time/src/agent.ts": 1,
   "apps/desktop/src/lib/views/src/new-database.ts": 1,

@@ -21,7 +21,6 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
 await startAcross()
-const { writeEdited } = await import('../../documents/src/api')
 const ROOT = '/spaces/One'
 const PATH = `${ROOT}/a.md`
 async function opened(words: string) {
@@ -37,28 +36,26 @@ async function opened(words: string) {
   return workspace.tabs[0]!.note
 }
 function change(note: Awaited<ReturnType<typeof opened>>, words: string) {
-  const knew = note.onDisk
   note.edited([{ from: 0, to: note.latest.length, insert: words }], words)
-  return knew
 }
 test('an outside edit it had not heard of is taken in, not replaced', async () => {
   const note = await opened('a [[old]]\n\nend\n')
   d.files.set(PATH, 'a [[old]]\n\nend\nfrom a git pull\n')
   const after = 'a [[new]]\n\nend\n'
-  const knew = change(note, after)
-  const written = await writeEdited(note, PATH, knew)
+  change(note, after)
+  const written = await workspace.saveNow(note, PATH)
   expect(d.files.get(PATH)).toBe('a [[new]]\n\nend\nfrom a git pull\n')
-  expect(written).toBe('a [[new]]\n\nend\nfrom a git pull\n')
+  expect(written).toEqual({ kind: 'written', words: 'a [[new]]\n\nend\nfrom a git pull\n' })
   expect(note.latest).toBe('a [[new]]\n\nend\nfrom a git pull\n')
   expect(note.dirty).toBe(false)
 })
 test('a refused write stays owed and lands', async () => {
   const note = await opened('a [[old]]\n')
   const after = 'a [[new]]\n'
-  const knew = change(note, after)
+  change(note, after)
   refused.times = 1
-  const written = await writeEdited(note, PATH, knew)
-  expect(written).toBeNull()
+  const written = await workspace.saveNow(note, PATH)
+  expect(written).toEqual({ kind: 'deferred' })
   expect(note.dirty).toBe(true)
   expect(d.files.get(PATH)).toBe('a [[old]]\n')
   await workspace.writesSettled()

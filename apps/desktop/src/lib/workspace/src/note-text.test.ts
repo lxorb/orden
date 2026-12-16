@@ -35,7 +35,7 @@ vi.mock('../../link-index/src/api', () => ({
     scanned: () => Promise.resolve(),
   },
 }))
-vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => void told.push('nudged') } }))
+vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => void told.push('nudged'), wrote: () => undefined } }))
 const readOnly = new Set<string>()
 vi.mock('../../sharing/src/api', () => ({
   canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
@@ -49,7 +49,21 @@ const { meetAcross } = await import('../../documents/src/api')
 const { writesAsTold } = await import('../../../../test/writes-as-told')
 const { protection } = await import('../../protect/src/protection.svelte')
 const { unlocks } = await import('../../protect/src/unlocked.svelte')
-type HoldsNotes = import('./note-text').HoldsNotes
+type HoldsNotes = Parameters<typeof replaceInNotes>[0]
+type Doc = import('../../documents/src/api').NoteDoc
+const { Saving } = await import('./saving.svelte')
+const idle = {
+  keep: () => undefined,
+  scheduleSession: () => undefined,
+  persist: () => undefined,
+  wroteAll: () => undefined,
+  loadTree: () => Promise.resolve(),
+  nameTaken: () => () => false,
+  born: () => undefined,
+  touched: () => undefined,
+  fileCame: () => Promise.resolve(),
+  keepPaper: () => Promise.resolve(),
+}
 const SPACE = '/space'
 function space(notes: Record<string, string>, openAt?: string) {
   disk.clear()
@@ -58,13 +72,13 @@ function space(notes: Record<string, string>, openAt?: string) {
   const open = openAt ? [openNote(openAt, notes[openAt] ?? '')] : []
   for (const note of open) {
     const edited = note.edited.bind(note)
-    note.edited = (changes, after) => {
+    note.edited = (changes, after, written) => {
       edits.push(after)
-      edited(changes, after)
+      edited(changes, after, written)
     }
     const take = note.take.bind(note)
-    note.take = (changes, before) => {
-      const took = take(changes, before)
+    note.take = (changes, before, written) => {
+      const took = take(changes, before, written)
       edits.push(took.text)
       return took
     }
@@ -83,8 +97,10 @@ function space(notes: Record<string, string>, openAt?: string) {
     loadTree: () => Promise.resolve(),
     persist: () => undefined,
     takesWritesAt: () => Promise.resolve(true),
+    saveNow: (note: Doc, path: string, first?: () => Promise<unknown>) => saving.now(note, path, first),
   }
-  return { ws: ws as unknown as HoldsNotes & { flushed: number }, edits }
+  const saving = new Saving({ tabs: [], documents: open, active: null, previewTabId: null, ...idle })
+  return { ws: ws as unknown as HoldsNotes & { flushed: number }, edits, saving }
 }
 beforeEach(() => {
   meetAcross(writesAsTold)
@@ -634,11 +650,9 @@ describe('a closed note written to after the change was worked out', () => {
 })
 describe('with another window here', () => {
   test('a write that throws leaves the note owed and the rest of the list written', async () => {
-    const { ws } = space({ '/space/a.md': 'one\n', '/space/b.md': 'two\n' }, '/space/a.md')
-    const owed = vi.fn()
+    const { ws, saving } = space({ '/space/a.md': 'one\n', '/space/b.md': 'two\n' }, '/space/a.md')
     meetAcross({
       alone: false,
-      owe: owed,
       writing: () => Promise.reject(new Error('refused')),
     } as never)
     const change = (path: string, before: string, after: string) => ({
@@ -649,7 +663,7 @@ describe('with another window here', () => {
       back: [{ from: 0, to: 3, insert: before.slice(0, 3) }],
     })
     await replaceInNotes(ws, [change('/space/a.md', 'one\n', 'ONE\n'), change('/space/b.md', 'two\n', 'TWO\n')])
-    expect(owed).toHaveBeenCalledWith(ws.documents[0])
+    expect(saving.writing).toBe(true)
     expect(ws.documents[0]?.dirty).toBe(true)
     expect(disk.get('/space/b.md')).toBe('TWO\n')
   })

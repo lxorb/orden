@@ -25,7 +25,6 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
 await startAcross()
-const { writeEdited } = await import('../../documents/src/api')
 const { newMirror, notePass } = await import('../../sync-mirror/src/api')
 const { push } = await notePass()
 const ROOT = '/spaces/One'
@@ -44,9 +43,7 @@ async function opened(words: string) {
   return workspace.tabs[0]!.note
 }
 function change(note: Awaited<ReturnType<typeof opened>>, words: string) {
-  const knew = note.onDisk
   note.edited([{ from: 0, to: note.latest.length, insert: words }], words)
-  return knew
 }
 function account() {
   const offers: string[] = []
@@ -71,9 +68,9 @@ test('a refused note changed in place is offered again, with the words that went
   expect(told).toEqual(['a.md'])
   d.files.set(PATH, 'a [[old]]\nfrom a git pull\n')
   const after = 'a [[new]]\n'
-  const knew = change(note, after)
-  const written = await writeEdited(note, PATH, knew)
-  expect(written).toBe('a [[new]]\nfrom a git pull\n')
+  change(note, after)
+  const written = await workspace.saveNow(note, PATH)
+  expect(written).toEqual({ kind: 'written', words: 'a [[new]]\nfrom a git pull\n' })
   await pass()
   expect(offers).toEqual(['a [[old]]\n', 'a [[new]]\nfrom a git pull\n'])
 })
@@ -82,9 +79,9 @@ test('a write that did not go down asks the account nothing new until it has', a
   const { offers, pass } = account()
   await pass()
   const after = 'a [[new]]\n'
-  const knew = change(note, after)
+  change(note, after)
   refused.times = 1
-  expect(await writeEdited(note, PATH, knew)).toBeNull()
+  expect((await workspace.saveNow(note, PATH)).kind).toBe('deferred')
   expect(note.dirty).toBe(true)
   await pass()
   expect(offers).toEqual(['a [[old]]\n'])

@@ -565,7 +565,7 @@ describe('a file with CRLF endings', () => {
     doc.replace('p\r\nq', true)
     doc.flush()
     expect(doc.text).toBe('p\nq')
-    doc.wroteAs('p\r\nq')
+    doc.edited([], 'p\r\nq', true)
     expect(doc.dirty).toBe(false)
     expect(doc.onDisk).toBe('p\nq')
   })

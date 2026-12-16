@@ -12,14 +12,15 @@ const using = (pattern: RegExp) =>
     .sort()
 describe('the words of a note written by anything but its own editor', () => {
   test('go through the one edit that passes a shut protected note by', () => {
-    expect(using(/import \{[^}]*\b(?:writeInTurn|writeEdited)\b[^}]*\} from '|\.writeTo\(/)).toEqual([
-      'documents/src/documents.svelte.ts',
+    expect(using(/import \{[^}]*\bwriteInTurn\b[^}]*\} from '|\.saveNow\(/)).toEqual([
       'link-index/src/links.svelte.ts',
       'link-index/src/retarget.ts',
+      'scratchpad/src/pad.ts',
       'web-tab/src/keep.ts',
       'workspace/src/copying.ts',
       'workspace/src/note-text.ts',
       'workspace/src/undoing.ts',
+      'workspace/src/workspace.svelte.ts',
     ])
   })
   test('and a shortcut kept or a copy relinked leaves a shut protected note alone', () => {

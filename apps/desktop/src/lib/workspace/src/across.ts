@@ -87,9 +87,6 @@ export class Across {
       log('error', `across: ${String(error)}`)
     })
   }
-  owe(note: NoteDoc) {
-    this.desk.owed(note)
-  }
   wroteHere(path: string) {
     this.inTurn(async () => {
       const note = this.desk.documents.find((one) => samePath(one.path, path))
@@ -242,7 +239,6 @@ export async function startAcross(): Promise<Across> {
   const { links } = await import('../../link-index/src/api')
   const { sync } = await import('../../sync-store/src/api')
   const { account } = await import('../../accounts/src/api')
-  relaySignOut(account, theWindows)
   const across = new Across({
     get documents() {
       return workspace.documents
@@ -266,5 +262,6 @@ export async function startAcross(): Promise<Across> {
     pause: () => waited(RENAME_NEWS),
   })
   meetAcross(across)
+  relaySignOut(account, theWindows)
   return across
 }

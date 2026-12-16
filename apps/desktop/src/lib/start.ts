@@ -206,7 +206,10 @@ export function start(): () => void {
     if (__ORDEN_APP__ === 'orden') void startup.turn('rooms').then(() => oneWindow())
   }
   fetchAcross(() => acrossStarting().then(({ startAcross }) => startAcross()))
-  void startup.turn('rooms').then(writer)
+  void startup
+    .turn('rooms')
+    .then(writer)
+    .catch((error: unknown) => log('warn', `the writer of open notes: ${String(error)}`))
   const reporting = !import.meta.env.DEV && !__DRIVEABLE__
   if (isDesktop) {
     void startup.turn('rooms').then(() => outsideHearing().then(({ hearOutside }) => hearOutside()))

@@ -1,4 +1,5 @@
 import type { EditorView } from '@orden/editor'
+import { absurd } from '@orden/contracts'
 import { log, onDisk, forget, isRecord, isString, keepJson, stored, storedText, invoke } from '../../platform/src/api'
 import { applied, type Edit } from '@orden/scan/search/replace'
 import { workspace } from '../../workspace/src/api'
@@ -54,7 +55,10 @@ class Scratchpad {
       const file = await workspace.noteText(path)
       if (file === null && (await onDisk(path))) return
       const words = settled(owed, file ?? '')
-      if (words !== file) await writeFile(path, words)
+      if (words !== file) {
+        this.intoTab(path, [difference(file ?? '', words)], words)
+        await this.landed(path, words)
+      }
       this.known = words
       forget(WRITING)
     } catch (error) {
@@ -86,7 +90,20 @@ class Scratchpad {
   private async landed(path: string, words: string): Promise<void> {
     this.onTheirWay.add(words)
     try {
-      await writeFile(path, words)
+      const open = workspace.documentAt(path)
+      if (open) {
+        const saved = await workspace.saveNow(open, path)
+        switch (saved.kind) {
+          case 'written':
+          case 'deferred':
+            break
+          case 'refused':
+          case 'gone':
+            throw new Error(`${path} was not written: ${saved.why}`)
+          default:
+            absurd(saved)
+        }
+      } else await writeFile(path, words)
       this.known = words
     } finally {
       this.onTheirWay.delete(words)
@@ -159,7 +176,7 @@ class Scratchpad {
     else this.intoTab(path, [changes], after)
     await this.written(path, after)
   }
-  private intoTab(path: string, changes: readonly { from: number; to: number; insert: string }[], after: string): void {
+  private intoTab(path: string, changes: readonly Edit[], after: string): void {
     workspace.documentAt(path)?.edited(changes, after)
   }
   private async written(path: string, words: string, tell = true): Promise<void> {

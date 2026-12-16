@@ -1,4 +1,4 @@
-import type { Entry } from '@orden/contracts'
+import { absurd, type Entry, type Saved } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isTagName } from '@orden/markdown/tags'
@@ -17,7 +17,7 @@ import {
   reverse,
 } from '@orden/scan/search/replace'
 import type { Space } from './workspace.svelte'
-import { type NoteDoc, writeEdited } from '../../documents/src/api'
+import type { NoteDoc } from '../../documents/src/api'
 import type { FileAction, FileActions } from '../../file-undo/src/api'
 
 export interface HoldsNotes {
@@ -30,6 +30,7 @@ export interface HoldsNotes {
   flush(): void
   loadTree(): Promise<void>
   persist(): unknown
+  saveNow(note: NoteDoc, path: string, first?: () => Promise<unknown>): Promise<Saved>
 }
 export async function loadTags(ws: HoldsNotes): Promise<void> {
   const root = ws.activeSpace?.root
@@ -148,7 +149,7 @@ export async function replaceInNotes(
   const done: Undone[] = []
   for (const change of writable) {
     const open = ws.documentAt(change.path)
-    const wrote = open ? await writeOpen(open, change, keeping) : await writeClosed(ws, change, keeping)
+    const wrote = open ? await writeOpen(ws, open, change, keeping) : await writeClosed(ws, change, keeping)
     if (wrote) done.push(wrote)
   }
   if (done.length && keeping.undoable !== false) ws.undone.record({ kind: 'replace', notes: done })
@@ -158,15 +159,22 @@ export async function replaceInNotes(
   sync.nudge()
   return done.length
 }
-async function writeOpen(open: NoteDoc, change: Change, keeping: Keeping): Promise<Undone> {
+async function writeOpen(ws: HoldsNotes, open: NoteDoc, change: Change, keeping: Keeping): Promise<Undone | null> {
   open.flush()
   const before = open.text
-  const onDisk = open.onDisk
   const took = open.take(change.edits, change.before)
   const after = applied(took.flat, took.edits)
-  const written = await writeEdited(open, change.path, onDisk, () => keep(change.path, before, keeping))
-  if (written !== null) links.noteSaved(change.path, written)
-  return { path: change.path, content: before, after, edits: reverse(took.flat, took.edits) }
+  const saved = await ws.saveNow(open, change.path, () => keep(change.path, before, keeping))
+  switch (saved.kind) {
+    case 'written':
+    case 'deferred':
+    case 'refused':
+      return { path: change.path, content: before, after, edits: reverse(took.flat, took.edits) }
+    case 'gone':
+      return null
+    default:
+      return absurd(saved)
+  }
 }
 async function writeClosed(ws: HoldsNotes, change: Change, keeping: Keeping): Promise<Undone | null> {
   const wrote = await oneWriteAt(change.path, async (turn) => {
@@ -210,6 +218,6 @@ function carriedPast(before: string, now: string, edits: readonly Edit[]): Edit[
   return carried
 }
 function catchUp(note: NoteDoc, edits: readonly Edit[], before: string, written: string) {
-  const { text } = note.take(edits, before)
+  const { text } = note.take(edits, before, true)
   if (text !== written) note.dirty = true
 }

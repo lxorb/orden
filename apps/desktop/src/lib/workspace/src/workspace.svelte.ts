@@ -13,6 +13,8 @@ import {
   WELCOME_PATH,
   webPages,
   type OpenHow,
+  type OpenNote,
+  type Saved,
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
@@ -3044,6 +3046,11 @@ class Workspace {
   holdingUnder(path: string, run: () => Promise<void>): Promise<void> {
     return this.saving.holdingUnder(path, run)
   }
+  saveNow(note: OpenNote, path: string, first?: () => Promise<unknown>): Promise<Saved> {
+    const open = this.documents.find((one) => one === note)
+    if (!open) return Promise.resolve({ kind: 'gone', why: 'it is not open' })
+    return this.saving.now(open, path, first)
+  }
   holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T> {
     return this.saving.holdingWrites(path, run, stalled)
   }
@@ -3703,4 +3710,5 @@ providePort('workspace.notes', {
     await workspace.toggleTaskAt(path, line, hash)
   },
   settled: () => workspace.savingSettled(),
+  saveNow: (note, path, first) => workspace.saveNow(note, path, first),
 })

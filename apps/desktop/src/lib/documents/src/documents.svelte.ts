@@ -3,7 +3,6 @@ import type { Camera } from '../../camera/src/api'
 import { identifier, draftName, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
 import { oneEdit } from '@orden/markdown/edits'
 import { applied, appliedToFile, type Edit, flatEdits } from '@orden/scan/search/replace'
-import { writeEdited } from './in-turn'
 import { type TabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 
 export const UNTITLED = 'Untitled'
@@ -148,33 +147,22 @@ export class NoteDoc {
     if (!dirty) this.onDisk = text
     if (!dirty && this.before !== null) this.before = written
   }
-  wroteAs(written: string) {
-    const text = unixLines(written)
-    if (this.behind || this.words !== text) return
-    this.dirty = false
-    this.settled()
-    this.onDisk = text
-    if (this.before !== null) this.before = written
-  }
   readFromDisk(text: string) {
     this.replace(text, false)
     this.settled()
   }
-  writeTo(path: string, _words: string, knew: string | null, first: () => Promise<unknown>): Promise<string | null> {
-    return writeEdited(this, path, knew, first)
-  }
-  edited(changes: readonly { from: number; to: number; insert: string }[], text: string) {
+  edited(changes: readonly { from: number; to: number; insert: string }[], text: string, written = false) {
     const from = text.includes('\r') ? this.asFile() : this.words
-    this.applyLive(inEditorCount(from, changes).edits, text)
+    this.applyLive(inEditorCount(from, changes).edits, text, written)
   }
-  take(edits: readonly Edit[], before: string): { text: string; edits: Edit[]; flat: string } {
+  take(edits: readonly Edit[], before: string, written = false): { text: string; edits: Edit[]; flat: string } {
     this.flush()
     const flat = this.words
     const worked = inEditorCount(before, edits)
     const file = this.asFile(before)
     const carried = this.live.carried(worked.edits, worked.words, true) ?? worked.edits
     const text = file === flat ? applied(flat, carried) : appliedToFile(file, carried)
-    this.applyLive(carried, text)
+    this.applyLive(carried, text, written)
     return { text, edits: carried, flat }
   }
   private asFile(read?: string): string {
@@ -183,12 +171,12 @@ export class NoteDoc {
     }
     return this.words
   }
-  private applyLive(changes: readonly Edit[], text: string) {
+  private applyLive(changes: readonly Edit[], text: string, written: boolean) {
     this.quietly(() => this.live.edit(changes))
     this.words = unixLines(text)
     this.behind = false
-    this.dirty = false
-    this.onDisk = text
+    this.dirty = !written
+    if (written) this.onDisk = text
     if (this.before !== null) this.before = text
   }
   took(change: { from: number; to: number; insert: string } | null, to: string) {

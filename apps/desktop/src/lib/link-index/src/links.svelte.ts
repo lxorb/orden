@@ -60,7 +60,7 @@ import type { Hit } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { elsewhere } from './marks-elsewhere.svelte'
-import { type OpenNote, type SyncFileOp, workspaceNotes } from '@orden/contracts'
+import { absurd, type OpenNote, type SyncFileOp, workspaceNotes } from '@orden/contracts'
 import { services } from './services'
 import { pressQueryRow, queryRowsHtml } from './query-door'
 
@@ -1190,16 +1190,24 @@ class Links {
       const keepIt = () => keepVersion(absolute, before)
       const edit = oneEdit(before, after)
       if (doc) {
-        const knew = doc.onDisk
         if (edit) doc.edited([edit], after)
-        await doc.writeTo(absolute, after, knew, keepIt)
-      } else {
-        const write = async () => {
-          await keepIt()
-          await writeInTurn(absolute, after)
+        const saved = await workspaceNotes().saveNow(doc, absolute, keepIt)
+        switch (saved.kind) {
+          case 'written':
+          case 'deferred':
+            return id
+          case 'refused':
+          case 'gone':
+            return null
+          default:
+            return absurd(saved)
         }
-        await (turn ? turn.write(write) : write())
       }
+      const write = async () => {
+        await keepIt()
+        await writeInTurn(absolute, after)
+      }
+      await (turn ? turn.write(write) : write())
       this.noteSaved(absolute, after)
       return id
     }

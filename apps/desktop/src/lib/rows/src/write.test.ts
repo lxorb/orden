@@ -69,6 +69,10 @@ function holding(text: string, open?: string) {
     flush: () => undefined,
     loadTree: () => Promise.resolve(),
     persist: () => undefined,
+    saveNow: (one: NonNullable<typeof note>, path: string) => {
+      disk.set(path, one.latest)
+      return Promise.resolve({ kind: 'written', words: one.latest })
+    },
   }
   return { ws: ws as unknown as HoldsNotes, note, undone: ws.undone }
 }

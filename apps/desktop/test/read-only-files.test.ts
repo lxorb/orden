@@ -321,9 +321,8 @@ describe('an open note in a space shared to be read', () => {
   test('writes nothing of a change taken in by a tool whose own write was refused, even after an arrival', async () => {
     const tab = workspace.active
     if (!tab) throw new Error('Plan.md did not open')
-    const knew = tab.note.onDisk
     tab.note.edited([{ from: 0, to: 0, insert: 'MINE ' }], 'MINE # Plan')
-    await tab.note.writeTo('/theirs/Plan.md', tab.note.latest, knew, () => Promise.resolve())
+    await workspace.saveNow(tab.note, '/theirs/Plan.md')
     tab.note.live.arrived([{ from: 11, to: 11, insert: ' A' }])
     await settle()
     expect(files.get('/theirs/Plan.md')).toBe('# Plan')
@@ -404,9 +403,8 @@ describe('an open note in a space shared to be read', () => {
             note.replace(`MINE${String(n)} ${note.latest}`, true)
             break
           case 4: {
-            const knew = note.onDisk
             note.edited([{ from: 0, to: 0, insert: `MINE${String(n)} ` }], `MINE${String(n)} ${note.latest}`)
-            void note.writeTo(path, note.latest, knew, () => Promise.resolve())
+            void workspace.saveNow(note, path)
             break
           }
           case 5:

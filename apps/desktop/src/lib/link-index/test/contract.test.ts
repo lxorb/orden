@@ -131,9 +131,23 @@ describe('the link index', () => {
     const open = (path: string): OpenNote | null => {
       const text = disk.get(path)
       if (text === undefined) return null
-      const writeTo = (at: string, words: string) => Promise.resolve(void disk.set(at, words)).then(() => words)
-      return { text, onDisk: text, flush: () => undefined, edited: () => undefined, wroteAs: () => undefined, writeTo }
+      const note = {
+        text,
+        onDisk: text,
+        flush: () => undefined,
+        edited: (_: unknown, words: string) => {
+          note.text = words
+        },
+      }
+      return note
     }
+    const unsaving = providePort('workspace.notes', {
+      ...workspaceNotes(),
+      saveNow: (note, at) => {
+        disk.set(at, note.text)
+        return Promise.resolve({ kind: 'written', words: note.text })
+      },
+    })
     const moved = async (from: string, to: string) => {
       for (const [path, text] of [...disk]) {
         const now = path === from ? to : path === `${from}.pdf` ? `${to}.pdf` : null
@@ -173,6 +187,7 @@ describe('the link index', () => {
       into: '/s',
     })
     expect(reached()).toEqual(['Paper.pages.pdf', 'Paper.pages.pdf', 'Paper.pages.pdf'])
+    unsaving()
     if (backend.ok) providePort('backend.web', backend.value)
   })
   test('a chat in the space is no file it lists, no node of the graph and no suggestion', async () => {
@@ -227,9 +242,23 @@ describe('the link index', () => {
     const open = (path: string): OpenNote | null => {
       const text = disk.get(path)
       if (text === undefined) return null
-      const writeTo = (at: string, words: string) => Promise.resolve(void disk.set(at, words)).then(() => words)
-      return { text, onDisk: text, flush: () => undefined, edited: () => undefined, wroteAs: () => undefined, writeTo }
+      const note = {
+        text,
+        onDisk: text,
+        flush: () => undefined,
+        edited: (_: unknown, words: string) => {
+          note.text = words
+        },
+      }
+      return note
     }
+    const unsaving = providePort('workspace.notes', {
+      ...workspaceNotes(),
+      saveNow: (note, at) => {
+        disk.set(at, note.text)
+        return Promise.resolve({ kind: 'written', words: note.text })
+      },
+    })
     const how = { part, wrote: [] as { path: string; before: string; after: string }[], touched: [] as string[] }
     await index.retarget('/s/Beta.md', '/s/Later.md', '/s', open, how)
     const after = '[[Later#Later]] and [[Later#^blk]] and [[Beta]] and [[Beta#intro-less-heading]]\n[m](Later.md#Later)'
@@ -239,6 +268,7 @@ describe('the link index', () => {
     expect(how.wrote).toContainEqual({ path: '/s/Alpha.md', before: alpha, after })
     expect(how.touched.sort()).toEqual(['/s/Alpha.md', '/s/Board.canvas'])
     expect(disk.get('/s/Beta.md')).toBe('# Beta\n\nintro\n')
+    unsaving()
     if (backend.ok) providePort('backend.web', backend.value)
   })
   test('holds a path once, whichever of a save and a move onto it comes first', () => {

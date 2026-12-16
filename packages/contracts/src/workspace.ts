@@ -10,10 +10,13 @@ export interface OpenNote {
   readonly text: string
   readonly onDisk: string | null
   flush(): void
-  edited(changes: readonly TextChange[], text: string): void
-  wroteAs(written: string): void
-  writeTo(path: string, words: string, knew: string | null, first: () => Promise<unknown>): Promise<string | null>
+  edited(changes: readonly TextChange[], text: string, written?: boolean): void
 }
+export type Saved =
+  | { readonly kind: 'written'; readonly words: string }
+  | { readonly kind: 'deferred' }
+  | { readonly kind: 'refused'; readonly why: string }
+  | { readonly kind: 'gone'; readonly why: string }
 export interface WorkspaceNotesPort {
   readonly activeRoot: string | null
   documentAt(path: string): OpenNote | null
@@ -21,6 +24,7 @@ export interface WorkspaceNotesPort {
   openAt(path: string, line: number): Promise<void>
   toggleTaskAt(path: string, line: number, hash?: string): Promise<void>
   settled(): Promise<void>
+  saveNow(note: OpenNote, path: string, first?: () => Promise<unknown>): Promise<Saved>
 }
 export interface WorkspaceSpace {
   readonly id: string
@@ -61,6 +65,7 @@ export const NO_WORKSPACE_NOTES: WorkspaceNotesPort = {
   openAt: () => Promise.resolve(),
   toggleTaskAt: () => Promise.resolve(),
   settled: () => Promise.resolve(),
+  saveNow: () => Promise.resolve({ kind: 'gone', why: 'no workspace' }),
 }
 export const NO_WORKSPACE_VIEW: WorkspaceViewPort = {
   spaces: [],

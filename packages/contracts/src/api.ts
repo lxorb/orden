@@ -356,6 +356,7 @@ export type {
 export { BOOKMARK_KINDS, type Bookmark, type BookmarkKind } from './bookmark'
 export {
   type OpenNote,
+  type Saved,
   type SharedNote,
   type TextChange,
   type WorkspaceNotesPort,

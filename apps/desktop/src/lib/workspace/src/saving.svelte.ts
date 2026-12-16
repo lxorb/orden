@@ -1,4 +1,4 @@
-import { flushHeldEdits } from '@orden/contracts'
+import { flushHeldEdits, type Saved } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { freePath } from '@orden/markdown/paths'
 import {
@@ -22,6 +22,8 @@ import type { FileOp } from '../../file-ops/src/api'
 import type { Status } from '../../sync-store/src/api'
 
 const REFUSALS_TOLD = 3
+const DEFERRED: Saved = { kind: 'deferred' }
+const GONE: Saved = { kind: 'gone', why: 'its file went' }
 export interface Writes {
   readonly tabs: Tab[]
   readonly documents: NoteDoc[]
@@ -267,7 +269,20 @@ export class Saving {
     return inTime
   }
   write(note: NoteDoc): Promise<void> {
-    return this.holding([note], () => this.writeOne(note))
+    return this.holding([note], async () => {
+      await this.writeOne(note)
+    })
+  }
+  async now(note: NoteDoc, path: string, first: () => Promise<unknown> = () => Promise.resolve()): Promise<Saved> {
+    try {
+      await first()
+      if (samePath(note.path, path)) return await this.writeOne(note)
+    } catch (error) {
+      if (refusedSave(path, error)) return { kind: 'refused', why: String(error) }
+      log('error', `save: ${path} - ${String(error)}`)
+    }
+    this.owed(note)
+    return DEFERRED
   }
   private track(work: Promise<void>) {
     const done = work.catch(() => undefined)
@@ -349,14 +364,14 @@ export class Saving {
     }
     return out
   }
-  private async writeOne(note: NoteDoc): Promise<void> {
+  private async writeOne(note: NoteDoc): Promise<Saved> {
     note.flush()
     let path = note.path
-    if (path === null || !holdsWords(note.kind)) return
-    if (this.gone(note)) return
+    if (path === null || !holdsWords(note.kind)) return { kind: 'gone', why: 'it has no file of words' }
+    if (this.gone(note)) return GONE
     const holding = note.arrivals
     const making = this.making.has(note)
-    let content = note.text
+    const content = note.text
     const before = note.firstVersion()
     if (before?.trim() && before !== content) {
       await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
@@ -365,7 +380,7 @@ export class Saving {
     for (let move = this.syncMoving.get(note); move; move = this.syncMoving.get(note)) await move
     if (note.arrivals !== holding) {
       console.warn(`orden: a write of ${path} was refused - those words are another note’s now`)
-      return
+      return { kind: 'gone', why: 'those words are another note’s now' }
     }
     if (note.path !== null) path = note.path
     const landing = across.writing(note, path, downFor(note, path))
@@ -378,9 +393,14 @@ export class Saving {
       if (this.inTheAir.get(note) === air) this.inTheAir.delete(note)
     })
     const landed = await landing
-    if (landed === null) return
-    content = landed.words
+    if (landed === null) return note.path === null ? GONE : DEFERRED
     note.written(path, nameOf(path), landed.revision)
+    await this.wrote(note, path, landed.words, making).catch((error: unknown) => {
+      log('error', `save: after ${path} was written - ${String(error)}`)
+    })
+    return { kind: 'written', words: landed.words }
+  }
+  private async wrote(note: NoteDoc, path: string, content: string, making: boolean) {
     if (!note.dirty) this.ws.wroteAll(path, note.key, content)
     if (!samePath(note.path, path)) this.owed(note)
     links.noteSaved(path, content)

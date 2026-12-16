@@ -19,6 +19,7 @@ providePort('workspace.notes', {
   openAt: () => Promise.resolve(),
   toggleTaskAt: () => Promise.resolve(),
   settled: () => Promise.resolve(),
+  saveNow: () => Promise.resolve({ kind: 'gone', why: 'not here' }),
 })
 const { queryRowsHtml } = await import('./query-block')
 const hit = (over: Partial<Hit> = {}): Hit => ({
