@@ -1742,6 +1742,14 @@ mod space_locks {
             }
         }
         assert!(late.is_empty(), "writes a space without its lock: {late:#?}");
+        let locked: Vec<String> = found
+            .iter()
+            .filter(|(_, name, body)| {
+                READ_A_SPACE.iter().any(|one| name == one) && calls(body, "trees_of(")
+            })
+            .map(|(file, name, _)| format!("{file} {name}"))
+            .collect();
+        assert!(locked.is_empty(), "a read takes a space's lock: {locked:#?}");
         let unknown: Vec<String> = found
             .iter()
             .filter(|(_, name, body)| {

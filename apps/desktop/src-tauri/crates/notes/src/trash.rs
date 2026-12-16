@@ -225,7 +225,7 @@ fn restored_held(
             if now != looked {
                 return Err(now);
             }
-            seen(Some(&now));
+            seen(Some(&looked));
             Ok(restored(base, dir, id))
         });
         match outcome {
