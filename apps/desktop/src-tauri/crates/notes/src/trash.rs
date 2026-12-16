@@ -721,8 +721,8 @@ mod tests {
         let base = dir.path();
         std::fs::create_dir_all(base.join("Alpha")).expect("a space");
         std::fs::create_dir(base.join(".trash")).expect("the trash");
-        std::fs::write(base.join("Alpha/note.md"), "words").expect("a note");
-        let source = base.join("Alpha/note.md");
+        std::fs::write(base.join("Alpha").join("note.md"), "words").expect("a note");
+        let source = base.join("Alpha").join("note.md");
         let (from, name) = manifest_place(base, &source).expect("a place");
         let trash = base.join(".trash");
         let id = trashed(&trash, &source, from, name, "note".into(), false, false).expect("in").id;
@@ -735,7 +735,7 @@ mod tests {
             }
             Some(trees) => held.lock().unwrap().push(trees.clone()),
         });
-        let beta = base.join("Beta/note.md");
+        let beta = base.join("Beta").join("note.md");
         assert_eq!(back, Ok(beta.to_string_lossy().into_owned()));
         assert_eq!(std::fs::read_to_string(&beta).expect("back"), "words");
         let beta = beta.to_string_lossy().into_owned();
