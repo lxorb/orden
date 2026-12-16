@@ -3195,7 +3195,7 @@ class Workspace {
       if (!samePath(note.path, path) || note.arrivals !== holding || note.revision !== revision) {
         continue
       }
-      if (fresh !== note.text) note.replace(fresh, false)
+      if (fresh !== note.text) note.readFromDisk(fresh)
     }
     return touched
   }

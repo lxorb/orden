@@ -346,6 +346,24 @@ describe('an open note in a space shared to be read', () => {
     await downFor(tab.note, '/theirs/Plan.md')(caught).catch(() => null)
     expect(files.get('/theirs/Plan.md')).toBe('# Plan A1 A2')
   })
+  test('takes the words read from disk in place of its own before what arrives next is written', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    tab.note.replace('MINE words', false)
+    tab.note.readFromDisk('# Plan')
+    tab.note.live.arrived([{ from: 6, to: 6, insert: ' A' }])
+    await settle()
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan A')
+  })
+  test('reads it again from disk after links are retargeted, so what arrives next is written', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    tab.note.replace('stale words', false)
+    await workspace.retarget('/theirs/Gone.md', '/theirs/Here.md')
+    tab.note.live.arrived([{ from: 6, to: 6, insert: ' A' }])
+    await settle()
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan A')
+  })
   test('in any order of arrivals, the person’s changes, takings in and saves, the file only ever holds what arrived, in order', async () => {
     let seed = 2264
     let reachedRuns = 0
