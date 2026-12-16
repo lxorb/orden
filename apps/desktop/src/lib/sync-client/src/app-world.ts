@@ -8,8 +8,7 @@ import {
   iCloud,
   isPictureCopy,
   onDisk,
-  oneWriteAt,
-  pathKey,
+  turnsAt,
   type Turn,
 } from '../../platform/src/api'
 import { keptMounts } from '../../web-backend/src/api'
@@ -50,15 +49,6 @@ const stamped = (path: string) =>
       )
 const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileThere(path) : stamped(path))
 const look = (path: string): Promise<Read> => lookOnDisk(path, !isNative())
-function turnsAt<T>(paths: readonly string[], run: (turn: Turn) => Promise<T>): Promise<T> {
-  const [first, ...rest] = [...new Map(paths.map((path) => [pathKey(path), path])).entries()]
-    .sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
-    .map(([, path]) => path)
-  if (first === undefined) return run({ write: async (work) => work() })
-  return oneWriteAt(first, (outer) =>
-    turnsAt(rest, (inner) => run({ write: (work) => outer.write(() => inner.write(work)) })),
-  )
-}
 function diskOf(telling: Telling): Disk {
   const acting = <T>(
     path: string,
