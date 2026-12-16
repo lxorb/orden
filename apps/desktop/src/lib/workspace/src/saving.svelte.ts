@@ -145,7 +145,11 @@ export class Saving {
     }
   }
   private async saveWaiting() {
-    const notes = this.owing
+    if (!(await this.save(this.owing))) return
+    this.failures = 0
+    if (this.said) await this.untell()
+  }
+  private async save(notes: readonly NoteDoc[]): Promise<boolean> {
     for (const note of notes) this.keep(note, { owed: false })
     const refused: NoteDoc[] = []
     const unread: NoteDoc[] = []
@@ -160,13 +164,11 @@ export class Saving {
         }),
       ),
     )
-    this.failures = refused.length ? this.failures + 1 : 0
-    if (!refused.length) {
-      if (this.said) await this.untell()
-      return
-    }
+    if (!refused.length) return true
+    this.failures += 1
     this.retry()
     if (this.failures === REFUSALS_TOLD) await this.tell(refused, unread)
+    return false
   }
   private async tell(refused: readonly NoteDoc[], unread: readonly NoteDoc[]) {
     const first = refused[0]
@@ -200,15 +202,7 @@ export class Saving {
   }
   async settledUnder(paths: readonly string[]): Promise<void> {
     const notes = paths.flatMap((one) => this.under(one))
-    for (const one of notes) {
-      if (!this.notes.get(one)?.owed) continue
-      this.keep(one, { owed: false })
-      void this.write(one).catch((error: unknown) => {
-        if (refusedSave(one.path, error)) return
-        this.keep(one, { owed: true })
-        log('error', `save: ${one.path ?? 'a draft'} - ${String(error)}`)
-      })
-    }
+    await this.save(notes.filter((one) => this.notes.get(one)?.owed))
     await Promise.all(notes.map((one) => this.notes.get(one)?.tail ?? Promise.resolve()))
   }
   holdingUnder(from: string, run: () => Promise<void>): Promise<void> {
@@ -290,11 +284,9 @@ export class Saving {
     void done.then(() => this.running.delete(done))
   }
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
-  private readonly claimed = new Set<string>()
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
-  private readonly claimHeld = new Map<string, () => void>()
+  private readonly claims = new Map<string, () => void>()
   private isClaimed(path: string): boolean {
-    return [...this.claimed].some((one) => samePath(one, path))
+    return [...this.claims.keys()].some((one) => samePath(one, path))
   }
   async place(note: NoteDoc, folder: string, file: string): Promise<string | null> {
     if (note.path !== null) return null
@@ -312,9 +304,8 @@ export class Saving {
     try {
       await this.saveWaiting()
     } finally {
-      this.claimed.delete(path)
-      this.claimHeld.get(path)?.()
-      this.claimHeld.delete(path)
+      this.claims.get(path)?.()
+      this.claims.delete(path)
     }
     return this.notes.get(note)?.owed ? null : path
   }
@@ -344,8 +335,7 @@ export class Saving {
       else if (!this.isClaimed(path) && !this.ws.nameTaken(folder)(name)) {
         note.path = path
         note.onDisk = null
-        this.claimed.add(path)
-        this.claimHeld.set(path, release)
+        this.claims.set(path, release)
         return path
       }
       release()

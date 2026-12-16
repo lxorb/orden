@@ -278,7 +278,7 @@
   "apps/desktop/src/lib/web-tab/src/one-window.svelte.ts": 2,
   "apps/desktop/src/lib/web-tab/src/web-data.svelte.ts": 1,
   "apps/desktop/src/lib/workspace/src/former-home.test.ts": 1,
-  "apps/desktop/src/lib/workspace/src/saving.svelte.ts": 4,
+  "apps/desktop/src/lib/workspace/src/saving.svelte.ts": 3,
   "apps/desktop/test/agents/fake_agent.py": 1,
   "apps/desktop/test/agents/harness_test.py": 2,
   "apps/desktop/test/agents/in_view_test.py": 1,

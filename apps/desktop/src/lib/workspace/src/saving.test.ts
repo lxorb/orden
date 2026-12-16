@@ -425,17 +425,27 @@ describe('a write the disk refuses', () => {
     expect(light.lastError).toContain('64 MB')
     writer = writesAsTold
   })
-  test('is tried again a moment later without another keystroke', async () => {
+  test('is tried again a moment later without another keystroke, whether the pause or a delete wrote it', async () => {
     vi.useFakeTimers()
-    const { note } = open(A)
-    refusing.set(A, 1)
-    note.replace('# a\n\nthe last sentence')
-    await vi.advanceTimersByTimeAsync(400)
-    expect(written(A)).toHaveLength(1)
-    expect(note.dirty).toBe(true)
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(written(A)).toHaveLength(2)
-    expect(note.dirty).toBe(false)
+    const starts = [() => Promise.resolve(), (saving: InstanceType<typeof Saving>) => saving.settledUnder([A])]
+    for (const start of starts) {
+      sent.length = 0
+      const { note, saving } = open(A)
+      refusing.set(A, 1)
+      let go = () => undefined as unknown
+      holding = new Promise<void>((done) => (go = done))
+      note.replace('# a\n\nthe last sentence')
+      const started = start(saving)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(written(A)).toHaveLength(1)
+      go()
+      holding = null
+      await started
+      expect(note.dirty).toBe(true)
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(written(A)).toHaveLength(2)
+      expect(note.dirty).toBe(false)
+    }
   })
   test('and does not keep the notes waiting beside it from going down', async () => {
     vi.useFakeTimers()
@@ -899,5 +909,38 @@ describe('what saving keeps of a note', () => {
     await it.saving.settled()
     expect(written(B)).toHaveLength(1)
     expect(it.came).toEqual([])
+  })
+  test('A write that fails under a delete counts toward the light', async () => {
+    const it = open(A)
+    refusing.set(A, 10)
+    it.type('# a typed')
+    await it.saving.settledUnder([A])
+    await it.saving.settled()
+    await it.saving.settled()
+    expect(written(A)).toHaveLength(3)
+    expect(light.status).toBe('error')
+  })
+  test('A write that lands under a delete leaves the light of another note on', async () => {
+    const it = open(A)
+    const B = `${SPACE}/b.md`
+    const other = it.beside(B)
+    refusing.set(A, 10)
+    it.type('# a typed')
+    for (let round = 0; round < 3; round++) await it.saving.settled()
+    expect(light.status).toBe('error')
+    other.replace('# b typed')
+    await it.saving.settledUnder([B])
+    expect(written(B)).toHaveLength(1)
+    expect(light.status).toBe('error')
+  })
+  test('A WriteRefused under a delete is dropped and not tried again', async () => {
+    const it = open(A)
+    writer = refusedOnce()
+    it.type('# a typed')
+    await it.saving.settledUnder([A])
+    await it.saving.settled()
+    expect(writer).toBe(writesAsTold)
+    expect(written(A)).toEqual([])
+    expect(it.saving.writing).toBe(false)
   })
 })
