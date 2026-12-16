@@ -94,7 +94,6 @@ describe('an open document', () => {
       'scratchpad/src/pad.ts',
       'workspace/src/composing.ts',
       'workspace/src/copying.ts',
-      'workspace/src/leaving-space.ts',
       'workspace/src/note-text.ts',
       'workspace/src/placing.ts',
       'workspace/src/undoing.ts',

@@ -22,10 +22,11 @@ import { keptAway } from '../../away/src/api'
 import { absurd, type Bookmark, type Entry, type Saved } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
 import type { NoteDoc } from '../../documents/src/api'
-import { writeFile, writeNewNote } from '../../file-writes/src/api'
+import { writeNewNote } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import type { Binning, FileAction, FileActions, Kept } from '../../file-undo/src/api'
 import { services } from './services'
+import { writeAt } from './composing'
 
 export interface PutsBack {
   readonly undone: FileActions
@@ -34,7 +35,6 @@ export interface PutsBack {
   documentAt(path: string): NoteDoc | null
   saveNow(note: NoteDoc, path: string): Promise<Saved>
   entryAt(path: string): Entry | null
-  reload(path: string, content: string): void
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
   fileMoved(from: string, to: string, kind: Kind): Promise<void>
   fileGone(path: string, kind: 'file' | 'folder', back?: string): Promise<void>
@@ -438,10 +438,7 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
   )
   for (const one of action.wrote ?? []) {
     const path = movedTo(one.path, action.to, action.from) ?? one.path
-    if (await stillSays(ws, path, one.after)) {
-      await writeFile(path, one.before)
-      ws.reload(path, one.before)
-    }
+    await writeAt(ws, path, one.after, one.before, { only: true })
   }
   if (action.nests) {
     await invoke('remove_empty_folder', { path: folderOf(action.to) }).catch(() => undefined)
@@ -451,29 +448,25 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
   }
 }
 async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) {
-  if (!(await stillSays(ws, action.into, action.intoAfter))) {
+  if (!(await writeAt(ws, action.into, action.intoAfter, action.intoContent, { only: true }))) {
     throw new Error(`${action.into} has been written in since the merge`)
   }
-  await writeFile(action.into, action.intoContent)
   const from = await writeNewNote(action.from, action.fromContent)
   if (action.back) await ws.fileCame(from, 'file', undefined, action.back)
-  ws.reload(action.into, action.intoContent)
   const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)
   const restored = await relinksBack(ws, samePath(from, action.from) ? (action.relinks ?? []) : [], others)
   const rest = action.relinked?.filter(others).filter((path) => !restored.some((one) => samePath(one, path)))
   if (!rest || rest.length) await ws.retarget(action.into, from, rest ? { only: rest } : {})
 }
 async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split' | 'extract' }>) {
-  if (!(await stillSays(ws, action.from, action.fromAfter))) {
+  const untouched = await stillSays(ws, action.created, action.createdContent)
+  if (!(await writeAt(ws, action.from, action.fromAfter, action.fromContent, { only: true }))) {
     throw new Error(`${action.from} has been written in since it was carved`)
   }
-  const untouched = await stillSays(ws, action.created, action.createdContent)
-  await writeFile(action.from, action.fromContent)
   if (untouched) {
     await invoke('delete_note', { path: action.created }).catch(() => undefined)
     await ws.fileGone(action.created, 'file')
   }
-  ws.reload(action.from, action.fromContent)
   const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
   await relinksBack(ws, action.relinks ?? [], others)
 }
@@ -484,9 +477,7 @@ async function relinksBack(
 ): Promise<string[]> {
   const restored: string[] = []
   for (const one of relinks.filter((each) => others(each.path))) {
-    if (!(await stillSays(ws, one.path, one.after))) continue
-    await writeFile(one.path, one.before)
-    ws.reload(one.path, one.before)
+    if (!(await writeAt(ws, one.path, one.after, one.before, { only: true }))) continue
     restored.push(one.path)
   }
   return restored

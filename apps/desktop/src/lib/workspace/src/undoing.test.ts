@@ -71,7 +71,6 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
       backs.push(back)
     },
     fileCame: async (path: string) => void told.push(`back ${path}`),
-    reload: (path: string) => void told.push(`reloaded ${path}`),
     holdingUnder: (_path: string, run: () => Promise<void>) => run(),
     renameOnDisk: async (from: string, to: string) => {
       const { invoke } = await import('../../platform/src/tauri')
@@ -517,7 +516,7 @@ describe('a merge and a carve put back', () => {
     const ws = store({ ...MERGE })
     await undoLastFileAction(ws)
     expect(sent.filter((one) => one.command === 'write_note').map((one) => one.path)).toEqual(['/s/b.md', '/s/a.md'])
-    expect(told).toEqual(['saved /s/b.md', 'saved /s/a.md', 'reloaded /s/b.md', 'retargeted /s/b.md -> /s/a.md'])
+    expect(told).toEqual(['saved /s/b.md', 'saved /s/a.md', 'retargeted /s/b.md -> /s/a.md'])
   })
   test('a merge puts back the very words it relinked, so a link that was always to the note it went into stays', async () => {
     const relinks = [{ path: '/s/c.md', before: 'see [[a]] and [[b]]', after: 'see [[b]] and [[b]]' }]
@@ -582,7 +581,7 @@ describe('a merge and a carve put back', () => {
         .filter((one) => one.command === 'write_note' || one.command === 'delete_note')
         .map((one) => `${one.command} ${one.path}`),
     ).toEqual(['write_note /s/a.md', 'delete_note /s/b.md'])
-    expect(told).toEqual(['saved /s/a.md', 'gone /s/b.md', 'reloaded /s/a.md'])
+    expect(told).toEqual(['saved /s/a.md', 'gone /s/b.md'])
   })
   test('and leaves a split alone whose note has been written in since', async () => {
     disk.set('/s/a.md', `${SPLIT.fromAfter}typed since\n`)
@@ -598,7 +597,7 @@ describe('a merge and a carve put back', () => {
     const ws = store({ ...SPLIT })
     await undoLastFileAction(ws)
     expect(sent.filter((one) => one.command === 'delete_note')).toEqual([])
-    expect(told).toEqual(['saved /s/a.md', 'reloaded /s/a.md'])
+    expect(told).toEqual(['saved /s/a.md'])
   })
   test('and a carved note that will not go does not stop the note coming back', async () => {
     refused.add('delete_note /s/b.md')
@@ -614,7 +613,7 @@ describe('a merge and a carve put back', () => {
     })
     await undoLastFileAction(ws)
     expect(ws.undone.stack).toEqual([])
-    expect(told).toEqual(['saved /s/a.md', 'gone /s/b.md', 'reloaded /s/a.md'])
+    expect(told).toEqual(['saved /s/a.md', 'gone /s/b.md'])
   })
 })
 describe('an archiving put back', () => {

@@ -52,12 +52,11 @@ function space(notes: Record<string, string>, openAt?: string) {
     tabs: tab ? [tab] : [],
     undone: new FileActions(),
     flush: () => undefined,
-    documentAt: (path: string) => (tab?.path === path ? { text: tab.doc } : null),
+    documentAt: () => null,
     fileGone: async (path: string, _kind: string, back?: string) => {
       told.push(`gone ${path}`)
       if (back) buried.push(back)
     },
-    reload: (path: string) => void told.push(`reloaded ${path}`),
     retarget: (from: string, to: string, how: Retargeting = {}) => {
       told.push(`retargeted ${from} -> ${to}`)
       if (how.part !== undefined) partsMoved(from, to, how)
@@ -116,12 +115,12 @@ describe('a note merged into another', () => {
       `snapshot_note ${A}`,
       `delete_note ${A}`,
     ])
-    expect(told).toEqual([`saved ${B}`, `reloaded ${B}`, `retargeted ${A} -> ${B}`, `gone ${A}`, `opened ${B}`])
+    expect(told).toEqual([`saved ${B}`, `retargeted ${A} -> ${B}`, `gone ${A}`, `opened ${B}`])
   })
   test('takes the words of an open note as they stand, typing not yet written included', async () => {
     const ws = space({ [A]: '# a\n\nfirst\n', [B]: '# b\n\nsecond\n' }, A)
     const typed = { text: '# a\n\nfirst\ntyped not saved\n' }
-    await mergeInto({ ...ws, documentAt: (path) => (path === A ? typed : null) }, A, B)
+    await mergeInto({ ...ws, documentAt: (path: string) => (path === A ? typed : null) } as unknown as Composes, A, B)
     expect(disk.get(B)).toContain('typed not saved')
   })
   test('pastes the words relinked for the folder they arrive in', async () => {

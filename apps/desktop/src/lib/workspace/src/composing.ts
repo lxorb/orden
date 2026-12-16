@@ -12,17 +12,71 @@ import {
   joinPath,
   readText,
 } from '../../platform/src/api'
-import { type Tab, UNTITLED } from '../../documents/src/api'
+import { absurd, type Saved } from '@orden/contracts'
+import { oneEdit } from '@orden/markdown/edits'
+import { type NoteDoc, type Tab, UNTITLED, unixLines } from '../../documents/src/api'
 import { writeFile, writeNewNote } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'
 
-export interface Composes {
+export interface WritesAt {
+  documentAt(path: string): NoteDoc | null
+  saveNow(note: NoteDoc, path: string): Promise<Saved>
+}
+export interface WroteAt {
+  before: string
+  after: string
+}
+interface Writing {
+  only?: true
+  at?: string
+}
+export function writeAt(ws: WritesAt, path: string, was: string, words: string, how?: { at?: string }): Promise<WroteAt>
+export function writeAt(
+  ws: WritesAt,
+  path: string,
+  was: string,
+  words: string,
+  how: Writing & { only: true },
+): Promise<WroteAt | null>
+export async function writeAt(
+  ws: WritesAt,
+  path: string,
+  was: string,
+  words: string,
+  how: Writing = {},
+): Promise<WroteAt | null> {
+  const open = ws.documentAt(how.at ?? path)
+  if (!open) {
+    const now = how.only ? await readText(path) : was
+    if (how.only && ws.documentAt(how.at ?? path)) return writeAt(ws, path, was, words, { ...how, only: true })
+    if (now === null || unixLines(now) !== unixLines(was)) return null
+    await writeFile(path, words)
+    return { before: now, after: words }
+  }
+  open.flush()
+  const before = open.text
+  const from = unixLines(was)
+  if (how.only && before !== from) return null
+  const edit = oneEdit(from, unixLines(words))
+  if (edit) open.take([edit], from)
+  const after = open.text
+  const saved = await ws.saveNow(open, path)
+  switch (saved.kind) {
+    case 'written':
+    case 'deferred':
+      return { before, after }
+    case 'refused':
+    case 'gone':
+      throw new Error(`${path} was not written: ${saved.why}`)
+    default:
+      return absurd(saved)
+  }
+}
+export interface Composes extends WritesAt {
   readonly activeSpace: { root: string } | null
   readonly active: Tab | null
   readonly undone: FileActions
   flush(): void
-  documentAt(path: string): { readonly text: string } | null
-  reload(path: string, content: string): void
   fileGone(path: string, kind: 'file', back?: string): Promise<void>
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
   open(path: string): Promise<void>
@@ -54,13 +108,12 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   if (fromContent === null || intoContent === null) return
   const joined = merged(intoContent, (await links.rebased(fromContent, from, into)) ?? fromContent)
   await invoke('snapshot_note', { path: into, content: intoContent }).catch(() => undefined)
-  await writeFile(into, joined)
+  const wrote = await writeAt(ws, into, intoContent, joined)
   keptLike(ws, from, into)
-  ws.reload(into, joined)
   const relinked: string[] = []
   const relinks: { path: string; before: string; after: string }[] = []
   await ws.retarget(from, into, { touched: relinked, wrote: relinks })
-  const intoAfter = await invoke<string>('read_note', { path: into }).catch(() => joined)
+  const intoAfter = ws.documentAt(into)?.text ?? (await invoke<string>('read_note', { path: into }).catch(() => joined))
   await invoke('snapshot_note', { path: from, content: fromContent }).catch(() => undefined)
   await invoke('delete_note', { path: from })
   const back = crypto.randomUUID()
@@ -70,7 +123,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
     from,
     fromContent,
     into,
-    intoContent,
+    intoContent: wrote.before,
     intoAfter,
     relinked,
     relinks,
@@ -120,8 +173,7 @@ async function carve(
   const created = await writeNewNote(joinPath(folder, file), carved.taken)
   keptLike(ws, path, created)
   await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
-  await writeFile(path, carved.kept)
-  ws.reload(path, carved.kept)
+  const wrote = await writeAt(ws, path, before, carved.kept)
   const relinked: string[] = []
   const relinks: { path: string; before: string; after: string }[] = []
   await ws.retarget(path, created, { part: carved.taken, touched: relinked, wrote: relinks })
@@ -130,8 +182,8 @@ async function carve(
   ws.undone.record({
     kind,
     from: path,
-    fromContent: before,
-    fromAfter: now(path, carved.kept),
+    fromContent: wrote.before,
+    fromAfter: ws.documentAt(path)?.text ?? now(path, wrote.after),
     created,
     createdContent: now(created, carved.taken),
     relinked,

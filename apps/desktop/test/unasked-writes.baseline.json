@@ -25,14 +25,14 @@
   "apps/desktop/src/lib/web-tab/src/new-site.ts": 1,
   "apps/desktop/src/lib/workspace/src/assets.ts": 1,
   "apps/desktop/src/lib/workspace/src/binning.ts": 2,
-  "apps/desktop/src/lib/workspace/src/composing.ts": 4,
+  "apps/desktop/src/lib/workspace/src/composing.ts": 3,
   "apps/desktop/src/lib/workspace/src/copying.ts": 4,
-  "apps/desktop/src/lib/workspace/src/leaving-space.ts": 2,
+  "apps/desktop/src/lib/workspace/src/leaving-space.ts": 1,
   "apps/desktop/src/lib/workspace/src/note-text.ts": 1,
   "apps/desktop/src/lib/workspace/src/own-keys-moved.ts": 1,
   "apps/desktop/src/lib/workspace/src/placing.ts": 3,
   "apps/desktop/src/lib/workspace/src/redoing.ts": 2,
   "apps/desktop/src/lib/workspace/src/space-changes.ts": 1,
-  "apps/desktop/src/lib/workspace/src/undoing.ts": 18,
+  "apps/desktop/src/lib/workspace/src/undoing.ts": 14,
   "apps/desktop/src/lib/workspace/src/workspace.svelte.ts": 3
 }
