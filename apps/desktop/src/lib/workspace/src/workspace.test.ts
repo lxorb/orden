@@ -109,6 +109,8 @@ vi.mock('../../save-place/src/api', () => ({
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
 const { workspace } = await import('./workspace.svelte')
+const { meetAcross } = await import('../../documents/src/api')
+meetAcross((await import('../../../../test/writes-as-told')).writesAsTold)
 await import('../../workspace-ports')
 const { providePort } = await import('@orden/contracts')
 providePort('settings.window', (await import('../../settings/src/api')).settings)

@@ -17,6 +17,8 @@ const d = new Disk()
 disk.current = d
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
+const { meetAcross } = await import('../../documents/src/api')
+meetAcross((await import('../../../../test/writes-as-told')).writesAsTold)
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
 const { busy } = await import('../../ui-kit/src/api')

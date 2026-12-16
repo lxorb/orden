@@ -121,6 +121,7 @@ async function newWindow() {
   const turn = startup.turn.bind(startup)
   startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
   const { workspace } = await import('./workspace.svelte')
+  await (await (await import('./api')).acrossStarting()).startAcross()
   return workspace
 }
 type Workspace = Awaited<ReturnType<typeof newWindow>>

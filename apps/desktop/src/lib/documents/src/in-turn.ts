@@ -1,5 +1,5 @@
 import { portOf, WriteRefused } from '@orden/contracts'
-import { invoke, log, writeTaking } from '../../platform/src/api'
+import { invoke, log } from '../../platform/src/api'
 import type { NoteDoc } from './documents.svelte'
 
 interface Written {
@@ -9,30 +9,31 @@ interface Written {
 export interface Across {
   wroteHere(path: string): void
   owe(note: NoteDoc): void
+  listed(): void
   writing(note: NoteDoc, path: string, write: (words: string) => Promise<unknown>): Promise<Written | null>
 }
 let across: Across | null = null
-export function meetAcross(one: Across | null) {
-  across = one
-}
 let acrossSoon: (() => Promise<Across>) | null = null
-let owed: ((note: NoteDoc) => void) | null = null
-export function oweTo(owe: (note: NoteDoc) => void) {
-  owed = owe
+export function meetAcross(one: Across) {
+  across = one
 }
 export function fetchAcross(fetch: () => Promise<Across>) {
   acrossSoon = fetch
 }
-export function wroteHere(path: string): void {
+export const acrossNow = (): Across | null => across
+export function writer(): Across | Promise<Across> {
+  if (across) return across
+  if (acrossSoon) return acrossSoon()
+  return Promise.reject(new Error('no writer for open notes'))
+}
+function atWriter(use: (one: Across) => void): void {
   if (across) {
-    across.wroteHere(path)
+    use(across)
     return
   }
-  void acrossSoon?.().then(
-    (one) => one.wroteHere(path),
-    () => undefined,
-  )
+  void acrossSoon?.().then(use, () => undefined)
 }
+export const wroteHere = (path: string): void => atWriter((one) => one.wroteHere(path))
 const arrivedLane = (note: NoteDoc, content: string) => {
   if (!note.arrivedOnly(content)) return null
   const lane = portOf('writes.arrived')
@@ -50,25 +51,15 @@ export function refusedSave(path: string | null, error: unknown): boolean {
 export function writeEdited(
   note: NoteDoc,
   path: string,
-  words: string,
   knew: string | null,
   first: () => Promise<unknown> = () => Promise.resolve(),
 ): Promise<string | null> {
-  const revision = note.revision
   note.onDisk = knew
   note.dirty = true
   const down = downFor(note, path)
-  let through: Across | null = null
   return first()
-    .then(() => across ?? acrossSoon?.().catch(() => null) ?? null)
-    .then(async (found) => {
-      through = found
-      if (found) return found.writing(note, path, down)
-      const lane = arrivedLane(note, words)
-      await (lane ? lane.inTurn(path, words) : writeTaking(path, words))
-      note.onDisk = words
-      return { words, revision }
-    })
+    .then(writer)
+    .then((found) => found.writing(note, path, down))
     .then(
       (written) => {
         if (written === null) return null
@@ -78,8 +69,7 @@ export function writeEdited(
       (error: unknown) => {
         if (refusedSave(path, error)) return null
         log('error', `save: ${path} - ${String(error)}`)
-        if (through) through.owe(note)
-        else owed?.(note)
+        atWriter((one) => one.owe(note))
         return null
       },
     )

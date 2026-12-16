@@ -164,7 +164,7 @@ async function writeOpen(open: NoteDoc, change: Change, keeping: Keeping): Promi
   const onDisk = open.onDisk
   const took = open.take(change.edits, change.before)
   const after = applied(took.flat, took.edits)
-  const written = await writeEdited(open, change.path, took.text, onDisk, () => keep(change.path, before, keeping))
+  const written = await writeEdited(open, change.path, onDisk, () => keep(change.path, before, keeping))
   if (written !== null) links.noteSaved(change.path, written)
   return { path: change.path, content: before, after, edits: reverse(took.flat, took.edits) }
 }

@@ -46,7 +46,7 @@ test('an outside edit it had not heard of is taken in, not replaced', async () =
   d.files.set(PATH, 'a [[old]]\n\nend\nfrom a git pull\n')
   const after = 'a [[new]]\n\nend\n'
   const knew = change(note, after)
-  const written = await writeEdited(note, PATH, after, knew)
+  const written = await writeEdited(note, PATH, knew)
   expect(d.files.get(PATH)).toBe('a [[new]]\n\nend\nfrom a git pull\n')
   expect(written).toBe('a [[new]]\n\nend\nfrom a git pull\n')
   expect(note.latest).toBe('a [[new]]\n\nend\nfrom a git pull\n')
@@ -57,7 +57,7 @@ test('a refused write stays owed and lands', async () => {
   const after = 'a [[new]]\n'
   const knew = change(note, after)
   refused.times = 1
-  const written = await writeEdited(note, PATH, after, knew)
+  const written = await writeEdited(note, PATH, knew)
   expect(written).toBeNull()
   expect(note.dirty).toBe(true)
   expect(d.files.get(PATH)).toBe('a [[old]]\n')

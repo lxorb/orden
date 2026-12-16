@@ -366,8 +366,8 @@ async function putWordsBack(ws: PutsBack, action: Extract<FileAction, { kind: 'r
     if (open) {
       open.flush()
       const knew = open.onDisk
-      const back = open.take(note.edits, note.after).text
-      const written = await writeEdited(open, note.path, back, knew)
+      open.take(note.edits, note.after)
+      const written = await writeEdited(open, note.path, knew)
       if (written !== null) links.noteSaved(note.path, written)
       continue
     }

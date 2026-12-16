@@ -160,8 +160,8 @@ export class NoteDoc {
     this.replace(text, false)
     this.settled()
   }
-  writeTo(path: string, words: string, knew: string | null, first: () => Promise<unknown>): Promise<string | null> {
-    return writeEdited(this, path, words, knew, first)
+  writeTo(path: string, _words: string, knew: string | null, first: () => Promise<unknown>): Promise<string | null> {
+    return writeEdited(this, path, knew, first)
   }
   edited(changes: readonly { from: number; to: number; insert: string }[], text: string) {
     const from = text.includes('\r') ? this.asFile() : this.words

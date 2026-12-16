@@ -9,6 +9,7 @@ providePort('backend.web', {
 })
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
+await (await (await import('./api')).acrossStarting()).startAcross()
 const { sync } = await import('../../sync-store/src/api')
 const ROOT = '/spaces/Theirs'
 const PATH = `${ROOT}/a.md`

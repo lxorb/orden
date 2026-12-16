@@ -27,6 +27,7 @@ import { forgetDeveloper, hiddenKinds } from './gates/src/api'
 import { gate } from './onboarding/src/api'
 import { shortcuts } from './shortcuts/src/api'
 import { theme } from './theme/src/api'
+import { fetchAcross } from './documents/src/api'
 import { convertAll, keepWorking } from './web-backend/src/api'
 import { updates } from './updates/src/api'
 import { startRunner } from './views/src/api'
@@ -215,7 +216,7 @@ export function start(): () => void {
   }
   let fetched: Promise<Across> | null = null
   const across = () => (fetched ??= acrossStarting().then(({ startAcross }) => startAcross()))
-  workspace.acrossWhenWriting(across)
+  fetchAcross(across)
   void startup.turn('rooms').then(across)
   const reporting = !import.meta.env.DEV && !__DRIVEABLE__
   if (isDesktop) {

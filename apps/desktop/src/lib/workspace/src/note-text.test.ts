@@ -43,6 +43,7 @@ const { undoLastFileAction } = await import('./undoing')
 type PutsBack = import('./undoing').PutsBack
 const { NoteDoc } = await import('../../documents/src/api')
 const { meetAcross } = await import('../../documents/src/api')
+const { writesAsTold } = await import('../../../../test/writes-as-told')
 const { protection } = await import('../../protect/src/protection.svelte')
 const { unlocks } = await import('../../protect/src/unlocked.svelte')
 type HoldsNotes = import('./note-text').HoldsNotes
@@ -83,6 +84,7 @@ function space(notes: Record<string, string>, openAt?: string) {
   return { ws: ws as unknown as HoldsNotes & { flushed: number }, edits }
 }
 beforeEach(() => {
+  meetAcross(writesAsTold)
   sent.length = 0
   told.length = 0
   holding = null
@@ -622,7 +624,6 @@ describe('a closed note written to after the change was worked out', () => {
   })
 })
 describe('with another window here', () => {
-  afterEach(() => meetAcross(null))
   test('a write that throws leaves the note owed and the rest of the list written', async () => {
     const { ws } = space({ '/space/a.md': 'one\n', '/space/b.md': 'two\n' }, '/space/a.md')
     const owed = vi.fn()

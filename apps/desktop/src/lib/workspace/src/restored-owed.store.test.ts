@@ -65,8 +65,9 @@ test('one note in two panes whose file has gone comes back as one draft', async 
 test('a restored tab fetches across for its write, and takes in what the file said since', async () => {
   disk.current?.files.set(PATH, 'base\n')
   const { startAcross } = await import('./across')
+  const { fetchAcross } = await import('../../documents/src/api')
   let fetched = 0
-  workspace.acrossWhenWriting(() => {
+  fetchAcross(() => {
     fetched += 1
     return startAcross()
   })

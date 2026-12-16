@@ -225,6 +225,7 @@ function memoryStorage(): Storage {
 vi.stubGlobal('localStorage', memoryStorage())
 const { nameFault } = await import('./naming')
 const { workspace } = await import('../../workspace/src/api')
+await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 const { modes } = await import('../../modes/src/api')
 modes.confirmCopy = false
 await import('../../workspace-ports')

@@ -13,7 +13,7 @@ import {
   windows as theWindows,
   readText,
 } from '../../platform/src/api'
-import { type NoteDoc, unixLines } from '../../documents/src/api'
+import { meetAcross, type NoteDoc, unixLines } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 
 interface Joined {
@@ -263,6 +263,6 @@ export async function startAcross(): Promise<Across> {
     keepVersion: (path, text) => invoke('snapshot_note', { path, content: text }),
     pause: () => waited(RENAME_NEWS),
   })
-  workspace.meetOthers(across)
+  meetAcross(across)
   return across
 }

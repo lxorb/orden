@@ -72,7 +72,7 @@ test('a refused note changed in place is offered again, with the words that went
   d.files.set(PATH, 'a [[old]]\nfrom a git pull\n')
   const after = 'a [[new]]\n'
   const knew = change(note, after)
-  const written = await writeEdited(note, PATH, after, knew)
+  const written = await writeEdited(note, PATH, knew)
   expect(written).toBe('a [[new]]\nfrom a git pull\n')
   await pass()
   expect(offers).toEqual(['a [[old]]\n', 'a [[new]]\nfrom a git pull\n'])
@@ -84,7 +84,7 @@ test('a write that did not go down asks the account nothing new until it has', a
   const after = 'a [[new]]\n'
   const knew = change(note, after)
   refused.times = 1
-  expect(await writeEdited(note, PATH, after, knew)).toBeNull()
+  expect(await writeEdited(note, PATH, knew)).toBeNull()
   expect(note.dirty).toBe(true)
   await pass()
   expect(offers).toEqual(['a [[old]]\n'])

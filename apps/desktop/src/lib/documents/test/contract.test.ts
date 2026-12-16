@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import {
   type Across,
@@ -10,7 +10,6 @@ import {
   isDraft,
   meetAcross,
   NoteDoc,
-  oweTo,
   Tab,
   unixLines,
   writeEdited,
@@ -56,13 +55,21 @@ describe('an open document', () => {
     expect(holdsWords('terminal')).toBe(false)
     expect(unixLines('a\r\nb\rc')).toBe('a\nb\nc')
   })
+  test('with no writer met, words are not written another way, and stay in the note', async () => {
+    vi.resetModules()
+    const fresh = await import('../src/api')
+    const doc = note('words', '/s/Plan.md')
+    expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBeNull()
+    expect(doc.dirty).toBe(true)
+    expect(doc.text).toBe('words')
+  })
   test('words go through sync while it writes across, and a write that fails before is owed', async () => {
     const owed: string[] = []
-    oweTo((one) => owed.push(one.text))
     const through: string[] = []
     const across: Across = {
       wroteHere: () => undefined,
-      owe: (one) => owed.push(`across ${one.text}`),
+      owe: (one) => owed.push(one.text),
+      listed: () => undefined,
       writing: (one, path) => {
         through.push(path)
         return Promise.resolve({ words: one.text, revision: one.revision })
@@ -70,29 +77,44 @@ describe('an open document', () => {
     }
     meetAcross(across)
     const doc = note('words', '/s/Plan.md')
-    expect(await writeEdited(doc, '/s/Plan.md', 'words', null)).toBe('words')
+    expect(await writeEdited(doc, '/s/Plan.md', null)).toBe('words')
     expect(through).toEqual(['/s/Plan.md'])
     expect(doc.dirty).toBe(false)
-    meetAcross(null)
-    const refused = await writeEdited(doc, '/s/Plan.md', 'words', null, () => Promise.reject(new Error('locked')))
+    const refused = await writeEdited(doc, '/s/Plan.md', null, () => Promise.reject(new Error('locked')))
     expect(refused).toBeNull()
     expect(owed).toEqual(['words'])
   })
   test('words of a note in a space shared to read are not written, nor owed to be written again, and stay in the note', async () => {
     const owed: string[] = []
-    oweTo((one) => owed.push(one.text))
-    meetAcross(null)
+    meetAcross({
+      wroteHere: () => undefined,
+      owe: (one) => owed.push(one.text),
+      listed: () => undefined,
+      writing: (one, _path, write) => write(one.text).then(() => ({ words: one.text, revision: one.revision })),
+    })
     const gate = providePort('writes.gate', {
       refuses: (path) => (path.startsWith('/Theirs/') ? 'read' : null),
       holdsSpaceAt: () => false,
     })
     const doc = note('my words', '/Theirs/Plan.md')
-    const said = await writeEdited(doc, '/Theirs/Plan.md', 'my words', null)
+    const said = await writeEdited(doc, '/Theirs/Plan.md', null)
     gate()
     providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
     expect(said).toBeNull()
     expect(owed).toEqual([])
     expect(doc.text).toBe('my words')
     expect(doc.dirty).toBe(true)
+  })
+  test('the writer of open notes has one holder, met in one place', () => {
+    const LIB = join(HERE, '..')
+    const all = sources(LIB).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))
+    const calling = (name: string) =>
+      all.filter((one) => one.text.includes(`${name}(`) && !one.at.startsWith('documents/')).map((one) => one.at)
+    expect(calling('meetAcross')).toEqual(['workspace/src/across.ts'])
+    expect(calling('fetchAcross')).toEqual(['start.ts'])
+    const holders = all
+      .filter((one) => /:\s*(Across \| null|\(\) => Promise<Across>)/.test(one.text))
+      .map((one) => one.at)
+    expect(holders).toEqual(['documents/src/in-turn.ts'])
   })
 })

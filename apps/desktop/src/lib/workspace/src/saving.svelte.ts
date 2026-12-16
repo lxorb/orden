@@ -17,9 +17,8 @@ import {
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { owesLast, surfacesToWords, writeOwed } from '../../parting/src/api'
-import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave } from '../../documents/src/api'
+import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave, writer } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
-import type { Across } from './across'
 import type { Status } from '../../sync-store/src/api'
 
 const REFUSALS_TOLD = 3
@@ -41,8 +40,6 @@ export interface Writes {
 }
 export const IN_THE_AIR_AT_MOST = 10_000
 export class Saving {
-  across: Across | null = null
-  acrossSoon: (() => Promise<Across>) | null = null
   private readonly soon = afterQuiet(() => void this.saveWaiting(), SAVE_DELAY, SAVE_AT_MOST)
   private failures = 0
   private said: { error: string; was: Status } | null = null
@@ -360,26 +357,18 @@ export class Saving {
     const holding = note.arrivals
     const making = this.making.has(note)
     let content = note.text
-    const revision = note.revision
     const before = note.firstVersion()
     if (before?.trim() && before !== content) {
       await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
     }
+    const across = await writer()
     for (let move = this.syncMoving.get(note); move; move = this.syncMoving.get(note)) await move
     if (note.arrivals !== holding) {
       console.warn(`orden: a write of ${path} was refused - those words are another note’s now`)
       return
     }
     if (note.path !== null) path = note.path
-    const across = this.across ?? (await this.acrossSoon?.().catch(() => null)) ?? null
-    const writing = path
-    const down = downFor(note, writing)
-    const landing: Promise<{ words: string; revision: number } | null> = across
-      ? across.writing(note, path, down)
-      : down(content).then(() => {
-          note.onDisk = content
-          return { words: content, revision }
-        })
+    const landing = across.writing(note, path, downFor(note, path))
     const air: Promise<void> = landing.then(
       () => undefined,
       () => undefined,

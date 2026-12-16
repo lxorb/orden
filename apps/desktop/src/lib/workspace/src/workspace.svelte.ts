@@ -95,9 +95,7 @@ import {
   hasWords,
   isDraft,
   isUnsaved,
-  fetchAcross,
-  meetAcross,
-  oweTo,
+  acrossNow,
   lineOfHeading,
   scanHeadings,
 } from '../../documents/src/api'
@@ -123,7 +121,6 @@ import {
   loadSessionsLeft,
   loadUnwritten,
 } from '../../session/src/api'
-import type { Across } from './across'
 import {
   Bookmarks,
   FolderIcons,
@@ -808,14 +805,6 @@ class Workspace {
     await this.leaveArchived()
     void this.takeWhatWasLeft(slot)
     markPainted('active tab painted')
-  }
-  meetOthers(across: Across) {
-    this.saving.across = across
-    meetAcross(across)
-  }
-  acrossWhenWriting(fetch: () => Promise<Across>) {
-    this.saving.acrossSoon = fetch
-    fetchAcross(fetch)
   }
   wroteAll(path: string, key: string, words: string) {
     this.closed.wroteAll(path, key, words)
@@ -2021,7 +2010,7 @@ class Workspace {
     if (this.activeSpaceId !== space) return
     this.tree = tree
     void this.settleOrder()
-    this.saving.across?.listed()
+    acrossNow()?.listed()
     mark('tree read')
     void startup.turn('index').then(() =>
       askCase(
@@ -3674,7 +3663,6 @@ function firstOnes(tabs: (Tab | null)[], ones: Set<string>): (Tab | null)[] {
   })
 }
 export const workspace = new Workspace()
-oweTo((note) => workspace.owedWords(note))
 links.archivedIn = (root) => workspace.archive.keysOf(root)
 links.spaceOf = (path) => workspace.rootHolding(path)
 links.lockedAt = (path) => protection.locked(path)

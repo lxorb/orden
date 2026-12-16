@@ -80,6 +80,7 @@ vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
+await (await (await import('../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 const { providePort } = await import('@orden/contracts')
 providePort('writes.gate', {
   refuses: (path) => ([...readOnly].some((root) => path === root || path.startsWith(`${root}/`)) ? 'read' : null),

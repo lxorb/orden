@@ -32,7 +32,11 @@ vi.mock('../../sync-store/src/api', () => ({
 }))
 const { IN_THE_AIR_AT_MOST, Saving } = await import('./saving.svelte')
 const { owesAtTheEnd, settleUp } = await import('../../parting/src/api')
-const { NoteDoc, Tab, UNTITLED } = await import('../../documents/src/api')
+const { NoteDoc, Tab, UNTITLED, fetchAcross } = await import('../../documents/src/api')
+type Across = import('../../documents/src/api').Across
+const { writesAsTold } = await import('../../../../test/writes-as-told')
+let writer: Across | null = writesAsTold
+fetchAcross(() => (writer ? Promise.resolve(writer) : Promise.reject(new Error('no writer for open notes'))))
 type Writes = import('./saving.svelte').Writes
 type Doc = import('../../documents/src/api').NoteDoc
 type Entry = import('./workspace.svelte').Entry
@@ -345,6 +349,16 @@ describe('what is worth keeping a version of', () => {
 })
 describe('a write the disk refuses', () => {
   const A = `${SPACE}/a.md`
+  test('with no writer, the words stay in the note and nothing writes them another way', async () => {
+    writer = null
+    const { note, saving } = open(A)
+    note.replace('# a\n\nkept')
+    await expect(saving.write(note)).rejects.toThrow('no writer')
+    writer = writesAsTold
+    expect(written(A)).toEqual([])
+    expect(note.dirty).toBe(true)
+    expect(note.text).toBe('# a\n\nkept')
+  })
   const B = `${SPACE}/b.md`
   test('told on the light, and the light goes back when the write lands', async () => {
     vi.useFakeTimers()
@@ -361,15 +375,16 @@ describe('a write the disk refuses', () => {
   })
   test('says why where the file has gone past reading: nothing in the tab mends that', async () => {
     vi.useFakeTimers()
-    const { note, saving } = open(A)
-    saving.across = {
+    const { note } = open(A)
+    writer = {
+      ...writesAsTold,
       writing: () => Promise.reject(Object.assign(new Error(`${A} would not read`), { name: 'WillNotRead' })),
-    } as never
+    }
     note.replace('# a\n\nrefused')
     await vi.advanceTimersByTimeAsync(400 + 2000 + 4000)
     expect(light.status).toBe('error')
     expect(light.lastError).toContain('64 MB')
-    saving.across = null
+    writer = writesAsTold
   })
   test('is tried again a moment later without another keystroke', async () => {
     vi.useFakeTimers()
