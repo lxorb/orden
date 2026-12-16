@@ -23,10 +23,10 @@ import type { Status } from '../../sync-store/src/api'
 
 const REFUSALS_TOLD = 3
 const DEFERRED: Saved = { kind: 'deferred' }
-const GONE: Saved = { kind: 'gone', why: 'its file went' }
 interface Writing {
   owed: boolean
   tail: Promise<void> | null
+  air: { count: number; done: Promise<unknown>; late: boolean } | null
 }
 export interface Writes {
   readonly tabs: Tab[]
@@ -56,8 +56,6 @@ export class Saving {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
   private readonly notes = new Map<NoteDoc, Writing>()
   private readonly deleted = new WeakSet<NoteDoc>()
-  private readonly inTheAir = new WeakMap<NoteDoc, Promise<void>>()
-  private readonly overdue = new WeakSet<Promise<void>>()
   private readonly syncMoving = new WeakMap<NoteDoc, Promise<void>>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
   private readonly running = new Set<Promise<void>>()
@@ -88,8 +86,8 @@ export class Saving {
     this.soon()
   }
   private keep(note: NoteDoc, change: Partial<Writing>) {
-    const writing: Writing = { owed: false, tail: null, ...this.notes.get(note), ...change }
-    if (writing.owed || writing.tail) this.notes.set(note, writing)
+    const writing: Writing = { owed: false, tail: null, air: null, ...this.notes.get(note), ...change }
+    if (writing.owed || writing.tail || writing.air) this.notes.set(note, writing)
     else this.notes.delete(note)
   }
   private get owing(): NoteDoc[] {
@@ -136,13 +134,14 @@ export class Saving {
     }
   }
   get writing(): boolean {
-    return this.owing.length > 0 || this.running.size > 0
+    return this.notes.size > 0 || this.running.size > 0
   }
   async settled(): Promise<void> {
     for (let round = 0; round < 4; round++) {
       if (this.owing.length) await this.saveWaiting()
-      if (!this.running.size) return
-      await Promise.all(this.running)
+      const work = [...this.running, ...[...this.notes.values()].flatMap((one) => one.air?.done ?? [])]
+      if (!work.length) return
+      await Promise.all(work)
     }
   }
   private async saveWaiting() {
@@ -253,17 +252,21 @@ export class Saving {
     }
   }
   private async landed(notes: readonly NoteDoc[]): Promise<boolean> {
-    const air = notes.flatMap((one) => this.inTheAir.get(one) ?? [])
+    const air = notes.flatMap((one) => this.notes.get(one)?.air ?? [])
     if (!air.length) return true
-    if (air.some((one) => this.overdue.has(one))) return false
+    if (air.some((one) => one.late)) return false
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<boolean>((go) => {
       timer = setTimeout(() => go(false), IN_THE_AIR_AT_MOST)
     })
-    const inTime = await Promise.race([Promise.all(air).then(() => true), late])
+    const inTime = await Promise.race([Promise.all(air.map((one) => one.done)).then(() => true), late])
     clearTimeout(timer)
-    if (!inTime) for (const one of air) this.overdue.add(one)
-    return inTime
+    if (inTime) return true
+    for (const one of air) {
+      one.late = true
+      void one.done.then(() => (one.late = false))
+    }
+    return false
   }
   write(note: NoteDoc): Promise<void> {
     return this.holding([note], async () => {
@@ -364,8 +367,8 @@ export class Saving {
   private async writeOne(note: NoteDoc): Promise<Saved> {
     note.flush()
     let path = note.path
-    if (path === null || !holdsWords(note.kind)) return { kind: 'gone', why: 'it has no file of words' }
-    if (this.gone(note)) return this.went(note)
+    if (path === null || !holdsWords(note.kind)) return this.went(note, 'it has no file of words')
+    if (this.gone(note)) return this.went(note, 'its file went')
     const holding = note.arrivals
     const making = this.making.has(note)
     const content = note.text
@@ -377,29 +380,29 @@ export class Saving {
     for (let move = this.syncMoving.get(note); move; move = this.syncMoving.get(note)) await move
     if (note.arrivals !== holding) {
       console.warn(`orden: a write of ${path} was refused - those words are another note’s now`)
-      return { kind: 'gone', why: 'those words are another note’s now' }
+      return this.went(note, 'those words are another note’s now')
     }
     if (note.path !== null) path = note.path
     const landing = across.writing(note, path, downFor(note, path))
-    const air: Promise<void> = landing.then(
-      () => undefined,
-      () => undefined,
-    )
-    this.inTheAir.set(note, air)
-    void air.then(() => {
-      if (this.inTheAir.get(note) === air) this.inTheAir.delete(note)
+    const mine = landing.catch(() => undefined)
+    const air = this.notes.get(note)?.air ?? { count: 0, done: mine, late: false }
+    air.count += 1
+    air.done = Promise.all([air.done, mine])
+    this.keep(note, { air })
+    void mine.then(() => {
+      if (--air.count === 0) this.keep(note, { air: null })
     })
     const landed = await landing
-    if (landed === null) return note.path === null ? this.went(note) : DEFERRED
+    if (landed === null) return note.path === null ? this.went(note, 'its file went') : DEFERRED
     note.written(path, nameOf(path), landed.revision)
     await this.wrote(note, path, landed.words, making).catch((error: unknown) => {
       log('error', `save: after ${path} was written - ${String(error)}`)
     })
     return { kind: 'written', words: landed.words }
   }
-  private went(note: NoteDoc): Saved {
+  private went(note: NoteDoc, why: string): Saved {
     this.making.delete(note)
-    return GONE
+    return { kind: 'gone', why }
   }
   private async wrote(note: NoteDoc, path: string, content: string, making: boolean) {
     if (!note.dirty) this.ws.wroteAll(path, note.key, content)

@@ -631,10 +631,23 @@ describe('a note renamed while its write was in the air', () => {
     expect(ran).toBe(false)
     await saving.holdingWrites(`${SPACE}/a.md`, run, later)
     expect(stalled).toBe(2)
+    let landSecond = () => {
+      // Replaced the moment the promise below hands over its resolver.
+    }
+    holding = new Promise<void>((go) => {
+      landSecond = () => go()
+    })
+    const second = saving.now(note, `${SPACE}/a.md`)
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    expect(written()).toHaveLength(2)
     letGo()
     holding = null
     await writing
-    await saving.holdingWrites(`${SPACE}/a.md`, run, later)
+    const moving2 = saving.holdingWrites(`${SPACE}/a.md`, run, later)
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    expect(ran).toBe(false)
+    landSecond()
+    await Promise.all([second, moving2])
     expect(ran).toBe(true)
     expect(stalled).toBe(2)
     vi.useRealTimers()
@@ -670,6 +683,14 @@ describe('what saving keeps of a note', () => {
     },
   })
   type Opened = ReturnType<typeof open>
+  const gate = () => {
+    const opened = { go: () => undefined as unknown }
+    const shut = new Promise<void>((go) => (opened.go = go))
+    return { shut, go: () => opened.go() }
+  }
+  const turns = async () => {
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+  }
   const placed = async ({ note, type, saving }: Opened) => {
     type('# a')
     return (await saving.place(note, SPACE, 'a.md')) ?? ''
@@ -749,11 +770,6 @@ describe('what saving keeps of a note', () => {
   test('A closed note held twice is still waited for under its path until the second hold ends', async () => {
     const it = open(A)
     const order: string[] = []
-    const gate = () => {
-      const opened = { go: () => undefined as unknown }
-      const shut = new Promise<void>((go) => (opened.go = go))
-      return { shut, go: () => opened.go() }
-    }
     const [one, two] = [gate(), gate()]
     const first = it.saving.holding([it.note], () => one.shut)
     const second = it.saving.holding([it.note], () => two.shut.then(() => void order.push('second')))
@@ -790,6 +806,98 @@ describe('what saving keeps of a note', () => {
     it.type('# a more')
     await it.saving.settled()
     expect(written(path)).toHaveLength(1)
+    expect(it.came).toEqual([])
+  })
+  test('settled() waits for a write asked by now()', async () => {
+    const it = open(A)
+    const air = gate()
+    holding = air.shut
+    const asked = it.saving.now(it.note, A)
+    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
+    holding = null
+    const order: string[] = []
+    const settling = it.saving.settled().then(() => order.push('settled'))
+    await turns()
+    const before = [...order]
+    air.go()
+    await Promise.all([asked, settling])
+    expect(before).toEqual([])
+    expect(order).toEqual(['settled'])
+  })
+  test('A sync hold waits for two writes of one note in the air', async () => {
+    const it = open(A)
+    const [one, two] = [gate(), gate()]
+    holding = one.shut
+    const first = it.saving.now(it.note, A)
+    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
+    holding = two.shut
+    const second = it.saving.now(it.note, A)
+    await vi.waitFor(() => expect(written(A)).toHaveLength(2))
+    holding = null
+    const order: string[] = []
+    const moving = it.saving.holdingWrites(A, async () => void order.push('moved'), notStalled)
+    two.go()
+    await second
+    await turns()
+    const beforeFirst = [...order]
+    one.go()
+    await Promise.all([first, moving])
+    expect(beforeFirst).toEqual([])
+    expect(order).toEqual(['moved'])
+  })
+  test('An asked write leaves no record behind', async () => {
+    const it = open(A)
+    it.closed()
+    expect(await it.saving.now(it.note, A)).toMatchObject({ kind: 'written' })
+    it.saving.follow({ op: 'moved', from: SPACE, to: '/moved', kind: 'folder', root: SPACE })
+    expect(it.note.path).toBe(A)
+  })
+  test('A placed note kept as a draft is not told as new when it lands on a file that was there', async () => {
+    const it = open(null, { text: '' })
+    writer = refusedOnce()
+    await placed(it)
+    it.type('# a more')
+    it.note.path = null
+    it.note.onDisk = null
+    await it.saving.settled()
+    const B = `${SPACE}/b.md`
+    it.note.adopt({ path: B, name: 'b.md', text: '# b' })
+    it.type('# b more')
+    await it.saving.settled()
+    expect(written(B)).toHaveLength(1)
+    expect(it.came).toEqual([])
+  })
+  test('Saving is writing while a write asked by now() is in the air', async () => {
+    const it = open(A)
+    const air = gate()
+    holding = air.shut
+    const asked = it.saving.now(it.note, A)
+    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
+    holding = null
+    const was = it.saving.writing
+    air.go()
+    await asked
+    expect(was).toBe(true)
+    expect(it.saving.writing).toBe(false)
+  })
+  test('A placed note that takes on a file there while its write waits is not told as new', async () => {
+    const it = open(null, { text: '' })
+    writer = refusedOnce()
+    const path = await placed(it)
+    const B = `${SPACE}/b.md`
+    const hold = it.saving.holdingWrites(
+      path,
+      async () => {
+        await turns()
+        it.note.adopt({ path: B, name: 'b.md', text: '# b' })
+      },
+      notStalled,
+    )
+    expect(await it.saving.now(it.note, path)).toMatchObject({ kind: 'gone' })
+    await hold
+    it.type('# b more')
+    await it.saving.settled()
+    expect(written(B)).toHaveLength(1)
     expect(it.came).toEqual([])
   })
 })
