@@ -1,4 +1,4 @@
-import { syncStore, workspaceView } from '@orden/contracts'
+import { ChangedSince, syncStore, workspaceView } from '@orden/contracts'
 import { isWebTarget } from '@orden/markdown/links'
 import {
   log,
@@ -58,6 +58,15 @@ class Record {
   }
   readonly held = $derived(new Set(this.clashes.map((one) => one.path)))
   async settle(clash: Clash, answer: Answer): Promise<void> {
+    try {
+      await this.settling(clash, answer)
+    } catch (error) {
+      const { NotWritten } = await import('./write-down')
+      if (!(error instanceof ChangedSince || error instanceof NotWritten)) throw error
+      log('warn', `sync: ${clash.path} still waits to be settled - ${String(error)}`)
+    }
+  }
+  private async settling(clash: Clash, answer: Answer): Promise<void> {
     const notes = syncStore()
     const recorded = notes?.pathOf(clash.id) ?? null
     const judged = placed(clash.path)

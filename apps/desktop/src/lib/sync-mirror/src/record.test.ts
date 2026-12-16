@@ -14,10 +14,14 @@ providePort('workspace.view', {
   reload: (path, content) => void reloaded.push({ path, content }),
 })
 const invoked: { command: string; path: string }[] = []
+const reads: string[] = []
+const disk = { full: false }
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown>) => {
     invoked.push({ command, path: String(args.path) })
+    if (command === 'read_note' && reads.length) return Promise.resolve(reads.shift())
+    if (command === 'write_note' && disk.full) return Promise.reject(new Error('the disk is full'))
     return Promise.resolve(command === 'read_note' ? 'what is here' : undefined)
   },
 }))
@@ -51,6 +55,8 @@ beforeEach(() => {
   localStorage.clear()
   invoked.length = 0
   reloaded.length = 0
+  reads.length = 0
+  disk.full = false
   record.restore()
 })
 function held(clashes: Clash[]) {
@@ -136,6 +142,23 @@ describe('a note waiting to be settled', () => {
     expect(invoked).not.toContainEqual({ command: 'write_note', path: '/Work/Plan.md' })
     expect(invoked).toContainEqual({ command: 'write_note', path: conflictPath('/Work/Plan.md') })
     expect(record.clashes).toEqual([])
+  })
+})
+describe('taking the other copy', () => {
+  test('leaves the note waiting when it changed after it was read, and does not throw', async () => {
+    held([aClash('/Work/Plan.md')])
+    reads.push('what is here', 'typed meanwhile')
+    await record.settle(record.clashes[0]!, 'theirs')
+    expect(invoked.map((one) => one.command)).not.toContain('write_note')
+    expect(record.clashes).toHaveLength(1)
+    expect(reloaded).toEqual([])
+  })
+  test('leaves the note waiting when the disk would not take it, and does not throw', async () => {
+    held([aClash('/Work/Plan.md')])
+    disk.full = true
+    await record.settle(record.clashes[0]!, 'theirs')
+    expect(record.clashes).toHaveLength(1)
+    expect(reloaded).toEqual([])
   })
 })
 describe('keeping both', () => {
