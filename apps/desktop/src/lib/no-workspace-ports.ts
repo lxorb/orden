@@ -46,6 +46,6 @@ providePort('sync.workspace', {
   bookmarksSaid: nothing,
   archivedIn: () => false,
   shownText: () => null,
-  reload: nothing,
+  wroteHere: done,
   leaveTheWelcomeNote: done,
 })

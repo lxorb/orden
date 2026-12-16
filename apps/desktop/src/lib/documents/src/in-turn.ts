@@ -7,7 +7,7 @@ interface Written {
   revision: number
 }
 export interface Across {
-  wroteHere(path: string): void
+  wroteHere(path: string): unknown
   listed(): void
   writing(note: NoteDoc, path: string, write: (words: string) => Promise<unknown>): Promise<Written | null>
 }
@@ -33,14 +33,11 @@ function soon(): Promise<Across> | null {
 export function writer(): Across | Promise<Across> {
   return across ?? soon() ?? Promise.reject(new Error('no writer for open notes'))
 }
-function atWriter(use: (one: Across) => void): void {
-  if (across) {
-    use(across)
-    return
-  }
-  void soon()?.then(use, () => undefined)
+function atWriter(use: (one: Across) => unknown): Promise<unknown> {
+  if (across) return Promise.resolve(use(across))
+  return soon()?.then(use, () => undefined) ?? Promise.resolve()
 }
-export const wroteHere = (path: string): void => atWriter((one) => one.wroteHere(path))
+export const wroteHere = (path: string): Promise<unknown> => atWriter((one) => one.wroteHere(path))
 const arrivedLane = (note: NoteDoc, content: string) => {
   if (!note.arrivedOnly(content)) return null
   const lane = portOf('writes.arrived')

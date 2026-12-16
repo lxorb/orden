@@ -32,7 +32,7 @@ export async function writeFile(path: string, content: string): Promise<void> {
     await writeTaking(path, content)
     links.noteSaved(path, content)
   })
-  wroteHere(path)
+  void wroteHere(path)
 }
 export async function writeIfAbsent(path: string, content: string): Promise<boolean> {
   const made = await oneWriteAt(path, async (turn) =>
@@ -64,7 +64,7 @@ export async function writeNewNote(path: string, content: string): Promise<strin
 async function told(made: string, content: string) {
   links.noteSaved(made, content)
   await hearing?.made(made)
-  wroteHere(made)
+  void wroteHere(made)
 }
 function besideNote(notePath: string, relative: string): string {
   const parts = notePath.split(/[/\\]/).slice(0, -1)

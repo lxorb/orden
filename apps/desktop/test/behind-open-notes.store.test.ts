@@ -2,6 +2,7 @@ import '../src/lib/sync-ports'
 import { providePort } from '@orden/contracts'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { writeShortcut } from '@orden/scan/shortcut'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 const { Disk, memoryStorage } = await import('./disk')
 const disk = new Disk()
@@ -44,6 +45,9 @@ await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')
 await import('../src/lib/features')
 const { startup } = await import('../src/lib/launch/src/api')
+const { record } = await import('../src/lib/sync-mirror/src/api')
+const { sync } = await import('../src/lib/sync-store/src/api')
+const { arriving } = await import('../src/lib/accounts/src/api')
 const TYPED = 'typed meanwhile '
 beforeEach(async () => {
   await workspace.writesSettled()
@@ -129,6 +133,46 @@ describe('what is typed into an open note while it is written to stays, in the n
     await workspace.undoFileAction()
     expect(text(NOTE)).toBe(`${TYPED}![p](../pics/p.png)\n`)
     await settled(NOTE)
+  })
+  const PULLED = 'first\n\nsecond, from the other device\n'
+  test('taking the other device’s copy of a clash', async () => {
+    await workspace.open(PLAN)
+    typing('write_note', PLAN, PLAN)
+    await record.settle({ path: PLAN, id: 'n', version: 2, theirs: PULLED, at: 1 }, 'theirs')
+    expect(text(PLAN)).toBe(`${TYPED}${PULLED}`)
+    await settled(PLAN)
+  })
+  test('keeping both copies of a web shortcut', async () => {
+    const LINK = `${ROOT}/Site.url`
+    const site = (title: string, year: number) => writeShortcut('https://example.com/', title, new Date(year, 0))
+    disk.files.set(LINK, site('Here', 2026))
+    await workspace.open(LINK)
+    meanwhile = { on: 'write_note', path: LINK, run: () => type(LINK, '; kept\n') }
+    await record.settle({ path: LINK, id: 'n', version: 2, theirs: site('There', 2025), at: 1 }, 'both')
+    expect(text(LINK)).toContain('; kept')
+    expect(text(LINK)).toContain(`Orden-Added=${new Date(2025, 0).toISOString()}`)
+    await workspace.writesSettled()
+    expect(disk.files.get(LINK)?.replace(/\r/g, '')).toBe(text(LINK))
+  })
+  test('words a sync pass brought to its file', async () => {
+    await workspace.open(PLAN)
+    disk.files.set(PLAN, PULLED)
+    typing('read_note', PLAN, PLAN)
+    const pass = sync as unknown as { refresh(path: string, joined: { has(id: string): boolean }): Promise<void> }
+    await pass.refresh(PLAN, { has: () => false })
+    expect(text(PLAN)).toBe(`${TYPED}${PULLED}`)
+    await settled(PLAN)
+  })
+  test('a note opened while sync was still bringing it', async () => {
+    const COMING = `${ROOT}/Coming.md`
+    arriving.listing([COMING])
+    await workspace.open(COMING)
+    disk.files.set(COMING, '# Coming\n')
+    typing('read_note', COMING, COMING)
+    await workspace.arrived(COMING)
+    expect(text(COMING)).toContain(TYPED)
+    expect(text(COMING)).toContain('# Coming')
+    await settled(COMING)
   })
 })
 describe('a merge that cannot finish puts its note back as it was, and a split leaves one undo step', () => {
@@ -294,12 +338,7 @@ test('nothing writes an open note’s path behind its document', () => {
       return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
     })
   const all = sources(LIB).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))
-  expect(all.filter((one) => /\.reload\([^,()]+,/.test(one.text)).map((one) => one.at)).toEqual([
-    'sync-mirror/src/record.svelte.ts',
-    'sync-ports.ts',
-    'sync-store/src/sync.svelte.ts',
-    'workspace/src/workspace.svelte.ts',
-  ])
+  expect(all.filter((one) => /\.reload\([^,()]+,/.test(one.text)).map((one) => one.at)).toEqual([])
   const workspaceWriters = all
     .filter((one) => one.at.startsWith('workspace/') && /\bwriteFile\(/.test(one.text))
     .map((one) => one.at)

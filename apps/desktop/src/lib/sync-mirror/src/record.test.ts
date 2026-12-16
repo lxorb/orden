@@ -1,21 +1,22 @@
 import '../../no-workspace-ports'
 import { conflictPath } from '@orden/markdown/paths'
-import { providePort, workspaceView } from '@orden/contracts'
+import { needPort, providePort, workspaceView } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { serveSyncStore } from '../../../../test/sync-store'
 import type { Clash } from './conflicts'
 
 const KEY = 'orden:sync-log'
 const spaces = [{ id: 'work', name: 'Work', root: '/Work' }]
-const reloaded: { path: string; content: string }[] = []
+const tookIn: string[] = []
 const reads: (string | null)[] = []
 const disk = { full: false, broken: false }
-providePort('workspace.view', {
-  ...workspaceView(),
-  spaces,
-  reload: (path, content) => {
-    if (disk.broken) throw new Error('the editor broke')
-    reloaded.push({ path, content })
+providePort('workspace.view', { ...workspaceView(), spaces })
+providePort('sync.workspace', {
+  ...needPort('sync.workspace'),
+  wroteHere: (path) => {
+    if (disk.broken) return Promise.reject(new Error('the editor broke'))
+    tookIn.push(path)
+    return Promise.resolve()
   },
 })
 const invoked: { command: string; path: string }[] = []
@@ -61,7 +62,7 @@ function stored(): string {
 beforeEach(() => {
   localStorage.clear()
   invoked.length = 0
-  reloaded.length = 0
+  tookIn.length = 0
   reads.length = 0
   disk.full = false
   disk.broken = false
@@ -86,7 +87,7 @@ describe('a path read back out of storage', () => {
   test('and the note on screen becomes the copy that was chosen', async () => {
     held([aClash('/Work/Plan.md')])
     await record.settle(record.clashes[0]!, 'theirs')
-    expect(reloaded).toEqual([{ path: '/Work/Plan.md', content: 'what the other device wrote' }])
+    expect(tookIn).toEqual(['/Work/Plan.md'])
   })
   test('and touches nothing when no space does', async () => {
     held([aClash('/Users/me/Downloads/theirs.md')])
@@ -159,14 +160,14 @@ describe('taking the other copy', () => {
     await record.settle(record.clashes[0]!, 'theirs')
     expect(invoked.map((one) => one.command)).not.toContain('write_note')
     expect(record.clashes).toHaveLength(1)
-    expect(reloaded).toEqual([])
+    expect(tookIn).toEqual([])
   })
   test('leaves the note waiting when the disk would not take it, and does not throw', async () => {
     held([aClash('/Work/Plan.md')])
     disk.full = true
     await record.settle(record.clashes[0]!, 'theirs')
     expect(record.clashes).toHaveLength(1)
-    expect(reloaded).toEqual([])
+    expect(tookIn).toEqual([])
   })
   test('leaves the note waiting, and its file where it is, when a file that would not read reads by the time it is put in the bin', async () => {
     held([aClash('/Work/Plan.md')])

@@ -1,4 +1,4 @@
-import { ChangedSince, syncStore, workspaceView } from '@orden/contracts'
+import { ChangedSince, needPort, syncStore, workspaceView } from '@orden/contracts'
 import { isWebTarget } from '@orden/markdown/links'
 import {
   log,
@@ -103,7 +103,7 @@ class Record {
     if (answer === 'theirs') {
       const { writeOver } = await import('./write-down')
       await writeOver(path, clash.theirs)
-      workspaceView().reload(path, clash.theirs)
+      await needPort('sync.workspace').wroteHere(path)
     }
     if (answer === 'both' && isWebTarget(path)) {
       const [{ settleShortcuts }, { writeDown }] = await Promise.all([
@@ -114,7 +114,7 @@ class Record {
       if (ours !== null) {
         const one = settleShortcuts(path, ours, clash.theirs, false)
         await writeDown(path, one, { kind: 'text', text: ours })
-        workspaceView().reload(path, one)
+        await needPort('sync.workspace').wroteHere(path)
       }
     } else if (answer === 'both') {
       const [{ conflictPath }, { writeOver }] = await Promise.all([

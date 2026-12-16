@@ -5,6 +5,7 @@ import { folderOf, forget, within } from './platform/src/api'
 import { workspace, howFor } from './workspace/src/api'
 import { ROOTS_MOVED, rootsMoved } from './workspace/src/roots-moved'
 import { hearWrites } from './file-writes/src/api'
+import { wroteHere } from './documents/src/api'
 import { isShared } from './sharing/src/api'
 
 workspace.sharedRoot = isShared
@@ -90,6 +91,6 @@ providePort('sync.workspace', {
     const note = workspace.openNotes.find((one) => one.path === path)?.note
     return note && !note.dirty ? note.text : null
   },
-  reload: (path, text) => workspace.reload(path, text),
+  wroteHere: (path) => wroteHere(path),
   leaveTheWelcomeNote: () => workspace.leaveTheWelcomeNote(),
 })

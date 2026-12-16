@@ -87,11 +87,12 @@ export class Across {
       log('error', `across: ${String(error)}`)
     })
   }
-  wroteHere(path: string) {
+  wroteHere(path: string): Promise<unknown> {
     this.inTurn(async () => {
       const note = this.desk.documents.find((one) => samePath(one.path, path))
       if (note) await this.fromDisk(note, path)
     })
+    return this.hearing
   }
   heardSoFar(): Promise<unknown> {
     return this.hearing

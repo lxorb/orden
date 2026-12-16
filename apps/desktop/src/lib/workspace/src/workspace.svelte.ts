@@ -98,6 +98,7 @@ import {
   isDraft,
   isUnsaved,
   acrossNow,
+  wroteHere,
   lineOfHeading,
   scanHeadings,
 } from '../../documents/src/api'
@@ -3192,13 +3193,9 @@ class Workspace {
   async arrived(path: string) {
     const waiting = this.tabs.filter((tab) => tab.coming && samePath(tab.path, path))
     if (!waiting.length) return
-    const content = await readText(path)
-    if (content === null) return
-    this.reload(path, content)
+    if ((await readText(path)) === null) return
+    await wroteHere(path)
     for (const tab of waiting) tab.coming = false
-  }
-  reload(path: string, content: string) {
-    this.opened.at(path)?.replace(content, false)
   }
   async retarget(from: string, to: string, how: Retargeting = {}): Promise<number> {
     const root = this.rootHolding(from)
@@ -3690,7 +3687,6 @@ providePort('workspace.view', {
   showSpace: (id) => workspace.showSpace(id),
   renameSpace: (id, name) => workspace.renameSpace(id, name),
   openEntry: (path) => workspace.openEntry(path),
-  reload: (path, text) => workspace.reload(path, text),
   openShared: (item, text) => workspace.openShared(item, text),
   showingShared: (id) => workspace.showingShared(id),
   closeShared: (id) => workspace.closeShared(id),

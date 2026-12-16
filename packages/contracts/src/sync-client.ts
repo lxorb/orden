@@ -184,7 +184,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   bookmarksSaid(root: string, landed: boolean, list: readonly Bookmark[]): void
   archivedIn(root: string, path: string): boolean
   shownText(path: string): string | null
-  reload(path: string, text: string): void
+  wroteHere(path: string): Promise<unknown>
   leaveTheWelcomeNote(): Promise<unknown>
 }
 export interface SyncStorePort {

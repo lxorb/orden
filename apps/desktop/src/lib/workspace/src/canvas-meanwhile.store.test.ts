@@ -45,8 +45,7 @@ async function meanwhile(open: (path: string) => Promise<unknown>, mine: string,
   const note = workspace.active!.note
   note.replace(mine)
   d.files.set(PATH, theirs)
-  across.wroteHere(PATH)
-  await across.heardSoFar()
+  await across.wroteHere(PATH)
   const held = note.text
   await workspace.savingSettled()
   await workspace.writesSettled()

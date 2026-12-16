@@ -3020,7 +3020,7 @@ describe('two opens of one path', () => {
     const both = Promise.all([workspace.open('/space/a.md'), workspace.open('/space/a.md')])
     release()
     await both
-    workspace.reload('/space/a.md', '# a, from elsewhere')
+    workspace.documentAt('/space/a.md')!.readFromDisk('# a, from elsewhere')
     workspace.flush()
     for (const note of over('/space/a.md')) {
       expect(note.text).toBe('# a, from elsewhere')

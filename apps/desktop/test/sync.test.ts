@@ -439,6 +439,7 @@ describe('what arrives from the account', () => {
     expect(workspace.tree?.children.map((entry) => entry.name)).toEqual(['Hello.md', 'Later.md'])
   })
   async function readingWhatTheAccountSent() {
+    await (await import('../src/lib/workspace/src/api')).acrossStarting().then((one) => one.startAcross())
     accountWithNotes()
     await signIn()
     account.settled()
@@ -450,15 +451,15 @@ describe('what arrives from the account', () => {
     await readingWhatTheAccountSent()
     fake.writeRemoteNote('s-Account', 'Hello.md', '# Hello from somewhere else')
     await sync.pass()
-    expect(workspace.active?.doc).toBe('# Hello from somewhere else')
+    await vi.waitFor(() => expect(workspace.active?.doc).toBe('# Hello from somewhere else'))
   })
   test('lets go of a room out of reach before the file goes into the tab (#541)', async () => {
     await readingWhatTheAccountSent()
     lettingGo.length = 0
     fake.writeRemoteNote('s-Account', 'Hello.md', '# Hello from somewhere else')
     await sync.pass()
+    await vi.waitFor(() => expect(workspace.active?.doc).toBe('# Hello from somewhere else'))
     expect(lettingGo).toHaveLength(1)
-    expect(workspace.active?.doc).toBe('# Hello from somewhere else')
   })
   test('leaves a tab with unsaved words in it exactly as it is', async () => {
     await readingWhatTheAccountSent()
@@ -1686,14 +1687,13 @@ describe('what the account holds of a file', () => {
     fake.disk.set('/Notes/a.md', '# a\r\nb\r\n')
     await mirrored({}, { 'a.md': '# a\nb\n' })
     await workspace.open('/Notes/a.md')
-    const reload = vi.spyOn(workspace, 'reload')
+    const before = lettingGo.length
     await (
       sync as unknown as {
         refresh(path: string, joined: { has(id: string): boolean }): Promise<void>
       }
     ).refresh('/Notes/a.md', { has: () => false })
-    expect(reload).not.toHaveBeenCalled()
-    reload.mockRestore()
+    expect(lettingGo.length).toBe(before)
   })
   test('a folder whose paper was replaced since the last push goes to the trash', async () => {
     fake.disk.set('/Notes/Work/a.md', '# a')

@@ -545,7 +545,7 @@ class Sync {
     const content = await readText(path)
     if (content === null || unixLines(content) === shown) return
     if (id !== undefined) rooms.letGoUnreached(id)
-    workspace().reload(path, content)
+    await workspace().wroteHere(path)
   }
   private notWritten(path: string) {
     if (this.toldUnwritten.has(path)) return

@@ -48,7 +48,6 @@ export interface WorkspaceViewPort {
   showSpace(id: string): Promise<void>
   renameSpace(id: string, name: string): Promise<void>
   openEntry(path: string): Promise<void>
-  reload(path: string, text: string): void
   openShared(item: SharedNote, text: string): void
   showingShared(id: string): boolean
   closeShared(id: string): void
@@ -75,7 +74,6 @@ export const NO_WORKSPACE_VIEW: WorkspaceViewPort = {
   showSpace: () => Promise.resolve(),
   renameSpace: () => Promise.resolve(),
   openEntry: () => Promise.resolve(),
-  reload: () => undefined,
   openShared: () => undefined,
   showingShared: () => false,
   closeShared: () => undefined,
