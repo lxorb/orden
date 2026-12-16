@@ -43,7 +43,7 @@ export function landed(wrote: WroteAt, path: string): boolean {
   if (wrote.kind === 'refused' || wrote.kind === 'gone') throw new Error(`${path} was not written: ${wrote.why}`)
   return wrote.kind !== 'changed'
 }
-export function putBack(changes: readonly { path: string; before: string; after: string }[]) {
+export function undoOf(changes: readonly { path: string; before: string; after: string }[]) {
   const notes: { path: string; content: string; after: string }[] = []
   for (const one of changes) {
     const held = notes.find((note) => samePath(note.path, one.path))

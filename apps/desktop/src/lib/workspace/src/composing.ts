@@ -15,7 +15,7 @@ import {
 import { type Tab, UNTITLED, unixLines } from '../../documents/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'
-import { putBack, writeAt, type WritesAt } from './write-at'
+import { undoOf, writeAt, type WritesAt } from './write-at'
 
 export interface Composes extends WritesAt {
   readonly activeSpace: { root: string } | null
@@ -56,7 +56,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const wrote = await writeAt(ws, into, intoContent, joined)
   const relinks: { path: string; before: string; after: string }[] = []
   const stop = async (why: string) => {
-    const step = putBack([{ path: into, ...wrote }, ...relinks])
+    const step = undoOf([{ path: into, ...wrote }, ...relinks])
     const { putWordsBack } = await import('./undoing')
     const kept = await putWordsBack(ws, step).then(
       () => null,
