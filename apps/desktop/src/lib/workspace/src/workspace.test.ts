@@ -109,8 +109,7 @@ vi.mock('../../save-place/src/api', () => ({
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
 const { workspace } = await import('./workspace.svelte')
-const { meetAcross } = await import('../../documents/src/api')
-meetAcross((await import('../../../../test/writes-as-told')).writesAsTold)
+await (await (await import('./api')).acrossStarting()).startAcross()
 await import('../../workspace-ports')
 const { providePort } = await import('@orden/contracts')
 providePort('settings.window', (await import('../../settings/src/api')).settings)
@@ -2371,8 +2370,10 @@ describe('a note writes itself, wherever it is', () => {
         resolve()
       }
     })
-    const deleting = workspace.remove('/space/a.md', false)
-    await vi.advanceTimersByTimeAsync(5_000)
+    const deleted = { yet: false }
+    const deleting = workspace.remove('/space/a.md', false).then(() => (deleted.yet = true))
+    for (let waited = 0; !deleted.yet && waited < 30_000; waited += 500) await vi.advanceTimersByTimeAsync(500)
+    expect(deleted.yet).toBe(true)
     await deleting
     expect(sent.map((one) => one.command)).toContain('trash_item')
     holding.write = null

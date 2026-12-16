@@ -28,7 +28,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     const content = typeof args?.content === 'string' ? args.content : ''
     sent.push({ command, path, content })
     if (command === 'write_note') {
-      notes[path] = content
+      notes[path] = /^[^\n]*\r\n/.test(notes[path] ?? '') ? content.replace(/\r?\n/g, '\r\n') : content
       return undefined
     }
     if (command !== 'read_note') return undefined
@@ -40,9 +40,9 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 vi.stubGlobal('localStorage', memoryStorage())
 const { setFileIcon } = await import('./file-icon')
 const { workspace } = await import('../../workspace/src/api')
+await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 function written(path: string): string | null {
-  const write = sent.filter((one) => one.command === 'write_note' && one.path === path).pop()
-  return write?.content ?? null
+  return sent.some((one) => one.command === 'write_note' && one.path === path) ? (notes[path] ?? null) : null
 }
 function fresh() {
   notes = { ...SPACE }

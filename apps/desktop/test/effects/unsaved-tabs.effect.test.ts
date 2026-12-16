@@ -2,17 +2,21 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const written: { path: string; content: string }[] = []
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: false,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'write_note') {
-      written.push({ path: String(args?.path), content: String(args?.content) })
-    }
-    return Promise.resolve(undefined)
-  },
-}))
+vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => {
+  const { Disk } = await import('../disk')
+  const disk = new Disk()
+  return {
+    ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+    isDesktop: false,
+    isNative: false,
+    invoke: (command: string, args?: Record<string, unknown>) => {
+      if (command === 'write_note') {
+        written.push({ path: String(args?.path), content: String(args?.content) })
+      }
+      return disk.invoke(command, args)
+    },
+  }
+})
 window.matchMedia = ((query: string) => ({
   matches: query.includes('reduce'),
   media: query,
@@ -26,6 +30,7 @@ Element.prototype.animate = () =>
     effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
   }) as unknown as Animation
 const { workspace } = await import('../../src/lib/workspace/src/api')
+await (await (await import('../../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
 const { askPlace } = await import('../../src/lib/save-place/src/ask')
 const Tabs = (await import('../../src/lib/tab-strip/src/Tabs.svelte')).default

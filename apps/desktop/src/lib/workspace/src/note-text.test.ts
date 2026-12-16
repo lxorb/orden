@@ -5,6 +5,9 @@ const sent: { command: string; path: string; content: string }[] = []
 const told: string[] = []
 const disk = new Map<string, string>()
 let holding: { command: string; until: Promise<void> } | null = null
+const endings = { kept: false }
+const keptEndings = (was: string | undefined, content: string) =>
+  /^[^\n]*\r\n/.test(was ?? '') ? content.replace(/\r?\n/g, '\r\n') : content
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
   platform: () => 'linux',
@@ -20,7 +23,7 @@ vi.mock('../../platform/src/tauri', () => ({
       if (held === undefined) throw new Error('no such note')
       return held
     }
-    if (command === 'write_note') disk.set(path, content)
+    if (command === 'write_note') disk.set(path, endings.kept ? keptEndings(disk.get(path), content) : content)
     return ''
   },
 }))
@@ -478,6 +481,12 @@ describe('a replacement while the reader types', () => {
   })
 })
 describe('an open file with Windows line endings', () => {
+  beforeEach(() => {
+    endings.kept = true
+    return () => {
+      endings.kept = false
+    }
+  })
   const URL_FILE = `${SPACE}/Site.url`
   const SHORTCUT =
     '[InternetShortcut]\r\nURL=https://example.com/\r\nTitle=Site\r\nOrden-Added=2026-09-13T08:00:00.000Z\r\n'

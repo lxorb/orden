@@ -38,6 +38,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { howFor, workspace } = await import('../src/lib/workspace/src/api')
+await (await (await import('../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 await import('../src/lib/workspace-ports')
 const { viewport } = await import('../src/lib/ui-kit/src/viewport.svelte')
 const { tabSwipe } = await import('../src/lib/phone/src/api')

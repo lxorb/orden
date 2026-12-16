@@ -25,6 +25,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
 const { Disk } = await import('../disk')
 disk.current = new Disk()
 const { workspace } = await import('../../src/lib/workspace/src/api')
+await (await (await import('../../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 await import('../../src/lib/workspace-ports')
 await import('../../src/lib/workspace/src/sets.svelte')
 const { pane } = await import('../../src/lib/panes/src/api')

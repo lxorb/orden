@@ -32,6 +32,8 @@ const { changed, writeRow } = await import('./write')
 const { lineOfTask: taskLine } = await import('@orden/bases')
 const { FileActions } = await import('../../file-undo/src/api')
 const { NoteDoc } = await import('../../documents/src/api')
+const { meetAcross } = await import('../../documents/src/api')
+meetAcross((await import('../../../../test/writes-as-told')).writesAsTold)
 type HoldsNotes = import('../../workspace/src/note-text').HoldsNotes
 const PATH = '/space/Plan.md'
 const rowsFor = (text: string): Row[] =>

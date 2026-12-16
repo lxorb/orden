@@ -17,6 +17,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 vi.stubGlobal('localStorage', memoryStorage())
 const { putPicture } = await import('./insert-picture')
 const { workspace } = await import('../../workspace/src/api')
+await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 test('a picture put in a new note saves the note first, then shows in it', async () => {
   workspace.spaces = [{ id: 'local', name: 'space', root: '/space' }]
   workspace.activeSpaceId = 'local'

@@ -12,6 +12,7 @@ const d = new Disk()
 disk.current = d
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
+await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 const docs = await import('./index')
 async function fresh(files: Record<string, string>) {
   await workspace.writesSettled()
