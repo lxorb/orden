@@ -7,9 +7,9 @@ import {
   isMarkdownPath,
   nameOf,
   withoutExtension,
-  invoke,
   joinPath,
   asked,
+  readText,
 } from '../../platform/src/api'
 import { type NoteDoc } from '../../documents/src/api'
 import { writeFile, writeNewNote } from '../../file-writes/src/api'
@@ -35,14 +35,14 @@ export interface Converts {
 }
 export async function asShortcut(ws: Converts, path: string): Promise<string | null> {
   if (ws.documentAt(path)) return null
-  const text = await invoke<string>('read_note', { path }).catch(() => null)
+  const text = await readText(path)
   const url = webUrlOf(text)
   if (text === null || url === null) return null
   const title = webTitleOf(text) ?? shownName(nameOf(path))
   const written = writeShortcut(url, title, new Date())
   const shortcut = `${withoutExtension(path)}.url`
   const taken = ws.entryAt(shortcut) !== null || (await onDisk(shortcut))
-  const there = taken ? await invoke<string>('read_note', { path: shortcut }).catch(() => null) : null
+  const there = taken ? await readText(shortcut) : null
   const said = there === null ? null : readWebFile(shortcut, there)
   const already = said !== null && sameSite(said.home ?? said.url, url)
   const free = taken && !already ? await ws.freeNameOnDisk(folderOf(path), nameOf(shortcut)) : null

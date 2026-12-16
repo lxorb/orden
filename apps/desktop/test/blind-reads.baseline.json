@@ -1,8 +1,3 @@
 {
-  "apps/desktop/src/lib/reader-verbs/src/guarded.ts": 1,
-  "apps/desktop/src/lib/web-backend/src/internal/convert.ts": 1,
-  "apps/desktop/src/lib/web-backend/src/internal/work.ts": 1,
-  "apps/desktop/src/lib/web-tab/src/carry-in.ts": 1,
-  "apps/desktop/src/lib/web-tab/src/convert.ts": 2,
-  "apps/desktop/src/lib/web-tab/src/own-data.ts": 1
+  "apps/desktop/src/lib/reader-verbs/src/guarded.ts": 1
 }

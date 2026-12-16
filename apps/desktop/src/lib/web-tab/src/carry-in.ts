@@ -2,7 +2,7 @@ import { protection } from '../../protect/src/api'
 import { isWebTarget } from '@orden/markdown/links'
 import { readWebFile } from '@orden/scan/shortcut'
 import { isExplorerDrag, isTreeDrag } from '../../ui-kit/src/api'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, readText } from '../../platform/src/api'
 import { diskPathOf } from '../../web-backend/src/api'
 import { workspace } from '../../workspace/src/api'
 import { zoneAt } from '../../panes/src/api'
@@ -33,7 +33,7 @@ export async function carryingOf(paths: readonly string[], look: Looking): Promi
 const looking: Looking = {
   isFolder: (path) => workspace.entryAt(path)?.is_dir ?? false,
   locked: (path) => protection.locked(path),
-  read: (path) => invoke<string>('read_note', { path }).catch(() => null),
+  read: (path) => readText(path),
 }
 let line: Promise<unknown> = Promise.resolve()
 let told = false

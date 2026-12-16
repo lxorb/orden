@@ -1,7 +1,17 @@
 import { diskPath, ordenPath } from '@orden/markdown/disk-names'
 import { copyName } from '@orden/markdown/note-name'
 import { numbered } from '@orden/markdown/paths'
-import { heldForLife, ifFree, locksHere, locksWork, log, joinPath, sha256 } from '../../../platform/src/api'
+import type { Read } from '@orden/contracts'
+import {
+  heldForLife,
+  ifFree,
+  locksHere,
+  locksWork,
+  log,
+  joinPath,
+  lookThrough,
+  sha256,
+} from '../../../platform/src/api'
 import {
   invoke as crate,
   type Listed,
@@ -41,7 +51,7 @@ export interface WorkDisk {
   remove(rel: string, dir: boolean): Promise<void>
   rename(from: string, to: string): Promise<Stamp | null>
   watch(heard: (news: SpaceNews) => void): Promise<() => void>
-  loadSeen(): Promise<string | null>
+  loadSeen(): Promise<Read>
   saveSeen(text: string): Promise<void>
 }
 const JUNK = /^(~\$|thumbs\.db$|desktop\.ini$|Icon\r$)/i
@@ -68,29 +78,38 @@ function once<T>(read: () => Promise<T>): () => Promise<T> {
   let got: Promise<T> | undefined
   return () => (got ??= read())
 }
-function seenOf(text: string | null): Seen {
-  if (!text) return {}
+function parsed(text: string): unknown {
   try {
-    const value: unknown = JSON.parse(text)
-    if (typeof value !== 'object' || value === null) return {}
-    const out: Seen = {}
-    for (const [rel, was] of Object.entries(value as Record<string, unknown>)) {
-      if (typeof was !== 'object' || was === null) continue
-      const one = was as Record<string, unknown>
-      if (typeof one.size !== 'number' || typeof one.mtime !== 'number') continue
-      if (typeof one.modified !== 'number') continue
-      out[rel] = {
-        size: one.size,
-        mtime: one.mtime,
-        modified: one.modified,
-        ...(typeof one.hash === 'string' ? { hash: one.hash } : {}),
-        ...(one.dir === true ? { dir: true } : {}),
-      }
-    }
-    return out
+    return JSON.parse(text)
   } catch {
+    return null
+  }
+}
+function baseOf(read: Read): Seen {
+  if (read.kind === 'gone' || (read.kind === 'text' && !read.text.trim())) return {}
+  const value = read.kind === 'text' ? parsed(read.text) : null
+  if (typeof value !== 'object' || value === null) {
+    log(
+      'warn',
+      `work: the kept record will not ${read.kind === 'unread' ? 'read' : 'parse'}, so this pass merges without it`,
+    )
     return {}
   }
+  const out: Seen = {}
+  for (const [rel, was] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof was !== 'object' || was === null) continue
+    const one = was as Record<string, unknown>
+    if (typeof one.size !== 'number' || typeof one.mtime !== 'number') continue
+    if (typeof one.modified !== 'number') continue
+    out[rel] = {
+      size: one.size,
+      mtime: one.mtime,
+      modified: one.modified,
+      ...(typeof one.hash === 'string' ? { hash: one.hash } : {}),
+      ...(one.dir === true ? { dir: true } : {}),
+    }
+  }
+  return out
 }
 function parentsOf(rel: string): string[] {
   const out: string[] = []
@@ -121,7 +140,7 @@ export class Mirror {
   async start(): Promise<void> {
     const there = await this.disk.rootThere()
     if (!there) await this.disk.mkdir('')
-    this.seen = there ? seenOf(await this.disk.loadSeen()) : {}
+    this.seen = baseOf(there ? await this.disk.loadSeen() : { kind: 'gone' })
     this.stops.push(
       this.folder.readable((now) => {
         if (now.kind === 'open') void this.queue(() => this.settle(null))
@@ -514,7 +533,7 @@ function crateDisk(folder: string): WorkDisk {
       )
       return () => void unwatchWorking(root).catch(() => undefined)
     },
-    loadSeen: () => crate<string>('read_note', { path: joinPath(folder, WORK_KEPT) }).catch(() => null),
+    loadSeen: () => lookThrough(crate, joinPath(folder, WORK_KEPT)),
     saveSeen: (text) =>
       crate<undefined>('write_bytes', {
         path: joinPath(folder, WORK_KEPT),

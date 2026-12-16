@@ -2,7 +2,7 @@ import Box from 'lucide/dist/esm/icons/box.mjs'
 import Globe from 'lucide/dist/esm/icons/globe.mjs'
 import type { IconNode } from 'lucide'
 import { menu, prompt } from '../../ui-kit/src/api'
-import { asked, samePath, invoke } from '../../platform/src/api'
+import { asked, samePath, invoke, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import { sitesSince } from './clearing'
@@ -17,7 +17,7 @@ const WHERE: readonly Where[] = ['global', 'separate']
 async function textOf(path: string): Promise<string | null> {
   const open = workspace.documentAt(path)
   if (open) return open.text
-  return invoke<string>('read_note', { path }).catch(() => null)
+  return readText(path)
 }
 async function namedElsewhere(path: string, own: string): Promise<boolean> {
   if (isCopying(own)) return true

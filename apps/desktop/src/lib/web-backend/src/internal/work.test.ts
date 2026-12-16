@@ -1,3 +1,4 @@
+import type { Read } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { SpaceChange, SpaceNews } from '../../../crate/src/api'
 import { InternalFolder } from './folder'
@@ -109,8 +110,10 @@ class Disk implements WorkDisk {
       this.heard = null
     })
   }
-  loadSeen() {
-    return Promise.resolve(this.seen)
+  seenUnread = false
+  loadSeen(): Promise<Read> {
+    if (this.seenUnread) return Promise.resolve({ kind: 'unread' })
+    return Promise.resolve(this.seen === null ? { kind: 'gone' } : { kind: 'text', text: this.seen })
   }
   saveSeen(words: string) {
     this.seen = words
@@ -345,6 +348,34 @@ describe("a kept space's working folder", () => {
     expect(disk.files.has('Removed.md')).toBe(false)
     expect(await folder.at('Removed.md')).toBeNull()
   })
+  test.each([
+    ['will not read', (disk: Disk) => (disk.seenUnread = true)],
+    ['is not JSON', (disk: Disk) => (disk.seen = 'not json')],
+  ])(
+    'a kept record that %s is merged without: nothing is deleted on either side, and it is written anew (lxorb/orden-issues#2240)',
+    async (_, spoil) => {
+      const folder = await store()
+      await folder.write('Gone.md', 'one')
+      await folder.write('Changed.md', 'one')
+      const first = await started(folder)
+      await first.mirror.stop()
+      const disk = first.disk
+      disk.files.delete('Gone.md')
+      disk.put('Changed.md', 'edited in a terminal', false)
+      spoil(disk)
+      const again = await started(folder, disk)
+      await again.mirror.stop()
+      disk.seenUnread = false
+      expect(await folder.at('Gone.md')).not.toBeNull()
+      expect(disk.files.has('Gone.md')).toBe(true)
+      const merged = [...disk.files.keys()].sort()
+      expect(merged).toHaveLength(3)
+      expect(Object.keys(JSON.parse(disk.seen ?? '{}') as object).sort()).toEqual(merged)
+      const third = await started(folder, disk)
+      await third.mirror.stop()
+      expect([...disk.files.keys()].sort()).toEqual(merged)
+    },
+  )
   test('a file deleted there while nothing watched is deleted in the store, unless the app changed it since', async () => {
     const folder = await store()
     await folder.write('Quiet.md', 'one')

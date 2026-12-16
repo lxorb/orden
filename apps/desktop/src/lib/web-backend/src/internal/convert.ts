@@ -6,6 +6,7 @@ import {
   log,
   joinPath,
   KEPT_HOME,
+  lookThrough,
   platform,
   samePath,
   VAULT_MARK,
@@ -153,8 +154,9 @@ async function begun(
   for (const one of tree?.children ?? []) {
     if (!one.is_dir) continue
     taken.push(one.name)
-    const said = await crate<string>('read_note', { path: joinPath(one.path, CONVERTING) }).catch(() => '')
-    const [was, backup] = said.split('\n')
+    const said = await lookThrough(crate, joinPath(one.path, CONVERTING))
+    if (said.kind !== 'text') continue
+    const [was, backup] = said.text.split('\n')
     if (was === from) return { taken, folder: one.path, backup: backup?.trim() ? backup.trim() : null }
   }
   return { taken, folder: null, backup: null }
