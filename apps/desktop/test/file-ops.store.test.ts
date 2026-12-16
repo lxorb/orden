@@ -14,6 +14,7 @@ const { Disk, memoryStorage } = await import('./disk')
 disk.current = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
+await (await (await import('../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 const { sync } = await import('../src/lib/sync-store/src/api')
 const { links } = await import('../src/lib/link-index/src/api')
 await import('../src/lib/features')
@@ -776,17 +777,16 @@ describe('a note renamed while a canvas showing it is open in the back of its pa
     })
     const back = new CanvasStore(tab)
     back.part()
-    tab.note.replace(
-      JSON.stringify({
-        nodes: [
-          { id: 'f', type: 'file', file: 'Plan.md', ...card },
-          { id: 'n', type: 'text', text: 'theirs', ...card },
-        ],
-        edges: [],
-        orden: { version: 1, at: { f: 1, n: 5 } },
-      }),
-      false,
-    )
+    const arrived = JSON.stringify({
+      nodes: [
+        { id: 'f', type: 'file', file: 'Plan.md', ...card },
+        { id: 'n', type: 'text', text: 'theirs', ...card },
+      ],
+      edges: [],
+      orden: { version: 1, at: { f: 1, n: 5 } },
+    })
+    disk.current?.files.set(`${ROOT}/Board.canvas`, arrived)
+    tab.note.readFromDisk(arrived)
     await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
     expect(tab.note.dirty).toBe(false)
     await workspace.writeNow()
