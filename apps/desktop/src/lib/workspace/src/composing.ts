@@ -2,7 +2,6 @@ import { carving, merged, type Split } from '../../link-format/src/api'
 import { links, type Retargeting } from '../../link-index/src/api'
 import { bodyFor } from '@orden/markdown/note-name'
 import {
-  movedTo,
   folderOf,
   isMarkdownPath,
   nameOf,
@@ -15,7 +14,7 @@ import {
 } from '../../platform/src/api'
 import { type Tab, UNTITLED, unixLines } from '../../documents/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
-import type { FileAction, FileActions } from '../../file-undo/src/api'
+import type { FileActions } from '../../file-undo/src/api'
 import { putBack, writeAt, type WritesAt } from './write-at'
 
 export interface Composes extends WritesAt {
@@ -43,29 +42,8 @@ export function mergeable(root: string | null, path: string, writable: (path: st
 export function carvable(path: string, writable: (path: string) => boolean): boolean {
   return isMarkdownPath(path) && writable(path)
 }
-const movedBy = (step: FileAction, path: string): string =>
-  step.kind === 'many'
-    ? step.steps.reduce((at, one) => movedBy(one, at), path)
-    : step.kind === 'move' || step.kind === 'rename'
-      ? (movedTo(path, step.from, step.to) ?? path)
-      : path
-function halfMerged(steps: readonly FileAction[], from: string, into: string, later = (path: string) => path): boolean {
-  return steps.some((step, at) => {
-    const now = (path: string) => later(steps.slice(at + 1).reduce((was, one) => movedBy(one, was), path))
-    if (step.kind === 'many') return halfMerged(step.steps, from, into, now)
-    return (
-      step.kind === 'replace' &&
-      !!step.merging &&
-      samePath(now(step.merging.from), from) &&
-      samePath(now(step.merging.into), into)
-    )
-  })
-}
 export async function mergeInto(ws: Composes, from: string, into: string): Promise<void> {
   if (samePath(from, into)) return
-  if (halfMerged(ws.undone.stack, from, into)) {
-    throw new Error(`${from} is half merged into ${into}: undo puts it back`)
-  }
   const root = ws.activeSpace?.root ?? null
   const { canWriteAt } = await import('../../sharing/src/api')
   if (!mergeable(root, from, canWriteAt) || !mergeable(root, into, canWriteAt)) return
@@ -85,7 +63,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
       () => false,
     )
     if (back) throw new Error(`${from} is not merged: ${why}`)
-    ws.undone.record({ ...step, merging: { from, into } })
+    ws.undone.record(step)
     throw new Error(`${from} is half merged into ${into}: undo puts it back`)
   }
   if (wrote.kind !== 'written') await stop(`${into} was not written (${wrote.kind}) ${wrote.why}`)

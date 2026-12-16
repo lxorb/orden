@@ -42,7 +42,6 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { links } = await import('../src/lib/link-index/src/api')
-const { joinLast } = await import('../src/lib/file-undo/src/api')
 await import('../src/lib/features')
 const { startup } = await import('../src/lib/launch/src/api')
 const TYPED = 'typed meanwhile '
@@ -157,13 +156,12 @@ describe('a merge that cannot finish puts its note back as it was, and a split l
     await workspace.open(PLAN)
     meanwhile = { on: 'snapshot_note', path: PLAN, run: () => void readOnly.add(ROOT) }
     await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('half merged')
-    expect(disk.files.get(IDEA)).toBe('# Idea\n')
+    expect(workspace.undone.stack).toHaveLength(1)
     readOnly.clear()
-    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('half merged')
-    expect(disk.files.get(IDEA)).toBe('# Idea\n')
     await workspace.undoFileAction()
     expect(text(PLAN)).toBe(ORIGINAL)
     await settled(PLAN)
+    expect(disk.files.get(IDEA)).toBe('# Idea\n')
   })
   test('a merge whose other note was typed in meanwhile keeps that note and what was typed', async () => {
     await workspace.open(IDEA)
@@ -222,70 +220,8 @@ describe('a merge that cannot finish puts its note back as it was, and a split l
     expect(workspace.undone.stack).toHaveLength(1)
   })
 })
-describe('a merge left half done, its target shut meanwhile, is merged again only after its undo', () => {
+describe('a merge whose target cannot be put back leaves one undo step', () => {
   const ORIGINAL = 'first\n\nsecond\n'
-  const halfMerge = async () => {
-    await workspace.open(IDEA)
-    meanwhile = {
-      on: 'snapshot_note',
-      path: IDEA,
-      run: () => {
-        type(IDEA, TYPED)
-        readOnly.add(ROOT)
-      },
-    }
-    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('half merged')
-    readOnly.clear()
-  }
-  const doubled = () => (disk.files.get(PLAN) ?? '').split('# Idea').length > 2
-  test('even when a change of the target is joined after it', async () => {
-    await halfMerge()
-    const half = disk.files.get(PLAN) ?? ''
-    expect(await workspace.writeNoteText(PLAN, half, `${half}more\n`)).toBe(true)
-    await joinLast(workspace.undone)
-    await workspace.mergeInto(IDEA, PLAN).catch(() => undefined)
-    expect(doubled()).toBe(false)
-    await workspace.undoFileAction()
-    await workspace.undoFileAction()
-    await workspace.writesSettled()
-    expect(disk.files.get(PLAN)).toBe(ORIGINAL)
-  })
-  test('even when it was recorded with other steps as one', async () => {
-    await workspace.undone.step(async () => {
-      workspace.undone.record({ kind: 'import', paths: [], wrote: {} })
-      await halfMerge()
-    })
-    expect(workspace.undone.last?.kind).toBe('many')
-    await workspace.mergeInto(IDEA, PLAN).catch(() => undefined)
-    expect(doubled()).toBe(false)
-  })
-  test.each([
-    ['its target', PLAN, `${ROOT}/Plan2.md`],
-    ['the note it came from', IDEA, `${ROOT}/Idea2.md`],
-  ])('even when %s is renamed after it', async (_, renamed, now) => {
-    await halfMerge()
-    await workspace.rename(renamed, now.slice(ROOT.length + 1))
-    expect(disk.files.has(now)).toBe(true)
-    const from = renamed === IDEA ? now : IDEA
-    const into = renamed === PLAN ? now : PLAN
-    await workspace.mergeInto(from, into).catch(() => undefined)
-    expect((disk.files.get(into) ?? '').split('# Idea')).toHaveLength(2)
-    expect(disk.files.has(from)).toBe(true)
-    await workspace.undoFileAction()
-    await workspace.undoFileAction()
-    await workspace.writesSettled()
-    expect(disk.files.get(PLAN)).toBe(ORIGINAL)
-  })
-  test('and a move heard from outside carries it along', async () => {
-    const step = {
-      kind: 'replace' as const,
-      notes: [{ path: PLAN, content: '', after: '', edits: [] }],
-      merging: { from: IDEA, into: PLAN },
-    }
-    workspace.undone.record(step)
-    await workspace.undone.moved(PLAN, `${HOME}/Plan.md`)
-    expect(step.merging).toEqual({ from: IDEA, into: `${HOME}/Plan.md` })
-  })
   test('with links rewritten in notes one of which is shut, nothing is lost and one undo puts the rest back', async () => {
     for (const path of [OTHER, SHUT]) disk.files.set(path, 'see [[Idea]]\n')
     await workspace.loadTree()

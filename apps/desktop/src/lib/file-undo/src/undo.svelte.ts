@@ -52,7 +52,6 @@ export type FileAction =
   | {
       kind: 'replace'
       notes: { path: string; content: string; after: string; edits: Edit[]; taken?: string; down?: boolean }[]
-      merging?: { from: string; into: string }
     }
   | { kind: 'import'; paths: string[]; wrote: Record<string, string> }
   | { kind: 'copy'; made: Copied[] }

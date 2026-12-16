@@ -53,7 +53,6 @@ export function rewritten(action: FileAction, from: string, to: string) {
       break
     case 'replace':
       for (const note of action.notes) note.path = at(note.path)
-      if (action.merging) action.merging = { from: at(action.merging.from), into: at(action.merging.into) }
       break
     case 'import':
       action.paths = action.paths.map(at)
