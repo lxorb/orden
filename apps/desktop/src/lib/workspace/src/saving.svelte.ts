@@ -17,7 +17,7 @@ import {
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { owesLast, surfacesToWords, writeOwed } from '../../parting/src/api'
-import { holdsWords, type NoteDoc, type Tab, isDraft, refusedSave } from '../../documents/src/api'
+import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Across } from './across'
 import type { Status } from '../../sync-store/src/api'
@@ -372,7 +372,7 @@ export class Saving {
     if (note.path !== null) path = note.path
     const across = this.across ?? (await this.acrossSoon?.().catch(() => null)) ?? null
     const writing = path
-    const down = (words: string) => invoke('write_note', { path: writing, content: words })
+    const down = downFor(note, writing)
     const landing: Promise<{ words: string; revision: number } | null> = across
       ? across.writing(note, path, down)
       : down(content).then(() => {

@@ -80,6 +80,16 @@ vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
+const { providePort } = await import('@orden/contracts')
+providePort('writes.gate', {
+  refuses: (path) => ([...readOnly].some((root) => path === root || path.startsWith(`${root}/`)) ? 'read' : null),
+  holdsSpaceAt: (path) => path === '/theirs' || path === '/mine',
+})
+await import('../src/lib/sync-client/src/api')
+const { needPort } = await import('@orden/contracts')
+const arrivedLane = needPort('writes.arrived')
+const { downFor } = await import('../src/lib/documents/src/api')
+const { mergedOn } = await import('@orden/sync-core')
 const { prompt } = await import('../src/lib/ui-kit/src/api')
 const WRITES = /write|rename|delete|trash|copy|create|move|snapshot|bring|remove/
 const writes = () => asked.filter((command) => WRITES.test(command))
@@ -240,11 +250,12 @@ describe('a link to a note the space has not got', () => {
     expect(workspace.tabs).toEqual([])
   })
 })
+const elapse = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+async function settle() {
+  await elapse(3000)
+  await workspace.writesSettled()
+}
 describe('an open note in a space shared to be read', () => {
-  async function settle() {
-    await vi.advanceTimersByTimeAsync(3000)
-    await workspace.writesSettled()
-  }
   beforeEach(async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     await workspace.open('/theirs/Plan.md')
@@ -267,6 +278,185 @@ describe('an open note in a space shared to be read', () => {
     tab.note.live.arrived([{ from: 6, to: 6, insert: ' for May' }])
     await settle()
     expect(files.get('/theirs/Plan.md')).toBe('# Plan for May')
+  })
+  test('writes nothing of the person’s own words, nor what arrived with them, and keeps both in the note', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    tab.note.replace('# Plan, mine', true)
+    tab.note.live.arrived([{ from: 0, to: 0, insert: 'Theirs. ' }])
+    await settle()
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan')
+    expect(tab.note.latest).toBe('Theirs. # Plan, mine')
+    expect(tab.note.dirty).toBe(true)
+  })
+  test('takes what arrived after the words on disk were taken in, too', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    tab.note.live.arrived([{ from: 6, to: 6, insert: ' for May' }])
+    tab.note.tookWhole('# Plan for June')
+    tab.note.live.arrived([{ from: 15, to: 15, insert: '!' }])
+    await settle()
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan for June!')
+  })
+  test('writes nothing when the person changed it after what arrived', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    tab.note.live.arrived([{ from: 6, to: 6, insert: ' for May' }])
+    tab.note.replace('MINE # Plan for May', true)
+    await settle()
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan')
+    expect(tab.note.latest).toBe('MINE # Plan for May')
+  })
+  test('writes the person’s words caught before an arrival never through sync’s lane', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    tab.note.replace('MINE # Plan', true)
+    const caught = tab.note.latest
+    tab.note.dirty = false
+    tab.note.live.arrived([{ from: 11, to: 11, insert: ' for May' }])
+    await downFor(tab.note, '/theirs/Plan.md')(caught).catch(() => null)
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan')
+  })
+  test('writes nothing of a change taken in by a tool whose own write was refused, even after an arrival', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    const knew = tab.note.onDisk
+    tab.note.edited([{ from: 0, to: 0, insert: 'MINE ' }], 'MINE # Plan')
+    await tab.note.writeTo('/theirs/Plan.md', tab.note.latest, knew, () => Promise.resolve())
+    tab.note.live.arrived([{ from: 11, to: 11, insert: ' A' }])
+    await settle()
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan')
+  })
+  test('writes nothing when the person changes it and changes it back to what arrived', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    tab.note.live.arrived([{ from: 6, to: 6, insert: ' A1' }])
+    tab.note.replace('MINE # Plan A1', true)
+    tab.note.replace('# Plan A1', true)
+    await settle()
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan')
+  })
+  test('a save of words that arrived earlier lands nothing over what arrived since', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    tab.note.live.arrived([{ from: 6, to: 6, insert: ' A1' }])
+    const caught = tab.note.latest
+    tab.note.live.arrived([{ from: 9, to: 9, insert: ' A2' }])
+    await settle()
+    await downFor(tab.note, '/theirs/Plan.md')(caught).catch(() => null)
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan A1 A2')
+  })
+  test('in any order of arrivals, the person’s changes, takings in and saves, the file only ever holds what arrived, in order', async () => {
+    let seed = 2264
+    let reachedRuns = 0
+    const next = (below: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed % below
+    }
+    for (let run = 0; run < 300; run++) {
+      const path = `/theirs/Run ${String(run)}.md`
+      files.set(path, '# Plan')
+      await workspace.open(path)
+      const note = workspace.active?.note
+      if (!note) throw new Error(`${path} did not open`)
+      const allowed = ['# Plan']
+      const caught: string[] = []
+      const log: string[] = []
+      let reached = 0
+      const check = () => {
+        const at = allowed.indexOf(files.get(path) ?? '')
+        expect(at >= reached ? 'kept' : `run ${String(run)}: ${files.get(path) ?? ''} after ${log.join(' ')}`).toBe(
+          'kept',
+        )
+        reached = at
+      }
+      for (let step = 0, n = 1; step < 1 + next(12); step++, n++) {
+        const end = note.latest.length
+        const kind = next(12)
+        log.push(String(kind))
+        switch (kind) {
+          case 0:
+          case 1:
+          case 2:
+            note.live.arrived([{ from: end, to: end, insert: ` A${String(n)}` }])
+            allowed.push(`${allowed.at(-1) ?? ''} A${String(n)}`)
+            break
+          case 3:
+            note.replace(`MINE${String(n)} ${note.latest}`, true)
+            break
+          case 4: {
+            const knew = note.onDisk
+            note.edited([{ from: 0, to: 0, insert: `MINE${String(n)} ` }], `MINE${String(n)} ${note.latest}`)
+            void note.writeTo(path, note.latest, knew, () => Promise.resolve())
+            break
+          }
+          case 5:
+            note.replace(note.latest.replace(/ A\d+/, ''), true)
+            break
+          case 6: {
+            const disk = allowed.at(-1) ?? ''
+            files.set(path, disk)
+            const base = note.onDisk ?? ''
+            const mine = note.latest
+            note.tookWhole(mine === base ? disk : mergedOn(base, mine, disk))
+            break
+          }
+          case 7:
+            await settle()
+            break
+          case 9:
+            caught.push(note.latest)
+            break
+          case 10:
+            await downFor(note, path)(caught[next(caught.length)] ?? note.latest).catch(() => null)
+            break
+          case 11:
+            if (!note.dirty) {
+              files.set(path, allowed.at(-1) ?? '')
+              note.readFromDisk(allowed.at(-1) ?? '')
+            }
+            break
+          default:
+            await elapse(next(2000))
+        }
+        check()
+      }
+      await settle()
+      check()
+      if (reached > 0) reachedRuns++
+    }
+    expect(reachedRuns).toBeGreaterThan(60)
+  }, 120_000)
+  test('without the sync lane at hand goes the person’s way, which writes nothing and loses nothing', async () => {
+    const tab = workspace.active
+    if (!tab) throw new Error('Plan.md did not open')
+    const gone = providePort('writes.arrived', arrivedLane)
+    gone()
+    try {
+      tab.note.live.arrived([{ from: 6, to: 6, insert: ' for May' }])
+      await settle()
+    } finally {
+      providePort('writes.arrived', arrivedLane)
+    }
+    expect(files.get('/theirs/Plan.md')).toBe('# Plan')
+    expect(tab.note.latest).toBe('# Plan for May')
+  })
+})
+describe('an open note in a space that may be written in', () => {
+  test('takes what another changed in one write', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await workspace.open('/mine/Mine.md')
+      const tab = workspace.active
+      if (!tab) throw new Error('Mine.md did not open')
+      asked.length = 0
+      tab.note.live.arrived([{ from: 6, to: 6, insert: ' and more' }])
+      await settle()
+      expect(files.get('/mine/Mine.md')).toBe('# Mine and more')
+      expect(asked.filter((one) => one === 'write_note')).toEqual(['write_note'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 describe('a PDF opened with the app from outside', () => {

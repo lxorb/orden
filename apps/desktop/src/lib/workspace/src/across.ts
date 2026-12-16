@@ -199,7 +199,7 @@ export class Across {
   }
   private async tookFromDisk(note: NoteDoc, path: string, disk: string) {
     if (!note.dirty && (note.onDisk === null || !asText(note))) {
-      note.replace(disk, false)
+      note.readFromDisk(disk)
       return
     }
     try {

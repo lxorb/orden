@@ -378,5 +378,5 @@ export {
 export { FORMER_NAMES, formerNames } from './former-names'
 export { isUntouchedWelcome, WELCOME, WELCOME_NAME, WELCOME_PATH, WELCOME_SPACE } from './welcome'
 export { absurd, type Read } from './reads'
-export { type WriteGate, type WritePorts, type WriteRefusal, WriteRefused } from './writes'
+export { type ArrivedWrites, type WriteGate, type WritePorts, type WriteRefusal, WriteRefused } from './writes'
 export { type AgentArgument, type AgentTool, refusedArguments, withoutNulls } from './arguments'

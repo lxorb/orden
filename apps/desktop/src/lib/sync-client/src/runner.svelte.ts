@@ -12,11 +12,13 @@ import {
   type Said,
   windows,
   isRecord,
+  invokeArriving,
+  writeArrived,
 } from '../../platform/src/api'
 import { isAside, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/src/api'
 import { type HoldCheck, spend } from '@orden/sync-core'
 import { calledAlso, revived } from './revived'
-import { type SyncFileDoer, type SyncFileOp, type SyncPairing, whenPortProvided } from '@orden/contracts'
+import { providePort, type SyncFileDoer, type SyncFileOp, type SyncPairing, whenPortProvided } from '@orden/contracts'
 import { owesAtTheEnd, owesLast, writing } from '../../parting/src/api'
 import { keptAway } from '../../away/src/api'
 import { aloneHere, holdThisWindow, keptBudget, TRIM_AFTER } from './budget'
@@ -1982,3 +1984,7 @@ function pageNotes(engine: Engine): Carried[] {
   }
   return out
 }
+providePort('writes.arrived', {
+  now: (path, content) => invokeArriving('write_note', { path, content, arrived: true }),
+  inTurn: writeArrived,
+})

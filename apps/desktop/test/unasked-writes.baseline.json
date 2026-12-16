@@ -32,7 +32,6 @@
   "apps/desktop/src/lib/workspace/src/own-keys-moved.ts": 1,
   "apps/desktop/src/lib/workspace/src/placing.ts": 3,
   "apps/desktop/src/lib/workspace/src/redoing.ts": 2,
-  "apps/desktop/src/lib/workspace/src/saving.svelte.ts": 1,
   "apps/desktop/src/lib/workspace/src/space-changes.ts": 1,
   "apps/desktop/src/lib/workspace/src/undoing.ts": 18,
   "apps/desktop/src/lib/workspace/src/workspace.svelte.ts": 3

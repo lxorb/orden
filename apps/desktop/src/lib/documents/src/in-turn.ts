@@ -1,4 +1,4 @@
-import { WriteRefused } from '@orden/contracts'
+import { portOf, WriteRefused } from '@orden/contracts'
 import { invoke, log, writeTaking } from '../../platform/src/api'
 import type { NoteDoc } from './documents.svelte'
 
@@ -33,6 +33,15 @@ export function wroteHere(path: string): void {
     () => undefined,
   )
 }
+const arrivedLane = (note: NoteDoc, content: string) => {
+  if (!note.arrivedOnly(content)) return null
+  const lane = portOf('writes.arrived')
+  return lane.ok ? lane.value : null
+}
+export const downFor =
+  (note: NoteDoc, path: string) =>
+  (content: string): Promise<unknown> =>
+    arrivedLane(note, content)?.now(path, content) ?? invoke('write_note', { path, content })
 export function refusedSave(path: string | null, error: unknown): boolean {
   if (!(error instanceof WriteRefused)) return false
   log('warn', `save: ${path ?? 'a draft'} - ${error.message}`)
@@ -48,14 +57,15 @@ export function writeEdited(
   const revision = note.revision
   note.onDisk = knew
   note.dirty = true
-  const down = (content: string) => invoke('write_note', { path, content })
+  const down = downFor(note, path)
   let through: Across | null = null
   return first()
     .then(() => across ?? acrossSoon?.().catch(() => null) ?? null)
     .then(async (found) => {
       through = found
       if (found) return found.writing(note, path, down)
-      await writeTaking(path, words)
+      const lane = arrivedLane(note, words)
+      await (lane ? lane.inTurn(path, words) : writeTaking(path, words))
       note.onDisk = words
       return { words, revision }
     })

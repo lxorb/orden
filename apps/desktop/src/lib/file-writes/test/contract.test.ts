@@ -111,7 +111,7 @@ test('a free name is only a first try: no file both picks a name and writes plai
       'renames with rename_note, which never replaces; its writes rewrite notes that are there',
   }
   const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(/
-  const writes = /\bwrite(File|Bytes|InTurn|Taking)\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
+  const writes = /\bwrite(File|Bytes|InTurn|Taking)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))

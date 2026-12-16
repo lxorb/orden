@@ -39,7 +39,7 @@ async function lookAt(path: string): Promise<void> {
       workspace.owedWords(note)
       return
     }
-    note.replace(disk, false)
+    note.readFromDisk(disk)
     links.noteSaved(path, disk)
     windows.say('words', { path, text: disk })
   })

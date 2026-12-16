@@ -41,6 +41,8 @@ export class NoteDoc {
   private words = $state('')
   private behind = false
   revision = $state(0)
+  private own = false
+  private takingIn = false
   restoredAt: number | null = null
   private quiet = false
   home = $state<string | null>(null)
@@ -59,19 +61,30 @@ export class NoteDoc {
     this.path = start.path
     this.name = start.name
     this.dirty = start.dirty
+    this.own = start.dirty
     this.words = unixLines(start.text)
     this.before = start.path !== null && !start.dirty ? start.text : null
     this.onDisk = this.before === null ? null : this.words
     this.live = new SharedDoc(start.text)
     this.retitle()
-    this.live.onChange = () => {
+    this.live.onChange = (_doc, arrived) => {
       this.behind = true
       this.revision++
       this.retitle()
+      this.heard(arrived === true)
       if (this.quiet) return
       this.dirty = true
       edited(this)
     }
+  }
+  private heard(arrived: boolean) {
+    if (!this.takingIn && !(arrived && !this.quiet)) this.own = true
+  }
+  arrivedOnly(content: string): boolean {
+    return !this.own && content === this.latest
+  }
+  private settled() {
+    this.own = false
   }
   get text(): string {
     return this.words
@@ -136,8 +149,13 @@ export class NoteDoc {
     const text = unixLines(written)
     if (this.behind || this.words !== text) return
     this.dirty = false
+    this.settled()
     this.onDisk = text
     if (this.before !== null) this.before = written
+  }
+  readFromDisk(text: string) {
+    this.replace(text, false)
+    this.settled()
   }
   writeTo(path: string, words: string, knew: string | null, first: () => Promise<unknown>): Promise<string | null> {
     return writeEdited(this, path, words, knew, first)
@@ -172,14 +190,22 @@ export class NoteDoc {
   }
   took(change: { from: number; to: number; insert: string } | null, to: string) {
     if (!change) return
-    this.quietly(() => this.live.arrived([change]))
+    this.takeIn(() => this.live.arrived([change]))
     this.behind = this.live.text.toString() !== to
     if (!this.behind) this.words = to
   }
   tookWhole(to: string) {
-    this.quietly(() => this.live.replace(to, false))
+    this.takeIn(() => this.live.replace(to, false))
     this.words = to
     this.behind = false
+  }
+  private takeIn(change: () => void) {
+    this.takingIn = true
+    try {
+      this.quietly(change)
+    } finally {
+      this.takingIn = false
+    }
   }
   adopt(note: { path: string; name: string; text: string }) {
     const text = unixLines(note.text)
@@ -198,6 +224,7 @@ export class NoteDoc {
     const moved = !samePath(this.path, path)
     if (!moved) this.name = name
     this.dirty = moved || this.revision !== revision
+    if (!this.dirty) this.settled()
     this.before = null
   }
 }

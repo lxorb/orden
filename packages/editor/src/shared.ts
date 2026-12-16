@@ -149,7 +149,7 @@ function holds(doc: Text, words: string): boolean {
 export class SharedDoc {
   private state: EditorState
   private readonly views = new Set<DocView>()
-  onChange: ((doc: Text) => void) | null = null
+  onChange: ((doc: Text, arrived?: boolean) => void) | null = null
   onLocal: ((changes: ChangeSet) => void) | null = null
   private ownUndo = 0
   private ownRedo = 0
@@ -320,7 +320,7 @@ export class SharedDoc {
     })
     this.state = made.state
     this.carry(made.changes, null)
-    this.onChange?.(this.state.doc)
+    this.onChange?.(this.state.doc, true)
     this.took(made, 'room')
   }
   announce(effects: readonly StateEffect<unknown>[]) {
