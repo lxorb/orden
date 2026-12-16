@@ -1745,12 +1745,13 @@ mod space_locks {
         let unknown: Vec<String> = found
             .iter()
             .filter(|(_, name, body)| {
-                INTO_A_SPACE.iter().any(|into| calls(body, into))
-                    && !WRITE_A_SPACE
-                        .iter()
-                        .chain(&READ_A_SPACE)
-                        .chain(&MAKE_A_SPACE)
-                        .any(|one| name == one)
+                INTO_A_SPACE.iter().any(|into| {
+                    ["&app", "app"].iter().any(|app| calls(body, &format!("{into}{app}")))
+                }) && !WRITE_A_SPACE
+                    .iter()
+                    .chain(&READ_A_SPACE)
+                    .chain(&MAKE_A_SPACE)
+                    .any(|one| name == one)
             })
             .map(|(file, name, _)| format!("{file} {name}"))
             .collect();
