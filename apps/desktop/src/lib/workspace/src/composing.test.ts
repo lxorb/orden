@@ -113,6 +113,7 @@ describe('a note merged into another', () => {
       `write_note ${B}`,
       `read_note ${B}`,
       `snapshot_note ${A}`,
+      `read_note ${A}`,
       `delete_note ${A}`,
     ])
     expect(told).toEqual([`saved ${B}`, `retargeted ${A} -> ${B}`, `gone ${A}`, `opened ${B}`])

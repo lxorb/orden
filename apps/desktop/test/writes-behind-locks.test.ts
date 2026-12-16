@@ -17,11 +17,11 @@ describe('the words of a note written by anything but its own editor', () => {
       'link-index/src/retarget.ts',
       'scratchpad/src/pad.ts',
       'web-tab/src/keep.ts',
-      'workspace/src/composing.ts',
       'workspace/src/copying.ts',
       'workspace/src/note-text.ts',
       'workspace/src/undoing.ts',
       'workspace/src/workspace.svelte.ts',
+      'workspace/src/write-at.ts',
     ])
   })
   test('and a shortcut kept or a copy relinked leaves a shut protected note alone', () => {

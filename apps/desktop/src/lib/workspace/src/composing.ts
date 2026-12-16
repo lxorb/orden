@@ -12,66 +12,11 @@ import {
   joinPath,
   readText,
 } from '../../platform/src/api'
-import { absurd, type Saved } from '@orden/contracts'
-import { oneEdit } from '@orden/markdown/edits'
-import { type NoteDoc, type Tab, UNTITLED, unixLines } from '../../documents/src/api'
-import { writeFile, writeNewNote } from '../../file-writes/src/api'
+import { type Tab, UNTITLED, unixLines } from '../../documents/src/api'
+import { writeNewNote } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'
+import { putBack, writeAt, type WritesAt } from './write-at'
 
-export interface WritesAt {
-  documentAt(path: string): NoteDoc | null
-  saveNow(note: NoteDoc, path: string): Promise<Saved>
-}
-export interface WroteAt {
-  before: string
-  after: string
-}
-interface Writing {
-  only?: true
-  at?: string
-}
-export function writeAt(ws: WritesAt, path: string, was: string, words: string, how?: { at?: string }): Promise<WroteAt>
-export function writeAt(
-  ws: WritesAt,
-  path: string,
-  was: string,
-  words: string,
-  how: Writing & { only: true },
-): Promise<WroteAt | null>
-export async function writeAt(
-  ws: WritesAt,
-  path: string,
-  was: string,
-  words: string,
-  how: Writing = {},
-): Promise<WroteAt | null> {
-  const open = ws.documentAt(how.at ?? path)
-  if (!open) {
-    const now = how.only ? await readText(path) : was
-    if (how.only && ws.documentAt(how.at ?? path)) return writeAt(ws, path, was, words, { ...how, only: true })
-    if (now === null || unixLines(now) !== unixLines(was)) return null
-    await writeFile(path, words)
-    return { before: now, after: words }
-  }
-  open.flush()
-  const before = open.text
-  const from = unixLines(was)
-  if (how.only && before !== from) return null
-  const edit = oneEdit(from, unixLines(words))
-  if (edit) open.take([edit], from)
-  const after = open.text
-  const saved = await ws.saveNow(open, path)
-  switch (saved.kind) {
-    case 'written':
-    case 'deferred':
-      return { before, after }
-    case 'refused':
-    case 'gone':
-      throw new Error(`${path} was not written: ${saved.why}`)
-    default:
-      return absurd(saved)
-  }
-}
 export interface Composes extends WritesAt {
   readonly activeSpace: { root: string } | null
   readonly active: Tab | null
@@ -109,12 +54,21 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const joined = merged(intoContent, (await links.rebased(fromContent, from, into)) ?? fromContent)
   await invoke('snapshot_note', { path: into, content: intoContent }).catch(() => undefined)
   const wrote = await writeAt(ws, into, intoContent, joined)
+  const relinks: { path: string; before: string; after: string }[] = []
+  const stop = (why: string) => {
+    ws.undone.record(putBack([{ path: into, ...wrote }, ...relinks]))
+    throw new Error(`${from} is not merged: ${why}`)
+  }
+  if (wrote.kind !== 'written') stop(`${into} was not written (${wrote.kind}) ${wrote.why}`)
   keptLike(ws, from, into)
   const relinked: string[] = []
-  const relinks: { path: string; before: string; after: string }[] = []
   await ws.retarget(from, into, { touched: relinked, wrote: relinks })
   const intoAfter = ws.documentAt(into)?.text ?? (await invoke<string>('read_note', { path: into }).catch(() => joined))
   await invoke('snapshot_note', { path: from, content: fromContent }).catch(() => undefined)
+  ws.flush()
+  const left = ws.documentAt(from)?.text ?? (await readText(from))
+  const said = [...relinks].reverse().find((one) => samePath(one.path, from))?.after ?? fromContent
+  if (left === null || unixLines(left) !== unixLines(said)) stop('it was written in meanwhile')
   await invoke('delete_note', { path: from })
   const back = crypto.randomUUID()
   await ws.fileGone(from, 'file', back)
@@ -174,6 +128,17 @@ async function carve(
   keptLike(ws, path, created)
   await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
   const wrote = await writeAt(ws, path, before, carved.kept)
+  if (wrote.kind === 'refused' || wrote.kind === 'gone') {
+    ws.undone.record({
+      kind,
+      from: path,
+      fromContent: wrote.before,
+      fromAfter: wrote.after,
+      created,
+      createdContent: carved.taken,
+    })
+    throw new Error(`${path} was not written: ${wrote.why}`)
+  }
   const relinked: string[] = []
   const relinks: { path: string; before: string; after: string }[] = []
   await ws.retarget(path, created, { part: carved.taken, touched: relinked, wrote: relinks })

@@ -26,7 +26,7 @@ import { writeNewNote } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import type { Binning, FileAction, FileActions, Kept } from '../../file-undo/src/api'
 import { services } from './services'
-import { writeAt } from './composing'
+import { landed, writeAt } from './write-at'
 
 export interface PutsBack {
   readonly undone: FileActions
@@ -438,7 +438,7 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
   )
   for (const one of action.wrote ?? []) {
     const path = movedTo(one.path, action.to, action.from) ?? one.path
-    await writeAt(ws, path, one.after, one.before, { only: true })
+    landed(await writeAt(ws, path, one.after, one.before, { only: true }), path)
   }
   if (action.nests) {
     await invoke('remove_empty_folder', { path: folderOf(action.to) }).catch(() => undefined)
@@ -448,7 +448,7 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
   }
 }
 async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) {
-  if (!(await writeAt(ws, action.into, action.intoAfter, action.intoContent, { only: true }))) {
+  if (!landed(await writeAt(ws, action.into, action.intoAfter, action.intoContent, { only: true }), action.into)) {
     throw new Error(`${action.into} has been written in since the merge`)
   }
   const from = await writeNewNote(action.from, action.fromContent)
@@ -460,7 +460,7 @@ async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge'
 }
 async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split' | 'extract' }>) {
   const untouched = await stillSays(ws, action.created, action.createdContent)
-  if (!(await writeAt(ws, action.from, action.fromAfter, action.fromContent, { only: true }))) {
+  if (!landed(await writeAt(ws, action.from, action.fromAfter, action.fromContent, { only: true }), action.from)) {
     throw new Error(`${action.from} has been written in since it was carved`)
   }
   if (untouched) {
@@ -477,7 +477,7 @@ async function relinksBack(
 ): Promise<string[]> {
   const restored: string[] = []
   for (const one of relinks.filter((each) => others(each.path))) {
-    if (!(await writeAt(ws, one.path, one.after, one.before, { only: true }))) continue
+    if (!landed(await writeAt(ws, one.path, one.after, one.before, { only: true }), one.path)) continue
     restored.push(one.path)
   }
   return restored

@@ -3,7 +3,7 @@ import { links } from '../../link-index/src/api'
 import { invoke, isMarkdownPath } from '../../platform/src/api'
 import { copyPath } from '../../file-writes/src/api'
 import { services } from './services'
-import { writeAt, type WritesAt } from './composing'
+import { landed, writeAt, type WritesAt } from './write-at'
 
 interface Leaves extends WritesAt {
   entryAt(path: string): Entry | null
@@ -38,7 +38,9 @@ export async function leavingSpace(ws: Leaves, from: string, folder: string, to:
     }
     const wrote: Wrote[] = []
     for (const one of plans.filter((plan) => plan.after !== plan.before)) {
-      wrote.push({ path: one.path, ...(await writeAt(ws, one.path, one.before, one.after, { at: one.note })) })
+      const done = await writeAt(ws, one.path, one.before, one.after, { at: one.note })
+      landed(done, one.path)
+      wrote.push({ path: one.path, before: done.before, after: done.after })
     }
     return wrote.length ? { wrote } : {}
   }

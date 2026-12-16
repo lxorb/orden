@@ -92,11 +92,11 @@ describe('an open document', () => {
       'link-index/src/links.svelte.ts',
       'link-index/src/retarget.ts',
       'scratchpad/src/pad.ts',
-      'workspace/src/composing.ts',
       'workspace/src/copying.ts',
       'workspace/src/note-text.ts',
       'workspace/src/placing.ts',
       'workspace/src/undoing.ts',
+      'workspace/src/write-at.ts',
     ])
     const api = await import('../src/api')
     expect(Object.keys(api).filter((name) => /^write(Edited|To)$/.test(name))).toEqual([])

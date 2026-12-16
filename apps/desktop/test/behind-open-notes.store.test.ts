@@ -16,7 +16,10 @@ vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/sharing/src/api')>()),
   canWriteAt: (path: string) => !shut(path),
 }))
-let typing: { on: string; path?: string; into: string; words: string } | null = null
+let meanwhile: { on: string; path?: string | undefined; run: () => void } | null = null
+const typing = (on: string, path: string | undefined, into: string) => {
+  meanwhile = { on, path, run: () => type(into, TYPED) }
+}
 function type(path: string, words: string) {
   const note = workspace.documentAt(path)
   if (!note) throw new Error(`${path} is not open`)
@@ -24,10 +27,10 @@ function type(path: string, words: string) {
 }
 providePort('backend.web', {
   invoke: async <T>(command: string, args?: Record<string, unknown>) => {
-    const meant = typing
+    const meant = meanwhile
     if (meant?.on === command && (meant.path === undefined || args?.path === meant.path)) {
-      typing = null
-      type(meant.into, meant.words)
+      meanwhile = null
+      meant.run()
     }
     if (command === 'path_exists') return (disk.spelled(String(args?.path)) !== null) as T
     return disk.invoke(command, args) as Promise<T>
@@ -42,7 +45,7 @@ const { startup } = await import('../src/lib/launch/src/api')
 const TYPED = 'typed meanwhile '
 beforeEach(async () => {
   await workspace.writesSettled()
-  typing = null
+  meanwhile = null
   readOnly.clear()
   providePort('writes.gate', { refuses: (path) => (shut(path) ? 'read' : null), holdsSpaceAt: () => false })
   disk.reset()
@@ -66,7 +69,10 @@ beforeEach(async () => {
   await links.build(ROOT)
   links.fileAdded('pics/p.png')
 })
-const text = (path: string) => workspace.documentAt(path)?.text
+const text = (path: string) => {
+  workspace.documentAt(path)?.flush()
+  return workspace.documentAt(path)?.text
+}
 async function settled(path: string) {
   await workspace.writesSettled()
   expect(disk.files.get(path)).toBe(text(path))
@@ -74,7 +80,7 @@ async function settled(path: string) {
 describe('what is typed into an open note while it is written to stays, in the note and on disk', () => {
   test('a merge into it', async () => {
     await workspace.open(PLAN)
-    typing = { on: 'snapshot_note', path: PLAN, into: PLAN, words: TYPED }
+    typing('snapshot_note', PLAN, PLAN)
     await workspace.mergeInto(IDEA, PLAN)
     expect(text(PLAN)).toContain(`${TYPED}first`)
     expect(text(PLAN)).toContain('# Idea')
@@ -82,14 +88,14 @@ describe('what is typed into an open note while it is written to stays, in the n
   })
   test('a split of it', async () => {
     await workspace.open(PLAN)
-    typing = { on: 'snapshot_note', path: PLAN, into: PLAN, words: TYPED }
+    typing('snapshot_note', PLAN, PLAN)
     await workspace.splitAtCaret('first\n\n'.length)
     expect(text(PLAN)).toBe(`${TYPED}first\n\n[[second]]\n`)
     await settled(PLAN)
   })
   test('a move into another space that rewrites its links', async () => {
     await workspace.open(NOTE)
-    typing = { on: 'rename_note', into: NOTE, words: TYPED }
+    typing('rename_note', undefined, NOTE)
     await workspace.move(NOTE, HOME)
     const moved = `${HOME}/Note.md`
     expect(text(moved)).toBe(`${TYPED}![p](pics/p.png)\n`)
@@ -99,7 +105,7 @@ describe('what is typed into an open note while it is written to stays, in the n
     await workspace.open(PLAN)
     await workspace.mergeInto(IDEA, PLAN)
     await workspace.writesSettled()
-    typing = { on: 'write_note', path: IDEA, into: PLAN, words: TYPED }
+    typing('write_note', IDEA, PLAN)
     await workspace.undoFileAction()
     expect(text(PLAN)).toBe(`${TYPED}first\n\nsecond\n`)
     await settled(PLAN)
@@ -108,7 +114,7 @@ describe('what is typed into an open note while it is written to stays, in the n
     await workspace.open(PLAN)
     await workspace.splitAtCaret('first\n\n'.length)
     await workspace.writesSettled()
-    typing = { on: 'delete_note', into: PLAN, words: TYPED }
+    typing('delete_note', undefined, PLAN)
     await workspace.undoFileAction()
     expect(text(PLAN)).toBe(`${TYPED}first\n\nsecond\n`)
     await settled(PLAN)
@@ -117,10 +123,73 @@ describe('what is typed into an open note while it is written to stays, in the n
     await workspace.open(NOTE)
     await workspace.move(NOTE, HOME)
     await workspace.writesSettled()
-    typing = { on: 'write_note', path: NOTE, into: NOTE, words: TYPED }
+    typing('write_note', NOTE, NOTE)
     await workspace.undoFileAction()
     expect(text(NOTE)).toBe(`${TYPED}![p](../pics/p.png)\n`)
     await settled(NOTE)
+  })
+})
+describe('a merge or a split that cannot finish stops where it is, and one undo puts it all back', () => {
+  const ORIGINAL = 'first\n\nsecond\n'
+  const notes = () => [...disk.files.keys()].filter((path) => path.endsWith('.md')).sort()
+  test('a merge whose note is not on disk yet leaves the note it came from', async () => {
+    await workspace.open(PLAN)
+    meanwhile = {
+      on: 'write_note',
+      path: PLAN,
+      run: () => {
+        throw new Error('no room')
+      },
+    }
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow()
+    expect(disk.files.get(IDEA)).toBe('# Idea\n')
+    expect(text(PLAN)).toContain('# Idea')
+    await workspace.writesSettled()
+    await workspace.undoFileAction()
+    expect(text(PLAN)).toBe(ORIGINAL)
+    await settled(PLAN)
+  })
+  test('a merge whose note became read-only meanwhile', async () => {
+    await workspace.open(PLAN)
+    meanwhile = { on: 'snapshot_note', path: PLAN, run: () => void readOnly.add(ROOT) }
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow()
+    expect(disk.files.get(IDEA)).toBe('# Idea\n')
+    readOnly.clear()
+    await workspace.undoFileAction()
+    expect(text(PLAN)).toBe(ORIGINAL)
+    await settled(PLAN)
+  })
+  test('a merge whose other note was typed in meanwhile keeps that note and what was typed', async () => {
+    await workspace.open(IDEA)
+    await workspace.open(PLAN)
+    typing('snapshot_note', PLAN, IDEA)
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow()
+    expect(text(IDEA)).toBe(`${TYPED}# Idea\n`)
+    await settled(IDEA)
+    await workspace.undoFileAction()
+    expect(text(PLAN)).toBe(ORIGINAL)
+    await settled(PLAN)
+  })
+  test('a split whose note became read-only meanwhile', async () => {
+    await workspace.open(PLAN)
+    const before = notes()
+    meanwhile = { on: 'snapshot_note', path: PLAN, run: () => void readOnly.add(ROOT) }
+    await expect(workspace.splitAtCaret('first\n\n'.length)).rejects.toThrow()
+    readOnly.clear()
+    await workspace.undoFileAction()
+    expect(text(PLAN)).toBe(ORIGINAL)
+    await settled(PLAN)
+    expect(notes()).toEqual(before)
+  })
+  test('an undo of a merge into a note typed in since is refused, and the note and the step stay', async () => {
+    await workspace.open(PLAN)
+    await workspace.mergeInto(IDEA, PLAN)
+    await workspace.writesSettled()
+    type(PLAN, TYPED)
+    const now = text(PLAN)
+    await workspace.undoFileAction()
+    expect(text(PLAN)).toBe(now)
+    expect(workspace.undone.stack).toHaveLength(1)
   })
 })
 describe('in a space shared to be read', () => {
@@ -150,7 +219,7 @@ test('nothing writes an open note’s path behind its document', () => {
       return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
     })
   const all = sources(LIB).map((path) => ({ at: relative(LIB, path), text: readFileSync(path, 'utf8') }))
-  expect(all.filter((one) => /\breload\(\w+, \w+\)/.test(one.text)).map((one) => one.at)).toEqual([
+  expect(all.filter((one) => /\.reload\([^,()]+,/.test(one.text)).map((one) => one.at)).toEqual([
     'sync-mirror/src/record.svelte.ts',
     'sync-ports.ts',
     'sync-store/src/sync.svelte.ts',
@@ -159,8 +228,5 @@ test('nothing writes an open note’s path behind its document', () => {
   const workspaceWriters = all
     .filter((one) => one.at.startsWith('workspace/') && /\bwriteFile\(/.test(one.text))
     .map((one) => one.at)
-  expect(workspaceWriters).toEqual(['workspace/src/composing.ts', 'workspace/src/placing.ts'])
-  const composing = all.find((one) => one.at === 'workspace/src/composing.ts')?.text ?? ''
-  expect(composing.match(/\bwriteFile\(/g)).toHaveLength(1)
-  expect(composing.indexOf('writeFile(')).toBeLessThan(composing.indexOf('export interface Composes'))
+  expect(workspaceWriters).toEqual(['workspace/src/placing.ts', 'workspace/src/write-at.ts'])
 })

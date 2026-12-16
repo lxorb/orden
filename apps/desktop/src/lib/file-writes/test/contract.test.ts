@@ -102,7 +102,6 @@ test('a free name is only a first try: no file both picks a name and writes plai
     'views/src/running.ts': 'reads the list for a name; writeFile rewrites the template that is there',
     'web-backend/src/web/commands.ts': 'is the browser store, whose claim is the one this rule leans on',
     'web-tab/src/convert.ts': 'writeFile rewrites the note that became a website',
-    'workspace/src/composing.ts': 'writeFile rewrites the note a part was taken out of',
     'workspace/src/copying.ts': 'writeInTurn rewrites the links of copied notes that are there',
     'workspace/src/placing.ts': 'writeFile rewrites a same-site shortcut on purpose (over)',
     'workspace/src/saving.svelte.ts':
