@@ -53,7 +53,7 @@ describe('an open document', () => {
     const fresh = await import('../src/api')
     let tries = 0
     const found: Across = {
-      wroteHere: () => undefined,
+      wroteHere: () => Promise.resolve(),
       listed: () => undefined,
       writing: (one: NoteDoc) => Promise.resolve({ words: one.text, revision: one.revision }),
     }

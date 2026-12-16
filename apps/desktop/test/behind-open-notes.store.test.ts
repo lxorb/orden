@@ -46,7 +46,6 @@ const { links } = await import('../src/lib/link-index/src/api')
 await import('../src/lib/features')
 const { startup } = await import('../src/lib/launch/src/api')
 const { record } = await import('../src/lib/sync-mirror/src/api')
-const { sync } = await import('../src/lib/sync-store/src/api')
 const { arriving } = await import('../src/lib/accounts/src/api')
 const TYPED = 'typed meanwhile '
 beforeEach(async () => {
@@ -149,19 +148,9 @@ describe('what is typed into an open note while it is written to stays, in the n
     await workspace.open(LINK)
     meanwhile = { on: 'write_note', path: LINK, run: () => type(LINK, '; kept\n') }
     await record.settle({ path: LINK, id: 'n', version: 2, theirs: site('There', 2025), at: 1 }, 'both')
-    expect(text(LINK)).toContain('; kept')
-    expect(text(LINK)).toContain(`Orden-Added=${new Date(2025, 0).toISOString()}`)
+    expect(text(LINK)).toBe(`; kept\n${site('Here', 2025).replace(/\r/g, '')}`)
     await workspace.writesSettled()
     expect(disk.files.get(LINK)?.replace(/\r/g, '')).toBe(text(LINK))
-  })
-  test('words a sync pass brought to its file', async () => {
-    await workspace.open(PLAN)
-    disk.files.set(PLAN, PULLED)
-    typing('read_note', PLAN, PLAN)
-    const pass = sync as unknown as { refresh(path: string, joined: { has(id: string): boolean }): Promise<void> }
-    await pass.refresh(PLAN, { has: () => false })
-    expect(text(PLAN)).toBe(`${TYPED}${PULLED}`)
-    await settled(PLAN)
   })
   test('a note opened while sync was still bringing it', async () => {
     const COMING = `${ROOT}/Coming.md`
@@ -170,8 +159,7 @@ describe('what is typed into an open note while it is written to stays, in the n
     disk.files.set(COMING, '# Coming\n')
     typing('read_note', COMING, COMING)
     await workspace.arrived(COMING)
-    expect(text(COMING)).toContain(TYPED)
-    expect(text(COMING)).toContain('# Coming')
+    expect(text(COMING)).toBe(`# Coming\n${TYPED}`)
     await settled(COMING)
   })
 })

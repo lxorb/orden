@@ -91,6 +91,6 @@ providePort('sync.workspace', {
     const note = workspace.openNotes.find((one) => one.path === path)?.note
     return note && !note.dirty ? note.text : null
   },
-  wroteHere: (path) => wroteHere(path),
+  wroteHere,
   leaveTheWelcomeNote: () => workspace.leaveTheWelcomeNote(),
 })

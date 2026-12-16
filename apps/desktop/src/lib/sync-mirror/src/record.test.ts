@@ -9,12 +9,11 @@ const KEY = 'orden:sync-log'
 const spaces = [{ id: 'work', name: 'Work', root: '/Work' }]
 const tookIn: string[] = []
 const reads: (string | null)[] = []
-const disk = { full: false, broken: false }
+const disk = { full: false }
 providePort('workspace.view', { ...workspaceView(), spaces })
 providePort('sync.workspace', {
   ...needPort('sync.workspace'),
   wroteHere: (path) => {
-    if (disk.broken) return Promise.reject(new Error('the editor broke'))
     tookIn.push(path)
     return Promise.resolve()
   },
@@ -65,7 +64,6 @@ beforeEach(() => {
   tookIn.length = 0
   reads.length = 0
   disk.full = false
-  disk.broken = false
   record.restore()
 })
 function held(clashes: Clash[]) {
@@ -178,8 +176,13 @@ describe('taking the other copy', () => {
   })
   test('still throws what is not a refused write', async () => {
     held([aClash('/Work/Plan.md')])
-    disk.broken = true
-    await expect(record.settle(record.clashes[0]!, 'theirs')).rejects.toThrow('the editor broke')
+    const stop = serveSyncStore({
+      pathOf: () => {
+        throw new Error('the record of notes broke')
+      },
+    })
+    await expect(record.settle(record.clashes[0]!, 'theirs')).rejects.toThrow('the record of notes broke')
+    stop()
   })
 })
 describe('keeping both', () => {

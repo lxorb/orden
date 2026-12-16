@@ -80,6 +80,11 @@ const fake = vi.hoisted(() => {
   const text = (value: unknown) => (typeof value === 'string' ? value : '')
   async function invoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
     const path = text(args.path)
+    const asked = onAsked
+    if (asked?.command === command && asked.path === path) {
+      onAsked = null
+      asked.then()
+    }
     switch (command) {
       case 'list_spaces':
         return spaces().map((root) => ({ name: basename(root), path: root })) as T
@@ -266,6 +271,7 @@ const fake = vi.hoisted(() => {
   }
   const rooms = new Set<string>()
   let inTheMiddle: (() => void) | null = null
+  let onAsked: { command: string; path: string; then: () => void } | null = null
   function between() {
     const now = inTheMiddle
     inTheMiddle = null
@@ -288,6 +294,7 @@ const fake = vi.hoisted(() => {
     remote.seq = 0
     rooms.clear()
     inTheMiddle = null
+    onAsked = null
   }
   return {
     disk,
@@ -298,6 +305,7 @@ const fake = vi.hoisted(() => {
     writeRemoteNote,
     renameRemoteNote,
     meanwhile: (then: () => void) => (inTheMiddle = then),
+    asked: (command: string, path: string, then: () => void) => (onAsked = { command, path, then }),
     reset,
     rooms,
   }
@@ -339,6 +347,7 @@ beforeEach(async () => {
   ;({ account } = await import('../src/lib/accounts/src/account.svelte'))
   ;({ sync } = await import('../src/lib/sync-store/src/api'))
   ;({ workspace } = await import('../src/lib/workspace/src/api'))
+  await (await import('../src/lib/workspace/src/api')).acrossStarting().then((one) => one.startAcross())
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 afterEach(() => {
@@ -439,7 +448,6 @@ describe('what arrives from the account', () => {
     expect(workspace.tree?.children.map((entry) => entry.name)).toEqual(['Hello.md', 'Later.md'])
   })
   async function readingWhatTheAccountSent() {
-    await (await import('../src/lib/workspace/src/api')).acrossStarting().then((one) => one.startAcross())
     accountWithNotes()
     await signIn()
     account.settled()
@@ -460,6 +468,21 @@ describe('what arrives from the account', () => {
     await sync.pass()
     await vi.waitFor(() => expect(workspace.active?.doc).toBe('# Hello from somewhere else'))
     expect(lettingGo).toHaveLength(1)
+  })
+  test('keeps what is typed while the pass takes the file into the tab', async () => {
+    await readingWhatTheAccountSent()
+    fake.writeRemoteNote('s-Account', 'Hello.md', '# Hello from the account\nand from somewhere else')
+    fake.asked('write_note', '/Account/Hello.md', () =>
+      fake.asked('read_note', '/Account/Hello.md', () =>
+        workspace.documentAt('/Account/Hello.md')!.live.edit([{ from: 0, to: 0, insert: 'typed ' }], {
+          userEvent: 'input',
+        }),
+      ),
+    )
+    await sync.pass()
+    await vi.waitFor(() =>
+      expect(workspace.active?.doc).toBe('typed # Hello from the account\nand from somewhere else'),
+    )
   })
   test('leaves a tab with unsaved words in it exactly as it is', async () => {
     await readingWhatTheAccountSent()
@@ -1683,17 +1706,21 @@ describe('what the account holds of a file', () => {
     await mirrored({}, { 'a.md': '# a\nb' })
     expect(await sync.holds('/Notes/a.md')).toBe(true)
   })
-  test('a clean note whose file differs only by its line endings is not reloaded', async () => {
+  test('a clean note whose file differs only by its line endings is left as it is when a pass brings the same words', async () => {
     fake.disk.set('/Notes/a.md', '# a\r\nb\r\n')
     await mirrored({}, { 'a.md': '# a\nb\n' })
+    fake.addRemoteNote('s-Notes', 'a.md', '# a\nb\n')
+    fake.writeRemoteNote('s-Notes', 'a.md', '# a\nb\n')
     await workspace.open('/Notes/a.md')
-    const before = lettingGo.length
-    await (
-      sync as unknown as {
-        refresh(path: string, joined: { has(id: string): boolean }): Promise<void>
-      }
-    ).refresh('/Notes/a.md', { has: () => false })
-    expect(lettingGo.length).toBe(before)
+    const note = workspace.documentAt('/Notes/a.md')!
+    const revision = note.revision
+    let asked = false
+    fake.asked('read_note', '/Notes/a.md', () => fake.asked('read_note', '/Notes/a.md', () => (asked = true)))
+    await sync.pass()
+    await vi.waitFor(() => expect(asked).toBe(true))
+    await workspace.writesSettled()
+    expect(note.revision).toBe(revision)
+    expect(note.text).toBe('# a\nb\n')
   })
   test('a folder whose paper was replaced since the last push goes to the trash', async () => {
     fake.disk.set('/Notes/Work/a.md', '# a')
