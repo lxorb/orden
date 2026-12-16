@@ -1,4 +1,5 @@
 import { fold } from '@orden/rooms/fold'
+import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { mergedOn } from '@orden/sync-core'
 import {
   log,
@@ -43,7 +44,8 @@ export interface Written {
 }
 const GONE = Symbol('gone')
 const RENAME_NEWS = 500
-const asText = (note: NoteDoc) => note.kind === 'note'
+const asText = (note: NoteDoc) =>
+  note.kind === 'note' && (note.path === null || !(isCanvasTarget(note.path) || isPagesTarget(note.path)))
 const holdingBack = (note: NoteDoc) => note.live.holdingBack
 export class Across {
   private hearing: Promise<unknown> = Promise.resolve()
