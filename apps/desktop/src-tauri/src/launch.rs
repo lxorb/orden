@@ -140,15 +140,16 @@ pub fn started_again(app: &AppHandle, argv: &[String], cwd: &str) {
     let carried: Vec<String> =
         argv.iter().skip(1).filter(|one| one.as_str() != RELAUNCHED_FLAG).cloned().collect();
     let cwd = cwd.to_owned();
-    let said = app.path().app_log_dir().ok().and_then(|dir| {
-        std::fs::create_dir_all(&dir).ok()?;
-        std::fs::File::create(dir.join("relaunched.log")).ok()
-    });
+    let dir = app.path().app_log_dir().ok();
     std::thread::spawn(move || {
         let Ok(program) = std::env::current_exe() else {
             told("hand-over: no program to start again");
             return;
         };
+        let said = dir.and_then(|dir| {
+            std::fs::create_dir_all(&dir).ok()?;
+            std::fs::File::create(dir.join("relaunched.log")).ok()
+        });
         let (out, err) = match said
             .as_ref()
             .and_then(|file| Some((file.try_clone().ok()?, file.try_clone().ok()?)))
