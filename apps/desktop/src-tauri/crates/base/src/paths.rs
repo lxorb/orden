@@ -678,12 +678,18 @@ pub fn relative_to(root: &Path, path: &Path) -> String {
     path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
 }
 pub fn opened_file(path: &Path) -> std::io::Result<fs::File> {
+    opened(path, false)
+}
+pub fn opened_to_pour(path: &Path) -> std::io::Result<fs::File> {
+    opened(path, true)
+}
+fn opened(path: &Path, pour: bool) -> std::io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
-    options.read(true);
+    options.read(true).write(pour);
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
-        options.custom_flags(libc::O_NONBLOCK);
+        options.custom_flags(libc::O_NONBLOCK | if pour { libc::O_NOFOLLOW } else { 0 });
     }
     let file = options.open(path)?;
     if file.metadata()?.is_file() {
@@ -739,18 +745,45 @@ fn into_place(
 ) -> Result<(), String> {
     let plain = fs::symlink_metadata(target).is_ok_and(|meta| meta.file_type().is_file());
     let opened = plain.then(|| fs::OpenOptions::new().write(true).open(target).ok()).flatten();
-    let Some(mut file) = opened else {
+    let Some(file) = opened else {
         return write_atomically(target, bytes);
     };
+    into_file(target, file, bytes, pour, || true).map(drop)
+}
+pub fn pour_into(
+    target: &Path,
+    file: fs::File,
+    bytes: &[u8],
+    still: impl FnOnce() -> bool,
+) -> Result<bool, String> {
+    let pour = |file: &mut fs::File| {
+        file.rewind()?;
+        poured(file, bytes, cfg!(windows))
+    };
+    into_file(target, file, bytes, pour, still)
+}
+fn into_file(
+    target: &Path,
+    mut file: fs::File,
+    bytes: &[u8],
+    pour: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
+    still: impl FnOnce() -> bool,
+) -> Result<bool, String> {
     let copy = staged(target, bytes, false)?;
     let into = pour(&mut file);
     drop(file);
     match into {
         Ok(()) => {
             let _ = fs::remove_file(&copy);
-            Ok(())
+            Ok(true)
         }
-        Err(_) => fs::rename(&copy, target).map_err(|error| cannot("save", target, &error)),
+        Err(error) if !still() => {
+            let _ = fs::remove_file(&copy);
+            Err(cannot("save", target, &error))
+        }
+        Err(_) => fs::rename(&copy, target)
+            .map(|()| false)
+            .map_err(|error| cannot("save", target, &error)),
     }
 }
 trait Pourable: Write {
@@ -1495,6 +1528,23 @@ mod tests {
         .expect("the copy put over the note");
         assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
         assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
+    }
+    #[test]
+    fn a_failed_pour_puts_its_copy_over_the_note_only_while_the_path_names_the_file() {
+        use std::io::Write as _;
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let target = dir.path().join("Note.md");
+        std::fs::write(&target, "a first, longer version").expect("the old text");
+        let pour = |file: &mut std::fs::File| {
+            file.write_all(b"sec")?;
+            Err(std::io::Error::other("the file is mapped"))
+        };
+        let open = || std::fs::OpenOptions::new().write(true).open(&target).expect("the note");
+        assert!(super::into_file(&target, open(), b"second", pour, || false).is_err());
+        assert_ne!(std::fs::read_to_string(&target).expect("the note"), "second");
+        assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
+        assert_eq!(super::into_file(&target, open(), b"second", pour, || true), Ok(false));
+        assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
     }
     #[cfg(unix)]
     #[test]

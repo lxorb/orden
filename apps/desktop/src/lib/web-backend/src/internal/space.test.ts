@@ -198,6 +198,9 @@ describe('the call to the crate, on a desktop', () => {
     const { folder, root } = await mounted()
     const all = () => [{ root, web: WEB, folder }]
     await internalInvoke('write_note', { path: `${root}\\Work\\Plan.md`, content: 'ship it' }, all())
+    const over = { path: `${root}\\Work\\Plan.md`, content: 'mine', was: 'none' }
+    await expect(internalInvoke('write_note', over, all())).rejects.toThrow()
+    expect(await internalInvoke('read_note', { path: over.path }, all())).toBe('ship it')
     const tree = await internalInvoke<Entry>('read_tree', { root }, all())
     expect(tree.name).toBe('Plans')
     expect(tree.path).toBe(root)

@@ -1,5 +1,7 @@
 export type Read =
   { kind: 'text'; text: string; token?: string } | { kind: 'gone' } | { kind: 'unread'; token?: string }
+export type Was = Exclude<Read, { kind: 'gone' }> | 'none'
+export type WroteOver = null | 'changed'
 export function absurd(never: never): never {
   throw new Error(`no such case: ${JSON.stringify(never)}`)
 }

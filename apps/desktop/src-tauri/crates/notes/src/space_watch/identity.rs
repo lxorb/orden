@@ -44,14 +44,16 @@ pub fn folder_identity(path: &Path) -> Option<String> {
     let (id, whole) = identified(path)?;
     whole.then_some(id)
 }
+#[derive(Debug, PartialEq, Eq)]
+pub struct Held(pub(crate) String);
 #[cfg(windows)]
-pub fn held(file: &std::fs::File) -> Option<String> {
+pub fn held(file: &std::fs::File) -> Option<Held> {
     let info = winapi_util::file::information(file).ok()?;
-    Some(format!("{:x}:{:x}", info.volume_serial_number(), info.file_index()))
+    Some(Held(format!("{:x}:{:x}", info.volume_serial_number(), info.file_index())))
 }
 #[cfg(unix)]
-pub fn held(file: &std::fs::File) -> Option<String> {
-    Some(named(&file.metadata().ok()?))
+pub fn held(file: &std::fs::File) -> Option<Held> {
+    Some(Held(named(&file.metadata().ok()?)))
 }
 #[cfg(unix)]
 fn named(meta: &std::fs::Metadata) -> String {

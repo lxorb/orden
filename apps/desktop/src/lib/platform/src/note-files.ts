@@ -1,4 +1,4 @@
-import type { Read } from '@orden/contracts'
+import { ChangedSince, type Read, type Was, type WroteOver } from '@orden/contracts'
 import { joinPath } from './tauri'
 import { invoke, invokeArriving } from './writes'
 import { folderOf } from './space-paths'
@@ -20,8 +20,9 @@ export function hearNoteWrites(one: (path: string) => void): () => void {
     if (ear === one) ear = null
   }
 }
-export async function writeInTurn(path: string, content: string): Promise<void> {
-  await invoke('write_note', { path, content })
+export async function writeInTurn(path: string, content: string, was?: Was): Promise<void> {
+  const sent = was === undefined ? {} : { was: was === 'none' ? was : { token: was.token } }
+  if ((await invoke<WroteOver>('write_note', { path, content, ...sent })) === 'changed') throw new ChangedSince(path)
   if (!windows.alone) windows.say('words', { path, text: content })
   ear?.(path)
 }

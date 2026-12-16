@@ -825,7 +825,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return row && !tooLarge(row.content) ? { kind: 'text', text: row.content, token } : { kind: 'unread', token }
   },
   read_file: ({ path, start = 0, most = Infinity, raw }) => readFile(path, start, most, raw),
-  async write_note({ path, content, arrived, raw, fresh, taken }) {
+  async write_note({ path, content, arrived, raw, fresh, taken, was }) {
+    if (was !== undefined) throw new Error(`${path}: this build cannot yet write only over what was read`)
     if (typeof fresh === 'string') {
       const at = await freshAt(path, fresh, taken)
       if (at !== null) await writeNote(at, content)

@@ -348,6 +348,15 @@ describe('notes', () => {
     expect(await look('/Notes/Gone.md')).toEqual({ kind: 'gone' })
   })
 })
+describe('a write that says what it read', () => {
+  test('is refused and writes nothing until this build can compare', async () => {
+    await write('/Notes/Plan.md', 'there')
+    for (const was of [{ token: 'bogus' }, 'none']) {
+      await expect(webInvoke('write_note', { path: '/Notes/Plan.md', content: 'mine', was })).rejects.toThrow()
+    }
+    expect(disk.files.get('/Notes/Plan.md')?.content).toBe('there')
+  })
+})
 describe('a file made new', () => {
   test('never takes the place of one there: it steps to the next name, or is refused when it must have its own', async () => {
     await write('/Notes/Idea.md', 'there')
