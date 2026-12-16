@@ -1,6 +1,6 @@
 import type { Saved } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
-import { readText } from '../../platform/src/api'
+import { readText, samePath } from '../../platform/src/api'
 import { type NoteDoc, unixLines } from '../../documents/src/api'
 import { writeFile } from '../../file-writes/src/api'
 
@@ -45,7 +45,7 @@ export function landed(wrote: WroteAt, path: string): boolean {
 export function putBack(changes: readonly { path: string; before: string; after: string }[]) {
   const notes: { path: string; content: string; after: string }[] = []
   for (const one of changes) {
-    const held = notes.find((note) => note.path === one.path)
+    const held = notes.find((note) => samePath(note.path, one.path))
     if (held) held.after = one.after
     else notes.push({ path: one.path, content: one.before, after: one.after })
   }
