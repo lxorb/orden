@@ -5,9 +5,15 @@ import type { Writing } from '../src/lib/agent-host/src/api'
 import type { Reached } from '../src/lib/reader-verbs/src/api'
 import { code, SOURCE, walk } from './files'
 
-const READS = /\b(?:read_note|read_file|read_asset|fileBytes)\b/
+const READS =
+  /\b(?:read_note|read_file|read_asset|fileBytes)\b|\bimport\s*\{[^}]*\b(?:readText|look|lookThrough)\b[^}]*\}\s*from\s*['"](?:\.\.\/)+platform\/src\/api['"]/
 const GATE = 'lib/reader-verbs/src/guarded.ts'
 const KEPT = [
+  {
+    file: 'lib/terminal/src/online/source.ts',
+    line: "import { toBase64, isDesktop, isNative, readText } from '../../../platform/src/api'",
+    why: 'a terminal tab’s own session file is read to connect it, never for an agent',
+  },
   {
     file: 'lib/agent-host/src/verbs.ts',
     line: '  read_note: readNote,',
@@ -116,6 +122,12 @@ test('an agent verb reads a file only through the gate that asks where the file 
   const straight = (path: string) =>
     path === planted ? `${source(path)}\nconst bytes = fileBytes(path)` : source(path)
   expect(readsPastTheGate(straight)).toEqual([planted])
+  const host = 'lib/agent-host/src/canvas.ts'
+  const looked = (path: string) =>
+    path === host
+      ? `import { readText } from '../../platform/src/api'\n${source(path)}\nconst words = await readText(path)`
+      : source(path)
+  expect(readsPastTheGate(looked)).toEqual([host])
 })
 test('an agent verb writes over a file only through the gate that asks where the file really lies', () => {
   const source = (path: string) => readFileSync(join(SOURCE, path), 'utf8')
