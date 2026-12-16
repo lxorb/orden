@@ -30,7 +30,7 @@ import { ASIDE, ASIDES, isAside } from './former-aside'
 import { fileStamp, type Mirror, type Moving, type Tracked, type TrackedFile } from './mirror'
 import { type Folded, foldWebCopies } from './web-copies'
 import { NotWritten, whileAsSeen, writeOver, writeDown } from './write-down'
-import { absurd, askSheet, ChangedSince, type Entry, isUntouchedWelcome } from '@orden/contracts'
+import { absurd, askSheet, ChangedSince, type Entry, isUntouchedWelcome, needPort } from '@orden/contracts'
 
 function ordered<T extends { path: string }>(
   notes: readonly T[],
@@ -115,7 +115,6 @@ export interface Waiting {
   notWritten?: (path: string) => void
   save?: () => void
   moved?: (from: string, to: string) => void | Promise<void>
-  holdingWrites?: <T>(from: string, run: () => Promise<T>, stalled: () => Promise<T>) => Promise<T>
   wanted?: ReadonlySet<string>
   rule?: ConflictRule
   clashed?: (clash: Clash) => void
@@ -325,7 +324,7 @@ async function movedThere(
       if (done) await waiting?.moved?.(full(from), full(to))
       return done
     }
-    return waiting?.holdingWrites ? waiting.holdingWrites(full(from), renamed, renamed) : renamed()
+    return needPort('sync.workspace').holdingWrites(full(from), renamed, renamed)
   }
   const left = new Set(pending)
   const where = (one: (typeof pending)[number]) => one.at ?? one.was

@@ -519,7 +519,6 @@ class Sync {
         void this.refresh(path, joined)
       },
       save: () => this.save(),
-      holdingWrites: (from, run, stalled) => workspace().holdingWrites(from, run, stalled),
       moved: async (from, to) => {
         const key = `${from}\n${to}`
         this.pulling.add(key)
