@@ -57,6 +57,8 @@ function diskOf(telling: Telling): Disk {
     })
     await telling.gone(path, kind, id)
   }
+  const holding = (path: string, run: () => Promise<void>) =>
+    telling.holdingWrites(path, run, () => Promise.reject(new Error(`${path} has a write that has not answered`)))
   return {
     look,
     async write(path, text) {
@@ -77,38 +79,29 @@ function diskOf(telling: Telling): Disk {
       await into(telling, to)
       await invoke('create_folder', { path: parentOf(to), arrived: true }).catch(() => undefined)
       const hold = kind === 'file' && holderOf(to) !== null
-      await telling.holdingWrites(
-        from,
-        async () => {
-          await invoke('rename_note', {
-            from,
-            to,
-            alone: true,
-            arrived: true,
-            ...(hold ? { hold } : {}),
-            ...raw(),
-          })
-          await telling.moved(from, to, kind)
-        },
-        () => Promise.reject(new Error(`${from} has a write that has not answered`)),
-      )
+      await holding(from, async () => {
+        await invoke('rename_note', { from, to, alone: true, arrived: true, ...(hold ? { hold } : {}), ...raw() })
+        await telling.moved(from, to, kind)
+      })
     },
     async remove(path, kind) {
       await into(telling, path)
-      const found = kind === 'file' ? await look(path) : null
-      if (found?.kind === 'text' && found.text.trim()) {
-        await invoke('snapshot_note', { path, content: found.text }).catch(() => undefined)
-      }
-      if (!syncDeletes(path, kind) || found?.kind === 'unread') {
-        await trashed(path, kind)
-        return
-      }
-      await invoke('delete_note', { path })
-      await telling.gone(path, kind)
+      await holding(path, async () => {
+        const found = kind === 'file' ? await look(path) : null
+        if (found?.kind === 'text' && found.text.trim()) {
+          await invoke('snapshot_note', { path, content: found.text }).catch(() => undefined)
+        }
+        if (!syncDeletes(path, kind) || found?.kind === 'unread') {
+          await trashed(path, kind)
+          return
+        }
+        await invoke('delete_note', { path })
+        await telling.gone(path, kind)
+      })
     },
     trash: async (path) => {
       await into(telling, path)
-      await trashed(path, 'file')
+      await holding(path, () => trashed(path, 'file'))
     },
     async mkdir(path) {
       await into(telling, path)

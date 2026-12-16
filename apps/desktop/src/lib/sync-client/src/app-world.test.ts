@@ -278,6 +278,7 @@ describe('a file another device deleted', () => {
     notes.set('/s/Scan.pdf', '%PDF')
     const gone: unknown[] = []
     const telling = {
+      holdingWrites: (_from: string, run: () => Promise<void>) => run(),
       gone: (...told: unknown[]) => {
         gone.push(told)
         return Promise.resolve()
@@ -335,7 +336,10 @@ describe('a folder asked after', () => {
   })
 })
 describe('a note removed for good', () => {
-  const telling = { gone: () => Promise.resolve() } as unknown as Parameters<typeof appWorld>[1]
+  const telling = {
+    gone: () => Promise.resolve(),
+    holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+  } as unknown as Parameters<typeof appWorld>[1]
   test('in the browser, when the disk cannot say whether a note that does not read is there, it goes to Recently deleted', async () => {
     const { disk } = appWorld(() => null, telling)
     unreadable.add('/s/Latin.md')
