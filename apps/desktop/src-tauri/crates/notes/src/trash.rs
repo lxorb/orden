@@ -13,7 +13,7 @@ use orden_base::paths::{
     rejoins_highlights, restore_held, spaces_dir, stays_in_space, write_atomically, HIGHLIGHTS,
     TRASH,
 };
-use orden_base::trees::{trees_in, trees_of, Trees};
+use orden_base::trees::{trees_of, Trees};
 
 const MANIFEST: &str = "manifest.json";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
@@ -202,7 +202,7 @@ pub async fn restore_trash(app: AppHandle, id: String) -> Result<String, String>
             let _guard = MANIFEST_LOCK.held();
             trash_dir(&app)?
         };
-        restored_held(&base, &dir, &id, |_| {})
+        restored_held(&base, &dir, &id, |back| trees_of(&app, &[back]), |_| {})
     })
     .await
 }
@@ -210,17 +210,18 @@ fn restored_held(
     base: &Path,
     dir: &Path,
     id: &str,
+    trees: impl Fn(&str) -> Trees,
     seen: impl Fn(Option<&Trees>),
 ) -> Result<String, String> {
     let mut looked = {
         let _guard = MANIFEST_LOCK.held();
-        place_of(base, dir, id)
+        trees(&place_of(base, dir, id))
     };
     seen(None);
     for _ in 0..2 {
         let outcome = looked.hold(|| {
             let _guard = MANIFEST_LOCK.held();
-            let now = place_of(base, dir, id);
+            let now = trees(&place_of(base, dir, id));
             if now != looked {
                 return Err(now);
             }
@@ -234,14 +235,13 @@ fn restored_held(
     }
     Err("the trash changed while it was being restored, so try again".into())
 }
-fn place_of(base: &Path, dir: &Path, id: &str) -> Trees {
-    let back = read_manifest(dir)
+fn place_of(base: &Path, dir: &Path, id: &str) -> String {
+    read_manifest(dir)
         .into_iter()
         .find(|entry| entry.id == id)
         .and_then(|entry| restore_target(base, &entry).ok())
         .map(|target| target.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    trees_in(Some(base), &[&back])
+        .unwrap_or_default()
 }
 fn restored(base: &Path, dir: &Path, id: &str) -> Result<String, String> {
     let mut entries = read_manifest(dir);
@@ -727,7 +727,8 @@ mod tests {
         let trash = base.join(".trash");
         let id = trashed(&trash, &source, from, name, "note".into(), false, false).expect("in").id;
         let held = std::sync::Mutex::new(Vec::new());
-        let back = restored_held(base, &trash, &id, |step| match step {
+        let trees = |back: &str| trees_in(Some(base), &[back]);
+        let back = restored_held(base, &trash, &id, trees, |step| match step {
             None => {
                 std::fs::rename(base.join("Alpha"), base.join("Beta")).expect("renamed");
                 follows(&trash, "Alpha", "Beta").expect("the trash follows");
