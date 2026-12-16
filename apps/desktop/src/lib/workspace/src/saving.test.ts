@@ -36,12 +36,12 @@ const { NoteDoc, Tab, UNTITLED, fetchAcross } = await import('../../documents/sr
 type Across = import('../../documents/src/api').Across
 const { writesAsTold } = await import('../../../../test/writes-as-told')
 let writer: Across | null = writesAsTold
-fetchAcross(() =>
-  Promise.resolve({
+const asTold = () =>
+  Promise.resolve<Across>({
     ...writesAsTold,
     writing: (...args) => (writer ? writer.writing(...args) : Promise.reject(new Error('no writer for open notes'))),
-  }),
-)
+  })
+fetchAcross(asTold)
 type Writes = import('./saving.svelte').Writes
 type Doc = import('../../documents/src/api').NoteDoc
 type Entry = import('./workspace.svelte').Entry
@@ -355,14 +355,47 @@ describe('what is worth keeping a version of', () => {
 describe('a write the disk refuses', () => {
   const A = `${SPACE}/a.md`
   test('with no writer, the words stay in the note and nothing writes them another way', async () => {
-    writer = null
-    const { note, saving } = open(A)
-    note.replace('# a\n\nkept')
-    await expect(saving.write(note)).rejects.toThrow('no writer')
-    writer = writesAsTold
-    expect(written(A)).toEqual([])
-    expect(note.dirty).toBe(true)
-    expect(note.text).toBe('# a\n\nkept')
+    fetchAcross(() => Promise.reject(new Error('the writer did not load')))
+    try {
+      const { note, saving } = open(A)
+      note.replace('# a\n\nkept')
+      await expect(saving.write(note)).rejects.toThrow('the writer did not load')
+      expect(written(A)).toEqual([])
+      expect(note.dirty).toBe(true)
+      expect(note.text).toBe('# a\n\nkept')
+    } finally {
+      fetchAcross(asTold)
+    }
+  })
+  test('a sync hold that starts while the writer is on its way is not written inside', async () => {
+    const coming: { arrive: (() => void) | null } = { arrive: null }
+    fetchAcross(
+      () =>
+        new Promise<Across>((go) => {
+          coming.arrive = () => go(writesAsTold)
+        }),
+    )
+    try {
+      const { note, saving } = open(A)
+      note.replace('# a\n\nheld')
+      const writing = saving.write(note)
+      await vi.waitFor(() => expect(coming.arrive).not.toBeNull())
+      const inside: number[] = []
+      await saving.holdingWrites(
+        A,
+        async () => {
+          coming.arrive?.()
+          for (let turn = 0; turn < 50; turn++) await Promise.resolve()
+          inside.push(written(A).length)
+        },
+        notStalled,
+      )
+      await writing
+      expect(inside).toEqual([0])
+      expect(written(A).at(-1)?.content).toBe('# a\n\nheld')
+    } finally {
+      fetchAcross(asTold)
+    }
   })
   const B = `${SPACE}/b.md`
   test('told on the light, and the light goes back when the write lands', async () => {

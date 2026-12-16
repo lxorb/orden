@@ -57,9 +57,19 @@ describe('an open document', () => {
   })
   test('with no writer met, words are not written another way, and stay in the note', async () => {
     vi.resetModules()
+    const ports = await import('@orden/contracts')
+    const asked: string[] = []
+    ports.providePort('backend.web', {
+      invoke: <T>(command: string) => {
+        asked.push(command)
+        return Promise.resolve(null as T)
+      },
+    })
+    ports.providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
     const fresh = await import('../src/api')
     const doc = note('words', '/s/Plan.md')
     expect(await fresh.writeEdited(doc, '/s/Plan.md', null)).toBeNull()
+    expect(asked.filter((command) => command === 'write_note')).toEqual([])
     expect(doc.dirty).toBe(true)
     expect(doc.text).toBe('words')
   })
