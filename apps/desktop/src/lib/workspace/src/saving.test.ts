@@ -1,3 +1,4 @@
+import { WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const sent: { command: string; path: string; content: string }[] = []
@@ -657,5 +658,138 @@ describe('a note renamed while its write was in the air', () => {
     expect(note.path).toBe(`${SPACE}/b.md`)
     expect(written().map((one) => one.path)).toEqual([`${SPACE}/a.md`, `${SPACE}/b.md`])
     expect(note.dirty).toBe(false)
+  })
+})
+describe('what saving keeps of a note', () => {
+  const A = `${SPACE}/a.md`
+  const refusedOnce = (): Across => ({
+    ...writesAsTold,
+    writing: (_note, path) => {
+      writer = writesAsTold
+      return Promise.reject(new WriteRefused(path, 'unguarded'))
+    },
+  })
+  type Opened = ReturnType<typeof open>
+  const placed = async ({ note, type, saving }: Opened) => {
+    type('# a')
+    return (await saving.place(note, SPACE, 'a.md')) ?? ''
+  }
+  const works: [string | null, (it: Opened) => Promise<unknown>][] = [
+    [
+      A,
+      async ({ type, saving }) => {
+        type('# a typed')
+        await saving.settled()
+      },
+    ],
+    [
+      A,
+      async ({ type, saving }) => {
+        refusing.set(A, 1)
+        type('# a typed')
+        await saving.settled()
+        await saving.settled()
+      },
+    ],
+    [
+      A,
+      async ({ type, saving }) => {
+        writer = refusedOnce()
+        type('# a typed')
+        await saving.settled()
+      },
+    ],
+    [
+      A,
+      async ({ type, saving }) => {
+        type('# a typed')
+        await saving.settledUnder([A])
+      },
+    ],
+    [A, ({ note, saving }) => saving.holding([note], () => Promise.resolve())],
+    [null, placed],
+    [
+      null,
+      async (it) => {
+        writer = refusedOnce()
+        await placed(it)
+      },
+    ],
+    [
+      null,
+      async (it) => {
+        writer = refusedOnce()
+        await placed(it)
+        it.type('# a more')
+        await it.saving.settled()
+      },
+    ],
+    [
+      null,
+      async (it) => {
+        writer = refusedOnce()
+        await placed(it)
+        it.deleted()
+        await it.saving.write(it.note)
+      },
+    ],
+  ]
+  test('Saving keeps nothing of a note that owes nothing and has no work', async () => {
+    for (const [path, work] of works) {
+      const it = open(path, { text: '' })
+      await work(it)
+      await it.saving.settled()
+      it.closed()
+      const was = it.note.path
+      it.saving.follow({ op: 'moved', from: SPACE, to: '/moved', kind: 'folder', root: SPACE })
+      expect(it.note.path).toBe(was)
+      expect(it.saving.writing).toBe(false)
+    }
+  })
+  test('A closed note held twice is still waited for under its path until the second hold ends', async () => {
+    const it = open(A)
+    const order: string[] = []
+    const gate = () => {
+      const opened = { go: () => undefined as unknown }
+      const shut = new Promise<void>((go) => (opened.go = go))
+      return { shut, go: () => opened.go() }
+    }
+    const [one, two] = [gate(), gate()]
+    const first = it.saving.holding([it.note], () => one.shut)
+    const second = it.saving.holding([it.note], () => two.shut.then(() => void order.push('second')))
+    it.closed()
+    one.go()
+    await first
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    const under = it.saving.settledUnder([A]).then(() => order.push('settled'))
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    const beforeSecond = [...order]
+    two.go()
+    await Promise.all([second, under])
+    expect(beforeSecond).toEqual([])
+    expect(order).toEqual(['second', 'settled'])
+  })
+  test('A placed note whose first write is refused is told as new when a later write lands', async () => {
+    const it = open(null, { text: '' })
+    writer = refusedOnce()
+    const path = await placed(it)
+    expect(it.came).toEqual([])
+    it.type('# a more')
+    await it.saving.settled()
+    expect(written(path)).toHaveLength(1)
+    expect(it.came).toEqual([{ path, key: it.note.key }])
+  })
+  test('A placed note whose file went is not told as new later', async () => {
+    const it = open(null, { text: '' })
+    writer = refusedOnce()
+    const path = await placed(it)
+    it.deleted()
+    await it.saving.write(it.note)
+    it.ws.tabs.push(it.tab)
+    it.ws.documents.push(it.note)
+    it.type('# a more')
+    await it.saving.settled()
+    expect(written(path)).toHaveLength(1)
+    expect(it.came).toEqual([])
   })
 })

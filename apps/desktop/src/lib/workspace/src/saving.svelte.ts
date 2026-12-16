@@ -24,6 +24,10 @@ import type { Status } from '../../sync-store/src/api'
 const REFUSALS_TOLD = 3
 const DEFERRED: Saved = { kind: 'deferred' }
 const GONE: Saved = { kind: 'gone', why: 'its file went' }
+interface Writing {
+  owed: boolean
+  tail: Promise<void> | null
+}
 export interface Writes {
   readonly tabs: Tab[]
   readonly documents: NoteDoc[]
@@ -50,18 +54,14 @@ export class Saving {
     () => saveRetryDelay(this.failures),
   )
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
-  private readonly waiting = new Set<NoteDoc>()
-  private readonly busy = new WeakMap<NoteDoc, Promise<void>>()
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
-  private readonly held = new Map<NoteDoc, number>()
+  private readonly notes = new Map<NoteDoc, Writing>()
   private readonly deleted = new WeakSet<NoteDoc>()
   private readonly inTheAir = new WeakMap<NoteDoc, Promise<void>>()
   private readonly overdue = new WeakSet<Promise<void>>()
   private readonly syncMoving = new WeakMap<NoteDoc, Promise<void>>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
   private readonly running = new Set<Promise<void>>()
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it
-  private readonly making = new Set<NoteDoc>()
+  private readonly making = new WeakSet<NoteDoc>()
   constructor(private readonly ws: Writes) {
     owesLast(() => this.part())
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -84,8 +84,16 @@ export class Saving {
   }
   owed(note: NoteDoc) {
     if (note.shared !== null || note.reads || !holdsWords(note.kind) || isDraft(note)) return
-    this.waiting.add(note)
+    this.keep(note, { owed: true })
     this.soon()
+  }
+  private keep(note: NoteDoc, change: Partial<Writing>) {
+    const writing: Writing = { owed: false, tail: null, ...this.notes.get(note), ...change }
+    if (writing.owed || writing.tail) this.notes.set(note, writing)
+    else this.notes.delete(note)
+  }
+  private get owing(): NoteDoc[] {
+    return [...this.notes].flatMap(([note, writing]) => (writing.owed ? [note] : []))
   }
   flush() {
     for (const note of this.ws.documents) note.flush()
@@ -107,7 +115,7 @@ export class Saving {
     note.restoredAt = note.revision
   }
   hurry() {
-    if (!this.waiting.size) return
+    if (!this.owing.length) return
     this.soon.cancel()
     void this.saveWaiting()
   }
@@ -128,18 +136,18 @@ export class Saving {
     }
   }
   get writing(): boolean {
-    return this.waiting.size > 0 || this.running.size > 0
+    return this.owing.length > 0 || this.running.size > 0
   }
   async settled(): Promise<void> {
     for (let round = 0; round < 4; round++) {
-      if (this.waiting.size) await this.saveWaiting()
+      if (this.owing.length) await this.saveWaiting()
       if (!this.running.size) return
       await Promise.all(this.running)
     }
   }
   private async saveWaiting() {
-    const notes = [...this.waiting]
-    this.waiting.clear()
+    const notes = this.owing
+    for (const note of notes) this.keep(note, { owed: false })
     const refused: NoteDoc[] = []
     const unread: NoteDoc[] = []
     await Promise.all(
@@ -147,7 +155,7 @@ export class Saving {
         this.write(note).catch((error: unknown) => {
           if (refusedSave(note.path, error)) return
           refused.push(note)
-          this.waiting.add(note)
+          this.keep(note, { owed: true })
           if (error instanceof Error && error.name === 'WillNotRead') unread.push(note)
           log('error', `save: ${note.path ?? 'a draft'} - ${String(error)}`)
         }),
@@ -182,56 +190,45 @@ export class Saving {
     sync.lastError = null
   }
   holding(notes: readonly NoteDoc[], run: () => Promise<void>): Promise<void> {
-    const before = Promise.all(notes.map((one) => this.busy.get(one) ?? Promise.resolve()))
-    const mine = before.then(run)
-    for (const one of notes) {
-      this.held.set(one, (this.held.get(one) ?? 0) + 1)
-      this.busy.set(
-        one,
-        mine.catch(() => undefined),
-      )
-    }
-    void mine
-      .catch(() => undefined)
-      .then(() => {
-        for (const one of notes) {
-          const left = (this.held.get(one) ?? 1) - 1
-          if (left) this.held.set(one, left)
-          else this.held.delete(one)
-        }
-      })
+    const mine = Promise.all(notes.map((one) => this.notes.get(one)?.tail ?? Promise.resolve())).then(run)
+    const tail = mine.catch(() => undefined)
+    for (const one of notes) this.keep(one, { tail })
+    void tail.then(() => {
+      for (const one of notes) if (this.notes.get(one)?.tail === tail) this.keep(one, { tail: null })
+    })
     this.track(mine)
     return mine
   }
   async settledUnder(paths: readonly string[]): Promise<void> {
     const notes = paths.flatMap((one) => this.under(one))
     for (const one of notes) {
-      if (!this.waiting.delete(one)) continue
+      if (!this.notes.get(one)?.owed) continue
+      this.keep(one, { owed: false })
       void this.write(one).catch((error: unknown) => {
         if (refusedSave(one.path, error)) return
-        this.waiting.add(one)
+        this.keep(one, { owed: true })
         log('error', `save: ${one.path ?? 'a draft'} - ${String(error)}`)
       })
     }
-    await Promise.all(notes.map((one) => this.busy.get(one) ?? Promise.resolve()))
+    await Promise.all(notes.map((one) => this.notes.get(one)?.tail ?? Promise.resolve()))
   }
   holdingUnder(from: string, run: () => Promise<void>): Promise<void> {
     return this.holding(this.under(from), run)
   }
   private under(from: string): NoteDoc[] {
-    return [...this.ws.documents, ...this.waiting, ...this.held.keys()].filter(
+    return [...this.ws.documents, ...this.notes.keys()].filter(
       (one, at, all) => all.indexOf(one) === at && one.path !== null && within(from, one.path) !== null,
     )
   }
   follow(op: FileOp) {
     if (op.op === 'removed') {
-      for (const note of [...this.held.keys(), ...this.waiting, ...this.ws.documents]) {
+      for (const note of [...this.notes.keys(), ...this.ws.documents]) {
         if (note.path !== null && within(op.path, note.path) !== null) this.deleted.add(note)
       }
       return
     }
     if (op.op !== 'moved') return
-    for (const note of [...this.held.keys(), ...this.waiting]) {
+    for (const note of this.notes.keys()) {
       if (note.path === null || this.ws.documents.includes(note)) continue
       const to = movedTo(note.path, op.from, op.to)
       if (to === null) continue
@@ -306,8 +303,8 @@ export class Saving {
     note.name = nameOf(path)
     note.dirty = true
     this.making.add(note)
+    this.keep(note, { owed: true })
     this.ws.born(path)
-    this.waiting.add(note)
     this.soon.cancel()
     try {
       await this.saveWaiting()
@@ -316,7 +313,7 @@ export class Saving {
       this.claimHeld.get(path)?.()
       this.claimHeld.delete(path)
     }
-    return this.waiting.has(note) ? null : path
+    return this.notes.get(note)?.owed ? null : path
   }
   private async claim(note: NoteDoc, folder: string, file: string): Promise<string | null> {
     const { pairOf } = await import('@orden/markdown/pages')
@@ -368,7 +365,7 @@ export class Saving {
     note.flush()
     let path = note.path
     if (path === null || !holdsWords(note.kind)) return { kind: 'gone', why: 'it has no file of words' }
-    if (this.gone(note)) return GONE
+    if (this.gone(note)) return this.went(note)
     const holding = note.arrivals
     const making = this.making.has(note)
     const content = note.text
@@ -393,12 +390,16 @@ export class Saving {
       if (this.inTheAir.get(note) === air) this.inTheAir.delete(note)
     })
     const landed = await landing
-    if (landed === null) return note.path === null ? GONE : DEFERRED
+    if (landed === null) return note.path === null ? this.went(note) : DEFERRED
     note.written(path, nameOf(path), landed.revision)
     await this.wrote(note, path, landed.words, making).catch((error: unknown) => {
       log('error', `save: after ${path} was written - ${String(error)}`)
     })
     return { kind: 'written', words: landed.words }
+  }
+  private went(note: NoteDoc): Saved {
+    this.making.delete(note)
+    return GONE
   }
   private async wrote(note: NoteDoc, path: string, content: string, making: boolean) {
     if (!note.dirty) this.ws.wroteAll(path, note.key, content)
