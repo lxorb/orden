@@ -11,6 +11,7 @@ use crate::grants::{Grant, Mode, Scope};
 use crate::verbs::{Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp};
 use crate::Caller;
 use orden_base::paths::{linked, own_folders, real};
+use orden_base::trees::trees_of;
 
 const MOST_READ: usize = 1_000_000;
 const MOST_LISTED: usize = 500;
@@ -50,7 +51,8 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
         Ok(to) => to,
         Err(why) => return Answer::error(Code::BadArguments, why),
     };
-    match done(asked, &path, to.as_deref(), &fenced) {
+    let trees = trees_of(app, &touched(asked.op, &path, to.as_deref())).inside_spaces();
+    match trees.hold(|| done(asked, &path, to.as_deref(), &fenced)) {
         Ok(result) => Answer::Ok {
             untrusted: reads(asked.op).then(|| path.display().to_string()),
             result: serde_json::to_value(result).unwrap_or_default(),
@@ -147,15 +149,15 @@ fn reads(op: FilesOp) -> bool {
     matches!(op, FilesOp::Read | FilesOp::List | FilesOp::Search | FilesOp::Changes)
 }
 fn changes(op: FilesOp) -> bool {
-    matches!(
-        op,
+    match op {
         FilesOp::Write
-            | FilesOp::Append
-            | FilesOp::Mkdir
-            | FilesOp::Move
-            | FilesOp::Copy
-            | FilesOp::Delete
-    )
+        | FilesOp::Append
+        | FilesOp::Mkdir
+        | FilesOp::Move
+        | FilesOp::Copy
+        | FilesOp::Delete => true,
+        FilesOp::Read | FilesOp::List | FilesOp::Stat | FilesOp::Search | FilesOp::Changes => false,
+    }
 }
 pub fn absolute(app: &AppHandle, asked: &str) -> Result<PathBuf, String> {
     under_home(asked, app.path().home_dir().ok().as_deref())
@@ -337,6 +339,13 @@ fn entry(path: &Path) -> Result<FileEntry, String> {
         size: if kind == FileKind::File { meta.len() } else { 0 },
         modified: meta.modified().map_or(0, millis),
     })
+}
+fn touched<'a>(op: FilesOp, path: &'a Path, to: Option<&'a Path>) -> Vec<&'a Path> {
+    if changes(op) {
+        std::iter::once(path).chain(to).collect()
+    } else {
+        vec![]
+    }
 }
 fn done(
     asked: &Files,
@@ -588,6 +597,19 @@ pub fn hidden_within(root: &Path, path: &Path) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_change_locks_every_path_it_touches_and_a_read_locks_none() {
+        let (from, to) = (Path::new("/a/from.md"), Path::new("/b/to.md"));
+        for op in [FilesOp::Move, FilesOp::Copy] {
+            assert_eq!(touched(op, from, Some(to)), [from, to]);
+        }
+        for op in [FilesOp::Write, FilesOp::Append, FilesOp::Mkdir, FilesOp::Delete] {
+            assert_eq!(touched(op, from, None), [from]);
+        }
+        for op in [FilesOp::Read, FilesOp::List, FilesOp::Stat, FilesOp::Search, FilesOp::Changes] {
+            assert!(touched(op, from, Some(to)).is_empty());
+        }
+    }
     #[test]
     fn a_path_on_another_computer_or_a_device_is_refused_before_any_file_is_touched() {
         let home = std::env::temp_dir();

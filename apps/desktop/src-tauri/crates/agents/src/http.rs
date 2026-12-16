@@ -1,3 +1,4 @@
+use orden_base::trees::{trees_of, Trees};
 use orden_base::Held as _;
 use std::collections::{BTreeMap, HashSet};
 use std::io::Write as _;
@@ -26,7 +27,7 @@ struct Request {
     method: Method,
     headers: HeaderMap,
     body: Option<Vec<u8>>,
-    save: Option<PathBuf>,
+    save: Option<(Trees, PathBuf)>,
     until: Instant,
     since: stop::Since,
 }
@@ -88,10 +89,12 @@ fn request(
                 .map_err(|why| bad(format!("body is not base64: {why}")))?,
         ),
     };
-    let save = match asked.save_to.as_deref() {
-        Some(path) => Some(files::writable(app, caller, path)?),
-        None => None,
-    };
+    let save = asked
+        .save_to
+        .as_deref()
+        .map(|path| files::writable(app, caller, path))
+        .transpose()?
+        .map(|path| (trees_of(app, &[&path]).inside_spaces(), path));
     let patience = Duration::from_millis(asked.timeout_ms.unwrap_or(WAIT).min(MOST_WAIT));
     Ok(Request { method, headers, body, save, until: Instant::now() + patience, since })
 }
@@ -185,8 +188,8 @@ async fn read(
         headers: headers_of(response.headers()),
         ..HttpDone::default()
     };
-    if let Some(path) = &request.save {
-        done.size = saved(&mut response, path, request.since).await?;
+    if let Some((trees, path)) = &request.save {
+        done.size = saved(&mut response, trees, path, request.since).await?;
         done.saved = Some(path.display().to_string());
         return Ok(done);
     }
@@ -225,18 +228,23 @@ fn body_of(bytes: Vec<u8>, cut: bool) -> (String, bool) {
 }
 async fn saved(
     response: &mut reqwest::Response,
+    trees: &Trees,
     path: &Path,
     since: stop::Since,
 ) -> Result<u64, Answer> {
     let failing = |why: String| Answer::error(Code::Failed, why);
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder).map_err(|why| failing(why.to_string()))?;
-    }
     let part = path.with_file_name(format!(
         ".{}.orden-part",
         path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     ));
-    let mut file = std::fs::File::create(&part).map_err(|why| failing(why.to_string()))?;
+    let mut file = trees
+        .hold(|| {
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder)?;
+            }
+            std::fs::File::create(&part)
+        })
+        .map_err(|why| failing(why.to_string()))?;
     let mut size = 0_u64;
     let written = loop {
         let chunk = match response.chunk().await {
@@ -257,12 +265,17 @@ async fn saved(
     };
     let written = written.and_then(|()| file.sync_all().map_err(|why| failing(why.to_string())));
     drop(file);
-    let written =
-        written.and_then(|()| std::fs::rename(&part, path).map_err(|why| failing(why.to_string())));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&part);
-    }
-    written.map(|()| size)
+    trees
+        .hold(|| {
+            let written = written.and_then(|()| {
+                std::fs::rename(&part, path).map_err(|why| failing(why.to_string()))
+            });
+            if written.is_err() {
+                let _ = std::fs::remove_file(&part);
+            }
+            written
+        })
+        .map(|()| size)
 }
 fn headers_of(headers: &HeaderMap) -> BTreeMap<String, String> {
     let mut all: BTreeMap<String, String> = BTreeMap::new();

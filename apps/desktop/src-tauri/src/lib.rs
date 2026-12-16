@@ -1692,6 +1692,12 @@ mod space_locks {
         "read_note",
     ];
     const MAKE_A_SPACE: [&str; 2] = ["create_space", "take_in_outside"];
+    const WRITE_A_SPACE_BEYOND_COMMANDS: [(&str, &str, &str, usize); 4] = [
+        ("crates/agents/src/files.rs", "answer", "trees_of(", 1),
+        ("crates/agents/src/files.rs", "answer", ".hold(", 1),
+        ("crates/agents/src/http.rs", "request", "trees_of(", 1),
+        ("crates/agents/src/http.rs", "saved", ".hold(", 2),
+    ];
     const INTO_A_SPACE: [&str; 8] = [
         "in_spaces(",
         "chosen(",
@@ -1705,6 +1711,9 @@ mod space_locks {
     fn calls(body: &str, name: &str) -> bool {
         body.match_indices(name)
             .any(|(at, _)| !body[..at].ends_with(|one: char| one.is_alphanumeric() || one == '_'))
+    }
+    fn ended(rest: &str) -> usize {
+        rest.find("\n}\n").map_or(rest.len(), |at| at + 2)
     }
     fn commands() -> Vec<(String, String, String)> {
         let mut found = Vec::new();
@@ -1721,7 +1730,7 @@ mod space_locks {
                     .chars()
                     .take_while(|one| one.is_alphanumeric() || *one == '_')
                     .collect();
-                let end = rest.find("\n}\n").map_or(rest.len(), |at| at + 2);
+                let end = ended(rest);
                 found.push((file.clone(), name, rest[named.min(end)..end].to_string()));
                 rest = &rest[end..];
             }
@@ -1764,5 +1773,20 @@ mod space_locks {
             .map(|(file, name, _)| format!("{file} {name}"))
             .collect();
         assert!(unknown.is_empty(), "reaches a space, say whether it writes: {unknown:#?}");
+    }
+    #[test]
+    fn every_writer_beyond_the_commands_takes_its_lock() {
+        let sources = crate::sources();
+        let late: Vec<_> = WRITE_A_SPACE_BEYOND_COMMANDS
+            .iter()
+            .filter(|&&(file, name, lock, times)| {
+                let (_, path) = sources.iter().find(|(one, _)| one == file).expect("a source");
+                let source = std::fs::read_to_string(path).expect("a source");
+                let at = source.find(&format!("fn {name}(")).expect("the writer");
+                let rest = &source[at..];
+                rest[..ended(rest)].matches(lock).count() < times
+            })
+            .collect();
+        assert!(late.is_empty(), "writes a space without its lock: {late:#?}");
     }
 }

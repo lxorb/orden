@@ -9,12 +9,11 @@ static TREES: Mutex<BTreeMap<String, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trees(Vec<String>);
-pub fn trees_of(app: &AppHandle, paths: &[&str]) -> Trees {
+pub fn trees_of(app: &AppHandle, paths: &[impl AsRef<Path>]) -> Trees {
     trees_in(spaces_dir(app).ok().as_deref(), paths)
 }
-pub fn trees_in(spaces: Option<&Path>, paths: &[&str]) -> Trees {
-    let mut keys: Vec<String> =
-        paths.iter().map(|path| tree_key(spaces, Path::new(path))).collect();
+pub fn trees_in(spaces: Option<&Path>, paths: &[impl AsRef<Path>]) -> Trees {
+    let mut keys: Vec<String> = paths.iter().map(|path| tree_key(spaces, path.as_ref())).collect();
     keys.sort();
     keys.dedup();
     Trees(keys)
@@ -25,6 +24,10 @@ impl Trees {
     }
     pub fn hold<T>(&self, work: impl FnOnce() -> T) -> T {
         held(self.0.clone(), |_| {}, work)
+    }
+    #[must_use]
+    pub fn inside_spaces(self) -> Self {
+        Trees(self.0.into_iter().filter(|key| !key.is_empty()).collect())
     }
 }
 fn tree_key(spaces: Option<&Path>, path: &Path) -> String {
@@ -57,7 +60,7 @@ fn held<T>(mut keys: Vec<String>, waiting: impl Fn(&str), work: impl FnOnce() ->
 }
 #[cfg(test)]
 mod tests {
-    use super::{held, tree_key};
+    use super::{held, tree_key, trees_in};
     use std::path::{Path, PathBuf};
     use std::sync::mpsc::{channel, Receiver, Sender};
     use std::thread::{self, JoinHandle};
@@ -163,5 +166,19 @@ mod tests {
         writer.join().unwrap();
         other.join().unwrap();
         assert_eq!(hear.try_iter().collect::<Vec<_>>(), ["let go", "written"]);
+    }
+    #[test]
+    fn inside_spaces_never_waits_for_paths_outside_every_space() {
+        let (said, hear) = channel();
+        let spaces = spaces("inside");
+        let outside = std::env::temp_dir().join("one.md");
+        let (writer, go) = holding(tree_key(Some(&spaces), &outside), &said);
+        assert_eq!(heard(&hear), "holding");
+        let note = spaces.join("Alpha").join("a.md");
+        let trees = trees_in(Some(&spaces), &[outside, note]).inside_spaces();
+        assert_eq!(trees.0, [key(&spaces, &["Alpha"])]);
+        never_waits(trees.0);
+        go.send(()).unwrap();
+        writer.join().unwrap();
     }
 }
