@@ -24,6 +24,7 @@ export async function writeAt(
   const open = ws.documentAt(how.at ?? path)
   if (!open) {
     const now = how.only ? await readText(path) : was
+    if (how.only && ws.documentAt(how.at ?? path)) return writeAt(ws, path, was, words, how)
     if (now === null || unixLines(now) !== unixLines(was)) return { kind: 'changed', before: '', after: '', why: '' }
     await writeFile(path, words)
     return { kind: 'written', before: now, after: words, why: '' }

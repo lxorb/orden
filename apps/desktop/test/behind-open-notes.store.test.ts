@@ -16,7 +16,7 @@ vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/sharing/src/api')>()),
   canWriteAt: (path: string) => !shut(path),
 }))
-let meanwhile: { on: string; path?: string | undefined; run: () => void } | null = null
+let meanwhile: { on: string; path?: string | undefined; run: () => unknown } | null = null
 const typing = (on: string, path: string | undefined, into: string) => {
   meanwhile = { on, path, run: () => type(into, TYPED) }
 }
@@ -30,7 +30,7 @@ providePort('backend.web', {
     const meant = meanwhile
     if (meant?.on === command && (meant.path === undefined || args?.path === meant.path)) {
       meanwhile = null
-      meant.run()
+      await meant.run()
     }
     if (command === 'path_exists') return (disk.spelled(String(args?.path)) !== null) as T
     return disk.invoke(command, args) as Promise<T>
@@ -129,7 +129,7 @@ describe('what is typed into an open note while it is written to stays, in the n
     await settled(NOTE)
   })
 })
-describe('a merge or a split that cannot finish stops where it is, and one undo puts it all back', () => {
+describe('a merge that cannot finish puts its note back as it was, and a split leaves one undo step', () => {
   const ORIGINAL = 'first\n\nsecond\n'
   const notes = () => [...disk.files.keys()].filter((path) => path.endsWith('.md')).sort()
   test('a merge whose note is not on disk yet leaves the note it came from', async () => {
@@ -141,20 +141,23 @@ describe('a merge or a split that cannot finish stops where it is, and one undo 
         throw new Error('no room')
       },
     }
-    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow()
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('is not merged')
     expect(disk.files.get(IDEA)).toBe('# Idea\n')
-    expect(text(PLAN)).toContain('# Idea')
-    await workspace.writesSettled()
-    await workspace.undoFileAction()
     expect(text(PLAN)).toBe(ORIGINAL)
+    expect(workspace.undone.stack).toEqual([])
     await settled(PLAN)
+    await workspace.mergeInto(IDEA, PLAN)
+    expect(text(PLAN)?.split('# Idea')).toHaveLength(2)
+    expect(disk.files.has(IDEA)).toBe(false)
   })
   test('a merge whose note became read-only meanwhile', async () => {
     await workspace.open(PLAN)
     meanwhile = { on: 'snapshot_note', path: PLAN, run: () => void readOnly.add(ROOT) }
-    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow()
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('half merged')
     expect(disk.files.get(IDEA)).toBe('# Idea\n')
     readOnly.clear()
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('half merged')
+    expect(disk.files.get(IDEA)).toBe('# Idea\n')
     await workspace.undoFileAction()
     expect(text(PLAN)).toBe(ORIGINAL)
     await settled(PLAN)
@@ -163,11 +166,11 @@ describe('a merge or a split that cannot finish stops where it is, and one undo 
     await workspace.open(IDEA)
     await workspace.open(PLAN)
     typing('snapshot_note', PLAN, IDEA)
-    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow()
+    await expect(workspace.mergeInto(IDEA, PLAN)).rejects.toThrow('is not merged')
     expect(text(IDEA)).toBe(`${TYPED}# Idea\n`)
     await settled(IDEA)
-    await workspace.undoFileAction()
     expect(text(PLAN)).toBe(ORIGINAL)
+    expect(workspace.undone.stack).toEqual([])
     await settled(PLAN)
   })
   test('a split whose note became read-only meanwhile', async () => {
@@ -180,6 +183,30 @@ describe('a merge or a split that cannot finish stops where it is, and one undo 
     expect(text(PLAN)).toBe(ORIGINAL)
     await settled(PLAN)
     expect(notes()).toEqual(before)
+  })
+  test('an undo that reads a closed note writes nothing behind it when it is opened and typed in meanwhile', async () => {
+    await workspace.move(NOTE, HOME)
+    await workspace.writesSettled()
+    const written: string[] = []
+    const opening = async () => {
+      await workspace.open(NOTE)
+      type(NOTE, TYPED)
+    }
+    meanwhile = {
+      on: 'read_note',
+      path: NOTE,
+      run: () => (meanwhile = { on: 'read_note', path: NOTE, run: opening }),
+    }
+    const write = disk.invoke
+    disk.invoke = (command: string, args?: Record<string, unknown>) => {
+      if (command === 'write_note' && args?.path === NOTE) written.push(String(args.content))
+      return write(command, args)
+    }
+    await workspace.undoFileAction()
+    disk.invoke = write
+    expect(text(NOTE)).toBe(`${TYPED}![p](pics/p.png)\n`)
+    expect(written.filter((one) => one.includes('../pics'))).toEqual([])
+    await settled(NOTE)
   })
   test('an undo of a merge into a note typed in since is refused, and the note and the step stay', async () => {
     await workspace.open(PLAN)

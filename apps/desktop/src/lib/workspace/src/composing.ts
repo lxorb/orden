@@ -42,8 +42,13 @@ export function mergeable(root: string | null, path: string, writable: (path: st
 export function carvable(path: string, writable: (path: string) => boolean): boolean {
   return isMarkdownPath(path) && writable(path)
 }
+const halfway = new WeakMap<object, string>()
 export async function mergeInto(ws: Composes, from: string, into: string): Promise<void> {
   if (samePath(from, into)) return
+  const asked = `${from}\n${into}`
+  if (ws.undone.stack.some((step) => halfway.get(step) === asked)) {
+    throw new Error(`${from} is half merged into ${into}: undo puts it back`)
+  }
   const root = ws.activeSpace?.root ?? null
   const { canWriteAt } = await import('../../sharing/src/api')
   if (!mergeable(root, from, canWriteAt) || !mergeable(root, into, canWriteAt)) return
@@ -55,11 +60,19 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   await invoke('snapshot_note', { path: into, content: intoContent }).catch(() => undefined)
   const wrote = await writeAt(ws, into, intoContent, joined)
   const relinks: { path: string; before: string; after: string }[] = []
-  const stop = (why: string) => {
-    ws.undone.record(putBack([{ path: into, ...wrote }, ...relinks]))
-    throw new Error(`${from} is not merged: ${why}`)
+  const stop = async (why: string) => {
+    const step = putBack([{ path: into, ...wrote }, ...relinks])
+    const { putWordsBack } = await import('./undoing')
+    const back = await putWordsBack(ws, step).then(
+      () => true,
+      () => false,
+    )
+    if (back) throw new Error(`${from} is not merged: ${why}`)
+    halfway.set(step, asked)
+    ws.undone.record(step)
+    throw new Error(`${from} is half merged into ${into}: undo puts it back`)
   }
-  if (wrote.kind !== 'written') stop(`${into} was not written (${wrote.kind}) ${wrote.why}`)
+  if (wrote.kind !== 'written') await stop(`${into} was not written (${wrote.kind}) ${wrote.why}`)
   keptLike(ws, from, into)
   const relinked: string[] = []
   await ws.retarget(from, into, { touched: relinked, wrote: relinks })
@@ -68,7 +81,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   ws.flush()
   const left = ws.documentAt(from)?.text ?? (await readText(from))
   const said = [...relinks].reverse().find((one) => samePath(one.path, from))?.after ?? fromContent
-  if (left === null || unixLines(left) !== unixLines(said)) stop('it was written in meanwhile')
+  if (left === null || unixLines(left) !== unixLines(said)) await stop('it was written in meanwhile')
   await invoke('delete_note', { path: from })
   const back = crypto.randomUUID()
   await ws.fileGone(from, 'file', back)

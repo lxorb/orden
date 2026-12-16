@@ -356,7 +356,10 @@ async function unarchive(ws: PutsBack, action: Extract<FileAction, { kind: 'arch
   await ws.archive.change(action.root, action.restored, action.archived)
   for (const path of action.closed) await ws.openEntry(path)
 }
-async function putWordsBack(ws: PutsBack, action: Extract<FileAction, { kind: 'replace' }>) {
+export async function putWordsBack(
+  ws: Pick<PutsBack, 'documentAt' | 'saveNow'>,
+  action: Extract<FileAction, { kind: 'replace' }>,
+) {
   for (const note of action.notes) {
     if (note.down || ws.documentAt(note.path)) continue
     const now = await readText(note.path)
