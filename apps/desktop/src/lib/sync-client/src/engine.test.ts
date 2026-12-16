@@ -775,6 +775,33 @@ describe('a held note', () => {
     expect(await here.disk.read(`${ROOT}/Plan (d0)`)).toBe('not the account’s\n')
     expect(await here.disk.read(`${ROOT}/Plan (d0) 2`)).toContain('Let us hold the whole release')
   })
+  test('kept both when the copy’s name is taken between the look and the write, the copy takes the next name and leaves that file be', async () => {
+    const seeded = SEEDED.map((one) => (one.id === PLAN ? { ...one, name: 'Plan' } : one))
+    const account = new ReferenceAccount(new Clock(), seeded)
+    const here = await device(account, 'd0', seeded)
+    const there = await device(account, 'd1', seeded)
+    const rewrite = async (one: Device, words: string) => {
+      const doc = await one.engine.hold(PLAN)
+      doc?.live?.transact(() => {
+        doc.live?.getText(TEXT).delete(0, 36)
+        doc.live?.getText(TEXT).insert(0, words)
+      }, HERE)
+      await one.engine.saved(`${ROOT}/Plan`, doc?.text() ?? '')
+    }
+    await rewrite(there, 'The release goes out on Friday morning whatever the review says ')
+    await there.engine.pass(SPACE)
+    await rewrite(here, 'Let us hold the whole release until every reviewer has signed off ')
+    await here.engine.pass(SPACE)
+    const disk = here.engine.core.world.disk
+    const write = disk.write.bind(disk)
+    disk.write = async (path, text, was) => {
+      if (path === `${ROOT}/Plan (d0)`) await here.disk.typed(path, 'made meanwhile\n')
+      await write(path, text, was)
+    }
+    expect(await here.engine.held.answer(PLAN, 'both')).toBe(`${ROOT}/Plan (d0) 2`)
+    expect(await here.disk.read(`${ROOT}/Plan (d0)`)).toBe('made meanwhile\n')
+    expect(await here.disk.read(`${ROOT}/Plan (d0) 2`)).toContain('Let us hold the whole release')
+  })
 })
 describe('a push the account refuses', () => {
   async function refusing(why: DocRefusal) {
