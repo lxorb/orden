@@ -108,6 +108,8 @@ vi.mock('../../save-place/src/api', () => ({
 }))
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
+const { fakeLocks } = await import('../../../../test/fake-locks')
+const { GIVE_UP } = await import('../../parting/src/api')
 const { workspace } = await import('./workspace.svelte')
 await (await (await import('./api')).acrossStarting()).startAcross()
 await import('../../workspace-ports')
@@ -2362,7 +2364,10 @@ describe('a note writes itself, wherever it is', () => {
     expect(wroteFirst()).toBe(true)
   })
   test('a delete does not wait for ever on a write that never comes back', async () => {
+    const real = globalThis.navigator
+    vi.stubGlobal('navigator', Object.create(real, { locks: { value: fakeLocks() } }))
     await import('./binning')
+    await (await import('../../protect/src/api')).buried()
     await typedIn('/space/a.md')
     const gate = { free: () => undefined as unknown }
     holding.write = new Promise<void>((resolve) => {
@@ -2372,8 +2377,10 @@ describe('a note writes itself, wherever it is', () => {
     })
     const deleted = { yet: false }
     const deleting = workspace.remove('/space/a.md', false).then(() => (deleted.yet = true))
-    for (let waited = 0; !deleted.yet && waited < 30_000; waited += 500) await vi.advanceTimersByTimeAsync(500)
-    expect(deleted.yet).toBe(true)
+    let waited = 0
+    for (; !deleted.yet && waited < 30_000; waited += 500) await vi.advanceTimersByTimeAsync(500)
+    vi.stubGlobal('navigator', real)
+    expect(waited).toBeLessThanOrEqual(GIVE_UP + 3_000 + 500)
     await deleting
     expect(sent.map((one) => one.command)).toContain('trash_item')
     holding.write = null
