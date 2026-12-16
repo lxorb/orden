@@ -1282,12 +1282,13 @@ describe('a note kept away', () => {
     const written: string[] = []
     const world = appWorld(() => null, {
       written: (path: string) => void written.push(path),
+      holdingWrites: (_from: string, run: () => Promise<void>) => run(),
     } as unknown as Parameters<typeof appWorld>[1])
     expect(await world.disk.exists('/Notes/Plan.md')).toBe(false)
     expect(await world.disk.exists('/Notes')).toBe(false)
     expect(await world.disk.look('/Notes/Plan.md')).toEqual({ kind: 'gone' })
     expect(await world.list?.('/Notes')).toEqual([])
-    await world.disk.write('/Notes/Plan.md', 'Ship Monday')
+    await world.disk.write('/Notes/Plan.md', 'Ship Monday', { kind: 'gone' })
     expect(disk.files.get('/Notes/Plan.md')?.content).toBe('Ship Monday')
     expect(written).toEqual(['/Notes/Plan.md'])
     expect(asked).toEqual([])

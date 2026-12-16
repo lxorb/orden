@@ -111,7 +111,7 @@ async function device(account: ReferenceAccount, id: string, root: string, disk:
       put('meta', numbersRow(note.id, { seq: 1, pulled: index + 1, pending: false, flight: null })),
       put('written', { id: note.id, text: note.text }),
     )
-    await disk.write(`${root}/${note.name}`, note.text)
+    await disk.write(`${root}/${note.name}`, note.text, { kind: 'gone' })
   }
   await seeding.write(changes)
   await seeding.cleanExit(true)

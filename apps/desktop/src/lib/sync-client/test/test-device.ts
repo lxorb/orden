@@ -29,7 +29,7 @@ export async function testDevice(making: Making): Promise<TestDevice> {
   const disk = new MemoryDisk()
   disk.folders.add(root)
   for (const [path, held] of Object.entries(making.files ?? {})) {
-    if (typeof held === 'string') await disk.write(`${root}/${path}`, held)
+    if (typeof held === 'string') await disk.typed(`${root}/${path}`, held)
     else await disk.writeBytes(`${root}/${path}`, held)
   }
   const base = making.base ?? 'https://orden.so'

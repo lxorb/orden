@@ -998,16 +998,7 @@ class Runner {
         void revived(path, (one) => this.tracked(one)?.id, roots).catch(() => undefined)
       }
     },
-    writing: async (path, text, write) => {
-      if (windows.alone) {
-        await write()
-        return
-      }
-      await oneWriteAt(path, async (turn) => {
-        await turn.write(write)
-        windows.say('words', { path, text })
-      })
-    },
+    said: (path, text) => windows.say('words', { path, text }),
   }
   private treeTimer: ReturnType<typeof setTimeout> | undefined
   private treeStale() {

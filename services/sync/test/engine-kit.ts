@@ -21,7 +21,8 @@ export interface Device {
     exists(path: string): Promise<boolean>
     readBytes(path: string): Promise<Uint8Array | null>
     writeBytes(path: string, bytes: Uint8Array): Promise<void>
-    write(path: string, text: string): Promise<void>
+    write(path: string, text: string, was: { kind: string }): Promise<void>
+    typed(path: string, text: string): Promise<void>
     remove(path: string): Promise<void>
     mkdir(path: string): Promise<void>
     move(from: string, to: string): Promise<void>

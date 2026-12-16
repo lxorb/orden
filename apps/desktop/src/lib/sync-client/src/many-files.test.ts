@@ -46,7 +46,7 @@ async function heard(size: number, note: boolean): Promise<number> {
   const paths: string[] = []
   for (let at = 0; at < size; at++) {
     const path = `${ROOT}/Dropped/${note ? `Note ${String(at)}.md` : `Photo ${String(at)}.png`}`
-    if (note) await disk.write(path, `words ${String(at)}`)
+    if (note) await disk.typed(path, `words ${String(at)}`)
     else await disk.writeBytes(path, new TextEncoder().encode(`bytes ${String(at)}`))
     paths.push(path)
   }

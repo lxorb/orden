@@ -60,9 +60,9 @@ test('a locked note deleted here and brought back by an edit elsewhere is locked
         }
       })
       const write = device.disk.write.bind(device.disk)
-      device.disk.write = async (path, text) => {
+      device.disk.write = async (path, text, was) => {
         const fresh = !device.disk.files.has(path)
-        await write(path, text)
+        await write(path, text, was)
         if (fresh) pending.push(revived(path, tracked, [root]))
       }
       return device

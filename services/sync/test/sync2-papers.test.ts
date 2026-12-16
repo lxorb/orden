@@ -14,7 +14,8 @@ interface Core {
 interface Device {
   root: string
   disk: {
-    write(path: string, text: string): Promise<void>
+    write(path: string, text: string, was: { kind: string }): Promise<void>
+    typed(path: string, text: string): Promise<void>
     writeBytes(path: string, bytes: Uint8Array): Promise<void>
     move(from: string, to: string): Promise<void>
   }
@@ -95,7 +96,7 @@ test('a PDF turned into a notebook leaves the tree as the note takes it in', asy
   await device.engine.created(at('Week 1.pdf'), false)
   await pass()
   expect(onAccount()).toEqual(['Notes.md note', 'Week 1.pdf file'])
-  await device.disk.write(at('Week 1.pages'), PAGES)
+  await device.disk.typed(at('Week 1.pages'), PAGES)
   await device.engine.created(at('Week 1.pages'), false, PAGES)
   await device.disk.move(at('Week 1.pdf'), at('Week 1.pages.pdf'))
   await device.engine.moved(at('Week 1.pdf'), at('Week 1.pages.pdf'))

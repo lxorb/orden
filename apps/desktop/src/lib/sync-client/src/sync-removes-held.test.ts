@@ -27,11 +27,11 @@ providePort('backend.web', {
     }
     if (command === 'snapshot_note' && args?.path === PATH) kept.push(String(args.content))
     const out = await d.invoke(asked, args)
-    if (ends.has(command)) {
+    if (ends.has(command) || (command === 'write_note' && args?.arrived === true)) {
       race.letRead()
       await race.written
     }
-    if (command === 'write_note' && args?.path === PATH) race.wrote()
+    if (command === 'write_note' && args?.path === PATH && args.arrived !== true) race.wrote()
     return out as T
   },
 })
@@ -50,7 +50,7 @@ const telling: Parameters<typeof appWorld>[1] = {
     await synced.fileGone(path, kind, back)
     synced.heardGone(path)
   },
-  written: () => undefined,
+  written: (path) => synced.fileWritten(path),
 }
 async function savedWhileSync(act: (disk: ReturnType<typeof appWorld>['disk']) => Promise<unknown>) {
   d.reset()
@@ -78,4 +78,13 @@ test('a save that read the note before sync removed it does not bring the file b
 test('a save that read the note before sync put it in the bin does not bring the file back', async () => {
   await savedWhileSync((disk) => disk.trash?.(PATH) ?? Promise.reject(new Error('no bin')))
   expect(d.files.has(PATH)).toBe(false)
+})
+test('a save that read the note before sync wrote what another device changed keeps its words, and sync leaves the file to fold both in', async () => {
+  const refused = savedWhileSync((disk) => disk.write(PATH, 'plan\ntheirs\n', { kind: 'text', text: 'plan\n' }))
+  await expect(refused).rejects.toMatchObject({ name: 'ChangedSince' })
+  await workspace.savingSettled()
+  const note = workspace.active!.note
+  expect(d.files.get(PATH)).toBe('plan, typed\n')
+  expect(note.latest).toBe('plan, typed\n')
+  expect(note.dirty).toBe(false)
 })

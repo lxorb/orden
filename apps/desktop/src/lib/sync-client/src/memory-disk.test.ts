@@ -4,8 +4,8 @@ import { MemoryDisk } from './memory-disk'
 describe('the memory disk refuses what a real disk refuses (lxorb/orden-issues#2043)', () => {
   test('on a Mac or Windows, names that differ only in case are one file or folder', async () => {
     const disk = new MemoryDisk('mac')
-    await disk.write('/r/Work/a.md', 'a')
-    await disk.write('/r/work/b.md', 'b')
+    await disk.typed('/r/Work/a.md', 'a')
+    await disk.typed('/r/work/b.md', 'b')
     expect([...disk.files.keys()].sort()).toEqual(['/r/Work/a.md', '/r/Work/b.md'])
     await disk.move('/r/Work', '/r/work')
     expect([...disk.files.keys()].sort()).toEqual(['/r/work/a.md', '/r/work/b.md'])
@@ -14,25 +14,25 @@ describe('the memory disk refuses what a real disk refuses (lxorb/orden-issues#2
   })
   test('on Linux, names that differ only in case are two', async () => {
     const disk = new MemoryDisk('other')
-    await disk.write('/r/Work/a.md', 'a')
-    await disk.write('/r/work/a.md', 'b')
+    await disk.typed('/r/Work/a.md', 'a')
+    await disk.typed('/r/work/a.md', 'b')
     expect(await disk.read('/r/Work/a.md')).toBe('a')
     expect(await disk.exists('/r/WORK')).toBe(false)
   })
   test('a folder is not made where a file is, nor a file where a folder is', async () => {
     const disk = new MemoryDisk('other')
-    await disk.write('/r/Old', 'a note')
+    await disk.typed('/r/Old', 'a note')
     await expect(disk.mkdir('/r/Old/Plan')).rejects.toThrow()
-    await expect(disk.write('/r/Old/Plan.md', 'x')).rejects.toThrow()
+    await expect(disk.typed('/r/Old/Plan.md', 'x')).rejects.toThrow()
     await disk.mkdir('/r/New')
-    await expect(disk.write('/r/New', 'x')).rejects.toThrow()
+    await expect(disk.typed('/r/New', 'x')).rejects.toThrow()
   })
   test('on Windows, names Windows forbids are refused', async () => {
     const disk = new MemoryDisk('windows')
     for (const name of ['a:b.md', 'CON.md', 'end.', 'end ', 'why?.md']) {
-      await expect(disk.write(`/r/${name}`, 'x')).rejects.toThrow()
+      await expect(disk.typed(`/r/${name}`, 'x')).rejects.toThrow()
     }
-    await expect(new MemoryDisk('mac').write('/r/a:b.md', 'x')).resolves.toBeUndefined()
+    await expect(new MemoryDisk('mac').typed('/r/a:b.md', 'x')).resolves.toBeUndefined()
   })
 })
 describe('the memory disk removes a file as the app does (app-world.ts remove)', () => {
@@ -40,7 +40,7 @@ describe('the memory disk removes a file as the app does (app-world.ts remove)',
     const disk = new MemoryDisk()
     const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x0a])
     const picture = new Uint8Array([0x89, 0x50])
-    await disk.write('/s/Plan.md', '# Plan\n')
+    await disk.typed('/s/Plan.md', '# Plan\n')
     await disk.writeBytes('/s/Latin.md', latin)
     await disk.writeBytes('/s/cat.png', picture)
     await disk.mkdir('/s/Old')
@@ -73,11 +73,11 @@ describe('the memory disk looks at a file as read_note and file_there do (notes.
   }
   test('words past a byte order mark, nothing for nothing there, and unread for bytes that are not words or a folder', async () => {
     const disk = new MemoryDisk()
-    await disk.write('/s/Plan.md', '\uFEFF# Plan\n')
+    await disk.typed('/s/Plan.md', '\uFEFF# Plan\n')
     await disk.writeBytes('/s/Words.md', new TextEncoder().encode('# Words\n'))
     await disk.writeBytes('/s/Latin.md', new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
     await disk.mkdir('/s/Folder.md')
-    await disk.write('/s/Empty.md', '')
+    await disk.typed('/s/Empty.md', '')
     const looked = await Promise.all(
       ['/s/Plan.md', '/s/Words.md', '/s/Latin.md', '/s/Folder.md', '/s/Gone.md', '/s/Empty.md'].map(async (path) =>
         said(await disk.look(path)),

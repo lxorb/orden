@@ -9,6 +9,7 @@ import { fileOfUpdates, turn } from './kinds'
 import { folderOf, joined, type SpaceState } from './places'
 import { project } from './project'
 import { keepLosers } from './rejoin'
+import { ChangedSince } from './world'
 import { put, type Change, type EntryRow } from './store'
 import * as Y from 'yjs'
 
@@ -132,6 +133,8 @@ export class HeldList implements HeldNotes {
     const local = against.t === 'moved' ? doc.text() : against.local
     const remote = remoteOnly(doc, against)
     const changes: Change[] = []
+    const copied =
+      answer === 'both' ? await writeCopy(core, space, entry.name, folderOf(entry.local_path), local) : undefined
     if (answer === 'mine') {
       if (against.t === 'moved') {
         doc.took(against.update, against.seq)
@@ -153,12 +156,10 @@ export class HeldList implements HeldNotes {
     changes.push(...core.docChanges(doc))
     changes.push(...(await project(core, space, entry, doc, true)))
     let copy: string | undefined
-    if (answer === 'both') {
-      const path = copyPath(core, space, entry.name, folderOf(entry.local_path))
-      await core.world.disk.write(core.world.join(space.row.root, path), local)
-      const made_ = await made(core, space, { path, folder: false, text: local, kind: entry.kind as EntryKind })
+    if (copied !== undefined) {
+      const made_ = await made(core, space, { path: copied, folder: false, text: local, kind: entry.kind as EntryKind })
       changes.push(...made_.changes)
-      copy = core.world.join(space.row.root, path)
+      copy = core.world.join(space.row.root, copied)
     }
     if (against.t === 'merge') changes.push(...core.forgetChanges(against.from))
     await core.commit(changes)
@@ -176,7 +177,7 @@ export class HeldList implements HeldNotes {
     } else if (answer === 'theirs') {
       if (entry.local_path) await core.world.disk.remove(full, 'file')
     } else {
-      const path = copyPath(core, space, entry.name, folderOf(entry.local_path))
+      const path = await copyPath(core, space, entry.name, folderOf(entry.local_path))
       await core.world.disk.move(full, core.world.join(space.row.root, path), 'file')
       changes.push(...(await made(core, space, { path, folder: false, kind: entry.kind as EntryKind })).changes)
       copy = core.world.join(space.row.root, path)
@@ -203,7 +204,7 @@ export class HeldList implements HeldNotes {
     return against
   }
 }
-export function copyPath(core: Core, space: SpaceState, name: string, folder: string): string {
+export async function copyPath(core: Core, space: SpaceState, name: string, folder: string): Promise<string> {
   const dot = name.lastIndexOf('.')
   const stem = dot > 0 ? name.slice(0, dot) : name
   const extension = dot > 0 ? name.slice(dot) : ''
@@ -211,7 +212,25 @@ export function copyPath(core: Core, space: SpaceState, name: string, folder: st
   for (let counter = 1; ; counter += 1) {
     const suffix = counter === 1 ? '' : ` ${String(counter)}`
     const path = joined(folder, `${stem} (${device})${suffix}${extension}`)
-    if (!space.at(path)) return path
+    if (space.at(path)) continue
+    if ((await core.world.disk.look(core.world.join(space.row.root, path))).kind === 'gone') return path
+  }
+}
+export async function writeCopy(
+  core: Core,
+  space: SpaceState,
+  name: string,
+  folder: string,
+  text: string,
+): Promise<string> {
+  for (let tries = 1; ; tries += 1) {
+    const path = await copyPath(core, space, name, folder)
+    try {
+      await core.world.disk.write(core.world.join(space.row.root, path), text, { kind: 'gone' })
+      return path
+    } catch (error) {
+      if (!(error instanceof ChangedSince) || tries === 2) throw error
+    }
   }
 }
 function fileBytes(doc: Doc, update: Uint8Array): Uint8Array {

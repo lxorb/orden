@@ -7,7 +7,7 @@ export type Route = 'prepare' | 'ops' | 'feed' | 'pull' | 'push' | 'keep'
 export type FileKind = 'file' | 'folder'
 export interface Disk {
   look(path: string): Promise<Read>
-  write(path: string, text: string): Promise<void>
+  write(path: string, text: string, was: Read): Promise<void>
   keep(path: string, text: string): Promise<void>
   move(from: string, to: string, kind: FileKind): Promise<void>
   remove(path: string, kind: FileKind): Promise<void>
@@ -17,6 +17,17 @@ export interface Disk {
   evicted(path: string): Promise<boolean>
   holds?(folder: string): Promise<readonly string[] | null>
   folder?(path: string): Promise<boolean>
+}
+export class ChangedSince extends Error {
+  override name = 'ChangedSince'
+  constructor(path: string) {
+    super(`${path} changed since sync looked at it`)
+  }
+}
+const lines = (text: string) => text.replace(/\r\n?/g, '\n')
+export function asSeen(now: Read, was: Read): boolean {
+  if (now.kind === 'text') return was.kind === 'text' && lines(now.text) === lines(was.text)
+  return now.kind === 'gone' && was.kind === 'gone'
 }
 export interface Account {
   ask(route: Route, body: Framed, space: string): Promise<unknown>

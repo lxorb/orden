@@ -753,6 +753,28 @@ describe('a held note', () => {
     expect(copy?.kind).toBe('note')
     expect(texts[copy?.id ?? '']).toContain('Let us hold the whole release')
   })
+  test('kept both beside a file of the copy’s name the account does not know, the copy takes the next name and leaves that file be (lxorb/orden-issues#2268)', async () => {
+    const seeded = SEEDED.map((one) => (one.id === PLAN ? { ...one, name: 'Plan' } : one))
+    const account = new ReferenceAccount(new Clock(), seeded)
+    const here = await device(account, 'd0', seeded)
+    const there = await device(account, 'd1', seeded)
+    const rewrite = async (one: Device, words: string) => {
+      const doc = await one.engine.hold(PLAN)
+      doc?.live?.transact(() => {
+        doc.live?.getText(TEXT).delete(0, 36)
+        doc.live?.getText(TEXT).insert(0, words)
+      }, HERE)
+      await one.engine.saved(`${ROOT}/Plan`, doc?.text() ?? '')
+    }
+    await rewrite(there, 'The release goes out on Friday morning whatever the review says ')
+    await there.engine.pass(SPACE)
+    await rewrite(here, 'Let us hold the whole release until every reviewer has signed off ')
+    await here.engine.pass(SPACE)
+    await here.disk.typed(`${ROOT}/Plan (d0)`, 'not the account’s\n')
+    expect(await here.engine.held.answer(PLAN, 'both')).toBe(`${ROOT}/Plan (d0) 2`)
+    expect(await here.disk.read(`${ROOT}/Plan (d0)`)).toBe('not the account’s\n')
+    expect(await here.disk.read(`${ROOT}/Plan (d0) 2`)).toContain('Let us hold the whole release')
+  })
 })
 describe('a push the account refuses', () => {
   async function refusing(why: DocRefusal) {
@@ -865,7 +887,7 @@ describe('an outbox folded while offline', () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account)
     await here.disk.remove(`${ROOT}/Plan.md`)
-    await here.disk.write(`${ROOT}/.Plan.md.icloud`, 'bplist')
+    await here.disk.typed(`${ROOT}/.Plan.md.icloud`, 'bplist')
     await here.engine.removed(`${ROOT}/Plan.md`)
     await here.engine.pass(SPACE)
     const names = (await account.view()).entries.map((entry) => entry.name)
@@ -901,7 +923,7 @@ describe('an outbox folded while offline', () => {
     if (!space) throw new Error('no space')
     await here.disk.mkdir(`${ROOT}/Tmp`)
     await here.engine.created(`${ROOT}/Tmp`, true)
-    await here.disk.write(`${ROOT}/Tmp/Draft.md`, 'draft')
+    await here.disk.typed(`${ROOT}/Tmp/Draft.md`, 'draft')
     await here.engine.created(`${ROOT}/Tmp/Draft.md`, false)
     const early = [space.at('Tmp')?.id, space.at('Tmp/Draft.md')?.id]
     await here.disk.remove(`${ROOT}/Tmp`)
@@ -912,7 +934,7 @@ describe('an outbox folded while offline', () => {
     expect(ids()).toEqual(expect.arrayContaining(early))
     here.online = false
     for (let at = 0; at < GONE_KEPT; at++) {
-      await here.disk.write(`${ROOT}/N${String(at)}.md`, 'n')
+      await here.disk.typed(`${ROOT}/N${String(at)}.md`, 'n')
       await here.engine.created(`${ROOT}/N${String(at)}.md`, false)
       await here.disk.remove(`${ROOT}/N${String(at)}.md`)
       await here.engine.removed(`${ROOT}/N${String(at)}.md`)
@@ -933,7 +955,7 @@ describe('an outbox folded while offline', () => {
       const account = new ReferenceAccount(new Clock(), SEEDED)
       const here = await device(account)
       here.online = false
-      await here.disk.write(`${ROOT}/New/Idea.md`, 'hello')
+      await here.disk.typed(`${ROOT}/New/Idea.md`, 'hello')
       await here.engine.created(`${ROOT}/New/Idea.md`, false, 'hello')
       await here.engine.quit()
       here.engine.stop()
@@ -960,7 +982,7 @@ describe('a folder deleted here', () => {
     const here = await device(account, 'd1')
     await there.disk.mkdir(`${ROOT}/Work`)
     await there.engine.created(`${ROOT}/Work`, true)
-    await there.disk.write(`${ROOT}/Work/Notes.md`, 'eggs mk7z')
+    await there.disk.typed(`${ROOT}/Work/Notes.md`, 'eggs mk7z')
     const note = await there.engine.created(`${ROOT}/Work/Notes.md`, false, 'eggs mk7z')
     await there.engine.pass(SPACE)
     expect(note).not.toBeNull()
@@ -982,7 +1004,7 @@ describe('a folder deleted here', () => {
     const here = await device(account, 'd1')
     await there.disk.mkdir(`${ROOT}/Work`)
     await there.engine.created(`${ROOT}/Work`, true)
-    await there.disk.write(`${ROOT}/Work/Notes.md`, 'eggs mk8z')
+    await there.disk.typed(`${ROOT}/Work/Notes.md`, 'eggs mk8z')
     await there.engine.created(`${ROOT}/Work/Notes.md`, false, 'eggs mk8z')
     await there.engine.pass(SPACE)
     await here.engine.pass(SPACE)
@@ -1015,7 +1037,7 @@ describe('a delete said while the feed brings back what this device made (#1068)
     }
     await here.disk.mkdir(`${ROOT}/Work`)
     const folder = await here.engine.created(`${ROOT}/Work`, true)
-    await here.disk.write(`${ROOT}/Work/Idea.md`, 'ship it mk6z')
+    await here.disk.typed(`${ROOT}/Work/Idea.md`, 'ship it mk6z')
     const note = await here.engine.created(`${ROOT}/Work/Idea.md`, false, 'ship it mk6z')
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
@@ -1057,7 +1079,7 @@ describe('a delete put back (#1068)', () => {
     await here.engine.pass(SPACE)
     expect((await account.view()).entries.map((entry) => entry.id)).not.toContain(PLAN)
     await here.disk.mkdir(`${ROOT}/Work`)
-    await here.disk.write(`${ROOT}/Work/Plan.md`, words)
+    await here.disk.typed(`${ROOT}/Work/Plan.md`, words)
     expect(await here.engine.restored(`${ROOT}/Work`, 'trash-1')).toBe(true)
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
@@ -1072,11 +1094,11 @@ describe('a delete put back (#1068)', () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
     here.online = false
-    await here.disk.write(`${ROOT}/Idea.md`, 'ship it mk5z')
+    await here.disk.typed(`${ROOT}/Idea.md`, 'ship it mk5z')
     const note = await here.engine.created(`${ROOT}/Idea.md`, false, 'ship it mk5z')
     await here.disk.remove(`${ROOT}/Idea.md`)
     await here.engine.removed(`${ROOT}/Idea.md`, 'undo-1')
-    await here.disk.write(`${ROOT}/Idea.md`, 'ship it mk5z')
+    await here.disk.typed(`${ROOT}/Idea.md`, 'ship it mk5z')
     expect(await here.engine.restored(`${ROOT}/Idea.md`, 'undo-1')).toBe(true)
     here.online = true
     await here.engine.pass(SPACE)
@@ -1104,7 +1126,7 @@ describe('a delete put back (#1068)', () => {
     await third.engine.removed(`${ROOT}/Work/Plan.md`)
     await third.engine.pass(SPACE)
     expect((await account.view()).entries.map((entry) => entry.id)).not.toContain(PLAN)
-    await here.disk.write(`${ROOT}/Plan.md`, words)
+    await here.disk.typed(`${ROOT}/Plan.md`, words)
     expect(await here.engine.restored(`${ROOT}/Plan.md`, 'trash-1')).toBe(true)
     expect(here.disk.files.has(`${ROOT}/Plan.md`)).toBe(false)
     await here.engine.pass(SPACE)
@@ -1135,7 +1157,7 @@ describe('a delete put back (#1068)', () => {
     await here.engine.pass(SPACE)
     expect(here.disk.folders.has(`${ROOT}/Old`)).toBe(true)
     await here.disk.mkdir(`${ROOT}/Work`)
-    await here.disk.write(`${ROOT}/Work/Plan.md`, words)
+    await here.disk.typed(`${ROOT}/Work/Plan.md`, words)
     expect(await here.engine.restored(`${ROOT}/Work`, 'trash-1')).toBe(true)
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
@@ -1148,7 +1170,7 @@ describe('a delete put back (#1068)', () => {
   })
   test('is a file made where nothing was deleted by that word', async () => {
     const here = await device()
-    await here.disk.write(`${ROOT}/Other.md`, 'words')
+    await here.disk.typed(`${ROOT}/Other.md`, 'words')
     expect(await here.engine.restored(`${ROOT}/Other.md`, 'never')).toBe(false)
   })
 })
@@ -1156,14 +1178,14 @@ describe('a note the account will not make under its id (#1068)', () => {
   test('is made again under a new one, with its words, and nothing is left unsent', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const there = await device(account, 'd1')
-    await there.disk.write(`${ROOT}/Gone.md`, 'old words')
+    await there.disk.typed(`${ROOT}/Gone.md`, 'old words')
     const gone = (await there.engine.created(`${ROOT}/Gone.md`, false, 'old words')) ?? ''
     await there.engine.pass(SPACE)
     await there.disk.remove(`${ROOT}/Gone.md`)
     await there.engine.removed(`${ROOT}/Gone.md`)
     await there.engine.pass(SPACE)
     const here = await device(account, 'd0')
-    await here.disk.write(`${ROOT}/Idea.md`, 'ship it mk7q')
+    await here.disk.typed(`${ROOT}/Idea.md`, 'ship it mk7q')
     const made = (await here.engine.created(`${ROOT}/Idea.md`, false, 'ship it mk7q')) ?? ''
     const space = here.engine.core.spaces.get(SPACE)
     const entry = space?.entries.get(made)
@@ -1214,7 +1236,7 @@ describe('a move to another space', () => {
     const here = await twoSpaces()
     await here.disk.mkdir(`${ROOT}/Trip`)
     await here.engine.created(`${ROOT}/Trip`, true)
-    await here.disk.write(`${ROOT}/Trip/Map.md`, '# Map\n')
+    await here.disk.typed(`${ROOT}/Trip/Map.md`, '# Map\n')
     await here.engine.created(`${ROOT}/Trip/Map.md`, false, '# Map\n')
     await here.disk.move(`${ROOT}/Trip`, `${WORK_ROOT}/Trip`)
     await here.disk.writeBytes(`${WORK_ROOT}/Trip/Map.md`, new Uint8Array([0x23, 0x20, 0xe9, 0x0a]))
@@ -1255,7 +1277,7 @@ describe('a move to another space', () => {
       ['Trip/Map.md', '# Map\n'],
       ['Trip/Board.canvas', '{"nodes":[],"edges":[]}'],
     ] as const) {
-      await here.disk.write(`${ROOT}/${name}`, text)
+      await here.disk.typed(`${ROOT}/${name}`, text)
       await here.engine.created(`${ROOT}/${name}`, false, text)
     }
     await here.disk.move(`${ROOT}/Trip`, `${WORK_ROOT}/Trip`)
@@ -1330,7 +1352,7 @@ describe('the folder watcher', () => {
       ready: () => true,
       changed: () => undefined,
     })
-    await here.disk.write(`${ROOT}/Late.md`, 'late\n')
+    await here.disk.typed(`${ROOT}/Late.md`, 'late\n')
     await here.disk.mkdir(`${ROOT}/Quiet`)
     const told = (path: string, dir: boolean) => ({ kind: 'modified', path, dir, size: 1, mtime: 1, id: null }) as const
     for (const hear of heard) {
@@ -1361,7 +1383,7 @@ describe('the folder watcher', () => {
         ready: () => false,
         changed: () => undefined,
       })
-      await here.disk.write(`${ROOT}/Late.md`, 'late\n')
+      await here.disk.typed(`${ROOT}/Late.md`, 'late\n')
       const change = {
         kind,
         path: `${ROOT}/Late.md`,
@@ -1432,7 +1454,7 @@ describe('the folder watcher', () => {
     await here.engine.moving(`${ROOT}/Plan.md`, `${ROOT}/Goals.md`, () =>
       here.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Goals.md`),
     )
-    await here.disk.write(`${ROOT}/Plan.md`, 'fresh mk3z')
+    await here.disk.typed(`${ROOT}/Plan.md`, 'fresh mk3z')
     const fresh = await here.engine.created(`${ROOT}/Plan.md`, false, 'fresh mk3z')
     await say(removed(`${ROOT}/Plan.md`), created(`${ROOT}/Goals.md`))
     await here.engine.pass(SPACE)
@@ -1477,12 +1499,12 @@ describe('the folder watcher', () => {
   test('hears a day’s note the file list makes, first, as the day’s note still (#1068)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const there = await device(account, 'd1')
-    await there.disk.write(`${ROOT}/2026-11-04.md`, 'there mk1z')
+    await there.disk.typed(`${ROOT}/2026-11-04.md`, 'there mk1z')
     await there.engine.created(`${ROOT}/2026-11-04.md`, false, 'there mk1z', '')
     await there.engine.pass(SPACE)
     const here = await device(account, 'd0')
     const { say, stop } = await listening(here.engine)
-    await here.disk.write(`${ROOT}/2026-11-04.md`, 'here mk2z')
+    await here.disk.typed(`${ROOT}/2026-11-04.md`, 'here mk2z')
     await say(created(`${ROOT}/2026-11-04.md`))
     await here.engine.created(`${ROOT}/2026-11-04.md`, false, 'here mk2z', '')
     stop()
@@ -1541,8 +1563,8 @@ describe('the folder watcher', () => {
       ready: () => true,
       changed: () => undefined,
     })
-    await here.disk.write(`${ROOT}/.Inbox.md`, '- [ ] Call the bank\n')
-    await here.disk.write(`${ROOT}/.secret.md`, 'not for anybody')
+    await here.disk.typed(`${ROOT}/.Inbox.md`, '- [ ] Call the bank\n')
+    await here.disk.typed(`${ROOT}/.secret.md`, 'not for anybody')
     const made = (path: string) => ({ kind: 'created', path, dir: false, size: 1, mtime: 1, id: null }) as const
     for (const hear of heard) {
       hear({
@@ -1682,11 +1704,11 @@ describe('another program’s unreadable canvas', () => {
       nodes: [{ id: 'a', type: 'text', text: 'keep me', x: 0, y: 0, width: 100, height: 50 }],
       edges: [],
     })
-    await one.disk.write(path, good)
+    await one.disk.typed(path, good)
     await one.engine.created(path, false, good)
     const id = one.engine.entryAt(path)?.id ?? ''
     expect((await one.engine.core.doc(id))?.text()).toContain('keep me')
-    await one.disk.write(path, good.slice(0, -12))
+    await one.disk.typed(path, good.slice(0, -12))
     await one.engine.foreign(path)
     expect((await one.engine.core.doc(id))?.text()).toContain('keep me')
   })
@@ -1697,13 +1719,13 @@ describe('another program’s unreadable canvas', () => {
       nodes: [{ id: 'a', type: 'text', text: 'keep me', x: 0, y: 0, width: 100, height: 50 }],
       edges: [],
     })
-    await one.disk.write(path, good)
+    await one.disk.typed(path, good)
     await one.engine.created(path, false, good)
     const id = one.engine.entryAt(path)?.id ?? ''
     const told: string[] = []
     one.engine.on('unsynced', (event) => told.push(event.name))
     for (const prose of ['# Board\n\nprose\n', '# Board\n\nprose\n', '{"title":"x"}']) {
-      await one.disk.write(path, prose)
+      await one.disk.typed(path, prose)
       await one.engine.foreign(path)
     }
     expect(one.disk.kept).toEqual([
@@ -1720,10 +1742,10 @@ describe('another program’s unreadable canvas', () => {
       nodes: [{ id: 'a', type: 'text', text: 'keep me', x: 0, y: 0, width: 100, height: 50 }],
       edges: [],
     })
-    await one.disk.write(path, good)
+    await one.disk.typed(path, good)
     await one.engine.created(path, false, good)
     const id = one.engine.entryAt(path)?.id ?? ''
-    await one.disk.write(path, '')
+    await one.disk.typed(path, '')
     await one.engine.foreign(path)
     expect((await one.engine.core.doc(id))?.text()).toContain('keep me')
   })
@@ -1760,13 +1782,13 @@ describe('two spaces whose folders differ only in case', () => {
     await core.commit(core.addSpace('shared', '/s/Notes', 'write'))
     await core.commit(core.addSpace('private', '/s/notes', 'owner'))
     const [shared, kept] = [core.spaces.get('shared'), core.spaces.get('private')]
-    await one.disk.write('/s/notes/secret.md', 'private words')
+    await one.disk.typed('/s/notes/secret.md', 'private words')
     await one.engine.created('/s/notes/secret.md', false, 'private words')
     expect(one.engine.placed('/s/notes/secret.md')?.space.id).toBe('private')
     expect([...(shared?.entries.values() ?? [])].map((entry) => entry.name)).toEqual([])
     expect(shared?.outbox).toHaveLength(0)
     expect(kept?.outbox).toHaveLength(1)
-    await one.disk.write('/s/Notes/same.md', 'shared words')
+    await one.disk.typed('/s/Notes/same.md', 'shared words')
     const id = await one.engine.created('/s/Notes/same.md', false, 'shared words')
     await one.engine.removed('/s/notes/same.md')
     expect(shared?.isLive(id ?? '')).toBe(true)
@@ -1791,7 +1813,7 @@ describe('a note the disk will not read', () => {
     const theirs = `caf\u00e9, saved by another program\n${note.text}`
     one.disk.files.set(path, theirs)
     one.disk.exists = () => Promise.resolve(false)
-    await desk.disk.write(path, `${note.text}and the desk wrote this\n`)
+    await desk.disk.typed(path, `${note.text}and the desk wrote this\n`)
     await desk.engine.foreign(path)
     await desk.engine.pass(SPACE)
     await one.engine.pass(SPACE)
@@ -1801,7 +1823,7 @@ describe('a note the disk will not read', () => {
     const { one, desk, note, path, told, state } = await refusing()
     const theirs = `caf\u00e9, saved by another program\n${note.text}`
     one.disk.files.set(path, theirs)
-    await desk.disk.write(path, `${note.text}and the desk wrote this\n`)
+    await desk.disk.typed(path, `${note.text}and the desk wrote this\n`)
     await desk.engine.foreign(path)
     await desk.engine.pass(SPACE)
     await one.engine.pass(SPACE)
@@ -1825,7 +1847,7 @@ describe('a note the disk will not read', () => {
   })
   test('for a moment, the next pass writes what it missed, and nothing is said', async () => {
     const { one, desk, note, path, told, state } = await refusing()
-    await desk.disk.write(path, `${note.text}and the desk wrote this\n`)
+    await desk.disk.typed(path, `${note.text}and the desk wrote this\n`)
     await desk.engine.foreign(path)
     await desk.engine.pass(SPACE)
     await one.engine.pass(SPACE)
@@ -1837,7 +1859,7 @@ describe('a note the disk will not read', () => {
   })
   test('changed by another program with nothing from the account, it is not "no change"', async () => {
     const { one, note, path, told, state } = await refusing()
-    await one.disk.write(path, `caf\u00e9\n${note.text}`)
+    await one.disk.typed(path, `caf\u00e9\n${note.text}`)
     await one.engine.foreign(path)
     for (let pass = 0; pass < 3; pass += 1) await one.engine.pass(SPACE)
     expect(told).toEqual([note.name])
@@ -1852,7 +1874,7 @@ describe('a note the disk will not read', () => {
     const note = SEEDED[0]!
     const path = `${ROOT}/${note.name}`
     one.disk.files.delete(path)
-    await desk.disk.write(path, `${note.text}and the desk wrote this\n`)
+    await desk.disk.typed(path, `${note.text}and the desk wrote this\n`)
     await desk.engine.foreign(path)
     await desk.engine.pass(SPACE)
     await one.engine.pass(SPACE)
@@ -1914,11 +1936,11 @@ describe('a note made here that the account already has', () => {
   async function madeTwice(here: string, open = false) {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const there = await device(account, 'd0')
-    await there.disk.write(`${ROOT}/.Inbox.md`, '- [ ] milk\n')
+    await there.disk.typed(`${ROOT}/.Inbox.md`, '- [ ] milk\n')
     await there.engine.created(`${ROOT}/.Inbox.md`, false, '- [ ] milk\n')
     await there.engine.pass(SPACE)
     const made = await device(account, 'd1')
-    await made.disk.write(`${ROOT}/.Inbox.md`, here)
+    await made.disk.typed(`${ROOT}/.Inbox.md`, here)
     await made.engine.created(`${ROOT}/.Inbox.md`, false, here)
     const mine = made.engine.entryAt(`${ROOT}/.Inbox.md`)
     const doc = open && mine ? await made.engine.hold(mine.id) : null
@@ -1936,7 +1958,7 @@ describe('a note made here that the account already has', () => {
     const { doc, mine } = here
     expect(here.disk.files.get(`${ROOT}/.Inbox.md`)).toBe('- [ ] eggs\n')
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(11, '- [ ] bread\n'), HERE)
-    await here.disk.write(`${ROOT}/.Inbox.md`, doc?.text() ?? '')
+    await here.disk.typed(`${ROOT}/.Inbox.md`, doc?.text() ?? '')
     await here.engine.saved(`${ROOT}/.Inbox.md`, doc?.text() ?? '')
     if (mine) await here.engine.letGo(mine.id)
     await here.engine.pass(SPACE)
@@ -1953,11 +1975,11 @@ describe('a note made here that the account already has', () => {
   async function twice(here: string) {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const there = await device(account, 'd0')
-    await there.disk.write(`${ROOT}/.Inbox.md`, '- [ ] milk\n')
+    await there.disk.typed(`${ROOT}/.Inbox.md`, '- [ ] milk\n')
     await there.engine.created(`${ROOT}/.Inbox.md`, false, '- [ ] milk\n')
     await there.engine.pass(SPACE)
     const made = await device(account, 'd1')
-    await made.disk.write(`${ROOT}/.Inbox.md`, here)
+    await made.disk.typed(`${ROOT}/.Inbox.md`, here)
     await made.engine.created(`${ROOT}/.Inbox.md`, false, here)
     return made
   }
@@ -1973,7 +1995,7 @@ describe('a note made here that the account already has', () => {
   })
   test('whose file holds words not read in yet waits for them, and then merges them too', async () => {
     const made = await twice('- [ ] eggs\n')
-    await made.disk.write(`${ROOT}/.Inbox.md`, '- [ ] eggs\n- [ ] bread\n')
+    await made.disk.typed(`${ROOT}/.Inbox.md`, '- [ ] eggs\n- [ ] bread\n')
     await made.engine.pass(SPACE)
     expect(made.disk.files.get(`${ROOT}/.Inbox.md`)).toBe('- [ ] eggs\n- [ ] bread\n')
     await made.engine.foreign(`${ROOT}/.Inbox.md`)
@@ -1996,11 +2018,11 @@ describe('a note made here with the words of the account’s, whose answer was l
   async function lostThenTyped(relaunch: boolean) {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const there = await device(account, 'd0')
-    await there.disk.write(`${ROOT}/Copy.md`, SAME)
+    await there.disk.typed(`${ROOT}/Copy.md`, SAME)
     await there.engine.created(`${ROOT}/Copy.md`, false, SAME)
     await there.engine.pass(SPACE)
     const here = await device(account, 'd1')
-    await here.disk.write(`${ROOT}/Copy.md`, SAME)
+    await here.disk.typed(`${ROOT}/Copy.md`, SAME)
     await here.engine.created(`${ROOT}/Copy.md`, false, SAME)
     const world = here.engine.core.world
     const ask = world.account.ask.bind(world.account)
@@ -2017,7 +2039,7 @@ describe('a note made here with the words of the account’s, whose answer was l
     const type = async (one: Device, words: string) => {
       const path = `${ROOT}/Copy.md`
       const text = `${one.disk.files.get(path) ?? ''}${words}\n`
-      await one.disk.write(path, text)
+      await one.disk.typed(path, text)
       await one.engine.saved(path, text)
     }
     await type(here, 'mk611z')
@@ -2046,11 +2068,11 @@ describe('a note with the words of the account’s, deleted and put back before 
   async function putBack(when: 'sent' | 'answered') {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const there = await device(account, 'd0')
-    await there.disk.write(PATH, SAME)
+    await there.disk.typed(PATH, SAME)
     await there.engine.created(PATH, false, SAME)
     await there.engine.pass(SPACE)
     const here = await device(account, 'd1')
-    await here.disk.write(PATH, SAME)
+    await here.disk.typed(PATH, SAME)
     await here.engine.created(PATH, false, SAME)
     const handle = account.handle.bind(account)
     let first = true
@@ -2071,7 +2093,7 @@ describe('a note with the words of the account’s, deleted and put back before 
     here.unanswered.clear()
     if (when === 'answered') await binned()
     const to = `${ROOT}/Copy 2.md`
-    await here.disk.write(to, SAME)
+    await here.disk.typed(to, SAME)
     expect(await here.engine.restored(to, 'trash-1')).toBe(true)
     for (let round = 0; round < 3; round++) {
       await here.engine.pass(SPACE)
@@ -2217,7 +2239,7 @@ describe('changes from another device to a space whose folder is not there', () 
     if (space) space.unknown = { all: false, ids: new Set([PLAN]) }
     await here.engine.pass(SPACE)
     expect(space?.entries.get(PLAN)?.local_path).toBe('Box/Plan.md')
-    await here.disk.write(`${ROOT}/Box/Plan.md`, text)
+    await here.disk.typed(`${ROOT}/Box/Plan.md`, text)
     if (space) space.unknown = { all: false, ids: new Set() }
     await here.engine.pass(SPACE)
     expect(space?.entries.get(PLAN)?.local_path).toBe('Plan.md')
@@ -2320,7 +2342,7 @@ describe('a note whose create waits to be sent while its file does not read as w
     await here.engine.pass(SPACE)
     expect(await names()).not.toContain('Latin.md')
     expect(here.disk.bytes.get(at)).toEqual(latin)
-    await here.disk.write(at, '# Latin, saved again as words\n')
+    await here.disk.typed(at, '# Latin, saved again as words\n')
     await here.engine.foreign(at)
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
@@ -2341,7 +2363,7 @@ describe('a note whose create waits to be sent while its file does not read as w
   test('an empty note that reads as no words is sent as it is', async () => {
     const here = await device()
     const at = `${ROOT}/Empty.md`
-    await here.disk.write(at, '')
+    await here.disk.typed(at, '')
     await here.engine.created(at, false)
     await here.engine.pass(SPACE)
     expect((await here.account.view()).entries.map((one) => one.name)).toContain('Empty.md')

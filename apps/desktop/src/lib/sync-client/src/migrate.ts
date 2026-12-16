@@ -3,7 +3,7 @@ import type { Mirror, Moving, Tracked, Untold } from '../../sync-mirror/src/api'
 import type { Core } from './core'
 import { kindOfName, made, moved } from './create'
 import { MINE } from './docs'
-import { copyPath } from './held'
+import { copyPath, writeCopy } from './held'
 import { readFeed } from './pass'
 import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
@@ -214,7 +214,7 @@ export async function firstPass(
     changes.push(...madeHere.changes)
   }
   for (const { entry, path } of apart) {
-    const copy = copyPath(core, space, entry.name, folderOf(path))
+    const copy = await copyPath(core, space, entry.name, folderOf(path))
     await world.disk.move(full(path), full(copy), 'file')
     changes.push(...(await made(core, space, { path: copy, folder: false })).changes)
   }
@@ -338,8 +338,7 @@ async function reconcile(
     } else if (local.includes(remote)) {
       take(local)
     } else if (!one.tracked && !remote.includes(local)) {
-      const path = copyPath(core, space, one.entry.name, folderOf(one.entry.local_path))
-      await core.world.disk.write(core.world.join(space.row.root, path), local)
+      const path = await writeCopy(core, space, one.entry.name, folderOf(one.entry.local_path), local)
       changes.push(...(await made(core, space, { path, folder: false, text: local })).changes)
     } else if (!remote.includes(local)) {
       changes.push(...hold(core, one.entry.id, remote, local))

@@ -20,8 +20,8 @@ function row(
 async function folded(extra: string[] = []) {
   const disk = new MemoryDisk()
   for (const folder of [ROOT, `${ROOT}/Ideas`, `${ROOT}/Ideas 2`]) disk.folders.add(folder)
-  await disk.write(`${ROOT}/Ideas 2/a.md`, '# a\n')
-  for (const path of extra) await disk.write(`${ROOT}/Ideas 2/${path}`, 'kept\n')
+  await disk.typed(`${ROOT}/Ideas 2/a.md`, '# a\n')
+  for (const path of extra) await disk.typed(`${ROOT}/Ideas 2/${path}`, 'kept\n')
   return settled(disk, [
     row('t', 'folder', null, 'Ideas', 'Ideas', 1),
     row('m', 'folder', null, 'Ideas', 'Ideas 2', null),

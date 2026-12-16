@@ -11,7 +11,7 @@ async function passes(...devices: FreshDevice[]) {
   for (let round = 0; round < 4; round += 1) for (const one of devices) await one.engine.pass('sim')
 }
 async function write(device: FreshDevice, path: string, words: string) {
-  await device.disk.write(full(device, path), words)
+  await device.disk.typed(full(device, path), words)
   await device.engine.created(full(device, path), false, words)
 }
 async function bin(device: FreshDevice, path: string) {
@@ -75,7 +75,7 @@ describe('a web note in a folder another member deletes', () => {
     await write(ann, 'Work/Bank.url', SITE)
     await passes(ann, bob)
     const second = `${SITE}Title=Bank\n`
-    await ann.disk.write(full(ann, 'Work/Bank.url'), second)
+    await ann.disk.typed(full(ann, 'Work/Bank.url'), second)
     await ann.engine.foreign(full(ann, 'Work/Bank.url'))
     await bin(bob, 'Work')
     await passes(bob, ann)
@@ -116,7 +116,7 @@ describe('a copy of another member’s web note from when they were shared', () 
   })
   test('stays while it holds words that never synced', async () => {
     const { bob, retell, idOf } = await stale()
-    await bob.disk.write(full(bob, 'Work/Bank.url'), `${SITE}Title=Bob\n`)
+    await bob.disk.typed(full(bob, 'Work/Bank.url'), `${SITE}Title=Bob\n`)
     await bob.engine.foreign(full(bob, 'Work/Bank.url'))
     retell(idOf('Bank.url'))
     await passes(bob)
@@ -127,7 +127,7 @@ describe('a copy of another member’s web note from when they were shared', () 
     const theirs = idOf('Bank.url')
     retell(theirs)
     await passes(bob)
-    await bob.disk.write(full(bob, 'Work/Bank.url'), SITE)
+    await bob.disk.typed(full(bob, 'Work/Bank.url'), SITE)
     if (!(await bob.engine.restored(full(bob, 'Work/Bank.url'), theirs))) {
       await bob.engine.created(full(bob, 'Work/Bank.url'), false, SITE)
     }

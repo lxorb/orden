@@ -10,7 +10,7 @@ test('a folder deleted while a new note in it is listed and not pulled comes bac
   await passed(a)
   const b = await device('b', {}, { token: await signIn(at.env, 'pictures@example.com'), role: 'owner' })
   await passed(a, b)
-  await a.disk.write(`${a.root}/f/new.md`, 'new from A\n')
+  await a.disk.typed(`${a.root}/f/new.md`, 'new from A\n')
   await a.engine.foreign(`${a.root}/f/new.md`)
   await a.engine.created(`${a.root}/f/new.md`, false, 'new from A\n')
   await passed(a)

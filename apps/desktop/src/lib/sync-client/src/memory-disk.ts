@@ -2,7 +2,7 @@ import { nameKey, syncDeletes } from '@orden/sync-core'
 import { iCloud, isReserved } from '../../platform/src/api'
 import { folderOf, nameOf } from './places'
 import type { Read } from '@orden/contracts'
-import type { Disk, FileKind, World } from './world'
+import { asSeen, ChangedSince, type Disk, type FileKind, type World } from './world'
 
 const bare = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
 function settled<T>(run: () => T): Promise<T> {
@@ -47,7 +47,11 @@ export class MemoryDisk implements Disk {
       return bytes || this.folders.has(at) ? { kind: 'unread' } : { kind: 'gone' }
     })
   }
-  write(path: string, text: string): Promise<void> {
+  async write(path: string, text: string, was: Read): Promise<void> {
+    if (!asSeen(await this.look(path), was)) throw new ChangedSince(path)
+    return this.typed(path, text)
+  }
+  typed(path: string, text: string): Promise<void> {
     return settled(() => {
       const at = this.filePlace(path)
       this.bytes.delete(at)

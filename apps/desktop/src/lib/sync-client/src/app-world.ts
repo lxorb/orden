@@ -8,6 +8,7 @@ import {
   iCloud,
   isPictureCopy,
   onDisk,
+  oneWriteAt,
 } from '../../platform/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
@@ -19,14 +20,14 @@ import { invoke, isDesktop, isNative, joinPath, platform, remote } from './ports
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
 import type { Read } from '@orden/contracts'
-import type { Disk, FileKind, World } from './world'
+import { asSeen, ChangedSince, type Disk, type FileKind, type World } from './world'
 
 export interface Telling {
   holdingWrites(from: string, run: () => Promise<void>, stalled: () => Promise<void>): Promise<void>
   moved(from: string, to: string, kind: FileKind): Promise<void>
   gone(path: string, kind: FileKind, back?: string): Promise<void>
   written(path: string, fresh: boolean): void
-  writing?(path: string, text: string, write: () => Promise<unknown>): Promise<unknown>
+  said?(path: string, text: string): void
   spaceOf?(path: string): Pick<SpaceState, 'row' | 'mounted'> | null
 }
 async function into(telling: Telling, path: string): Promise<void> {
@@ -61,14 +62,19 @@ function diskOf(telling: Telling): Disk {
     telling.holdingWrites(path, run, () => Promise.reject(new Error(`${path} has a write that has not answered`)))
   return {
     look,
-    async write(path, text) {
+    async write(path, text, was) {
       await into(telling, path)
       const fresh = !(await stamped(path))
       await invoke('create_folder', { path: parentOf(path), arrived: true }).catch(() => undefined)
-      const write = () => invoke('write_note', { path, content: text, arrived: true })
-      await (telling.writing ? telling.writing(path, text, write) : write())
-      links.noteSaved(path, text, true)
-      telling.written(path, fresh)
+      await holding(path, async () => {
+        await oneWriteAt(path, async (turn) => {
+          if (!asSeen(await look(path), was)) throw new ChangedSince(path)
+          await turn.write(() => invoke('write_note', { path, content: text, arrived: true }))
+          telling.said?.(path, text)
+        })
+        links.noteSaved(path, text, true)
+        telling.written(path, fresh)
+      })
     },
     keep: (path, text) =>
       invoke('snapshot_note', { path, content: text }).then(

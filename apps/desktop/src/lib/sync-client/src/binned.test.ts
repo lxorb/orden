@@ -23,7 +23,7 @@ async function move(device: FreshDevice, from: string, to: string) {
 }
 async function write(device: FreshDevice, path: string, words: string) {
   const at = full(device, path)
-  await device.disk.write(at, `${(await device.disk.read(at)) ?? ''}\n${words}\n`)
+  await device.disk.typed(at, `${(await device.disk.read(at)) ?? ''}\n${words}\n`)
   await device.engine.foreign(at)
 }
 const bin = (device: FreshDevice, path: string) => binned(device, path, path)
@@ -37,7 +37,7 @@ async function binned(device: FreshDevice, path: string, back: string) {
   })
   return async (beside: string) => {
     const to = full(device, (await device.disk.exists(at)) ? beside : path)
-    for (const [one, text] of files) await device.disk.write(`${to}${one.slice(at.length)}`, text)
+    for (const [one, text] of files) await device.disk.typed(`${to}${one.slice(at.length)}`, text)
     expect(await device.engine.restored(to, back)).toBe(true)
   }
 }
@@ -160,12 +160,12 @@ describe('a folder deleted before the account said it is one it has already (lxo
     await passes(here, there)
     await there.disk.mkdir(full(there, 'Work'))
     await there.engine.created(full(there, 'Work'), true)
-    await there.disk.write(full(there, 'Work/Theirs.md'), 'mk88z from there\n')
+    await there.disk.typed(full(there, 'Work/Theirs.md'), 'mk88z from there\n')
     await there.engine.created(full(there, 'Work/Theirs.md'), false, 'mk88z from there\n')
     await passes(there)
     await here.disk.mkdir(full(here, 'Work'))
     await here.engine.created(full(here, 'Work'), true)
-    await here.disk.write(full(here, 'Work/Mine.md'), 'mk77z from here\n')
+    await here.disk.typed(full(here, 'Work/Mine.md'), 'mk77z from here\n')
     await here.engine.created(full(here, 'Work/Mine.md'), false, 'mk77z from here\n')
     network.answers = false
     await here.engine.pass('sim').catch(() => undefined)
@@ -190,11 +190,11 @@ describe('a folder restored beside itself after a note restored brought it back 
     await here.engine.created(full(here, 'Work'), true)
     await move(here, 'Plan.md', 'Work/Plan.md')
     const restorePlan = await bin(here, 'Work/Plan.md')
-    await here.disk.write(full(here, 'Work/café.md'), 'mk1z\n')
+    await here.disk.typed(full(here, 'Work/café.md'), 'mk1z\n')
     await here.engine.created(full(here, 'Work/café.md'), false, 'mk1z\n')
     const restoreWork = await bin(here, 'Work')
     await restorePlan('Work/Plan.md')
-    await here.disk.write(full(here, 'Work/Café.md'), 'mk2z\n')
+    await here.disk.typed(full(here, 'Work/Café.md'), 'mk2z\n')
     await here.engine.created(full(here, 'Work/Café.md'), false, 'mk2z\n')
     await restoreWork('Work 2')
     await passes(here, there)
@@ -239,7 +239,7 @@ describe('an older delete restored after the note came back and was deleted agai
       await here.engine.created(full(here, 'Work'), true)
       await move(here, 'Plan.md', note)
     }
-    if (unread) await here.disk.write(full(here, note), `${(await here.disk.read(full(here, note))) ?? ''}mk10z\n`)
+    if (unread) await here.disk.typed(full(here, note), `${(await here.disk.read(full(here, note))) ?? ''}mk10z\n`)
     network.on = false
     const older = await binned(here, top, 'older')
     await write(there, 'Plan.md', 'mk11z from there')
@@ -318,7 +318,7 @@ describe('a link or note made on two devices with the same words, binned, put ba
     await here.engine.created(full(here, 'Work'), true)
     await passes(here, there)
     for (const one of [here, there]) {
-      await one.disk.write(full(one, was), 'milk eggs bread\n')
+      await one.disk.typed(full(one, was), 'milk eggs bread\n')
       await one.engine.created(full(one, was), false, 'milk eggs bread\n')
     }
     await passes(there)
@@ -398,7 +398,7 @@ describe('a note made on two devices with the same words, renamed or moved here 
     await here.engine.created(full(here, 'Work'), true)
     await passes(here, there)
     for (const one of [here, there]) {
-      await one.disk.write(full(one, 'Same.md'), 'milk eggs bread\n')
+      await one.disk.typed(full(one, 'Same.md'), 'milk eggs bread\n')
       await one.engine.created(full(one, 'Same.md'), false, 'milk eggs bread\n')
     }
     await passes(there)
@@ -448,7 +448,7 @@ describe('a paired space whose folder is away, kept because it holds something u
     const { account, network, here, there } = await two()
     network.on = false
     const at = full(here, 'Plan.md')
-    await here.disk.write(at, `${(await here.disk.read(at)) ?? ''}\nmk77z not sent\n`)
+    await here.disk.typed(at, `${(await here.disk.read(at)) ?? ''}\nmk77z not sent\n`)
     await here.engine.foreign(at)
     await away(here)()
     network.on = true
@@ -476,7 +476,7 @@ describe('a note brought back from Recently deleted that does not read as words 
     const { account, network, here } = await two()
     network.on = false
     const at = full(here, 'Latin.md')
-    await here.disk.write(at, '# Latin\n')
+    await here.disk.typed(at, '# Latin\n')
     await here.engine.created(at, false, '# Latin\n')
     const id = here.engine.entryAt(at)?.id
     const told: string[] = []
@@ -494,7 +494,7 @@ describe('a note brought back from Recently deleted that does not read as words 
     expect(told).toEqual(['Latin'])
     expect(here.disk.bytes.get(at)).toEqual(latin)
     expect((await account.view()).entries.some((one) => one.name === 'Latin.md')).toBe(false)
-    await here.disk.write(at, '# Latin, saved again as words\n')
+    await here.disk.typed(at, '# Latin, saved again as words\n')
     await here.engine.foreign(at)
     await passes(here)
     const view = await account.view()

@@ -9,7 +9,7 @@ async function passes(...devices: FreshDevice[]) {
 }
 async function write(device: FreshDevice, path: string, words: string) {
   const at = full(device, path)
-  await device.disk.write(at, `${(await device.disk.read(at)) ?? ''}\n${words}\n`)
+  await device.disk.typed(at, `${(await device.disk.read(at)) ?? ''}\n${words}\n`)
   await device.engine.foreign(at)
 }
 async function bin(device: FreshDevice, path: string) {
@@ -44,7 +44,7 @@ describe('a deleted note the account keeps under a name still taken here (lxorb/
   test('restored, keeps what was written in it elsewhere', async () => {
     const { account, here, there } = await keptUnderATakenName()
     const back = full(here, 'Ideas.md')
-    await here.disk.write(back, SEEDED[1]?.text ?? '')
+    await here.disk.typed(back, SEEDED[1]?.text ?? '')
     expect(await here.engine.restored(back, 'Ideas.md')).toBe(true)
     await write(there, 'Plan.md', 'mk88z from there')
     await passes(there, here)

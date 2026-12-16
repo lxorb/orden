@@ -281,7 +281,7 @@ export class EngineDevice implements DeviceAdapter {
           await this.disk.mkdir(this.full(path))
           await engine.created(this.full(path), true)
         } else {
-          await this.disk.write(this.full(path), action.words)
+          await this.disk.typed(this.full(path), action.words)
           await engine.created(this.full(path), false, action.words)
         }
         return
@@ -343,7 +343,7 @@ export class EngineDevice implements DeviceAdapter {
         const at = freeIn(this.taken(engine), home, nameOf(item.path))
         const moved = (path: string) => `${at}${path.slice(item.path.length)}`
         for (const folder of item.folders) await this.disk.mkdir(this.full(moved(folder)))
-        for (const [path, text] of item.files) await this.disk.write(this.full(moved(path)), text)
+        for (const [path, text] of item.files) await this.disk.typed(this.full(moved(path)), text)
         if (await engine.restored(this.full(at), item.back)) return
         for (const folder of item.folders) await engine.created(this.full(moved(folder)), true)
         for (const [path, text] of item.files) {
@@ -377,7 +377,7 @@ export class EngineDevice implements DeviceAdapter {
           return
         }
         const path = freeIn(this.taken(engine), '', action.name)
-        await this.disk.write(this.full(path), action.words)
+        await this.disk.typed(this.full(path), action.words)
         await engine.created(this.full(path), false, action.words, '')
         return
       }
@@ -390,7 +390,7 @@ export class EngineDevice implements DeviceAdapter {
         const { writtenOf } = await import('../src/ingest')
         const ancestor = (await writtenOf(engine.core, id)) ?? doc.text()
         const file = withoutWords(withWords(ancestor, action.at, action.words), 1 - action.at, action.cut)
-        await this.disk.write(this.full(path), file)
+        await this.disk.typed(this.full(path), file)
         await engine.foreign(this.full(path))
         return
       }
@@ -586,7 +586,7 @@ export async function freshDevice(
   const root = `/fresh/${id}`
   const disk = new MemoryDisk()
   disk.folders.add(root)
-  for (const [path, text] of Object.entries(files)) await disk.write(`${root}/${path}`, text)
+  for (const [path, text] of Object.entries(files)) await disk.typed(`${root}/${path}`, text)
   const store = new MemoryStore(`fresh-${id}`)
   const routes: string[] = []
   const world: World = {

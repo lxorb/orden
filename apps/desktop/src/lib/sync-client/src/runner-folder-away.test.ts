@@ -21,7 +21,7 @@ test('a reconcile with the folder away keeps the words written here and not sent
   expect(await here.disk.read(`${root}/Plan.md`)).not.toBeNull()
   network.on = false
   const at = `${root}/Plan.md`
-  await here.disk.write(at, `${(await here.disk.read(at)) ?? ''}\nmk77z not sent\n`)
+  await here.disk.typed(at, `${(await here.disk.read(at)) ?? ''}\nmk77z not sent\n`)
   await engine.foreign(at)
   await engine.pass('sim')
   const there = { yes: true }

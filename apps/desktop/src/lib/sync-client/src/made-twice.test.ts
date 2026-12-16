@@ -65,7 +65,7 @@ describe('a space read for the first time while a file lands in it', () => {
     let landed = false
     const { disk, engine, state } = await here(() => (landed ? [{ path: 'Plan.md', dir: false }] : []))
     const path = `${ROOT}/Plan.md`
-    await disk.write(path, '# Plan\n')
+    await disk.typed(path, '# Plan\n')
     const look = disk.look.bind(disk)
     disk.look = async (at) => {
       for (let turn = 0; turn < 4; turn += 1) await later()

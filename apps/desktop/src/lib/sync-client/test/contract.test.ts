@@ -264,13 +264,13 @@ describe('a delete heard from the account', () => {
     const board = (text: string) =>
       JSON.stringify({ nodes: [{ id: 'a', type: 'text', text, x: 0, y: 0, width: 100, height: 50 }], edges: [] })
     const at = (one: FreshDevice) => `${one.space().row.root}/Board.canvas`
-    await there.disk.write(at(there), board('first'))
+    await there.disk.typed(at(there), board('first'))
     await there.engine.created(at(there), false, board('first'))
     await there.engine.pass('sim')
     await here.engine.pass('sim')
     expect(here.disk.files.get(at(here))).toContain('first')
     const id = there.engine.entryAt(at(there))?.id ?? ''
-    await here.disk.write(at(here), board('mk941z'))
+    await here.disk.typed(at(here), board('mk941z'))
     await here.engine.foreign(at(here))
     await there.engine.removing(at(there), async () => {
       await there.disk.remove(at(there))
@@ -301,13 +301,13 @@ describe('words the account refuses once the space is only read here (#2249)', (
     }
     const at = (one: FreshDevice) => `${one.space().row.root}/${name}`
     if (!owner.disk.files.has(at(owner))) {
-      await owner.disk.write(at(owner), first)
+      await owner.disk.typed(at(owner), first)
       await owner.engine.created(at(owner), false, first)
       await owner.engine.pass('sim')
       await member.engine.pass('sim')
     }
     const theirs = member.disk.files.get(at(member))
-    await member.disk.write(at(member), mine)
+    await member.disk.typed(at(member), mine)
     await member.engine.foreign(at(member))
     reading.on = true
     await member.engine.pass('sim')
@@ -427,7 +427,7 @@ describe('a space signed out of (#2252)', () => {
       const root = here.space().row.root
       const done = () => Promise.resolve(true)
       expect(await unsentRoots(here.engine, [root], done)).toEqual([])
-      await here.disk.write(`${root}/Plan.md`, 'Written before signing out mk961z\n')
+      await here.disk.typed(`${root}/Plan.md`, 'Written before signing out mk961z\n')
       await here.engine.foreign(`${root}/Plan.md`)
       const unsent = await unsentRoots(here.engine, [root], done)
       expect(unsent).toEqual([root])
@@ -561,10 +561,10 @@ describe('words kept at sign-out (#2334)', () => {
     await before.engine.pass('sim')
     const root = before.space().row.root
     const plan = `${root}/Plan.md`
-    await before.disk.write(plan, `${before.disk.files.get(plan) ?? ''}Written offline before signing out mk981z\n`)
+    await before.disk.typed(plan, `${before.disk.files.get(plan) ?? ''}Written offline before signing out mk981z\n`)
     await before.engine.foreign(plan)
     const fresh = `${root}/Fresh.md`
-    await before.disk.write(fresh, '# Fresh\n\nMade offline before signing out mk982z\n')
+    await before.disk.typed(fresh, '# Fresh\n\nMade offline before signing out mk982z\n')
     await before.engine.created(fresh, false, '# Fresh\n\nMade offline before signing out mk982z\n')
     expect(before.engine.waiting('sim')).toBe(true)
     before.engine.stop()
@@ -628,7 +628,7 @@ describe('words written to a note on this disk that the engine has not read yet 
       return view.texts[view.entries.find((one) => one.name === 'Plan.md')?.id ?? ''] ?? ''
     }
     const fromWeb = async () => {
-      await web.disk.write(at(web), `${base}web added something else\n`)
+      await web.disk.typed(at(web), `${base}web added something else\n`)
       await web.engine.foreign(at(web))
       await web.engine.pass('sim')
     }
@@ -637,7 +637,7 @@ describe('words written to a note on this disk that the engine has not read yet 
   test('are folded in, not written over, when the account’s words come down', async () => {
     const { desk, at, base, textOn, fromWeb } = await pair()
     await fromWeb()
-    await desk.disk.write(at(desk), `a line from the desk\n${base}`)
+    await desk.disk.typed(at(desk), `a line from the desk\n${base}`)
     await desk.engine.pass('sim')
     await desk.engine.pass('sim')
     expect(desk.disk.files.get(at(desk))).toContain('a line from the desk')
@@ -646,10 +646,10 @@ describe('words written to a note on this disk that the engine has not read yet 
   })
   test('are folded in, not written over, when a push of this device’s own words meets the account’s', async () => {
     const { desk, at, base, textOn, fromWeb } = await pair()
-    await desk.disk.write(at(desk), `a line from the desk\n${base}`)
+    await desk.disk.typed(at(desk), `a line from the desk\n${base}`)
     await desk.engine.foreign(at(desk))
     await fromWeb()
-    await desk.disk.write(at(desk), `a later desk line\na line from the desk\n${base}`)
+    await desk.disk.typed(at(desk), `a later desk line\na line from the desk\n${base}`)
     await desk.engine.pass('sim')
     await desk.engine.pass('sim')
     const here = desk.disk.files.get(at(desk)) ?? ''

@@ -47,7 +47,7 @@ describe('the files on a device are what the app shows (lxorb/orden-issues#2043)
     await passes(here)
     await move(here, 'Work', 'Old')
     await passes(here)
-    await here.disk.write(at, words ?? '')
+    await here.disk.typed(at, words ?? '')
     expect(await here.engine.restored(at, 'back')).toBe(true)
     await passes(here, there)
     for (const one of [here, there]) expect(onDisk(one)).toEqual(['Ideas.md', 'Old', 'Old/Plan.md'])
@@ -71,10 +71,10 @@ describe('the files on a device are what the app shows (lxorb/orden-issues#2043)
     const plan = (await here.disk.read(full(here, 'Work/work/Plan.md'))) ?? ''
     await trash('Work', 'work')
     await passes(here)
-    await here.disk.write(full(here, 'Work/Ideas.md'), ideas)
+    await here.disk.typed(full(here, 'Work/Ideas.md'), ideas)
     expect(await here.engine.restored(full(here, 'Work/Ideas.md'), 'ideas')).toBe(true)
     await passes(here)
-    await here.disk.write(full(here, 'Work 2/work/Plan.md'), plan)
+    await here.disk.typed(full(here, 'Work 2/work/Plan.md'), plan)
     expect(await here.engine.restored(full(here, 'Work 2'), 'work')).toBe(true)
     expect(onDisk(here).filter((path) => !here.space().at(path))).toEqual([])
     await passes(here, there, here)
@@ -116,7 +116,7 @@ describe('the files on a device are what the app shows (lxorb/orden-issues#2043)
       await move(there, 'Work', 'Plans')
       if (name === 'Sub') await mkdir(there, `Plans/${name}`)
       else {
-        await there.disk.write(full(there, `Plans/${name}`), 'mk1z')
+        await there.disk.typed(full(there, `Plans/${name}`), 'mk1z')
         await there.engine.created(full(there, `Plans/${name}`), false, 'mk1z')
       }
       await passes(there)
@@ -173,5 +173,29 @@ describe('a note found at the first pass that does not read as words (lxorb/orde
     expect((await here.engine.core.doc(latinNote?.id ?? ''))?.text()).toBe('')
     expect((await account.view()).entries.some((one) => one.name === 'Latin.md')).toBe(false)
     expect(here.disk.bytes.get(full(here, 'Latin.md'))).toEqual(latin)
+  })
+})
+describe('a note this device changes while sync writes what another device changed (lxorb/orden-issues#2268)', () => {
+  test('keeps both, on both devices, and in the account', async () => {
+    const { here, there } = await two()
+    const [atHere, atThere] = [full(here, 'Plan.md'), full(there, 'Plan.md')]
+    await there.disk.typed(atThere, `${(await there.disk.read(atThere)) ?? ''}mk22z from there\n`)
+    await there.engine.foreign(atThere)
+    await passes(there)
+    const synced = here.disk.write.bind(here.disk)
+    let saving = true
+    here.disk.write = async (path, text, was) => {
+      if (saving && path === atHere) {
+        saving = false
+        await here.disk.typed(path, `${(await here.disk.read(path)) ?? ''}mk33z typed here\n`)
+      }
+      return synced(path, text, was)
+    }
+    await passes(here, there, here)
+    for (const one of [here, there]) {
+      const words = (await one.disk.read(full(one, 'Plan.md'))) ?? ''
+      expect(words).toContain('mk22z from there')
+      expect(words).toContain('mk33z typed here')
+    }
   })
 })

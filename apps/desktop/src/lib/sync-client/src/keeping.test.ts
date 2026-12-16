@@ -139,7 +139,7 @@ describe('a browser that keeps only the words it uses', () => {
     await other.disk.mkdir(`${ROOT}/F`)
     await other.engine.created(`${ROOT}/F`, true)
     for (const name of ['a.md', 'b.md', 'c.md']) {
-      await other.disk.write(`${ROOT}/F/${name}`, `# ${name}\n`)
+      await other.disk.typed(`${ROOT}/F/${name}`, `# ${name}\n`)
       await other.engine.created(`${ROOT}/F/${name}`, false, `# ${name}\n`)
     }
     await other.engine.pass(SPACE)
@@ -165,7 +165,7 @@ describe('a browser that keeps only the words it uses', () => {
     await other.engine.created(`${ROOT}/F`, true)
     const names = ['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'f.md']
     for (const name of names) {
-      await other.disk.write(`${ROOT}/F/${name}`, `# ${name}\n`)
+      await other.disk.typed(`${ROOT}/F/${name}`, `# ${name}\n`)
       await other.engine.created(`${ROOT}/F/${name}`, false, `# ${name}\n`)
     }
     await other.engine.pass(SPACE)
@@ -180,7 +180,7 @@ describe('a browser that keeps only the words it uses', () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const other = await fresh(account, 'o', { lazy: false })
     await other.engine.pass(SPACE)
-    await other.disk.write(`${ROOT}/Work/Plan.md`, '# Plan\n')
+    await other.disk.typed(`${ROOT}/Work/Plan.md`, '# Plan\n')
     await other.engine.created(`${ROOT}/Work`, true)
     await other.engine.created(`${ROOT}/Work/Plan.md`, false, '# Plan\n')
     await other.engine.pass(SPACE)
@@ -189,7 +189,7 @@ describe('a browser that keeps only the words it uses', () => {
     expect(browser.engine.awayFiles().map((one) => one.path)).toContain(`${ROOT}/Work/Plan.md`)
     const space = browser.engine.core.spaces.get(SPACE)
     const work = [...(space?.entries.values() ?? [])].find((one) => one.name === 'Work')
-    await browser.disk.write(`${ROOT}/Work/Idea.md`, '# Idea\n')
+    await browser.disk.typed(`${ROOT}/Work/Idea.md`, '# Idea\n')
     await browser.engine.created(`${ROOT}/Work`, true)
     await browser.engine.created(`${ROOT}/Work/Idea.md`, false, '# Idea\n')
     const ops = (space?.outbox ?? []).flatMap((one) => (one.record.t === 'op' ? [one.record.op] : []))
@@ -225,7 +225,7 @@ describe('a browser that keeps only the words it uses', () => {
       const doc = await other.engine.hold(id)
       doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'Later. '), HERE)
       const name = id === PLAN ? 'Plan.md' : 'Ideas.md'
-      await other.disk.write(`${ROOT}/${name}`, doc?.text() ?? '')
+      await other.disk.typed(`${ROOT}/${name}`, doc?.text() ?? '')
       await other.engine.saved(`${ROOT}/${name}`, doc?.text() ?? '')
       await other.engine.letGo(id)
     }
@@ -264,13 +264,13 @@ describe('a browser that keeps only the words it uses', () => {
     let writes!: () => void
     const wrote = new Promise<void>((go) => (writes = go))
     let held = true
-    browser.disk.write = async (path, text) => {
+    browser.disk.write = async (path, text, was) => {
       if (held) {
         held = false
         writes()
         await writing
       }
-      return write(path, text)
+      return write(path, text, was)
     }
     const fetching = browser.engine.fetch(`${ROOT}/Plan.md`)
     await asked
@@ -368,7 +368,7 @@ describe('a browser that keeps only the words it uses', () => {
     await browser.engine.fetch(`${ROOT}/Ideas.md`)
     const plan = await browser.engine.hold(PLAN)
     plan?.live?.transact(() => plan.live?.getText(TEXT).insert(0, 'Mine. '), HERE)
-    await browser.disk.write(`${ROOT}/Plan.md`, plan?.text() ?? '')
+    await browser.disk.typed(`${ROOT}/Plan.md`, plan?.text() ?? '')
     await browser.engine.saved(`${ROOT}/Plan.md`, plan?.text() ?? '')
     await browser.engine.letGo(PLAN)
     await browser.engine.hold(IDEAS)
@@ -401,7 +401,7 @@ describe('a browser that keeps only the words it uses', () => {
     await browser.engine.fetch(`${ROOT}/Plan.md`)
     await browser.engine.fetch(`${ROOT}/Ideas.md`)
     const ideas = `${SEEDED[1]?.text ?? ''}\nwritten by the app\n`
-    await browser.disk.write(`${ROOT}/Ideas.md`, ideas)
+    await browser.disk.typed(`${ROOT}/Ideas.md`, ideas)
     const { how } = letting(browser.disk)
     expect(await browser.engine.trim(0, how)).toBe(1)
     expect(browser.disk.files.get(`${ROOT}/Ideas.md`)).toBe(ideas)
@@ -430,7 +430,7 @@ describe('a browser that keeps only the words it uses', () => {
         return Promise.resolve()
       },
       leaving: () => {
-        writing = turn(at, () => browser.disk.write(at, later))
+        writing = turn(at, () => browser.disk.typed(at, later))
         return Promise.resolve()
       },
       turn,
@@ -482,7 +482,7 @@ describe('a browser that keeps only the words it uses', () => {
     const write = async (id: string, name: string, words: string) => {
       const doc = await other.engine.hold(id)
       doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, words), HERE)
-      await other.disk.write(`${ROOT}/${name}`, doc?.text() ?? '')
+      await other.disk.typed(`${ROOT}/${name}`, doc?.text() ?? '')
       await other.engine.saved(`${ROOT}/${name}`, doc?.text() ?? '')
       await other.engine.letGo(id)
       await other.engine.pass(SPACE)
@@ -595,7 +595,7 @@ describe('a browser that keeps only the words it uses', () => {
     await other.engine.pass(SPACE)
     const doc = await other.engine.hold(PLAN)
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'Now. '), HERE)
-    await other.disk.write(`${ROOT}/Plan.md`, doc?.text() ?? '')
+    await other.disk.typed(`${ROOT}/Plan.md`, doc?.text() ?? '')
     await other.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
     await other.engine.pass(SPACE)
     await browser.engine.pass(SPACE)
@@ -636,7 +636,7 @@ async function keptAwayInHome() {
   await other.disk.mkdir(`${ROOT}/Trip`)
   await other.engine.created(`${ROOT}/Trip`, true)
   for (const [name, text] of Object.entries(AWAY)) {
-    await other.disk.write(`${ROOT}/${name}`, text)
+    await other.disk.typed(`${ROOT}/${name}`, text)
     await other.engine.created(`${ROOT}/${name}`, false, text)
   }
   await other.engine.pass(SPACE)
@@ -737,7 +737,7 @@ describe('what a browser knows of the notes it keeps no words of', () => {
     await other.engine.pass(SPACE)
     const doc = await other.engine.hold(IDEAS)
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, '# New\n'), HERE)
-    await other.disk.write(`${ROOT}/Ideas.md`, doc?.text() ?? '')
+    await other.disk.typed(`${ROOT}/Ideas.md`, doc?.text() ?? '')
     await other.engine.saved(`${ROOT}/Ideas.md`, doc?.text() ?? '')
     await other.engine.letGo(IDEAS)
     await other.engine.pass(SPACE)

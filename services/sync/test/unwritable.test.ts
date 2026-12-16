@@ -24,9 +24,9 @@ async function tool(args: Record<string, unknown>) {
 }
 function refusing(one: Device, refused: (path: string) => boolean) {
   const write = one.disk.write.bind(one.disk)
-  one.disk.write = async (path: string, text: string) => {
+  one.disk.write = async (path: string, text: string, was: { kind: string }) => {
     if (refused(path)) throw new Error('the disk said no')
-    await write(path, text)
+    await write(path, text, was)
   }
 }
 async function newDevice(name: string, refused: (path: string) => boolean) {
@@ -115,7 +115,7 @@ test('a file in step that refuses one write is written the next pass', async () 
   await passed(laptop, desk)
   let refuses = true
   refusing(desk, (path) => refuses && path.endsWith('/one.md'))
-  await laptop.disk.write(`${laptop.root}/one.md`, 'one\nlaptop words\n')
+  await laptop.disk.typed(`${laptop.root}/one.md`, 'one\nlaptop words\n')
   await laptop.engine.foreign(`${laptop.root}/one.md`)
   await laptop.engine.pass(at.space)
   await at.rooms.settle()
@@ -186,7 +186,7 @@ test('a row a device cannot read does not stop its passes, whatever hangs under 
   await row('c'.repeat(32), 'pwn.md', 'b'.repeat(32), 902)
   await at.env.DB.prepare('update space_cursor set next = 903 where space_id = ?').bind(at.space).run()
   const laptop = await device('laptop')
-  await laptop.disk.write(`${laptop.root}/after.md`, 'after\n')
+  await laptop.disk.typed(`${laptop.root}/after.md`, 'after\n')
   await laptop.engine.foreign(`${laptop.root}/after.md`)
   await laptop.engine.created(`${laptop.root}/after.md`, false, 'after\n')
   await passed(laptop, desk)

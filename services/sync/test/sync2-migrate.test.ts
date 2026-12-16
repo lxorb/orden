@@ -38,7 +38,8 @@ interface Device {
     files: Map<string, string>
     folders: Set<string>
     read(path: string): Promise<string | null>
-    write(path: string, text: string): Promise<void>
+    write(path: string, text: string, was: { kind: string }): Promise<void>
+    typed(path: string, text: string): Promise<void>
     move(from: string, to: string): Promise<void>
     remove(path: string): Promise<void>
   }
@@ -572,10 +573,10 @@ describe('the way back to v1', () => {
     await engine.moved(at('Folder/Inner.md'), at('Notes/Inner.md'))
     await device.disk.remove(at('Doomed.md'))
     await engine.removed(at('Doomed.md'))
-    await device.disk.write(at('Plan.md'), 'Plan.\n\nEdited under v2.\n')
+    await device.disk.typed(at('Plan.md'), 'Plan.\n\nEdited under v2.\n')
     await engine.saved(at('Plan.md'), 'Plan.\n\nEdited under v2.\n')
     await sentAll(device)
-    await device.disk.write(at('Notes/Ideas.md'), 'Ideas.\n\nTyped and never sent.\n')
+    await device.disk.typed(at('Notes/Ideas.md'), 'Ideas.\n\nTyped and never sent.\n')
     await engine.saved(at('Notes/Ideas.md'), 'Ideas.\n\nTyped and never sent.\n')
     const now = noteRow(theirs.id)
     await v1Write(theirs.id, 'Theirs.md', 'Theirs, written on a v1 device.\n', now.version)
@@ -584,7 +585,7 @@ describe('the way back to v1', () => {
     const first = await v1Pass(device, mirror)
     expect(first).toEqual({ copies: [], refused: [], deleted: [], created: [] })
     for (const path of Object.keys(mirror.notes)) {
-      await device.disk.write(at(path), `${(await device.disk.read(at(path))) ?? ''}\nOn v1.\n`)
+      await device.disk.typed(at(path), `${(await device.disk.read(at(path))) ?? ''}\nOn v1.\n`)
     }
     const second = await v1Pass(device, mirror)
     expect(second).toEqual({ copies: [], refused: [], deleted: [], created: [] })
@@ -602,7 +603,7 @@ describe('the way back to v1', () => {
       { 'Plan.md': 'Plan.\n' },
       { 'Plan.md': { ...note, hash: await sha256('Plan.\n') } },
     )
-    await device.disk.write(`${device.root}/Plan.md`, 'Plan.\n\nUnsent.\n')
+    await device.disk.typed(`${device.root}/Plan.md`, 'Plan.\n\nUnsent.\n')
     await device.engine.saved(`${device.root}/Plan.md`, 'Plan.\n\nUnsent.\n')
     const mirror = (await kit.mirrorsFrom(device.engine.core, null))[device.root]
     expect(mirror?.cursor).toBe(0)
@@ -709,7 +710,7 @@ async function v1Pass(device: Device, mirror: Mirror) {
         out.copies.push(remote.path)
         continue
       }
-      await device.disk.write(at(remote.path), content)
+      await device.disk.typed(at(remote.path), content)
     }
     mirror.cursor = page.cursor
     if (!page.more) break

@@ -75,7 +75,7 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     await other.disk.mkdir(`${ROOT}/F`)
     await other.engine.created(`${ROOT}/F`, true)
     for (const name of ['a.md', 'b.md']) {
-      await other.disk.write(`${ROOT}/F/${name}`, `# ${name}\n`)
+      await other.disk.typed(`${ROOT}/F/${name}`, `# ${name}\n`)
       await other.engine.created(`${ROOT}/F/${name}`, false, `# ${name}\n`)
     }
     await other.engine.pass(SPACE)
@@ -115,7 +115,7 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     await other.disk.mkdir(`${ROOT}/F`)
     await other.engine.created(`${ROOT}/F`, true)
     for (const name of ['a.md', 'b.md']) {
-      await other.disk.write(`${ROOT}/F/${name}`, `# ${name}\n`)
+      await other.disk.typed(`${ROOT}/F/${name}`, `# ${name}\n`)
       await other.engine.created(`${ROOT}/F/${name}`, false, `# ${name}\n`)
     }
     await other.engine.pass(SPACE)
@@ -254,7 +254,7 @@ describe('a browser keeping no words of a note the engine has just heard of', ()
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const other = await device(account, 'o', false)
     await other.engine.pass(SPACE)
-    await other.disk.write(`${ROOT}/Board.md`, '# Board\n')
+    await other.disk.typed(`${ROOT}/Board.md`, '# Board\n')
     await other.engine.created(`${ROOT}/Board.md`, false, '# Board\n')
     await other.engine.pass(SPACE)
     const browser = await device(account, 'b', true)

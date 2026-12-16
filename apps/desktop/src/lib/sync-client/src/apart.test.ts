@@ -14,7 +14,7 @@ async function folder(device: FreshDevice, path: string) {
   await device.engine.created(full(device, path), true)
 }
 async function note(device: FreshDevice, path: string, words: string) {
-  await device.disk.write(full(device, path), words)
+  await device.disk.typed(full(device, path), words)
   await device.engine.created(full(device, path), false, words)
 }
 async function move(device: FreshDevice, from: string, to: string) {
@@ -33,7 +33,7 @@ async function bin(device: FreshDevice, path: string) {
   return async (beside: string) => {
     const to = full(device, (await device.disk.exists(at)) ? beside : path)
     for (const one of folders) await device.disk.mkdir(`${to}${one.slice(at.length)}`)
-    for (const [one, text] of files) await device.disk.write(`${to}${one.slice(at.length)}`, text)
+    for (const [one, text] of files) await device.disk.typed(`${to}${one.slice(at.length)}`, text)
     expect(await device.engine.restored(to, path)).toBe(true)
   }
 }

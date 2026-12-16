@@ -8,7 +8,7 @@ interface Private {
   ready(): Promise<Engine | null>
   disk: {
     read(path: string): Promise<string | null>
-    write(path: string, text: string): Promise<void>
+    typed(path: string, text: string): Promise<void>
   }
   root: string
 }
@@ -34,14 +34,14 @@ class TwoWindows extends EngineDevice {
       const name = action.note === 0 ? 'Plan.md' : 'Log.md'
       const path = `${this.self.root}/${name}`
       const text = `${(await this.self.disk.read(path)) ?? ''}\n${action.words}`
-      await this.self.disk.write(path, text)
+      await this.self.disk.typed(path, text)
       this.owed.add({ kind: 'wrote', path, text })
       if (engine && !action.words.startsWith('B-unheard')) await this.hear(engine)
       return
     }
     if (action.t === 'create' && action.name.startsWith('B-') && engine) {
       const path = `${this.self.root}/${action.name}`
-      await this.self.disk.write(path, action.words)
+      await this.self.disk.typed(path, action.words)
       this.owed.add({
         kind: 'op',
         op: { op: 'created', path, kind: 'file', root: this.self.root },

@@ -93,6 +93,7 @@ vi.mock('../../crate/src/api', async (original) => ({
   scanSpace: () => Promise.resolve([]),
 }))
 const { appWorld } = await import('./app-world')
+const GONE = { kind: 'gone' } as const
 const { invoke, look, oneWriteAt } = await import('../../platform/src/api')
 beforeEach(() => {
   rootIs.there = true
@@ -144,8 +145,11 @@ describe("the browser's disk, as the v2 engine sees it", () => {
 })
 describe('a note another device wrote', () => {
   test('is told to the app as heard, so no device but the one that wrote it dates its todos', async () => {
-    const telling = { written: () => undefined } as unknown as Parameters<typeof appWorld>[1]
-    await appWorld(() => null, telling).disk.write('/s/Errands.md', '- [x] Post the letter\n')
+    const telling = {
+      written: () => undefined,
+      holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+    } as unknown as Parameters<typeof appWorld>[1]
+    await appWorld(() => null, telling).disk.write('/s/Errands.md', '- [x] Post the letter\n', GONE)
     expect(notes.get('/s/Errands.md')).toBe('- [x] Post the letter\n')
     expect(saved).toEqual([['/s/Errands.md', '- [x] Post the letter\n', true]])
   })
@@ -370,25 +374,98 @@ describe('a space whose folder is not there', () => {
     rootIs.there = false
     const { disk, blobs } = into(false)
     const refused = '/s is not there'
-    await expect(disk.write('/s/New.md', 'words')).rejects.toThrow(refused)
+    await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow(refused)
     await expect(disk.mkdir('/s/Trip')).rejects.toThrow(refused)
     await expect(disk.move('/s/Plan.md', '/s/Moved.md', 'file')).rejects.toThrow(refused)
     await expect(disk.remove('/s/Plan.md', 'file')).rejects.toThrow(refused)
     await expect(blobs?.write('/s/cat.png', new Uint8Array([1])) ?? Promise.resolve()).rejects.toThrow(refused)
     expect([...notes.keys()]).toEqual(['/s/Plan.md'])
     rootIs.there = true
-    await disk.write('/s/New.md', 'words')
+    await disk.write('/s/New.md', 'words', GONE)
     expect(notes.get('/s/New.md')).toBe('words')
   })
   test('that was a mount point is there only while it is one', async () => {
     const { disk } = into(true)
     rootIs.mounted = false
-    await expect(disk.write('/s/New.md', 'words')).rejects.toThrow('/s is not there')
+    await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow('/s is not there')
     rootIs.mounted = null
-    await expect(disk.write('/s/New.md', 'words')).rejects.toThrow('/s is not there')
+    await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow('/s is not there')
     rootIs.mounted = true
-    await disk.write('/s/New.md', 'words')
+    await disk.write('/s/New.md', 'words', GONE)
     expect(notes.get('/s/New.md')).toBe('words')
+  })
+})
+describe('a write by sync', () => {
+  const told: string[] = []
+  const { disk } = appWorld(() => null, {
+    written: (path: string) => void told.push(path),
+    holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+  } as unknown as Parameters<typeof appWorld>[1])
+  test('does not write over a file that came where the engine saw none', async () => {
+    told.length = 0
+    notes.set('/s/New.md', 'made here meanwhile\n')
+    await expect(disk.write('/s/New.md', 'from there\n', GONE)).rejects.toMatchObject({ name: 'ChangedSince' })
+    expect(notes.get('/s/New.md')).toBe('made here meanwhile\n')
+    expect(told).toEqual([])
+  })
+  test('does not write over a file that will not read now', async () => {
+    notes.delete('/s/Plan.md')
+    unreadable.add('/s/Plan.md')
+    await expect(disk.write('/s/Plan.md', 'from there\n', { kind: 'text', text: '# Plan\n' })).rejects.toMatchObject({
+      name: 'ChangedSince',
+    })
+    expect(notes.has('/s/Plan.md')).toBe(false)
+  })
+  test('writes a file that is still what the engine saw', async () => {
+    await disk.write('/s/Plan.md', 'from there\n', { kind: 'text', text: '# Plan\n' })
+    expect(notes.get('/s/Plan.md')).toBe('from there\n')
+  })
+})
+describe('a write by sync beside another write of the file in its turn', () => {
+  test('waits for that turn and does not write over what it wrote', async () => {
+    const PLAN = '/s/Plan.md'
+    let goOn!: () => void
+    const gate = new Promise<void>((go) => (goOn = go))
+    const tails = new Map<string, Promise<unknown>>()
+    let asked = 0
+    const locks = {
+      request(name: string, ...rest: unknown[]) {
+        const run = rest.at(-1) as (lock: unknown) => unknown
+        const options = (rest.length > 1 ? rest[0] : {}) as { ifAvailable?: boolean }
+        if (options.ifAvailable) return Promise.resolve(run({ name }))
+        if (name.startsWith('orden:file:') && ++asked === 2) goOn()
+        const done = (tails.get(name) ?? Promise.resolve()).then(() => run({ name }))
+        tails.set(
+          name,
+          done.catch(() => undefined),
+        )
+        return done
+      },
+    }
+    vi.stubGlobal('navigator', { locks })
+    try {
+      const { disk } = appWorld(() => null, {
+        written: () => undefined,
+        holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+      } as unknown as Parameters<typeof appWorld>[1])
+      const arrived = invoke
+      let reading!: () => void
+      const read = new Promise<void>((go) => (reading = go))
+      const retargeting = oneWriteAt(PLAN, async (turn) => {
+        const words = await arrived<string>('read_note', { path: PLAN })
+        reading()
+        await gate
+        await turn.write(() => arrived('write_note', { path: PLAN, content: `${words}[[Trip]]\n` }))
+      })
+      await read
+      const synced = disk.write(PLAN, '# Plan\nfrom there\n', { kind: 'text', text: '# Plan\n' })
+      void synced.catch(() => undefined).finally(goOn)
+      await expect(synced).rejects.toMatchObject({ name: 'ChangedSince' })
+      await retargeting
+      expect(notes.get(PLAN)).toBe('# Plan\n[[Trip]]\n')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 describe('a space shared to read', () => {
@@ -399,8 +476,6 @@ describe('a space shared to read', () => {
       holdingWrites: (_from: string, run: () => Promise<void>) => run(),
       moved: () => Promise.resolve(),
       gone: () => Promise.resolve(),
-      writing: (path: string, _text: string, write: () => Promise<unknown>) =>
-        oneWriteAt(path, (turn) => turn.write(write)),
     })
   test('still receives what another device did there: a new note, a change, a rename, a move, a delete, a folder and a file', async () => {
     const gate = providePort('writes.gate', { refuses: SHARED, holdsSpaceAt: () => false })
@@ -408,8 +483,8 @@ describe('a space shared to read', () => {
       notes.set('/Shared/Plan.md', '# Plan\n')
       notes.set('/Shared/Old.md', '# Old\n')
       const { disk, blobs } = world()
-      await disk.write('/Shared/New.md', '# New\n')
-      await disk.write('/Shared/Plan.md', '# Plan, changed\n')
+      await disk.write('/Shared/New.md', '# New\n', GONE)
+      await disk.write('/Shared/Plan.md', '# Plan, changed\n', { kind: 'text', text: '# Plan\n' })
       await disk.move('/Shared/Plan.md', '/Shared/Later.md', 'file')
       await disk.move('/Shared/Later.md', '/Shared/Trip/Later.md', 'file')
       await disk.remove('/Shared/Old.md', 'file')

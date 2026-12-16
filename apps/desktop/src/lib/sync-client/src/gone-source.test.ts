@@ -12,7 +12,7 @@ function row(id: string, kind: string, parent: string | null, name: string, loca
 function setUp(rows: EntryRow[], files: Record<string, string>) {
   const disk = new MemoryDisk()
   disk.folders.add(ROOT)
-  for (const [path, text] of Object.entries(files)) void disk.write(`${ROOT}/${path}`, text)
+  for (const [path, text] of Object.entries(files)) void disk.typed(`${ROOT}/${path}`, text)
   const move = disk.move.bind(disk)
   disk.move = async (from: string, to: string) => {
     if (!(await disk.exists(from))) throw new Error('nothing to rename')

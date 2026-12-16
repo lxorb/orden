@@ -56,7 +56,7 @@ async function device(on: Canvas) {
   ])
   await seeding.cleanExit(true)
   const disk = new MemoryDisk()
-  await disk.write(`${ROOT}/Board.canvas`, writeCanvas(on))
+  await disk.typed(`${ROOT}/Board.canvas`, writeCanvas(on))
   const world: World = {
     disk,
     account: { ask: () => Promise.resolve(null) },

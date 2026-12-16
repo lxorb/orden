@@ -502,7 +502,7 @@ describe('a new file the account answers as gone', () => {
     busy = true
     await made.disk.writeBytes(`${made.root}/p.png`, picture(7))
     await made.engine.foreign(`${made.root}/p.png`)
-    await made.disk.write(`${made.root}/Plan.md`, 'one\ntwo\n')
+    await made.disk.typed(`${made.root}/Plan.md`, 'one\ntwo\n')
     await made.engine.foreign(`${made.root}/Plan.md`)
     expect((await made.engine.pass(at.space))?.finished).toBe(false)
     await at.rooms.settle()
@@ -547,7 +547,7 @@ describe('an account too full for a file', () => {
     state.full = true
     await made.disk.writeBytes(`${made.root}/photo.png`, picture(3))
     await made.engine.created(`${made.root}/photo.png`, false)
-    await made.disk.write(`${made.root}/Notes.md`, 'a new note')
+    await made.disk.typed(`${made.root}/Notes.md`, 'a new note')
     await made.engine.created(`${made.root}/Notes.md`, false, 'a new note')
     for (let round = 0; round < 2; round += 1) {
       const one = await made.engine.pass(at.space)
@@ -635,7 +635,7 @@ describe('an account too full for a file', () => {
     state.full = true
     await made.disk.writeBytes(`${made.root}/photo.png`, picture(5))
     await made.engine.foreign(`${made.root}/photo.png`)
-    await made.disk.write(`${made.root}/Notes.md`, 'a new note')
+    await made.disk.typed(`${made.root}/Notes.md`, 'a new note')
     await made.engine.created(`${made.root}/Notes.md`, false, 'a new note')
     const one = await made.engine.pass(at.space)
     expect(one?.finished).toBe(true)
@@ -675,7 +675,7 @@ describe('a file in a space this account may only read', () => {
     const here = await reader()
     await passed(owner, here)
     expect(bytesAt(here, 'photo.png')).toEqual(picture(3))
-    await owner.disk.write(`${owner.root}/a.md`, 'one\ntwo\n')
+    await owner.disk.typed(`${owner.root}/a.md`, 'one\ntwo\n')
     await owner.engine.foreign(`${owner.root}/a.md`)
     await owner.engine.pass(at.space)
     await at.rooms.settle()
@@ -692,7 +692,7 @@ describe('a file in a space this account may only read', () => {
     const owner = await device('laptop', { 'photo.png': picture(3), 'a.md': 'one\n' })
     const here = await reader()
     await passed(owner, here)
-    await owner.disk.write(`${owner.root}/a.md`, 'one\ntwo\n')
+    await owner.disk.typed(`${owner.root}/a.md`, 'one\ntwo\n')
     await owner.engine.foreign(`${owner.root}/a.md`)
     await owner.engine.pass(at.space)
     await at.rooms.settle()
@@ -716,7 +716,7 @@ describe('a file in a space this account may only read', () => {
     const taken = trashed(here)
     await here.disk.writeBytes(`${here.root}/mine.png`, picture(9))
     await here.engine.created(`${here.root}/mine.png`, false)
-    await here.disk.write(`${here.root}/mine.md`, 'my words\n')
+    await here.disk.typed(`${here.root}/mine.md`, 'my words\n')
     await here.engine.created(`${here.root}/mine.md`, false)
     for (let round = 0; round < 3; round += 1) {
       expect((await here.engine.pass(at.space))?.finished).toBe(true)

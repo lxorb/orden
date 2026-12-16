@@ -40,7 +40,7 @@ async function onceGuest() {
   return { made, guest }
 }
 const edited = async (one: Device, path: string, text: string) => {
-  await one.disk.write(`${one.root}/${path}`, text)
+  await one.disk.typed(`${one.root}/${path}`, text)
   await one.engine.foreign(`${one.root}/${path}`)
 }
 async function signedInOver(made: Device, guest: { token: string }) {
@@ -72,7 +72,7 @@ test('what a guest of the whole space had not sent reaches the space once they s
   const { made, guest } = await onceGuest()
   await edited(made, 'plan.md', 'one\n\ntwo\n\nthree, by the guest\n')
   await made.engine.created(`${made.root}/new.md`, false, 'made by the guest\n')
-  await made.disk.write(`${made.root}/new.md`, 'made by the guest\n')
+  await made.disk.typed(`${made.root}/new.md`, 'made by the guest\n')
   await made.disk.move(`${made.root}/other.md`, `${made.root}/renamed.md`)
   await made.engine.moved(`${made.root}/other.md`, `${made.root}/renamed.md`)
   for (let tries = 0; tries < 3; tries += 1) {

@@ -22,7 +22,7 @@ async function signedOut(
   const disk = new MemoryDisk()
   disk.folders.add(ROOT)
   for (const [path, text] of Object.entries(files)) {
-    if (typeof text === 'string') await disk.write(`${ROOT}/${path}`, text)
+    if (typeof text === 'string') await disk.typed(`${ROOT}/${path}`, text)
     else await disk.writeBytes(`${ROOT}/${path}`, text)
   }
   const store = new MemoryStore('here')
@@ -129,7 +129,7 @@ describe('a space used signed out', () => {
     const here = await signedOut({ 'Plan.md': 'ship it' })
     await here.engine.pass(here.space)
     const id = spaceOf(here).at('Plan.md')?.id ?? ''
-    await here.disk.write(`${ROOT}/Plan.md`, 'ship it today')
+    await here.disk.typed(`${ROOT}/Plan.md`, 'ship it today')
     await here.engine.saved(`${ROOT}/Plan.md`, 'ship it today')
     expect(here.engine.waiting(here.space)).toBe(true)
     await here.engine.pass(here.space)
@@ -153,7 +153,7 @@ describe('a space used signed out', () => {
     })
     await here.engine.pass(here.space)
     expect(spaceOf(here).entries.get(note ?? '')?.deleted).toBe(true)
-    await here.disk.write(`${ROOT}/Work/Notes.md`, 'eggs')
+    await here.disk.typed(`${ROOT}/Work/Notes.md`, 'eggs')
     expect(await here.engine.restored(`${ROOT}/Work`, 'trash-1')).toBe(true)
     await here.engine.pass(here.space)
     const space = spaceOf(here)
@@ -168,7 +168,7 @@ describe('a space used signed out', () => {
     const here = await signedOut({ 'Work/Notes.md': 'eggs' })
     await here.engine.pass(here.space)
     const work = spaceOf(here).at('Work')?.id ?? ''
-    await here.disk.write(`${ROOT}/Work/Idea.md`, 'words')
+    await here.disk.typed(`${ROOT}/Work/Idea.md`, 'words')
     const made = (await here.engine.created(`${ROOT}/Work/Idea.md`, false, 'words')) ?? ''
     const space = spaceOf(here)
     for (const one of space.outbox) {
