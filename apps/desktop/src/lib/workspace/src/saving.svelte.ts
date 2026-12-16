@@ -26,7 +26,7 @@ const DEFERRED: Saved = { kind: 'deferred' }
 interface Writing {
   owed: boolean
   tail: Promise<void> | null
-  air: { count: number; done: Promise<unknown>; late: boolean } | null
+  air: { done: Promise<void>; late: boolean } | null
 }
 export interface Writes {
   readonly tabs: Tab[]
@@ -191,7 +191,9 @@ export class Saving {
     sync.lastError = null
   }
   holding(notes: readonly NoteDoc[], run: () => Promise<void>): Promise<void> {
-    const mine = Promise.all(notes.map((one) => this.notes.get(one)?.tail ?? Promise.resolve())).then(run)
+    const before = notes.map((one) => this.notes.get(one))
+    const waits = before.flatMap((one) => [one?.tail ?? Promise.resolve(), one?.air?.done ?? Promise.resolve()])
+    const mine = Promise.all(waits).then(run)
     const tail = mine.catch(() => undefined)
     for (const one of notes) this.keep(one, { tail })
     void tail.then(() => {
@@ -374,13 +376,12 @@ export class Saving {
     }
     if (note.path !== null) path = note.path
     const landing = across.writing(note, path, downFor(note, path))
-    const mine = landing.catch(() => undefined)
-    const air = this.notes.get(note)?.air ?? { count: 0, done: mine, late: false }
-    air.count += 1
-    air.done = Promise.all([air.done, mine])
+    const air = this.notes.get(note)?.air ?? { done: Promise.resolve(), late: false }
+    const done = Promise.allSettled([air.done, landing]).then(() => undefined)
+    air.done = done
     this.keep(note, { air })
-    void mine.then(() => {
-      if (--air.count === 0) this.keep(note, { air: null })
+    void done.then(() => {
+      if (air.done === done) this.keep(note, { air: null })
     })
     const landed = await landing
     if (landed === null) return note.path === null ? this.went(note, 'its file went') : DEFERRED

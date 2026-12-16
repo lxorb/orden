@@ -973,4 +973,46 @@ describe('what saving keeps of a note', () => {
     expect(written(A)).toEqual([])
     expect(it.saving.writing).toBe(false)
   })
+  test('An app move waits for a write asked by now() that is in the air', async () => {
+    const it = open(A)
+    const air = gate()
+    holding = air.shut
+    const asked = it.saving.now(it.note, A)
+    await vi.waitFor(() => expect(written(A)).toHaveLength(1))
+    holding = null
+    const order: string[] = []
+    const moving = it.saving.holdingUnder(A, async () => void order.push('moved'))
+    await turns()
+    const before = [...order]
+    air.go()
+    await Promise.all([asked, moving])
+    expect(before).toEqual([])
+    expect(order).toEqual(['moved'])
+  })
+  test('A hold whose run asks for a write and waits for it does not stall', async () => {
+    const it = open(A)
+    it.type('# a typed')
+    const saved: unknown[] = []
+    await it.saving.holdingUnder(A, async () => void saved.push(await it.saving.now(it.note, A)))
+    expect(saved).toMatchObject([{ kind: 'written' }])
+  })
+  test('A sync hold does not wait for the owed write it parks', async () => {
+    const it = open(A)
+    const snapshot = gate()
+    holdingVersion = snapshot.shut
+    it.type('# a typed')
+    const saving = it.saving.settled()
+    await vi.waitFor(() => expect(versions()).toHaveLength(1))
+    holdingVersion = null
+    const inside: number[] = []
+    const run = async () => {
+      snapshot.go()
+      await turns()
+      inside.push(written(A).length)
+    }
+    await it.saving.holdingWrites(A, run, notStalled)
+    await saving
+    expect(inside).toEqual([0])
+    expect(written(A)).toHaveLength(1)
+  })
 })
