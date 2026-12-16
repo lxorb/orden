@@ -6,6 +6,7 @@ use std::sync::{Mutex, PoisonError};
 pub const FILE: &str = "app.lock";
 pub const STARTING: &str = "app-starting.lock";
 pub const READY: &str = "app-ready.lock";
+pub const LEAVING: &str = "app-leaving.lock";
 pub enum Claim {
     Ours(DataFolder),
     Guest,
@@ -17,6 +18,7 @@ pub enum DataFolder {
 pub struct Holder {
     _held: File,
     ready: File,
+    leave: File,
     now: Mutex<Readiness>,
 }
 enum Readiness {
@@ -46,8 +48,13 @@ impl DataFolder {
             return;
         };
         let mut now = holder.now.lock().unwrap_or_else(PoisonError::into_inner);
-        if matches!(*now, Readiness::Ready) && holder.ready.unlock().is_ok() {
+        if !matches!(*now, Readiness::Ready) || locked(&holder.leave).is_err() {
+            return;
+        }
+        if holder.ready.unlock().is_ok() {
             *now = Readiness::Leaving;
+        } else {
+            let _ = holder.leave.unlock();
         }
     }
     pub fn back(&self) -> io::Result<()> {
@@ -58,6 +65,7 @@ impl DataFolder {
         if matches!(*now, Readiness::Leaving) {
             locked(&holder.ready)?;
             *now = Readiness::Ready;
+            holder.leave.unlock()?;
         }
         Ok(())
     }
@@ -88,23 +96,51 @@ fn claimed(data: &Path, wait: bool) -> io::Result<Option<Holder>> {
     let starting = opened(&data.join(STARTING))?;
     locked(&starting)?;
     let held = opened(&data.join(FILE))?;
-    if !tried(&held)? {
-        if !wait {
-            let ready = opened(&data.join(READY))?;
-            if !tried(&ready)? {
-                return Ok(None);
-            }
-            ready.unlock()?;
-        }
-        eprintln!("orden: waiting for the Orden before this one on {} to end", data.display());
-        locked(&held)?;
-    }
     let ready = opened(&data.join(READY))?;
+    let leave = opened(&data.join(LEAVING))?;
+    if !tried(&held)? {
+        let before = if wait { Beside::Ending } else { beside(data, &held, &ready, &leave)? };
+        match before {
+            Beside::Ready => return Ok(None),
+            Beside::Gone => {}
+            Beside::Ending => {
+                waiting(data);
+                locked(&held)?;
+            }
+        }
+    }
     Ok(Some(Holder {
         _held: held,
         ready,
+        leave,
         now: Mutex::new(Readiness::Starting { _lock: starting }),
     }))
+}
+enum Beside {
+    Ready,
+    Gone,
+    Ending,
+}
+fn beside(data: &Path, held: &File, ready: &File, leave: &File) -> io::Result<Beside> {
+    loop {
+        if !tried(ready)? {
+            return Ok(Beside::Ready);
+        }
+        ready.unlock()?;
+        if tried(leave)? {
+            leave.unlock()?;
+            return Ok(Beside::Ending);
+        }
+        waiting(data);
+        locked(leave)?;
+        leave.unlock()?;
+        if tried(held)? {
+            return Ok(Beside::Gone);
+        }
+    }
+}
+fn waiting(data: &Path) {
+    eprintln!("orden: waiting for the Orden before this one on {} to end", data.display());
 }
 fn tried(file: &File) -> io::Result<bool> {
     match file.try_lock() {

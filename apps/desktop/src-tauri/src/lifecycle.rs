@@ -23,6 +23,7 @@ const RUNNING: u8 = 0;
 const ASKING: u8 = 1;
 const LEAVING: u8 = 2;
 const CONFIRMING: u8 = 3;
+const CLOSING: u8 = 4;
 impl Quitting {
     fn now(&self) -> u8 {
         self.0.load(Ordering::SeqCst)
@@ -33,7 +34,7 @@ impl Quitting {
         let Some(folder) = folder else {
             return;
         };
-        if to == ASKING || to == LEAVING {
+        if decided(to) {
             folder.leaving();
         } else {
             let _ = folder.back();
@@ -147,6 +148,9 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             ..
         } => orden_documents::dropped_paths::dropped(app, &paths),
         RunEvent::WindowEvent { label, event: WindowEvent::Focused(true), .. } => {
+            if state(app).now() == CLOSING {
+                state(app).set(RUNNING, folder(app).as_deref());
+            }
             if let Some(window) = app.get_window(&label) {
                 orden_web::keyboard::no_hidden_menu(&window);
             }
@@ -154,6 +158,14 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         }
         RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { .. }, .. } => {
             launch::told(&format!("window {label} asked to close"));
+            let quitting = state(app);
+            let documents = document_windows(app);
+            let others = documents.iter().filter(|window| window.label() != label).count();
+            let tray = orden_agents::shell::in_tray();
+            let to = on_close(quitting.now(), cfg!(target_os = "macos"), tray, others);
+            if documents.len() > others && to != quitting.now() {
+                quitting.set(to, folder(app).as_deref());
+            }
         }
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {
             launch::told(&format!("window {label} destroyed"));
@@ -172,7 +184,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_ai::ai_cli::window_gone(app, &label);
             let now = state(app).now();
             let documents = document_windows(app).len();
-            if (now == ASKING || now == CONFIRMING) && documents == 0 {
+            if (now == ASKING || now == CONFIRMING || now == CLOSING) && documents == 0 {
                 leave(app);
             }
             let tray = orden_agents::shell::in_tray();
@@ -462,7 +474,17 @@ pub fn quit_state(app: &AppHandle) -> u8 {
     app.try_state::<Quitting>().map_or(u8::MAX, |quitting| quitting.now())
 }
 pub fn leaving(app: &AppHandle) -> bool {
-    app.try_state::<Quitting>().is_some_and(|quitting| matches!(quitting.now(), ASKING | LEAVING))
+    app.try_state::<Quitting>().is_some_and(|quitting| decided(quitting.now()))
+}
+fn decided(now: u8) -> bool {
+    matches!(now, ASKING | LEAVING | CLOSING)
+}
+fn on_close(now: u8, mac: bool, tray: bool, others: usize) -> u8 {
+    if now == RUNNING && !mac && !tray && others == 0 {
+        CLOSING
+    } else {
+        now
+    }
 }
 #[derive(Debug, PartialEq, Eq)]
 enum Exit {
@@ -484,8 +506,8 @@ fn on_exit(code: Option<i32>, now: u8, mac: bool) -> Exit {
 #[cfg(test)]
 mod tests {
     use super::{
-        helpers_stay, installer_may_start, on_exit, Exit, Installer, Quitting, ASKING, CONFIRMING,
-        LEAVING, RUNNING,
+        helpers_stay, installer_may_start, on_close, on_exit, Exit, Installer, Quitting, ASKING,
+        CLOSING, CONFIRMING, LEAVING, RUNNING,
     };
     use orden_base::one_app;
     use std::sync::Arc;
@@ -508,9 +530,16 @@ mod tests {
                 .is_ok()
         };
         let quitting = Quitting::default();
-        for to in [RUNNING, CONFIRMING, ASKING, RUNNING, LEAVING, CONFIRMING, ASKING, LEAVING] {
+        for to in [
+            RUNNING, CONFIRMING, ASKING, RUNNING, CLOSING, RUNNING, CLOSING, LEAVING, CONFIRMING,
+            ASKING, LEAVING,
+        ] {
             quitting.set(to, Some(&folder));
-            assert_eq!(free(one_app::READY), to == ASKING || to == LEAVING, "state {to}");
+            assert_eq!(
+                free(one_app::READY),
+                matches!(to, ASKING | LEAVING | CLOSING),
+                "state {to}"
+            );
             assert!(!free(one_app::FILE), "the folder is held in state {to}");
         }
     }
@@ -586,6 +615,15 @@ mod tests {
         installer.expect(["a".to_owned()]);
         installer.heard("z");
         assert_eq!(installer.wait(Duration::ZERO), vec!["a".to_owned()]);
+    }
+    #[test]
+    fn closing_the_last_window_decides_the_quit_only_where_it_ends_the_app() {
+        assert_eq!(on_close(RUNNING, false, false, 0), CLOSING);
+        assert_eq!(on_close(RUNNING, false, false, 1), RUNNING);
+        assert_eq!(on_close(RUNNING, false, true, 0), RUNNING);
+        assert_eq!(on_close(RUNNING, true, false, 0), RUNNING);
+        assert_eq!(on_close(ASKING, false, false, 0), ASKING);
+        assert_eq!(on_close(CONFIRMING, false, false, 0), CONFIRMING);
     }
     #[test]
     fn a_mac_app_outlives_its_last_window() {

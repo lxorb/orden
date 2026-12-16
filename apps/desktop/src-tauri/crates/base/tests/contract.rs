@@ -354,6 +354,10 @@ fn as_a_process() -> bool {
                     folder.leaving();
                     note("left");
                 }
+                if line == "back" {
+                    folder.back().expect("back");
+                    note("back");
+                }
             }
         }
         one_app::Claim::Guest => note("guest"),
@@ -470,6 +474,37 @@ fn a_start_while_the_holder_is_leaving_waits_until_it_is_gone_and_then_holds_the
     assert_eq!(room.said("b"), "holder");
     assert!(room.before("a killed", "b holder"));
     second.kill();
+}
+#[test]
+fn a_start_waiting_on_a_leaving_holder_is_its_guest_once_the_holder_stays_and_later_starts_are_not_held_up(
+) {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new(
+        "a_start_waiting_on_a_leaving_holder_is_its_guest_once_the_holder_stays_and_later_starts_are_not_held_up",
+    );
+    let mut first = room.start("a", false);
+    assert_eq!(room.said("a"), "asking");
+    assert_eq!(room.said("a"), "holder");
+    first.tell("ready");
+    assert_eq!(room.said("a"), "readying");
+    assert_eq!(room.said("a"), "ready");
+    first.tell("leaving");
+    assert_eq!(room.said("a"), "left");
+    let second = room.start("b", false);
+    assert_eq!(room.said("b"), "asking");
+    room.noted("a staying");
+    first.tell("back");
+    assert_eq!(room.said("a"), "back");
+    assert_eq!(room.said("b"), "guest");
+    assert!(room.before("a staying", "b guest"));
+    let third = room.start("c", false);
+    assert_eq!(room.said("c"), "asking");
+    assert_eq!(room.said("c"), "guest");
+    second.gone();
+    third.gone();
+    first.kill();
 }
 #[test]
 fn another_data_folder_is_held_apart() {

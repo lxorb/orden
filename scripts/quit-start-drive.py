@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from fresh_app import ended, fresh
 from native_app import ask_to_quit, config_of, endpoint
@@ -67,6 +68,37 @@ def told(path: pathlib.Path) -> list[str]:
     except OSError:
         return []
     return [said.unnamed(one)[:240] for one in text if one.startswith("orden: 2")]
+def data_of(identifier: str) -> pathlib.Path:
+    home = pathlib.Path.home()
+    if sys.platform == "darwin":
+        return home / "Library" / "Application Support" / identifier
+    if os.name == "nt":
+        return pathlib.Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / identifier
+    return pathlib.Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share") / identifier
+def folder_freed(identifier: str, seconds: float) -> bool:
+    path = data_of(identifier) / "app.lock"
+    if not path.exists():
+        return True
+    done = threading.Event()
+    def take() -> None:
+        with path.open("r+b") as file:
+            if sys.platform == "win32":
+                import msvcrt
+                while True:
+                    try:
+                        msvcrt.locking(file.fileno(), msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError:
+                        continue
+                msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(file, fcntl.LOCK_EX)
+                fcntl.flock(file, fcntl.LOCK_UN)
+        done.set()
+    threading.Thread(target=take, daemon=True).start()
+    return done.wait(seconds)
+LINGERED: list[int] = []
 class Holder:
     def __init__(self, pid: int) -> None:
         self.pid = pid
@@ -134,6 +166,9 @@ def once(exe: pathlib.Path, identifier: str, attempt: int, logs: pathlib.Path, h
                 ended(process)
         if holder is not None and holder.pid not in (first.pid, second.pid if second else 0):
             ask_to_quit(holder)
+        if not folder_freed(identifier, 60):
+            print(f"an Orden still holds the data folder 60 s after try {attempt}", flush=True)
+            LINGERED.append(attempt)
         for name, path in err.items():
             for line in told(path) + tail(path):
                 print(f"  {name} stderr: {line}", flush=True)
@@ -155,6 +190,7 @@ def main() -> int:
     runs = [(gap, n) for gap in GAPS for n in range(TRIES)]
     table = [(attempt, gap, once(args.exe, args.identifier, attempt, logs, args.how, gap)) for attempt, (gap, _) in enumerate(runs, 1)]
     wrong = [f"try {attempt} gap {gap * 1000:.0f} ms: {result}" for attempt, gap, result in table if not result.endswith("with the file")]
+    wrong += [f"try {attempt}: an Orden did not end after it" for attempt in LINGERED]
     for attempt, gap, result in table:
         print(f"TABLE {sys.platform} {args.how} gap {gap * 1000:.0f} ms try {attempt}: {result}", flush=True)
     for one in wrong:
