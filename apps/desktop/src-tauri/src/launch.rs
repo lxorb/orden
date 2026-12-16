@@ -117,8 +117,9 @@ pub fn take_startup_pdfs(
     pending.take(Handed::Pdfs, window.label())
 }
 pub fn second_launch_heard(app: &AppHandle, argv: Vec<String>, cwd: String) {
+    told(&format!("hand-over heard, quit state {}", crate::lifecycle::quit_state(app)));
     if crate::lifecycle::leaving(app) {
-        started_again(&argv, &cwd);
+        started_again(app, &argv, &cwd);
         return;
     }
     let later = app.clone();
@@ -126,31 +127,57 @@ pub fn second_launch_heard(app: &AppHandle, argv: Vec<String>, cwd: String) {
         let answering = later.clone();
         let (left, at) = (argv.clone(), cwd.clone());
         if later.run_on_main_thread(move || second_launch(&answering, &argv, &cwd)).is_err() {
-            started_again(&left, &at);
+            told("hand-over: the main thread is gone");
+            started_again(&later, &left, &at);
         }
     });
 }
-pub fn started_again(argv: &[String], cwd: &str) {
+pub fn told(what: &str) {
+    eprintln!("orden: {} {what}", orden_base::clock::iso(orden_base::clock::now()));
+}
+pub fn started_again(app: &AppHandle, argv: &[String], cwd: &str) {
+    told("hand-over: started again as a start of its own");
     let carried: Vec<String> =
         argv.iter().skip(1).filter(|one| one.as_str() != RELAUNCHED_FLAG).cloned().collect();
     let cwd = cwd.to_owned();
+    let said = app.path().app_log_dir().ok().and_then(|dir| {
+        std::fs::create_dir_all(&dir).ok()?;
+        std::fs::File::create(dir.join("relaunched.log")).ok()
+    });
     std::thread::spawn(move || {
         let Ok(program) = std::env::current_exe() else {
+            told("hand-over: no program to start again");
             return;
         };
-        let _ = orden_base::outside::command(program)
+        let (out, err) = match said
+            .as_ref()
+            .and_then(|file| Some((file.try_clone().ok()?, file.try_clone().ok()?)))
+        {
+            Some((out, err)) => (std::process::Stdio::from(out), std::process::Stdio::from(err)),
+            None => (std::process::Stdio::null(), std::process::Stdio::null()),
+        };
+        match orden_base::outside::command(program)
             .args(carried)
             .arg(RELAUNCHED_FLAG)
             .current_dir(cwd)
             .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
+            .stdout(out)
+            .stderr(err)
+            .spawn()
+        {
+            Ok(child) => told(&format!("hand-over: started again as pid {}", child.id())),
+            Err(error) => told(&format!("hand-over: could not start again: {error}")),
+        }
     });
 }
 fn second_launch(app: &AppHandle, argv: &[String], cwd: &str) {
+    told(&format!(
+        "hand-over on the main thread, quit state {}, host {:?}",
+        crate::lifecycle::quit_state(app),
+        host(app).map(|window| window.label().to_owned())
+    ));
     if crate::lifecycle::leaving(app) {
-        started_again(argv, cwd);
+        started_again(app, argv, cwd);
         return;
     }
     if in_background(argv) {

@@ -28,7 +28,8 @@ impl Quitting {
         self.0.load(Ordering::SeqCst)
     }
     fn set(&self, to: u8, folder: Option<&DataFolder>) {
-        self.0.store(to, Ordering::SeqCst);
+        let from = self.0.swap(to, Ordering::SeqCst);
+        launch::told(&format!("quit state {from} -> {to}"));
         let Some(folder) = folder else {
             return;
         };
@@ -103,7 +104,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
                     }))
                     .collect();
                 let cwd = std::env::current_dir().unwrap_or_default();
-                launch::started_again(&argv, &cwd.to_string_lossy());
+                launch::started_again(app, &argv, &cwd.to_string_lossy());
                 return;
             }
             launch::hand_over(
@@ -151,7 +152,11 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             }
             orden_web::keyboard::window_came_back(app, &label);
         }
+        RunEvent::WindowEvent { label, event: WindowEvent::CloseRequested { .. }, .. } => {
+            launch::told(&format!("window {label} asked to close"));
+        }
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {
+            launch::told(&format!("window {label} destroyed"));
             if let Some(pending) = app.try_state::<launch::Pending>() {
                 pending.forget(&label);
             }
@@ -452,6 +457,9 @@ fn folder(app: &AppHandle) -> Option<tauri::State<'_, DataFolder>> {
 }
 fn state(app: &AppHandle) -> tauri::State<'_, Quitting> {
     app.state::<Quitting>()
+}
+pub fn quit_state(app: &AppHandle) -> u8 {
+    app.try_state::<Quitting>().map_or(u8::MAX, |quitting| quitting.now())
 }
 pub fn leaving(app: &AppHandle) -> bool {
     app.try_state::<Quitting>().is_some_and(|quitting| matches!(quitting.now(), ASKING | LEAVING))

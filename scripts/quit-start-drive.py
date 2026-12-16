@@ -61,6 +61,12 @@ def tail(path: pathlib.Path, lines: int = 12) -> list[str]:
     except OSError:
         return []
     return [said.unnamed(one)[:240] for one in text[-lines:] if one.strip()]
+def told(path: pathlib.Path) -> list[str]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    return [said.unnamed(one)[:240] for one in text if one.startswith("orden: 2")]
 class Holder:
     def __init__(self, pid: int) -> None:
         self.pid = pid
@@ -129,7 +135,7 @@ def once(exe: pathlib.Path, identifier: str, attempt: int, logs: pathlib.Path, h
         if holder is not None and holder.pid not in (first.pid, second.pid if second else 0):
             ask_to_quit(holder)
         for name, path in err.items():
-            for line in tail(path):
+            for line in told(path) + tail(path):
                 print(f"  {name} stderr: {line}", flush=True)
         for path in sorted(logs.glob("*.log")) if logs.is_dir() else []:
             for line in tail(path, 25):
