@@ -80,6 +80,9 @@ export class NoteDoc {
   private heard(arrived: boolean) {
     if (!this.takingIn && !(arrived && !this.quiet)) this.own = true
   }
+  get holdsOwn(): boolean {
+    return this.own
+  }
   arrivedOnly(content: string): boolean {
     return !this.own && content === this.latest
   }

@@ -58,6 +58,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
   let reachable = true
   let live = false
   let moved: (() => void) | null = null
+  let reading: (() => void) | null = null
   const documents: NoteDoc[] = []
   const heard: FileOp[] = []
   const owed: NoteDoc[] = []
@@ -67,6 +68,8 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     documents,
     tell: async (op) => {
       heard.push(op)
+      if (op.op === 'removed')
+        documents.filter((n) => n.dirty && n.path === op.path).forEach((note) => desk.draftOf(note))
       if (op.op === 'removed') documents.splice(0, documents.length, ...documents.filter((n) => n.path))
     },
     follow: () => undefined,
@@ -83,7 +86,10 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     noteSaved: () => undefined,
     read: async (path) => {
       await Promise.resolve()
-      return failing ? null : (disk.get(path) ?? null)
+      const read = failing ? null : (disk.get(path) ?? null)
+      reading?.()
+      reading = null
+      return read
     },
     exists: async (path) => disk.has(path) || failing,
     reachable: async () => reachable,
@@ -121,6 +127,9 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
   const liveWithOthers = (on: boolean) => {
     live = on
   }
+  const whileReading = (run: () => void) => {
+    reading = run
+  }
   const renamedSoon = (note: NoteDoc, to: string) => {
     moved = () => {
       note.path = to
@@ -141,6 +150,8 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     outOfReach,
     liveWithOthers,
     renamedSoon,
+    whileReading,
+    draftOf: (note: NoteDoc) => desk.draftOf(note),
   }
 }
 const BASE = '# Both\n\nbase line\n'
@@ -278,6 +289,22 @@ describe('one note in two windows', () => {
     expect(inB.latest).toContain('AFTER-DELETE')
     expect(await b.save(inB)).toBeNull()
     expect(disk.has(PATH)).toBe(false)
+  })
+  test('a note made a draft while its write was reading the disk stays a draft, and its words save under a new name', async () => {
+    const { disk, b } = twoWindows()
+    const inB = b.open(BASE)
+    b.type(inB, 'typed')
+    b.whileReading(() => {
+      disk.delete(PATH)
+      b.draftOf(inB)
+    })
+    expect(await b.save(inB)).toBeNull()
+    expect(inB.path).toBeNull()
+    expect(inB.onDisk).toBeNull()
+    inB.path = '/Notes/Other.md'
+    expect(await b.save(inB)).not.toBeNull()
+    expect(disk.get('/Notes/Other.md')).toBe(`${BASE}typed`)
+    expect(inB.path).toBe('/Notes/Other.md')
   })
   test('a file gone from under a write it has not heard of is not written back', async () => {
     const { disk, b } = twoWindows()

@@ -544,6 +544,7 @@ class Workspace {
         if (!first && untrack(() => this.restored)) void untrack(() => this.loadSpaces())
       })
     })
+    this.fileOps.follow((op) => op.op === 'removed' && op.heard && this.keepUnsavedUnder(op.path))
     this.fileOps.follow((op) => {
       if (op.op === 'moved' && op.kind !== 'space') this.heardMove(op.from, op.to, true)
     })
@@ -1308,6 +1309,29 @@ class Workspace {
     const here = (this.spaces.find((one) => one.id === home) ?? this.activeSpace)?.root
     if (here !== undefined) return here
     return await this.adoptSpace('Notes')
+  }
+  private holdsUnwritten(note: NoteDoc): boolean {
+    return note.dirty && note.holdsOwn
+  }
+  keepUnsavedUnder(path: string) {
+    for (const note of this.documents) {
+      if (note.path !== null && within(path, note.path) !== null && this.holdsUnwritten(note)) this.keepAsDraft(note)
+    }
+  }
+  fileWentFrom(note: NoteDoc) {
+    if (this.holdsUnwritten(note)) {
+      this.keepAsDraft(note)
+      return
+    }
+    note.dirty = false
+    this.closeEach(this.tabs.filter((tab) => tab.note === note).map((tab) => tab.id))
+  }
+  keepAsDraft(note: NoteDoc) {
+    note.home = this.spaceOf(note)
+    note.path = null
+    note.onDisk = null
+    note.dirty = true
+    this.scheduleSession()
   }
   spaceOf(note: NoteDoc): string | null {
     const path = note.path

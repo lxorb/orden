@@ -409,6 +409,17 @@ describe('from the review', () => {
     await workspace.reopenClosed()
     expect(workspace.active?.path).toBe('/s/n.md')
   })
+  test('a file the watch finds missing is not told as removed, so what is kept by its path stays though it never returns', async () => {
+    await fresh({ '/s/n.md': 'n\n' })
+    workspace.folderIcons.set('/s/n.md', 'star')
+    const heard: string[] = []
+    const stop = workspace.fileOps.follow((op) => heard.push(op.op))
+    d.files.delete('/s/n.md')
+    await heardChange(removed('/s/n.md'))
+    stop()
+    expect(heard).toEqual([])
+    expect(workspace.folderIcons.iconOf('/s/n.md')).toBe('star')
+  })
 })
 describe('the highlights beside a PDF, changed by another program', () => {
   const stat = { size: 1, mtime: 1, id: null, dir: false }

@@ -4,7 +4,6 @@ import {
   log,
   onDisk,
   samePath,
-  within,
   invoke,
   afterQuiet,
   waited,
@@ -117,8 +116,11 @@ export class Across {
   ): Promise<Written | typeof GONE | null> {
     if (this.letGo(note, path)) return null
     const disk = await this.onTheDisk(path)
+    if (this.elsewhere(note, path)) return null
     if (disk === null && note.onDisk !== null) {
-      if (await this.desk.reachable(path)) return GONE
+      const reachable = await this.desk.reachable(path)
+      if (this.elsewhere(note, path)) return null
+      if (reachable) return GONE
       throw new Error(`${path} is out of reach`)
     }
     if (disk !== null && disk !== note.onDisk) await this.takeIn(note, path, disk)
@@ -126,6 +128,7 @@ export class Across {
     const words = note.latest
     const revision = note.revision
     await turn.write(() => write(words))
+    if (this.elsewhere(note, path)) return null
     note.onDisk = words
     this.windows.say('words', { path, text: words })
     return { words, revision }
@@ -155,6 +158,7 @@ export class Across {
       const stood = await this.desk.read(path)
       const kept = stood !== null && unixLines(stood) === disk ? stood : disk
       await this.desk.keepVersion(path, kept).catch(() => undefined)
+      if (!samePath(note.path, path)) return
       note.onDisk = disk
       return
     }
@@ -212,13 +216,6 @@ export class Across {
     if (note.dirty) this.desk.owed(note)
   }
   private async heardOp(op: FileOp) {
-    if (op.op === 'removed') {
-      for (const note of this.desk.documents) {
-        if (note.path !== null && note.dirty && within(op.path, note.path) !== null) {
-          this.desk.draftOf(note)
-        }
-      }
-    }
     await this.desk.tell({ ...op, heard: true })
     if (op.op !== 'created' && op.kind === 'space') await this.desk.loadSpaces()
     this.listAgain()
@@ -253,13 +250,7 @@ export async function startAcross(): Promise<Across> {
     loadTree: () => workspace.loadTree(),
     loadSpaces: () => workspace.loadSpaces(),
     owed: (note) => workspace.owedWords(note),
-    draftOf: (note) => {
-      note.home = workspace.spaceOf(note)
-      note.path = null
-      note.onDisk = null
-      note.dirty = true
-      workspace.scheduleSession()
-    },
+    draftOf: (note) => workspace.fileWentFrom(note),
     joined: (note) => sync.engine?.joinedOf(note) ?? null,
     livesWith: (note, from) => sync.engine?.livesWith(note, from) ?? false,
     noteSaved: (path, text, arrived) => links.noteSaved(path, text, arrived),

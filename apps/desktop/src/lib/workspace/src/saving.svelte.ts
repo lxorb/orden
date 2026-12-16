@@ -331,6 +331,7 @@ export class Saving {
       if (taken) found.push(name)
       else if (!this.isClaimed(path) && !this.ws.nameTaken(folder)(name)) {
         note.path = path
+        note.onDisk = null
         this.claimed.add(path)
         this.claimHeld.set(path, release)
         return path

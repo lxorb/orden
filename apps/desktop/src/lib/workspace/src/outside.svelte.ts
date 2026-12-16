@@ -4,9 +4,8 @@ import { account } from '../../accounts/src/api'
 import {
   keptShaped,
   log,
-  onDisk,
   isMarkdownPath,
-  within,
+  fileThere,
   withinSpace,
   afterQuiet,
   windows,
@@ -50,20 +49,14 @@ async function told(op: FileOp) {
 }
 const kindOf = (dir: boolean) => (dir ? 'folder' : 'file')
 function vanished(path: string, dir: boolean) {
-  for (const note of workspace.documents) {
-    if (note.path === null || !note.dirty || within(path, note.path) === null) continue
-    note.home = workspace.spaceOf(note)
-    note.path = null
-    note.onDisk = null
-    workspace.scheduleSession()
-  }
+  workspace.keepUnsavedUnder(path)
   const op = { op: 'removed', path, kind: kindOf(dir), root: workspace.rootHolding(path) } as const
   workspace.opened.follow(op, (id) => workspace.close(id))
   workspace.closed.follow(op)
   void links.follow(op)
 }
 async function gone(path: string, dir: boolean) {
-  if (await onDisk(path)) return
+  if (await fileThere(path)) return
   vanished(path, dir)
   windows.say('vanished', { path, dir })
   listAgain()
@@ -73,7 +66,7 @@ function lockedAlike(from: string, to: string) {
 }
 async function moved(from: string, to: string, dir: boolean) {
   if (landing(to)) return
-  if (await onDisk(from)) {
+  if (await fileThere(from)) {
     lockedAlike(from, to)
     return
   }

@@ -1,0 +1,146 @@
+import '../../sync-ports'
+import { needPort, providePort } from '@orden/contracts'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { FileOp } from '../../file-ops/src/api'
+import type { NoteDoc } from '../../documents/src/api'
+
+const { Disk, memoryStorage } = await import('../../../../test/disk')
+const d = new Disk()
+providePort('backend.web', {
+  invoke: <T>(command: string, args?: Record<string, unknown>) =>
+    d.invoke(command === 'path_exists' ? 'file_there' : command, args) as Promise<T>,
+})
+vi.stubGlobal('localStorage', memoryStorage())
+const { workspace, acrossStarting, outsideHearing } = await import('./api')
+await (await acrossStarting()).startAcross()
+const { heardNews } = await outsideHearing()
+const { windows } = await import('../../platform/src/api')
+afterEach(() => vi.restoreAllMocks())
+
+const ROOT = '/s'
+const PATH = '/s/Diary.md'
+const removed = { op: 'removed', path: PATH, kind: 'file', root: ROOT } as const
+async function opened(typed?: string): Promise<NoteDoc> {
+  d.reset()
+  d.folders.add(ROOT)
+  d.files.set(PATH, 'diary\n')
+  workspace.spaces = [{ id: 'S', name: 's', root: ROOT }]
+  workspace.activeSpaceId = 'S'
+  await workspace.loadTree()
+  await workspace.open(PATH)
+  const note = workspace.active!.note
+  if (typed) note.replace(typed)
+  return note
+}
+const watchSaw = () =>
+  heardNews({ root: ROOT, scan: false, gone: false, changes: [{ kind: 'removed', path: PATH, dir: false, id: 'a' }] })
+function busHears(): { ops: FileOp[]; removed: Promise<void> } {
+  const ops: FileOp[] = []
+  let heard: () => void = () => undefined
+  const removed = new Promise<void>((resolve) => (heard = resolve))
+  const stop = workspace.fileOps.follow((op) => {
+    ops.push(op)
+    if (op.op !== 'removed') return
+    stop()
+    heard()
+  })
+  return { ops, removed }
+}
+test('a delete another window tells of is told here once and not said back', async () => {
+  await opened()
+  d.files.delete(PATH)
+  const bus = busHears()
+  const said = vi.spyOn(windows, 'say')
+  const other = new BroadcastChannel('orden:windows')
+  other.postMessage({ kind: 'file-op', from: 'other', op: removed })
+  await bus.removed
+  other.close()
+  expect(bus.ops).toEqual([{ ...removed, heard: true }])
+  expect(said.mock.calls.filter(([kind]) => kind === 'file-op')).toEqual([])
+})
+test('a delete the watch cannot be sure of, the disk not answering, tells nothing', async () => {
+  await opened()
+  const asked = d.invoke.bind(d)
+  vi.spyOn(d, 'invoke').mockImplementation((command, args) =>
+    args?.path === PATH || args?.root === PATH ? Promise.reject(new Error('busy')) : asked(command, args),
+  )
+  const bus = busHears()
+  const said = vi.spyOn(windows, 'say')
+  await watchSaw()
+  expect(bus.ops).toEqual([])
+  expect(said.mock.calls.filter(([kind]) => kind !== 'list-again')).toEqual([])
+})
+test('a move the watch cannot be sure of, the disk not answering where it came from, tells nothing', async () => {
+  await opened()
+  d.files.set('/s/Moved.md', 'diary\n')
+  const asked = d.invoke.bind(d)
+  vi.spyOn(d, 'invoke').mockImplementation((command, args) =>
+    args?.path === PATH || args?.root === PATH ? Promise.reject(new Error('busy')) : asked(command, args),
+  )
+  const bus = busHears()
+  await heardNews({
+    root: ROOT,
+    scan: false,
+    gone: false,
+    changes: [{ kind: 'renamed', from: PATH, path: '/s/Moved.md', size: 1, mtime: 1, id: 'a', dir: false }],
+  })
+  expect(bus.ops.filter((op) => op.op === 'moved')).toEqual([])
+})
+test.each([
+  ['the watch sees it go', watchSaw],
+  [
+    'sync removed it',
+    async () => {
+      const synced = needPort('sync.workspace')
+      await synced.fileGone(PATH, 'file')
+      synced.heardGone(PATH)
+    },
+  ],
+])('a note holding only words others wrote closes, not a draft, when %s', async (_, went) => {
+  const note = await opened()
+  note.live.arrived([{ from: 0, to: 0, insert: 'theirs ' }])
+  expect(note.dirty).toBe(true)
+  d.files.delete(PATH)
+  await went()
+  expect(note.path).toBe(PATH)
+  expect(workspace.tabs.some((tab) => tab.note === note)).toBe(false)
+  expect(d.files.has(PATH)).toBe(false)
+})
+const kept = (note: NoteDoc) => ({
+  path: note.path,
+  onDisk: note.onDisk,
+  dirty: note.dirty,
+  home: note.home,
+  words: note.latest,
+  open: workspace.tabs.some((tab) => tab.note === note),
+})
+const draft = { path: null, onDisk: null, dirty: true, home: 'S', words: 'diary, typed\n', open: true }
+test.each([
+  ['the watch sees it go', watchSaw],
+  [
+    'another window tells of it',
+    async () => {
+      const bus = busHears()
+      const other = new BroadcastChannel('orden:windows')
+      other.postMessage({ kind: 'file-op', from: 'other', op: removed })
+      await bus.removed
+      other.close()
+    },
+  ],
+  [
+    'sync removed it',
+    async () => {
+      const synced = needPort('sync.workspace')
+      await synced.fileGone(PATH, 'file')
+      synced.heardGone(PATH)
+      await workspace.savingSettled()
+    },
+  ],
+  ['a write finds it gone', () => workspace.savingSettled()],
+])('a note with unsaved words whose file went outside becomes a draft that keeps them when %s', async (_, went) => {
+  const note = await opened('diary, typed\n')
+  d.files.delete(PATH)
+  await went()
+  expect(kept(note)).toEqual(draft)
+  expect(d.files.has(PATH)).toBe(false)
+})

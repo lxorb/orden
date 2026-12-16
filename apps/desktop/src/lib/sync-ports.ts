@@ -53,7 +53,10 @@ providePort('sync.workspace', {
     void import('./pdf/src/api').then((pdf) => pdf.sheetArrived(path))
   },
   fileMoved: (from, to, kind) => workspace.fileMoved(from, to, kind),
-  fileGone: (path, kind, back) => workspace.fileGone(path, kind, back),
+  fileGone: (path, kind, back) => {
+    workspace.keepUnsavedUnder(path)
+    return workspace.fileGone(path, kind, back)
+  },
   heardMove: (from, to) => workspace.heardMove(from, to),
   heardGone: (path) => workspace.heardGone(path),
   undoneMoved: (from, to) => workspace.undone.moved(from, to),
