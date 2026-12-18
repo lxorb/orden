@@ -1,6 +1,7 @@
 import { isSchemeChoice, portOf, type Scheme, type SchemeChoice, type ThemeLooksPort } from '@orden/contracts'
 import type { Look } from '@orden/sync-core'
 import { contrastCss } from '@orden/themes/contrast'
+import { graphiteCss } from '@orden/themes/graphite'
 import { everySurface } from '@orden/themes/write'
 import { ACCENTS, accentSetting, DEFAULT_ACCENT } from './accents'
 import { tintSystemBars } from '../../platform/src/api'
@@ -76,6 +77,12 @@ const CONTRAST: ThemeInfo = {
   variants: ['dark', 'light'],
   css: contrastCss,
 }
+const GRAPHITE: ThemeInfo = {
+  id: 'graphite',
+  name: 'Graphite',
+  variants: ['dark', 'light'],
+  css: graphiteCss,
+}
 const GLASS_THEME = 'glass'
 export function chosenFirst(css: string): string {
   const head = (place: string) => `var(--font-${place}-chosen,) `
@@ -104,7 +111,7 @@ const GLASS: ThemeInfo = {
   load: () => import('@orden/themes/glass').then((module) => module.glassCss),
   own: () => looks().then((port) => port.glassSettings()),
 }
-export const FIRST_LOOK = { theme: GLASS_THEME, accent: 'green' }
+export const FIRST_LOOK = { theme: GRAPHITE.id, accent: 'green' }
 const GIVEN_KEY = 'orden:accent-given'
 const GIVEN_BEFORE = 'yellow'
 const MOVED_KEY = 'orden:theme-moved'
@@ -120,7 +127,7 @@ export function isBuiltIn(id: string): boolean {
   return builtIns().some((one) => one.id === id)
 }
 export function builtIns(): ThemeInfo[] {
-  return [DEFAULT_THEME, CONTRAST, GLASS, WALLPAPER]
+  return [DEFAULT_THEME, CONTRAST, GRAPHITE, GLASS, WALLPAPER]
 }
 const LIGHT = '(prefers-color-scheme: light)'
 const MORE = '(prefers-contrast: more)'
@@ -143,7 +150,7 @@ function earlySheet(): { id: string; css: string } | null {
   if (!isRecord(held) || typeof held.id !== 'string' || typeof held.css !== 'string') return null
   return { id: held.id, css: held.css }
 }
-const copiesBuiltIn = (file: ThemeInfo) => file.stamp !== undefined && isBuiltIn(file.stamp.id)
+const builtInOf = (stamp: Stamp | null | undefined) => (stamp && isBuiltIn(stamp.id) ? stamp.id : undefined)
 function variantsOf(css: string): Scheme[] {
   const found = (['light', 'dark'] as const).filter((scheme) =>
     new RegExp(`\\[data-theme\\s*=\\s*['"]?${scheme}['"]?\\s*\\]`).test(css),
@@ -181,9 +188,16 @@ class Themes {
   private preferred = $state<Scheme>('dark')
   offerContrast = $state(false)
   readonly accents = ACCENTS
-  private readonly fromFolder = $derived(this.files.filter((file) => !copiesBuiltIn(file)))
+  private readonly fromFolder = $derived(this.files.filter((file) => !builtInOf(file.stamp)))
   readonly all = $derived<ThemeInfo[]>(
-    namedApart([DEFAULT_THEME, CONTRAST, this.withLoaded(GLASS), this.withLoaded(WALLPAPER), ...this.fromFolder]),
+    namedApart([
+      DEFAULT_THEME,
+      CONTRAST,
+      GRAPHITE,
+      this.withLoaded(GLASS),
+      this.withLoaded(WALLPAPER),
+      ...this.fromFolder,
+    ]),
   )
   readonly active = $derived(this.all.find((one) => one.id === this.id) ?? DEFAULT_THEME)
   readonly wanted = $derived<Scheme>(this.scheme === 'system' ? this.preferred : this.scheme)
@@ -377,8 +391,10 @@ class Themes {
         ...(whole ? { css } : {}),
       }
     })
-    const copy = this.files.find((file) => file.id === this.id && copiesBuiltIn(file))
-    if (copy?.stamp) this.wearId(copy.stamp.id)
+    const kept = this.wornAs(this.keptId)
+    if (kept !== this.keptId) this.keepId(kept)
+    const worn = this.wornAs(this.id)
+    if (worn !== this.id) this.wearId(worn)
     else if (this.all.some((theme) => theme.id === this.id)) this.apply()
     else if (atLaunch) this.wearId(DEFAULT_ID)
     else this.select(DEFAULT_ID)
@@ -394,8 +410,11 @@ class Themes {
   }
   private wearId(id: string) {
     this.id = id
-    this.keptId = id
+    this.keepId(id)
     this.apply()
+  }
+  private keepId(id: string) {
+    this.keptId = id
     if (this.owns) keep(STORAGE_KEY, id)
   }
   readonly kept = $derived({
@@ -435,10 +454,15 @@ class Themes {
     this.wearId(id)
     for (const run of this.wearers) run()
   }
+  private wornAs(id: string, css = ''): string {
+    const file = this.files.find((one) => one.id === id)
+    return builtInOf(file ? file.stamp : id.startsWith(FILE) ? stampOf(css) : null) ?? id
+  }
   private async reachable(look: Look): Promise<string> {
-    const here = () => this.all.some((one) => one.id === look.theme)
+    const worn = () => this.wornAs(look.theme, look.css)
+    const here = () => this.all.some((one) => one.id === worn())
     if (!here()) await this.listed
-    if (here()) return look.theme
+    if (here()) return worn()
     const stem = look.theme.startsWith(FILE) ? look.theme.slice(FILE.length) : ''
     if (!look.css || !stem) return this.keptId
     try {
@@ -447,7 +471,7 @@ class Themes {
     } catch (error) {
       log('warn', `themes: could not keep ${stem} from the account: ${String(error)}`)
     }
-    return here() ? look.theme : this.keptId
+    return here() ? worn() : this.keptId
   }
   private ownValues(values: ChosenSettings): ChosenSettings {
     const own = new Set(appSettings().map((one) => one.id))

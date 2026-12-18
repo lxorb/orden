@@ -128,8 +128,8 @@ def drive(browser, out: Path, name, width, height, agent, finger, scheme) -> Non
     if os.environ.get("ORDEN_FIRST_LOOK"):
         DRIVE.wait_for(
             page,
-            "getComputedStyle(document.documentElement).getPropertyValue('--glass-chrome')",
-            "glass's sheet",
+            "window.ordenApp.theme.id === 'graphite' && !!document.getElementById('orden-user-theme')",
+            "graphite's sheet",
         )
     say(f"[{name}] the space holds {page.evaluate(SEED)}")
     page.wait_for_timeout(600)

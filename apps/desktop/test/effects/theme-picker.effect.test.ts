@@ -164,7 +164,7 @@ test('the palette’s row opens it where the palette stands', async () => {
 test('shows every theme as a card, with the store last', async () => {
   await opened()
   const names = cards().map((one) => one.textContent.trim())
-  expect(names).toEqual(['Classic', 'Contrast', 'Glass', 'Wallpaper', 'Rose', 'Browse'])
+  expect(names).toEqual(['Classic', 'Contrast', 'Graphite', 'Glass', 'Wallpaper', 'Rose', 'Browse'])
 })
 test('pointing at a theme puts it on the app and writes nothing down', async () => {
   await opened()
@@ -236,6 +236,8 @@ test('the arrows try each theme in turn, and Enter keeps the one they are on', a
   await opened()
   press('ArrowRight')
   expect(theme.id).toBe('contrast')
+  press('ArrowRight')
+  expect(theme.id).toBe('graphite')
   press('ArrowRight')
   expect(theme.id).toBe('glass')
   press('ArrowRight')

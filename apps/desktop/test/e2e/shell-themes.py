@@ -10,7 +10,7 @@ ORIGIN = DRIVE.origin
 SHOTS = DRIVE.shots
 APP = harness.APP
 REGISTRY = "https://orden.so/themes"
-SHOOT = [("newsprint", None), ("graphite", "blue"), ("graphite", "orange")]
+SHOOT = [("file:newsprint", None), ("graphite", "blue"), ("graphite", "orange")]
 GONE = {"github", "pixyll"}
 DESKTOP_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
@@ -31,10 +31,11 @@ WEAR = """
 async ([id, scheme, accent]) => {
   const store = window.ordenApp.themeStore
   await store.load(true)
-  const one = store.themes.find((theme) => theme.id === id)
-  if (one && !store.installed(id)) await store.install(one)
+  const stem = id.replace(/^file:/, '')
+  const one = store.themes.find((theme) => theme.id === stem)
+  if (one && !store.installed(stem)) await store.install(one)
   const theme = window.ordenApp.theme
-  theme.select(`file:${id}`)
+  theme.select(id)
   theme.setScheme(scheme)
   if (accent) theme.setAccent(accent)
   await new Promise((done) => setTimeout(done, 300))
@@ -67,7 +68,8 @@ def main() -> int:
         DRIVE.wrong("graphite still sets an accent of its own")
     seen: dict[tuple[str, str], set[str]] = {}
     with DRIVE.session() as browser:
-        for name, accent in SHOOT:
+        for worn_id, accent in SHOOT:
+            name = worn_id.removeprefix("file:")
             for scheme in ("light", "dark"):
                 context = browser.new_context(
                     viewport={"width": 1280, "height": 820},
@@ -80,9 +82,9 @@ def main() -> int:
                 DRIVE.open(page)
                 page.evaluate(SEED)
                 page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
-                worn = page.evaluate(WEAR, [name, scheme, accent])
+                worn = page.evaluate(WEAR, [worn_id, scheme, accent])
                 say(f"{name} {scheme} {accent or 'own accent'}: {worn}")
-                if worn["id"] != f"file:{name}" or worn["scheme"] != scheme:
+                if worn["id"] != worn_id or worn["scheme"] != scheme:
                     DRIVE.wrong(f"{name} is not worn in its {scheme}")
                 if worn["own"] != (accent is None):
                     DRIVE.wrong(f"{name} {'hides' if accent else 'offers'} the accent setting")

@@ -23,8 +23,8 @@ describe('the module stands on its own', () => {
       .filter((name) => /theme-looks|workspace|web-tab/.test(readFileSync(join(SRC, name), 'utf8')))
     expect(reaching).toEqual([])
   })
-  test('loads with no port bound: the four built-in themes are listed and the store answers', () => {
-    expect(builtIns().map((one) => one.id)).toEqual(['default', 'contrast', 'glass', 'wallpaper'])
+  test('loads with no port bound: the five built-in themes are listed and the store answers', () => {
+    expect(builtIns().map((one) => one.id)).toEqual(['default', 'contrast', 'graphite', 'glass', 'wallpaper'])
     expect(isBuiltIn('glass')).toBe(true)
     expect(isBuiltIn('rose')).toBe(false)
     expect(theme.offers('system')).toBe(true)

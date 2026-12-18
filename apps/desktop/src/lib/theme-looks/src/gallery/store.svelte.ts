@@ -8,7 +8,7 @@ import type { Look } from '@orden/sync-core'
 type Order = 'newest' | 'name'
 const FRESH_FOR = 5 * 60 * 1000
 export const PAINT = 'orden:themes'
-export const GIVEN_THEMES = ['graphite', 'mono', 'newsprint', 'rose', 'solar', 'warm-paper'] as const
+export const GIVEN_THEMES = ['mono', 'newsprint', 'rose', 'solar', 'warm-paper'] as const
 export const RETIRED_THEMES = ['github', 'pixyll'] as const
 const GIVEN_KEY = 'orden:themes-given'
 const isRetired = (id: string): boolean => RETIRED_THEMES.some((one) => one === id)

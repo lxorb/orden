@@ -9,7 +9,7 @@ failures = DRIVE.failures
 ORIGIN = DRIVE.origin
 SHOTS = DRIVE.shots
 APP = harness.APP
-INSTALL = ["mono", "rose", "solar", "graphite", "newsprint", "warm-paper"]
+INSTALL = ["mono", "rose", "solar", "newsprint", "warm-paper"]
 SEED = """
 async () => {
   const ws = window.ordenApp.workspace
@@ -95,7 +95,7 @@ def main() -> int:
         page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
         installed = page.evaluate(INSTALLING, INSTALL)
         say(f"installed {', '.join(installed)}")
-        check("the store installed the six themes", {f"file:{one}" for one in INSTALL} <= set(installed))
+        check("the store installed the five themes", {f"file:{one}" for one in INSTALL} <= set(installed))
         page.wait_for_timeout(300)
         who = page.locator('.foot [aria-haspopup="menu"]')
         def themes() -> None:
@@ -190,11 +190,11 @@ def main() -> int:
         shot("8-open-from-palette")
         page.keyboard.type("gra")
         now = state()
-        check("typing narrows to Graphite and tries it", now["id"] == "file:graphite")
+        check("typing narrows to Graphite and tries it", now["id"] == "graphite")
         shot("9-typed")
         page.keyboard.press("Enter")
         page.wait_for_selector('[role="dialog"][aria-label="Themes"]', state="detached")
-        check("and Enter keeps it", state()["kept"] == "file:graphite")
+        check("and Enter keeps it", state()["kept"] == "graphite")
         page.evaluate(
             "() => { window.ordenApp.theme.select('default'); window.ordenApp.theme.setScheme('light') }"
         )

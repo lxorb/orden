@@ -239,15 +239,15 @@ def first_look(browser: Browser, scheme: str) -> None:
     wait_for(page, "window.ordenApp && window.ordenApp.workspace.activeSpace", "a space")
     wait_for(
         page,
-        "getComputedStyle(document.documentElement).getPropertyValue('--glass-chrome')",
-        "glass's sheet",
+        "window.ordenApp.theme.id === 'graphite' && !!document.getElementById('orden-user-theme')",
+        "graphite's sheet",
     )
     look = page.evaluate(
         "() => ({ id: window.ordenApp.theme.id, accent: window.ordenApp.theme.accent,"
         " scheme: window.ordenApp.theme.scheme, current: window.ordenApp.theme.current,"
         " kept: localStorage.getItem('orden:theme') })"
     )
-    shows(f"[{scheme}] a first launch is glass", look["id"], "glass")
+    shows(f"[{scheme}] a first launch is graphite", look["id"], "graphite")
     shows(f"[{scheme}] in green", look["accent"], "green")
     shows(f"[{scheme}] following the system", look["scheme"], "system")
     shows(f"[{scheme}] which here is {scheme}", look["current"], scheme)
@@ -266,7 +266,7 @@ def first_look(browser: Browser, scheme: str) -> None:
     page.goto(ORIGIN, wait_until="domcontentloaded")
     wait_for(page, "window.ordenApp && window.ordenApp.workspace.activeSpace", "a space")
     read = "() => [window.ordenApp.theme.id, window.ordenApp.theme.accent]"
-    shows(f"[{scheme}] an older install on the built-in moves to glass", page.evaluate(read), ["glass", "teal"])
+    shows(f"[{scheme}] an older install on the built-in moves to graphite", page.evaluate(read), ["graphite", "teal"])
     page.evaluate("() => window.ordenApp.theme.select('default')")
     page.reload(wait_until="domcontentloaded")
     wait_for(page, "window.ordenApp && window.ordenApp.workspace.activeSpace", "a space")
@@ -282,11 +282,11 @@ def first_look(browser: Browser, scheme: str) -> None:
     page = context.new_page()
     page.goto(ORIGIN, wait_until="domcontentloaded")
     wait_for(page, "window.ordenApp && window.ordenApp.workspace.activeSpace", "a space")
-    shows(f"[{scheme}] the first look's yellow turns green", page.evaluate(read), ["glass", "green"])
+    shows(f"[{scheme}] the first look's yellow turns green", page.evaluate(read), ["graphite", "green"])
     page.evaluate("() => window.ordenApp.theme.setAccent('yellow')")
     page.reload(wait_until="domcontentloaded")
     wait_for(page, "window.ordenApp && window.ordenApp.workspace.activeSpace", "a space")
-    shows(f"[{scheme}] and a yellow picked after stays", page.evaluate(read), ["glass", "yellow"])
+    shows(f"[{scheme}] and a yellow picked after stays", page.evaluate(read), ["graphite", "yellow"])
     done_with(page)
 def drive(browser: Browser, scheme: str) -> None:
     page = fresh(browser, scheme)

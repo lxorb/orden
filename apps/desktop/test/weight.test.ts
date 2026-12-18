@@ -135,9 +135,10 @@ describe('what the app evaluates before it draws anything', () => {
   test('and quotes almost no file into a chunk as text', () => {
     expect(graph.assetBytes, graph.assets.join(', ')).toBeLessThan(MOST_TEXT)
   })
-  test('which for the one sheet it does quote is the contrast palette', () => {
+  test('which for the sheets it does quote are the contrast and graphite palettes', () => {
     expect(graph.assets.map((one) => one.replace(/\\/g, '/').replace(/.*\/packages\//, ''))).toEqual([
       'themes/src/contrast.css',
+      'themes/src/graphite.css',
     ])
   })
   test.each([

@@ -1,4 +1,5 @@
 import { glassCss } from '@orden/themes/glass'
+import { graphiteCss } from '@orden/themes/graphite'
 import { wallpaperCss } from '@orden/themes/wallpaper'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
@@ -151,7 +152,7 @@ async function freshModules() {
 }
 const PAIR = `[data-theme=light] { --bg: #fff; }\n[data-theme=dark] { --bg: #000; }`
 const ONLY_LIGHT = `[data-theme=light] { color-scheme: light; --bg: #fff; }`
-const BUILT_IN = ['Classic', 'Contrast', 'Glass', 'Wallpaper']
+const BUILT_IN = ['Classic', 'Contrast', 'Graphite', 'Glass', 'Wallpaper']
 function installed(id: string, name: string, css: string, version = '1.0.0') {
   folder.files.set(id, stamped({ id, name, author: 'Orden', version }, css))
 }
@@ -195,15 +196,15 @@ beforeEach(async () => {
   theme.offerContrast = false
 })
 describe('what the dropdown offers', () => {
-  test('is the four the app ships with, never a Dark or a Light, and then what is installed', async () => {
+  test('is the five the app ships with, never a Dark or a Light, and then what is installed', async () => {
     await theme.reload()
     expect(ids()).not.toContain('dark')
     expect(ids()).not.toContain('light')
-    expect(theme.all).toHaveLength(4)
+    expect(theme.all).toHaveLength(5)
     installed('rose', 'Rose', PAIR)
     installed('warm-paper', 'Warm Paper', ONLY_LIGHT)
     await theme.reload()
-    expect(ids()).toEqual(['default', 'contrast', 'glass', 'wallpaper', 'file:rose', 'file:warm-paper'])
+    expect(ids()).toEqual(['default', 'contrast', 'graphite', 'glass', 'wallpaper', 'file:rose', 'file:warm-paper'])
     expect(theme.all.slice(0, 3).map((one) => one.name)).toEqual(BUILT_IN.slice(0, 3))
   })
   test('the built-in contrast theme brings its own palette, and the built-in carries both schemes', () => {
@@ -376,7 +377,7 @@ describe('what an older device wrote down', () => {
   test('nothing written down at all is a first launch, and not the built-in', () => {
     kept.removeItem('orden:theme')
     theme.init()
-    expect(theme.id).toBe('glass')
+    expect(theme.id).toBe('graphite')
     expect(theme.scheme).toBe('system')
   })
   test('a scheme already written down outranks either of those', () => {
@@ -396,7 +397,7 @@ describe('a folder that will not answer', () => {
     folder.listing = false
     await theme.reload()
     expect(theme.files.map((one) => one.name)).toEqual(['Rose', 'Warm Paper'])
-    expect(theme.all).toHaveLength(6)
+    expect(theme.all).toHaveLength(BUILT_IN.length + 2)
     expect(theme.id).toBe('file:rose')
     expect(kept.getItem('orden:theme')).toBe('file:rose')
   })
@@ -610,6 +611,38 @@ describe('a store copy of the contrast theme', () => {
     expect(theme.all.find((one) => one.id === 'file:rose')?.name).toBe('rose')
   })
 })
+describe('the store copy of Graphite, from before it was built in', () => {
+  const copy = () => stamped({ id: 'graphite', name: 'Graphite', author: 'Orden', version: '2.0.0' }, PAIR)
+  test('chosen on this device, is the built-in after the update', async () => {
+    folder.files.set('graphite', copy())
+    kept.setItem('orden:theme', 'file:graphite')
+    kept.setItem('orden:theme-scheme', 'light')
+    theme.init()
+    await theme.reload()
+    expect(theme.id).toBe('graphite')
+    expect(kept.getItem('orden:theme')).toBe('graphite')
+    expect(theme.all.filter((one) => one.name === 'Graphite')).toHaveLength(1)
+    expect(injected()).toBe(graphiteCss)
+  })
+  test('chosen, and the folder read while the picker tries another, is the built-in the picker goes back to', async () => {
+    folder.files.set('graphite', copy())
+    kept.setItem('orden:theme', 'file:graphite')
+    theme.init()
+    theme.preview('glass', 'system', 'green')
+    await theme.reload()
+    expect(theme.id).toBe('glass')
+    expect(theme.kept.id).toBe('graphite')
+    expect(kept.getItem('orden:theme')).toBe('graphite')
+  })
+  test('named by the account, is worn as the built-in and not written to the folder', async () => {
+    theme.init()
+    await theme.wearLook({ theme: 'file:graphite', scheme: 'dark', values: {}, css: copy() })
+    expect(theme.id).toBe('graphite')
+    expect(kept.getItem('orden:theme')).toBe('graphite')
+    expect(folder.files.has('graphite')).toBe(false)
+    expect(injected()).toBe(graphiteCss)
+  })
+})
 describe('answering a system that asks for more contrast', () => {
   test('is made once to a fresh install whose system asks, with the theme chosen, written down and not painted as contrast', () => {
     media.contrast = true
@@ -640,19 +673,18 @@ describe('answering a system that asks for more contrast', () => {
 })
 describe('a first launch', () => {
   beforeEach(() => kept.removeItem('orden:theme'))
-  test('is glass, in green, following the system, writing the accent down and not the theme', async () => {
+  test('is graphite, in green, following the system, writing the accent down and not the theme', () => {
     theme.init()
     expect(kept.getItem('orden:theme')).toBe(null)
     expect(kept.getItem('orden:theme-settings')).toBe(JSON.stringify({ '*': { accent: 'green' } }))
     expect(kept.getItem('orden:accent-given')).toBe('green')
-    await settled(() => injected() === glassCss)
-    expect(theme.id).toBe('glass')
+    expect(theme.id).toBe('graphite')
     expect(theme.scheme).toBe('system')
     expect(theme.accent).toBe('green')
-    expect(injected()).toBe(glassCss)
+    expect(injected()).toBe(graphiteCss)
     expect(painted['--accent']).toBe('#3fcf8e')
     theme.init()
-    expect(theme.id).toBe('glass')
+    expect(theme.id).toBe('graphite')
     expect(theme.accent).toBe('green')
   })
   test('keeps the green on any theme chosen after it, since the accent is the reader’s', () => {
@@ -666,7 +698,7 @@ describe('a first launch', () => {
     theme.init()
     theme.setAccent('teal')
     theme.init()
-    expect(theme.id).toBe('glass')
+    expect(theme.id).toBe('graphite')
     expect(theme.accent).toBe('teal')
     expect(kept.getItem('orden:accent-given')).toBe('')
   })
@@ -686,9 +718,9 @@ describe('a first launch', () => {
 })
 describe('an install on the built-in', () => {
   beforeEach(() => kept.removeItem('orden:theme-moved'))
-  test('moves to glass once, in green where no accent was ever chosen', () => {
+  test('moves to graphite once, in green where no accent was ever chosen', () => {
     theme.init()
-    expect(theme.id).toBe('glass')
+    expect(theme.id).toBe('graphite')
     expect(theme.accent).toBe('green')
     expect(kept.getItem('orden:theme')).toBe(null)
     expect(kept.getItem('orden:theme-moved')).toBe('yes')
@@ -709,14 +741,14 @@ describe('an install on the built-in', () => {
     kept.setItem('orden:theme-settings', JSON.stringify({ '*': { accent: 'teal' } }))
     kept.setItem('orden:theme-scheme', 'light')
     theme.init()
-    expect(theme.id).toBe('glass')
+    expect(theme.id).toBe('graphite')
     expect(theme.accent).toBe('teal')
     expect(theme.scheme).toBe('light')
   })
   test('the old spellings of the built-in move too', () => {
     kept.setItem('orden:theme', 'dark')
     theme.init()
-    expect(theme.id).toBe('glass')
+    expect(theme.id).toBe('graphite')
     expect(theme.scheme).toBe('dark')
   })
   test.each([true, false])('and one who picks the built-in again afterwards keeps it (new install: %s)', (fresh) => {
@@ -740,7 +772,7 @@ describe('an accent the first look gave', () => {
   test('the day’s yellow, on an install still on the first look, turns green once', () => {
     given('yellow')
     theme.init()
-    expect(theme.id).toBe('glass')
+    expect(theme.id).toBe('graphite')
     expect(theme.accent).toBe('green')
     expect(kept.getItem('orden:accent-given')).toBe('green')
     theme.setAccent('yellow')
@@ -751,6 +783,7 @@ describe('an accent the first look gave', () => {
     kept.setItem('orden:theme', 'glass')
     given('yellow')
     theme.init()
+    expect(theme.id).toBe('glass')
     expect(theme.accent).toBe('yellow')
     expect(kept.getItem('orden:accent-given')).toBe('')
   })

@@ -310,8 +310,14 @@ describe('keeping up with the catalogue', () => {
 describe('the stock themes', () => {
   const given = () => GIVEN_THEMES.map((id) => entry({ id, name: id }))
   test('every stock theme is given, so none waits for an Install press', () => {
-    expect([...GIVEN_THEMES].sort()).toEqual(['graphite', 'mono', 'newsprint', 'rose', 'solar', 'warm-paper'])
+    expect([...GIVEN_THEMES].sort()).toEqual(['mono', 'newsprint', 'rose', 'solar', 'warm-paper'])
     expect(GIVEN_THEMES.filter((id) => (RETIRED_THEMES as readonly string[]).includes(id))).toEqual([])
+  })
+  test('Graphite, built in now, is neither given nor offered, though the catalogue keeps it for older builds', async () => {
+    serving([...given(), entry({ id: 'graphite', name: 'Graphite' })])
+    await store.keepUp()
+    expect(folder.files.has('graphite')).toBe(false)
+    expect(store.themes.map((one) => one.id)).not.toContain('graphite')
   })
   test('a reader given the first three before gets the rest, and not a removed one again', async () => {
     localStorage.setItem('orden:themes-given', JSON.stringify(['graphite', 'rose', 'warm-paper']))
