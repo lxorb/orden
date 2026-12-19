@@ -49,6 +49,8 @@ describe('the static checks a landing runs', () => {
       readFileSync(resolve(import.meta.dirname, '../../../.github/workflows', name), 'utf8')
     expect(workflow('fulltest.yml')).toContain('run: bash scripts/static.sh\n')
     expect(workflow('check.yml').match(/run: bash scripts\/static\.sh\n/g)).toHaveLength(2)
-    expect(workflow('landcheck.yml')).toContain(`budgets='f=\n          bash scripts/static.sh || f="$f static"\n`)
+    expect(readFileSync(resolve(import.meta.dirname, '../../../scripts/land-plan.sh'), 'utf8')).toContain(
+      `budgets='f=\nbash scripts/static.sh || f="$f static"\n`,
+    )
   })
 })

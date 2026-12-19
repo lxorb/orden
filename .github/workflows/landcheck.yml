@@ -42,85 +42,10 @@ jobs:
         run: |
           git fetch -q origin "$BASE"
           base=$(git rev-parse FETCH_HEAD)
-          changed=$(git diff --name-only "$base...HEAD")
-          echo "Changed against $BASE:"; echo "$changed"
-          mods=$(node --input-type=module -e "const { findModules } = await import('./scripts/modules.mjs'); for (const m of findModules()) if (m.lang === 'ts') console.log(m.dir)" | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-)
-          desk=(); pkgs=(); every=false
-          while IFS= read -r f; do
-            [ -n "$f" ] || continue
-            case "$f" in
-              pnpm-lock.yaml | package.json | apps/desktop/package.json | apps/desktop/*.config.ts | apps/desktop/test/loads.ts | apps/desktop/test/chat-places.ts | apps/desktop/test/effects/jsdom-layout.ts | apps/desktop/src/lib/backend-ports.ts) every=true ;;
-            esac
-            case "$f" in
-              apps/desktop/src/* | apps/desktop/test/*)
-                m=$(while IFS= read -r d; do case "$f" in "$d"/*) echo "$d"; break ;; esac; done <<<"$mods")
-                if [ -n "$m" ]; then desk+=("${m#apps/desktop/}")
-                elif [[ "$f" == *.test.ts ]]; then desk+=("${f#apps/desktop/}")
-                else s=${f#apps/desktop/}; desk+=("${s%.*}"); fi ;;
-              packages/* | services/*)
-                p=$(cut -d/ -f1-2 <<<"$f")
-                if [ -f "$p/package.json" ] && jq -e .scripts.test "$p/package.json" >/dev/null; then pkgs+=("$p"); fi ;;
-            esac
-          done <<<"$changed"
-          git show "$GITHUB_SHA:scripts/neighbour-tests.mjs" >"$RUNNER_TEMP/neighbour-tests.mjs"
-          while IFS= read -r p; do
-            if [ -n "$p" ] && jq -e .scripts.test "$p/package.json" >/dev/null 2>&1; then pkgs+=("$p"); fi
-          done < <(node "$RUNNER_TEMP/neighbour-tests.mjs" packages <<<"$changed")
-          pkgs+=(services/sync)
-          parts=()
-          scans=$(cat scripts/scanning-tests.txt 2>/dev/null || true)
-          guards='git fetch -q --depth=1 origin "$GITHUB_SHA"
-          git show "$GITHUB_SHA:scripts/guard-failures.mjs" >"$RUNNER_TEMP/guard-failures.mjs"
-          node "$RUNNER_TEMP/guard-failures.mjs" landcheck'
-          if [ "$every" = true ]; then
-            echo "::notice::This change touches the test setup, so every desktop test runs; a test that also fails on the base does not fail the landing."
-            parts+=("$(jq -nc --arg cmd "$guards --all" '{name: "desktop (all)", cmd: $cmd}')")
-          elif [ ${#desk[@]} -gt 0 ]; then
-            mapfile -t desk < <(printf '%s\n' "${desk[@]}" | sort -u)
-            parts+=("$(jq -nc --arg cmd "pnpm --filter @orden/desktop exec vitest run --passWithNoTests $(printf '%q ' "${desk[@]}")" '{name: "desktop", cmd: $cmd}')")
-          fi
-          if [ "$every" != true ]; then
-            parts+=("$(jq -nc --arg cmd "$guards" '{name: "desktop guards", cmd: $cmd}')")
-            near=$({ node "$RUNNER_TEMP/neighbour-tests.mjs" list <<<"$changed"; sed -n 's#^apps/desktop/##p' <<<"$scans"; } | sort -u)
-            of=$((($(grep -c . <<<"$near" || true) + 249) / 250))
-            for ((i = 0; i < of; i++)); do
-              files=$(awk -v of="$of" -v i="$i" 'NR % of == i' <<<"$near" | while IFS= read -r one; do printf '%q ' "$one"; done)
-              parts+=("$(jq -nc --arg name "desktop neighbours $((i + 1))/$of" --arg cmd "$guards $files" '{name: $name, cmd: $cmd}')")
-            done
-          fi
-          for p in $(printf '%s\n' "${pkgs[@]}" | sort -u); do
-            parts+=("$(jq -nc --arg name "$p" --arg cmd "pnpm --filter ./$p test" '{name: $name, cmd: $cmd}')")
-          done
-          elsewhere='f='
-          for p in $(grep -oE '^(packages|services)/[^/]+' <<<"$scans" | sort -u); do
-            [[ " ${pkgs[*]} " == *" $p "* ]] && continue
-            files=$(grep "^$p/" <<<"$scans" | while IFS= read -r one; do printf '%q ' "${one#"$p"/}"; done)
-            elsewhere+="
-          pnpm --filter ./$p exec vitest run --passWithNoTests $files|| f=\"\$f $p\""
-          done
-          if [ "$elsewhere" != 'f=' ]; then
-            elsewhere+='
-          echo "FAILED PACKAGES:${f:- none}"
-          [ -z "$f" ]'
-            parts+=("$(jq -nc --arg cmd "$elsewhere" '{name: "package scans", cmd: $cmd}')")
-          fi
-          parts+=("$(jq -nc '{name: "check", cmd: "pnpm check"}')")
-          lint=$({ echo "$changed"; git diff --name-only "$base~30" "$base"; } | grep -E '\.(ts|svelte|js|mjs|cjs)$' | sort -u |
-            while IFS= read -r one; do if [ -f "$one" ]; then printf '%q ' "$one"; fi; done)
-          if grep -qE '^(eslint\.config\.js|scripts/modules\.mjs|pnpm-lock\.yaml|(.*/)?module\.json|(.*/)?package\.json|(.*/)?tsconfig[^/]*\.json)$' <<<"$changed"; then lint=.; fi
-          budgets='f=
-          bash scripts/static.sh || f="$f static"
-          node scripts/ios-app.mjs --plists || f="$f ios-plists"
-          (cd apps/desktop && pnpm exec vitest run test/weight.test.ts) || f="$f budgets"'
-          [ -z "$lint" ] || budgets+="
-          NODE_OPTIONS=--max-old-space-size=12288 pnpm exec eslint $lint || f=\"\$f eslint\""
-          budgets+='
-          echo "FAILED STEPS:${f:- none}"
-          [ -z "$f" ]'
-          parts+=("$(jq -nc --arg cmd "$budgets" '{name: "budgets", cmd: $cmd}')")
-          json=$(printf '%s\n' "${parts[@]}" | jq -sc .)
-          echo "Parts: $(jq -r 'map(.name) | join(", ")' <<<"$json")"
-          echo "parts=$json" >>"$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/plan"
+          for f in land-plan.sh neighbour-tests.mjs; do git show "$GITHUB_SHA:scripts/$f" >"$RUNNER_TEMP/plan/$f"; done
+          bash "$RUNNER_TEMP/plan/land-plan.sh" "$base" "$RUNNER_TEMP/plan/parts.json"
+          { printf parts=; cat "$RUNNER_TEMP/plan/parts.json"; } >>"$GITHUB_OUTPUT"
           echo "base=$base" >>"$GITHUB_OUTPUT"
 
   part:

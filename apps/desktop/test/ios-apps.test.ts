@@ -227,7 +227,7 @@ describe('the iPhone apps (#2286)', () => {
   test('are checked on every landing, on Linux, without a Mac', () => {
     const said = execFileSync('node', [join(ROOT, 'scripts', 'ios-app.mjs'), '--plists'], { encoding: 'utf8' })
     for (const app of OWN) expect(said, app).toContain(`${app}: ${SCHEMES[app]}://`)
-    const landcheck = readFileSync(join(ROOT, '.github', 'workflows', 'landcheck.yml'), 'utf8')
-    expect(landcheck).toContain('node scripts/ios-app.mjs --plists || f="$f ios-plists"')
+    const plan = readFileSync(join(ROOT, 'scripts', 'land-plan.sh'), 'utf8')
+    expect(plan).toContain('node scripts/ios-app.mjs --plists || f="$f ios-plists"')
   })
 })

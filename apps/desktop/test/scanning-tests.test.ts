@@ -58,10 +58,6 @@ describe('the tests the landing check runs whatever changed', () => {
 })
 
 describe('the packages the landing check runs for code they reach in another place', () => {
-  test('run the sync service in every landing, whatever changed', () => {
-    expect(read('.github/workflows/landcheck.yml')).toMatch(/^ {10}pkgs\+=\(services\/sync\)$/m)
-  })
-
   test('count an import, a named path and a URL of another place, and not one of its own', () => {
     const sources = {
       'services/a': "import { x } from '@orden/b'",

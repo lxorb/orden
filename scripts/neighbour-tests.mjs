@@ -93,11 +93,11 @@ export function packageNeighbours(changed, sources, modules) {
 }
 
 export function packageSources(root) {
-  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'packages', 'services'], {
+  const files = execFileSync('git', ['ls-files', '-coz', '--exclude-standard', 'packages', 'services'], {
     cwd: root,
     encoding: 'utf8',
   })
-    .split('\n')
+    .split('\0')
     .filter((file) => /\.(ts|mts|mjs|js|svelte)$/.test(file) && existsSync(join(root, file)))
   const sources = {}
   for (const file of files) {
@@ -108,8 +108,8 @@ export function packageSources(root) {
 }
 
 export const testFiles = (root) =>
-  execFileSync('git', ['ls-files', '-co', '--exclude-standard', '*.test.ts'], { cwd: root, encoding: 'utf8' })
-    .split('\n')
+  execFileSync('git', ['ls-files', '-coz', '--exclude-standard', '*.test.ts'], { cwd: root, encoding: 'utf8' })
+    .split('\0')
     .filter((file) => file && existsSync(join(root, file)))
 
 if (process.argv[2] === 'list') {
