@@ -1,6 +1,15 @@
 import { settledTurn, TURN_DEADBAND, turnedBy } from '../../camera/src/api'
 import type { InkPoint, InkTool, Shape, Side } from '@orden/markdown/canvas'
-import { type Box, type HandleId, type PenAsk, type Point, rubbedBetween, within } from '../../plane/src/api'
+import {
+  assisted,
+  type Box,
+  type HandleId,
+  type PenAsk,
+  type Point,
+  rubbedBetween,
+  tidyShape,
+  within,
+} from '../../plane/src/api'
 
 export type Tool = 'select' | 'hand' | 'draw' | 'erase' | 'lasso' | PutTool
 export type PutTool = 'text' | 'words' | 'file' | 'picture' | 'link' | 'group' | Shape
@@ -118,7 +127,6 @@ export type Effect =
   | { do: 'zoom'; at: Point; by: number }
   | { do: 'turn'; at: Point; by: number }
   | { do: 'menu'; at: Point }
-  | { do: 'assist' }
 export interface PendingStroke {
   tool: InkTool
   size: number
@@ -153,7 +161,7 @@ type Gesture =
   | { kind: 'connect'; id: string; side: Side; to: Point }
   | { kind: 'reconnect'; edge: string; end: EdgeEnd; to: Point }
   | { kind: 'pull'; tool: PutTool; from: Point; to: Point; fromNode: string | null }
-  | { kind: 'draw'; stroke: PendingStroke; id: number; leaves?: boolean }
+  | { kind: 'draw'; stroke: PendingStroke; id: number; leaves?: boolean; shaped?: true }
   | { kind: 'erase'; whole: boolean; id: number; last: Point; lastScreen: Point }
   | { kind: 'lasso'; from: Point; points: Point[]; box: boolean; cards?: boolean; sprung?: boolean; clicks?: boolean }
   | { kind: 'ink'; how: 'move' | HandleId | 'turn'; box: Box; from: Point }
@@ -671,7 +679,7 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
     case 'pull':
       return { machine: { ...machine, gesture: { ...one, to: input.at } }, effects: [] }
     case 'draw': {
-      if (input.id !== one.id) return { machine, effects: [] }
+      if (input.id !== one.id || one.shaped) return { machine, effects: [] }
       const points = input.samples.length ? input.samples : []
       if (!points.length) return { machine, effects: [] }
       return {
@@ -879,7 +887,7 @@ function onUp(machine: Machine, input: Extract<Input, { kind: 'up' }>, context: 
 function onHeld(machine: Machine, at: Point, context: Context): Step {
   const one = machine.gesture
   if (!one) return { machine, effects: [] }
-  if (one.kind === 'draw') return { machine, effects: context.straighten ? [{ do: 'assist' }] : [] }
+  if (one.kind === 'draw') return { machine: context.straighten ? shaped(machine, one) : machine, effects: [] }
   if (one.kind === 'pan' && one.bare && !one.moved && machine.driver?.kind === 'touch') {
     return {
       machine: { ...machine, gesture: { kind: 'armed', id: one.id, at, screen: one.screen } },
@@ -890,6 +898,15 @@ function onHeld(machine: Machine, at: Point, context: Context): Step {
     return { machine: { ...machine, gesture: null }, effects: [{ do: 'menu', at }] }
   }
   return { machine, effects: [] }
+}
+function shaped(machine: Machine, one: Extract<Gesture, { kind: 'draw' }>): Machine {
+  const stroke = { id: 'live', ...one.stroke }
+  const shape = assisted(stroke)
+  if (!shape) return machine
+  return {
+    ...machine,
+    gesture: { ...one, shaped: true, stroke: { ...one.stroke, points: tidyShape(stroke, shape).points } },
+  }
 }
 const angleOf = (one: Point, other: Point): number => Math.atan2(other.y - one.y, other.x - one.x)
 function planeDelta(dx: number, dy: number, context: Context): { dx: number; dy: number } {

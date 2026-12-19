@@ -12,8 +12,8 @@ import {
   step,
   type Tool,
 } from './pointer'
-import type { InkStroke } from '@orden/markdown/canvas'
-import { nearStroke } from '../../plane/src/api'
+import type { InkPoint, InkStroke } from '@orden/markdown/canvas'
+import { nearStroke, tidyShape } from '../../plane/src/api'
 import { RUB, STROKE_RUB } from './pens.svelte'
 
 const HERE = { x: 0, y: 0 }
@@ -435,10 +435,6 @@ describe('drawing', () => {
     const strokes = effects.filter((one) => one.do === 'stroke')
     expect(strokes).toHaveLength(1)
     expect(strokes[0]?.do === 'stroke' && strokes[0].stroke.points).toHaveLength(1)
-  })
-  test('a held pen asks for its shape to be tidied', () => {
-    const { effects } = play([down({ pointer: 'pen' }), { kind: 'held', at: HERE }], where)
-    expect(verbs(effects)).toContain('assist')
   })
   test('the pen button rubs out whatever the tool is', () => {
     const { machine, effects } = play([down({ pointer: 'pen', asks: 'erase' })], context({ tool: 'draw' }))
@@ -996,19 +992,74 @@ describe('the lasso pulled out as a box', () => {
   })
 })
 describe('straightening what was drawn', () => {
-  test('is what a held stroke asks for when the pen has been told to', () => {
-    const { effects } = play(
-      [down({ pointer: 'pen' }), { kind: 'held', at: HERE }],
-      context({ tool: 'draw', straighten: true }),
+  const ink = (x: number, y: number) => ({ x, y, pressure: 0.5, tiltX: 0, tiltY: 0, t: x + y })
+  const corners = [ink(0, 0), ink(100, 0), ink(100, 80), ink(0, 80), ink(0, 0)]
+  const box = corners.slice(1).flatMap((to, side) => {
+    const from = corners[side]!
+    return Array.from({ length: 8 }, (_one, at) =>
+      ink(from.x + ((to.x - from.x) * (at + 1)) / 8, from.y + ((to.y - from.y) * (at + 1)) / 8),
     )
-    expect(verbs(effects)).toContain('assist')
   })
-  test('is left alone when it has not', () => {
+  const onward = [ink(40, 30), ink(80, 60), ink(160, 120)]
+  function drawn(straighten: boolean, path: InkPoint[] = box) {
     const { effects } = play(
-      [down({ pointer: 'pen' }), { kind: 'held', at: HERE }],
-      context({ tool: 'draw', straighten: false }),
+      [
+        down({ pointer: 'pen', sample: ink(0, 0) }),
+        move(HERE, { samples: path }),
+        { kind: 'held', at: HERE },
+        ...onward.map((one) => move(one, { samples: [one] })),
+        { kind: 'held', at: HERE },
+        up(onward.at(-1)!),
+      ],
+      context({ tool: 'draw', straighten }),
     )
-    expect(verbs(effects)).not.toContain('assist')
+    const strokes = effects.flatMap((one) => (one.do === 'stroke' ? [one.stroke] : []))
+    expect(strokes).toHaveLength(1)
+    return strokes[0]!.points
+  }
+  test('lands a held box as the box alone, wherever the pen goes before it lifts', () => {
+    const pen = context().pen
+    const shape = tidyShape({ id: 'live', ...pen, points: [ink(0, 0), ...box] }, 'rectangle')
+    expect(drawn(true)).toEqual(shape.points)
+  })
+  test('is left alone when the pen has not been told to', () => {
+    expect(drawn(false)).toEqual([ink(0, 0), ...box, ...onward])
+  })
+  test.each([
+    ['erase', 'erase'],
+    ['lasso', 'lasso'],
+  ] as const)('gives way to the pen button set to %s, as a stroke still being drawn does', (asks, kind) => {
+    const penned = { kind: 'penned', id: 1, at: HERE, sample: ink(0, 0), asks, hit: NOTHING } as const
+    const where = context({ tool: 'draw' })
+    for (const before of [[], [{ kind: 'held', at: HERE } as const]]) {
+      const { machine } = play(
+        [down({ pointer: 'pen', sample: ink(0, 0) }), move(HERE, { samples: box }), ...before, penned],
+        where,
+      )
+      expect(machine.gesture?.kind).toBe(kind)
+    }
+  })
+  test('lands as the box when a second finger comes down on the glass a while after', () => {
+    const { machine, effects } = play(
+      [
+        down({ pointer: 'touch', sample: ink(0, 0) }),
+        move(HERE, { samples: box }),
+        { kind: 'held', at: HERE },
+        down({ id: 2, pointer: 'touch', time: 900 }),
+        up(HERE, { id: 2 }),
+        ...onward.map((one) => move(one, { samples: [one] })),
+        up(HERE),
+      ],
+      context({ tool: 'draw' }),
+    )
+    const pen = context().pen
+    const shape = tidyShape({ id: 'live', ...pen, points: [ink(0, 0), ...box] }, 'rectangle')
+    expect(effects.flatMap((one) => (one.do === 'stroke' ? [one.stroke.points] : []))).toEqual([shape.points])
+    expect(machine.gesture).toBeNull()
+  })
+  test('leaves a held scribble that is no shape to go on drawing', () => {
+    const scribble = Array.from({ length: 20 }, (_one, at) => ink(at * 5, Math.round(Math.sin(at) * 30)))
+    expect(drawn(true, scribble)).toEqual([ink(0, 0), ...scribble, ...onward])
   })
   test('is not the menu, whatever a pen is holding', () => {
     const spacing = step(start(), { kind: 'space', down: true }, context()).machine

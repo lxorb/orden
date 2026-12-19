@@ -55,10 +55,8 @@
     Contacts,
     hovering,
     Stylus,
-    assisted,
     leadPoint,
     penFelt,
-    tidyShape,
     transformed,
     inkColour,
     readPalette,
@@ -746,22 +744,7 @@
         stopHolding()
         showMenu(effect.at)
         break
-      case 'assist':
-        assistShape()
-        break
     }
-  }
-  function assistShape() {
-    const one = machine.gesture
-    if (one?.kind !== 'draw') return
-    const stroke = { id: 'live', ...one.stroke }
-    const shape = assisted(stroke)
-    if (!shape) return
-    machine = {
-      ...machine,
-      gesture: { ...one, stroke: { ...one.stroke, points: tidyShape(stroke, shape).points } },
-    }
-    predicted = []
   }
   const contacts = new Contacts()
   const stylus = new Stylus({
@@ -1582,7 +1565,7 @@
     <CanvasInk
       ink={inkShown}
       live={liveShown}
-      ahead={predicted}
+      ahead={gesture?.kind === 'draw' && !gesture.shaped ? predicted : []}
       {camera}
       width={spanX}
       height={spanY}

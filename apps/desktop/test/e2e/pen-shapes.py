@@ -133,6 +133,8 @@ def pen_stroke(
     tilt: tuple[float, float] = (0, 0),
     kind: str = "pen",
     pause: int = 8,
+    still: int = 0,
+    onward: list[tuple[float, float]] | None = None,
 ) -> None:
     def send(what: str, x: float, y: float, force: float, held: int, changed: str = "") -> None:
         cdp.send(
@@ -154,14 +156,14 @@ def pen_stroke(
     send("mousePressed", first[0], first[1], pressure if pressure is not None else 0.4, buttons)
     held = buttons
     turn = len(points) // 2
-    for at, (x, y) in enumerate(points[1:], start=1):
+    for at, (x, y) in enumerate(points[1:] + (onward or []), start=1):
         if halfway is not None and at == turn:
             held = halfway
-        share = at / (len(points) - 1)
+        share = min(1, at / (len(points) - 1))
         force = pressure if pressure is not None else 0.35 + 0.6 * (1 - abs(0.5 - share) * 2)
         send("mouseMoved", x, y, force, held)
-        page.wait_for_timeout(pause)
-    last = points[-1]
+        page.wait_for_timeout(pause + (still if at == len(points) - 1 else 0))
+    last = (onward or points)[-1]
     send("mouseReleased", last[0], last[1], 0, 0, pressed(held))
     page.wait_for_timeout(250)
 def hover(page: Page, cdp, points: list[tuple[float, float]], buttons: int = 0) -> None:
@@ -402,6 +404,33 @@ def drive_surface(browser) -> None:
             fail("a menu opened under a hovering pen holding its barrel button")
         else:
             say("a barrel button held over the glass opens no menu")
+        wipe(page)
+        tool(page, "d")
+        box = plane(page)
+        left, top = box["x"] + box["width"] / 2 - 120, box["y"] + box["height"] / 2 - 90
+        corners = [(left, top), (left + 240, top), (left + 240, top + 180), (left, top + 180), (left, top)]
+        around = [
+            (one[0] + (other[0] - one[0]) * step / 8, one[1] + (other[1] - one[1]) * step / 8)
+            for one, other in zip(corners, corners[1:])
+            for step in range(8)
+        ] + [corners[-1]]
+        onward = [(left + 240 + step * 30, top + 180 + step * 20) for step in range(1, 6)]
+        pen_stroke(page, cdp, around, pause=24, still=900, onward=onward)
+        settled(page)
+        boxed = ink_of(page)
+        held_box = points_of(boxed[0]) if len(boxed) == 1 else []
+        scale = camera_of(page)["scale"]
+        room = 2 * boxed[0].get("size", 0) if held_box else 0
+        across = max(p["x"] for p in held_box) - min(p["x"] for p in held_box) if held_box else 0
+        down = max(p["y"] for p in held_box) - min(p["y"] for p in held_box) if held_box else 0
+        if not held_box or across > 240 / scale + room or down > 180 / scale + room:
+            fail(
+                f"a box held until it snapped took the pen's way on after it"
+                f" ({len(held_box)} points, {across:.0f} by {down:.0f} at scale {scale})"
+            )
+        else:
+            say("a box held until it snapped lands as the box, wherever the pen goes before it lifts")
+        shot(page, "pen-shape-surface-held-box")
         check_hover(page, cdp, "surface")
     finally:
         context.close()
