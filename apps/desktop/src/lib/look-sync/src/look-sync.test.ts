@@ -7,6 +7,7 @@ import { OwedMark } from './owed-mark'
 const DARK_GLASS: Look = { theme: 'glass', scheme: 'dark', values: { '*': { accent: 'blue' } } }
 const LIGHT_ROSE: Look = { theme: 'file:rose', scheme: 'light', values: {}, css: ':root{}' }
 const CLASSIC: Look = { theme: 'default', scheme: 'system', values: {} }
+const FIRST: Look = { theme: 'graphite', scheme: 'system', values: { '*': { accent: 'green' } } }
 interface Server {
   settings: Map<string, Record<string, unknown>>
   devices: Set<Device>
@@ -18,6 +19,8 @@ interface Device {
   account: AccountDouble
   sync: LookSync
   worn: Look
+  given: boolean
+  firstFails: boolean
   pick(look: Look): void
   hear(): void
   settle(): Promise<void>
@@ -39,6 +42,8 @@ function device(
   const one: Device = {
     account,
     worn: start,
+    given: false,
+    firstFails: false,
     sync: new LookSync({
       owing: new OwedMark('orden:look-owed', account, {
         read: (key) => kept.get(key) ?? null,
@@ -54,9 +59,16 @@ function device(
         },
         write: (who) => void kept.set('orden:look-holder', who),
       },
-      plain: () => CLASSIC,
+      given: () => one.given,
+      wearFirst: () => {
+        if (one.firstFails) return Promise.reject(new Error('not worn'))
+        one.worn = FIRST
+        one.given = true
+        return Promise.resolve()
+      },
       look: () => one.worn,
       wear: (look) => {
+        if (JSON.stringify(look) !== JSON.stringify(one.worn)) one.given = false
         one.worn = look
         return Promise.resolve()
       },
@@ -76,6 +88,7 @@ function device(
     }),
     pick: (look) => {
       one.worn = look
+      one.given = false
       one.sync.picked()
     },
     hear: () => {
@@ -88,6 +101,11 @@ function device(
   }
   account.forgetWithSession(() => one.sync.forget())
   server.devices.add(one)
+  return one
+}
+function unpicked(): Device {
+  const one = device(FIRST)
+  one.given = true
   return one
 }
 function signIn(one: Device): Promise<void> {
@@ -175,7 +193,7 @@ describe('a theme that follows the account', () => {
     expect(server.settings.get('a')?.look).toEqual(CLASSIC)
     expect(one.worn).toEqual(CLASSIC)
   })
-  test('is the account’s own: the next account on the device starts plain, and the first gets its own back', async () => {
+  test('is the account’s own: the next account on the device starts on the first look, given and not picked, and the first gets its own back', async () => {
     const one = device(CLASSIC)
     await signIn(one)
     one.pick(DARK_GLASS)
@@ -184,13 +202,28 @@ describe('a theme that follows the account', () => {
     one.account.signOut()
     one.account.signInAs('b')
     await signIn(one)
-    expect(one.worn).toEqual(CLASSIC)
-    expect(server.settings.get('b')?.look).toEqual(CLASSIC)
+    expect(one.worn).toEqual(FIRST)
+    expect(one.given).toBe(true)
+    expect(server.settings.get('b')?.look).toBeUndefined()
     one.account.signOut()
     one.account.signInAs('a')
     await signIn(one)
     expect(one.worn).toEqual(DARK_GLASS)
     expect(server.settings.get('a')?.look).toEqual(DARK_GLASS)
+  })
+  test('never gives the next account the last one’s look when the first look could not be put on', async () => {
+    const one = device(CLASSIC)
+    await signIn(one)
+    one.pick(DARK_GLASS)
+    await settled(one)
+    one.account.signOut()
+    one.account.signInAs('b')
+    one.firstFails = true
+    await expect(signIn(one)).rejects.toThrow()
+    one.firstFails = false
+    await signIn(one)
+    expect(one.worn).toEqual(FIRST)
+    expect(server.settings.get('b')?.look).toBeUndefined()
   })
   test('keeps what a device wore before its first account ever signed in', async () => {
     const one = device(LIGHT_ROSE, null)
@@ -253,5 +286,39 @@ describe('a theme picked while the account could not hear it', () => {
     await signIn(one)
     expect(one.worn).toEqual(DARK_GLASS)
     expect(server.settings.get('a')?.look).toEqual(DARK_GLASS)
+  })
+})
+describe('a look nobody picked', () => {
+  test('stays off an account that holds none, so the device keeps following the first look', async () => {
+    const one = unpicked()
+    await signIn(one)
+    expect(server.settings.get('a')?.look).toBeUndefined()
+    expect(one.given).toBe(true)
+  })
+  test('goes to the account once someone picks, made before the account was there or after', async () => {
+    const before = device(FIRST, null)
+    before.pick({ ...FIRST, scheme: 'dark' })
+    before.account.signInAs('a')
+    await signIn(before)
+    expect(server.settings.get('a')?.look).toEqual({ ...FIRST, scheme: 'dark' })
+    server.settings.clear()
+    const after = unpicked()
+    await signIn(after)
+    after.pick(FIRST)
+    await settled(after)
+    expect(server.settings.get('a')?.look).toEqual(FIRST)
+  })
+  test('on two devices: the account stays empty while neither picks, and takes the pick of the one that does', async () => {
+    const laptop = unpicked()
+    const phone = unpicked()
+    await signIn(laptop)
+    await signIn(phone)
+    expect(server.settings.get('a')?.look).toBeUndefined()
+    phone.pick(LIGHT_ROSE)
+    await settled(laptop, phone)
+    expect(server.settings.get('a')?.look).toEqual(LIGHT_ROSE)
+    expect(laptop.worn).toEqual(LIGHT_ROSE)
+    await signIn(laptop)
+    expect(laptop.worn).toEqual(LIGHT_ROSE)
   })
 })

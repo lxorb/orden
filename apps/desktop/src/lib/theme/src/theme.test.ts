@@ -135,9 +135,10 @@ const { chosenFirst } = await import('./theme.svelte')
 const { stamped, stampOf } = await import('./stamp')
 let theme: typeof import('./theme.svelte').theme
 let chrome: typeof import('./chrome.svelte').chrome
+let firstLook = { theme: '', accent: '' }
 async function freshModules() {
   vi.resetModules()
-  ;({ theme } = await import('./theme.svelte'))
+  ;({ theme, FIRST_LOOK: firstLook } = await import('./theme.svelte'))
   ;({ chrome } = await import('./chrome.svelte'))
   await Promise.all([
     import('../../theme-ports'),
@@ -714,6 +715,46 @@ describe('a first launch', () => {
     theme.init()
     expect(theme.offerContrast).toBe(true)
     expect(theme.id).toBe('contrast')
+  })
+})
+describe('a look nobody picked', () => {
+  beforeEach(() => kept.removeItem('orden:theme'))
+  test('is given on a first launch and follows the first look when the app changes it', async () => {
+    theme.init()
+    expect(theme.given()).toBe(true)
+    Object.assign(firstLook, { theme: 'contrast', accent: 'teal' })
+    theme.init()
+    expect(theme.given()).toBe(true)
+    expect(theme.kept).toEqual({ id: 'contrast', scheme: 'system', accent: 'teal' })
+  })
+  test.each<[string, () => unknown]>([
+    ['the first theme chosen by name', () => theme.select('graphite')],
+    ['the first accent chosen by name', () => theme.setAccent('green')],
+    ['a scheme', () => theme.setScheme('dark')],
+    ['a setting of a theme', () => theme.setFor('glass', 'tint', 40)],
+    ['a look worn from the account', () => theme.wearLook({ theme: 'glass', scheme: 'system', values: {} })],
+  ])('is no longer given once %s is on it, then or after a relaunch', async (_name, pick) => {
+    theme.init()
+    await pick()
+    expect(theme.given()).toBe(false)
+    theme.init()
+    expect(theme.given()).toBe(false)
+  })
+  test('is not the contrast theme answered to a system that asks for more contrast, which goes to the account like a pick', () => {
+    media.contrast = true
+    theme.init()
+    expect(theme.id).toBe('contrast')
+    expect(theme.given()).toBe(false)
+  })
+  test('is given again when the device goes back to the first look for the next account', async () => {
+    theme.init()
+    theme.select('contrast')
+    theme.setAccent('teal')
+    await theme.wearFirst()
+    expect(theme.given()).toBe(true)
+    expect(theme.kept).toEqual({ id: 'graphite', scheme: 'system', accent: 'green' })
+    theme.init()
+    expect(theme.given()).toBe(true)
   })
 })
 describe('an install on the built-in', () => {

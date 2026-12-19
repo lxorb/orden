@@ -1,7 +1,7 @@
 import { whenLoaded } from '@orden/contracts'
 import { lookIn, type Look } from '@orden/sync-core'
 import { untrack } from 'svelte'
-import { FIRST_LOOK, SHARED, theme } from '../../theme/src/api'
+import { theme } from '../../theme/src/api'
 import { carried } from './carried'
 import { LookSync } from './look-sync'
 import { OwedMark } from './owed-mark'
@@ -33,12 +33,8 @@ export async function syncLook(following: Following = {}): Promise<void> {
       read: () => storedText(HOLDER),
       write: (who) => keep(HOLDER, who),
     },
-    plain: () => ({
-      theme: FIRST_LOOK.theme,
-      scheme: 'system',
-      values: { [SHARED]: { accent: FIRST_LOOK.accent } },
-      css: '',
-    }),
+    given: () => theme.given(),
+    wearFirst: () => theme.wearFirst(),
     look: () => (following.picksNoTheme ? carried(theme.look(), lookIn(heardSettings()?.look)) : theme.look()),
     wear: (look) => theme.wearLook(wearable(look)),
     read: async (token) => {

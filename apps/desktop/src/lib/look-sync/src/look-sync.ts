@@ -6,7 +6,8 @@ export interface LookWorld {
   token(): string | null
   who(): string | null
   holder: { read(): string | null; write(who: string): void }
-  plain(): Look
+  given(): boolean
+  wearFirst(): Promise<void>
   look(): Look
   wear(look: Look): Promise<void>
   read(token: string): Promise<{ look?: unknown }>
@@ -29,9 +30,9 @@ export class LookSync {
     const who = this.world.who()
     const holder = this.world.holder.read()
     if (who && holder !== who) {
-      this.world.holder.write(who)
-      if (holder !== null) await this.world.wear(this.world.plain())
+      if (holder !== null) await this.world.wearFirst()
       if (this.session !== session) return
+      this.world.holder.write(who)
     }
     const owing = this.owed || (this.world.owing.standing && this.saving === 0)
     if (owing) await this.push(token, this.world.owing.mark())
@@ -46,7 +47,7 @@ export class LookSync {
     if (this.session !== session || this.sent !== asked || this.saving > 0) return
     const theirs = lookIn(remote.look)
     if (theirs) await this.world.wear(theirs)
-    else await this.push(token, 0)
+    else if (!this.world.given()) await this.push(token, 0)
   }
   forget(): void {
     this.session++

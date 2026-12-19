@@ -112,6 +112,9 @@ const GLASS: ThemeInfo = {
   own: () => looks().then((port) => port.glassSettings()),
 }
 export const FIRST_LOOK = { theme: GRAPHITE.id, accent: 'green' }
+function firstLook(): Look {
+  return { theme: FIRST_LOOK.theme, scheme: 'system', values: { [SHARED]: { accent: FIRST_LOOK.accent } } }
+}
 const GIVEN_KEY = 'orden:accent-given'
 const GIVEN_BEFORE = 'yellow'
 const MOVED_KEY = 'orden:theme-moved'
@@ -453,6 +456,18 @@ class Themes {
     this.trying = {}
     this.wearId(id)
     for (const run of this.wearers) run()
+  }
+  given(): boolean {
+    return (
+      storedText(STORAGE_KEY) === null &&
+      storedText(GIVEN_KEY) === FIRST_LOOK.accent &&
+      JSON.stringify({ ...this.look(), css: undefined }) === JSON.stringify(firstLook())
+    )
+  }
+  async wearFirst() {
+    await this.wearLook(firstLook())
+    forget(STORAGE_KEY)
+    keep(GIVEN_KEY, FIRST_LOOK.accent)
   }
   private wornAs(id: string, css = ''): string {
     const file = this.files.find((one) => one.id === id)
