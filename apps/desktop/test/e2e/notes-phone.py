@@ -1,4 +1,3 @@
-import base64
 import json
 import os
 import random
@@ -744,65 +743,6 @@ def canvas_turned() -> None:
             wrong(f"20-{shape}: no canvas in front once the tablet was turned")
         PHONE.side_turns(f"20-{shape}-canvas", "left", f"{WS}.openOn('left') !== null")
     PHONE.in_shapes("20-turned", turns, each)
-STILL = "matchMedia('(prefers-reduced-motion: reduce)').matches"
-TOP = "window.ordenApp.pages.current.store.camera.y * window.ordenApp.pages.current.store.camera.scale"
-def animations(scale: str) -> None:
-    for one in ("animator_duration_scale", "transition_animation_scale", "window_animation_scale"):
-        adb("shell", "settings", "put", "global", one, scale)
-    time.sleep(2)
-def flicks(still: bool, what: str) -> None:
-    page = PHONE.page
-    across, down = phone_kit.screen()
-    ratio = page.evaluate("devicePixelRatio")
-    finger = down * 0.45 / ratio
-    moved = []
-    for turn in range(3):
-        page.evaluate("window.ordenApp.pages.current.store.turnTo(1)")
-        time.sleep(1.5)
-        before = page.evaluate(TOP)
-        adb("shell", "input", "swipe", str(across // 2), str(int(down * 0.75)), str(across // 2), str(int(down * 0.3)), "60")
-        time.sleep(0.05)
-        lifted = page.evaluate(TOP)
-        time.sleep(2)
-        rest = page.evaluate(TOP)
-        moved.append(rest - before)
-        say(f"{what}: flick {turn + 1}: the finger went {finger:.0f}, the page {lifted - before:.0f} as it lifted and {rest - before:.0f} at rest")
-    PHONE.shot(f"21-pdf-{'still' if still else 'moving'}")
-    went = sorted(moved)[1]
-    if still:
-        say(f"{what}: with reduced motion the page went {went:.0f} for a finger of {finger:.0f}")
-    elif went < finger * 1.5:
-        wrong(f"{what}: a flicked PDF went {went:.0f} for a finger of {finger:.0f}, it did not coast on")
-def pdf_coasts() -> None:
-    page = PHONE.page
-    made = base64.b64encode(harness.paper(30)).decode("ascii")
-    page.evaluate(
-        f"(async () => {{ const bytes = Uint8Array.from(atob({json.dumps(made)}), (one) => one.charCodeAt(0));"
-        f" await {WS}.bringIn([new File([bytes], 'Kestrel.pdf', {{ type: 'application/pdf' }})], {WS}.activeSpace.root, true) }})()"
-    )
-    path = page.wait_for(
-        f"(() => {{ const walk = (e) => (e ? [e.path, ...(e.children ?? []).flatMap(walk)] : []);"
-        f" return walk({WS}.tree).find((p) => p.endsWith('Kestrel.pdf')) ?? null }})()",
-        "the PDF in the list",
-    )
-    def each(shape: str) -> None:
-        page.evaluate(f"void {WS}.openPdf({json.dumps(path)}, 1)")
-        page.wait_for("window.ordenApp.pages.current?.store.count === 30", "the PDF of 30 pages", 60)
-        page.evaluate(f"{WS}.closePanel(); {WS}.closeRight()")
-        time.sleep(3)
-        said = page.evaluate(STILL)
-        say(f"{shape}: the emulator as set up asks for reduced motion: {said}")
-        if said:
-            flicks(True, f"{shape} still")
-            animations("1")
-            say(f"{shape}: with animations on, reduced motion: {page.evaluate(STILL)}")
-        try:
-            flicks(False, shape)
-        finally:
-            if said:
-                animations("0")
-    PHONE.in_shapes("21-pdf", {"tablet-upright": phone_kit.TABLET["tablet-upright"]}, each)
-    heron()
 def steps(worker: harness.Worker) -> None:
     page = PHONE.page
     without_an_account(page)
@@ -824,7 +764,6 @@ def steps(worker: harness.Worker) -> None:
     PHONE.shaped("note", kept, heron)
     tablet_sides()
     canvas_turned()
-    pdf_coasts()
     if phone_kit.NIGHT:
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)

@@ -1,7 +1,7 @@
 import base64
 import os
 from playwright.sync_api import Page
-from harness import Drive, paper
+from harness import Drive
 
 DRIVE = Drive(__file__)
 say, wait_for = DRIVE.say, DRIVE.wait_for
@@ -97,6 +97,39 @@ async ({{ count, patience }}) => {{
   return {{ started, last: performance.now() - started, mounted: sheets().length }}
 }}
 """
+def paper(count: int) -> bytes:
+    objects: dict[int, bytes] = {}
+    font = 3
+    objects[font] = b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"
+    kids: list[str] = []
+    for at in range(count):
+        page = 4 + at * 2
+        lines = [
+            f"BT /F1 11 Tf 56 {780 - row * 16} Td (Page {at + 1}, line {row + 1}: the kestrel hangs"
+            f" above the field and the wind keeps on.) Tj ET"
+            for row in range(40)
+        ]
+        stream = "\n".join([f"BT /F1 28 Tf 56 800 Td (Page {at + 1}) Tj ET", *lines]).encode("latin-1")
+        objects[page] = (
+            f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]"
+            f"/Resources<</Font<</F1 {font} 0 R>>>>/Contents {page + 1} 0 R>>"
+        ).encode("latin-1")
+        objects[page + 1] = b"<</Length %d>>stream\n" % len(stream) + stream + b"\nendstream"
+        kids.append(f"{page} 0 R")
+    objects[1] = b"<</Type/Catalog/Pages 2 0 R>>"
+    objects[2] = f"<</Type/Pages/Kids[{' '.join(kids)}]/Count {count}>>".encode("latin-1")
+    out = bytearray(b"%PDF-1.4\n")
+    places: dict[int, int] = {}
+    for number in sorted(objects):
+        places[number] = len(out)
+        out += b"%d 0 obj" % number + objects[number] + b"endobj\n"
+    size = max(objects) + 1
+    table = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % size
+    for number in range(1, size):
+        out += b"%010d 00000 n \n" % places[number]
+    out += b"trailer<</Root 1 0 R/Size %d>>\nstartxref\n%d\n%%%%EOF\n" % (size, table)
+    return bytes(out)
 THUMBNAILS = """
 () => {
   const list = [...document.querySelectorAll('.navigator')].find((one) => one.checkVisibility())

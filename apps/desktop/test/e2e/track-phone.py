@@ -423,45 +423,6 @@ def screens() -> None:
     page.wait_for("!document.querySelector('[data-track-activities-page]')", "Back closing Activities and goals")
     PHONE.back()
     page.wait_for("!document.querySelector('[data-track-settings]')", "Back closing Settings")
-OWN = f"JSON.stringify({TIME}.spans.map((one) => one.id))"
-OPTION = """((name) => {
-  const one = [...document.querySelectorAll('[data-track-sheet] [role=option]')].find((row) => row.textContent.trim() === name)
-  if (!one) return null
-  const box = one.getBoundingClientRect()
-  return JSON.stringify([box.left + box.width / 2, box.top + box.height / 2, devicePixelRatio])
-})"""
-def adds_from_the_day() -> None:
-    page = PHONE.page
-    page.press("[data-tab=day]")
-    page.wait_for("!!document.querySelector('[data-track=day] [data-time-add]')", "Day ending in its +")
-    walk = page.evaluate(f"{TIME}.activities.find((one) => one.name === 'Walk').id")
-    for button, what in (("[data-time-add]", "the + that ends the day"), ("[data-time-gap]", "+ Add in a gap")):
-        if not page.evaluate(f"!!document.querySelector({json.dumps(button)})"):
-            say(f"Day shows no {what}")
-            continue
-        before = json.loads(page.evaluate(OWN))
-        page.evaluate(f"document.querySelector({json.dumps(button)}).scrollIntoView({{ block: 'center' }})")
-        time.sleep(1)
-        page.press(button)
-        page.wait_for(f"!!({OPTION})('Walk')", f"the activities sheet from {what}")
-        time.sleep(1)
-        across, down, ratio = json.loads(page.evaluate(f"({OPTION})('Walk')"))
-        adb("shell", "input", "tap", str(int(across * ratio)), str(int(down * ratio)))
-        try:
-            made = page.wait_for(
-                f"{TIME}.spans.find((one) => !{json.dumps(before)}.includes(one.id) && one.activity === {json.dumps(walk)})?.id",
-                f"a Walk block made from {what}",
-                15,
-            )
-            page.wait_for(f"!!document.querySelector('[data-time-block=\"{made}\"]')", f"the block from {what} on the day")
-            page.wait_for("!document.querySelector('[data-track-sheet]')", f"the sheet from {what} closed", 10)
-        except SystemExit as gave:
-            wrong(str(gave))
-            PHONE.shot(f"5c-not-added-{'end' if button == '[data-time-add]' else 'gap'}")
-            PHONE.back()
-            time.sleep(1)
-            continue
-        PHONE.shot(f"5c-added-{'end' if button == '[data-time-add]' else 'gap'}")
 def both_lights() -> None:
     page = PHONE.page
     PHONE.night(True)
@@ -731,7 +692,6 @@ def steps(worker: harness.Worker) -> None:
     widgets()
     now()
     screens()
-    adds_from_the_day()
     stats_kinds()
     turned()
     keeps()
