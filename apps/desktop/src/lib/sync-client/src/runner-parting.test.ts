@@ -5,17 +5,18 @@ const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
 const { written } = await import('../../parting/src/api')
-const open = runner as unknown as { current: unknown }
 function engineOwing(...owed: string[]) {
   const unsent = new Set(owed)
   const said: string[] = []
-  open.current = {
+  runner.runs({
     core: {
       spaces: new Map([
         ['s1', {}],
         ['s2', {}],
       ]),
+      store: { close: () => Promise.resolve() },
     },
+    stop: () => undefined,
     waiting: (id: string) => unsent.has(id),
     flush: () => Promise.resolve(void said.push('flush')),
     quit: () => Promise.resolve(void said.push('quit')),
@@ -24,11 +25,11 @@ function engineOwing(...owed: string[]) {
       unsent.delete(id)
       return Promise.resolve({ pulled: 0, pushed: 1, finished: true, full: false })
     },
-  }
+  } as never)
   return said
 }
-afterEach(() => {
-  open.current = null
+afterEach(async () => {
+  await runner.stop()
 })
 describe('a window that goes, or hides, right after a write (#2269)', () => {
   test('sends what is still unsent before the engine quits', async () => {

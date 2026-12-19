@@ -320,6 +320,14 @@ class Runner {
       lead.release()
     }
   }
+  runs(engine: Engine) {
+    this.current = engine
+    if (isNative()) return
+    keptAway.reach(
+      (path) => engine.awayAt(path),
+      (path) => this.fetchAway(engine, path),
+    )
+  }
   private async running(user: { id: string }, live: () => boolean): Promise<Engine | null> {
     this.firsts.clear()
     const store = await openSyncStore(user.id, true, madeDeviceId(user.id))
@@ -331,13 +339,7 @@ class Runner {
       await store.close()
       return null
     }
-    this.current = engine
-    if (!isNative()) {
-      keptAway.reach(
-        (path) => engine.awayAt(path),
-        (path) => this.fetchAway(engine, path),
-      )
-    }
+    this.runs(engine)
     await followRoots(engine.core)
     if (!isNative()) {
       const store = await openIndex(user.id).catch(() => null)

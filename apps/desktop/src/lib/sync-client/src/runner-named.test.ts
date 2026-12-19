@@ -25,11 +25,6 @@ const { runner } = await import('./runner.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 const { workspace } = await import('../../workspace/src/api')
 const { settleNames } = await import('../../space-owed/src/api')
-interface Open {
-  current: unknown
-  local: boolean
-}
-const open = runner as unknown as Open
 function engineWith(root: string) {
   const space = { id: 's1', row: { root, role: 'owner' } }
   return {
@@ -41,8 +36,11 @@ function engineWith(root: string) {
         return []
       },
       commit: () => Promise.resolve(),
+      store: { close: () => Promise.resolve() },
     },
-  }
+    quit: () => Promise.resolve(),
+    stop: () => undefined,
+  } as never
 }
 async function renamed(role: string, shown = true, admin = false) {
   sent.length = 0
@@ -51,8 +49,7 @@ async function renamed(role: string, shown = true, admin = false) {
   account.user = { id: 'u1' } as never
   account.spaces = [{ id: 's1', name: 'Work', role, ...(admin ? { admin } : {}) }] as never
   workspace.spaces = shown ? [{ id: 'local', name: 'Job', root: '/spaces/Job' }] : []
-  open.local = false
-  open.current = engineWith('/spaces/Work')
+  runner.runs(engineWith('/spaces/Work'))
   await runner.follow({
     op: 'moved',
     kind: 'space',
@@ -64,10 +61,10 @@ async function renamed(role: string, shown = true, admin = false) {
   for (let turn = 0; turn < 10; turn++) await Promise.resolve()
   return sent
 }
-afterEach(() => {
+afterEach(async () => {
   line.up = true
   localStorage.clear()
-  open.current = null
+  await runner.stop()
   vi.restoreAllMocks()
 })
 describe('a space renamed on this device', () => {
