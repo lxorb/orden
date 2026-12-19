@@ -345,7 +345,7 @@ function timeArg(args: Args, name: string): string | null | undefined {
 }
 function patchOf(args: Args, was?: Todo): Fields {
   const patch: Fields = {}
-  const title = words(args, 'title') ?? words(args, 'text')
+  const title = words(args, 'title')
   if (title !== undefined) patch.title = title
   else if (args.title !== undefined && args.title !== null) throw new Said('A todo needs a title.')
   if (typeof args.description === 'string') patch.description = args.description

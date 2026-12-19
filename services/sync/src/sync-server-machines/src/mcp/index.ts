@@ -1,3 +1,4 @@
+import { aliasedArgs, missingArgument, refusedArguments } from '@orden/contracts'
 import { Hono } from 'hono'
 import { SIGN_IN, shownWords, type Env } from '../../../sync-server/src/api'
 import { challenge } from '../../../sync-server-chats/src/api'
@@ -6,7 +7,6 @@ import { CHAT_TOOLS, callChatTool } from './chats'
 import { PICTURE_TOOLS, readPicture } from './pictures'
 import { callTaskTool, TASK_TOOLS } from './tasks'
 import { callTool, TOOLS } from './tools'
-import { refusedArguments } from './arguments'
 
 export { mcpAdmin } from './tokens'
 const PROTOCOL = '2025-06-18'
@@ -72,13 +72,13 @@ mcp.post('/', async (context) => {
     case 'tools/call': {
       const params = fields(request.params)
       const name = typeof params.name === 'string' ? params.name : ''
-      const args = fields(params.arguments)
+      const args = aliasedArgs(name, fields(params.arguments))
       const shut = (await closedGates(context.env, token.user_id)).find((gate) => gate.tools.has(name))
       if (shut) return reply({ content: [{ type: 'text', text: shut.off }], isError: true })
       const given = params.arguments ?? {}
       const refused =
         typeof given === 'object' && !Array.isArray(given)
-          ? refusedArguments(ALL_TOOLS, name, args)
+          ? (refusedArguments(ALL_TOOLS, name, args) ?? missingArgument(ALL_TOOLS, name, args))
           : `${name} takes its arguments as an object.`
       if (refused) return reply({ content: [{ type: 'text', text: refused }] })
       try {

@@ -6,7 +6,10 @@ export interface AgentArgument {
 }
 export interface AgentTool {
   readonly name: string
-  readonly inputSchema: { readonly properties?: Readonly<Record<string, AgentArgument>> }
+  readonly inputSchema: {
+    readonly properties?: Readonly<Record<string, AgentArgument>>
+    readonly required?: readonly string[]
+  }
 }
 const KINDS: Readonly<Record<string, string>> = {
   string: 'words',
@@ -42,27 +45,23 @@ function fits(argument: AgentArgument, value: unknown): boolean {
 }
 const named = (argument: AgentArgument, kind: string): string =>
   kind === 'array' && argument.items?.type === 'string' ? 'a list of words' : (KINDS[kind] ?? kind)
-export function refusedArguments(
-  tools: readonly AgentTool[],
-  name: string,
-  args: Said,
-  aliases: Readonly<Record<string, string>> = {},
-): string | null {
+export function refusedArguments(tools: readonly AgentTool[], name: string, args: Said): string | null {
   const tool = tools.find((one) => one.name === name)
   if (!tool) return null
   const properties = tool.inputSchema.properties ?? {}
-  const keyOf = (key: string) => (Object.hasOwn(aliases, key) ? aliases[key] : key) ?? key
-  const argumentOf = (key: string) => (Object.hasOwn(properties, keyOf(key)) ? properties[keyOf(key)] : undefined)
+  const argumentOf = (key: string) => (Object.hasOwn(properties, key) ? properties[key] : undefined)
   const unknown = Object.keys(args).filter((key) => argumentOf(key) === undefined)
   if (unknown.length) return `${name} takes no ${unknown.join(', ')}.`
-  for (const [alias, key] of Object.entries(aliases)) {
-    if (args[alias] != null && args[key] != null) return `${name} takes ${key} or ${alias}, not both.`
-  }
   for (const [key, value] of Object.entries(args)) {
     const argument = argumentOf(key) ?? {}
     if (!fits(argument, value)) return `${name} takes ${key} as ${named(argument, kindOf(argument) ?? 'object')}.`
   }
   return null
+}
+export function missingArgument(tools: readonly AgentTool[], name: string, args: Said): string | null {
+  const needed = tools.find((one) => one.name === name)?.inputSchema.required ?? []
+  const missing = needed.find((key) => args[key] === undefined || args[key] === null)
+  return missing === undefined ? null : `say ${missing}`
 }
 export function withoutNulls(tools: readonly AgentTool[], name: string, args: Said): Record<string, unknown> {
   const properties = tools.find((one) => one.name === name)?.inputSchema.properties ?? {}

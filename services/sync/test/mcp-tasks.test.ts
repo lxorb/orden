@@ -325,6 +325,19 @@ describe('the todos, with Orden closed', () => {
       }),
     ).toMatchObject({ labels: ['c', 'b'] })
   })
+  test('an alias is read as the argument it stands for, as on Orden, and a device reads the same todo', async () => {
+    const key = await connector()
+    const said = await json(key, 'add_task', { title: 'Post', labels: ['home'], deadline: today })
+    const aliased = await json(key, 'add_task', { text: 'Post', tags: ['home'], due: today })
+    expect(aliased).toEqual({ ...said, id: aliased.id, order: Number(said.order) + 1 })
+    const page = await call<InboxPage>(env, '/v2/inbox', { token, method: 'GET' })
+    const items = inboxPageOf(page.json)?.items ?? []
+    const devices = items.map(({ fields: { order: _, created: __, ...fields } }) => fields)
+    expect(devices).toHaveLength(2)
+    expect(devices[1]).toEqual(devices[0])
+    const changed = await json(key, 'update_task', { at: said.id, title: 'Post it', text: 'Send it', due: null })
+    expect(changed).toMatchObject({ id: said.id, title: 'Post it', deadline: null })
+  })
   test('an argument a todo tool does not take is refused by its name, and nothing changes', async () => {
     const key = await connector()
     const added = await json(key, 'add_task', { title: 'Pack' })
@@ -332,7 +345,6 @@ describe('the todos, with Orden closed', () => {
       'update_task takes no addLabel.',
     )
     expect(await json(key, 'list_tasks')).toMatchObject({ todos: [{ title: 'Pack', priority: 0 }] })
-    expect(await tool(key, 'add_task', { title: 'Post', due: today })).toBe('add_task takes no due.')
     expect(await tool(key, 'list_tasks', { lable: 'home', limt: 2 })).toBe('list_tasks takes no lable, limt.')
     await basesTurned(true)
     expect(await tool(key, 'query_base', { space: 'Work', path: 'Books.base', viewing: 'x' })).toBe(
@@ -349,7 +361,6 @@ describe('the todos, with Orden closed', () => {
       [{ done: 'true' }, 'update_task takes done as true or false.'],
       [{ addLabels: ['', 7, null] }, 'update_task takes addLabels as a list of words.'],
       [{ priority: '2' }, 'update_task takes priority as a whole number.'],
-      [{ title: 'Pack the bag', text: 'Pack it' }, 'update_task takes title or text, not both.'],
     ] as const
     for (const [args, said] of refusals) expect(await tool(key, 'update_task', { id: added.id, ...args })).toBe(said)
     expect(await tool(key, 'list_tasks', { limit: '5' })).toBe('list_tasks takes limit as a whole number.')

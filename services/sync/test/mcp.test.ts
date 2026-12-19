@@ -221,8 +221,8 @@ describe('the notes that link to one note', () => {
 describe('what a tool is given', () => {
   test('a space nobody named is asked for in words', async () => {
     const key = await connector()
-    expect(await tool(key, 'list_notes')).toContain('Which space')
-    expect(await tool(key, 'read_note', { path: 'plan.md' })).toContain('Which space')
+    expect(await tool(key, 'list_notes')).toBe('say space')
+    expect(await tool(key, 'read_note', { path: 'plan.md' })).toBe('say space')
     expect(await tool(key, 'list_notes', { space: '  ' })).toContain('Which space')
   })
   test('an argument of the wrong kind is said to be one', async () => {
@@ -263,6 +263,17 @@ describe('writing through it', () => {
     const key = await connector(false)
     expect(await tool(key, 'write_note', { space: 'Work', path: 'new.md', content: 'hello' })).toContain('Saved')
     expect(await tool(key, 'read_note', { space: 'Work', path: 'new.md' })).toBe('hello')
+  })
+  test('never empties a note for content not said, and empties it for content said empty, as on Orden', async () => {
+    const key = await connector(false)
+    const at = { space: 'Work', path: 'new.md' }
+    await tool(key, 'write_note', { ...at, content: 'hello' })
+    for (const unsaid of [{}, { content: null }, { text: null }]) {
+      expect(await tool(key, 'write_note', { ...at, ...unsaid }), JSON.stringify(unsaid)).toBe('say content')
+    }
+    expect(await tool(key, 'read_note', at)).toBe('hello')
+    expect(await tool(key, 'write_note', { ...at, text: '' })).toContain('Saved')
+    expect(await tool(key, 'read_note', at)).toBe('')
   })
   test('and a model writing one note over and over keeps a version a few minutes', async () => {
     const key = await connector(false)
