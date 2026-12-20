@@ -109,7 +109,7 @@
   import { Rubbing } from './rub'
   import { tools } from './tools.svelte'
   import { followNote, workspace } from '../../workspace/src/api'
-  import { dur, fade, stillness } from '../../platform/src/api'
+  import { dur, fade } from '../../platform/src/api'
   import { rooms } from '../../collab/src/api'
   import { trustsHtmlIn, pastesMarkup, sharedFromVault } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
@@ -794,7 +794,6 @@
   const coast = new Coast({
     camera: () => camera,
     pan: (dx, dy) => (store.camera = panned(camera, dx, dy)),
-    still: stillness,
   })
   $effect(() => () => coast.stop())
   function coastOn(id: number, at: number) {

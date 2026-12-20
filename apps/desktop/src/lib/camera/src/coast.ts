@@ -32,7 +32,6 @@ interface Moved {
 interface Coasting {
   camera(): Camera
   pan(dx: number, dy: number): void
-  still?(): boolean
   frames?(): Frames | null
 }
 const same = (one: Camera, other: Camera): boolean =>
@@ -70,7 +69,7 @@ export class Coast {
     const vx = (last.x - first.x) / span
     const vy = (last.y - first.y) / span
     const speed = Math.hypot(vx, vy)
-    if (speed < LEAST || this.#view.still?.()) return false
+    if (speed < LEAST) return false
     const frames = this.#view.frames ? this.#view.frames() : shownFrames()
     if (!frames) return false
     const held = Math.min(1, MOST / speed)

@@ -100,7 +100,7 @@
   import { freshId, type InkPoint, type InkStroke, type Pattern, type Spacing } from '@orden/markdown/canvas'
   import { copyText, tick } from '../../ui-controls/src/api'
   import { pageAt, reshaped } from '@orden/markdown/pages'
-  import { samePath, stillness } from '../../platform/src/api'
+  import { samePath } from '../../platform/src/api'
   import {
     type Highlight,
     loadHighlights,
@@ -523,7 +523,6 @@
   const coast = new Coast({
     camera: () => camera,
     pan: (dx, dy) => slid(dx, dy),
-    still: stillness,
   })
   $effect(() => () => coast.stop())
   function slid(dx: number, dy: number) {

@@ -800,6 +800,84 @@ def tablet_sides() -> None:
                 PHONE.side_turns(f"19-{shape}-{kind}", "right", f"{WS}.openOn('right') !== null")
     PHONE.in_shapes("19-sides", phone_kit.TABLET, each)
     heron()
+STILL = "matchMedia('(prefers-reduced-motion: reduce)').matches"
+SETTLED = """new Promise((done) => {
+  const store = window.ordenApp.pages.current.store
+  let last = null, same = 0
+  const step = () => {
+    const now = store.camera.y
+    same = now === last ? same + 1 : 0
+    last = now
+    if (same >= 10) done(true)
+    else requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+})"""
+FLICK = """(() => {
+  const store = () => window.ordenApp.pages.current.store
+  const top = () => store().camera.y * store().camera.scale
+  const seen = { moves: [], up: null, cancel: null, touch: null, from: top(), lifted: null, later: null }
+  const kinds = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']
+  const heard = (event) => {
+    if (event.pointerType !== 'touch') return
+    if (event.type === 'pointerdown') seen.touch = getComputedStyle(event.target.closest('.pages') ?? event.target).touchAction
+    else if (event.type === 'pointermove') seen.moves.push(event.timeStamp)
+    else {
+      seen[event.type === 'pointerup' ? 'up' : 'cancel'] = event.timeStamp
+      seen.lifted = top()
+      const look = (now) => (now - event.timeStamp >= 500 ? (seen.later = top()) : requestAnimationFrame(look))
+      requestAnimationFrame(look)
+      for (const kind of kinds) removeEventListener(kind, heard, true)
+    }
+  }
+  for (const kind of kinds) addEventListener(kind, heard, true)
+  window.flickSeen = seen
+})()"""
+def flicks(what: str) -> None:
+    page = PHONE.page
+    across, down = phone_kit.screen()
+    finger = down * 0.45 / page.evaluate("devicePixelRatio")
+    went = []
+    for turn in range(3):
+        page.evaluate("window.ordenApp.pages.current.store.turnTo(1)")
+        page.wait_for(SETTLED, f"{what}: the pages to stand still at the top", 10)
+        page.evaluate(FLICK)
+        adb("shell", "input", "swipe", str(across // 2), str(int(down * 0.75)), str(across // 2), str(int(down * 0.3)), "60")
+        seen = json.loads(page.wait_for("window.flickSeen.later !== null && JSON.stringify(window.flickSeen)", f"{what}: the flick", 10))
+        moves = seen["moves"]
+        gaps = [round(later - one, 1) for one, later in zip(moves, moves[1:])]
+        lift = round(seen["up"] - moves[-1], 1) if seen["up"] is not None and moves else None
+        say(
+            f"{what}: flick {turn + 1}: {len(moves)} moves {gaps} ms apart, the lift {lift} ms after the last,"
+            f" cancelled: {seen['cancel'] is not None}, touch-action {seen['touch']}; the page went"
+            f" {seen['lifted'] - seen['from']:.0f} with the finger and {seen['later'] - seen['lifted']:.0f} in the 500 ms after"
+        )
+        went.append(seen["later"] - seen["lifted"])
+    on = sorted(went)[1]
+    if on < finger / 4:
+        wrong(f"{what}: flicked pages went on {on:.0f} after the finger of {finger:.0f} lifted, they did not coast")
+def pages_coast() -> None:
+    page = PHONE.page
+    def each(shape: str) -> None:
+        page.evaluate(f"void {WS}.createPages({WS}.activeSpace.root, 'Kestrel.pages')")
+        page.wait_for(
+            f"!!{WS}.active?.path?.endsWith('/Kestrel.pages') && !!window.ordenApp.pages.current?.store.canAdd", "the new notebook"
+        )
+        page.evaluate("(() => { const store = window.ordenApp.pages.current.store; while (store.count < 30 && store.addPage()); })()")
+        page.wait_for("window.ordenApp.pages.current.store.count === 30", "a notebook of 30 pages")
+        page.evaluate(f"{WS}.closePanel(); {WS}.closeRight()")
+        was = adb("shell", "settings", "get", "global", "animator_duration_scale").strip().replace("null", "1")
+        adb("shell", "settings", "put", "global", "animator_duration_scale", "0")
+        try:
+            try:
+                page.wait_for(STILL, f"{shape}: the page to hear animator_duration_scale 0", 10)
+            except SystemExit as gave:
+                wrong(str(gave))
+            flicks(f"{shape} with reduced motion")
+        finally:
+            adb("shell", "settings", "put", "global", "animator_duration_scale", was)
+    PHONE.in_shapes("21-pages", {"tablet-upright": phone_kit.TABLET["tablet-upright"]}, each)
+    heron()
 def steps(worker: harness.Worker) -> None:
     page = PHONE.page
     without_an_account(page)
@@ -822,6 +900,7 @@ def steps(worker: harness.Worker) -> None:
     prints(PHONE.page)
     PHONE.shaped("note", kept, heron)
     tablet_sides()
+    pages_coast()
     if phone_kit.NIGHT:
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)

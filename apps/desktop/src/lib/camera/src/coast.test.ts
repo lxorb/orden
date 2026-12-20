@@ -1,8 +1,8 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { type Camera, type Frames, panned } from './camera'
 import { Coast } from './coast'
 
-function plane(room = Infinity, still = false) {
+function plane(room = Infinity) {
   let now = 1000
   let next = 1
   const waiting = new Map<number, (now: number) => void>()
@@ -21,7 +21,6 @@ function plane(room = Infinity, still = false) {
       const wanted = panned(view.camera, dx, dy)
       view.camera = { ...wanted, y: Math.max(-room, Math.min(room, wanted.y)) }
     },
-    still: () => still,
     frames: () => frames,
   })
   const frame = (ms = 1000 / 60) => {
@@ -100,10 +99,26 @@ test('it ends at the edge of what can be seen', () => {
   expect(view.camera.y).toBe(30)
   expect(waiting.size).toBe(0)
 })
-test('nothing coasts for a reader who asked for stillness, nor for another finger', () => {
-  expect(plane(Infinity, true).drag(2)).toBe(false)
+test('a fling coasts for a reader who asked for less movement, as a native scroll does', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), media: query }))
+  try {
+    const { view, frame, drag, waiting } = plane()
+    expect(drag(2)).toBe(true)
+    while (waiting.size) frame()
+    expect(view.camera.y * 2).toBeGreaterThan(450)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+test('nothing coasts for another finger, nor after the touch was cancelled', () => {
   const { coast } = plane()
   coast.track(1, 0, 0, 0)
   coast.track(1, 0, 60, 16)
   expect(coast.release(2, 20)).toBe(false)
+  const cancelled = plane()
+  cancelled.coast.track(1, 0, 0, 0)
+  cancelled.coast.track(1, 0, 60, 16)
+  cancelled.coast.forget()
+  expect(cancelled.coast.release(1, 20)).toBe(false)
+  expect(cancelled.waiting.size).toBe(0)
 })

@@ -64,7 +64,6 @@
       camera = panned(camera, dx, dy)
       schedule()
     },
-    still: stillness,
   })
   let carding = $state(false)
   let at = $state<number | null>(null)
