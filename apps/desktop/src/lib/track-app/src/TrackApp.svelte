@@ -95,9 +95,7 @@
 {/snippet}
 
 {#snippet root()}
-  {#if left === 'day'}
-    {@render dayHead()}
-  {:else}
+  {#if left !== 'day'}
     <PhoneHeader title={left === 'now' ? 'Now' : 'Stats'} onyou={() => (nav.settings = true)} />
   {/if}
   <div class="panes">
@@ -119,10 +117,12 @@
       </main>
     {/if}
     {#if beside || nav.screen === 'day'}
-      <main class="pane day" data-track-pane="day" use:pulls={() => screens.refreshed()}>
-        {#if beside}{@render dayHead()}{/if}
-        <Day {now} day={nav.day} onday={(day) => (nav.day = day)} onmanage={manage} />
-      </main>
+      <div class="column">
+        {@render dayHead()}
+        <main class="pane day" data-track-pane="day" use:pulls={() => screens.refreshed()}>
+          <Day {now} day={nav.day} onday={(day) => (nav.day = day)} onmanage={manage} />
+        </main>
+      </div>
     {/if}
   </div>
   <PhoneBar {tabs} on={left} onpick={(id: Screen) => nav.show(id)} />
@@ -235,6 +235,13 @@
     min-height: 0;
     display: flex;
   }
+  .column {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
   .pane {
     flex: 1;
     min-width: 0;
@@ -275,7 +282,7 @@
       animation: none;
     }
   }
-  .beside .pane + .pane {
-    box-shadow: inset 1px 0 var(--line);
+  .beside .pane + .column {
+    border-inline-start: 1px solid var(--line);
   }
 </style>

@@ -1062,6 +1062,9 @@
     overflow: hidden;
     padding: 0;
   }
+  .body[data-panel='time'] {
+    padding-bottom: 0;
+  }
   aside:has(:global(.ask.is-empty)) [data-tool='new-chat'] {
     display: none;
   }

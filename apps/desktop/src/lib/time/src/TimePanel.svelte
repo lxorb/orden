@@ -1,7 +1,7 @@
 <script lang="ts">
   import Shapes from 'lucide/dist/esm/icons/shapes.mjs'
   import { midnightOf } from '../../platform/src/api'
-  import { DIVIDER, menu } from '../../ui-kit/src/api'
+  import { DIVIDER, menu, scrollbar } from '../../ui-kit/src/api'
   import ActivityFind from './ActivityFind.svelte'
   import ActivityLayer from './ActivityLayer.svelte'
   import ActivityMark from './ActivityMark.svelte'
@@ -93,7 +93,9 @@
 
   <section class="today" aria-label="Today">
     <p class="orden-section">Today<span>{length(total)}</span></p>
-    <Blocks from={today} to={tomorrow} {now} minutes={minutes.list} untracked single lands onmanage={manage} />
+    <div class="day" use:scrollbar>
+      <Blocks from={today} to={tomorrow} {now} minutes={minutes.list} untracked single lands onmanage={manage} />
+    </div>
   </section>
 </div>
 
@@ -112,11 +114,27 @@
 
 <style>
   .time {
+    flex: 1;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
     min-width: 0;
-    padding: var(--space-2);
+    min-height: 0;
+    padding: var(--space-2) var(--space-2) 0;
+  }
+  .today {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .day {
+    flex: 1;
+    min-height: calc(3 * var(--space-7));
+    overflow-y: auto;
+    margin-inline: calc(-1 * var(--space-2));
+    padding: 0 var(--space-2) var(--space-4);
   }
   .bar {
     display: flex;

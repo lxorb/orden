@@ -64,7 +64,7 @@ class Pull {
       if (event.touches.length !== 1) return
       const touch = event.touches[0]
       if (!touch) return
-      if (scroller.scrollTop > 0) return
+      if (scrolledDown(event.target, scroller)) return
       if (busyWithWords()) return
       startX = touch.clientX
       startY = touch.clientY
@@ -108,6 +108,12 @@ class Pull {
       clear()
     }
   }
+}
+function scrolledDown(from: EventTarget | null, scroller: HTMLElement): boolean {
+  for (let at = from as HTMLElement | null; at && at !== scroller; at = at.parentElement) {
+    if (at.scrollTop > 0) return true
+  }
+  return scroller.scrollTop > 0
 }
 function busyWithWords(): boolean {
   if (viewport.typing) return true

@@ -352,6 +352,15 @@ describe('the time tracker beside the notes', () => {
     expect(time.running).toEqual([])
     expect(field()).not.toBeNull()
   })
+  test('the panel’s schedule scrolls in a part of its own, so a landing day never takes Open or the running card away', () => {
+    time.start(time.addActivity('Work').id, at(14))
+    shown(TimePanel)
+    const scroller = target.querySelector('[data-time-blocks]')?.parentElement
+    expect(scroller?.matches('[data-time-panel] *')).toBe(true)
+    expect(scroller?.children.length).toBe(1)
+    for (const one of ['[data-time-open]', '[data-time-current]'])
+      expect(scroller?.contains(target.querySelector(one))).toBe(false)
+  })
   test('today’s schedule shows each block with its time, chip and length, and a Not set gap is filled from it', () => {
     const work = time.addActivity('Work')
     time.addActivity('Rest')
