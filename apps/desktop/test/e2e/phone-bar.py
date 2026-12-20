@@ -31,7 +31,8 @@ KEYS = """
 BAR = """
 () => {
   const bar = document.querySelector('.orden-bar.docked')
-  if (!bar) return { none: true }
+  const row = bar?.querySelector('[data-fades]')
+  if (!bar || !row) return { none: true }
   const buttons = [...bar.querySelectorAll('button')]
   const boxes = buttons.map((one) => one.getBoundingClientRect())
   const overlaps = boxes.slice(1).filter((box, at) => box.left < boxes[at].right - 0.5).length
@@ -41,24 +42,42 @@ BAR = """
     narrowest: Math.min(...boxes.map((box) => box.width)),
     lowest: Math.min(...boxes.map((box) => box.height)),
     overlaps,
-    scrolls: getComputedStyle(bar).overflowX,
-    wider: bar.scrollWidth - bar.clientWidth,
-    width: bar.clientWidth,
+    scrolls: getComputedStyle(row).overflowX,
+    wider: row.scrollWidth - row.clientWidth,
+    width: row.clientWidth,
+    start: row.hasAttribute('data-fade-start'),
+    end: row.hasAttribute('data-fade-end'),
+    masked: getComputedStyle(row).maskImage.startsWith('linear-gradient'),
   }
 }
 """
 REACH = """
-() => {
-  const bar = document.querySelector('.orden-bar.docked')
-  bar.scrollLeft = bar.scrollWidth
-  const last = [...bar.querySelectorAll('button')].at(-1).getBoundingClientRect()
-  const right = bar.getBoundingClientRect().right
-  return { left: bar.scrollLeft, inside: last.right <= right + 0.5, last: Math.round(last.right), right: Math.round(right) }
+async () => {
+  const row = document.querySelector('.orden-bar.docked [data-fades]')
+  row.scrollLeft = row.scrollWidth
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  const last = [...row.querySelectorAll('button')].at(-1).getBoundingClientRect()
+  const right = row.getBoundingClientRect().right
+  return {
+    left: row.scrollLeft,
+    inside: last.right <= right + 0.5,
+    last: Math.round(last.right),
+    right: Math.round(right),
+    start: row.hasAttribute('data-fade-start'),
+    end: row.hasAttribute('data-fade-end'),
+    masked: getComputedStyle(row).maskImage.startsWith('linear-gradient'),
+  }
 }
 """
-EIGHT = ["Task list", "Bulleted list", "Heading 2", "Bold", "Italic", "Outdent", "Indent", "Handwriting"]
+TEN = ["Undo", "Redo", "Task list", "Bulleted list", "Heading 2", "Bold", "Italic", "Outdent", "Indent", "Handwriting"]
 TOUCH = 48
-PHONES = [("iphone", 393, 852), ("android", 412, 915), ("narrow", 320, 640)]
+PHONES = [
+    ("iphone", 393, 852),
+    ("android", 412, 915),
+    ("wide", 430, 932),
+    ("small", 360, 780),
+    ("narrow", 320, 640),
+]
 CARET = """
 () => {
   const view = window.orden
@@ -82,27 +101,36 @@ LINES = """
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 def pulling(page, down: int, across: int = 0, hold: bool = False):
     return page.evaluate(PULL, {"down": down, "across": across, "hold": hold})
-def checked(page, tag: str) -> None:
+def checked(page, tag: str, shot: str) -> None:
     held = page.evaluate(BAR)
     say(f"[{tag}] the strip: {held}")
+    DRIVE.shot(page, shot)
     if held["none"]:
         DRIVE.wrong(f"[{tag}] no bar over the keyboard")
         return
-    if held["names"] != EIGHT:
-        DRIVE.wrong(f"[{tag}] the bar is not the fixed eight: {held['names']}")
+    if held["names"] != TEN:
+        DRIVE.wrong(f"[{tag}] the bar is not the fixed ten: {held['names']}")
     if held["narrowest"] < TOUCH - 0.5 or held["lowest"] < TOUCH - 0.5:
         DRIVE.wrong(f"[{tag}] a button is smaller than {TOUCH}x{TOUCH}: {held}")
     if held["overlaps"]:
         DRIVE.wrong(f"[{tag}] {held['overlaps']} buttons overlap the one before")
     if held["scrolls"] != "auto":
         DRIVE.wrong(f"[{tag}] the bar does not scroll across: {held['scrolls']}")
-    if held["width"] < TOUCH * len(EIGHT) and held["wider"] <= 0:
-        DRIVE.wrong(f"[{tag}] the eight do not fit, yet the bar is no wider than the screen: {held}")
-    if held["wider"] > 0:
-        reach = page.evaluate(REACH)
-        say(f"[{tag}] scrolled to the end: {reach}")
-        if reach["left"] <= 0 or not reach["inside"]:
-            DRIVE.wrong(f"[{tag}] the last button cannot be scrolled into reach: {reach}")
+    if held["width"] < TOUCH * len(TEN) and held["wider"] <= 0:
+        DRIVE.wrong(f"[{tag}] the ten do not fit, yet the bar is no wider than the screen: {held}")
+    if held["wider"] <= 0:
+        if held["start"] or held["end"] or held["masked"]:
+            DRIVE.wrong(f"[{tag}] the bar holds all ten, yet an edge fades: {held}")
+        return
+    if held["start"] or not held["end"] or not held["masked"]:
+        DRIVE.wrong(f"[{tag}] unscrolled, the bar should fade at its end only: {held}")
+    reach = page.evaluate(REACH)
+    say(f"[{tag}] scrolled to the end: {reach}")
+    DRIVE.shot(page, f"{shot}-end")
+    if reach["left"] <= 0 or not reach["inside"]:
+        DRIVE.wrong(f"[{tag}] the last button cannot be scrolled into reach: {reach}")
+    if not reach["start"] or reach["end"] or not reach["masked"]:
+        DRIVE.wrong(f"[{tag}] scrolled to the end, the bar should fade at its start only: {reach}")
 def phone(browser, name: str, width: int, height: int, scheme: str):
     context = browser.new_context(
         viewport={"width": width, "height": height},
@@ -128,8 +156,7 @@ def drive(browser) -> None:
         for scheme in ("light", "dark"):
             tag = f"{name} {width} {scheme}"
             context, page = phone(browser, name, width, height, scheme)
-            checked(page, tag)
-            DRIVE.shot(page, f"{name}-{scheme}")
+            checked(page, tag, f"{name}-{scheme}")
             context.close()
     context, page = phone(browser, "android", 412, 915, "light")
     say("--- a button presses the command its key presses ---")

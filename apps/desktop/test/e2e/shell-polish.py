@@ -388,7 +388,7 @@ SEGMENTED = """
   }
 }
 """
-PHONE_GLYPHS = ("Task list", "Bulleted list", "Outdent", "Indent", "Handwriting")
+PHONE_GLYPHS = ("Undo", "Redo", "Task list", "Bulleted list", "Outdent", "Indent", "Handwriting")
 PHONE_LETTERS = ("Heading 2", "Bold", "Italic")
 FORMAT_MARKS = """
 () => {
@@ -445,21 +445,22 @@ FORMAT_MARKS = """
   return { none: false, marks }
 }
 """
-FORMAT_BOXES = """
-() => {
+FORMAT_BOX = """
+(at) => {
   const bar = document.querySelector('.orden-bar.docked') ?? document.querySelector('.orden-bar-at')
-  return bar
-    ? [...bar.querySelectorAll('button')].map((one) => {
-        const box = one.getBoundingClientRect()
-        return { name: one.getAttribute('aria-label') ?? '?', x: box.x, y: box.y, width: box.width, height: box.height }
-      })
-    : []
+  const one = bar?.querySelectorAll('button')[at]
+  if (!one) return null
+  one.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'nearest' })
+  const box = one.getBoundingClientRect()
+  return { name: one.getAttribute('aria-label') ?? '?', x: box.x, y: box.y, width: box.width, height: box.height }
 }
 """
 def drawn_off(page: Page) -> dict[str, float]:
     from PIL import Image
     off: dict[str, float] = {}
-    for box in page.evaluate(FORMAT_BOXES):
+    at = 0
+    while box := page.evaluate(FORMAT_BOX, at):
+        at += 1
         if box["width"] < 4 or box["height"] < 4:
             continue
         clip = {key: box[key] for key in ("x", "y", "width", "height")}
@@ -470,6 +471,7 @@ def drawn_off(page: Page) -> dict[str, float]:
         rows = [y for y in range(height) if any(abs(pixels[x, y] - ground) > 60 for x in range(2, width - 2))]
         if rows:
             off[box["name"]] = round((rows[0] + rows[-1] + 1) / 2 - height / 2, 1)
+    page.evaluate(FORMAT_BOX, 0)
     return off
 ASIDE_AT = """
 () => {

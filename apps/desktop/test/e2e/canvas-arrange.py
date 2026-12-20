@@ -890,7 +890,7 @@ BAR_SEEN = """
   const seen = [...row.querySelectorAll('button')]
     .filter((one) => { const at = one.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1 })
     .map((one) => one.getAttribute('aria-label'))
-  return { seen, start: row.classList.contains('fade-start'), end: row.classList.contains('fade-end') }
+  return { seen, start: row.hasAttribute('data-fade-start'), end: row.hasAttribute('data-fade-end') }
 }
 """
 ZOOM_ON_BAR = (

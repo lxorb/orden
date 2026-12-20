@@ -527,6 +527,31 @@ select option {
   background: var(--accent-press);
   color: var(--accent-ink);
 }
+[data-fades] {
+  --fade: 28px;
+  --fade-along: to right;
+  --fade-from: 0px;
+  --fade-to: 0px;
+}
+[data-fades='down'] {
+  --fade-along: to bottom;
+}
+[data-fades][data-fade-start] {
+  --fade-from: var(--fade);
+}
+[data-fades][data-fade-end] {
+  --fade-to: var(--fade);
+}
+[data-fades][data-fade-start],
+[data-fades][data-fade-end] {
+  mask-image: linear-gradient(
+    var(--fade-along),
+    transparent 0,
+    #000 var(--fade-from),
+    #000 calc(100% - var(--fade-to)),
+    transparent 100%
+  );
+}
 .orden-row {
   width: 100%;
   min-height: var(--row-height);

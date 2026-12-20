@@ -2,7 +2,7 @@
   import { selectedImage, toggleHighlight, type EditorView, type StateCommand, type Transaction } from '@orden/editor'
   import { HIGHLIGHT_COLOURS, type HighlightColour } from '@orden/markdown/highlights'
   import type { IconNode } from 'lucide'
-  import { keepFocus, roving, viewport } from '../../ui-kit/src/api'
+  import { fades, keepFocus, roving, viewport } from '../../ui-kit/src/api'
   import { tick } from 'svelte'
   import { Glyph } from '../../ui-controls/src/api'
   import { modes } from '../../modes/src/api'
@@ -169,7 +169,7 @@
     use:roving={keys}
     style:bottom="{viewport.keyboard}px"
   >
-    {@render buttons()}
+    <div class="row" {@attach fades()}>{@render buttons()}</div>
   </div>
 {:else if at}
   <div
@@ -182,7 +182,7 @@
     style:left="{at.x}px"
     style:top="{at.y}px"
   >
-    {@render buttons()}
+    <div class="row" {@attach fades()}>{@render buttons()}</div>
   </div>
 {/if}
 
@@ -192,15 +192,24 @@
     z-index: var(--z-bar);
     left: 0;
     right: 0;
-    gap: 0;
     padding: 0 max(4px, var(--inset-left)) 0 max(4px, var(--inset-right));
-    overflow-x: auto;
-    scrollbar-width: none;
     border-radius: 0;
     border-width: 1px 0 0;
   }
-  .docked::-webkit-scrollbar {
+  .row {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    gap: inherit;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .row::-webkit-scrollbar {
     display: none;
+  }
+  .docked .row {
+    gap: 0;
   }
   .docked button {
     flex: 1 0 var(--touch-target);

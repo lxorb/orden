@@ -9,7 +9,7 @@
   import { ABOUT, hinted, MARKS, PEN_ICONS, PEN_NAMES, PLACING, RUBBING, type ToolMark, WORDS } from './glyphs'
   import { DEFAULT_INK, shownInk } from '../../plane/src/api'
   import { nearestDock, pens, upright } from './pens.svelte'
-  import { frameOf, closeOnBack, holdBottom, overlays, viewport } from '../../ui-kit/src/api'
+  import { fades, frameOf, closeOnBack, holdBottom, overlays, viewport } from '../../ui-kit/src/api'
   import { type Tool } from './pointer'
   import { shortcuts } from '../../shortcuts/src/api'
   import { tools } from './tools.svelte'
@@ -39,32 +39,6 @@
     scale !== undefined && onactual && Math.abs(scale - 1) >= 0.005 ? `${String(Math.round(scale * 100))}%` : null,
   )
   const early = $derived(viewport.device === 'phone')
-  let scroller = $state<HTMLElement>()
-  const follows = (..._values: unknown[]) => undefined
-  let fades = $state({ start: false, end: false })
-  function measure() {
-    const row = scroller
-    if (!row) return
-    const along = standing
-      ? { at: row.scrollTop, seen: row.clientHeight, whole: row.scrollHeight }
-      : { at: Math.abs(row.scrollLeft), seen: row.clientWidth, whole: row.scrollWidth }
-    const start = along.at > 1
-    const end = along.at + along.seen < along.whole - 1
-    if (start !== fades.start || end !== fades.end) fades = { start, end }
-  }
-  $effect(() => {
-    const row = scroller
-    if (!row) return
-    follows(standing)
-    if (typeof ResizeObserver === 'undefined') {
-      measure()
-      return
-    }
-    const watcher = new ResizeObserver(measure)
-    watcher.observe(row)
-    for (const one of row.children) watcher.observe(one)
-    return () => watcher.disconnect()
-  })
   type Panel = 'pen' | 'rub' | 'catch' | 'put' | 'colour' | 'sheet'
   let open = $state<Panel | null>(null)
   let popAt = $state(0)
@@ -262,13 +236,7 @@
         <Glyph node={MARKS.grip} />
       </span>
 
-      <div
-        class="scroller"
-        class:fade-start={fades.start}
-        class:fade-end={fades.end}
-        bind:this={scroller}
-        onscroll={measure}
-      >
+      <div class="scroller" {@attach fades(standing)}>
         {#snippet arrows()}
           <button
             type="button"
@@ -557,28 +525,6 @@
   }
   .scroller::-webkit-scrollbar {
     display: none;
-  }
-  .scroller.fade-start,
-  .scroller.fade-end {
-    --fade: 28px;
-    --from: 0px;
-    --to: 0px;
-    mask-image: linear-gradient(
-      var(--along, to right),
-      transparent 0,
-      #000 var(--from),
-      #000 calc(100% - var(--to)),
-      transparent 100%
-    );
-  }
-  .scroller.fade-start {
-    --from: var(--fade);
-  }
-  .scroller.fade-end {
-    --to: var(--fade);
-  }
-  .cluster.standing .scroller {
-    --along: to bottom;
   }
   button {
     position: relative;

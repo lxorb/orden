@@ -392,8 +392,7 @@
     "radius": 3
   },
   "apps/desktop/src/lib/canvas/src/CanvasBar.svelte": {
-    "colour": 2,
-    "fallback": 3,
+    "fallback": 2,
     "hand-made": 9,
     "keyframes": 4,
     "kit-name": 6,

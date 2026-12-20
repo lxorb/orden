@@ -24,9 +24,9 @@ describe('the phone bar (#2581, #2286)', () => {
     expect(button.width ?? '').not.toMatch(/\d+px/)
   })
   test('scrolls across where a narrow screen cannot hold them all', () => {
-    const bar = rule('.docked')
-    expect(bar['overflow-x']).toBe('auto')
-    expect(bar.gap).toBe('0')
-    expect(bar['flex-wrap'] ?? 'nowrap').toBe('nowrap')
+    const row = rule('.row')
+    expect(row['overflow-x']).toBe('auto')
+    expect(row['flex-wrap'] ?? 'nowrap').toBe('nowrap')
+    expect(rule('.docked .row').gap).toBe('0')
   })
 })

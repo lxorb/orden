@@ -4,9 +4,11 @@ import { memoryStorage } from '../../../../test/disk'
 vi.stubGlobal('localStorage', memoryStorage())
 const { barFor, glyphFor, markFor, nameFor } = await import('./toolbar.svelte')
 const { runnable } = await import('./registry')
-describe('the phone bar (#2581)', () => {
-  test('is the same eight, in this order, for everyone', () => {
+describe('the phone bar (#2581, #2245)', () => {
+  test('is the same ten, Undo and Redo first, in this order, for everyone', () => {
     expect(barFor(true).map(nameFor)).toEqual([
+      'Undo',
+      'Redo',
       'Task list',
       'Bulleted list',
       'Heading 2',
@@ -21,8 +23,16 @@ describe('the phone bar (#2581)', () => {
     expect(barFor(true)).not.toContain('format.highlight')
     expect(barFor(true)).not.toContain('format.link')
   })
-  test('draws the lists, the indents and the pen as icons', () => {
-    for (const id of ['paragraph.task-list', 'paragraph.bullet-list', 'edit.outdent', 'edit.indent', 'app.handwriting'])
+  test('draws undo and redo, the lists, the indents and the pen as icons', () => {
+    for (const id of [
+      'edit.undo',
+      'edit.redo',
+      'paragraph.task-list',
+      'paragraph.bullet-list',
+      'edit.outdent',
+      'edit.indent',
+      'app.handwriting',
+    ])
       expect(glyphFor(id)).not.toBeNull()
   })
 })

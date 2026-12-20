@@ -5,6 +5,8 @@ import Link from 'lucide/dist/esm/icons/link.mjs'
 import List from 'lucide/dist/esm/icons/list.mjs'
 import ListTodo from 'lucide/dist/esm/icons/list-todo.mjs'
 import PenLine from 'lucide/dist/esm/icons/pen-line.mjs'
+import Redo2 from 'lucide/dist/esm/icons/redo-2.mjs'
+import Undo2 from 'lucide/dist/esm/icons/undo-2.mjs'
 import type { IconNode } from 'lucide'
 import { BY_ID, runnable } from './registry'
 
@@ -20,6 +22,8 @@ const SELECTION_BAR: readonly string[] = [
   'format.clear',
 ]
 const PHONE_BAR: readonly string[] = [
+  'edit.undo',
+  'edit.redo',
   'paragraph.task-list',
   'paragraph.bullet-list',
   'paragraph.heading-2',
@@ -57,6 +61,8 @@ const MARKS: Record<string, string> = {
   'paragraph.rule': '––',
 }
 const GLYPHS: Record<string, IconNode> = {
+  'edit.undo': Undo2,
+  'edit.redo': Redo2,
   'format.highlight': Highlighter,
   'format.link': Link,
   'paragraph.task-list': ListTodo,

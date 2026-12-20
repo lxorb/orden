@@ -155,6 +155,32 @@ def syncs_up(page: Page, worker: harness.Worker, space: str) -> None:
     if not arrived(rows):
         wrong("the note written on the phone never reached the server")
     PHONE.shot("10-synced-up")
+WORD = "plover"
+def bar_button(name: str) -> str:
+    return f".orden-bar.docked button[aria-label={json.dumps(name)}]"
+def kept_in_note(page: Page, after: str) -> None:
+    held = page.evaluate(
+        "document.activeElement?.closest('.cm-content') ? null"
+        " : document.activeElement?.outerHTML.slice(0, 120) ?? 'nothing'"
+    )
+    if held is not None:
+        wrong(f"after {after} on the bar the note lost the focus to {held}")
+def undoes_and_redoes(page: Page) -> None:
+    typed(page, WORD, WORD, "a word to take back")
+    try:
+        page.wait_for(f"!!document.querySelector({json.dumps(bar_button('Undo'))})", "Undo on the bar", 15)
+        PHONE.shot("10-bar-typed")
+        page.press(bar_button("Undo"))
+        page.wait_for(f"!{WS}.active?.doc?.includes({json.dumps(WORD)})", "Undo to take the word back", 15)
+        kept_in_note(page, "Undo")
+        PHONE.shot("10-bar-undone")
+        page.press(bar_button("Redo"))
+        page.wait_for(f"!!{WS}.active?.doc?.includes({json.dumps(WORD)})", "Redo to bring the word back", 15)
+        kept_in_note(page, "Redo")
+        PHONE.shot("10-bar-redone")
+        say("Undo and Redo on the bar took the word back and brought it again")
+    except SystemExit as failed:
+        wrong(f"the bar's Undo and Redo: {failed}")
 PROMPT = ".sheet[role=dialog] form input"
 def asks(page: Page) -> None:
     page.evaluate("void window.ordenApp.prompt.ask({ title: 'Name this', value: 'wren' })")
@@ -737,6 +763,7 @@ def steps(worker: harness.Worker) -> None:
     syncs_down(page)
     caret_stays_seen(page)
     syncs_up(page, worker, SEEDED["space"])
+    undoes_and_redoes(page)
     PHONE.keys_down("after the last note")
     shares(page)
     back_order()
