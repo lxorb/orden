@@ -183,8 +183,7 @@ describe('a paper read in an earlier sitting', () => {
     await writePapers()
     expect(store.records.size).toBe(1)
     paperGone(PAPER)
-    await Promise.resolve()
-    expect(store.records.size).toBe(0)
+    await vi.waitFor(() => expect(store.records.size).toBe(0))
   })
 })
 describe('a paper that changes while the store is being read back', () => {
@@ -310,10 +309,10 @@ describe('the paper a notebook holds', () => {
     const there = searchPapers('/other', parseQuery('entropy'), 20)
     expect(there.map((hit) => hit.path)).toEqual(['/other/shelf/Lecture.pages.pdf'])
   })
-  test('goes with the note deleted, in memory and in the store', () => {
+  test('goes with the note deleted, in memory and in the store', async () => {
     paperGone(NOTE)
     expect(found('entropy')).toEqual([])
-    expect(store.records.has(PAPER)).toBe(false)
+    await vi.waitFor(() => expect(store.records.has(PAPER)).toBe(false))
   })
   test('follows the note renamed while its words were only in the store', async () => {
     forgetPapers()

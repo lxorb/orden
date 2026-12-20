@@ -852,12 +852,14 @@ describe('a page out of sight', () => {
     calls.length = 0
     pages.freshen('t0')
     expect(page.shot).toBeNull()
-    expect(commands()).toContain('web_shot')
+    await vi.waitFor(() => expect(commands()).toContain('web_shot'))
+    await settle()
     page.shot = 'data:image/png;base64,new'
     page.shotAt = Date.now()
     calls.length = 0
     pages.freshen('t0')
     expect(page.shot).toBe('data:image/png;base64,new')
+    await settle()
     expect(commands()).not.toContain('web_shot')
   })
   test('a page left while it is being photographed is hidden at once, the picture finishing on its own', async () => {
@@ -1431,8 +1433,10 @@ test('pages held still are out of their place at once, and their pictures come a
   pages.of('a').shot = null
   calls.length = 0
   await pages.holdStill()
-  expect(last('web_place')).toMatchObject({ tab: 'a', visible: true, pane: { x: -OUT_OF_THE_WAY } })
-  expect(last('web_shot')).toEqual({ tab: 'a', quick: true })
+  await vi.waitFor(() => {
+    expect(last('web_place')).toMatchObject({ tab: 'a', visible: true, pane: { x: -OUT_OF_THE_WAY } })
+    expect(last('web_shot')).toEqual({ tab: 'a', quick: true })
+  })
   expect(pages.of('a').heldAt).not.toBeNull()
   landed()
   await settle()

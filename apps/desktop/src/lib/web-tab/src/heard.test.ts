@@ -52,17 +52,17 @@ test('a page playing puts the speaker on its tab, and falling quiet takes it off
   expect(page.playing).toBe(false)
   expect(muted).toEqual([])
 })
-test('a muted site is muted the moment it plays', () => {
+test('a muted site is muted the moment it plays', async () => {
   sites.setMuted('example.com', true)
   const page = on('https://www.example.com/watch')
   heard(page, { tab: 'a', said: 'sound', playing: true, muted: false })
-  expect(muted).toEqual([{ tab: 'a', muted: true }])
   expect(page.muted).toBe(true)
+  await vi.waitFor(() => expect(muted).toEqual([{ tab: 'a', muted: true }]))
 })
-test('a site nobody muted is heard, whatever the tab was told before', () => {
+test('a site nobody muted is heard, whatever the tab was told before', async () => {
   const page = on('https://other.example/')
   heard(page, { tab: 'a', said: 'sound', playing: true, muted: true })
-  expect(muted).toEqual([{ tab: 'a', muted: false }])
+  await vi.waitFor(() => expect(muted).toEqual([{ tab: 'a', muted: false }]))
 })
 test('a page holding the screen says so on its tab', () => {
   const page = on('https://example.com/')

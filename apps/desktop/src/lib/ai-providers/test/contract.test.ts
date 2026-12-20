@@ -211,7 +211,7 @@ describe('a request to a provider', () => {
     const early = await waiting.catch((error: unknown) => error)
     expect(wasStopped(early)).toBe(true)
     const id = fetchAsked()[0]?.args.id
-    expect(road.asked).toContainEqual({ command: 'ai_fetch_stop', args: { id } })
+    await vi.waitFor(() => expect(road.asked).toContainEqual({ command: 'ai_fetch_stop', args: { id } }))
     answering(200, [said('data: one\n\n')], false)
     const during = new AbortController()
     const response = await providerFetch('http://localhost:11434/v1/chat/completions', {
@@ -223,7 +223,9 @@ describe('a request to a provider', () => {
     expect(new TextDecoder().decode((await reader.read()).value)).toBe('data: one\n\n')
     during.abort()
     expect(wasStopped(await reader.read().catch((error: unknown) => error))).toBe(true)
-    expect(road.asked).toContainEqual({ command: 'ai_fetch_stop', args: { id: fetchAsked()[0]?.args.id } })
+    await vi.waitFor(() =>
+      expect(road.asked).toContainEqual({ command: 'ai_fetch_stop', args: { id: fetchAsked()[0]?.args.id } }),
+    )
     road.desktop = false
   })
   test('that cannot reach the server fails as fetch does, with a TypeError', async () => {

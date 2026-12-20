@@ -41,8 +41,9 @@ function kept(url: string, icon: string | null = null, text = FILE): void {
 function said(): string {
   return written.at(-1)?.content ?? ''
 }
-beforeEach(() => {
+beforeEach(async () => {
   keepNow(PATH)
+  await landed()
   written.length = 0
   told.length = 0
   readOnly.clear()
@@ -178,10 +179,10 @@ test('the window going writes what is waiting, and waits for it', async () => {
   await vi.advanceTimersByTimeAsync(2500)
   expect(written).toHaveLength(1)
 })
-test('leaving the tab writes what is waiting for its note', () => {
+test('leaving the tab writes what is waiting for its note', async () => {
   kept('https://svelte.dev/docs/cli')
   keepNow(PATH)
-  expect(said()).toContain('URL=https://svelte.dev/docs/cli')
+  await vi.waitFor(() => expect(said()).toContain('URL=https://svelte.dev/docs/cli'))
 })
 test('a .webloc keeps its plist, with nothing in it changed but the address', async () => {
   const path = '/Notes/Docs.webloc'

@@ -1,6 +1,6 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { idle } from './settle'
+import { idle, settle } from './settle'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let stillHeld = false
@@ -233,6 +233,7 @@ test('closing a tab ends its session, and Detach lets it go on running', async (
   await vi.waitFor(() => expect(spawns()).toHaveLength(1))
   workspace.close(one.id)
   flushSync()
+  await settle()
   expect(calls('pty_kill')).toHaveLength(1)
   expect(calls('pty_detach')).toHaveLength(0)
   const other = reopened('pwsh', 'k-detach')
@@ -243,6 +244,7 @@ test('closing a tab ends its session, and Detach lets it go on running', async (
   session.detachSession()
   flushSync()
   expect(workspace.tabs.some((tab) => tab.id === other.id)).toBe(false)
+  await settle()
   expect(calls('pty_detach')).toHaveLength(1)
   expect(calls('pty_kill')).toHaveLength(1)
 })
@@ -279,6 +281,7 @@ test('a tab another window took over only watches, until Take over gives it the 
   bar()
     .find((one) => one.textContent === 'Take over')
     ?.click()
+  await settle()
   expect(calls('pty_take')).toEqual([{ command: 'pty_take', args: { id: spawns()[0]?.args.id } }])
   said({ writer: true })
   flushSync()
@@ -289,9 +292,17 @@ test('a tab another window took over only watches, until Take over gives it the 
 test('a name given to a terminal goes to its session, so the list shows it once it is let go', async () => {
   const tab = reopened('pwsh', 'k-named')
   await sessionOf(tab).attach(place, false)
+  await vi.waitFor(() => expect(spawns()).toHaveLength(1))
   await renameTerminal(tab, 'Build')
-  expect(calls('pty_name').at(-1)?.args).toEqual({ key: 'k-named', name: 'Build' })
+  await vi.waitFor(() => expect(calls('pty_name').at(-1)?.args).toEqual({ key: 'k-named', name: 'Build' }))
   expect(spawns()[0]?.args.name ?? null).toBeNull()
+})
+test('a name given to a terminal before its session starts is the name it starts with', async () => {
+  const tab = reopened('pwsh', 'k-named-first')
+  await renameTerminal(tab, 'Build')
+  await sessionOf(tab).attach(place, false)
+  await vi.waitFor(() => expect(spawns()).toHaveLength(1))
+  expect(spawns()[0]?.args.name).toBe('Build')
 })
 const one = (key: string, more: Record<string, unknown> = {}) => ({
   key,

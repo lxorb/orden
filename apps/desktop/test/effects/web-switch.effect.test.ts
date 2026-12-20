@@ -885,21 +885,23 @@ test('a page is pictured only when the overview is about to open, and again only
   const shots = () => asked.filter((one) => one.command === 'web_shot').length
   asked.length = 0
   button.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-  expect(shots()).toBe(1)
+  await vi.waitFor(() => expect(shots()).toBe(1))
   await frames()
   page.shot = 'data:image/png;base64,iVBORw0KGgo='
   const key = (type: string, key: string) => window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }))
   key('keydown', 'Alt')
   key('keyup', 'Alt')
+  await turns()
   expect(shots()).toBe(1)
   page.stirred = true
   key('keydown', 'Alt')
   key('keydown', 'Tab')
   key('keyup', 'Alt')
+  await turns()
   expect(shots()).toBe(1)
   key('keydown', 'Alt')
   key('keyup', 'Alt')
-  expect(shots()).toBe(2)
+  await vi.waitFor(() => expect(shots()).toBe(2))
   void unmount(app)
 })
 test('a kept web tab gives its half-typed address back with the keyboard and the caret where they were', async () => {

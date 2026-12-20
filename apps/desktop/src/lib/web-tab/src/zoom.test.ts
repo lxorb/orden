@@ -22,13 +22,13 @@ beforeEach(() => {
   calls.length = 0
 })
 describe('a rung of the zoom', () => {
-  test('goes to the next one and tells the engine', () => {
+  test('goes to the next one and tells the engine', async () => {
     const page = pages.of('a')
     page.live = true
     page.url = 'https://example.com/'
     zoomStep('a', page, 'in')
     expect(page.zoom).toBe(1.1)
-    expect(calls.at(-1)).toEqual({ command: 'web_zoom', args: { tab: 'a', factor: 1.1 } })
+    await vi.waitFor(() => expect(calls.at(-1)).toEqual({ command: 'web_zoom', args: { tab: 'a', factor: 1.1 } }))
     zoomStep('a', page, 'reset')
     expect(page.zoom).toBe(1)
   })

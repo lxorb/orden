@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../../test/effects/settle'
 import type { Draft, Engine, EngineEvent, GoalTo, Thread } from '../../../ai-providers/src/chat/types'
 import type { Asked } from '../chat/approvals'
 import type { Provider } from '../../../ai-providers/src/providers'
@@ -608,7 +609,7 @@ describe('a question put to Codex', () => {
       text: '<user>\nWhat waits?\n</user>',
       images: [],
     })
-    expect(opened[0]?.closed).toBe(true)
+    await vi.waitFor(() => expect(opened[0]?.closed).toBe(true))
   })
   test('at the plan’s limit says so in Orden’s words', async () => {
     const { askLocal } = await import('../../../ai-providers/src/local/ask')
@@ -727,7 +728,8 @@ describe('a program’s own goal', () => {
     const { state, events } = await going
     expect(state).toBe('paused')
     expect(events.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
-    expect(opened[0]?.said.at(-1)).toEqual({ kind: 'goal', goal: { do: 'pause' } })
+    await vi.waitFor(() => expect(opened[0]?.said.at(-1)).toEqual({ kind: 'goal', goal: { do: 'pause' } }))
+    await settle()
     expect(opened[0]?.closed).toBe(false)
   })
   test('Codex pauses and clears it in the session, at once', async () => {

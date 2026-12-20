@@ -88,6 +88,7 @@ test('the slot taking the keyboard from Tab hands it into the page, from its end
     const after = document.createElement('button')
     target.append(after)
     hole.dispatchEvent(new FocusEvent('focus', { relatedTarget: after }))
+    await settle()
     const into = asked.filter((one) => one.command === 'keyboard_into').map((one) => one.args)
     expect(into).toEqual([
       { tab: tab.id, last: false },

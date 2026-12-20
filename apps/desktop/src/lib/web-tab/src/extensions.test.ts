@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const asked: { command: string; args: Record<string, unknown> | undefined }[] = []
 let refuse = false
@@ -279,6 +280,7 @@ describe('what a popup says', () => {
       expect(extensions.heardPopup(one, payload)).toBeNull()
       expect(extensions.popped).toBeNull()
       expect(extensions.list[0]?.problem).toBe(words)
+      await settle()
       expect(asked.map((each) => each.command)).toEqual(['extension_popup_close', 'extensions_list'])
     }
     await extensions.load()

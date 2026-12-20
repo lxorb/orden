@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const world = vi.hoisted(() => ({
   token: null as string | null,
@@ -130,11 +131,13 @@ describe('the road taken', () => {
   })
 })
 describe('this computer', () => {
-  test('is asked about only on a desktop, and never downloads by being asked', () => {
+  test('is asked about only on a desktop, and never downloads by being asked', async () => {
     expect(engines.offered()).toEqual([])
+    await settle()
     expect(world.invoked).toEqual([])
     world.desktop = true
     engines.offered()
+    await settle()
     expect(world.invoked).toEqual(['dictation_local'])
   })
   test('is offered first, with Auto, where it can run the model', () => {
@@ -152,8 +155,7 @@ describe('this computer', () => {
     world.token = 'a token'
     computer('fits', false)
     engines.choose('account')
-    expect(world.invoked).not.toContain('dictation_local_fetch')
-    await Promise.resolve()
+    await settle()
     expect(world.invoked).not.toContain('dictation_local_fetch')
     engines.choose('local')
     await vi.waitFor(() => expect(world.invoked).toContain('dictation_local_fetch'))

@@ -450,8 +450,9 @@ describe('a theme changed again before its sheet has come', () => {
     theme.select('file:a')
     theme.select('file:b')
     theme.select('file:a')
-    const reads = folder.gates.splice(0).reverse()
-    expect(reads).toHaveLength(3)
+    const gates = folder.gates
+    await vi.waitFor(() => expect(gates).toHaveLength(3))
+    const reads = gates.splice(0).reverse()
     for (const read of reads) {
       read()
       await settled(() => injected().includes('#b00'))

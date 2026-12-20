@@ -1,4 +1,6 @@
+import { resolve } from 'node:path'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
+import type { Plugin } from 'vite'
 import { defaultExclude, defineConfig } from 'vitest/config'
 import { emojiOutlines } from './emoji-outlines'
 import { dirOnWords } from './svelte-dir'
@@ -6,8 +8,34 @@ import { iconSetDefines, ORDEN_APPS } from './app-build'
 
 const clocks = { hookTimeout: 30000, testTimeout: 30000 }
 const APPS = ORDEN_APPS.filter((app) => app !== 'orden')
+const TURNS = Number(process.env.ORDEN_COMMAND_TURNS ?? 0)
+function commandTurns(turns: number): Plugin {
+  const writes = resolve(import.meta.dirname, 'src/lib/platform/src/writes.ts').replace(/\\/g, '/')
+  const real = `${writes}?unwrapped`
+  const wrapped = '\0orden-command-turns'
+  const code = [
+    `import { invoke as send, invokeArriving as arrive } from ${JSON.stringify(real)}`,
+    `export * from ${JSON.stringify(real)}`,
+    'const late = () => new Promise((done) => {',
+    '  const next = (left) => (left > 0 ? queueMicrotask(() => next(left - 1)) : done())',
+    `  next(${turns})`,
+    '})',
+    'export function invoke(command, args) { return late().then(() => send(command, args)) }',
+    'export function invokeArriving(command, args) { return late().then(() => arrive(command, args)) }',
+  ].join('\n')
+  return {
+    name: 'orden-command-turns',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!importer || !/writes(?:\.ts)?$/.test(source)) return null
+      const found = await this.resolve(source, importer, { ...options, skipSelf: true })
+      return found?.id === writes ? wrapped : null
+    },
+    load: (id) => (id === wrapped ? code : null),
+  }
+}
 export default defineConfig({
-  plugins: [svelte(), dirOnWords(), emojiOutlines()],
+  plugins: [svelte(), dirOnWords(), emojiOutlines(), ...(TURNS > 0 ? [commandTurns(TURNS)] : [])],
   define: {
     __ORDEN_BUILD__: JSON.stringify('under test'),
     __DRIVEABLE__: 'true',

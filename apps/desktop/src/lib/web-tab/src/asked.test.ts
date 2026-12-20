@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { settle } from '../../../../test/effects/settle'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const calls: { command: string; args: Record<string, unknown> }[] = []
@@ -136,12 +137,13 @@ describe('a page’s context menu', () => {
     const menu = readMenu({ ...said, tab: 'nowhere' })
     if (!menu) throw new Error('no menu')
     await asked.showMenu(menu)
+    await settle()
     expect(calls).toEqual([{ command: 'web_menu_pick', args: { tab: 'nowhere', id: 7, command: null } }])
   })
 })
 describe('a page’s alert, confirm and prompt', () => {
   const base = { tab: 't', id: 3, message: 'Sure?', default: null, origin: 'https://example.com', reload: false }
-  test('waits in its tab and is answered once', () => {
+  test('waits in its tab and is answered once', async () => {
     const confirm = readDialog({ ...base, kind: 'confirm' })
     if (!confirm) throw new Error('no dialog')
     asked.heardDialog(confirm)
@@ -149,63 +151,73 @@ describe('a page’s alert, confirm and prompt', () => {
     expect(asked.dialogOf('other')).toBeNull()
     asked.answerDialog(confirm, false)
     expect(asked.dialogOf('t')).toBeNull()
+    await settle()
     expect(calls).toEqual([{ command: 'web_dialog_answer', args: { tab: 't', id: 3, ok: false, text: null } }])
   })
-  test('a prompt hands back what was typed, an alert is always fine', () => {
+  test('a prompt hands back what was typed, an alert is always fine', async () => {
     const prompt = readDialog({ ...base, id: 4, kind: 'prompt', default: 'Ada' })
     const alert = readDialog({ ...base, id: 5, kind: 'alert' })
     if (!prompt || !alert) throw new Error('no dialog')
     asked.answerDialog(prompt, true, 'Grace')
     asked.answerDialog(alert, false)
-    expect(calls.map((one) => one.args)).toEqual([
-      { tab: 't', id: 4, ok: true, text: 'Grace' },
-      { tab: 't', id: 5, ok: true, text: null },
-    ])
+    await vi.waitFor(() =>
+      expect(calls.map((one) => one.args)).toEqual([
+        { tab: 't', id: 4, ok: true, text: 'Grace' },
+        { tab: 't', id: 5, ok: true, text: null },
+      ]),
+    )
   })
-  test('a sign-in hands back the user name and password, or nothing when cancelled', () => {
+  test('a sign-in hands back the user name and password, or nothing when cancelled', async () => {
     const signIn = readDialog({ ...base, id: 7, kind: 'sign-in', message: 'Staff' })
     const again = readDialog({ ...base, id: 8, kind: 'sign-in' })
     if (!signIn || !again) throw new Error('no dialog')
     asked.answerDialog(signIn, true, 'secret', 'ada')
     asked.answerDialog(again, false, 'secret', 'ada')
-    expect(calls.map((one) => one.args)).toEqual([
-      { tab: 't', id: 7, ok: true, text: 'secret', user: 'ada' },
-      { tab: 't', id: 8, ok: false, text: null },
-    ])
+    await vi.waitFor(() =>
+      expect(calls.map((one) => one.args)).toEqual([
+        { tab: 't', id: 7, ok: true, text: 'secret', user: 'ada' },
+        { tab: 't', id: 8, ok: false, text: null },
+      ]),
+    )
   })
-  test('goes when the page says so, unanswered', () => {
+  test('goes when the page says so, unanswered', async () => {
     const one = readDialog({ ...base, id: 6, kind: 'beforeunload' })
     if (!one) throw new Error('no dialog')
     asked.heardDialog(one)
     asked.dialogGone('t', 6)
     expect(asked.dialogOf('t')).toBeNull()
+    await settle()
     expect(calls).toEqual([])
   })
 })
 describe('a page asking for a permission', () => {
   const site = 'https://meet.example.com'
-  test('is answered at once when the site was answered before, and asked otherwise', () => {
+  test('is answered at once when the site was answered before, and asked otherwise', async () => {
     grants.remember(siteOf(site), 'camera', 'allow')
     const camera = readPermission({ tab: 't', id: 1, origin: site, asks: ['camera'] })
     const both = readPermission({ tab: 't', id: 2, origin: site, asks: ['camera', 'microphone', 'nonsense'] })
     if (!camera || !both) throw new Error('no ask')
     asked.heardPermission(camera)
+    await settle()
     expect(calls).toEqual([{ command: 'web_permission_answer', args: { tab: 't', id: 1, allow: true } }])
     calls.length = 0
     asked.heardPermission(both)
     expect(both.asks).toEqual(['camera', 'microphone'])
     expect(asked.permissionOf('t')).toEqual(both)
+    await settle()
     expect(calls).toEqual([])
     asked.answerPermission(both, true)
+    await settle()
     expect(calls).toEqual([{ command: 'web_permission_answer', args: { tab: 't', id: 2, allow: true } }])
     expect(grants.said(siteOf(site), 'microphone')).toBe('allow')
   })
-  test('one blocked before blocks the whole ask, unasked', () => {
+  test('one blocked before blocks the whole ask, unasked', async () => {
     grants.remember(siteOf('https://cam.example.com'), 'microphone', 'block')
     const one = readPermission({ tab: 't', id: 9, origin: 'https://cam.example.com', asks: ['camera', 'microphone'] })
     if (!one) throw new Error('no ask')
     asked.heardPermission(one)
     expect(asked.permissionOf('t')).toBeNull()
+    await settle()
     expect(calls).toEqual([{ command: 'web_permission_answer', args: { tab: 't', id: 9, allow: false } }])
   })
 })

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const state = vi.hoisted(() => ({
   focused: 'a',
@@ -80,9 +81,10 @@ describe('Alt and a way', () => {
     movePane('right')
     expect(document.activeElement).toBe(box.querySelector('.here'))
   })
-  test('into a web page, by the crate, which holds its keyboard', () => {
+  test('into a web page, by the crate, which holds its keyboard', async () => {
     state.web = 'b'
     movePane('right')
+    await settle()
     expect(state.asked).toEqual([{ command: 'keyboard_back', args: { tab: 'tab-b' } }])
   })
   test('at the window edge moves nothing', () => {
@@ -93,7 +95,7 @@ describe('Alt and a way', () => {
   })
 })
 describe('the keyboard sent into a pane', () => {
-  test('lands in the surface it shows, past a terminal kept hidden, and a web tab takes it back by the crate', () => {
+  test('lands in the surface it shows, past a terminal kept hidden, and a web tab takes it back by the crate', async () => {
     const box = document.querySelector('[data-pane="b"]')!
     box.innerHTML =
       '<div class="kept" hidden inert><div class="xterm"><textarea class="away"></textarea></div></div>' +
@@ -102,6 +104,7 @@ describe('the keyboard sent into a pane', () => {
     expect(document.activeElement).toBe(box.querySelector('.here'))
     state.web = 'a'
     keyboardInto('a')
+    await settle()
     expect(state.asked).toEqual([{ command: 'keyboard_back', args: { tab: 'tab-a' } }])
   })
 })
