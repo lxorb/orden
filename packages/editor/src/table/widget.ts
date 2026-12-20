@@ -149,7 +149,7 @@ export class TableWidget extends OrdenWidget {
         queueMicrotask(() => {
           if (showing.get(editor) !== shown) return
           const drawn = start === null ? null : tableViewAt(editor, start)
-          if (drawn) drawn.focusCell(focus.at, focus.offset)
+          if (drawn) drawn.focusCell(focus.at, focus.offset, false)
           else if (editor.dom.isConnected && !editor.dom.contains(document.activeElement)) {
             editor.focus()
           }

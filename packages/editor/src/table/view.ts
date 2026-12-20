@@ -431,7 +431,7 @@ export class TableView {
     const column = this.columnAt(row, where.x)
     return this.focusCell({ row, column }, { x: where.x, edge: side === 'above' ? 'top' : 'bottom' })
   }
-  focusCell(at: CellAddress, placement: Placement | number): boolean {
+  focusCell(at: CellAddress, placement: Placement | number, scroll = true): boolean {
     if (this.editor.state.readOnly) return false
     if (this.range) this.pick(null)
     const { model } = this
@@ -439,7 +439,7 @@ export class TableView {
     this.reach(row)
     const cell = this.cellAt({ row, column: Math.min(at.column, model.header.length - 1) })
     if (!cell) return false
-    cell.focus()
+    cell.focus({ preventScroll: !scroll })
     const length = cell.textContent.length
     if (typeof placement === 'number') selectIn(cell, Math.min(placement, length))
     else if (placement === 'start') selectIn(cell, 0)
@@ -561,7 +561,8 @@ export class TableView {
   }
   private render() {
     const { model } = this
-    const focus = this.focusAfter ?? this.focusedCell()
+    const held = this.focusedCell()
+    const focus = this.focusAfter ?? held
     this.focusAfter = null
     const windowed = this.windowed()
     const head = element('thead')
@@ -602,10 +603,11 @@ export class TableView {
     else this.unfollow()
     if (focus) {
       const claims = this.claims
+      const moved = !held || !sameCell(held.at, focus.at)
       queueMicrotask(() => {
         if (!claims && document.activeElement === this.editor.contentDOM) return
         if (this.range) this.pick(this.range)
-        else this.focusCell(focus.at, focus.offset)
+        else this.focusCell(focus.at, focus.offset, moved)
       })
     }
     this.claims = false

@@ -140,6 +140,51 @@ def caret_stays_seen(page: Page) -> None:
         wrong("the caret in the long note could not be found")
     elif json.loads(caret)[1] > edge + 1:
         wrong(f"the caret ends at {json.loads(caret)[1]}, under the keyboard that starts at {edge:.0f}")
+LIFTS = (
+    "Lifts in the gym.\n\n"
+    + "\n\n".join(f"Set {at} went well." for at in range(1, 60))
+    + "\n\n| day | lift |\n| --- | --- |\n| mon | 80 |\n| tue | 85 |\n\nend\n"
+)
+CELL = "document.querySelector('.cm-content td[data-row=\"1\"][data-column=\"0\"]')"
+SCROLL = f"Math.round({CELL}.closest('.cm-scroller').scrollTop)"
+def table_holds_still(page: Page) -> None:
+    PHONE.keys_down("before the table")
+    path = page.evaluate(f"{WS}.noteFrom({json.dumps(LIFTS)}, {WS}.activeSpace.root)")
+    if not path:
+        raise SystemExit("the note with a table was not made")
+    page.evaluate(f"{WS}.openEntry({json.dumps(path)})")
+    page.wait_for(f"{WS}.active?.doc?.includes('| tue')", "the note with a table to open")
+    page.wait_for(
+        "(document.querySelectorAll('.cm-scroller').forEach((one) => { one.scrollTop = one.scrollHeight }),"
+        f" !!{CELL}?.isContentEditable)",
+        "the table under the long note to draw",
+    )
+    page.evaluate(f"{CELL}.scrollIntoView({{ block: 'center' }})")
+    page.press('.cm-content td[data-row="1"][data-column="0"]')
+    if phone_kit.keys_come(15) is None:
+        raise SystemExit("the keyboard never came up over the table")
+    page.wait_for(f"document.activeElement === {CELL}", "the cell to take the focus", 15)
+    line = page.evaluate(f"{CELL}.getBoundingClientRect().height")
+    before = page.evaluate(SCROLL)
+    moves = []
+    for typed in range(1, 21):
+        adb("shell", "input", "text", "x")
+        page.wait_for(f"{CELL}.textContent === 'tue{'x' * typed}'", f"letter {typed} in the cell", 15)
+        page.calm(3)
+        now = page.evaluate(SCROLL)
+        moves.append(now - before)
+        before = now
+    PHONE.shot("9-table")
+    say(f"each letter in the cell moved the note by {moves}; a line is {line:.0f}px (a guard only: the base held still here too)")
+    if any(abs(one) > line for one in moves):
+        wrong(f"typing in a cell moved the note by more than a line: {moves}")
+    PHONE.keys_down("after the table")
+    try:
+        page.wait_for(f"{WS}.active?.doc?.includes('tue{'x' * 20}')", "the letters typed in the cell to reach the note", 15)
+    except SystemExit:
+        wrong("the twenty letters typed in the cell did not reach the note")
+    page.evaluate(f"{WS}.remove({json.dumps(path)}, false)")
+    page.wait_for(f"!{WS}.tabs.some((one) => one.path === {json.dumps(path)})", "the note with a table to go")
 def syncs_up(page: Page, worker: harness.Worker, space: str) -> None:
     new_note(page, "a new note in the synced space")
     typed(page, "wren%ssings", "wren", "the second note")
@@ -762,6 +807,7 @@ def steps(worker: harness.Worker) -> None:
     other_sheets(page)
     syncs_down(page)
     caret_stays_seen(page)
+    table_holds_still(page)
     syncs_up(page, worker, SEEDED["space"])
     undoes_and_redoes(page)
     PHONE.keys_down("after the last note")
