@@ -445,16 +445,33 @@ pub enum Place {
 pub struct Rooted {
     spelled: PathBuf,
     real: PathBuf,
+    looped: bool,
 }
 impl Rooted {
     pub fn of(path: &Path) -> Self {
-        Self { spelled: path.to_path_buf(), real: real(path) }
+        Self::found(path, real(path))
+    }
+    pub fn found(path: &Path, real: PathBuf) -> Self {
+        Self::served(path, real, served_from_here)
+    }
+    fn served(path: &Path, real: PathBuf, here: impl FnOnce(&Path) -> Option<bool>) -> Self {
+        let looped = share_of(&real).is_some_and(|share| here(&share) != Some(false));
+        Self { spelled: path.to_path_buf(), real, looped }
+    }
+    pub fn spelled(&self) -> &Path {
+        &self.spelled
     }
     pub fn real(&self) -> &Path {
         &self.real
     }
+    pub fn unread(&self) -> Option<&'static str> {
+        if self.looped {
+            return Some(NO_NAME);
+        }
+        unnamed(&self.real)
+    }
     pub fn within(&self, root: &Rooted) -> Place {
-        if unnamed(&self.real).is_some() {
+        if unnamed(&self.real).is_some() || self.looped {
             return Place::Unsure;
         }
         match (inside(&root.spelled, &self.spelled), inside(&root.real, &self.real)) {
@@ -467,9 +484,10 @@ impl Rooted {
 pub fn placed(root: &Path, path: &Path) -> Place {
     Rooted::of(path).within(&Rooted::of(root))
 }
+const NO_NAME: &str = "is not a file name";
 pub fn unnamed(path: &Path) -> Option<&'static str> {
     if path.components().any(|part| unspoken(NAMING, part)) || shared_from_here(path) {
-        return Some("is not a file name");
+        return Some(NO_NAME);
     }
     if cfg!(windows) && path.components().any(stripped_by_win32) {
         return Some(
@@ -521,6 +539,56 @@ fn this_computer(host: &str, named: &str) -> bool {
         || ["localhost", ".", "?", "0--1.ipv6-literal.net"].contains(&host.as_str())
         || first == "localhost"
         || (!named.is_empty() && first.eq_ignore_ascii_case(named))
+}
+fn share_of(path: &Path) -> Option<PathBuf> {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return None;
+    };
+    let (Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share)) = prefix.kind() else {
+        return None;
+    };
+    let mut root = std::ffi::OsString::from(r"\\?\UNC\");
+    for part in [host, OsStr::new(r"\"), share, OsStr::new(r"\")] {
+        root.push(part);
+    }
+    Some(PathBuf::from(root))
+}
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn served_from_here(share: &Path) -> Option<bool> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use std::os::windows::io::AsRawHandle as _;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        FileRemoteProtocolInfo, GetFileInformationByHandleEx, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_READ_ATTRIBUTES, FILE_REMOTE_PROTOCOL_INFO,
+    };
+    use windows::Win32::System::WindowsProgramming::REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK;
+    #[repr(C, align(8))]
+    struct Said(FILE_REMOTE_PROTOCOL_INFO);
+
+    let open = fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES.0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+        .open(share)
+        .ok()?;
+    let mut said = Said(FILE_REMOTE_PROTOCOL_INFO::default());
+    let size = u32::try_from(std::mem::size_of_val(&said.0)).ok()?;
+    let into = std::ptr::from_mut(&mut said.0).cast::<std::ffi::c_void>();
+    unsafe {
+        GetFileInformationByHandleEx(
+            HANDLE(open.as_raw_handle()),
+            FileRemoteProtocolInfo,
+            into,
+            size,
+        )
+    }
+    .ok()?;
+    Some(said.0.Flags & REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK != 0)
+}
+#[cfg(not(windows))]
+fn served_from_here(_share: &Path) -> Option<bool> {
+    None
 }
 pub fn path_key(path: &Path) -> String {
     path_key_as(NAMING, path)
@@ -897,7 +965,6 @@ fn temp_stem(target: &Path) -> &str {
     }
     &name[..end]
 }
-#[cfg_attr(not(unix), allow(unused_variables))]
 fn spill(temp: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
@@ -905,6 +972,8 @@ fn spill(temp: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
     if private {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     }
+    #[cfg(not(unix))]
+    let _ = private;
     let mut file = options.open(temp).map_err(|error| cannot("write", temp, &error))?;
     file.write_all(bytes).map_err(|error| cannot("write", temp, &error))?;
     file.sync_all().map_err(|error| cannot("finish writing", temp, &error))
@@ -1161,6 +1230,58 @@ mod tests {
         }
         for path in [r"\\nas\share\a.md", r"\\?\UNC\nas\share\a.md", r"C:\Users\a.md"] {
             assert_eq!(super::unnamed(Path::new(path)), None, "{path}");
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn the_system_says_a_share_of_this_computer_is_here_by_every_name() {
+        struct Shared(String);
+        impl Drop for Shared {
+            fn drop(&mut self) {
+                let undo = ["share", &self.0, "/delete", "/y"];
+                let _ = std::process::Command::new("net").args(undo).output();
+            }
+        }
+        let dir = tempfile::tempdir().expect("a folder");
+        let shared = Shared(format!("here{}", std::process::id()));
+        let given = format!("{}={}", shared.0, dir.path().display());
+        let done = std::process::Command::new("net")
+            .args(["share", &given, "/grant:everyone,full"])
+            .output()
+            .expect("net");
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0").expect("a socket");
+        socket.connect("192.0.2.1:9").expect("a route");
+        let address = socket.local_addr().expect("an address").ip().to_string();
+        let named = std::env::var("COMPUTERNAME").expect("a computer name");
+        for host in ["localhost", "127.0.0.1", &address, &named] {
+            let share = PathBuf::from(format!(r"\\?\UNC\{host}\{}\", shared.0));
+            assert_eq!(super::served_from_here(&share), Some(true), "{}", share.display());
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_share_is_this_computer_unless_the_system_says_it_is_another() {
+        use super::{Place, Rooted};
+        let fence = Rooted::served(Path::new(r"C:\Users\me"), r"\\?\C:\Users\me".into(), |_| {
+            panic!("a disk of this computer is not asked")
+        });
+        for (spelled, real) in [
+            (r"N:\Users\me\a.md", r"\\?\UNC\nas\music\Users\me\a.md"),
+            (r"\\nas\music\Users\me\a.md", r"\\nas\music\Users\me\a.md"),
+        ] {
+            let asked = |answer: Option<bool>| {
+                Rooted::served(Path::new(spelled), real.into(), |share| {
+                    assert_eq!(share, Path::new(r"\\?\UNC\nas\music\"), "{real}");
+                    answer
+                })
+            };
+            assert_eq!(asked(Some(false)).within(&fence), Place::Out, "{real}");
+            assert_eq!(asked(Some(false)).unread(), None, "{real}");
+            for here in [Some(true), None] {
+                assert_eq!(asked(here).within(&fence), Place::Unsure, "{real} {here:?}");
+                assert_eq!(asked(here).unread(), Some("is not a file name"), "{real} {here:?}");
+            }
         }
     }
     #[test]

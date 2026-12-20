@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager as _};
 
-use orden_base::paths::{folded, inside, path_key, unnamed, Named};
+use orden_base::paths::{folded, path_key, unnamed, Named, Place, Rooted};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Use {
@@ -70,8 +70,8 @@ impl Fences {
         }
     }
     pub fn in_own(&self, path: &Path, real: &impl Fn(&Path) -> PathBuf) -> bool {
-        let real_path = real(path);
-        self.own.iter().any(|own| meets(own, path, &real_path, real, false))
+        let path = Rooted::found(path, real(path));
+        self.own.iter().any(|own| meets(own, &path, real, false))
     }
 }
 pub(crate) fn lent(
@@ -80,13 +80,12 @@ pub(crate) fn lent(
     real: &impl Fn(&Path) -> PathBuf,
     asked: &str,
 ) -> Result<PathBuf, String> {
-    let path = judged(fences, seen, real, asked, Use::Look)?;
-    let real_path = real(&path);
-    let meeting = |fence: &Path| meets(fence, &path, &real_path, real, false);
+    let path = judge(fences, seen, real, asked, Use::Look)?;
+    let meeting = |fence: &Path| meets(fence, &path, real, false);
     if !fences.spaces.as_deref().is_some_and(meeting) && fences.own.iter().any(|own| meeting(own)) {
-        return Err(own_refusal(&path));
+        return Err(own_refusal(path.spelled()));
     }
-    Ok(path)
+    Ok(path.spelled().to_path_buf())
 }
 pub(crate) fn judged(
     fences: &Fences,
@@ -95,6 +94,15 @@ pub(crate) fn judged(
     asked: &str,
     using: Use,
 ) -> Result<PathBuf, String> {
+    judge(fences, seen, real, asked, using).map(|path| path.spelled().to_path_buf())
+}
+fn judge(
+    fences: &Fences,
+    seen: &impl Fn(&Path) -> bool,
+    real: &impl Fn(&Path) -> PathBuf,
+    asked: &str,
+    using: Use,
+) -> Result<Rooted, String> {
     let path = folded(Path::new(asked));
     if !path.is_absolute() {
         return Err(format!("{asked} is not a full path"));
@@ -111,9 +119,10 @@ pub(crate) fn judged(
     if !shown {
         return Err(unseen(&path));
     }
+    let path = readable(real, &path)?;
     match using {
         Use::List | Use::Look => stored(fences, real, &path)?,
-        Use::Change => touched(fences, real, &path)?,
+        Use::Change => changeable(fences, real, &path)?,
         Use::Into => {
             stored(fences, real, &path)?;
             fenced(fences, real, &path, false)?;
@@ -126,12 +135,27 @@ pub(crate) fn touched(
     real: &impl Fn(&Path) -> PathBuf,
     path: &Path,
 ) -> Result<(), String> {
-    let named = Named::of(path).map_err(|why| format!("{} {why}", path.display()))?;
+    changeable(fences, real, &readable(real, path)?)
+}
+fn readable(real: &impl Fn(&Path) -> PathBuf, path: &Path) -> Result<Rooted, String> {
+    let path = Rooted::found(path, real(path));
+    match path.unread() {
+        Some(why) => Err(format!("{} {why}", path.spelled().display())),
+        None => Ok(path),
+    }
+}
+fn changeable(
+    fences: &Fences,
+    real: &impl Fn(&Path) -> PathBuf,
+    path: &Rooted,
+) -> Result<(), String> {
+    let spelled = path.spelled();
+    let named = Named::of(spelled).map_err(|why| format!("{} {why}", spelled.display()))?;
     if fences.spaces.is_none() {
-        return Err(format!("{}: the spaces folder is not decided yet", path.display()));
+        return Err(format!("{}: the spaces folder is not decided yet", spelled.display()));
     }
     if is_top(fences, &named) {
-        return Err(format!("{} is not something to change", path.display()));
+        return Err(format!("{} is not something to change", spelled.display()));
     }
     stored(fences, real, path)?;
     fenced(fences, real, path, true)
@@ -158,8 +182,10 @@ pub(crate) fn refusals(fences: &Fences, real: &impl Fn(&Path) -> PathBuf) -> Vec
         .chain(&fences.own)
         .chain(&fences.spaces)
         .filter_map(|one| {
-            let said =
-                stored(fences, real, one).and_then(|()| fenced(fences, real, one, false)).err()?;
+            let fence = Rooted::found(one, real(one));
+            let said = stored(fences, real, &fence)
+                .and_then(|()| fenced(fences, real, &fence, false))
+                .err()?;
             Some(Refusal { path: one.display().to_string(), said })
         })
         .collect()
@@ -167,18 +193,16 @@ pub(crate) fn refusals(fences: &Fences, real: &impl Fn(&Path) -> PathBuf) -> Vec
 fn unseen(path: &Path) -> String {
     format!("{} is not in a folder a file explorer has shown", path.display())
 }
-fn stored(fences: &Fences, real: &impl Fn(&Path) -> PathBuf, path: &Path) -> Result<(), String> {
+fn stored(fences: &Fences, real: &impl Fn(&Path) -> PathBuf, path: &Rooted) -> Result<(), String> {
     let Some(spaces) = fences.spaces.as_deref() else {
         return Ok(());
     };
     let kept = spaces.join(".orden");
     let working = kept.join(".work");
-    let real_path = real(path);
-    let meets = |fence: &Path| inside(fence, path) || inside(&real(fence), &real_path);
-    if meets(&kept) && !meets(&working) {
+    if meets(&kept, path, real, false) && !meets(&working, path, real, false) {
         return Err(format!(
             "{} is where Orden keeps your spaces: open them in the file list",
-            path.display()
+            path.spelled().display()
         ));
     }
     Ok(())
@@ -189,17 +213,9 @@ fn is_top(fences: &Fences, path: &Named) -> bool {
         path.path().components().filter(|part| matches!(part, Component::Normal(_))).count();
     depth < SHALLOWEST || fences.home.as_deref().is_some_and(|home| path.holds(home))
 }
-fn meets(
-    fence: &Path,
-    path: &Path,
-    real_path: &Path,
-    real: &impl Fn(&Path) -> PathBuf,
-    whole: bool,
-) -> bool {
-    let real_fence = real(fence);
-    inside(fence, path)
-        || inside(&real_fence, real_path)
-        || (whole && (inside(path, fence) || inside(real_path, &real_fence)))
+fn meets(fence: &Path, path: &Rooted, real: &impl Fn(&Path) -> PathBuf, whole: bool) -> bool {
+    let fence = Rooted::found(fence, real(fence));
+    path.within(&fence) != Place::Out || (whole && fence.within(path) != Place::Out)
 }
 fn own_refusal(path: &Path) -> String {
     format!(
@@ -210,15 +226,18 @@ fn own_refusal(path: &Path) -> String {
 fn fenced(
     fences: &Fences,
     real: &impl Fn(&Path) -> PathBuf,
-    path: &Path,
+    path: &Rooted,
     whole: bool,
 ) -> Result<(), String> {
-    let real_path = real(path);
-    if fences.spaces.as_deref().is_some_and(|spaces| meets(spaces, path, &real_path, real, whole)) {
-        return Err(format!("{} is in your spaces: the file list changes those", path.display()));
+    let spelled = path.spelled();
+    if fences.spaces.as_deref().is_some_and(|spaces| meets(spaces, path, real, whole)) {
+        return Err(format!(
+            "{} is in your spaces: the file list changes those",
+            spelled.display()
+        ));
     }
-    if fences.own.iter().any(|own| meets(own, path, &real_path, real, whole)) {
-        return Err(own_refusal(path));
+    if fences.own.iter().any(|own| meets(own, path, real, whole)) {
+        return Err(own_refusal(spelled));
     }
     Ok(())
 }
@@ -482,5 +501,110 @@ mod tests {
         let kept = seen.0.lock().expect("kept");
         assert_eq!(kept.last.len(), 1);
         assert!(kept.order.len() <= 66, "{} kept", kept.order.len());
+    }
+}
+#[cfg(all(test, windows))]
+mod shares {
+    use super::{fenced_tree, judged, lent, touched, Use};
+    use orden_base::paths::{real, unnamed};
+    use std::path::Path;
+    use std::process::Command;
+
+    struct Undone(Vec<[String; 4]>);
+    impl Undone {
+        fn net(&mut self, asked: &[&str], undo: [&str; 2]) {
+            let done = Command::new("net").args(asked).output().expect("net");
+            let said = String::from_utf8_lossy(&done.stderr);
+            assert!(done.status.success(), "net {asked:?}: {said}");
+            self.0.push([undo[0], undo[1], "/delete", "/y"].map(str::to_owned));
+        }
+    }
+    impl Drop for Undone {
+        fn drop(&mut self) {
+            for undo in self.0.iter().rev() {
+                let _ = Command::new("net").args(undo).output();
+            }
+        }
+    }
+    fn this_computer_s_address() -> String {
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0").expect("a socket");
+        socket.connect("192.0.2.1:9").expect("a route");
+        socket.local_addr().expect("an address").ip().to_string()
+    }
+    #[test]
+    fn a_drive_mapped_to_a_share_of_this_computer_reaches_nothing_the_explorer_judges() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (root, fences) = fenced_tree(dir.path());
+        std::fs::write(root.join("letter.txt"), "a letter").expect("a file outside");
+        std::fs::write(root.join(".config/orden/agents.json"), "{}").expect("the grants");
+        std::fs::create_dir_all(root.join("Documents/Orden/.orden")).expect("the storage");
+        let disk = root.display().to_string();
+        let (letter, below) = disk.split_once(r":\").expect("a disk");
+        let share = format!("orden{}", std::process::id());
+        let mut undone = Undone(Vec::new());
+        undone
+            .net(&["share", &format!("{share}={disk}"), "/grant:everyone,full"], ["share", &share]);
+        let mut free = ('D'..='Z').rev().filter(|one| !Path::new(&format!(r"{one}:\")).exists());
+        let mut mapped = |target: String| {
+            let drive = format!("{}:", free.next().expect("a free drive letter"));
+            undone.net(&["use", &drive, &target], ["use", &drive]);
+            drive
+        };
+        let by_address = mapped(format!(r"\\{}\{share}", this_computer_s_address()));
+        let bases = [
+            mapped(format!(r"\\localhost\{share}")),
+            format!(r"{}\{below}", mapped(format!(r"\\localhost\{letter}$"))),
+            by_address.clone(),
+        ];
+        let far = real(&Path::new(&by_address).join("letter.txt"));
+        assert!(far.to_string_lossy().starts_with(r"\\?\UNC\"), "{}", far.display());
+        assert_eq!(unnamed(&far), None, "{}", far.display());
+        let mut passed = Vec::new();
+        for base in &bases {
+            for tail in [
+                r"Documents\Orden\Work\plan.md",
+                r"Documents\Orden\Work",
+                r"Documents\Orden\.orden",
+                r".config\orden\agents.json",
+                r".config\orden",
+                "letter.txt",
+            ] {
+                let asked = format!(r"{base}\{tail}");
+                for using in [Use::List, Use::Look, Use::Change, Use::Into] {
+                    if judged(&fences, &|_| true, &real, &asked, using).is_ok() {
+                        passed.push(format!("{using:?} {asked}"));
+                    }
+                }
+                if lent(&fences, &|_| true, &real, &asked).is_ok() {
+                    passed.push(format!("lent {asked}"));
+                }
+                if touched(&fences, &real, Path::new(&asked)).is_ok() {
+                    passed.push(format!("touched {asked}"));
+                }
+            }
+        }
+        assert!(passed.is_empty(), "{passed:#?}");
+        let here = |tail: &str| root.join(tail).display().to_string();
+        let judge = |asked: &str, using| judged(&fences, &|_| true, &real, asked, using);
+        let plan = here(r"Documents\Orden\Work\plan.md");
+        let changed = judge(&plan, Use::Change);
+        assert!(
+            changed
+                .as_ref()
+                .is_err_and(|why| why.ends_with("is in your spaces: the file list changes those")),
+            "{changed:?}"
+        );
+        assert!(judge(&plan, Use::Look).is_ok());
+        assert!(lent(&fences, &|_| true, &real, &plan).is_ok());
+        let grants = here(r".config\orden\agents.json");
+        assert!(judge(&grants, Use::Look).is_ok());
+        assert!(judge(&grants, Use::Change).is_err());
+        assert!(lent(&fences, &|_| true, &real, &grants).is_err());
+        assert!(judge(&here(r"Documents\Orden\.orden"), Use::List).is_err());
+        let letter = here("letter.txt");
+        for using in [Use::List, Use::Look, Use::Change] {
+            assert!(judge(&letter, using).is_ok(), "{using:?}");
+        }
+        assert!(touched(&fences, &real, Path::new(&letter)).is_ok());
     }
 }

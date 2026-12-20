@@ -1830,15 +1830,13 @@ mod inside_answers {
     const NAMED_OF: &str =
         "fn of(path: &Path) -> Result<Self, &'static str> { match unnamed(path) { \
         Some(why) => Err(why), None => Ok(Self(path.to_path_buf())), } }";
-    const REFUSES_JUDGED_KEPT_BY_REVIEW: [(&str, &str); 9] = [
+    const REFUSES_JUDGED_KEPT_BY_REVIEW: [(&str, &str); 7] = [
         ("crates/agents/src/working.rs", "kept"),
         ("crates/base/src/paths.rs", "judged_below"),
         ("crates/base/src/paths.rs", "judged_beyond"),
         ("crates/base/src/paths.rs", "really_under"),
         ("crates/base/src/paths.rs", "space_root"),
         ("crates/explorer/src/explorer/jobs.rs", "planned_by"),
-        ("crates/explorer/src/explorer/reach.rs", "meets"),
-        ("crates/explorer/src/explorer/reach.rs", "stored"),
         ("crates/notes/src/outside.rs", "spaces_outside"),
     ];
     fn named_otherwise(source: &str) -> bool {
