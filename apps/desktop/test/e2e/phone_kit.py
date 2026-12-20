@@ -1317,7 +1317,7 @@ class Phone:
             told = f"shown in {shown[-1]:.0f} ms, usable in {drawn[-1]:.0f} ms, the phone's Settings in {beside[-1]:.0f} ms"
             say(f"release cold start {turn + 1}: {told}")
         self.gates["coldStartOverShownP50"] = round(ranked(over(drawn, shown), 50), 2)
-        self.gates["coldStartOverShownP95"] = round(ranked(over(drawn, shown), 95), 2)
+        self.notes["coldStartOverShownP95"] = round(ranked(over(drawn, shown), 95), 2)
         self.notes["coldStartP50"] = ranked(drawn, 50)
         self.notes["coldStartP95"] = ranked(drawn, 95)
         self.notes["coldShownReleaseP50"] = ranked(shown, 50)

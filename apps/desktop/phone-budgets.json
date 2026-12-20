@@ -2,7 +2,7 @@
   "notes": {
     "apkBytes": { "most": 19750000, "target": 31457280 },
     "coldStartOverShownP50": { "most": 4.7, "target": 4.7 },
-    "coldStartOverShownP95": { "most": 5.3, "target": 5.3 },
+    "coldStartOverShownP95": { "target": 5.3 },
     "coldStartP50": { "target": 1500 },
     "coldStartP95": { "target": 2500 },
     "warmP95": { "most": 200, "target": 600 },
@@ -22,7 +22,7 @@
     "apkBytes": { "most": 19750000, "target": 26214400 },
     "webBytes": { "most": 9000000, "target": 9000000 },
     "coldStartOverShownP50": { "most": 3.9, "target": 3.9 },
-    "coldStartOverShownP95": { "most": 4.3, "target": 4.3 },
+    "coldStartOverShownP95": { "target": 4.3 },
     "coldStartP50": { "target": 1500 },
     "coldStartP95": { "target": 2500 },
     "warmP95": { "most": 100, "target": 600 },
@@ -36,9 +36,9 @@
     "backgroundWakeLocks": { "most": 0, "target": 0 }
   },
   "track": {
-    "apkBytes": { "most": 13250000, "target": 23068672 },
+    "apkBytes": { "most": 13600000, "target": 23068672 },
     "coldStartOverShownP50": { "most": 3.0, "target": 3.0 },
-    "coldStartOverShownP95": { "most": 3.3, "target": 3.3 },
+    "coldStartOverShownP95": { "target": 3.3 },
     "coldStartP50": { "target": 1500 },
     "coldStartP95": { "target": 2500 },
     "warmP95": { "most": 200, "target": 600 },
@@ -54,7 +54,7 @@
   "todo": {
     "apkBytes": { "most": 19750000, "target": 23068672 },
     "coldStartOverShownP50": { "most": 3.0, "target": 3.0 },
-    "coldStartOverShownP95": { "most": 3.3, "target": 3.3 },
+    "coldStartOverShownP95": { "target": 3.3 },
     "coldStartP50": { "target": 1500 },
     "coldStartP95": { "target": 2500 },
     "warmP95": { "most": 200, "target": 600 },

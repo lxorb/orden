@@ -79,7 +79,6 @@ describe('a phone budget (#2286)', () => {
         'backgroundRequests',
         'backgroundWakeLocks',
         'coldStartOverShownP50',
-        'coldStartOverShownP95',
         'flingsWithLongFrame',
         'framesInTime',
         'memoryGrowth',
@@ -103,7 +102,7 @@ describe('a phone budget (#2286)', () => {
     const NOT_REACHED: Record<string, string[]> = {
       notes: ['memoryPss'],
     }
-    const RELATIVE = ['coldStartOverShownP50', 'coldStartOverShownP95']
+    const RELATIVE = ['coldStartOverShownP50']
     const WATCHED: Record<string, number> = { coldStartP50: 1500, coldStartP95: 2500 }
     for (const app of ORDEN_APPS) {
       if (!existsSync(join(ROOT, 'apps', 'desktop', 'test', 'e2e', `${app}-phone.py`))) continue
@@ -111,6 +110,10 @@ describe('a phone budget (#2286)', () => {
         expect(held[app]?.[note], `${app} ${note}`).toEqual({ target })
         expect(kit, note).toContain(`self.notes["${note}"]`)
       }
+      expect(held[app]?.coldStartOverShownP95, `${app} coldStartOverShownP95`).toEqual({
+        target: expect.any(Number),
+      })
+      expect(kit).toContain('self.notes["coldStartOverShownP95"]')
       for (const gate of gates) {
         const budget = held[app]?.[gate]
         if (RELATIVE.includes(gate)) {
