@@ -169,15 +169,20 @@ class Drive:
             return list(targets(self.debug))
         except (OSError, ValueError):
             return []
-    def target(self, wanted: str, seconds: float = 30, old: frozenset[str] = frozenset()) -> dict[str, Any]:
-        until = time.monotonic() + seconds
-        while time.monotonic() < until:
-            found = next((one for one in self.every() if one.get("type") not in WORKERS and one.get("id") not in old and str(one.get("url", "")).startswith(wanted)), None)
-            if found:
-                return found
+    def until(self, found: Any, seconds: float, why: Any) -> Any:
+        ends = time.monotonic() + seconds
+        while time.monotonic() < ends:
+            if said := found():
+                return said
             time.sleep(0.5)
-        self.fail(f"no page at {wanted}: {[one.get('url') for one in self.every()]}")
+        self.fail(why())
         raise AssertionError
+    def target(self, wanted: str, seconds: float = 30, old: frozenset[str] = frozenset()) -> dict[str, Any]:
+        return self.until(
+            lambda: next((one for one in self.every() if one.get("type") not in WORKERS and one.get("id") not in old and str(one.get("url", "")).startswith(wanted)), None),
+            seconds,
+            lambda: f"no page at {wanted}: {[one.get('url') for one in self.every()]}",
+        )
     def opened(self, url: str) -> str:
         self.eval(f"orden.workspace.openPage({json.dumps(url)}, 'front'); return true")
         return str(self.waited(f"orden.workspace.tabs.find((tab) => tab.address === {json.dumps(url)})?.id ?? null", 40, f"no tab opened {url}"))
@@ -307,13 +312,23 @@ def ublock(drive: Drive, tab: str) -> None:
         drive.fail(f"uBlock Origin Lite's popup says the tab it opened over is not a website: {said}")
     print(f"uBlock Origin Lite's popup: {said}", flush=True)
     drive.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
+HOLDING = 2
 def onboarded(drive: Drive) -> None:
-    drive.step("Proton Pass opens its page about its install in a tab of Orden's")
-    found = f"(orden.workspace.tabs.find((tab) => (tab.address ?? '').startsWith({json.dumps(ONBOARDING)}))?.id ?? null)"
-    tab = drive.waited(found, 40, "Proton Pass's page about its install never opened as a tab")
-    print(f"Proton Pass's page about its install opened as tab {tab}", flush=True)
-    drive.eval(f"orden.workspace.close({json.dumps(tab)}); return true")
-    drive.waited(f"!{found}", 20, "Proton Pass's page about its install never closed")
+    drive.step("Proton Pass runs in the global web data and in the note's own, and opens its page about its install once in each")
+    def workers() -> list[dict[str, Any]]:
+        return [one for one in drive.every() if one.get("type") == "service_worker" and str(one.get("url", "")).startswith(f"chrome-extension://{PASS}/")]
+    drive.until(lambda: len(workers()) >= HOLDING, 60, lambda: f"Proton Pass never ran in {HOLDING} web data: {workers()}")
+    pages = (
+        f"orden.workspace.tabs.filter((tab) => (tab.address ?? '').startsWith({json.dumps(ONBOARDING)}))"
+        ".map((tab) => ({ tab: tab.id, store: tab.apart ?? null }))"
+    )
+    seen = drive.waited(f"(() => {{ const all = {pages}; return all.length >= {HOLDING} ? all : null }})()", 40, "Proton Pass did not open its page about its install in each web data")
+    print(f"Proton Pass's pages about its install: {seen} with {len(workers())} workers", flush=True)
+    if len(seen) != HOLDING or len({one["store"] for one in seen}) != HOLDING:
+        drive.fail(f"Proton Pass's page about its install did not open once in each of the {HOLDING} web data: {seen}")
+    for one in seen:
+        drive.eval(f"orden.workspace.close({json.dumps(one['tab'])}); return true")
+    drive.waited(f"{pages}.length === 0 || null", 20, "Proton Pass's pages about its install never closed")
 def proton(drive: Drive, tab: str) -> None:
     onboarded(drive)
     drive.step("Proton Pass's Sign in with Proton opens Proton's sign-in page in a tab, and its popup's panel goes")

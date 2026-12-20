@@ -134,7 +134,7 @@ fn a_removed_extension_leaves_neither_its_record_nor_its_folder_so_no_start_brin
     write(root, &list).expect("written");
     assert_eq!(loaded_folders(root), vec![gone_folder.clone(), stays_folder.clone()]);
     dropped(root, &list, &gone.id).expect("dropped");
-    assert_eq!(read(root), vec![stays]);
+    assert_eq!(read(root), Ok(vec![stays]));
     assert!(!root.join(&gone.id).exists());
     assert!(!running(&gone_folder));
     assert_eq!(loaded_folders(root), vec![stays_folder]);

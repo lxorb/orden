@@ -25,14 +25,28 @@ pub struct Kept {
 pub fn folder_of(root: &Path, id: &str, version: &str) -> PathBuf {
     root.join(id).join(version)
 }
-pub fn read(root: &Path) -> Vec<Kept> {
-    fs::read_to_string(root.join(LIST))
-        .ok()
-        .and_then(|text| serde_json::from_str::<Vec<Kept>>(&text).ok())
-        .unwrap_or_default()
+pub fn read(root: &Path) -> Result<Vec<Kept>, String> {
+    let text = match fs::read_to_string(root.join(LIST)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(format!("the library cannot be read: {error}")),
+    };
+    let list = serde_json::from_str::<Vec<Kept>>(&text)
+        .map_err(|error| format!("the library cannot be read: {error}"))?;
+    Ok(list
         .into_iter()
         .filter(|kept| super::link::is_id(&kept.id) && plain_version(&kept.version))
-        .collect()
+        .collect())
+}
+pub fn key(path: &Path) -> String {
+    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let text = real.to_string_lossy();
+    let text = text
+        .strip_prefix(r"\\?\UNC\")
+        .map(|rest| format!(r"\\{rest}"))
+        .or_else(|| text.strip_prefix(r"\\?\").map(str::to_owned))
+        .unwrap_or_else(|| text.to_string());
+    orden_base::paths::path_key(Path::new(&text))
 }
 pub fn write(root: &Path, list: &[Kept]) -> Result<(), String> {
     written(&root.join(LIST), &serde_json::to_string_pretty(list).map_err(|e| e.to_string())?)
@@ -142,18 +156,29 @@ pub fn forget(root: &Path, id: &str) {
     }
 }
 pub fn tidy(root: &Path) {
-    let list = read(root);
-    let Ok(entries) = fs::read_dir(root) else {
+    tidy_keeping(root, Some(&[]));
+}
+pub fn tidy_keeping(root: &Path, held: Option<&[PathBuf]>) {
+    let (Ok(list), Some(held), Ok(entries)) = (read(root), held, fs::read_dir(root)) else {
         return;
     };
+    let held: Vec<String> = held.iter().map(|one| key(one)).collect();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if !entry.path().is_dir() {
+        if !entry.path().is_dir() || !super::link::is_id(&name) {
             continue;
         }
-        match list.iter().find(|one| one.id == name) {
-            Some(one) => prune(root, &one.id, &one.version),
-            None => forget(root, &name),
+        let current = list.iter().find(|one| one.id == name).map(|one| one.version.as_str());
+        for version in fs::read_dir(entry.path()).into_iter().flatten().flatten() {
+            let path = version.path();
+            let kept = current == Some(&*version.file_name().to_string_lossy())
+                || held.contains(&key(&path));
+            if !kept {
+                let _ = fs::remove_dir_all(path);
+            }
+        }
+        if current.is_none() {
+            let _ = fs::remove_dir(entry.path());
         }
     }
 }
@@ -163,6 +188,7 @@ pub fn ours(root: &Path, one: &Kept) -> bool {
 }
 pub fn loaded_folders(root: &Path) -> Vec<PathBuf> {
     let folders: Vec<PathBuf> = read(root)
+        .unwrap_or_default()
         .into_iter()
         .filter(|one| one.enabled)
         .map(|one| folder_of(root, &one.id, &one.version))
@@ -263,7 +289,7 @@ mod amo_tests {
             addon: Some(listing.slug.clone()),
         };
         write(root, std::slice::from_ref(&kept)).expect("written");
-        assert_eq!(read(root), vec![kept.clone()]);
+        assert_eq!(read(root), Ok(vec![kept.clone()]));
         let (bytes, listing) = xpi("1.0");
         let (newer, _) = unpack_firefox(root, &id, &bytes, &listing.guid).expect("unpacked");
         assert_eq!(newer, "1.0");
@@ -324,5 +350,84 @@ mod amo_tests {
             Err("It uses an old format this browser no longer runs".to_owned())
         );
         assert!(std::fs::read_dir(root.join(&id)).expect("its home").next().is_none());
+    }
+    #[test]
+    fn an_older_folder_a_web_data_still_loads_from_stays_until_none_does() {
+        let root = tempfile::tempdir().expect("a folder");
+        let root = root.path();
+        let id = "a".repeat(32);
+        let kept = Kept {
+            id: id.clone(),
+            store: Store::Chrome,
+            version: "1.1".to_owned(),
+            enabled: true,
+            pinned: true,
+            addon: None,
+        };
+        write(root, std::slice::from_ref(&kept)).expect("written");
+        for version in ["1.0", "1.1", "0.9"] {
+            std::fs::create_dir_all(folder_of(root, &id, version)).expect("a folder");
+        }
+        super::tidy_keeping(root, Some(&[folder_of(root, &id, "1.0")]));
+        assert!(folder_of(root, &id, "1.0").is_dir());
+        assert!(folder_of(root, &id, "1.1").is_dir());
+        assert!(!folder_of(root, &id, "0.9").exists());
+        super::tidy_keeping(root, None);
+        assert!(folder_of(root, &id, "1.0").is_dir());
+        tidy(root);
+        assert!(!folder_of(root, &id, "1.0").exists());
+        assert!(folder_of(root, &id, "1.1").is_dir());
+    }
+    #[test]
+    fn a_library_that_cannot_be_read_is_not_taken_for_an_empty_one() {
+        let root = tempfile::tempdir().expect("a folder");
+        let root = root.path();
+        assert_eq!(read(root), Ok(Vec::new()));
+        let id = "a".repeat(32);
+        std::fs::create_dir_all(folder_of(root, &id, "1.0")).expect("a folder");
+        for broken in ["[{\"id\": ", "not a list"] {
+            std::fs::write(root.join(super::LIST), broken).expect("a broken library");
+            assert!(read(root).is_err(), "{broken}");
+            tidy(root);
+            assert!(folder_of(root, &id, "1.0").is_dir(), "{broken}");
+        }
+    }
+    #[test]
+    fn a_folder_a_web_data_still_loads_from_stays_after_orden_lets_go_of_the_extension() {
+        let root = tempfile::tempdir().expect("a folder");
+        let root = root.path();
+        let id = "a".repeat(32);
+        write(root, &[]).expect("written");
+        std::fs::create_dir_all(folder_of(root, &id, "1.0")).expect("a folder");
+        std::fs::create_dir_all(folder_of(root, &id, "0.9")).expect("a folder");
+        super::tidy_keeping(root, Some(&[folder_of(root, &id, "1.0")]));
+        assert!(folder_of(root, &id, "1.0").is_dir());
+        assert!(!folder_of(root, &id, "0.9").exists());
+        tidy(root);
+        assert!(!root.join(&id).exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_a_web_data_loads_through_a_linked_home_is_known_as_the_same_folder() {
+        let home = tempfile::tempdir().expect("a folder");
+        let real = home.path().join("real");
+        std::fs::create_dir_all(&real).expect("real");
+        let link = home.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).expect("link");
+        let id = "a".repeat(32);
+        let kept = Kept {
+            id: id.clone(),
+            store: Store::Chrome,
+            version: "1.1".to_owned(),
+            enabled: true,
+            pinned: true,
+            addon: None,
+        };
+        write(&link, std::slice::from_ref(&kept)).expect("written");
+        for version in ["1.0", "1.1"] {
+            std::fs::create_dir_all(folder_of(&link, &id, version)).expect("a folder");
+        }
+        super::tidy_keeping(&link, Some(&[folder_of(&real, &id, "1.0")]));
+        assert!(folder_of(&real, &id, "1.0").is_dir());
     }
 }

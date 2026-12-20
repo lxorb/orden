@@ -11,7 +11,7 @@ use tauri::{
 
 use orden_web::engine::devtools;
 
-use super::library::Kept;
+use super::library::{key as plain, Kept};
 use super::link::Store;
 
 const CONTROL: &str = "web-extensions-control";
@@ -58,7 +58,7 @@ fn borrowed(
 fn profiles() -> Vec<Option<String>> {
     std::iter::once(None).chain(orden_web::engine::stores_open().into_iter().map(Some)).collect()
 }
-const UNREACHED: &str = "the engine's extensions could not be reached";
+pub const UNREACHED: &str = "the engine's extensions could not be reached";
 fn everywhere(
     stores: &[Option<String>],
     mut each: impl FnMut(Option<&str>) -> Option<Result<bool, String>>,
@@ -132,39 +132,137 @@ fn unpacked(home: &Path, version: &str) -> Option<PathBuf> {
         .map(|entry| entry.path())
         .max()
 }
-pub fn enable(app: &AppHandle, id: &str, on: bool) -> Result<(), String> {
-    let held = everywhere(&profiles(), |store| {
-        controlled(app, store, |page| {
-            Some(if holds(page, id) { set(page, id, on).map(|()| true) } else { Ok(false) })
-        })
-    })?;
-    if held {
-        Ok(())
-    } else {
-        Err("the engine does not have it".to_string())
-    }
-}
 fn set(page: &Webview, id: &str, on: bool) -> Result<(), String> {
     asked(page, &format!("chrome.management.setEnabled({}, {on}).then(() => true)", json!(id)))
         .map(|_| ())
         .ok_or_else(|| "the engine did not change it".to_string())
 }
-pub fn woken(app: &AppHandle, store: Option<&str>, ids: &[String]) {
-    if !ids.is_empty() {
-        let _ = controlled(app, store, |page| asked(page, &waking(ids)));
-    }
+pub struct Wanted {
+    pub id: String,
+    pub folder: Option<PathBuf>,
+    pub on: bool,
 }
-pub fn woken_everywhere(app: &AppHandle, ids: &[String]) {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    Load(PathBuf),
+    Turn(String, bool),
+    Remove(String),
+}
+pub type Done = Vec<(Step, Result<(), String>)>;
+fn steps(all: &[Value], wanted: &[Wanted], library: &Path) -> Vec<Step> {
+    let mut steps = Vec::new();
+    for one in wanted {
+        let there = all.iter().find(|held| held["id"].as_str() == Some(one.id.as_str()));
+        let enabled = there.and_then(|held| held["enabled"].as_bool());
+        let moved = |folder: &Path| {
+            there
+                .and_then(|held| held["path"].as_str())
+                .is_some_and(|at| !same_folder(Path::new(at), folder))
+        };
+        match (&one.folder, there) {
+            (Some(folder), None) if one.on => steps.push(Step::Load(folder.clone())),
+            (Some(folder), Some(_)) if one.on && moved(folder) => {
+                steps.push(Step::Load(folder.clone()));
+                if enabled != Some(true) {
+                    steps.push(Step::Turn(one.id.clone(), true));
+                }
+            }
+            (_, Some(_)) if enabled != Some(one.on) => {
+                steps.push(Step::Turn(one.id.clone(), one.on));
+            }
+            _ => {}
+        }
+    }
+    let inside = format!("{}\u{0}", plain(library));
+    for held in all {
+        let (Some(id), Some(at)) = (held["id"].as_str(), held["path"].as_str()) else {
+            continue;
+        };
+        if !wanted.iter().any(|one| one.id == id) && plain(Path::new(at)).starts_with(&inside) {
+            steps.push(Step::Remove(id.to_owned()));
+        }
+    }
+    steps
+}
+pub fn aligned(
+    app: &AppHandle,
+    store: Option<&str>,
+    library: &Path,
+    wanted: impl Fn() -> Result<Vec<Wanted>, String>,
+) -> Option<Done> {
+    let place = store.unwrap_or("the global web data");
+    let reached = controlled(app, store, |page| {
+        let developer = asked(page, DEVELOPER).is_some();
+        let all = asked(page, LIST)?;
+        let all = all.as_array().map(Vec::as_slice).unwrap_or_default();
+        let mut done = Vec::new();
+        let wanted = match wanted() {
+            Ok(wanted) => wanted,
+            Err(why) => return Some((format!("{all:?}, and nothing is changed: {why}"), done)),
+        };
+        for step in steps(all, &wanted, library) {
+            let result = match &step {
+                Step::Load(folder) => loaded(page, folder).map(|_| ()).map_err(|why| match why {
+                    Failed::Said(why) | Failed::CannotRun(why) => why,
+                }),
+                Step::Turn(id, on) => set(page, id, *on),
+                Step::Remove(id) => removed(app, store, page, id),
+            };
+            done.push((step, result));
+        }
+        Some((format!("{all:?}, developer mode kept on: {developer}"), done))
+    });
+    match &reached {
+        Some((held, done)) => {
+            orden_base::logs::say(app, "info", &format!("extensions: {place} holds {held}"));
+            for (step, result) in done {
+                let level = if result.is_ok() { "info" } else { "warn" };
+                let line = format!("extensions: {place}: {step:?}: {result:?}");
+                orden_base::logs::say(app, level, &line);
+            }
+        }
+        None => orden_base::logs::say(app, "info", &format!("extensions: {place} was not reached")),
+    }
+    reached.map(|(_, done)| done)
+}
+pub fn aligned_everywhere(
+    app: &AppHandle,
+    library: &Path,
+    wanted: impl Fn() -> Result<Vec<Wanted>, String>,
+) -> Option<Done> {
+    let mut global = None;
     for store in profiles() {
-        woken(app, store.as_deref(), ids);
+        let done = aligned(app, store.as_deref(), library, &wanted);
+        if store.is_none() {
+            global = done;
+        }
     }
+    global
 }
-fn waking(ids: &[String]) -> String {
-    format!(
-        "Promise.all({}.map((id) => chrome.management.get(id).then((one) => one.enabled || chrome.management.setEnabled(id, true).then(() => true, () => false), () => false)))",
-        json!(ids)
-    )
+pub fn held_on_disk(engine: &Path) -> Option<Vec<PathBuf>> {
+    let profiles = std::fs::read_dir(engine)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .flat_map(|profile| [profile.clone(), profile.join("Default")]);
+    let mut held = Vec::new();
+    for file in profiles
+        .flat_map(|profile| ["Preferences", "Secure Preferences"].map(|name| profile.join(name)))
+        .filter(|file| file.is_file())
+    {
+        let prefs: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+        let Some(all) = prefs.pointer("/extensions/settings").and_then(Value::as_object) else {
+            continue;
+        };
+        held.extend(
+            all.values()
+                .filter(|one| one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE))
+                .filter_map(|one| one["path"].as_str().map(PathBuf::from)),
+        );
+    }
+    Some(held)
 }
+const FROM_THE_COMMAND_LINE: u64 = 8;
 pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
     if id.len() != 32 || !id.bytes().all(|byte| (b'a'..=b'p').contains(&byte)) {
         return Err("that is not an extension".to_string());
@@ -233,7 +331,7 @@ fn ready(said: Option<&Value>, waited: Duration) -> Ready {
         _ => Ready::Not,
     }
 }
-const ALLOY_ONLY: bool = cfg!(target_os = "macos");
+pub const ALLOY_ONLY: bool = cfg!(target_os = "macos");
 fn worth_trying(alloy_only: bool, unreachable: bool) -> bool {
     !alloy_only && !unreachable
 }
@@ -373,19 +471,8 @@ fn which(all: &Value, expected: Option<&str>, folder: &Path) -> Option<String> {
             .and_then(id),
     }
 }
-fn plain(path: &Path) -> String {
-    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let text = real.to_string_lossy();
-    let text = text
-        .strip_prefix(r"\\?\UNC\")
-        .map(|rest| format!(r"\\{rest}"))
-        .or_else(|| text.strip_prefix(r"\\?\").map(str::to_owned))
-        .unwrap_or_else(|| text.to_string());
-    if cfg!(windows) {
-        text.replace('/', "\\").to_lowercase()
-    } else {
-        text
-    }
+fn same_folder(one: &Path, other: &Path) -> bool {
+    plain(one) == plain(other)
 }
 pub fn blocked() -> bool {
     !worth_trying(ALLOY_ONLY, UNREACHABLE.load(Ordering::SeqCst))
@@ -529,14 +616,99 @@ mod tests {
         assert_eq!((failed, after), (Err("refused".to_owned()), 2));
     }
     #[test]
-    fn one_kept_on_is_turned_back_on_wherever_chromium_still_holds_it_off() {
-        let asked = waking(&["a".repeat(32), "b\"');".to_owned()]);
-        assert!(
-            asked.starts_with(&format!("Promise.all([\"{}\",\"b\\\"');\"].map(", "a".repeat(32))),
-            "{asked}"
+    fn a_web_data_that_holds_an_extension_where_orden_keeps_it_is_never_handed_it_again() {
+        let home = tempfile::tempdir().expect("a home");
+        let kept = folder(&home.path().join("a").join("1.0"));
+        let newer = folder(&home.path().join("a").join("1.1"));
+        let outside = tempfile::tempdir().expect("a folder Orden does not keep");
+        let library = home.path();
+        let id = |letter: &str| letter.repeat(32);
+        let wanted = |letter: &str, folder: &Path, on: bool| Wanted {
+            id: id(letter),
+            folder: Some(folder.to_path_buf()),
+            on,
+        };
+        let held = |letter: &str, folder: Option<&Path>, enabled: bool| {
+            let path = folder.map(|at| at.to_string_lossy());
+            json!({ "id": id(letter), "enabled": enabled, "path": path })
+        };
+        let spelled = format!("{}{}", kept.join(".").display(), std::path::MAIN_SEPARATOR);
+        let all = [
+            held("a", Some(&kept), true),
+            held("b", None, true),
+            held("c", Some(&kept), false),
+            held("d", Some(&kept), true),
+            held("f", Some(Path::new(&spelled)), true),
+            held("g", Some(&kept), true),
+            held("h", Some(&kept), false),
+            held("i", Some(outside.path()), true),
+        ];
+        let calm = [
+            wanted("a", &kept, true),
+            wanted("b", &newer, true),
+            wanted("c", &kept, false),
+            wanted("d", &kept, true),
+            wanted("e", &kept, false),
+            wanted("f", &kept, true),
+            wanted("g", &kept, true),
+            wanted("h", &kept, false),
+        ];
+        assert_eq!(steps(&all, &calm, library), []);
+        let changed = [
+            wanted("a", &newer, true),
+            wanted("c", &kept, true),
+            wanted("d", &kept, false),
+            wanted("e", &kept, true),
+            wanted("g", &newer, false),
+            wanted("h", &newer, true),
+        ];
+        assert_eq!(
+            steps(&all, &changed, library),
+            [
+                Step::Load(newer.clone()),
+                Step::Turn(id("c"), true),
+                Step::Turn(id("d"), false),
+                Step::Load(kept.clone()),
+                Step::Turn(id("g"), false),
+                Step::Load(newer.clone()),
+                Step::Turn(id("h"), true),
+                Step::Remove(id("f")),
+            ]
         );
-        assert!(asked.contains("one.enabled || chrome.management.setEnabled(id, true)"));
-        assert!(!asked.contains("setEnabled(id, false)"));
+        let unknown = Wanted { id: id("c"), folder: None, on: true };
+        assert_eq!(steps(&all, &[unknown], Path::new("/nowhere")), [Step::Turn(id("c"), true)]);
+        assert_eq!(steps(&[], &[wanted("a", &kept, true)], library), [Step::Load(kept)]);
+    }
+    #[test]
+    fn the_folders_every_web_data_still_loads_from_are_read_from_its_preferences() {
+        let engine = tempfile::tempdir().expect("an engine folder");
+        let write = |at: PathBuf, path: &str, location: u64| {
+            std::fs::create_dir_all(at.parent().expect("a profile")).expect("a profile");
+            let mut settings = serde_json::Map::new();
+            settings.insert("a".repeat(32), json!({ "path": path, "location": location }));
+            let prefs = json!({ "extensions": { "settings": settings } });
+            std::fs::write(at, prefs.to_string()).expect("preferences");
+        };
+        write(engine.path().join("Default").join("Preferences"), "/kept/a/1.0", 4);
+        write(engine.path().join("store-note_x").join("Secure Preferences"), "/kept/a/0.9", 4);
+        write(engine.path().join("app").join("Preferences"), "/kept/a/0.8", 8);
+        std::fs::write(engine.path().join("Local State"), "{}").expect("a file");
+        let mut held = held_on_disk(engine.path()).expect("every web data read");
+        held.sort();
+        assert_eq!(held, [PathBuf::from("/kept/a/0.9"), PathBuf::from("/kept/a/1.0")]);
+        std::fs::write(engine.path().join("app").join("Preferences"), "{\"extensions\": {")
+            .expect("half written");
+        assert_eq!(held_on_disk(engine.path()), None);
+    }
+    #[test]
+    fn developer_mode_is_turned_on_before_a_web_data_is_compared_so_what_it_keeps_stays_on() {
+        let source = include_str!("chromium.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let body = code.split("pub fn aligned(").nth(1).unwrap_or_default();
+        let body = body.split("\n}\n").next().unwrap_or_default();
+        let developer = body.find("asked(page, DEVELOPER)").expect("developer mode asked");
+        let listed = body.find("asked(page, LIST)").expect("what the web data holds");
+        assert!(developer < listed, "{body}");
     }
     #[test]
     fn loading_and_removing_go_through_the_global_web_data_s_own_page_not_the_one_last_used() {
@@ -650,7 +822,13 @@ mod tests {
     fn every_change_asks_each_web_data_through_a_page_opened_in_it() {
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        for name in ["pub fn enable(", "pub fn remove(", "pub fn has("] {
+        let aligning = code.split("pub fn aligned_everywhere(").nth(1).unwrap_or_default();
+        let aligning = aligning.split("\n}\n").next().unwrap_or_default();
+        assert!(aligning.contains("for store in profiles()"), "{aligning}");
+        let aligned = code.split("pub fn aligned(").nth(1).unwrap_or_default();
+        let aligned = aligned.split("\n}\n").next().unwrap_or_default();
+        assert!(aligned.contains("controlled(app, store,"), "{aligned}");
+        for name in ["pub fn remove(", "pub fn has("] {
             let body = code
                 .split(name)
                 .nth(1)

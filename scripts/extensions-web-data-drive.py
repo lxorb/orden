@@ -15,7 +15,7 @@ import time
 from typing import Any
 from devtools import Session, targets
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, forward
+from native_app import App, config_of, endpoint, forward, quit_as_a_person
 
 KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm4E3EbEEMas0rGBZRWZoOyGu3Z/1Y22lP3fgQOsPwbaq9e8ON7honIRq3ElbT+VLAQOIGJbY4RjdYeUUW28wp4E7rqpINGjPbGX413t7tlgq9+ePjxIGJofzLkXwooA1c2daTlX/Gz1IZYJYhi59i4UWOfhc245xMs/XoUzBJOAzGK91qKKSjWSMxQAqZpxCxeMDsFGWJLKR1d6rWoGSO9/LjyigCaFTTB6OTWu8jalQ+z0LtbnIK20vHPmXe6LMsRX4Jz+pkQR8SdOQZ7R1JuhHmLrsqzGzgJTn7040vU1WjCDP5TpVeHP7PyWHbxrrjijUx8HxxVKF5jKPazGoCQIDAQAB"
 ID = "pdpohffpigmmcalppcomfihphbdjlckg"
@@ -28,7 +28,8 @@ MANIFEST = {
     "name": "Web data drive",
     "version": "1.0",
     "key": KEY,
-    "permissions": ["storage", "tabs"],
+    "permissions": ["storage", "tabs", "alarms", "scripting"],
+    "host_permissions": ["http://127.0.0.1/*"],
     "action": {"default_popup": "popup.html"},
     "background": {"service_worker": "background.js"},
     "content_scripts": [{"matches": ["<all_urls>"], "js": ["mark.js"], "run_at": "document_start"}],
@@ -61,11 +62,21 @@ def kept(config: pathlib.Path) -> None:
         "const carry = new URLSearchParams(location.search).get('carry'); if (carry) chrome.runtime.sendMessage({ open: carry })",
         encoding="utf-8",
     )
-    (folder / "background.js").write_text("chrome.runtime.onMessage.addListener((said) => { if (said && said.open) chrome.tabs.create({ url: said.open }) })", encoding="utf-8")
+    (folder / "background.js").write_text(
+        "chrome.runtime.onMessage.addListener((said) => { if (said && said.open) chrome.tabs.create({ url: said.open }) });"
+        "chrome.runtime.onInstalled.addListener((why) => chrome.storage.local.get('installs', (said) =>"
+        " chrome.storage.local.set({ installs: [...(said.installs || []), why.reason] })));"
+        "chrome.runtime.onInstalled.addListener(async () => { chrome.alarms.create('kept', { delayInMinutes: 600 });"
+        " if (!(await chrome.scripting.getRegisteredContentScripts()).length) await chrome.scripting.registerContentScripts("
+        "[{ id: 'kept', js: ['mark.js'], matches: ['http://127.0.0.1/never-opened'], persistAcrossSessions: true }]) })",
+        encoding="utf-8",
+    )
     (folder / "popup.html").write_text("<!doctype html><title>popup</title><body style='width:200px;height:80px'>popup<script src='popup.js'></script>", encoding="utf-8")
     (folder / "popup.js").write_text(
-        "chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => chrome.storage.local.get('last', (said) =>"
-        " { document.title = JSON.stringify({ tabs: (tabs || []).map((one) => one.url || ''), last: said.last || null }) }))",
+        "(async () => { const tabs = await chrome.tabs.query({ active: true, currentWindow: true });"
+        " const said = await chrome.storage.local.get(['last', 'installs']);"
+        " const alarms = (await chrome.alarms.getAll()).length; const scripts = (await chrome.scripting.getRegisteredContentScripts()).length;"
+        " document.title = JSON.stringify({ tabs: (tabs || []).map((one) => one.url || ''), last: said.last || null, installs: said.installs || [], alarms, scripts }) })()",
         encoding="utf-8",
     )
     entry = {"id": ID, "store": "chrome", "version": "1.0", "enabled": True, "pinned": True}
@@ -81,6 +92,8 @@ class Drive:
         self.process: subprocess.Popen[bytes] | None = None
         self.app: App | None = None
         self.after = "it started"
+        self.read = 0
+        self.args = ""
     def step(self, what: str) -> None:
         self.after = what
         print(f"step: {what}", flush=True)
@@ -96,7 +109,7 @@ class Drive:
             fresh(self.config)
             kept(self.config)
         (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": self.secret, "eval": True}), encoding="utf-8")
-        env = {**os.environ, "ORDEN_SPACES_DIR": str(self.spaces), "ORDEN_CEF_DEBUG_PORT": str(self.debug)}
+        env = {**os.environ, "ORDEN_SPACES_DIR": str(self.spaces), "ORDEN_CEF_DEBUG_PORT": str(self.debug), "ORDEN_CEF_ARGS": self.args}
         self.process = subprocess.Popen([str(self.exe)], env=env, cwd=str(self.exe.parent))
         self.app = endpoint(self.config, self.process.pid, self.secret)
         self.waited("!!orden.workspace", 90, "the app never showed its workspace")
@@ -104,8 +117,23 @@ class Drive:
         time.sleep(2)
     def stopped(self) -> None:
         if self.process:
-            ended(self.process, gentle=True)
+            self.logged()
+            if why := quit_as_a_person(self.process, 30):
+                print(f"::warning::{why}", flush=True)
+                ended(self.process, gentle=True)
             self.process = None
+    def logged(self) -> None:
+        try:
+            log = pathlib.Path(str(self.eval("return await window.__TAURI_INTERNALS__.invoke('log_dir')", 20)))
+            lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+            shutil.copy(log, self.out / "orden.log")
+        except (Stop, OSError, ConnectionError, ValueError, TypeError) as error:
+            print(f"the app's log could not be read: {error}", flush=True)
+            return
+        for line in lines[self.read :]:
+            if "extensions:" in line:
+                print(f"log: {line[:600]}", flush=True)
+        self.read = len(lines)
     def eval(self, code: str, seconds: float | None = None) -> Any:
         self.alive()
         assert self.app is not None
@@ -162,6 +190,13 @@ class Drive:
                     break
                 time.sleep(0.3)
             time.sleep(1.5)
+            return page.value(MARKS) == "runs"
+        finally:
+            page.close()
+    def marked(self, tab: str, path: str) -> bool:
+        self.shown(tab)
+        page = self.page(path)
+        try:
             return page.value(MARKS) == "runs"
         finally:
             page.close()
@@ -343,7 +378,17 @@ def drive(it: Drive, base: str) -> None:
         it.step("Orden restarts and a tab in that separate web data opens: it runs there too")
         restarted()
         tabs = pair("after the restart")
+        it.step("the first page after the restart already had the extension when it loaded")
+        if not it.marked(*tabs["global"]):
+            it.fail("the first page after the restart loaded before the extension was there")
         everywhere(tabs, True, "turned on while no tab used that web data")
+        it.step("after three restarts each web data has seen the extension installed once, its storage kept")
+        for name, (tab, _) in tabs.items():
+            said = it.popup(tab)
+            if said.get("installs") != ["install"]:
+                it.fail(f"in the {name} web data the extension was told it was installed {said.get('installs')!r}, not once")
+            if (said.get("alarms"), said.get("scripts")) != (1, 1):
+                it.fail(f"in the {name} web data the extension lost its alarm or its registered script over the restarts: {said}")
     if ALLOY_ONLY:
         carried(it, base)
         print("::warning::on macOS an extension Chromium loaded at start can be neither taken out through the browser pipe nor through the extensions page, so Remove is not driven here", flush=True)
@@ -353,6 +398,71 @@ def drive(it: Drive, base: str) -> None:
     everywhere(tabs, False, "removed")
     restarted()
     everywhere(pair("after the restart"), False, "removed and restarted")
+    migrated(it, base)
+def entry(it: Drive) -> dict[str, Any]:
+    found: dict[str, Any] = {}
+    for file in sorted((it.config / "chromium").glob("**/*Preferences")):
+        try:
+            kept = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        one = kept.get("extensions", {}).get("settings", {}).get(ID)
+        if one:
+            where = str(file.relative_to(it.config / "chromium"))
+            found[where] = {key: one.get(key) for key in ("location", "path", "state", "disable_reasons", "creation_flags")}
+    return found
+def left(it: Drive) -> None:
+    it.stopped()
+    print(f"the extension's entry in the global web data once Orden quit: {json.dumps(entry(it))}", flush=True)
+def migrated(it: Drive, base: str) -> None:
+    it.step("an older Orden handed the extension on the command line; this Orden starts three times: installed once more, then never again")
+    it.stopped()
+    it.args = f"load-extension={it.config / 'extensions' / ID / '1.0'}"
+    it.start()
+    tab = it.opened(f"{base}/old")
+    if not it.runs(tab, "/old", "old"):
+        it.fail("the extension did not run when handed on the command line")
+    it.args = ""
+    seen = []
+    for at in range(3):
+        left(it)
+        it.start(again=True)
+        said = it.popup(it.opened(f"{base}/new{at}"))
+        print(f"the popup after start {at + 1} of this Orden: {said}", flush=True)
+        seen.append(said.get("installs"))
+    left(it)
+    if seen != [["install", "install"]] * 3:
+        it.fail(f"moving from the command line told the extension it was installed, start by start: {seen!r}, not once more")
+    updated(it, base)
+def both(it: Drive, base: str, at: str) -> dict[str, list[str]]:
+    one, two = it.opened(f"{base}/global-{at}"), it.opened(f"{base}/note-{at}")
+    it.separate(two)
+    said = {name: it.popup(tab).get("installs") or [] for name, tab in (("global", one), ("note", two))}
+    print(f"installs {at}: {said}", flush=True)
+    return said
+def updated(it: Drive, base: str) -> None:
+    it.step("a note's own web data gets the extension, then Orden quits")
+    it.start(again=True)
+    before = both(it, base, "before")
+    left(it)
+    it.step("the extension is updated while no web data runs: each web data is told of an update once, never of an install")
+    library = it.config / "extensions"
+    old, new = library / ID / "1.0", library / ID / "1.1"
+    shutil.copytree(old, new)
+    (new / "manifest.json").write_text(json.dumps({**MANIFEST, "version": "1.1"}), encoding="utf-8")
+    entry = {"id": ID, "store": "chrome", "version": "1.1", "enabled": True, "pinned": True}
+    (library / "library.json").write_text(json.dumps([entry]), encoding="utf-8")
+    it.start(again=True)
+    after = both(it, base, "after the update")
+    left(it)
+    it.start(again=True)
+    again = both(it, base, "after one more start")
+    left(it)
+    wanted = {name: [*said, "update"] for name, said in before.items()}
+    if after != wanted or again != wanted:
+        it.fail(f"an update was told as {after} and then {again}, not as one update each: {wanted}")
+    if old.exists():
+        it.fail(f"the older version's folder stayed once no web data loaded from it: {sorted(one.name for one in old.parent.iterdir())}")
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
