@@ -191,11 +191,11 @@ class Drive:
         said = self.waited(shown, 40, f"tab {tab} never showed")
         time.sleep(1)
         return said
-    def separate(self, tab: str) -> None:
+    def separate(self, tab: str, own: str = OWN) -> None:
         self.shown(tab)
         moved = (
-            f"const tab = orden.workspace.tabs.find((one) => one.id === {json.dumps(tab)}); tab.apart = {json.dumps(OWN)};"
-            f" await orden.pages.rehouse({json.dumps(tab)}, {json.dumps(OWN)}); return orden.pages.of({json.dumps(tab)}).store ?? null"
+            f"const tab = orden.workspace.tabs.find((one) => one.id === {json.dumps(tab)}); tab.apart = {json.dumps(own)};"
+            f" await orden.pages.rehouse({json.dumps(tab)}, {json.dumps(own)}); return orden.pages.of({json.dumps(tab)}).store ?? null"
         )
         print(f"tab {tab} has separate web data: {self.waited(moved, 60, 'the tab never moved to separate web data')}", flush=True)
     def popup(self, tab: str, ext: str) -> Session:
@@ -370,6 +370,38 @@ def drive(it: Drive) -> None:
     if it.outside("Proton Pass's install", lambda: installed(it, PASS_LINK, PASS)):
         three = three or it.opened(three_url)
         it.outside("Proton's sign-in page", lambda: proton(it, three))
+        later(it)
+LATER = "1a7e51559a7e5155"
+def held_by(it: Drive, ext: str) -> list[str]:
+    held = []
+    for file in sorted((it.config / "chromium").glob("**/*Preferences")):
+        try:
+            kept = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if ext in kept.get("extensions", {}).get("settings", {}):
+            held.append(str(file.parent.relative_to(it.config / "chromium")))
+    return sorted(set(held))
+def later(it: Drive) -> None:
+    it.step("a note's web data first opened after Proton Pass was installed gets it, and opens its page about its install once there")
+    tab = it.opened(f"{it.base}/later")
+    it.separate(tab, LATER)
+    pages = f"orden.workspace.tabs.filter((tab) => (tab.address ?? '').startsWith({json.dumps(ONBOARDING)})).map((tab) => tab.apart ?? null)"
+    seen = it.waited(f"(() => {{ const all = {pages}; return all.length ? all : null }})()", 60, "Proton Pass never ran in a web data opened after its install")
+    print(f"Proton Pass's pages about its install after a note's web data opened: {seen}", flush=True)
+    if seen != [LATER]:
+        it.fail(f"Proton Pass's page about its install opened in {seen}, not once in the web data opened after its install")
+    held = it.until(lambda: (one := held_by(it, PASS)) and len(one) >= HOLDING + 1 and one, 60, lambda: f"Proton Pass is not kept by all {HOLDING + 1} web data: {held_by(it, PASS)}")
+    print(f"the web data that keep Proton Pass: {held}", flush=True)
+    it.step("Proton Pass is removed: no web data keeps it")
+    said = it.eval(f"return await window.__TAURI_INTERNALS__.invoke('extensions_remove', {{ id: {json.dumps(PASS)} }}).then(() => 'done', (error) => 'ERR ' + error)", 120)
+    if said != "done":
+        it.fail(f"Proton Pass could not be removed: {said}")
+    it.until(lambda: not held_by(it, PASS) and "gone", 60, lambda: f"Proton Pass is still kept by {held_by(it, PASS)} after its removal")
+    live = [one.get("url") for one in it.every() if str(one.get("url", "")).startswith(f"chrome-extension://{PASS}/")]
+    if live:
+        it.fail(f"Proton Pass still runs after its removal: {live}")
+    print("Proton Pass is gone from every web data", flush=True)
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)

@@ -463,6 +463,58 @@ def updated(it: Drive, base: str) -> None:
         it.fail(f"an update was told as {after} and then {again}, not as one update each: {wanted}")
     if old.exists():
         it.fail(f"the older version's folder stayed once no web data loaded from it: {sorted(one.name for one in old.parent.iterdir())}")
+    spread(it, base)
+THIRD = "f1559f1559f1559f"
+FOURTH = "a1724a1724a1724a"
+def spread(it: Drive, base: str) -> None:
+    it.step("three web data are open: each change reaches every one of them at once, and a web data opened later gets it too")
+    it.start(again=True)
+    tabs: dict[str, tuple[str, str]] = {"global": (it.opened(f"{base}/spread-global"), "/spread-global")}
+    for own in (OWN, THIRD):
+        tab = it.opened(f"{base}/spread-{own}")
+        it.separate(tab, own)
+        tabs[own] = (tab, f"/spread-{own}")
+    def all_of(running: bool, what: str) -> None:
+        for name, (tab, path) in tabs.items():
+            until = time.monotonic() + 20
+            while (runs := it.runs(tab, path, f"{what.replace(' ', '-')}{int(time.monotonic() * 1000)}")) != running and time.monotonic() < until:
+                pass
+            if runs != running:
+                it.fail(f"{what}, it {'does not run' if running else 'still runs'} in the tab with the {name} web data")
+    all_of(True, "three web data open")
+    it.step("turned off while the global web data's tab is the last one used, it stops in all three")
+    it.shown(tabs["global"][0])
+    it.turned("extensions_set", {"id": ID, "enabled": False})
+    all_of(False, "turned off with three web data open")
+    it.step("turned on while a note's web data's tab is the last one used, it runs in all three")
+    it.shown(tabs[THIRD][0])
+    it.turned("extensions_set", {"id": ID, "enabled": True})
+    all_of(True, "turned on with three web data open")
+    it.step("a note's web data first opened after that change gets it")
+    tab = it.opened(f"{base}/spread-{FOURTH}")
+    it.separate(tab, FOURTH)
+    tabs[FOURTH] = (tab, f"/spread-{FOURTH}")
+    all_of(True, "a web data opened after it was turned on")
+    for name, (tab, path) in tabs.items():
+        said = it.popup(tab)
+        if not str(said.get("last") or "").split("?")[0].endswith(path) or (said.get("alarms"), said.get("scripts")) != (1, 1):
+            it.fail(f"the popup over the {name} tab does not read its own web data's running extension: {said}")
+    privately(it, base)
+    it.step("removed, it is gone from all four web data at once")
+    it.turned("extensions_remove", {"id": ID})
+    all_of(False, "removed with four web data open")
+def privately(it: Drive, base: str) -> None:
+    it.step("a private tab runs no extension, and the popup over it is told nothing of it")
+    path = "/spread-private"
+    it.eval(f"orden.workspace.openPage({json.dumps(base + path)}, 'front', undefined, {{ apart: null, inPrivate: true }}); return true")
+    tab = str(it.waited(f"orden.workspace.tabs.find((one) => one.inPrivate && (one.address ?? '').startsWith({json.dumps(base + path)}))?.id ?? null", 40, "no private tab opened"))
+    if it.runs(tab, path, "private"):
+        it.fail("the extension runs in a private tab")
+    said = it.popup(tab)
+    print(f"the popup over the private tab: {said}", flush=True)
+    if any(str(url).split("?")[0].endswith(path) for url in [*(said.get("tabs") or []), said.get("last") or ""]):
+        it.fail(f"the popup over a private tab was told of it: {said}")
+    it.eval(f"orden.workspace.close({json.dumps(tab)}); return true")
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
