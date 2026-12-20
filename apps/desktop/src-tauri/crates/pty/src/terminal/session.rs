@@ -124,6 +124,8 @@ pub struct Listed {
     pub last: u64,
     pub clients: u32,
     pub exit: Option<i64>,
+    pub cols: u16,
+    pub rows: u16,
 }
 fn asking(place: &Place, key: &str) -> Option<(TcpStream, wire::Hi, hold::Record)> {
     let record = hold::read_record(&place.file(key))?;
@@ -154,6 +156,8 @@ pub fn listed(place: &Place) -> Vec<Listed> {
                 last: hi.last.max(record.started),
                 clients: hi.clients,
                 exit: hi.exit,
+                cols: hi.cols,
+                rows: hi.rows,
             })
         })
         .collect()
@@ -601,7 +605,7 @@ mod tests {
     #[test]
     fn a_session_let_go_of_is_listed_named_and_ended_from_the_list() {
         let (_folder, place) = place();
-        let (held, heard) = opened(&place, "listed", 80, 24);
+        let (held, heard) = opened(&place, "listed", 93, 27);
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
         let session = taken(&held);
@@ -613,6 +617,7 @@ mod tests {
         assert_eq!(found[0].key, "listed");
         assert_eq!(found[0].shell, Some(pid));
         assert_eq!(found[0].clients, 0);
+        assert_eq!((found[0].cols, found[0].rows), (93, 27));
         assert!(found[0].last >= found[0].started && found[0].started > 0);
         told(&place, "listed", wire::NAME, b"Build").expect("named");
         thread::sleep(Duration::from_millis(200));

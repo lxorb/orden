@@ -87,6 +87,7 @@ vi.mock('@xterm/addon-fit', () => ({
     activate(term: { resize(cols: number, rows: number): void }) {
       this.term = term
     }
+    proposeDimensions = () => ({ cols: 132, rows: 40 })
     fit() {
       done.push('fit')
       this.term?.resize(132, 40)

@@ -3,8 +3,8 @@
 #2129. Each round:
 
 1. a terminal opened right after a reload sits at its prompt;
-2. a shell started for a page that never read a word of it, as when the page reloads while the
-   shell starts, sits at its prompt once a terminal takes it up;
+2. a shell started at the size of its tab for a page that never read a word of it, as when the page
+   reloads while the shell starts, sits at its prompt once a terminal takes it up;
 3. terminals opened one right after another each sit at their prompt.
 
     python scripts/terminal-start-drive.py --exe <probe orden> --identifier <probe id> --out <folder> [--rounds N] [--shell powershell|cmd|zsh|<path>|every]
@@ -72,12 +72,21 @@ def after_reload(app: App, shell: str, folder: pathlib.Path, lap: int) -> None:
     reloaded(app)
     tab = opened(app, shell, folder, f"start-reload-{lap}")
     check(prompted(app, tab) is not None, f"{lap}.1 {shell}: a terminal opened right after a reload sits at its prompt ({rows(app)})")
+def tab_size(app: App, key: str) -> dict[str, int]:
+    said = app.eval(
+        f"const one = (await orden.invoke('terminal_sessions')).find((held) => held.key === {json.dumps(key)});"
+        " return one ? { cols: one.cols, rows: one.rows } : null"
+    )
+    if not isinstance(said, dict):
+        raise SystemExit(f"no size for the terminal {key}: {said}")
+    return said
 def unread(app: App, shell: str, folder: pathlib.Path, lap: int) -> None:
     key = f"start-unread-{lap}"
+    size = tab_size(app, f"start-reload-{lap}")
     started = app.eval(
         "const heard = window.__TAURI_INTERNALS__.transformCallback(() => {});"
         f" await orden.invoke('pty_spawn', {{ id: {json.dumps(key)}, shell: {json.dumps(shell)}, folder: {json.dumps(str(folder))},"
-        f" cols: 100, rows: 30, key: {json.dumps(key)}, output: '__CHANNEL__:' + heard }});"
+        f" cols: {size['cols']}, rows: {size['rows']}, key: {json.dumps(key)}, output: '__CHANNEL__:' + heard }});"
         " return true"
     )
     if started is not True:

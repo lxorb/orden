@@ -27,6 +27,7 @@ vi.mock('../../platform/src/tauri', async (original) => ({
 }))
 const { FitAddon } = await import('@xterm/addon-fit')
 const fits = vi.spyOn(FitAddon.prototype, 'fit').mockImplementation(() => undefined)
+vi.spyOn(FitAddon.prototype, 'proposeDimensions').mockReturnValue({ cols: 80, rows: 24 })
 const { workspace } = await import('../../workspace/src/api')
 const { sessionOf } = await import('./sessions.svelte')
 const { shells } = await import('./shells.svelte')

@@ -173,6 +173,8 @@ class Session {
   private changed = false
   private since = 0
   private drawn = false
+  private measuredNow: () => void = () => undefined
+  private readonly measured = new Promise<void>((go) => (this.measuredNow = go))
   private whole = false
   private coming: Promise<History | null> | null = null
   private replaying = false
@@ -194,8 +196,9 @@ class Session {
     if (!box?.width || !box.height) return
     const size = `${Math.round(box.width)}x${Math.round(box.height)}`
     if (size === this.boxed) return
-    this.boxed = size
-    requestAnimationFrame(() => this.fit())
+    requestAnimationFrame(() => {
+      if (this.fit()) this.boxed = size
+    })
   })
   offline = $state(false)
   writer = $state(true)
@@ -652,9 +655,13 @@ class Session {
     const at = document.activeElement
     if (this.hidden && at instanceof HTMLElement && this.host.contains(at)) at.blur()
   }
-  fit() {
-    if (!this.drawn || this.replaying || !this.host.isConnected) return
+  fit(): boolean {
+    if (!this.drawn || this.replaying || !this.host.isConnected) return false
+    const size = this.fitting.proposeDimensions()
+    if (!size || Number.isNaN(size.cols) || Number.isNaN(size.rows)) return false
     this.fitting.fit()
+    this.measuredNow()
+    return true
   }
   size(pixels: number) {
     this.term.options.fontSize = pixels
@@ -809,15 +816,18 @@ class Session {
       return
     }
     this.source = source
-    const { cols, rows } = this.term
-    this.spawning = source.start(cols, rows, (what) => this.heard(id, what))
+    const at = { cols: 0, rows: 0 }
+    this.spawning = this.measured.then(() => {
+      Object.assign(at, { cols: this.term.cols, rows: this.term.rows })
+      return source.start(at.cols, at.rows, (what) => this.heard(id, what))
+    })
     try {
       await this.spawning
     } catch {
       if (this.pty === id) await this.failed(spec)
       return
     }
-    if (this.term.cols !== cols || this.term.rows !== rows) this.sized(this.term.cols, this.term.rows)
+    if (this.term.cols !== at.cols || this.term.rows !== at.rows) this.sized(this.term.cols, this.term.rows)
   }
   private ptySource(id: string, spec: Spec): PtySource {
     const host = hostIdOf(spec.shell)

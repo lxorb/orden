@@ -412,6 +412,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     check(label is not None and label.startswith("Back to the terminal"), f"7. and offers Back to the terminal ({label!r})")
     press(drive.app, EXPLORER_TURN, SHOWS_TERMINAL)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "7. which turns it into its terminal")
+    check(at_prompt(drive.run) is not None, f"7. its shell sits at its prompt ({drive.run(SHELL_ROWS)})")
     drive.shot("7-restarted")
 def chosen(drive: Drive, asked: str) -> Any:
     if asked in SHELLS:

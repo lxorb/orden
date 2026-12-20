@@ -78,6 +78,7 @@ vi.mock('@xterm/xterm', () => ({
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
 vi.mock('@xterm/addon-fit', () => ({
   FitAddon: class {
+    proposeDimensions = () => ({ cols: 80, rows: 24 })
     fit = () => undefined
   },
 }))

@@ -14,6 +14,40 @@ interface Page {
   act<T>(act: () => T): T
 }
 const asked = vi.hoisted(() => ({ titles: [] as string[], stop: true }))
+interface Size {
+  cols: number
+  rows: number
+}
+type Boxes = (seen: { contentRect: { width: number; height: number } }[]) => void
+type Fitted = Size & { element?: HTMLElement; resize(cols: number, rows: number): void }
+const place = vi.hoisted(() => ({
+  size: null as Size | null,
+  sized: new Map<Element, Size | null>(),
+  watchers: [] as Boxes[],
+}))
+vi.mock('@xterm/addon-fit', () => ({
+  FitAddon: class {
+    private term: Fitted | null = null
+    activate(term: Fitted) {
+      this.term = term
+    }
+    dispose() {
+      this.term = null
+    }
+    private measured(): Size | undefined {
+      const at = this.term?.element?.parentElement?.parentElement
+      return (at && place.sized.has(at) ? place.sized.get(at) : place.size) ?? undefined
+    }
+    proposeDimensions() {
+      return this.measured()
+    }
+    fit() {
+      const size = this.measured()
+      if (size && this.term && (size.cols !== this.term.cols || size.rows !== this.term.rows))
+        this.term.resize(size.cols, size.rows)
+    }
+  },
+}))
 vi.mock('../../ui-kit/src/api', async (original) => ({
   ...(await original<object>()),
   prompt: {
@@ -28,6 +62,9 @@ Object.defineProperty(document, 'fonts', { configurable: true, value: { load: ()
 vi.stubGlobal(
   'ResizeObserver',
   class {
+    constructor(heard: Boxes) {
+      place.watchers.push(heard)
+    }
     observe = () => undefined
     disconnect = () => undefined
   },
@@ -43,6 +80,8 @@ const pages: Page[] = []
 beforeEach(() => {
   asked.titles = []
   asked.stop = true
+  place.size = { cols: 132, rows: 40 }
+  place.sized.clear()
 })
 afterEach(() => {
   const strays = holder.strays.map((one) => one.command)
@@ -105,6 +144,27 @@ const session = (page: Page, tab: Tab) => page.sessions.sessionOf(tab)
 const screen = (page: Page, tab: Tab) => page.sessions.screenOf(tab)?.text ?? ''
 const type = (page: Page, tab: Tab, data: string) => page.act(() => session(page, tab).term.input(data, true))
 const close = (page: Page, tab: Tab) => page.act(() => page.desk.close(tab.id))
+const box = [{ contentRect: { width: 900, height: 600 } }]
+function unsized(page: Page, key: string) {
+  const tab = tabIn(page, key)
+  const at = document.createElement('div')
+  document.body.append(at)
+  place.sized.set(at, null)
+  const attached = page.act(() => page.sessions.sessionOf(tab).attach(at, true))
+  const watching = place.watchers.at(-1)
+  return { tab, at, attached, seen: () => page.act(() => watching?.(box)) }
+}
+let barriers = 0
+async function framePassed(page: Page): Promise<void> {
+  barriers += 1
+  const key = `frame-${barriers}`
+  const later = unsized(page, key)
+  await later.attached
+  place.sized.set(later.at, { cols: 90, rows: 20 })
+  later.seen()
+  await vi.waitFor(() => expect(holder.runs(key)).toBe(true))
+}
+const spawned = (key: string) => holder.asked('pty_spawn').some((one) => one.key === key)
 const atPrompt = '\x1b]133;A\x07$ '
 async function prompted(page: Page, key: string, folder?: string): Promise<Tab> {
   const tab = await running(page, key, folder)
@@ -149,7 +209,68 @@ describe('a terminal tab runs one shell, kept by a holder under the tab key', ()
     const tab = await running(page, 'open-1')
     expect(holder.started('open-1')).toBe(1)
     const { cols, rows } = session(page, tab).term
-    expect(holder.size('open-1')).toEqual([cols, rows])
+    expect([cols, rows]).toEqual([132, 40])
+    expect(holder.size('open-1')).toEqual([132, 40])
+  })
+  test('a tab whose place has no size yet starts no shell, and starts it once the place has one, at that size', async () => {
+    const page = await pageOf('main')
+    place.size = null
+    const tab = await shown(page, 'unsized-1')
+    const watching = place.watchers.at(-1)
+    expect(holder.asked('pty_spawn')).toHaveLength(0)
+    place.size = { cols: 101, rows: 33 }
+    page.act(() => watching?.([{ contentRect: { width: 900, height: 600 } }]))
+    await vi.waitFor(() => expect(holder.asked('pty_spawn')).toHaveLength(1))
+    expect(holder.asked('pty_spawn').map(({ cols, rows }) => [cols, rows])).toEqual([[101, 33]])
+    expect(holder.size('unsized-1')).toEqual([101, 33])
+    expect([session(page, tab).term.cols, session(page, tab).term.rows]).toEqual([101, 33])
+  })
+  test('a tab that saw its place before it was drawn and was hidden while it was drawn starts its shell once shown again at that same place', async () => {
+    const page = await pageOf('main')
+    const release = holder.stall('pty_held')
+    const one = unsized(page, 'unsized-2')
+    one.seen()
+    release()
+    await one.attached
+    await framePassed(page)
+    expect(spawned('unsized-2')).toBe(false)
+    place.sized.set(one.at, { cols: 101, rows: 33 })
+    one.seen()
+    await vi.waitFor(() => expect(holder.runs('unsized-2')).toBe(true))
+    expect(holder.size('unsized-2')).toEqual([101, 33])
+  })
+  test('a tab closed while it waits for its place to have a size starts no shell, also when it is measured after', async () => {
+    const page = await pageOf('main')
+    place.size = null
+    const one = unsized(page, 'unsized-3')
+    await one.attached
+    close(page, one.tab)
+    place.size = { cols: 101, rows: 33 }
+    one.seen()
+    await framePassed(page)
+    expect(spawned('unsized-3')).toBe(false)
+  })
+  test('a tab closed after its place has a size and before the fit that measures it starts no shell', async () => {
+    const page = await pageOf('main')
+    place.size = null
+    const one = unsized(page, 'unsized-4')
+    await one.attached
+    place.size = { cols: 101, rows: 33 }
+    place.sized.set(one.at, place.size)
+    one.seen()
+    close(page, one.tab)
+    await framePassed(page)
+    expect(spawned('unsized-4')).toBe(false)
+  })
+  test('keys typed while a tab waits for its place to have a size reach its shell once it starts', async () => {
+    const page = await pageOf('main')
+    const one = unsized(page, 'unsized-5')
+    await one.attached
+    type(page, one.tab, 'ls\r')
+    place.sized.set(one.at, { cols: 101, rows: 33 })
+    one.seen()
+    await vi.waitFor(() => expect(holder.typed('unsized-5')).toBe('ls\r'))
+    expect(holder.asked('pty_spawn').filter((asked) => asked.key === 'unsized-5')).toHaveLength(1)
   })
   test('what is typed reaches the shell whole and in the order it was typed', async () => {
     const page = await pageOf('main')
