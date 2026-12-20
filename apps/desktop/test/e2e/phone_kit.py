@@ -1234,7 +1234,10 @@ class Phone:
             page.append(pss(said, self.drawing()))
         listed = lambda values: ", ".join(f"{one:.1f}" for one in values)
         say(f"weighed {ROUNDS} times: the app {listed(own)}, its page {listed(page)} MB")
-        return ranked(own, 50), ranked(page, 50)
+        for pid in [*adb("shell", "pidof", self.package, check=False).split(), *self.drawing()]:
+            table = adb("shell", "dumpsys", "meminfo", pid, check=False)
+            rows = re.findall(r"^\s{0,12}([A-Za-z.][\w .]*?)\s+(\d+)\s+\d+", table.split("App Summary")[0], re.MULTILINE)
+            say(f"DIAG2313 pid {pid}: " + ", ".join(f"{name} {int(kb) / 1024:.1f}" for name, kb in rows if int(kb) >= 512))
     def memory(self, cycle: Callable[[], None]) -> None:
         time.sleep(5)
         held = self.weighs()
