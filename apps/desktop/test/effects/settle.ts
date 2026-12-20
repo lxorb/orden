@@ -22,6 +22,22 @@ export async function elapse(ms: number): Promise<void> {
   await vi.advanceTimersByTimeAsync(0)
   flushSync()
 }
+export async function elapseAnswered(ms: number, owed: ReadonlySet<Promise<unknown>>): Promise<void> {
+  const end = Date.now() + ms
+  const until = setTimeout(() => undefined, ms)
+  for (;;) {
+    while (owed.size > 0) {
+      await Promise.allSettled([...owed])
+      await elapse(0)
+    }
+    await vi.dynamicImportSettled()
+    if (owed.size > 0) continue
+    if (Date.now() >= end) break
+    await vi.advanceTimersToNextTimerAsync()
+  }
+  clearTimeout(until)
+  await elapse(0)
+}
 export async function idle(ms: number): Promise<void> {
   await new Promise((done) => setTimeout(done, ms))
   await settle()

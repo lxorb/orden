@@ -12,6 +12,7 @@ import {
   strangerOver,
   moving,
   noticeRows,
+  OVER,
   reachOf,
   TRAIL,
   watchArrivals,
@@ -229,6 +230,39 @@ describe('a layer arriving by itself', () => {
     expect(bringsLayer(record(document.body, [], [layer]))).toBe(true)
     expect(bringsLayer(record(document.body, [words, document.createTextNode('x')]))).toBe(false)
   })
+  test('so is whatever a page is judged covered by, and nothing it is not (lxorb/orden-issues#2295)', () => {
+    const classed = (selector: string) => /^\.[\w-]+(?::not\(\.[\w-]+\))?$/.exec(selector)?.[0].split(':')[0]
+    const unclassed: Record<string, string> = {
+      '[data-covers]': '<div data-covers></div>',
+      '[data-notices] > *': '<div data-notices><div></div></div>',
+    }
+    const selectors = Object.values(OVER).flat()
+    expect(Object.keys(unclassed).sort()).toEqual(selectors.filter((one) => !classed(one)).sort())
+    const made = (markup: string): Element => {
+      document.body.innerHTML = `<div class="hole"></div>${markup}`
+      const one = document.body.lastElementChild!
+      return one.firstElementChild ?? one
+    }
+    const covering = selectors.map((one) => {
+      const name = classed(one)
+      return [one, () => made(name ? `<div class="${name.slice(1)}"></div>` : unclassed[one]!)] as const
+    })
+    const bare = ['orden-scrim is-clear', 'orden-swipe-room', 'words'].map(
+      (kind) => [kind, () => made(`<div class="${kind}"></div>`)] as const,
+    )
+    const heard = [...covering, ...bare].map(([kind, make]) => {
+      const one = make()
+      const hole = boxed('.hole', PAGE)
+      if (covering.some(([covers]) => covers === kind)) expect(one.matches(kind)).toBe(true)
+      one.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 1200, height: 800 })
+      const judged = layersOver(hole).length > 0 || dims(hole)
+      return [kind, judged, bringsLayer(record(document.body, [one])), bringsLayer(record(document.body, [], [one]))]
+    })
+    expect(heard).toEqual([
+      ...covering.map(([kind]) => [kind, true, true, true]),
+      ...bare.map(([kind]) => [kind, false, false, false]),
+    ])
+  })
   test('inside whatever brought it', () => {
     document.body.innerHTML = '<section><div><span class="orden-bubble"></span></div></section>'
     expect(bringsLayer(record(document.body, [document.querySelector('section')!]))).toBe(true)
@@ -306,6 +340,13 @@ describe('a layer going', () => {
     expect(bringsLayer(changed(side, 'data-covers', ''))).toBe(true)
     expect(bringsLayer(changed(side, 'class', 'side orden-layer'))).toBe(true)
     expect(bringsLayer(changed(document.querySelector('p')!, 'class', 'words old'))).toBe(false)
+  })
+  test('and a scrim is heard as it turns clear or dim (lxorb/orden-issues#2295)', () => {
+    document.body.innerHTML = '<div class="orden-scrim is-clear"></div>'
+    const scrim = document.querySelector('.orden-scrim')!
+    expect(bringsLayer(changed(scrim, 'class', 'orden-scrim'))).toBe(true)
+    scrim.classList.remove('is-clear')
+    expect(bringsLayer(changed(scrim, 'class', 'orden-scrim is-clear'))).toBe(true)
   })
 })
 describe('a layer on its way in', () => {

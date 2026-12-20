@@ -1,10 +1,22 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Cut } from '../../src/lib/web-tab/src/covers'
-import { elapse, settle } from './settle'
+import { elapseAnswered, settle as turns } from './settle'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
 const hears = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>())
+const owed = new Set<Promise<unknown>>()
+function owe<T>(said: T): Promise<T> {
+  const answer = Promise.resolve(said)
+  owed.add(answer)
+  void answer.finally(() => owed.delete(answer))
+  return answer
+}
+const elapse = (ms: number) => elapseAnswered(ms, owed)
+async function settle(): Promise<void> {
+  await turns()
+  await elapse(0)
+}
 let holding: Promise<void> | null = null
 let refuses: string | null = null
 let cuts = false
@@ -19,7 +31,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
     if (command === refuses) return Promise.reject(new Error(`${command} was refused`))
     if (command === 'web_open' && holding) return holding
     if (command === 'web_look' && answersLooks !== null && answersLooks-- <= 0) return new Promise(() => undefined)
-    if (command === 'web_place') return Promise.resolve(cuts)
+    if (command === 'web_place') return owe(cuts)
     return Promise.resolve(undefined)
   },
 }))
@@ -512,23 +524,60 @@ describe('a layer is answered in the frame it is first drawn in, however it came
     })
   }
 })
-test('a scrim, clear or dimmed, put in or shown by its style, asks nothing of the page', async () => {
+test('a clear scrim asks nothing of the page, and a dimming one dims it whenever it is put in or shown by its style, and gives it back as it goes (lxorb/orden-issues#2295)', async () => {
   cuts = true
   const { app } = await opened('https://example.com/scrims')
-  await frames()
   asked.length = 0
-  const clear = layer('orden-scrim is-clear', { x: 0, y: 0, width: 800, height: 600 })
+  layer('orden-scrim is-clear', { x: 0, y: 0, width: 800, height: 600 })
+  await settle()
+  expect(asked.filter((one) => one.command === 'web_place')).toEqual([])
   const dim = layer('orden-scrim', { x: 0, y: 0, width: 800, height: 600 })
+  await placedAs({ visible: true, cut: { all: true, hollows: [] } })
   dim.style.visibility = 'hidden'
-  await settle()
+  await placedAs({ visible: true, cut: null })
   dim.style.visibility = ''
-  await settle()
-  expect(asked.filter((one) => one.command === 'web_place' && one.args.cut !== null)).toEqual([])
-  clear.remove()
+  await placedAs({ visible: true, cut: { all: true, hollows: [] } })
   dim.remove()
-  await frames()
+  await placedAs({ visible: true, cut: null })
   void unmount(app)
 })
+for (const cutting of [true, false]) {
+  test(`a dimming scrim that leaves after the layer it came with gives the page back whole, ${cutting ? 'cut' : 'put away'} while it stood (lxorb/orden-issues#2295)`, async () => {
+    cuts = cutting
+    const { tab, app } = await opened('https://example.com/scrim-last')
+    const scrim = layer('orden-scrim', { x: 0, y: 0, width: 800, height: 600 })
+    const sheet = layer('orden-screen', { x: 200, y: 100, width: 400, height: 300 })
+    const last = () => asked.filter((one) => one.command === 'web_place').at(-1)
+    await vi.waitFor(() => expect(placedWhole() && !away(last())).toBe(false), { timeout: 2000, interval: 0 })
+    sheet.remove()
+    await elapse(150)
+    scrim.remove()
+    await elapse(10_000)
+    await placedAs({ visible: true, cut: null })
+    expect(away(last())).toBe(false)
+    await vi.waitFor(() => expect(pages.of(tab.id).shown).toBe(true), { timeout: 2000, interval: 0 })
+    void unmount(app)
+  })
+}
+test('a page the window gave up on is opened and shown again, with nothing else to set it going (lxorb/orden-issues#2295)', async () => {
+  const { tab, app } = await opened('https://example.com/opened-again')
+  refuses = 'web_place'
+  await pages.place(tab.id, { x: 0, y: 40, width: 800, height: 560 }, true)
+  refuses = null
+  expect(pages.of(tab.id).live).toBe(false)
+  asked.length = 0
+  await frames()
+  await vi.waitFor(() => expect(pages.of(tab.id).live).toBe(true), { timeout: 2000, interval: 0 })
+  await placedAs({ visible: true, cut: null })
+  expect(asked.map((one) => one.command)).toContain('web_open')
+  void unmount(app)
+})
+async function placedAs(like: Record<string, unknown>): Promise<void> {
+  await vi.waitFor(() => expect(asked.filter((one) => one.command === 'web_place').at(-1)?.args).toMatchObject(like), {
+    timeout: 2000,
+    interval: 0,
+  })
+}
 test('the page goes out of the way, still drawn, while a drag is over the panes, and comes back when it ends', async () => {
   await launched()
   workspace.openWebsite()

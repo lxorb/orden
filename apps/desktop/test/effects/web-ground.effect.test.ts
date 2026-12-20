@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import type { Cut } from '../../src/lib/web-tab/src/covers'
-import { elapse } from './settle'
+import { elapseAnswered } from './settle'
 
 interface Drawn {
   width: number
@@ -13,6 +13,14 @@ const HALF: Drawn = { width: 1600, height: 560 }
 const CLEAR: Drawn = { ...FITS, alpha: 0 }
 const asked: { command: string; args: Record<string, unknown> }[] = []
 const hears = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>())
+const owed = new Set<Promise<unknown>>()
+function owe<T>(said: T): Promise<T> {
+  const answer = Promise.resolve(said)
+  owed.add(answer)
+  void answer.finally(() => owed.delete(answer))
+  return answer
+}
+const elapse = (ms: number) => elapseAnswered(ms, owed)
 const pictures = new Map<string, Drawn | null>()
 let engine: Drawn | null | 'refuses' = FITS
 let count = 0
@@ -29,7 +37,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
     asked.push({ command, args })
     if (command === 'web_open') hears.get('orden://web-painted')?.({ payload: { tab: args.tab, url: args.url } })
     if (command === 'web_shot') return Promise.resolve(engine === 'refuses' ? null : pictured(engine))
-    if (command === 'web_place') return Promise.resolve('hollows')
+    if (command === 'web_place') return owe('hollows')
     return Promise.resolve(undefined)
   },
 }))

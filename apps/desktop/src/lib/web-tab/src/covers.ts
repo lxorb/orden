@@ -16,11 +16,16 @@ export interface Layer {
 const NOTICES = '[data-notices]'
 const CARDS = `${NOTICES} > *`
 export const COVERS = ['orden-layer', 'orden-bubble', 'orden-screen', 'orden-swipe', 'cm-tooltip'] as const
-const ANY = [...COVERS.map((one) => `.${one}`), '[data-covers]', CARDS].join(', ')
+export const OVER = {
+  hollow: [...COVERS.map((one) => `.${one}`), '[data-covers]', CARDS],
+  whole: ['.orden-scrim:not(.is-clear)'],
+}
+const HOLLOW = OVER.hollow.join(', ')
+const WHOLE = OVER.whole.join(', ')
+const ANY = Object.values(OVER).flat().join(', ')
 export const UNCUT = ['orden-scrim', 'orden-swipe-room'] as const
 const UNDER = UNCUT.map((one) => `.${one}`).join(', ')
 const EDGE = '[data-covers="edge"]'
-const DIMS = '.orden-scrim:not(.is-clear)'
 function meets(one: Rect, other: Rect): boolean {
   return (
     one.x < other.x + other.width &&
@@ -65,7 +70,7 @@ export function reachOf(shadow: string): number {
 }
 export function dims(hole: HTMLElement): boolean {
   const box = boxOf(hole)
-  for (const node of document.querySelectorAll(DIMS)) {
+  for (const node of document.querySelectorAll(WHOLE)) {
     if (standing(node) === 'drawn' && meets(boxOf(node), box)) return true
   }
   return false
@@ -154,7 +159,7 @@ export function coverOver(hole: HTMLElement): { layers: Layer[]; held: Element |
   const layers: Layer[] = []
   let held: Element | null = null
   const among = running()
-  for (const node of document.querySelectorAll(ANY)) {
+  for (const node of document.querySelectorAll(HOLLOW)) {
     const stands = standing(node)
     if (stands === 'held') held ??= node
     if (hole.contains(node) || stands !== 'drawn') continue
@@ -210,11 +215,13 @@ type Change = Pick<MutationRecord, 'target' | 'addedNodes' | 'removedNodes'> & {
   attributeName?: string | null
   oldValue?: string | null
 }
-const MARKS = new Set<string>(COVERS)
+let former: Element | null = null
 function wasLayer(record: Change): boolean {
   if (record.attributeName === 'data-covers') return true
   if (record.attributeName !== 'class' || !record.oldValue) return false
-  return record.oldValue.split(/\s+/).some((one) => MARKS.has(one))
+  former ??= document.createElement('div')
+  former.className = record.oldValue
+  return former.matches(ANY)
 }
 export function bringsLayer(record: Change): boolean {
   if (record.type === 'attributes') {
