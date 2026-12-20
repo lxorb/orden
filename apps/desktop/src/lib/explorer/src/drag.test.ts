@@ -82,8 +82,8 @@ describe("a file explorer's drag", () => {
     startDrag(dragEvent(outside), ['/home/me/Downloads/a.zip'])
     const fenced = (...paths: string[]) => paths.map((path) => ({ path, said: `${path} is fenced` }))
     const roots = fenced('/home/me/Orden/.orden', '/home/me/.config/orden', '/home/me/Orden')
-    const showing = (path: string, more: { own?: boolean; spaces?: boolean } = {}, refused = roots) => ({
-      listing: { path, own: false, spaces: false, ...more, refused },
+    const showing = (path: string, more: { own?: boolean } = {}, refused = roots) => ({
+      listing: { path, own: false, ...more, refused },
     })
     const downloads = showing('/home/me/Downloads')
     const agents = showing('/home/me/.config/orden/agents', { own: true })
@@ -91,7 +91,7 @@ describe("a file explorer's drag", () => {
       [downloads, '/home/me/Music'],
       [downloads, '/home/me/Orden/Shared/Plans'],
       [showing('/home/me/.config/orden', { own: true }), '/home/me/.config/orden'],
-      [showing('/home/me/Orden', { spaces: true }), '/home/me/Orden'],
+      [showing('/home/me/Orden'), '/home/me/Orden'],
       [downloads, '/home/me/Orden'],
       [downloads, '/home/me/Orden/Work'],
       [agents, '/home/me/.config/orden'],

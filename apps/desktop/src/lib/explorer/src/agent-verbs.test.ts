@@ -14,7 +14,7 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 interface FakeView {
-  listing: { path: string; own: boolean; spaces: boolean }
+  listing: { path: string; own: boolean }
   folder: string
   rows: { name: string; folder: boolean; size: number; modified: number }[]
   chosen: string[]
@@ -31,7 +31,7 @@ interface FakeView {
 }
 function fakeView(): FakeView {
   const made: FakeView = {
-    listing: { path: '/home/me/Downloads', own: false, spaces: false },
+    listing: { path: '/home/me/Downloads', own: false },
     folder: '/home/me/Downloads',
     rows: [
       { name: 'a.zip', folder: false, size: 3, modified: 0 },
@@ -77,8 +77,7 @@ vi.mock('./changes', () => ({
   renamePath: () => Promise.resolve(),
 }))
 vi.mock('./commands', () => ({
-  listFolder: (path: string) =>
-    Promise.resolve({ path, own: path.includes('.config/orden'), spaces: false, entries: [] }),
+  listFolder: (path: string) => Promise.resolve({ path, own: path.includes('.config/orden'), entries: [] }),
   makeIn: (folder: string, name: string) => Promise.resolve(`${folder}/${name}`),
 }))
 vi.mock('./places.svelte', () => ({

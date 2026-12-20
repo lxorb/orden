@@ -20,8 +20,7 @@ vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
 }))
 vi.mock('./commands', () => ({
-  listFolder: (path: string) =>
-    Promise.resolve({ path, parent: null, own: false, spaces: false, cut: false, entries: [] }),
+  listFolder: (path: string) => Promise.resolve({ path, parent: null, own: false, cut: false, entries: [] }),
 }))
 vi.mock('./open', () => ({ inASpace: (path: string) => path.startsWith('/home/me/Orden/') }))
 vi.mock('./changes', async (original) => ({
@@ -54,7 +53,7 @@ const { WRITTEN_AT_ONCE, writeInto } = await import('./drag')
 const view = { reload: () => Promise.resolve(), tell: vi.fn() }
 describe('a file from another app dropped on a file explorer', () => {
   test('is let in or not by the folder it is dropped on, not the folder the explorer shows', async () => {
-    const showing = (path: string) => ({ ...view, listing: { path, own: false, spaces: true, entries: [] } })
+    const showing = (path: string) => ({ ...view, listing: { path, own: false, entries: [] } })
     written.length = 0
     await writeInto(showing('/home/me/Orden/Shared/Plans') as never, [new File(['a'], 'a.txt')], '/home/me/Desktop')
     expect(written.map((one) => one.under)).toEqual(['a.txt'])

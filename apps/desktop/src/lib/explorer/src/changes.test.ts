@@ -97,7 +97,6 @@ function view(path = '/home/me/Downloads') {
     listing: {
       path,
       own: false,
-      spaces: false,
       entries: [],
       parent: null,
       cut: false,
@@ -192,7 +191,6 @@ describe("a file explorer's changes", () => {
   })
   test("hand what is in a space to the file list's own delete", async () => {
     const inside = view('/home/me/Orden/Work')
-    inside.listing.spaces = true
     await trash(inside as never, ['/home/me/Orden/Work/plan.md'])
     expect(workspace.removeMany).toHaveBeenCalledWith(['/home/me/Orden/Work/plan.md'], false)
     expect(crate.trashPaths).not.toHaveBeenCalled()
@@ -206,7 +204,6 @@ describe("a file explorer's changes", () => {
     await trash(own as never, ['/home/me/.config/orden/agents.json'])
     await removeForGood(own as never, ['/home/me/.config/orden/agents.json'])
     const spaces = view('/home/me/Orden')
-    spaces.listing.spaces = true
     spaces.listing.refused = [{ path: '/home/me/Orden', said: spacesSaid }]
     await trash(spaces as never, ['/home/me/Orden/Work'])
     await newFolder(spaces as never)
@@ -222,9 +219,7 @@ describe("a file explorer's changes", () => {
   test('a folder shared to read offers no change, and every change asked of it there says it did not happen', async () => {
     readOnly.add('/home/me/Orden/Shared')
     const shared = view('/home/me/Orden/Shared/Plans')
-    shared.listing.spaces = true
     const own = view('/home/me/Orden/Work/Plans')
-    own.listing.spaces = true
     expect([changeable(shared as never), changeable(own as never)]).toEqual([false, true])
     const plan = '/home/me/Orden/Shared/Plans/plan.md'
     fileClipboard.paths = ['/home/me/Downloads/a.txt']
@@ -249,15 +244,15 @@ describe("a file explorer's changes", () => {
   test('offers the other pane to copy or move to only where that pane may be changed', () => {
     readOnly.add('/home/me/Orden/Shared')
     const roots = ['/home/me/Orden', '/home/me/.config/orden'].map((path) => ({ path, said: `${path} is fenced` }))
-    const shown = (path: string, more: { own?: boolean; spaces?: boolean } = {}) => {
+    const shown = (path: string, more: { own?: boolean } = {}) => {
       const one = view(path)
       Object.assign(one.listing, more, { refused: roots })
       return one as never
     }
     const music = shown('/home/me/Music')
-    const work = shown('/home/me/Orden/Work', { spaces: true })
-    const shared = shown('/home/me/Orden/Shared/Plans', { spaces: true })
-    const spaces = shown('/home/me/Orden', { spaces: true })
+    const work = shown('/home/me/Orden/Work')
+    const shared = shown('/home/me/Orden/Shared/Plans')
+    const spaces = shown('/home/me/Orden')
     const own = shown('/home/me/.config/orden', { own: true })
     expect([
       otherFolder([shared, spaces, own, music]),
@@ -268,9 +263,7 @@ describe("a file explorer's changes", () => {
   test('a change is let in or not by the folder it lands in, not the folder the explorer shows', () => {
     readOnly.add('/home/me/Orden/Shared')
     const shared = view('/home/me/Orden/Shared/Plans')
-    shared.listing.spaces = true
     const mine = view('/home/me/Orden/Work/Plans')
-    mine.listing.spaces = true
     expect([
       takesChanges(shared as never, '/home/me/Desktop'),
       takesChanges(shared as never, '/home/me/Orden/Work'),

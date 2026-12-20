@@ -478,6 +478,21 @@ pub fn unnamed(path: &Path) -> Option<&'static str> {
     }
     None
 }
+pub struct Named(PathBuf);
+impl Named {
+    pub fn of(path: &Path) -> Result<Self, &'static str> {
+        match unnamed(path) {
+            Some(why) => Err(why),
+            None => Ok(Self(path.to_path_buf())),
+        }
+    }
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+    pub fn holds(&self, path: &Path) -> bool {
+        inside(&self.0, path)
+    }
+}
 fn stripped_by_win32(part: Component) -> bool {
     matches!(part, Component::Normal(name) if name.to_string_lossy().ends_with(['.', ' ']))
 }

@@ -32,7 +32,7 @@ function filteredView() {
   const entries = ['New folder', 'apples', 'pears'].map((name) => ({ name }))
   for (const { name } of entries) disk.add(`/space/${name}`)
   const view = {
-    listing: { path: '/space', own: false, spaces: true, entries },
+    listing: { path: '/space', own: false, entries },
     filter: 'app',
     search: null,
     get names() {
@@ -66,7 +66,7 @@ test('a new folder never takes a name a folder already has on disk, even one the
   disk.add('/space/New folder')
   const entries: { name: string }[] = []
   const view = {
-    listing: { path: '/space', own: false, spaces: true, entries },
+    listing: { path: '/space', own: false, entries },
     filter: '',
     search: null,
     get names() {

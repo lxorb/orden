@@ -1821,19 +1821,135 @@ mod inside_answers {
     ];
     const REFUSES_AFTER_UNNAMED: [(&str, &str); 2] =
         [("crates/base/src/carry.rs", "into_itself"), ("crates/base/src/paths.rs", "within")];
-    const REFUSES_JUDGED_KEPT_BY_REVIEW: [(&str, &str); 11] = [
+    const REFUSES_NAMED: [&str; 1] = ["holds"];
+    const REFUSES_BY_NAMED: [(&str, &str); 1] =
+        [("crates/explorer/src/explorer/reach.rs", "is_top")];
+    const NAMED: &str = "\n}\npub struct Named(PathBuf);\nimpl Named {";
+    const NAMED_OF: &str =
+        "fn of(path: &Path) -> Result<Self, &'static str> { match unnamed(path) { \
+        Some(why) => Err(why), None => Ok(Self(path.to_path_buf())), } }";
+    const REFUSES_JUDGED_KEPT_BY_REVIEW: [(&str, &str); 9] = [
         ("crates/agents/src/working.rs", "kept"),
         ("crates/base/src/paths.rs", "judged_below"),
         ("crates/base/src/paths.rs", "judged_beyond"),
         ("crates/base/src/paths.rs", "really_under"),
         ("crates/base/src/paths.rs", "space_root"),
         ("crates/explorer/src/explorer/jobs.rs", "planned_by"),
-        ("crates/explorer/src/explorer/reach.rs", "in_spaces"),
-        ("crates/explorer/src/explorer/reach.rs", "is_top"),
         ("crates/explorer/src/explorer/reach.rs", "meets"),
         ("crates/explorer/src/explorer/reach.rs", "stored"),
         ("crates/notes/src/outside.rs", "spaces_outside"),
     ];
+    fn named_otherwise(source: &str) -> bool {
+        source
+            .match_indices("paths as ")
+            .any(|(at, _)| !source[..at].ends_with(|one: char| one.is_alphanumeric() || one == '_'))
+            || said_of_paths(source).iter().any(|said| {
+                said.contains(&format!("{INSIDE} as "))
+                    || said.contains("self as ")
+                    || said.contains("Named as ")
+            })
+    }
+    fn word(text: &str, at: usize, found: &str) -> bool {
+        let part = |one: char| one.is_alphanumeric() || one == '_';
+        !text[..at].ends_with(part) && !text[at + found.len()..].starts_with(part)
+    }
+    fn spaced(text: &str) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+    fn named_unsound(source: &str) -> Option<&'static str> {
+        let Some(at) = source.find(NAMED) else {
+            return Some("Named is not a bare tuple of a private PathBuf, without attributes, before its impl");
+        };
+        if source.match_indices("Named").filter(|(at, found)| word(source, *at, found)).count() != 2
+        {
+            return Some("Named is named outside its definition and its impl");
+        }
+        let named = body(source, at + NAMED.len() - "impl Named {".len());
+        let Some(of) = named.find("fn of(").map(|from| body(named, from)) else {
+            return Some("Named has no of");
+        };
+        if spaced(of) != spaced(NAMED_OF) {
+            return Some("Named::of makes a Named without refusing what unnamed names");
+        }
+        if named.matches("Self(").count() + named.matches("Self {").count() != 1 {
+            return Some("Named is made outside Named::of");
+        }
+        let refusing = |name: &str| {
+            let defined = format!("fn {name}(");
+            source.matches(&defined).count() == 1 && named.contains(&defined)
+        };
+        (!REFUSES_NAMED.iter().all(|name| refusing(name)))
+            .then_some("a refusal of Named lives outside Named")
+    }
+    fn uses_named(source: &str) -> bool {
+        said_of_paths(source).iter().any(|said| {
+            said.starts_with('*')
+                || said.match_indices("Named").any(|(at, found)| word(said, at, found))
+        })
+    }
+    fn named_callers(source: &str) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        for name in REFUSES_NAMED {
+            for asked in [format!(".{name}("), format!("Named::{name}(")] {
+                for (at, _) in source.match_indices(asked.as_str()) {
+                    let before = &source[..at];
+                    let Some(start) = before
+                        .rmatch_indices("fn ")
+                        .map(|(at, _)| at)
+                        .find(|at| *at == 0 || before[..*at].ends_with(char::is_whitespace))
+                    else {
+                        found.push(String::new());
+                        continue;
+                    };
+                    let caller: String = before[start + 3..]
+                        .chars()
+                        .take_while(|one| one.is_alphanumeric() || *one == '_')
+                        .collect();
+                    if !found.contains(&caller) {
+                        found.push(caller);
+                    }
+                }
+            }
+        }
+        found
+    }
+    fn named_openly(source: &str) -> usize {
+        source
+            .match_indices("Named::of(")
+            .filter(|(at, found)| {
+                let rest = &source[at + found.len()..];
+                let mut depth = 1;
+                let close = rest
+                    .char_indices()
+                    .find(|(_, one)| {
+                        match one {
+                            '(' => depth += 1,
+                            ')' => depth -= 1,
+                            _ => {}
+                        }
+                        depth == 0
+                    })
+                    .map_or(rest.len(), |(at, _)| at + 1);
+                let statement = &rest[..rest.find(';').unwrap_or(rest.len())];
+                !rest[close..].trim_start().starts_with(".map_or(true,")
+                    && !statement.contains(")?")
+            })
+            .count()
+    }
+    fn named_refusals(file: &str, source: &str) -> Vec<String> {
+        if !uses_named(source) {
+            return Vec::new();
+        }
+        let mut wrong: Vec<String> = named_callers(source)
+            .into_iter()
+            .filter(|caller| !REFUSES_BY_NAMED.contains(&(file, caller.as_str())))
+            .map(|caller| format!("{file} {caller} refuses by Named without being listed"))
+            .collect();
+        if named_openly(source) > 0 {
+            wrong.push(format!("{file} takes a Named by neither ? nor map_or(true"));
+        }
+        wrong
+    }
     fn said_of_paths(source: &str) -> Vec<&str> {
         source
             .match_indices("paths::")
@@ -1902,11 +2018,7 @@ mod inside_answers {
             }
             let whole = std::fs::read_to_string(&path).expect("a source");
             let source = whole.split("\nmod tests {").next().unwrap_or_default();
-            let named_otherwise = source.contains("::paths as ")
-                || said_of_paths(source).iter().any(|said| {
-                    said.contains(&format!("{INSIDE} as ")) || said.contains("self as ")
-                });
-            if named_otherwise {
+            if named_otherwise(source) {
                 renamed.push(file.clone());
             }
             if !uses_inside(&file, source) {
@@ -1940,6 +2052,7 @@ mod inside_answers {
             .into_iter()
             .chain(REFUSES_AFTER_UNNAMED)
             .chain(REFUSES_JUDGED_KEPT_BY_REVIEW)
+            .chain(REFUSES_NAMED.map(|name| ("crates/base/src/paths.rs", name)))
             .collect();
         named.sort_unstable();
         listed.sort_unstable();
@@ -1953,5 +2066,62 @@ mod inside_answers {
             .map(|(file, name, _)| format!("{file} {name}"))
             .collect();
         assert!(unasked.is_empty(), "refuses by inside before unnamed is asked: {unasked:#?}");
+    }
+    #[test]
+    fn a_named_path_is_made_only_once_unnamed_found_nothing_and_its_refusals_take_it() {
+        let mut wrong = Vec::new();
+        for (file, path) in crate::sources() {
+            if path.extension().is_none_or(|one| one != "rs") {
+                continue;
+            }
+            let whole = std::fs::read_to_string(&path).expect("a source");
+            let source = whole.split("\nmod tests {").next().unwrap_or_default();
+            if file == "crates/base/src/paths.rs" {
+                wrong.extend(named_unsound(source).map(str::to_owned));
+            } else {
+                wrong.extend(named_refusals(&file, source));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+    #[test]
+    fn a_named_path_made_or_taken_any_other_way_is_seen() {
+        let (_, path) = crate::sources()
+            .into_iter()
+            .find(|(file, _)| file == "crates/base/src/paths.rs")
+            .expect("paths");
+        let whole = std::fs::read_to_string(path).expect("a source");
+        let source = whole.split("\nmod tests {").next().unwrap_or_default();
+        let of = "match unnamed(path) {\n            Some(why) => Err(why),\n            None => Ok(Self(path.to_path_buf())),\n        }";
+        assert!(source.contains(of));
+        for made in [
+            source.replace("\npub struct Named(", "\n#[derive(serde::Deserialize, Default)]\npub struct Named("),
+            source.replace(of, "let _ = unnamed(path);\n        Ok(Self(path.to_path_buf()))"),
+            source.replace("Some(why) => Err(why),", "Some(_) => Ok(Self(path.to_path_buf())),"),
+            format!("{source}\nimpl From<PathBuf> for Named {{\n    fn from(path: PathBuf) -> Self {{\n        Self(path)\n    }}\n}}\n"),
+        ] {
+            assert!(named_unsound(&made).is_some(), "{made}");
+        }
+        let planted = "use orden_base::paths::{inside, Named};\n\nfn open(path: &Path, root: &Path) -> bool {\n    Named::of(path).is_ok_and(|path| path.holds(root))\n}\n";
+        assert_eq!(named_refusals("crates/explorer/src/explorer/reach.rs", planted).len(), 2);
+        let listed = "use orden_base::paths::Named;\n\nfn is_top(path: &Path, home: &Path) -> bool {\n    Named::of(path).map_or(true, |path| path.holds(home))\n}\n";
+        assert!(named_refusals("crates/explorer/src/explorer/reach.rs", listed).is_empty());
+    }
+    #[test]
+    fn paths_imported_under_another_name_are_seen() {
+        for renamed in [
+            "use orden_base::{paths as p};",
+            "use orden_base::{fs, paths as p};",
+            "use orden_base::paths as p;",
+            "use orden_base::paths::{self as p};",
+            "use orden_base::paths::{inside as within};",
+            "use orden_base::{paths::{inside as within}};",
+            "use orden_base::paths::{Named as Spoken};",
+        ] {
+            assert!(named_otherwise(renamed), "{renamed}");
+        }
+        for plain in ["use orden_base::paths::{inside, unnamed};", "use crate::paths;"] {
+            assert!(!named_otherwise(plain), "{plain}");
+        }
     }
 }

@@ -33,7 +33,6 @@ pub struct Listing {
     pub parent: Option<String>,
     pub entries: Vec<Entry>,
     pub own: bool,
-    pub spaces: bool,
     pub cut: bool,
     pub refused: Vec<Refusal>,
 }
@@ -128,7 +127,6 @@ pub async fn explorer_list(app: AppHandle, path: String) -> Result<Listing, Stri
             parent: folder.parent().map(|one| one.display().to_string()),
             entries,
             own: fences.in_own(&folder, &orden_base::paths::real),
-            spaces: fences.in_spaces(&folder),
             cut,
             refused: refusals(&fences, &orden_base::paths::real),
         })

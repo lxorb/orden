@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager as _};
 
-use orden_base::paths::{folded, inside, path_key, unnamed};
+use orden_base::paths::{folded, inside, path_key, unnamed, Named};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Use {
@@ -69,9 +69,6 @@ impl Fences {
             home: app.path().home_dir().ok(),
         }
     }
-    pub fn in_spaces(&self, path: &Path) -> bool {
-        self.spaces.as_deref().is_some_and(|spaces| inside(spaces, path))
-    }
     pub fn in_own(&self, path: &Path, real: &impl Fn(&Path) -> PathBuf) -> bool {
         let real_path = real(path);
         self.own.iter().any(|own| meets(own, path, &real_path, real, false))
@@ -129,13 +126,11 @@ pub(crate) fn touched(
     real: &impl Fn(&Path) -> PathBuf,
     path: &Path,
 ) -> Result<(), String> {
-    if let Some(why) = unnamed(path) {
-        return Err(format!("{} {why}", path.display()));
-    }
+    let named = Named::of(path).map_err(|why| format!("{} {why}", path.display()))?;
     if fences.spaces.is_none() {
         return Err(format!("{}: the spaces folder is not decided yet", path.display()));
     }
-    if is_top(fences, path) {
+    if is_top(fences, &named) {
         return Err(format!("{} is not something to change", path.display()));
     }
     stored(fences, real, path)?;
@@ -189,9 +184,10 @@ fn stored(fences: &Fences, real: &impl Fn(&Path) -> PathBuf, path: &Path) -> Res
     Ok(())
 }
 const SHALLOWEST: usize = if cfg!(windows) { 1 } else { 2 };
-fn is_top(fences: &Fences, path: &Path) -> bool {
-    let depth = path.components().filter(|part| matches!(part, Component::Normal(_))).count();
-    depth < SHALLOWEST || fences.home.as_deref().is_some_and(|home| inside(path, home))
+fn is_top(fences: &Fences, path: &Named) -> bool {
+    let depth =
+        path.path().components().filter(|part| matches!(part, Component::Normal(_))).count();
+    depth < SHALLOWEST || fences.home.as_deref().is_some_and(|home| path.holds(home))
 }
 fn meets(
     fence: &Path,

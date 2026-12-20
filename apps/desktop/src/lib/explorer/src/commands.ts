@@ -16,7 +16,6 @@ export interface Listing {
   parent: string | null
   entries: Entry[]
   own: boolean
-  spaces: boolean
   cut: boolean
   refused: { path: string; said: string }[]
 }
