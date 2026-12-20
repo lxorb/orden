@@ -1538,15 +1538,17 @@ describe('somebody who stops being in the space while the file is open', () => {
       const login = await sha256(writer)
       const socket = new FakeSocket()
       const { room: made } = live.of(noteId)
-      let asked = false
-      const wasAsked = () => asked
+      let reached: () => void = () => undefined
+      const asked = new Promise<void>((answer) => {
+        reached = answer
+      })
       const prepare = env.DB.prepare.bind(env.DB)
       let met = 0
       env.DB.prepare = (text: string) => {
         const statement = prepare(text)
         if (sql.test(text) && met++ >= skip) {
           ;(statement as unknown as Record<string, unknown>)[method] = () => {
-            asked = true
+            reached()
             return new Promise(() => undefined)
           }
         }
@@ -1562,12 +1564,9 @@ describe('somebody who stops being in the space while the file is open', () => {
         .then(() => {
           entered = true
         })
-      for (let turn = 0; turn < 1000 && !wasAsked(); turn++) {
-        await new Promise((next) => setImmediate(next))
-      }
+      await asked
       await new Promise((next) => setImmediate(next))
       await new Promise((next) => setImmediate(next))
-      expect(wasAsked()).toBe(true)
       expect(socket.closed).toBe(false)
       await vi.advanceTimersByTimeAsync(LONGER_THAN_ANY_WAIT)
       return { socket, entered: () => entered, prepare }

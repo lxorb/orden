@@ -391,6 +391,6 @@
   "services/machine/test/survive.drive.ts": 1,
   "services/sync/test/machines.test.ts": 16,
   "services/sync/test/oauth.test.ts": 1,
-  "services/sync/test/rooms.test.ts": 6,
+  "services/sync/test/rooms.test.ts": 5,
   "services/sync/test/sync2-pull.test.ts": 4
 }
