@@ -37,7 +37,7 @@ function shown() {
   flushSync()
   return target
 }
-test('a repeat set in the sheet shows on the row', async () => {
+test('a repeat set in the open todo shows on its row once closed', async () => {
   const made = await addTask('Water the plants', { typed: false })
   const target = shown()
   const row = () => target.querySelector<HTMLElement>(`[data-todo="${made?.id ?? ''}"]`)
@@ -55,6 +55,7 @@ test('a repeat set in the sheet shows on the row', async () => {
   field.dispatchEvent(new Event('input', { bubbles: true }))
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   await vi.waitFor(() => expect(todos.todo(made?.id ?? '')?.repeat).toBe('every 3 days when done'))
+  target.querySelector<HTMLButtonElement>('[data-todo-editor] button[aria-label="Close"]')?.click()
   flushSync()
   expect(row()?.querySelector('[data-repeat]')?.textContent.trim()).toBe('every 3 days after done')
 })

@@ -18,6 +18,7 @@
     onremove,
     onclose,
     onai,
+    ontoggle,
     bare = false,
   }: {
     todo: Todo
@@ -26,8 +27,12 @@
     onremove: () => void
     onclose: () => void
     onai?: () => void
+    ontoggle?: (done: boolean) => void
     bare?: boolean
   } = $props()
+  function held(node: HTMLElement) {
+    if (ontoggle) node.focus({ preventScroll: true })
+  }
   let title = $state('')
   let description = $state('')
   let repeat = $state('')
@@ -142,8 +147,17 @@
   }
 </script>
 
-<div class="editor" data-todo-editor={todo.id}>
+<div class="editor" class:listed={ontoggle !== undefined} data-todo-editor={todo.id}>
   <div class="head">
+    {#if ontoggle}
+      <input
+        type="checkbox"
+        class="orden-checkbox"
+        aria-label="Done"
+        checked={todo.done}
+        onchange={(event) => ontoggle(event.currentTarget.checked)}
+      />
+    {/if}
     {#if bare}
       <textarea
         class="title whole orden-title-field"
@@ -160,6 +174,7 @@
         type="text"
         aria-label="Title"
         bind:value={title}
+        use:held
         onblur={saveTitle}
         onkeydown={titleKeys}
       />
@@ -377,15 +392,31 @@
     box-shadow: var(--shadow-sm);
     font-family: var(--font-ui);
   }
+  .listed {
+    padding: var(--space-2) var(--row-pad);
+    border-color: var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    box-shadow: none;
+  }
   .head {
     display: flex;
     gap: var(--space-1);
     align-items: center;
     margin-inline-start: calc(-1px - var(--space-2));
   }
+  .listed .head {
+    gap: var(--space-2);
+    margin-inline-start: 0;
+  }
   .title {
     flex: 1;
     font-size: var(--text-base);
+  }
+  .listed .title {
+    margin-inline-start: calc(-1px - var(--space-2));
+    font-size: var(--text-row);
+    font-weight: var(--weight-row);
   }
   .whole {
     overflow: hidden;
@@ -514,7 +545,7 @@
   .subtask {
     gap: var(--space-2);
   }
-  .subtask .orden-checkbox {
+  :is(.subtask, .head) .orden-checkbox {
     margin: 0;
   }
   .words {
@@ -560,7 +591,7 @@
   :global([data-touch]) .chip {
     padding-block: 0;
   }
-  :global([data-touch]) .subtask .orden-checkbox {
+  :global([data-touch]) :is(.subtask, .head) .orden-checkbox {
     --box: var(--touch-mark);
     width: var(--touch-target);
     height: var(--touch-target);
@@ -569,18 +600,18 @@
     background: none;
     transform: none;
   }
-  :global([data-touch]) .subtask .orden-checkbox::before {
+  :global([data-touch]) :is(.subtask, .head) .orden-checkbox::before {
     content: '';
     position: absolute;
     inset: calc((var(--touch-target) - var(--box)) / 2);
     border: 1.5px solid var(--muted);
     border-radius: var(--radius-sm);
   }
-  :global([data-touch]) .subtask .orden-checkbox:checked::before {
+  :global([data-touch]) :is(.subtask, .head) .orden-checkbox:checked::before {
     border-color: var(--accent);
     background: var(--accent);
   }
-  :global([data-touch]) .subtask .orden-checkbox:checked::after {
+  :global([data-touch]) :is(.subtask, .head) .orden-checkbox:checked::after {
     inset-inline-start: calc(50% - var(--box) * 0.15);
     top: calc(50% - var(--box) * 0.36);
     width: calc(var(--box) * 0.3);

@@ -114,7 +114,7 @@ describe.each(VIEWS)('picking todos in the %s', (_, View) => {
     flushSync()
     expect(picked()).toEqual([])
   })
-  test('a plain click picks only that todo, Ctrl click toggles one', async () => {
+  test('a plain click leaves only that todo picked, or open in the panel with none picked, Ctrl click toggles one', async () => {
     const [a = '', b = '', c = ''] = await made('Pick a', 'Pick b', 'Pick c')
     const { press, picked } = shown(View)
     press(a, { ctrlKey: true })
@@ -122,7 +122,7 @@ describe.each(VIEWS)('picking todos in the %s', (_, View) => {
     press(a, { ctrlKey: true })
     expect(picked()).toEqual([b])
     press(c)
-    expect(picked()).toEqual([c])
+    expect(picked()).toEqual(View === TodosPanel ? [] : [c])
   })
   test('Shift click and Shift+Arrow stretch the picked range', async () => {
     const [a = '', b = '', c = ''] = await made('Pick a', 'Pick b', 'Pick c')

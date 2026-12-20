@@ -43,11 +43,15 @@
     group: (id) => rows.group(id),
     columnOf: groupOf,
   })
+  function show(id: string | null) {
+    if (id !== null) rows.picking.clear()
+    openId = id
+  }
   const rows: TodoRows = new TodoRows({
     shown,
     order,
     opened: () => openId,
-    open: (id) => (openId = id),
+    open: show,
     move: (id, by) => carrying.step(groupOf(id) ?? LIST, id, by),
   })
   $effect(() => rows.keep())
@@ -154,36 +158,36 @@
             {#each listed as todo (todo.id)}
               {@const here = open?.id === todo.id ? open : null}
               <li out:away>
-                <div use:carrying.card={{ todo, column: group.key }}>
-                  <TodoRow
-                    {todo}
-                    now={shown.filter.now}
-                    open={openId === todo.id}
-                    showLabels={shown.group !== 'label' || todo.labels.length > 1}
-                    lifted={carrying.drag.carries(todo.id)}
-                    taking={carrying.taking === todo.id}
-                    ontoggle={(done: boolean) => void rows.tick(todo.id, done)}
-                    picked={rows.picking.has(todo.id)}
-                    onopen={() => (openId = openId === todo.id ? null : todo.id)}
-                    onpick={(event: MouseEvent) => rows.click(event, todo.id)}
-                    onmenu={(event: MouseEvent) => rows.menu(event, todo)}
-                    onaway={() => void rows.remove([todo.id])}
-                    onai={() => void doWithAi(todo, shown.space?.id ?? null)}
-                    onnote={openNote}
-                  />
-                </div>
                 {#if here}
-                  <div class="sheet" in:slide={{ duration: dur(180), easing: cubicOut }}>
-                    <TodoEditor
-                      todo={here}
-                      knownLabels={shown.labels}
-                      onchange={(patch: TodoChange) => patchTodo(here.id, patch)}
-                      onremove={() => {
-                        void removeTodo(here.id)
-                        openId = null
-                      }}
-                      onclose={() => (openId = null)}
-                      onai={() => void doWithAi(here, shown.space?.id ?? null)}
+                  <TodoEditor
+                    todo={here}
+                    knownLabels={shown.labels}
+                    onchange={(patch: TodoChange) => patchTodo(here.id, patch)}
+                    onremove={() => {
+                      void removeTodo(here.id)
+                      openId = null
+                    }}
+                    onclose={() => (openId = null)}
+                    onai={() => void doWithAi(here, shown.space?.id ?? null)}
+                    ontoggle={(done: boolean) => void rows.tick(here.id, done)}
+                  />
+                {:else}
+                  <div use:carrying.card={{ todo, column: group.key }}>
+                    <TodoRow
+                      {todo}
+                      now={shown.filter.now}
+                      open={false}
+                      showLabels={shown.group !== 'label' || todo.labels.length > 1}
+                      lifted={carrying.drag.carries(todo.id)}
+                      taking={carrying.taking === todo.id}
+                      ontoggle={(done: boolean) => void rows.tick(todo.id, done)}
+                      picked={rows.picking.has(todo.id)}
+                      onopen={() => show(todo.id)}
+                      onpick={(event: MouseEvent) => rows.click(event, todo.id)}
+                      onmenu={(event: MouseEvent) => rows.menu(event, todo)}
+                      onaway={() => void rows.remove([todo.id])}
+                      onai={() => void doWithAi(todo, shown.space?.id ?? null)}
+                      onnote={openNote}
                     />
                   </div>
                 {/if}
@@ -290,8 +294,5 @@
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  .sheet {
-    padding: var(--space-1) 0 var(--space-2);
   }
 </style>

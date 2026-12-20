@@ -64,11 +64,11 @@ function elsewhere(attrs: Record<string, string> = {}) {
 test.each(VIEWS)('a press anywhere outside the %s lets the picked todos go, as Escape does', async (_, View) => {
   const { ids, pick, picked, press } = await shown(View)
   const [a = '', b = ''] = ids
-  pick(a)
+  pick(a, { ctrlKey: true })
   expect(picked()).toEqual([a])
   press(document.body)
   expect(picked()).toEqual([])
-  pick(a)
+  pick(a, { ctrlKey: true })
   pick(b, { ctrlKey: true })
   expect(picked()).toEqual(expect.arrayContaining([a, b]))
   press(elsewhere({ class: 'pane' }))
@@ -77,7 +77,7 @@ test.each(VIEWS)('a press anywhere outside the %s lets the picked todos go, as E
 test.each(VIEWS)('a press on a todo, the todo sheet or a menu keeps the %s picks', async (_, View) => {
   const { target, ids, pick, picked, press } = await shown(View)
   const [a = '', b = ''] = ids
-  pick(a)
+  pick(a, { ctrlKey: true })
   press(target.querySelector(`[data-todo="${b}"] button.body`) ?? document.body)
   expect(picked()).toEqual([a])
   for (const attrs of [{ 'data-todo-editor': '' }, { role: 'menu' }, { 'data-covers': '' }]) {
