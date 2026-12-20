@@ -91,7 +91,7 @@ describe('what a phone drive calls a crash (#2286)', () => {
     const handed = /^WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION = "(.*)"$/m.exec(hook)?.[1] ?? ''
     expect(handed).toContain('override fun onRenderProcessGone(')
     expect(handed).toContain('RenderGone.gone(view)')
-    expect(readFileSync(join(ROOT, '.github', 'workflows', 'check.yml'), 'utf8')).toContain(`grep -q '${handed}'`)
+    expect(readFileSync(join(ROOT, '.github', 'workflows', 'android.yml'), 'utf8')).toContain(`grep -q '${handed}'`)
   })
   test('the drive of Track presses its tile and its widget on the phone and holds the page and both of them to it', () => {
     const drive = readFileSync(join(E2E, 'track-phone.py'), 'utf8')

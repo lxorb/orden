@@ -97,11 +97,9 @@ jobs:
       - name: Point Tauri at the NDK
         run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >>"$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+      - uses: ./.github/actions/rust
         with:
-          toolchain: stable
           targets: aarch64-linux-android
-          components: clippy
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
@@ -275,11 +273,9 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+      - uses: ./.github/actions/rust
         with:
-          toolchain: stable
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
-          components: clippy
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:

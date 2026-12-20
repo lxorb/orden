@@ -28,6 +28,7 @@ jobs:
       contents: read
     outputs:
       parts: ${{ steps.plan.outputs.parts }}
+      android: ${{ steps.plan.outputs.android }}
       base: ${{ steps.plan.outputs.base }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -43,9 +44,10 @@ jobs:
           git fetch -q origin "$BASE"
           base=$(git rev-parse FETCH_HEAD)
           mkdir -p "$RUNNER_TEMP/plan"
-          for f in land-plan.sh neighbour-tests.mjs; do git show "$GITHUB_SHA:scripts/$f" >"$RUNNER_TEMP/plan/$f"; done
-          bash "$RUNNER_TEMP/plan/land-plan.sh" "$base" "$RUNNER_TEMP/plan/parts.json"
-          { printf parts=; cat "$RUNNER_TEMP/plan/parts.json"; } >>"$GITHUB_OUTPUT"
+          for f in land-plan.sh neighbour-tests.mjs android-touched.sh; do git show "$GITHUB_SHA:scripts/$f" >"$RUNNER_TEMP/plan/$f"; done
+          bash "$RUNNER_TEMP/plan/land-plan.sh" "$base" "$RUNNER_TEMP/plan/plan.json"
+          { printf parts=; jq -c .parts "$RUNNER_TEMP/plan/plan.json"; } >>"$GITHUB_OUTPUT"
+          echo "android=$(jq .android "$RUNNER_TEMP/plan/plan.json")" >>"$GITHUB_OUTPUT"
           echo "base=$base" >>"$GITHUB_OUTPUT"
 
   part:
@@ -83,8 +85,17 @@ jobs:
           echo "$CMD"
           eval "$CMD"
 
+  android:
+    needs: plan
+    if: ${{ needs.plan.outputs.android == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android.yml
+    with:
+      ref: ${{ inputs.ref }}
+
   result:
-    needs: [plan, part]
+    needs: [plan, part, android]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -99,10 +110,11 @@ jobs:
           ATTEMPT: ${{ github.run_attempt }}
           PLAN: ${{ needs.plan.result }}
           PARTS: ${{ needs.part.result }}
+          ANDROID: ${{ needs.android.result }}
         run: |
           gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
             --jq '.jobs[] | select(.name != "result") | "\(.conclusion // .status)\t\(.name)"' | sort | tee table.txt
           failed=$(awk -F'\t' '$1 ~ /^(failure|cancelled|timed_out)$/ {print $2}' table.txt | paste -sd, -)
           { echo '| part | result |'; echo '|---|---|'; awk -F'\t' '{print "| " $2 " | " $1 " |"}' table.txt; } >>"$GITHUB_STEP_SUMMARY"
           echo "FAILED PARTS: ${failed:-none}"
-          if [ "$PLAN" = success ] && [ "$PARTS" = success ] && [ -z "$failed" ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; exit 1; fi
+          if [ "$PLAN" = success ] && [ "$PARTS" = success ] && [[ "$ANDROID" =~ ^(success|skipped)$ ]] && [ -z "$failed" ]; then echo "RESULT: PASS"; else echo "RESULT: FAIL"; exit 1; fi

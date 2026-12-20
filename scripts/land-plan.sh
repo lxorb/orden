@@ -87,6 +87,8 @@ budgets+='
 echo "FAILED STEPS:${f:- none}"
 [ -z "$f" ]'
 parts+=("$(jq -nc --arg cmd "$budgets" '{name: "budgets", cmd: $cmd}')")
-json=$(printf '%s\n' "${parts[@]}" | jq -sc .)
-echo "Parts: $(jq -r 'map(.name) | join(", ")' <<<"$json")"
+android=$(bash "$tools/android-touched.sh" "$base...HEAD")
+json=$(printf '%s\n' "${parts[@]}" | jq -sc --argjson android "$android" '{parts: ., android: $android}')
+echo "Parts: $(jq -r '.parts | map(.name) | join(", ")' <<<"$json")"
+echo "Android build: $android"
 echo "$json" >"$out"

@@ -23,9 +23,8 @@ runs:
         cache: ${{ inputs.node-cache == 'true' && 'pnpm' || '' }}
         package-manager-cache: ${{ inputs.node-cache == 'true' }}
 
-    - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+    - uses: ./.github/actions/rust
       with:
-        toolchain: stable
         targets: ${{ inputs.rust-targets || inputs.target }}
 
     - name: The desktop manifest

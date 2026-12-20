@@ -1,0 +1,22 @@
+name: rust
+description: The Rust that rust-toolchain.toml names, with the targets a job builds for besides its own.
+
+inputs:
+  targets:
+    description: The rustup targets to add, comma or space separated.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        rustup --version
+        rustup toolchain install --no-self-update
+        read -ra targets <<<"${TARGETS//,/ }"
+        if [ ${#targets[@]} -gt 0 ]; then rustup target add "${targets[@]}"; fi
+        rustc --version
+        echo CARGO_INCREMENTAL=0 >>"$GITHUB_ENV"
+        echo CARGO_TERM_COLOR=always >>"$GITHUB_ENV"

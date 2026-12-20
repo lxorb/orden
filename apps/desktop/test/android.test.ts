@@ -126,7 +126,7 @@ describe('Back on the screen the app starts on', () => {
 })
 describe('the launcher icon', () => {
   const app = join(HERE, '..', 'src-tauri', 'gen', 'android', 'app')
-  const workflow = read(HERE, '..', '..', '..', '.github', 'workflows', 'check.yml')
+  const workflow = read(HERE, '..', '..', '..', '.github', 'workflows', 'android.yml')
   test('is that of the app where it has one, taken from the resources its build type adds', () => {
     const gradle = read(app, 'build.gradle.kts')
     expect(gradle).toContain('res.srcDir("src/$ordenApp/res")')
@@ -316,7 +316,7 @@ describe('the bridge the page talks over', () => {
 })
 describe('what a release build shrinks', () => {
   const gradle = read(HERE, '..', 'src-tauri', 'gen', 'android', 'app', 'build.gradle.kts')
-  const workflow = read(HERE, '..', '..', '..', '.github', 'workflows', 'check.yml')
+  const workflow = read(HERE, '..', '..', '..', '.github', 'workflows', 'android.yml')
   test('is told which missing classes are meant to be missing', () => {
     if (!gradle.includes('androidx.security:security-crypto')) return
     expect(proguard).toContain('-dontwarn javax.annotation.Nullable')
@@ -324,8 +324,7 @@ describe('what a release build shrinks', () => {
     expect(proguard).not.toContain('-dontwarn javax.annotation.**')
   })
   test('is what the pull request assembles, not only what a release does', () => {
-    const job = workflow.slice(workflow.indexOf('android-check:'))
-    const built = /tauri android build(?:[^\n]*\\\n)*[^\n]*/.exec(job)?.[0] ?? ''
+    const built = /tauri android build(?:[^\n]*\\\n)*[^\n]*/.exec(workflow)?.[0] ?? ''
     expect(built).toContain('--apk')
     expect(built, 'a debug assembly does not run R8').not.toContain('--debug')
   })

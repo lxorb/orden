@@ -56,11 +56,9 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+      - uses: ./.github/actions/rust
         with:
-          toolchain: stable
           targets: ${{ matrix.target }}
-          components: clippy, rustfmt
 
       - name: The desktop manifest
         run: |

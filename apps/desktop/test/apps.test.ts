@@ -99,7 +99,7 @@ describe('the apps one project builds (#2286)', () => {
     )
   })
   test('are checked, merged and built, against the one list of what each carries', () => {
-    const check = read(APP, '..', '..', '.github', 'workflows', 'check.yml')
+    const check = read(APP, '..', '..', '.github', 'workflows', 'android.yml')
     expect(check).toContain('for app in orden notes track todo chat; do')
     expect(check).toContain('node scripts/phone-manifest.mjs "$app"')
     expect(check).toContain('-PordenApp=chat')

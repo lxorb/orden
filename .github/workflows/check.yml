@@ -66,10 +66,12 @@ jobs:
           ALL: test lint walks smoke rust-linux rust-windows rust-macos windows-probe android-check mobile-clippy
           APART: '^(services/|packaging/|legal/|LICENSE$|\.github/CODEOWNERS$|\.github/workflows/)|\.md$'
           HERE: '^\.github/workflows/(check|pick)\.yml$'
-          NATIVE: '^(apps/desktop/src-tauri/|\.github/workflows/check\.yml$)'
+          NATIVE: '^(apps/desktop/src-tauri/|rust-toolchain\.toml$|\.github/workflows/check\.yml$|\.github/actions/rust/)'
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            jobs=$(echo $ASKED)
+            read -ra asked <<<"$ASKED"
+            jobs=${asked[*]}
+            if [ -z "$jobs" ]; then echo "::error::no job asked; check.yml has: $ALL"; exit 1; fi
             if [ "$jobs" = all ]; then jobs=$ALL; fi
             desktop= phones=
             for job in $jobs; do
@@ -87,7 +89,9 @@ jobs:
             if grep -vE "$APART" <<<"$changed" | grep -q . || grep -qE "$HERE" <<<"$changed"; then
               jobs="$jobs walks smoke rust-linux rust-windows rust-macos windows-probe"
             fi
-            if grep -qE "$NATIVE" <<<"$changed"; then jobs="$jobs android-check mobile-clippy"; fi
+            if grep -qE "$NATIVE" <<<"$changed"; then jobs="$jobs mobile-clippy"; fi
+            android=$(bash scripts/android-touched.sh "$BASE" "$GITHUB_SHA")
+            if [ "$android" = true ]; then jobs="$jobs android-check"; fi
           fi
           rust=$(for job in $jobs; do
             case "$job" in
@@ -260,10 +264,7 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
-        with:
-          toolchain: stable
-          components: clippy, rustfmt
+      - uses: ./.github/actions/rust
 
       - name: The desktop manifest
         run: |
@@ -376,114 +377,9 @@ jobs:
   android-check:
     needs: plan
     if: ${{ contains(needs.plan.outputs.jobs, ' android-check ') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-
-      - name: The NDK the crate is cross-compiled with
-        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >>"$GITHUB_ENV"
-
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
-        with:
-          toolchain: stable
-          targets: aarch64-linux-android,x86_64-linux-android
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
-        with:
-          env-vars: ImageVersion
-          workspaces: apps/desktop/src-tauri
-          shared-key: android
-          save-if: false
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Assemble the release APK, R8 and all
-        run: |
-          pnpm --filter @orden/desktop exec tauri android build --apk \
-            --target aarch64 --target x86_64
-
-      - name: A page whose render process dies is drawn again instead of ending the app
-        run: |
-          client=$(find apps/desktop/src-tauri/gen/android/app/src/main -name RustWebViewClient.kt | head -1)
-          grep -q 'override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean = RenderGone.gone(view)' "$client" || {
-            echo "::error::wry's web view client in ${client:-nowhere} does not hand a dead render process to RenderGone"
-            exit 1
-          }
-
-      - name: Say what came out
-        run: |
-          find apps/desktop/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -print
-
-      - name: The Kotlin's unit tests
-        working-directory: apps/desktop/src-tauri/gen/android
-        run: |
-          ./gradlew :app:testUniversalReleaseUnitTest --console=plain
-          grep -h -o '<testsuite name="[^"]*" tests="[0-9]*"' app/build/test-results/testUniversalReleaseUnitTest/*.xml
-          for suite in AlarmListTest ChatPushesTest TrackTimerTest TextSizeTest RenderGoneTest PenButtonTest; do
-            ls "app/build/test-results/testUniversalReleaseUnitTest/TEST-so.orden.Orden.$suite.xml"
-          done
-
-      - name: Each app's manifest carries its own tiles, widgets and permissions, and no other app's
-        working-directory: apps/desktop/src-tauri/gen/android
-        run: |
-          wrong=0
-          for app in orden notes track todo chat; do
-            ./gradlew :app:processUniversalReleaseManifest "-PordenApp=$app" --console=plain -q
-            merged=$(find app/build/intermediates/merged_manifests/universalRelease -name AndroidManifest.xml | head -1)
-            (cd ../../../../.. && node scripts/phone-manifest.mjs "$app" "apps/desktop/src-tauri/gen/android/$merged") || wrong=1
-          done
-          exit "$wrong"
-
-      - name: Each app is built with its own launcher icon, and the whole Orden with the shared one
-        working-directory: apps/desktop/src-tauri/gen/android
-        run: |
-          python3 -m pip install --quiet --break-system-packages pillow
-          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)
-          wrong=0
-          for app in orden notes track todo chat; do
-            ./gradlew :app:processUniversalReleaseResources "-PordenApp=$app" --console=plain -q
-            linked=$(find app/build/intermediates/linked_resources_binary_format/universalRelease -name '*.ap_' | head -1)
-            if [ -z "$linked" ]; then
-              echo "::error::no linked resources for $app among: $(find app/build/intermediates -name '*.ap_' | tr '\n' ' ')"
-              exit 1
-            fi
-            "$aapt2" dump resources "$linked" >resources.txt
-            python3 ../../../../../scripts/phone-icons.py "$app" "$linked" app resources.txt || wrong=1
-          done
-          exit "$wrong"
-
-      - name: Orden Chat's push compiles, with no Firebase project
-        working-directory: apps/desktop/src-tauri/gen/android
-        run: ./gradlew :app:compileUniversalReleaseKotlin -PordenApp=chat --console=plain
-
-      - name: What R8 could not resolve
-        if: always()
-        run: |
-          mapping=apps/desktop/src-tauri/gen/android/app/build/outputs/mapping
-          if [ -d "$mapping" ]; then
-            find "$mapping" -name 'missing_rules.txt' -print -exec cat {} ';'
-          else
-            echo "R8 wrote no mapping folder"
-          fi
+    uses: ./.github/workflows/android.yml
 
   mobile-clippy:
     needs: plan
@@ -512,11 +408,9 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87
+      - uses: ./.github/actions/rust
         with:
-          toolchain: stable
           targets: ${{ matrix.target }}
-          components: clippy
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:

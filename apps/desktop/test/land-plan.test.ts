@@ -63,11 +63,14 @@ function unstable(dir: string, files: Record<string, string>) {
   return base
 }
 
-function plan(dir: string, base = git(dir, 'rev-parse', 'unstable'), script = join(ROOT, 'scripts/land-plan.sh')) {
-  const out = join(dir, '.git', 'parts.json')
+function planned(dir: string, base = git(dir, 'rev-parse', 'unstable'), script = join(ROOT, 'scripts/land-plan.sh')) {
+  const out = join(dir, '.git', 'plan.json')
   execFileSync('bash', [script, base, out], { cwd: dir, env, encoding: 'utf8', stdio: 'pipe' })
-  const parts = JSON.parse(readFileSync(out, 'utf8')) as { name: string; cmd: string }[]
-  return Object.fromEntries(parts.map((one) => [one.name, one.cmd]))
+  return JSON.parse(readFileSync(out, 'utf8')) as { parts: { name: string; cmd: string }[]; android: boolean }
+}
+
+function plan(dir: string, base?: string, script?: string) {
+  return Object.fromEntries(planned(dir, base, script).parts.map((one) => [one.name, one.cmd]))
 }
 
 const words = (quoted = '') =>
@@ -152,5 +155,72 @@ describe('the landing plan reads the tree that lands, whatever it lacks (lxorb/o
     writeFileSync(join(tools, 'land-plan.sh'), readFileSync(join(ROOT, 'scripts/land-plan.sh')))
     writeFileSync(join(tools, 'neighbour-tests.mjs'), `if (process.argv[2] === '${mode}') process.exit(1)\n`)
     expect(() => plan(dir, undefined, join(tools, 'land-plan.sh'))).toThrow()
+  })
+})
+
+describe('the landing builds the Android app when a file the build reads changes (lxorb/orden-issues#2174)', () => {
+  const TAURI = 'apps/desktop/src-tauri'
+  const built = (files: string[]) => {
+    const dir = fork(TREE)
+    return Object.fromEntries(
+      files.map((file) => {
+        git(dir, 'checkout', '-q', '-B', 'branch', 'unstable')
+        commit(dir, { [file]: 'changed\n' })
+        return [file, planned(dir).android]
+      }),
+    )
+  }
+  const all = (files: string[], android: boolean) => Object.fromEntries(files.map((file) => [file, android]))
+  const READ = [
+    `${TAURI}/gen/android/app/src/main/AndroidManifest.xml`,
+    `${TAURI}/gen/android/app/src/main/java/so/orden/Orden/MainActivity.kt`,
+    `${TAURI}/gen/android/app/build.gradle.kts`,
+    `${TAURI}/gen/android/gradle/wrapper/gradle-wrapper.properties`,
+    `${TAURI}/tauri.conf.json`,
+    `${TAURI}/tauri.android.conf.json`,
+    `${TAURI}/capabilities/mobile.json`,
+    `${TAURI}/Cargo.toml`,
+    `${TAURI}/Cargo.lock`,
+    'apps/desktop/.cargo/config.toml',
+    'scripts/phone-manifest.mjs',
+    'scripts/phone-icons.py',
+    'scripts/android-touched.sh',
+    'rust-toolchain.toml',
+    '.github/workflows/android.yml',
+    '.github/actions/rust/action.yml',
+  ]
+  const UNREAD = [
+    `${LIB}/a/src/x.ts`,
+    `${TAURI}/src/lib.rs`,
+    `${TAURI}/crates/base/Cargo.toml`,
+    `${TAURI}/tauri.linux.conf.json`,
+    `${TAURI}/tauri.notes.conf.json`,
+    `${TAURI}/gen/schemas/mobile-schema.json`,
+    'scripts/phone-apps.mjs',
+    '.github/workflows/phone.yml',
+    `${TAURI}/gen/androidx.txt`,
+  ]
+  test('builds it for each of them', () => {
+    expect(built(READ)).toEqual(all(READ, true))
+  })
+  test('and for none of what the build does not read', () => {
+    expect(built(UNREAD)).toEqual(all(UNREAD, false))
+  })
+  test('and for a change of the Tauri it builds with, not of another package', () => {
+    const manifest = (tauri: string, vite: string) =>
+      `{\n  "devDependencies": {\n    "@tauri-apps/cli": "${tauri}",\n    "vite": "${vite}"\n  }\n}\n`
+    const dir = fork({ ...TREE, 'apps/desktop/package.json': manifest('2.1.0', '7.0.0') })
+    commit(dir, { 'apps/desktop/package.json': manifest('2.1.0', '7.1.0') })
+    expect(planned(dir).android).toBe(false)
+    commit(dir, { 'apps/desktop/package.json': manifest('2.2.0', '7.1.0') })
+    expect(planned(dir).android).toBe(true)
+  })
+  test('the check of a pull request asks the same script, and nothing else there plans the Android build', () => {
+    const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
+    const check = read('.github/workflows/check.yml')
+    expect(check).toContain('android=$(bash scripts/android-touched.sh "$BASE" "$GITHUB_SHA")')
+    expect(check.match(/jobs="\$jobs[^"]*android-check/g)).toEqual(['jobs="$jobs android-check'])
+    expect(read('scripts/land-plan.sh')).toContain('android=$(bash "$tools/android-touched.sh" "$base...HEAD")')
+    expect(read('.github/workflows/landcheck.yml')).toMatch(/for f in [^;]*\bandroid-touched\.sh\b[^;]*; do/)
   })
 })

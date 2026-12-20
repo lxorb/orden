@@ -475,12 +475,19 @@ describe('a check that stops the app', () => {
 })
 describe('a check that cannot hang', () => {
   const workflow = repo('.github', 'workflows', 'check.yml')
-  const jobs = workflow
-    .slice(workflow.indexOf('\njobs:\n'))
-    .split(/\n(?= {2}[\w-]+:\n)/)
-    .slice(1)
-  test('gives every job a time limit', () => {
+  const jobsOf = (text: string): string[] =>
+    text
+      .slice(text.indexOf('\njobs:\n'))
+      .split(/\n(?= {2}[\w-]+:\n)/)
+      .slice(1)
+      .flatMap((job) => {
+        const called = /^ {4}uses: \.\/(\.github\/workflows\/[\w-]+\.yml)$/m.exec(job)?.[1]
+        return called ? jobsOf(repo(called)) : [job]
+      })
+  const jobs = jobsOf(workflow)
+  test('gives every job a time limit, in the workflows it calls too', () => {
     expect(jobs.length).toBeGreaterThan(5)
+    expect(jobs.some((job) => job.includes('tauri android build'))).toBe(true)
     const unbounded = jobs
       .filter((job) => !/^ {4}timeout-minutes: \d+$/m.test(job))
       .map((job) => job.trim().split(':')[0])
