@@ -457,7 +457,7 @@ def adds_from_the_day() -> None:
             "!document.querySelector('[data-track-sheet]').getAnimations().length", f"the sheet from {what} at rest"
         )
         across, down, ratio = json.loads(page.evaluate(f"({OPTION})('Walk')"))
-        adb("shell", "input", "tap", str(int(across * ratio)), str(int(down * ratio)))
+        page.touch(int(across * ratio), int(down * ratio), f"Walk in the sheet from {what}")
         try:
             made = page.wait_for(
                 f"{TIME}.spans.find((one) => !{json.dumps(before)}.includes(one.id) && one.activity === {json.dumps(walk)})?.id",
@@ -592,8 +592,7 @@ def turned() -> None:
     page.wait_for("!!document.querySelector('[data-track-total]')", "Stats")
     for rotation in ("1", "3"):
         try:
-            adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
-            adb("shell", "settings", "put", "system", "user_rotation", rotation)
+            PHONE.turn(rotation)
             PHONE.settles(lambda across, down: across > down, f"the page did not turn to rotation {rotation}")
             where = f"stats turned to {rotation}"
             PHONE.look(where)
@@ -623,7 +622,7 @@ def turned() -> None:
             PHONE.back()
             page.wait_for("!document.querySelector('[data-track-timeline]')", "Back closing the timeline")
         finally:
-            adb("shell", "settings", "put", "system", "user_rotation", "0")
+            PHONE.turn("0")
         PHONE.settles(lambda across, down: across < down, f"the page did not turn back from rotation {rotation}")
 def told(start: str, what: str) -> str:
     said = PHONE.page.wait_for(

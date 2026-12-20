@@ -481,6 +481,11 @@ def keys_gone(patience: float) -> bool:
             return True
         time.sleep(0.5)
     return False
+FELT = "window.__driveFelt"
+FEELS = (
+    f"{FELT} = 'none'; for (const kind of ['pointerup', 'pointercancel'])"
+    f" addEventListener(kind, () => ({FELT} = kind), {{ capture: true, once: true }})"
+)
 class Page:
     def __init__(self) -> None:
         self.socket: Any = None
@@ -573,14 +578,32 @@ class Page:
         if not said:
             raise SystemExit(f"nothing to press at {selector}")
         across, down, ratio = json.loads(said)
-        adb("shell", "input", "tap", str(int(across * ratio)), str(int(down * ratio)))
+        self.touch(int(across * ratio), int(down * ratio), selector)
     def tap(self, selector: str) -> None:
         self.calm()
         said = self.where([selector])
         box = said["boxes"][selector]
         if not box:
             raise SystemExit(f"nothing to tap at {selector}")
-        adb("shell", "input", "tap", str(screen()[0] // 2), str(int((box[0] + box[1]) / 2 * said["ratio"])))
+        self.touch(screen()[0] // 2, int((box[0] + box[1]) / 2 * said["ratio"]), selector)
+    def touch(self, across: int, down: int, what: str) -> None:
+        seen = ""
+        for attempt in range(3):
+            if attempt:
+                say(f"{seen}; it is given again")
+            self.evaluate(FEELS)
+            adb("shell", "input", "tap", str(across), str(down))
+            try:
+                felt = self.wait_for(f"{FELT} === 'none' ? '' : String({FELT})", f"the page to feel a touch at {what}", 5)
+            except SystemExit:
+                seen = f"the page felt no touch at {what}"
+                continue
+            except OSError:
+                return
+            if felt != "pointercancel":
+                return
+            seen = f"the touch at {what} was cancelled before it lifted"
+        raise SystemExit(f"{seen}, three times")
 DOWNLOADS = "/storage/emulated/0/Download"
 def on_top(part: str) -> bool:
     said = adb("shell", "dumpsys", "activity", "activities", check=False)
@@ -690,6 +713,7 @@ class Phone:
         self.asked: Callable[[], int] = lambda: 0
         self.found: set[str] = set()
         self.looks: dict[str, Any] = {}
+        self.rotation = "0"
     def count(self, kind: str, where: str, found: list[str]) -> None:
         for one in found:
             what = f"{kind} at {where}: {one}"
@@ -952,6 +976,10 @@ class Phone:
             return bool(self.page.evaluate("document.visibilityState === 'visible'"))
         except (RuntimeError, OSError):
             return False
+    def turn(self, rotation: str) -> None:
+        self.rotation = rotation
+        adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+        adb("shell", "settings", "put", "system", "user_rotation", rotation)
     def settles(self, wide: Callable[[int, int], bool], what: str) -> None:
         until = time.monotonic() + 40
         size = [0, 0]
@@ -961,6 +989,10 @@ class Phone:
                 if wide(size[0], size[1]):
                     time.sleep(2)
                     return
+            held = adb("shell", "settings", "get", "system", "user_rotation").strip()
+            if held != self.rotation:
+                self.say(f"the phone set its rotation back to {held}, so {self.rotation} is asked again")
+                adb("shell", "settings", "put", "system", "user_rotation", self.rotation)
             time.sleep(1)
         self.wrong(f"{what} ({size})")
     def still(self, name: str, what: str, before: Any, kept: Callable[[], Any]) -> None:
@@ -992,14 +1024,13 @@ class Phone:
             again()
             before = kept()
         try:
-            adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
-            adb("shell", "settings", "put", "system", "user_rotation", "1")
+            self.turn("1")
             self.settles(lambda across, down: across > down, f"{name}: the page did not turn with the phone")
             self.still(name, "turning the phone", before, kept)
             self.look(name, "turned")
             self.shot(f"{name}-turned")
         finally:
-            adb("shell", "settings", "put", "system", "user_rotation", "0")
+            self.turn("0")
         self.settles(lambda across, down: across < down, f"{name}: the page did not turn back with the phone")
         self.still(name, "turning the phone back", before, kept)
         try:
@@ -1028,15 +1059,33 @@ class Phone:
             self.page = Page()
             self.page.connect()
             self.page.wait_for(self.ready, "the app back at the front", 120)
-    def follows_look(self, token: str, open_within: float = 75) -> None:
-        held = None
-        until = time.monotonic() + 30
-        while time.monotonic() < until and not held:
+    def picks_look(self, token: str) -> None:
+        page = self.page
+        page.press("[data-phone-you]")
+        page.wait_for("!!document.querySelector('[data-phone-you-page] [data-phone-scheme=dark]')", "the appearance choices in Settings")
+        for scheme in ("dark", "system"):
+            button = f"[data-phone-you-page] [data-phone-scheme={scheme}]"
+            page.evaluate(f"document.querySelector({json.dumps(button)}).scrollIntoView({{ block: 'center', behavior: 'instant' }})")
+            page.press(button)
+            look: dict[str, Any] = {}
+            until = time.monotonic() + 30
+            while time.monotonic() < until and look.get("scheme") != scheme:
+                look = harness.request("/v1/settings", token).get("settings", {}).get("look") or {}
+                if look.get("scheme") != scheme:
+                    time.sleep(2)
+            if look.get("scheme") != scheme:
+                self.wrong(f"the app never gave the account the {scheme} mode picked in Settings; it holds {json.dumps(look)[:300]}")
+        self.back()
+        page.wait_for("!document.querySelector('[data-phone-you-page]')", "Back closing Settings")
+    def follows_look(self, token: str, open_within: float = 75, unpicked: bool = False) -> None:
+        held = harness.request("/v1/settings", token).get("settings", {}).get("look")
+        if unpicked:
+            if held:
+                self.wrong(f"the account holds a look before one was picked: {json.dumps(held)[:300]}")
+            self.picks_look(token)
             held = harness.request("/v1/settings", token).get("settings", {}).get("look")
-            if not held:
-                time.sleep(2)
         if not held:
-            self.wrong("the app never gave the account its look")
+            self.wrong("the account holds no look to follow")
             return
         own = held.get("values", {})
         before = self.page.evaluate(WORN)
@@ -1345,7 +1394,7 @@ class Phone:
             if one is None:
                 return
             spots.append((one["across"], one["down"]))
-            adb("shell", "input", "tap", *(str(int(at * one["ratio"])) for at in spots[-1]))
+            self.page.touch(*(int(at * one["ratio"]) for at in spots[-1]), f"{what}: the {side} sidebar's button")
             try:
                 self.page.wait_for(f"({is_open}) === {json.dumps(not opened)}", f"{what}: a press on the {side} sidebar's button", 15)
             except SystemExit as gave:
@@ -1356,13 +1405,12 @@ class Phone:
             self.wrong(f"{what}: the {side} sidebar's button moved as it opened: {spots}")
     def in_shapes(self, name: str, shapes: dict[str, tuple[str, str, str]], each: Callable[[str], None]) -> None:
         try:
-            adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
             for shape, (size, density, rotation) in shapes.items():
                 across = rotation == "1"
                 adb("shell", "wm", "density", density)
                 time.sleep(2)
                 adb("shell", "wm", "size", size)
-                adb("shell", "settings", "put", "system", "user_rotation", rotation)
+                self.turn(rotation)
                 wide, tall = (int(one) * 160 // int(density) for one in size.split("x")[:: -1 if across else 1])
                 self.settles(
                     lambda x, y, wide=wide, tall=tall: abs(x - wide) < 3 and abs(y - tall) < 3,
@@ -1370,7 +1418,7 @@ class Phone:
                 )
                 each(shape)
         finally:
-            adb("shell", "settings", "put", "system", "user_rotation", "0")
+            self.turn("0")
             adb("shell", "wm", "density", "reset")
             time.sleep(2)
             adb("shell", "wm", "size", "reset")

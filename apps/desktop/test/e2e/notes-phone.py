@@ -126,7 +126,7 @@ def syncs_down(page: Page) -> None:
 def caret_stays_seen(page: Page) -> None:
     PHONE.keys_down("before writing in the long note")
     size = phone_kit.screen()
-    adb("shell", "input", "tap", str(size[0] // 3), str(size[1] * 3 // 4))
+    page.touch(size[0] // 3, size[1] * 3 // 4, "the long note")
     top = phone_kit.keys_come(15)
     if top is None:
         raise SystemExit("the keyboard never came up over the long note")
@@ -353,7 +353,7 @@ def note_head(page: Page) -> None:
     )
     for what, across, down in taps:
         page.evaluate("document.activeElement?.blur()")
-        adb("shell", "input", "tap", str(int(across * ratio)), str(int(down * ratio)))
+        page.touch(int(across * ratio), int(down * ratio), what)
         time.sleep(2)
         caret = page.evaluate(CARET)
         say(f"a tap {what} puts the caret at {caret}; the title ends at {head['title'][3]}")

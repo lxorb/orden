@@ -548,7 +548,7 @@ def steps(worker: harness.Worker) -> None:
     widget()
     reminders()
     today()
-    PHONE.follows_look(SEEDED["token"])
+    PHONE.follows_look(SEEDED["token"], unpicked=True)
     screens()
     if PHONE.linked("orden-todo://board", "!!document.querySelector('[data-todo-app=board]')", "the board"):
         PHONE.back()
