@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { invoke, waited } from '../../../platform/src/api'
 import type { LocalKind } from '../providers'
 import type { Limit } from './heard'
@@ -57,7 +58,7 @@ class Plans {
       await waited(EVERY)
       const now = await this.check(account)
       if (now.state === 'in' || Date.now() - started > FOR) this.watching.delete(account.id)
-      else void again()
+      else unawaited(again())
     }
     void again()
   }

@@ -2,7 +2,7 @@
   import { inkOf } from '../../glyphs/src/api'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
-  import { whenLoaded, settingsWindow } from '@orden/contracts'
+  import { whenLoaded, settingsWindow, unawaited } from '@orden/contracts'
   import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
@@ -222,7 +222,7 @@
     if (!box) {
       if (last && told !== NO_ROOM) {
         told = NO_ROOM
-        void pages.place(tab.id, last, false)
+        unawaited(pages.place(tab.id, last, false))
       }
       return
     }

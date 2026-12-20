@@ -4,7 +4,7 @@ import { storeImage } from './assets'
 import { busy, message } from '../../ui-kit/src/api'
 import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
 import { changeOf } from '@orden/scan/search/replace'
-import { sayNotice } from '@orden/contracts'
+import { sayNotice, unawaited } from '@orden/contracts'
 import { usage } from '../../accounts/src/api'
 import { workspace } from './workspace.svelte'
 
@@ -28,10 +28,10 @@ export async function chooseCover(path: string): Promise<void> {
   if (!file) return
   try {
     const src = await busy.run('Storing the image', () => storeImage(file, path))
-    void usage.refresh()
+    unawaited(usage.refresh())
     if (src) await setCover(path, src)
   } catch (error) {
-    void usage.refresh()
+    unawaited(usage.refresh())
     sayNotice(message(error, 'That image does not fit in your storage.'))
   }
 }

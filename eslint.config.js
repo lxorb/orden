@@ -5,6 +5,7 @@ import tseslint from 'typescript-eslint'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
 import { check as checkModules, moduleOf, ROOT } from './scripts/modules.mjs'
+import { floatingCommand } from './scripts/floating-command.mjs'
 import { privateReach } from './scripts/private-reach.mjs'
 
 const DIRECTIVE =
@@ -608,6 +609,7 @@ export default tseslint.config(
           'caught-awaits': caughtAwaits,
           'turn-writes': turnWrites,
           'private-reach': privateReach,
+          'floating-command': floatingCommand,
         },
       },
     },
@@ -616,7 +618,12 @@ export default tseslint.config(
   {
     files: ['apps/desktop/src/**/*.{ts,svelte}', 'packages/**/*.{ts,svelte}'],
     ignores: ['**/*.test.ts', '**/test/**'],
-    rules: { 'orden/own-pickers': 'error', 'orden/caught-awaits': 'error', 'orden/turn-writes': 'error' },
+    rules: {
+      'orden/own-pickers': 'error',
+      'orden/caught-awaits': 'error',
+      'orden/turn-writes': 'error',
+      'orden/floating-command': 'error',
+    },
   },
   {
     files: ['**/*.effect.test.ts', 'apps/desktop/test/effects/**/*.ts'],

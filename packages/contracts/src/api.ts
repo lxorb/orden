@@ -194,6 +194,7 @@ export {
   todoNotes,
   timePlaces,
   syncStore,
+  unawaited,
   webPages,
   whenPortProvided,
   workspaceNotes,

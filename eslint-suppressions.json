@@ -1,4 +1,14 @@
 {
+  "apps/desktop/src/lib/chats-client/src/deleting.ts": {
+    "orden/floating-command": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/browser-store.ts": {
+    "orden/floating-command": {
+      "count": 1
+    }
+  },
   "apps/desktop/src/lib/terminal/src/online/read-only.test.ts": {
     "orden/private-reach": {
       "count": 3
@@ -9,9 +19,29 @@
       "count": 3
     }
   },
+  "apps/desktop/src/lib/terminal/src/online/source.ts": {
+    "orden/floating-command": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/terminal/src/rename.ts": {
+    "orden/floating-command": {
+      "count": 1
+    }
+  },
   "apps/desktop/src/lib/terminal/src/session.effect.test.ts": {
     "orden/private-reach": {
       "count": 3
+    }
+  },
+  "apps/desktop/src/lib/terminal/src/sessions.svelte.ts": {
+    "orden/floating-command": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/lib/web-tab/src/pages.svelte.ts": {
+    "orden/floating-command": {
+      "count": 1
     }
   },
   "apps/desktop/test/effects/terminal-kept.effect.test.ts": {

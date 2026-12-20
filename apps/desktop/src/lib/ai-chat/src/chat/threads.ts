@@ -12,6 +12,7 @@ import {
   stillHeld,
   windows,
 } from '../../../platform/src/api'
+import { unawaited } from '@orden/contracts'
 import {
   FIRST_MODE,
   modeIn,
@@ -692,7 +693,7 @@ export function deleteThread(space: string, id: string): Promise<void> {
     } catch (error) {
       removed.delete(id)
       const left = owedThread(id)
-      if (left) void keepThread(left).catch(() => undefined)
+      if (left) unawaited(keepThread(left).catch(() => undefined))
       throw error
     } finally {
       deleting.delete(id)

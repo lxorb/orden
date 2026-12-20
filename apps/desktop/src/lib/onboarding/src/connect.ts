@@ -1,6 +1,7 @@
 import { message } from '../../ui-kit/src/api'
 import type { Account } from '../../ai-providers/src/api'
 import type { LocalKind, ProviderKind } from '../../ai-providers/src/api'
+import { unawaited } from '@orden/contracts'
 import { invoke, isDesktop, openExternal } from '../../platform/src/api'
 import type { Compatible, Plan } from './catalog'
 
@@ -41,7 +42,7 @@ export async function signInWith(plan: Plan): Promise<Connecting> {
       await invoke('chatgpt_sign_in')
       await plans.checkChatgpt()
       const { account } = await accountOf('chatgpt')
-      void withModel(account).catch(() => undefined)
+      unawaited(withModel(account).catch(() => undefined))
       return { state: 'in', id: account.id }
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error)
@@ -63,7 +64,7 @@ export async function signInWith(plan: Plan): Promise<Connecting> {
   }
   if (standing.state === 'missing' || !standing.program) {
     await takeBack()
-    void openExternal(INSTALL[local])
+    unawaited(openExternal(INSTALL[local]))
     return { state: 'failed', said: 'Not installed' }
   }
   const { signIn } = await (await import('../../ai-providers/src/api')).localCli()

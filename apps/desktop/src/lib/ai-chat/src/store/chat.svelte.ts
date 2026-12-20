@@ -14,6 +14,7 @@ import {
   locksWork,
   onceAFrame,
 } from '../../../platform/src/api'
+import { unawaited } from '@orden/contracts'
 import { message, prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
@@ -249,7 +250,7 @@ class Chat implements Panel {
     if (this.spaces !== spaces) return
     this.every = this.merged(read)
     const heads = this.every
-    void this.findParentsOnce(spaces)
+    unawaited(this.findParentsOnce(spaces))
     if (!opening) return
     const { last, before } = lastOpen()
     const id =
@@ -843,7 +844,7 @@ class Chat implements Panel {
     const won = await claimAnswer(id, () => this.answerLost(id))
     this.unclaimed.delete(id)
     if (won && !this.writtenThere.has(id)) {
-      if (thread.turns.length) void keepThread(thread).catch(() => undefined)
+      if (thread.turns.length) unawaited(keepThread(thread).catch(() => undefined))
       return true
     }
     if (won) unclaimAnswer(id)
@@ -1348,7 +1349,7 @@ class Chat implements Panel {
     if (!named?.trim()) return
     thread.title = named.trim()
     this.changedHead(thread)
-    void this.refreshHeads()
+    unawaited(this.refreshHeads())
   }
   branch(name?: string, from?: string): void {
     const thread = this.open

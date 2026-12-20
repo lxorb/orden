@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { account, api, ApiError, usage } from '../../accounts/src/api'
 import { heldDatabase } from '../../held-database/src/api'
 import { holdPicture, markPicture, picturesMoved } from '../../platform/src/api'
@@ -62,14 +63,14 @@ async function upload(one: Owed, token: string): Promise<boolean> {
     tries.delete(one.hash)
     markPicture(one.hash, null)
     await write((store) => store.delete(one.hash))
-    void usage.refresh()
+    unawaited(usage.refresh())
     return true
   } catch (error) {
     const tried = (tries.get(one.hash) ?? 0) + 1
     tries.set(one.hash, tried)
     const full = isFull(error)
     markPicture(one.hash, full ? FULL : NOT_YET)
-    if (full) void usage.refresh()
+    if (full) unawaited(usage.refresh())
     const wait = WAITS[Math.min(tried, WAITS.length) - 1] ?? 600_000
     const later = setTimeout(() => void carry(one), wait)
     waiting.set(one.hash, later)
@@ -77,7 +78,7 @@ async function upload(one: Owed, token: string): Promise<boolean> {
   }
 }
 async function again(): Promise<void> {
-  for (const one of await everyOwed()) void carry(one)
+  for (const one of await everyOwed()) unawaited(carry(one))
 }
 export function carryOwed(): Promise<void> {
   resumed ??= (async () => {
@@ -85,7 +86,7 @@ export function carryOwed(): Promise<void> {
     const owed = await everyOwed()
     for (const one of owed) held(one)
     if (owed.length) picturesMoved()
-    for (const one of owed) void carry(one)
+    for (const one of owed) unawaited(carry(one))
   })()
   return resumed
 }
@@ -96,7 +97,7 @@ async function kept(one: Owed): Promise<void> {
 }
 export async function owe(one: Owed): Promise<void> {
   await kept(one)
-  void carry(one)
+  unawaited(carry(one))
 }
 export async function oweLanded(one: Owed): Promise<boolean> {
   await kept(one)

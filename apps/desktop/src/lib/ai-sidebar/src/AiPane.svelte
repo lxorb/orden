@@ -1,6 +1,7 @@
 <script lang="ts">
   import { localDate, localNumber, NoWord, wordSaid, dur, slide } from '../../platform/src/api'
   import { invoke, isDesktop } from '../../platform/src/api'
+  import { unawaited } from '@orden/contracts'
   import { onMount } from 'svelte'
   import { accountName, vendorName, type Account, repeatable } from '../../ai-providers/src/api'
   import { vendorOf, AddAccount, FEATURES, ai, listModels } from '../../ai-providers/src/api'
@@ -80,7 +81,7 @@
   }
   async function refresh(provider: Provider) {
     if (isLocal(provider.kind)) {
-      void usage.look(provider, true)
+      unawaited(usage.look(provider, true))
       return
     }
     try {
@@ -115,9 +116,9 @@
       const said = await take(account, key)
       if (said) return said
     } else if (kind === 'compatible' || kind === 'chatgpt') {
-      void refresh(account)
+      unawaited(refresh(account))
     }
-    void ask(account)
+    unawaited(ask(account))
     return null
   }
   function fullness(week: Weekly): 'fine' | 'near' | 'full' {

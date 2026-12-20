@@ -15,6 +15,7 @@ import {
   type OpenHow,
   type OpenNote,
   type Saved,
+  unawaited,
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
@@ -727,7 +728,7 @@ class Workspace {
     try {
       await this.readSitting()
     } catch (error) {
-      void startup.shown()
+      unawaited(startup.shown())
       throw error
     } finally {
       this.spacesHeard()
@@ -774,7 +775,7 @@ class Workspace {
         const first = this.files[0]
         if (first) await this.openFirst(first.path)
       }
-      void this.takeWhatWasLeft(slot)
+      unawaited(this.takeWhatWasLeft(slot))
       return
     }
     if (!shared.length) this.spaces = state.spaces
@@ -808,7 +809,7 @@ class Workspace {
     if (state.sets !== undefined) void startup.turn('doors').then(sets)
     this.onePane()
     await this.leaveArchived()
-    void this.takeWhatWasLeft(slot)
+    unawaited(this.takeWhatWasLeft(slot))
     markPainted('active tab painted')
   }
   wroteAll(path: string, key: string, words: string) {
@@ -944,7 +945,7 @@ class Workspace {
         home: this.spaceIdAt(path),
       })
     } else if (merged !== holds) {
-      void invoke('snapshot_note', { path, content: holds }).catch(() => undefined)
+      unawaited(invoke('snapshot_note', { path, content: holds }).catch(() => undefined))
       open.replace(merged)
     }
     if (draft.share !== undefined) this.opened.cameBack(draft.share, met)
@@ -2013,7 +2014,7 @@ class Workspace {
     }
     if (this.activeSpaceId !== space) return
     this.tree = tree
-    void this.settleOrder()
+    unawaited(this.settleOrder())
     acrossNow()?.listed()
     mark('tree read')
     void startup.turn('index').then(() =>
@@ -2027,7 +2028,7 @@ class Workspace {
     this.keepNaming()
     arriving.prune((path) => !!this.entryAt(path))
     if (!samePath(links.rootOf(), root)) {
-      void links.build(root)
+      unawaited(links.build(root))
       void startup.turn('index').then(() =>
         Promise.all([import('./setext'), import('./titles-moved')]).then(async ([{ dropSetext }, { moveTitles }]) => {
           const signedIn = () => !!account.token
@@ -2051,7 +2052,7 @@ class Workspace {
       }, unfetched)
       void services().warmSearch(root).catch(unfetched)
       void services().readPapers(root, this.files, this.tree).catch(unfetched)
-    } else void links.seeVault(root)
+    } else unawaited(links.seeVault(root))
   }
   async settleOrder(heard = false) {
     const root = this.activeSpace?.root

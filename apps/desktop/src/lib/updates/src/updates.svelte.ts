@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { keep, openExternal, storedText, isDesktop } from '../../platform/src/api'
 import {
   announcedVersion,
@@ -112,7 +113,7 @@ class Updates {
   async showNews() {
     const found = (await import('./news')).newsByHand()
     if (found) this.news = found
-    else void openExternal(RELEASES_URL)
+    else unawaited(openExternal(RELEASES_URL))
   }
   dismiss() {
     clearTimeout(this.waiting)

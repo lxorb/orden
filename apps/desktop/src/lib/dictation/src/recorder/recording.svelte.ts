@@ -1,7 +1,7 @@
 import { storeBeside, workspace } from '../../../workspace/src/api'
 import { busy, message, reloading } from '../../../ui-kit/src/api'
 import { links } from '../../../link-index/src/api'
-import { askSheet, sayNotice } from '@orden/contracts'
+import { askSheet, sayNotice, unawaited } from '@orden/contracts'
 import { nameOf, spaceRelative } from '../../../platform/src/api'
 import { canRecordHere, recordingName } from './container'
 import { MOST_BYTES, record, type Recording } from './microphone'
@@ -46,7 +46,7 @@ class Recorder {
       this.ticking = setInterval(() => {
         this.elapsed = (performance.now() - this.at) / 1000
       }, TICK)
-      if (this.stopAsked) void this.stop()
+      if (this.stopAsked) unawaited(this.stop())
     } catch (error) {
       this.on = false
       this.held = null
@@ -84,7 +84,7 @@ class Recorder {
       sayNotice(message(error, 'That recording could not be saved.'))
     } finally {
       this.saving = false
-      void workspace.writesSettled()
+      unawaited(workspace.writesSettled())
     }
   }
   private async keep(path: string, bytes: ArrayBuffer, extension: string) {
@@ -101,7 +101,7 @@ class Recorder {
     const view = viewFor(path)
     if (view) writeAtCaret(view, embed)
     else appendTo(path, `\n${embed}\n`)
-    void workspace.loadTree()
+    unawaited(workspace.loadTree())
   }
 }
 export const recorder = new Recorder()

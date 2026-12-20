@@ -83,6 +83,9 @@ export function needPort<Name extends PortName>(name: Name): PortMap[Name] {
   return found.value
 }
 export const portProvided = (name: PortName): boolean => provided.has(name)
+export function unawaited(sent: Promise<unknown>): void {
+  void sent
+}
 export function whenPortProvided<Name extends PortName>(name: Name, use: (port: PortMap[Name]) => void): void {
   const port = provided.get(name) as PortMap[Name] | undefined
   if (port !== undefined) {

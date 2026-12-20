@@ -1,6 +1,7 @@
 import type { Invite } from '@orden/pass/wire'
 import { untrack } from 'svelte'
 import { account, BASE, request } from '../../accounts/src/api'
+import { unawaited } from '@orden/contracts'
 import { whenQuiet, roomDelay, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
 import { hub } from '../../sync-client/src/api'
@@ -93,7 +94,7 @@ class PassSync {
       if (outcome === 'synced') this.at = Date.now()
       if (outcome === 'synced' && pass.state === 'open' && !this.backfilled) {
         this.backfilled = true
-        if ((await pass.backfillTrust()) > 0) void this.refresh()
+        if ((await pass.backfillTrust()) > 0) unawaited(this.refresh())
       }
     } catch (error) {
       if (!this.holds(token)) return

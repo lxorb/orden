@@ -1,4 +1,5 @@
 import { ACCENTS } from '../../theme/src/api'
+import { unawaited } from '@orden/contracts'
 import { log, whenQuiet } from '../../platform/src/api'
 import { lastUsedOf } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
@@ -127,7 +128,7 @@ export class TimeStore {
     ledger.heard(unheard)
     this.shown()
     this.ready = true
-    if (this.server) void this.exchange()
+    if (this.server) unawaited(this.exchange())
   }
   private async carry(into: Ledger, disk: TimeDisk): Promise<void> {
     const local = await this.open(null)

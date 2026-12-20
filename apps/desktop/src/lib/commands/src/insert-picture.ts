@@ -4,7 +4,7 @@ import { stemOf } from '@orden/markdown/shown'
 import { storeImage, workspace } from '../../workspace/src/api'
 import { busy, message, viewport } from '../../ui-kit/src/api'
 import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
-import { sayNotice } from '@orden/contracts'
+import { sayNotice, unawaited } from '@orden/contracts'
 import { usage } from '../../accounts/src/api'
 
 export function canInsertPicture(view?: EditorView): boolean {
@@ -26,10 +26,10 @@ export async function putPicture(view: EditorView, file: File): Promise<void> {
   if (!note) return
   try {
     const src = await busy.run('Storing the image', async () => storeImage(file, await workspace.savedFirst(note)))
-    void usage.refresh()
+    unawaited(usage.refresh())
     if (src) writeAtCaret(view, `![${alt(file.name)}](${encodeTarget(src)})`)
   } catch (error) {
-    void usage.refresh()
+    unawaited(usage.refresh())
     sayNotice(message(error, 'That image does not fit in your storage.'))
   }
 }

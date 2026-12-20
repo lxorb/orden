@@ -1,4 +1,4 @@
-import { askSheet, type PandocPicture, type PickedFile } from '@orden/contracts'
+import { askSheet, type PandocPicture, type PickedFile, unawaited } from '@orden/contracts'
 import { relativeTo, rootedAt, invoke, joinPath } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { busy, message, prompt } from '../../ui-kit/src/api'
@@ -150,7 +150,7 @@ class Importing {
     const { markdown, lost } = await keepPictures(imported.markdown, imported.pictures, (bytes, name) =>
       storeBeside(bytes.slice().buffer, notePath, name),
     )
-    void workspace.loadTree()
+    unawaited(workspace.loadTree())
     if (lost) busy.failed('That picture could not be read.')
     return markdown
   }

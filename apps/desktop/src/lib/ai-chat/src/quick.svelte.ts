@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-import { askSheet } from '@orden/contracts'
+import { askSheet, unawaited } from '@orden/contracts'
 import { documentOf, type EditorView, type SharedDoc, type Text } from '@orden/editor'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -189,7 +189,7 @@ class Quick {
     if (!here) return
     const end = await ended
     if (this.thread !== asked) return
-    void chat.saw(asked.id)
+    unawaited(chat.saw(asked.id))
     if (end.stop === 'error' && !end.turn && end.error) this.failed = end.error
   }
   async continueInPanel() {

@@ -38,6 +38,7 @@ import {
   whenPortProvided,
   workspaceView,
   type WorkspaceSpace,
+  unawaited,
 } from '@orden/contracts'
 
 const remoteIdFor = (root: string) => syncStore()?.remoteIdFor(root) ?? null
@@ -681,7 +682,7 @@ class SharedWithYou {
     const held = this.trees[item.id]
     const token = account.token
     if (held || !token) return held ?? null
-    if (!this.looking.has(item.id)) void this.ask(item.id, token)
+    if (!this.looking.has(item.id)) unawaited(this.ask(item.id, token))
     while (this.looking.has(item.id) && !this.trees[item.id]) await this.looking.get(item.id)
     return this.trees[item.id] ?? null
   }

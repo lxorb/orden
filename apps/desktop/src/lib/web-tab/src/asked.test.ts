@@ -5,11 +5,14 @@ import { settle } from '../../../../test/effects/settle'
 vi.stubGlobal('localStorage', memoryStorage())
 const calls: { command: string; args: Record<string, unknown> }[] = []
 let took = 0
+let holding = false
+let answer = (): void => undefined
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'take_keyboard') took += 1
     else calls.push({ command, args })
+    if (holding && command === 'web_menu_pick') return new Promise((done) => (answer = () => done(undefined)))
     return Promise.resolve(undefined)
   },
 }))
@@ -17,8 +20,10 @@ const { DIVIDER } = await import('../../ui-kit/src/api')
 const { asked, menuRows, readDialog, readMenu, readPermission } = await import('./asked.svelte')
 const { PAGE_MARKS, pageMark } = await import('./page-marks')
 const { grants, siteOf } = await import('./permissions.svelte')
+const { pages } = await import('./api')
 beforeEach(() => {
   calls.length = 0
+  holding = false
 })
 describe('a page’s context menu', () => {
   const said = {
@@ -133,12 +138,29 @@ describe('a page’s context menu', () => {
     const rows = menuRows(menu, () => undefined, { open: () => undefined, mark: pageMark })
     expect(rows.slice(0, 2).map((one) => one !== DIVIDER && one.disabled)).toEqual([true, true])
   })
-  test('with no page placed to show it over is dismissed at once', async () => {
+  const doneBeforeAnswered = async (menu: NonNullable<ReturnType<typeof readMenu>>) => {
+    holding = true
+    let done = false
+    const showing = asked.showMenu(menu).then(() => (done = true))
+    await vi.waitFor(() => expect(calls.map((one) => one.command)).toContain('web_menu_pick'))
+    await settle()
+    const early = done
+    answer()
+    await showing
+    return early
+  }
+  test('with no page placed to show it over is dismissed, and showing it is done once the page has its answer', async () => {
     const menu = readMenu({ ...said, tab: 'nowhere' })
     if (!menu) throw new Error('no menu')
-    await asked.showMenu(menu)
-    await settle()
+    expect(await doneBeforeAnswered(menu)).toBe(false)
     expect(calls).toEqual([{ command: 'web_menu_pick', args: { tab: 'nowhere', id: 7, command: null } }])
+  })
+  test('with no row to show is dismissed, and showing it is done once the page has its answer', async () => {
+    pages.of('under').sent = { pane: { x: 0, y: 0, width: 800, height: 600 }, visible: true, frame: null, cut: null }
+    const menu = readMenu({ ...said, tab: 'under', items: [] })
+    if (!menu) throw new Error('no menu')
+    expect(await doneBeforeAnswered(menu)).toBe(false)
+    expect(calls).toEqual([{ command: 'web_menu_pick', args: { tab: 'under', id: 7, command: null } }])
   })
 })
 describe('a page’s alert, confirm and prompt', () => {

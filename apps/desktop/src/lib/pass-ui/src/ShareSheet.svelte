@@ -2,6 +2,7 @@
   import type { Member } from '@orden/pass/wire'
   import UserMinus from 'lucide/dist/esm/icons/user-minus.mjs'
   import { account } from '../../accounts/src/api'
+  import { unawaited } from '@orden/contracts'
   import { message, prompt, said } from '../../ui-kit/src/api'
   import { Select, Sheet } from '../../ui-controls/src/api'
   import Glyph from './Glyph.svelte'
@@ -120,7 +121,7 @@
       codes = { ...codes, [member.email]: found }
       return
     }
-    void acted(() => pass.confirmMember(id, found), 'They could not be confirmed.')
+    unawaited(acted(() => pass.confirmMember(id, found), 'They could not be confirmed.'))
   }
   async function matchedMember(member: Member, found: Person) {
     const sure = await matched(found)

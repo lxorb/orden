@@ -11,6 +11,7 @@ import {
   windows,
   readText,
 } from '../../platform/src/api'
+import { unawaited } from '@orden/contracts'
 import { onUnwatched, landedElsewhere, type SpaceChange, type SpaceNews, watchSpaces } from '../../crate/src/api'
 import { sync } from '../../sync-store/src/api'
 import { type Leadership, leadSync } from '../../sync-client/src/api'
@@ -135,7 +136,7 @@ export function heardNews(news: SpaceNews): Promise<void> {
     if (news.scan) {
       listAgain()
       await lookAtAll()
-      void links.catchUp(news.root)
+      unawaited(links.catchUp(news.root))
     }
   })
   return hearing

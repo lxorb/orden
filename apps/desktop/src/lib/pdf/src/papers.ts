@@ -3,6 +3,7 @@ import { holderOf, paperOf } from '@orden/markdown/pages'
 import { type Hit, Matcher } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
 import type { PapersHeld } from '@orden/scan/search/warmth'
+import { unawaited } from '@orden/contracts'
 import { folderOf, pathKey, pathKeys, afterQuiet } from '../../platform/src/api'
 import { forgetPaperText, keepPaperText, paperFiles, paperText, paperTextOf } from './text-cache'
 
@@ -126,7 +127,7 @@ export async function papersFor(root: string): Promise<void> {
         if (characters() + file.size > IN_MEMORY) break
         if (held.get(file.path)?.pages.size) continue
         if (orphaned(root, file.path)) {
-          void forgetPaperText(file.path)
+          unawaited(forgetPaperText(file.path))
           continue
         }
         const record = await paperText(file.path)

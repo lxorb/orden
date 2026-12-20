@@ -68,7 +68,7 @@
   import { links, notePicture } from '../../link-index/src/api'
   import { placement } from './placement.svelte'
   import { rooms } from '../../collab/src/api'
-  import { commandRowsLoaded, type OpenHow, sayNotice } from '@orden/contracts'
+  import { commandRowsLoaded, type OpenHow, sayNotice, unawaited } from '@orden/contracts'
   import {
     drawnAs,
     emptySurface,
@@ -266,10 +266,10 @@
     if (!file.type.startsWith('image/')) return saveAttachment(file, into)
     try {
       const src = await busy.run('Storing the image', async () => storeImage(file, await workspace.savedFirst(into)))
-      void usage.refresh()
+      unawaited(usage.refresh())
       return src
     } catch (error) {
-      void usage.refresh()
+      unawaited(usage.refresh())
       sayNotice(message(error, 'That image does not fit in your storage.'))
       return null
     }

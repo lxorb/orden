@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { unawaited } from '@orden/contracts'
   import { onMount } from 'svelte'
   import { account } from '../../accounts/src/api'
   import { fromServer, request } from '../../accounts/src/api'
@@ -91,7 +92,7 @@
         return
       }
     }
-    void account.signOut('deleted')
+    unawaited(account.signOut('deleted'))
     onend()
   }
   async function wentWith(held: string): Promise<{ gone: boolean; on: unknown } | null> {

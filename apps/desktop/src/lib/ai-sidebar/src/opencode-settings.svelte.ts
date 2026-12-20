@@ -14,6 +14,7 @@ import {
   reconfigureOpenCode,
   startOpenCode,
 } from '../../opencode-client/src/api'
+import { unawaited } from '@orden/contracts'
 import { invoke, openExternal } from '../../platform/src/api'
 import { prompt } from '../../ui-kit/src/api'
 
@@ -393,7 +394,7 @@ class Settings {
     this.wrong = null
     try {
       const asked = await opencode.authorize(provider, method)
-      void openExternal(asked.url)
+      unawaited(openExternal(asked.url))
       if (asked.method === 'code') {
         const code = await prompt.ask({ title: asked.instructions || 'Paste the code', confirmLabel: 'Sign in' })
         if (code) await opencode.authorized(provider, method, code.trim())

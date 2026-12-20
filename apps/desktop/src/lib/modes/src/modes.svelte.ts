@@ -19,6 +19,7 @@ import {
   type VimMode,
   type EditorView,
 } from '@orden/editor'
+import { unawaited } from '@orden/contracts'
 import { highlightTone, type HighlightColour } from '@orden/markdown/highlights'
 import { SvelteMap } from 'svelte/reactivity'
 import { AccountOwed, api, type AccountSettings } from '../../accounts/src/api'
@@ -510,7 +511,7 @@ class Modes {
       const answer = await api.settings(token)
       if (this.owed.session !== session) return null
       remote = answer.settings
-      if (answer.key?.set) void api.removeAskKey(token).catch(() => undefined)
+      if (answer.key?.set) unawaited(api.removeAskKey(token).catch(() => undefined))
     } catch {
       return null
     }

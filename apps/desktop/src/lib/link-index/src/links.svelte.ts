@@ -62,7 +62,7 @@ import type { Hit } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { elsewhere } from './marks-elsewhere.svelte'
-import { absurd, type OpenNote, type SyncFileOp, workspaceNotes } from '@orden/contracts'
+import { absurd, type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
 import { services } from './services'
 import { pressQueryRow, queryRowsHtml } from './query-door'
 
@@ -348,7 +348,7 @@ class Links {
       return
     }
     mark('scan_links asked')
-    void this.seeVault(root)
+    unawaited(this.seeVault(root))
     const found = await scanLinks(root)
     mark('scan_links answered')
     if (this.scans !== mine) {
@@ -788,7 +788,7 @@ class Links {
   private readingOther = new Map<string, Promise<void>>()
   private readOther(root: string): Promise<void> {
     this.others.set(root, 'reading')
-    void this.seeVault(root)
+    unawaited(this.seeVault(root))
     const reading: Promise<void> = scanLinks(root)
       .then((found) => {
         if (this.readingOther.get(root) !== reading || this.others.get(root) !== 'reading') return
@@ -922,7 +922,7 @@ class Links {
     if (other !== null) await this.otherRead(other)
   }
   private async otherRead(root: string): Promise<void> {
-    if (!this.others.has(root)) void this.readOther(root)
+    if (!this.others.has(root)) unawaited(this.readOther(root))
     await this.readingOther.get(root)
   }
   private otherTarget(root: string, from: string, link: { kind: LinkKind; target: string }): string | null {

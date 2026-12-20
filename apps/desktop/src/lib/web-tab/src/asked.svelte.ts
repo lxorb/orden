@@ -1,4 +1,5 @@
 import type { IconNode } from 'lucide'
+import { unawaited } from '@orden/contracts'
 import { invoke, isRecord, isString, takeKeyboard } from '../../platform/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { ASKS, grants, siteOf, type Ask } from './permissions.svelte'
@@ -154,20 +155,20 @@ class Asked {
   async showMenu(asked: MenuAsked): Promise<void> {
     const at = onScreen(asked.tab, { x: asked.x, y: asked.y, width: 0, height: 0 }, asked.zoom)
     if (!at) {
-      void this.menuPicked(asked.tab, asked.id, null)
+      await this.menuPicked(asked.tab, asked.id, null)
       return
     }
     this.closeMenu()
     const [{ workspace }, { pageMark }] = await Promise.all([import('../../workspace/src/api'), import('./page-marks')])
     const done = { tab: asked.tab, id: asked.id, which: -1 }
     const pick = (command: number | null) => {
-      if (this.menuOpen !== done) return
+      if (this.menuOpen !== done) return null
       this.menuOpen = null
-      void this.menuPicked(asked.tab, asked.id, command)
+      return this.menuPicked(asked.tab, asked.id, command)
     }
-    const rows = menuRows(asked, pick, {
+    const rows = menuRows(asked, (command) => void pick(command), {
       open: (url) => {
-        pick(null)
+        void pick(null)
         workspace.openPage(url, 'behind', asked.tab)
       },
       mark: pageMark,
@@ -185,8 +186,8 @@ class Asked {
       stopPropagation: () => undefined,
     } as unknown as MouseEvent
     done.which = menu.show(shown, rows, { keys: asked.keys })
-    void takeKeyboard()
-    if (!done.which) pick(null)
+    unawaited(takeKeyboard())
+    if (!done.which) await pick(null)
   }
   private closeMenu() {
     const open = this.menuOpen

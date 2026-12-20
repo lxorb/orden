@@ -103,7 +103,7 @@ export async function installStaged(closing = false): Promise<boolean> {
     await update.install()
   } catch (error) {
     log('error', `update: ${error instanceof Error ? error.message : String(error)}`)
-    void invoke('update_install_failed').catch(() => undefined)
+    await invoke('update_install_failed').catch(() => undefined)
     return false
   }
   installed = true

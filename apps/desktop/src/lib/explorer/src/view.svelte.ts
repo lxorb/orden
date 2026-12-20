@@ -1,5 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { message } from '../../ui-kit/src/api'
+import { unawaited } from '@orden/contracts'
 import { whenQuiet, isDesktop, joinPath, samePath } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -52,7 +53,7 @@ export class ExplorerView {
   }
   async appear() {
     this.#alive = true
-    void hearChanges()
+    unawaited(hearChanges())
     const moved = this.#twinMoved()
     if (moved) {
       await this.go(moved)
