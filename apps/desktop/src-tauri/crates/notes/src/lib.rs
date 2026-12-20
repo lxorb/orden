@@ -1,5 +1,6 @@
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod ahead;
+pub mod aside;
 pub mod highlights;
 pub mod history;
 pub mod notes;

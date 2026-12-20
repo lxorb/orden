@@ -3,8 +3,11 @@ mod known;
 mod walk;
 mod watching;
 
+pub(crate) use walk::ignored;
 pub use walk::{mark_of, says_gone, space_files, Found, SpaceFiles};
 
+use orden_base::lane::off_the_runtime;
+use orden_base::trees::trees_of;
 use orden_base::Held as _;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -14,6 +17,7 @@ use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager};
 
+use crate::aside::restored_in;
 use crate::tree::MAX_ENTRIES;
 use known::Seen;
 use orden_base::paths::{a_space, cannot, folded, in_spaces, inside, openable, spaces_dir};
@@ -165,9 +169,18 @@ pub fn space_watch(app: AppHandle, roots: Vec<String>, news: Channel<News>) -> R
 pub fn space_unwatch(app: AppHandle) {
     *app.state::<Watching>().lock() = None;
 }
-#[tauri::command(async)]
-pub fn space_scan(app: AppHandle, root: String, listing: Channel<Listing>) -> Result<(), String> {
-    scanned(&judged_root(&app, &root)?, &listing)
+#[tauri::command]
+pub async fn space_scan(
+    app: AppHandle,
+    root: String,
+    listing: Channel<Listing>,
+) -> Result<(), String> {
+    off_the_runtime(move || {
+        let root = judged_root(&app, &root)?;
+        restored_in(&root.real, &trees_of(&app, &[&root.given]))?;
+        scanned(&root, &listing)
+    })
+    .await
 }
 #[tauri::command(async)]
 pub fn working_watch(app: AppHandle, root: String, news: Channel<News>) -> Result<(), String> {
@@ -190,9 +203,18 @@ pub fn working_unwatch(app: AppHandle, root: String) -> Result<(), String> {
     drop(old);
     Ok(())
 }
-#[tauri::command(async)]
-pub fn working_scan(app: AppHandle, root: String, listing: Channel<Listing>) -> Result<(), String> {
-    scanned(&judged_working(&app, &root)?, &listing)
+#[tauri::command]
+pub async fn working_scan(
+    app: AppHandle,
+    root: String,
+    listing: Channel<Listing>,
+) -> Result<(), String> {
+    off_the_runtime(move || {
+        let root = judged_working(&app, &root)?;
+        restored_in(&root.real, &trees_of(&app, &[&root.given]))?;
+        scanned(&root, &listing)
+    })
+    .await
 }
 fn scanned(root: &Root, listing: &Channel<Listing>) -> Result<(), String> {
     let mut chunk = Vec::with_capacity(MOST_CHANGES);

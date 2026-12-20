@@ -870,22 +870,16 @@ fn poured_over(target: &Path, bytes: &[u8]) -> bool {
 fn held_open(error: &std::io::Error) -> bool {
     cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
-pub fn aside_of(target: &Path) -> Result<PathBuf, String> {
-    hidden_beside(target, "aside")
-}
-fn hidden_beside(target: &Path, kind: &str) -> Result<PathBuf, String> {
+fn staged(target: &Path, bytes: &[u8], private: bool) -> Result<PathBuf, String> {
     let parent = target
         .parent()
         .ok_or_else(|| format!("{} has no folder to write into", target.display()))?;
-    Ok(parent.join(format!(
-        ".{}.{}-{}.orden.{kind}",
+    let temp = parent.join(format!(
+        ".{}.{}-{}.orden.tmp",
         temp_stem(target),
         std::process::id(),
         WRITES.fetch_add(1, Ordering::Relaxed)
-    )))
-}
-fn staged(target: &Path, bytes: &[u8], private: bool) -> Result<PathBuf, String> {
-    let temp = hidden_beside(target, "tmp")?;
+    ));
     match spill(&temp, bytes, private) {
         Ok(()) => Ok(temp),
         Err(error) => {

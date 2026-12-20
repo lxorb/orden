@@ -15,12 +15,14 @@ pub mod icloud;
 use orden_base::carry::{copy_whole, move_whole, rename_new};
 use orden_base::clock;
 use orden_base::paths::{
-    aside_of, at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held,
-    in_spaces, is_pdf, made, move_held, move_paper, named_for_every_machine, openable, opened_file,
-    opened_to_pour, paper_in_the_way, pour_into, same_entry, spaces_dir, write_in_place,
+    at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held, in_spaces, is_pdf,
+    made, move_held, move_paper, named_for_every_machine, openable, opened_file, opened_to_pour,
+    paper_in_the_way, pour_into, same_entry, spaces_dir, write_in_place,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
+
+use crate::aside::aside_of;
 
 pub use crate::space_watch::identity::{held, Held};
 pub type Identity = fn(&fs::File) -> Option<Held>;
@@ -161,12 +163,13 @@ pub(crate) fn taken_as_read(
     if same == Ok(true) {
         return Ok(Some(aside));
     }
-    rename_new(&aside, target).map_err(|error| cannot("put back", &aside, &error))?;
+    crate::aside::put_back(&aside, target).map_err(|error| cannot("put back", &aside, &error))?;
     same.map(|_| None)
 }
 pub(crate) fn put_back(aside: &Path, target: &Path, error: String) -> String {
-    match rename_new(aside, target) {
-        Ok(()) => error,
+    match crate::aside::put_back(aside, target) {
+        Ok(back) if back == target => error,
+        Ok(back) => format!("{error}; it is now {}", back.display()),
         Err(back) => format!("{error}; {}", cannot("put back", aside, &back)),
     }
 }
@@ -870,6 +873,42 @@ mod tests {
                 let left = fs::read_dir(dir.path()).expect("the folder").count();
                 assert_eq!(left, 1, "meddler {at}, bin {bin}: no hidden file, no bin");
             }
+        }
+    }
+    #[test]
+    fn a_take_that_does_not_match_and_finds_its_name_taken_puts_the_file_beside_it() {
+        use super::Wrote;
+        let meddler: super::Identity = |_| {
+            let at = look();
+            if at == 1 {
+                let here = HERE.with(|here| here.borrow().clone());
+                fs::write(here.join("a.md"), "theirs").expect("a new file at the name");
+            }
+            Some(super::Held(if at == 0 { "read" } else { "another" }.to_owned()))
+        };
+        for bin in [false, true] {
+            let dir = tempfile::tempdir().expect("a temp folder");
+            HERE.with(|here| *here.borrow_mut() = dir.path().to_path_buf());
+            let note = dir.path().join("a.md");
+            fs::write(&note, "words").expect("a note");
+            LOOKS.with(|looks| looks.set(0));
+            let was = read_as(&note, meddler);
+            LOOKS.with(|looks| looks.set(0));
+            let changed = if bin {
+                let kind = "note".to_owned();
+                let base = dir.path();
+                let binned =
+                    crate::trash::binned(base, &note, kind, false, false, Some(&was), meddler);
+                matches!(binned, Ok(Wrote::Changed))
+            } else {
+                super::removed_if(&note, &was, meddler) == Ok(Wrote::Changed)
+            };
+            assert!(changed, "bin {bin}");
+            assert_eq!(fs::read(&note).expect("the new file"), b"theirs", "bin {bin}");
+            let beside = fs::read(dir.path().join("a 2.md")).expect("the taken file, visible");
+            assert_eq!(beside, b"words", "bin {bin}");
+            let left = fs::read_dir(dir.path()).expect("the folder").count();
+            assert_eq!(left, 2, "bin {bin}: no hidden file, no bin");
         }
     }
     #[test]

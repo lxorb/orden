@@ -1644,7 +1644,7 @@ mod tests {
 }
 #[cfg(test)]
 mod space_locks {
-    const WRITE_A_SPACE: [&str; 18] = [
+    const WRITE_A_SPACE: [&str; 20] = [
         "write_note",
         "write_bytes",
         "delete_note",
@@ -1663,6 +1663,8 @@ mod space_locks {
         "delete_space",
         "print_pdf",
         "run_pandoc",
+        "space_scan",
+        "working_scan",
     ];
     const READ_A_SPACE: [&str; 28] = [
         "held_at",
