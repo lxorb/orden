@@ -1,6 +1,6 @@
 import { canWriteAt } from '../../sharing/src/api'
 import { newSite, type Sites } from './new-site'
-import { droppedAddress, plainOrigin } from '@orden/scan/web-address'
+import { droppedAddress, hostsReadFor, plainOrigin } from '@orden/scan/web-address'
 
 const ENTITIES: Record<string, string> = {
   amp: '&',
@@ -28,6 +28,7 @@ export async function siteDropped(ws: Sites, folder: string, list: string, html:
   const url = droppedAddress((type) => (type === 'text/uri-list' ? list : ''))
   if (url === null) return null
   const words = linkWords(html)
+  await hostsReadFor(url)
   const title = words && words !== url ? words : plainOrigin(url)
   return newSite(ws, folder, title, url)
 }

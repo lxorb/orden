@@ -1,5 +1,9 @@
+import { hostsTrackedBy, onHostsRead } from '@orden/scan/web-address'
+import { createSubscriber } from 'svelte/reactivity'
 export { carryKeys } from './former-keys'
 import { invoke, isDesktop } from './tauri'
+
+hostsTrackedBy(createSubscriber((update) => onHostsRead(update)))
 export { assetType } from './asset-route'
 export {
   BEAT_EVERY,

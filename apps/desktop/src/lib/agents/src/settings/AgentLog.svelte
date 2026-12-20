@@ -26,7 +26,7 @@
     while (sessions.length < shown && pane.earlier) await pane.readEarlier()
   }
   async function keep(session: Session) {
-    await keepInNote(sessionMarkdown(grant.name, [...session.calls].reverse()))
+    await keepInNote(await sessionMarkdown(grant.name, [...session.calls].reverse()))
   }
   async function clear() {
     const sure = await prompt.confirm({

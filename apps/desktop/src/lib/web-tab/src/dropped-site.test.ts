@@ -40,6 +40,10 @@ test('a link dropped on the list is a web note there, named by its words or its 
   const bare = await siteDropped(sites, '/Space', 'https://www.bbc.co.uk/news', '')
   expect(bare?.replaceAll('\\', '/')).toBe('/Space/bbc.co.uk.url')
 })
+test('the first site dropped whose name is punycode is named as itself', async () => {
+  const path = await siteDropped(sites, '/Space', 'https://xn--mnchen-3ya.de/', '')
+  expect(path?.replaceAll('\\', '/')).toBe('/Space/münchen.de.url')
+})
 test('nothing for a link no web tab may open', async () => {
   expect(await siteDropped(sites, '/Space', 'javascript:alert(1)', '')).toBeNull()
   expect(await siteDropped(sites, '/Space', 'file:///C:/a.md', '')).toBeNull()

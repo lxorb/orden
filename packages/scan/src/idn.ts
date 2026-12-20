@@ -1,5 +1,3 @@
-import { hostsReadBy } from '@orden/scan/web-address'
-
 const WITH_MARKS = `Arabic Bengali Devanagari Ethiopic Georgian Gujarati Gurmukhi Hebrew Kannada
   Khmer Lao Malayalam Myanmar Oriya Sinhala Tamil Telugu Thai Tibetan`.split(/\s+/)
 const WITHOUT_MARKS = ['Armenian', 'Cyrillic', 'Greek']
@@ -105,7 +103,7 @@ function labelAs(label: string, ending: string): string {
   const passes = LOOKALIKES.some((one) => one.letters.test(shown) && !one.endings.test(ending))
   return passes ? label : shown
 }
-function shownHost(host: string): string {
+export function readHost(host: string): string {
   if (!host.includes('xn--')) return host
   const port = /:\d+$/.exec(host)?.[0] ?? ''
   const labels = host.slice(0, host.length - port.length).split('.')
@@ -115,7 +113,7 @@ function shownHost(host: string): string {
 }
 export function shownSite(site: string): string {
   const scheme = /^(?:view-source:)?(?:http:\/\/)?/.exec(site)?.[0] ?? ''
-  return scheme + shownHost(site.slice(scheme.length))
+  return scheme + readHost(site.slice(scheme.length))
 }
 export function shownUrl(url: string): string {
   if (!url.includes('xn--')) return url
@@ -128,9 +126,8 @@ export function shownUrl(url: string): string {
     return url
   }
   if (parsed.username || parsed.password) return url
-  return url.replace(parsed.host, () => shownHost(parsed.host))
+  return url.replace(parsed.host, () => readHost(parsed.host))
 }
 export function meantBy(said: string, url: string | null): string {
   return url !== null && said === shownUrl(url) ? url : said
 }
-hostsReadBy(shownHost)

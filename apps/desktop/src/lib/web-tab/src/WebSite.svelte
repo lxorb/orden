@@ -6,7 +6,7 @@
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
   import { localDate, invoke, dur, fly } from '../../platform/src/api'
-  import { shownSite } from './idn'
+  import { shownSite } from '@orden/scan/idn'
   import { ASK_NAMES, ASKS, grants } from './permissions.svelte'
   import { CopyButton } from '../../ui-controls/src/api'
 

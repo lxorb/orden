@@ -1,7 +1,10 @@
-import { describe, expect, test } from 'vitest'
-import './idn'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { completion, suggested } from './omnibox'
 import { frecency, shownAddress, type Visit } from '@orden/scan/visits'
+
+beforeAll(async () => {
+  await vi.waitFor(() => expect(shownAddress('https://xn--mnchen-3ya.de/')).toBe('münchen.de'))
+})
 
 const NOW = Date.UTC(2026, 8, 27)
 const DAY = 24 * 60 * 60 * 1000

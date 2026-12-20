@@ -68,6 +68,17 @@ test('taking the tab over makes it a reader tab and closes the view', async () =
   expect(sheet()).toBeNull()
   close()
 })
+test("a tab's site in punycode reads as itself though no web page was ever opened", async () => {
+  const { fake, close } = await drawn()
+  const tab = fake.open('claude-code', 'https://xn--mnchen-3ya.de/stadt')
+  flushSync()
+  const meta = () => row(tab.id)?.querySelector('.orden-row-meta')?.textContent
+  expect(meta()).toBe('xn--mnchen-3ya.de')
+  await settle()
+  expect(meta()).toBe('münchen.de')
+  expect(row(tab.id)?.querySelector('.orden-row-label')?.textContent).toBe('münchen.de')
+  close()
+})
 test('the view closes when the agent closes the tab', async () => {
   const { fake, tab, close } = await drawn()
   row(tab.id)?.click()

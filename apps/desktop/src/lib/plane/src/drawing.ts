@@ -7,7 +7,7 @@ import { readPalette } from './palette'
 import { strokeBox } from './ink'
 import { inkPathOf } from './svg'
 import { nextTask } from '../../platform/src/api'
-import { canvasSvg, type Drawing } from './picture'
+import { canvasSvg, type Drawing, linkHostsRead } from './picture'
 
 export function drawingOf(
   open: {
@@ -49,6 +49,7 @@ export async function planeSvg(plane: PlaneShown): Promise<string | null> {
   if (look && !view) return null
   const canvas = view ? seenIn(whole, view) : whole
   await unhurried(canvas.ink, inkPathOf)
+  await linkHostsRead(canvas.nodes)
   const faces = await pdfFaces(canvas.nodes, { note: plane.note, root: drawing.root }, drawing.reach)
   const holder = document.createElement('div')
   holder.innerHTML = canvasSvg(canvas, drawing.palette, drawing.path, drawing.root, true, false, faces, view)

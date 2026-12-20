@@ -147,7 +147,7 @@ export class Activity {
   }
   async addToNote(agent: string): Promise<void> {
     await this.readLog()
-    await keepInNote(sessionMarkdown(this.nameOf(agent), this.callsOf(agent)))
+    await keepInNote(await sessionMarkdown(this.nameOf(agent), this.callsOf(agent)))
   }
   undoable(agent: string): string | null {
     const path = workspace.active?.path ?? null

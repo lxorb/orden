@@ -1,4 +1,4 @@
-import { shownHost } from '@orden/scan/web-address'
+import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { escapeText, plainWords } from '@orden/markdown/escapes'
 import { encodeTarget } from '@orden/markdown/links'
 import { stemOf } from '@orden/markdown/shown'
@@ -116,9 +116,10 @@ export function sharedPlan(
   }
   return { format: 'markdown', files: [...about, ...notes, ...beside], lost: [] }
 }
-export function readShared(json: string): Shared | null {
+export async function readShared(json: string): Promise<Shared | null> {
   const arrived = arrivedFrom(json)
   if (!arrived) return null
+  await hostsReadFor(json)
   return {
     ...arrived,
     title: sharedTitle(arrived),

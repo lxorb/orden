@@ -1,6 +1,75 @@
-import { originKey, plainOrigin } from '@orden/scan/web-address'
-import { describe, expect, test } from 'vitest'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { meantBy, shownSite, shownUrl } from './idn'
+import { hostsReadFor, originKey, plainOrigin } from './web-address'
+
+const MUNICH = 'https://xn--mnchen-3ya.de/'
+beforeAll(async () => {
+  await hostsReadFor(MUNICH)
+})
+describe('a name asked for before anything loaded the decoder', () => {
+  const fresh = async () => {
+    vi.resetModules()
+    return import('./web-address')
+  }
+  afterEach(() => {
+    vi.doUnmock('./idn')
+  })
+  test('shows as it is sent until the decoder is in, then as itself', async () => {
+    const { shownHost } = await fresh()
+    expect(shownHost('https://www.xn--mnchen-3ya.de/a')).toBe('xn--mnchen-3ya.de')
+    await vi.waitFor(() => expect(shownHost('https://www.xn--mnchen-3ya.de/a')).toBe('münchen.de'))
+  })
+  test('is tracked while it shows as sent, and its listeners are told once the decoder is in', async () => {
+    const scan = await fresh()
+    let tracked = 0
+    let told = 0
+    scan.hostsTrackedBy(() => tracked++)
+    scan.onHostsRead(() => told++)
+    expect(scan.shownHost('https://xn--mnchen-3ya.de/')).toBe('xn--mnchen-3ya.de')
+    expect([tracked, told]).toEqual([1, 0])
+    await scan.hostsReadFor(MUNICH)
+    expect([tracked, told]).toEqual([1, 1])
+    expect(scan.shownHost('https://xn--mnchen-3ya.de/')).toBe('münchen.de')
+    expect(tracked).toBe(1)
+  })
+  test('and one that could pass for another stays as it is sent', async () => {
+    const { shownHost } = await fresh()
+    expect(shownHost('https://xn--pple-43d.com/')).toBe('xn--pple-43d.com')
+    await vi.waitFor(() => expect(shownHost('https://xn--mnchen-3ya.de/')).toBe('münchen.de'))
+    expect(shownHost('https://xn--pple-43d.com/')).toBe('xn--pple-43d.com')
+  })
+  test('shows as it is sent, and throws nothing, while the decoder cannot load', async () => {
+    let tries = 0
+    vi.doMock('./idn', () => {
+      tries++
+      throw new Error('gone')
+    })
+    const { hostsReadFor: ready, shownHost } = await fresh()
+    expect(shownHost(MUNICH)).toBe('xn--mnchen-3ya.de')
+    await ready(MUNICH)
+    expect(tries).toBe(2)
+    expect(shownHost(MUNICH)).toBe('xn--mnchen-3ya.de')
+    await ready(MUNICH)
+    expect(tries).toBe(4)
+  })
+  test('is waited for when the name in punycode is written in capitals', async () => {
+    const { hostsReadFor: ready, shownHost } = await fresh()
+    await ready('https://XN--MNCHEN-3YA.de/a')
+    expect(shownHost('https://XN--MNCHEN-3YA.de/a')).toBe('münchen.de')
+  })
+  test('is not loaded for words with no name in punycode', async () => {
+    let tries = 0
+    vi.doMock('./idn', () => {
+      tries++
+      return {}
+    })
+    const { hostsReadFor: ready, shownHost } = await fresh()
+    await ready('https://münchen.de/ and https://example.com/')
+    expect(shownHost('https://example.com/')).toBe('example.com')
+    await vi.dynamicImportSettled()
+    expect(tries).toBe(0)
+  })
+})
 
 describe('a name that could pass for another', () => {
   const ascii = (name: string) => new URL(`https://${name}/`).hostname

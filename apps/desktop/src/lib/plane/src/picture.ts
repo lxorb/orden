@@ -1,5 +1,5 @@
 import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
-import { shownHost } from '@orden/scan/web-address'
+import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
 import { decoded, invoke, isDesktop } from '../../platform/src/api'
 import {
@@ -362,7 +362,10 @@ async function readySvg(
   )
   return { svg, whole: await wholeSheet(svg, assetWithin(drawing.reach)) }
 }
-function facesOf(drawing: Drawing): Promise<Faces> {
+export const linkHostsRead = (nodes: readonly CanvasNode[]): Promise<void> =>
+  hostsReadFor(nodes.flatMap((node) => (node.type === 'link' ? [node.url] : [])).join(' '))
+async function facesOf(drawing: Drawing): Promise<Faces> {
+  await linkHostsRead(drawing.canvas.nodes)
   return pdfFaces(drawing.canvas.nodes, { note: drawing.path, root: drawing.root }, drawing.reach)
 }
 function chosenPalette(drawing: Drawing): Palette {

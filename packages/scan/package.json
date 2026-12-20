@@ -7,6 +7,7 @@
   "exports": {
     "./canvas": "./src/scan-canvas.ts",
     "./engines": "./src/engines.ts",
+    "./idn": "./src/idn.ts",
     "./indexed": "./src/indexed.ts",
     "./json-skim": "./src/json-skim.ts",
     "./note": "./src/scan-note.ts",

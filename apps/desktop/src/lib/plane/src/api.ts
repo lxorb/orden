@@ -108,6 +108,7 @@ export {
   exportCanvasPng,
   exportCanvasSvg,
   inlinedSvg,
+  linkHostsRead,
   printCanvas,
   styles,
 } from './picture'

@@ -1,3 +1,5 @@
+import { door } from '@orden/markdown/door'
+
 const SOURCE = /^view-source:/i
 export function isWebAddress(url: string): boolean {
   const inner = url.replace(SOURCE, '')
@@ -16,13 +18,36 @@ export function isWebAddress(url: string): boolean {
 export function isExtensionPage(url: string): boolean {
   return /^chrome-extension:\/\/[a-p]{32}\//.test(url)
 }
+const decoder = door(() => import('./idn'))
+const listeners = new Set<() => void>()
 let reading: ((host: string) => string) | null = null
-export function hostsReadBy(read: (host: string) => string): void {
-  reading = read
+let asking: Promise<void> | null = null
+let tracked: (() => void) | null = null
+export function hostsTrackedBy(track: () => void): void {
+  tracked = track
+}
+export function onHostsRead(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+export function hostsReadFor(text: string): Promise<void> {
+  if (reading || !/xn--/i.test(text)) return Promise.resolve()
+  asking ??= decoder().then(
+    (idn) => {
+      reading = idn.readHost
+      for (const listener of listeners) listener()
+    },
+    () => {
+      asking = null
+    },
+  )
+  return asking
 }
 export function readable(host: string): string {
   if (!host.includes('xn--')) return host
   if (reading) return reading(host)
+  tracked?.()
+  void hostsReadFor(host)
   return host
 }
 export function shownHost(url: string): string {

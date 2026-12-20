@@ -93,8 +93,8 @@ describe('the session', () => {
       })?.url,
     ).toBeNull()
   })
-  test('is written into a note as a list with a link to each page and note', () => {
-    const text = sessionMarkdown('Claude Code', callsOf(lines, 'a'))
+  test('is written into a note as a list with a link to each page and note', async () => {
+    const text = await sessionMarkdown('Claude Code', callsOf(lines, 'a'))
     expect(text.startsWith('## Claude Code, ')).toBe(true)
     expect(text).toContain('[shop.example](https://shop.example/x)')
     expect(text).toContain('[[Ideas/Plan]]')
@@ -105,6 +105,12 @@ describe('the session', () => {
         .filter((line) => line.startsWith('- ')),
     ).toHaveLength(3)
     expect(text).toContain(' ✗')
+  })
+  test('names a site in punycode as itself in the note, the first time one is kept', async () => {
+    const call = { at: 1, agent: 'a', verb: 'browser_open', args: { url: 'https://xn--mnchen-3ya.de/' }, status: 'ok' }
+    expect(await sessionMarkdown('Claude Code', callsOf([call], 'a'))).toContain(
+      '[münchen.de](https://xn--mnchen-3ya.de/)',
+    )
   })
   test('is filed under the day in UTC, which is what the crate names its files by', () => {
     expect(today(Date.UTC(2026, 8, 30, 23, 30))).toBe('2026-09-30')

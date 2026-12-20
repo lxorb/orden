@@ -8,6 +8,7 @@ import {
   embedFor,
   isNote,
   isPicture,
+  readShared,
   sharedPlan,
   sharedTask,
   sharedTitle,
@@ -83,6 +84,13 @@ describe('what each thing is', () => {
   })
 })
 describe('what the note is called', () => {
+  test('a shared link whose site is punycode is titled as itself', async () => {
+    const json = JSON.stringify({
+      subject: '',
+      items: [{ name: '', mime: 'text/plain', text: 'https://xn--mnchen-3ya.de/a' }],
+    })
+    expect((await readShared(json))?.title).toBe('münchen.de')
+  })
   test('the subject, which is the title of the page a link came from', () => {
     expect(sharedTitle(arrived({ subject: 'Costs: Q1/Q2', items: [item({ text: 'https://x.test/a' })] }))).toBe(
       'Costs: Q1 Q2',

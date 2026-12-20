@@ -195,6 +195,7 @@ describe('what the app evaluates before it draws anything', () => {
     ['/themes/src/wallpaper.ts', "the wallpaper's sheet"],
     ['/lib/settings/src/DefaultBrowser.svelte', 'the default browser row'],
     ['/lib/web-tab/src/handed.ts', 'the pages other programs hand over'],
+    ['/scan/src/idn.ts', "the decoder of a site's name"],
     ['/lib/web-tab/src/permissions.svelte.ts', 'what a site may use'],
     ['/lib/export/src/render.ts', 'the exporters'],
     ['/editor/src/vim-mode.ts', "the vim mode's own module"],

@@ -24,7 +24,7 @@
   import { isOwnPage } from '@orden/scan/own-pages'
   import { MARKS } from '../../marks/src/api'
   import { isWebAddress } from '@orden/scan/web-address'
-  import { meantBy, shownUrl } from './idn'
+  import { meantBy, shownUrl } from '@orden/scan/idn'
   import { downloads, progressOf } from './downloads.svelte'
   import { addressing } from './passed.svelte'
   import { IN_A_PAGE } from '../../ui-controls/src/api'

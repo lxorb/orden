@@ -1,4 +1,4 @@
-import { shownHost } from '@orden/scan/web-address'
+import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { isRecord, localDate, nameOf, shownName } from '../../../platform/src/api'
 import { wordFor } from './words'
 
@@ -51,7 +51,8 @@ export function aboutOf(call: Call, titleOf: (tab: string) => string | null): st
   if (call.url !== null) return shownHost(call.url)
   return call.tab === null ? null : titleOf(call.tab)
 }
-export function sessionMarkdown(name: string, calls: readonly Call[]): string {
+export async function sessionMarkdown(name: string, calls: readonly Call[]): Promise<string> {
+  await hostsReadFor(calls.map((call) => call.url ?? '').join(' '))
   const ordered = [...calls].reverse()
   const first = ordered[0]
   const day = first ? localDate(first.at, { day: 'numeric', month: 'long', year: 'numeric' }) : ''

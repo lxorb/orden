@@ -17,6 +17,7 @@ import {
   DEFAULT_INK,
   paletteOf,
   drawnNode,
+  linkHostsRead,
   inlinedSvg,
   styles,
   type Faces,
@@ -68,6 +69,7 @@ const allCards = (canvas: Canvas): CanvasNode[] => [
 ]
 async function facedOf(out: PagesOut): Promise<PagesOut> {
   if (out.faces) return out
+  await linkHostsRead(allCards(out.canvas))
   const faces = await pdfFaces(
     allCards(out.canvas),
     { note: out.path, root: out.root, shared: out.shared ?? null },

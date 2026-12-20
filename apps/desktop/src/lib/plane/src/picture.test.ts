@@ -131,6 +131,18 @@ describe('a picture of somebody else’s plane', () => {
     expect(world.saved).toHaveLength(1)
     expect(await world.saved[0]?.text()).not.toMatch(/<im(g|age) [^>]*onerror/)
   })
+  test('names a link card whose site is punycode as itself, the first time one is taken out', async () => {
+    world.saved = []
+    const canvas = readCanvas(
+      JSON.stringify({
+        nodes: [{ id: 'a', type: 'link', url: 'https://xn--mnchen-3ya.de/', x: 0, y: 0, width: 200, height: 100 }],
+        edges: [],
+      }),
+    )
+    const drawing = { canvas, palette: {}, path: null, root: null, name: 'B.canvas', trusted: false, reach: EVERYWHERE }
+    await exportCanvasSvg(drawing, undefined)
+    expect(await world.saved[0]?.text()).toContain('<strong>münchen.de</strong>')
+  })
 })
 describe('a picture of a plane taken out of the app on the desktop', () => {
   test('as a PNG, is written where the person chose, never left to the window to download', async () => {
