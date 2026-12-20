@@ -30,6 +30,7 @@ on:
       - scripts/fresh-app-check.py
       - scripts/said-invariants.py
       - scripts/quit-drive.py
+      - scripts/quit-ask-drive.py
       - scripts/asked-to-end-drive.py
       - scripts/outside-drop-drive.py
       - scripts/pinch-drive.py
@@ -510,6 +511,34 @@ jobs:
         timeout-minutes: 15
         run: |
           drive=(scripts/asked-to-end-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux)
+              python3 -m pip install --quiet --break-system-packages python-xlib==0.33
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
+              ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: Quitting writes the words not yet saved, lets a kept terminal's running shell live on to be found again, takes a second quit, and with the tray on keeps the app when its last window closes
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' quit-ask ')) }}
+        timeout-minutes: 15
+        run: |
+          drive=(scripts/quit-ask-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux)
+              python3 -m pip install --quiet --break-system-packages python-xlib==0.33
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
+              ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: A start that comes while the app quits opens its file (known red, lxorb/orden-issues#2227; only with only=quit-ask-second)
+        if: ${{ !cancelled() && env.EXE != '' && contains(format(' {0} ', steps.only.outputs.words), ' quit-ask-second ') }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/quit-ask-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --phases second)
           case "$RUNNER_OS" in
             Linux)
               python3 -m pip install --quiet --break-system-packages python-xlib==0.33
