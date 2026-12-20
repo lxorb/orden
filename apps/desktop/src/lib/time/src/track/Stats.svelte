@@ -8,9 +8,11 @@
   import { daysAfter } from '../days'
   import { length, nameOf, tintOf } from '../look'
   import Pie from '../Pie.svelte'
+  import type { Goal } from '../records'
   import { rangeTotals } from '../schedule'
   import { time } from '../time.svelte'
   import { watchedMinutes } from '../watched.svelte'
+  import GoalRows from './GoalRows.svelte'
   import {
     dayIso,
     holdsToday,
@@ -67,7 +69,7 @@
   const goals = $derived(
     range.kind === 'custom' || range.kind === 'year' ? [] : time.goals.filter((one) => one.per === range.kind),
   )
-  const done = (activity: string) => totals.slices.find((one) => one.activity === activity)?.ms ?? 0
+  const done = (goal: Goal) => totals.slices.find((one) => one.activity === goal.activity)?.ms ?? 0
   const until = $derived(Math.min(to, daysAfter(today, 1)))
   function home() {
     if (range.kind !== 'custom') onrange({ kind: range.kind, at: null })
@@ -188,26 +190,7 @@
 </div>
 {#if goals.length}
   <h2 class="orden-section">Goals</h2>
-  <ul class="card" aria-label="Goals">
-    {#each goals as goal (goal.id)}
-      <li class="orden-row row goal" style:--tint={tintOf(goal.activity)}>
-        <ActivityMark activity={goal.activity} size={20} />
-        <div class="bar" style:--accent={tintOf(goal.activity)}>
-          <div
-            class="orden-meter"
-            role="meter"
-            aria-label={nameOf(goal.activity, 'Goal')}
-            aria-valuemin={0}
-            aria-valuemax={goal.ms}
-            aria-valuenow={Math.min(done(goal.activity), goal.ms)}
-          >
-            <div class="orden-meter-fill" style:width="{Math.min(1, done(goal.activity) / goal.ms) * 100}%"></div>
-          </div>
-        </div>
-        <span class="ms">{length(done(goal.activity))} of {length(goal.ms)}</span>
-      </li>
-    {/each}
-  </ul>
+  <GoalRows {goals} {done} />
 {/if}
 
 <style>
@@ -316,10 +299,6 @@
     min-width: calc(var(--touch-target) - var(--space-1));
     color: var(--muted-strong);
     text-align: end;
-  }
-  .bar {
-    flex: 1;
-    min-width: 0;
   }
   .none {
     margin: 0;

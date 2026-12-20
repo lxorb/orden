@@ -41,6 +41,7 @@ describe('the Orden Track shell', () => {
   test('follows its own links to a screen, and no other app’s', () => {
     expect(screenOf('orden-track://day')).toBe('day')
     expect(screenOf('orden-track://stats/')).toBe('stats')
+    expect(screenOf('orden-track://goals')).toBe('goals')
     expect(screenOf('orden-track://settings')).toBe(null)
     expect(screenOf('orden://day')).toBe(null)
     expect(linkIn('{"command":"","link":"orden-track://now"}')).toBe('orden-track://now')

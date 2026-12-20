@@ -1,7 +1,7 @@
 import { answer, frameWord, heardLinks, method } from '../../platform/src/api'
 import type { Screen } from './nav.svelte'
 
-const SCREENS: readonly Screen[] = ['now', 'day', 'stats']
+const SCREENS: readonly Screen[] = ['now', 'day', 'goals', 'stats']
 export function screenOf(link: string): Screen | null {
   const found = /^orden-track:\/\/([a-z]+)\/?$/.exec(link.trim())
   return SCREENS.find((one) => one === found?.[1]) ?? null

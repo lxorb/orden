@@ -1,12 +1,11 @@
 <script lang="ts">
   import { NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
-  import { accentIdFor } from '../../../theme/src/api'
-  import { longPress, prompt, Reorder, viewport } from '../../../ui-kit/src/api'
+  import { longPress, Reorder, viewport } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { length } from '../look'
   import type { Activity } from '../records'
   import { time } from '../time.svelte'
-  import { activityMenu } from './activity-menu'
+  import { activityMenu, newActivity } from './activity-menu'
 
   const { onback, onopen }: { onback: () => void; onopen: (activity: string) => void } = $props()
   const ADD_MARK = 'M6.5 2v9M2 6.5h9'
@@ -17,14 +16,6 @@
     const day = time.goalFor(activity.id, 'day')
     const week = time.goalFor(activity.id, 'week')
     return [day ? `${length(day.ms)} a day` : '', week ? `${length(week.ms)} a week` : ''].filter(Boolean).join(', ')
-  }
-  async function add() {
-    const said = await prompt.ask({ title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
-    const name = said?.trim()
-    if (!name) return
-    const same = time.activities.find((one) => one.name.toLocaleLowerCase() === name.toLocaleLowerCase())
-    if (same?.archived) time.changeActivity(same.id, { archived: false })
-    else if (!same) time.addActivity(name, accentIdFor(name))
   }
   function more(event: MouseEvent, id: string) {
     const one = time.activity(id)
@@ -59,7 +50,13 @@
 <div class="activities" data-track-activities-page>
   <PhonePage title="Activities and goals" {onback} name="activities">
     {#snippet actions()}
-      <button type="button" class="orden-glyph" aria-label="New activity" data-activity-add onclick={() => void add()}>
+      <button
+        type="button"
+        class="orden-glyph"
+        aria-label="New activity"
+        data-activity-add
+        onclick={() => void newActivity()}
+      >
         <svg viewBox="0 0 13 13" aria-hidden="true"><path d={ADD_MARK} /></svg>
       </button>
     {/snippet}
@@ -76,7 +73,7 @@
     {:else}
       <div class="empty">
         <p>No activities yet. An activity is what your time goes to, like Reading or Work.</p>
-        <button type="button" class="orden-button" onclick={() => void add()}>New activity</button>
+        <button type="button" class="orden-button" onclick={() => void newActivity()}>New activity</button>
       </div>
     {/if}
     {#if archived.length}

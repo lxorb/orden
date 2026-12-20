@@ -2,7 +2,7 @@ import type { TimeRange, TimeSpecSeen } from '@orden/contracts'
 import type { Component } from 'svelte'
 import { midnightOf } from '../../platform/src/api'
 
-export type Screen = 'now' | 'day' | 'stats'
+export type Screen = 'now' | 'day' | 'goals' | 'stats'
 export const WIDE = 600
 export interface Span {
   readonly from: number
@@ -14,8 +14,9 @@ export interface Drill {
   readonly to: number
 }
 export interface TrackParts {
-  readonly Now: Component<{ now: number; onday: (at?: number) => void; onedit: (activity: string) => void }>
+  readonly Now: Component<{ now: number; onedit: (activity: string) => void }>
   readonly Day: Component<{ now: number; day: number; onday: (day: number) => void; onmanage: () => void }>
+  readonly Goals: Component<{ now: number; onmanage: () => void }>
   readonly DayPick: Component<{
     open: boolean
     now: number

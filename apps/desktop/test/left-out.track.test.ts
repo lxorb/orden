@@ -40,6 +40,7 @@ describe('Orden Track, which is the time tracker and nothing else (#2286)', () =
       'Asks',
       'Day',
       'DayPick',
+      'Goals',
       'Now',
       'Spent',
       'Stats',

@@ -9,6 +9,7 @@ const screens = {
   Now: blank,
   Day: blank,
   DayPick: blank,
+  Goals: blank,
   Stats: blank,
   Spent: blank,
   Activities: blank,

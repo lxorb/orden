@@ -155,8 +155,10 @@ def adds(name: str) -> None:
     typed(name, NAME, f"{name} typed as a new activity")
     PHONE.above_keys(f"sheet-{name.lower()}", NAME, ["[data-track-sheet]"])
     adb("shell", "input", "keyevent", "66")
-    running(name, f"{name} running")
+    page.wait_for(f"!!document.querySelector('[data-track-tile={json.dumps(name)}]')", f"{name} added as a tile")
     PHONE.keys_down(f"after naming {name}")
+    page.press(f"[data-track-tile={json.dumps(name)}]")
+    running(name, f"{name} running")
 def times() -> None:
     page = PHONE.page
     page.press("[data-track-add]")
@@ -383,9 +385,7 @@ def screens() -> None:
     PHONE.back()
     page.wait_for("!document.querySelector('[data-sheet-menu]')", "Back closing the menu of an activity")
     say(f"the day before holds {page.evaluate(LONG)} spans")
-    page.evaluate("document.querySelector('[data-track-today]').scrollIntoView({ block: 'center' })")
-    time.sleep(1)
-    page.press("[data-track-today]")
+    page.press("[data-tab=day]")
     page.wait_for("!!document.querySelector('[data-track=day] [data-time-block]')", "Day with today's blocks")
     time.sleep(1)
     PHONE.shot("5-day")

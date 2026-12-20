@@ -14,7 +14,7 @@ const CARDS: Record<string, Record<string, string[]>> = {
   'Now.svelte': { '.hero': ['.since', ''], '.tile': [''], '.tile.on': [''] },
 }
 const PLAIN: Record<string, string[]> = {
-  'Now.svelte': ['.tick.quiet', '.said', '.tile.add', '.long', '.words', '.hint'],
+  'Now.svelte': ['.tick.quiet', '.said', '.tile.add'],
   'Stats.svelte': ['.share', '.none', '.unset .name'],
   'ActivitiesPage.svelte': ['.goals', '.hint', '.empty'],
   'ActivityPage.svelte': ['.hint'],

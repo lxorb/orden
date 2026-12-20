@@ -6,6 +6,7 @@ import Palette from 'lucide/dist/esm/icons/palette.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import SlidersHorizontal from 'lucide/dist/esm/icons/sliders-horizontal.mjs'
 import Target from 'lucide/dist/esm/icons/target.mjs'
+import { accentIdFor } from '../../../theme/src/api'
 import { DIVIDER, menu, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import { length } from '../look'
 import type { Activity, Per } from '../records'
@@ -23,6 +24,14 @@ export function goalWords(activity: string, per: Per): string {
 async function rename(activity: Activity): Promise<void> {
   const said = await prompt.ask({ title: 'Rename', value: activity.name, placeholder: 'Name', confirmLabel: 'Save' })
   if (said?.trim()) time.changeActivity(activity.id, { name: said })
+}
+export async function newActivity(): Promise<void> {
+  const said = await prompt.ask({ title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
+  const name = said?.trim()
+  if (!name) return
+  const same = time.activities.find((one) => one.name.toLocaleLowerCase() === name.toLocaleLowerCase())
+  if (same?.archived) time.changeActivity(same.id, { archived: false })
+  else if (!same) time.addActivity(name, accentIdFor(name))
 }
 export function archive(activity: Activity): void {
   time.changeActivity(activity.id, { archived: !activity.archived })

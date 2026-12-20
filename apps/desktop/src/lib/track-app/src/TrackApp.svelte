@@ -4,7 +4,7 @@
   import { loadSignIn } from '../../sign-in/src/api'
   import { BACK_MARK, NEXT_MARK, PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
   import { localDate, midnightOf } from '../../platform/src/api'
-  import { closeOnBack, pulls, Unloaded } from '../../ui-kit/src/api'
+  import { closeOnBack, GOAL_MARK, pulls, Unloaded } from '../../ui-kit/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
   import { followLinks } from './links'
@@ -12,11 +12,12 @@
   import Settings from './Settings.svelte'
 
   const { screens, nav = new TrackNav() }: { screens: TrackParts; nav?: TrackNav } = $props()
-  const { Activities, Activity, Asks, Day, DayPick, Now, Spent, Stats } = $derived(screens)
+  const { Activities, Activity, Asks, Day, DayPick, Goals, Now, Spent, Stats } = $derived(screens)
   const LANES_MARK = 'M2 11h9M3.5 8.5v-3M6.5 8.5V2.5M9.5 8.5V5'
   const SCREENS: readonly { id: Screen; label: string; mark: string }[] = [
     { id: 'now', label: 'Now', mark: 'M6.5 1.5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM5.4 4.4v4.2l3.2-2.1z' },
     { id: 'day', label: 'Day', mark: 'M2.5 3.5h8M2.5 6.5h8M2.5 9.5h5' },
+    { id: 'goals', label: 'Goals', mark: GOAL_MARK },
     { id: 'stats', label: 'Stats', mark: 'M6.5 1.5a5 5 0 1 0 5 5h-5zM8.5 1.9a5 5 0 0 1 2.6 2.6H8.5z' },
   ]
   const DAY = 86_400_000
@@ -96,13 +97,15 @@
 
 {#snippet root()}
   {#if left !== 'day'}
-    <PhoneHeader title={left === 'now' ? 'Now' : 'Stats'} onyou={() => (nav.settings = true)} />
+    <PhoneHeader title={SCREENS.find((one) => one.id === left)?.label ?? ''} onyou={() => (nav.settings = true)} />
   {/if}
   <div class="panes">
     {#if left !== 'day'}
       <main class="pane" data-track-pane={left} use:pulls={() => screens.refreshed()}>
         {#if left === 'now'}
-          <Now {now} onday={(at) => nav.showDay(at ?? now)} onedit={(activity) => (nav.activity = activity)} />
+          <Now {now} onedit={(activity) => (nav.activity = activity)} />
+        {:else if left === 'goals'}
+          <Goals {now} onmanage={manage} />
         {:else}
           <Stats
             {now}

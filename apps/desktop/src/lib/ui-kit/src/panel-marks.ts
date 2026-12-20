@@ -12,6 +12,7 @@ export const ORDER_MARK = 'M2 3.5h5M2 6.5h4M2 9.5h3M10 2.6v7.8M8.5 8.9 10 10.4l1
 export const ASK_MARK =
   'M6.5 2c.4 2.6 1.9 4.1 4.5 4.5-2.6.4-4.1 1.9-4.5 4.5-.4-2.6-1.9-4.1-4.5-4.5 2.6-.4 4.1-1.9 4.5-4.5z'
 export const CHATS_MARK = 'M11.2 8.4a1 1 0 0 1-1 1H4.1l-2.3 2V2.8a1 1 0 0 1 1-1h7.4a1 1 0 0 1 1 1z'
+export const GOAL_MARK = 'M6.5 1.5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM6.5 4.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'
 export const TIME_MARK = 'M6.5 1.8a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 1 0 0-9.4zM6.5 4v2.6l1.8 1.2'
 export const TASKS_MARK =
   'M3 1.8h7a1.2 1.2 0 0 1 1.2 1.2v7a1.2 1.2 0 0 1-1.2 1.2H3A1.2 1.2 0 0 1 1.8 10V3A1.2 1.2 0 0 1 3 1.8zM4.2 6.6l1.7 1.7 3-3.4'

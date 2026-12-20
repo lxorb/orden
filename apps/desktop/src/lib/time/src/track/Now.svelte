@@ -1,40 +1,20 @@
 <script lang="ts">
-  import { midnightOf } from '../../../platform/src/api'
-  import { BottomSheet, tick } from '../../../ui-controls/src/api'
+  import { tick } from '../../../ui-controls/src/api'
   import { arrive, longPress } from '../../../ui-kit/src/api'
-  import ActivityFind from '../ActivityFind.svelte'
   import ActivityMark from '../ActivityMark.svelte'
-  import { daysAfter, piecesIn, ticking as tickingText } from '../days'
-  import { clock, length, nameOf, tintOf } from '../look'
-  import { rangeTotals } from '../schedule'
+  import { ticking as tickingText } from '../days'
+  import { clock, nameOf, tintOf } from '../look'
   import { time } from '../time.svelte'
-  import { activityMenu } from './activity-menu'
+  import { activityMenu, newActivity } from './activity-menu'
 
-  const { now, onday, onedit }: { now: number; onday: (at?: number) => void; onedit: (activity: string) => void } =
-    $props()
-  const MOST_RECENT = 5
-  const MOST_TILES = 11
+  const { now, onedit }: { now: number; onedit: (activity: string) => void } = $props()
   const STOP_MARK = 'M3.5 3.5h6v6h-6z'
-  let adding = $state(false)
-  const today = $derived(midnightOf(now))
-  const tomorrow = $derived(daysAfter(today, 1))
   const running = $derived(time.running[0] ?? null)
-  const tiles = $derived(time.activities.filter((one) => !one.archived).slice(0, MOST_TILES))
-  const mine = (span: { activity: string | null; source: string }) =>
-    span.activity !== null && (span.source === 'manual' || span.source === 'timer')
-  const pieces = $derived(piecesIn(time.spans, today, tomorrow, now, mine).filter((one) => one.to > one.from))
-  const recent = $derived(pieces.slice(-MOST_RECENT).reverse())
-  const first = $derived(pieces.reduce((least, one) => Math.min(least, one.from), now))
-  const whole = $derived(Math.max(now - first, 1))
-  const tracked = $derived(rangeTotals(time.spans, [], today, tomorrow, now, { untracked: false }).ms)
+  const tiles = $derived(time.activities.filter((one) => !one.archived))
   function tap(activity: string) {
     tick()
     if (running?.activity === activity) return
     time.start(activity)
-  }
-  function picked(activity: string) {
-    adding = false
-    tap(activity)
   }
   function held(node: HTMLElement, id: string) {
     const made = longPress(node, (event) => {
@@ -65,7 +45,7 @@
         <p class="said" data-track-idle>
           {tiles.length
             ? 'Nothing running. Touch an activity to start its timer.'
-            : 'Nothing tracked yet. Touch + below, name what you are doing, and its timer starts.'}
+            : 'No activities yet. An activity is what your time goes to, like Reading or Work.'}
         </p>
       {/if}
     </div>
@@ -89,67 +69,10 @@
       <span class="label" dir="auto">{one.name}</span>
     </button>
   {/each}
-  <button type="button" class="tile add" aria-label="Another activity" data-track-add onclick={() => (adding = true)}>
+  <button type="button" class="tile add" aria-label="New activity" data-track-add onclick={() => void newActivity()}>
     <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 2v9M2 6.5h9" /></svg>
   </button>
 </div>
-
-<button
-  type="button"
-  class="strip"
-  aria-label="Today, {length(tracked)} tracked"
-  data-track-today
-  onclick={() => onday()}
->
-  <span class="words"><span>Today</span><span class="sum">{length(tracked)}</span></span>
-  <span class="lane">
-    {#each pieces as piece (piece.span.id)}
-      <span
-        class="piece"
-        style:--tint={tintOf(piece.span.activity)}
-        style:left="{((piece.from - first) / whole) * 100}%"
-        style:width="{((piece.to - piece.from) / whole) * 100}%"
-      ></span>
-    {/each}
-  </span>
-</button>
-
-{#if recent.length}
-  <h2 class="orden-section">Latest</h2>
-  <ul class="recent" aria-label="Latest blocks">
-    {#each recent as piece (piece.span.id)}
-      <li>
-        <button
-          type="button"
-          class="orden-row block"
-          style:--tint={tintOf(piece.span.activity)}
-          data-track-recent={piece.span.id}
-          onclick={() => onday(piece.from)}
-        >
-          <ActivityMark activity={piece.span.activity} size={20} />
-          <span class="orden-row-label" dir="auto">{nameOf(piece.span.activity, 'Not set')}</span>
-          <span class="at">{clock(piece.from)}</span>
-          <span class="long"
-            >{piece.span.end === null ? tickingText(now - piece.from) : length(piece.to - piece.from)}</span
-          >
-        </button>
-      </li>
-    {/each}
-  </ul>
-{/if}
-
-<BottomSheet open={adding} label="Another activity" onclose={() => (adding = false)} lands={tiles.length > 0}>
-  <h2 class="title">{tiles.length ? 'Another activity' : 'Your first activity'}</h2>
-  {#if !time.activities.length}
-    <p class="hint">Type what you are doing, like Reading or Work, then press Enter to start its timer.</p>
-  {/if}
-  <ActivityFind
-    placeholder={time.activities.length ? 'Find or create an activity' : 'Name an activity'}
-    focus={!tiles.length}
-    onpick={picked}
-    onescape={() => (adding = false)}
-  />
-</BottomSheet>
 
 <style>
   .hero {
@@ -309,92 +232,5 @@
     stroke: currentColor;
     stroke-width: 1.5;
     stroke-linecap: round;
-  }
-  .recent {
-    flex: none;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--card-radius);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  .recent > :not(:first-child) {
-    box-shadow: inset 0 1px var(--line);
-  }
-  .block {
-    --radius-row: 0px;
-    gap: var(--space-3);
-  }
-  .at,
-  .long {
-    flex: none;
-    color: var(--muted-strong);
-    font-size: var(--text-base);
-    font-variant-numeric: tabular-nums;
-  }
-  .long {
-    min-width: calc(var(--touch-row) + var(--space-2));
-    color: var(--text);
-    text-align: end;
-  }
-  .strip {
-    flex: none;
-    align-items: stretch;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-height: var(--touch-row);
-    padding: var(--space-3) var(--touch-pad);
-    border: none;
-    border-radius: var(--card-radius);
-    background: var(--surface);
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-base);
-    -webkit-tap-highlight-color: transparent;
-  }
-  .strip:active {
-    background: var(--surface-press);
-  }
-  .words {
-    display: flex;
-    justify-content: space-between;
-    color: var(--muted-strong);
-  }
-  .sum {
-    color: var(--text-strong);
-    font-weight: var(--weight-strong);
-    font-variant-numeric: tabular-nums;
-  }
-  .lane {
-    position: relative;
-    height: var(--space-3);
-    border-radius: var(--space-3);
-    background: var(--surface-2);
-    overflow: hidden;
-  }
-  .piece {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    background: var(--tint);
-  }
-  @media (forced-colors: active) {
-    .piece {
-      background: Highlight;
-    }
-  }
-  .title {
-    margin: 0 0 var(--space-2);
-    color: var(--text-strong);
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-  }
-  .hint {
-    margin: 0 0 var(--space-3);
-    color: var(--muted-strong);
   }
 </style>

@@ -402,7 +402,7 @@
   "apps/desktop/test/e2e/touch-scroll.py": 6,
   "apps/desktop/test/e2e/touchpad-pinch.py": 2,
   "apps/desktop/test/e2e/track-app.py": 12,
-  "apps/desktop/test/e2e/track-phone.py": 55,
+  "apps/desktop/test/e2e/track-phone.py": 54,
   "apps/desktop/test/e2e/tree-caret.py": 4,
   "apps/desktop/test/e2e/tree-create.py": 2,
   "apps/desktop/test/e2e/tree-drag.py": 3,

@@ -5,6 +5,7 @@ export { default as Asks } from './Asks.svelte'
 export { default as Now } from './Now.svelte'
 export { default as Day } from './Day.svelte'
 export { default as DayPick } from './DayPick.svelte'
+export { default as Goals } from './Goals.svelte'
 export { default as Spent } from './Spent.svelte'
 export { default as Stats } from './Stats.svelte'
 export const loadPlaces = /* @__PURE__ */ retried(() => import('./Places.svelte'))
