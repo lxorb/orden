@@ -440,7 +440,7 @@
   "apps/desktop/src/lib/explorer/src/watch-order.test.ts": 2,
   "apps/desktop/src/lib/explorer/test/contract.test.ts": 4,
   "apps/desktop/src/lib/export-formats/src/offer.test.ts": 7,
-  "apps/desktop/src/lib/export/src/context.test.ts": 3,
+  "apps/desktop/src/lib/export/src/context.test.ts": 2,
   "apps/desktop/src/lib/export/src/document.test.ts": 2,
   "apps/desktop/src/lib/export/src/docx.test.ts": 4,
   "apps/desktop/src/lib/export/src/embedded-fences.test.ts": 1,

@@ -78,6 +78,7 @@ const folder = vi.hoisted(() => ({
   files: new Map<string, string>(),
   listing: true,
   reading: true,
+  gates: null as (() => void)[] | null,
 }))
 const host = vi.hoisted(() => ({ platform: 'windows', called: [] as string[] }))
 vi.mock('../../platform/src/tauri', () => ({
@@ -103,7 +104,9 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'read_theme') {
       if (!folder.reading) return Promise.reject(new Error('cannot read'))
       const id = /\/themes\/(.*)\.css$/.exec(String(args.path))?.[1] ?? ''
-      return Promise.resolve(folder.files.get(id) ?? '')
+      const read = () => folder.files.get(id) ?? ''
+      const gates = folder.gates
+      return gates ? new Promise((done) => gates.push(() => done(read()))) : Promise.resolve(read())
     }
     return Promise.resolve('')
   },
@@ -186,6 +189,7 @@ beforeEach(async () => {
   folder.files.clear()
   folder.listing = true
   folder.reading = true
+  folder.gates = null
   host.platform = 'windows'
   host.called = []
   shown.scheme = null
@@ -417,6 +421,42 @@ describe('a folder that will not answer', () => {
     expect(theme.files[0]?.name).toBe('Rose')
     expect(theme.files[0]?.variants).toEqual(['light', 'dark'])
     expect(theme.installed.get('rose')?.stamp?.version).toBe('2.0.0')
+  })
+  test('a file that would not read when listed is read when it is worn, once it reads again', async () => {
+    folder.files.set('rose', PAIR)
+    folder.reading = false
+    await theme.reload()
+    folder.reading = true
+    theme.select('file:rose')
+    await settled(() => injected().includes('#000'))
+    expect(injected()).toContain('--bg: #000')
+  })
+})
+describe('a theme changed again before its sheet has come', () => {
+  test('Glass picked and left for Graphite at once leaves Graphite worn when the Glass sheet comes', async () => {
+    theme.select('graphite')
+    theme.select('glass')
+    theme.select('graphite')
+    await settled(() => injected() !== graphiteCss)
+    expect(injected()).toBe(graphiteCss)
+  })
+  test('two unread files picked A, B, A leave A worn, the reads coming back last first', async () => {
+    folder.files.set('a', '[data-theme=dark] { --bg: #a00; }')
+    folder.files.set('b', '[data-theme=dark] { --bg: #b00; }')
+    folder.reading = false
+    await theme.reload()
+    folder.reading = true
+    folder.gates = []
+    theme.select('file:a')
+    theme.select('file:b')
+    theme.select('file:a')
+    const reads = folder.gates.splice(0).reverse()
+    expect(reads).toHaveLength(3)
+    for (const read of reads) {
+      read()
+      await settled(() => injected().includes('#b00'))
+      expect(injected()).toContain('#a00')
+    }
   })
 })
 describe('a look shown and not kept', () => {

@@ -40,7 +40,25 @@ FORMATS = {
     "Export as Plain text": "txt",
     "Export as RTF": "rtf",
     "Export as Word": "docx",
+    "Export as HTML": "html",
 }
+GROUND = """
+async ([html, worn]) => {
+  const frame = document.createElement('iframe')
+  frame.srcdoc = html
+  const loaded = new Promise((done) => frame.addEventListener('load', done, { once: true }))
+  document.body.append(frame)
+  await loaded
+  const inside = frame.contentDocument
+  const probe = inside.createElement('i')
+  probe.style.background = worn
+  inside.body.append(probe)
+  const seen = (one) => frame.contentWindow.getComputedStyle(one).backgroundColor
+  const found = { ground: seen(inside.body), worn: seen(probe) }
+  frame.remove()
+  return found
+}
+"""
 def exported(page: Page, row: str) -> tuple[bytes, str]:
     go = DRIVE.pick_export(page, FORMATS[row])
     with page.expect_download(timeout=30000) as asked:
@@ -134,6 +152,29 @@ def canvas_pictures(browser: Browser) -> None:
     if not fill or fill.lower() not in ("#fbfcfd", "#fbfbfd", "#ffffff", "#fff"):
         wrong(f"the printed sheet has paper of {fill}")
     context.close()
+def html_as_the_app(browser: Browser) -> None:
+    say("an HTML export as the app looks, in dark Graphite, has Graphite's dark ground")
+    context = DRIVE.context(browser, color_scheme="dark", viewport={"width": 1000, "height": 700})
+    page = context.new_page()
+    DRIVE.open(page)
+    DRIVE.seed(page, DOC)
+    DRIVE.open_note(page, "Plain")
+    page.evaluate(
+        "() => { const app = window.ordenApp; app.theme.select('graphite');"
+        " app.theme.setScheme('dark'); app.choices.exportAppearance = 'app' }"
+    )
+    DRIVE.wait_for(
+        page,
+        "() => window.ordenApp.theme.current === 'dark' && "
+        "getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#16181a'",
+        "dark Graphite worn",
+    )
+    html, _ = exported(page, "Export as HTML")
+    seen = page.evaluate(GROUND, [html.decode(), "#16181a"])
+    say(f"  {seen}")
+    if seen["ground"] != seen["worn"]:
+        wrong(f"the HTML's ground is {seen['ground']}, Graphite's dark ground is {seen['worn']}")
+    context.close()
 def page_note_at_once(browser: Browser) -> None:
     say("a notebook exported straight after a stroke has the stroke")
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 860})
@@ -155,5 +196,6 @@ def page_note_at_once(browser: Browser) -> None:
 def drive(browser: Browser) -> None:
     note_pictures(browser)
     canvas_pictures(browser)
+    html_as_the_app(browser)
     page_note_at_once(browser)
 raise SystemExit(DRIVE.run(drive))

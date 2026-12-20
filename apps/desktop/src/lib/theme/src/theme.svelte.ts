@@ -49,6 +49,7 @@ interface ThemeInfo {
   css?: string
   load?: () => Promise<string>
   pictured?: boolean
+  seeThrough?: boolean
   own?: () => Promise<() => ThemeSetting[]>
   stamp?: Stamp
 }
@@ -108,6 +109,7 @@ const GLASS: ThemeInfo = {
   id: GLASS_THEME,
   name: 'Glass',
   variants: ['dark', 'light'],
+  seeThrough: true,
   load: () => import('@orden/themes/glass').then((module) => module.glassCss),
   own: () => looks().then((port) => port.glassSettings()),
 }
@@ -123,6 +125,7 @@ const WALLPAPER: ThemeInfo = {
   name: 'Wallpaper',
   variants: ['dark', 'light'],
   pictured: true,
+  seeThrough: true,
   load: () => looks().then((port) => port.wallpaperSheet()),
   own: () => looks().then((port) => port.wallpaperSettings()),
 }
@@ -298,6 +301,14 @@ class Themes {
     for (const theme of this.all) {
       if (theme.css === undefined && theme.load) void this.fetched(theme).catch(() => undefined)
     }
+  }
+  wornSheet(): Promise<string> {
+    return Promise.resolve(this.sheetOf(this.active))
+  }
+  private sheetOf(theme: ThemeInfo): string | Promise<string> {
+    if (theme.css !== undefined) return theme.css
+    if (theme.load) return this.fetched(theme)
+    return theme.path ? themeSheet(theme.path) : ''
   }
   private async fetched(theme: ThemeInfo): Promise<string> {
     const held = this.loaded[theme.id]
@@ -606,11 +617,11 @@ class Themes {
     document.documentElement.dataset.theme = this.current
     const early = this.early?.id === theme.id ? this.early.css : undefined
     this.early = null
-    if (theme.css !== undefined) this.wear(theme.css, kept)
-    else if (!theme.load && !theme.path) this.wear('', kept)
+    const sheet = this.sheetOf(theme)
+    if (typeof sheet === 'string') this.wear(sheet, kept)
     else {
       if (early !== undefined) this.wear(early, false)
-      void (theme.load ? this.fetched(theme) : themeSheet(theme.path))
+      void sheet
         .then((css) => this.wear(applying === this.applied ? css : null, kept))
         .catch(() => this.wear(applying === this.applied ? '' : null, kept))
     }

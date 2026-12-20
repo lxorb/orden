@@ -11,7 +11,7 @@ export {
   ownColour,
 } from './accents'
 export type { Scheme, SchemeChoice, ThemeSetting, ThemeValue } from '@orden/contracts'
-export { customSheet, themeSheet } from './carried'
+export { customSheet } from './carried'
 export { chrome, type Ground, landed } from './chrome.svelte'
 export { paintsOver, SHARED, valueOf } from './settings'
 export { stamped, stampOf } from './stamp'

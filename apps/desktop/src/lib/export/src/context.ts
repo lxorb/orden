@@ -5,7 +5,7 @@ import type { Reach } from '@orden/contracts'
 import { links, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from '../../link-index/src/api'
 import { choices } from '../../modes/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
-import { customSheet, theme, themeSheet } from '../../theme/src/api'
+import { customSheet, theme } from '../../theme/src/api'
 import { assetPath, isNative, reachedAt } from '../../platform/src/api'
 import { assetWithin, policyFor } from '../../files-out/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -44,9 +44,8 @@ type Appearance = typeof choices.exportAppearance
 async function look(appearance: Appearance): Promise<Pick<HtmlOptions, 'scheme' | 'accent' | 'css'>> {
   const chosen = { accent: theme.accent }
   if (appearance !== 'app') return { ...chosen, scheme: appearance }
-  const file = theme.active.path
   const sheets = await Promise.all([
-    file ? themeSheet(file).catch(() => '') : '',
+    theme.active.seeThrough === true ? '' : theme.wornSheet().catch(() => ''),
     isNative ? customSheet().catch(() => '') : '',
   ])
   return { ...chosen, scheme: theme.current, css: sheets.filter((css) => css.trim()).join('\n') }
