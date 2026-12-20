@@ -8,7 +8,7 @@ export function absurd(never: never): never {
 export class ChangedSince extends Error {
   override name = 'ChangedSince'
   constructor(path: string) {
-    super(`${path} changed since sync looked at it`)
+    super(`${path} changed since it was read`)
   }
 }
 const lines = (text: string) => text.replace(/\r\n?/g, '\n')

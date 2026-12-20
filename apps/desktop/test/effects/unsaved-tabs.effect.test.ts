@@ -5,6 +5,7 @@ const written: { path: string; content: string }[] = []
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => {
   const { Disk } = await import('../disk')
   const disk = new Disk()
+  disk.folders.add('/space')
   return {
     ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
     isDesktop: false,

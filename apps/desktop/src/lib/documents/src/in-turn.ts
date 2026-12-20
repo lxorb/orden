@@ -1,5 +1,5 @@
-import { portOf, WriteRefused } from '@orden/contracts'
-import { invoke, log } from '../../platform/src/api'
+import { portOf, type Was, WriteRefused } from '@orden/contracts'
+import { folderOf, invoke, log, onDisk, writeNoteOver } from '../../platform/src/api'
 import type { NoteDoc } from './documents.svelte'
 
 interface Written {
@@ -9,7 +9,7 @@ interface Written {
 export interface Across {
   wroteHere(path: string): Promise<unknown>
   listed(): void
-  writing(note: NoteDoc, path: string, write: (words: string) => Promise<unknown>): Promise<Written | null>
+  writing(note: NoteDoc, path: string, write: (words: string, was: Was) => Promise<unknown>): Promise<Written | null>
 }
 let across: Across | null = null
 let acrossSoon: (() => Promise<Across>) | null = null
@@ -45,8 +45,13 @@ const arrivedLane = (note: NoteDoc, content: string) => {
 }
 export const downFor =
   (note: NoteDoc, path: string) =>
-  (content: string): Promise<unknown> =>
-    arrivedLane(note, content)?.now(path, content) ?? invoke('write_note', { path, content })
+  async (content: string, was: Was): Promise<unknown> => {
+    const lane = arrivedLane(note, content)
+    if (lane) return lane.now(path, content)
+    const folder = folderOf(path)
+    if (was === 'none' && !(await onDisk(folder))) await invoke('create_folder', { path: folder })
+    return writeNoteOver(path, content, was)
+  }
 export function refusedSave(path: string | null, error: unknown): boolean {
   if (!(error instanceof WriteRefused)) return false
   log('warn', `save: ${path ?? 'a draft'} - ${error.message}`)

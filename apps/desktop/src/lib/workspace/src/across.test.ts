@@ -85,7 +85,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     joined: () => null,
     livesWith: () => live,
     noteSaved: () => undefined,
-    read: async (path) => {
+    look: async (path) => {
       await Promise.resolve()
       const read = failing ? null : (disk.get(path) ?? null)
       const run = reading
@@ -97,9 +97,9 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
         gate.reached()
         await gate.until
       }
-      return read
+      if (read !== null) return { kind: 'text', text: read }
+      return disk.has(path) || failing ? { kind: 'unread' } : { kind: 'gone' }
     },
-    exists: async (path) => disk.has(path) || failing,
     reachable: async () => reachable,
     pause: async () => {
       moved?.()

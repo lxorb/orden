@@ -374,8 +374,10 @@ describe('an open note', () => {
         joined: () => null,
         livesWith: () => false,
         noteSaved: () => undefined,
-        read: (at) => Promise.resolve(one.disk.files.get(at) ?? null),
-        exists: (at) => Promise.resolve(one.disk.files.has(at)),
+        look: (at) => {
+          const text = one.disk.files.get(at)
+          return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
+        },
         reachable: () => Promise.resolve(true),
         keepVersion: () => Promise.resolve(),
         pause: () => Promise.resolve(),

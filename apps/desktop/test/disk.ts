@@ -1,5 +1,5 @@
 import { freePath } from '@orden/markdown/paths'
-import { withLook } from './look'
+import { tokenOf, withLook } from './look'
 export interface Entry {
   name: string
   path: string
@@ -46,7 +46,24 @@ export class Disk {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
   })
+  private overWas(path: string, was: unknown): 'changed' | null {
+    const at = this.spelled(path)
+    if (was === 'none') {
+      if (at !== null) return 'changed'
+      const folder = path.slice(0, path.lastIndexOf('/'))
+      if (!this.holdsUnder(folder)) throw new Error(`could not create ${path}: no folder ${folder}`)
+      return null
+    }
+    const token = (was as { token?: unknown }).token
+    const held = at === null ? undefined : this.files.get(at)
+    return held !== undefined && typeof token === 'string' && token === tokenOf(held) ? null : 'changed'
+  }
   private written(path: string, args: Record<string, unknown>, words: string): string | null | undefined {
+    if (args.was !== undefined && args.was !== null) {
+      if (this.overWas(path, args.was) === 'changed') return 'changed'
+      this.files.set(this.spelled(path) ?? path, words)
+      return null
+    }
     const fresh = text(args.fresh)
     if (!fresh) {
       this.files.set(this.spelled(path) ?? path, words)
@@ -83,6 +100,9 @@ export class Disk {
           args,
           args.bytes instanceof Uint8Array ? String.fromCharCode(...args.bytes) : atob(text(args.base64)),
         )
+      case 'create_folder':
+        this.folders.add(path)
+        return undefined
       case 'fresh_folder': {
         let at = path
         for (let number = 2; this.spelled(at) !== null || this.holdsUnder(at); number += 1) at = `${path} ${number}`

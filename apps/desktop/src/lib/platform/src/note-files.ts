@@ -20,9 +20,12 @@ export function hearNoteWrites(one: (path: string) => void): () => void {
     if (ear === one) ear = null
   }
 }
-export async function writeInTurn(path: string, content: string, was?: Was): Promise<void> {
+export async function writeNoteOver(path: string, content: string, was?: Was): Promise<void> {
   const sent = was === undefined ? {} : { was: was === 'none' ? was : { token: was.token } }
   if ((await invoke<WroteOver>('write_note', { path, content, ...sent })) === 'changed') throw new ChangedSince(path)
+}
+export async function writeInTurn(path: string, content: string, was?: Was): Promise<void> {
+  await writeNoteOver(path, content, was)
   if (!windows.alone) windows.say('words', { path, text: content })
   ear?.(path)
 }

@@ -122,7 +122,7 @@ describe('one look at a file, for sync and for everyone else', () => {
         expect(await look(path, !native)).toEqual(ours)
         return ours
       }
-      expect(await seen('/s/Plan.md')).toEqual({ kind: 'text', text: 'plan' })
+      expect(await seen('/s/Plan.md')).toEqual({ kind: 'text', text: 'plan', token: expect.any(String) })
       expect(await seen('/s/Gone.md')).toEqual({ kind: 'gone' })
       expect(await seen('/s/Odd.md')).toEqual({ kind: 'unread' })
       host.unsure = true
@@ -301,9 +301,9 @@ describe('a file looked at', () => {
       host.native = native
       unreadable.add('/s/Latin.md')
       const { disk } = appWorld(() => null, telling)
-      expect(await disk.look('/s/Plan.md')).toEqual({ kind: 'text', text: '# Plan\n' })
+      expect(await disk.look('/s/Plan.md')).toEqual({ kind: 'text', text: '# Plan\n', token: expect.any(String) })
       notes.set('/s/Empty.md', '')
-      expect(await disk.look('/s/Empty.md')).toEqual({ kind: 'text', text: '' })
+      expect(await disk.look('/s/Empty.md')).toEqual({ kind: 'text', text: '', token: expect.any(String) })
       expect(await disk.look('/s/Gone.md')).toEqual({ kind: 'gone' })
       expect(await disk.look('/s/Latin.md')).toEqual({ kind: 'unread' })
       host.unsure = true

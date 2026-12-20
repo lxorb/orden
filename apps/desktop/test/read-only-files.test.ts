@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer, memoryStorage } from './disk'
-import { withLook } from './look'
+import { tokenOf, withLook } from './look'
 
 const files = new Map<string, string>()
+const readOf = (path: string) => {
+  const text = files.get(path) ?? ''
+  return { kind: 'text' as const, text, token: tokenOf(text) }
+}
 const asked: string[] = []
 const readOnly = vi.hoisted(() => new Set<string>())
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -315,7 +319,7 @@ describe('an open note in a space shared to be read', () => {
     tab.note.replace('MINE # Plan', true)
     const caught = tab.note.latest
     tab.note.live.arrived([{ from: 11, to: 11, insert: ' for May' }])
-    await downFor(tab.note, '/theirs/Plan.md')(caught).catch(() => null)
+    await downFor(tab.note, '/theirs/Plan.md')(caught, readOf('/theirs/Plan.md')).catch(() => null)
     expect(files.get('/theirs/Plan.md')).toBe('# Plan')
   })
   test('writes nothing of a change taken in by a tool whose own write was refused, even after an arrival', async () => {
@@ -343,7 +347,7 @@ describe('an open note in a space shared to be read', () => {
     const caught = tab.note.latest
     tab.note.live.arrived([{ from: 9, to: 9, insert: ' A2' }])
     await settle()
-    await downFor(tab.note, '/theirs/Plan.md')(caught).catch(() => null)
+    await downFor(tab.note, '/theirs/Plan.md')(caught, readOf('/theirs/Plan.md')).catch(() => null)
     expect(files.get('/theirs/Plan.md')).toBe('# Plan A1 A2')
   })
   test('takes the words read from disk in place of its own before what arrives next is written', async () => {
@@ -425,7 +429,7 @@ describe('an open note in a space shared to be read', () => {
             caught.push(note.latest)
             break
           case 10:
-            await downFor(note, path)(caught[next(caught.length)] ?? note.latest).catch(() => null)
+            await downFor(note, path)(caught[next(caught.length)] ?? note.latest, readOf(path)).catch(() => null)
             break
           case 11:
             if (!note.dirty) {

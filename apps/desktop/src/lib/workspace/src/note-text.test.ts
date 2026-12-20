@@ -1,6 +1,7 @@
+import type { Was } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
-import { withLook } from '../../../../test/look'
+import { tokenOf, withLook } from '../../../../test/look'
 
 const sent: { command: string; path: string; content: string }[] = []
 const told: string[] = []
@@ -690,9 +691,9 @@ describe('with another window here', () => {
     const seen: { base: string | null; words: string; dirty: boolean }[] = []
     const across = {
       alone: false,
-      writing: async (one: typeof note, _path: string, write: (words: string) => Promise<unknown>) => {
+      writing: async (one: typeof note, _path: string, write: (words: string, was: Was) => Promise<unknown>) => {
         seen.push({ base: one.onDisk, words: one.latest, dirty: one.dirty })
-        await write(one.latest)
+        await write(one.latest, { kind: 'text', text: one.onDisk ?? '', token: tokenOf(one.onDisk ?? '') })
         one.onDisk = one.latest
         return { words: one.latest, revision: one.revision }
       },
@@ -751,8 +752,11 @@ describe('with another window here', () => {
   })
   test('a window alone looks at the disk first as well: a file has more writers', async () => {
     const { ws } = space({ '/space/a.md': 'one\n' }, '/space/a.md')
-    const writing = vi.fn((_note: unknown, _path: string, write: (w: string) => Promise<unknown>) =>
-      write('ONE\n').then(() => ({ words: 'ONE\n', revision: ws.documents[0]?.revision })),
+    const writing = vi.fn((_note: unknown, _path: string, write: (w: string, was: Was) => Promise<unknown>) =>
+      write('ONE\n', { kind: 'text', text: 'one\n', token: tokenOf('one\n') }).then(() => ({
+        words: 'ONE\n',
+        revision: ws.documents[0]?.revision,
+      })),
     )
     meetAcross({ alone: true, writing } as never)
     await replaceInNotes(ws, [
