@@ -209,11 +209,14 @@ fn of_two_spaces_that_hold_one_file_the_one_written_wins_then_the_first_by_name(
     assert_eq!(owner(&spaces.join("Inner").join("deep.md")), Some(spaces.join("Inner")));
 }
 const HOLDING: &str = "ORDEN_TEST_HOLDING";
-const WAITING: &str = "ORDEN_TEST_WAITING";
+const ASKING: &str = "ORDEN_TEST_ASKING";
+const RELAUNCHED: &str = "ORDEN_TEST_RELAUNCHED";
+const ENDING: &str = "ORDEN_TEST_ENDING";
 const JOURNAL: &str = "ORDEN_TEST_JOURNAL";
 const NAMED: &str = "ORDEN_TEST_NAMED";
 struct Room {
     test: &'static str,
+    ending: u64,
     _dir: tempfile::TempDir,
     data: std::path::PathBuf,
     journal: std::path::PathBuf,
@@ -230,12 +233,37 @@ impl Room {
         let data = dir.path().join("so.orden.Orden");
         let journal = dir.path().join("journal");
         let (tell, heard) = channel();
-        Self { test, _dir: dir, data, journal, tell, heard, kept: std::cell::RefCell::default() }
+        Self {
+            test,
+            ending: 120,
+            _dir: dir,
+            data,
+            journal,
+            tell,
+            heard,
+            kept: std::cell::RefCell::default(),
+        }
     }
-    fn start(&self, name: &str, relaunched: bool) -> Orden {
-        self.start_on(name, &self.data.clone(), relaunched)
+    fn ready(&self, name: &str) -> Orden {
+        let mut one = self.start(name, false);
+        assert_eq!(self.said(name), "asking");
+        assert_eq!(self.said(name), "holder");
+        one.tell("ready");
+        assert_eq!(self.said(name), "readying");
+        assert_eq!(self.said(name), "ready");
+        one
     }
-    fn start_on(&self, name: &str, data: &Path, relaunched: bool) -> Orden {
+    fn start(&self, name: &str, asking: bool) -> Orden {
+        self.start_on(name, &self.data.clone(), asking)
+    }
+    fn relaunch(&self, name: &str) -> Orden {
+        self.spawned(name, &self.data.clone(), &[(ASKING, "1"), (RELAUNCHED, "1")])
+    }
+    fn start_on(&self, name: &str, data: &Path, asking: bool) -> Orden {
+        let more: &[(&str, &str)] = if asking { &[(ASKING, "1")] } else { &[] };
+        self.spawned(name, data, more)
+    }
+    fn spawned(&self, name: &str, data: &Path, more: &[(&str, &str)]) -> Orden {
         use std::io::BufRead as _;
         let mut command =
             std::process::Command::new(std::env::current_exe().expect("the test binary"));
@@ -244,11 +272,10 @@ impl Room {
             .env(HOLDING, data)
             .env(JOURNAL, &self.journal)
             .env(NAMED, name)
+            .env(ENDING, self.ending.to_string())
             .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped());
-        if relaunched {
-            command.env(WAITING, "1");
-        }
+            .stdout(std::process::Stdio::piped())
+            .envs(more.iter().copied());
         let mut child = command.spawn().expect("a process");
         let out = child.stdout.take().expect("its output");
         let (tell, name) = (self.tell.clone(), name.to_owned());
@@ -340,11 +367,30 @@ fn as_a_process() -> bool {
     let Some(data) = std::env::var_os(HOLDING) else {
         return false;
     };
+    let mut lines = std::io::stdin().lock().lines().map_while(Result::ok);
+    let ending = std::env::var(ENDING).ok().and_then(|secs| secs.parse().ok()).unwrap_or(120);
+    let asking = std::env::var_os(ASKING).is_some();
+    let ask = || {
+        if !asking {
+            return one_app::Answer::Unasked;
+        }
+        note("handing");
+        match lines.next().as_deref() {
+            Some("taken") => one_app::Answer::Taken,
+            Some("unheard") => one_app::Answer::Unheard,
+            _ => one_app::Answer::Unasked,
+        }
+    };
+    let turn = if std::env::var_os(RELAUNCHED).is_some() {
+        one_app::Turn::Relaunch
+    } else {
+        one_app::Turn::Start(std::time::Duration::from_secs(ending))
+    };
     note("asking");
-    match one_app::claim(Some(Path::new(&data)), std::env::var_os(WAITING).is_some()) {
+    match one_app::claim(Some(Path::new(&data)), turn, ask) {
         one_app::Claim::Ours(folder) => {
             note(if folder.unheld().is_none() { "holder" } else { "unheld" });
-            for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            for line in lines {
                 if line == "ready" {
                     note("readying");
                     folder.ready().expect("ready");
@@ -356,6 +402,7 @@ fn as_a_process() -> bool {
                 }
             }
         }
+        one_app::Claim::HandedOver => note("handed"),
         one_app::Claim::Guest => note("guest"),
     }
     true
@@ -423,29 +470,110 @@ fn a_holder_that_ends_before_it_is_ready_leaves_the_folder_to_the_next_start() {
     assert!(room.data.join(one_app::FILE).exists());
 }
 #[test]
-fn a_start_beside_a_ready_holder_is_a_guest_and_a_relaunch_takes_the_folder_once_the_holder_is_killed(
-) {
+fn a_start_beside_a_ready_holder_that_cannot_be_asked_is_a_guest() {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new("a_start_beside_a_ready_holder_that_cannot_be_asked_is_a_guest");
+    let first = room.ready("a");
+    let second = room.start("b", false);
+    assert_eq!(room.said("b"), "asking");
+    assert_eq!(room.said("b"), "guest");
+    second.gone();
+    first.kill();
+}
+#[test]
+fn a_start_beside_a_killed_holder_no_one_answers_for_holds_the_folder() {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new("a_start_beside_a_killed_holder_no_one_answers_for_holds_the_folder");
+    let first = room.ready("a");
+    let mut second = room.start("b", true);
+    assert_eq!(room.said("b"), "asking");
+    assert_eq!(room.said("b"), "handing");
+    first.kill();
+    second.tell("unheard");
+    assert_eq!(room.said("b"), "holder");
+    second.kill();
+}
+#[test]
+fn two_starts_waiting_on_a_killed_holder_give_one_holder_and_the_other_hands_over_to_it() {
     if as_a_process() {
         return;
     }
     let room = Room::new(
-        "a_start_beside_a_ready_holder_is_a_guest_and_a_relaunch_takes_the_folder_once_the_holder_is_killed",
+        "two_starts_waiting_on_a_killed_holder_give_one_holder_and_the_other_hands_over_to_it",
     );
-    let mut first = room.start("a", false);
-    assert_eq!(room.said("a"), "asking");
-    assert_eq!(room.said("a"), "holder");
-    first.tell("ready");
-    assert_eq!(room.said("a"), "readying");
-    assert_eq!(room.said("a"), "ready");
-    let second = room.start("b", false);
-    assert_eq!(room.said("b"), "asking");
-    assert_eq!(room.said("b"), "guest");
-    let relaunch = room.start("c", true);
-    assert_eq!(room.said("c"), "asking");
+    let first = room.ready("a");
+    let mut starts = [("b", room.start("b", true)), ("c", room.start("c", true))];
+    let asked = room.first_to_say("handing");
+    let other = if asked == "b" { "c" } else { "b" };
     first.kill();
-    assert_eq!(room.said("c"), "holder");
-    second.gone();
+    let at = |name: &str| starts.iter().position(|(one, _)| *one == name).expect("a start");
+    let (one, two) = (at(&asked), at(other));
+    starts[one].1.tell("unheard");
+    room.next(|(who, what)| *who == asked && what == "holder");
+    starts[one].1.tell("ready");
+    room.next(|(who, what)| *who == asked && what == "ready");
+    room.next(|(who, what)| who == other && what == "handing");
+    starts[two].1.tell("taken");
+    room.next(|(who, what)| who == other && what == "handed");
+    assert_eq!(room.journal().iter().filter(|line| line.ends_with(" holder")).count(), 2);
+    let [(_, b), (_, c)] = starts;
+    let (holder, handed) = if asked == "b" { (b, c) } else { (c, b) };
+    handed.gone();
+    holder.kill();
+}
+#[test]
+fn a_relaunch_beside_a_ready_holder_never_asks_it_and_holds_the_folder_once_it_has_ended() {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new(
+        "a_relaunch_beside_a_ready_holder_never_asks_it_and_holds_the_folder_once_it_has_ended",
+    );
+    let first = room.ready("a");
+    let relaunch = room.relaunch("r");
+    assert_eq!(room.said("r"), "asking");
+    room.noted("a killed");
+    first.kill();
+    assert_eq!(room.said("r"), "holder");
+    assert!(room.before("a killed", "r holder"));
     relaunch.kill();
+}
+#[test]
+fn a_start_beside_a_live_holder_that_takes_the_launch_hands_over() {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new("a_start_beside_a_live_holder_that_takes_the_launch_hands_over");
+    let first = room.ready("a");
+    let mut second = room.start("b", true);
+    assert_eq!(room.said("b"), "asking");
+    assert_eq!(room.said("b"), "handing");
+    second.tell("taken");
+    assert_eq!(room.said("b"), "handed");
+    second.gone();
+    first.kill();
+}
+#[test]
+fn a_start_beside_a_live_holder_no_one_answers_for_leaves_as_a_guest_once_the_ending_is_over() {
+    if as_a_process() {
+        return;
+    }
+    let mut room = Room::new(
+        "a_start_beside_a_live_holder_no_one_answers_for_leaves_as_a_guest_once_the_ending_is_over",
+    );
+    room.ending = 2;
+    let first = room.ready("a");
+    let mut second = room.start("b", true);
+    assert_eq!(room.said("b"), "asking");
+    assert_eq!(room.said("b"), "handing");
+    second.tell("unheard");
+    assert_eq!(room.said("b"), "guest");
+    second.gone();
+    first.kill();
 }
 #[test]
 fn a_start_while_the_holder_is_leaving_waits_until_it_is_gone_and_then_holds_the_folder() {
@@ -472,6 +600,23 @@ fn a_start_while_the_holder_is_leaving_waits_until_it_is_gone_and_then_holds_the
     second.kill();
 }
 #[test]
+fn a_start_right_after_a_ready_holder_is_killed_holds_the_folder() {
+    if as_a_process() {
+        return;
+    }
+    let room = Room::new("a_start_right_after_a_ready_holder_is_killed_holds_the_folder");
+    for round in 0..10 {
+        let name = format!("a{round}");
+        let mut holder = room.start(&name, false);
+        assert_eq!(room.said(&name), "asking");
+        assert_eq!(room.said(&name), "holder", "start {round} came right after a killed holder");
+        holder.tell("ready");
+        assert_eq!(room.said(&name), "readying");
+        assert_eq!(room.said(&name), "ready");
+        holder.kill();
+    }
+}
+#[test]
 fn another_data_folder_is_held_apart() {
     if as_a_process() {
         return;
@@ -492,14 +637,17 @@ fn a_data_folder_that_cannot_be_locked_is_not_held_and_says_why() {
     let dir = tempfile::tempdir().expect("a folder");
     let file = dir.path().join("a file");
     std::fs::write(&file, "").expect("a file where the folder would be");
-    let one_app::Claim::Ours(folder) = one_app::claim(Some(&file.join("so.orden.Orden")), false)
+    let unasked = || one_app::Answer::Unasked;
+    let ending = one_app::Turn::Start(std::time::Duration::ZERO);
+    let one_app::Claim::Ours(folder) =
+        one_app::claim(Some(&file.join("so.orden.Orden")), ending, unasked)
     else {
         panic!("a folder that cannot be made was given to another holder");
     };
     assert!(folder
         .unheld()
         .is_some_and(|why| why.starts_with("the data folder could not be locked")));
-    let one_app::Claim::Ours(nowhere) = one_app::claim(None, false) else {
+    let one_app::Claim::Ours(nowhere) = one_app::claim(None, ending, unasked) else {
         panic!("no folder was given to another holder");
     };
     assert!(nowhere.unheld().is_some_and(|why| why.contains("no folder")));

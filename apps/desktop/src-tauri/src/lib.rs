@@ -463,26 +463,19 @@ pub fn run() {
 }
 #[cfg(desktop)]
 fn claimed(identifier: &str) -> Option<one_app::Claim> {
-    use handover::Before;
-    let relaunched = launch::relaunched(&std::env::args_os().collect::<Vec<_>>());
-    let before = if relaunched { Before::NoOne } else { handover::handed_over(identifier) };
-    if before == Before::HandedOver {
-        return None;
-    }
+    let turn = if launch::relaunched(&std::env::args_os().collect::<Vec<_>>()) {
+        one_app::Turn::Relaunch
+    } else {
+        one_app::Turn::Start(ENDING)
+    };
     let data = dirs::data_local_dir().map(|dir| dir.join(identifier));
-    let claim = one_app::claim(data.as_deref(), relaunched || before.ended_the_old_one());
-    if !matches!(claim, one_app::Claim::Guest) {
-        return Some(claim);
+    match one_app::claim(data.as_deref(), turn, || handover::handed_over(identifier)) {
+        one_app::Claim::HandedOver => None,
+        claim => Some(claim),
     }
-    let again = handover::handed_over(identifier);
-    if again == Before::HandedOver {
-        return None;
-    }
-    if again.ended_the_old_one() {
-        return Some(one_app::claim(data.as_deref(), true));
-    }
-    Some(one_app::Claim::Guest)
 }
+#[cfg(desktop)]
+const ENDING: std::time::Duration = std::time::Duration::from_secs(30);
 #[cfg(desktop)]
 fn as_a_guest(builder: tauri::Builder<Engine>, mut context: tauri::Context) {
     let _ = engine::take_ui_window(&mut context);
@@ -530,7 +523,7 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::C
     #[cfg(desktop)]
     let builder = match claim {
         one_app::Claim::Ours(folder) => builder.manage(folder),
-        one_app::Claim::Guest => {
+        one_app::Claim::Guest | one_app::Claim::HandedOver => {
             as_a_guest(builder, context);
             return;
         }

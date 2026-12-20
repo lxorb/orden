@@ -12,62 +12,52 @@ enum Asked {
     Leave,
     Answered,
 }
+use orden_base::one_app::Answer;
+
 static ENDED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Before {
-    HandedOver,
-    NoOne,
-    #[cfg(windows)]
-    EndedIt,
-}
-impl Before {
-    #[cfg(windows)]
-    pub fn ended_the_old_one(self) -> bool {
-        self == Self::EndedIt
-    }
-    #[cfg(not(windows))]
-    pub fn ended_the_old_one(self) -> bool {
-        let _ = self;
-        false
-    }
-}
 #[cfg(windows)]
-pub fn handed_over(identifier: &str) -> Before {
+pub fn handed_over(identifier: &str) -> Answer {
     let names = Names::of(identifier);
     let launch = arguments();
     match handed(&names, &launch, ANSWER) {
-        Found::Nothing => Before::NoOne,
-        Found::Handed => Before::HandedOver,
+        Found::Nothing => Answer::Unheard,
+        Found::Handed => Answer::Taken,
         Found::Silent => match asked(&names, &launch) {
-            Asked::Answered | Asked::Leave => Before::HandedOver,
+            Asked::Answered | Asked::Leave => Answer::Taken,
             Asked::End => match names.owner() {
                 Some(pid) if ended(pid) => {
                     let _ = ENDED.set(pid);
-                    Before::EndedIt
+                    Answer::Unheard
                 }
-                _ => Before::NoOne,
+                _ => Answer::Unasked,
             },
         },
     }
 }
 #[cfg(target_os = "linux")]
-pub fn handed_over(identifier: &str) -> Before {
+pub fn handed_over(identifier: &str) -> Answer {
     let mut launch: Vec<String> =
         std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
     if let Some(token) = orden_base::linux::launched_with() {
         launch.push(format!("{}{token}", crate::launch::TOKEN_FLAG));
     }
-    if on_the_bus(identifier, &launch).unwrap_or(false) {
-        Before::HandedOver
+    let Ok(bus) = zbus::blocking::Connection::session() else {
+        return Answer::Unasked;
+    };
+    if on_the_bus(&bus, identifier, &launch).unwrap_or(false) {
+        Answer::Taken
     } else {
-        Before::NoOne
+        Answer::Unheard
     }
 }
 #[cfg(target_os = "linux")]
-fn on_the_bus(identifier: &str, launch: &[String]) -> zbus::Result<bool> {
+fn on_the_bus(
+    bus: &zbus::blocking::Connection,
+    identifier: &str,
+    launch: &[String],
+) -> zbus::Result<bool> {
     let name = format!("{identifier}.SingleInstance");
     let path = format!("/{}", name.replace('.', "/").replace('-', "_"));
-    let bus = zbus::blocking::Connection::session()?;
     let taken: bool = bus
         .call_method(
             Some("org.freedesktop.DBus"),
@@ -92,8 +82,8 @@ fn on_the_bus(identifier: &str, launch: &[String]) -> zbus::Result<bool> {
     Ok(true)
 }
 #[cfg(not(any(windows, target_os = "linux")))]
-pub fn handed_over(_identifier: &str) -> Before {
-    Before::NoOne
+pub fn handed_over(_identifier: &str) -> Answer {
+    Answer::Unasked
 }
 pub fn said(app: &tauri::AppHandle) {
     if let Some(pid) = ENDED.get() {

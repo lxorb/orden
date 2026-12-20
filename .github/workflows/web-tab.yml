@@ -43,6 +43,7 @@ on:
       - scripts/terminal-start-drive.py
       - scripts/turn-drive.py
       - scripts/tools-freeze-drive.py
+      - scripts/start-after-kill-drive.py
       - .github/workflows/web-tab.yml
   workflow_dispatch:
     inputs:
@@ -518,6 +519,29 @@ jobs:
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
+
+      - name: A start right after the app was killed or quit comes up with its window and its data, and one beside a running app leaves it running
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' start-after-kill ')) }}
+        timeout-minutes: 25
+        run: |
+          drive=(scripts/start-after-kill-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out start-after-kill)
+          case "$RUNNER_OS" in
+            Linux)
+              python3 -m pip install --quiet --break-system-packages python-xlib==0.33
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
+              ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: The app's own words from the starts after an end
+        if: ${{ !cancelled() && hashFiles('start-after-kill/**') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: web-tab-start-after-kill-${{ runner.os }}
+          path: start-after-kill
+          if-no-files-found: ignore
+          retention-days: 5
 
       - name: The rules the app found broken
         if: ${{ !cancelled() && env.EXE != '' }}
