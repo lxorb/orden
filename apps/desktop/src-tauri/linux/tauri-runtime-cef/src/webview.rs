@@ -1673,7 +1673,7 @@ fn is_alloy_style(attributes: &CefWebviewAttributes) -> bool {
 }
 
 fn unparented(attributes: &CefWebviewAttributes) -> bool {
-  cfg!(target_os = "macos") && attributes.out_of_sight && attributes.offscreen.is_none()
+  false && attributes.out_of_sight
 }
 
 pub(crate) fn initialization_scripts(attrs: &mut WebviewAttributes) -> Arc<Vec<CefInitScript>> {
