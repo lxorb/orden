@@ -28,7 +28,7 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
   const reader = readerPort()
   const id = maybe(call, 'id')
   if (id !== null) {
-    if (!(await reader.knows(agent.id, id))) throw new Refused('bad_arguments', `there is no question ${id}`)
+    if (!(await reader.knows(agent.id, id, thread))) throw new Refused('bad_arguments', `there is no question ${id}`)
     return heard(reader, call, id, patience)
   }
   const kind = need(call, 'kind')

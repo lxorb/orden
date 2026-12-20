@@ -141,11 +141,10 @@ pub fn agents_ask(
     if let Err(why) = orden_base::labels::from_the_app(&webview) {
         return Answer::error(Code::NotGranted, why);
     }
-    let thread = crate::thread_of(&serde_json::json!({ "thread": thread }));
     let Some(mut grant) = state(&app).grants.by_id(&app, &agent) else {
         return Answer::error(Code::NotGranted, "there is no such agent");
     };
-    grant.thread = thread;
+    grant.set_thread(thread);
     if approvals::allowed(&agent, grant.thread.as_deref(), &key) {
         return Answer::ok(verbs::Nothing {});
     }

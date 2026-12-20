@@ -72,10 +72,11 @@ pub struct Chat {
     pub without: Vec<String>,
     pub only: Option<Vec<String>>,
     pub space: Option<String>,
+    pub thread: Option<String>,
 }
 impl Chat {
     pub fn of(mode: Mode) -> Self {
-        Chat { mode, without: Vec::new(), only: None, space: None }
+        Chat { mode, without: Vec::new(), only: None, space: None, thread: None }
     }
     fn allows(&self, tool: &str) -> bool {
         !self.without.iter().any(|one| one == tool)
@@ -98,6 +99,7 @@ fn supervised(mut grant: Grant, chat: &Chat) -> Grant {
         space: chat.space.clone(),
         kept_out: crate::ai_cli::kept_out_of(chat),
     });
+    grant.set_thread(chat.thread.clone());
     grant
 }
 pub fn grant_for(app: &AppHandle, builtin: &Builtin) -> Result<Grant, String> {
@@ -426,12 +428,8 @@ pub async fn ai_agent_tools(
     })
     .await
 }
-fn asked_for(tool: &str, args: &Value, thread: Option<&str>) -> Value {
-    let mut asked = json!({ "verb": tool, "args": args, "rest": [] });
-    if let Some(thread) = thread {
-        asked["thread"] = json!(thread);
-    }
-    asked
+fn asked_for(tool: &str, args: &Value) -> Value {
+    json!({ "verb": tool, "args": args, "rest": [] })
 }
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -449,18 +447,18 @@ pub async fn ai_agent_call(
 ) -> Result<Value, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Value, String> {
         orden_base::labels::from_the_app(&webview)?;
-        let mut grant = grant_for(&app, &agent)?;
-        let chat = Chat { mode, without: without.unwrap_or_default(), only, space };
+        let grant = grant_for(&app, &agent)?;
+        let chat = Chat { mode, without: without.unwrap_or_default(), only, space, thread };
         if !chat.allows(&tool) {
             return Err(format!("{tool} is not a tool in this chat"));
         }
         if tool.starts_with(OUTSIDE) {
-            grant.thread = thread.filter(|one| orden_agents::is_thread(one));
+            let grant = supervised(grant, &chat);
             let started = Instant::now();
             let args = if args.is_object() { args } else { json!({}) };
             let (rendered, answered) =
                 outside_call(&Live(&app), &grant, mode, &tool, args.clone())?;
-            let caller = Caller::Agent(Box::new(supervised(grant, &chat)));
+            let caller = Caller::Agent(Box::new(grant));
             orden_agents::logged(&app, &caller, "", &tool, None, args, &answered, started);
             return Ok(rendered);
         }
@@ -470,7 +468,7 @@ pub async fn ai_agent_call(
             return Err(format!("{tool} is not a tool in this mode"));
         }
         let args = host::with_defaults(&tool, if args.is_object() { args } else { json!({}) });
-        let asked = asked_for(&tool, &args, thread.as_deref());
+        let asked = asked_for(&tool, &args);
         let caller = Caller::Agent(Box::new(supervised(grant, &chat)));
         let (status, body) = orden_agents::endpoint::dispatch(&app, &caller, asked, false);
         let mut rendered = host::rendered(&tool, &args, status, &body);
@@ -489,7 +487,8 @@ pub async fn ai_agent_context(
 ) -> Result<Vec<Value>, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Vec<Value>, String> {
         orden_base::labels::from_the_app(&webview)?;
-        let grant = grant_for(&app, &agent)?;
+        let mut grant = grant_for(&app, &agent)?;
+        grant.set_thread(thread);
         let window = window_verbs(&app);
         let reached: BTreeSet<String> = host::listed(&grant, window.as_ref())
             .into_iter()
@@ -500,7 +499,7 @@ pub async fn ai_agent_context(
             .filter(|verb| reached.contains(*verb))
             .map(|verb| {
                 let args = json!({});
-                let asked = asked_for(verb, &args, thread.as_deref());
+                let asked = asked_for(verb, &args);
                 let (status, body) = orden_agents::endpoint::dispatch(&app, &caller, asked, false);
                 host::rendered(verb, &args, status, &body)
             })
@@ -545,10 +544,53 @@ mod tests {
         Category::Tools,
     ];
     #[test]
-    fn a_call_says_the_thread_it_runs_for() {
-        let args = json!({ "path": "a.md" });
-        assert_eq!(asked_for("edit_note", &args, Some("thread-1"))["thread"], "thread-1");
-        assert!(asked_for("edit_note", &args, None).get("thread").is_none());
+    fn a_token_lent_to_a_thread_is_judged_in_it_whatever_thread_its_calls_name() {
+        let mut all = Vec::new();
+        let mut lend = |thread: Option<&str>| {
+            let chat = Chat { thread: thread.map(str::to_owned), ..Chat::of(Mode::Auto) };
+            token_for(&mut all, "orden-anthropic".into(), chat).expect("token")
+        };
+        let (a, b, bare) = (lend(Some("lent-a")), lend(Some("lent-b")), lend(None));
+        assert!(a != b && b != bare && a != bare);
+        assert_eq!(lend(Some("lent-a")), a);
+        let as_of = |token: &str| {
+            let said = hashed(token);
+            let found = all.iter().find(|one| same(&said, &one.hash)).expect("lent");
+            supervised(grant(), &found.chat)
+        };
+        let (in_a, in_b) = (as_of(&a), as_of(&b));
+        assert_eq!(in_a.thread.as_deref(), Some("lent-a"));
+        assert!(as_of(&bare).thread.is_none());
+        let odd = Chat { thread: Some("../x".into()), ..Chat::of(Mode::Auto) };
+        assert!(supervised(grant(), &odd).thread.is_none());
+        let mut said = json!({ "verb": "edit_note", "thread": "lent-b", "args": {} });
+        Caller::Agent(Box::new(in_a.clone())).sign(&mut said).expect("signed");
+        assert_eq!(said["thread"], "lent-a");
+        let asked = |grant: &Grant, kinds: &[String]| {
+            let key = "edit_note:lent.md".to_owned();
+            let asking = Asking::of(grant, Category::Writing, "Edit lent.md".into(), key);
+            approvals::ask_with(asking, kinds, |_| {})
+        };
+        let Some(Answer::NeedsApproval { approval, .. }) = asked(&in_b, &[]) else {
+            panic!("b is asked");
+        };
+        let mut threads = orden_agents::grants::Threads::new();
+        approvals::answer_telling(
+            &approval,
+            true,
+            |one| {
+                let thread = one.thread.as_deref().expect("a thread");
+                let kind = approvals::kind_of(&one.verb, one.site.as_deref());
+                orden_agents::grants::kept_kind(&mut threads, thread, kind);
+            },
+            |_| {},
+        )
+        .expect("answered");
+        let always_of = |grant: &Grant| {
+            grant.thread.as_ref().and_then(|one| threads.get(one)).cloned().unwrap_or_default()
+        };
+        assert!(asked(&in_b, &always_of(&in_b)).is_none());
+        assert!(asked(&in_a, &always_of(&in_a)).is_some());
     }
     fn builtin(reader_tabs: bool) -> Builtin {
         Builtin { id: "anthropic".into(), name: "Claude".into(), reader_tabs }
@@ -720,6 +762,7 @@ mod tests {
                 without: vec!["browser_open".into()],
                 only: Some(vec!["read_note".into(), "edit_note".into()]),
                 space: Some("Work".into()),
+                thread: None,
             };
             let told = Caller::Agent(Box::new(supervised(grant(), &chat))).told().expect("told");
             assert_eq!(
@@ -730,10 +773,9 @@ mod tests {
             assert!(told.get("chat_mode").is_none());
             let read: Mode = serde_json::from_value(told["chat"]["mode"].clone()).expect("a mode");
             assert_eq!(read, mode);
-            let threaded = Caller::Agent(Box::new(supervised(grant(), &chat)))
-                .in_thread(Some("thread-1".into()))
-                .told()
-                .expect("told");
+            let threaded = Chat { thread: Some("thread-1".into()), ..chat.clone() };
+            let threaded =
+                Caller::Agent(Box::new(supervised(grant(), &threaded))).told().expect("told");
             assert_eq!(threaded["chat"], told["chat"], "{mode:?}");
         }
         let none = Chat { only: Some(Vec::new()), ..Chat::of(Mode::Auto) };

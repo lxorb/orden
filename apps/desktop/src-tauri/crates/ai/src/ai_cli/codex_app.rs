@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use super::args::{codex_thread, with_thread, Effort, Mode, Tool};
+use super::args::{codex_thread, with_token, Effort, Mode, Tool};
 use super::run::{self, Ended, Heard, Running};
 use super::say::{GoalSay, Image, Message, Say};
 
@@ -42,7 +42,7 @@ struct State {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct From<'a> {
     pub fork_of: Option<&'a str>,
-    pub thread: Option<&'a str>,
+    pub token: Option<&'a str>,
     pub without: &'a [String],
 }
 pub struct Host {
@@ -125,8 +125,8 @@ impl Host {
             return Err(format!("{id} is already open"));
         }
         let mut params = codex_thread(mode, model, from.without, &self.orden, &self.folder);
-        if let (Some(thread), Some(_)) = (from.thread, mode) {
-            with_thread(&mut params, thread);
+        if let (Some(token), Some(_)) = (from.token, mode) {
+            with_token(&mut params, token);
         }
         let method = if let Some(from) = from.fork_of {
             let thread = state

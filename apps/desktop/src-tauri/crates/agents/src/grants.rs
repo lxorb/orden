@@ -226,6 +226,9 @@ impl Grant {
         grant.mode = Mode::Confirm;
         grant
     }
+    pub fn set_thread(&mut self, thread: Option<String>) {
+        self.thread = thread.filter(|one| crate::is_thread(one));
+    }
     #[must_use]
     pub fn with_full_permissions(mut self) -> Self {
         self.mode = Mode::Autonomous;

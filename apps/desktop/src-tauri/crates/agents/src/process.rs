@@ -134,6 +134,9 @@ fn whole_to(bytes: &[u8], at: usize) -> usize {
     }
 }
 impl Started {
+    fn of(&self, caller: &Caller) -> bool {
+        self.agent == caller.id() && self.thread.as_deref() == caller.thread()
+    }
     fn said(&self) -> MutexGuard<'_, Said> {
         self.said.held()
     }
@@ -193,11 +196,7 @@ pub fn answer(
     match asked.op {
         ProcessOp::Run | ProcessOp::Start => begin(app, caller, session, asked, since),
         ProcessOp::List => Answer::ok(ProcessDone {
-            processes: started()
-                .iter()
-                .filter(|one| one.agent == caller.id() && one.kept)
-                .map(|one| one.entry())
-                .collect(),
+            processes: kept_by(caller).iter().map(|one| one.entry()).collect(),
             ..ProcessDone::default()
         }),
         ProcessOp::Read | ProcessOp::Write | ProcessOp::Kill => match own(caller, asked) {
@@ -218,16 +217,15 @@ fn own(caller: &Caller, asked: &Process) -> Result<Arc<Started>, Answer> {
     let Some(id) = asked.id.as_deref() else {
         return Err(Answer::error(Code::BadArguments, "say which: the id start answered"));
     };
-    started()
-        .iter()
-        .find(|one| one.id == id && one.agent == caller.id() && one.kept)
-        .cloned()
-        .ok_or_else(|| {
-            Answer::error(
-                Code::BadArguments,
-                format!("{id} is not a program you started, or it is forgotten"),
-            )
-        })
+    kept_by(caller).into_iter().find(|one| one.id == id).ok_or_else(|| {
+        Answer::error(
+            Code::BadArguments,
+            format!("{id} is not a program you started, or it is forgotten"),
+        )
+    })
+}
+fn kept_by(caller: &Caller) -> Vec<Arc<Started>> {
+    started().iter().filter(|one| one.kept && one.of(caller)).cloned().collect()
 }
 fn state(one: &Started) -> ProcessDone {
     let said = one.said();
@@ -639,8 +637,8 @@ pub fn end_all(agent: Option<&str>) {
 pub fn end_thread(thread: &str) {
     end_where(|one| one.thread.as_deref() == Some(thread));
 }
-pub fn end_session(agent: &str, session: &str) {
-    end_where(|one| one.agent == agent && one.session == session);
+pub fn end_session(caller: &Caller, session: &str) {
+    end_where(|one| one.of(caller) && one.session == session);
 }
 fn end_where(ending: impl Fn(&Started) -> bool) {
     let ending: Vec<Arc<Started>> = {
@@ -886,6 +884,35 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
+    fn a_thread_reaches_only_the_programs_its_own_calls_started() {
+        let cwd = std::env::temp_dir();
+        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
+        let mut start = process(ProcessOp::Start, "sh");
+        start.args = vec!["-c".into(), "sleep 30".into()];
+        let theirs = spawned("reaching", Some("reach-b"), "s1", &found, &start, &cwd, true)
+            .expect("started");
+        let caller = |thread: Option<&str>| {
+            let mut grant = Grant::own("reaching".into(), "Reaching");
+            grant.set_thread(thread.map(str::to_owned));
+            Caller::Agent(Box::new(grant))
+        };
+        let (mine, owner, bare) = (caller(Some("reach-a")), caller(Some("reach-b")), caller(None));
+        let mut asked = process(ProcessOp::Write, "sh");
+        asked.id = Some(theirs.id.clone());
+        for other in [&mine, &bare] {
+            assert!(kept_by(other).is_empty());
+            assert!(own(other, &asked).is_err());
+            end_session(other, "s1");
+        }
+        assert!(!theirs.said().ended && !theirs.killed.load(Ordering::SeqCst));
+        assert!(kept_by(&owner).iter().any(|one| Arc::ptr_eq(one, &theirs)));
+        assert!(own(&owner, &asked).is_ok_and(|one| Arc::ptr_eq(&one, &theirs)));
+        end_session(&owner, "s1");
+        assert!(!theirs.wait(Duration::from_secs(10), None, |said| said.ended));
+        assert!(theirs.killed.load(Ordering::SeqCst));
+    }
+    #[cfg(unix)]
+    #[test]
     fn a_session_that_leaves_ends_only_the_programs_it_started() {
         let cwd = std::env::temp_dir();
         let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
@@ -893,13 +920,14 @@ mod tests {
         start.args = vec!["-c".into(), "sleep 30".into()];
         let first = spawned("leaving", None, "s1", &found, &start, &cwd, true).expect("started");
         let second = spawned("leaving", None, "s2", &found, &start, &cwd, true).expect("started");
-        end_session("leaving", "s2");
+        let leaving = Caller::Agent(Box::new(Grant::own("leaving".into(), "Leaving")));
+        end_session(&leaving, "s2");
         assert!(!second.wait(Duration::from_secs(10), None, |said| said.ended));
         assert!(second.killed.load(Ordering::SeqCst));
         assert!(!first.said().ended);
         assert!(!first.killed.load(Ordering::SeqCst));
         assert!(started().iter().any(|one| Arc::ptr_eq(one, &first)));
-        end_session("leaving", "s3");
+        end_session(&leaving, "s3");
         assert!(!first.said().ended);
         end_all(Some("leaving"));
         assert!(!first.wait(Duration::from_secs(10), None, |said| said.ended));

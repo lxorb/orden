@@ -21,7 +21,7 @@ const { outputIn } = await import('../src/lib/ai-chat/src/chat/tools')
 type Store = typeof asking
 const told: ((event: AgentHeard) => void)[] = []
 const portOver = (store: Store): AgentReaderPort => ({
-  knows: (agent, id) => Promise.resolve(store.knows(agent, id)),
+  knows: (agent, id, thread) => Promise.resolve(store.knows(agent, id, thread)),
   waiting: (agent, thread) => Promise.resolve(store.of(agent).filter((one) => one.thread === thread).length),
   ask: (question) => Promise.resolve(store.ask({ ...question, choices: [...question.choices] }).id),
   answer: (id, answer) => store.answer(id, answer),

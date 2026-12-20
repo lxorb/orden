@@ -275,17 +275,12 @@ pub fn dispatch(
     mut asked: serde_json::Value,
     eval: bool,
 ) -> (u16, String) {
+    if let Err(why) = caller.sign(&mut asked) {
+        return (500, refused(&why));
+    }
     let verb = asked.get("verb").and_then(|one| one.as_str()).map(str::to_owned);
     let Some(verb) = verb else {
         return (400, refused("say which verb"));
-    };
-    let threaded;
-    let caller = match crate::thread_of(&asked) {
-        Some(thread) => {
-            threaded = caller.clone().in_thread(Some(thread));
-            &threaded
-        }
-        None => caller,
     };
     if let Err(why) = crate::in_its_chat(caller, &verb) {
         return (403, refused(&why));
@@ -310,9 +305,6 @@ pub fn dispatch(
         return (403, refused(&why));
     }
     let agent = matches!(caller, crate::Caller::Agent(_));
-    if let (Some(told), Some(body)) = (caller.told(), asked.as_object_mut()) {
-        body.insert("agent".to_owned(), told);
-    }
     let started = std::time::Instant::now();
     let outcome = ask_the_window(app, &mut asked);
     if agent {
@@ -619,6 +611,14 @@ mod tests {
         Request, Waiting, DELIVERY, MOST_AT_ONCE, MOST_BYTES, PATIENCE, SECRET_BYTES, SLOWEST,
         TERMINAL_STARTING,
     };
+    #[test]
+    fn a_call_is_signed_with_its_token_s_caller_before_a_word_of_it_is_read() {
+        let source = include_str!("endpoint.rs");
+        let dispatch = source.split("pub fn dispatch(").nth(1).expect("dispatch");
+        let body = &dispatch[dispatch.find(") -> (u16, String) {").expect("its body")..];
+        let first = body.lines().nth(1).map(str::trim);
+        assert_eq!(first, Some("if let Err(why) = caller.sign(&mut asked) {"));
+    }
     use crate::grants::hex;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc::sync_channel;

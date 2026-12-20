@@ -19,7 +19,6 @@ pub struct Launch {
     pub folder: PathBuf,
     pub caps: Caps,
     pub token: Option<String>,
-    pub thread: Option<String>,
     pub mode: Option<Mode>,
     pub without: Vec<String>,
 }
@@ -171,9 +170,6 @@ impl Gemini {
             .env(args::GEMINI_TRUST_VAR, "true");
         if let Some(token) = &launch.token {
             command.env(args::TOKEN_VAR, token);
-            if let Some(thread) = &launch.thread {
-                command.env(args::THREAD_VAR, thread);
-            }
         }
         Ok(command)
     }
@@ -309,7 +305,6 @@ mod tests {
             folder: dir("closed"),
             caps: Caps::from_help("--output-format"),
             token: None,
-            thread: None,
             mode: None,
             without: Vec::new(),
         };
@@ -340,7 +335,6 @@ mod tests {
             folder: dir("starting"),
             caps: Caps::from_help("--output-format"),
             token: None,
-            thread: None,
             mode: None,
             without: Vec::new(),
         };

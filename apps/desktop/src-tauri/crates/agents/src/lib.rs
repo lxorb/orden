@@ -81,15 +81,22 @@ impl Caller {
             Caller::Agent(grant) => serde_json::to_value(grant).ok(),
         }
     }
-    #[must_use]
-    pub fn in_thread(self, thread: Option<String>) -> Self {
-        match self {
-            Caller::Agent(mut grant) => {
-                grant.thread = thread;
-                Caller::Agent(grant)
-            }
-            Caller::Reader => Caller::Reader,
+    pub fn sign(&self, asked: &mut Value) -> Result<(), String> {
+        let Some(body) = asked.as_object_mut() else {
+            return Ok(());
+        };
+        body.remove("agent");
+        body.remove("thread");
+        let Caller::Agent(grant) = self else {
+            return Ok(());
+        };
+        let told = serde_json::to_value(grant)
+            .map_err(|error| format!("this agent's grant could not be told: {error}"))?;
+        body.insert("agent".to_owned(), told);
+        if let Some(thread) = &grant.thread {
+            body.insert("thread".to_owned(), Value::from(thread.as_str()));
         }
+        Ok(())
     }
     pub fn thread(&self) -> Option<&str> {
         match self {
@@ -127,9 +134,6 @@ pub fn is_thread(thread: &str) -> bool {
     !thread.is_empty()
         && thread.len() <= 80
         && thread.bytes().all(|one| one.is_ascii_alphanumeric() || one == b'-' || one == b'_')
-}
-pub fn thread_of(asked: &Value) -> Option<String> {
-    asked.get("thread").and_then(Value::as_str).filter(|one| is_thread(one)).map(str::to_owned)
 }
 #[allow(clippy::too_many_arguments)]
 pub fn logged(

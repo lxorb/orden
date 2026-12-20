@@ -456,14 +456,17 @@ function appServer() {
       return fail(id, 'configured beyond Orden')
     if (config['mcp_servers.orden.command']) {
       if (config['mcp_servers.orden.args']?.join(' ') !== 'mcp') return fail(id, 'not orden mcp')
-      if (!config['mcp_servers.orden.env_vars']?.includes('ORDEN_MCP_TOKEN') || !process.env.ORDEN_MCP_TOKEN)
-        return fail(id, 'orden mcp has no token')
+      if (process.env.ORDEN_MCP_TOKEN) return fail(id, 'one token for every thread')
+      if (!config['mcp_servers.orden.env']?.ORDEN_MCP_TOKEN) return fail(id, 'orden mcp has no token')
     }
     const thread = { id: `thread-${++threads}` }
     reply(id, {
       thread,
       model: params.model ?? 'gpt-fake',
-      told: { enabled_tools: config['mcp_servers.orden.enabled_tools'] ?? null },
+      told: {
+        enabled_tools: config['mcp_servers.orden.enabled_tools'] ?? null,
+        token: config['mcp_servers.orden.env']?.ORDEN_MCP_TOKEN ?? null,
+      },
     })
     tell('thread/started', { thread })
   }

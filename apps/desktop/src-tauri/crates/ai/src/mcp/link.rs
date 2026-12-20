@@ -302,7 +302,7 @@ impl Link {
     pub fn call(&self, verb: &str, args: &Value) -> Outcome {
         let started = Instant::now();
         let outcome = self.call_once(verb, args);
-        if verb == "ask_reader" && handed().and_then(|_| thread_handed()).is_some() {
+        if verb == "ask_reader" && handed().is_some() {
             return self.replied(outcome, started);
         }
         if verb == "run_agent" || verb == "agent_result" {
@@ -359,8 +359,7 @@ impl Link {
         let Some((endpoint, kept)) = self.paired() else {
             return Outcome::failed("not_paired", self.sentence());
         };
-        let asked =
-            asked_of(verb, args, &self.session, handed().and_then(|_| thread_handed()).as_deref());
+        let asked = asked_of(verb, args, &self.session);
         let patience = patience_for(verb, args);
         let said = match app::post(&endpoint, Some(&kept.token), &asked, patience) {
             Ok(said) => said,
@@ -426,17 +425,9 @@ fn handed() -> Option<String> {
         .ok()
         .filter(|token| !token.is_empty() && token.bytes().all(|one| one.is_ascii_alphanumeric()))
 }
-fn asked_of(verb: &str, args: &Value, session: &str, thread: Option<&str>) -> Value {
-    let mut asked = json!({ "verb": verb, "args": args, "rest": [], "session": session });
-    if let Some(thread) = thread {
-        asked["thread"] = json!(thread);
-    }
-    asked
+fn asked_of(verb: &str, args: &Value, session: &str) -> Value {
+    json!({ "verb": verb, "args": args, "rest": [], "session": session })
 }
-fn thread_handed() -> Option<String> {
-    std::env::var(THREAD_VAR).ok().filter(|thread| orden_agents::is_thread(thread))
-}
-const THREAD_VAR: &str = "ORDEN_MCP_THREAD";
 fn grant_of(endpoint: &Endpoint, token: &str, session: &str) -> Result<Grant, Refusal> {
     let asked = json!({ "verb": "agent_status", "args": {}, "session": session });
     let said = app::post(endpoint, Some(token), &asked, Duration::from_secs(10))
@@ -464,17 +455,6 @@ fn modified(path: &Path) -> Option<SystemTime> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_call_names_the_thread_it_was_handed_as_the_endpoint_reads_it() {
-        let args = json!({ "path": "a.md" });
-        for thread in ["thread-1", "t_2", &"x".repeat(80)] {
-            let asked = asked_of("edit_note", &args, "s-1", Some(thread));
-            assert_eq!(orden_agents::thread_of(&asked).as_deref(), Some(thread));
-            assert_eq!(orden_agents::session_of(&asked), "s-1");
-        }
-        assert!(asked_of("edit_note", &args, "s-1", None).get("thread").is_none());
-        assert!(orden_agents::thread_of(&asked_of("edit_note", &args, "s", Some("a b"))).is_none());
-    }
     #[test]
     fn each_session_is_told_apart_as_the_app_reads_it() {
         let one = fresh_session();

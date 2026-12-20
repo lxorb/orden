@@ -209,15 +209,20 @@ export async function runAgent(args: Record<string, unknown>, asker: Asker, dead
   const now = await helpers.wait(started.id, WAIT, deadline)
   return said(now ?? started)
 }
-export async function agentResult(args: Record<string, unknown>, deadline?: AbortSignal): Promise<Answered> {
+export async function agentResult(
+  args: Record<string, unknown>,
+  asking: string | null,
+  deadline?: AbortSignal,
+): Promise<Answered> {
   const id = word(args, 'agent')
-  const now = id ? await helpers.wait(id, WAIT, deadline) : null
+  const theirs = id && helpers.get(id)?.parent === asking
+  const now = theirs ? await helpers.wait(id, WAIT, deadline) : null
   return now ? said(now) : { refused: `there is no helper called "${id}"` }
 }
 export async function helperHere(name: string, args: Record<string, unknown>, asker: Asker): Promise<Answered> {
-  let answered = name === 'run_agent' ? await runAgent(args, asker) : await agentResult(args)
+  let answered = name === 'run_agent' ? await runAgent(args, asker) : await agentResult(args, asker.thread)
   while (!('refused' in answered) && answered.state === 'running') {
-    answered = await agentResult({ agent: answered.agent })
+    answered = await agentResult({ agent: answered.agent }, asker.thread)
   }
   return answered
 }

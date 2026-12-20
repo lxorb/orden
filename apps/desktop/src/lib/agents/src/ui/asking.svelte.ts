@@ -80,8 +80,9 @@ class Asking {
   of(agent: string): ReaderAsk[] {
     return this.waiting.filter((one) => one.agent === agent)
   }
-  knows(agent: string, id: string): boolean {
-    return this.owners.get(id)?.agent === agent
+  knows(agent: string, id: string, thread?: string): boolean {
+    const owner = this.owners.get(id)
+    return owner?.agent === agent && owner.thread === thread
   }
   answer(id: string, answer: string | null): void {
     if (!this.waiting.some((one) => one.id === id)) return

@@ -40,10 +40,13 @@ function modeOf(call: Call): Mode {
   if (caller.chat) return caller.chat.mode
   throw new Refused('not_granted', 'the mode of the chat that asked is not known, so no helper was started')
 }
+function threadOf(call: Call): string | null {
+  return 'thread' in call.caller ? (call.caller.thread ?? null) : null
+}
 function askerOf(call: Call) {
   const agent = call.caller.agent
   const mode = modeOf(call)
-  const thread = 'thread' in call.caller ? (call.caller.thread ?? null) : null
+  const thread = threadOf(call)
   const chat = 'chat' in call.caller ? call.caller.chat : undefined
   return {
     thread,
@@ -70,5 +73,5 @@ export async function runAgent(call: Call): Promise<AgentAnswer> {
 }
 export async function agentResult(call: Call): Promise<AgentAnswer> {
   reachesAsFar(call)
-  return await answered((helpers) => helpers.agentResult(call.args, call.deadline))
+  return await answered((helpers) => helpers.agentResult(call.args, threadOf(call), call.deadline))
 }

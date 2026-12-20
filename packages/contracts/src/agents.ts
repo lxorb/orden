@@ -42,7 +42,7 @@ export interface AgentHeard {
   readonly thread?: string | null
 }
 export interface AgentReaderPort {
-  knows(agent: string, id: string): Promise<boolean>
+  knows(agent: string, id: string, thread?: string): Promise<boolean>
   waiting(agent: string, thread?: string): Promise<number>
   ask(question: AgentQuestion): Promise<string>
   answer(id: string, answer: string | null): void

@@ -417,6 +417,7 @@ impl Opening {
             without: self.without.clone(),
             only: self.only.clone(),
             space: self.space.clone(),
+            thread: self.thread.clone(),
         })
     }
     fn narrowed(mut self) -> Self {
@@ -482,10 +483,10 @@ pub async fn ai_cli_open(
                     agent: opening.mode.map(|mode| (opening.agent.id.clone(), mode)),
                     home: home.clone(),
                 };
-                let host = host_for(&asks, key, load, &program, &folder, token.as_deref())?;
+                let host = host_for(&asks, key, load, &program, &folder)?;
                 let from = codex_app::From {
                     fork_of: opening.fork_of.as_deref(),
-                    thread: opening.thread.as_deref(),
+                    token: token.as_deref(),
                     without: &opening.without,
                 };
                 host.open(&id, output, opening.mode, model, opening.effort, from)?;
@@ -508,7 +509,6 @@ pub async fn ai_cli_open(
                     folder,
                     caps,
                     token,
-                    thread: opening.thread.clone(),
                     mode: opening.mode,
                     without: opening.without.clone(),
                 };
@@ -566,9 +566,6 @@ fn claude_command(
     command.envs(args::CLAUDE_SESSION_ENV);
     if let Some(token) = token {
         command.env(args::TOKEN_VAR, token);
-        if let Some(thread) = &opening.thread {
-            command.env(args::THREAD_VAR, thread);
-        }
         command.env(args::KEPT_OUT_VAR, args::left_out(opening.mode, &opening.without));
     }
     Ok(command)
@@ -579,7 +576,6 @@ fn host_for(
     load: u64,
     program: &Program,
     folder: &Path,
-    token: Option<&str>,
 ) -> Result<Arc<Host>, String> {
     let alive = |hosts: &HashMap<HostKey, Arc<Host>>| {
         hosts.get(&key).filter(|host| host.alive()).map(Arc::clone)
@@ -587,10 +583,7 @@ fn host_for(
     if let Some(host) = alive(&asks.hosts.held()) {
         return Ok(host);
     }
-    let mut command = command(program, &args::codex_server(), folder, key.home.as_ref());
-    if let Some(token) = token {
-        command.env(args::TOKEN_VAR, token);
-    }
+    let command = command(program, &args::codex_server(), folder, key.home.as_ref());
     let orden = crate::mcp::program::program()?;
     let host = Host::start(command, IDLE, orden, folder.to_path_buf())
         .map_err(|error| format!("codex could not be started: {error}"))?;
@@ -703,7 +696,7 @@ async fn ask_program(
                 let asks = webview.state::<Asks>();
                 let load = asks.load_of(&owner);
                 let key = HostKey { owner, agent: None, home };
-                let host = host_for(&asks, key, load, &program, &folder, None)?;
+                let host = host_for(&asks, key, load, &program, &folder)?;
                 match asking {
                     Asking::Models => host.models(TELLING),
                     Asking::Usage => host.limits(TELLING),
@@ -1123,11 +1116,8 @@ exec node '{}' {name} \"$@\"
             assert!(gone_soon(pid), "{pid} outlived the idle end");
         }
     }
-    fn codex_host(mode: &str, token: bool, folder: &Path) -> Host {
-        let mut command = fake(Tool::Codex, mode, &args::codex_server());
-        if token {
-            command.env(args::TOKEN_VAR, "abc123");
-        }
+    fn codex_host(mode: &str, folder: &Path) -> Host {
+        let command = fake(Tool::Codex, mode, &args::codex_server());
         Host::start(command, IDLE, PathBuf::from("orden.exe"), folder.to_path_buf())
             .expect("started")
     }
@@ -1143,7 +1133,7 @@ exec node '{}' {name} \"$@\"
     fn codex_threads_share_the_app_server_and_stream_their_turns() {
         needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
-        let host = codex_host("answer", true, dir.path());
+        let host = codex_host("answer", dir.path());
         let (one, first) = route();
         let (two, second) = route();
         host.open(
@@ -1152,14 +1142,15 @@ exec node '{}' {name} \"$@\"
             Some(Mode::Plan),
             Some("gpt-fake"),
             Some(Effort::Xhigh),
-            codex_app::From { fork_of: None, thread: Some("orden-thread-1"), without: &[] },
+            codex_app::From { fork_of: None, token: Some("abc123"), without: &[] },
         )
         .expect("opened");
-        host.open("two", two, Some(Mode::Full), None, None, codex_app::From::default())
-            .expect("opened");
+        let other = codex_app::From { token: Some("def456"), ..codex_app::From::default() };
+        host.open("two", two, Some(Mode::Full), None, None, other).expect("opened");
         host.say("one", turn("what is a heron")).expect("said");
         let heard = until(&first, TELLING, |one| line_has(one, "turn/completed"));
         let told = &result_of(&heard, "thread")["told"];
+        assert_eq!(told["token"], "abc123");
         assert!(told["enabled_tools"]
             .as_array()
             .is_some_and(|tools| tools.contains(&serde_json::json!("read_note"))));
@@ -1197,7 +1188,7 @@ exec node '{}' {name} \"$@\"
     fn codex_is_steered_and_stopped_mid_turn() {
         needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
-        let host = codex_host("slow", false, dir.path());
+        let host = codex_host("slow", dir.path());
         let (output, heard) = route();
         host.open("t", output, None, None, None, codex_app::From::default()).expect("opened");
         host.say("t", turn("a long answer")).expect("said");
@@ -1213,7 +1204,7 @@ exec node '{}' {name} \"$@\"
     fn codex_s_requests_for_approval_are_declined() {
         needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
-        let host = codex_host("approval", false, dir.path());
+        let host = codex_host("approval", dir.path());
         let (output, heard) = route();
         host.open("t", output, None, None, None, codex_app::From::default()).expect("opened");
         host.say("t", turn("run something")).expect("said");
@@ -1223,10 +1214,10 @@ exec node '{}' {name} \"$@\"
         host.stop();
     }
     #[test]
-    fn a_thread_with_tools_on_a_host_with_no_token_is_refused_by_the_stand_in() {
+    fn a_thread_with_tools_and_no_token_of_its_own_is_refused_by_the_stand_in() {
         needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
-        let host = codex_host("answer", false, dir.path());
+        let host = codex_host("answer", dir.path());
         let (output, heard) = route();
         host.open("t", output, Some(Mode::Full), None, None, codex_app::From::default())
             .expect("opened");
@@ -1354,7 +1345,6 @@ exec node '{}' {name} \"$@\"
             folder: folder.to_path_buf(),
             caps,
             token: tools.map(|_| "abc123".to_owned()),
-            thread: Some("orden-thread-1".to_owned()),
             mode: tools,
             without: Vec::new(),
         };
@@ -1450,7 +1440,6 @@ exec node '{}' {name} \"$@\"
             folder: dir.path().to_path_buf(),
             caps: args::Caps::from_help("--output-format"),
             token: None,
-            thread: None,
             mode: None,
             without: Vec::new(),
         };

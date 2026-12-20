@@ -26,4 +26,11 @@ describe('the reader’s questions', () => {
     expect(asking.knows('here', kept.id)).toBe(true)
     expect(await asking.heard(kept.id, 0)).toEqual({ answer: 'that one' })
   })
+  test('a question is known only to the thread that asked it', () => {
+    const asked = asking.ask({ ...question('threads'), thread: 'thread-b' })
+    expect(asking.knows('threads', asked.id, 'thread-b')).toBe(true)
+    expect(asking.knows('threads', asked.id, 'thread-a')).toBe(false)
+    expect(asking.knows('threads', asked.id)).toBe(false)
+    expect(asking.knows('threads', asking.ask(question('threads')).id)).toBe(true)
+  })
 })

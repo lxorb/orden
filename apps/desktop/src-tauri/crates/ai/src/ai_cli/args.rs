@@ -141,10 +141,9 @@ pub fn tools_of(mode: Mode, without: &[String]) -> (Vec<String>, Vec<String>) {
 }
 pub const SERVER: &str = "orden";
 pub const TOKEN_VAR: &str = "ORDEN_MCP_TOKEN";
-pub const THREAD_VAR: &str = "ORDEN_MCP_THREAD";
 pub const KEPT_OUT_VAR: &str = crate::mcp::host::KEPT_OUT_VAR;
-pub fn with_thread(params: &mut Value, thread: &str) {
-    params["config"][format!("mcp_servers.{SERVER}.env")][THREAD_VAR] = json!(thread);
+pub fn with_token(params: &mut Value, token: &str) {
+    params["config"][format!("mcp_servers.{SERVER}.env")][TOKEN_VAR] = json!(token);
 }
 const TOOL_SECONDS: u64 = 600;
 pub const CLAUDE_SESSION_ENV: [(&str, &str); 2] =
@@ -297,7 +296,6 @@ pub fn codex_thread(
         let key = |name: &str| format!("mcp_servers.{SERVER}.{name}");
         config.insert(key("command"), json!(orden));
         config.insert(key("args"), json!(["mcp"]));
-        config.insert(key("env_vars"), json!([TOKEN_VAR]));
         config.insert(key("startup_timeout_sec"), json!(30));
         config.insert(key("tool_timeout_sec"), json!(TOOL_SECONDS));
         if !left.is_empty() {
@@ -351,7 +349,6 @@ pub fn gemini_settings(mode: Option<Mode>, without: &[String], orden: &Path) -> 
             "args": ["mcp"],
             "env": {
                 TOKEN_VAR: format!("${{{TOKEN_VAR}}}"),
-                THREAD_VAR: format!("${{{THREAD_VAR}}}"),
                 KEPT_OUT_VAR: left.join(","),
             },
             "timeout": TOOL_SECONDS * 1000,
@@ -585,7 +582,7 @@ mod tests {
         assert_eq!(plan["model"], "gpt-5.1-codex");
         let config = &plan["config"];
         assert_eq!(config["mcp_servers.orden.args"], json!(["mcp"]));
-        assert_eq!(config["mcp_servers.orden.env_vars"], json!([TOKEN_VAR]));
+        assert!(config.get("mcp_servers.orden.env_vars").is_none());
         let enabled = config["mcp_servers.orden.enabled_tools"].as_array().expect("enabled");
         assert!(enabled.contains(&json!("read_note")));
         assert!(!enabled.contains(&json!("edit_note")));
@@ -608,11 +605,8 @@ mod tests {
         let words = codex_thread(None, None, &[], &orden, &folder);
         assert_eq!(words["config"], json!({}));
         let mut helped = codex_thread(Some(Mode::Full), None, &[], &orden, &folder);
-        with_thread(&mut helped, "orden-thread-1");
-        assert_eq!(
-            helped["config"]["mcp_servers.orden.env"],
-            json!({ THREAD_VAR: "orden-thread-1" })
-        );
+        with_token(&mut helped, "tok1");
+        assert_eq!(helped["config"]["mcp_servers.orden.env"], json!({ TOKEN_VAR: "tok1" }));
     }
     #[test]
     fn the_mcp_config_names_orden_alone_and_no_token() {
@@ -686,7 +680,7 @@ mod tests {
         assert_eq!(orden["args"], json!(["mcp"]));
         assert_eq!(orden["trust"], true);
         assert_eq!(orden["env"][TOKEN_VAR], "${ORDEN_MCP_TOKEN}");
-        assert_eq!(orden["env"][THREAD_VAR], "${ORDEN_MCP_THREAD}");
+        assert_eq!(orden["env"].as_object().map(serde_json::Map::len), Some(2));
         let included = orden["includeTools"].as_array().expect("included");
         assert!(included.contains(&json!("read_note")));
         assert!(!included.contains(&json!("edit_note")));
@@ -739,9 +733,9 @@ mod tests {
         let folder = PathBuf::from("ai");
         let narrowed = kept_out(&[], Some(&only));
         let mut thread = codex_thread(Some(Mode::Auto), None, &narrowed, &orden, &folder);
-        with_thread(&mut thread, "orden-thread-1");
+        with_token(&mut thread, "tok1");
         let env = &thread["config"]["mcp_servers.orden.env"];
-        assert_eq!(env[THREAD_VAR], "orden-thread-1");
+        assert_eq!(env[TOKEN_VAR], "tok1");
         assert_eq!(env[KEPT_OUT_VAR], left_out(Some(Mode::Auto), &narrowed));
         let gemini = gemini_settings(Some(Mode::Auto), &narrowed, &orden);
         assert_eq!(

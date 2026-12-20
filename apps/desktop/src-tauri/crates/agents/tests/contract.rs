@@ -2,7 +2,7 @@
 use orden_agents::approvals::{answer_telling, ask_with, kind_of, unless_allowed_telling, Asking};
 use orden_agents::grants::{kept_kind, Chat, Grant, Scope, Threads};
 use orden_agents::verbs::{Answer, ApprovalAnswer, Category, Event};
-use orden_agents::{may_ask_the_window, session_of, thread_of, Caller};
+use orden_agents::{is_thread, may_ask_the_window, session_of, Caller};
 
 #[test]
 fn a_session_is_read_only_when_it_is_a_short_plain_name() {
@@ -20,13 +20,29 @@ fn an_agent_asks_the_window_only_for_what_it_was_granted() {
     assert!(may_ask_the_window(&Caller::Reader, "edit_note").is_ok());
 }
 fn in_thread(thread: &str) -> Grant {
-    let asked = serde_json::json!({ "verb": "edit_note", "thread": thread });
-    match Caller::Agent(Box::new(Grant::own("contract-cc".into(), "CC")))
-        .in_thread(thread_of(&asked))
-    {
-        Caller::Agent(grant) => *grant,
-        Caller::Reader => panic!("an agent stays an agent"),
-    }
+    Grant { thread: Some(thread.into()), ..Grant::own("contract-cc".into(), "CC") }
+}
+#[test]
+fn a_call_reaches_the_window_as_the_agent_and_thread_its_token_holds_never_as_its_body_says() {
+    let said = serde_json::json!({
+        "verb": "edit_note",
+        "thread": "thread-b",
+        "agent": { "id": "other", "built_in": true },
+    });
+    let signed = |caller: &Caller| {
+        let mut asked = said.clone();
+        caller.sign(&mut asked).expect("signed");
+        asked
+    };
+    let held = signed(&Caller::Agent(Box::new(in_thread("thread-a"))));
+    assert_eq!(held["thread"], "thread-a");
+    assert_eq!(held["agent"]["id"], "contract-cc");
+    let unbound = signed(&Caller::Agent(Box::new(Grant::own("contract-cc".into(), "CC"))));
+    assert!(unbound.get("thread").is_none());
+    assert_eq!(unbound["agent"]["id"], "contract-cc");
+    let reader = signed(&Caller::Reader);
+    assert!(reader.get("thread").is_none() && reader.get("agent").is_none());
+    assert_eq!(reader["verb"], "edit_note");
 }
 fn asked(grant: &Grant, heard: &mut Vec<Event>) -> Option<String> {
     let asking = Asking::of(grant, Category::Writing, "Edit a.md".into(), "edit_note:a.md".into());
@@ -57,8 +73,7 @@ fn a_question_names_the_thread_whose_call_raised_it_and_its_answer_stays_there()
     assert_eq!(asked(&x, &mut heard), None);
     let bare = Grant::own("contract-cc".into(), "CC");
     assert!(asked(&bare, &mut heard).is_some());
-    assert_eq!(thread_of(&serde_json::json!({ "thread": "../x" })), None);
-    assert_eq!(thread_of(&serde_json::json!({ "thread": "x".repeat(81) })), None);
+    assert!(!is_thread("../x") && !is_thread(&"x".repeat(81)) && is_thread("thread-x"));
 }
 #[test]
 fn an_always_in_a_thread_covers_every_call_of_its_kind_in_that_thread_and_no_other() {
@@ -130,7 +145,8 @@ fn a_chat_is_told_to_the_window_whole_and_never_read_back_from_the_file() {
         told["chat"],
         serde_json::json!({ "mode": "plan", "without": ["browser_open"], "only": [], "space": "Work" })
     );
-    let threaded = Caller::Agent(Box::new(grant.clone())).in_thread(Some("thread-1".into()));
+    let threaded =
+        Caller::Agent(Box::new(Grant { thread: Some("thread-1".into()), ..grant.clone() }));
     assert_eq!(threaded.told().expect("told")["chat"], told["chat"]);
     grant.chat = Some(Chat { mode: "auto".into(), ..Chat::default() });
     let told = Caller::Agent(Box::new(grant)).told().expect("told");
@@ -156,7 +172,8 @@ fn a_verb_its_chat_keeps_out_is_refused_before_it_runs_and_the_session_verbs_nev
     for verb in ["read_note", "agent_status", "agent_pair", "agent_bye"] {
         assert!(orden_agents::in_its_chat(&caller, verb).is_ok(), "{verb}");
     }
-    let threaded = caller.in_thread(Some("thread-1".into()));
+    let threaded =
+        Caller::Agent(Box::new(Grant { thread: Some("thread-1".into()), ..grant.clone() }));
     assert!(orden_agents::in_its_chat(&threaded, "edit_note").is_err());
     grant.chat = None;
     assert!(orden_agents::in_its_chat(&Caller::Agent(Box::new(grant)), "edit_note").is_ok());
@@ -165,8 +182,10 @@ fn a_verb_its_chat_keeps_out_is_refused_before_it_runs_and_the_session_verbs_nev
 #[test]
 fn a_thread_ended_cancels_what_its_calls_run_and_no_other_threads() {
     let caller = |thread: Option<&str>| {
-        Caller::Agent(Box::new(Grant::own("contract-ending".into(), "Ending")))
-            .in_thread(thread.map(str::to_owned))
+        Caller::Agent(Box::new(Grant {
+            thread: thread.map(str::to_owned),
+            ..Grant::own("contract-ending".into(), "Ending")
+        }))
     };
     let mine = orden_agents::stop::since_for(&caller(Some("contract-thread-x")));
     let other = orden_agents::stop::since_for(&caller(Some("contract-thread-y")));

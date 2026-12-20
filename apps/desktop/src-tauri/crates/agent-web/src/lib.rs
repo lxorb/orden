@@ -54,7 +54,7 @@ fn run(app: &AppHandle, caller: &Caller, session: &str, verb: Verb) -> Answer {
                 tabs::bye(agent);
                 process::end_all(Some(agent));
             } else {
-                process::end_session(agent, session);
+                process::end_session(caller, session);
             }
             Answer::ok(verbs::Nothing {})
         }

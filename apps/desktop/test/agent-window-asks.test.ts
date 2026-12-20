@@ -39,7 +39,7 @@ const { clipboard } = await import('../src/lib/agent-host/src/clipboard')
 const { askReader } = await import('../src/lib/agent-host/src/ask')
 const { asking } = await import('../src/lib/agents/src/api')
 providePort('agents.reader', {
-  knows: (agent, id) => Promise.resolve(asking.knows(agent, id)),
+  knows: (agent, id, thread) => Promise.resolve(asking.knows(agent, id, thread)),
   waiting: (agent) => Promise.resolve(asking.of(agent).length),
   ask: (question) => Promise.resolve(asking.ask({ ...question, choices: [...question.choices] }).id),
   answer: (id, answer) => asking.answer(id, answer),

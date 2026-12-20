@@ -29,7 +29,7 @@ vi.mock('../../../ai-providers/src/api', async (importOriginal) => ({
   ai: { providers: [CLAUDE, CODEX] },
   usable: () => true,
 }))
-const { runAgent } = await import('./run')
+const { agentResult, runAgent } = await import('./run')
 const { helpers } = await import('./helpers.svelte')
 const ENDPOINT_PATIENCE = 30_000
 const DELIVERY = 5000
@@ -67,6 +67,16 @@ describe('a helper asked for through the endpoint', () => {
     expect(await answering).toMatchObject({ refused: expect.stringContaining('time to answer') })
     expect(world.turns).toBe(0)
     expect(helpers.all).toEqual([])
+  })
+})
+describe('a helper’s result', () => {
+  test('is told only to the thread that started it', async () => {
+    const theirs = { parent: 'thread-b', root: 'thread-b', depth: 1, provider: 'codex', model: '', description: '' }
+    helpers.all = [{ ...theirs, id: 'h-b', state: 'done', answer: 'Two herons.', started: 0 }]
+    expect(await agentResult({ agent: 'h-b' }, 'thread-b')).toMatchObject({ agent: 'h-b', state: 'done' })
+    for (const other of ['thread-a', null]) {
+      expect(await agentResult({ agent: 'h-b' }, other)).toEqual({ refused: 'there is no helper called "h-b"' })
+    }
   })
 })
 describe('a long-lived deadline', () => {

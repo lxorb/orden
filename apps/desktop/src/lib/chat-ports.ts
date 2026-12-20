@@ -47,7 +47,7 @@ if (__AI__)
   })
 if (__AI__)
   providePort('agents.reader', {
-    knows: (agent, id) => agentsApi().then(({ asking }) => asking.knows(agent, id)),
+    knows: (agent, id, thread) => agentsApi().then(({ asking }) => asking.knows(agent, id, thread)),
     waiting: (agent, thread) =>
       agentsApi().then(({ asking }) => asking.of(agent).filter((one) => one.thread === thread).length),
     ask: (question) => agentsApi().then(({ asking }) => asking.ask({ ...question, choices: [...question.choices] }).id),
