@@ -75,28 +75,31 @@ def asked_to_quit(pid: int) -> None:
         native_app._close_on_windows(pid)
     else:
         native_app._close_on_linux(pid)
-def note(app: App, root: str, name: str) -> tuple[pathlib.Path, str]:
+def on_disk(app: App, path: str) -> Any:
+    return app.eval(f"return await orden.invoke('read_note', {{ path: {json.dumps(path)} }})", 20)
+def note(app: App, root: str, name: str) -> tuple[str, str]:
     words = f"Words not yet saved {secrets.token_hex(6)}"
-    path = pathlib.Path(root) / name
-    made = app.eval(f"await orden.workspace.createNote({json.dumps(root)}, {json.dumps(name)}); return true", 30)
-    if made is not True or not path.is_file():
-        raise SystemExit(f"no note {path} was made: {made}")
+    made = app.eval(f"await orden.workspace.createNote({json.dumps(root)}, {json.dumps(name)}); return orden.workspace.active?.path ?? null", 30)
+    if not isinstance(made, str) or not made.endswith(name) or not isinstance(on_disk(app, made), str):
+        raise SystemExit(f"no note {name} was made in {root}: {made}")
     field = "const field = document.querySelector('.cm-content[contenteditable=true]'); if (!field) return null; field.focus();"
     if app.until(f"{field} return document.execCommand('insertText', false, {json.dumps(words)}) || null", 30) is not True:
-        raise SystemExit(f"the words could not be typed into {path}")
-    return path, words
-def unwritten(path: pathlib.Path, words: str, phase: str) -> None:
-    if words in path.read_text(encoding="utf-8"):
+        raise SystemExit(f"the words could not be typed into {made}")
+    return made, words
+def unwritten(app: App, path: str, words: str, phase: str) -> None:
+    if words in str(on_disk(app, path)):
         print(f"::warning::{phase}: the words were on disk before the quit, so this run does not show the quit writing them", flush=True)
     else:
         print(f"{phase}: the words are typed and not on disk yet", flush=True)
-def read_back(it: Drive, path: pathlib.Path, words: str, phase: str) -> list[str]:
-    if words not in path.read_text(encoding="utf-8"):
-        return [f"{phase}: the words typed just before the quit are not in {path.name} after it: {path.read_text(encoding='utf-8')[:200]!r}"]
+def read_back(it: Drive, path: str, words: str, phase: str) -> list[str]:
     app, _ = it.start(kept=True)
-    shown = f"const tab = orden.workspace.tabs.find((one) => one.path === {json.dumps(str(path))}); return tab?.doc?.includes({json.dumps(words)}) || null"
-    app.eval(f"await orden.workspace.openEntry({json.dumps(str(path))}); return true", 30)
-    wrong = [] if app.until(shown, 30) else [f"{phase}: started again, the app does not show the words in {path.name}"]
+    kept = on_disk(app, path)
+    if words not in str(kept):
+        wrong = [f"{phase}: the words typed just before the quit are not on disk after it: {str(kept)[:200]!r}"]
+    else:
+        shown = f"const tab = orden.workspace.tabs.find((one) => one.path === {json.dumps(path)}); return tab?.doc?.includes({json.dumps(words)}) || null"
+        app.eval(f"await orden.workspace.openEntry({json.dumps(path)}); return true", 30)
+        wrong = [] if app.until(shown, 30) else [f"{phase}: started again, the app does not show the words it holds on disk"]
     wrong += it.quit(f"{phase}, started again")
     if not wrong:
         print(f"{phase}: the words are on disk and the app started again shows them", flush=True)
@@ -104,12 +107,12 @@ def read_back(it: Drive, path: pathlib.Path, words: str, phase: str) -> list[str
 def unsaved(it: Drive) -> list[str]:
     app, root = it.start()
     path, words = note(app, root, "Quit unsaved.md")
-    unwritten(path, words, "unsaved")
+    unwritten(app, path, words, "unsaved")
     return it.quit("unsaved") or read_back(it, path, words, "unsaved")
 def twice(it: Drive) -> list[str]:
     app, root = it.start()
     path, words = note(app, root, "Quit twice.md")
-    unwritten(path, words, "twice")
+    unwritten(app, path, words, "twice")
     assert it.process is not None
     asked_to_quit(it.process.pid)
     wrong = it.quit("twice")
@@ -232,8 +235,8 @@ def tray(it: Drive) -> list[str]:
     print("tray: Quit in the menu bar's menu ended the app with 0", flush=True)
     return wrong + it.after("tray")
 def second(it: Drive) -> list[str]:
-    app, root = it.start()
-    handed = pathlib.Path(root) / "Handed.md"
+    it.start()
+    handed = pathlib.Path(tempfile.mkdtemp(prefix="orden-quit-ask-handed-")) / "Handed.md"
     handed.write_text("# Handed\n", encoding="utf-8")
     assert it.process is not None
     first = it.process
@@ -251,7 +254,7 @@ def second(it: Drive) -> list[str]:
     except subprocess.TimeoutExpired:
         try:
             other = endpoint(it.config, later.pid, "", 20, 60, key=False)
-            shown = other.until(f"return orden.workspace.tabs.some((one) => one.path === {json.dumps(str(handed))}) || null", 30)
+            shown = other.until(f"return orden.workspace.tabs.some((one) => String(one.path ?? '').endsWith({json.dumps(handed.name)})) || null", 30)
         except SystemExit as error:
             shown = f"it never answered: {error}"
     print(f"second: the quitting app ended with {code}; the start right after it {'opened' if shown is True else 'did not open'} {handed.name} ({shown})", flush=True)
@@ -259,6 +262,7 @@ def second(it: Drive) -> list[str]:
     it.stop()
     if later.poll() is None:
         ended(later)
+    shutil.rmtree(handed.parent, ignore_errors=True)
     wrong = [] if code == 0 else [f"second: the app asked to quit with a start right behind it ended with {code} (#2227)"]
     return wrong + ([] if shown is True else [f"second: the file handed to a start while the app quit was not opened: {shown} (#2227)"])
 DRIVES: dict[str, Callable[[Drive], list[str]]] = {"unsaved": unsaved, "terminal": terminal, "twice": twice, "tray": tray, "second": second}
