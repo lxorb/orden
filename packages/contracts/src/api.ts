@@ -194,6 +194,7 @@ export {
   todoNotes,
   timePlaces,
   syncStore,
+  unawaited,
   webPages,
   whenPortProvided,
   workspaceNotes,
@@ -258,7 +259,6 @@ export {
   runAgentVerb,
 } from './agents'
 export type { BackendPort, BackendPorts } from './backend'
-export { unawaited } from './backend'
 export {
   type ChatListed,
   type ChatPart,
