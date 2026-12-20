@@ -547,7 +547,14 @@ mod tests {
             .spawn()
             .unwrap();
         let wanted: Vec<String> = args.iter().map(|one| (*one).to_owned()).collect();
-        let found = arguments_of(child.id());
+        let mut found = None;
+        for _ in 0..50 {
+            found = arguments_of(child.id());
+            if found.as_ref() == Some(&wanted) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         let _ = child.kill();
         let _ = child.wait();
         assert_eq!(found, Some(wanted));
@@ -576,7 +583,14 @@ mod tests {
             let child = std::process::Command::new("sh").args(&args).spawn().unwrap();
             (child, args)
         };
-        let found = arguments_of(child.id());
+        let mut found = None;
+        for _ in 0..100 {
+            found = arguments_of(child.id());
+            if found.as_ref() == Some(&wanted) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         let _ = child.kill();
         let _ = child.wait();
         assert_eq!(found.as_ref().map(Vec::len), Some(wanted.len()));
