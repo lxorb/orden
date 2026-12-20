@@ -25,7 +25,6 @@ if (__DRIVEABLE__) {
     ordenApp: { account, nav, todos: () => import('./lib/tasks-model/src/api').then((one) => one.todos) },
   })
 }
-const app = mount(TodoApp, { target, props: { nav } })
+mount(TodoApp, { target, props: { nav } })
 markPainted('shell painted')
 void startup.shown()
-export default app

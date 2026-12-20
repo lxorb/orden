@@ -4,7 +4,7 @@ import { type Property, type PropertyKind, keyCalled, readProperties } from './p
 import { flowItem, scalar } from './yaml'
 
 export type ListItem = string | number | boolean | null | KeptItem
-export interface KeptItem {
+interface KeptItem {
   asWritten: string
   block?: true
 }

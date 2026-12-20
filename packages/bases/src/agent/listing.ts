@@ -5,7 +5,7 @@ import { type TodoistOptions, fromTodoist } from '../todoist'
 import type { Answer, Base, Context, Filter, Row, Value } from '../types'
 import { AgentError, type TaskOut, taskOut } from './tasks'
 
-export const VIEWS = ['todos', 'inbox', 'today', 'upcoming', 'logbook'] as const
+const VIEWS = ['todos', 'inbox', 'today', 'upcoming', 'logbook'] as const
 const everything = (filters?: Filter): Base => ({
   formulas: {},
   properties: {},

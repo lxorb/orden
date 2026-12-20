@@ -6,6 +6,9 @@ import listed from '../icon-sets.json'
 import budgets from '../phone-budgets.json'
 import { ICON_SETS } from '../src/lib/icons/src/api'
 
+const { ICON_SET_DATA } = (await import('../../../scripts/app-modules.mjs')) as unknown as {
+  ICON_SET_DATA: Record<string, string[]>
+}
 const APP = join(import.meta.dirname, '..')
 const read = (...parts: string[]) => readFileSync(join(APP, ...parts), 'utf8')
 describe('the icon sets an app is built with (#2286)', () => {
@@ -41,11 +44,7 @@ describe('the icon sets an app is built with (#2286)', () => {
   })
   test('are checked in every build the module guard makes, with what each set brings, and Orden Chat has a weight', () => {
     const guard = read('..', '..', 'scripts', 'app-modules.mjs')
-    const data = guard.slice(
-      guard.indexOf('export const ICON_SET_DATA = {'),
-      guard.indexOf('export async function check'),
-    )
-    for (const id of ICON_SET_IDS) expect(data, id).toMatch(new RegExp(`\\n  '?${id}'?: \\[`))
+    for (const id of ICON_SET_IDS) expect(Object.keys(ICON_SET_DATA), id).toContain(id)
     expect(guard).toContain("readFileSync(join(DESKTOP, 'icon-sets.json')")
     expect(guard).toContain('icon set, which icon-sets.json does not list for it')
     expect(guard).toContain('judge(BUDGETS, app, { webBytes: bytes })')
@@ -53,11 +52,9 @@ describe('the icon sets an app is built with (#2286)', () => {
     expect(chat?.webBytes?.most).toBeLessThan(10_000_000)
   })
   test('count the Lucide library as the lucide set, not the single icons an app imports by name', () => {
-    const guard = read('..', '..', 'scripts', 'app-modules.mjs')
-    const lucide = /\n {2}lucide: \[([^\]]*)\]/.exec(guard)?.[1] ?? ''
-    expect(lucide).toContain("'/lucide/dist/esm/lucide.mjs'")
-    expect(lucide).toContain("'/lucide/dist/esm/iconsAndAliases.mjs'")
-    expect(lucide).not.toContain("'/lucide/dist/esm/icons/")
-    expect(lucide).not.toContain('@lucide')
+    const lucide = ICON_SET_DATA.lucide ?? []
+    expect(lucide).toContain('/lucide/dist/esm/lucide.mjs')
+    expect(lucide).toContain('/lucide/dist/esm/iconsAndAliases.mjs')
+    expect(lucide.filter((mark) => mark.includes('/lucide/dist/esm/icons/') || mark.includes('@lucide'))).toEqual([])
   })
 })

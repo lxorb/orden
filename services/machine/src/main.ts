@@ -1,3 +1,4 @@
+import { ACTIVITY_EVERY_MS } from '@orden/online'
 import { existsSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -60,7 +61,7 @@ function main(): void {
     env: sessionEnv,
     pidsMax,
     cgroups: root ? Cgroups.open(pidsMax) : null,
-    activityEvery: numberOf(said('ACTIVITY_MS'), 30_000),
+    activityEvery: ACTIVITY_EVERY_MS,
     homeEvery: numberOf(said('HOME_MS'), 60 * 60_000),
     saveEvery: numberOf(said('SAVE_MS'), 5 * 60_000),
     holder: join(dirname(process.argv[1] ?? '.'), 'hold.cjs'),

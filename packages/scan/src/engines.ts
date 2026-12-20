@@ -50,17 +50,3 @@ export function isEngineAddress(url: string): boolean {
   const said = url.trim()
   return said.includes(WORDS) && isWebAddress(said.replaceAll(WORDS, 'orden'))
 }
-export function engineFor(name: string | null, search: string | null): Engine | null {
-  const called = name?.trim().toLowerCase()
-  const named = called ? ALL.find((one) => one.name.toLowerCase() === called) : undefined
-  if (named) return named
-  const site = search ? siteOf(search) : null
-  return site === null ? null : (ALL.find((one) => siteOf(one.url) === site) ?? null)
-}
-function siteOf(search: string): string | null {
-  try {
-    return new URL(search.replaceAll(WORDS, 'orden')).hostname.replace(/^www\./, '')
-  } catch {
-    return null
-  }
-}

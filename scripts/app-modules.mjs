@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { judge } from './phone-budget.mjs'
 
 const DESKTOP = join(fileURLToPath(new URL('..', import.meta.url)), 'apps', 'desktop')
-export async function builtOf(app, platform = 'android') {
+async function builtOf(app, platform = 'android') {
   process.env.ORDEN_APP = app
   process.env.TAURI_ENV_PLATFORM = platform
   const { build } = await import(pathToFileURL(createRequire(join(DESKTOP, 'package.json')).resolve('vite')).href)
@@ -33,7 +33,7 @@ export async function builtOf(app, platform = 'android') {
   }
   return { held, parts, rendered, files, bytes }
 }
-export async function modulesOf(app, platform = 'android') {
+async function modulesOf(app, platform = 'android') {
   return (await builtOf(app, platform)).held
 }
 const AI = [
@@ -48,7 +48,7 @@ const AI = [
   'agent-protocol',
 ]
 const LEFT = JSON.parse(readFileSync(join(DESKTOP, 'left-out.json'), 'utf8'))
-export const KEPT_OUT = Object.fromEntries(Object.entries(LEFT).map(([app, names]) => [app, [...AI, ...names]]))
+const KEPT_OUT = Object.fromEntries(Object.entries(LEFT).map(([app, names]) => [app, [...AI, ...names]]))
 const ICON_SETS = JSON.parse(readFileSync(join(DESKTOP, 'icon-sets.json'), 'utf8'))
 const BUDGETS = JSON.parse(readFileSync(join(DESKTOP, 'phone-budgets.json'), 'utf8'))
 export const ICON_SET_DATA = {
@@ -66,7 +66,7 @@ function heaviest(parts) {
     .map(([name, size]) => `${name} ${size}`)
     .join(', ')
 }
-export async function check(app) {
+async function check(app) {
   const kept = KEPT_OUT[app]
   if (!kept) return [`${app} has no list of modules to keep out`]
   try {

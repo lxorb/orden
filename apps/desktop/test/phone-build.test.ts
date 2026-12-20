@@ -2,8 +2,8 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { describe, expect, test } from 'vitest'
+import { judge, watch } from '../../../scripts/phone-budget.mjs'
 import budgets from '../phone-budgets.json'
 import { ORDEN_APPS } from '../app-build'
 
@@ -24,16 +24,8 @@ interface Row {
   reached?: boolean
   said: string
 }
-function judged(table: unknown, app: string, measured: Record<string, number>, how = 'judge'): Row[] {
-  const script = `import * as budget from ${JSON.stringify(pathToFileURL(join(ROOT, 'scripts', 'phone-budget.mjs')).href)}
-console.log(JSON.stringify(budget.${how}(JSON.parse(process.argv[1]), process.argv[2], JSON.parse(process.argv[3]))))`
-  const said = execFileSync(
-    'node',
-    ['--input-type=module', '-e', script, JSON.stringify(table), app, JSON.stringify(measured)],
-    { encoding: 'utf8' },
-  )
-  return JSON.parse(said) as Row[]
-}
+const judged = (table: unknown, app: string, measured: Record<string, number>, how = judge): Row[] =>
+  how(table, app, measured)
 function versionOf(ref: string, run: string): Record<string, string> {
   const out = join(mkdtempSync(join(tmpdir(), 'orden-version-')), 'out')
   execFileSync('bash', [join(ROOT, 'scripts', 'build-version.sh')], {
@@ -71,11 +63,11 @@ describe('a phone budget (#2286)', () => {
   })
   test('a measure with only a target is watched and said, never a gate', () => {
     const watched = { track: { coldStartP50: { target: 1500 }, memoryPss: { most: 185, target: 220 } } }
-    const [total, ...rest] = judged(watched, 'track', { coldStartP50: 1700, memoryPss: 300 }, 'watch')
+    const [total, ...rest] = judged(watched, 'track', { coldStartP50: 1700, memoryPss: 300 }, watch)
     expect(rest).toEqual([])
     expect(total).toMatchObject({ gate: 'coldStartP50', passed: true, reached: false })
     expect(total?.said).toBe('coldStartP50 1,700, watched and not a gate, target 1,500 not reached')
-    expect(judged(watched, 'track', { coldStartP50: 1400 }, 'watch')[0]?.reached).toBe(true)
+    expect(judged(watched, 'track', { coldStartP50: 1400 }, watch)[0]?.reached).toBe(true)
     expect(judged(watched, 'track', { coldStartP50: 1400 })[0]).toMatchObject({ passed: false })
   })
   test('is held for everything a drive measures, in every app that has a drive', () => {

@@ -205,7 +205,7 @@ export interface Vault extends VaultMeta {
   members: number
   shared: boolean
 }
-export const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, manager: 2, owner: 3 }
+const ROLE_RANK: Record<Role, number> = { viewer: 0, editor: 1, manager: 2, owner: 3 }
 export function atLeast(role: Role, wanted: Role): boolean {
   return ROLE_RANK[role] >= ROLE_RANK[wanted]
 }

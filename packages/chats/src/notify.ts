@@ -16,7 +16,7 @@ export interface Heard {
   mentions: readonly Mention[]
   repliesTo?: Who | null
 }
-export interface Hearing {
+interface Hearing {
   notify: Notify | null
   mutedUntil: number | null
   members: number
@@ -38,7 +38,6 @@ export interface Asked {
 export type Ping = 'show' | 'own' | 'seen' | 'muted' | 'level' | 'dnd' | 'hours'
 export type Call = 'name' | 'everyone' | 'here' | 'reply'
 export const MUTED_FOR_GOOD = Number.MAX_SAFE_INTEGER
-export const DESKTOP_ACTIVE_WITHIN = 2 * 60 * 1000
 const DAY_MINUTES = 24 * 60
 export const levelOf = (notify: Notify | null, members: number): Notify =>
   notify ?? (members > MENTIONS_ONLY_PAST ? 'mentions' : 'all')
@@ -68,7 +67,6 @@ export function decide(asked: Asked): Ping {
   if (hush.dndUntil !== null && hush.dndUntil > moment.now) return 'dnd'
   return inHours(hush.hours, moment) ? 'show' : 'hours'
 }
-export const owesPush = (ping: Ping, desktopActive: boolean): boolean => ping === 'show' && !desktopActive
 export function isHours(value: unknown): value is Hours {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const { days, from, to } = value as Record<string, unknown>

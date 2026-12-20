@@ -8,9 +8,9 @@ export interface ClipOrigin {
   tags: string[]
 }
 const LONGEST_TITLE = 300
-export const UNTITLED = 'Untitled'
-export const clipTitle = (title: string): string => oneLine(title).slice(0, LONGEST_TITLE).trim() || UNTITLED
-export function clipFrontMatter(origin: ClipOrigin, clipped: Date, more: readonly FrontMatterRow[] = []): string {
+const UNTITLED = 'Untitled'
+const clipTitle = (title: string): string => oneLine(title).slice(0, LONGEST_TITLE).trim() || UNTITLED
+function clipFrontMatter(origin: ClipOrigin, clipped: Date, more: readonly FrontMatterRow[] = []): string {
   return writeFrontMatter([
     ['source', origin.url],
     ['title', origin.title],

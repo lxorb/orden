@@ -11,8 +11,7 @@ interface Tool {
   parseSymbolized(output: string): (Resolved | null)[]
   framesToSymbolize(report: unknown, symbolsFile: string): Map<string, string>
 }
-const TOOL = new URL('../../../scripts/crash-reports.mjs', import.meta.url).href
-const tool = (await import(TOOL)) as Tool
+const tool = (await import('../../../scripts/crash-reports.mjs')) as Tool
 const GROUP = {
   signature: '0123456789abcdef',
   kind: 'freeze',

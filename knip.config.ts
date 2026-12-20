@@ -13,8 +13,18 @@ function svelte(text: string): string {
   const loaded = [...markup.matchAll(LOADED)].map(([, , path = '']) => `void import('${path}').then(Object.keys)`)
   return [...scripts, ...loaded].join(';\n')
 }
+const loadedByPath = ['scripts/ratchets/*.ts', 'apps/desktop/src/lib/pass-sync/src/test-device.ts']
+const loadedByWorkers = [
+  'apps/desktop/src/lib/showcase/src/site-worker.ts',
+  'apps/desktop/src/lib/showcase/src/preview-worker.ts',
+]
+const loadedByBuild = ['apps/desktop/src/dir-auto.ts']
 export default {
   compilers: { svelte },
+  includeEntryExports: true,
+  ignoreIssues: Object.fromEntries(
+    [...loadedByPath, ...loadedByWorkers, ...loadedByBuild].map((file) => [file, ['exports' as const]]),
+  ),
   ignore: [
     'apps/desktop/public/sw.js',
     'apps/desktop/src-tauri/crates/web/src/web_state/scripts/*.js',

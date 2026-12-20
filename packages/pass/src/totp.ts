@@ -1,4 +1,4 @@
-export const TOTP_ALGORITHMS = ['SHA1', 'SHA256', 'SHA512'] as const
+const TOTP_ALGORITHMS = ['SHA1', 'SHA256', 'SHA512'] as const
 export type TotpAlgorithm = (typeof TOTP_ALGORITHMS)[number]
 export interface Totp {
   secret: string

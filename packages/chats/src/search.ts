@@ -56,14 +56,6 @@ export function parseSearch(query: string, today: string): SearchQuery {
   }
   return out
 }
-export const hasModifiers = (query: SearchQuery): boolean =>
-  query.from.length > 0 ||
-  query.in.length > 0 ||
-  query.has.length > 0 ||
-  query.isReply ||
-  query.mentions.length > 0 ||
-  query.since !== undefined ||
-  query.until !== undefined
 function word(out: SearchQuery, token: string, today: string) {
   if (!/[\p{L}\p{N}]/u.test(token)) return
   if (token.length > 1 && token.startsWith('-')) {

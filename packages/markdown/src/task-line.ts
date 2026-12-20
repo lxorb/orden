@@ -49,7 +49,7 @@ export type FieldName =
   | 'remind'
   | 'assignee'
   | 'block'
-export type FieldForm = 'emoji' | 'bracket' | 'paren' | 'tag' | 'caret'
+type FieldForm = 'emoji' | 'bracket' | 'paren' | 'tag' | 'caret'
 export interface FieldToken {
   field: FieldName | 'tag' | 'other'
   form: FieldForm

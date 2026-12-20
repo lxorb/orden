@@ -1,7 +1,7 @@
 import type { Item } from './types'
 import { idsByPassword, watchedLogins } from './monitor'
 
-export interface FetchedResponse {
+interface FetchedResponse {
   ok: boolean
   status: number
   text(): Promise<string>
@@ -26,8 +26,8 @@ export interface Breach {
   date: string
   dataClasses: string[]
 }
-export const RANGE_URL = 'https://api.pwnedpasswords.com/range/'
-export const BREACHED_ACCOUNT_URL = 'https://haveibeenpwned.com/api/v3/breachedaccount/'
+const RANGE_URL = 'https://api.pwnedpasswords.com/range/'
+const BREACHED_ACCOUNT_URL = 'https://haveibeenpwned.com/api/v3/breachedaccount/'
 export async function sha1Hex(text: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-1', new TextEncoder().encode(text))
   return [...new Uint8Array(digest)]

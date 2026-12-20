@@ -68,12 +68,12 @@ const look = EditorView.baseTheme({
   '.cm-agent-mark-warning': { textDecorationColor: 'var(--warning, #c80)' },
   '.cm-agent-mark-info': { textDecorationColor: 'var(--accent, #66f)' },
 })
-export function offsetOf(state: EditorState, place: Place): number {
+function offsetOf(state: EditorState, place: Place): number {
   const doc = state.doc
   const line = doc.line(Math.min(Math.max(1, Math.floor(place.line)), doc.lines))
   return line.from + Math.min(Math.max(0, Math.floor(place.ch)), line.length)
 }
-export function placeOf(state: EditorState, offset: number): Place {
+function placeOf(state: EditorState, offset: number): Place {
   const line = state.doc.lineAt(Math.min(Math.max(0, offset), state.doc.length))
   return { line: line.number, ch: offset - line.from }
 }

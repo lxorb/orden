@@ -83,14 +83,6 @@ function sortedEntries(entries: readonly EntryView[]): string {
       .map((entry) => [entry.id, entry.kind, entry.parent, entry.name, entry.pos ?? null]),
   )
 }
-function sortedTexts(texts: Record<string, string>): string {
-  return JSON.stringify(Object.entries(texts).sort(([a], [b]) => (a < b ? -1 : 1)))
-}
-export function sameView(one: View, other: View): boolean {
-  return (
-    sortedEntries(one.entries) === sortedEntries(other.entries) && sortedTexts(one.texts) === sortedTexts(other.texts)
-  )
-}
 export function judge(
   book: Ledger,
   account: AccountView,

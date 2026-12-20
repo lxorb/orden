@@ -19,7 +19,7 @@ const CARRIED = {
 const SCHEMES = { orden: 'orden', notes: 'orden', track: 'orden-track', todo: 'orden-todo', chat: 'orden-chat' }
 const EVERY = [...new Set(Object.values(CARRIED).flat())]
 const full = (name) => (name.includes('.') ? name : `${OURS}${name}`)
-export function judge(app, manifest, links = false) {
+function judge(app, manifest, links = false) {
   const carried = CARRIED[app]
   if (!carried) return [`${app} has no list of what its manifest carries`]
   const names = new Set([...manifest.matchAll(/android:name(?:\(0x[0-9a-f]+\))?="([^"]+)"/g)].map((one) => one[1]))

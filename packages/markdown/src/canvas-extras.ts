@@ -102,7 +102,6 @@ function entryOf(entry: unknown): { print: string | null; generation: number } |
   if (buried) return { print: null, generation }
   return at > 0 ? { print: entry.slice(0, at), generation } : null
 }
-export const noExtras = (): Extras => none()
 export function extrasFrom(
   parsed: Fields,
   nodes: ReadonlySet<string>,

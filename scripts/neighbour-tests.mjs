@@ -92,7 +92,7 @@ export function packageNeighbours(changed, sources, modules) {
   )
 }
 
-export function packageSources(root) {
+function packageSources(root) {
   const files = execFileSync('git', ['ls-files', '-coz', '--exclude-standard', 'packages', 'services'], {
     cwd: root,
     encoding: 'utf8',

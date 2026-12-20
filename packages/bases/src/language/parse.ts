@@ -10,8 +10,8 @@ import { repeatAt } from './repeat'
 import { askedTime, type Clock, clockedDay, clockOf, dayAt, timeAt, whenAt } from './when'
 import { bare, type Word, wordsOf } from './words'
 
-export type ChipKind = 'when' | 'repeat' | 'priority' | 'tag' | 'assignee' | 'remind' | 'deadline' | 'duration'
-export interface Chip {
+type ChipKind = 'when' | 'repeat' | 'priority' | 'tag' | 'assignee' | 'remind' | 'deadline' | 'duration'
+interface Chip {
   kind: ChipKind
   from: number
   to: number

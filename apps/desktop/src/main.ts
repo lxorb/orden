@@ -48,6 +48,5 @@ mark('mounting')
 watchFirstInput()
 watchPresses()
 holdComposingKeys()
-const app = mount(App, { target })
+mount(App, { target })
 markPainted('shell painted')
-export default app

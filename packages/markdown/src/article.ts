@@ -7,7 +7,7 @@ import { SELECTED } from './snapshot'
 export type ClipKind = ClipOrigin['kind']
 const CONTROLS = ['.mw-editsection', '.editsection']
 const NOT_CONTENT = [...NEVER, 'input:not([type="checkbox"])', '[aria-hidden="true"]', ...CONTROLS].join(',')
-export type Origin = ClipOrigin
+type Origin = ClipOrigin
 export interface Source extends Origin {
   html: string
 }

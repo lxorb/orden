@@ -6,7 +6,6 @@ import { rowsOf } from '../note-rows'
 import { scanRows } from '../scan'
 import {
   AgentError,
-  atOf,
   clockOf,
   editedBase,
   editedTask,
@@ -17,13 +16,12 @@ import {
   quickWords,
   wallClock,
   queryBase,
-  readAt,
   rowPlace,
   rowWords,
   taskChange,
-  taskOut,
   withProperties,
 } from '.'
+import { atOf, readAt, taskOut } from './tasks'
 import { type TaskChange, taskLine } from '@orden/markdown/task-edits'
 
 const context = { today: '2026-10-04', now: '2026-10-04T09:00:00' }

@@ -1,7 +1,7 @@
 import { flowItems, listItem, uncommented, unquoted } from './yaml'
 
-export type ChartKind = 'bar' | 'line' | 'scatter' | 'pie' | 'donut' | 'radar' | 'polar'
-export interface Series {
+type ChartKind = 'bar' | 'line' | 'scatter' | 'pie' | 'donut' | 'radar' | 'polar'
+interface Series {
   title: string
   data: number[]
 }

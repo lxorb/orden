@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hasModifiers, hasOf, type Hit, matches, parseSearch, type SearchQuery } from './search'
+import { hasOf, type Hit, matches, parseSearch, type SearchQuery } from './search'
 import type { Message, Who } from './types'
 import { fileNameOf } from './file-name'
 
@@ -77,11 +77,6 @@ describe('parseSearch', () => {
   it('runs an unclosed quote to the end, and asks nothing of a dash alone', () => {
     expect(parseSearch('"page 4 - ', TODAY)).toEqual(query({ phrases: ['page 4 -'] }))
     expect(parseSearch('- ""', TODAY)).toEqual(query({}))
-  })
-  it('says when a query asks more than words', () => {
-    expect(hasModifiers(parseSearch('just words', TODAY))).toBe(false)
-    expect(hasModifiers(parseSearch('words is:reply', TODAY))).toBe(true)
-    expect(hasModifiers(parseSearch('before:2026-01-01', TODAY))).toBe(true)
   })
 })
 const EMIL: Who = 'user:emil'

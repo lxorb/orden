@@ -19,7 +19,7 @@ function lineAt(text: string, from: number): string {
   const end = text.indexOf('\n', from)
   return text.slice(from, end === -1 ? text.length : end).replace(/\r$/, '')
 }
-export function taskIn(text: string, space: string, path: string, anchor: { line: number; hash: string }): Row {
+function taskIn(text: string, space: string, path: string, anchor: { line: number; hash: string }): Row {
   const found = findTask(taskRowsOfText(space, path, text), anchor)
   if (!found?.anchor) throw new AgentError('not_found', 'that task is not in the note any more: list_tasks again')
   return found

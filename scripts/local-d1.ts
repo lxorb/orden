@@ -5,7 +5,7 @@ const SYNC = resolve(import.meta.dirname, '../services/sync')
 const WRANGLER = join(SYNC, 'node_modules/wrangler/bin/wrangler.js')
 const CONFIG = 'wrangler.jsonc'
 const ROOM = 512 * 1024 * 1024
-export function wrangler(args: string[]): string {
+function wrangler(args: string[]): string {
   const done = spawnSync(process.execPath, [WRANGLER, ...args], {
     cwd: SYNC,
     encoding: 'utf8',

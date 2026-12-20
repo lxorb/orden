@@ -1,5 +1,4 @@
 export const MOST_BODY = 16_000
-export const LONG_PASTE = 4000
 export const MOST_FILES = 10
 export const MOST_FILE_BYTES = 2 * 1024 * 1024 * 1024
 export const WAVE_BARS = 64

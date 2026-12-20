@@ -26,7 +26,7 @@ export const tagPath = (tag: string): string =>
     .split('/')
     .filter((segment) => segment !== '')
     .join('/')
-export function tagUnder(tag: string, wanted: string): boolean {
+function tagUnder(tag: string, wanted: string): boolean {
   const path = tagPath(tag)
   return path === wanted || path.startsWith(`${wanted}/`)
 }

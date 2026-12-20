@@ -1,6 +1,5 @@
 import { base64, unbase64, utf8 } from './bytes'
 
-export { isSignature, isSignPub } from './shape'
 export interface Signer {
   pub: string
   priv: JsonWebKey

@@ -22,7 +22,7 @@ import type { TrustProblem } from './trust-problem'
 import { madeVaultRow } from './vault-made'
 
 const at = (vault: string, id: string) => `${vault}\n${id}`
-export class MemoryRows implements DeviceRows {
+class MemoryRows implements DeviceRows {
   keyringRow: KeyringRow | null = null
   readonly vaultRows = new Map<string, VaultRow>()
   readonly itemRows = new Map<string, ItemRow>()

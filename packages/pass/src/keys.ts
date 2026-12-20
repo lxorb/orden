@@ -22,7 +22,7 @@ import type { Keyring, PasswordSeal, SignSeal } from './keyring'
 import { newSigner, type Signer } from './sign'
 import type { Envelope, VaultMeta } from './types'
 
-export { keyringIn, type Keyring, type PasswordSeal, type SignSeal } from './keyring'
+export { keyringIn, type Keyring } from './keyring'
 export interface Opened {
   root: Uint8Array<ArrayBuffer>
   pair: Pair
@@ -281,7 +281,7 @@ function envelopeFrom(text: string): Envelope {
   if (envelope === null) throw new Error('pass: unreadable item')
   return envelope
 }
-export async function sealItemKey(
+async function sealItemKey(
   vaultKey: Uint8Array<ArrayBuffer>,
   vaultId: string,
   itemId: string,
@@ -289,7 +289,7 @@ export async function sealItemKey(
 ): Promise<string> {
   return await seal(vaultKey, itemKey, 'item-key', vaultId, itemId)
 }
-export async function openItemKey(
+async function openItemKey(
   vaultKey: Uint8Array<ArrayBuffer>,
   vaultId: string,
   itemId: string,
@@ -299,7 +299,7 @@ export async function openItemKey(
   if (itemKey.length !== 32) throw new Error('pass: unreadable item')
   return itemKey
 }
-export async function sealItemBody(
+async function sealItemBody(
   itemKey: Uint8Array<ArrayBuffer>,
   vaultId: string,
   itemId: string,
@@ -316,6 +316,7 @@ export async function sealItemBody(
   const sealed = await sealBytes(itemKey, JSON.stringify(envelope), 'item', ...context)
   return base64(joined(head, sealed))
 }
+/** @public */
 export async function openItemBody(
   itemKey: Uint8Array<ArrayBuffer>,
   vaultId: string,

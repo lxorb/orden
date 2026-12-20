@@ -29,7 +29,6 @@ if (__DRIVEABLE__) {
     ordenApp: { account, nav, time: () => import('./lib/time/src/time.svelte').then((one) => one.time) },
   })
 }
-const app = mount(TrackApp, { target, props: { screens, nav } })
+mount(TrackApp, { target, props: { screens, nav } })
 markPainted('shell painted')
 void startup.shown()
-export default app

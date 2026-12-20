@@ -16,7 +16,7 @@ import {
 import { enterCgroup } from './limits'
 import { Ring } from './ring'
 
-export const HELD = 4 * 1024 * 1024
+const HELD = 4 * 1024 * 1024
 const PART = 64 * 1024
 const BEHIND = 1024 * 1024
 function hold(spec: Spec, env: Record<string, string>): void {

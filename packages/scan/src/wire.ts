@@ -148,7 +148,7 @@ const isStamp = (value: unknown): value is Stamp =>
   isRecord(value) && isCount(value.size) && isCount(value.mtime) && isCount(value.ctime)
 const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((one) => typeof one === 'string')
-export function indexedOf(value: unknown): IndexedNote | null {
+function indexedOf(value: unknown): IndexedNote | null {
   if (!isRecord(value)) return null
   const fields =
     typeof value.path === 'string' &&

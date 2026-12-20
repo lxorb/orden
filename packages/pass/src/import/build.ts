@@ -57,7 +57,7 @@ export function pick(record: Readonly<Record<string, string>>, ...names: string[
   }
   return ''
 }
-export function newId(): string {
+function newId(): string {
   return globalThis.crypto.randomUUID()
 }
 export function fieldKindOf(kind: string): FieldKind {
@@ -189,7 +189,7 @@ export function cardOf(parts: CardParts): Card {
     fields: parts.fields ?? [],
   }
 }
-export function brandOf(number: string): CardBrand {
+function brandOf(number: string): CardBrand {
   const digits = number.replace(/\D/g, '')
   if (digits.startsWith('4')) return 'visa'
   if (/^(5[1-5]|2(2[2-9]|[3-6]\d|7[01]|720))/.test(digits)) return 'mastercard'
@@ -227,7 +227,7 @@ export function expiryOf(text: string, year?: string): string {
   return ''
 }
 const IDENTITY_KEYS = new Set<string>(Object.values(IDENTITY_FIELDS).flat())
-export function isIdentityKey(key: string): key is IdentityKey {
+function isIdentityKey(key: string): key is IdentityKey {
   return IDENTITY_KEYS.has(key)
 }
 export interface IdentityParts {
@@ -285,7 +285,7 @@ export function itemOf(content: Content, parts: ItemParts = {}): ImportedItem {
     folder: folder === '' ? null : folder,
   }
 }
-export function isEmptyContent(content: Content): boolean {
+function isEmptyContent(content: Content): boolean {
   if (content.title !== '' || content.note !== '' || content.fields.length > 0) return false
   switch (content.kind) {
     case 'login':

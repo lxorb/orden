@@ -2,7 +2,7 @@ import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { base64, fromUtf8, joined, randomBytes, unbase64, utf8 } from './bytes'
 import { type KdfParams, kdfParamsIn } from './kdf'
 
-export { KdfTooCostly, kdfParamsIn, PASSWORD_KDF, PIN_KDF, type KdfParams } from './kdf'
+export { kdfParamsIn, PASSWORD_KDF, PIN_KDF, type KdfParams } from './kdf'
 export type Label =
   | 'root'
   | 'private'

@@ -14,7 +14,7 @@ export const MOST_PAGE = 500
 export const MOST_LINKS = 500
 export const MOST_LINK_VIEWS = 100
 export const LONGEST_LINK = 30 * 24 * 60 * 60 * 1000
-export const LONGEST_EMAIL = 254
+const LONGEST_EMAIL = 254
 export const LONGEST_NAME = 200
 export const MOST_HANDOVERS = 50
 export const MEMBER_STATES = ['pending', 'active', 'confirm'] as const
@@ -165,7 +165,7 @@ export function keyProofIn(value: unknown): KeyProof | null {
   if (!isSignPub(by) || !isSignature(sig) || !(vouch === null || isSignature(vouch))) return null
   return { by, sig, vouch }
 }
-export function handoverIn(value: unknown): Handover | null {
+function handoverIn(value: unknown): Handover | null {
   const raw = fieldsOf(value)
   if (raw === null) return null
   const { to, sig } = raw

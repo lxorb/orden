@@ -20,9 +20,7 @@ import { parseSafari } from './safari'
 import { extensionOf, needsZip, type SourceId } from './sources'
 import type { Imported } from './types'
 
-export type { Imported, ImportedItem, ImportedVault, Skipped } from './types'
-export type { Files } from './build'
-export { ImportError } from './build'
+export type { Imported } from './types'
 export { SOURCES, SOURCE_IDS, needsZip, sourceOf } from './sources'
 export type { Source, SourceId } from './sources'
 type Parser = (data: string | Files) => Imported

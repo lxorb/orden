@@ -1,6 +1,5 @@
 import type { Term } from './types'
 
-export const TERM_EXTENSION = '.term'
 const LONGEST_ID = 200
 const LONGEST_ICON = 2048
 const iconField = (value: unknown): string | null =>

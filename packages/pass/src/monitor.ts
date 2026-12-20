@@ -22,14 +22,14 @@ export function activeLogins(items: readonly Item[]): LoginItem[] {
 export function watchedLogins(items: readonly Item[]): LoginItem[] {
   return activeLogins(items).filter((item) => item.monitored)
 }
-export function hasTwoFactor(login: Login): boolean {
+function hasTwoFactor(login: Login): boolean {
   return (
     login.totp.trim() !== '' ||
     login.passkeys.length > 0 ||
     login.fields.some((field) => field.kind === 'totp' && field.value.trim() !== '')
   )
 }
-export function offersTwoFactorFor(login: Login): boolean {
+function offersTwoFactorFor(login: Login): boolean {
   return login.websites.some((website) => {
     const site = siteOf(website.url)
     return site !== null && offersTwoFactor(site)

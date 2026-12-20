@@ -1,16 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  type Asked,
-  callOf,
-  decide,
-  type Hours,
-  inHours,
-  isHours,
-  levelOf,
-  MUTED_FOR_GOOD,
-  owesPush,
-  type Ping,
-} from './notify'
+import { type Asked, callOf, decide, type Hours, inHours, isHours, levelOf, MUTED_FOR_GOOD, type Ping } from './notify'
 import type { Mention, Notify } from './types'
 
 const ME = 'user:me'
@@ -148,13 +137,6 @@ describe('inHours', () => {
     const weekends: Hours = { days: [0, 6], from: 0, to: 0 }
     expect(inHours(weekends, at(6, 13))).toBe(true)
     expect(inHours(weekends, at(1, 13))).toBe(false)
-  })
-})
-describe('owesPush', () => {
-  it('pushes only what pings and only where no desktop was active', () => {
-    expect(owesPush('show', false)).toBe(true)
-    expect(owesPush('show', true)).toBe(false)
-    expect(owesPush('hours', false)).toBe(false)
   })
 })
 describe('checks', () => {

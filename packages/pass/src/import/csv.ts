@@ -58,7 +58,7 @@ export function csvRecords(text: string): CsvRecord[] {
 export function csvHeader(text: string): string[] {
   return (csvRows(text)[0] ?? []).map((name) => name.trim())
 }
-export function csvCell(value: string): string {
+function csvCell(value: string): string {
   return /[",\r\n]/.test(value) || /^\s|\s$/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
 }
 export function csvText(rows: readonly (readonly string[])[]): string {

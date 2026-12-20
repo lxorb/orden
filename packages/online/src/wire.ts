@@ -6,10 +6,8 @@ export const MOST_SOCKETS = 25
 export const MOST_SESSIONS = 8
 export const INPUT_RATE = 100
 export const MOST_INPUT = 64 * 1024
-export const MOST_BEHIND = 1024 * 1024
-export const KEPT_OUTPUT = 1024 * 1024
 export const SCROLLBACK = 5000
-export const MOST_CELLS = 1000
+const MOST_CELLS = 1000
 export function inputChunks(data: string, most = MOST_INPUT): string[] {
   const chunks: string[] = []
   let from = 0
@@ -29,7 +27,7 @@ export function inputChunks(data: string, most = MOST_INPUT): string[] {
   return chunks
 }
 export type ImageKind = 'png' | 'jpeg' | 'gif' | 'webp'
-export const IMAGE_KINDS: readonly ImageKind[] = ['png', 'jpeg', 'gif', 'webp']
+const IMAGE_KINDS: readonly ImageKind[] = ['png', 'jpeg', 'gif', 'webp']
 export const MOST_IMAGE = 16 * 1024 * 1024
 export const IMAGE_PART = (MOST_INPUT / 4) * 3
 export const isImageId = (value: unknown): value is string =>
@@ -55,7 +53,7 @@ export interface Restored {
   at: number
   program: string | null
 }
-export interface Person {
+interface Person {
   who: string
   device: string
   typing: boolean
@@ -96,7 +94,7 @@ export type ServerFrame =
   | { t: 'hold' }
 export const HOLD_GRACE = 30_000
 export const HOLD_QUIET = 45_000
-export type Note = 'restore' | 'disk'
+type Note = 'restore' | 'disk'
 const NOTES: readonly Note[] = ['restore', 'disk']
 export const text = (value: ClientFrame | ServerFrame): string => JSON.stringify(value)
 export function outFrame(seq: number, data: Uint8Array): Uint8Array {

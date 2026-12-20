@@ -13,11 +13,9 @@ export {
   syncStep1,
   syncStep1Of,
   syncStep2Of,
-  type SyncMessage,
   syncUpdate,
   TEXT,
   tokenOf,
   tokenProtocolOf,
   unattended,
 } from './wire'
-export { fold, type Replacement } from './fold'

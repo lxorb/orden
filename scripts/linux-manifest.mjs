@@ -65,7 +65,7 @@ const PATCHED = [
   ['tauri-runtime-cef', 'linux/tauri-runtime-cef'],
   ['winit-win32', 'patches/winit-win32'],
 ]
-export function linuxManifest(app) {
+function linuxManifest(app) {
   app = app.replace(/\r\n/g, '\n')
   const pins = pinsOf(app)
   const lines = app.split('\n')

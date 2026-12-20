@@ -25,7 +25,7 @@ function tokenBlock(css: string, selector: string): string {
   if (closed === -1) throw new Error(`the \`${selector}\` block in tokens.css does not close`)
   return css.slice(opened, closed)
 }
-export function tighten(css: string): string {
+function tighten(css: string): string {
   let out = ''
   let at = 0
   while (at < css.length) {

@@ -552,13 +552,6 @@ function hiddenLines(text: string, rows: readonly Row[]): Set<number> {
   return hidden
 }
 export const commentedLines = (text: string): Set<number> => hiddenLines(text, rowsOf(text))
-export function* wordRows(text: string): Generator<Row> {
-  const rows = rowsOf(text)
-  const hidden = hiddenLines(text, rows)
-  for (const row of rows) {
-    if (!row.code && !row.matter && !hidden.has(row.line)) yield row
-  }
-}
 export interface HeadingRow {
   level: number
   text: string
@@ -618,7 +611,7 @@ const OWN_BLOCK =
   /^ {0,3}(?:#{1,6}(?:[ \t\r]|$)|`{3,}|~{3,}|\||(?:-[ \t\r]*){3,}$|(?:\*[ \t\r]*){3,}$|(?:_[ \t\r]*){3,}$)/
 const TABLE_ROW = /^ {0,3}\|/
 const QUOTED = /^ {0,3}>/
-export function blockAround(rows: readonly Row[], at: number): { start: number; end: number } {
+function blockAround(rows: readonly Row[], at: number): { start: number; end: number } {
   const row = rows[at]
   const text = row?.text ?? ''
   let start = at
@@ -957,7 +950,7 @@ function itemStart(rows: readonly Lined[], at: number, blocks: Map<number, Held>
   }
   return null
 }
-export function itemColumn(lines: readonly string[], at: number): number {
+function itemColumn(lines: readonly string[], at: number): number {
   const indent = indentOf(lines[at] ?? '')
   if (!indent) return 0
   for (let above = at - 1; above >= 0; above--) {
@@ -986,7 +979,7 @@ export function blockSpanAt(source: string, at: number): { start: number; end: n
   if (item) return { start: item.from, end: item.to }
   return blockAround(rowsOf(source), at)
 }
-export function indentOf(line: string): number {
+function indentOf(line: string): number {
   let columns = 0
   for (const one of /^[ \t]*/.exec(line)?.[0] ?? '') {
     columns = one === '\t' ? columns + 4 - (columns % 4) : columns + 1
@@ -1004,11 +997,11 @@ export function leadTo(line: string, wanted: number): string {
   }
   return line.slice(0, at)
 }
-export function withoutColumns(line: string, wanted: number): string {
+function withoutColumns(line: string, wanted: number): string {
   const lead = leadTo(line, wanted)
   return ' '.repeat(Math.max(0, indentOf(lead) - wanted)) + line.slice(lead.length)
 }
-export function itemHolding(lines: readonly string[], at: number): number | null {
+function itemHolding(lines: readonly string[], at: number): number | null {
   if (LIST_ITEM.test(lines[at] ?? '')) return at
   const indent = indentOf(lines[at] ?? '')
   for (let above = at - 1; above >= 0; above--) {
@@ -1151,8 +1144,6 @@ export function blocksOf(text: string): NoteBlock[] {
   return found
 }
 export const withoutBlockIds = (text: string): string => replacingBlockIds(text, (kept) => kept)
-export const blockIdsBlanked = (text: string): string =>
-  replacingBlockIds(text, (kept, length, row) => kept + (row.code ? ' ' : '\t').repeat(length))
 const ANCHOR_OPEN = '\uE0F0'
 const ANCHOR_CLOSE = '\uE0F1'
 const TABLE_RULE = /^\s*\|?[\s:|-]+\|?\s*$/

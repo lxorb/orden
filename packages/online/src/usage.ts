@@ -27,7 +27,7 @@ export interface Usage {
   egressBytes: number
 }
 export const NONE: Usage = { awakeS: 0, cpuS: 0, memGibS: 0, diskGbS: 0, egressBytes: 0 }
-export const PRICES = {
+const PRICES = {
   vcpuS: 0.072 / HOUR,
   memGibS: 0.009 / HOUR,
   diskGbS: 0.18 / (30 * 24 * HOUR),

@@ -17,17 +17,12 @@ export function isExtensionPage(url: string): boolean {
   return /^chrome-extension:\/\/[a-p]{32}\//.test(url)
 }
 let reading: ((host: string) => string) | null = null
-let loading: (() => unknown) | null = null
 export function hostsReadBy(read: (host: string) => string): void {
   reading = read
-}
-export function hostsReadFrom(load: () => unknown): void {
-  loading = load
 }
 export function readable(host: string): string {
   if (!host.includes('xn--')) return host
   if (reading) return reading(host)
-  loading?.()
   return host
 }
 export function shownHost(url: string): string {

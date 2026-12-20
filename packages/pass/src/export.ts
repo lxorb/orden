@@ -5,17 +5,17 @@ import { csvText } from './import/csv'
 import type { Envelope, VaultMeta } from './types'
 
 export const EXPORT_FORMAT = 'orden-pass'
-export const SEALED_FORMAT = 'orden-pass-sealed'
+const SEALED_FORMAT = 'orden-pass-sealed'
 export interface ExportedVault {
   meta: VaultMeta
   items: Envelope[]
 }
-export interface Exported {
+interface Exported {
   format: typeof EXPORT_FORMAT
   version: 1
   vaults: ExportedVault[]
 }
-export interface SealedExport {
+interface SealedExport {
   format: typeof SEALED_FORMAT
   version: 1
   kdf: { salt: string } & KdfParams
@@ -23,8 +23,8 @@ export interface SealedExport {
 }
 const SALT = 16
 const EXPORT_INFO = 'orden pass export'
-export const CSV_COLUMNS = ['name', 'url', 'email', 'username', 'password', 'totp', 'note'] as const
-export function spreadsheetSafe(cell: string): string {
+const CSV_COLUMNS = ['name', 'url', 'email', 'username', 'password', 'totp', 'note'] as const
+function spreadsheetSafe(cell: string): string {
   return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell
 }
 export function exportJson(vaults: readonly ExportedVault[]): string {
@@ -72,7 +72,7 @@ export async function sealExport(text: string, passphrase: string, params: KdfPa
   }
   return JSON.stringify(sealed)
 }
-export class NotSealedExport extends Error {
+class NotSealedExport extends Error {
   override name = 'NotSealedExport'
 }
 function sealedIn(text: string): {

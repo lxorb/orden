@@ -21,7 +21,7 @@ export function may(role: Role | null, action: Action, posting: Posting): boolea
       return role === 'owner'
   }
 }
-export function actionsOf(event: Event, mine: boolean): Action[] {
+function actionsOf(event: Event, mine: boolean): Action[] {
   switch (event.kind) {
     case 'post':
     case 'schedule':

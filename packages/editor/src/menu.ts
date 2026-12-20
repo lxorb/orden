@@ -1,6 +1,5 @@
 export {
   blocksFor,
-  blockTarget,
   blockTargets,
   deleteBlocks,
   duplicateBlocks,

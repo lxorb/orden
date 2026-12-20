@@ -50,7 +50,7 @@ export interface WifiParts {
   sections?: Section[]
   fields?: Field[]
 }
-export function wifiSecurityOf(text: string): WifiSecurity {
+function wifiSecurityOf(text: string): WifiSecurity {
   const word = text.toLowerCase().replace(/[^a-z0-9]/g, '')
   if (word === '' || word === 'open' || word === 'nopassword') return 'none'
   return WIFI_ORDER.find((one) => word.includes(one)) ?? 'wpa2'

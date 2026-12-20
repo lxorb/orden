@@ -248,7 +248,7 @@ export class OnlineSource implements Source {
     this.link?.resize(cols, rows)
   }
   seen(): void {
-    // Nothing to acknowledge: the socket is the back pressure (MOST_BEHIND in the wire).
+    // Nothing to acknowledge: the socket is the back pressure (BEHIND in services/machine/src/hold.ts).
   }
   again(): void {
     this.link?.say({ t: 'start' })

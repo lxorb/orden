@@ -74,7 +74,7 @@ watchPhone(nav, {
   clear: (chat) => void clearPushed(chat),
 })
 if (__DRIVEABLE__) Object.assign(window, { ordenApp: { account, nav, chats } })
-const app = mount(ChatApp, {
+mount(ChatApp, {
   target,
   props: {
     nav,
@@ -90,4 +90,3 @@ const app = mount(ChatApp, {
 })
 markPainted('shell painted')
 void startup.shown()
-export default app

@@ -187,7 +187,7 @@ export type ReadWords = (text: string) => Read
 export interface Read {
   fields: TaskFields
 }
-export const writtenFields: ReadWords = (text) => ({
+const writtenFields: ReadWords = (text) => ({
   fields: readTask(`- [ ] ${text}`) ?? bare(text),
 })
 export function newTask(args: Args, read: ReadWords = writtenFields): Read {
