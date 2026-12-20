@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use orden_mcp_client::exposed::exposed;
@@ -199,6 +199,28 @@ struct Shared {
     secrets: Mutex<BTreeMap<String, String>>,
     said: Mutex<Vec<(String, State)>>,
     opened: Mutex<Vec<String>>,
+    told: (Mutex<u64>, Condvar),
+}
+impl Shared {
+    fn tell(&self) {
+        *self.told.0.lock().expect("told") += 1;
+        self.told.1.notify_all();
+    }
+    fn until(&self, what: impl Fn() -> bool) -> bool {
+        let started = Instant::now();
+        loop {
+            let seen = *self.told.0.lock().expect("told");
+            if what() {
+                return true;
+            }
+            let left = LONG.saturating_sub(started.elapsed());
+            if left.is_zero() {
+                return false;
+            }
+            let held = self.told.0.lock().expect("told");
+            drop(self.told.1.wait_timeout_while(held, left, |now| *now == seen).expect("told"));
+        }
+    }
 }
 struct Fake(PathBuf, Arc<Shared>);
 impl Host for Fake {
@@ -214,10 +236,13 @@ impl Host for Fake {
             Some(secret) => secrets.insert(name.to_owned(), secret.to_owned()),
             None => secrets.remove(name),
         };
+        drop(secrets);
+        self.1.tell();
         Ok(())
     }
     fn said(&self, id: &str, state: State) {
         self.1.said.lock().expect("said").push((id.to_owned(), state));
+        self.1.tell();
     }
     fn open(&self, url: &str) -> Result<(), String> {
         self.1.opened.lock().expect("opened").push(url.to_owned());
@@ -371,10 +396,7 @@ fn a_server_that_falls_over_is_started_again() {
     let _ = hub.call("crashy", "crash", json!({}));
     let readies =
         || shared.said.lock().expect("said").iter().filter(|one| one.1 == State::Ready).count();
-    let started = Instant::now();
-    while readies() < 2 && started.elapsed() < LONG {
-        std::thread::sleep(Duration::from_millis(100));
-    }
+    assert!(shared.until(|| readies() >= 2), "the server was not started again");
     assert_eq!(readies(), 2);
     assert_eq!(said(&hub.call("crashy", "echo", json!({ "text": "back" })).expect("echo")), "back");
     hub.stop_all();
@@ -626,13 +648,6 @@ fn signed_server(port: u16) -> Server {
         Transport::Http { url: format!("http://127.0.0.1:{port}/mcp"), headers: Vec::new() },
     )
 }
-fn until(what: impl Fn() -> bool) -> bool {
-    let started = Instant::now();
-    while !what() && started.elapsed() < LONG {
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    what()
-}
 fn view_of(hub: &Hub, id: &str) -> ServerView {
     hub.views().expect("views").into_iter().find(|one| one.server.id == id).expect(id)
 }
@@ -678,7 +693,9 @@ fn a_token_that_runs_out_is_refreshed_before_and_after_the_server_says_so() {
     assert_eq!(said(&hub.call("signed", "echo", json!({ "text": "b" })).expect("b")), "b");
     assert_eq!(refreshed(), before + 2);
     let latest = format!("access-{}", before + 3);
-    assert!(until(|| shared.secrets.lock().expect("secrets")["mcp-signed"].contains(&latest)));
+    assert!(
+        shared.until(|| shared.secrets.lock().expect("secrets")["mcp-signed"].contains(&latest))
+    );
     hub.stop_all();
 }
 #[test]
@@ -690,7 +707,7 @@ fn a_revoked_sign_in_asks_again_and_a_restart_signs_in() {
     hub.sign_in("signed").expect("signed in");
     fetched("POST", &format!("http://127.0.0.1:{}/revoke", server.1));
     assert!(hub.call("signed", "echo", json!({ "text": "x" })).is_err());
-    assert!(until(|| {
+    assert!(shared.until(|| {
         let view = view_of(&hub, "signed");
         view.state == State::Failed && view.sign_in == SignIn::Needed
     }));

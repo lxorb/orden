@@ -721,18 +721,21 @@ mod tests {
         let (held, heard, _folder) = started(80, 24);
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
-        let long = if cfg!(windows) { "ping -n 30 127.0.0.1" } else { "sleep 30" };
+        let (long, running) = if cfg!(windows) {
+            ("ping -n 30 127.0.0.1", "127.0.0.1:")
+        } else {
+            ("sh -c 'echo orden-''running; exec sleep 30'", "orden-running")
+        };
         line(&held, long);
-        thread::sleep(Duration::from_millis(1500));
+        let _ = printed_until(&held, &heard, running);
         let busy =
             |held: &Held| held.lock().expect("the session").as_ref().is_some_and(Session::busy);
         assert!(busy(&held), "{long} was not running");
         typed(&held, "\u{3}");
-        let until = Instant::now() + Duration::from_secs(10);
-        while busy(&held) && Instant::now() < until {
-            let _ = heard.recv_timeout(Duration::from_millis(100));
-        }
-        assert!(!busy(&held), "Ctrl+C did not stop {long}");
+        line(&held, &says("back"));
+        let (said, _) = printed_until(&held, &heard, "orden-back");
+        assert!(said.contains("orden-back"), "Ctrl+C did not stop {long}: {said:?}");
+        assert!(!busy(&held), "the shell is back but still busy");
         taken(&held).end();
     }
     #[test]
@@ -740,20 +743,20 @@ mod tests {
         let (held, heard, _folder) = started(80, 24);
         line(&held, SAYS_OK);
         let _ = printed_until(&held, &heard, "orden-ok");
-        let short = if cfg!(windows) { "ping -n 4 127.0.0.1 > NUL" } else { "sleep 3" };
-        line(&held, short);
+        let (asks, answer) = if cfg!(windows) {
+            ("choice /c ab /m orden-%COMSPEC:~0,0%asking", "a")
+        } else {
+            ("sh -c 'echo orden-''asking; read answer'", ENTER)
+        };
+        line(&held, &format!("{asks} {} {}", if cfg!(windows) { "&" } else { ";" }, says("done")));
+        let _ = printed_until(&held, &heard, "orden-asking");
         let busy =
             |held: &Held| held.lock().expect("the session").as_ref().is_some_and(Session::busy);
-        let until = Instant::now() + Duration::from_secs(3);
-        while !busy(&held) && Instant::now() < until {
-            let _ = heard.recv_timeout(Duration::from_millis(50));
-        }
-        assert!(busy(&held), "{short} was not running");
-        let until = Instant::now() + Duration::from_secs(15);
-        while busy(&held) && Instant::now() < until {
-            let _ = heard.recv_timeout(Duration::from_millis(100));
-        }
-        assert!(!busy(&held), "the shell stayed busy after {short} ended");
+        assert!(busy(&held), "{asks} was not running");
+        typed(&held, answer);
+        let (said, _) = printed_until(&held, &heard, "orden-done");
+        assert!(said.contains("orden-done"), "{asks} never ended: {said:?}");
+        assert!(!busy(&held), "the shell stayed busy after {asks} ended");
         taken(&held).end();
     }
     #[test]
