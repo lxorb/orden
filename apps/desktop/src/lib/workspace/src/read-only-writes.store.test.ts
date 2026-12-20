@@ -1,23 +1,28 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { NoteJump } from '@orden/editor'
+import { COMMANDS } from '../../../../../../scripts/ratchets/unasked-writes'
 
 const held = vi.hoisted(() => {
   ;(globalThis as { window?: unknown }).window = {
     __TAURI_INTERNALS__: {},
     __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'linux' },
   }
-  return { disk: null as import('../../../../test/disk').Disk | null }
+  return { disk: null as import('../../../../test/disk').Disk | null, checked: true, sent: [] as string[] }
 })
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
-  invoke: (command: string, args?: Record<string, unknown>) => held.disk!.invoke(command, args),
+  invoke: (command: string, args?: Record<string, unknown>) => {
+    held.sent.push(command)
+    return held.disk!.invoke(command, args)
+  },
 }))
 const THEIRS = '/notes/Theirs'
 vi.mock('../../sharing/src/api', async (original) => {
   const real = await original<typeof import('../../sharing/src/api')>()
   return {
     ...real,
-    canWriteAt: (path: string) => path !== THEIRS && !path.startsWith(`${THEIRS}/`) && real.canWriteAt(path),
+    canWriteAt: (path: string) =>
+      (!held.checked || (path !== THEIRS && !path.startsWith(`${THEIRS}/`))) && real.canWriteAt(path),
   }
 })
 vi.mock('../../gates/src/api', async (original) => ({
@@ -28,7 +33,7 @@ const { Disk, memoryStorage } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
 vi.stubGlobal('localStorage', memoryStorage())
-const { notices, SHARED_TO_READ, workspace } = await import('./api')
+const { notices, SHARED_TO_READ, storeAttachment, workspace } = await import('./api')
 let why: 'read' | 'unguarded' = 'read'
 const { providePort } = await import('@orden/contracts')
 providePort('writes.gate', {
@@ -36,7 +41,13 @@ providePort('writes.gate', {
   holdsSpaceAt: (path) => path === THEIRS || path === '/notes/Mine',
 })
 const { gateNote: told } = await notices()
-providePort('shell.notice', { say: (words) => told.show(words) })
+const said: string[] = []
+providePort('shell.notice', {
+  say: (words) => {
+    said.push(words)
+    told.show(words)
+  },
+})
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
 const NOTE = `${THEIRS}/a.md`
@@ -79,6 +90,7 @@ beforeEach(async () => {
   ]
   workspace.activeSpaceId = 'theirs'
   why = 'read'
+  held.checked = true
   await workspace.loadTree()
   ;(await notices()).gateNote.dismiss()
 })
@@ -94,6 +106,45 @@ test('every change asked of a folder that may only be read writes nothing there 
   }
   expect(told).toEqual(Object.fromEntries(Object.keys(writes).map((name) => [name, SHARED_TO_READ])))
   expect(there()).toEqual(before)
+  expect(disk.files.get(NOTE)).toBe('Words')
+})
+test('a change the check before let through but the gate refuses is told once and sends no write', async () => {
+  const kept = (id: string | null) => {
+    const tab = workspace.tabs.find((one) => one.id === id)
+    if (!tab) throw new Error('no tab is open to keep')
+    return workspace.save(tab, THEIRS, tab.kind === 'web' ? 'Site.url' : 'Shell')
+  }
+  const gated: Record<string, () => Promise<unknown>> = {
+    'a new note': () => workspace.createNote(THEIRS, 'New'),
+    'a new canvas': () => workspace.createCanvas(THEIRS, 'New'),
+    'new pages': () => workspace.createPages(THEIRS, 'New'),
+    'a new database': async () => (await import('../../views/src/api')).createDatabase(THEIRS, 'New'),
+    'a note with a unique name': () => workspace.createUniqueNote(THEIRS),
+    'a note a link names that is not there yet': () =>
+      workspace.followLink({ target: 'Not yet', kind: 'wikilink' } as NoteJump, 'plain', NOTE),
+    'a web page kept there': () => kept(workspace.openPage('https://example.com/')),
+    'a terminal kept there': () =>
+      kept(workspace.openUnsaved('terminal', '{"v":1,"machine":"m1","session":"s1"}', 'Shell').id),
+    'words changed in a note not open': () => workspace.writeNoteText(NOTE, 'Words', 'Other words'),
+    'a duplicate': () => workspace.duplicateMany([NOTE]),
+    'a file kept beside a note': () => storeAttachment(new File(['x'], 'a.txt', { type: 'text/plain' }), NOTE),
+    'a split': async () => {
+      await workspace.open(NOTE)
+      await workspace.splitAtCaret(2)
+    },
+  }
+  const writing = new Set(COMMANDS)
+  held.checked = false
+  const told: Record<string, { writes: number; said: string[] }> = {}
+  for (const [name, write] of Object.entries(gated)) {
+    said.length = 0
+    held.sent.length = 0
+    await write()
+    told[name] = { writes: held.sent.filter((one) => writing.has(one)).length, said: [...said] }
+  }
+  expect(told).toEqual(
+    Object.fromEntries(Object.keys(gated).map((name) => [name, { writes: 0, said: [SHARED_TO_READ] }])),
+  )
   expect(disk.files.get(NOTE)).toBe('Words')
 })
 test('a draft a phone keeps on its own as another tab comes in front says nothing where it may not be kept', async () => {

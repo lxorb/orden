@@ -1,5 +1,5 @@
 import type { Bookmark } from '@orden/contracts'
-import { folderOf, invoke, nameOf } from '../../platform/src/api'
+import { folderOf, invoke, nameOf, quietly } from '../../platform/src/api'
 import { copyAgain, type Copies } from './copying'
 import type { FileAction } from '../../file-undo/src/api'
 import { putBack, writesOf } from './undoing'
@@ -40,7 +40,7 @@ export async function redoLastFileAction(ws: DoesAgain): Promise<void> {
   await ws.loadTree()
   ws.persist()
 }
-const emptied = (path: string) => invoke('remove_empty_folder', { path }).catch(() => undefined)
+const emptied = (path: string) => invoke('remove_empty_folder', { path }).catch(quietly)
 async function again(ws: DoesAgain, action: FileAction): Promise<void> {
   switch (action.kind) {
     case 'move':

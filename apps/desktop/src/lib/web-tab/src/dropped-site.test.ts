@@ -1,9 +1,12 @@
+import { providePort, WriteRefused } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 
 const written: { path: string; content: string }[] = []
+const GATED = '/Gated'
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),
   writeNewNote: (path: string, content: string) => {
+    if (path.startsWith(`${GATED}/`)) return Promise.reject(new WriteRefused(path, 'read'))
     written.push({ path, content })
     return Promise.resolve(path)
   },
@@ -51,5 +54,18 @@ test('nothing for a link no web tab may open', async () => {
 test('nothing for a link dropped in a space shared to be read', async () => {
   written.length = 0
   expect(await siteDropped(sites, `${READ}/Links`, 'https://svelte.dev/docs', '')).toBeNull()
+  expect(written).toEqual([])
+})
+test('a link dropped where the gate refuses the write is told so and nothing is made', async () => {
+  const { SHARED_TO_READ } = await import('../../platform/src/api')
+  const said: string[] = []
+  const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
+  written.length = 0
+  try {
+    expect(await siteDropped(sites, GATED, 'https://svelte.dev/docs', '')).toBeNull()
+  } finally {
+    told()
+  }
+  expect(said).toEqual([SHARED_TO_READ])
   expect(written).toEqual([])
 })

@@ -62,6 +62,7 @@ import {
   stored,
   log,
   invoke,
+  asked,
   quietly,
   SHARED_TO_READ,
   isDesktop,
@@ -1762,6 +1763,7 @@ class Workspace {
     if (!dir || !(await this.takesWritesAt(dir))) return
     if (named === undefined && this.startNaming('web', dir)) return
     const path = await services().sites.newSite(this, dir, named)
+    if (path === null) return
     this.undone.record({ kind: 'create', path })
     await this.loadTree()
     await this.openWeb(path)
@@ -1862,7 +1864,8 @@ class Workspace {
     await this.made(dir, 'pages', name, blankPages(modes.pagesPaper))
   }
   private async made(dir: string, kind: 'note' | 'canvas' | 'pages', name: string, text: string, titling = false) {
-    const path = await writeNewNote(joinPath(dir, name), text)
+    const path = await asked(() => writeNewNote(joinPath(dir, name), text))
+    if (path === null) return
     this.showEntry(this.freshEntry(path, false))
     if (!samePath(dir, this.activeSpace?.root)) this.device.expand(dir)
     const fresh = new Tab(this.document({ kind, path, name: nameOf(path), text, dirty: false }), this.panes.focusedId)
@@ -2923,7 +2926,6 @@ class Workspace {
     if (!dir) return null
     const stem = nameFromContent(text) ?? UNTITLED
     const name = await this.freeNameOnDisk(dir, `${stem}.md`)
-    const { asked } = await import('../../platform/src/api')
     const path = await asked(() => writeNewNote(joinPath(dir, name), bodyFor(shownName(name), text)))
     if (path === null) return null
     this.showEntry(this.freshEntry(path, false))
@@ -3333,7 +3335,7 @@ class Workspace {
     const path = insideSpace(root, safe)
     if (await onDisk(path)) return path
     if (!(await this.takesWritesAt(path))) return null
-    await writeIfAbsent(path, '')
+    if ((await asked(() => writeIfAbsent(path, ''))) === null) return null
     await this.loadTree()
     return path
   }

@@ -6,7 +6,7 @@ import { taskAt } from '@orden/markdown/tasks'
 import type { SpaceTag } from '@orden/editor'
 import { links } from '../../link-index/src/api'
 import { lineStarts } from '@orden/scan/search/lines'
-import { isMarkdownPath, samePath, keepVersion, oneWriteAt, readText, writeInTurn } from '../../platform/src/api'
+import { asked, isMarkdownPath, samePath, keepVersion, oneWriteAt, readText, writeInTurn } from '../../platform/src/api'
 import {
   applied,
   appliedToFile,
@@ -187,10 +187,14 @@ async function writeClosed(ws: HoldsNotes, change: Change, keeping: Keeping): Pr
     if (!edits) return null
     const after = same ? change.after : applied(now, edits)
     const down = foreign ? appliedToFile(read, edits) : after
-    await turn.write(async () => {
-      await keep(change.path, read, keeping)
-      await writeInTurn(change.path, down)
-    })
+    const landed = await turn.write(() =>
+      asked(async () => {
+        await keep(change.path, read, keeping)
+        await writeInTurn(change.path, down)
+        return true
+      }),
+    )
+    if (landed === null) return null
     return { read, now, same, edits, after, down }
   })
   if (wrote === null) return null

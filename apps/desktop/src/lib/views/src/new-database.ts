@@ -1,7 +1,7 @@
 import { type Base, writeBase } from '@orden/bases'
 import { folderNotePath } from '../../tree/src/api'
 import { basesOn } from '../../gates/src/api'
-import { samePath, joinPath, shownName } from '../../platform/src/api'
+import { asked, samePath, joinPath, shownName } from '../../platform/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import { workspace } from '../../workspace/src/api'
 
@@ -62,7 +62,7 @@ export async function createDatabase(folder?: string, named?: string): Promise<v
   if (!dir || !basesOn() || !(await workspace.takesWritesAt(dir))) return
   if (named === undefined && workspace.startNaming('database', dir)) return
   const path = folderNotePath(joinPath(dir, await freeFolder(dir, databaseName(named))))
-  await writeFile(path, databaseNote())
+  if ((await asked(() => writeFile(path, databaseNote()))) === null) return
   workspace.undone.record({ kind: 'create', path })
   await workspace.loadTree()
   if (!samePath(dir, workspace.activeSpace?.root)) workspace.device.expand(dir)

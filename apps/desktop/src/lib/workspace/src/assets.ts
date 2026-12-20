@@ -1,6 +1,6 @@
 import { BASE, account, usage } from '../../accounts/src/api'
 import { assetFolder } from '../../modes/src/api'
-import { holdPicture, sha256, spaceRelative } from '../../platform/src/api'
+import { asked, holdPicture, sha256, spaceRelative } from '../../platform/src/api'
 import { editedInPlace, saveAsset } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
 import { workspace } from './workspace.svelte'
@@ -69,7 +69,7 @@ export async function storeAttachment(file: File, notePath: string | null): Prom
 export async function storeBeside(bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> {
   const root = workspace.rootHolding(notePath)
   const folder = assetFolder(notePath, root)
-  const written = await saveAsset(notePath, folder, name, new Uint8Array(bytes)).catch(() => null)
+  const written = await asked(() => saveAsset(notePath, folder, name, new Uint8Array(bytes))).catch(() => null)
   const relative = written === null || root === null ? null : spaceRelative(root, notePath, written)
   if (root !== null && relative) links.fileWritten(root, relative)
   return written

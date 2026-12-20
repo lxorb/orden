@@ -6,6 +6,7 @@ import { freePath } from '@orden/markdown/paths'
 import { copiesInto, folderNote, isFolderNote } from '../../tree/src/api'
 import { links } from '../../link-index/src/api'
 import {
+  asked,
   copyName,
   folderOf,
   isMarkdownPath,
@@ -13,6 +14,7 @@ import {
   invoke,
   joinPath,
   parent,
+  quietly,
   samePath,
   writeInTurn,
   readText,
@@ -81,9 +83,10 @@ export async function copyAgain(ws: Copies, made: readonly Copied[]): Promise<vo
 }
 async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<boolean> {
   ws.showEntry(ws.freshEntry(path, entry.is_dir))
-  const landed = await copyPath(entry.path, path)
-    .then(() => true)
-    .catch(() => false)
+  const landed = await asked(async () => {
+    await copyPath(entry.path, path)
+    return true
+  }).catch(() => false)
   if (!landed) {
     ws.heardGone(path)
     return false
@@ -94,10 +97,10 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<boolea
   const own = ownNoteRenamed(entry, path)
   const renamed =
     own !== null &&
-    (await invoke('rename_note', own).then(
-      () => true,
-      () => false,
-    ))
+    (await asked(async () => {
+      await invoke('rename_note', own)
+      return true
+    }).catch(() => false))
   if (own && renamed) {
     ws.itemMeta.moved(own.from, own.to)
     ws.protection.moved(own.from, own.to, ws.rootHolding(own.to))
@@ -121,7 +124,7 @@ async function notesCopied(entry: Entry, path: string) {
     const kept = (numbered ? withoutIds(at, text) : null) ?? text
     const words = (await links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined)) ?? kept
     if (words === text || protection.locked(at)) continue
-    await writeInTurn(at, words).catch(() => undefined)
+    await writeInTurn(at, words).catch(quietly)
   }
 }
 function partsOf(file: PickedFile): string[] {

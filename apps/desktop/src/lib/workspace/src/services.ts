@@ -40,7 +40,7 @@ interface WebSites {
   readonly asShortcut: (ws: Workspace, path: string) => Promise<string | null>
   readonly convertWebsites: (ws: Workspace) => Promise<number>
   readonly webUrlOf: (text: string | null) => Promise<string | null>
-  readonly newSite: (ws: Workspace, dir: string, named?: string) => Promise<string>
+  readonly newSite: (ws: Workspace, dir: string, named?: string) => Promise<string | null>
   readonly aimed: (ws: Workspace, tab: Tab, url: string) => Promise<void>
   readonly zoomStep: (tab: string, step: 'in' | 'out' | 'reset') => Promise<void>
 }

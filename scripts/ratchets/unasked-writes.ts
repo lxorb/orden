@@ -9,7 +9,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const { parse } = createRequire(join(ROOT, 'apps/desktop/package.json'))('svelte/compiler') as {
   parse: (source: string, options: { modern: true }) => object
 }
-const COMMANDS = [
+export const COMMANDS = [
   'write_note',
   'write_bytes',
   'delete_note',

@@ -11,6 +11,7 @@ import {
   invoke,
   log,
   oneWriteAt,
+  quietly,
   readText,
   writeInTurn,
   writeNoteNew,
@@ -246,8 +247,8 @@ export async function putBack(action: Extract<FileAction, { kind: 'delete' }>): 
     }
     return writeBeside(action.path, action.content)
   }
-  const restored = await invoke<string>('restore_trash', { id: action.trashId }).catch(() => null)
-  if (restored !== null) return action.trashedAt ? cameOver(action, restored) : restored || action.path
+  const restored = await invoke<string>('restore_trash', { id: action.trashId }).catch(quietly)
+  if (restored !== undefined) return action.trashedAt ? cameOver(action, restored) : restored || action.path
   if (!action.content) throw new Error('the deleted note is no longer in the trash')
   return writeBeside(action.path, action.content)
 }
@@ -265,10 +266,10 @@ async function cameOver(action: Extract<FileAction, { kind: 'delete' }>, restore
     return from
   }
   const to = await freeBeside(action.path)
-  await invoke('create_folder', { path: folderOf(to) }).catch(() => undefined)
+  await invoke('create_folder', { path: folderOf(to) }).catch(quietly)
   await invoke('rename_note', { from, to })
   for (let up = folderOf(from); within(left.root, up) !== null; up = folderOf(up)) {
-    await invoke('remove_empty_folder', { path: up }).catch(() => undefined)
+    await invoke('remove_empty_folder', { path: up }).catch(quietly)
   }
   delete action.trashedAt
   return to
@@ -444,7 +445,7 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
     landed(await writeAt(ws, path, one.after, one.before, { only: true }), path)
   }
   if (action.nests) {
-    await invoke('remove_empty_folder', { path: folderOf(action.to) }).catch(() => undefined)
+    await invoke('remove_empty_folder', { path: folderOf(action.to) }).catch(quietly)
   }
   if (action.kind === 'move' && action.carries) {
     await (await import('./moving-space')).tabsFollow(action.from)
@@ -467,7 +468,7 @@ async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split'
     throw new Error(`${action.from} has been written in since it was carved`)
   }
   if (untouched) {
-    await invoke('delete_note', { path: action.created }).catch(() => undefined)
+    await invoke('delete_note', { path: action.created }).catch(quietly)
     await ws.fileGone(action.created, 'file')
   }
   const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)

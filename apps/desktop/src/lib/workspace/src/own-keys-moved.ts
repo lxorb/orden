@@ -1,7 +1,7 @@
 import { oneEdit } from '@orden/markdown/edits'
 import type { MetaPatch } from '@orden/sync-core'
 import { links } from '../../link-index/src/api'
-import { invoke, log, isMarkdownPath, samePath, joinPath } from '../../platform/src/api'
+import { invoke, log, isMarkdownPath, quietly, samePath, joinPath } from '../../platform/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import type { ItemMetaStore } from '../../space-kept/src/api'
 import type { Keeping } from './note-text'
@@ -67,6 +67,6 @@ async function keepingTimes(paths: readonly string[], change: () => Promise<unkn
   }
   await change()
   for (const [path, { modified, created }] of stamps) {
-    await invoke('set_file_times', { path, modified, ...(created ? { created } : {}) }).catch(() => undefined)
+    await invoke('set_file_times', { path, modified, ...(created ? { created } : {}) }).catch(quietly)
   }
 }

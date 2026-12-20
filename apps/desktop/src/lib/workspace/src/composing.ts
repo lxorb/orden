@@ -2,6 +2,7 @@ import { carving, merged, type Split } from '../../link-format/src/api'
 import { links, type Retargeting } from '../../link-index/src/api'
 import { bodyFor } from '@orden/markdown/note-name'
 import {
+  asked,
   folderOf,
   isMarkdownPath,
   nameOf,
@@ -131,7 +132,8 @@ async function carve(
   const stem = file.replace(/\.md$/, '')
   const named = cut(stem) ?? wanted
   const carved = { ...named, taken: bodyFor(stem, named.taken) }
-  const created = await writeNewNote(joinPath(folder, file), carved.taken)
+  const created = await asked(() => writeNewNote(joinPath(folder, file), carved.taken))
+  if (created === null) return
   keptLike(ws, path, created)
   await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
   const wrote = await writeAt(ws, path, before, carved.kept)

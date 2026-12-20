@@ -1,5 +1,5 @@
 import { type Entry, webPages } from '@orden/contracts'
-import { nameFromTitle, shownName, nameOf, invoke, isDesktop, joinPath, readText } from '../../platform/src/api'
+import { asked, nameFromTitle, shownName, nameOf, invoke, isDesktop, joinPath, readText } from '../../platform/src/api'
 import { sameSite, settleShortcuts } from '@orden/scan/settle'
 import { readWebFile, writeShortcut } from '@orden/scan/shortcut'
 import type { Space } from './workspace.svelte'
@@ -42,9 +42,12 @@ export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, f
     const own = over ? (readWebFile(target, over.text)?.own ?? null) : await ownFor(tab, url)
     const fresh = writeShortcut(url, title, new Date(), undefined, page.kept ?? undefined, own)
     const text = over ? settleShortcuts(target, over.text, fresh, true) : fresh
-    if (over) await writeFile(target, text)
-    else {
-      landed = await writeNewNote(target, text)
+    if (over) {
+      if ((await asked(() => writeFile(target, text))) === null) return null
+    } else {
+      const made = await asked(() => writeNewNote(target, text))
+      if (made === null) return null
+      landed = made
       ws.showEntry(ws.freshEntry(landed, false))
     }
     await ws.loadTree()
@@ -78,7 +81,9 @@ export async function keepTerm(
   let at = target
   const words = tab.doc
   const kept = await claim(at, async () => {
-    at = await writeNewNote(at, words)
+    const made = await asked(() => writeNewNote(at, words))
+    if (made === null) return null
+    at = made
     ws.showEntry(ws.freshEntry(at, false))
     await ws.fileCame(at, 'file')
     await ws.loadTree()
