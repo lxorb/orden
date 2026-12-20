@@ -571,6 +571,9 @@ pub fn chromium_version(version: &str) -> String {
     numbers.push(own);
     numbers.iter().map(u32::to_string).collect::<Vec<_>>().join(".")
 }
+pub fn converted(folder: &Path) -> bool {
+    folder.join(FOLDER).join("host.js").is_file()
+}
 pub fn apply(folder: &Path, guid: &str) -> Result<Gaps, String> {
     let path = folder.join("manifest.json");
     let text = fs::read_to_string(&path).map_err(|_| "that add-on has no manifest".to_string())?;

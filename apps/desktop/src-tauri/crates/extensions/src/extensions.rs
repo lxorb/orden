@@ -43,13 +43,46 @@ pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn kept(app: &AppHandle) -> Result<Vec<Kept>, String> {
     root(app).and_then(|root| library::read(&root))
 }
+static MADE_AGAIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+fn made_again(healed: &Result<library::Healed, String>) -> bool {
+    matches!(healed, Ok(library::Healed::Aside(_) | library::Healed::Missing))
+}
+fn removes() -> bool {
+    MADE_AGAIN.get() != Some(&true)
+}
 fn listed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
     let _listing = LISTING.held();
     let list: Vec<(Kept, PathBuf)> = {
         static TIDIED: std::sync::Once = std::sync::Once::new();
         if let (Ok(root), Ok(engine)) = (root(app), orden_web::engine::root(app)) {
             TIDIED.call_once(|| {
-                let held = chromium::held_on_disk(&engine);
+                let recorded = chromium::recorded(&engine);
+                let on: Vec<String> =
+                    recorded.iter().flatten().filter(|one| one.on).map(|one| one.id.clone()).collect();
+                let healed = library::healed(&root, &on);
+                let _ = MADE_AGAIN.set(made_again(&healed));
+                match healed {
+                    Ok(library::Healed::Read) => {}
+                    Ok(library::Healed::Missing) => orden_base::logs::say(
+                        app,
+                        "warn",
+                        "extensions: the library was missing while extensions are kept, so it was made again from the extensions on disk",
+                    ),
+                    Ok(library::Healed::Aside(aside)) => orden_base::logs::say(
+                        app,
+                        "warn",
+                        &format!(
+                            "extensions: the library could not be read, so it was kept as {} and made again from the extensions on disk",
+                            aside.display()
+                        ),
+                    ),
+                    Err(why) => orden_base::logs::say(
+                        app,
+                        "warn",
+                        &format!("extensions: the library could not be read nor made again: {why}"),
+                    ),
+                }
+                let held = recorded.as_deref().map(chromium::held);
                 let said = format!("extensions: web data load from {held:?}");
                 orden_base::logs::say(app, "info", &said);
                 library::tidy_keeping(&root, held.as_deref());
@@ -158,10 +191,10 @@ fn wanted(root: &Path) -> Result<Vec<chromium::Wanted>, String> {
 }
 fn align(app: &AppHandle, store: Option<&str>) -> Option<chromium::Done> {
     let root = root(app).ok()?;
-    chromium::aligned(app, store, &root, || wanted(&root))
+    chromium::aligned(app, store, &root, removes(), || wanted(&root))
 }
 fn align_everywhere(app: &AppHandle, root: &Path) -> Option<chromium::Done> {
-    chromium::aligned_everywhere(app, root, || wanted(root))
+    chromium::aligned_everywhere(app, root, removes(), || wanted(root))
 }
 fn aligned_at_start(app: &AppHandle) {
     use std::sync::atomic::{AtomicU8, Ordering};
@@ -909,6 +942,19 @@ mod tests {
         assert!(held < read && read < written, "{body}");
     }
     #[test]
+    fn a_broken_library_is_made_again_before_any_folder_is_tidied_or_web_data_aligned() {
+        let source = include_str!("extensions.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let body = code.split("\nfn listed(").nth(1).unwrap_or_default();
+        let body = body.split("\n}\n").next().unwrap_or_default();
+        let read = body.find("chromium::recorded(&engine)").expect("what web data keep");
+        let healed = body.find("library::healed(&root, &on)").expect("a broken library made again");
+        assert!(read < healed, "{body}");
+        let tidied = body.find("library::tidy_keeping(").expect("folders tidied");
+        let aligned = body.find("aligned_at_start(app)").expect("web data aligned");
+        assert!(healed < tidied && tidied < aligned, "{body}");
+    }
+    #[test]
     fn a_removed_extension_s_folder_stays_while_a_web_data_not_open_still_loads_from_it() {
         let source = include_str!("extensions.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
@@ -937,8 +983,10 @@ mod tests {
             assert!(kept < after, "{name}: {body}");
         }
         assert!(!code.contains("chromium::enable("));
-        assert!(code.contains("chromium::aligned(app, store, &root, || wanted(&root))"));
-        assert!(code.contains("chromium::aligned_everywhere(app, root, || wanted(root))"));
+        assert!(code.contains("chromium::aligned(app, store, &root, removes(), || wanted(&root))"));
+        assert!(
+            code.contains("chromium::aligned_everywhere(app, root, removes(), || wanted(root))")
+        );
     }
     #[test]
     fn a_library_that_cannot_be_read_is_taken_for_an_empty_one_only_where_nothing_is_changed() {

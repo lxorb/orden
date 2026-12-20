@@ -149,7 +149,7 @@ pub enum Step {
     Remove(String),
 }
 pub type Done = Vec<(Step, Result<(), String>)>;
-fn steps(all: &[Value], wanted: &[Wanted], library: &Path) -> Vec<Step> {
+fn steps(all: &[Value], wanted: &[Wanted], library: &Path, removes: bool) -> Vec<Step> {
     let mut steps = Vec::new();
     for one in wanted {
         let there = all.iter().find(|held| held["id"].as_str() == Some(one.id.as_str()));
@@ -173,6 +173,9 @@ fn steps(all: &[Value], wanted: &[Wanted], library: &Path) -> Vec<Step> {
             _ => {}
         }
     }
+    if !removes {
+        return steps;
+    }
     let inside = format!("{}\u{0}", plain(library));
     for held in all {
         let (Some(id), Some(at)) = (held["id"].as_str(), held["path"].as_str()) else {
@@ -188,6 +191,7 @@ pub fn aligned(
     app: &AppHandle,
     store: Option<&str>,
     library: &Path,
+    removes: bool,
     wanted: impl Fn() -> Result<Vec<Wanted>, String>,
 ) -> Option<Done> {
     let place = store.unwrap_or("the global web data");
@@ -200,7 +204,7 @@ pub fn aligned(
             Ok(wanted) => wanted,
             Err(why) => return Some((format!("{all:?}, and nothing is changed: {why}"), done)),
         };
-        for step in steps(all, &wanted, library) {
+        for step in steps(all, &wanted, library, removes) {
             let result = match &step {
                 Step::Load(folder) => loaded(page, folder).map(|_| ()).map_err(|why| match why {
                     Failed::Said(why) | Failed::CannotRun(why) => why,
@@ -228,24 +232,30 @@ pub fn aligned(
 pub fn aligned_everywhere(
     app: &AppHandle,
     library: &Path,
+    removes: bool,
     wanted: impl Fn() -> Result<Vec<Wanted>, String>,
 ) -> Option<Done> {
     let mut global = None;
     for store in profiles() {
-        let done = aligned(app, store.as_deref(), library, &wanted);
+        let done = aligned(app, store.as_deref(), library, removes, &wanted);
         if store.is_none() {
             global = done;
         }
     }
     global
 }
-pub fn held_on_disk(engine: &Path) -> Option<Vec<PathBuf>> {
+pub struct Recorded {
+    pub id: String,
+    pub on: bool,
+    held: Option<PathBuf>,
+}
+pub fn recorded(engine: &Path) -> Option<Vec<Recorded>> {
     let profiles = std::fs::read_dir(engine)
         .ok()?
         .flatten()
         .map(|entry| entry.path())
         .flat_map(|profile| [profile.clone(), profile.join("Default")]);
-    let mut held = Vec::new();
+    let mut recorded = Vec::new();
     for file in profiles
         .flat_map(|profile| ["Preferences", "Secure Preferences"].map(|name| profile.join(name)))
         .filter(|file| file.is_file())
@@ -254,13 +264,34 @@ pub fn held_on_disk(engine: &Path) -> Option<Vec<PathBuf>> {
         let Some(all) = prefs.pointer("/extensions/settings").and_then(Value::as_object) else {
             continue;
         };
-        held.extend(
-            all.values()
-                .filter(|one| one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE))
-                .filter_map(|one| one["path"].as_str().map(PathBuf::from)),
-        );
+        recorded.extend(all.iter().map(|(id, one)| {
+            Recorded {
+                id: id.clone(),
+                on: turned_on(one, ALLOY_ONLY),
+                held: one["path"]
+                    .as_str()
+                    .filter(|_| one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE))
+                    .map(PathBuf::from),
+            }
+        }));
     }
-    Some(held)
+    Some(recorded)
+}
+fn turned_on(one: &Value, handed_at_start: bool) -> bool {
+    let reasons = match &one["disable_reasons"] {
+        Value::Null => true,
+        Value::Number(reasons) => reasons.as_u64() == Some(0),
+        Value::Array(reasons) => reasons.is_empty(),
+        _ => false,
+    };
+    let loaded = handed_at_start || one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE);
+    loaded && reasons && one["state"].as_u64() != Some(0)
+}
+pub fn held(recorded: &[Recorded]) -> Vec<PathBuf> {
+    recorded.iter().filter_map(|one| one.held.clone()).collect()
+}
+pub fn held_on_disk(engine: &Path) -> Option<Vec<PathBuf>> {
+    recorded(engine).map(|all| held(&all))
 }
 const FROM_THE_COMMAND_LINE: u64 = 8;
 pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
@@ -653,7 +684,7 @@ mod tests {
             wanted("g", &kept, true),
             wanted("h", &kept, false),
         ];
-        assert_eq!(steps(&all, &calm, library), []);
+        assert_eq!(steps(&all, &calm, library, true), []);
         let changed = [
             wanted("a", &newer, true),
             wanted("c", &kept, true),
@@ -663,7 +694,7 @@ mod tests {
             wanted("h", &newer, true),
         ];
         assert_eq!(
-            steps(&all, &changed, library),
+            steps(&all, &changed, library, true),
             [
                 Step::Load(newer.clone()),
                 Step::Turn(id("c"), true),
@@ -675,9 +706,12 @@ mod tests {
                 Step::Remove(id("f")),
             ]
         );
+        let made_again = steps(&all, &changed, library, false);
+        assert!(!made_again.contains(&Step::Remove(id("f"))), "{made_again:?}");
         let unknown = Wanted { id: id("c"), folder: None, on: true };
-        assert_eq!(steps(&all, &[unknown], Path::new("/nowhere")), [Step::Turn(id("c"), true)]);
-        assert_eq!(steps(&[], &[wanted("a", &kept, true)], library), [Step::Load(kept)]);
+        let nowhere = Path::new("/nowhere");
+        assert_eq!(steps(&all, &[unknown], nowhere, true), [Step::Turn(id("c"), true)]);
+        assert_eq!(steps(&[], &[wanted("a", &kept, true)], library, true), [Step::Load(kept)]);
     }
     #[test]
     fn the_folders_every_web_data_still_loads_from_are_read_from_its_preferences() {
@@ -699,6 +733,80 @@ mod tests {
         std::fs::write(engine.path().join("app").join("Preferences"), "{\"extensions\": {")
             .expect("half written");
         assert_eq!(held_on_disk(engine.path()), None);
+    }
+    #[test]
+    fn an_extension_is_taken_out_of_a_web_data_only_when_a_library_that_can_be_read_leaves_it_out()
+    {
+        let home = tempfile::tempdir().expect("a home");
+        let root = home.path();
+        let id = "a".repeat(32);
+        let at = folder(&root.join(&id).join("1.0"));
+        std::fs::write(
+            at.join("manifest.json"),
+            r#"{"manifest_version": 3, "name": "x", "version": "1.0"}"#,
+        )
+        .expect("a manifest");
+        let held = [json!({ "id": id, "enabled": true, "path": at.to_string_lossy() })];
+        let entry = |version: &str| {
+            format!(
+                r#"[{{"id":"{id}","store":"chrome","version":"{version}","enabled":true,"pinned":true}}]"#
+            )
+        };
+        let library = root.join("library.json");
+        let wanted = || super::super::wanted(root);
+        std::fs::write(&library, entry("1.0")).expect("a library");
+        assert_eq!(steps(&held, &wanted().expect("read"), root, true), []);
+        let bare = folder(&root.join("b".repeat(32)).join("1.0"));
+        let both = [
+            held[0].clone(),
+            json!({ "id": "b".repeat(32), "enabled": true, "path": bare.to_string_lossy() }),
+        ];
+        std::fs::write(&library, entry("1.0-beta")).expect("an entry it cannot take");
+        assert!(wanted().is_err());
+        let healed = super::super::library::healed(root, std::slice::from_ref(&id));
+        assert!(super::super::made_again(&healed), "{healed:?}");
+        assert_eq!(steps(&both, &wanted().expect("read"), root, false), []);
+        std::fs::remove_file(&library).expect("gone");
+        assert!(wanted().is_err());
+        let healed = super::super::library::healed(root, std::slice::from_ref(&id));
+        assert!(super::super::made_again(&healed), "{healed:?}");
+        assert_eq!(steps(&both, &wanted().expect("read"), root, false), []);
+        let healed = super::super::library::healed(root, std::slice::from_ref(&id));
+        assert!(!super::super::made_again(&healed), "{healed:?}");
+        std::fs::write(&library, "[]").expect("removed by the person");
+        assert_eq!(steps(&held, &wanted().expect("read"), root, true), [Step::Remove(id)]);
+    }
+    #[test]
+    fn whether_a_web_data_keeps_an_extension_on_is_read_from_its_preferences() {
+        let engine = tempfile::tempdir().expect("an engine folder");
+        let settings = json!({
+            "a".repeat(32): { "path": "/kept/a/1.0", "location": 4, "disable_reasons": [] },
+            "b".repeat(32): { "path": "/kept/b/1.0", "location": 4, "disable_reasons": [1] },
+            "c".repeat(32): { "path": "/kept/c/1.0", "location": 8, "disable_reasons": 0 },
+            "d".repeat(32): { "path": "/kept/d/1.0", "location": 4, "disable_reasons": 1 },
+            "e".repeat(32): { "path": "/kept/e/1.0", "location": 4, "state": 0 },
+            "f".repeat(32): { "path": "/kept/f/1.0", "location": 4, "state": 1 },
+        });
+        let profile = engine.path().join("Default");
+        std::fs::create_dir_all(&profile).expect("a profile");
+        let prefs = json!({ "extensions": { "settings": settings } }).to_string();
+        std::fs::write(profile.join("Preferences"), prefs).expect("preferences");
+        let mut on: Vec<String> = recorded(engine.path())
+            .expect("read")
+            .into_iter()
+            .filter(|one| one.on)
+            .map(|one| one.id)
+            .collect();
+        on.sort();
+        let mut expected = vec!["a".repeat(32), "f".repeat(32)];
+        if ALLOY_ONLY {
+            expected.push("c".repeat(32));
+            expected.sort();
+        }
+        assert_eq!(on, expected);
+        let left = json!({ "location": 8, "disable_reasons": [] });
+        assert!(!turned_on(&left, false));
+        assert!(turned_on(&left, true));
     }
     #[test]
     fn developer_mode_is_turned_on_before_a_web_data_is_compared_so_what_it_keeps_stays_on() {

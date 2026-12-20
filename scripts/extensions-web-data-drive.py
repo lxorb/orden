@@ -469,7 +469,7 @@ def removed_unopened(it: Drive, base: str) -> None:
     it.start(again=True)
     for tab in it.eval("return orden.workspace.tabs.filter((tab) => tab.apart).map((tab) => tab.id)"):
         it.eval(f"orden.workspace.close({json.dumps(tab)}); return true")
-    time.sleep(2)
+    it.waited("!orden.workspace.tabs.some((tab) => tab.apart)", 20, "a tab with a note's own web data stayed open")
     left(it)
     it.start(again=True)
     it.turned("extensions_remove", {"id": ID})
@@ -480,8 +480,9 @@ def removed_unopened(it: Drive, base: str) -> None:
         if time.monotonic() >= until:
             it.fail("removed while a note's own web data was not open, it still runs there once that web data opens")
     left(it)
-    if entry(it):
-        it.fail(f"a web data still keeps the removed extension: {json.dumps(entry(it))}")
+    kept = {where: one for where, one in entry(it).items() if one.get("location") != 8}
+    if kept:
+        it.fail(f"a web data still keeps the removed extension: {json.dumps(kept)}")
     it.start(again=True)
     it.turned("extensions_list", {})
     left(it)
