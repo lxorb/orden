@@ -196,6 +196,14 @@ describe('what OpenCode asks the reader (lxorb/orden-issues#1806)', () => {
     expect(feed.apply({ type: 'question.rejected', properties: { sessionID: 'ses_c', requestID: 'que_1' } })).toBe(S)
     expect(shown(feed)?.map((one) => one?.state)).toEqual(['running', 'asking'])
   })
+  test('what another chat asks stands in that chat only, even with a tool of this one open', () => {
+    const feed = fed([begun, called('question', { status: 'pending', input: {} })])
+    feed.load('ses_2', [])
+    expect(feed.apply(askedIn('ses_2'))).toBe('ses_2')
+    expect(feed.apply(askedIn('ses_2', own))).toBe('ses_2')
+    expect(feed.waiting(S)).toEqual([])
+    expect(shown(feed)).toMatchObject([{ state: 'running' }])
+  })
   test('one that names no tool stands in the last tool still open, and none outlives its tool', () => {
     const feed = fed([begun, called('bash', { status: 'running', input: {} }), askedIn(S)])
     expect(shown(feed)).toMatchObject([{ state: 'asking' }])
