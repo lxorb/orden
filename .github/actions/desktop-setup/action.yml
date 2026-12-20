@@ -15,13 +15,9 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+    - uses: ./.github/actions/node
       with:
-        node-version: 24
-        cache: ${{ inputs.node-cache == 'true' && 'pnpm' || '' }}
-        package-manager-cache: ${{ inputs.node-cache == 'true' }}
+        cache: ${{ inputs.node-cache }}
 
     - uses: ./.github/actions/rust
       with:
@@ -41,6 +37,3 @@ runs:
       if: runner.os != 'macOS'
       shell: bash
       run: bash scripts/linux-cef.sh cef
-
-    - shell: bash
-      run: pnpm install --frozen-lockfile

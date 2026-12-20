@@ -11,9 +11,11 @@ on:
       jobs:
         description: 'The jobs to run, space separated (test lint walks smoke rust-linux rust-windows rust-macos windows-probe android-check mobile-clippy), or all; any rust- job or windows-probe brings mobile-clippy'
         required: true
+  schedule:
+    - cron: '7 4 * * *'
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.ref }}-${{ github.event_name == 'schedule' && 'night' || 'day' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/unstable' }}
 
 permissions:
@@ -29,14 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node
 
       - name: Types and generated stylesheets
         run: pnpm check
@@ -92,6 +87,8 @@ jobs:
               jobs="$jobs walks smoke rust-linux rust-windows rust-macos windows-probe"
             fi
             if grep -qE "$NATIVE" <<<"$changed"; then jobs="$jobs mobile-clippy"; fi
+          fi
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             android=$(bash scripts/android-touched.sh "$BASE" "$GITHUB_SHA")
             if [ "$android" = true ]; then jobs="$jobs android-check"; fi
           fi
@@ -118,14 +115,7 @@ jobs:
         with:
           fetch-tags: true
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node
 
       - name: Types
         run: pnpm check
@@ -143,14 +133,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node
 
       - name: Lint
         run: pnpm lint
@@ -173,14 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node
 
       - name: Ten thousand seeds
         run: pnpm --filter @orden/desktop sim:long
@@ -195,14 +171,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node
 
       - name: The browser the drive holds
         run: |
@@ -257,16 +226,11 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       DEPS_DEBUG: '0'
-      WARM: ${{ github.event_name == 'push' && github.ref == 'refs/heads/unstable' }}
+      WARM: ${{ github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/node
 
       - uses: ./.github/actions/rust
 
@@ -287,14 +251,14 @@ jobs:
           workspaces: |
             apps/desktop/src-tauri
           shared-key: check
-          lookup-only: ${{ env.WARM }}
+          lookup-only: ${{ env.WARM == 'true' && github.event_name == 'push' }}
           save-if: ${{ env.WARM }}
 
       - id: need
         env:
           HIT: ${{ steps.cache.outputs.cache-hit }}
         run: |
-          if [ "$WARM" != true ]; then
+          if [ "$WARM" != true ] || [ "$GITHUB_EVENT_NAME" != push ]; then
             need=check
           elif [ "$HIT" = true ]; then
             need=none
@@ -313,9 +277,7 @@ jobs:
 
       - name: Frontend
         if: steps.need.outputs.need != 'none'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter @orden/desktop build
+        run: pnpm --filter @orden/desktop build
 
       - name: Format
         if: steps.need.outputs.need == 'check'
@@ -431,21 +393,14 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/node
 
       - uses: ./.github/actions/rust
         with:
           targets: ${{ matrix.target }}
 
       - name: Frontend
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter @orden/desktop build
+        run: pnpm --filter @orden/desktop build
 
       - name: Clippy, as the phone builds it
         run: |
@@ -473,14 +428,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node
 
       - name: Build the web app
         run: |
@@ -528,3 +476,30 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           UNSTABLE_SHA: ${{ steps.together.outcome == 'success' && steps.unstable.outputs.sha || 'none' }}
+
+  prune:
+    needs: [rust, android-check]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          sparse-checkout: scripts
+
+      - name: Only the newest cache of each kind, so the one a push replaced does not push out another
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prune-caches.sh "$GITHUB_REF"
+
+  report:
+    needs: [unstable, plan, test, lint, walks, smoke, rust, windows-probe, android-check, mobile-clippy, prune]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    secrets: inherit

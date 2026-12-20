@@ -1,0 +1,42 @@
+name: node
+description: pnpm, Node and the packages, from a store every branch reads and only a push to unstable saves.
+
+inputs:
+  cache:
+    description: Whether pnpm's store is cached; see release.yml for the one job without.
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
+
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - id: store
+      if: inputs.cache == 'true'
+      shell: bash
+      env:
+        LOCK: ${{ hashFiles('pnpm-lock.yaml') }}
+      run: |
+        echo "path=$(pnpm store path --silent)" >>"$GITHUB_OUTPUT"
+        echo "key=node-cache-$RUNNER_OS-$(node -p process.arch)-pnpm-$LOCK" >>"$GITHUB_OUTPUT"
+
+    - id: restore
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.store.outputs.key }}
+
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - if: github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule') && inputs.cache == 'true' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.store.outputs.key }}

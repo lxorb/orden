@@ -35,14 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node
 
       - name: Which main is live
         id: live
@@ -92,7 +85,7 @@ jobs:
 
       - name: The release's web app, where an earlier run built it
         id: release
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/release-dist
           key: web-release-${{ steps.live.outputs.main }}
@@ -112,6 +105,12 @@ jobs:
             cp -R apps/desktop/dist "$RUNNER_TEMP/release-dist"
           fi
           bash "$GITHUB_WORKSPACE/scripts/web-channels.sh" apps/desktop/dist "$GITHUB_WORKSPACE/apps/desktop/dist"
+
+      - if: github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule') && steps.release.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/release-dist
+          key: ${{ steps.release.outputs.cache-primary-key }}
 
       - name: Keep the assets of the builds before this one, for the pages still open on them
         id: keep

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -35,47 +36,135 @@ test('every Rust a workflow builds with is the one rust-toolchain.toml names, by
   )
   expect(own).toEqual([])
 })
-const SAVERS: Record<string, string[]> = {
-  'check.yml rust': ['lookup-only: ${{ env.WARM }}', 'save-if: ${{ env.WARM }}'],
-  'android.yml build': ["save-if: ${{ github.ref == 'refs/heads/unstable' }}"],
+const ON_UNSTABLE =
+  "github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule')"
+const CACHES: Record<string, { says: RegExp; none?: string[] }> = {
+  'Swatinem/rust-cache': { says: /^(?:save-if|lookup-only):/, none: ['save-if: false'] },
+  'actions/setup-node': { says: /^(?:cache|package-manager-cache):/, none: ['package-manager-cache: false'] },
+  'actions/setup-java': { says: /^cache:/, none: [] },
+  'gradle/actions/setup-gradle': { says: /^cache-[\w-]+:/ },
+  'actions/cache': { says: /^if:/ },
+  'actions/cache/save': { says: /^if:/ },
 }
-test('only the Rust caches a landing reads are saved, each on a push to unstable or a landing check, which every branch reads (lxorb/orden-issues#2306)', () => {
+const SAVERS: Record<string, string[]> = {
+  'check.yml rust Swatinem/rust-cache': [
+    "lookup-only: ${{ env.WARM == 'true' && github.event_name == 'push' }}",
+    'save-if: ${{ env.WARM }}',
+  ],
+  'android.yml build Swatinem/rust-cache': [`save-if: \${{ ${ON_UNSTABLE} }}`],
+  'android.yml build gradle/actions/setup-gradle': [
+    'cache-provider: basic',
+    `cache-read-only: \${{ !(${ON_UNSTABLE}) }}`,
+  ],
+  'node/action.yml actions/cache/save': [
+    `if: ${ON_UNSTABLE} && inputs.cache == 'true' && steps.restore.outputs.cache-hit != 'true'`,
+  ],
+  'web-unstable.yml deploy actions/cache/save': [`if: ${ON_UNSTABLE} && steps.release.outputs.cache-hit != 'true'`],
+  'phone.yml android gradle/actions/setup-gradle': [
+    'cache-provider: basic',
+    `cache-read-only: \${{ !(${ON_UNSTABLE}) }}`,
+  ],
+}
+const cacheSteps = () => {
   const actions = join(ROOT, '.github/actions')
   const files = [
-    ...readdirSync(WORKFLOWS).map((name) => join(WORKFLOWS, name)),
-    ...readdirSync(actions).map((name) => join(actions, name, 'action.yml')),
+    ...readdirSync(WORKFLOWS).map((name) => ({ name, file: join(WORKFLOWS, name) })),
+    ...readdirSync(actions).map((name) => ({ name: `${name}/action.yml`, file: join(actions, name, 'action.yml') })),
   ]
   const indent = (line: string) => line.length - line.trimStart().length
-  const caches = files.flatMap((file) => {
+  return files.flatMap(({ name, file }) => {
     const lines = readFileSync(file, 'utf8').split('\n')
     return lines.flatMap((line, at) => {
-      if (!line.includes('Swatinem/rust-cache@')) return []
-      const step = line.trimStart().startsWith('- ') ? indent(line) : indent(line) - 2
-      const end = lines.findIndex((next, i) => i > at && next.trim() !== '' && indent(next) <= step)
-      const block = lines.slice(at + 1, end < 0 ? undefined : end).map((next) => next.trim())
-      const job =
-        lines
-          .slice(0, at)
-          .reverse()
-          .find((next) => /^ {2}[\w-]+:$/.test(next)) ?? ''
-      return [{ who: `${file.split('/').pop()} ${job.trim().slice(0, -1)}`, block }]
+      if (!line.trimStart().startsWith('- ')) return []
+      const end = lines.findIndex((next, i) => i > at && next.trim() !== '' && indent(next) <= indent(line))
+      const block = [line.trim().slice(2), ...lines.slice(at + 1, end < 0 ? undefined : end).map((next) => next.trim())]
+      const action = block.map((next) => /^uses: ([^@\s]+)@/.exec(next)?.[1] ?? '').find((uses) => CACHES[uses])
+      const cache = action && CACHES[action]
+      if (!action || !cache) return []
+      const jobs = lines.indexOf('jobs:')
+      const job = lines
+        .slice(jobs < 0 ? at : jobs, at)
+        .reverse()
+        .find((next) => /^ {2}[\w-]+:$/.test(next))
+      return [{ who: [name, job?.trim().slice(0, -1), action].filter(Boolean).join(' '), action, cache, block }]
     })
   })
-  const kept = caches.map(({ who, block }) => ({
+}
+test('a cache is saved only by a push to unstable or its nightly run, whose caches every branch reads, and only where it is listed (lxorb/orden-issues#2316)', () => {
+  const steps = cacheSteps().map(({ who, action, cache, block }) => ({
     who,
-    shared: block.some((line) => line.startsWith('shared-key: ')),
-    onFailure: block.some((line) => line.startsWith('cache-on-failure:')),
-    saves: block.filter((line) => /^(?:save-if|lookup-only):/.test(line)),
+    action,
+    none: cache.none,
+    saves: block.filter((line) => cache.says.test(line)),
   }))
   expect(
-    kept
+    steps
       .filter(({ who }) => SAVERS[who])
       .map(({ who }) => who)
       .sort(),
   ).toEqual(Object.keys(SAVERS).sort())
-  expect(kept).toEqual(
-    kept.map(({ who }) => ({ who, shared: true, onFailure: false, saves: SAVERS[who] ?? ['save-if: false'] })),
+  expect(steps).toEqual(
+    steps.map(({ who, action, none }) => ({
+      who,
+      action,
+      none,
+      saves: SAVERS[who] ?? none ?? ['a cache this step saves, listed in SAVERS'],
+    })),
   )
+  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
+  expect(check).toContain(
+    '          fi\n          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then\n            android=$(bash scripts/android-touched.sh "$BASE" "$GITHUB_SHA")\n',
+  )
+})
+test('after the jobs of a push to unstable or its nightly run save, only the newest cache of each kind they save is kept (lxorb/orden-issues#2316)', () => {
+  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
+  const prune = check.slice(check.indexOf('\n  prune:\n'), check.indexOf('\n  report:\n'))
+  expect(prune).toContain('needs: [rust, android-check]\n')
+  expect(prune).toContain(`if: \${{ !cancelled() && ${ON_UNSTABLE} }}\n`)
+  expect(prune).toContain('run: bash scripts/prune-caches.sh "$GITHUB_REF"\n')
+  const program = /jq -rs '([^']*)'/.exec(readFileSync(join(ROOT, 'scripts/prune-caches.sh'), 'utf8'))?.[1] ?? ''
+  const caches = [
+    ['v0-rust-check-Linux-x64-oldimage-locka', 10],
+    ['v0-rust-check-Linux-x64-newimage-locka', 11],
+    ['v0-rust-check-Linux-x64-oldimage-lockb', 12],
+    ['v0-rust-android-Linux-x64-oldimage-locka', 10],
+    ['v0-rust-android-Linux-x64-oldimage-lockb', 12],
+    ['node-cache-Linux-x64-pnpm-locka', 10],
+    ['node-cache-Linux-x64-pnpm-lockb', 12],
+    ['v0-rust-other-Linux-x64-oldimage-locka', 10],
+  ].map(([key, day]) => JSON.stringify({ id: day, key, created_at: `2026-12-${day}T00:00:00Z` }))
+  const pruned = execFileSync('jq', ['-rs', program], { input: caches.join('\n'), encoding: 'utf8' })
+  expect(
+    pruned
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.split('\t')[1])
+      .sort(),
+  ).toEqual([
+    'node-cache-Linux-x64-pnpm-locka',
+    'v0-rust-android-Linux-x64-oldimage-locka',
+    'v0-rust-check-Linux-x64-oldimage-locka',
+  ])
+  expect(readFileSync(join(ROOT, '.github/actions/node/action.yml'), 'utf8')).toContain(
+    'echo "key=node-cache-$RUNNER_OS-',
+  )
+  expect(
+    cacheSteps()
+      .filter(({ who, action }) => SAVERS[who] && action === 'Swatinem/rust-cache')
+      .map(({ block }) => block.find((line) => line.startsWith('shared-key: ')))
+      .sort(),
+  ).toEqual(['shared-key: android', 'shared-key: check'])
+})
+test('every Rust cache is shared by its key and kept only from a build that passed, and the check saves its own from a push to unstable or its nightly run, which still tests (lxorb/orden-issues#2306)', () => {
+  const caches = cacheSteps().filter(({ action }) => action === 'Swatinem/rust-cache')
+  expect(caches.length).toBeGreaterThan(0)
+  expect(
+    caches.map(({ who, block }) => ({
+      who,
+      shared: block.some((line) => line.startsWith('shared-key: ')),
+      onFailure: block.some((line) => line.startsWith('cache-on-failure:')),
+    })),
+  ).toEqual(caches.map(({ who }) => ({ who, shared: true, onFailure: false })))
   const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
   expect(check).toMatch(/push:\n {4}branches: \[[^\]]*\bunstable\b/)
   expect(check).toContain(
@@ -85,7 +174,8 @@ test('only the Rust caches a landing reads are saved, each on a push to unstable
     'if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/unstable ]; then\n            jobs="rust-linux rust-windows rust-macos"\n',
   )
   const rust = check.slice(check.indexOf('\n  rust:\n'), check.indexOf('\n  windows-probe:\n'))
-  expect(rust).toContain("WARM: ${{ github.event_name == 'push' && github.ref == 'refs/heads/unstable' }}\n")
+  expect(rust).toContain(`WARM: \${{ ${ON_UNSTABLE} }}\n`)
+  expect(rust).toContain('if [ "$WARM" != true ] || [ "$GITHUB_EVENT_NAME" != push ]; then\n            need=check\n')
   const after = rust
     .slice(rust.indexOf('- id: need\n'))
     .split(/\n(?= {6}- )/)
@@ -93,6 +183,18 @@ test('only the Rust caches a landing reads are saved, each on a push to unstable
   const need = /\n {8}if: .*steps\.need\.outputs\.need [!=]= '(?:none|check)'/
   expect(after.length).toBeGreaterThan(0)
   expect(after.filter((step) => !need.test(step))).toEqual([])
+})
+test('every night check.yml runs each of its jobs on unstable, and a red night is reported through report-failed-run (lxorb/orden-issues#2316)', () => {
+  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
+  expect(check).toMatch(/\n {2}schedule:\n {4}- cron: '[\d *]+'\n/)
+  expect(check).toContain('echo "nothing to compare against; running every job"\n            jobs=$ALL\n')
+  const jobs = [...check.slice(check.indexOf('\njobs:\n')).matchAll(/^ {2}([\w-]+):$/gm)].map(([, job]) => job)
+  const report = check.slice(check.indexOf('\n  report:\n'))
+  expect(report).toContain("if: ${{ failure() && github.event_name == 'schedule' }}\n")
+  expect(report).toContain('uses: ./.github/workflows/nightly-report.yml\n')
+  expect((/needs: \[([^\]]*)\]/.exec(report)?.[1] ?? '').split(', ').sort()).toEqual(
+    jobs.filter((job) => job !== 'report' && job !== 'deploy').sort(),
+  )
 })
 test('check.yml takes the jobs asked as words, so one shaped like an option of echo is refused and none asked fails (lxorb/orden-issues#2174)', () => {
   const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')

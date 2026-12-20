@@ -79,22 +79,17 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/node
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
-          cache-dependency-path: |
-            apps/desktop/src-tauri/gen/android/build.gradle.kts
-            apps/desktop/src-tauri/gen/android/app/build.gradle.kts
-            apps/desktop/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ !(github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
@@ -113,8 +108,6 @@ jobs:
           workspaces: apps/desktop/src-tauri
           shared-key: android
           save-if: false
-
-      - run: pnpm install --frozen-lockfile
 
       - run: pip install websocket-client playwright
 

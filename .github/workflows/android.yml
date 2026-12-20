@@ -21,17 +21,17 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/node
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: 17
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ !(github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
@@ -49,9 +49,7 @@ jobs:
           env-vars: ImageVersion
           workspaces: apps/desktop/src-tauri
           shared-key: android
-          save-if: ${{ github.ref == 'refs/heads/unstable' }}
-
-      - run: pnpm install --frozen-lockfile
+          save-if: ${{ github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule') }}
 
       - name: Assemble the release APK, R8 and all
         run: |

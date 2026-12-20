@@ -108,14 +108,7 @@ jobs:
         with:
           ref: ${{ needs.which.outputs.ref }}
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/node
 
       - name: The browsers the drives hold
         if: runner.os == 'Linux'

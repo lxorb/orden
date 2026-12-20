@@ -78,12 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/node
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -108,8 +103,6 @@ jobs:
             apps/desktop/src-tauri
           shared-key: android
           save-if: false
-
-      - run: pnpm install --frozen-lockfile
 
       - name: A key to sign with
         working-directory: apps/desktop/src-tauri/gen/android
@@ -266,18 +259,11 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
-          cache: pnpm
+      - uses: ./.github/actions/node
 
       - uses: ./.github/actions/rust
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
-
-      - run: pnpm install --frozen-lockfile
 
       - name: The times Orden Todo's reminders are set for, in every zone
         if: matrix.app == 'todo'
