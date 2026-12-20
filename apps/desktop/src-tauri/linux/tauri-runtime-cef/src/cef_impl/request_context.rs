@@ -457,7 +457,9 @@ mod kept_open_tests {
     assert!(carry.contains("KEPT.call_once(keep_on_global)"), "{carry}");
     let made = unhosted.split("fn on_after_created(").nth(1).unwrap_or_default();
     let made = made.split("\n    }\n").next().unwrap_or_default();
-    assert!(made.contains("Some(&mut OutOfSight::new(host))"), "{made}");
+    assert!(made.contains("out_of_sight(&host)"), "{made}");
+    let away = unhosted.split("pub(crate) fn out_of_sight(").nth(1).unwrap_or_default();
+    assert!(away.contains("Some(&mut OutOfSight::new(host.clone()))"), "{away}");
     assert!(carry.contains("runtime_style: RuntimeStyle::CHROME"), "{carry}");
     assert!(unhosted.contains("const LAST_USED: &str = \"profile.last_used\";"));
     assert!(unhosted.contains("const GLOBAL_PROFILE: &str = \"Default\";"));

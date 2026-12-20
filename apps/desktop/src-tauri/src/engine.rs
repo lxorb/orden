@@ -5,7 +5,7 @@ fn chromium_quiet() -> Vec<(String, Option<String>)> {
     vec![(NO_ERROR_DIALOGS.to_owned(), None)]
 }
 pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
-    use orden_web_engine::{debug_port, switches, with_extensions};
+    use orden_web_engine::{debug_port, switches};
     use tauri_runtime_cef::{Cef, DevToolsPolicy, RemoteDebugging, SandboxPolicy, SecretStorage};
 
     let sandbox = match orden_web_engine::SandboxPolicy::parse(
@@ -22,13 +22,9 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
     let debugging = debug_port(asked_port.as_deref()).map_or(RemoteDebugging::Disabled, |port| {
         RemoteDebugging::Port { port, allowed_origins: Vec::new() }
     });
-    let mut asked = switches(&from_run("ORDEN_CEF_ARGS").unwrap_or_default());
-    let loaded = cef_root()
-        .and_then(|root| Some(root.parent()?.join("extensions")))
-        .map(|root| orden_extensions::extensions::library::loaded_folders(&root))
-        .unwrap_or_default();
-    if orden_extensions::extensions::HANDED_AT_START {
-        with_extensions(&mut asked, &loaded);
+    let asked = switches(&from_run("ORDEN_CEF_ARGS").unwrap_or_default());
+    if let Some(root) = cef_root().and_then(|root| Some(root.parent()?.join("extensions"))) {
+        orden_extensions::extensions::library::loaded_folders(&root);
     }
     let settings = orden_web_engine::EngineSettings::default()
         .with_switches(orden_web::page_scale::switches())
@@ -231,6 +227,10 @@ pub(crate) fn fails(
             fails(url.as_str(), *code);
         }
     })
+}
+pub(crate) fn out_of_sight(page: orden_web::engine::Page) -> orden_web::engine::Page {
+    use tauri_runtime_cef::WebviewBuilderCefExt as _;
+    page.out_of_sight()
 }
 pub(crate) fn permission_answer(id: u64, allow: bool) -> bool {
     tauri_runtime_cef::answer_permission(id, allow)
@@ -440,18 +440,5 @@ mod tests {
             .find(|line| line.contains("scripts/linux-cef.sh tauri build"))
             .expect("the release's Linux build");
         assert!(!linux.contains("--debug"), "{linux}");
-    }
-    #[test]
-    fn the_library_is_on_the_engine_s_command_line_only_where_no_web_data_can_keep_it() {
-        let source = include_str!("engine.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or_default();
-        let body = code.split("fn cef_runtime()").nth(1).unwrap_or_default();
-        let at = body.find("with_extensions(&mut asked, &loaded)").expect("the library handed");
-        assert!(
-            body[..at].trim_end().ends_with("if orden_extensions::extensions::HANDED_AT_START {"),
-            "{body}"
-        );
-        assert_eq!(code.matches("with_extensions(").count(), 1);
-        assert_eq!(orden_extensions::extensions::HANDED_AT_START, cfg!(target_os = "macos"));
     }
 }

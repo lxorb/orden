@@ -42,6 +42,7 @@ pub struct Engine {
     pub permissions: fn(Page, Permissions) -> Page,
     pub permission_answer: fn(u64, bool) -> bool,
     pub fails: fn(Page, Fails) -> Page,
+    pub out_of_sight: fn(Page) -> Page,
     pub extensions_cdp: ExtensionsCdp,
     pub pick_folder: fn(&str, Option<&std::path::Path>),
     pub history: fn(&PlatformWebview) -> Option<Entries>,
@@ -67,6 +68,9 @@ pub fn permissions(page: Page, permissions: Permissions) -> Page {
         Ok(engine) => (engine.permissions)(page, permissions),
         Err(_) => page,
     }
+}
+pub fn out_of_sight(page: Page) -> Result<Page, String> {
+    Ok((engine()?.out_of_sight)(page))
 }
 pub fn extensions_cdp(
     method: &str,

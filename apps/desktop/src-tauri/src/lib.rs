@@ -767,6 +767,7 @@ fn first_of_all(handle: &tauri::AppHandle) {
         permissions: engine::permissions,
         permission_answer: engine::permission_answer,
         fails: engine::fails,
+        out_of_sight: engine::out_of_sight,
         extensions_cdp: tauri_runtime_cef::extensions_cdp,
         pick_folder: tauri_runtime_cef::pick_folder_for,
         history: engine::history::history,
