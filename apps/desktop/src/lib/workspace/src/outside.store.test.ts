@@ -27,7 +27,8 @@ const { workspace } = await import('./workspace.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 const { sync } = await import('../../sync-store/src/api')
 const { onUnwatched, unwatchSpaces } = await import('../../crate/src/api')
-const { hearsUnwatched, TheWatch } = await import('./outside.svelte')
+const { hearsUnwatched, TheWatch, hearOutside, heardNews } = await import('./outside.svelte')
+const { links } = await import('../../link-index/src/api')
 const settle = async () => {
   for (let turn = 0; turn < 5; turn++) await new Promise((go) => setTimeout(go, 0))
 }
@@ -107,5 +108,28 @@ describe('the watch of the spaces', () => {
     watch.settle()
     await settle()
     expect(watching.roots).toEqual([['/s']])
+  })
+})
+describe('the link index of a watched space', () => {
+  test('is brought up to the disk after a rescan, and on focus while a folder of it goes unwatched', async () => {
+    const caught: string[] = []
+    const catchUp = vi.spyOn(links, 'catchUp').mockImplementation((root) => {
+      caught.push(root)
+      return Promise.resolve()
+    })
+    const focus = new EventTarget()
+    vi.stubGlobal('window', focus)
+    hearOutside()
+    await heardNews({ root: '/s', changes: [], scan: true, gone: false })
+    focus.dispatchEvent(new Event('focus'))
+    await heardNews({ root: '/t', changes: [], scan: false, gone: false, unwatched: 'folders' })
+    focus.dispatchEvent(new Event('focus'))
+    expect(caught).toEqual(['/s', '/t'])
+    workspace.spaces = [{ id: 'U', name: 'u', root: '/u' }]
+    new TheWatch().settle()
+    await settle()
+    focus.dispatchEvent(new Event('focus'))
+    expect(caught).toEqual(['/s', '/t'])
+    catchUp.mockRestore()
   })
 })

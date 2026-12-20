@@ -21,6 +21,7 @@ const reachedApis = () =>
   )
 test('the module stands on its own reads the workspace, the search, the reading view, the bases and the canvas through no file of theirs', () => {
   expect([...new Set(reachedApis())].sort()).toEqual([
+    'crate',
     'graph',
     'launch',
     'link-format',

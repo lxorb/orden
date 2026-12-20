@@ -49,6 +49,8 @@ import {
   keepVersion,
   oneWriteAt,
   readText,
+  look,
+  keptShaped,
   type Turn,
   writeInTurn,
   mark,
@@ -170,6 +172,20 @@ function beforeMove(was: string, now: string, how: Retargeting) {
   }
   return { path, note }
 }
+interface Stamp {
+  size: number
+  mtime: number
+  ctime: number
+}
+interface OnDisk {
+  path: string
+  stamp?: Stamp
+}
+const sameStamp = (one: Stamp | null | undefined, other: Stamp): boolean =>
+  one?.size === other.size && one.mtime === other.mtime
+const wordsOfNote = (one: ScannedNote): string => JSON.stringify({ ...one, stamp: null })
+const sameNote = (held: ScannedNote | undefined, read: ScannedNote): boolean =>
+  !!held && (!read.stamp || sameStamp(held.stamp, read.stamp)) && wordsOfNote(held) === wordsOfNote(read)
 const scanLinks = (root: string): Promise<SpaceLinks | null> =>
   invoke<SpaceLinks | undefined>('scan_links', { root }).then(
     (found) => (found ? { ...found, files: found.files.filter((one) => !isChatTarget(one)) } : null),
@@ -1095,7 +1111,7 @@ class Links {
     const here = () => this.root !== null && samePath(root, this.root)
     if (here() && this.scanning && startup.reached('index')) await this.scanned()
     const indexed = () => here() && !this.scanning && !this.readAfter(was, now)
-    const scanned = indexed() ? await this.caughtUp(root, was, now, how) : null
+    const scanned = indexed() ? await this.caughtUp(root, beforeMove(was, now, how), { only: how.only }) : null
     if (indexed()) {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- one pass's notes, thrown away after it
       const rescanned = new Map<string, { from: ScannedNote; after: string }>()
@@ -1145,36 +1161,97 @@ class Links {
     if (touched && this.others.delete(root)) this.changed()
     return touched
   }
-  private async caughtUp(root: string, was: string, now: string, how: Retargeting): Promise<SpaceLinks | null> {
+  private readonly catching = new Map<string, { now: Promise<void>; next: Promise<void> | null }>()
+  catchUp(root: string): Promise<void> {
+    const key = pathKey(root)
+    const held = this.catching.get(key)
+    if (held) return (held.next ??= held.now.then(() => this.catchUp(root)))
+    const run = { now: this.caughtUpBy(root), next: null }
+    this.catching.set(key, run)
+    const done = () => {
+      if (this.catching.get(key) === run) this.catching.delete(key)
+    }
+    run.now.then(done, done)
+    return run.now
+  }
+  private async caughtUpBy(root: string): Promise<void> {
+    if (this.root !== null && samePath(root, this.root) && !this.scanning)
+      await this.caughtUp(root, beforeMove('', '', {}), { stamps: true })
+  }
+  private async caughtUp(
+    root: string,
+    back: ReturnType<typeof beforeMove>,
+    how: { only?: readonly string[] | undefined; stamps?: boolean },
+  ): Promise<SpaceLinks | null> {
     const mine = this.scans
     const held = new Set(this.notes)
-    const found = how.only ? null : await scanLinks(root)
-    const got = found?.notes ?? (how.only ? await this.readEach(how.only) : [])
-    const notes = got.map(beforeMove(was, now, how).note)
-    if (this.scans !== mine || this.scanning) return found
-    const read = new Map(notes.map((one) => [this.keyOf(one.path), one]))
-    const onDisk = (one: ScannedNote) => {
+    const listed: OnDisk[] | null = how.only
+      ? how.only.flatMap((path) => this.relative(path) ?? []).map((path) => ({ path }))
+      : how.stamps
+        ? await this.listed(root)
+        : null
+    const found = listed ? null : await scanLinks(root)
+    if (!listed && !found) return null
+    const entries = new Map([...held].map((one) => [this.keyOf(one.path), one]))
+    const stale = (listed ?? []).flatMap((one) => {
+      const was = entries.get(this.keyOf(back.path(one.path)))?.stamp
+      if (!one.stamp) return [one]
+      return sameStamp(was, one.stamp)
+        ? []
+        : [{ ...one, stamp: { ...one.stamp, ctime: was?.ctime ?? one.stamp.mtime } }]
+    })
+    const seen = new Set((listed ?? found?.notes ?? []).map((one) => this.keyOf(back.path(one.path))))
+    const lost = how.only ? [] : [...held].filter((one) => !seen.has(this.keyOf(one.path)))
+    const rows = [...stale, ...lost.map(({ path }) => ({ path }))]
+    const reads = await this.readEach(rows)
+    const gone = new Set(lost.filter((_, at) => reads[stale.length + at] === 'gone').map((one) => this.keyOf(one.path)))
+    const got = reads.flatMap((one) => {
+      if (one === 'gone') return []
+      return one.read || (one.note.stamp && !entries.has(this.keyOf(back.path(one.note.path)))) ? [one.note] : []
+    })
+    const scanned = [...(found?.notes ?? []), ...got]
+      .map(back.note)
+      .filter((one) => !sameNote(entries.get(this.keyOf(one.path)), one))
+    if (this.scans !== mine || this.scanning || (!scanned.length && !gone.size)) return found
+    const read = new Map(scanned.map((one) => [this.keyOf(one.path), one]))
+    const onDisk = (one: ScannedNote): ScannedNote[] => {
+      if (!held.has(one)) return [one]
+      if (gone.has(this.keyOf(one.path))) return []
       const there = read.get(this.keyOf(one.path))
-      return there ? { ...there, path: one.path, name: one.name } : one
+      return [there ? { ...there, path: one.path, name: one.name } : one]
     }
     this.edit((current) => {
       const known = new Set([...held, ...current].map((one) => this.keyOf(one.path)))
-      const unheard = notes.filter((one) => !known.has(this.keyOf(one.path)) && !this.leadsAway(one.path))
-      return [...current.map((one) => (held.has(one) ? onDisk(one) : one)), ...unheard]
+      const unheard = scanned.filter((one) => !known.has(this.keyOf(one.path)) && !this.leadsAway(one.path))
+      return [...current.flatMap(onDisk), ...unheard]
     })
     return found
   }
-  private async readEach(paths: readonly string[]): Promise<ScannedNote[]> {
+  private async listed(root: string): Promise<OnDisk[] | null> {
+    if (keptShaped(root)) return null
+    const { scanSpace } = await import('../../crate/src/api')
+    const all = await scanSpace(root).catch(() => null)
+    return (
+      all?.flatMap(({ path, dir, size, mtime }) => {
+        const relative = this.relative(path)
+        if (dir || !relative || isHiddenPath(relative) || !readsWords(relative)) return []
+        return [{ path: relative, stamp: { size, mtime, ctime: mtime } }]
+      }) ?? null
+    )
+  }
+  private async readEach(rows: readonly OnDisk[]): Promise<({ note: ScannedNote; read: boolean } | 'gone')[]> {
+    const root = this.root
     const { scanCanvas } = await import('@orden/scan/canvas')
-    const read = async (path: string) => {
-      const relative = this.relative(path)
-      const text = relative === null ? null : await readText(path)
-      if (relative === null || text === null) return []
-      return [
-        isCanvasTarget(relative) || isPagesTarget(relative) ? scanCanvas(relative, text) : scanNote(relative, text),
-      ]
+    const read = async ({ path, stamp }: OnDisk): Promise<{ note: ScannedNote; read: boolean } | 'gone'> => {
+      const got = root === null ? null : await look(insideSpace(root, path))
+      if (got?.kind === 'gone') return 'gone'
+      const text = got?.kind === 'text' ? got.text : ''
+      const plane = isCanvasTarget(path) || isPagesTarget(path)
+      const note = plane ? scanCanvas(path, text) : isWebTarget(path) ? scanShortcut(path, text) : scanNote(path, text)
+      const read = got?.kind === 'text'
+      return { note: { ...note, ...(read ? {} : { bare: false }), ...(stamp ? { stamp } : {}) }, read }
     }
-    return (await Promise.all(paths.map(read))).flat()
+    return Promise.all(rows.map(read))
   }
   private readAfter(was: string, now: string): boolean {
     const held = (top: string) => {

@@ -116,9 +116,13 @@ async function lookAtAll(): Promise<void> {
   await Promise.all(workspace.documents.flatMap((one) => one.path ?? []).map(lookAt))
 }
 let hearing: Promise<void> = Promise.resolve()
+let deaf: readonly string[] = []
 export function heardNews(news: SpaceNews): Promise<void> {
   hearing = hearing.then(async () => {
-    if (news.unwatched) log('warn', `not all of ${news.root} can be watched: ${news.unwatched}`)
+    if (news.unwatched) {
+      log('warn', `not all of ${news.root} can be watched: ${news.unwatched}`)
+      if (!deaf.includes(news.root)) deaf = [...deaf, news.root]
+    }
     if (news.gone) return
     const landed = landedElsewhere(news.changes)
     for (const change of news.changes) {
@@ -131,6 +135,7 @@ export function heardNews(news: SpaceNews): Promise<void> {
     if (news.scan) {
       listAgain()
       await lookAtAll()
+      void links.catchUp(news.root)
     }
   })
   return hearing
@@ -157,6 +162,7 @@ export class TheWatch {
     const said = JSON.stringify(roots)
     if (said === this.armed) return
     this.armed = said
+    deaf = []
     void watchSpaces(roots, (news) => void heardNews(news)).catch((error: unknown) => {
       if (this.armed === said) this.armed = null
       log('warn', `outside: the spaces are not watched - ${String(error)}`)
@@ -218,6 +224,8 @@ export function hearOutside(): void {
     })
   })
   window.addEventListener('focus', () => {
-    if (!engineWatches()) void lookAtAll()
+    if (engineWatches()) return
+    void lookAtAll()
+    for (const root of deaf) void links.catchUp(root)
   })
 }

@@ -5,6 +5,7 @@
     "contracts",
     "bases",
     "chats",
+    "crate",
     "editor",
     "graph",
     "link-format",

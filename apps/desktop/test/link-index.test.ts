@@ -19,6 +19,33 @@ const stringOf = (args: Record<string, unknown> | undefined, name: string) => {
   const value = args?.[name]
   return typeof value === 'string' ? value : ''
 }
+function stampOf(text: string) {
+  let mtime = 7
+  for (let at = 0; at < text.length; at++) mtime = (mtime * 31 + text.charCodeAt(at)) >>> 0
+  return { size: text.length, mtime, ctime: 1 }
+}
+let listings = 0
+let unlisted = false
+let listing: Promise<void> | null = null
+const stamped = new Map<string, ReturnType<typeof stampOf>>()
+const passedBy = new Set<string>()
+const unreadable = new Set<string>()
+let tries = 0
+vi.mock('../src/lib/crate/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/lib/crate/src/api')>()),
+  scanSpace: async (root: string) => {
+    listings += 1
+    if (unlisted) throw new Error('the space would not list')
+    const rows = [
+      ...Object.entries(notes)
+        .filter(([one]) => !passedBy.has(one))
+        .map(([one, text]) => ({ path: `${root}/${one}`, dir: false, ...(stamped.get(one) ?? stampOf(text)) })),
+      ...files.map((one) => ({ path: `${root}/${one}`, dir: false, size: 1, mtime: 1 })),
+    ]
+    await listing
+    return rows.map((one) => ({ ...one, id: null }))
+  },
+}))
 vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
@@ -35,7 +62,10 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
           return {
             notes: Object.entries(notes)
               .filter(([one]) => inside(one))
-              .map(([one, content]) => scanNote(own(one), content)),
+              .map(([one, content]) => ({
+                ...scanNote(own(one), content),
+                stamp: stamped.get(one) ?? stampOf(content),
+              })),
             files: files.filter(inside).map(own),
           }
         }
@@ -46,10 +76,13 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       case 'read_note': {
         const relative = path.slice(ROOT.length + 1)
         const doc = notes[relative]
-        if (doc === undefined) throw new Error(`no such note: ${path}`)
+        if (unreadable.has(relative)) tries += 1
+        if (doc === undefined || unreadable.has(relative)) throw new Error(`no such note: ${path}`)
         reads += 1
         return doc
       }
+      case 'file_there':
+        return unreadable.has(path.slice(ROOT.length + 1))
       case 'write_note': {
         const relative = path.slice(ROOT.length + 1)
         if (unwritable.has(relative)) throw new Error(`permission denied: ${path}`)
@@ -151,9 +184,25 @@ async function opening(
   }
 }
 const at = (relative: string) => `${ROOT}/${relative}`
+function renamed(from: string, to: string) {
+  const { [from]: words = '', ...rest } = notes
+  notes = { ...rest, [to]: words }
+  files = files.map((one) => (one === from ? to : one))
+}
+function listed(): () => void {
+  let go: () => void = () => undefined
+  listings = 0
+  listing = new Promise<void>((done) => (go = done))
+  return go
+}
 beforeEach(() => {
   links.clear()
   holding.clear()
+  unlisted = false
+  listing = null
+  stamped.clear()
+  passedBy.clear()
+  unreadable.clear()
 })
 describe('backlinks', () => {
   test('find every note that points here, whichever way it was written', async () => {
@@ -797,9 +846,11 @@ describe('renaming a note rewrites the links to it', () => {
   })
   test('rewriting back is the same rewrite the other way round', async () => {
     await space({ 'Plan.md': '# Plan', 'One.md': 'see [[Plan]] now' })
-    await links.retarget(at('Plan.md'), at('Roadmap.md'), ROOT)
+    renamed('Plan.md', 'Roadmap.md')
+    await links.retarget(at('Plan.md'), at('Roadmap.md'), ROOT, () => null, { moved: true })
     links.notesMoved(at('Plan.md'), at('Roadmap.md'))
-    await links.retarget(at('Roadmap.md'), at('Plan.md'), ROOT)
+    renamed('Roadmap.md', 'Plan.md')
+    await links.retarget(at('Roadmap.md'), at('Plan.md'), ROOT, () => null, { moved: true })
     links.notesMoved(at('Roadmap.md'), at('Plan.md'))
     expect(notes['One.md']).toBe('see [[Plan]] now')
   })
@@ -807,10 +858,12 @@ describe('renaming a note rewrites the links to it', () => {
     const site = '[InternetShortcut]\r\nURL=https://svelte.dev/\r\n'
     const before = 'see [[Docs]], [[Docs.url]] and [the docs](Docs.url)'
     await space({ 'Docs.url': site, 'One.md': before }, ['Docs.url'])
-    await links.retarget(at('Docs.url'), at('Handbook.url'), ROOT)
+    renamed('Docs.url', 'Handbook.url')
+    await links.retarget(at('Docs.url'), at('Handbook.url'), ROOT, () => null, { moved: true })
     links.notesMoved(at('Docs.url'), at('Handbook.url'))
     expect(notes['One.md']).toBe('see [[Handbook]], [[Handbook.url]] and [the docs](Handbook.url)')
-    await links.retarget(at('Handbook.url'), at('Docs.url'), ROOT)
+    renamed('Handbook.url', 'Docs.url')
+    await links.retarget(at('Handbook.url'), at('Docs.url'), ROOT, () => null, { moved: true })
     links.notesMoved(at('Handbook.url'), at('Docs.url'))
     expect(notes['One.md']).toBe(before)
   })
@@ -1588,7 +1641,7 @@ describe('a move that leaves a bare link pointing at a namesake', () => {
     })
     notes['Roadmap.md'] = notes['Plan.md'] ?? ''
     delete notes['Plan.md']
-    await links.retarget(at('Plan.md'), at('Roadmap.md'), ROOT)
+    await links.retarget(at('Plan.md'), at('Roadmap.md'), ROOT, () => null, { moved: true })
     expect(notes['a/x.md']).toBe('see [[Roadmap]]\n')
   })
   test('another note with the alias moving nearer leaves the alias link where it was', async () => {
@@ -1885,6 +1938,104 @@ describe('a note changed on disk where the index did not hear it', () => {
       ['Stay.md'],
       false,
     ])
+  })
+  test('is read again when the index is brought up to the disk, and only it', async () => {
+    await space({
+      'Idea.md': '# Idea\n',
+      'Seen.md': 'see [[Idea]]\n',
+      'Edited.md': '# Edited\n',
+      'Same.md': '# Same\n',
+    })
+    notes['Edited.md'] = 'now [[Idea]]\n'
+    scansAsked = 0
+    reads = 0
+    await links.catchUp(ROOT)
+    expect([links.backlinks(at('Idea.md')).map((one) => one.path), reads, scansAsked]).toEqual([
+      ['Seen.md', 'Edited.md'],
+      1,
+      0,
+    ])
+  })
+  test('joins the index when it was made on disk, and leaves it when it was removed there', async () => {
+    await space({ 'Idea.md': '# Idea\n', 'Old.md': 'see [[Idea]]\n' })
+    delete notes['Old.md']
+    notes['New.md'] = 'see [[Idea]]\n'
+    await links.catchUp(ROOT)
+    expect(links.backlinks(at('Idea.md')).map((one) => one.path)).toEqual(['New.md'])
+  })
+  test('is read once by a catch-up after the app saved it, and a catch-up that finds nothing changed touches nothing', async () => {
+    await space({ 'Idea.md': '# Idea\n', 'Saved.md': '# Saved\n' })
+    notes['Saved.md'] = 'see [[Idea]]\n'
+    links.noteSaved(at('Saved.md'), notes['Saved.md'])
+    reads = 0
+    await links.catchUp(ROOT)
+    const version = links.version
+    await links.catchUp(ROOT)
+    expect([reads, links.version === version]).toEqual([1, true])
+  })
+  test('is caught up by one scan when the space will not list', async () => {
+    await space({ 'Idea.md': '# Idea\n', 'Edited.md': '# Edited\n' })
+    notes['Edited.md'] = 'see [[Idea]]\n'
+    unlisted = true
+    scansAsked = 0
+    await links.catchUp(ROOT)
+    expect([links.backlinks(at('Idea.md')).map((one) => one.path), scansAsked]).toEqual([['Edited.md'], 1])
+  })
+  test('has its links rewritten by a rename even when a catch-up missed it behind an unchanged stamp', async () => {
+    await space({ 'Y.md': '# Y\n', 'X.md': '# X\n', 'A.md': 'see [[X]]\n' })
+    stamped.set('A.md', { size: 10, mtime: 5000, ctime: 1 })
+    await links.catchUp(ROOT)
+    notes['A.md'] = 'see [[Y]]\n'
+    await links.catchUp(ROOT)
+    notes['Z.md'] = notes['Y.md'] ?? ''
+    delete notes['Y.md']
+    await links.retarget(at('Y.md'), at('Z.md'), ROOT, () => null, { moved: true })
+    expect(notes['A.md']).toBe('see [[Z]]\n')
+  })
+  test('gone from a folder a retarget moves leaves the index, and leaves no backlink', async () => {
+    await space({ 'Old/A.md': 'a\n', 'Old/B.md': 'b [[X]]\n', 'X.md': '# X\n' })
+    delete notes['Old/B.md']
+    renamed('Old/A.md', 'New/A.md')
+    await links.retarget(at('Old'), at('New'), ROOT, () => null, { moved: true })
+    links.notesMoved(at('Old'), at('New'))
+    expect([
+      links
+        .held()
+        .map((one) => one.path)
+        .sort(),
+      links.backlinks(at('X.md')),
+    ]).toEqual([['New/A.md', 'X.md'], []])
+  })
+  test('that the listing never shows is asked about alone, and leaves the index and its version as they were', async () => {
+    await space({ 'X.md': '# X\n', 'Linked/A.md': 'a [[X]]\n' })
+    passedBy.add('Linked/A.md')
+    await links.catchUp(ROOT)
+    const version = links.version
+    await links.catchUp(ROOT)
+    expect([links.version === version, links.backlinks(at('X.md')).map((one) => one.path)]).toEqual([
+      true,
+      ['Linked/A.md'],
+    ])
+  })
+  test('that will not read joins the index by name once, and is not asked for again', async () => {
+    await space({ 'X.md': '# X\n', 'A.md': 'see [[Huge]]\n' })
+    notes['Huge.md'] = 'see [[X]]\n'
+    unreadable.add('Huge.md')
+    tries = 0
+    await links.catchUp(ROOT)
+    await links.catchUp(ROOT)
+    expect([tries, links.targetOf(at('A.md'), { kind: 'wikilink', target: 'Huge' })]).toEqual([1, 'Huge.md'])
+  })
+  test('is caught up once more for any number of catch-ups asked while one runs', async () => {
+    await space({ 'X.md': '# X\n', 'A.md': '# A\n' })
+    notes['A.md'] = 'see [[X]]\n'
+    const go = listed()
+    const asked = [links.catchUp(ROOT), links.catchUp(ROOT), links.catchUp(ROOT), links.catchUp(ROOT)]
+    await vi.waitFor(() => expect(listings).toBe(1))
+    listing = null
+    go()
+    await Promise.all(asked)
+    expect([listings, links.backlinks(at('X.md')).map((one) => one.path)]).toEqual([2, ['A.md']])
   })
   test('a retarget held to some notes reads only those, and not the space', async () => {
     await space({ 'Idea.md': '# Idea\n', 'Plan.md': '# Plan\n', 'Kept.md': '# Kept\n', 'Left.md': '# Left\n' })
