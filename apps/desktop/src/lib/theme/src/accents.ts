@@ -96,6 +96,7 @@ export function accentTokens(id: string, scheme: 'dark' | 'light'): Record<strin
   const chosen = scheme === 'dark' ? 0.28 : 0.18
   return {
     '--accent': base,
+    '--accent-inverse': accentById(id)[away],
     '--accent-hover': shift(base, away),
     '--accent-press': shift(base, away, 0.26),
     '--accent-soft': `rgb(${r} ${g} ${b} / ${soft})`,

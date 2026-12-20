@@ -202,7 +202,7 @@
   }
   .toast.android .strong,
   .toast.android .link {
-    color: color-mix(in srgb, var(--accent) 55%, var(--surface));
+    color: var(--accent-inverse);
   }
   .toast.android .quiet,
   .toast.android .quieter {

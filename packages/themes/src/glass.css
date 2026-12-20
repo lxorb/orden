@@ -39,6 +39,7 @@
   --accent-soft: inherit;
   --accent-line: inherit;
   --accent-ink: inherit;
+  --accent-inverse: inherit;
   --selection: inherit;
   --bg-color: var(--bg);
   --text-color: var(--text);

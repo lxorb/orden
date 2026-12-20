@@ -188,6 +188,7 @@
   --accent-soft: rgb(124 107 245 / 0.15);
   --accent-line: rgb(124 107 245 / 0.42);
   --accent-ink: #0b0d10;
+  --accent-inverse: color-mix(in srgb, var(--accent) 55%, var(--surface));
   --danger: #f5585d;
   --success: #3fcf8e;
   --selection: rgb(124 107 245 / 0.28);
@@ -239,6 +240,7 @@
   --accent-soft: rgb(91 75 224 / 0.1);
   --accent-line: rgb(91 75 224 / 0.38);
   --accent-ink: #ffffff;
+  --accent-inverse: color-mix(in srgb, var(--accent) 55%, var(--surface));
   --danger: #c91b24;
   --success: #007640;
   --selection: rgb(91 75 224 / 0.18);

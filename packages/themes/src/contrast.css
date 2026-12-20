@@ -15,6 +15,7 @@
   --accent: #3a25c9;
   --accent-hover: #2e1cae;
   --accent-press: #24148f;
+  --accent-inverse: #9d90ff;
   --accent-soft: rgb(58 37 201 / 0.14);
   --accent-line: rgb(58 37 201 / 0.6);
   --selection: rgb(58 37 201 / 0.24);
@@ -56,6 +57,7 @@
   --accent: #9d90ff;
   --accent-hover: #b3a8ff;
   --accent-press: #8b7bff;
+  --accent-inverse: #3a25c9;
   --accent-soft: rgb(157 144 255 / 0.22);
   --accent-line: rgb(157 144 255 / 0.7);
   --selection: rgb(157 144 255 / 0.4);

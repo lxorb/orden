@@ -909,6 +909,7 @@ describe('the settings a theme offers', () => {
     expect(Object.keys(painted).sort()).toEqual([
       '--accent',
       '--accent-hover',
+      '--accent-inverse',
       '--accent-line',
       '--accent-press',
       '--accent-soft',
@@ -927,6 +928,18 @@ describe('the settings a theme offers', () => {
     await settled()
     expect(theme.accent).toBe('teal')
     expect(painted['--accent']).toBe('#33c7ba')
+  })
+  test('leave the inverse accent to a theme that brings an accent of its own, or states the inverse itself', async () => {
+    theme.init()
+    theme.setAccent('teal')
+    await chosen('red', 'Red', `${PAIR}\n:root { --accent: #c01c28; }`)
+    await settled()
+    expect(theme.accentIsTheme).toBe(true)
+    expect(painted['--accent-inverse']).toBeUndefined()
+    await chosen('quiet', 'Quiet', `${PAIR}\n:root { --accent-inverse: #444444; }`)
+    await settled()
+    expect(theme.accentIsTheme).toBe(true)
+    expect(painted['--accent-inverse']).toBeUndefined()
   })
   test('follow the reader from one theme to the next, because the accent is the app’s', async () => {
     installed('rose', 'Rose', PAIR)

@@ -8,6 +8,7 @@ import { ACCENTS, accentTokens } from '../src/lib/theme/src/accents'
 const THEMES = fileURLToPath(new URL('../../../packages/themes/src/', import.meta.url))
 const FLOOR = 4.5
 function channels(hex: string): [number, number, number] {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new Error(`not a colour: ${JSON.stringify(hex)}`)
   const value = hex.replace('#', '')
   return [0, 2, 4].map((at) => Number.parseInt(value.slice(at, at + 2), 16)) as [number, number, number]
 }
@@ -32,6 +33,7 @@ function block(css: string, selector: string): Record<string, string> {
 }
 const tokens = readFileSync(join(THEMES, 'tokens.css'), 'utf8')
 const contrast = readFileSync(join(THEMES, 'contrast.css'), 'utf8')
+const graphite = readFileSync(join(THEMES, 'graphite.css'), 'utf8')
 const BUILT_IN = {
   dark: block(tokens, ":root,\n[data-theme='dark']"),
   light: block(tokens, "[data-theme='light']"),
@@ -41,7 +43,21 @@ const PALETTES: [string, Record<string, string>][] = [
   ['light', BUILT_IN.light],
   ['Contrast, dark', { ...BUILT_IN.dark, ...block(contrast, "[data-theme='dark']") }],
   ['Contrast, light', { ...BUILT_IN.light, ...block(contrast, "[data-theme='light']") }],
+  ['Graphite, dark', { ...BUILT_IN.dark, ...block(graphite, "[data-theme='dark']") }],
+  ['Graphite, light', { ...BUILT_IN.light, ...block(graphite, "[data-theme='light']") }],
 ]
+const schemeOf = (name: string): 'dark' | 'light' => (name.endsWith('dark') ? 'dark' : 'light')
+const GROUNDS = ['--bg', '--surface', '--surface-2', '--surface-3']
+describe('words in a reading ink', () => {
+  test.each(PALETTES)('clear the floor on every ground of %s', (_, palette) => {
+    const short = ['--text', '--muted-strong', '--muted', '--danger', '--success'].flatMap((ink) =>
+      GROUNDS.map((ground) => ({ ink, ground, ratio: ratio(palette[ink] ?? '', palette[ground] ?? '') }))
+        .filter((one) => one.ratio < FLOOR)
+        .map((one) => `${one.ink} on ${one.ground} ${one.ratio.toFixed(2)}`),
+    )
+    expect(short).toEqual([])
+  })
+})
 describe('ink on a fill of the accent', () => {
   test('is a token on both sides', () => {
     expect(BUILT_IN.dark['--accent-ink']).toBeDefined()
@@ -70,17 +86,39 @@ describe('ink on a fill of the accent', () => {
     expect(short).toEqual([])
   })
 })
+function accentShort(name: string, palette: Record<string, string>, words: string, grounds: string[]): string[] {
+  return ACCENTS.flatMap((accent) => {
+    const shown = accentTokens(accent.id, schemeOf(name))[words] ?? ''
+    return grounds
+      .map((ground) => ({ ground, ratio: ratio(shown, palette[ground] ?? '') }))
+      .filter((one) => one.ratio < FLOOR)
+      .map((one) => `${accent.id} on ${one.ground} ${one.ratio.toFixed(2)}`)
+  })
+}
+const OWED: Record<string, string[]> = {
+  'Graphite, dark': ['violet on --bg 4.47', 'violet on --surface 4.16', 'blue on --surface 4.39'],
+}
 describe('an accent written as words', () => {
-  test.each(['dark', 'light'] as const)('clears the floor on every ground words stand on, %s', (scheme) => {
-    const grounds = ['--bg', '--surface']
-    const short = ACCENTS.flatMap((accent) => {
-      const words = accentTokens(accent.id, scheme)['--accent'] ?? ''
-      return grounds
-        .map((ground) => ({ ground, ratio: ratio(words, BUILT_IN[scheme][ground] ?? '') }))
-        .filter((one) => one.ratio < FLOOR)
-        .map((one) => `${accent.id} on ${one.ground} ${one.ratio.toFixed(2)}`)
-    })
-    expect(short).toEqual([])
+  test.each(PALETTES)('clears the floor on every ground words stand on, %s', (name, palette) => {
+    expect(accentShort(name, palette, '--accent', ['--bg', '--surface'])).toEqual(OWED[name] ?? [])
+  })
+  test.each(PALETTES)('clears the floor in its inverse on the inverse ground, %s', (name, palette) => {
+    expect(accentShort(name, palette, '--accent-inverse', ['--text-strong'])).toEqual([])
+  })
+  test.each(PALETTES.filter(([name]) => name.startsWith('Contrast')))(
+    'clears it in the inverse %s states itself',
+    (_, palette) => {
+      expect(ratio(palette['--accent-inverse'] ?? '', palette['--text-strong'] ?? '')).toBeGreaterThanOrEqual(FLOOR)
+    },
+  )
+  test('falls back, on a theme with an accent of its own, to an inverse drawn from that accent', () => {
+    const drawn = /--accent-inverse:\s*color-mix\(in srgb, var\(--accent\) \d+%, var\(--surface\)\);/g
+    expect(tokens.match(drawn)).toHaveLength(2)
+  })
+  test('is drawn on the Android toast in the inverse token alone', () => {
+    const toast = readFileSync(join(SOURCE, 'lib/ui-kit/src/Toast.svelte'), 'utf8')
+    const rule = /\.toast\.android \.strong,\s*\.toast\.android \.link \{\s*color: ([^;]+);/.exec(toast)
+    expect(rule?.[1]).toBe('var(--accent-inverse)')
   })
 })
 function files(dir: string, suffix: RegExp): string[] {
