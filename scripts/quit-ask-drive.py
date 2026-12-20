@@ -135,7 +135,7 @@ SESSION = "return (await orden.invoke('terminal_sessions')).find((one) => one.ke
 def terminal(it: Drive) -> list[str]:
     app, root = it.start()
     key = f"quit-ask-{secrets.token_hex(4)}"
-    shell, running = ("powershell", "Start-Sleep 7200\r") if sys.platform == "win32" else (os.environ.get("SHELL") or "/bin/bash", "sleep 7200\r")
+    shell, running = ("powershell", "ping -n 7200 127.0.0.1\r") if sys.platform == "win32" else (os.environ.get("SHELL") or "/bin/bash", "sleep 7200\r")
     tab = app.eval(
         f"const ws = orden.workspace; ws.openUnsaved('terminal', JSON.stringify({{ shell: {json.dumps(shell)}, folder: {json.dumps(root)}, key: {json.dumps(key)} }}), {json.dumps(key)}); return ws.activeTabId"
     )
