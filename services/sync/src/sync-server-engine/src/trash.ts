@@ -28,6 +28,9 @@ import { noteKey, presentNote, restoreNote, takeSeq } from './notes'
 import { eraseRooms } from './rooms'
 import { snapshotKey } from './rooms/epoch'
 import { deviceOf } from './sync2/device'
+import { deleteById } from './sync2/ops'
+import { readTree } from './sync2/tree'
+import { comesBackWith } from '@orden/sync-core'
 import { MOST_OWN_SPACES, presentSpace, TOO_MANY_SPACES } from './spaces/space'
 import { ownBookmarks } from './spaces/bookmarks'
 import { noteChatFiles, noteUnused, RIGHT_AFTER, NIGHTLY, sweepUnused } from './unused'
@@ -42,7 +45,39 @@ export function freeName(taken: Set<string>, wanted: string): string {
     if (!taken.has(candidate)) return candidate
   }
 }
-type DeletedNote = Note & { space_name: string; deleted_by: string | null }
+interface Gone {
+  id: string
+  deleted_at: number | null
+  space_name: string
+  deleted_by: string | null
+  within: string | null
+}
+type DeletedNote = Note & Gone
+type DeletedFolder = Gone & { space_id: string; name: string }
+type After = { at: number; id: string } | null
+function afterOf(text: string | undefined): After {
+  const cut = text?.indexOf('.') ?? -1
+  const at = Number(text?.slice(0, cut))
+  return text && cut > 0 && Number.isSafeInteger(at) ? { at, id: text.slice(cut + 1) } : null
+}
+const cursorOf = (one: Gone) => `${one.deleted_at ?? 0}.${one.id}`
+const newestFirst = (a: Gone, b: Gone) =>
+  (b.deleted_at ?? 0) - (a.deleted_at ?? 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+const beyond = (t: string) => `(?3 is null or ${t}.deleted_at < ?3 or (${t}.deleted_at = ?3 and ${t}.id < ?4))`
+const noteHeld = (user: string) =>
+  `s.user_id = ${user} and n.deleted = 1 and n.deleted_at is not null and not ${keptFrom('n', user)}`
+const folderHeld = (t: 'f' | 'p', user: string, since: string) =>
+  `s.user_id = ${user} and ${t}.deleted = 1 and ${t}.deleted_at >= ${since}`
+const sameBatch = (t: string, parent: string) =>
+  `exists (select 1 from folders p where p.id = ${t}.${parent} and ${folderHeld('p', '?1', '?5')}
+              and p.deleted_in = ${t}.deleted_in)`
+function listed(t: string, inner: string): string {
+  return `select x.*, case when x.deleter is null or x.deleter = ?1 then null
+                      else coalesce((select coalesce(name, email) from users where id = x.deleter),
+                                    (select name from guests where id = x.deleter)) end as deleted_by
+       from (${inner} order by ${t}.deleted_at desc, ${t}.id desc limit ?2) x
+      order by x.deleted_at desc, x.id desc`
+}
 async function deletedSpaces(env: Env, userId: string): Promise<Space[]> {
   const { results } = await env.DB.prepare(
     `select * from spaces
@@ -64,22 +99,69 @@ function deleterOf(n: string): string {
                    ${held('sessions', 'token_hash', 'session')}, ${held('mcp_tokens', 'token_hash', 'program')},
                    ${held('oauth_grants', 'access_hash', 'program')})`
 }
-async function deletedNotes(env: Env, userId: string): Promise<DeletedNote[]> {
+async function deletedNotes(env: Env, userId: string, after: After = null, take = AT_ONCE): Promise<DeletedNote[]> {
   const { results } = await env.DB.prepare(
-    `select x.*, case when x.deleter is null or x.deleter = ?1 then null
-                      else coalesce((select coalesce(name, email) from users where id = x.deleter),
-                                    (select name from guests where id = x.deleter)) end as deleted_by
-       from (select n.*, s.name as space_name, ${deleterOf('n')} as deleter from notes n
-               join spaces s on s.id = n.space_id
-              where s.user_id = ?1 and s.deleted = 0 and n.deleted = 1 and n.deleted_at is not null
-                and n.kind != 'file' and not ${keptFrom('n', '?1')}
-              order by n.deleted_at desc limit ?2) x
-      order by x.deleted_at desc`,
+    listed(
+      'n',
+      `select n.*, s.name as space_name, ${deleterOf('n')} as deleter,
+                   case when ${sameBatch('n', 'folder_id')} then n.folder_id end as within
+              from notes n join spaces s on s.id = n.space_id
+             where s.deleted = 0 and ${noteHeld('?1')} and ${beyond('n')}`,
+    ),
   )
-    .bind(userId, AT_ONCE)
+    .bind(userId, take, after?.at ?? null, after?.id ?? null, now() - KEEP_FOR)
     .all<DeletedNote>()
   return results
 }
+async function deletedFolders(env: Env, userId: string, after: After, take: number): Promise<DeletedFolder[]> {
+  const { results } = await env.DB.prepare(
+    listed(
+      'f',
+      `select f.id, f.space_id, f.name, f.deleted_at, s.name as space_name, ${deleterOf('f')} as deleter,
+                   case when ${sameBatch('f', 'parent_id')} then f.parent_id end as within
+              from folders f join spaces s on s.id = f.space_id
+             where s.deleted = 0 and ${folderHeld('f', '?1', '?5')} and ${beyond('f')}`,
+    ),
+  )
+    .bind(userId, take, after?.at ?? null, after?.id ?? null, now() - KEEP_FOR)
+    .all<DeletedFolder>()
+  return results
+}
+async function folderPaths(env: Env, ids: readonly string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map()
+  const { results } = await env.DB.prepare(
+    `with recursive up(id, at, path, depth) as (
+       select id, parent_id, name, 0 from folders where id in (select value from json_each(?1))
+       union all
+       select up.id, f.parent_id, f.name || '/' || up.path, up.depth + 1
+         from up join folders f on f.id = up.at where up.depth < 64)
+     select id, path from up where at is null`,
+  )
+    .bind(JSON.stringify(ids))
+    .all<{ id: string; path: string }>()
+  return new Map(results.map((one) => [one.id, one.path]))
+}
+async function heldOne<T>(
+  env: Env,
+  table: 'notes' | 'folders',
+  userId: string,
+  id: string,
+): Promise<(T & { space_deleted: number }) | null> {
+  const t = table === 'notes' ? 'n' : 'f'
+  const where = t === 'n' ? noteHeld('?2') : folderHeld(t, '?2', '?3')
+  return (
+    (await env.DB.prepare(
+      `select ${t}.*, s.deleted as space_deleted from ${table} ${t}
+         join spaces s on s.id = ${t}.space_id
+        where ${t}.id = ?1 and ${where}`,
+    )
+      .bind(id, userId, ...(t === 'n' ? [] : [now() - KEEP_FOR]))
+      .first<T & { space_deleted: number }>()) ?? null
+  )
+}
+const deletedNote = (env: Env, userId: string, id: string) => heldOne<Note>(env, 'notes', userId, id)
+const deletedFolder = (env: Env, userId: string, id: string) =>
+  heldOne<{ id: string; space_id: string }>(env, 'folders', userId, id)
 async function deletedSpace(env: Env, userId: string, id: string): Promise<Space | null> {
   return (
     (await env.DB.prepare(
@@ -87,17 +169,6 @@ async function deletedSpace(env: Env, userId: string, id: string): Promise<Space
     )
       .bind(id, userId)
       .first<Space>()) ?? null
-  )
-}
-async function deletedNote(env: Env, userId: string, id: string): Promise<(Note & { space_deleted: number }) | null> {
-  return (
-    (await env.DB.prepare(
-      `select n.*, s.deleted as space_deleted from notes n
-         join spaces s on s.id = n.space_id
-        where n.id = ?1 and s.user_id = ?2 and n.deleted = 1 and n.deleted_at is not null and not ${keptFrom('n', '?2')}`,
-    )
-      .bind(id, userId)
-      .first<Note & { space_deleted: number }>()) ?? null
   )
 }
 async function usedBy(env: Env, note: Pick<Note, 'id' | 'space_id'>): Promise<Set<string>> {
@@ -302,7 +373,8 @@ export const trash = new Hono<{ Bindings: Env; Variables: Variables }>()
 trash.get('/', async (context) => {
   const user = context.get('user')
   const env = context.env
-  const spaces = await deletedSpaces(env, user.id)
+  const after = afterOf(context.req.query('after'))
+  const spaces = after ? [] : await deletedSpaces(env, user.id)
   const counted = await Promise.all(
     spaces.map(async (space) => {
       const count = await env.DB.prepare('select count(*) as notes from notes where space_id = ? and deleted = 0')
@@ -317,18 +389,33 @@ trash.get('/', async (context) => {
       }
     }),
   )
-  const notes = (await deletedNotes(env, user.id)).map((note) => ({
-    id: note.id,
-    spaceId: note.space_id,
-    spaceName: note.space_name,
-    path: note.path,
-    deletedAt: note.deleted_at,
-    purgeAt: (note.deleted_at ?? 0) + KEEP_FOR,
-    ...(note.deleted_by ? { deletedBy: note.deleted_by } : {}),
-  }))
-  const more = counted.length === AT_ONCE || notes.length === AT_ONCE
-  if (more) return context.json({ spaces: counted, notes, more })
-  return context.json({ spaces: counted, notes })
+  const [allNotes, allFolders] = await Promise.all([
+    deletedNotes(env, user.id, after, AT_ONCE + 1),
+    deletedFolders(env, user.id, after, AT_ONCE + 1),
+  ])
+  const page = [...allNotes, ...allFolders].sort(newestFirst).slice(0, AT_ONCE)
+  const last = page.length < allNotes.length + allFolders.length ? page.at(-1) : undefined
+  const kept = new Set(page)
+  const shown = (one: Gone & { space_id: string }, path: string) => ({
+    id: one.id,
+    spaceId: one.space_id,
+    spaceName: one.space_name,
+    path,
+    deletedAt: one.deleted_at,
+    purgeAt: (one.deleted_at ?? 0) + KEEP_FOR,
+    ...(one.deleted_by ? { deletedBy: one.deleted_by } : {}),
+    ...(one.within ? { within: one.within } : {}),
+  })
+  const notes = allNotes.filter((one) => kept.has(one)).map((note) => shown(note, note.path))
+  const folders = allFolders.filter((one) => kept.has(one))
+  const paths = await folderPaths(
+    env,
+    folders.map((one) => one.id),
+  )
+  const listing = { spaces: counted, notes, folders: folders.map((one) => shown(one, paths.get(one.id) ?? one.name)) }
+  if (last) return context.json({ ...listing, more: true, next: cursorOf(last) })
+  if (counted.length === AT_ONCE) return context.json({ ...listing, more: true })
+  return context.json(listing)
 })
 trash.post('/spaces/:id/restore', async (context) => {
   const user = context.get('user')
@@ -372,6 +459,45 @@ trash.post('/notes/:id/restore', async (context) => {
   if (back.deleted) return context.json({ error: 'nothing to restore' }, 404)
   return context.json({ note: presentNote(back) })
 })
+trash.post('/folders/:id/restore', async (context) => {
+  const user = context.get('user')
+  const env = context.env
+  const folder = await deletedFolder(env, user.id, context.req.param('id'))
+  if (!folder) return context.json({ error: 'nothing to restore' }, 404)
+  if (folder.space_deleted) return context.json({ error: 'restore its space first' }, 409)
+  const back = await deleteById(env, folder.space_id, await deviceOf(context), folder.id, true)
+  if ('refused' in back) return context.json({ error: 'nothing to restore' }, 404)
+  const path = (await folderPaths(env, [folder.id])).get(folder.id) ?? ''
+  return context.json({ folder: { id: folder.id, spaceId: folder.space_id, path } })
+})
+trash.delete('/folders/:id', async (context) => {
+  const user = context.get('user')
+  const env = context.env
+  const folder = await deletedFolder(env, user.id, context.req.param('id'))
+  if (!folder) return context.json({ error: 'nothing to delete' }, 404)
+  const started = now()
+  const along = comesBackWith((await readTree(env, folder.space_id)).state, folder.id)
+  const ids = (kind: 'folder' | 'note') =>
+    JSON.stringify(along.filter((one) => (one.kind === 'folder') === (kind === 'folder')).map((one) => one.id))
+  const { results } = await env.DB.prepare(
+    `select n.id, n.space_id from notes n join spaces s on s.id = n.space_id
+      where n.space_id = ?3 and n.id in (select value from json_each(?4)) and ${noteHeld('?1')} limit ?2`,
+  )
+    .bind(user.id, AT_ONCE, folder.space_id, ids('note'))
+    .all<Pick<Note, 'id' | 'space_id'>>()
+  for (const note of results) await purgeNote(env, note, user.id)
+  const more = results.length >= AT_ONCE
+  if (!more) {
+    await env.DB.prepare(
+      `update folders set deleted_at = null
+        where space_id = ?1 and (id = ?2 or id in (select value from json_each(?3)))`,
+    )
+      .bind(folder.space_id, folder.id, ids('folder'))
+      .run()
+  }
+  await sweepUnused(env, RIGHT_AFTER, now(), { user: user.id, since: started })
+  return context.json({ ok: true, more })
+})
 trash.delete('/notes/:id', async (context) => {
   const user = context.get('user')
   const note = await deletedNote(context.env, user.id, context.req.param('id'))
@@ -402,6 +528,15 @@ trash.delete('/', async (context) => {
   const failures: unknown[] = []
   for (const note of notes) {
     await purgeNote(env, note, user.id).catch((error: unknown) => failures.push(error))
+  }
+  if (notes.length < AT_ONCE && !failures.length) {
+    await env.DB.prepare(
+      `update folders set deleted_at = null
+        where deleted = 1 and deleted_at is not null
+          and space_id in (select id from spaces where user_id = ? and deleted = 0)`,
+    )
+      .bind(user.id)
+      .run()
   }
   let budget = AT_ONCE - notes.length
   for (const space of await deletedSpaces(env, user.id)) {

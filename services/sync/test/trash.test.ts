@@ -111,7 +111,7 @@ describe('the listing', () => {
     await call(env, `/v1/notes/${note}`, { method: 'DELETE', token })
     const other = await signIn(env, 'other@b.dev')
     const theirs = await call<TrashView>(env, '/v1/trash', { token: other })
-    expect(theirs.json).toEqual({ spaces: [], notes: [] })
+    expect(theirs.json).toEqual({ spaces: [], notes: [], folders: [] })
   })
 })
 describe('restoring a note', () => {
@@ -273,6 +273,7 @@ describe('purging', () => {
     expect((await call<TrashView>(env, '/v1/trash', { token })).json).toEqual({
       spaces: [],
       notes: [],
+      folders: [],
     })
   })
   test('a space larger than one batch leaves nothing orphaned', async () => {

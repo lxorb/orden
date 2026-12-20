@@ -33,6 +33,8 @@ export async function restored(item: TrashItem): Promise<void> {
   if (item.kind === 'space') {
     await api.restoreSpace(token, item.ref)
     await account.loadSpaces()
+  } else if (item.kind === 'folder') {
+    landed = (await api.restoreFolder(token, item.ref)).folder.path || was
   } else {
     landed = (await api.restoreNote(token, item.ref)).note.path || was
   }

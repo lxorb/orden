@@ -220,17 +220,21 @@ export interface SpaceFile {
   path: string
   hash: string
 }
+interface TrashEntry {
+  id: string
+  spaceId: string
+  spaceName: string
+  path: string
+  deletedAt: number
+  purgeAt: number
+  deletedBy?: string | null
+  within?: string
+}
 export interface TrashListing {
   spaces: { id: string; name: string; deletedAt: number; purgeAt: number; notes: number }[]
-  notes: {
-    id: string
-    spaceId: string
-    spaceName: string
-    path: string
-    deletedAt: number
-    purgeAt: number
-    deletedBy?: string | null
-  }[]
+  notes: TrashEntry[]
+  folders?: TrashEntry[]
+  next?: string
 }
 export interface AccountSettings {
   look?: unknown
@@ -574,9 +578,17 @@ export const routes = {
   saidAs: (token: string, id: string, hash: string) =>
     request<{ content: string }>(`/v1/notes/${id}/said/${hash}`, { token }),
   deleteNote: (token: string, id: string) => request<{ ok: true }>(`/v1/notes/${id}`, { method: 'DELETE', token }),
-  trash: (token: string) => request<TrashListing>('/v1/trash', { token }),
+  trash: (token: string, after?: string) =>
+    request<TrashListing>(`/v1/trash${after ? `?after=${encodeURIComponent(after)}` : ''}`, { token }),
   restoreNote: (token: string, id: string) =>
     request<{ note: RemoteNote }>(`/v1/trash/notes/${id}/restore`, { method: 'POST', token }),
+  restoreFolder: (token: string, id: string) =>
+    request<{ folder: { id: string; spaceId: string; path: string } }>(`/v1/trash/folders/${id}/restore`, {
+      method: 'POST',
+      token,
+    }),
+  purgeFolder: (token: string, id: string) =>
+    request<{ ok: true; more?: boolean }>(`/v1/trash/folders/${id}`, { method: 'DELETE', token }),
   restoreSpace: (token: string, id: string) =>
     request<{ space: RemoteSpace }>(`/v1/trash/spaces/${id}/restore`, { method: 'POST', token }),
   purgeNote: (token: string, id: string) => request<{ ok: true }>(`/v1/trash/notes/${id}`, { method: 'DELETE', token }),

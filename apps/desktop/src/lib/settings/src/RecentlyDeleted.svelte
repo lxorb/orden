@@ -75,6 +75,21 @@
   async function purgeChosen() {
     await trash.purge(...picked)
   }
+  function pullsAtEnd(node: HTMLElement) {
+    let near = false
+    const pull = async () => {
+      while (near && (await trash.more()));
+    }
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        near = entries.some((one) => one.isIntersecting)
+        void pull()
+      },
+      { rootMargin: '0px 0px 50% 0px' },
+    )
+    watcher.observe(node)
+    return { destroy: () => watcher.disconnect() }
+  }
   function more(event: MouseEvent, item: TrashItem) {
     event.preventDefault()
     const on = chosen.includes(item.id)
@@ -135,7 +150,7 @@
   <p class="hint bad">{trash.error}</p>
 {/if}
 
-{#if trash.loaded && !trash.items.length}
+{#if trash.loaded && !trash.items.length && trash.next === null}
   <div class="card">
     <div class="empty">
       <Mascot mood="bored" size={40} />
@@ -219,8 +234,14 @@
     </div>
   {/each}
 {/if}
+{#if trash.next !== null}
+  <div class="end" use:pullsAtEnd></div>
+{/if}
 
 <style>
+  .end {
+    height: 1px;
+  }
   .hint {
     margin: 0;
     font-size: var(--text-sm);

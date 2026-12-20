@@ -37,31 +37,91 @@ async function whileMore(purge: () => Promise<{ more?: boolean }>): Promise<void
 function kindOf(kind: string): TrashItem['kind'] {
   return kind === 'space' || kind === 'folder' ? kind : 'note'
 }
+type TrashListing = Awaited<ReturnType<typeof api.trash>>
+type TrashEntry = TrashListing['notes'][number]
+const newestFirst = (a: TrashItem, b: TrashItem) => b.deletedAt - a.deletedAt
+function fromListing(listing: TrashListing): TrashItem[] {
+  const spaces = listing.spaces.map((space) => ({
+    id: `space:${space.id}`,
+    ref: space.id,
+    kind: 'space' as const,
+    name: space.name,
+    detail: space.notes === 1 ? '1 note' : `${space.notes} notes`,
+    deletedAt: space.deletedAt,
+    purgeAt: space.purgeAt,
+    source: 'account' as const,
+  }))
+  const entries = (kind: 'note' | 'folder', list: readonly TrashEntry[]) =>
+    list
+      .filter((one) => one.within === undefined)
+      .map((one) => ({
+        id: `${kind}:${one.id}`,
+        ref: one.id,
+        kind,
+        name: one.path.split('/').pop() ?? one.path,
+        detail: [one.spaceName, folderOf(one.path)].filter(Boolean).join(' / '),
+        deletedAt: one.deletedAt,
+        purgeAt: one.purgeAt,
+        source: 'account' as const,
+        ...(one.deletedBy ? { by: one.deletedBy } : {}),
+        note: { spaceId: one.spaceId, path: one.path },
+      }))
+  return [...spaces, ...entries('note', listing.notes), ...entries('folder', listing.folders ?? [])]
+}
 class Trash {
   items = $state<TrashItem[]>([])
   busy = $state(false)
   error = $state<string | null>(null)
   loaded = $state(false)
+  next = $state<string | null>(null)
   private asked = 0
+  private pages = 1
+  private pulling: string | null = null
   async load() {
     const asked = ++this.asked
     this.error = null
     const token = account.accountToken
     const [found, remote] = await Promise.all([
       this.fromDevice(),
-      token ? this.fromAccount(token, asked) : Promise.resolve([]),
+      token ? this.fromAccount(token, asked) : Promise.resolve({ items: [], next: null }),
     ])
     if (asked !== this.asked) return
     const device =
-      remote.length && found.length ? await (await import('./doubles')).withoutDoubles(found, this.remoteNotes) : found
+      remote.items.length && found.length
+        ? await (await import('./doubles')).withoutDoubles(found, this.remoteNotes)
+        : found
     if (asked !== this.asked) return
-    this.items = [...remote, ...device].sort((a, b) => b.deletedAt - a.deletedAt)
+    this.items = [...remote.items, ...device].sort(newestFirst)
+    this.next = remote.next
     this.loaded = true
+  }
+  async more(): Promise<boolean> {
+    const token = account.accountToken
+    const after = this.next
+    if (!token || after === null || this.pulling === after) return false
+    const asked = this.asked
+    this.pulling = after
+    try {
+      const listing = await api.trash(token, after)
+      if (asked !== this.asked || this.next !== after) return false
+      this.remoteNotes = [...this.remoteNotes, ...listing.notes]
+      this.items = [...this.items, ...fromListing(listing)].sort(newestFirst)
+      this.next = listing.next ?? null
+      this.pages++
+      return true
+    } catch (error) {
+      if (asked === this.asked) this.error = message(error, 'could not reach the server')
+      return false
+    } finally {
+      if (this.pulling === after) this.pulling = null
+    }
   }
   forgetAccount(): void {
     this.asked++
     this.items = this.items.filter((one) => one.source === 'device')
     this.remoteNotes = []
+    this.next = null
+    this.pages = 1
     this.error = null
   }
   private remoteNotes: { spaceId: string; path: string; deletedAt: number }[] = []
@@ -80,39 +140,26 @@ class Trash {
       ...(entry.arrived === true ? { arrived: true } : {}),
     }))
   }
-  private async fromAccount(token: string, asked: number): Promise<TrashItem[]> {
-    let listing: Awaited<ReturnType<typeof api.trash>>
-    try {
-      listing = await api.trash(token)
-    } catch (error) {
-      if (asked === this.asked) this.error = message(error, 'could not reach the server')
-      return []
+  private async fromAccount(token: string, asked: number): Promise<{ items: TrashItem[]; next: string | null }> {
+    const items: TrashItem[] = []
+    const notes: TrashEntry[] = []
+    let after: string | undefined
+    for (let page = 0; page < this.pages; page++) {
+      let listing: TrashListing
+      try {
+        listing = await api.trash(token, after)
+      } catch (error) {
+        if (asked === this.asked) this.error = message(error, 'could not reach the server')
+        return { items: [], next: null }
+      }
+      if (asked !== this.asked) return { items: [], next: null }
+      items.push(...fromListing(listing))
+      notes.push(...listing.notes)
+      after = listing.next
+      if (after === undefined) break
     }
-    if (asked !== this.asked) return []
-    const spaces = listing.spaces.map((space) => ({
-      id: `space:${space.id}`,
-      ref: space.id,
-      kind: 'space' as const,
-      name: space.name,
-      detail: space.notes === 1 ? '1 note' : `${space.notes} notes`,
-      deletedAt: space.deletedAt,
-      purgeAt: space.purgeAt,
-      source: 'account' as const,
-    }))
-    this.remoteNotes = listing.notes
-    const notes = listing.notes.map((note) => ({
-      id: `note:${note.id}`,
-      ref: note.id,
-      kind: 'note' as const,
-      name: note.path.split('/').pop() ?? note.path,
-      detail: [note.spaceName, folderOf(note.path)].filter(Boolean).join(' / '),
-      deletedAt: note.deletedAt,
-      purgeAt: note.purgeAt,
-      source: 'account' as const,
-      ...(note.deletedBy ? { by: note.deletedBy } : {}),
-      note: { spaceId: note.spaceId, path: note.path },
-    }))
-    return [...spaces, ...notes]
+    this.remoteNotes = notes
+    return { items, next: after ?? null }
   }
   restorable(item: TrashItem): boolean {
     if (item.from === undefined) return true
@@ -192,6 +239,7 @@ async function gone(item: TrashItem): Promise<void> {
   const token = account.accountToken
   if (!token) return
   if (item.kind === 'space') await whileMore(() => api.purgeSpace(token, item.ref))
+  else if (item.kind === 'folder') await whileMore(() => api.purgeFolder(token, item.ref))
   else await api.purgeNote(token, item.ref)
 }
 account.forgetWithSession(() => trash.forgetAccount())

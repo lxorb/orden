@@ -102,26 +102,57 @@ vi.mock('../../sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../sharing/src/api')>()),
   canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
 }))
+interface RemoteEntry {
+  id: string
+  spaceId: string
+  spaceName: string
+  path: string
+  deletedAt: number
+  purgeAt: number
+  deletedBy?: string
+  within?: string
+}
 const remote = {
   landsAt: null as string | null,
   moreAfter: 0,
+  page: Infinity,
   spaces: [] as { id: string; name: string; deletedAt: number; purgeAt: number; notes: number }[],
-  notes: [] as {
-    id: string
-    spaceId: string
-    spaceName: string
-    path: string
-    deletedAt: number
-    purgeAt: number
-    deletedBy?: string
-  }[],
+  notes: [] as RemoteEntry[],
+  folders: [] as RemoteEntry[],
+}
+function listed(after?: string) {
+  const all = [...remote.notes, ...remote.folders]
+    .map((one) => ({ one, key: `${String(one.deletedAt).padStart(15, '0')}.${one.id}` }))
+    .filter((row) => after === undefined || row.key < after)
+    .sort((a, b) => (a.key < b.key ? 1 : -1))
+  const page = all.slice(0, remote.page)
+  const shown = new Set(page.map((row) => row.one))
+  return {
+    spaces: after === undefined ? remote.spaces : [],
+    notes: remote.notes.filter((one) => shown.has(one)),
+    folders: remote.folders.filter((one) => shown.has(one)),
+    ...(all.length > page.length ? { next: page.at(-1)?.key } : {}),
+  }
 }
 const apiCalls: string[] = []
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),
   api: {
     ...(await importOriginal<typeof import('../../accounts/src/api')>()).api,
-    trash: async () => ({ spaces: remote.spaces, notes: remote.notes }),
+    trash: async (_token: string, after?: string) => listed(after),
+    restoreFolder: async (_token: string, id: string) => {
+      apiCalls.push(`restoreFolder ${id}`)
+      const path = remote.folders.find((one) => one.id === id)?.path ?? ''
+      remote.folders = remote.folders.filter((one) => one.id !== id && one.within !== id)
+      remote.notes = remote.notes.filter((one) => one.within !== id)
+      return { folder: { id, spaceId: 'remote', path } }
+    },
+    purgeFolder: async (_token: string, id: string) => {
+      apiCalls.push(`purgeFolder ${id}`)
+      remote.folders = remote.folders.filter((one) => one.id !== id && one.within !== id)
+      remote.notes = remote.notes.filter((one) => one.within !== id)
+      return { ok: true }
+    },
     restoreNote: async (_token: string, id: string) => {
       apiCalls.push(`restoreNote ${id}`)
       remote.notes = remote.notes.filter((one) => one.id !== id)
@@ -184,6 +215,8 @@ beforeEach(() => {
   apiCalls.length = 0
   remote.spaces = []
   remote.notes = []
+  remote.folders = []
+  remote.page = Infinity
   remote.landsAt = null
   remote.moreAfter = 0
   workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
@@ -192,6 +225,7 @@ beforeEach(() => {
   workspace.undone.stack = []
   account.token = null
   account.user = null
+  trash.forgetAccount()
   trash.items = []
   trash.loaded = false
   readOnly.clear()
@@ -600,6 +634,64 @@ describe('signed in', () => {
     await trash.restore(trash.items.find((item) => item.id === 'note:n3')!)
     expect(protection.own('/space', '/space/Idea 2.md')?.way).toBe('password')
     await protection.forget('/space')
+  })
+  test('pictures and folders the account keeps are listed, and what went with a folder comes back with it', async () => {
+    const at = Date.now()
+    const kept = { spaceId: 'remote', spaceName: 'Work', deletedAt: at, purgeAt: at + 14 * DAY }
+    remote.notes = [
+      { ...kept, id: 'pic', path: 'Photo.png' },
+      { ...kept, id: 'inner', path: 'Trip/Day/Inner.md', within: 'day' },
+    ]
+    remote.folders = [
+      { ...kept, id: 'trip', path: 'Trip' },
+      { ...kept, id: 'day', path: 'Trip/Day', within: 'trip' },
+    ]
+    await trash.load()
+    expect(trash.items.map((item) => [item.id, item.kind, item.name, item.detail])).toEqual([
+      ['note:pic', 'note', 'Photo.png', 'Work'],
+      ['folder:trip', 'folder', 'Trip', 'Work'],
+    ])
+    await trash.restore(trash.items.find((item) => item.id === 'folder:trip')!)
+    await trash.restore(trash.items.find((item) => item.id === 'note:pic')!)
+    expect(apiCalls).toEqual(['restoreFolder trip', 'restoreNote pic'])
+    expect(trash.items).toEqual([])
+  })
+  test('a folder purged goes from the account with what went with it', async () => {
+    const at = Date.now()
+    remote.folders = [{ id: 'trip', spaceId: 'remote', spaceName: 'Work', path: 'Trip', deletedAt: at, purgeAt: at }]
+    await trash.load()
+    vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
+    await trash.purge(trash.items[0]!)
+    expect(apiCalls).toEqual(['purgeFolder trip'])
+    expect(trash.items).toEqual([])
+  })
+  test('past one page the list goes on as asked, and a restore keeps as far as was read', async () => {
+    const at = Date.now()
+    remote.page = 2
+    remote.notes = Array.from({ length: 5 }, (_, index) => ({
+      id: `n${String(index)}`,
+      spaceId: 'remote',
+      spaceName: 'Work',
+      path: `Note ${String(index)}.md`,
+      deletedAt: at - index,
+      purgeAt: at + 14 * DAY,
+    }))
+    await trash.load()
+    expect(trash.items.map((item) => item.ref)).toEqual(['n0', 'n1'])
+    expect(await trash.more()).toBe(true)
+    expect(trash.items.map((item) => item.ref)).toEqual(['n0', 'n1', 'n2', 'n3'])
+    await trash.restore(trash.items.find((item) => item.ref === 'n1')!)
+    expect(trash.items.map((item) => item.ref)).toEqual(['n0', 'n2', 'n3', 'n4'])
+    expect(trash.next).toBeNull()
+    expect(await trash.more()).toBe(false)
+  })
+  test('a server that pages nothing leaves nothing more to ask for', async () => {
+    const at = Date.now()
+    remote.notes = [{ id: 'n1', spaceId: 's', spaceName: 'Work', path: 'Idea.md', deletedAt: at, purgeAt: at }]
+    await trash.load()
+    expect(trash.next).toBeNull()
+    expect(await trash.more()).toBe(false)
+    expect(trash.items.map((item) => item.id)).toEqual(['note:n1'])
   })
   test('purging a note asks the account to forget it', async () => {
     const at = Date.now()

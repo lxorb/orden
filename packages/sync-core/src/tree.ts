@@ -201,6 +201,12 @@ function isPlace(state: TreeState, parent: string | null): boolean {
 function placement(op: Op, entry: TreeEntry): OpResult {
   return { op: op.op, ok: true, id: entry.id, parent: entry.parent, name: entry.name }
 }
+export function comesBackWith(state: TreeState, id: string): TreeEntry[] {
+  const entry = state.entries.get(id)
+  const batch = entry?.deleted ? entry.deletedIn : undefined
+  if (entry?.kind !== 'folder' || batch === undefined) return []
+  return under(state, id).filter((one) => one.deleted && one.deletedIn === batch)
+}
 function under(state: TreeState, folder: string): TreeEntry[] {
   const children = new Map<string, TreeEntry[]>()
   for (const entry of state.entries.values()) {
@@ -405,14 +411,10 @@ class Rules {
       changed(state, entry, device)
       return placement(op, entry)
     }
-    const batch = entry.deletedIn
+    const along = comesBackWith(state, entry.id)
     reviveAbove(state, entry.parent, device, op.seen)
     revive(state, entry, device, op.seen)
-    if (entry.kind === 'folder' && batch !== undefined) {
-      for (const one of under(state, entry.id)) {
-        if (one.deleted && one.deletedIn === batch) revive(state, one, device, op.seen)
-      }
-    }
+    for (const one of along) revive(state, one, device, op.seen)
     return placement(op, entry)
   }
   applied(op: Op): OpResult {
