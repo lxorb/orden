@@ -171,7 +171,7 @@
 {/if}
 
 <style>
-  :global([data-touch]) .person :global(.avatar.pressable) {
+  :global([data-touch]) .person :global(button.avatar) {
     --reach: max(0px, calc((var(--touch-target) - var(--size)) / 2));
     box-sizing: content-box;
     padding: var(--reach);

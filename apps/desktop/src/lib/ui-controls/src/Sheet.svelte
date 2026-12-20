@@ -129,10 +129,6 @@
   .sheet :global(.card h3) {
     padding: var(--space-2) 0 var(--space-1);
   }
-  .sheet :global(.card-head) {
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
-  }
   .sheet :global(.line) {
     width: auto;
     height: 1px;
@@ -181,9 +177,6 @@
     font-size: var(--text-sm);
     color: var(--muted);
     line-height: 1.5;
-  }
-  .sheet :global(.hint.ok) {
-    color: var(--success);
   }
   .sheet :global(.hint.bad) {
     color: var(--danger);
