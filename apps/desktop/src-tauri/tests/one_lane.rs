@@ -21,7 +21,6 @@ const WAITING_METHODS: [&str; 10] = [
 ];
 const SPAWNS_BLOCKING: &[(&str, usize)] = &[
     ("crates/agents/src/http.rs", 1),
-    ("crates/documents/src/pdf.rs", 1),
     ("crates/extensions/src/extensions.rs", 8),
     ("crates/extensions/src/extensions/popup.rs", 1),
     ("crates/web/src/page_carry.rs", 2),
