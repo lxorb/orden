@@ -52,13 +52,36 @@ fn a_broken_invariant_stays_in_the_crash_reports_and_is_never_handed_out_to_send
     assert_eq!(to_send, vec![js.id]);
     assert!(dir.path().join(format!("{}.json", invariant.id)).exists());
 }
+#[test]
+fn a_quit_that_hangs_says_its_last_words_and_ends_well_once_its_seconds_are_up() {
+    const HANGS: &str = "ORDEN_TEST_QUIT_HANGS";
+    let second = std::time::Duration::from_secs(1);
+    if std::env::var_os(HANGS).is_some() {
+        crashes::end_within(second, || println!("the last words"));
+        let (_kept, never) = std::sync::mpsc::channel::<()>();
+        let _ = never.recv_timeout(second * 30);
+        std::process::exit(1);
+    }
+    let at = std::time::Instant::now();
+    let ended = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args([
+            "--exact",
+            "a_quit_that_hangs_says_its_last_words_and_ends_well_once_its_seconds_are_up",
+        ])
+        .args(["--nocapture", "--test-threads=1"])
+        .env(HANGS, "1")
+        .output()
+        .expect("a process");
+    assert_eq!(ended.status.code(), Some(0));
+    assert!(at.elapsed() >= second);
+    assert!(String::from_utf8_lossy(&ended.stdout).contains("the last words"));
+}
 #[cfg(unix)]
 mod asked_to_end {
     use std::io::{BufRead as _, Write as _};
-    use std::os::unix::process::ExitStatusExt as _;
     use std::process::{Child, Command, ExitStatus, Stdio};
-    use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
-    use std::time::{Duration, Instant};
+    use std::sync::mpsc::{channel, Receiver};
+    use std::time::Duration;
 
     const ASKED: &str = "ORDEN_TEST_ASKED_TO_END";
     struct Asked {
@@ -67,31 +90,23 @@ mod asked_to_end {
         heard: Vec<libc::c_int>,
     }
     fn as_a_process() -> bool {
-        let Ok(how) = std::env::var(ASKED) else {
+        let Ok(quit) = std::env::var(ASKED) else {
             return false;
         };
-        let (quit, within) = how.split_once(' ').expect("a quit and its seconds");
-        let quit = quit.to_owned();
-        let heard =
-            orden_crashes::crashes::asked_to_end(within.parse().expect("seconds"), move || {
-                say("asked");
-                if quit == "starts" {
-                    let test = std::env::args().nth(2).expect("the test's name");
-                    let next = started(&test, "ends", 30);
-                    say(&format!("next {:?}", next.heard));
-                    next.sent(libc::SIGTERM);
-                    assert_eq!(next.ended(Duration::from_secs(10)).code(), Some(0));
-                }
-                if quit == "waits" {
-                    let _ = std::io::stdin().lock().read_line(&mut String::new());
-                }
-                if quit != "hangs" {
-                    std::process::exit(0);
-                }
-                loop {
-                    std::thread::park();
-                }
-            });
+        let heard = orden_crashes::crashes::asked_to_end(move || {
+            say("asked");
+            if quit == "starts" {
+                let test = std::env::args().nth(2).expect("the test's name");
+                let next = started(&test, "ends");
+                say(&format!("next {:?}", next.heard));
+                next.sent(libc::SIGTERM);
+                assert_eq!(next.ended(Duration::from_secs(10)).code(), Some(0));
+            }
+            if quit == "waits" {
+                let _ = std::io::stdin().lock().read_line(&mut String::new());
+            }
+            std::process::exit(0);
+        });
         let heard: Vec<String> = heard.iter().map(ToString::to_string).collect();
         say(&format!("listening {}", heard.join(" ")));
         loop {
@@ -102,10 +117,10 @@ mod asked_to_end {
         let mut out = std::io::stdout();
         writeln!(out, "orden-test {word}").and_then(|()| out.flush()).expect("said");
     }
-    fn started(test: &str, quit: &str, within: u32) -> Asked {
-        started_ignoring(test, quit, within, "")
+    fn started(test: &str, quit: &str) -> Asked {
+        started_ignoring(test, quit, "")
     }
-    fn started_ignoring(test: &str, quit: &str, within: u32, ignored: &str) -> Asked {
+    fn started_ignoring(test: &str, quit: &str, ignored: &str) -> Asked {
         let test_binary = std::env::current_exe().expect("the test binary");
         let mut command = if ignored.is_empty() {
             Command::new(test_binary)
@@ -116,7 +131,7 @@ mod asked_to_end {
         };
         let mut child = command
             .args(["--exact", test, "--nocapture", "--test-threads=1", "-q"])
-            .env(ASKED, format!("{quit} {within}"))
+            .env(ASKED, quit)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -181,29 +196,6 @@ mod asked_to_end {
         }
     }
     #[test]
-    fn a_quit_that_hangs_is_ended_by_the_alarm_once_its_seconds_are_up() {
-        if as_a_process() {
-            return;
-        }
-        let asked = started(
-            "asked_to_end::a_quit_that_hangs_is_ended_by_the_alarm_once_its_seconds_are_up",
-            "hangs",
-            1,
-        );
-        let at = Instant::now();
-        asked.sent(libc::SIGTERM);
-        asked.heard("asked");
-        while asked.said.recv_timeout(Duration::from_millis(100)) == Err(RecvTimeoutError::Timeout)
-        {
-            assert!(at.elapsed() < Duration::from_secs(10), "each signal put the alarm off");
-            asked.sent(libc::SIGHUP);
-        }
-        let status = asked.ended(Duration::from_secs(10));
-        let took = at.elapsed();
-        assert_eq!(status.signal(), Some(libc::SIGALRM), "{status:?}");
-        assert!((Duration::from_millis(900)..=Duration::from_secs(3)).contains(&took), "{took:?}");
-    }
-    #[test]
     fn signals_sent_together_or_one_after_the_other_run_one_quit_that_ends_well() {
         if as_a_process() {
             return;
@@ -218,7 +210,6 @@ mod asked_to_end {
                 let mut asked = started(
                     "asked_to_end::signals_sent_together_or_one_after_the_other_run_one_quit_that_ends_well",
                     "waits",
-                    30,
                 );
                 if together {
                     asked.sent_together(first, second);
@@ -246,7 +237,6 @@ mod asked_to_end {
         let asked = started(
             "asked_to_end::a_process_the_quit_starts_hears_every_signal_that_asks_to_end",
             "starts",
-            30,
         );
         asked.sent(libc::SIGTERM);
         asked.heard("asked");
@@ -262,7 +252,6 @@ mod asked_to_end {
             let asked = started(
                 "asked_to_end::each_signal_that_asks_to_end_runs_the_quit_and_a_clean_quit_ends_well",
                 "ends",
-                30,
             );
             assert_eq!(asked.heard, [libc::SIGTERM, libc::SIGINT, libc::SIGHUP]);
             asked.sent(signal);
@@ -272,24 +261,19 @@ mod asked_to_end {
         }
     }
     #[test]
-    fn a_signal_the_parent_ignored_stays_ignored_and_the_alarm_ends_a_hung_quit_even_if_ignored() {
+    fn a_signal_the_parent_ignored_stays_ignored() {
         if as_a_process() {
             return;
         }
         let asked = started_ignoring(
-            "asked_to_end::a_signal_the_parent_ignored_stays_ignored_and_the_alarm_ends_a_hung_quit_even_if_ignored",
-            "hangs",
-            1,
-            "HUP ALRM",
+            "asked_to_end::a_signal_the_parent_ignored_stays_ignored",
+            "ends",
+            "HUP",
         );
         assert_eq!(asked.heard, [libc::SIGTERM, libc::SIGINT]);
-        let at = Instant::now();
         asked.sent(libc::SIGHUP);
         asked.sent(libc::SIGTERM);
         asked.heard("asked");
-        let status = asked.ended(Duration::from_secs(10));
-        let took = at.elapsed();
-        assert_eq!(status.signal(), Some(libc::SIGALRM), "{status:?}");
-        assert!((Duration::from_millis(900)..=Duration::from_secs(3)).contains(&took), "{took:?}");
+        assert_eq!(asked.ended(Duration::from_secs(10)).code(), Some(0));
     }
 }

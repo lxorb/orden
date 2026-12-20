@@ -19,6 +19,7 @@ pub fn install(dir: &Path, version: &str) {
     }
     here::install(&dir.join(STUB));
 }
+pub use here::end_now;
 #[cfg(unix)]
 pub use here::{asked_to_end, ignore_asks_to_end};
 struct Out<'a> {
@@ -142,9 +143,8 @@ fn room_bytes(len: usize) -> &'static [u8] {
 mod here {
     #![allow(unsafe_code)]
     use std::ffi::{c_int, c_void, CString};
-    use std::num::NonZeroU32;
     use std::path::Path;
-    use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicI32, Ordering};
     use std::sync::OnceLock;
 
     use super::{room_bytes, written, MOST_FRAMES};
@@ -181,8 +181,7 @@ mod here {
     }
     const ENDING: [c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
     static TOLD: AtomicI32 = AtomicI32::new(-1);
-    static WITHIN: AtomicU32 = AtomicU32::new(0);
-    pub fn asked_to_end(within: NonZeroU32, quit: impl FnOnce() + Send + 'static) -> Vec<c_int> {
+    pub fn asked_to_end(quit: impl FnOnce() + Send + 'static) -> Vec<c_int> {
         use std::io::Read as _;
         use std::os::fd::IntoRawFd as _;
         let heard: Vec<c_int> = ENDING.into_iter().filter(|signal| !ignored(*signal)).collect();
@@ -194,7 +193,6 @@ mod here {
             unsafe { libc::close(told) };
             return Vec::new();
         }
-        WITHIN.store(within.get(), Ordering::SeqCst);
         let waiting = std::thread::Builder::new().name("asked-to-end".into()).spawn(move || {
             if reading.read_exact(&mut [0u8]).is_ok() {
                 quit();
@@ -235,18 +233,19 @@ mod here {
         unsafe { libc::__error() }
     }
     extern "C" fn asked(_signal: c_int) {
-        let within = WITHIN.swap(0, Ordering::SeqCst);
-        if within == 0 {
+        let told = TOLD.swap(-1, Ordering::SeqCst);
+        if told < 0 {
             return;
         }
         unsafe {
             let errno = errno();
             let was = *errno;
-            libc::signal(libc::SIGALRM, libc::SIG_DFL);
-            libc::alarm(within);
-            libc::write(TOLD.load(Ordering::SeqCst), std::ptr::from_ref(&0u8).cast(), 1);
+            libc::write(told, std::ptr::from_ref(&0u8).cast(), 1);
             *errno = was;
         }
+    }
+    pub fn end_now() {
+        unsafe { libc::_exit(0) }
     }
     fn name_of(signal: c_int) -> &'static [u8] {
         match signal {
@@ -363,7 +362,9 @@ mod here {
     use windows::Win32::System::Diagnostics::Debug::{
         SetUnhandledExceptionFilter, EXCEPTION_POINTERS, LPTOP_LEVEL_EXCEPTION_FILTER,
     };
-    use windows::Win32::System::Threading::GetCurrentThreadStackLimits;
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentThreadStackLimits, TerminateProcess,
+    };
 
     use super::{room_bytes, written, MOST_FRAMES};
     use crate::crashes::stacks::win;
@@ -375,6 +376,9 @@ mod here {
         wide.push(0);
         let _ = PATH.set(wide);
         let _ = BEFORE.get_or_init(|| unsafe { SetUnhandledExceptionFilter(Some(caught)) });
+    }
+    pub fn end_now() {
+        let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
     }
     unsafe extern "system" fn caught(pointers: *const EXCEPTION_POINTERS) -> i32 {
         if !pointers.is_null() {

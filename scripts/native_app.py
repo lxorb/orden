@@ -386,7 +386,7 @@ def _close_on_linux(pid: int) -> int:
             continue
         window.send_event(protocol.event.ClientMessage(window=window, client_type=protocols, data=(32, [deleting, X.CurrentTime, 0, 0, 0])))
         closed += 1
-    shown.flush()
+    shown.sync()
     shown.close()
     return closed
 def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> str | None:

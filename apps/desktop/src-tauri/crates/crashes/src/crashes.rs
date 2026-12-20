@@ -133,6 +133,15 @@ pub fn tick(window_answers: bool) {
 pub fn ended_well() {
     exit::ended_well();
 }
+pub fn end_within(within: Duration, last_words: impl FnOnce() + Send + 'static) {
+    let (kept, never) = std::sync::mpsc::channel::<()>();
+    let _ = std::thread::Builder::new().name("quit-bound".into()).spawn(move || {
+        let _ = never.recv_timeout(within);
+        last_words();
+        drop(kept);
+        native::end_now();
+    });
+}
 #[cfg(unix)]
 pub use native::{asked_to_end, ignore_asks_to_end};
 pub fn window_gone(label: &str) {

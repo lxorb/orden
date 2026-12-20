@@ -278,7 +278,7 @@ macro_rules! desktop_commands {
             orden_system::default_browser::default_browser,
             orden_system::default_browser::make_default_browser,
             lifecycle::quit_confirmed,
-            lifecycle::update_install_failed,
+            lifecycle::update_install_over,
             lifecycle::update_may_install,
             lifecycle::update_settled,
             orden_system::document_window::show_document,

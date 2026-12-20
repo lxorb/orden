@@ -1,7 +1,7 @@
 use orden_base::Held as _;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, Once, PoisonError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, ExitRequestApi, Manager, RunEvent, WindowEvent};
 
@@ -12,12 +12,13 @@ const QUIT: &str = "orden://quit";
 const QUIT_ASK: &str = "orden://quit-ask";
 const UPDATE_SETTLE: &str = "orden://update-settle";
 const SETTLE_WAIT: Duration = Duration::from_secs(4);
-#[cfg(all(unix, not(target_os = "macos")))]
-const QUIT_WITHIN: std::num::NonZeroU32 = std::num::NonZeroU32::new(10).expect("ten seconds");
-pub struct Quitting(AtomicU8, AtomicBool);
+const QUIT_WITHIN: Duration = Duration::from_secs(10);
+const INSTALL_WITHIN: Duration = Duration::from_secs(600);
+const LOG_WITHIN: Duration = Duration::from_secs(1);
+pub struct Quitting(AtomicU8, AtomicBool, Once);
 impl Default for Quitting {
     fn default() -> Self {
-        Self(AtomicU8::new(RUNNING), AtomicBool::new(false))
+        Self(AtomicU8::new(RUNNING), AtomicBool::new(false), Once::new())
     }
 }
 const RUNNING: u8 = 0;
@@ -27,9 +28,6 @@ const CONFIRMING: u8 = 3;
 impl Quitting {
     fn now(&self) -> u8 {
         self.0.load(Ordering::SeqCst)
-    }
-    fn set(&self, to: u8) {
-        self.0.store(to, Ordering::SeqCst);
     }
     #[cfg(not(target_os = "macos"))]
     fn asked_by_the_system(&self) {
@@ -42,17 +40,26 @@ impl Quitting {
 }
 #[derive(Default)]
 pub struct Installer {
-    taken: AtomicBool,
+    taken: Mutex<bool>,
+    over: Condvar,
     closing: Mutex<HashSet<String>>,
     unanswered: Mutex<HashSet<String>>,
     answered: Condvar,
 }
 impl Installer {
     fn take(&self) -> bool {
-        !self.taken.swap(true, Ordering::SeqCst)
+        !std::mem::replace(&mut *self.taken.held(), true)
     }
     fn release(&self) {
-        self.taken.store(false, Ordering::SeqCst);
+        *self.taken.held() = false;
+        self.over.notify_all();
+    }
+    fn take_once_over(&self, within: Duration) {
+        let (mut taken, _) = self
+            .over
+            .wait_timeout_while(self.taken.held(), within, |taken| *taken)
+            .unwrap_or_else(PoisonError::into_inner);
+        *taken = true;
     }
     fn closing(&self, label: &str, others: impl IntoIterator<Item = String>) -> usize {
         let mut closing = self.closing.held();
@@ -187,19 +194,19 @@ fn installs(quitting: &Quitting, windows: bool, installer: impl FnOnce() -> bool
 #[tauri::command]
 pub fn update_may_install(webview: tauri::Webview, closing: bool) -> bool {
     let app = webview.app_handle();
+    let installer = app.state::<Installer>();
     installs(&state(app), cfg!(windows), || {
-        let installer = app.state::<Installer>();
         let others = listening_windows(app, Some(webview.label()))
             .iter()
             .map(|window| window.label().to_owned())
             .collect::<Vec<_>>();
         let others =
             if closing { installer.closing(webview.label(), others) } else { others.len() };
-        installer_may_start(closing, state(app).now(), others) && installer.take()
-    })
+        installer_may_start(closing, state(app).now(), others)
+    }) && installer.take()
 }
 #[tauri::command]
-pub fn update_install_failed(app: AppHandle) {
+pub fn update_install_over(app: AppHandle) {
     app.state::<Installer>().release();
 }
 #[tauri::command]
@@ -235,7 +242,7 @@ pub fn quit(app: &AppHandle) {
         quit_now(app);
         return;
     };
-    quitting.set(CONFIRMING);
+    turn(app, CONFIRMING);
     let _ = app.emit_to(asker.label(), QUIT_ASK, ());
 }
 fn listening_windows(app: &AppHandle, except: Option<&str>) -> Vec<tauri::Window> {
@@ -256,8 +263,7 @@ pub fn quit_confirmed(webview: tauri::Webview) {
     }
 }
 pub fn quit_now(app: &AppHandle) {
-    let quitting = state(app);
-    quitting.set(ASKING);
+    turn(app, ASKING);
     orden_placement::placement::note_every_window(app);
     let windows = document_windows(app);
     if windows.is_empty() {
@@ -425,19 +431,43 @@ mod asked_to_end {
 
     pub fn listen(app: &AppHandle) {
         let app = app.clone();
-        let _heard = orden_crashes::crashes::asked_to_end(super::QUIT_WITHIN, move || {
-            super::quit_as_the_system_asks(&app);
-        });
+        let _heard =
+            orden_crashes::crashes::asked_to_end(move || super::quit_as_the_system_asks(&app));
     }
 }
 #[cfg(not(target_os = "macos"))]
 pub fn quit_as_the_system_asks(app: &AppHandle) {
+    ends_in_time(app);
     orden_base::logs::say(app, "info", "lifecycle: asked to end by the system, quitting");
     state(app).asked_by_the_system();
     quit(app);
 }
+fn turn(app: &AppHandle, to: u8) {
+    state(app).0.store(to, Ordering::SeqCst);
+    if to != CONFIRMING {
+        ends_in_time(app);
+    }
+}
+fn ends_in_time(app: &AppHandle) {
+    let last = app.clone();
+    state(app).2.call_once(|| {
+        orden_crashes::crashes::end_within(QUIT_WITHIN, move || last_words(&last));
+    });
+}
+fn last_words(app: &AppHandle) {
+    app.state::<Installer>().take_once_over(INSTALL_WITHIN);
+    let left = if state(app).now() == LEAVING {
+        "for the engine to end"
+    } else {
+        "for a window to close, and what it had not written yet is lost"
+    };
+    let within = QUIT_WITHIN.as_secs();
+    let said =
+        format!("lifecycle: the quit did not end within {within} s, so Orden ended waiting {left}");
+    orden_base::logs::say_and_wait(app, "error", &said, LOG_WITHIN);
+}
 fn leave(app: &AppHandle) {
-    state(app).set(LEAVING);
+    turn(app, LEAVING);
     #[cfg(target_os = "macos")]
     if asked_to_quit::answer(app, true) {
         return;
@@ -445,11 +475,8 @@ fn leave(app: &AppHandle) {
     app.exit(0);
 }
 fn exit_requested(app: &AppHandle, code: Option<i32>, api: &ExitRequestApi) {
-    let quitting = state(app);
-    match on_exit(code, quitting.now(), cfg!(target_os = "macos")) {
-        Exit::Pass => {
-            quitting.set(LEAVING);
-        }
+    match on_exit(code, state(app).now(), cfg!(target_os = "macos")) {
+        Exit::Pass => turn(app, LEAVING),
         Exit::Stay => api.prevent_exit(),
         Exit::Ask => {
             api.prevent_exit();
@@ -512,6 +539,21 @@ mod tests {
         assert!(installer.take());
         installer.release();
         assert!(installer.take());
+    }
+    #[test]
+    fn a_quit_out_of_time_waits_for_an_installer_that_runs_and_lets_none_start_after() {
+        let installer = Arc::new(Installer::default());
+        assert!(installer.take());
+        let (told, ended) = std::sync::mpsc::channel();
+        let ending = installer.clone();
+        std::thread::spawn(move || {
+            ending.take_once_over(Duration::from_secs(3600));
+            let _ = told.send(());
+        });
+        assert!(ended.recv_timeout(Duration::from_millis(100)).is_err());
+        installer.release();
+        assert!(ended.recv_timeout(Duration::from_secs(30)).is_ok());
+        assert!(!installer.take());
     }
     #[test]
     fn of_two_windows_closing_together_the_second_is_the_last() {

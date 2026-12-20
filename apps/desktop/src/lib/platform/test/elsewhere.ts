@@ -305,7 +305,7 @@ export const ELSEWHERE: readonly string[] = [
   'trace_startup',
   'trash_words',
   'tray_keep',
-  'update_install_failed',
+  'update_install_over',
   'update_may_install',
   'update_settled',
   'usage_held',

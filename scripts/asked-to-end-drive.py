@@ -19,6 +19,7 @@ said = importlib.import_module("said-invariants")
 ASKED = ["nl-NL"]
 WITHIN = 10
 SAID = "lifecycle: asked to end by the system, quitting"
+CUT = "so Orden ended waiting for a window to close"
 AGAIN = 20
 class Stop(Exception):
     pass
@@ -187,18 +188,20 @@ def hung(it: Drive) -> list[str]:
     code = it.end(WITHIN + 25)
     took = time.monotonic() - at
     it.stop()
-    wrong = [] if code == -signal.SIGALRM and WITHIN - 0.5 <= took <= WITHIN + 3 else [f"{how}: ended with {code} after {took:.2f} s, not by the alarm after {WITHIN} s"]
+    wrong = [] if code == 0 and WITHIN - 0.5 <= took <= WITHIN + 3 else [f"{how}: ended with {code} after {took:.2f} s, not with 0 after {WITHIN} s"]
+    if CUT not in it.logged():
+        wrong.append(f"{how}: the log does not say what the quit was still waiting for")
     marker = it.reports / "running.json"
     try:
         leaving = json.loads(marker.read_text(encoding="utf-8")).get("leaving")
     except (OSError, ValueError):
         leaving = None
     if leaving is not True:
-        wrong.append(f"{how}: the marker the alarm left says leaving {leaving}, not true")
+        wrong.append(f"{how}: the marker the cut quit left says leaving {leaving}, not true")
     if stayed := left(pid, 15):
         wrong.append(f"{how}: processes of the app stayed 15 s after its end: {stayed}")
     if not wrong:
-        print(f"{how}: the alarm ended the app after {took:.2f} s and it had marked itself leaving", flush=True)
+        print(f"{how}: the app was ended after {took:.2f} s, said so in its log and had marked itself leaving", flush=True)
     return wrong
 def again(it: Drive) -> list[str]:
     for one in range(AGAIN):

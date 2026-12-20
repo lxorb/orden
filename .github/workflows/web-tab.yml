@@ -32,6 +32,7 @@ on:
       - scripts/said-invariants.py
       - scripts/quit-drive.py
       - scripts/asked-to-end-drive.py
+      - scripts/quit-slow-drive.py
       - scripts/outside-drop-drive.py
       - scripts/pinch-drive.py
       - scripts/sign-in-drive.py
@@ -548,6 +549,20 @@ jobs:
           path: start-after-kill
           if-no-files-found: ignore
           retention-days: 5
+
+      - name: Asked to quit with a note, a page, a terminal and a chat open, or soon after it started, the app ends within ten seconds
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' quit-slow ')) }}
+        timeout-minutes: 30
+        run: |
+          drive=(scripts/quit-slow-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --rounds "${{ steps.only.outputs.words && 10 || 1 }}")
+          case "$RUNNER_OS" in
+            Linux)
+              python3 -m pip install --quiet --break-system-packages python-xlib==0.33
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
+              ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
 
       - name: The rules the app found broken
         if: ${{ !cancelled() && env.EXE != '' }}

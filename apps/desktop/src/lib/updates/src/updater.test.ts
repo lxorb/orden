@@ -36,7 +36,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       return world.askFails ? Promise.reject(new Error('gone')) : Promise.resolve(world.mayInstall)
     }
     if (command === 'install_manager') return Promise.resolve(world.manager)
-    if (command === 'update_install_failed' && world.holding)
+    if (command === 'update_install_over' && world.holding)
       return new Promise((done) => (world.answer = () => done(null)))
     if (command === 'system_update') {
       world.systemUpdates.push(args)
@@ -191,19 +191,19 @@ describe('the installer on the way out', () => {
     await heard
     stop()
   })
-  test('an installer that did not start has given its turn back when it says so, so another window may try', async () => {
+  test.each([true, false])('an installer that is over gives its turn back first, failed %s', async (fails) => {
     await updater.stageUpdate('stable')
-    world.installFails = true
+    world.installFails = fails
     world.holding = true
     let said = false
     const installing = updater.installStaged().then((one) => {
       said = true
       return one
     })
-    await vi.waitFor(() => expect(world.asked).toContain('update_install_failed'))
+    await vi.waitFor(() => expect(world.asked).toContain('update_install_over'))
     expect(said).toBe(false)
     world.answer()
-    expect(await installing).toBe(false)
+    expect(await installing).toBe(!fails)
   })
   test('a window told yes runs it, once', async () => {
     await updater.stageUpdate('stable')

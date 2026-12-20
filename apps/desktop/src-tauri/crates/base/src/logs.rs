@@ -1,8 +1,9 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 use crate::lane::lane;
@@ -24,20 +25,27 @@ pub fn write_log(app: AppHandle, level: String, message: String, at: String) -> 
         .app_log_dir()
         .map_err(|error| format!("could not find the log folder: {error}"))?;
     writer()
-        .send((Some(dir.join(FILE)), line(&level, &message, &at)))
+        .send(((Some(dir.join(FILE)), line(&level, &message, &at)), None))
         .map_err(|_| "the log has stopped being written".to_owned())
 }
 pub fn say(app: &AppHandle, level: &str, message: &str) {
     if let Ok(dir) = app.path().app_log_dir() {
-        now(Some(dir.join(FILE)), level, message);
+        now(Some(dir.join(FILE)), level, message, None);
+    }
+}
+pub fn say_and_wait(app: &AppHandle, level: &str, message: &str, within: Duration) {
+    if let Ok(dir) = app.path().app_log_dir() {
+        let (told, written) = channel();
+        now(Some(dir.join(FILE)), level, message, Some(told));
+        let _ = written.recv_timeout(within);
     }
 }
 pub(crate) fn note(level: &str, message: &str) {
-    now(None, level, message);
+    now(None, level, message, None);
 }
-fn now(path: Option<PathBuf>, level: &str, message: &str) {
+fn now(path: Option<PathBuf>, level: &str, message: &str, told: Option<Sender<()>>) {
     let at = crate::clock::iso(crate::clock::now());
-    let _ = writer().send((path, line(level, message, &at)));
+    let _ = writer().send(((path, line(level, message, &at)), told));
 }
 fn line(level: &str, message: &str, at: &str) -> String {
     format!(
@@ -48,13 +56,15 @@ fn line(level: &str, message: &str, at: &str) -> String {
     )
 }
 type Line = (Option<PathBuf>, String);
-fn writer() -> &'static Sender<Line> {
-    static WRITER: OnceLock<Sender<Line>> = OnceLock::new();
+type Sent = (Line, Option<Sender<()>>);
+fn writer() -> &'static Sender<Sent> {
+    static WRITER: OnceLock<Sender<Sent>> = OnceLock::new();
     WRITER.get_or_init(|| lane(written))
 }
-fn written(line: Line) {
+fn written((line, told): Sent) {
     static HELD: Mutex<Line> = Mutex::new((None, String::new()));
     placed(&mut HELD.held(), line);
+    drop(told);
 }
 fn placed((log, waiting): &mut Line, (path, line): Line) {
     waiting.push_str(&line);
@@ -92,6 +102,8 @@ fn one_line(message: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::{append, line, one_line, placed, writer, FILE, MAX_BYTES, MAX_MESSAGE};
+    use std::sync::mpsc::{channel, RecvTimeoutError};
+    use std::time::Duration;
 
     #[test]
     fn folds_a_message_onto_one_line() {
@@ -117,16 +129,14 @@ mod tests {
     fn lines_land_in_the_order_they_were_written() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let path = dir.path().join("logs").join(FILE);
+        let (told, landed) = channel();
         for index in 0..200 {
-            writer()
-                .send((Some(path.clone()), line("info", &format!("line {index}"), "t")))
-                .expect("the log's thread");
+            let one = (Some(path.clone()), line("info", &format!("line {index}"), "t"));
+            writer().send((one, Some(told.clone()))).expect("the log's thread");
         }
-        let started = std::time::Instant::now();
-        while !std::fs::read_to_string(&path).is_ok_and(|text| text.contains("line 199")) {
-            assert!(started.elapsed().as_secs() < 10, "the lines never landed");
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        drop(told);
+        let all = landed.recv_timeout(Duration::from_secs(10));
+        assert_eq!(all, Err(RecvTimeoutError::Disconnected));
         let text = std::fs::read_to_string(&path).expect("the log");
         let numbers: Vec<usize> =
             text.lines().filter_map(|one| one.rsplit(' ').next()?.parse().ok()).collect();
