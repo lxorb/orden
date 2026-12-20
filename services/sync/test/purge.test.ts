@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { type PullResponse, type PushResponse, seedUpdate } from '@orden/sync-core'
-import { TEXT } from '@orden/rooms'
+import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
+import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { sweepChats } from '../src/sync-server-chats/src/chats/sweep'
 import { sweepLeftovers } from '../src/sync-server-engine/src/leftovers'
@@ -205,23 +206,43 @@ describe('a write to a note purged since it was read', () => {
 describe('a room erased while its object lives', () => {
   test('hands the next socket none of its words, and opens again', async () => {
     const id = await heldInARoom('Gone.md', 'TOP SECRET\n', 'more ')
-    const { room } = rooms.of(id)
+    const { room, state } = rooms.of(id)
     const join = { noteId: id, spaceId: space, kind: 'words' as const }
-    const first = new FakeSocket()
-    await room.enter(first as unknown as WebSocket, join)
-    const memory = () => (room as unknown as { state: { doc: Y.Doc } }).state.doc
-    expect(memory().getText(TEXT).toJSON()).toContain('TOP SECRET')
+    const enter = async () => {
+      const socket = new FakeSocket()
+      const doc = new Y.Doc()
+      const awareness = new Awareness(doc)
+      const say = async (message: Uint8Array) => {
+        await room.webSocketMessage(socket as unknown as WebSocket, message.slice().buffer)
+        await state.idle()
+        for (const one of socket.take()) {
+          const answer = receive(one, doc, awareness, 'room')
+          if (answer) await say(answer)
+        }
+      }
+      await room.enter(socket as unknown as WebSocket, join)
+      await say(syncStep1(doc))
+      const text = doc.getText(TEXT)
+      const type = async (words: string) => {
+        const before = Y.encodeStateVector(doc)
+        text.insert(text.length, words)
+        await say(syncUpdate(Y.encodeStateAsUpdate(doc, before)))
+      }
+      return { socket, words: () => text.toJSON(), type }
+    }
+    const first = await enter()
+    expect(first.words()).toContain('TOP SECRET')
     const erased = await room.fetch(new Request('https://room/', { headers: { 'x-orden-erase': 'yes' } }))
     expect(erased.status).toBe(204)
-    expect(first.closed).toBe(true)
-    expect(memory().getText(TEXT).toJSON()).toBe('')
+    expect(first.socket.closed).toBe(true)
     await env.NOTES.delete(`spaces/${space}/${id}`)
     env.db.prepare("update notes set epoch = 0, epoch_base = '' where id = ?").run(id)
-    const next = new FakeSocket()
-    await room.enter(next as unknown as WebSocket, join)
-    expect(next.closed).toBe(false)
-    expect(memory().getText(TEXT).toJSON()).toBe('')
-    expect((room as unknown as { held: unknown }).held).not.toBeNull()
+    const next = await enter()
+    expect(next.socket.closed).toBe(false)
+    expect(next.words()).toBe('')
+    await next.type('fresh\n')
+    await rooms.settle()
+    expect(await (await env.NOTES.get(`spaces/${space}/${id}`))?.text()).toBe('fresh\n')
   })
 })
 describe('a note restored and purged at once', () => {

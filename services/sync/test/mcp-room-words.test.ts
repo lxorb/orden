@@ -1,8 +1,10 @@
-import { TEXT } from '@orden/rooms'
+import { receive, syncStep1, TEXT } from '@orden/rooms'
 import { seedUpdate, type PushResponse } from '@orden/sync-core'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { call, type RpcView, signIn, type TestEnv, testEnv } from './harness'
+import { join, say } from './room'
 import { framed, type Live, live } from './sync2'
 
 let env: TestEnv
@@ -63,24 +65,28 @@ describe('a room whose settle is refused', () => {
     const id = await made('Plan.md', 'one\n')
     await prepare()
     await rooms.settle()
-    await typed(id, 'typed\n', 'one\n')
-    const { room } = rooms.of(id)
-    ;(room as never as { settle: () => Promise<boolean> }).settle = () => Promise.resolve(false)
+    await typed(id, 'typed at length\n', 'one\n')
+    const { used } = (await call(env, '/v1/usage', { token })).json
+    env.db.prepare('update users set storage_limit = ? where email = ?').run(used + 6, 'rooms@example.com')
     const { version } = env.db.prepare('select version from notes where id = ?').get(id) as {
       version: number
     }
-    return { id, version, room }
+    return { id, version }
   }
   test('answers a v1 save 503, not a conflict, and keeps the words', async () => {
-    const { id, version, room } = await refusing()
+    const { id, version } = await refusing()
     const saved = await call(env, `/v1/notes/${id}`, {
       token,
       method: 'PUT',
       body: { content: 'one\nsaved\n', baseVersion: version },
     })
     expect(saved.status).toBe(503)
-    const doc = (room as never as { state: { doc: Y.Doc } }).state.doc
-    expect(doc.getText(TEXT).toJSON()).toBe('one\ntyped\n')
+    const { room, state } = rooms.of(id)
+    const socket = await join(room, { id, spaceId: space }, false)
+    const doc = new Y.Doc()
+    await say(room, state, socket, syncStep1(doc))
+    for (const one of socket.take()) receive(one, doc, new Awareness(doc), 'room')
+    expect(doc.getText(TEXT).toJSON()).toBe('one\ntyped at length\n')
   })
   test('a real conflict is still one', async () => {
     const id = await made('Other.md', 'one\n')

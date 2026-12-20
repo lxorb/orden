@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import { encodeTarget } from '@orden/markdown/links'
 import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
-import type { OpsResponse } from '@orden/sync-core'
+import type { OpsResponse, PushResponse } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { call, joined, type ShareView, signIn, testEnv, type TestEnv } from './harness'
 import { FakeSocket } from './room'
-import { live } from './sync2'
+import { framed, live } from './sync2'
 
 const scans = vi.hoisted(() => ({ count: 0 }))
 vi.mock('../src/sync-server/src/pictures', async (importOriginal) => {
@@ -475,8 +475,22 @@ describe('one room, the owner and a recipient typing together', () => {
     const id = ids['A/A.md'] ?? ''
     const theirs = await enter(id, true)
     await say(id, theirs, theirs.type(`\n[it](${hidden()})\n`))
+    const nothing = new Y.Doc()
+    const behind = await framed<PushResponse>(env, '/v2/docs/push', owner, {
+      docs: [
+        {
+          id,
+          push: 'behind',
+          epoch: 1,
+          seq: 0,
+          base: Y.encodeStateVector(nothing),
+          update: Y.encodeStateAsUpdateV2(nothing),
+          at: 1,
+        },
+      ],
+    })
+    expect(behind.value.docs[0]).toHaveProperty('moved')
     const held = rooms.of(id)
-    await (held.room as unknown as { state: { flushAll(): Promise<void> } }).state.flushAll()
     held.state.takeAlarm()
     held.state.aborted = 'evicted'
     const ours = await enter(id, false)

@@ -1,15 +1,23 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { OrdendFrame } from '@orden/online/wire'
+import { socketOf } from './held'
+import { type Exit, frameOf, Frames, HOLD_VERSION, type ToHolder, toHolderOf } from './hold-wire'
 import { Ordend } from './ordend'
 
 const made: { ordend: Ordend; state: string }[] = []
+const holders: { server: Server; sockets: Set<Socket> }[] = []
 afterEach(() => {
   for (const { ordend, state } of made.splice(0)) {
     ordend.stop()
     rmSync(state, { recursive: true, force: true })
+  }
+  for (const { server, sockets } of holders.splice(0)) {
+    for (const socket of sockets) socket.destroy()
+    server.close()
   }
 })
 function machine(call: (url: string) => Promise<number> = () => Promise.resolve(200), restart?: () => void) {
@@ -30,7 +38,52 @@ function machine(call: (url: string) => Promise<number> = () => Promise.resolve(
   })
   made.push({ ordend, state })
   const said: OrdendFrame[] = []
-  return { ordend, said, attach: () => ordend.attach((frame) => said.push(frame)) }
+  return { ordend, said, state, attach: () => ordend.attach((frame) => said.push(frame)) }
+}
+const NO_PROCESS = 4_194_305
+async function holding(state: string, session: string, { later = false, exited = null as Exit | null } = {}) {
+  const heard: ToHolder[] = []
+  const sockets = new Set<Socket>()
+  let answer: () => void = () => undefined
+  const asked = later ? new Promise<void>((settle) => (answer = settle)) : Promise.resolve()
+  const server = createServer((socket) => {
+    sockets.add(socket)
+    socket.on('error', () => undefined)
+    const frames = new Frames()
+    socket.on('data', (chunk: Buffer) => {
+      for (const raw of frames.push(chunk)) {
+        const frame = toHolderOf(raw)
+        if (frame) heard.push(frame)
+      }
+    })
+    void asked.then(() => {
+      if (!socket.writable) return
+      socket.write(
+        frameOf({
+          t: 'hello',
+          v: HOLD_VERSION,
+          holder: NO_PROCESS,
+          shell: NO_PROCESS,
+          base: 0,
+          from: 0,
+          end: 0,
+          cols: 80,
+          rows: 24,
+          exited,
+        }),
+      )
+    })
+  })
+  holders.push({ server, sockets })
+  await new Promise<void>((listening) => server.listen(socketOf(join(state, 'holds'), session), listening))
+  const exits = (code: number) => {
+    for (const socket of sockets) socket.write(frameOf({ t: 'exit', code }))
+  }
+  const gone = () => {
+    for (const socket of sockets) socket.destroy()
+    server.close()
+  }
+  return { heard, answer, exits, gone }
 }
 test('a callback is made on the machine and answered with its status', async () => {
   const asked: string[] = []
@@ -110,74 +163,72 @@ test('asked for its sessions, answers every one it has: none yet', async () => {
   expect(said).toEqual([{ t: 'sessions', sessions: [] }])
 })
 test('a watcher’s open starts no shell on a session nothing holds', async () => {
-  const { ordend, attach } = machine()
+  const { ordend, said, attach } = machine()
   attach()
-  const held = ordend as unknown as { sessions: Map<string, unknown> }
   await ordend.receive({ t: 'open', session: 's_none', cols: 80, rows: 24, watching: true })
-  expect(held.sessions.has('s_none')).toBe(false)
+  await ordend.receive({ t: 'list' })
+  expect(said).toEqual([{ t: 'sessions', sessions: [] }])
 })
 test('a watcher’s open finds a program still running in its holder', async () => {
-  const { ordend, attach } = machine()
+  const { ordend, attach, state } = machine()
   attach()
-  const inner = ordend as unknown as {
-    sessions: Map<string, unknown>
-    holderOf: (id: string) => Promise<{ alive: boolean } | null>
-    session: (id: string) => unknown
-  }
-  inner.holderOf = () => Promise.resolve({ alive: true })
-  inner.session = () => ({ alive: true, detach: () => undefined })
+  const holder = await holding(state, 's_held')
   await ordend.receive({ t: 'open', session: 's_held', cols: 80, rows: 24, watching: true })
-  expect(inner.sessions.has('s_held')).toBe(true)
+  await vi.waitFor(() => {
+    expect(holder.heard).toEqual([{ t: 'attach', since: 0 }])
+  })
 })
 test('a want right behind a watcher’s open is not lost while the holder is asked', async () => {
-  const { ordend, attach } = machine()
+  const { ordend, said, attach, state } = machine()
   attach()
-  const inner = ordend as unknown as {
-    holderOf: (id: string) => Promise<{ alive: boolean } | null>
-    session: (id: string) => unknown
-  }
-  let answer: (now: { alive: boolean }) => void = () => undefined
-  inner.holderOf = () => new Promise((resolve) => (answer = resolve))
-  const order: string[] = []
-  inner.session = () => ({
-    alive: true,
-    detach: () => undefined,
-    want: (since: number) => {
-      order.push(`want ${String(since)}`)
-      return Promise.resolve()
-    },
-    input: () => order.push('in'),
-  })
+  const holder = await holding(state, 's_held', { later: true })
   const open = ordend.receive({ t: 'open', session: 's_held', cols: 80, rows: 24, watching: true })
   const want = ordend.receive({ t: 'want', session: 's_held', since: 7 })
   const typed = ordend.receive({ t: 'in', session: 's_held', data: new Uint8Array([120]) })
-  answer({ alive: true })
+  holder.answer()
   await Promise.all([open, want, typed])
-  expect(order).toEqual(['want 7', 'in'])
+  expect(said).toContainEqual(expect.objectContaining({ t: 'screen', session: 's_held', seq: 0 }))
+  await vi.waitFor(() => {
+    expect(holder.heard).toEqual([
+      { t: 'attach', since: 0 },
+      { t: 'in', data: new Uint8Array([120]) },
+    ])
+  })
 })
 test('a want behind an open that finds nothing is nothing, and frames after it go on', async () => {
-  const { ordend, attach } = machine()
+  const { ordend, said, attach, state } = machine()
   attach()
-  const inner = ordend as unknown as {
-    holderOf: (id: string) => Promise<{ alive: boolean } | null>
-    opening: Map<string, unknown>
-  }
-  inner.holderOf = () => Promise.reject(new Error('no socket'))
-  await expect(ordend.receive({ t: 'open', session: 's_none', cols: 80, rows: 24, watching: true })).rejects.toThrow(
-    'no socket',
-  )
-  await ordend.receive({ t: 'want', session: 's_none', since: 0 })
-  expect(inner.opening.size).toBe(0)
+  const holder = await holding(state, 's_gone', { later: true, exited: { code: 0 } })
+  const open = ordend.receive({ t: 'open', session: 's_gone', cols: 80, rows: 24, watching: true })
+  const want = ordend.receive({ t: 'want', session: 's_gone', since: 0 })
+  holder.answer()
+  await Promise.all([open, want])
+  await ordend.receive({ t: 'list' })
+  expect(said).toEqual([
+    { t: 'sessions', sessions: [{ session: 's_gone', program: null, title: null, alive: false, at: null }] },
+  ])
 })
 test('an ended session is started again by an open, but not by a watcher’s', async () => {
-  const { ordend, attach } = machine()
+  const { ordend, said, attach, state } = machine()
   attach()
-  let restarted = 0
-  const ended = { alive: false, restart: () => (restarted += 1), detach: () => undefined }
-  ;(ordend as unknown as { sessions: Map<string, unknown> }).sessions.set('s_1', ended)
+  const holder = await holding(state, 's_1')
   const open = { t: 'open', session: 's_1', cols: 80, rows: 24 } as const
-  await ordend.receive({ ...open, watching: true })
-  expect(restarted).toBe(0)
   await ordend.receive(open)
-  expect(restarted).toBe(1)
+  await vi.waitFor(() => {
+    expect(holder.heard).toEqual([{ t: 'attach', since: 0 }])
+  })
+  holder.exits(0)
+  await vi.waitFor(() => {
+    expect(said).toContainEqual({ t: 'ended', session: 's_1', code: 0 })
+  })
+  holder.gone()
+  const alive = async () => {
+    await ordend.receive({ t: 'list' })
+    const listed = said.at(-1)
+    return listed?.t === 'sessions' ? listed.sessions.map((one) => one.alive) : null
+  }
+  await ordend.receive({ ...open, watching: true })
+  expect(await alive()).toEqual([false])
+  await ordend.receive(open)
+  expect(await alive()).toEqual([true])
 })

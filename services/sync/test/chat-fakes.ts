@@ -128,6 +128,7 @@ export interface Held {
 export function chatLogs(env: Env): {
   CHATS: DurableObjectNamespace
   of(chat: string): Held
+  evict(chat: string): void
   asked: { chat: string; ask: string; headers: Headers }[]
 } {
   const made = new Map<string, Held>()
@@ -155,7 +156,11 @@ export function chatLogs(env: Env): {
       },
     }),
   }
-  return { CHATS: namespace as unknown as DurableObjectNamespace, of, asked }
+  const evict = (chat: string) => {
+    const held = of(chat)
+    held.log = new ChatLog(held.state as unknown as DurableObjectState, env)
+  }
+  return { CHATS: namespace as unknown as DurableObjectNamespace, of, evict, asked }
 }
 export async function open(
   held: Held,

@@ -1058,13 +1058,13 @@ describe('chats', () => {
     })
     test('@everyone and @here call everybody when they are the first thing a cold chat hears (#459)', async () => {
       const chat = await chatOfOwner()
-      ;(logs.of(chat).log as unknown as { reachers: unknown }).reachers = null
+      logs.evict(chat)
       await send(people.owner, chat, postOf('all of you', { mentions: ['everyone'] }))
       at(201_000)
       await fire(logs.of(chat))
       expect((await list(people.writer))[0]).toMatchObject({ mentions: 1 })
       expect((await list(people.linkReader))[0]).toMatchObject({ mentions: 1 })
-      ;(logs.of(chat).log as unknown as { reachers: unknown }).reachers = null
+      logs.evict(chat)
       at(202_000)
       await send(people.owner, chat, postOf('who is about', { mentions: ['here'] }))
       at(203_000)
