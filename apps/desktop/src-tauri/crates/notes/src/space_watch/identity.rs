@@ -44,7 +44,7 @@ pub fn folder_identity(path: &Path) -> Option<String> {
     let (id, whole) = identified(path)?;
     whole.then_some(id)
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct Held(pub(crate) String);
 #[cfg(windows)]
 pub fn held(file: &std::fs::File) -> Option<Held> {

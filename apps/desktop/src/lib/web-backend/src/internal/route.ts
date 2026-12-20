@@ -222,6 +222,7 @@ async function spaces(
     case 'delete_space':
     case 'trash_item':
       if (!own(args.path)) return { done: false }
+      if (command === 'trash_item' && args.was !== undefined && args.was !== null) return { done: false }
       return {
         done: true,
         value: await kept.removeKept(String(args.path), command === 'delete_space'),

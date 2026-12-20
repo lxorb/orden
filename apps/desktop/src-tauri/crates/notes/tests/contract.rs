@@ -1,4 +1,4 @@
-use orden_notes::notes;
+use orden_notes::{notes, trash};
 
 fn fresh(target: &std::path::Path, top: &std::path::Path, bytes: &[u8]) -> Result<String, String> {
     notes::fresh_written(target, top, bytes, notes::Taken::Next)?
@@ -213,7 +213,65 @@ fn read(note: &std::path::Path) -> notes::Was {
 const NONE: notes::Was = notes::Was::Nothing(notes::Nothing::None);
 fn write(note: &std::path::Path, words: &str, was: &notes::Was) -> Result<notes::Wrote, String> {
     let spaces = note.parent().expect("a folder");
-    notes::written_if(spaces, note, &note.to_string_lossy(), words, was)
+    notes::written_if(spaces, note, &note.to_string_lossy(), words, was, notes::held)
+}
+type Act = fn(&std::path::Path, &notes::Was) -> Result<bool, String>;
+fn acts() -> [(&'static str, Act, Option<&'static [u8]>); 3] {
+    [
+        (
+            "bytes",
+            |note, was| {
+                let wrote = notes::bytes_over(note, "", b"mine", Some(was), notes::held)?;
+                Ok(wrote == notes::Wrote::Landed(None))
+            },
+            Some(b"mine".as_slice()),
+        ),
+        (
+            "delete",
+            |note, was| Ok(notes::removed_if(note, was, notes::held)? == notes::Wrote::Landed(())),
+            None,
+        ),
+        (
+            "bin",
+            |note, was| {
+                let base = note.parent().expect("a folder");
+                let kind = "note".to_owned();
+                let binned = trash::binned(base, note, kind, false, false, Some(was), notes::held)?;
+                Ok(matches!(binned, notes::Wrote::Landed(_)))
+            },
+            None,
+        ),
+    ]
+}
+#[test]
+fn bytes_a_delete_and_a_bin_land_over_the_file_that_was_read() {
+    for (act, over, after) in acts() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let note = dir.path().join("a.md");
+        std::fs::write(&note, "words").expect("a note");
+        assert_eq!(over(&note, &read(&note)), Ok(true), "{act}");
+        assert_eq!(std::fs::read(&note).ok().as_deref(), after, "{act}");
+    }
+}
+#[test]
+fn bytes_a_delete_and_a_bin_over_any_other_file_answer_changed_and_leave_it() {
+    for (act, over, _) in acts() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (note, moved) = (dir.path().join("a.md"), dir.path().join("kept.md"));
+        std::fs::write(&note, "words").expect("a note");
+        let was = read(&note);
+        std::fs::write(&note, "wordz").expect("one byte changed in place");
+        assert_eq!(over(&note, &was), Ok(false), "{act}");
+        let was = read(&note);
+        std::fs::rename(&note, &moved).expect("the read file moved away");
+        std::fs::write(&note, "wordz").expect("the same bytes in another file");
+        assert_eq!(over(&note, &was), Ok(false), "{act}");
+        assert_eq!(over(&note, &NONE), Ok(false), "{act}");
+        assert_eq!(over(&note, &notes::Was::Read { token: None }), Ok(false), "{act}");
+        assert_eq!(std::fs::read(&note).expect("left"), b"wordz", "{act}");
+        assert_eq!(std::fs::read(&moved).expect("left"), b"wordz", "{act}");
+        assert!(!dir.path().join(orden_base::paths::TRASH).exists(), "{act}");
+    }
 }
 #[test]
 fn a_write_over_what_was_read_lands_in_that_file_with_its_line_endings_and_mark() {
@@ -315,7 +373,7 @@ fn each_was_the_page_sends_reads_as_the_write_it_means_and_each_answer_as_the_pa
     assert!(serde_json::from_str::<Sent>(r#"{"was":"nothing"}"#).is_err());
     let answer = |wrote| serde_json::to_value(wrote).expect("an answer");
     assert_eq!(answer(notes::Wrote::Changed), serde_json::json!("changed"));
-    assert_eq!(answer(notes::Wrote::Landed(None)), serde_json::Value::Null);
+    assert_eq!(answer(notes::Wrote::Landed(None::<String>)), serde_json::Value::Null);
 }
 #[test]
 fn a_new_file_with_its_own_name_refuses_a_was() {

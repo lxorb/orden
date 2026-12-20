@@ -348,13 +348,23 @@ describe('notes', () => {
     expect(await look('/Notes/Gone.md')).toEqual({ kind: 'gone' })
   })
 })
-describe('a write that says what it read', () => {
-  test('is refused and writes nothing until this build can compare', async () => {
+describe('a write, delete or bin that says what it read', () => {
+  test('is refused and changes nothing until this build can compare', async () => {
     await write('/Notes/Plan.md', 'there')
+    const asked = [
+      ['write_note', { content: 'mine' }],
+      ['write_bytes', { bytes: new Uint8Array([1]) }],
+      ['delete_note', {}],
+      ['trash_item', { kind: 'note' }],
+    ] as const
     for (const was of [{ token: 'bogus' }, 'none']) {
-      await expect(webInvoke('write_note', { path: '/Notes/Plan.md', content: 'mine', was })).rejects.toThrow()
+      for (const [command, args] of asked) {
+        await expect(webInvoke(command, { path: '/Notes/Plan.md', ...args, was })).rejects.toThrow()
+      }
     }
     expect(disk.files.get('/Notes/Plan.md')?.content).toBe('there')
+    await webInvoke('write_note', { path: '/Notes/Plan.md', content: 'mine', was: null })
+    expect(disk.files.get('/Notes/Plan.md')?.content).toBe('mine')
   })
 })
 describe('a file made new', () => {

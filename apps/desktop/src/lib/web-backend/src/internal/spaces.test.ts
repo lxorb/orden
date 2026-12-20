@@ -349,6 +349,15 @@ describe('a new space', () => {
     expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: made.path }])
     expect(await read(`${made.path}/Plan.md`)).toBe('ship it')
   })
+  test('is not binned by one who says what it read, until this build can compare', async () => {
+    const made = await call<{ path: string }>('create_space', { name: 'Plans' })
+    await put(`${made.path}/Plan.md`, 'ship it')
+    for (const was of ['none', { token: 'x' }]) {
+      await expect(call('trash_item', { path: made.path, kind: 'space', was })).rejects.toThrow()
+    }
+    expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: made.path }])
+    expect(await read(`${made.path}/Plan.md`)).toBe('ship it')
+  })
   test('takes a note in from a folder, and gives one back, bytes and all', async () => {
     disk.dirs.add('/spaces/Disk')
     disk.files.set('/spaces/Disk/Paper.pdf', new Uint8Array([1, 2, 3]))

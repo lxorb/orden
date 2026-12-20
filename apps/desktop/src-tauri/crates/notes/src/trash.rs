@@ -15,6 +15,8 @@ use orden_base::paths::{
 };
 use orden_base::trees::{trees_of, Trees};
 
+use crate::notes::{held, put_back, taken_as_read, Identity, Was, Wrote};
+
 const MANIFEST: &str = "manifest.json";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -39,21 +41,49 @@ pub async fn trash_item(
     kind: String,
     alone: Option<bool>,
     arrived: Option<bool>,
-) -> Result<TrashEntry, String> {
+    was: Option<Was>,
+) -> Result<Wrote<TrashEntry>, String> {
     if !KINDS.contains(&kind.as_str()) {
         return Err(format!("{kind} is not something Orden can delete"));
     }
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<TrashEntry, String> {
-            let (source, from, name) = placed(&app, &path)?;
-            if !source.exists() {
-                return Err("nothing is there".into());
-            }
-            let _guard = MANIFEST_LOCK.held();
-            let dir = trash_dir(&app)?;
-            trashed(&dir, &source, from, name, kind, alone == Some(true), arrived == Some(true))
+        .held_off(move || -> Result<Wrote<TrashEntry>, String> {
+            let source = in_spaces(&app, &path)?;
+            let (alone, arrived) = (alone == Some(true), arrived == Some(true));
+            binned(&spaces_dir(&app)?, &source, kind, alone, arrived, was.as_ref(), held)
         })
         .await
+}
+pub fn binned(
+    base: &Path,
+    source: &Path,
+    kind: String,
+    alone: bool,
+    arrived: bool,
+    was: Option<&Was>,
+    identity: Identity,
+) -> Result<Wrote<TrashEntry>, String> {
+    let (from, name) = manifest_place(base, source)?;
+    let aside = match was {
+        None => None,
+        Some(was) => match taken_as_read(source, was, identity)? {
+            None => return Ok(Wrote::Changed),
+            aside => aside,
+        },
+    };
+    let out = aside.as_deref().unwrap_or(source);
+    if !out.exists() {
+        return Err("nothing is there".into());
+    }
+    let _guard = MANIFEST_LOCK.held();
+    let entry = entry_for(from, name, kind, alone, arrived);
+    let into = trash_in(base).and_then(|dir| taken(&dir, out, &entry).map(|held| (dir, held)));
+    let (dir, held) = match (into, &aside) {
+        (Ok(into), _) => into,
+        (Err(error), Some(aside)) => return Err(put_back(aside, source, error)),
+        (Err(error), None) => return Err(error),
+    };
+    kept(&dir, source, &held, entry).map(Wrote::Landed)
 }
 fn trashed(
     dir: &Path,
@@ -64,24 +94,33 @@ fn trashed(
     alone: bool,
     arrived: bool,
 ) -> Result<TrashEntry, String> {
-    let id = new_id();
-    let slot = dir.join(&id);
+    let entry = entry_for(from, name, kind, alone, arrived);
+    let held = taken(dir, source, &entry)?;
+    kept(dir, source, &held, entry)
+}
+fn entry_for(from: String, name: String, kind: String, alone: bool, arrived: bool) -> TrashEntry {
+    TrashEntry { id: new_id(), kind, name, from, trashed_at: clock::now(), apart: alone, arrived }
+}
+fn taken(dir: &Path, source: &Path, entry: &TrashEntry) -> Result<PathBuf, String> {
+    let slot = dir.join(&entry.id);
     made(&slot)?;
-    let held = slot.join(&name);
+    let held = slot.join(&entry.name);
     if let Err(error) = move_whole(source, &held, "delete") {
         let _ = fs::remove_dir(&slot);
         return Err(error);
     }
-    if alone {
-        move_paper(source, &held);
+    Ok(held)
+}
+fn kept(dir: &Path, source: &Path, held: &Path, entry: TrashEntry) -> Result<TrashEntry, String> {
+    if entry.apart {
+        move_paper(source, held);
     } else {
-        move_held(source, &held);
+        move_held(source, held);
     }
-    let entry =
-        TrashEntry { id, kind, name, from, trashed_at: clock::now(), apart: alone, arrived };
+    let slot = dir.join(&entry.id);
     recorded(dir, entry, || {
-        if move_whole(&held, source, "restore").is_ok() {
-            restore_held(&held, source);
+        if move_whole(held, source, "restore").is_ok() {
+            restore_held(held, source);
             let _ = fs::remove_dir(&slot);
         }
     })

@@ -1,5 +1,6 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use std::borrow::Cow;
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -14,14 +15,15 @@ pub mod icloud;
 use orden_base::carry::{copy_whole, move_whole, rename_new};
 use orden_base::clock;
 use orden_base::paths::{
-    at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held, in_spaces, is_pdf,
-    made, move_held, move_paper, named_for_every_machine, openable, opened_file, opened_to_pour,
-    paper_in_the_way, pour_into, same_entry, spaces_dir, write_in_place,
+    aside_of, at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held,
+    in_spaces, is_pdf, made, move_held, move_paper, named_for_every_machine, openable, opened_file,
+    opened_to_pour, paper_in_the_way, pour_into, same_entry, spaces_dir, write_in_place,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
 
-use crate::space_watch::identity::{held, Held};
+pub use crate::space_watch::identity::{held, Held};
+pub type Identity = fn(&fs::File) -> Option<Held>;
 
 pub const MOST_NOTE_BYTES: u64 = 64 * 1024 * 1024;
 pub const TOO_LARGE: &str = "that note is too large";
@@ -80,14 +82,15 @@ pub async fn look_note(app: AppHandle, path: String) -> Result<Look, String> {
 pub fn looked(target: &Path) -> Look {
     looked_as(target, held)
 }
-fn looked_as(target: &Path, identity: fn(&fs::File) -> Option<Held>) -> Look {
+fn looked_as(target: &Path, identity: Identity) -> Look {
     let tokened = opened_file(target).and_then(|mut file| {
-        let id = identity(&file);
-        tokened(&mut file, id.as_ref())
+        let id = held_by(&file, identity);
+        tokened(&mut file, &id)
     });
     let Ok((bytes, token)) = tokened else {
         return unopened(target);
     };
+    let token = Some(token);
     match bytes.map(String::from_utf8) {
         Some(Ok(words)) => Look::Text { text: unmarked(words), token },
         _ => Look::Unread { token },
@@ -100,20 +103,75 @@ fn unopened(target: &Path) -> Look {
         Look::Gone
     }
 }
-type Tokened = (Option<Vec<u8>>, Option<String>);
-fn tokened(file: &mut fs::File, id: Option<&Held>) -> std::io::Result<Tokened> {
+fn held_by(file: &fs::File, identity: Identity) -> Held {
+    identity(file).unwrap_or_default()
+}
+type Tokened = (Option<Vec<u8>>, String);
+fn tokened(file: &mut fs::File, Held(id): &Held) -> std::io::Result<Tokened> {
     let size = file.metadata()?.len().min(MOST_NOTE_BYTES + 1);
     let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
     (&mut *file).take(MOST_NOTE_BYTES + 1).read_to_end(&mut bytes)?;
-    let mut whole = u64::try_from(bytes.len()).is_ok_and(|len| len <= MOST_NOTE_BYTES);
-    let Some(Held(id)) = id else {
-        return Ok((whole.then_some(bytes), None));
-    };
     let mut hash = Sha256::new_with_prefix(id);
     hash.update([0_u8]);
     hash.update(&bytes);
-    whole &= std::io::copy(file, &mut hash)? == 0;
-    Ok((whole.then_some(bytes), Some(format!("{:x}", hash.finalize()))))
+    let whole = std::io::copy(file, &mut hash)? == 0
+        && u64::try_from(bytes.len()).is_ok_and(|len| len <= MOST_NOTE_BYTES);
+    Ok((whole.then_some(bytes), format!("{:x}", hash.finalize())))
+}
+struct Seen {
+    file: fs::File,
+    id: Held,
+    bytes: Option<Vec<u8>>,
+}
+fn seen(
+    target: &Path,
+    token: &str,
+    opened: std::io::Result<fs::File>,
+    identity: Identity,
+) -> Result<Option<Seen>, String> {
+    let mut file = match opened {
+        Ok(file) => file,
+        Err(_) if !fs::metadata(target).is_ok_and(|meta| meta.is_file()) => return Ok(None),
+        Err(error) => return Err(cannot("read", target, &error)),
+    };
+    let id = held_by(&file, identity);
+    let (bytes, now) = tokened(&mut file, &id).map_err(|error| cannot("read", target, &error))?;
+    Ok((now == token).then_some(Seen { file, id, bytes }))
+}
+pub(crate) fn taken_as_read(
+    target: &Path,
+    was: &Was,
+    identity: Identity,
+) -> Result<Option<PathBuf>, String> {
+    let token = match was {
+        Was::Nothing(Nothing::None) if fs::symlink_metadata(target).is_ok() => return Ok(None),
+        Was::Nothing(Nothing::None) => return Err(format!("nothing is at {}", target.display())),
+        Was::Read { token: None } => return Ok(None),
+        Was::Read { token: Some(token) } => token,
+    };
+    if seen(target, token, opened_file(target), identity)?.is_none() {
+        return Ok(None);
+    }
+    let aside = aside_of(target)?;
+    match rename_new(target, &aside) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        moved => moved.map_err(|error| cannot("take", target, &error))?,
+    }
+    let same = seen(&aside, token, opened_file(&aside), identity).map(|seen| seen.is_some());
+    if same == Ok(true) {
+        return Ok(Some(aside));
+    }
+    rename_new(&aside, target).map_err(|error| cannot("put back", &aside, &error))?;
+    same.map(|_| None)
+}
+pub(crate) fn put_back(aside: &Path, target: &Path, error: String) -> String {
+    match rename_new(aside, target) {
+        Ok(()) => error,
+        Err(back) => format!("{error}; {}", cannot("put back", aside, &back)),
+    }
+}
+fn names(target: &Path, id: &Held, identity: Identity) -> bool {
+    opened_file(target).is_ok_and(|file| held_by(&file, identity) == *id)
 }
 #[derive(Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(untagged)]
@@ -127,11 +185,11 @@ pub enum Nothing {
     None,
 }
 #[derive(Debug, PartialEq, Eq)]
-pub enum Wrote {
-    Landed(Option<String>),
+pub enum Wrote<T = Option<String>> {
+    Landed(T),
     Changed,
 }
-impl serde::Serialize for Wrote {
+impl<T: serde::Serialize> serde::Serialize for Wrote<T> {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Landed(made) => made.serialize(to),
@@ -165,7 +223,7 @@ pub async fn write_note(
                 return note_written(&spaces, &target, &path, &content)
                     .map(|()| Wrote::Landed(None));
             };
-            written_if(&spaces, &target, &path, &content, &was)
+            written_if(&spaces, &target, &path, &content, &was, held)
         })
         .await
 }
@@ -187,10 +245,26 @@ pub fn written_if(
     shown: &str,
     content: &str,
     was: &Was,
+    identity: Identity,
+) -> Result<Wrote, String> {
+    let shape = |read: &[u8]| {
+        let words = from_utf8(read).ok()?;
+        Some(Cow::Owned(shaped(crlf_in(read), words.starts_with(MARK), content).into_bytes()))
+    };
+    let today = || note_written(spaces, target, shown, content);
+    written_over(target, was, identity, content.as_bytes(), shape, today)
+}
+fn written_over<'a>(
+    target: &Path,
+    was: &Was,
+    identity: Identity,
+    new: &[u8],
+    pour: impl FnOnce(&[u8]) -> Option<Cow<'a, [u8]>>,
+    today: impl FnOnce() -> Result<(), String>,
 ) -> Result<Wrote, String> {
     let token = match was {
         Was::Nothing(Nothing::None) => {
-            let made = claimed_as(target, Some(content.as_bytes()), Taken::Refuse, |_| false)?;
+            let made = claimed_as(target, Some(new), Taken::Refuse, |_| false)?;
             return Ok(made.map_or(Wrote::Changed, |_| Wrote::Landed(None)));
         }
         Was::Read { token: None } => return Ok(Wrote::Changed),
@@ -198,36 +272,21 @@ pub fn written_if(
     };
     let plain = fs::symlink_metadata(target).is_ok_and(|meta| meta.file_type().is_file());
     let pourable = plain.then(|| opened_to_pour(target).ok()).flatten();
-    let pour = pourable.is_some();
-    let mut file = match pourable.map_or_else(|| opened_file(target), Ok) {
-        Ok(file) => file,
-        Err(_) if !fs::metadata(target).is_ok_and(|meta| meta.is_file()) => {
-            return Ok(Wrote::Changed);
-        }
-        Err(error) => return Err(cannot("save", target, &error)),
-    };
-    let Some(id) = held(&file) else {
+    let pours = pourable.is_some();
+    let opened = pourable.map_or_else(|| opened_file(target), Ok);
+    let Some(Seen { file, id, bytes }) = seen(target, token, opened, identity)? else {
         return Ok(Wrote::Changed);
     };
-    let (bytes, now) =
-        tokened(&mut file, Some(&id)).map_err(|error| cannot("read", target, &error))?;
-    if now.as_ref() != Some(token) {
-        return Ok(Wrote::Changed);
-    }
-    if let Some(words) = bytes.as_deref().filter(|_| pour).and_then(|bytes| from_utf8(bytes).ok()) {
-        let body = shaped(crlf_in(words.as_bytes()), words.starts_with(MARK), content);
-        let in_place = pour_into(target, file, body.as_bytes(), || names(target, &id))?;
-        let landed = !in_place || names(target, &id);
-        return Ok(if landed { Wrote::Landed(None) } else { Wrote::Changed });
+    let still = || names(target, &id, identity);
+    if let Some(body) = bytes.as_deref().filter(|_| pours).and_then(pour) {
+        let in_place = pour_into(target, file, &body, still)?;
+        return Ok(if !in_place || still() { Wrote::Landed(None) } else { Wrote::Changed });
     }
     drop(file);
-    if !names(target, &id) {
+    if !still() {
         return Ok(Wrote::Changed);
     }
-    note_written(spaces, target, shown, content).map(|()| Wrote::Landed(None))
-}
-fn names(target: &Path, id: &Held) -> bool {
-    opened_file(target).ok().and_then(|file| held(&file)).as_ref() == Some(id)
+    today().map(|()| Wrote::Landed(None))
 }
 fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Result<(), String> {
     if fs::symlink_metadata(target).is_ok_and(|meta| meta.is_file()) && words_of(target).is_err() {
@@ -286,50 +345,78 @@ struct Written {
     path: String,
     fresh: Option<String>,
     taken: Option<Taken>,
+    was: Option<Was>,
 }
 #[tauri::command]
-pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
+pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Wrote, String> {
     if let InvokeBody::Json(serde_json::Value::Object(args)) = request.body() {
-        let path = args
-            .get("path")
-            .and_then(serde_json::Value::as_str)
-            .ok_or("a write needs the path it goes to")?
-            .to_owned();
-        let base64 = args
-            .get("base64")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| format!("{path} was handed nothing to write"))?
-            .to_owned();
-        if args.contains_key("fresh") {
-            return Err(format!("{path} is new, so it has to come as bytes"));
-        }
+        let (path, base64, was) = coded(args)?;
         return trees_of(&app, &[&path])
-            .held_off(move || -> Result<Option<String>, String> {
+            .held_off(move || -> Result<Wrote, String> {
                 let target = chosen(&app, &path)?;
-                bytes_written(&target, &path, &base64).map(|()| None)
+                bytes_written(&target, &path, &base64, was.as_ref())
             })
             .await;
     }
-    let (Written { path, fresh, taken }, bytes) =
+    let (Written { path, fresh, taken, was }, bytes) =
         orden_base::sent::raw_sent(request.headers(), request.body())?;
     let bytes = bytes.into_owned();
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<Option<String>, String> {
+        .held_off(move || -> Result<Wrote, String> {
             let target = chosen(&app, &path)?;
             match fresh {
                 Some(top) => {
-                    fresh_written(&target, &chosen(&app, &top)?, &bytes, taken.unwrap_or_default())
+                    let taken = taken.unwrap_or_default();
+                    fresh_unless_was(&target, &chosen(&app, &top)?, &bytes, taken, was.as_ref())
                 }
-                None => write_file(&target, &path, &bytes).map(|()| None),
+                None => bytes_over(&target, &path, &bytes, was.as_ref(), held),
             }
         })
         .await
 }
-fn bytes_written(target: &Path, shown: &str, base64: &str) -> Result<(), String> {
+fn coded(
+    args: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(String, String, Option<Was>), String> {
+    let path = args
+        .get("path")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("a write needs the path it goes to")?
+        .to_owned();
+    let base64 = args
+        .get("base64")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| format!("{path} was handed nothing to write"))?
+        .to_owned();
+    if args.contains_key("fresh") {
+        return Err(format!("{path} is new, so it has to come as bytes"));
+    }
+    let was = serde_json::from_value(args.get("was").cloned().unwrap_or_default())
+        .map_err(|error| format!("{path} came with a was that is not understood: {error}"))?;
+    Ok((path, base64, was))
+}
+fn bytes_written(
+    target: &Path,
+    shown: &str,
+    base64: &str,
+    was: Option<&Was>,
+) -> Result<Wrote, String> {
     let bytes = BASE64
         .decode(base64.as_bytes())
         .map_err(|error| format!("{shown} was handed something that is not base64: {error}"))?;
-    write_file(target, shown, &bytes)
+    bytes_over(target, shown, &bytes, was, held)
+}
+pub fn bytes_over(
+    target: &Path,
+    shown: &str,
+    bytes: &[u8],
+    was: Option<&Was>,
+    identity: Identity,
+) -> Result<Wrote, String> {
+    let today = || write_file(target, shown, bytes);
+    let Some(was) = was else {
+        return today().map(|()| Wrote::Landed(None));
+    };
+    written_over(target, was, identity, bytes, |_| Some(Cow::Borrowed(bytes)), today)
 }
 pub use orden_base::paths::Taken;
 pub fn fresh_written(
@@ -375,15 +462,36 @@ fn write_file(target: &Path, shown: &str, bytes: &[u8]) -> Result<(), String> {
     write_in_place(target, bytes)
 }
 #[tauri::command]
-pub async fn delete_note(app: AppHandle, path: String) -> Result<(), String> {
+pub async fn delete_note(
+    app: AppHandle,
+    path: String,
+    was: Option<Was>,
+) -> Result<Wrote<()>, String> {
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<(), String> {
-            let target = in_spaces(&app, &path)?;
-            fs::remove_file(&target).map_err(|error| cannot("delete", &target, &error))?;
-            drop_held(&target);
-            Ok(())
+        .held_off(move || -> Result<Wrote<()>, String> {
+            deleted(&in_spaces(&app, &path)?, was.as_ref())
         })
         .await
+}
+fn deleted(target: &Path, was: Option<&Was>) -> Result<Wrote<()>, String> {
+    let wrote = match was {
+        Some(was) => removed_if(target, was, held)?,
+        None => fs::remove_file(target)
+            .map(|()| Wrote::Landed(()))
+            .map_err(|error| cannot("delete", target, &error))?,
+    };
+    if wrote == Wrote::Landed(()) {
+        drop_held(target);
+    }
+    Ok(wrote)
+}
+pub fn removed_if(target: &Path, was: &Was, identity: Identity) -> Result<Wrote<()>, String> {
+    let Some(aside) = taken_as_read(target, was, identity)? else {
+        return Ok(Wrote::Changed);
+    };
+    fs::remove_file(&aside)
+        .map(|()| Wrote::Landed(()))
+        .map_err(|error| put_back(&aside, target, cannot("delete", &aside, &error)))
 }
 #[tauri::command]
 pub async fn rename_note(
@@ -662,22 +770,145 @@ mod tests {
         go.send(()).expect("let go");
         holder.join().expect("the holder");
     }
+    fn read_as(path: &Path, identity: super::Identity) -> super::Was {
+        match super::looked_as(path, identity) {
+            super::Look::Text { token, .. } | super::Look::Unread { token } => {
+                super::Was::Read { token }
+            }
+            super::Look::Gone => super::Was::Read { token: None },
+        }
+    }
     #[test]
-    fn a_file_whose_identity_cannot_be_had_has_no_token() {
+    fn a_file_whose_identity_cannot_be_had_is_known_by_its_bytes_alone() {
+        use super::Wrote;
+        let none: super::Identity = |_| None;
         let dir = tempfile::tempdir().expect("a temp folder");
-        let (words, odd) = (dir.path().join("a.md"), dir.path().join("b.md"));
-        fs::write(&words, "words").expect("a note");
-        fs::write(&odd, [0x80_u8]).expect("not words");
-        let words_seen = super::Look::Text { text: "words".to_owned(), token: None };
-        assert_eq!(super::looked_as(&words, |_| None), words_seen);
-        assert_eq!(super::looked_as(&odd, |_| None), super::Look::Unread { token: None });
+        let file = |name: &str, bytes: &[u8]| {
+            let at = dir.path().join(name);
+            fs::write(&at, bytes).expect("a file");
+            at
+        };
+        let (a, b, c) = (file("a.md", b"words"), file("b.md", b"words"), file("c.md", b"words"));
+        let odd = file("d.md", &[0x80]);
+        assert!(matches!(read_as(&odd, none), super::Was::Read { token: Some(_) }));
+        assert_eq!(read_as(&a, none), read_as(&b, none));
+        let write =
+            |at: &Path, was: &super::Was| super::written_if(dir.path(), at, "", "mine", was, none);
+        let was = read_as(&a, none);
+        fs::write(&a, "wordz").expect("one byte changed in place");
+        assert_eq!(write(&a, &was), Ok(Wrote::Changed));
+        assert_eq!(super::removed_if(&a, &was, none), Ok(Wrote::Changed));
+        assert_eq!(fs::read(&a).expect("left"), b"wordz");
+        assert_eq!(write(&b, &read_as(&c, none)), Ok(Wrote::Landed(None)));
+        assert_eq!(fs::read(&b).expect("written"), b"mine");
+        assert_eq!(super::removed_if(&c, &read_as(&c, none), none), Ok(Wrote::Landed(())));
+        let was = read_as(&odd, none);
+        let binned =
+            crate::trash::binned(dir.path(), &odd, "note".into(), false, false, Some(&was), none);
+        assert!(matches!(binned, Ok(Wrote::Landed(_))));
+        assert!(!c.exists() && !odd.exists());
+    }
+    thread_local! {
+        static LOOKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        static HERE: std::cell::RefCell<std::path::PathBuf> =
+            const { std::cell::RefCell::new(std::path::PathBuf::new()) };
+    }
+    fn look() -> u32 {
+        LOOKS.with(|looks| looks.replace(looks.get() + 1))
+    }
+    fn scribbled_on_the_second_look() {
+        if look() != 1 {
+            return;
+        }
+        let here = HERE.with(|here| here.borrow().clone());
+        for one in fs::read_dir(here).expect("the folder").filter_map(Result::ok) {
+            if one.file_name().to_string_lossy().ends_with(".orden.aside") {
+                fs::write(one.path(), "never read").expect("bytes nobody read");
+            }
+        }
+    }
+    #[test]
+    fn a_delete_or_bin_puts_back_what_it_took_unless_it_is_every_byte_of_the_file_read() {
+        use super::Wrote;
+        let meddlers: [super::Identity; 3] = [
+            |_| Some(super::Held(if look() == 0 { "read" } else { "another" }.to_owned())),
+            |_| {
+                scribbled_on_the_second_look();
+                None
+            },
+            |_| {
+                scribbled_on_the_second_look();
+                Some(super::Held("same".to_owned()))
+            },
+        ];
+        for (at, meddler) in meddlers.into_iter().enumerate() {
+            for bin in [false, true] {
+                let dir = tempfile::tempdir().expect("a temp folder");
+                HERE.with(|here| *here.borrow_mut() = dir.path().to_path_buf());
+                let note = dir.path().join("a.md");
+                fs::write(&note, "words").expect("a note");
+                LOOKS.with(|looks| looks.set(0));
+                let was = read_as(&note, meddler);
+                LOOKS.with(|looks| looks.set(0));
+                let changed = if bin {
+                    let kind = "note".to_owned();
+                    let binned = crate::trash::binned(
+                        dir.path(),
+                        &note,
+                        kind,
+                        false,
+                        false,
+                        Some(&was),
+                        meddler,
+                    );
+                    matches!(binned, Ok(Wrote::Changed))
+                } else {
+                    super::removed_if(&note, &was, meddler) == Ok(Wrote::Changed)
+                };
+                assert!(changed, "meddler {at}, bin {bin}");
+                assert!(note.is_file(), "meddler {at}, bin {bin}");
+                let left = fs::read_dir(dir.path()).expect("the folder").count();
+                assert_eq!(left, 1, "meddler {at}, bin {bin}: no hidden file, no bin");
+            }
+        }
+    }
+    #[test]
+    fn each_way_in_hands_its_was_on() {
+        use super::{Was, Wrote};
+        let nothing = Some(Was::Nothing(super::Nothing::None));
+        let mut headers = tauri::http::HeaderMap::new();
+        let args = r#"{"path":"/a.png","was":"none"}"#;
+        headers.insert(orden_base::sent::ARGS_HEADER, args.parse().expect("a header"));
+        let body = tauri::ipc::InvokeBody::Raw(PNG.to_vec());
+        let (super::Written { was, .. }, _) =
+            orden_base::sent::raw_sent::<super::Written>(&headers, &body).expect("understood");
+        assert_eq!(was, nothing);
+        let coded = |args: serde_json::Value| {
+            super::coded(args.as_object().expect("an object")).map(|(_, _, was)| was)
+        };
+        let sent = serde_json::json!({ "path": "/a.png", "base64": "", "was": "none" });
+        assert_eq!(coded(sent), Ok(nothing));
+        assert_eq!(
+            coded(serde_json::json!({ "path": "/a.png", "base64": "", "was": null })),
+            Ok(None)
+        );
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let note = dir.path().join("a.md");
+        fs::write(&note, "words").expect("a note");
+        assert_eq!(
+            super::deleted(&note, Some(&Was::Nothing(super::Nothing::None))),
+            Ok(Wrote::Changed)
+        );
+        assert!(note.exists());
+        assert_eq!(super::deleted(&note, None), Ok(Wrote::Landed(())));
+        assert!(!note.exists());
     }
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff];
     fn path(dir: &tempfile::TempDir, name: &str) -> String {
         dir.path().join(name).to_string_lossy().to_string()
     }
     fn write_bytes(path: String, base64: String) -> Result<(), String> {
-        super::bytes_written(Path::new(&path), &path, &base64)
+        super::bytes_written(Path::new(&path), &path, &base64, None).map(drop)
     }
     fn write_note(path: String, content: String) -> Result<(), String> {
         let target = Path::new(&path);

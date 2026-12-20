@@ -811,6 +811,9 @@ async function freshAt(path: string, fresh: string, taken: unknown): Promise<str
   return `${at(name)}${normalise(path).slice(asked.length)}`
 }
 const below = (fresh: string, at: string) => at.slice(parent(normalise(fresh)).length).replace(/^\/+/, '')
+function blind(path: string, was: unknown) {
+  if (was !== undefined && was !== null) throw new Error(`${path}: this build cannot yet act only on what was read`)
+}
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
     const words = await noteAt(path, raw)
@@ -826,7 +829,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   },
   read_file: ({ path, start = 0, most = Infinity, raw }) => readFile(path, start, most, raw),
   async write_note({ path, content, arrived, raw, fresh, taken, was }) {
-    if (was !== undefined) throw new Error(`${path}: this build cannot yet write only over what was read`)
+    blind(path, was)
     if (typeof fresh === 'string') {
       const at = await freshAt(path, fresh, taken)
       if (at !== null) await writeNote(at, content)
@@ -844,13 +847,15 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if (asset) return assets.put({ ...asset, modified })
     throw new Error(`no file at ${path}`)
   },
-  async write_bytes({ path, bytes, base64, fresh, taken }) {
+  async write_bytes({ path, bytes, base64, fresh, taken, was }) {
+    blind(path, was)
     const at = typeof fresh === 'string' ? await freshAt(path, fresh, taken) : path
     if (at === null) return null
     await writeBytes(at, bytes instanceof Uint8Array ? toBase64(bytes) : base64, assetType(at))
     return typeof fresh === 'string' ? below(fresh, at) : undefined
   },
-  async delete_note({ path }) {
+  async delete_note({ path, was }) {
+    blind(path, was)
     await files.remove(normalise(path))
     await assets.remove(normalise(path))
     if (isPdf(path)) await files.remove(sidecarOf(path))
@@ -920,7 +925,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return { name: wanted, path: target }
   },
   delete_space: ({ path }) => removeFolder(path).then(() => keptAway.letGoUnder(path)),
-  trash_item: ({ path, kind, alone, arrived }) => trashItem(path, kind, alone === true, arrived === true),
+  async trash_item({ path, kind, alone, arrived, was }) {
+    blind(path, was)
+    return trashItem(path, kind, alone === true, arrived === true)
+  },
   trash_words: ({ path, content }) => trashWords(path, content),
   list_trash: async () => (await trashEntries()).sort((a, b) => b.trashedAt - a.trashedAt),
   restore_trash: ({ id }) => restoreTrash(id),
