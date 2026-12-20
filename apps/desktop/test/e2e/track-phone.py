@@ -46,6 +46,14 @@ SEEN = f"""(() => {{
   return {TIME}.spans.length
 }})()"""
 RANGES_FIT = "(() => { const one = document.querySelector('[data-track-range]')?.parentElement; return one ? [one.scrollWidth, one.clientWidth] : [0, 0] })()"
+LAST_SEEN = """(() => {
+  const pane = document.querySelector('[data-track-pane=day]')
+  const last = [...(pane?.querySelectorAll('[data-time-block]') ?? [])].filter((one) => !one.closest('[inert]')).at(-1)
+  if (!pane || !last) return null
+  const block = last.getBoundingClientRect()
+  const view = pane.getBoundingClientRect()
+  return [block.top, block.bottom, view.top, view.top + pane.clientHeight].map(Math.round)
+})()"""
 TITLE = "(document.querySelector('[data-track-title]')?.textContent.trim() ?? '')"
 SIDES = """(() => {
   const root = getComputedStyle(document.documentElement)
@@ -490,6 +498,11 @@ def long_day() -> None:
     page.wait_for("document.querySelectorAll('[data-time-block]').length > 20", "the day before, full of blocks", 60)
     time.sleep(2)
     PHONE.shot("11-long-day")
+    seen = PHONE.page.evaluate(LAST_SEEN)
+    say(f"the last block of the day before, and the pane: {seen}")
+    if not seen or seen[0] < seen[2] or seen[1] > seen[3]:
+        wrong(f"the day before opened without its last block in view: {seen}")
+    PHONE.page.evaluate("document.querySelector('[data-track-pane=day]').scrollTop = 0")
     PHONE.flung("a day of a thousand blocks")
 def titled(was: str, what: str) -> str:
     PHONE.page.wait_for(f"{TITLE} !== {json.dumps(was)} && {TITLE} !== ''", what)

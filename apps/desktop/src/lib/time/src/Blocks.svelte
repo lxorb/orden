@@ -5,6 +5,7 @@
   import Replace from 'lucide/dist/esm/icons/replace.mjs'
   import Split from 'lucide/dist/esm/icons/split.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
+  import { untrack } from 'svelte'
   import { midnightOf } from '../../platform/src/api'
   import { localDate } from '../../platform/src/api'
   import { closeOnBack, DIVIDER, longPress, menu, type MenuEntry } from '../../ui-kit/src/api'
@@ -15,6 +16,7 @@
   import Chip from './Chip.svelte'
   import { daysAfter, MINUTE, ticking } from './days'
   import { edited } from './edit'
+  import { lander } from './landing'
   import { clock, length } from './look'
   import type { Minute } from './minutes'
   import { type Row, daysOf } from './rows'
@@ -32,6 +34,7 @@
     single = false,
     phone = false,
     only: shownOnly = null,
+    lands = false,
     onmanage,
   }: {
     from: number
@@ -42,6 +45,7 @@
     single?: boolean
     phone?: boolean
     only?: string | null
+    lands?: boolean
     onmanage: () => void
   } = $props()
   interface Asking {
@@ -62,6 +66,12 @@
   let asking = $state<Asking | null>(null)
   let list = $state<HTMLElement | null>(null)
   let selecting = $state(false)
+  const land = lander()
+  $effect(() => {
+    const day = from
+    const at = list
+    if (lands && at && time.ready) return untrack(() => land(at, day, now))
+  })
   const order = $derived(blocks.map((one) => one.id))
   const only = $derived(picking.paths.length === 1 ? (picking.paths[0] ?? null) : null)
   const totalOf = (day: number) => rangeTotals(kept, minutes, day, daysAfter(day, 1), now, { untracked }).ms

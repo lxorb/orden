@@ -35,7 +35,6 @@
     beside = null
     across = 0
     settle = 0
-    if (to !== null) pager?.closest('[data-track-pane]')?.scrollTo({ top: 0 })
   }
   function moveTo(to: number | null, ms: number, then: () => void = () => land(to)) {
     clearTimeout(landing)
@@ -131,7 +130,7 @@
     style:transition={settle ? `transform ${settle}ms var(--ease-settle)` : undefined}
   >
     <div class="page" data-track-day={held}>
-      <DayBlocks {now} day={held} {onmanage} />
+      <DayBlocks {now} day={held} lands {onmanage} />
     </div>
     {#if beside !== null}
       <div class="page beside" style:inset-inline-start="{by * wide}px" inert aria-hidden="true">

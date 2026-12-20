@@ -93,7 +93,7 @@
 
   <section class="today" aria-label="Today">
     <p class="orden-section">Today<span>{length(total)}</span></p>
-    <Blocks from={today} to={tomorrow} {now} minutes={minutes.list} untracked single onmanage={manage} />
+    <Blocks from={today} to={tomorrow} {now} minutes={minutes.list} untracked single lands onmanage={manage} />
   </section>
 </div>
 
