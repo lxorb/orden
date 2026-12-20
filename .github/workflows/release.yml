@@ -171,7 +171,7 @@ jobs:
           retention-days: 90
           path: apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden.pdb
 
-      - name: Orden finds and starts the OpenCode it carries
+      - name: Orden downloads and starts OpenCode
         shell: bash
         run: |
           bundle=apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle
@@ -298,7 +298,7 @@ jobs:
           ls "$app/Contents/Frameworks"
           du -sh "$app" apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
 
-      - name: Orden finds and starts the OpenCode it carries
+      - name: Orden downloads and starts OpenCode
         shell: bash
         run: |
           if [ "${{ matrix.target }}" = x86_64-apple-darwin ]; then
@@ -344,7 +344,7 @@ jobs:
           name: orden-macos-x64
           path: built
 
-      - name: Orden finds and starts the OpenCode it carries, on an Intel Mac
+      - name: Orden downloads and starts OpenCode, on an Intel Mac
         shell: bash
         run: |
           tar -xzf "$(find built -name '*.app.tar.gz' | head -1)" -C "$RUNNER_TEMP"

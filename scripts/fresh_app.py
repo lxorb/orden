@@ -4,6 +4,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -60,13 +61,24 @@ def _left(folder: pathlib.Path, keep: pathlib.Path) -> list[pathlib.Path]:
     if not _linked(folder) and folder.is_dir() and keep.is_relative_to(folder):
         return [one for child in folder.iterdir() for one in _left(child, keep)]
     return [folder]
+def _opened(path: pathlib.Path) -> None:
+    if not _linked(path):
+        with contextlib.suppress(OSError):
+            mode = os.stat(path).st_mode
+            os.chmod(path, stat.S_IMODE(mode) | (stat.S_IRWXU if stat.S_ISDIR(mode) else stat.S_IWUSR))
 def _gone(path: pathlib.Path) -> None:
     if _linked(path):
         with contextlib.suppress(OSError):
             path.unlink()
         with contextlib.suppress(OSError):
             os.rmdir(path)
-    elif path.is_dir():
+        return
+    _opened(path)
+    for root, dirs, files in os.walk(path):
+        for name in dirs + files:
+            _opened(pathlib.Path(root, name))
+        dirs[:] = [name for name in dirs if not _linked(pathlib.Path(root, name))]
+    if path.is_dir():
         shutil.rmtree(path, ignore_errors=True)
     else:
         path.unlink(missing_ok=True)

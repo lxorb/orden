@@ -2,6 +2,7 @@ from __future__ import annotations
 import os
 import pathlib
 import shutil
+import stat
 import sys
 import tempfile
 import fresh_app
@@ -31,6 +32,10 @@ def precious(home: pathlib.Path) -> tuple[pathlib.Path, list[pathlib.Path]]:
         one.parent.mkdir(parents=True, exist_ok=True)
         one.write_text("keep", encoding="utf-8")
     return folder, files
+def state(one: pathlib.Path) -> tuple[int, bytes | None] | None:
+    if not one.exists():
+        return None
+    return stat.S_IMODE(os.stat(one).st_mode), one.read_bytes() if one.is_file() else None
 def everything(home: pathlib.Path) -> set[str]:
     return {str(one.relative_to(home)) for one in home.rglob("*")}
 def refused(system: str, why: str, folder: pathlib.Path, real: bool = False) -> None:
@@ -80,7 +85,23 @@ def table(system: str) -> None:
     inner = places(PROBE)["cache"] / "page" / "out"
     inner.symlink_to(outside, target_is_directory=True)
     kept = places(PROBE)
+    locked = kept["data"] / "opencode" / "config"
+    for one in (locked / "package.json", locked / "node_modules" / "settled"):
+        one.parent.mkdir(parents=True, exist_ok=True)
+        one.write_text(PROBE, encoding="utf-8")
+        files.append(one)
+    os.chmod(locked, stat.S_IREAD | stat.S_IEXEC)
+    pointed = inner.parent / "note.md"
+    pointed.symlink_to(keep[0])
+    files.append(pointed)
+    os.chmod(keep[0], 0o400)
+    os.chmod(outside, 0o500)
+    held = {one: state(one) for one in (outside, *keep)}
     fresh(kept["config"])
+    if any(state(one) != was for one, was in held.items()):
+        wrong.append(f"{system}: fresh() changed the mode or content of what a link inside the probe's folders points to")
+    os.chmod(outside, 0o700)
+    os.chmod(keep[0], 0o600)
     logs = [one for one in files if one.is_relative_to(kept["logs"])]
     for one in files:
         if one in logs and not one.exists():
