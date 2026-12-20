@@ -1,4 +1,4 @@
-import { afterQuiet, currentWindow, isDesktop, platform, whenScreenGivenBack } from '../../platform/src/api'
+import { whenQuiet, currentWindow, isDesktop, platform, whenScreenGivenBack } from '../../platform/src/api'
 
 interface Panes {
   fills: string | null
@@ -23,7 +23,7 @@ const keepsChrome = () => isDesktop && platform() === 'macos'
 class FullScreen {
   on = $state(false)
   idle = $state(false)
-  private readonly fading = afterQuiet(() => (this.idle = true), IDLE)
+  private readonly fading = whenQuiet(() => (this.idle = true), IDLE)
   private stirred = 0
   private panes: Panes | null = null
   private filledBefore: string | null = null

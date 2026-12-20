@@ -1,5 +1,5 @@
 import type { EditorView } from '@orden/editor'
-import { absurd } from '@orden/contracts'
+import { absurd, WriteRefused } from '@orden/contracts'
 import { log, onDisk, forget, isRecord, isString, keepJson, stored, storedText, invoke } from '../../platform/src/api'
 import { applied, type Edit } from '@orden/scan/search/replace'
 import { workspace } from '../../workspace/src/api'
@@ -8,6 +8,11 @@ import { closeScratchpad, shown } from './is.svelte'
 import { difference, joined } from './words'
 
 const WRITING = 'orden:scratchpad-writing'
+class Unwritten extends Error {}
+export function leftOwed(error: unknown): void {
+  if (!(error instanceof Unwritten || (error instanceof WriteRefused && error.why === 'read'))) throw error
+  log('warn', `scratchpad: ${error.message}`)
+}
 interface Owed {
   words: string
   over: string[]
@@ -99,7 +104,7 @@ class Scratchpad {
             break
           case 'refused':
           case 'gone':
-            throw new Error(`${path} was not written: ${saved.why}`)
+            throw new Unwritten(`${path} was not written: ${saved.why}`)
           default:
             absurd(saved)
         }

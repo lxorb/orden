@@ -1,6 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { message } from '../../ui-kit/src/api'
-import { afterQuiet, isDesktop, joinPath, samePath } from '../../platform/src/api'
+import { whenQuiet, isDesktop, joinPath, samePath } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { CHANGED, type Entry, type Listing, listFolder, unwatchFolder, watchFolder } from './commands'
@@ -326,7 +326,7 @@ const hearing = door(() =>
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- held between two events, never drawn
 const changed = new Set<string>()
 let hearers: ((folders: readonly string[]) => void)[] = []
-const settle = afterQuiet(() => {
+const settle = whenQuiet(() => {
   const folders = [...changed]
   changed.clear()
   for (const tab of workspace.tabs) {

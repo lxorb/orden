@@ -1,11 +1,10 @@
-import { forget as unkeep, keep, keepJson } from '../../platform/src/api'
+import { afterQuiet, forget as unkeep, keep, keepJson } from '../../platform/src/api'
 import { keysOf } from '@orden/scan/web-address'
 import { drawable, favicons, MARK, MARKS, type Seen } from './pages.svelte'
 
 const MOST_PAGES = 500
 const MOST_TEXT = 512 * 1024
 const QUIET = 2000
-let writing: ReturnType<typeof setTimeout> | undefined
 function idOf(picture: string): string {
   let one = 0x811c9dc5
   let two = 0x01000193
@@ -57,12 +56,9 @@ function within(index: Map<string, Seen>) {
     if (left === 0) text -= size(id)
   }
 }
-export function later() {
-  writing ??= setTimeout(write, QUIET)
-}
+export const later = afterQuiet(() => write(), QUIET, QUIET)
 export function write() {
-  clearTimeout(writing)
-  writing = undefined
+  later.cancel()
   const index = favicons.index()
   const { sizes, pictures, unwritten } = favicons
   const wanted = new Set([...index.values()].map(([id]) => id))

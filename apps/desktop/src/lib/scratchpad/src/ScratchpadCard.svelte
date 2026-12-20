@@ -1,8 +1,6 @@
 <script module lang="ts">
-  import { owes, writing } from '../../parting/src/api'
+  import { writing } from '../../parting/src/api'
 
-  let owing: (() => void) | null = null
-  owes(() => owing?.())
   let caret: number | null = null
 </script>
 
@@ -15,7 +13,7 @@
   import { links } from '../../link-index/src/api'
   import { modes } from '../../modes/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { scratchpad } from './pad'
+  import { leftOwed, scratchpad } from './pad'
   import { closeScratchpad, padTab, shown, WIDTH } from './is.svelte'
   import { viewport } from '../../ui-kit/src/api'
   import { adrift, pressedThrough } from '../../ui-controls/src/api'
@@ -33,7 +31,7 @@
     save.cancel()
     if (!owed || path === null || !view) return
     owed = false
-    writing(scratchpad.writeDown(path, view.state.doc.toString()))
+    writing(scratchpad.writeDown(path, view.state.doc.toString()).catch(leftOwed))
   }
   const save = afterQuiet(flush, SAVE_DELAY)
   onMount(() => {
@@ -68,12 +66,10 @@
       view = made
       shown.view = made
       scratchpad.live = made
-      owing = flush
     })()
     return () => {
       going.abort()
       flush()
-      owing = null
       scratchpad.live = null
       if (shown.view === view) shown.view = null
       caret = view?.state.selection.main.head ?? caret

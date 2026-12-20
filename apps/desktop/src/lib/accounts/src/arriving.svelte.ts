@@ -1,5 +1,5 @@
 import { SvelteSet } from 'svelte/reactivity'
-import { afterQuiet } from '../../platform/src/api'
+import { whenQuiet } from '../../platform/src/api'
 
 const STUCK = 6000
 class Arriving {
@@ -8,7 +8,7 @@ class Arriving {
   showing = $state(false)
   stuck = $state(false)
   private readonly onTheWay = new SvelteSet<string>()
-  private readonly stalling = afterQuiet(() => (this.stuck = true), STUCK)
+  private readonly stalling = whenQuiet(() => (this.stuck = true), STUCK)
   readonly said = $derived(
     this.total === null || this.total === 0 ? 'Syncing' : `${Math.min(this.done, this.total)} of ${this.total}`,
   )

@@ -1,7 +1,7 @@
 import type { Invite } from '@orden/pass/wire'
 import { untrack } from 'svelte'
 import { account, BASE, request } from '../../accounts/src/api'
-import { afterQuiet, roomDelay, log } from '../../platform/src/api'
+import { whenQuiet, roomDelay, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
 import { hub } from '../../sync-client/src/api'
 import { deviceRows } from './device-rows'
@@ -123,7 +123,7 @@ export function startPassSync(): void {
       retry = setTimeout(now, roomDelay(tries))
     })
   }
-  const soon = afterQuiet(now, SETTLE)
+  const soon = whenQuiet(now, SETTLE)
   pass.onLocalChange(soon)
   hub.on('pass', now)
   hub.opened(now)

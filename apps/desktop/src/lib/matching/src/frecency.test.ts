@@ -72,11 +72,12 @@ describe('the store', () => {
     expect(frecency.latest('command:', 8)).toEqual(['command:reopen', 'command:print'])
     expect(held.has('orden:palette-used')).toBe(false)
   })
-  test('writes itself down, and forgets a thing on request', async () => {
+  test('writes itself down as the app goes, and forgets a thing on request', async () => {
     const { frecency } = await import('./frecency')
+    const { settleUp } = await import('../../parting/src/api')
     frecency.use('command:print', NOW)
     frecency.use('command:print', NOW)
-    frecency.flush()
+    settleUp()
     const written = JSON.parse(held.get('orden:palette-picks') ?? '{}') as Record<string, unknown>
     expect(written['command:print']).toEqual([2, NOW])
     frecency.forget('command:print')

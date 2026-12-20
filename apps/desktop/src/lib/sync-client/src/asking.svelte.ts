@@ -3,7 +3,7 @@ import { mount, untrack } from 'svelte'
 import { door } from '@orden/markdown/door'
 import type { Excerpt } from '@orden/sync-core'
 import { message, overlays } from '../../ui-kit/src/api'
-import { afterQuiet } from '../../platform/src/api'
+import { whenQuiet } from '../../platform/src/api'
 import { workspace } from './ports'
 import type { SyncStore } from './store'
 import { troubleToast } from './trouble.svelte'
@@ -75,7 +75,7 @@ class Asking {
   connect(engine: Engine): () => void {
     this.engine = engine
     this.quiet = true
-    const typing = afterQuiet(() => (this.quiet = true), QUIET)
+    const typing = whenQuiet(() => (this.quiet = true), QUIET)
     const typed = () => {
       if (this.quiet) this.quiet = false
       typing()

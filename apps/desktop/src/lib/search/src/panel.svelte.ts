@@ -8,7 +8,7 @@ import { isEmpty, parseQuery } from '@orden/scan/search/query'
 import type { SearchOrdering, SearchSort } from '@orden/contracts'
 import { asWritten, selectedWords } from './seed'
 import { searchSpace } from './space'
-import { isMarkdownPath, isBoolean, isRecord, keepJson, stored, afterQuiet } from '../../platform/src/api'
+import { isMarkdownPath, isBoolean, isRecord, keepJson, stored, whenQuiet } from '../../platform/src/api'
 
 const WAIT = 140
 const MOST = 200
@@ -35,7 +35,7 @@ class Search {
   replacement = $state('')
   archived = $state(false)
   private readonly skipped = new SvelteSet<string>()
-  private readonly asking = afterQuiet(() => void this.run(), WAIT)
+  private readonly asking = whenQuiet(() => void this.run(), WAIT)
   private round = 0
   private about: string | null = null
   readonly query = $derived(parseQuery(this.text))

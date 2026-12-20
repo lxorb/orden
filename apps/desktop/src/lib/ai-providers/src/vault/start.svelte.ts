@@ -1,6 +1,6 @@
 import { untrack } from 'svelte'
 import { account, request } from '../../../accounts/src/api'
-import { afterQuiet, forget, keep, keepJson, log } from '../../../platform/src/api'
+import { whenQuiet, forget, keep, keepJson, log } from '../../../platform/src/api'
 import { parsed, storedText, isNative, NoWord, wordSaid } from '../../../platform/src/api'
 import { removed } from '../accounts'
 import { isLocal, type ProviderKind } from '../providers'
@@ -96,7 +96,7 @@ let started = false
 export function startVault(): void {
   if (started) return
   started = true
-  const soon = afterQuiet(() => void vault.refresh(), SETTLE)
+  const soon = whenQuiet(() => void vault.refresh(), SETTLE)
   ai.onLocalChange(soon)
   keysMoved(soon)
   void import('../../../sync-client/src/api')

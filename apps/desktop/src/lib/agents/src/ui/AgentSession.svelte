@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing'
   import { localDate } from '../../../platform/src/api'
   import { dur, slide } from '../../../platform/src/api'
-  import { afterQuiet } from '../../../platform/src/api'
+  import { whenQuiet } from '../../../platform/src/api'
   import { workspace } from '../../../workspace/src/api'
   import { ACTIVE_FOR } from '../../../agent-protocol/src/api'
   import { asking } from './asking.svelte'
@@ -41,7 +41,7 @@
     return [word, about]
   })
   const latest = $derived(activity.seen.doing[agent]?.at ?? 0)
-  const readSoon = afterQuiet(() => void activity.readLog().catch(() => undefined), LOG_EVERY, LOG_EVERY)
+  const readSoon = whenQuiet(() => void activity.readLog().catch(() => undefined), LOG_EVERY, LOG_EVERY)
   $effect(() => {
     if (latest !== 0) readSoon()
   })

@@ -1,5 +1,5 @@
 import { flushSync } from 'svelte'
-import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
 
 const faked = vi.hoisted(() => ({
@@ -59,10 +59,10 @@ vi.mock('./settings', () => ({
 }))
 vi.mock('./sheet', () => ({ showPicture: () => undefined }))
 let made = 0
-beforeAll(() => {
-  URL.createObjectURL = () => `blob:sharp-${++made}`
-  URL.revokeObjectURL = () => undefined
-})
+URL.createObjectURL = () => `blob:sharp-${++made}`
+URL.revokeObjectURL = () => undefined
+const { wallpaper } = await import('./wallpaper.svelte')
+const { settleUp, written } = await import('../../../parting/src/api')
 beforeEach(() => {
   faked.blurs = []
   faked.kept.clear()
@@ -81,7 +81,6 @@ beforeEach(() => {
 const sharpCopy = () => document.documentElement.style.getPropertyValue('--wallpaper-sharp')
 describe('the wallpaper sharp copy', () => {
   test('comes back after leaving the wallpaper theme and returning in the same scheme', async () => {
-    const { wallpaper } = await import('./wallpaper.svelte')
     const theme = faked.theme
     if (!theme) throw new Error('no theme')
     expect(await wallpaper.take(new Blob(['picture']), 'dark')).toBe(true)
@@ -98,7 +97,6 @@ describe('the wallpaper sharp copy', () => {
 })
 describe('a picture used as wallpaper from another theme', () => {
   test('is made at the wallpaper’s own blur, not the default', async () => {
-    const { wallpaper } = await import('./wallpaper.svelte')
     const theme = faked.theme
     if (!theme) throw new Error('no theme')
     theme.id = 'glass'
@@ -112,9 +110,20 @@ describe('a picture used as wallpaper from another theme', () => {
     expect(faked.blurs[0]).toBe(60)
   })
 })
+describe('a blur changed just before the app goes', () => {
+  test('is written down as it goes', async () => {
+    const theme = faked.theme
+    if (!theme) throw new Error('no theme')
+    expect(await wallpaper.take(new Blob(['picture']), 'light')).toBe(true)
+    theme.values = { blur: 40 }
+    await wallpaper.redial()
+    settleUp()
+    await written()
+    expect(JSON.parse(localStorage.getItem('orden:wallpaper') ?? '{}')).toMatchObject({ blur: 40 })
+  })
+})
 describe('a picture another window chose', () => {
-  test('is the one this window wears, not the one it had', async () => {
-    const { wallpaper } = await import('./wallpaper.svelte')
+  test('is the one this window wears, not the one it had', () => {
     const theme = faked.theme
     if (!theme) throw new Error('no theme')
     let rewore = 0

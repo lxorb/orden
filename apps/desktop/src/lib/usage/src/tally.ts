@@ -1,5 +1,5 @@
 import { dayOf, settingName, usageName, type UsageStartup, type UsageVia } from '@orden/sync-core'
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { afterQuiet, isRecord, keepJson, stored } from '../../platform/src/api'
 import { USAGE_DAYS, usageChoice } from './choice.svelte'
 
 export interface Tally {
@@ -16,7 +16,6 @@ export function emptyTally(): Tally {
   return { commands: {}, features: {}, tabs: {}, settings: {}, onboarding: {}, startup: {} }
 }
 let held: Tallies | null = null
-let saving: ReturnType<typeof setTimeout> | undefined
 export function storedTallies(): Tallies {
   const kept = stored(USAGE_DAYS)
   if (!isRecord(kept)) return {}
@@ -27,10 +26,10 @@ export function storedTallies(): Tallies {
   return tallies
 }
 export function saveTallies(): void {
-  clearTimeout(saving)
-  saving = undefined
+  saving.cancel()
   if (held) keepJson(USAGE_DAYS, held)
 }
+const saving = afterQuiet(saveTallies, SAVED_AFTER, SAVED_AFTER)
 export function takeTallies(before: string): Tallies {
   saveTallies()
   const all = storedTallies()
@@ -45,8 +44,7 @@ export function takeTallies(before: string): Tallies {
   return taken
 }
 export function forgetTallies(): void {
-  clearTimeout(saving)
-  saving = undefined
+  saving.cancel()
   held = {}
 }
 function today(): Tally | null {
@@ -54,7 +52,7 @@ function today(): Tally | null {
   held ??= storedTallies()
   const day = dayOf(Date.now())
   const tally = (held[day] ??= emptyTally())
-  saving ??= setTimeout(saveTallies, SAVED_AFTER)
+  saving()
   return tally
 }
 function add(counts: Partial<Record<string, number>>, key: string, by = 1): void {

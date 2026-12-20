@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { keptInstructions } from '../../ai-chat/src/api'
   import { TextSetting } from '../../ui-controls/src/api'
+  import { afterQuiet } from '../../platform/src/api'
 
   interface Kept {
     readonly text: string
@@ -11,33 +12,26 @@
   let kept = $state.raw<Kept | null>(null)
   let draft = $state('')
   let editing = false
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const keepDraft = afterQuiet(() => kept?.set(draft), SETTLE)
   onMount(() => {
     void keptInstructions().then((door) => {
       kept = door.instructionsKept
       draft = door.instructionsKept.text
     })
-    return () => {
-      if (timer !== undefined) keepDraft()
-    }
+    return () => keepDraft.flush()
   })
   $effect(() => {
     const text = kept?.text ?? ''
     if (!editing) draft = text
   })
-  function keepDraft() {
-    clearTimeout(timer)
-    timer = undefined
-    kept?.set(draft)
-  }
   function typed(text: string) {
     draft = text
-    clearTimeout(timer)
-    timer = setTimeout(keepDraft, SETTLE)
+    keepDraft()
   }
   function clear() {
     draft = ''
-    keepDraft()
+    keepDraft.cancel()
+    kept?.set('')
   }
 </script>
 
@@ -53,7 +47,7 @@
     ontext={typed}
     onblur={() => {
       editing = false
-      keepDraft()
+      keepDraft.flush()
     }}
   >
     {#snippet end()}

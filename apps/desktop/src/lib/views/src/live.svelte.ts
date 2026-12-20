@@ -1,7 +1,7 @@
 import { answer as answered, type Answer, type Base, cellValue, type Context, type Row, type View } from '@orden/bases'
 import { untrack } from 'svelte'
 import { rows as store } from '../../rows/src/api'
-import { afterQuiet } from '../../platform/src/api'
+import { whenQuiet } from '../../platform/src/api'
 import { toneColour } from './chips'
 import { columnsOf } from './columns'
 import { contextFor } from './context'
@@ -48,7 +48,7 @@ export class LiveView {
   private saving = 0
   private missed = false
   private writing: Promise<void> = Promise.resolve()
-  private readonly quiet = afterQuiet(() => (this.searched = this.typed.trim()), SEARCH_QUIET)
+  private readonly quiet = whenQuiet(() => (this.searched = this.typed.trim()), SEARCH_QUIET)
   fixed = $state(false)
   get writtenAt(): string | null {
     return this.source.path ?? null

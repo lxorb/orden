@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { writeOwed } from '../../parting/src/api'
 import { arriving } from './arriving.svelte'
 
 beforeEach(() => {
@@ -56,9 +57,11 @@ describe('a pass nobody is waiting on', () => {
   })
 })
 describe('the way out', () => {
-  test('is not offered while notes are still landing', () => {
+  test('is not offered while notes are still landing, nor when what is owed is written', () => {
     arriving.begin()
     arriving.expect(400)
+    writeOwed()
+    expect(arriving.stuck).toBe(false)
     for (let landed = 0; landed < 4; landed++) {
       vi.advanceTimersByTime(5000)
       arriving.arrived()

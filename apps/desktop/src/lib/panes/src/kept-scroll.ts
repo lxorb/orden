@@ -1,4 +1,4 @@
-import { keepJson, stored } from '../../platform/src/api'
+import { afterQuiet, keepJson, stored } from '../../platform/src/api'
 import type { TabKind } from '@orden/contracts'
 
 const STORE = 'orden:kept-scroll'
@@ -23,7 +23,6 @@ const MOST = 400
 const PATIENCE = 90
 const HANDS = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const
 let kept: Map<string, number> | null = null
-let writing: ReturnType<typeof setTimeout> | undefined
 function all(): Map<string, number> {
   if (kept) return kept
   const read = new Map<string, number>()
@@ -40,13 +39,7 @@ function all(): Map<string, number> {
   kept = read
   return read
 }
-function written() {
-  clearTimeout(writing)
-  writing = setTimeout(() => {
-    writing = undefined
-    keepJson(STORE, [...all()])
-  }, 300)
-}
+const written = afterQuiet(() => keepJson(STORE, [...all()]), 300)
 export function keptScroll(place: string): number | undefined {
   return all().get(place)
 }
@@ -65,8 +58,7 @@ function keepScroll(place: string, top: number) {
   written()
 }
 export function forgetKeptScrolls() {
-  clearTimeout(writing)
-  writing = undefined
+  written.cancel()
   kept = null
 }
 function named(element: Element): string | undefined {

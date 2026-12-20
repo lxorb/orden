@@ -1,3 +1,4 @@
+import { WriteRefused } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const fake = vi.hoisted(() => ({
@@ -6,6 +7,8 @@ const fake = vi.hoisted(() => ({
   kept: new Map<string, string>(),
   going: false,
   refusing: false,
+  refusal: new Error('read-only'),
+  saved: null as null | { kind: 'refused' | 'gone'; why: string },
   full: false,
 }))
 const PAD = '/app/scratchpad.md'
@@ -16,7 +19,8 @@ vi.mock('../../platform/src/tauri', () => ({
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     noteText: (path: string) => Promise.resolve(fake.unreadable.has(path) ? null : (fake.disk.get(path) ?? null)),
-    documentAt: () => null,
+    documentAt: () => (fake.saved ? {} : null),
+    saveNow: () => Promise.resolve(fake.saved),
   },
 }))
 vi.mock('../../platform/src/on-disk', () => ({
@@ -44,13 +48,13 @@ vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),
   writeFile: (path: string, words: string) => {
     if (fake.going) return new Promise(() => undefined)
-    if (fake.refusing) return Promise.reject(new Error('read-only'))
+    if (fake.refusing) return Promise.reject(fake.refusal)
     fake.disk.set(path, words)
     return Promise.resolve()
   },
 }))
 vi.mock('./is.svelte', () => ({ shown: { show: () => undefined } }))
-const { scratchpad } = await import('./pad')
+const { leftOwed, scratchpad } = await import('./pad')
 const launched = async () => {
   vi.resetModules()
   return (await import('./pad')).scratchpad
@@ -61,6 +65,8 @@ beforeEach(() => {
   fake.kept.clear()
   fake.going = false
   fake.refusing = false
+  fake.refusal = new Error('read-only')
+  fake.saved = null
   fake.full = false
 })
 describe('words put on the end of the scratchpad', () => {
@@ -129,6 +135,18 @@ describe('words the card is writing down', () => {
     await expect(next.where()).resolves.toBe(PAD)
     await expect(next.editable()).resolves.toBe('before and after')
     expect(fake.disk.get(PAD)).toBe('before')
+    expect(fake.kept.size).toBe(1)
+  })
+  test('are left owed where a space shared to read or the open note will not take them, and a write that failed says so', async () => {
+    fake.refusing = true
+    fake.refusal = new WriteRefused(PAD, 'read')
+    await expect(scratchpad.writeDown(PAD, 'theirs').catch(leftOwed)).resolves.toBeUndefined()
+    fake.refusal = new Error('the disk broke')
+    await expect(scratchpad.writeDown(PAD, 'mine').catch(leftOwed)).rejects.toThrow('the disk broke')
+    for (const kind of ['refused', 'gone'] as const) {
+      fake.saved = { kind, why: 'not now' }
+      await expect(scratchpad.writeDown(PAD, kind).catch(leftOwed)).resolves.toBeUndefined()
+    }
     expect(fake.kept.size).toBe(1)
   })
   test('are kept beside what an append wrote since, and write neither over the other', async () => {

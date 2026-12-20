@@ -1,7 +1,7 @@
 import { webPages } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
 import type { CheckMenuItem, Menu, MenuItem as TauriMenuItem, PredefinedMenuItem, Submenu } from '@tauri-apps/api/menu'
-import { takeKeyboard, currentWindow, invoke, afterQuiet, idle, onceAFrame } from '../../platform/src/api'
+import { takeKeyboard, currentWindow, invoke, whenQuiet, idle, onceAFrame } from '../../platform/src/api'
 import { hiddenKinds } from '../../gates/src/api'
 import { type MenuAction, fullscreen, held } from '../../ui-kit/src/api'
 import {
@@ -155,7 +155,7 @@ class MenuBar {
   private passing: Promise<void> = Promise.resolve()
   private seen: SeenKey | null = null
   private readonly painted = onceAFrame(() => void idle().then(() => this.pass()))
-  private readonly soon = afterQuiet(() => this.painted(), SETTLE)
+  private readonly soon = whenQuiet(() => this.painted(), SETTLE)
   async follow(context: () => MenuBarContext): Promise<void> {
     const frame = await currentWindow()
     const { getCurrentWindow } = await import('@tauri-apps/api/window')

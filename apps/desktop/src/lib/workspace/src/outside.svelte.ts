@@ -7,7 +7,7 @@ import {
   isMarkdownPath,
   fileThere,
   withinSpace,
-  afterQuiet,
+  whenQuiet,
   windows,
   readText,
 } from '../../platform/src/api'
@@ -25,7 +25,7 @@ function dotted(path: string): boolean {
   const inside = space ? withinSpace(space.root, path) : null
   return (inside ?? path).split('/').some((part) => part.startsWith('.'))
 }
-const listAgain = afterQuiet(() => void workspace.loadTree(), 100)
+const listAgain = whenQuiet(() => void workspace.loadTree(), 100)
 async function lookAt(path: string): Promise<void> {
   await workspace.holdingUnder(path, async () => {
     const note = workspace.documentAt(path)

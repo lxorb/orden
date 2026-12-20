@@ -1,3 +1,6 @@
+import { owes } from '../../parting/src/api'
+import { log } from './log'
+
 export const waited = (ms = 0): Promise<void> => new Promise((go) => setTimeout(go, ms))
 export interface Later {
   (): void
@@ -16,12 +19,30 @@ function later(ask: (fire: () => void) => void, stop: () => void, waiting: () =>
     },
   })
 }
-export function afterQuiet(run: () => void, ms: number | (() => number), atMost = Number.POSITIVE_INFINITY): Later {
+const putOff = new Set<Later>()
+owes(() => {
+  for (const one of [...putOff]) {
+    try {
+      one.flush()
+    } catch (error) {
+      log('error', `put off: ${String(error)}`)
+    }
+  }
+})
+type Wait = number | (() => number)
+export function afterQuiet(run: () => void, ms: Wait, atMost = Number.POSITIVE_INFINITY): Later {
+  return quiet(run, ms, atMost, true)
+}
+export function whenQuiet(run: () => void, ms: Wait, atMost = Number.POSITIVE_INFINITY): Later {
+  return quiet(run, ms, atMost, false)
+}
+function quiet(run: () => void, ms: Wait, atMost: number, owed: boolean): Later {
   let timer: ReturnType<typeof setTimeout> | undefined
   let since: number | undefined
   const stop = () => {
     clearTimeout(timer)
     timer = since = undefined
+    putOff.delete(one)
   }
   const ask = (fire: () => void) => {
     clearTimeout(timer)
@@ -29,8 +50,10 @@ export function afterQuiet(run: () => void, ms: number | (() => number), atMost 
     since ??= now
     const wait = typeof ms === 'number' ? ms : ms()
     timer = setTimeout(fire, Math.max(0, Math.min(wait, since + atMost - now)))
+    if (owed) putOff.add(one)
   }
-  return later(ask, stop, () => timer !== undefined, run)
+  const one = later(ask, stop, () => timer !== undefined, run)
+  return one
 }
 export function onceAFrame(run: () => void): Later {
   let frame: number | undefined

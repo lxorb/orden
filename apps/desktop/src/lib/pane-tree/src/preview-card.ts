@@ -5,7 +5,8 @@ import { links, notePicture } from '../../link-index/src/api'
 import { modes } from '../../modes/src/api'
 import { canWriteAt, trustsHtmlAt } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
-import { insideSpace } from '../../platform/src/api'
+import { afterQuiet, insideSpace } from '../../platform/src/api'
+import { writing } from '../../parting/src/api'
 import { followHref, workspace } from '../../workspace/src/api'
 
 const SETTLES_AFTER = 900
@@ -17,9 +18,7 @@ export function mountPreview(host: HTMLElement, note: PreviewNote, from: string 
   let said = note.text
   let base = note.text
   let typed = false
-  let settling: ReturnType<typeof setTimeout> | undefined
   const write = async () => {
-    settling = undefined
     if (!typed || locked) return
     const before = base
     const after = said
@@ -27,6 +26,7 @@ export function mountPreview(host: HTMLElement, note: PreviewNote, from: string 
     base = after
     await workspace.writeNoteText(path, before, after)
   }
+  const settling = afterQuiet(() => writing(write()), SETTLES_AFTER)
   const view = createEditor({
     parent: host,
     doc: note.text,
@@ -34,8 +34,7 @@ export function mountPreview(host: HTMLElement, note: PreviewNote, from: string 
     onChange: (doc) => {
       said = doc.toString()
       typed = true
-      clearTimeout(settling)
-      settling = setTimeout(() => void write(), SETTLES_AFTER)
+      settling()
     },
     notes: links.index(path),
     writeLink: pickedLink,
@@ -51,7 +50,7 @@ export function mountPreview(host: HTMLElement, note: PreviewNote, from: string 
   })
   scrollTo(view, note.at)
   return () => {
-    clearTimeout(settling)
+    settling.cancel()
     void write()
     view.destroy()
   }

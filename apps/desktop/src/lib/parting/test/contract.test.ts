@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { anythingRuns, owes, owesAtTheEnd, owesLast, runs, settleUp, stillWriting, writing, written } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
@@ -29,15 +29,26 @@ describe('what is owed before the app goes', () => {
     settleUp()
     expect(order).toEqual(['owed', 'last', 'end'])
   })
-  test('a write underway is waited for, and a failed one does not hold anything up', async () => {
+  test('a write underway is waited for, and a failed one holds nothing up and is not hidden', async () => {
+    const theirs = process.listeners('unhandledRejection')
+    const heard: unknown[] = []
+    const hear = (reason: unknown) => void heard.push(reason)
+    process.removeAllListeners('unhandledRejection')
+    process.on('unhandledRejection', hear)
+    onTestFinished(() => {
+      process.off('unhandledRejection', hear)
+      for (const one of theirs) process.on('unhandledRejection', one)
+    })
     let finish: () => void = () => undefined
+    const failed = new Error('disk full')
     writing(new Promise<void>((resolve) => (finish = resolve)))
-    writing(Promise.reject(new Error('disk full')))
+    writing(Promise.reject(failed))
     expect(stillWriting()).toBe(true)
     const done = written()
     finish()
     await done
     expect(stillWriting()).toBe(false)
+    await vi.waitFor(() => expect(heard).toEqual([failed]))
   })
   test('something still running is told', () => {
     let busy = false

@@ -83,8 +83,5 @@ class Frecency {
   forget(key: string) {
     if (this.read().delete(key)) this.settle()
   }
-  flush() {
-    this.settle.flush()
-  }
 }
 export const frecency = new Frecency()

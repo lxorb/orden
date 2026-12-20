@@ -1,4 +1,5 @@
 import {
+  afterQuiet,
   isBoolean,
   isNumber,
   isRecord,
@@ -122,7 +123,8 @@ export class SpaceGraphSettings {
   private set spaces(value) {
     this.keeping.value = value
   }
-  private pushing: Record<string, ReturnType<typeof setTimeout>> = {}
+  private pushing: string[] = []
+  private readonly settling = afterQuiet(() => this.flush(), SETTLING)
   private offering: string[] = []
   constructor(private readonly root: () => string | null) {}
   reread() {
@@ -200,22 +202,15 @@ export class SpaceGraphSettings {
     this.soon(root)
   }
   private soon(root: string) {
-    const held = this.pushing[root]
-    if (held !== undefined) clearTimeout(held)
-    const waiting = setTimeout(() => {
-      this.pushing = without(this.pushing, root)
-      this.write()
-      void this.push(root)
-    }, SETTLING)
-    this.pushing = { ...this.pushing, [root]: waiting }
+    if (!this.pushing.includes(root)) this.pushing = [...this.pushing, root]
+    this.settling()
   }
   flush() {
-    for (const [root, held] of Object.entries(this.pushing)) {
-      clearTimeout(held)
-      void this.push(root)
-    }
-    this.pushing = {}
+    this.settling.cancel()
+    const due = this.pushing
+    this.pushing = []
     this.write()
+    for (const root of due) void this.push(root)
   }
   private async push(root: string) {
     const { push } = await import('./pushing')

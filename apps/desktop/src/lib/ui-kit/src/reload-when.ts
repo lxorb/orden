@@ -1,5 +1,5 @@
 import { overlays } from './overlays'
-import { keep, storedText, isNative, afterQuiet } from '../../platform/src/api'
+import { keep, storedText, isNative, whenQuiet } from '../../platform/src/api'
 
 const HANDS_OFF = 3000
 const RELOADED_FOR = 'orden:reloaded-for'
@@ -49,7 +49,7 @@ function inField(): boolean {
 }
 function handsOff(page: Missing): Promise<void> {
   return new Promise((done) => {
-    const look = afterQuiet(() => {
+    const look = whenQuiet(() => {
       if (page.held() || overlays.depth > 0 || inField()) look()
       else {
         stop()

@@ -1,7 +1,7 @@
 import { SAVE_AT_MOST, SAVE_DELAY, afterQuiet, type Later, quietly, writeInTurn } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { protection } from '../../protect/src/api'
-import { owes, writing } from '../../parting/src/api'
+import { writing } from '../../parting/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { pageLock } from '../../page-lock/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
@@ -15,9 +15,6 @@ export interface Kept {
   wrote: (text: string) => void
 }
 const waiting = new Map<string, { later: Later; write: () => void }>()
-owes(() => {
-  for (const path of [...waiting.keys()]) keepNow(path)
-})
 export function keepPage(kept: Kept) {
   if (!isWebAddress(kept.url)) return
   if (!canWriteAt(kept.path) || pageLock.state(kept.path) !== null) return

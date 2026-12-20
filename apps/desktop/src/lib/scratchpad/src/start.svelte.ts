@@ -1,6 +1,6 @@
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
-import { RECONCILE_INTERVAL, inTurn, log, afterQuiet } from '../../platform/src/api'
+import { RECONCILE_INTERVAL, inTurn, log, whenQuiet } from '../../platform/src/api'
 import { padDisk } from './disk'
 import { padTab, shown } from './is.svelte'
 import { scratchpad } from './pad'
@@ -33,7 +33,7 @@ function exchange(): void {
       exchange()
     })
 }
-scratchpad.listen(afterQuiet(exchange, AFTER_WRITING))
+scratchpad.listen(whenQuiet(exchange, AFTER_WRITING))
 account.forgetWithSession(() => {
   const owner = signedInAs
   signedInAs = null

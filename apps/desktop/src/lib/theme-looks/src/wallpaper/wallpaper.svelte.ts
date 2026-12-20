@@ -3,6 +3,7 @@ import { theme, type ThemeValue } from '../../../theme/src/api'
 import { chooseFiles, PICTURES } from '../../../ui-controls/src/api'
 import { fileBytes, forget, heardElsewhere, keepJson, afterQuiet, onceAFrame } from '../../../platform/src/api'
 import { message } from '../../../ui-kit/src/api'
+import { writing } from '../../../parting/src/api'
 import { DARK_KEY, type Held, heldDark, heldWallpaper, WALLPAPER_KEY, WALLPAPER_THEME } from './held'
 import { type Copy, forgetSource, keepSource, keptSource } from './kept'
 import { sharpBelow, sharpSide } from './pixels'
@@ -53,10 +54,12 @@ class Wallpaper {
       this.keepLater()
       return
     }
-    void this.remake(true).then(() => {
-      for (const slot of SLOTS) this.write(slot)
-      theme.rewear(WALLPAPER_THEME)
-    })
+    writing(
+      this.remake(true).then(() => {
+        for (const slot of SLOTS) this.write(slot)
+        theme.rewear(WALLPAPER_THEME)
+      }),
+    )
   }, 400)
   of(scheme: Scheme): Held | null {
     return scheme === 'dark' ? (this.held.dark ?? this.held.main) : this.held.main

@@ -16,6 +16,7 @@ vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener
 vi.mock('../../platform/src/api', () => ({
   keep: (key: string, value: string) => void world.held.set(key, value),
   storedText: (key: string) => world.held.get(key) ?? null,
+  afterQuiet: () => Object.assign(() => undefined, { cancel: () => undefined, flush: () => undefined }),
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {

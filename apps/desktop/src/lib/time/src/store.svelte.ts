@@ -1,5 +1,5 @@
 import { ACCENTS } from '../../theme/src/api'
-import { log, afterQuiet } from '../../platform/src/api'
+import { log, whenQuiet } from '../../platform/src/api'
 import { lastUsedOf } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
@@ -87,7 +87,7 @@ export class TimeStore {
   private again = false
   private channel: BroadcastChannel | null = null
   private unheard: Heard[] | null = null
-  private readonly sendSoon = afterQuiet(() => void this.exchange(), SEND_AFTER)
+  private readonly sendSoon = whenQuiet(() => void this.exchange(), SEND_AFTER)
   constructor(private readonly open: (owner: string | null) => Promise<TimeDisk> = openTimeDisk) {}
   private readonly minutesRead = new KeptMinutes()
   opened(how: Opening): Promise<void> {

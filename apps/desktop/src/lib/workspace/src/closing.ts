@@ -21,7 +21,7 @@ export async function guardClose(quitting: () => Promise<Quitting>): Promise<voi
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       if (isMobile) settle()
-      else save()
+      else writeOwed()
     } else if (isMobile) void workspace.loadTree()
   })
   addEventListener('pagehide', () => settle())
@@ -47,7 +47,7 @@ interface Closable {
 }
 let going = false
 async function onClose(event: Closing, window: Closable) {
-  save()
+  writeOwed()
   const hide = agentMarks.holding ? agentMarks.hide : trayKeeper()
   if (hide) {
     event.preventDefault()
@@ -74,14 +74,7 @@ async function onQuit(window: Closable) {
   await go()
   await window.destroy()
 }
-export function settle() {
-  settleUp()
-  workspace.graphSettings.flush()
-}
-function save() {
-  writeOwed()
-  workspace.graphSettings.flush()
-}
+export const settle = settleUp
 function owed() {
   return Promise.all([workspace.writesSettled(), written()])
 }

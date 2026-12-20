@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { writeOwed } from '../../parting/src/api'
 import { busy } from './busy.svelte'
 
 function holding() {
@@ -47,9 +48,11 @@ describe('what the line says went wrong', () => {
     busy.failed('That went to the print dialog')
     expect(busy.trouble).toBe('That went to the print dialog')
   })
-  test('goes by itself after a moment', () => {
+  test('goes by itself after a moment, and not sooner when what is owed is written', () => {
     vi.useFakeTimers()
     busy.failed('That went to the print dialog')
+    writeOwed()
+    expect(busy.trouble).toBe('That went to the print dialog')
     vi.advanceTimersByTime(4000)
     expect(busy.trouble).toBe('That went to the print dialog')
     vi.advanceTimersByTime(2000)

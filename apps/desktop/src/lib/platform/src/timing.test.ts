@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { afterQuiet, onceAFrame, waited } from './timing'
+import { settleUp } from '../../parting/src/api'
+import { recentLog } from './api'
+import { afterQuiet, onceAFrame, waited, whenQuiet } from './timing'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -64,6 +66,38 @@ describe('a call that waits for quiet', () => {
     expect(ran).toBe(1)
     vi.advanceTimersByTime(1000)
     expect(ran).toBe(1)
+  })
+  test('is owed to the app going: a waiting one runs, a cancelled one does not, one that asks again ends', () => {
+    let ran = 0
+    let cancelled = 0
+    let timed = 0
+    const waiting = afterQuiet(() => {
+      ran++
+      waiting()
+    }, 100)
+    const dropped = afterQuiet(() => cancelled++, 100)
+    const timer = whenQuiet(() => timed++, 100)
+    waiting()
+    dropped()
+    dropped.cancel()
+    timer()
+    settleUp()
+    expect([ran, cancelled, timed]).toEqual([1, 0, 0])
+    waiting.cancel()
+    timer.flush()
+    expect(timed).toBe(1)
+  })
+  test('one that fails as the app goes is logged, and the rest still run', () => {
+    let ran = 0
+    const failing = afterQuiet(() => {
+      throw new Error('disk full')
+    }, 100)
+    const after = afterQuiet(() => ran++, 100)
+    failing()
+    after()
+    settleUp()
+    expect(ran).toBe(1)
+    expect(recentLog().at(-1)).toContain('error put off: Error: disk full')
   })
   test('flushing with nothing waiting does nothing', () => {
     let ran = 0

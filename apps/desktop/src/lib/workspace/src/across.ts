@@ -6,7 +6,7 @@ import {
   onDisk,
   samePath,
   invoke,
-  afterQuiet,
+  whenQuiet,
   waited,
   oneWriteAt,
   type Turn,
@@ -51,7 +51,7 @@ const holdingBack = (note: NoteDoc) => note.live.holdingBack
 export class Across {
   private hearing: Promise<unknown> = Promise.resolve()
   private listing = false
-  private readonly listAgain = afterQuiet(() => {
+  private readonly listAgain = whenQuiet(() => {
     this.listing = true
     void this.desk.loadTree().finally(() => (this.listing = false))
   }, 100)

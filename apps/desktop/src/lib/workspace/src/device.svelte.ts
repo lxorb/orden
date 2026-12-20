@@ -1,4 +1,5 @@
 import {
+  afterQuiet,
   forget,
   isBoolean,
   isNumber,
@@ -40,7 +41,7 @@ export class DeviceView {
     iconTints: new Kept(ICON_TINTS_KEY, strings),
   }
   paneFollowsPointer = $state(true)
-  private writing: ReturnType<typeof setTimeout> | null = null
+  private readonly writing = afterQuiet(() => this.kept.listScroll.write(), SETTLING, SETTLING)
   constructor() {
     this.reread()
   }
@@ -107,11 +108,7 @@ export class DeviceView {
     const round = Math.max(0, Math.round(at))
     if (this.listScroll[root] === round) return
     this.listScroll = { ...this.listScroll, [root]: round }
-    if (this.writing !== null) return
-    this.writing = setTimeout(() => {
-      this.writing = null
-      this.kept.listScroll.write()
-    }, SETTLING)
+    this.writing()
   }
   follow(op: FileOp) {
     this.forget(op)

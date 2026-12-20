@@ -1,4 +1,4 @@
-import { afterQuiet } from '../../platform/src/api'
+import { whenQuiet } from '../../platform/src/api'
 
 const TROUBLE_SHOWN = 5000
 class Busy {
@@ -6,7 +6,7 @@ class Busy {
   label = $state<string | null>(null)
   told = $state<string | null>(null)
   trouble = $state<string | null>(null)
-  private readonly clearing = afterQuiet(() => (this.trouble = null), TROUBLE_SHOWN)
+  private readonly clearing = whenQuiet(() => (this.trouble = null), TROUBLE_SHOWN)
   private shownFor: ReturnType<typeof setTimeout> | undefined
   private readonly underway = new Set<string>()
   get active(): boolean {

@@ -9,6 +9,7 @@ import {
   stored,
   storedText,
   afterQuiet,
+  whenQuiet,
   invoke,
   locksWork,
   onceAFrame,
@@ -636,7 +637,7 @@ class Chat implements Panel {
     void this.readAgain(id)
     this.headsSoon()
   }
-  private readonly headsSoon = afterQuiet(() => void this.refreshHeads(), KEEP_QUIET, KEEP_AT_MOST)
+  private readonly headsSoon = whenQuiet(() => void this.refreshHeads(), KEEP_QUIET, KEEP_AT_MOST)
   private askingAgain: ReturnType<typeof setTimeout> | null = null
   private askSoon(id?: string): void {
     this.askingAgain ??= setTimeout(() => this.askAgain(), ANSWER_BEAT)
@@ -677,7 +678,7 @@ class Chat implements Panel {
   }
   keepAnswers(): void {
     this.keepSoon.cancel()
-    for (const thread of this.unkept) writing(keepThread(thread))
+    for (const thread of this.unkept) writing(keepThread(thread).catch(() => undefined))
     this.unkept.clear()
   }
   submit(around: Around): void {
@@ -1474,8 +1475,7 @@ void import('../helpers/helpers.svelte').then(({ helpers }) => {
   helpers.released = (thread) => chat.closeSession(thread)
 })
 owes(() => {
-  chat.keepAnswers()
-  for (const done of keepOwed()) writing(done)
+  for (const done of keepOwed()) writing(done.catch(() => undefined))
 })
 tasks.watch((id) => chat.worked(id))
 panelKeepsUnread()

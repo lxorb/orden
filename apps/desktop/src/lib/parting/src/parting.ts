@@ -29,9 +29,12 @@ export function settleUp(): void {
 export const GIVE_UP = 3000
 const underway = new Set<Promise<unknown>>()
 export function writing(work: Promise<unknown>): void {
-  const done = work.catch(() => undefined)
+  const done = work.then(
+    () => undefined,
+    () => undefined,
+  )
   underway.add(done)
-  void done.then(() => underway.delete(done))
+  void work.finally(() => underway.delete(done))
 }
 export function stillWriting(): boolean {
   return underway.size > 0

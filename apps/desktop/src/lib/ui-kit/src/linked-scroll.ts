@@ -1,4 +1,4 @@
-import { afterQuiet } from '../../platform/src/api'
+import { whenQuiet } from '../../platform/src/api'
 
 export interface ScrollEnd {
   top(): number
@@ -8,7 +8,7 @@ export interface ScrollEnd {
 const ECHO = 150
 export function linkScroll(a: ScrollEnd, b: ScrollEnd): () => void {
   let leading: ScrollEnd | null = null
-  const quiet = afterQuiet(() => (leading = null), ECHO)
+  const quiet = whenQuiet(() => (leading = null), ECHO)
   const carry = (from: ScrollEnd, to: ScrollEnd) => () => {
     if (leading && leading !== from) return
     leading = from

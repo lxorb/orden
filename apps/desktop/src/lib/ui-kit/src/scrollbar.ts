@@ -1,5 +1,5 @@
 import type { Attachment } from 'svelte/attachments'
-import { dur, afterQuiet, onceAFrame } from '../../platform/src/api'
+import { dur, whenQuiet, onceAFrame } from '../../platform/src/api'
 
 const LEAST = 28
 const IDLE = 900
@@ -146,8 +146,8 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
     laid = true
     asked()
   }
-  const dimming = afterQuiet(() => bar.classList.remove('is-lit'), IDLE)
-  const easing = afterQuiet(
+  const dimming = whenQuiet(() => bar.classList.remove('is-lit'), IDLE)
+  const easing = whenQuiet(
     () => bar.classList.remove('is-settling'),
     () => dur(SETTLING),
   )

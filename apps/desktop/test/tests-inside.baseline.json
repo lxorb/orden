@@ -1190,7 +1190,7 @@
   "apps/desktop/src/lib/theme-looks/src/wallpaper/look.test.ts": 4,
   "apps/desktop/src/lib/theme-looks/src/wallpaper/pixels.test.ts": 1,
   "apps/desktop/src/lib/theme-looks/src/wallpaper/settings.test.ts": 2,
-  "apps/desktop/src/lib/theme-looks/src/wallpaper/wallpaper.effect.test.ts": 7,
+  "apps/desktop/src/lib/theme-looks/src/wallpaper/wallpaper.effect.test.ts": 5,
   "apps/desktop/src/lib/theme-looks/test/contract.test.ts": 6,
   "apps/desktop/src/lib/theme/src/accents.test.ts": 1,
   "apps/desktop/src/lib/theme/src/carried.test.ts": 1,
