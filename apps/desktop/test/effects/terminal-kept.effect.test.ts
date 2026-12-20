@@ -73,6 +73,7 @@ const { openTerm } = await import('../../src/lib/terminal/src/online/open')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
 const { shells } = await import('../../src/lib/terminal/src/shells.svelte')
 const { writeOwed, written } = await import('../../src/lib/parting/src/api')
+const { menu } = await import('../../src/lib/ui-kit/src/api')
 type Shown = ReturnType<typeof sessionOf>
 type Opened = InstanceType<typeof Tab>
 const LINES = Array.from({ length: 200 }, (_, at) => `line ${at}`).join('\r\n')
@@ -100,7 +101,13 @@ async function parsed(session: Shown) {
   await drawn()
   await drawn()
 }
-const clear = (session: Shown) => (session as unknown as { clear(): void }).clear()
+function clear(session: Shown) {
+  session.host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  const row = menu.items.find((one) => one?.label === 'Clear')
+  if (!row) throw new Error('the terminal menu offers no Clear')
+  row.run()
+  menu.hide()
+}
 async function running(tab: Opened): Promise<Shown> {
   const before = spawned
   const session = await attached(tab)

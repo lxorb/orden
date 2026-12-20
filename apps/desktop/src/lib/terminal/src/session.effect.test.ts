@@ -21,10 +21,37 @@ globalThis.ResizeObserver = class {
   }
 } as unknown as typeof ResizeObserver
 Object.defineProperty(document, 'fonts', { value: { load: () => Promise.resolve([]) } })
+interface Output {
+  onmessage: ((message: unknown) => void) | null
+}
+const asked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
 vi.mock('../../platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../../platform/src/tauri')>()),
-  invoke: () => Promise.resolve(null),
+  invoke: (command: string, args: Record<string, unknown> = {}) => {
+    asked.push({ command, args })
+    return Promise.resolve(null)
+  },
 }))
+vi.mock('../../crate/src/api', async (original) => ({
+  ...(await original<typeof import('../../crate/src/api')>()),
+  Channel: class {
+    onmessage: ((message: unknown) => void) | null = null
+  },
+}))
+const spawns = () => asked.filter((one) => one.command === 'pty_spawn').map((one) => one.args)
+async function attached(session: ReturnType<typeof sessionOf>): Promise<Record<string, unknown>> {
+  const before = spawns().length
+  const place = document.createElement('div')
+  document.body.append(place)
+  await session.attach(place, false)
+  await vi.waitFor(() => expect(spawns()).toHaveLength(before + 1))
+  return spawns()[before] ?? {}
+}
+const typedInto = (id: unknown) =>
+  asked
+    .filter((one) => one.command === 'pty_write' && one.args.id === id)
+    .map((one) => String(one.args.data))
+    .join('')
 const { FitAddon } = await import('@xterm/addon-fit')
 const fits = vi.spyOn(FitAddon.prototype, 'fit').mockImplementation(() => undefined)
 vi.spyOn(FitAddon.prototype, 'proposeDimensions').mockReturnValue({ cols: 80, rows: 24 })
@@ -43,7 +70,7 @@ test('a terminal brought back fits in a later frame, and only when its size chan
   await session.attach(place, false)
   sized([{ contentRect: { width: 800, height: 600 } }])
   await frame()
-  const xterm = (session as unknown as { term: object }).term
+  const xterm = session.term
   fits.mockClear()
   session.detach()
   await session.attach(place, true)
@@ -54,12 +81,12 @@ test('a terminal brought back fits in a later frame, and only when its size chan
   session.show(true, true)
   await frame()
   expect(fits).not.toHaveBeenCalled()
-  expect((session as unknown as { term: object }).term).toBe(xterm)
+  expect(session.term).toBe(xterm)
   sized([{ contentRect: { width: 900, height: 600 } }])
   await frame()
   expect(fits).toHaveBeenCalledTimes(1)
 })
-test('a terminal turned into its file explorer keeps its session, and one asked for in a folder starts there (#2274)', () => {
+test('a terminal turned into its file explorer keeps its session, and one asked for in a folder starts there (#2274)', async () => {
   const words = JSON.stringify({ folder: '/notes/Lab', back: [], ahead: [] })
   const tab = workspace.openUnsaved(
     'terminal',
@@ -71,45 +98,26 @@ test('a terminal turned into its file explorer keeps its session, and one asked 
   flushSync()
   expect(workspace.tucked.map((one) => one.id)).toEqual([tab.id])
   expect(sessionOf(tab)).toBe(session)
-  const asked = workspace.openUnsaved('terminal', JSON.stringify({ folder: '/notes/Lab' }), 'Lab')
-  const spec = (sessionOf(asked) as unknown as { spec(): { shell: string; folder: string | null } }).spec()
-  expect(spec).toMatchObject({ shell: shells.chosen?.id ?? '', folder: '/notes/Lab' })
+  const there = workspace.openUnsaved('terminal', JSON.stringify({ folder: '/notes/Lab' }), 'Lab')
+  const started = await attached(sessionOf(there))
+  expect(started).toMatchObject({ shell: shells.chosen?.id ?? '', folder: '/notes/Lab' })
 })
 test('a screen shown again does not answer the questions in it to the shell, and keys typed after it reach the shell whole (#2274)', async () => {
   const tab = workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k3' }), 'Held')
   const session = sessionOf(tab)
-  const place = document.createElement('div')
-  document.body.append(place)
-  await session.attach(place, false)
-  const written: string[] = []
-  const inside = session as unknown as {
-    pty: string | null
-    source: object
-    screen(said: { screen: string; cols: number; rows: number; restored: null }): void
-    term: { write(data: string, done: () => void): void; input(data: string): void }
-  }
-  inside.pty = 'p1'
-  inside.source = {
-    write: (data: string) => {
-      written.push(data)
-      return Promise.resolve()
-    },
-    resize: () => undefined,
-  }
-  inside.screen({ screen: 'PS C:\\> \x1b[6n\x1b[c', cols: 80, rows: 24, restored: null })
-  await new Promise((done) => inside.term.write('', () => done(null)))
-  inside.term.input('$env:TURNMARK\r')
-  await vi.waitFor(() => expect(written.join('')).toContain('TURNMARK'))
-  expect(written.join('')).toBe('$env:TURNMARK\r')
+  const started = await attached(session)
+  ;(started.output as Output).onmessage?.({ screen: 'PS C:\\> \x1b[6n\x1b[c', cols: 80, rows: 24 })
+  await new Promise((done) => session.term.write('', () => done(null)))
+  session.term.input('$env:TURNMARK\r')
+  await vi.waitFor(() => expect(typedInto(started.id)).toContain('TURNMARK'))
+  expect(typedInto(started.id)).toBe('$env:TURNMARK\r')
 })
 test('a terminal put behind that does not hold the keyboard is left alone, and one that does lets it go (#2290)', async () => {
   const tab = workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k4' }), 'Behind')
   const session = sessionOf(tab)
-  const place = document.createElement('div')
-  document.body.append(place)
-  await session.attach(place, false)
-  const term = (session as unknown as { term: { blur(): void } }).term
-  const blurs = vi.spyOn(term, 'blur')
+  const started = await attached(session)
+  const place = session.host
+  const blurs = vi.spyOn(session.term, 'blur')
   const away = document.createElement('input')
   document.body.append(away)
   away.focus()
@@ -120,12 +128,13 @@ test('a terminal put behind that does not hold the keyboard is left alone, and o
   const inside = place.querySelector<HTMLElement>('textarea') ?? place.appendChild(document.createElement('textarea'))
   inside.focus()
   session.show(false, false)
-  expect(
-    (session as unknown as { pressed(event: KeyboardEvent): boolean }).pressed(
-      new KeyboardEvent('keydown', { key: 'a' }),
-    ),
-  ).toBe(false)
+  expect(inside.classList.contains('xterm-helper-textarea')).toBe(true)
+  for (const type of ['keydown', 'keypress'])
+    inside.dispatchEvent(new KeyboardEvent(type, { key: 'a', charCode: 97, bubbles: true, cancelable: true }))
+  inside.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }))
   await new Promise((done) => requestAnimationFrame(done))
+  await new Promise((done) => session.term.write('', () => done(null)))
+  expect(typedInto(started.id)).toBe('')
   expect(place.contains(document.activeElement)).toBe(false)
   away.remove()
 })

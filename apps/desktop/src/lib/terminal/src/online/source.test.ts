@@ -6,13 +6,28 @@ import type { Said } from '../source'
 import { termSession } from './calls'
 import { OnlineSource } from './source'
 
+interface Linked {
+  heard: (frame: ServerFrame) => void
+}
 const seen = vi.hoisted(
-  (): { words: string | null; written: string[]; passes: number; forgets: (() => void)[]; closed: number } => ({
+  (): {
+    words: string | null
+    written: string[]
+    passes: number
+    forgets: (() => void)[]
+    closed: number
+    links: Linked[]
+    said: ClientFrame[]
+    up: boolean
+  } => ({
     words: '',
     written: [],
     passes: 0,
     forgets: [],
     closed: 0,
+    links: [],
+    said: [],
+    up: true,
   }),
 )
 vi.mock('../../../accounts/src/account.svelte', () => ({
@@ -52,11 +67,18 @@ vi.mock('./calls', async (real) => ({
 vi.mock('../../../online-link/src/api', async (real) => ({
   ...(await real<typeof import('../../../online-link/src/api')>()),
   Link: class {
+    constructor(_name: string, _world: unknown, heard: (frame: ServerFrame) => void) {
+      seen.links.push({ heard })
+    }
     open(): void {
       // The socket stays shut here.
     }
     close(): void {
       seen.closed += 1
+    }
+    say(frame: ClientFrame): boolean {
+      seen.said.push(frame)
+      return seen.up
     }
   },
 }))
@@ -68,20 +90,38 @@ const source = () =>
     { tab: () => 't1', front: () => true, offer: () => undefined },
     { pages: false, native: false },
   )
-function hearing(frame: ServerFrame): Said[] {
-  const said: Said[] = []
-  ;(source() as unknown as { heard(frame: ServerFrame, said: (what: Said) => void): void }).heard(frame, (what) =>
-    said.push(what),
+const UNSAVED = '{"v":1,"machine":"m1","session":"s_unsaved"}\n'
+async function linked(said: (what: Said) => void = () => undefined) {
+  const online = new OnlineSource(
+    () => null,
+    () => UNSAVED,
+    () => Promise.resolve('device'),
+    { tab: () => 't1', front: () => true, offer: () => undefined },
+    { pages: false, native: false },
   )
+  const before = seen.links.length
+  await online.start(80, 24, said)
+  const link = seen.links[before]
+  if (!link) throw new Error('the source opened no link')
+  seen.said = []
+  seen.up = true
+  return { online, link }
+}
+async function hearing(frame: ServerFrame): Promise<Said[]> {
+  const said: Said[] = []
+  const { link } = await linked((what) => said.push(what))
+  link.heard(frame)
   return said
 }
 describe('an online source told it is refused', () => {
-  test('a session that is gone is said as gone, which only a new terminal answers', () => {
-    expect(hearing({ t: 'refused', error: 'gone' })).toEqual([{ refused: 'This terminal is gone', gone: true }])
+  test('a session that is gone is said as gone, which only a new terminal answers', async () => {
+    expect(await hearing({ t: 'refused', error: 'gone' })).toEqual([{ refused: 'This terminal is gone', gone: true }])
   })
-  test('any other refusal is its words alone', () => {
-    expect(hearing({ t: 'refused', error: 'allowance' })).toEqual([{ refused: 'This month’s online hours are used' }])
-    expect(hearing({ t: 'refused', error: 'role' })).toEqual([{ typing: false }])
+  test('any other refusal is its words alone', async () => {
+    expect(await hearing({ t: 'refused', error: 'allowance' })).toEqual([
+      { refused: 'This month’s online hours are used' },
+    ])
+    expect(await hearing({ t: 'refused', error: 'role' })).toEqual([{ typing: false }])
   })
 })
 describe('an online source starting under v2', () => {
@@ -146,49 +186,31 @@ describe('an online source whose file the account does not have yet', () => {
   })
 })
 describe('an online source carrying a picture up', () => {
-  interface Inside {
-    link: { say(frame: ClientFrame): boolean } | null
-    heard(frame: ServerFrame, said: (what: Said) => void): void
-  }
+  const pictures = () => seen.said.filter((frame): frame is Extract<ClientFrame, { t: 'image' }> => frame.t === 'image')
   test('sends it in parts no larger than a frame, the last marked, and answers where it landed', async () => {
-    const online = source()
-    const inside = online as unknown as Inside
-    const frames: ClientFrame[] = []
-    inside.link = {
-      say: (frame) => {
-        frames.push(frame)
-        return true
-      },
-    }
+    const { online, link } = await linked()
     const landed = online.image(new Uint8Array(IMAGE_PART + 3).fill(7), 'png')
     await vi.waitFor(() => {
-      expect(frames).toHaveLength(2)
+      expect(pictures()).toHaveLength(2)
     })
-    const [first, second] = frames as Extract<ClientFrame, { t: 'image' }>[]
+    expect(seen.said).toHaveLength(2)
+    const [first, second] = pictures()
     expect(first?.last).toBe(false)
     expect(atob(first?.part ?? '')).toHaveLength(IMAGE_PART)
     expect(second).toEqual({ t: 'image', id: first?.id, kind: 'png', part: 'BwcH', last: true })
-    inside.heard({ t: 'image', id: first?.id ?? '', path: '/home/nib/a.png' }, () => undefined)
+    link.heard({ t: 'image', id: first?.id ?? '', path: '/home/nib/a.png' })
     await expect(landed).resolves.toBe('/home/nib/a.png')
   })
   test('rejects where the machine could not write it, or the socket is not open', async () => {
-    const online = source()
-    const inside = online as unknown as Inside
-    let id = ''
-    inside.link = {
-      say: (frame) => {
-        if (frame.t === 'image') id = frame.id
-        return true
-      },
-    }
+    const { online, link } = await linked()
     const refused = online.image(new Uint8Array(1), 'png')
     await vi.waitFor(() => {
-      expect(id).not.toBe('')
+      expect(pictures()).toHaveLength(1)
     })
-    inside.heard({ t: 'image', id, path: null }, () => undefined)
-    await expect(refused).rejects.toThrow()
-    inside.link = { say: () => false }
-    await expect(online.image(new Uint8Array(1), 'png')).rejects.toThrow()
+    link.heard({ t: 'image', id: pictures()[0]?.id ?? '', path: null })
+    await expect(refused).rejects.toThrow('the machine did not take the picture')
+    seen.up = false
+    await expect(online.image(new Uint8Array(1), 'png')).rejects.toThrow('not connected')
   })
 })
 describe('an online source when the account is forgotten (#2167)', () => {

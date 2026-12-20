@@ -61,7 +61,6 @@ test('saved, is its .term in the folder given, a row in the list, and the same s
   inFront('/mine')
   const rows = vi.spyOn(workspace, 'showEntry')
   vi.spyOn(workspace, 'takesWritesAt').mockResolvedValue(true)
-  vi.spyOn(workspace, 'nestFor').mockResolvedValue(undefined)
   const tab = await openOnline()
   if (!tab) throw new Error('no tab')
   expect(await workspace.save(tab, '/mine')).toBe('/mine/Terminal.term')
@@ -75,7 +74,6 @@ test('is never written into a space shared to be read', async () => {
   readOnly.add('/theirs')
   inFront('/theirs')
   vi.spyOn(workspace, 'takesWritesAt').mockResolvedValue(true)
-  vi.spyOn(workspace, 'nestFor').mockResolvedValue(undefined)
   const tab = await openOnline()
   if (!tab) throw new Error('no tab')
   expect(await workspace.save(tab, '/theirs')).toBeNull()
@@ -84,7 +82,6 @@ test('is never written into a space shared to be read', async () => {
 test('renamed before it is saved, is saved under that name', async () => {
   inFront('/mine')
   vi.spyOn(workspace, 'takesWritesAt').mockResolvedValue(true)
-  vi.spyOn(workspace, 'nestFor').mockResolvedValue(undefined)
   const tab = await openOnline()
   if (!tab) throw new Error('no tab')
   const { renameTerminal } = await import('../rename')
