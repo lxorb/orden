@@ -1188,7 +1188,6 @@ return true
             return
         self.keys.click(*self.in_page(99, 272))
         time.sleep(1.2)
-        listed = self.js("return [...document.querySelectorAll('[role=listbox] [role=option]')].map((one) => one.textContent.trim())") or []
         self.keys.chord("ArrowDown")
         time.sleep(0.3)
         self.keys.chord("Return")
@@ -1205,7 +1204,7 @@ return true
                 time.sleep(0.3)
         links = [one for at, one in enumerate(menus) if at % 2 == 1]
         linked = all(any("link" in item.lower() for item in one) for one in links) and all(menus)
-        self.row(7, "after a pick in the page's <select>, a right click on a link gives the link's menu", {"select listed": listed, "menus": menus}, "no note counterpart: a note has no <select>", linked)
+        self.row(7, "after a pick in the page's <select>, a right click on a link gives the link's menu", {"menus": menus}, "no note counterpart: a note has no <select>", linked)
     def window_size(self) -> tuple[float, float]:
         size = self.js("[innerWidth, innerHeight]")
         return (float(size[0]), float(size[1])) if isinstance(size, list) else (0.0, 0.0)
@@ -1254,7 +1253,6 @@ return true
         print(f"Orden's own menu: {menu_ref}; Orden's own dialog: {sheet_ref}", flush=True)
         cases = [
             ("context menu (a right click)", "menu", None, (300, 104), True),
-            ("<select> popup", "menu", "pick", (99, 272), False),
             ("alert()", "dialog", "alert", (99, 160), False),
             ("confirm()", "dialog", "confirm", (265, 160), False),
             ("prompt()", "dialog", "prompt", (99, 216), False),
@@ -1274,7 +1272,7 @@ return true
             got = self.seen(lambda: self.keys.click(*where, right=right), 4.0, region)
             width, height = self.window_size()
             spot_css = self.screen.css(*where)
-            closed = (lambda: answer in page_said("main", time.monotonic(), 1.0).get("answers", {})) if answer and answer != "pick" else None
+            closed = (lambda: answer in page_said("main", time.monotonic(), 1.0).get("answers", {})) if answer else None
             left = self.dismissed(got, closed)
             replied = page_said("main", asked_at + 0.2, 4.0).get("answers", {}).get(answer) if answer else None
             layer = next(iter(got["layers"]), None)

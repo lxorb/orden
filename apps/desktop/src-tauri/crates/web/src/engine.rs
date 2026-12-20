@@ -42,7 +42,6 @@ pub struct Engine {
     pub permissions: fn(Page, Permissions) -> Page,
     pub permission_answer: fn(u64, bool) -> bool,
     pub fails: fn(Page, Fails) -> Page,
-    pub zoom: fn(&PlatformWebview) -> f64,
     pub extensions_cdp: ExtensionsCdp,
     pub pick_folder: fn(&str, Option<&std::path::Path>),
     pub history: fn(&PlatformWebview) -> Option<Entries>,

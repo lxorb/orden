@@ -4,7 +4,7 @@ use std::sync::{LazyLock, Mutex};
 use orden_base::Held as _;
 use tauri::Webview;
 
-pub const KINDS: [&str; 4] = ["menu", "dialog", "permission", "select"];
+pub const KINDS: [&str; 3] = ["menu", "dialog", "permission"];
 static TAKEN: LazyLock<Mutex<HashMap<String, HashSet<&'static str>>>> =
     LazyLock::new(Mutex::default);
 fn known(kind: &str) -> Option<&'static str> {
@@ -32,14 +32,15 @@ mod tests {
 
     #[test]
     fn a_page_s_own_ui_is_the_app_s_only_where_the_app_said_it_takes_it() {
-        assert_eq!(KINDS, ["menu", "dialog", "permission", "select"]);
+        assert_eq!(KINDS, ["menu", "dialog", "permission"]);
         assert!(!takes("ui-test-1", "menu"));
-        take("ui-test-1", &["menu".into(), "select".into()]).expect("known kinds");
+        take("ui-test-1", &["menu".into(), "permission".into()]).expect("known kinds");
         assert!(takes("ui-test-1", "menu"));
-        assert!(takes("ui-test-1", "select"));
+        assert!(takes("ui-test-1", "permission"));
         assert!(!takes("ui-test-1", "dialog"));
         assert!(!takes("ui-test-2", "menu"));
         assert!(take("ui-test-1", &["popup".into()]).is_err());
+        assert!(take("ui-test-1", &["select".into()]).is_err());
         assert!(takes("ui-test-1", "menu"));
         take("ui-test-1", &[]).expect("nothing");
         assert!(!takes("ui-test-1", "menu"));

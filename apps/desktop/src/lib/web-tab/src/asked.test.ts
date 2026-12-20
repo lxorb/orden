@@ -13,7 +13,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   },
 }))
 const { DIVIDER } = await import('../../ui-kit/src/api')
-const { asked, menuRows, readDialog, readMenu, readPermission, readSelect } = await import('./asked.svelte')
+const { asked, menuRows, readDialog, readMenu, readPermission } = await import('./asked.svelte')
 const { PAGE_MARKS, pageMark } = await import('./page-marks')
 const { grants, siteOf } = await import('./permissions.svelte')
 beforeEach(() => {
@@ -209,41 +209,7 @@ describe('a page asking for a permission', () => {
     expect(calls).toEqual([{ command: 'web_permission_answer', args: { tab: 't', id: 9, allow: false } }])
   })
 })
-describe('a page’s select', () => {
-  const said = {
-    tab: 't',
-    id: 11,
-    x: 4,
-    y: 8,
-    width: 120,
-    height: 24,
-    zoom: 1,
-    selected: 1,
-    options: [
-      { index: 0, label: 'Red', disabled: false, group: 'Warm' },
-      { index: 1, label: 'Blue', disabled: false, group: null },
-      { index: 2, label: 'Grey', disabled: true, group: null },
-    ],
-  }
-  test('is read with its box, groups and disabled choices', () => {
-    expect(readSelect(said)).toMatchObject({ box: { x: 4, y: 8, width: 120, height: 24 }, selected: 1 })
-    expect(readSelect(said)?.options.map((one) => one.group)).toEqual(['Warm', null, null])
-  })
-  test('a pick or a dismissal answers it once, and a new one dismisses the last', () => {
-    const first = readSelect(said)
-    const second = readSelect({ ...said, id: 12 })
-    if (!first || !second) throw new Error('no select')
-    asked.heardSelect(first)
-    asked.heardSelect(second)
-    asked.pickSelect(second, 0)
-    asked.pickSelect(second, 2)
-    expect(calls.map((one) => one.args)).toEqual([
-      { tab: 't', id: 11, index: null },
-      { tab: 't', id: 12, index: 0 },
-    ])
-  })
-})
-test('the window takes over what it shows of a page, and listens for each', async () => {
+test('the window takes over what it shows of a page, and listens for each, but a page’s select keeps the engine’s own list', async () => {
   const { hearAsks } = await import('./asked.svelte')
   const heard: string[] = []
   await hearAsks((name) => {
@@ -256,11 +222,10 @@ test('the window takes over what it shows of a page, and listens for each', asyn
     'orden://web-dialog-gone',
     'orden://web-permission',
     'orden://web-permission-gone',
-    'orden://web-select',
   ])
-  expect(calls.at(-1)).toEqual({ command: 'web_page_ui', args: { kinds: ['menu', 'dialog', 'permission', 'select'] } })
+  expect(calls.at(-1)).toEqual({ command: 'web_page_ui', args: { kinds: ['menu', 'dialog', 'permission'] } })
 })
-test('a page asking for a sheet, a list or a menu hands the keyboard to the app, so Escape and the arrows are Orden’s', async () => {
+test('a page asking for a sheet hands the keyboard to the app, so Escape is Orden’s', async () => {
   took = 0
   const dialog = readDialog({
     tab: 't',
@@ -271,11 +236,8 @@ test('a page asking for a sheet, a list or a menu hands the keyboard to the app,
     origin: null,
     reload: false,
   })
-  const select = readSelect({ tab: 't', id: 41, x: 0, y: 0, width: 10, height: 10, zoom: 1, selected: 0, options: [] })
-  if (!dialog || !select) throw new Error('nothing asked')
+  if (!dialog) throw new Error('nothing asked')
   asked.heardDialog(dialog)
-  asked.heardSelect(select)
-  await vi.waitFor(() => expect(took).toBe(2))
+  await vi.waitFor(() => expect(took).toBe(1))
   asked.dialogGone('t', 40)
-  asked.pickSelect(asked.selectOf('t') ?? select, null)
 })

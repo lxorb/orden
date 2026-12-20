@@ -35,6 +35,7 @@ on:
       - scripts/sign-in-drive.py
       - scripts/pane-follow-drive.py
       - scripts/web-input-drive.py
+      - scripts/web-select-drive.py
       - scripts/mac-popups-drive.py
       - scripts/parity-motion-drive.py
       - scripts/parity-run.sh
@@ -338,6 +339,17 @@ jobs:
         timeout-minutes: 10
         run: |
           drive=(scripts/pane-follow-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: A page's select opens the engine's own list by the select, and a press in it picks
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-select ')) }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/web-select-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;

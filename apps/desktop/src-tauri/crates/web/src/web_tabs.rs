@@ -506,12 +506,7 @@ pub async fn web_open(
         return Err("that tab is already opening a page".into());
     };
     tabs.restore(&tab, revived.trail, revived.at);
-    let mut opened = opening(revived.place, &url, profile.pass);
-    if crate::web_page_ui::takes(webview.window().label(), "select") {
-        opened.push_str(crate::web_select::script());
-        opened.push_str(";\n");
-    }
-    let scripts = crate::page_style::with(opened);
+    let scripts = crate::page_style::with(opening(revived.place, &url, profile.pass));
     let (built_on, onward) = (
         Url::parse(BLANK).map_err(|error| format!("that page could not be opened: {error}"))?,
         Some((address, scripts)),

@@ -41,21 +41,7 @@ export interface PermissionAsked {
   origin: string
   asks: Ask[]
 }
-export interface Choice {
-  index: number
-  label: string
-  disabled: boolean
-  group: string | null
-}
-export interface SelectAsked {
-  tab: string
-  id: number
-  box: Rect
-  zoom: number
-  selected: number
-  options: Choice[]
-}
-const SHOWN_HERE = ['menu', 'dialog', 'permission', 'select'] as const
+const SHOWN_HERE = ['menu', 'dialog', 'permission'] as const
 const KINDS = ['command', 'check', 'radio', 'separator', 'submenu'] as const
 const DOES = ['open-link', 'open-image'] as const
 type Does = (typeof DOES)[number]
@@ -117,35 +103,11 @@ export function readPermission(said: unknown): PermissionAsked | null {
   const asks = said.asks.filter((one): one is Ask => ASKS.some((ask) => ask === one))
   return { tab: said.tab, id, origin: said.origin, asks }
 }
-export function readSelect(said: unknown): SelectAsked | null {
-  if (!isRecord(said) || !isString(said.tab) || !Array.isArray(said.options)) return null
-  const [id, x, y, width, height] = [said.id, said.x, said.y, said.width, said.height].map(number)
-  if (id == null || x == null || y == null || width == null || height == null) return null
-  const options = said.options.flatMap((one): Choice[] => {
-    if (!isRecord(one) || number(one.index) === null) return []
-    return [
-      {
-        index: number(one.index) ?? 0,
-        label: text(one.label) ?? '',
-        disabled: one.disabled === true,
-        group: filled(one.group),
-      },
-    ]
-  })
-  return {
-    tab: said.tab,
-    id,
-    box: { x, y, width, height },
-    zoom: number(said.zoom) ?? 1,
-    selected: number(said.selected) ?? -1,
-    options,
-  }
-}
 function paneOf(tab: string): Rect | null {
   const page = pages.peek(tab)
   return page?.sent && !page.sent.away && page.sent.visible ? page.sent.pane : null
 }
-export function onScreen(tab: string, at: Rect, zoom: number): Rect | null {
+function onScreen(tab: string, at: Rect, zoom: number): Rect | null {
   const pane = paneOf(tab)
   if (!pane) return null
   return { x: pane.x + at.x * zoom, y: pane.y + at.y * zoom, width: at.width * zoom, height: at.height * zoom }
@@ -181,7 +143,6 @@ export function menuRows(asked: MenuAsked, pick: (command: number) => void, own:
 class Asked {
   dialogs = $state<DialogAsked[]>([])
   permissions = $state<PermissionAsked[]>([])
-  select = $state<SelectAsked | null>(null)
   private menuOpen: { tab: string; id: number; which: number } | null = null
   private watching = false
   dialogOf(tab: string): DialogAsked | null {
@@ -189,9 +150,6 @@ class Asked {
   }
   permissionOf(tab: string): PermissionAsked | null {
     return this.permissions.find((one) => one.tab === tab) ?? null
-  }
-  selectOf(tab: string): SelectAsked | null {
-    return this.select?.tab === tab ? this.select : null
   }
   async showMenu(asked: MenuAsked): Promise<void> {
     const at = onScreen(asked.tab, { x: asked.x, y: asked.y, width: 0, height: 0 }, asked.zoom)
@@ -300,25 +258,9 @@ class Asked {
   permissionGone(tab: string, id: number) {
     this.permissions = this.permissions.filter((one) => !(one.tab === tab && one.id === id))
   }
-  heardSelect(asked: SelectAsked) {
-    void takeKeyboard()
-    const was = this.select
-    if (was) void this.selectPicked(was, null)
-    this.select = asked
-  }
-  pickSelect(asked: SelectAsked, index: number | null) {
-    if (this.select !== asked) return
-    this.select = null
-    void this.selectPicked(asked, index)
-  }
-  private selectPicked(asked: SelectAsked, index: number | null): Promise<unknown> {
-    return invoke('web_select_pick', { tab: asked.tab, id: asked.id, index }).catch(() => undefined)
-  }
   forget(tab: string) {
     for (const one of this.dialogs.filter((each) => each.tab === tab)) this.answerDialog(one, false)
     for (const one of this.permissions.filter((each) => each.tab === tab)) this.answerPermission(one, false, false)
-    const select = this.selectOf(tab)
-    if (select) this.pickSelect(select, null)
   }
 }
 export const asked = new Asked()
@@ -346,10 +288,6 @@ export async function hearAsks(listen: Listen): Promise<void> {
   await listen('orden://web-permission-gone', (event) => {
     const said = gone(event.payload)
     if (said) asked.permissionGone(said.tab, said.id)
-  })
-  await listen('orden://web-select', (event) => {
-    const said = readSelect(event.payload)
-    if (said) asked.heardSelect(said)
   })
   await invoke('web_page_ui', { kinds: SHOWN_HERE }).catch(() => undefined)
 }

@@ -341,7 +341,6 @@ export const ELSEWHERE: readonly string[] = [
   'web_place',
   'web_print',
   'web_scroll',
-  'web_select_pick',
   'web_shot',
   'web_step',
   'web_tint',

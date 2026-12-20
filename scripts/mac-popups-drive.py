@@ -92,7 +92,7 @@ const scale = await i.invoke('plugin:window|scale_factor', { label: 'main' })
 const b = one.getBoundingClientRect()
 return { x: at.x / scale + b.x, y: at.y / scale + b.y, width: b.width, height: b.height }
 """
-MENU, LIST = "[role=menu]", ".orden-layer.list[role=listbox]"
+MENU = "[role=menu]"
 ESCAPE, SPACE = 53, 49
 LETTERS = {"a": 0, "n": 45, "i": 34, "k": 40, "j": 38}
 INPUTS = ("com.apple.inputmethod.SCIM.ITABC", "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese")
@@ -231,7 +231,7 @@ class Drive:
     def closed(self, origin: tuple[float, float], page: Rect) -> None:
         key(ESCAPE)
         time.sleep(0.3)
-        if self.app.eval(f"return !!document.querySelector({json.dumps(MENU)}) || !!document.querySelector({json.dumps(LIST)})") is True:
+        if self.app.eval(f"return !!document.querySelector({json.dumps(MENU)})") is True:
             press((origin[0] + page["width"] * 0.75, origin[1] + page["height"] * 0.6))
             time.sleep(0.3)
     def measure(self, case: str) -> None:
@@ -326,10 +326,8 @@ class Drive:
     def select(self, case: str, pick: Rect, origin: tuple[float, float], page: Rect) -> None:
         before = windows()
         press((pick["x"] + pick["width"] / 2, pick["y"] + pick["height"] / 2))
-        listed = self.layer(LIST)
-        if listed is None:
-            got = arrived(before, lambda one: one["pid"] == self.pid, 2)
-            listed = got["box"] if got else None
+        got = arrived(before, lambda one: one["pid"] == self.pid, 2)
+        listed = got["box"] if got else None
         self.note(case, "the select's list", None if listed is None else near(listed, pick, 12) and abs(listed["x"] - pick["x"]) <= 30, f"the select at {shown(pick)}, its list at {shown(listed)}")
         self.closed(origin, page)
     def menu(self, case: str, origin: tuple[float, float], page: Rect) -> None:

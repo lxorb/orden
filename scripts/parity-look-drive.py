@@ -53,10 +53,7 @@ TEAL_PAGE = (
     + BEAT.replace("{", "{{").replace("}", "}}")
     + "</style><div id=beat></div>{script}"
 )
-HEAR = (
-    "<select id=pick style='position:fixed;left:120px;top:30px;width:150px;height:40px;opacity:0'><option>one<option>two<option>three</select>"
-    "<script>addEventListener('pointerdown', () => fetch('/heard', { method: 'POST', body: 'down' }).catch(() => {}), true)</script>"
-)
+HEAR = "<script>addEventListener('pointerdown', () => fetch('/heard', { method: 'POST', body: 'down' }).catch(() => {}), true)</script>"
 CRASH = "<script>setTimeout(() => { const keep = []; for (;;) keep.push(new Array(1e6).fill(Math.random())) }, 1200)</script>"
 NOTE_STYLE = (
     '[data-pane] div.editor[data-region="editor"] { background: rgb(0,160,160) !important; position: relative !important }'
@@ -565,7 +562,6 @@ LAYERS += [
     {"name": "quick question", "hold": 1.6, "open": command("quick-question"), "up": "!!document.querySelector('.orden-screen.quick')", "close": CLOSE, "down": "!document.querySelector('.orden-screen.quick')", "box": ".orden-screen.quick"},
     {"name": "history", "hold": 1.6, "open": "(orden.settings.historyOpen = true, true)", "up": "!!document.querySelector('[aria-label=\\'Version history\\']')", "close": "(orden.settings.historyOpen = false, true)", "down": "!document.querySelector('[aria-label=\\'Version history\\']')", "box": "[aria-label='Version history']"},
     {"name": "page menu", "open": in_page(260, 200, True), "up": "!!document.querySelector('[role=menu]')", "close": CLOSE, "down": "!document.querySelector('[role=menu]')", "box": "[role=menu]", "kinds": ("web",), "like": "context menu"},
-    {"name": "page select", "open": in_page(195, 50), "up": "!!document.querySelector('.orden-layer.list[role=listbox]')", "close": CLOSE, "down": "!document.querySelector('.orden-layer.list[role=listbox]')", "box": ".orden-layer.list[role=listbox]", "kinds": ("web",), "like": "context menu"},
     {"name": "site popup", "open": f"(() => {{ const one = document.querySelector({json.dumps(SITE)}); if (!one) return 'no site button'; one.click(); return 'pressed' }})()", "up": "!!document.querySelector('.site.orden-bubble')", "close": CLOSE, "down": "!document.querySelector('.site.orden-bubble')", "box": ".site.orden-bubble", "kinds": ("web",), "like": "hover card"},
 ]
 

@@ -280,7 +280,7 @@
   "apps/desktop/src/lib/web-backend/src/web/carry-database.ts": 1,
   "apps/desktop/src/lib/web-backend/src/web/search-client.ts": 1,
   "apps/desktop/src/lib/web-tab/src/AddressField.svelte": 1,
-  "apps/desktop/src/lib/web-tab/src/WebAsks.svelte": 2,
+  "apps/desktop/src/lib/web-tab/src/WebAsks.svelte": 1,
   "apps/desktop/src/lib/web-tab/src/WebExtensionPopup.svelte": 1,
   "apps/desktop/src/lib/web-tab/src/WebHistory.svelte": 1,
   "apps/desktop/src/lib/web-tab/src/WebTab.svelte": 4,
