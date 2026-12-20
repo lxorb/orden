@@ -22,7 +22,7 @@ export function turnTerminal(tab: Tab): void {
   const folder = readSpec(tab.doc)?.folder ?? workspace.activeSpace?.root ?? null
   if (!folder) return
   const words = JSON.stringify({ folder, back: [], ahead: [] })
-  workspace.turn(tab.id, { kind: 'explorer', words, title: nameOf(folder) })
+  workspace.turn(tab.id, { words, title: nameOf(folder) })
 }
 export function turnActive(): void {
   const tab = workspace.active

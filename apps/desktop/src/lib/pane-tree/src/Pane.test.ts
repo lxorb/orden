@@ -1,42 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { tabSurfaces } from '../../surfaces/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 
 const SOURCE = readFileSync(join(import.meta.dirname, './Pane.svelte'), 'utf8')
-const SURFACES = [...SOURCE.matchAll(/\{#await (\w+)\(\) then \w+\}([\s\S]*?)\{\/await\}/g)]
-const DOORS = [
-  ...SOURCE.matchAll(/\{#await (\w+Surface)\(\) then/g),
-  ...SOURCE.matchAll(/\{@render surface\((\w+Surface), one, here\)\}/g),
-]
+const SURFACES = [...SOURCE.matchAll(/\{#await ([\w.]+)\(\) then \w+\}([\s\S]*?)\{\/await\}/g)]
 describe('a surface a pane is filled with', () => {
-  test('is every kind of tab a pane can show', () => {
-    expect(DOORS.map(([, door]) => door).sort()).toEqual([
-      'canvasSurface',
-      'chatSurface',
-      'emptySurface',
-      'explorerSurface',
-      'graphSurface',
-      'importSurface',
-      'pagesSurface',
-      'passSurface',
-      'readingSurface',
-      'settingsSurface',
-      'terminalSurface',
-      'timeSurface',
-      'viewSurface',
-      'webSurface',
-    ])
-  })
   test('offers a retry where it could not be fetched, rather than a blank pane', () => {
+    expect(SURFACES.map(([, door]) => door)).toEqual(expect.arrayContaining(['load', 'tabSurfaces.graph']))
     for (const [, door, body] of SURFACES) {
       expect(body, door).toMatch(/\{:catch\}\s*<Unloaded \/>/)
     }
   })
 })
-const OWN_SURFACES = [...SOURCE.matchAll(/\{:else if one\.kind === '(\w+)'\}/g)].map(
-  ([, kind]) => kind as keyof typeof TAB_KINDS,
-)
+const OWN_SURFACES = (Object.keys(TAB_KINDS) as (keyof typeof TAB_KINDS)[]).filter((kind) => kind in tabSurfaces)
 describe('a kind with a surface of its own', () => {
   test('is not the editor, so a note dropped in its middle is not taken as a link', () => {
     expect(OWN_SURFACES).toContain('channel')

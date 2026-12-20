@@ -20,13 +20,14 @@ vi.mock('@orden/editor', async (importOriginal) => {
   const real = await importOriginal<typeof import('@orden/editor')>()
   return { ...real, createEditor: vi.fn(real.createEditor) }
 })
-vi.mock('../../surfaces/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../surfaces/src/api')>()),
-  terminalSurface: () => import('../test/Counted.svelte').then((one) => one.default),
-  webSurface: () => import('../test/Counted.svelte').then((one) => one.default),
-  timeSurface: () => import('../test/Counted.svelte').then((one) => one.default),
-  passSurface: () => import('../test/Counted.svelte').then((one) => one.default),
-}))
+vi.mock('../../surfaces/src/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../surfaces/src/api')>()
+  const counted = () => import('../test/Counted.svelte').then((one) => one.default)
+  return {
+    ...real,
+    tabSurfaces: { ...real.tabSurfaces, terminal: counted, web: counted, time: counted, pass: counted },
+  }
+})
 Element.prototype.animate = () =>
   ({
     cancel: () => undefined,

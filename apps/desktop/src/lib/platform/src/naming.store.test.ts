@@ -717,11 +717,12 @@ describe('a new note, made where its name was taken after it was looked for', ()
     await workspace.extractSelection(text.indexOf(part), text.length)
   }
   async function keptAs(kind: 'web' | 'terminal') {
-    workspace.openBlank('Race')
-    const blank = workspace.active
-    const words = kind === 'terminal' ? JSON.stringify({ v: 1, machine: 'm1', session: 's1' }) : ''
-    const tab = blank && workspace.turn(blank.id, { kind, words, title: 'Race' })
-    if (tab) await workspace.save(tab, '/space/Work')
+    if (kind === 'web') workspace.openWebsite()
+    else workspace.openUnsaved('terminal', JSON.stringify({ v: 1, machine: 'm1', session: 's1' }), 'Race')
+    const tab = workspace.active
+    if (!tab) return
+    tab.name = 'Race'
+    await workspace.save(tab, '/space/Work')
   }
   test.each(makers)('%s never writes over it, and is shown where the disk made it', async (_, taken, made, make) => {
     files.set(`/space/Work/${taken}`, 'theirs')

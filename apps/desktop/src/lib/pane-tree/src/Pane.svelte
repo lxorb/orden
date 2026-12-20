@@ -69,28 +69,14 @@
   import { placement } from './placement.svelte'
   import { rooms } from '../../collab/src/api'
   import { commandRowsLoaded, type OpenHow, sayNotice } from '@orden/contracts'
-  import { explorerOn } from '../../gates/src/api'
   import {
-    askPanel,
-    canvasSurface,
-    chatSurface,
+    drawnAs,
     emptySurface,
-    explorerSurface,
     findBar,
-    graphSurface,
     lockScreen,
     noteHead,
-    pagesSurface,
-    passSurface,
-    readingSurface,
     sharedFolder,
-    settingsSurface,
-    terminalSurface,
-    timeSurface,
-    importSurface,
-    todosBoard,
-    viewSurface,
-    webSurface,
+    tabSurfaces,
   } from '../../surfaces/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { noteBehind, protection } from '../../protect/src/api'
@@ -506,10 +492,11 @@
 {/snippet}
 
 {#snippet own(one: Tab, here: boolean)}
+  {@const as = drawnAs(one)}
   {#if emptyFolder(one)}
     {@render surface(sharedFolder, one, here)}
-  {:else if one.kind === 'graph'}
-    {#await graphSurface() then Graph}
+  {:else if as === 'graph'}
+    {#await tabSurfaces.graph() then Graph}
       <Graph
         graph={picture}
         whole
@@ -521,52 +508,20 @@
     {:catch}
       <Unloaded />
     {/await}
-  {:else if one.kind === 'canvas'}
-    {@render surface(canvasSurface, one, here)}
-  {:else if one.kind === 'pages' || one.kind === 'pdf'}
-    {@render surface(pagesSurface, one, here)}
-  {:else if one.kind === 'web'}
-    {@render surface(webSurface, one, here)}
-  {:else if one.kind === 'terminal'}
-    {@render surface(terminalSurface, one, here)}
-  {:else if one.kind === 'view' && one.path === null}
-    {#await todosBoard() then TodosBoard}
-      <TodosBoard />
-    {:catch}
-      <Unloaded />
-    {/await}
-  {:else if one.kind === 'view'}
-    {@render surface(viewSurface, one, here)}
-  {:else if one.kind === 'channel'}
-    {@render surface(chatSurface, one, here)}
-  {:else if __AI__ && one.kind === 'chat'}
-    {#await askPanel() then ChatPanel}
+  {:else if as === 'chat'}
+    {#await tabSurfaces.chat() then ChatPanel}
       <ChatPanel wide tab={one} />
     {:catch}
       <Unloaded />
     {/await}
-  {:else if one.kind === 'explorer'}
-    {#if explorerOn()}
-      {@render surface(explorerSurface, one, here)}
-    {/if}
-  {:else if one.kind === 'pass'}
-    {@render surface(passSurface, one, here)}
-  {:else if one.kind === 'settings'}
-    {#await settingsSurface() then SettingsPanel}
-      <SettingsPanel />
-    {:catch}
-      <Unloaded />
-    {/await}
-  {:else if one.kind === 'time'}
-    {@render surface(timeSurface, one, here)}
-  {:else if one.kind === 'import'}
-    {@render surface(importSurface, one, here)}
-  {:else if one.reading}
-    {#await readingSurface() then Reading}
+  {:else if as === 'reading'}
+    {#await tabSurfaces.reading() then Reading}
       <Reading tab={one} focused={here && workspace.panes.focusedId === pane.id} head={readingHead} />
     {:catch}
       <Unloaded />
     {/await}
+  {:else if as}
+    {@render surface(tabSurfaces[as], one, here)}
   {/if}
 {/snippet}
 

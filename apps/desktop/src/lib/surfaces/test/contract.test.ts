@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest'
-import { registerSurfaces } from '@orden/contracts'
+import { registerSurfaces, TAB_KINDS, type TabKind } from '@orden/contracts'
 
-const { canvasSurface, sheets, tasksPanel, tabOverviewLayer } = await import('../src/api')
+const { canvasSurface, drawnAs, sheets, tabSurfaces, tasksPanel, tabOverviewLayer } = await import('../src/api')
 const gone: (() => void)[] = []
 afterEach(() => {
   for (const one of gone.splice(0)) one()
@@ -23,5 +23,23 @@ describe('a sheet asked for through contracts', () => {
     expect(tabOverviewLayer.asked).toBeNull()
     await sheets.ask('overview')
     expect(await tabOverviewLayer.asked).toBe(Overview)
+  })
+})
+describe('the surface a tab is drawn as', () => {
+  const tab = (kind: TabKind, path: string | null = `a.${kind}`, reading = false) => ({ kind, path, reading })
+  test('is none for a note, its reading view while it is read, and the todos board for a view of no file', () => {
+    expect(drawnAs(tab('note'))).toBeNull()
+    expect(drawnAs(tab('note', 'a.md', true))).toBe('reading')
+    expect(drawnAs(tab('view', null))).toBe('todos')
+    expect(drawnAs(tab('view'))).toBe('view')
+  })
+  test('is none for an explorer while the explorer is off, as it starts, and the chat panel for a chat', () => {
+    expect(drawnAs(tab('explorer'))).toBeNull()
+    expect(drawnAs(tab('chat'))).toBe('chat')
+  })
+  test('is its own kind for every other kind, each with a loader', () => {
+    const rest = TAB_KINDS.filter((kind) => !['note', 'view', 'explorer', 'chat'].includes(kind))
+    expect(rest.map((kind) => drawnAs(tab(kind)))).toEqual(rest)
+    for (const kind of rest) expect((tabSurfaces as Record<string, unknown>)[kind], kind).toBeTypeOf('function')
   })
 })

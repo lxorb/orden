@@ -34,7 +34,7 @@ import { paletteDoor } from './palette/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
 import { focusEditor, noteCovers, notices, paneMoves } from './workspace/src/api'
-import { previewCards } from './pane-tree/src/api'
+import { previewCards, surfacesWarm } from './pane-tree/src/api'
 import { startup } from './launch/src/api'
 import {
   contextMenu,
@@ -349,6 +349,7 @@ export async function warmDoors(): Promise<void> {
     () => linksPanel(),
     () => import('./native-menu/src/api').then((one) => one.appMenuRows()),
     () => readingSurface(),
+    () => surfacesWarm().then((one) => one.warmSurfaces()),
     () => loadFind(),
     () => loadLineCommands(),
     () =>

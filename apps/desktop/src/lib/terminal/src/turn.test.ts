@@ -30,10 +30,7 @@ describe('a terminal turned into its file explorer (#2274)', () => {
     expect(turnLabel(local)).toBe('Show in file explorer')
     turnTerminal(local)
     expect(on.turned).toEqual([
-      [
-        't1',
-        { kind: 'explorer', words: JSON.stringify({ folder: '/spaces/Lab/src', back: [], ahead: [] }), title: 'src' },
-      ],
+      ['t1', { words: JSON.stringify({ folder: '/spaces/Lab/src', back: [], ahead: [] }), title: 'src' }],
     ])
     on.twins.set('t1', { kind: 'explorer' })
     expect(turnLabel(local)).toBe('Back to the file explorer')

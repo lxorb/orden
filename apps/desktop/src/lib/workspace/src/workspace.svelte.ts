@@ -408,10 +408,11 @@ class Workspace {
   twinOf(id: string): Tab | null {
     return this.tuckedBy[id] ?? null
   }
-  turn(id: string, other?: { kind: TabKind; words: string; title: string }): Tab | null {
+  turn(id: string, other?: { words: string; title: string }): Tab | null {
     const tab = this.tabs.find((one) => one.id === id)
     if (!tab) return null
-    const twin = this.tuckedBy[id] ?? (other ? this.twinMade(tab, other) : null)
+    const kind = TAB_KINDS[tab.kind].turns
+    const twin = this.tuckedBy[id] ?? (other && kind ? this.twinMade(tab, { ...other, kind }) : null)
     if (!twin) return null
     const front = this.panes.at(tab.paneId)?.activeTabId === id
     twin.paneId = tab.paneId

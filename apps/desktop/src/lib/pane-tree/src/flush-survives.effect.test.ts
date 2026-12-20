@@ -7,10 +7,11 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   isNative: false,
   invoke: () => Promise.resolve(undefined),
 }))
-vi.mock('../../surfaces/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../surfaces/src/api')>()),
-  terminalSurface: () => import('../test/Counted.svelte').then((one) => one.default),
-}))
+vi.mock('../../surfaces/src/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../surfaces/src/api')>()
+  const counted = () => import('../test/Counted.svelte').then((one) => one.default)
+  return { ...real, tabSurfaces: { ...real.tabSurfaces, terminal: counted } }
+})
 Element.prototype.animate = () =>
   ({
     cancel: () => undefined,

@@ -61,9 +61,9 @@ const workspace = {
   tabs: [] as Shown[],
   active: null as Shown | null,
   twinOf: (id: string) => twins.get(id) ?? null,
-  turn: (id: string, other?: { kind: string; words: string; title: string }) => {
+  turn: (id: string, other?: { words: string; title: string }) => {
     turned.push(other ? [id, other] : [id])
-    const twin = twins.get(id) ?? (other ? shownAs(`${id}-twin`, other.kind, other.words) : null)
+    const twin = twins.get(id) ?? (other ? shownAs(`${id}-twin`, 'terminal', other.words) : null)
     if (twin) twins.set(id, twin)
     return twin
   },
@@ -108,7 +108,7 @@ describe('turning an explorer', () => {
     const { tab } = await explorerAt('e1', '/home/me')
     expect(turnLabel(tab as never)).toBe('Terminal here')
     turnTab(tab as never)
-    expect(turned).toEqual([['e1', { kind: 'terminal', words: '{"folder":"/home/me"}', title: 'Terminal' }]])
+    expect(turned).toEqual([['e1', { words: '{"folder":"/home/me"}', title: 'Terminal' }]])
     expect(turnLabel(tab as never)).toBe('Back to the terminal')
   })
   test('with its terminal beside it goes back to that same terminal', async () => {
@@ -172,6 +172,6 @@ describe('turning an explorer', () => {
     expect(turned).toEqual([])
     workspace.active = tab
     turnExplorer()
-    expect(turned).toEqual([['e6', { kind: 'terminal', words: '{"folder":"/home/me"}', title: 'Terminal' }]])
+    expect(turned).toEqual([['e6', { words: '{"folder":"/home/me"}', title: 'Terminal' }]])
   })
 })

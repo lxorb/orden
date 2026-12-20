@@ -66,7 +66,7 @@ test('a terminal turned into its file explorer keeps its session, and one asked 
     'Lab',
   )
   const session = sessionOf(tab)
-  workspace.turn(tab.id, { kind: 'explorer', words, title: 'Lab' })
+  workspace.turn(tab.id, { words, title: 'Lab' })
   flushSync()
   expect(workspace.tucked.map((one) => one.id)).toEqual([tab.id])
   expect(sessionOf(tab)).toBe(session)

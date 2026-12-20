@@ -6,17 +6,7 @@
   import { without } from '../../graph/src/api'
   import { links } from '../../link-index/src/api'
   import { workspace } from '../../workspace/src/api'
-  import {
-    askPanel,
-    chatSurface,
-    explorerSurface,
-    graphSurface,
-    pagesSurface,
-    timeSurface,
-    importSurface,
-    settingsSurface,
-    viewSurface,
-  } from '../../surfaces/src/api'
+  import { drawnAs, tabSurfaces } from '../../surfaces/src/api'
   import { faces } from './faces.svelte'
   import { snapshotFrom } from './mirror'
 
@@ -90,30 +80,19 @@
   <div class="offstage" style:width="{width}px" style:height="{height}px" inert aria-hidden="true">
     <div class="drawn" bind:this={stage}>
       {#key current.id}
-        {#if current.kind === 'graph'}
-          {#await quietly(graphSurface()) then Graph}<Graph
+        {@const as = drawnAs(current)}
+        {#if as === 'graph'}
+          {#await quietly(tabSurfaces.graph()) then Graph}<Graph
               graph={without(links.pictureOf(workspace.graphSettings.here.attachments), workspace.leftOut)}
               whole
               current={workspace.relativeNote}
               onopen={() => undefined}
               onescape={() => undefined}
             />{/await}
-        {:else if current.kind === 'pdf'}
-          {#await quietly(pagesSurface()) then Pages}<Pages tab={current} focused={false} />{/await}
-        {:else if current.kind === 'view'}
-          {#await quietly(viewSurface()) then ViewTab}<ViewTab tab={current} />{/await}
-        {:else if current.kind === 'channel'}
-          {#await quietly(chatSurface()) then ChatTab}<ChatTab tab={current} />{/await}
-        {:else if current.kind === 'chat'}
-          {#await quietly(askPanel()) then ChatPanel}<ChatPanel wide tab={current} />{/await}
-        {:else if current.kind === 'explorer'}
-          {#await quietly(explorerSurface()) then ExplorerTab}<ExplorerTab tab={current} focused={false} />{/await}
-        {:else if current.kind === 'time'}
-          {#await quietly(timeSurface()) then TimeTab}<TimeTab tab={current} />{/await}
-        {:else if current.kind === 'import'}
-          {#await quietly(importSurface()) then ImportTab}<ImportTab tab={current} />{/await}
-        {:else if current.kind === 'settings'}
-          {#await quietly(settingsSurface()) then SettingsPanel}<SettingsPanel />{/await}
+        {:else if as === 'chat'}
+          {#await quietly(tabSurfaces.chat()) then ChatPanel}<ChatPanel wide tab={current} />{/await}
+        {:else if as}
+          {#await quietly(tabSurfaces[as]()) then Surface}<Surface tab={current} focused={false} />{/await}
         {/if}
       {/key}
     </div>

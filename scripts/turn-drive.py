@@ -107,6 +107,7 @@ def kind_of(shell: str) -> Any:
     return Posix
 ON = ["experimental", "experimental-explorer"]
 BUSY = 15
+DRAWN_AT_ONCE = 0.5
 TERMINAL_TURN = 'button[aria-label^="Show in file explorer"], button[aria-label^="Back to the file explorer"]'
 EXPLORER_TURN = 'button[aria-label^="Terminal here"], button[aria-label^="Back to the terminal"]'
 failures: list[str] = []
@@ -278,7 +279,9 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     check(shown.get("tabs") == tabs, f"2. the strip keeps {tabs} tabs ({shown.get('tabs')})")
     asked = time.monotonic()
     label = drive.drawn(EXPLORER_TURN)
-    check(label is not None and label.startswith("Back to the terminal"), f"2. the explorer offers Back to the terminal ({label!r}, drawn {time.monotonic() - asked:.2f} s after the tab showed an explorer)")
+    took = time.monotonic() - asked
+    check(label is not None and label.startswith("Back to the terminal"), f"2. the explorer offers Back to the terminal ({label!r}, drawn {took:.2f} s after the tab showed an explorer)")
+    check(took < DRAWN_AT_ONCE, f"2. its code was loaded ahead, so the explorer is drawn within {DRAWN_AT_ONCE} s ({took:.2f} s)")
     drive.shot("2-explorer")
     drive.press('button[aria-label="Folder above"]')
     check(until(lambda: same(drive.folder(), tmp / "a"), 10), f"3. the explorer goes up to {tmp / 'a'} ({drive.folder()})")

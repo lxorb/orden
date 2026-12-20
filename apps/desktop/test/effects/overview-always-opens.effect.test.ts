@@ -5,18 +5,11 @@ import { idle } from './settle'
 vi.mock('../../src/lib/surfaces/src/api', async (original) => {
   const Drawn = (await import('./Drawn.svelte')).default
   const drawn = () => Promise.resolve(Drawn)
+  const real = await original<typeof import('../../src/lib/surfaces/src/api')>()
   return {
-    ...(await original<typeof import('../../src/lib/surfaces/src/api')>()),
+    ...real,
     askPanel: drawn,
-    canvasSurface: drawn,
-    chatSurface: drawn,
-    conversationSurface: drawn,
-    explorerSurface: drawn,
-    timeSurface: drawn,
-    graphSurface: drawn,
-    pagesSurface: drawn,
-    settingsSurface: drawn,
-    viewSurface: drawn,
+    tabSurfaces: Object.fromEntries(Object.keys(real.tabSurfaces).map((as) => [as, drawn])),
   }
 })
 const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))

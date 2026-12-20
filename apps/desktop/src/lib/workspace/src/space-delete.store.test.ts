@@ -174,10 +174,8 @@ describe('a running shell in the space being deleted, which the sheet says nothi
 test('a running shell tucked behind a tab of the space being deleted is asked about, and no keeps both', async () => {
   const workspace = await window([WORK, FOOD], 'work')
   await fetched()
-  workspace.openWebsite()
-  const page = workspace.tabs[0]
-  if (!page) throw new Error('no tab')
-  const shell = workspace.turn(page.id, { kind: 'terminal', words: '', title: 'Shell' })
+  const page = workspace.openUnsaved('explorer', '{}', 'Files')
+  const shell = workspace.turn(page.id, { words: '', title: 'Shell' })
   if (!shell) throw new Error('no twin')
   workspace.turn(shell.id)
   ending.answer = false
@@ -186,7 +184,7 @@ test('a running shell tucked behind a tab of the space being deleted is asked ab
   vi.spyOn(prompt, 'confirm').mockResolvedValue(true)
   const { deleteSpace } = await import('../../spaces/src/api')
   await deleteSpace(workspace.spaces[0] ?? WORK)
-  expect(ending.asked).toEqual([['web', 'terminal']])
+  expect(ending.asked).toEqual([['explorer', 'terminal']])
   expect(workspace.spaces.map((one) => one.id)).toEqual(['work', 'food'])
   expect(workspace.tucked).toContain(shell)
 })

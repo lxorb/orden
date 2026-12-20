@@ -2,27 +2,29 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { wallpaperCss } from '@orden/themes/wallpaper'
 import { describe, expect, test } from 'vitest'
+import { tabSurfaces } from '../src/lib/surfaces/src/api'
 
 const LIB = join(import.meta.dirname, '../src/lib')
 const read = (path: string) => readFileSync(join(LIB, path), 'utf8')
 const PANE = read('pane-tree/src/Pane.svelte')
 const PAGES: Record<string, string | null> = {
   sharedFolder: 'spaces/src/SharedFolder.svelte',
-  graphSurface: 'graph-view/src/Graph.svelte',
-  canvasSurface: 'canvas/src/Canvas.svelte',
-  pagesSurface: 'pages/src/Pages.svelte',
-  webSurface: null,
-  terminalSurface: 'terminal/src/TerminalTab.svelte',
-  todosBoard: 'tasks-views/src/TodosBoard.svelte',
-  viewSurface: 'views/src/ViewTab.svelte',
-  chatSurface: 'chats-client/src/view/ChatTab.svelte',
-  askPanel: 'ai-sidebar/src/ChatPanel.svelte',
-  explorerSurface: 'explorer/src/ExplorerTab.svelte',
-  passSurface: 'pass-ui/src/PassTab.svelte',
-  settingsSurface: 'settings/src/SettingsPanel.svelte',
-  timeSurface: 'time/src/TimeTab.svelte',
-  importSurface: 'import/src/ImportTab.svelte',
-  readingSurface: 'reading/src/Reading.svelte',
+  graph: 'graph-view/src/Graph.svelte',
+  canvas: 'canvas/src/Canvas.svelte',
+  pages: 'pages/src/Pages.svelte',
+  pdf: 'pages/src/Pages.svelte',
+  web: null,
+  terminal: 'terminal/src/TerminalTab.svelte',
+  todos: 'tasks-views/src/TodosBoard.svelte',
+  view: 'views/src/ViewTab.svelte',
+  channel: 'chats-client/src/view/ChatTab.svelte',
+  chat: 'ai-sidebar/src/ChatPanel.svelte',
+  explorer: 'explorer/src/ExplorerTab.svelte',
+  pass: 'pass-ui/src/PassTab.svelte',
+  settings: 'settings/src/SettingsPanel.svelte',
+  time: 'time/src/TimeTab.svelte',
+  import: 'import/src/ImportTab.svelte',
+  reading: 'reading/src/Reading.svelte',
 }
 const INNER: Record<string, string[]> = { 'views/src/ViewTab.svelte': ['views/src/ViewFrame.svelte'] }
 const THINGS_ON_THE_PAGE: Record<string, string[]> = {
@@ -45,7 +47,8 @@ const THINGS_ON_THE_PAGE: Record<string, string[]> = {
 function shownByPane(): string[] {
   const start = PANE.indexOf('{#snippet own(')
   const own = PANE.slice(start, PANE.indexOf('{/snippet}', start))
-  return [...own.matchAll(/surface\((\w+),|\{#await (\w+)\(\)/g)].map((hit) => hit[1] ?? hit[2] ?? '')
+  expect(own).toContain('{@render surface(tabSurfaces[as], one, here)}')
+  return [...own.matchAll(/surface\((\w+),/g)].map((hit) => hit[1] ?? '').concat(Object.keys(tabSurfaces))
 }
 function rules(source: string): { selector: string; body: string }[] {
   const style = /<style>([\s\S]*)<\/style>/.exec(source)?.[1] ?? ''

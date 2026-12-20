@@ -414,16 +414,19 @@ describe('a tab of another space, opened here', () => {
   })
 })
 describe('a tab and its twin', () => {
-  const SHELL = { kind: 'terminal' as const, words: '', title: 'Shell' }
+  const SHELL = { words: '', title: 'Shell' }
   function three() {
     workspace.openBlank('One', '')
-    workspace.openBlank('Two', '')
-    const two = workspace.active
+    const two = workspace.openUnsaved('explorer', '{}', 'Two')
     workspace.openBlank('Three', '')
-    if (!two) throw new Error('nothing opened')
     workspace.activate(two.id)
     return two
   }
+  test('turns only into the kind its own kind turns into', () => {
+    const note = workspace.openUnsaved('note', '', 'Note')
+    expect(workspace.turn(note.id, SHELL)).toBeNull()
+    expect(workspace.tabs).toContain(note)
+  })
   test('turn in the same place, active as it was, and turn back to the very same tab', () => {
     const two = three()
     const strip = () => workspace.tabsIn(two.paneId).map((one) => one.id)
