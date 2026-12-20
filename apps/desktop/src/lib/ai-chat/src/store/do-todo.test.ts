@@ -1,7 +1,9 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { Todo } from '../../../tasks-model/src/api'
 import { AGENT_WINDOW_VERBS } from '../../../agent-protocol/src/api'
-import { askOf, reachOf } from './do-todo'
+import { prompt } from '../../../ui-kit/src/api'
+import { chatStore } from '../api'
+import { askOf, doWithAi, reachOf } from './do-todo'
 
 const todo: Todo = {
   id: 'tabc',
@@ -57,5 +59,21 @@ describe('a todo done with AI', () => {
     expect(never.length).toBeGreaterThan(0)
     for (const verb of [...never, 'run_command', 'files', 'process', 'http', 'run_agent'])
       expect(all).not.toContain(verb)
+  })
+  test('one press never starts it: it starts only once the reader agrees, and Cancel leaves it unstarted', async () => {
+    const { chat } = await chatStore()
+    const started = vi.spyOn(chat, 'startAside').mockImplementation(() => Promise.reject(new Error('not here')))
+    const cancelled = doWithAi(todo, 'space')
+    await vi.waitFor(() => expect(prompt.open).toBe(true))
+    expect([prompt.mode, prompt.title, prompt.confirmLabel]).toEqual(['confirm', 'Book the train', 'Do with AI'])
+    expect(started).not.toHaveBeenCalled()
+    prompt.dismiss()
+    expect(await cancelled).toBe(false)
+    expect(started).not.toHaveBeenCalled()
+    const agreed = doWithAi(todo, 'space')
+    await vi.waitFor(() => expect(prompt.open).toBe(true))
+    prompt.submit()
+    expect(await agreed).toBe(true)
+    expect(started).toHaveBeenCalledTimes(1)
   })
 })
