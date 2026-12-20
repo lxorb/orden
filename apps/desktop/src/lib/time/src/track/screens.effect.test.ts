@@ -3,10 +3,10 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
 
-const { time } = await import('../api')
+const { loadTrackScreens, time } = await import('../api')
 const { midnightOf } = await import('../../../platform/src/api')
 const { prompt } = await import('../../../ui-kit/src/api')
-const screens = await import('./screens')
+const screens = await loadTrackScreens()
 const H = 3_600_000
 let target: HTMLElement
 let close: (() => void) | undefined

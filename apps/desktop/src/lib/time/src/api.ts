@@ -30,6 +30,7 @@ export const timeAgentVerbs = () => import('./agent').then((one) => one.timeVerb
 export const wakeTime = () => import('./start.svelte').then(() => undefined)
 export const loadTimePanel = () => import('./TimePanel.svelte')
 export const loadTimeTab = () => import('./TimeTab.svelte')
+export const loadTrackScreens = () => import('./track/screens')
 export const timeCommands = {
   'time.tab': () => void openTime(),
   'time.start': startTimer,
