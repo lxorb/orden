@@ -7,6 +7,7 @@ import { made } from './create'
 import { type Doc, MINE } from './docs'
 import { fileOfUpdates, turn } from './kinds'
 import { folderOf, joined, type SpaceState } from './places'
+import { foldIn } from './ingest'
 import { project } from './project'
 import { keepLosers } from './rejoin'
 import { ChangedSince } from './world'
@@ -44,6 +45,16 @@ function planeOf(text: string): string | undefined {
 function passagesOf(sides: Sides, times: { local: number; remote: number }) {
   const overlaps = diverge(sides.base, sides.local, sides.remote, times).overlaps
   return excerpt(sides.base, sides.local, sides.remote, overlaps)
+}
+const TRIES = 3
+async function chosen(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, local: string): Promise<Change[]> {
+  for (let tries = 1; !core.pinned.has(entry.id); tries += 1) {
+    const folded = await foldIn(core, space, entry, local)
+    if (folded.length || core.isHeld(entry.id)) return folded
+    const projected = await project(core, space, entry, doc, local)
+    if (projected.length || !core.unfolded.has(entry.id) || tries === TRIES) return projected
+  }
+  return []
 }
 export type Names = (device: string | null) => Promise<string>
 export class HeldList implements HeldNotes {
@@ -154,7 +165,8 @@ export class HeldList implements HeldNotes {
     }
     changes.push(...core.letGoChanges(id))
     changes.push(...core.docChanges(doc))
-    changes.push(...(await project(core, space, entry, doc, true)))
+    if (against.t === 'file') changes.push(...(await chosen(core, space, entry, doc, against.local)))
+    else changes.push(...(await project(core, space, entry, doc)))
     let copy: string | undefined
     if (copied !== undefined) {
       const made_ = await made(core, space, { path: copied, folder: false, text: local, kind: entry.kind as EntryKind })

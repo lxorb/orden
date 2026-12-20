@@ -56,7 +56,10 @@ export async function foldedLate(core: Core, space: SpaceState): Promise<Change[
   }
   return changes
 }
-export async function foldIn(core: Core, space: SpaceState, entry: EntryRow): Promise<Change[]> {
+export function foldIn(core: Core, space: SpaceState, entry: EntryRow, base?: string): Promise<Change[]> {
+  return core.oneAt(`fold:${entry.id}`, () => folding(core, space, entry, base))
+}
+async function folding(core: Core, space: SpaceState, entry: EntryRow, base?: string): Promise<Change[]> {
   if (!entry.local_path || core.isHeld(entry.id)) return []
   const full = core.world.join(space.row.root, entry.local_path)
   const seen = await core.world.disk.look(full)
@@ -68,7 +71,7 @@ export async function foldIn(core: Core, space: SpaceState, entry: EntryRow): Pr
   const doc = await core.doc(entry.id)
   if (!doc) return []
   const ours = doc.text()
-  const ancestor = (await writtenOf(core, entry.id)) ?? ours
+  const ancestor = base ?? (await writtenOf(core, entry.id)) ?? ours
   if (file !== ancestor && file !== ours && !readable(doc.shape, file)) {
     await unsynced(core, entry, full, read)
     return []
@@ -114,6 +117,6 @@ export async function foldIn(core: Core, space: SpaceState, entry: EntryRow): Pr
   doc.write((live) => turn(doc.shape, live, ours, resolution, MINE))
   doc.flush()
   changes.push(...core.docChanges(doc))
-  changes.push(...(await project(core, space, entry, doc, true)))
+  changes.push(...(await project(core, space, entry, doc, file)))
   return changes
 }

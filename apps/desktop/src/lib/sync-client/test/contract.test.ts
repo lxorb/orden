@@ -912,6 +912,33 @@ describe('its own unsent deletes on a browser that keeps few notes (lxorb/orden-
     }),
   )
 })
+function stopsAt(disk: MemoryDisk, point: () => Promise<void>): void {
+  const look = disk.look.bind(disk)
+  const write = disk.write.bind(disk)
+  const keep = disk.keep.bind(disk)
+  disk.look = async (path) => {
+    await point()
+    return look(path)
+  }
+  disk.write = async (path, text, was) => {
+    await point()
+    return write(path, text, was)
+  }
+  disk.keep = async (path, text) => {
+    await point()
+    return keep(path, text)
+  }
+}
+async function wrongAt(run: (at: number) => Promise<{ acted: boolean; wrong: boolean }>, least = 3): Promise<number[]> {
+  const wrong: number[] = []
+  let at = 0
+  for (let met = await run(at); met.acted; met = await run(at)) {
+    if (met.wrong) wrong.push(at)
+    at += 1
+  }
+  expect(at).toBeGreaterThanOrEqual(least)
+  return wrong
+}
 describe('a note deleted in Orden before the first pass of its space is done (lxorb/orden-issues#2229)', () => {
   type Ending = 'ends' | 'fails' | 'restarts'
   async function firstPassMet(act: 'delete' | 'write', at: number, ending: Ending, theirs = '') {
@@ -932,9 +959,9 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     if (theirs) await writeThere(theirs)
     const state = { points: 0, acted: false, failing: false, over: false }
     let device: FreshDevice | null = null
-    const point = async (looks = false) => {
+    const point = async () => {
       const here = device
-      if (!here || state.over || (looks && act === 'write') || state.acted || state.points++ !== at) return
+      if (!here || state.over || state.acted || state.points++ !== at) return
       state.acted = true
       const path = `${here.space().row.root}/Plan.md`
       if (act === 'delete') {
@@ -957,11 +984,7 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
       })(),
     )
     device = here
-    const look = here.disk.look.bind(here.disk)
-    here.disk.look = async (path) => {
-      await point(true)
-      return look(path)
-    }
+    stopsAt(here.disk, point)
     const root = here.space().row.root
     await point()
     let engine = here.engine
@@ -978,10 +1001,9 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     if (act === 'write') await engine.foreign(`${root}/Plan.md`)
     const told: string[] = []
     engine.on('resurrected', (one) => told.push(one.id))
-    await engine.pass('sim')
-    for (let round = 0; round < 8 && (space().outbox.length || engine.core.wanted('sim').size); round += 1) {
-      await engine.pass('sim')
-    }
+    let passed = await engine.pass('sim')
+    const owed = () => !passed?.finished || space().outbox.length > 0 || engine.core.wanted('sim').size > 0
+    for (let round = 0; round < 8 && owed(); round += 1) passed = await engine.pass('sim')
     const view = await account.view()
     return {
       acted: state.acted,
@@ -990,16 +1012,6 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
       names: view.entries.map((one) => one.name),
       words: view.texts.n1 ?? '',
     }
-  }
-  async function wrongAt(run: (at: number) => Promise<{ acted: boolean; wrong: boolean }>): Promise<number[]> {
-    const wrong: number[] = []
-    let at = 0
-    for (let met = await run(at); met.acted; met = await run(at)) {
-      if (met.wrong) wrong.push(at)
-      at += 1
-    }
-    expect(at).toBeGreaterThanOrEqual(3)
-    return wrong
   }
   test.each<Ending>(['ends', 'fails', 'restarts'])(
     'stays deleted here and on the account wherever that pass is when it is deleted, when the pass %s',
@@ -1032,13 +1044,117 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     expect(plan && view.texts[plan.id]).toBe(await here.disk.read(path))
   })
   test.each<Ending>(['ends', 'fails', 'restarts'])(
-    'words written to it meanwhile reach the account wherever that pass is, when the pass %s',
+    'words written to it meanwhile, at any account or disk call, stay on the disk and reach the account (lxorb/orden-issues#2334), when the pass %s',
     async (ending) => {
       const wrong = await wrongAt(async (at) => {
         const met = await firstPassMet('write', at, ending)
         return { acted: met.acted, wrong: !met.words.includes('mk77z') || !met.disk?.includes('mk77z') }
       })
       expect(wrong).toEqual([])
+    },
+  )
+})
+describe('words written to a note while sync writes it (lxorb/orden-issues#2334)', () => {
+  async function apart() {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await freshDevice(account, 'there')
+    const here = await freshDevice(account, 'here')
+    const path = `${here.space().row.root}/Plan.md`
+    for (const one of [there, here]) {
+      expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+      await one.engine.pass('sim')
+    }
+    const first = (await here.disk.read(path)) ?? ''
+    const thereAt = `${there.space().row.root}/Plan.md`
+    await there.disk.typed(thereAt, `${first}\nmk11 there\n`)
+    await there.engine.foreign(thereAt)
+    await there.engine.pass('sim')
+    const typed = (mark: string) =>
+      here.disk.read(path).then((text) => here.disk.typed(path, `${text ?? ''}\n${mark}\n`))
+    const ended = async () => {
+      await here.engine.foreign(path)
+      for (let round = 0; round < 8; round += 1) await here.engine.pass('sim')
+      const disk = (await here.disk.read(path)) ?? ''
+      const words = (await account.view()).texts.n1 ?? ''
+      return { disk, words, kept: (mark: string) => disk === words && disk.includes(mark) }
+    }
+    return { here, there, path, first, typed, ended }
+  }
+  async function foldMet(second: number) {
+    const { here, path, typed, ended } = await apart()
+    const marks: string[] = []
+    const heard: Promise<void>[] = []
+    let looks = 0
+    let over = false
+    const look = here.disk.look.bind(here.disk)
+    here.disk.look = async (one) => {
+      if (!over && one === path && [1, 1 + second].includes(++looks)) {
+        marks.push(`mk${String(looks)}w`)
+        await typed(`mk${String(looks)}w`)
+        heard.push(here.engine.foreign(path))
+      }
+      return look(one)
+    }
+    await here.engine.pass('sim')
+    await Promise.all(heard)
+    over = true
+    const acted = marks.length === 2
+    const met = await ended()
+    return { acted, wrong: ![...marks, 'mk11 there'].every((mark) => met.kept(mark)) }
+  }
+  test('at a pull’s projection and at any disk read after it, while folds run side by side, stay on the disk and reach the account with the account’s words', async () => {
+    expect(await wrongAt((at) => foldMet(at + 1))).toEqual([])
+  })
+  type Kind = 'file' | 'moved' | 'merge'
+  type Answer = 'mine' | 'theirs'
+  async function answerMet(kind: Kind, answer: Answer, at: number) {
+    const { here, there, path, first, typed, ended } = await apart()
+    const core = here.engine.core
+    const mine = `${first}\nmk66l here\n`
+    await here.engine.pass('sim')
+    const base = (await here.disk.read(path)) ?? ''
+    let against: Parameters<typeof core.holdChanges>[0]['against']
+    if (kind === 'file') {
+      await here.disk.typed(path, mine)
+      against = { t: 'file', base, local: mine }
+    } else if (kind === 'moved') {
+      await here.disk.typed(path, mine)
+      await here.engine.foreign(path)
+      const theirs = await there.engine.core.doc('n1')
+      against = { t: 'moved', update: theirs?.whole() ?? new Uint8Array(), seq: theirs?.seq ?? 0, at: 1000 }
+    } else {
+      against = { t: 'merge', base, local: mine, from: 'n9' }
+    }
+    const row = { id: 'n1', remote: new Uint8Array(), remote_sv: new Uint8Array(), device: null, at: 1000 }
+    await core.commit(core.holdChanges({ row, against }))
+    const state = { points: 0, acted: false }
+    stopsAt(here.disk, async () => {
+      if (state.acted || state.points++ !== at) return
+      state.acted = true
+      await typed('mk2w')
+    })
+    await here.engine.held.answer('n1', answer)
+    const acted = state.acted
+    state.acted = true
+    const met = await ended()
+    const chosen = answer === 'mine' ? 'mk66l' : 'mk11 there'
+    const left = answer === 'mine' ? 'mk11 there' : 'mk66l'
+    return { acted, met, wrong: !met.kept('mk2w') || !met.kept(chosen), chosen, left }
+  }
+  test.each<[Kind, Answer]>([
+    ['file', 'mine'],
+    ['file', 'theirs'],
+    ['moved', 'mine'],
+    ['moved', 'theirs'],
+    ['merge', 'mine'],
+    ['merge', 'theirs'],
+  ])(
+    'while a %s hold is answered %s, stay on the disk and reach the account, and the side chosen is what both hold',
+    async (kind, answer) => {
+      const calm = await answerMet(kind, answer, -1)
+      expect(calm.met.kept(calm.chosen)).toBe(true)
+      expect(calm.met.disk).not.toContain(calm.left)
+      expect(await wrongAt((at) => answerMet(kind, answer, at), 1)).toEqual([])
     },
   )
 })
