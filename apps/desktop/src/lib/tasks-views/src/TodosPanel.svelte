@@ -55,7 +55,6 @@
     move: (id, by) => carrying.step(groupOf(id) ?? LIST, id, by),
   })
   $effect(() => rows.keep())
-  const open = $derived(openId === null ? null : todos.todo(openId))
   const lists = $derived(groups.map((one) => previewed(one.todos, one.key, carrying.drag)))
   const laid = $derived(
     lists
@@ -156,20 +155,19 @@
         {#if !folded}
           <ul class="list" data-todos-list transition:slide={{ duration: dur(180), easing: cubicOut }}>
             {#each listed as todo (todo.id)}
-              {@const here = open?.id === todo.id ? open : null}
               <li out:away>
-                {#if here}
+                {#if openId === todo.id}
                   <TodoEditor
-                    todo={here}
+                    {todo}
                     knownLabels={shown.labels}
-                    onchange={(patch: TodoChange) => patchTodo(here.id, patch)}
+                    onchange={(patch: TodoChange) => patchTodo(todo.id, patch)}
                     onremove={() => {
-                      void removeTodo(here.id)
+                      void removeTodo(todo.id)
                       openId = null
                     }}
                     onclose={() => (openId = null)}
-                    onai={() => void doWithAi(here, shown.space?.id ?? null)}
-                    ontoggle={(done: boolean) => void rows.tick(here.id, done)}
+                    onai={() => void doWithAi(todo, shown.space?.id ?? null)}
+                    ontoggle={(done: boolean) => void rows.tick(todo.id, done)}
                   />
                 {:else}
                   <div use:carrying.card={{ todo, column: group.key }}>
