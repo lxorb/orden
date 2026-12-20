@@ -3,13 +3,14 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
-const { time } = await import('./time.svelte')
+const { time } = await import('./api')
 const { length } = await import('./look')
 const { midnightOf } = await import('../../platform/src/api')
 const { undoToast } = await import('../../undo-toast/src/api')
 const { overlays } = await import('../../ui-kit/src/api')
 const TimeTab = (await import('./TimeTab.svelte')).default
 const TimePanel = (await import('./TimePanel.svelte')).default
+const Blocks = (await import('./Blocks.svelte')).default
 const H = 3_600_000
 const M = 60_000
 let target: HTMLElement
@@ -390,6 +391,22 @@ describe('the time tracker beside the notes', () => {
     const editor = target.querySelector('[data-time-editor]')
     expect(editor).not.toBeNull()
     expect(editor?.textContent).toContain('Split')
+  })
+  test('on a phone the sheet takes the activity picked for the + that ends the day and for a block’s chip', async () => {
+    vi.setSystemTime(new Date(2026, 4, 13, 23, 31))
+    const walk = time.addActivity('Walk')
+    const rest = time.addActivity('Rest')
+    time.schedule([{ kind: 'add', span: block('a', at(22.5), at(23.5), rest.id) }])
+    const props = { from: at(0), to: at(24), now: Date.now(), minutes: [], untracked: true, single: true, phone: true }
+    shown(Blocks, { ...props, onmanage: () => undefined })
+    const sheet = () => [...document.querySelectorAll<HTMLElement>('[data-track-sheet] [role="option"]')]
+    pressed(target.querySelector('[data-time-add]'))
+    pressed(sheet().find((one) => one.textContent.includes('Walk')))
+    expect(own()).toContainEqual(['Walk', at(23.5), at(24)])
+    await vi.waitFor(() => expect(sheet()).toEqual([]))
+    pressed(target.querySelector('[data-time-block="a"] [data-time-chip]'))
+    pressed(sheet().find((one) => one.textContent.includes('Walk')))
+    expect(time.span('a')?.activity).toBe(walk.id)
   })
   describe('with the presses the app hands its layers', () => {
     const down = (event: Event) => overlays.pressed(event)

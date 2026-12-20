@@ -109,6 +109,11 @@
     if (!(anchor instanceof HTMLElement)) return
     asking = asking?.anchor === anchor && !phone ? null : { anchor, chosen, pick }
   }
+  function picked(activity: string) {
+    const one = asking
+    asking = null
+    one?.pick(activity)
+  }
   function changeOf(id: string, anchor: EventTarget | null) {
     ask(anchor, time.span(id)?.activity ?? null, (activity) =>
       edited(setActivity(time.spans, id, activity), 'scheduled'),
@@ -363,17 +368,8 @@
   </BottomSheet>
   <BottomSheet open={asking !== null} label="Activity" onclose={() => (asking = null)} lands>
     {#if asking}
-      {@const ask = asking}
       <h2 class="sheet-title">Activity</h2>
-      <ActivityFind
-        focus={false}
-        chosen={ask.chosen}
-        onpick={(activity: string) => {
-          asking = null
-          ask.pick(activity)
-        }}
-        onescape={() => (asking = null)}
-      />
+      <ActivityFind focus={false} chosen={asking.chosen} onpick={picked} onescape={() => (asking = null)} />
       <button type="button" class="orden-row is-quiet select" onclick={() => ((asking = null), onmanage())}
         >Edit activities</button
       >
@@ -397,7 +393,7 @@
   <ActivityLayer
     from={asking.anchor}
     chosen={asking.chosen}
-    onpick={asking.pick}
+    onpick={picked}
     {onmanage}
     onclose={() => (asking = null)}
   />
