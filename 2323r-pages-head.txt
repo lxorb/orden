@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { Tab } from '../../documents/src/api'
+import { memoryStorage } from '../../../../test/disk'
+
+interface Call {
+  command: string
+  args: Record<string, unknown>
+}
+const calls: Call[] = []
+vi.stubGlobal('localStorage', memoryStorage())
+vi.stubGlobal('window', {})
+vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))
+vi.stubGlobal(
+  'Image',
+  class {
+    naturalWidth = 1600
+    naturalHeight = 1200
+    decode = () => Promise.resolve()
+  },
+)
+let building: (() => void) | null = null
+let refuse = false
+let looked: Record<string, unknown> | null = null
+let pausing: Promise<void> | null = null
+let holdingLooks = false
+const heldLooks: (() => void)[] = []
+let refusing = false
+let photographing: Promise<void> | null = null
+let photo: string | null = null
+let cuts: boolean | 'hollows' = false
+let paints = true
+const cutsOf = new Map<string, boolean | 'hollows'>()
+vi.mock('../../platform/src/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+  isDesktop: true,
+  invoke: async (command: string, args?: Record<string, unknown>) => {
+    calls.push({ command, args: args ?? {} })
+    if (command === 'web_pause' && pausing) await pausing
+    if (command === 'web_shot' && photographing) await photographing
+    if (command === 'web_shot') return photo
+    if (command === 'web_pause') return !(refusing && args?.paused === true)
+    if (command === 'web_look' && holdingLooks) await new Promise<void>((go) => heldLooks.push(go))
+    if (command === 'web_look') {
+      if (!looked) throw new Error('that page said nothing')
+      return looked
+    }
+    if (command === 'web_place') return cutsOf.get(String(args?.tab)) ?? cuts
+    if (command !== 'web_open') return undefined
+    await new Promise<void>((go) => (building = go))
+    if (refuse) throw new Error('no webview to be had here')
+    if (paints) heard.get('orden://web-painted')?.({ payload: { tab: args?.tab, url: args?.url } })
+    return cutsOf.get(String(args?.tab)) ?? cuts
+  },
+}))
+const heard = new Map<string, (event: { payload: unknown }) => void>()
+vi.mock('../../windows/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+  hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
+    heard.set(name, tell)
+    return Promise.resolve(() => undefined)
+  },
+}))
+const { cardCorner, OUT_OF_THE_WAY, pages, readChosen, readOpening } = await import('./pages.svelte')
+await Promise.all([
+  import('./web-data.svelte').then((one) => one.webData.merged()),
+  import('./permissions.svelte'),
+  import('./keys'),
+  import('./downloads.svelte'),
+  import('./heard'),
+])
+const SITE = 'https://example.com/'
+const PANE = { x: 0, y: 0, width: 800, height: 600 }
+const MOVED = { x: 260, y: 40, width: 540, height: 600 }
+const PATIENCE = { timeout: 10_000, interval: 1 }
+function asked(): Promise<() => void> {
+  return vi.waitFor(() => {
+    if (!building) throw new Error('no page was ever asked for')
+    return building
+  }, PATIENCE)
+}
+async function built(
+  tab = 'a',
+  url = SITE,
+  pane = PANE,
+  visible = true,
+  over?: Parameters<typeof pages.show>[4],
+): Promise<void> {
+  building = null
+  const shown = pages.show(tab, url, pane, visible, over)
+  ;(await asked())()
+  await shown
+}
+function looks(): Promise<() => void> {
+  return vi.waitFor(() => {
+    const held = heldLooks.shift()
+    if (!held) throw new Error('no page was ever asked where it was')
+    return held
+  }, PATIENCE)
+}
+async function hearing(name: string): Promise<(event: { payload: unknown }) => void> {
+  return vi.waitFor(
+    () => {
+      const tell = heard.get(name)
+      if (!tell) throw new Error(`nothing is listening for ${name}`)
+      return tell
+    },
+    { timeout: 10_000 },
+  )
+}
+async function settle(): Promise<void> {
+  for (let turns = 0; turns < 5; turns += 1) await new Promise<void>((go) => setTimeout(go, 0))
+}
+function commands(): string[] {
+  return calls.map((one) => one.command)
+}
+function last(command: string): Record<string, unknown> | undefined {
+  return calls.filter((one) => one.command === command).at(-1)?.args
+}
+beforeEach(async () => {
+  holdingLooks = false
+  for (const held of heldLooks.splice(0)) held()
+  pausing = null
+  photographing = null
+  refusing = false
+  photo = null
+  const leaving = pages.each().map(([, page]) => page)
+  pages.keepOnly([])
+  await vi.waitFor(() => expect(pages.each()).toEqual([]), PATIENCE)
+  await vi.waitFor(() => expect(leaving.filter((page) => page.watching !== null)).toEqual([]), PATIENCE)
+  await settle()
+  calls.length = 0
+  building = null
+  refuse = false
+  looked = null
+  paints = true
+  cuts = false
+  cutsOf.clear()
+  localStorage.clear()
+})
+describe('while a page is being built', () => {
