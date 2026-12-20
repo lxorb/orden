@@ -221,10 +221,10 @@ wrap_with_args! {
       if browser.as_ref().is_none_or(|browser| browser.is_popup() != 0) {
         return 0;
       }
-      if browser
-        .and_then(|browser| browser.host())
-        .is_some_and(|host| host.is_window_rendering_disabled() != 0)
-      {
+      if browser.and_then(|browser| browser.host()).is_some_and(|host| {
+        host.is_window_rendering_disabled() != 0
+          || (cfg!(target_os = "macos") && host.runtime_style() == RuntimeStyle::CHROME)
+      }) {
         return 0;
       }
       #[cfg(any(target_os = "macos", windows))]

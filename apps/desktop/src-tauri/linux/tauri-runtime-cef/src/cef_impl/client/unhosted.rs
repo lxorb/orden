@@ -35,8 +35,7 @@ wrap_life_span_handler! {
         return;
       };
       if let Some(host) = browser.host() {
-        crate::platform::put_out_of_sight(host.window_handle());
-        post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut OutOfSight::new(host)));
+        out_of_sight(&host);
       }
       (self.heard)(Unhosted::Made(browser.clone()));
     }
@@ -59,6 +58,11 @@ wrap_task! {
       crate::platform::put_out_of_sight(self.host.window_handle());
     }
   }
+}
+
+pub(crate) fn out_of_sight(host: &BrowserHost) {
+  crate::platform::put_out_of_sight(host.window_handle());
+  post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut OutOfSight::new(host.clone())));
 }
 
 wrap_request_handler! {

@@ -140,7 +140,6 @@ fn picture(folder: &Path, path: &str) -> Option<String> {
         format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
     })
 }
-pub const HANDED_AT_START: bool = chromium::ALLOY_ONLY;
 fn with_folders(root: &Path) -> Result<Vec<(Kept, Option<PathBuf>)>, String> {
     let ours = |one: Kept| {
         let folder =
@@ -169,9 +168,7 @@ fn aligned_at_start(app: &AppHandle) {
     const IDLE: u8 = 0;
     const ALIGNING: u8 = 1;
     const DONE: u8 = 2;
-    if HANDED_AT_START
-        || STATE.compare_exchange(IDLE, ALIGNING, Ordering::SeqCst, Ordering::SeqCst).is_err()
-    {
+    if STATE.compare_exchange(IDLE, ALIGNING, Ordering::SeqCst, Ordering::SeqCst).is_err() {
         return;
     }
     let app = app.clone();

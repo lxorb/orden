@@ -701,10 +701,7 @@ def switched(drive: Drive, login: str) -> None:
     one = drive.listed()
     if not one or one.get("enabled") is not False:
         drive.fail(f"turning it off did not stick: {one}")
-    if sys.platform == "darwin" and one.get("pending"):
-        print("on macOS Chromium cannot turn it off at once: it says it turns off when Orden next opens", flush=True)
-    else:
-        stopped_in(drive, login, "it was turned off")
+    stopped_in(drive, login, "it was turned off")
     drive.step("Proton Pass is turned on again: its content script runs again")
     said = drive.eval(f"return await window.__TAURI_INTERNALS__.invoke('extensions_set', {{ id: {json.dumps(ID)}, enabled: true }}).then(() => 'on', (error) => 'ERR ' + error)", 60)
     if str(said).startswith("ERR"):

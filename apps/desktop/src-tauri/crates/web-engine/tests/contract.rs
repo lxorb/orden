@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
@@ -8,10 +8,10 @@ use orden_contracts::{FailureKind, Outcome};
 use orden_web_engine::{
     allowed, app_host, becomes, debug_port, embed_allowed, frame_may_open, from_run, handed_out,
     internal, local_page, once_built, one_at_a_time, overlay_scrollbars, signs_in, switches,
-    tab_may_open, with_extensions, Becomes, Cookie, Download, Edge, Embed, EngineSettings,
-    NativeWindow, NoExtensions, Outbox, Picture, Plain, Profiles, SandboxPolicy, Sending,
-    StoreName, Url, WebEngine, WebPage, WindowSystem, APP_PROFILE, ENGINE_SWIPE,
-    LONGEST_STORE_NAME, LOWEST_DEBUG_PORT, POINTER_HIDING, ROOT, STORE_PROFILE,
+    tab_may_open, Becomes, Cookie, Download, Edge, Embed, EngineSettings, NativeWindow,
+    NoExtensions, Outbox, Picture, Plain, Profiles, SandboxPolicy, Sending, StoreName, Url,
+    WebEngine, WebPage, WindowSystem, APP_PROFILE, ENGINE_SWIPE, LONGEST_STORE_NAME,
+    LOWEST_DEBUG_PORT, POINTER_HIDING, ROOT, STORE_PROFILE,
 };
 
 struct FakePage {
@@ -336,24 +336,6 @@ fn the_command_line_reads_pairs_and_bare_keys() {
     );
     assert_eq!(switches("--noerrdialogs"), vec![("--noerrdialogs".to_owned(), None)]);
     assert!(switches("").is_empty());
-}
-#[test]
-fn the_extension_folders_join_what_a_run_loads() {
-    let ours = [PathBuf::from("/c/extensions/a/1"), PathBuf::from("/c/extensions/b/2")];
-    let mut asked = switches("load-extension=/run/x,v=1");
-    assert!(with_extensions(&mut asked, &ours));
-    assert_eq!(
-        asked[0],
-        (
-            "load-extension".to_owned(),
-            Some("/run/x,/c/extensions/a/1,/c/extensions/b/2".to_owned())
-        )
-    );
-    let mut none = switches("v=1");
-    assert!(!with_extensions(&mut none, &[] as &[PathBuf]));
-    assert_eq!(none.len(), 1);
-    assert!(with_extensions(&mut none, &ours[..1]));
-    assert_eq!(none[1], ("load-extension".to_owned(), Some("/c/extensions/a/1".to_owned())));
 }
 #[test]
 fn the_settings_switch_the_engine_s_swipe_off_on_every_desktop() {

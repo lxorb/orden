@@ -418,6 +418,9 @@ pub trait WebviewBuilderCefExt {
   #[must_use]
   fn browser_runtime_style(self, style: RuntimeStyle) -> Self;
 
+  #[must_use]
+  fn out_of_sight(self) -> Self;
+
   /// Observes native CEF lifecycle events for main and child frames.
   ///
   /// The callback runs synchronously on CEF's UI thread. It must return
@@ -498,6 +501,14 @@ where
   fn browser_runtime_style(mut self, style: RuntimeStyle) -> Self {
     with_cef_webview_attributes(self.runtime_specific_attributes_mut(), |attributes| {
       attributes.runtime_style = Some(style);
+    });
+    self
+  }
+
+  fn out_of_sight(mut self) -> Self {
+    with_cef_webview_attributes(self.runtime_specific_attributes_mut(), |attributes| {
+      attributes.runtime_style = Some(RuntimeStyle::Chrome);
+      attributes.out_of_sight = true;
     });
     self
   }

@@ -331,16 +331,12 @@ fn ready(said: Option<&Value>, waited: Duration) -> Ready {
         _ => Ready::Not,
     }
 }
-pub const ALLOY_ONLY: bool = cfg!(target_os = "macos");
-fn worth_trying(alloy_only: bool, unreachable: bool) -> bool {
-    !alloy_only && !unreachable
-}
 fn controlled<T>(
     app: &AppHandle,
     store: Option<&str>,
     with: impl FnOnce(&Webview) -> Option<T>,
 ) -> Option<T> {
-    if !worth_trying(ALLOY_ONLY, UNREACHABLE.load(Ordering::SeqCst)) {
+    if blocked() {
         return None;
     }
     let _using = USING.held();
@@ -475,7 +471,7 @@ fn same_folder(one: &Path, other: &Path) -> bool {
     plain(one) == plain(other)
 }
 pub fn blocked() -> bool {
-    !worth_trying(ALLOY_ONLY, UNREACHABLE.load(Ordering::SeqCst))
+    UNREACHABLE.load(Ordering::SeqCst)
 }
 pub fn has(app: &AppHandle, id: &str) -> Option<bool> {
     everywhere(&profiles(), |store| controlled(app, store, |page| Some(Ok(holds(page, id))))).ok()
@@ -487,6 +483,7 @@ fn hidden(app: &AppHandle, label: &str, address: &str, store: Option<&str>) -> O
         .focused(false)
         .disable_drag_drop_handler();
     let builder = orden_web::engine::web_store(builder, app, store).ok()?;
+    let builder = orden_web::engine::out_of_sight(builder).ok()?;
     let (made, waiting) = std::sync::mpsc::sync_channel(1);
     app.run_on_main_thread(move || {
         let built = orden_web::engine::add_child(
@@ -854,16 +851,18 @@ mod tests {
         assert_eq!(ready(None, SETTLED * 3), Ready::Not);
     }
     #[test]
-    fn where_every_tab_is_alloy_the_extensions_page_is_never_tried_so_a_listing_does_not_wait() {
-        assert!(worth_trying(false, false));
-        assert!(!worth_trying(true, false));
-        assert!(!worth_trying(false, true));
+    fn the_extensions_page_opens_out_of_sight_where_chromium_can_show_it_on_every_system() {
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let body = code.split("fn hidden(").nth(1).unwrap_or_default();
+        let store = body.find("web_store(builder, app, store)").expect("its web data");
+        let away = body.find("out_of_sight(builder)").expect("a page made out of sight");
+        let made = body.find("add_child(").expect("the page made");
+        assert!(store < away && away < made, "{body}");
         let body = code.split("fn controlled<T>").nth(1).unwrap_or_default();
         let inside = body.split_once("{\n").map(|(_, rest)| rest).unwrap_or_default();
-        let first = inside.lines().next().unwrap_or_default();
-        assert!(first.contains("worth_trying(ALLOY_ONLY"), "{first}");
+        assert!(inside.lines().next().unwrap_or_default().contains("if blocked()"), "{body}");
+        assert!(!code.contains("cfg!(target_os"), "{code}");
     }
     #[test]
     fn every_page_orden_opens_for_itself_is_borrowed_and_so_closed() {

@@ -737,6 +737,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       parent_size,
       scale,
     );
+    let unparented = unparented(&pending.runtime_specific_attributes);
     let devtools_enabled = context.devtools_allowed
       && (cfg!(debug_assertions) || cfg!(feature = "devtools"))
       && pending.webview_attributes.devtools.unwrap_or(true);
@@ -748,7 +749,7 @@ impl<T: UserEvent> WinitCefApp<T> {
     // accelerator just opened.
     #[cfg(any(debug_assertions, feature = "devtools"))]
     if devtools_enabled
-      && (offscreen.is_some() || is_alloy_style(pending.runtime_specific_attributes.runtime_style))
+      && (offscreen.is_some() || is_alloy_style(&pending.runtime_specific_attributes))
     {
       pending.webview_attributes.initialization_scripts.push(
         tauri_runtime::webview::InitializationScript {
@@ -892,6 +893,11 @@ impl<T: UserEvent> WinitCefApp<T> {
       .then(|| (parent.0 as isize, bounds.clone()));
     let window_info = if let Some(options) = &pending.runtime_specific_attributes.offscreen {
       options.window_info(parent)
+    } else if unparented {
+      cef::WindowInfo {
+        runtime_style: cef::RuntimeStyle::CHROME,
+        ..Default::default()
+      }
     } else {
       let mut info = cef::WindowInfo::default().set_as_child(parent, &bounds);
       info.runtime_style = cef_runtime_style;
@@ -969,6 +975,9 @@ impl<T: UserEvent> WinitCefApp<T> {
           log::error!("CEF browser for webview {label:?} has no host");
           return;
         };
+        if unparented {
+          browser_client::out_of_sight(&host);
+        }
         let browser_id = browser.identifier();
 
         {
@@ -1561,6 +1570,7 @@ pub struct CefWebviewAttributes {
   pub offscreen: Option<crate::Offscreen>,
   /// The browser runtime style, see [`RuntimeStyle`]. CEF picks one when not set.
   pub runtime_style: Option<RuntimeStyle>,
+  pub out_of_sight: bool,
   /// Observer of the native lifecycle events of every frame of the webview.
   ///
   /// Scoped to this webview's own native browser — its main frame and its child
@@ -1599,6 +1609,7 @@ impl std::fmt::Debug for CefWebviewAttributes {
     formatter
       .debug_struct("CefWebviewAttributes")
       .field("runtime_style", &self.runtime_style)
+      .field("out_of_sight", &self.out_of_sight)
       .field("offscreen", &self.offscreen.is_some())
       .field("frame_event_handler", &self.frame_event_handler.is_some())
       .field(
@@ -1651,14 +1662,18 @@ impl CefInitScript {
 
 /// Whether the browser created for a webview will be Alloy style.
 ///
-/// CEF's default is Chrome style, with one exception this runtime always meets: on
-/// macOS a browser given a native parent view - which is how every webview here is
-/// hosted - is forced to Alloy style whatever the application asked for, because Chrome
-/// style does not support a native parent there (`MaybeSetWindowInfo`, upstream issue
-/// #3294).
+/// CEF's default is Chrome style, with one exception: on macOS a browser given a native
+/// parent view - which is how every webview here but one made out of sight is hosted -
+/// is forced to Alloy style whatever the application asked for, because Chrome style
+/// does not support a native parent there (`MaybeSetWindowInfo`, upstream issue #3294).
 #[cfg(any(debug_assertions, feature = "devtools"))]
-fn is_alloy_style(runtime_style: Option<RuntimeStyle>) -> bool {
-  cfg!(target_os = "macos") || matches!(runtime_style, Some(RuntimeStyle::Alloy))
+fn is_alloy_style(attributes: &CefWebviewAttributes) -> bool {
+  (cfg!(target_os = "macos") && !unparented(attributes))
+    || matches!(attributes.runtime_style, Some(RuntimeStyle::Alloy))
+}
+
+fn unparented(attributes: &CefWebviewAttributes) -> bool {
+  cfg!(target_os = "macos") && attributes.out_of_sight && attributes.offscreen.is_none()
 }
 
 pub(crate) fn initialization_scripts(attrs: &mut WebviewAttributes) -> Arc<Vec<CefInitScript>> {
@@ -2588,6 +2603,28 @@ fn load_initial_url(browser: &Browser, initial_url: &str) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_page_made_out_of_sight_has_no_parent_only_where_a_parent_would_make_it_alloy() {
+    let mut attributes = CefWebviewAttributes::default();
+    assert!(!unparented(&attributes));
+    attributes.out_of_sight = true;
+    assert_eq!(unparented(&attributes), cfg!(target_os = "macos"));
+    #[cfg(any(debug_assertions, feature = "devtools"))]
+    assert!(!is_alloy_style(&CefWebviewAttributes {
+      runtime_style: Some(RuntimeStyle::Chrome),
+      ..attributes.clone()
+    }));
+    attributes.offscreen = Some(crate::Offscreen::new(|_| unreachable!()));
+    assert!(!unparented(&attributes));
+    let source = include_str!("webview.rs").replace('\r', "");
+    let code = source.split("#[cfg(test)]").next().unwrap_or_default();
+    let made = code.split("} else if unparented {").nth(1).unwrap_or_default();
+    let made = made.split("} else {").next().unwrap_or_default();
+    assert!(made.contains("runtime_style: cef::RuntimeStyle::CHROME"), "{made}");
+    assert!(!made.contains("parent"), "{made}");
+    assert!(code.contains("if unparented {\n          browser_client::out_of_sight(&host);"));
+  }
 
   #[test]
   fn offscreen_background_is_transparent_only_on_request() {
