@@ -1,19 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { current, decodesImages } from './engine'
+import { decodesImages } from './engine'
 
-describe('which pdf.js this engine can run', () => {
-  const modern = {
-    Promise: { try: () => undefined },
-    Uint8Array: { fromBase64: () => undefined },
-    Math: { sumPrecise: () => 0 },
-  }
-  test('the current one, where every built-in it relies on is there', () => {
-    expect(current(modern)).toBe(true)
-  })
-  test.each(['Promise', 'Uint8Array', 'Math'] as const)('the legacy one, where %s is missing what it needs', (name) => {
-    expect(current({ ...modern, [name]: {} })).toBe(false)
-  })
-})
 describe("whose image decoder a PDF's pictures go through", () => {
   const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'
   const LINUX = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)'

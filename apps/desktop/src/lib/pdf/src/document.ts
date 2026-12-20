@@ -1,35 +1,26 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import legacyWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import workerUrl from './pdf-worker?worker&url'
 import { door } from '@orden/markdown/door'
 import { fileBytes, sha256 } from '../../platform/src/api'
 import { PDF_TO_CSS } from './pages'
-import { streamsIterate } from './streams'
-import { current, decodesImages } from './engine'
+import { decodesImages } from './engine'
 
 type Library = typeof import('pdfjs-dist')
 export const pdfjs: () => Promise<Library> = door(() =>
-  (current()
-    ? import('pdfjs-dist').then((library) => ({ library, worker: workerUrl }))
-    : import('pdfjs-dist/legacy/build/pdf.mjs').then((library) => ({
-        library,
-        worker: legacyWorkerUrl,
-      }))
-  ).then(({ library, worker }) => {
-    streamsIterate()
-    library.GlobalWorkerOptions.workerSrc = worker
+  import('pdfjs-dist/legacy/build/pdf.mjs').then((library) => {
+    library.GlobalWorkerOptions.workerSrc = workerUrl
     return library
   }),
 )
-let shared: { library: Library; worker: InstanceType<Library['PDFWorker']> } | null = null
+let shared: InstanceType<Library['PDFWorker']> | null = null
 function workerOf(library: Library): InstanceType<Library['PDFWorker']> {
-  if (shared?.library === library && !shared.worker.destroyed) return shared.worker
-  const made = { library, worker: new library.PDFWorker() }
+  if (shared && !shared.destroyed) return shared
+  const made = new library.PDFWorker()
   shared = made
-  made.worker.promise.catch(() => {
+  made.promise.catch(() => {
     if (shared === made) shared = null
   })
-  return made.worker
+  return made
 }
 export function warmPdf(): void {
   void pdfjs()

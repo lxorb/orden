@@ -249,6 +249,9 @@ importers:
       jsdom:
         specifier: ^28.0.1
         version: 28.1.0(@noble/hashes@2.4.0)
+      lightningcss:
+        specifier: ^1.33.0
+        version: 1.33.0
       svelte:
         specifier: ^5.57.0
         version: 5.57.0(patch_hash=8bed52e7fc117d2f3192b12dfd74f95b127a0328a607fd95b32a185692154a3b)(@typescript-eslint/types@8.69.0)

@@ -11,6 +11,7 @@ import { CSP } from './src/csp'
 import { carriesAi, carriesWebBackend } from './carries'
 import { distOf, entryOf, iconSetDefines, leftOut, ordenApp } from './app-build'
 import { releaseHistory } from '../../scripts/release-notes.mjs'
+import { ENGINES, LIGHTNINGCSS } from './engines'
 
 const host = process.env.TAURI_DEV_HOST
 const AI_MODULES =
@@ -76,6 +77,18 @@ const stylesAgain: Plugin = {
     },
   },
 }
+const FLOOR = resolve(import.meta.dirname, 'src/floor.ts')
+const floor: Plugin = {
+  name: 'orden-floor',
+  transformIndexHtml: {
+    order: 'pre',
+    handler: () => [{ tag: 'script', attrs: { type: 'module', src: '/src/floor.ts' }, injectTo: 'head-prepend' }],
+  },
+  transform(code, id) {
+    if (id === FLOOR || id.endsWith('.html') || !this.getModuleInfo(id)?.isEntry) return null
+    return { code: `import ${JSON.stringify(FLOOR)};\n${code}`, map: null }
+  },
+}
 function releaseChannel(given: string | undefined): 'stable' | 'unstable' | null {
   if (given === 'stable' || given === 'true') return 'stable'
   return given === 'unstable' ? 'unstable' : null
@@ -133,6 +146,7 @@ export default defineConfig(({ command, mode }) => {
       dirOnWords(),
       emojiOutlines(),
       stylesAgain,
+      floor,
       ...(ai ? [] : [without(NAMES_AI, AI_MODULES, false)]),
       ...(entryOf(app) === 'index.html' ? [] : [asIndex(entryOf(app))]),
       ...(left.length ? [without(new RegExp(names), new RegExp(`/src/lib/(${names})/src/`), true)] : []),
@@ -150,14 +164,14 @@ export default defineConfig(({ command, mode }) => {
       __CLAUDE_CODE__: JSON.stringify(!['off', '0', 'false'].includes(process.env.ORDEN_CLAUDE_CODE ?? '')),
       __DRIVEABLE__: JSON.stringify(command === 'serve' || mode === 'drive' || mode === 'development'),
     },
-    css: { postcss: { plugins: [everyPage, woff2Faces] } },
+    css: { postcss: { plugins: [everyPage, woff2Faces] }, lightningcss: LIGHTNINGCSS },
     clearScreen: false,
     optimizeDeps: { entries: ['*.html', 'src/**/*.svelte'] },
     server: {
       port: 1420,
       strictPort: true,
       host: host || false,
-      hmr: host ? { protocol: 'ws', host, port: 1421 } : undefined,
+      ...(host ? { hmr: { protocol: 'ws', host, port: 1421 } } : {}),
       watch: { ignored: ['**/src-tauri/**'] },
       headers: { 'Content-Security-Policy': CSP },
     },
@@ -165,11 +179,12 @@ export default defineConfig(({ command, mode }) => {
       headers: { 'Content-Security-Policy': CSP },
     },
     envPrefix: ['VITE_', 'TAURI_ENV_*'],
+    worker: { plugins: () => [floor] },
     build: {
-      target: 'esnext',
+      target: ENGINES,
       outDir: distOf(app),
       sourcemap: !!process.env.TAURI_ENV_DEBUG,
-      rollupOptions: {
+      rolldownOptions: {
         shimMissingExports: !ai || left.length > 0,
         input:
           app === 'orden'
@@ -181,6 +196,7 @@ export default defineConfig(({ command, mode }) => {
                 pass: resolve(import.meta.dirname, 'pass.html'),
               }
             : { main: resolve(import.meta.dirname, entryOf(app)) },
+        output: { codeSplitting: { groups: [{ name: 'floor', test: (id) => id === FLOOR }] } },
       },
     },
   }

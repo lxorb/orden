@@ -7,7 +7,7 @@ export function woff2Only(src: string): string {
 export const woff2Faces = {
   postcssPlugin: 'orden-woff2-faces',
   Declaration: {
-    src(declaration: { value: string; parent?: { type: string; name?: string } }) {
+    src(declaration: { value: string; parent?: { type: string; name?: string | undefined } | undefined }) {
       if (declaration.parent?.type === 'atrule' && declaration.parent.name === 'font-face')
         declaration.value = woff2Only(declaration.value)
     },

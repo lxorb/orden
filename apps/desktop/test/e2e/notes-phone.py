@@ -878,6 +878,39 @@ def pages_coast() -> None:
             adb("shell", "settings", "put", "global", "animator_duration_scale", was)
     PHONE.in_shapes("21-pages", {"tablet-upright": phone_kit.TABLET["tablet-upright"]}, each)
     heron()
+PLOVER = 3
+def paper(pages: int) -> bytes:
+    kids = " ".join(f"{3 + at} 0 R" for at in range(pages))
+    objects = [b"<</Type/Catalog/Pages 2 0 R>>", f"<</Type/Pages/Kids[{kids}]/Count {pages}>>".encode("latin-1")]
+    objects += [b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>"] * pages
+    out = bytearray(b"%PDF-1.4\n")
+    places = []
+    for number, body in enumerate(objects, 1):
+        places.append(len(out))
+        out += b"%d 0 obj" % number + body + b"endobj\n"
+    table = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % one for one in places)
+    out += b"trailer<</Root 1 0 R/Size %d>>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
+    return bytes(out)
+def opens_a_pdf() -> None:
+    page = PHONE.page
+    root = page.evaluate(f"{WS}.activeSpace.root.replace(/\\/+$/, '')")
+    held = PHONE.shots / "Plover.pdf"
+    held.write_bytes(paper(PLOVER))
+    adb("push", str(held), f"{root}/Plover.pdf")
+    engine = page.evaluate("navigator.userAgent.match(/Chrome\\/[0-9]+/)?.[0] ?? navigator.userAgent")
+    if not engine.startswith("Chrome/") or int(engine[len("Chrome/"):]) >= 119:
+        wrong(f"this step must run on an engine without Promise.withResolvers, before Chrome 119, and ran on {engine}")
+    page.evaluate(f"void {WS}.openPdf({json.dumps(root + '/Plover.pdf')}, 1)")
+    try:
+        page.wait_for(
+            f"({WS}.active?.path ?? '').includes('/Plover') && window.ordenApp.pages.current?.store.count === {PLOVER}",
+            f"Plover.pdf to open as a notebook of {PLOVER} pages on {engine}",
+        )
+        say(f"Plover.pdf opened as a notebook of {PLOVER} pages on {engine}")
+    except SystemExit as gave:
+        wrong(str(gave))
 def steps(worker: harness.Worker) -> None:
     page = PHONE.page
     without_an_account(page)
@@ -901,6 +934,7 @@ def steps(worker: harness.Worker) -> None:
     PHONE.shaped("note", kept, heron)
     tablet_sides()
     pages_coast()
+    opens_a_pdf()
     if phone_kit.NIGHT:
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)

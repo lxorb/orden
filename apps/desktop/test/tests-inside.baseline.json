@@ -790,7 +790,6 @@
   "apps/desktop/src/lib/pdf/src/raster.test.ts": 2,
   "apps/desktop/src/lib/pdf/src/sheets.test.ts": 2,
   "apps/desktop/src/lib/pdf/src/sidecar.test.ts": 5,
-  "apps/desktop/src/lib/pdf/src/streams.test.ts": 1,
   "apps/desktop/src/lib/pdf/src/text-cache.test.ts": 2,
   "apps/desktop/src/lib/pdf/test/contract.test.ts": 2,
   "apps/desktop/src/lib/phone-kit/test/Nested.svelte": 1,
