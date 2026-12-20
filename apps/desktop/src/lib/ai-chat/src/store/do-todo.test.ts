@@ -2,10 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 import type { Todo } from '../../../tasks-model/src/api'
 import { AGENT_WINDOW_VERBS } from '../../../agent-protocol/src/api'
 import { prompt } from '../../../ui-kit/src/api'
+import { chatStore } from '../api'
 import { askOf, doWithAi, reachOf } from './do-todo'
-
-const started = vi.hoisted(() => vi.fn(() => Promise.resolve()))
-vi.mock('./chat.svelte', () => ({ chat: { startAside: started } }))
 
 const todo: Todo = {
   id: 'tabc',
@@ -63,6 +61,8 @@ describe('a todo done with AI', () => {
       expect(all).not.toContain(verb)
   })
   test('one press never starts it: it starts only once the reader agrees, and Cancel leaves it unstarted', async () => {
+    const { chat } = await chatStore()
+    const started = vi.spyOn(chat, 'startAside').mockImplementation(() => Promise.reject(new Error('not here')))
     const cancelled = doWithAi(todo, 'space')
     await vi.waitFor(() => expect(prompt.open).toBe(true))
     expect([prompt.mode, prompt.title, prompt.confirmLabel]).toEqual(['confirm', 'Book the train', 'Do with AI'])
