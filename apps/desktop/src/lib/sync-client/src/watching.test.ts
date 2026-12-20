@@ -118,6 +118,109 @@ describe('a launch scan', () => {
     expect(removed).not.toHaveBeenCalled()
   })
 })
+describe('a whole scan of a space that is there', () => {
+  const notes = (count: number) =>
+    new Map(
+      Array.from({ length: count }, (_, at) => [
+        `${ROOT}/n${String(at)}.md`,
+        { id: `n${String(at)}`, deleted: false, kind: 'note', local_path: `n${String(at)}.md`, mtime: 0, size: 0 },
+      ]),
+    )
+  const listed = (paths: readonly string[]) => paths.map((path) => ({ path, dir: false, size: 0, mtime: 0, id: null }))
+  const spaceOf = (entries: ReturnType<typeof notes>) => ({
+    id: 's',
+    row: { root: ROOT },
+    unknown: null as { all: boolean; ids: Set<string> } | null,
+    mounted: false,
+    entries,
+    key: (path: string) => path,
+    at: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+    paths: () => new Map(),
+    wantedAt: () => [],
+  })
+  const engineOf = (space: ReturnType<typeof spaceOf>, on: { there: Set<string> }) => ({
+    removed: vi.fn((path: string) => {
+      space.entries.delete(path)
+      return Promise.resolve()
+    }),
+    created: vi.fn(() => Promise.resolve()),
+    foreign: vi.fn((_path: string) => Promise.resolve()),
+    stamped: () => Promise.resolve(),
+    placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+    entryAt: (path: string) => space.entries.get(path) ?? null,
+    ownWork: () => false,
+    core: {
+      spaces: new Map([['s', space]]),
+      mountSeen: () => Promise.resolve(),
+      world: {
+        foldsCase: false,
+        blobs: {},
+        join: (root: string, path: string) => `${root}/${path}`,
+        disk: {
+          exists: (path: string) => Promise.resolve(on.there.has(path)),
+          look: () => Promise.resolve({ kind: 'text', text: 'words' }),
+        },
+      },
+    },
+  })
+  test('deletes what it did not find only when it found most of the space or missed fewer than ten, and otherwise leaves every one of them alone', async () => {
+    for (const count of [1, 2, 9, 10, 11, 19, 20, 21, 40]) {
+      for (let found = 0; found <= count; found += 1) {
+        const space = spaceOf(notes(count))
+        const on = { there: new Set([...space.entries.keys()].slice(0, found)) }
+        const engine = engineOf(space, on)
+        listing.answer = () => Promise.resolve(listed([...on.there]))
+        await scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
+        const missed = count - found
+        const deletes = missed < 10 || found * 2 > count
+        const said = `${String(found)} of ${String(count)} found`
+        expect(engine.removed.mock.calls.length, said).toBe(deletes ? missed : 0)
+        expect(space.unknown?.ids.size ?? 0, said).toBe(deletes ? 0 : missed)
+      }
+    }
+  })
+  test('that misses many while the folder comes back leaves the come-back nothing known in it', async () => {
+    const space = spaceOf(notes(12))
+    const on = { there: new Set<string>() }
+    listing.answer = () => {
+      space.unknown = { all: true, ids: new Set() }
+      return Promise.resolve(listed([]))
+    }
+    await scanned({ engine: engineOf(space, on), ready: () => true } as unknown as Watching, ROOT)
+    expect(space.unknown?.all).toBe(true)
+  })
+  test('after it missed many, one found later is taken in as itself and one heard to go is deleted, and no later scan deletes the rest', async () => {
+    const space = spaceOf(notes(12))
+    const files = [...space.entries.keys()]
+    const on = { there: new Set<string>(), batches: 0 }
+    const engine = engineOf(space, on)
+    const watching = await watchFolders({
+      engine,
+      ready: () => true,
+      changed: () => (on.batches += 1),
+    } as unknown as Watching)
+    listing.answer = () => Promise.resolve(listed([...on.there]))
+    const hear = async (news: object) => {
+      const before = on.batches
+      watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
+      await vi.waitFor(() => expect(on.batches).toBeGreaterThan(before))
+    }
+    await hear({ scan: true })
+    expect(engine.removed, 'a restore under way at the start').not.toHaveBeenCalled()
+    for (const path of files.slice(0, 4)) on.there.add(path)
+    await hear({ scan: true })
+    expect(engine.foreign.mock.calls.map(([path]) => path)).toEqual(files.slice(0, 4))
+    expect(engine.created).not.toHaveBeenCalled()
+    await hear({ changes: [{ kind: 'removed', path: files[11], dir: false, size: 0, mtime: 0, id: null }] })
+    expect(engine.removed.mock.calls).toEqual([[files[11]]])
+    for (const path of files.slice(0, 7)) on.there.add(path)
+    await hear({ scan: true })
+    expect(engine.removed.mock.calls, 'most of it is found now, and what is still missing waits').toEqual([[files[11]]])
+    const left = [...space.entries.values()].filter((entry) => space.unknown?.ids.has(entry.id))
+    expect(left.map((entry) => entry.id).sort()).toEqual(['n10', 'n7', 'n8', 'n9'])
+    watching.stop()
+  })
+})
 describe('what is heard while a first pass runs', () => {
   const started = async (
     seen: { kind: 'text'; text: string } | { kind: 'unread' } = { kind: 'text', text: 'words' },

@@ -10,7 +10,7 @@ import {
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
-import { isPictureCopy, keptShaped, samePath } from '../../platform/src/api'
+import { isPictureCopy, keptShaped, log, samePath } from '../../platform/src/api'
 import type { Engine } from './engine'
 import { arrived as arrivedIn, cameBack, isUnknown, type SpaceState } from './places'
 import { rootMounted, spaceThere } from './root-there'
@@ -22,6 +22,7 @@ import { workspace } from './ports'
 import { wordsToKeep } from './world'
 
 const BATCH = 100
+const MANY_GONE = 10
 function hidden(path: string): boolean {
   const parts = path.replace(/\\/g, '/').split('/')
   const name = parts.at(-1) ?? ''
@@ -291,8 +292,13 @@ export async function scanned(how: Watching, root: string, back = false): Promis
     }
   }
   const mounted = await rootMounted(root)
-  const most = known.filter((entry) => seen.has(space.key(entry.local_path))).length * 2 > known.length
+  const missed = known.filter((entry) => !seen.has(space.key(entry.local_path))).length
+  const most = missed * 2 < known.length
   if (mounted === true || (mounted === false && most && !holding)) await engine.core.mountSeen(space, mounted)
+  if (!most && missed >= MANY_GONE) {
+    log('warn', `${root}: ${String(missed)} of ${String(known.length)} were not found, so none is deleted`)
+    space.unknown ??= { all: false, ids: new Set() }
+  }
   if (space.unknown) {
     for (const entry of known) if (!seen.has(space.key(entry.local_path))) space.unknown.ids.add(entry.id)
     if (space.unknown === held) space.unknown.all = false
