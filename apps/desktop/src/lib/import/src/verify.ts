@@ -1,5 +1,4 @@
 import { invoke } from '../../platform/src/api'
-import { ownKeys } from '../../web-backend/src/api'
 import type { Planned } from './plan'
 
 const encoder = new TextEncoder()
@@ -18,7 +17,7 @@ async function holds(path: string, wanted: Uint8Array): Promise<boolean> {
 async function sameAs(file: Planned, path: string): Promise<boolean> {
   if (file.kind === 'file') return holds(path, file.bytes)
   if (await holds(path, encoder.encode(file.text))) return true
-  const lifted = (await ownKeys()).ownKeysTaken(file.text)
+  const lifted = (await import('@orden/scan/own-keys')).ownKeysTaken(file.text)
   return lifted !== null && holds(path, encoder.encode(lifted.text))
 }
 export async function verified(file: Planned, path: string): Promise<string | null> {

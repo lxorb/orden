@@ -2,7 +2,6 @@ import { oneEdit } from '@orden/markdown/edits'
 import type { MetaPatch } from '@orden/sync-core'
 import { links } from '../../link-index/src/api'
 import { invoke, log, isMarkdownPath, samePath, joinPath } from '../../platform/src/api'
-import { ownKeys } from '../../web-backend/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import type { ItemMetaStore } from '../../space-kept/src/api'
 import type { Keeping } from './note-text'
@@ -34,7 +33,7 @@ async function moveOwnKeys(root: string, workspace: Notes, signedIn: boolean): P
   if (!held.length) return
   const patches: Record<string, MetaPatch> = {}
   const changes: Change[] = []
-  const { ownKeysTaken } = await ownKeys()
+  const { ownKeysTaken } = await import('@orden/scan/own-keys')
   for (const note of held) {
     if (!isMarkdownPath(note.path) || !(note.icon || note.iconColor || note.cover)) continue
     const path = joinPath(root, note.path)

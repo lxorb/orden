@@ -7,6 +7,7 @@ declare const __RELEASE_NEWS__: { version: string; bugs: number; added: string[]
 declare const __APP_COMMIT__: string
 declare const __CLAUDE_CODE__: boolean
 declare const __AI__: boolean
+declare const __WEB_BACKEND__: boolean
 declare const __ORDEN_APP__: 'orden' | 'notes' | 'todo' | 'chat' | 'track'
 declare const __ORDEN_ICON_SETS__: {
   readonly lucide: boolean

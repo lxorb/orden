@@ -8,7 +8,7 @@ import { woff2Faces } from './font-faces'
 import { dirOnWords } from './svelte-dir'
 import tauri from './src-tauri/tauri.conf.json'
 import { CSP } from './src/csp'
-import { carriesAi } from './ai-build'
+import { carriesAi, carriesWebBackend } from './carries'
 import { distOf, entryOf, iconSetDefines, leftOut, ordenApp } from './app-build'
 import { releaseHistory } from '../../scripts/release-notes.mjs'
 
@@ -144,6 +144,7 @@ export default defineConfig(({ command, mode }) => {
       __RELEASE_NEWS__: JSON.stringify(command === 'serve' ? [] : releaseHistory(import.meta.dirname)),
       __APP_COMMIT__: JSON.stringify(commit(command === 'serve')),
       __AI__: JSON.stringify(ai),
+      __WEB_BACKEND__: JSON.stringify(carriesWebBackend()),
       __ORDEN_APP__: JSON.stringify(app),
       ...iconSetDefines(app),
       __CLAUDE_CODE__: JSON.stringify(!['off', '0', 'false'].includes(process.env.ORDEN_CLAUDE_CODE ?? '')),

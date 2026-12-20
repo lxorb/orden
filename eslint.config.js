@@ -439,6 +439,7 @@ export default tseslint.config(
         __APP_COMMIT__: 'readonly',
         __CLAUDE_CODE__: 'readonly',
         __AI__: 'readonly',
+        __WEB_BACKEND__: 'readonly',
         __ORDEN_APP__: 'readonly',
         __ORDEN_ICON_SETS__: 'readonly',
       },

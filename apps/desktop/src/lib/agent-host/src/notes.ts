@@ -4,7 +4,6 @@ import { taskAt } from '@orden/markdown/tasks'
 import { LONGEST_META_VALUE } from '@orden/sync-core'
 import { flowItem, scalar } from '@orden/markdown/yaml'
 import type { AgentAnswer } from '../../automation/src/api'
-import { ownKeys } from '../../web-backend/src/api'
 import { bodyFor } from '@orden/markdown/note-name'
 import { notePath, joinPath, isMarkdownPath, isRecord, nameOf, shownName } from '../../platform/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
@@ -258,7 +257,7 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
   const value = yamlOf(call.args.value)
   const question = await asked(call, null, `Set ${key} of ${shownPath(relative)}`)
   if (question) return question
-  const { OWN_KEYS } = await ownKeys()
+  const { OWN_KEYS } = await import('@orden/scan/own-keys')
   const own = OWN_KEYS.find((one) => one === key.toLowerCase())
   if (own) {
     const said = call.args.value

@@ -20,7 +20,7 @@
   },
   "chat": {
     "apkBytes": { "most": 19750000, "target": 26214400 },
-    "webBytes": { "most": 9000000, "target": 9000000 },
+    "webBytes": { "most": 8807000, "target": 9000000 },
     "coldStartOverShownP50": { "most": 3.9, "target": 3.9 },
     "coldStartOverShownP95": { "target": 4.3 },
     "coldStartP50": { "target": 1500 },

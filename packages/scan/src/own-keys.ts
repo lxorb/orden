@@ -1,12 +1,11 @@
-import type { ItemMeta, MetaPatch } from '@orden/sync-core'
 import { COVER_KEY, COVER_POSITION_KEY, coverSrc } from '@orden/markdown/cover'
 import { frontMatterEdits, frontMatterValue } from '@orden/markdown/front-matter'
-import { ICON_COLOUR_KEY, ICON_KEY } from '@orden/scan/note'
 import { scalar } from '@orden/markdown/yaml'
 import { appliedEdits } from '@orden/markdown/edits'
+import { ICON_COLOUR_KEY, ICON_KEY } from './scan-note'
 
 export const OWN_KEYS = [ICON_KEY, ICON_COLOUR_KEY, COVER_KEY, COVER_POSITION_KEY] as const
-export function withOwnKeys(text: string, meta: ItemMeta | null | undefined): string {
+export function withOwnKeys(text: string, meta: Readonly<Record<string, string>> | null | undefined): string {
   if (!meta) return text
   const rows = OWN_KEYS.flatMap((key): [string, string][] => {
     const said = meta[key]
@@ -17,7 +16,7 @@ export function withOwnKeys(text: string, meta: ItemMeta | null | undefined): st
   return edit ? appliedEdits(text, [edit]) : text
 }
 interface Taken {
-  meta: MetaPatch
+  meta: Readonly<Record<string, string | null>>
   text: string
 }
 const NEEDS: Readonly<Record<string, string>> = {

@@ -6,6 +6,7 @@ import type { Query } from '@orden/scan/search/query'
 import type { Warmth } from '@orden/scan/search/warmth'
 import type { ItemMeta } from '@orden/sync-core'
 import type { Twins } from './internal/convert'
+import type * as Watch from './internal/watch'
 
 interface Space {
   name: string
@@ -22,13 +23,21 @@ interface WebMeta {
   remove(key: string): Promise<unknown>
   change(key: string, change: (was: string | undefined) => string): Promise<void>
 }
+const absent = (): Promise<never> => Promise.reject(new Error('this phone build carries no web backend'))
+const NOTHING_KEPT: typeof Watch = {
+  mountedFor: () => Promise.resolve(false),
+  hearInternal: () => null,
+  listInternal: () => Promise.resolve(null),
+  listedUnder: () => Promise.resolve(null),
+}
 export const webInvoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
-  (await import('./web/commands')).webInvoke<T>(command, args)
-export const seed = async (): Promise<boolean> => (await import('./web/commands')).seed()
-export const webMeta = async (): Promise<WebMeta> => (await import('./web/store')).meta
-export const carriedName = async (to: string): Promise<string> => (await import('./web/carry-database')).carriedName(to)
+  __WEB_BACKEND__ ? (await import('./web/commands')).webInvoke<T>(command, args) : absent()
+export const seed = async (): Promise<boolean> => (__WEB_BACKEND__ ? (await import('./web/commands')).seed() : absent())
+export const webMeta = async (): Promise<WebMeta> => (__WEB_BACKEND__ ? (await import('./web/store')).meta : absent())
+export const carriedName = async (to: string): Promise<string> =>
+  __WEB_BACKEND__ ? (await import('./web/carry-database')).carriedName(to) : absent()
 export const formerDatabase = async (to: string): Promise<string> =>
-  (await import('./web/carry-database')).formerDatabase(to)
+  __WEB_BACKEND__ ? (await import('./web/carry-database')).formerDatabase(to) : absent()
 export const searchInWorker = async (
   root: string,
   query: Query,
@@ -37,31 +46,37 @@ export const searchInWorker = async (
   onFound: (found: Found) => void,
   excluded: readonly string[] = [],
 ): Promise<void> => {
+  if (!__WEB_BACKEND__) return absent()
   await (await import('./web/search-client')).searchInWorker(root, query, terms, limit, onFound, excluded)
 }
 export const warmSpace = async (root: string, heard: (warmth: Warmth) => void): Promise<void> => {
+  if (!__WEB_BACKEND__) return absent()
   ;(await import('./web/search-client')).warmSpace(root, heard)
 }
 export const internalInvoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
-  (await import('./internal/route')).internalInvoke<T>(command, args)
-export const keptMounts = () => import('./internal/watch')
+  __WEB_BACKEND__ ? (await import('./internal/route')).internalInvoke<T>(command, args) : absent()
+export const keptMounts = (): Promise<typeof Watch> =>
+  __WEB_BACKEND__ ? import('./internal/watch') : Promise.resolve(NOTHING_KEPT)
 export const listedWith = async (folders: readonly Space[]): Promise<Space[]> =>
-  (await import('./internal/spaces')).listedWith(folders)
+  __WEB_BACKEND__ ? (await import('./internal/spaces')).listedWith(folders) : [...folders]
 export const keptCameFrom = async (): Promise<{ root: string; from: string }[]> =>
-  (await import('./internal/spaces')).keptCameFrom()
+  __WEB_BACKEND__ ? (await import('./internal/spaces')).keptCameFrom() : []
 export const keptFolder = async (root: string): Promise<KeptFolder | null> =>
-  (await import('./internal/spaces')).keptFolder(root)
+  __WEB_BACKEND__ ? (await import('./internal/spaces')).keptFolder(root) : null
 export const convertAll = async (ws: Twins): Promise<void> => {
+  if (!__WEB_BACKEND__) return absent()
   await (await import('./internal/convert')).convertAll(ws)
 }
 export const keepWorking = async (): Promise<void> => {
+  if (!__WEB_BACKEND__) return absent()
   await (await import('./internal/work')).keepWorking()
 }
-export const diskPathOf = async (path: string): Promise<string> => (await import('./internal/work')).diskPathOf(path)
+export const diskPathOf = async (path: string): Promise<string> =>
+  __WEB_BACKEND__ ? (await import('./internal/work')).diskPathOf(path) : path
 export const workingPath = async (path: string): Promise<string | null> =>
-  (await import('./internal/work')).workingPath(path)
+  __WEB_BACKEND__ ? (await import('./internal/work')).workingPath(path) : null
 export const workingFolder = async (path: string): Promise<string | null> =>
-  (await import('./internal/work')).workingFolder(path)
+  __WEB_BACKEND__ ? (await import('./internal/work')).workingFolder(path) : null
 export const searchInternal = async (
   root: string,
   query: Query,
@@ -69,14 +84,17 @@ export const searchInternal = async (
   limit: number,
   onFound: (found: { hits: Hit[]; loose: FuzzyHit[] }) => void,
   excluded: readonly string[],
-): Promise<boolean> => (await import('./internal/search')).searchInternal(root, query, terms, limit, onFound, excluded)
+): Promise<boolean> =>
+  __WEB_BACKEND__
+    ? (await import('./internal/search')).searchInternal(root, query, terms, limit, onFound, excluded)
+    : absent()
 export const warmInternal = async (root: string): Promise<Warmth | null> =>
-  (await import('./internal/search')).warmInternal(root)
+  __WEB_BACKEND__ ? (await import('./internal/search')).warmInternal(root) : absent()
 export const exportSpace = async (
   root: string,
   name: string,
   metaOf: (path: string) => ItemMeta | null,
   leftOut: (path: string) => boolean,
   answer: DialogAnswer | undefined,
-): Promise<string | null> => (await import('./internal/export')).exportSpace(root, name, metaOf, leftOut, answer)
-export const ownKeys = () => import('./own-keys')
+): Promise<string | null> =>
+  __WEB_BACKEND__ ? (await import('./internal/export')).exportSpace(root, name, metaOf, leftOut, answer) : absent()

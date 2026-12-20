@@ -1376,7 +1376,6 @@
   "apps/desktop/src/lib/web-backend/src/internal/space.test.ts": 15,
   "apps/desktop/src/lib/web-backend/src/internal/spaces.test.ts": 29,
   "apps/desktop/src/lib/web-backend/src/internal/work.test.ts": 4,
-  "apps/desktop/src/lib/web-backend/src/own-keys.test.ts": 1,
   "apps/desktop/src/lib/web-backend/src/web/answers.test.ts": 2,
   "apps/desktop/src/lib/web-backend/src/web/asset-blobs.effect.test.ts": 1,
   "apps/desktop/src/lib/web-backend/src/web/assets-shown.effect.test.ts": 3,

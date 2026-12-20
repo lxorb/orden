@@ -17,6 +17,7 @@ export default defineConfig({
     __APP_COMMIT__: JSON.stringify('c0ffee1'),
     __CLAUDE_CODE__: 'true',
     __AI__: 'true',
+    __WEB_BACKEND__: 'true',
     __ORDEN_APP__: JSON.stringify('orden'),
     ...iconSetDefines('orden'),
   },
@@ -37,7 +38,12 @@ export default defineConfig({
       },
       ...APPS.map((app) => ({
         extends: true as const,
-        define: { __ORDEN_APP__: JSON.stringify(app), __AI__: 'false', ...iconSetDefines(app) },
+        define: {
+          __ORDEN_APP__: JSON.stringify(app),
+          __AI__: 'false',
+          __WEB_BACKEND__: 'false',
+          ...iconSetDefines(app),
+        },
         test: {
           name: app,
           css: true,

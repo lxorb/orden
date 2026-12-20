@@ -11,6 +11,7 @@
     "./indexed": "./src/indexed.ts",
     "./json-skim": "./src/json-skim.ts",
     "./note": "./src/scan-note.ts",
+    "./own-keys": "./src/own-keys.ts",
     "./own-pages": "./src/own-pages.ts",
     "./rows": "./src/note-rows.ts",
     "./search/find": "./src/search/find.ts",

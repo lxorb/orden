@@ -9,9 +9,11 @@ const DESKTOP = join(fileURLToPath(new URL('..', import.meta.url)), 'apps', 'des
 async function builtOf(app, platform = 'android') {
   process.env.ORDEN_APP = app
   process.env.TAURI_ENV_PLATFORM = platform
+  process.env.TAURI_ENV_TARGET_TRIPLE = platform === 'ios' ? 'aarch64-apple-ios' : 'aarch64-linux-android'
   const { build } = await import(pathToFileURL(createRequire(join(DESKTOP, 'package.json')).resolve('vite')).href)
   const built = await build({ root: DESKTOP, logLevel: 'silent', build: { write: false } })
   const held = new Map()
+  const behind = new Map()
   const parts = new Map()
   const rendered = []
   const files = []
@@ -26,12 +28,14 @@ async function builtOf(app, platform = 'android') {
         if (renderedLength > 0) rendered.push(file)
         const name = /\/src\/lib\/([^/]+)\//.exec(file)?.[1]
         if (name && renderedLength > 0) held.set(name, (held.get(name) ?? 0) + renderedLength)
+        if (name && renderedLength > 0 && !file.endsWith(`/src/lib/${name}/src/api.ts`))
+          behind.set(name, (behind.get(name) ?? 0) + renderedLength)
         const part = name ?? /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1]
         if (part) parts.set(part, (parts.get(part) ?? 0) + renderedLength)
       }
     }
   }
-  return { held, parts, rendered, files, bytes }
+  return { held, behind, parts, rendered, files, bytes }
 }
 async function modulesOf(app, platform = 'android') {
   return (await builtOf(app, platform)).held
@@ -47,6 +51,7 @@ const AI = [
   'agent-docs',
   'agent-protocol',
 ]
+const DOOR_ONLY = ['web-backend']
 const LEFT = JSON.parse(readFileSync(join(DESKTOP, 'left-out.json'), 'utf8'))
 const KEPT_OUT = Object.fromEntries(Object.entries(LEFT).map(([app, names]) => [app, [...AI, ...names]]))
 const ICON_SETS = JSON.parse(readFileSync(join(DESKTOP, 'icon-sets.json'), 'utf8'))
@@ -70,7 +75,7 @@ async function check(app) {
   const kept = KEPT_OUT[app]
   if (!kept) return [`${app} has no list of modules to keep out`]
   try {
-    const { held, parts, rendered, files, bytes } = await builtOf(app)
+    const { held, behind, parts, rendered, files, bytes } = await builtOf(app)
     const sets = Object.entries(ICON_SET_DATA)
       .filter(
         ([id, marks]) =>
@@ -90,6 +95,9 @@ async function check(app) {
       .map((file) => `${app} ships ${file}; every webview loads woff2, so ship that alone`)
     return [
       ...kept.filter((name) => held.has(name)).map((name) => `${app} carries ${name} (${held.get(name)} bytes)`),
+      ...DOOR_ONLY.filter((name) => behind.has(name)).map(
+        (name) => `${app} carries ${name} past its api.ts (${behind.get(name)} bytes)`,
+      ),
       ...sets,
       ...weight,
       ...fallbacks,
@@ -105,7 +113,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const one of app ? [app] : Object.keys(KEPT_OUT)) {
       const problems = await check(one)
       for (const problem of problems) console.error(problem)
-      if (!problems.length) console.log(`${one} carries none of: ${KEPT_OUT[one].join(', ')}`)
+      if (!problems.length) {
+        console.log(
+          `${one} carries none of: ${KEPT_OUT[one].join(', ')}; and of ${DOOR_ONLY.join(', ')} its api.ts alone`,
+        )
+      }
       failed ||= problems.length > 0
     }
     process.exit(failed ? 1 : 0)

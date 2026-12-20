@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import { carriesAi } from '../ai-build'
+import { carriesAi, carriesWebBackend } from '../carries'
 import { releaseHistory } from '../../../scripts/release-notes.mjs'
 
 const app = resolve(import.meta.dirname, '..')
@@ -67,5 +67,28 @@ describe('AI on the desktop only', () => {
   test('and no way into it', () => {
     expect(code.length).toBeGreaterThan(100)
     expect(WAYS_IN.filter((word) => code.some((one) => one.includes(word)))).toEqual([])
+  })
+})
+describe('the web backend out of what Tauri builds for a phone', () => {
+  test('every phone build of Tauri goes without it, a browser drive of a phone app and every other build with it', () => {
+    expect(carriesWebBackend('android', 'aarch64-linux-android')).toBe(false)
+    expect(carriesWebBackend('android', 'x86_64-linux-android')).toBe(false)
+    expect(carriesWebBackend('ios', 'aarch64-apple-ios-sim')).toBe(false)
+    expect(carriesWebBackend('android', '')).toBe(true)
+    expect(carriesWebBackend('', '')).toBe(true)
+    for (const [desktop, triple] of [
+      ['windows', 'x86_64-pc-windows-msvc'],
+      ['macos', 'aarch64-apple-darwin'],
+      ['linux', 'x86_64-unknown-linux-gnu'],
+    ])
+      expect(carriesWebBackend(desktop, triple)).toBe(true)
+  })
+  test('the web build carries it, its search worker too', () => {
+    const held = sources.map((one) => one.replace(/\\/g, '/'))
+    for (const file of ['web-backend/src/web/commands.ts', 'web-backend/src/web/search-worker.ts'])
+      expect(
+        held.some((one) => one.endsWith(file)),
+        file,
+      ).toBe(true)
   })
 })
