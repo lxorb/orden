@@ -22,6 +22,7 @@ describe('the module stands on its own', () => {
       'away',
       'crate',
       'handoff',
+      'parting',
       'platform',
       'seeded',
       'snapshots',

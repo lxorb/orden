@@ -9,6 +9,8 @@ import {
   meet,
   spacesOf,
   Kept,
+  type Later,
+  whenQuiet,
   without,
 } from '../../platform/src/api'
 
@@ -123,8 +125,8 @@ export class SpaceGraphSettings {
   private set spaces(value) {
     this.keeping.value = value
   }
-  private pushing: string[] = []
-  private readonly settling = afterQuiet(() => this.flush(), SETTLING)
+  private saving: Record<string, Later> = {}
+  private pushing: Record<string, Later> = {}
   private offering: string[] = []
   constructor(private readonly root: () => string | null) {}
   reread() {
@@ -202,15 +204,8 @@ export class SpaceGraphSettings {
     this.soon(root)
   }
   private soon(root: string) {
-    if (!this.pushing.includes(root)) this.pushing = [...this.pushing, root]
-    this.settling()
-  }
-  flush() {
-    this.settling.cancel()
-    const due = this.pushing
-    this.pushing = []
-    this.write()
-    for (const root of due) void this.push(root)
+    ;(this.saving[root] ??= afterQuiet(() => this.write(), SETTLING))()
+    ;(this.pushing[root] ??= whenQuiet(() => void this.push(root), SETTLING))()
   }
   private async push(root: string) {
     const { push } = await import('./pushing')

@@ -1,6 +1,7 @@
 import type { Read } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { SpaceChange, SpaceNews } from '../../../crate/src/api'
+import { settleUp, stillWriting, written } from '../../../parting/src/api'
 import { InternalFolder } from './folder'
 import { MemoryBytes } from './memory'
 import { carried, Mirror, type WorkDisk, workFolderOf } from './work'
@@ -347,6 +348,23 @@ describe("a kept space's working folder", () => {
     expect(text(disk.files.get('Theirs.md')?.bytes)).toBe('edited in the app')
     expect(disk.files.has('Removed.md')).toBe(false)
     expect(await folder.at('Removed.md')).toBeNull()
+  })
+  test('what it has seen is written when the app goes, not lost inside the wait', async () => {
+    const folder = await store()
+    await folder.write('Plan.md', 'one')
+    const disk = new Disk()
+    disk.saveSeen = (words) =>
+      Promise.resolve().then(() => {
+        disk.seen = words
+      })
+    const { mirror } = await started(folder, disk)
+    expect(disk.seen).toBeNull()
+    settleUp()
+    expect([stillWriting(), disk.seen]).toEqual([true, null])
+    await written()
+    expect(stillWriting()).toBe(false)
+    expect(Object.keys(JSON.parse(disk.seen ?? '{}') as object)).toEqual(['Plan.md'])
+    await mirror.stop()
   })
   test.each([
     ['will not read', (disk: Disk) => (disk.seenUnread = true)],

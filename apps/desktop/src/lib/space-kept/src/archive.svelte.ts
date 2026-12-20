@@ -7,6 +7,8 @@ import {
   type Folded,
   spacesOf,
   Kept,
+  type Later,
+  whenQuiet,
   without,
   coveredBy,
 } from '../../platform/src/api'
@@ -15,6 +17,7 @@ import { carried, moving } from '../../file-ops/src/api'
 export const STORAGE_KEY = 'orden:archived'
 export type ArchiveMap = Record<string, number>
 export const MOST_ARCHIVED = 1000
+const SETTLING = 700
 export function archiveMap(value: unknown): ArchiveMap {
   if (!isRecord(value)) return {}
   const kept: [string, number][] = []
@@ -45,7 +48,7 @@ export class Archive {
     this.keeping.value = value
   }
   private live = new WeakMap<ArchiveMap, ReadonlySet<string>>()
-  private pushing: Record<string, ReturnType<typeof setTimeout>> = {}
+  private pushing: Record<string, Later> = {}
   constructor(private readonly root: () => string | null) {}
   reread() {
     this.keeping.reread()
@@ -129,8 +132,11 @@ export class Archive {
     if (account === null) this.soon(root)
   }
   soon(root: string) {
-    clearTimeout(this.pushing[root])
-    this.pushing[root] = setTimeout(() => void import('./archive-map').then(({ send }) => send(this, root)), 700)
+    ;(this.pushing[root] ??= whenQuiet(() => void this.send(root), SETTLING))()
+  }
+  private async send(root: string) {
+    const { send } = await import('./archive-map')
+    await send(this, root)
   }
   private write() {
     this.keeping.write()

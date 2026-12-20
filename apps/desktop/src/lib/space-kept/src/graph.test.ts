@@ -16,6 +16,7 @@ import {
   SpaceGraphSettings,
   STORAGE_KEY,
 } from './graph.svelte'
+import { settleUp } from '../../parting/src/api'
 
 let writes = 0
 function memoryStorage(): Storage {
@@ -43,6 +44,7 @@ beforeEach(() => {
   graph = new SpaceGraphSettings(() => ROOT)
 })
 afterEach(() => {
+  settleUp()
   if (vi.isFakeTimers()) vi.clearAllTimers()
   vi.useRealTimers()
 })
@@ -121,7 +123,7 @@ describe('what a space says about its graph', () => {
   })
   test('and survives being read again, which is another window', () => {
     graph.set({ filter: 'tag:work', depth: 3 })
-    graph.flush()
+    settleUp()
     const again = new SpaceGraphSettings(() => ROOT)
     expect(again.here.filter).toBe('tag:work')
     expect(again.here.depth).toBe(3)
@@ -220,27 +222,32 @@ describe('what the account holds', () => {
     graph.adopt(ROOT, {}, 'u2')
     expect(graph.here.filter).toBe('mine')
   })
-  test('and a picture changed while the account could not hear it stays changed', async () => {
+  test('and a picture changed while the account could not hear it stays changed', () => {
     graph.adopt(ROOT, { filter: 'tag:work' }, 'u1')
     graph.set({ filter: 'plan' })
-    graph.flush()
-    await vi.dynamicImportSettled()
+    settleUp()
     graph.adopt(ROOT, { filter: 'tag:work' }, 'u1')
     expect(graph.here.filter).toBe('plan')
     expect(new SpaceGraphSettings(() => ROOT).here.filter).toBe('plan')
   })
 })
 describe('typing a filter', () => {
-  test('writes storage once when the typing stops, not once a letter', () => {
+  test('writes storage once when the typing stops, not once a letter, while another space types on', () => {
     vi.useFakeTimers()
     try {
+      let root = ROOT
+      graph = new SpaceGraphSettings(() => root)
       const before = writes
       for (const filter of ['t', 'ta', 'tag', 'tag:', 'tag:w', 'tag:wo', 'tag:work']) {
         graph.set({ filter })
       }
       expect(writes - before).toBe(0)
       expect(graph.here.filter).toBe('tag:work')
-      vi.advanceTimersByTime(2000)
+      root = '/other'
+      for (const filter of ['o', 'on', 'one', 'one ', 'one m', 'one mo', 'one mor', 'one more']) {
+        vi.advanceTimersByTime(200)
+        graph.set({ filter })
+      }
       expect(writes - before).toBe(1)
       expect(new SpaceGraphSettings(() => ROOT).here.filter).toBe('tag:work')
     } finally {
@@ -253,7 +260,7 @@ describe('typing a filter', () => {
       const before = writes
       graph.set({ filter: 'tag:work' })
       expect(writes - before).toBe(0)
-      graph.flush()
+      settleUp()
       expect(writes - before).toBe(1)
       vi.advanceTimersByTime(2000)
       expect(writes - before).toBe(1)

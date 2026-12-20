@@ -10,6 +10,8 @@ import {
   meet,
   spacesOf,
   Kept,
+  type Later,
+  whenQuiet,
   without,
   withOrWithout,
 } from '../../platform/src/api'
@@ -62,7 +64,7 @@ export class FolderIcons {
   private set spaces(value) {
     this.keeping.value = value
   }
-  private pushing: Record<string, ReturnType<typeof setTimeout>> = {}
+  private pushing: Record<string, Later> = {}
   private offering: string[] = []
   constructor(private readonly root: () => string | null) {}
   reread() {
@@ -191,13 +193,7 @@ export class FolderIcons {
     this.soon(root)
   }
   private soon(root: string) {
-    const held = this.pushing[root]
-    if (held !== undefined) clearTimeout(held)
-    const waiting = setTimeout(() => {
-      this.pushing = without(this.pushing, root)
-      void this.push(root)
-    }, SETTLING)
-    this.pushing = { ...this.pushing, [root]: waiting }
+    ;(this.pushing[root] ??= whenQuiet(() => void this.push(root), SETTLING))()
   }
   private async push(root: string) {
     const { keepsAll, push } = await import('./pushing')

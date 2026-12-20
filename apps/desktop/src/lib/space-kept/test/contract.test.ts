@@ -207,9 +207,9 @@ describe('what another window keeps', () => {
       open: () => {
         const store = new SpaceGraphSettings(() => MINE)
         return {
-          act: () => {
+          act: async () => {
             store.set({ filter: 'mine' })
-            store.flush()
+            await vi.waitFor(() => expect(saved('orden:graph')).toHaveProperty([MINE, 'settings', 'filter'], 'mine'))
           },
           seen: () => store.of(THEIRS).filter === 'theirs',
         }

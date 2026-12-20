@@ -3,6 +3,7 @@ import { copyName } from '@orden/markdown/note-name'
 import { numbered } from '@orden/markdown/paths'
 import type { Read } from '@orden/contracts'
 import {
+  afterQuiet,
   heldForLife,
   ifFree,
   locksHere,
@@ -12,6 +13,7 @@ import {
   lookThrough,
   sha256,
 } from '../../../platform/src/api'
+import { writing } from '../../../parting/src/api'
 import {
   invoke as crate,
   type Listed,
@@ -121,7 +123,7 @@ function parentsOf(rel: string): string[] {
 export class Mirror {
   private seen: Seen = {}
   private turn: Promise<unknown> = Promise.resolve()
-  private saving: ReturnType<typeof setTimeout> | undefined
+  private readonly saving = afterQuiet(() => writing(this.save()), SAVE_AFTER)
   private stops: (() => void)[] = []
   private stopped = false
   private unknown: { all: boolean; rels: Set<string> } | null = null
@@ -175,12 +177,10 @@ export class Mirror {
     return this.turn.then(() => undefined)
   }
   private keep() {
-    clearTimeout(this.saving)
-    this.saving = setTimeout(() => void this.save(), SAVE_AFTER)
+    this.saving()
   }
   private async save() {
-    clearTimeout(this.saving)
-    this.saving = undefined
+    this.saving.cancel()
     await this.disk.saveSeen(JSON.stringify(this.seen)).catch(() => undefined)
   }
   private storeBytes(rel: string): Promise<Uint8Array | null> {

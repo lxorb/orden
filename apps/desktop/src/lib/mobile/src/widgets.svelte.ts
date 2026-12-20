@@ -1,5 +1,5 @@
 import { shownWords } from '@orden/markdown/escapes'
-import { shownName, insideSpace, whenQuiet, frameWord, method, wordSaid } from '../../platform/src/api'
+import { shownName, insideSpace, afterQuiet, frameWord, method, wordSaid } from '../../platform/src/api'
 import { todos } from '../../tasks-model/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
 import { isTile } from '../../space-kept/src/api'
@@ -68,7 +68,7 @@ export function watchWidgets(): () => void {
     const { tasks } = await listed()
     today = todayRows(tasks)
   }
-  const reread = whenQuiet(() => void read(), 600)
+  const reread = afterQuiet(() => void read(), 600)
   void read()
   const stop = $effect.root(() => {
     $effect(() => {

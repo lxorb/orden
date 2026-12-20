@@ -1,6 +1,6 @@
 import { documentOf, type EditorView } from '@orden/editor'
 import { KEY, type Kept, type Level, type Look, NAMED, RENAMED } from './first-screen.svelte'
-import { keep, wordsHash } from '../../platform/src/api'
+import { afterQuiet, keep, wordsHash } from '../../platform/src/api'
 import { views } from '../../panes/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Frame } from '../../panes/src/api'
@@ -151,37 +151,18 @@ function keepScreen(view: EditorView): void {
   if (said !== written && keep(KEY, said)) written = said
 }
 function follow(view: EditorView): () => void {
-  let waiting: ReturnType<typeof setTimeout> | undefined
-  let idle = 0
-  const hasIdle = typeof requestIdleCallback === 'function'
-  const later = () => {
-    clearTimeout(waiting)
-    if (hasIdle) cancelIdleCallback(idle)
-    waiting = setTimeout(() => {
-      if (hasIdle) idle = requestIdleCallback(() => keepScreen(view), { timeout: QUIET })
-      else keepScreen(view)
-    }, QUIET)
-  }
+  const later = afterQuiet(() => keepScreen(view), QUIET)
   const changed = new MutationObserver(later)
   changed.observe(view.contentDOM, { childList: true, subtree: true, characterData: true })
   const resized = new ResizeObserver(later)
   resized.observe(view.scrollDOM)
   view.scrollDOM.addEventListener('scroll', later, { passive: true })
-  const hidden = () => {
-    if (document.visibilityState === 'hidden') keepScreen(view)
-  }
-  const leaving = () => keepScreen(view)
-  document.addEventListener('visibilitychange', hidden)
-  addEventListener('pagehide', leaving)
   later()
   return () => {
-    clearTimeout(waiting)
-    if (hasIdle) cancelIdleCallback(idle)
+    later.cancel()
     changed.disconnect()
     resized.disconnect()
     view.scrollDOM.removeEventListener('scroll', later)
-    document.removeEventListener('visibilitychange', hidden)
-    removeEventListener('pagehide', leaving)
   }
 }
 export function keepFirstScreens(held: Shown): void {
