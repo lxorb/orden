@@ -27,6 +27,51 @@ back() {
   fi
 }
 
+tauri_pin() {
+  local pin
+  pin=$(sed -n 's/^tauri = { version = "=\([^"]*\)".*/\1/p' "$app/linux/Cargo.toml" | head -1)
+  [ -n "$pin" ] || { echo "no tauri pin in $app/linux/Cargo.toml" >&2; exit 1; }
+  echo "$pin"
+}
+
+sums="$here/packaging/appimage/downloads.sha256"
+
+pinned() {
+  awk -v name="$1" '{ file = $2; sub(/.*\//, "", file) } file == name { print $1, $2 }' "$sums"
+}
+
+fetched() {
+  local sum url
+  read -r sum url < <(pinned "$1") || true
+  [ -n "${url:-}" ] || { echo "$sums pins no $1" >&2; exit 1; }
+  curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$tools/$1" "$url"
+  echo "$sum  $tools/$1" | sha256sum -c --quiet - || { echo "$url is not the $1 that $sums pins" >&2; exit 1; }
+  echo "$url"
+}
+
+held() {
+  local sum
+  read -r sum _ < <(pinned "$1") || true
+  echo "$sum  $2" | sha256sum -c --quiet - || { echo "$2 is not the $1 that $sums pins" >&2; exit 1; }
+  echo "$2 is the $1 that $sums pins"
+}
+
+appimage_asked() {
+  local bundles=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --no-bundle) return 1 ;;
+      --bundles | -b)
+        bundles="${2:-}"
+        shift
+        ;;
+      --bundles=*) bundles="${1#*=}" ;;
+    esac
+    shift
+  done
+  [ -z "$bundles" ] || [[ ",$bundles," == *,appimage,* ]]
+}
+
 case "${1:-use}" in
   use) use ;;
   back) back ;;
@@ -39,11 +84,7 @@ case "${1:-use}" in
   tauri)
     use
     shift
-    pin=$(sed -n 's/^tauri = { version = "=\([^"]*\)".*/\1/p' "$app/linux/Cargo.toml" | head -1)
-    [ -n "$pin" ] || { echo "no tauri pin in $app/linux/Cargo.toml" >&2; exit 1; }
-    sharun=https://raw.githubusercontent.com/FabianLars/Anylinux-AppImages/3e280d1b2270fecfcb2c2c823b490c782ecf1277/useful-tools/lib
-    export ANYLINUX_LIB_SOURCE="${ANYLINUX_LIB_SOURCE:-$sharun/anylinux.c}"
-    export GTK_CLASS_FIX_SOURCE="${GTK_CLASS_FIX_SOURCE:-$sharun/gtk-class-fix.c}"
+    pin=$(tauri_pin)
     case "$(uname -s):${1:-}" in
       Linux:build | Linux:bundle)
         lib="/usr/lib/$(uname -m)-linux-gnu"
@@ -67,7 +108,49 @@ case "${1:-use}" in
         ;;
     esac
     cd "$here/apps/desktop"
-    exec npx --yes "@tauri-apps/cli@$pin" "$@"
+    if [ "$(uname -s)" != Linux ] || { [ "${1:-}" != build ] && [ "${1:-}" != bundle ]; } || ! appimage_asked "$@"; then
+      exec npx --yes "@tauri-apps/cli@$pin" "$@"
+    fi
+    arch=$(uname -m)
+    tools="${XDG_CACHE_HOME:-$HOME/.cache}/orden-appimage"
+    mkdir -p "$tools"
+    fetched quick-sharun.sh >/dev/null
+    fetched "appimagetool-$arch-linux" >/dev/null
+    chmod +x "$tools/appimagetool-$arch-linux"
+    SHARUN_LINK=$(fetched "sharun-$arch")
+    ANYLINUX_LIB_SOURCE=$(fetched anylinux.c)
+    GTK_CLASS_FIX_SOURCE=$(fetched gtk-class-fix.c)
+    fetched vulkan-check.hook >/dev/null
+    export SHARUN_LINK ANYLINUX_LIB_SOURCE GTK_CLASS_FIX_SOURCE APPIMAGETOOL="$tools/appimagetool-$arch-linux"
+    export ONELF_LINK=https://invalid.invalid/onelf CROSS_LIBC_DLOPEN_REPO=https://invalid.invalid/cross-libc-dlopen.git \
+      LD_PRELOAD_OPEN=https://invalid.invalid/pathmap.git
+    set -- "$@" --config "{\"bundle\":{\"linux\":{\"appimage\":{\"files\":{\"/bin/vulkan-check.hook\":\"$tools/vulkan-check.hook\"}}}}}"
+    : >"$tools/started"
+    npx --yes "@tauri-apps/cli@$pin" "$@" 2>&1 | tee "$tools/tauri.log"
+    sed 's/\x1b\[[0-9;]*m//g' "$tools/tauri.log" | grep -o 'Downloading https://[^[:space:]]*' | cut -d' ' -f2 | sort -u |
+      while read -r url; do
+        awk -v url="$url" '$2 == url { found = 1 } END { exit !found }' "$sums" ||
+          { echo "the build downloaded $url, which $sums does not pin" >&2; exit 1; }
+      done
+    find "$app/target" -path '*/bundle/appimage/*.AppImage' -newer "$tools/started" | while read -r image; do
+      held quick-sharun.sh "${XDG_CACHE_HOME:-$HOME/.cache}/tauri/quick-sharun.sh"
+      work=$(mktemp -d)
+      mkdir "$work/sharun" "$work/hooks"
+      (cd "$work/sharun" && "$image" --appimage-extract sharun >/dev/null)
+      (cd "$work/hooks" && "$image" --appimage-extract 'bin/*.hook' >/dev/null)
+      held "sharun-$arch" "$work/sharun/squashfs-root/sharun"
+      for hook in "$work"/hooks/squashfs-root/bin/*.hook; do
+        case "${hook##*/}" in
+          01-path-mapping-hardcoded.hook) ;;
+          fix-namespaces.hook)
+            cmp -s "$hook" "$here/packaging/appimage/fix-namespaces.hook" ||
+              { echo "the AppImage's fix-namespaces.hook is not the one packaging/appimage holds" >&2; exit 1; }
+            ;;
+          *) held "${hook##*/}" "$hook" ;;
+        esac
+      done
+      rm -rf "$work"
+    done
     ;;
   cef)
     dir="${2:-$HOME/.cache/orden-cef}"

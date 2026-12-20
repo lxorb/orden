@@ -133,8 +133,6 @@ jobs:
       - name: Build the app
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
           ROLLING: ${{ needs.version.outputs.rolling }}
           ORDEN_RELEASE: ${{ (needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-')) && 'stable' || ((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/unstable') && 'unstable' || '') }}
         run: |
@@ -142,6 +140,8 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             export CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
           fi
+          export TAURI_SIGNING_PRIVATE_KEY="$RUNNER_TEMP/stand-in.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
+          bash scripts/linux-cef.sh tauri signer generate --ci -f -w "$TAURI_SIGNING_PRIVATE_KEY" >/dev/null
           bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} \
             --ignore-version-mismatches \
             --config '{"version":"${{ needs.version.outputs.version }}"}' \
@@ -285,12 +285,12 @@ jobs:
       - name: Build the app
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
           ROLLING: ${{ needs.version.outputs.rolling }}
           ORDEN_RELEASE: ${{ (needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-')) && 'stable' || ((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/unstable') && 'unstable' || '') }}
         run: |
           source scripts/edge-profile.sh
+          export TAURI_SIGNING_PRIVATE_KEY="$RUNNER_TEMP/stand-in.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
+          bash scripts/linux-cef.sh tauri signer generate --ci -f -w "$TAURI_SIGNING_PRIVATE_KEY" >/dev/null
           bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} \
             --ignore-version-mismatches \
             --config '{"version":"${{ needs.version.outputs.version }}"}'
@@ -352,9 +352,44 @@ jobs:
           exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
           python3 scripts/opencode-app-drive.py --identifier so.orden.Orden --exe "$app/Contents/MacOS/$exe"
 
+  sign:
+    needs: [version, build, mac]
+    if: ${{ !cancelled() && needs.build.result != 'failure' && needs.mac.result != 'failure' && (needs.build.result == 'success' || needs.mac.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { path: bundles, pattern: 'orden-*' }
+
+      - name: The signer, as its lock pins it
+        working-directory: scripts/signer
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Sign the updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: node scripts/updater-sign.mjs sign bundles "${{ needs.version.outputs.version }}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signatures
+          if-no-files-found: error
+          path: bundles/**/*.sig
+
   publish:
-    needs: [version, draft, build, mac, mac-intel]
-    if: ${{ !cancelled() && needs.draft.result != 'failure' && needs.build.result == 'success' && needs.mac.result == 'success' && needs.mac-intel.result == 'success' && needs.version.outputs.full == 'true' && (github.ref == 'refs/heads/unstable' || startsWith(github.ref, 'refs/tags/v')) }}
+    needs: [version, draft, build, mac, mac-intel, sign]
+    if: ${{ !cancelled() && needs.draft.result != 'failure' && needs.build.result == 'success' && needs.mac.result == 'success' && needs.mac-intel.result == 'success' && needs.sign.result == 'success' && needs.version.outputs.full == 'true' && (github.ref == 'refs/heads/unstable' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -368,6 +403,19 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with: { path: artifacts, pattern: 'orden-*' }
+
+      - name: Only the sign job's signatures
+        run: |
+          find artifacts -name '*.sig' | sort > "$RUNNER_TEMP/signed"
+          find artifacts -name '*.sig' -delete
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: { path: artifacts, name: signatures }
+
+      - name: Every update is signed with the key the app trusts
+        run: |
+          find artifacts -name '*.sig' | sort | diff "$RUNNER_TEMP/signed" -
+          node scripts/updater-sign.mjs check artifacts "$VERSION"
 
       - name: Name the downloads for humans
         run: node scripts/name-assets.mjs artifacts "$VERSION"
@@ -531,7 +579,7 @@ jobs:
       package: orden-unstable
 
   failed:
-    needs: [version, draft, build, hover, mac, mac-intel, caches, publish, apt, rpm, snap, linux, nix-edge, nix]
+    needs: [version, draft, build, hover, mac, mac-intel, caches, sign, publish, apt, rpm, snap, linux, nix-edge, nix]
     if: ${{ failure() && needs.version.outputs.full == 'true' && (github.ref == 'refs/heads/unstable' || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     permissions:

@@ -1,7 +1,8 @@
 import { readdirSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { SIGNED } from './update-kinds.mjs'
 
-const KINDS = ['.app.tar.gz', '-setup.exe', '.AppImage', '.msi', '.dmg', '.deb', '.rpm']
+const KINDS = [...SIGNED, '.dmg']
 const [, , root, given] = process.argv
 if (!root || !given) {
   console.error('usage: name-assets.mjs <artifacts-dir> <version>')

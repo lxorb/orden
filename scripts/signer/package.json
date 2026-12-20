@@ -1,0 +1,7 @@
+{
+  "name": "orden-signer",
+  "private": true,
+  "dependencies": {
+    "@tauri-apps/cli": "3.0.0-alpha.5"
+  }
+}

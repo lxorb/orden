@@ -1,0 +1,8 @@
+9704dbcc9c75a9e77d8ffffe00f480b72d7a7fa91ea9d11698043f88f9fecdaf  https://raw.githubusercontent.com/FabianLars/Anylinux-AppImages/refs/heads/main/useful-tools/quick-sharun.sh
+f50650ad96d177559bdd0737df509fa20bd4af08887631c738fc1f31bfac185f  https://raw.githubusercontent.com/FabianLars/Anylinux-AppImages/3e280d1b2270fecfcb2c2c823b490c782ecf1277/useful-tools/lib/anylinux.c
+a6e259e43522e56030f829a5e31bef1e197bee1c9366762f944e176ea8e39807  https://raw.githubusercontent.com/FabianLars/Anylinux-AppImages/3e280d1b2270fecfcb2c2c823b490c782ecf1277/useful-tools/lib/gtk-class-fix.c
+76fa49f9cfd37ef80c5c41262675717cf5e62096cfe4dd39717e2162744fe746  https://raw.githubusercontent.com/FabianLars/Anylinux-AppImages/3e280d1b2270fecfcb2c2c823b490c782ecf1277/useful-tools/hooks/vulkan-check.hook
+7eccc3c0371ae1b5493c05d551c559b5c8678517bed79e571dd471960a12d941  https://github.com/pkgforge-dev/appimagetool/releases/download/0.7.1/appimagetool-x86_64-linux
+a086fc96c142773100bd334ee6b5797b4378b93301855c296f1a806945f435ca  https://github.com/pkgforge-dev/appimagetool/releases/download/0.7.1/appimagetool-aarch64-linux
+826bb0da3824daca97d710e4120074fcbdde82550e98516e4f35c5e653611169  https://github.com/pkgforge-dev/sharun/releases/download/2.3.0/sharun-x86_64
+d61e074e258c0b017f9af3db3afc82db6e9b0f7dfdaed690d6560e5562af8743  https://github.com/pkgforge-dev/sharun/releases/download/2.3.0/sharun-aarch64
