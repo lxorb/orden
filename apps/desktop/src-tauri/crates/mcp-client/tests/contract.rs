@@ -214,11 +214,13 @@ impl Shared {
                 return true;
             }
             let left = LONG.saturating_sub(started.elapsed());
-            if left.is_zero() {
+            let held = self.told.0.lock().expect("told");
+            let (held, waited) =
+                self.told.1.wait_timeout_while(held, left, |now| *now == seen).expect("told");
+            drop(held);
+            if waited.timed_out() {
                 return false;
             }
-            let held = self.told.0.lock().expect("told");
-            drop(self.told.1.wait_timeout_while(held, left, |now| *now == seen).expect("told"));
         }
     }
 }
