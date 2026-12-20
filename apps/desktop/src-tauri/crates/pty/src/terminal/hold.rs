@@ -16,6 +16,7 @@ use super::wire;
 
 pub const MODE: &str = "terminal-hold";
 pub const SPEC: &str = "ORDEN_HOLD";
+const APART: &str = "ORDEN_HOLD_APART";
 const SAID: &str = "orden-hold ";
 const REFUSED: &str = "orden-hold-refused ";
 const KEPT: usize = 4 << 20;
@@ -269,12 +270,30 @@ pub fn serve() -> i32 {
     else {
         return 2;
     };
-    on_its_own();
-    let told = hold(spec, |said| {
+    let say = |said: String| {
         let mut out = std::io::stdout();
         let _ = writeln!(out, "{said}").and_then(|()| out.flush());
-    });
-    i32::from(told.is_err())
+    };
+    if std::env::var_os(APART).is_none() {
+        let apart = apart();
+        if let Err(error) = &apart {
+            say(format!("{REFUSED}{error}"));
+        }
+        return i32::from(apart.is_err());
+    }
+    on_its_own();
+    i32::from(hold(spec, say).is_err())
+}
+fn apart() -> Result<(), String> {
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let mut command = Command::new(program);
+    command
+        .args(std::env::args_os().skip(1))
+        .env(APART, "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::null());
+    spawned(&mut command).map(drop).map_err(|error| error.to_string())
 }
 #[cfg(unix)]
 #[allow(unsafe_code)]
@@ -357,6 +376,7 @@ fn open(spec: &Spec) -> Result<Opened, String> {
     let mut command = CommandBuilder::new(&spec.program);
     command.args(&spec.args);
     command.env_remove(SPEC);
+    command.env_remove(APART);
     for (name, value) in orden_base::outside::env() {
         match value {
             Some(value) => command.env(name, value),
