@@ -48,12 +48,11 @@ pub async fn pass_stretch(
     let secret = Zeroizing::new(secret);
     let salt =
         STANDARD.decode(salt.as_bytes()).map_err(|_| "the salt is not base64".to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    orden_base::lane::off_the_runtime(move || {
         let key = secret_stretched(secret.as_bytes(), &salt, m, t, p)?;
         Ok(STANDARD.encode(key.as_ref()))
     })
     .await
-    .map_err(|_| "the secret could not be secret_stretched".to_string())?
 }
 #[cfg(test)]
 mod tests {
