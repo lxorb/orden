@@ -463,6 +463,31 @@ def updated(it: Drive, base: str) -> None:
         it.fail(f"an update was told as {after} and then {again}, not as one update each: {wanted}")
     if old.exists():
         it.fail(f"the older version's folder stayed once no web data loaded from it: {sorted(one.name for one in old.parent.iterdir())}")
+    removed_unopened(it, base)
+def removed_unopened(it: Drive, base: str) -> None:
+    it.step("removed while a note's own web data is not open: that web data drops it once it opens, and no web data keeps it")
+    it.start(again=True)
+    for tab in it.eval("return orden.workspace.tabs.filter((tab) => tab.apart).map((tab) => tab.id)"):
+        it.eval(f"orden.workspace.close({json.dumps(tab)}); return true")
+    time.sleep(2)
+    left(it)
+    it.start(again=True)
+    it.turned("extensions_remove", {"id": ID})
+    tab = it.opened(f"{base}/apart")
+    it.separate(tab)
+    until = time.monotonic() + 30
+    while it.runs(tab, "/apart", f"apart{int(time.monotonic() * 1000)}"):
+        if time.monotonic() >= until:
+            it.fail("removed while a note's own web data was not open, it still runs there once that web data opens")
+    left(it)
+    if entry(it):
+        it.fail(f"a web data still keeps the removed extension: {json.dumps(entry(it))}")
+    it.start(again=True)
+    it.turned("extensions_list", {})
+    left(it)
+    folder = it.config / "extensions" / ID
+    if folder.exists():
+        it.fail(f"the removed extension's folder stayed once no web data loaded from it: {sorted(one.name for one in folder.iterdir())}")
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)

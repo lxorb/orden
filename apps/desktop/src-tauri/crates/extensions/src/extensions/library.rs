@@ -49,15 +49,8 @@ pub fn key(path: &Path) -> String {
     orden_base::paths::path_key(Path::new(&text))
 }
 pub fn write(root: &Path, list: &[Kept]) -> Result<(), String> {
-    written(&root.join(LIST), &serde_json::to_string_pretty(list).map_err(|e| e.to_string())?)
-}
-fn written(path: &Path, text: &str) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    }
-    let beside = path.with_extension("json.new");
-    fs::write(&beside, text).map_err(|error| error.to_string())?;
-    fs::rename(&beside, path).map_err(|error| error.to_string())
+    let text = serde_json::to_string_pretty(list).map_err(|error| error.to_string())?;
+    orden_base::paths::write_atomically(&root.join(LIST), text.as_bytes())
 }
 pub fn plain_version(version: &str) -> bool {
     !version.is_empty()
@@ -94,7 +87,9 @@ fn unpack_with(
 ) -> Result<String, String> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let home = root.join(id);
-    fs::create_dir_all(&home).map_err(|error| error.to_string())?;
+    if home_of(root, id).is_none() {
+        fs::create_dir(&home).map_err(|error| error.to_string())?;
+    }
     let making = home.join(format!(
         ".unpacking-{}-{}",
         std::process::id(),
@@ -129,14 +124,27 @@ fn unpack_with(
     }
     Ok(version)
 }
-pub fn prune(root: &Path, id: &str, keep: &str) {
-    let Ok(entries) = fs::read_dir(root.join(id)) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy() != keep {
-            let _ = fs::remove_dir_all(entry.path());
+fn home_of(root: &Path, id: &str) -> Option<PathBuf> {
+    let home = root.join(id);
+    let real = fs::symlink_metadata(&home).is_ok_and(|about| about.is_dir());
+    (super::link::is_id(id) && real).then_some(home)
+}
+fn cleared(home: &Path, current: Option<&str>, held: &[String]) {
+    for version in fs::read_dir(home).into_iter().flatten().flatten() {
+        let path = version.path();
+        let kept =
+            current == Some(&*version.file_name().to_string_lossy()) || held.contains(&key(&path));
+        if !kept {
+            let _ = fs::remove_dir_all(path);
         }
+    }
+    if current.is_none() {
+        let _ = fs::remove_dir(home);
+    }
+}
+pub fn prune(root: &Path, id: &str, keep: &str) {
+    if let Some(home) = home_of(root, id) {
+        cleared(&home, Some(keep), &[]);
     }
 }
 pub fn dropped(root: &Path, list: &[Kept], id: &str) -> Result<(), String> {
@@ -147,12 +155,12 @@ pub fn dropped(root: &Path, list: &[Kept], id: &str) -> Result<(), String> {
     {
         stopped(&folder);
     }
-    forget(root, id);
+    forget(root, id, Some(&[]));
     Ok(())
 }
-pub fn forget(root: &Path, id: &str) {
-    if super::link::is_id(id) {
-        let _ = fs::remove_dir_all(root.join(id));
+pub fn forget(root: &Path, id: &str, held: Option<&[PathBuf]>) {
+    if let (Some(home), Some(held)) = (home_of(root, id), held) {
+        cleared(&home, None, &held.iter().map(|one| key(one)).collect::<Vec<_>>());
     }
 }
 pub fn tidy(root: &Path) {
@@ -165,20 +173,9 @@ pub fn tidy_keeping(root: &Path, held: Option<&[PathBuf]>) {
     let held: Vec<String> = held.iter().map(|one| key(one)).collect();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if !entry.path().is_dir() || !super::link::is_id(&name) {
-            continue;
-        }
-        let current = list.iter().find(|one| one.id == name).map(|one| one.version.as_str());
-        for version in fs::read_dir(entry.path()).into_iter().flatten().flatten() {
-            let path = version.path();
-            let kept = current == Some(&*version.file_name().to_string_lossy())
-                || held.contains(&key(&path));
-            if !kept {
-                let _ = fs::remove_dir_all(path);
-            }
-        }
-        if current.is_none() {
-            let _ = fs::remove_dir(entry.path());
+        if let Some(home) = home_of(root, &name) {
+            let current = list.iter().find(|one| one.id == name).map(|one| one.version.as_str());
+            cleared(&home, current, &held);
         }
     }
 }
@@ -390,6 +387,59 @@ mod amo_tests {
             assert!(read(root).is_err(), "{broken}");
             tidy(root);
             assert!(folder_of(root, &id, "1.0").is_dir(), "{broken}");
+        }
+    }
+    #[test]
+    fn a_removed_extension_s_folder_stays_while_a_web_data_still_loads_from_it() {
+        let root = tempfile::tempdir().expect("a folder");
+        let root = root.path();
+        let id = "a".repeat(32);
+        for version in ["1.0", "1.1"] {
+            std::fs::create_dir_all(folder_of(root, &id, version)).expect("a folder");
+        }
+        super::forget(root, &id, None);
+        assert!(folder_of(root, &id, "1.0").is_dir() && folder_of(root, &id, "1.1").is_dir());
+        super::forget(root, &id, Some(&[folder_of(root, &id, "1.1")]));
+        assert!(!folder_of(root, &id, "1.0").exists());
+        assert!(folder_of(root, &id, "1.1").is_dir());
+        super::forget(root, &id, Some(&[]));
+        assert!(!root.join(&id).exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_extension_home_is_never_followed_into() {
+        let home = tempfile::tempdir().expect("a folder");
+        let root = home.path().join("root");
+        let elsewhere = home.path().join("elsewhere");
+        for version in ["0.9", "1.0"] {
+            std::fs::create_dir_all(elsewhere.join(version)).expect("a folder");
+            std::fs::write(elsewhere.join(version).join("manifest.json"), "{}").expect("a file");
+        }
+        std::fs::create_dir_all(&root).expect("a root");
+        let archive = zip(&[(
+            "manifest.json",
+            br#"{"manifest_version": 3, "name": "Pass", "version": "0.9"}"#,
+        )]);
+        let (bytes, id) = crx::tests::crx(&archive);
+        std::os::unix::fs::symlink(&elsewhere, root.join(&id)).expect("a link");
+        let kept = Kept {
+            id: id.clone(),
+            store: Store::Chrome,
+            version: "1.0".to_owned(),
+            enabled: true,
+            pinned: true,
+            addon: None,
+        };
+        write(&root, std::slice::from_ref(&kept)).expect("written");
+        tidy(&root);
+        super::prune(&root, &id, "1.0");
+        super::forget(&root, &id, Some(&[]));
+        write(&root, &[]).expect("written");
+        tidy(&root);
+        let checked = crx::checked(&bytes, &id, None).expect("checked");
+        assert!(unpack_checked(&root, &checked).is_err());
+        for version in ["0.9", "1.0"] {
+            assert!(elsewhere.join(version).join("manifest.json").is_file(), "{version}");
         }
     }
     #[test]

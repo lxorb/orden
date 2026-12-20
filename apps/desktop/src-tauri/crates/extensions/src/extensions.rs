@@ -461,7 +461,9 @@ pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String>
         went(&id, None);
         if let Some(one) = &ours {
             library::stopped(&library::folder_of(&root, &one.id, &one.version));
-            library::forget(&root, &id);
+            let held =
+                orden_web::engine::root(&app).ok().and_then(|at| chromium::held_on_disk(&at));
+            library::forget(&root, &id, held.as_deref());
         }
         let _ = listed(&app);
         changed(&app);
@@ -905,6 +907,16 @@ mod tests {
         let read = body.find("chromium::installed(app)").expect("what Chromium has");
         let written = body.find("*PENDING.write()").expect("what waits for a restart");
         assert!(held < read && read < written, "{body}");
+    }
+    #[test]
+    fn a_removed_extension_s_folder_stays_while_a_web_data_not_open_still_loads_from_it() {
+        let source = include_str!("extensions.rs").replace('\r', "");
+        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
+        let removing = code.split("pub async fn extensions_remove(").nth(1).unwrap_or_default();
+        let removing = removing.split("\n}\n").next().unwrap_or_default();
+        let held = removing.find("chromium::held_on_disk(").expect("what web data load from");
+        let forgot = removing.find("library::forget(&root, &id, held.as_deref())").expect("kept");
+        assert!(held < forgot, "{removing}");
     }
     #[test]
     fn a_web_data_is_aligned_with_a_change_only_once_orden_has_kept_it() {
