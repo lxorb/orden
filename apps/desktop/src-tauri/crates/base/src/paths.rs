@@ -563,7 +563,7 @@ fn served_from_here(share: &Path) -> Option<bool> {
         FileRemoteProtocolInfo, GetFileInformationByHandleEx, FILE_FLAG_BACKUP_SEMANTICS,
         FILE_READ_ATTRIBUTES, FILE_REMOTE_PROTOCOL_INFO,
     };
-    use windows::Win32::System::WindowsProgramming::REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK;
+    const REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK: u32 = 1;
     #[repr(C, align(8))]
     struct Said(FILE_REMOTE_PROTOCOL_INFO);
 
