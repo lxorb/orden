@@ -24,9 +24,6 @@ const SPAWNS_BLOCKING: &[(&str, usize)] = &[
     ("crates/documents/src/pdf.rs", 1),
     ("crates/extensions/src/extensions.rs", 8),
     ("crates/extensions/src/extensions/popup.rs", 1),
-    ("crates/system/src/fonts.rs", 1),
-    ("crates/system/src/link_preview.rs", 1),
-    ("crates/system/src/system_update.rs", 1),
     ("crates/web/src/page_carry.rs", 2),
     ("crates/web/src/web_certificate.rs", 1),
     ("crates/web/src/web_certificate/separately.rs", 1),
@@ -45,7 +42,6 @@ const WAITS_ON_THE_RUNTIME: &[(&str, usize)] = &[
     ("crates/notes/src/notes.rs", 3),
     ("crates/notes/src/spaces.rs", 2),
     ("crates/opencode/src/engine.rs", 11),
-    ("crates/system/src/system_update.rs", 4),
 ];
 
 #[derive(Default, Debug, PartialEq, Eq)]

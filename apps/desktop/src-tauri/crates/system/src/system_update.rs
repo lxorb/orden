@@ -31,6 +31,7 @@ fn through_the_system(_: Webview, _: &str, _: &str) -> std::future::Ready<Result
 mod linux {
     use std::path::{Path, PathBuf};
 
+    use orden_base::lane::off_the_runtime;
     use tauri::utils::config::BundleType;
     use tauri::{Manager, Webview};
     use tauri_plugin_updater::UpdaterExt;
@@ -54,11 +55,15 @@ mod linux {
                 })
             }
         };
-        let zypper = Path::new("/usr/bin/zypper").exists();
+        let (zypper, repository) = off_the_runtime(|| {
+            let zypper = Path::new("/usr/bin/zypper").exists();
+            (zypper, SOURCES.iter().any(|folder| names_ours(Path::new(folder))))
+        })
+        .await;
         let told = command(
             format,
             zypper,
-            SOURCES.iter().any(|folder| names_ours(Path::new(folder))),
+            repository,
             &release_url(version, std::env::consts::ARCH, format),
         );
         let not = |reason: String, refused: bool| NotUpdated {
@@ -72,7 +77,7 @@ mod linux {
             Failure::Failed(reason) => not(reason, false),
         };
         let wanted = version.to_owned();
-        let from_repository = blocking(move || {
+        let from_repository = off_the_runtime(move || {
             PackageKit::system()?.update_from_repository(PACKAGE, &wanted, format)
         })
         .await
@@ -95,20 +100,16 @@ mod linux {
             .map_err(|error| not(error.to_string(), false))?
             .join("update");
         let path = folder.join(file);
-        std::fs::create_dir_all(&folder)
-            .and_then(|()| std::fs::write(&path, bytes))
-            .map_err(|error| not(format!("{}: {error}", path.display()), false))?;
-        let installing = path.clone();
-        let installed = blocking(move || PackageKit::system()?.install_file(&installing)).await;
-        let _ = std::fs::remove_file(&path);
-        installed.map_err(failed)
-    }
-    async fn blocking<T: Send + 'static>(
-        work: impl FnOnce() -> Result<T, Failure> + Send + 'static,
-    ) -> Result<T, Failure> {
-        tauri::async_runtime::spawn_blocking(work)
-            .await
-            .map_err(|error| Failure::Failed(error.to_string()))?
+        off_the_runtime(move || {
+            std::fs::create_dir_all(&folder)
+                .and_then(|()| std::fs::write(&path, bytes))
+                .map_err(|error| Failure::Failed(format!("{}: {error}", path.display())))?;
+            let installed = PackageKit::system().and_then(|system| system.install_file(&path));
+            let _ = std::fs::remove_file(&path);
+            installed
+        })
+        .await
+        .map_err(failed)
     }
     async fn fetched(
         webview: &Webview,

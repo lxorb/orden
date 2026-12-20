@@ -9,7 +9,7 @@ pub struct Family {
 }
 #[tauri::command]
 pub async fn font_families() -> Vec<Family> {
-    tauri::async_runtime::spawn_blocking(|| {
+    orden_base::lane::off_the_runtime(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
         families(db.faces().map(|face| {
@@ -18,7 +18,6 @@ pub async fn font_families() -> Vec<Family> {
         }))
     })
     .await
-    .unwrap_or_default()
 }
 fn families(faces: impl Iterator<Item = (String, bool)>) -> Vec<Family> {
     let mut found: BTreeMap<String, (String, bool)> = BTreeMap::new();
