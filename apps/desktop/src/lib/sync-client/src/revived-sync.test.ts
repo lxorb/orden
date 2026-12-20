@@ -11,10 +11,6 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
 const { calledAlso, revived } = await import('./revived')
 const settle: Step = { t: 'wait', ticks: 40 }
-interface Seeing {
-  entryAt(path: string): { id: string; seq: number | null } | null
-  removing(path: string, run: () => Promise<unknown>): Promise<void>
-}
 test('a locked note deleted here and brought back by an edit elsewhere is locked again', async () => {
   const root = '/sim/d1'
   const note = `${root}/Plan.md`
@@ -38,13 +34,14 @@ test('a locked note deleted here and brought back by an edit elsewhere is locked
     device: (id, clock, random, seeded) => {
       const device = new EngineDevice(id, clock, random, seeded)
       if (id !== 'd1') return device
-      const reach = device as unknown as { engine: Seeing; starting: Promise<void> }
+      let started: Awaited<ReturnType<EngineDevice['engineNow']>> = null
       const tracked = (path: string) => {
-        const entry = reach.engine.entryAt(path)
+        const entry = started?.entryAt(path)
         return entry?.seq == null ? undefined : entry.id
       }
-      void reach.starting.then(() => {
-        const live = reach.engine
+      void device.engineNow().then((live) => {
+        if (!live) return
+        started = live
         const removing = live.removing.bind(live)
         live.removing = async (path, run) => {
           let back = ''

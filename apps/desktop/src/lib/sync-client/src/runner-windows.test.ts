@@ -1,7 +1,9 @@
 import '../../sync-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Said } from '../../platform/src/windows'
+import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { memoryStorage } from '../test/memory-storage'
+import { freshDevice } from '../test/sim-device'
 
 vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
@@ -33,6 +35,8 @@ vi.mock('./store', async (importOriginal) => ({
     return Promise.resolve()
   },
 }))
+const worlds = vi.hoisted(() => ({ made: (): unknown => null }))
+vi.mock('./app-world', () => ({ appWorld: () => worlds.made() }))
 const leaving = vi.hoisted(() => ({ asked: 0 }))
 vi.mock('./left', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./left')>()),
@@ -89,13 +93,52 @@ const { other, windows } = (await import('../../platform/src/windows')) as unkno
   other: import('../../platform/src/windows').Windows
   windows: import('../../platform/src/windows').Windows
 }
-const { runner } = await import('./runner.svelte')
+const { MemoryDisk, MemoryStore, put, runner } = await import('./api')
 const { account } = await import('../../accounts/src/account.svelte')
+const { workspace } = await import('../../workspace/src/api')
 const flush = async () => {
   for (let at = 0; at < 30; at += 1) await Promise.resolve()
 }
 const signedInAs = (id: string) => {
   account.user = { id } as never
+}
+const leading = async (id: string, store = new MemoryStore(`device-${id}`), world?: unknown) => {
+  opening.open = () => Promise.resolve(store.open())
+  const disk = new MemoryDisk()
+  worlds.made = () =>
+    world ?? {
+      disk,
+      account: { ask: () => Promise.resolve(null) },
+      name: 'here',
+      now: () => 1000,
+      random: Math.random,
+      digest: (text: string) => Promise.resolve(text),
+      join: (root: string, path: string) => `${root}/${path}`,
+      foldsCase: true,
+      platform: 'other',
+    }
+  const page = { addEventListener: () => undefined, removeEventListener: () => undefined }
+  vi.stubGlobal('window', page)
+  vi.stubGlobal('document', { ...page, hidden: false, visibilityState: 'visible' })
+  signedInAs(id)
+  await runner.start()
+  const engine = runner.engine
+  if (!engine) throw new Error('the window did not take the engine')
+  return { engine, disk }
+}
+const following = async (id: string, answers: Record<string, unknown>) => {
+  signedInAs(id)
+  locks.busy(`orden-sync:${id}`)
+  void runner.start()
+  const asked: unknown[] = []
+  stops.push(
+    other.hear('sync-ask', (said) => {
+      asked.push([said.what, said.args])
+      other.say('sync-said', { account: id, id: said.id, to: windows.me, value: answers[said.what as string] })
+    }),
+  )
+  await flush()
+  return asked
 }
 let locks: ReturnType<typeof locksOf>
 const stops: (() => void)[] = []
@@ -148,11 +191,18 @@ describe('what a window owes', () => {
     locks.busy('orden-sync:a')
     void runner.start()
     await flush()
-    const held = runner as unknown as { owed: { size: number } }
+    const owedToALeader = async () => {
+      const owed = heardByOther('sync-owed')
+      other.say('sync-leader', { account: 'a' })
+      await vi.waitFor(() => expect(owed.length).toBeGreaterThan(0))
+      return owed.length
+    }
     for (let at = 0; at < 5; at += 1) await runner.wrote('/s/one.md', `words ${String(at)}`)
-    expect(held.owed.size).toBe(1)
+    expect(await owedToALeader()).toBe(1)
     for (let at = 0; at < 5_000; at += 1) await runner.wrote(`/s/${String(at)}.md`, 'x')
-    expect(held.owed.size).toBeLessThanOrEqual(1_000)
+    const owed = await owedToALeader()
+    expect(owed).toBeGreaterThan(1)
+    expect(owed).toBeLessThanOrEqual(1_000)
   })
   test('goes with the account: nothing of A is said once B is here', async () => {
     signedInAs('a')
@@ -175,31 +225,26 @@ describe('what a window owes', () => {
   })
 })
 describe('the engine’s window', () => {
-  const engine = () => ({
-    core: { spaces: new Map(), store: { close: () => Promise.resolve() } },
-    saved: vi.fn(() => Promise.resolve()),
-    entryAt: () => null,
-    awayFiles: () => [],
-    quit: () => Promise.resolve(),
-    stop: () => undefined,
-  })
   test('takes what its own account owes and nothing of another’s', async () => {
-    signedInAs('b')
-    const held = runner as unknown as {
-      accountId: string | null
-      current: unknown
-      tookOver(one: unknown): Promise<void>
-    }
-    held.accountId = 'b'
-    const one = engine()
-    held.current = one
-    await held.tookOver(one)
-    const item = (text: string) => ({ id: '0', what: { kind: 'wrote', path: '/s/a.md', text } })
-    other.say('sync-owed', { account: 'a', item: item('words of A') })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(one.saved).not.toHaveBeenCalled()
-    other.say('sync-owed', { account: 'b', item: item('words of B') })
-    await vi.waitFor(() => expect(one.saved).toHaveBeenCalledTimes(1))
+    const { engine } = await leading('b')
+    const saved = vi.spyOn(engine, 'saved').mockResolvedValue()
+    const took = heardByOther('sync-took')
+    const item = (id: string, text: string) => ({ id, what: { kind: 'wrote', path: '/s/a.md', text } })
+    other.say('sync-owed', { account: 'a', item: item('1', 'words of A') })
+    other.say('sync-owed', { account: 'b', item: item('2', 'words of B') })
+    await vi.waitFor(() => expect(took.map((one) => one.id)).toEqual(['2']))
+    expect(saved.mock.calls).toEqual([['/s/a.md', 'words of B']])
+  })
+  test('answers another window asking what id sync gave a file', async () => {
+    const { engine, disk } = await leading('a')
+    await engine.core.commit(engine.core.addSpace('s1', '/s', 'owner'))
+    await disk.typed('/s/Plan.md', '# Plan\n')
+    const id = await engine.created('/s/Plan.md', false, '# Plan\n')
+    expect(engine.entryAt('/s/Plan.md')?.id).toBe(id)
+    const said = heardByOther('sync-said')
+    other.say('sync-ask', { account: 'a', id: 'q1', what: 'id-at', args: { path: '/s/Plan.md' } })
+    await vi.waitFor(() => expect(said).toHaveLength(1))
+    expect(said[0]).toMatchObject({ id: 'q1', to: other.me, value: { id, own: true } })
   })
   test('on a follower, focus, coming back online and a visible window’s beat reach it (#2321)', async () => {
     const listeners = new Map<string, () => void>()
@@ -273,4 +318,81 @@ describe('signing out, asked, in a window with no engine', () => {
       expect(left).toBe(!unsent)
     })
   }
+})
+describe('the id sync gave a file, in a window that does not run sync', () => {
+  test('is none while nobody runs it, and asked of the window that does', async () => {
+    const answers: Record<string, unknown> = { 'id-at': { id: 'a1', own: true } }
+    const asked = await following('a', answers)
+    expect(await runner.idAt('/s/Notepad.application')).toEqual({ none: 'not-running' })
+    other.say('sync-leader', { account: 'a' })
+    expect(await runner.idAt('/s/Notepad.application')).toEqual({ id: 'a1', own: true })
+    expect(asked).toEqual([['id-at', { path: '/s/Notepad.application' }]])
+    answers['id-at'] = null
+    expect(await runner.idAt('/s/Notepad.application')).toEqual({ none: 'not-running' })
+  })
+})
+describe('whether a note at a path is the one sync brought back, in a window that does not run sync', () => {
+  test('is asked of the window that does, both its id and its words', async () => {
+    const answers: Record<string, unknown> = { 'id-at': { id: 'a1', own: true }, holds: true }
+    const asked = await following('a', answers)
+    other.say('sync-leader', { account: 'a' })
+    expect(await runner.broughtBack('a1', '/s/A/kept.md')).toBe(true)
+    expect(asked).toEqual([
+      ['id-at', { path: '/s/A/kept.md' }],
+      ['holds', { path: '/s/A/kept.md' }],
+    ])
+    answers.holds = false
+    expect(await runner.broughtBack('a1', '/s/A/kept.md')).toBe(false)
+    expect(await runner.broughtBack('another', '/s/A/kept.md')).toBe(false)
+  })
+})
+describe('the engine’s window reconciling with the folder of a space away', () => {
+  test('keeps the words written here and not sent, and they reach the account (lxorb/orden-issues#2225)', async () => {
+    const reference = new ReferenceAccount(new Clock(), SEEDED)
+    const network = { on: true }
+    const here = await freshDevice(reference, 'here', {}, () => (network.on ? undefined : null))
+    const before = here.engine
+    const root = here.space().row.root
+    await before.pass('sim')
+    await before.core.commit([put('meta', { key: 'first:sim', value: 1 })])
+    expect(await here.disk.read(`${root}/Plan.md`)).not.toBeNull()
+    network.on = false
+    const at = `${root}/Plan.md`
+    await here.disk.typed(at, `${(await here.disk.read(at)) ?? ''}\nmk77z not sent\n`)
+    await before.foreign(at)
+    await before.pass('sim')
+    const world = before.core.world
+    await before.quit()
+    before.stop()
+    await before.core.store.close()
+    Object.assign(world, { there: () => Promise.resolve(false) })
+    for (const path of [...here.disk.files.keys()]) if (path.startsWith(`${root}/`)) await here.disk.remove(path)
+    here.disk.folders.delete(root)
+    const spaces = workspace.spaces
+    Object.assign(workspace, { spaces: [] })
+    Object.assign(account, { token: 'session' })
+    const listing = vi.spyOn(account, 'loadSpaces').mockImplementation(() => {
+      Object.assign(account, { spaces: [{ id: 'sim', name: 'here', role: 'owner' }] })
+      return Promise.resolve()
+    })
+    const adopting = vi.spyOn(workspace, 'adoptSpace').mockResolvedValue(`${root} 2`)
+    try {
+      const { engine } = await leading('u1', here.store, world)
+      await runner.passNow()
+      expect(listing).toHaveBeenCalled()
+      expect(engine.core.spaces.get('sim')?.row.root).toBe(root)
+      network.on = true
+      let sent = ''
+      for (let round = 0; round < 8 && !sent.includes('mk77z'); round += 1) {
+        await engine.pass('sim')
+        sent = (await reference.view()).texts.n1 ?? ''
+      }
+      expect(sent).toContain('mk77z')
+    } finally {
+      listing.mockRestore()
+      adopting.mockRestore()
+      Object.assign(workspace, { spaces })
+      Object.assign(account, { token: null, spaces: [] })
+    }
+  })
 })

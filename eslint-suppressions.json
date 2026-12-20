@@ -24,67 +24,12 @@
       "count": 1
     }
   },
-  "apps/desktop/src/lib/sync-client/src/apart.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/holding.test.ts": {
-    "orden/private-reach": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/many-files.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/revived-sync.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/lib/sync-client/src/runner-away.test.ts": {
     "orden/private-reach": {
       "count": 5
     }
   },
-  "apps/desktop/src/lib/sync-client/src/runner-folder-away.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/runner-hearing.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/runner-hub-store.test.ts": {
-    "orden/private-reach": {
-      "count": 3
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/runner-ids.test.ts": {
-    "orden/private-reach": {
-      "count": 4
-    }
-  },
   "apps/desktop/src/lib/sync-client/src/runner-joined.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/runner-windows.test.ts": {
-    "orden/private-reach": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/signing-out.test.ts": {
-    "orden/private-reach": {
-      "count": 8
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/two-windows.test.ts": {
     "orden/private-reach": {
       "count": 1
     }

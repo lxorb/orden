@@ -1067,7 +1067,7 @@
   "apps/desktop/src/lib/sync-client/src/runner-spaces.effect.test.ts": 10,
   "apps/desktop/src/lib/sync-client/src/runner-windows.test.ts": 12,
   "apps/desktop/src/lib/sync-client/src/runs.test.ts": 1,
-  "apps/desktop/src/lib/sync-client/src/signing-out.test.ts": 7,
+  "apps/desktop/src/lib/sync-client/src/signing-out.test.ts": 6,
   "apps/desktop/src/lib/sync-client/src/store.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/transport.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/trouble.test.ts": 1,

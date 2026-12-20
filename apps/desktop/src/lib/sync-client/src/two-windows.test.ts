@@ -4,52 +4,41 @@ import type { Engine } from './engine'
 import { Owed, type Owing, takeOwed } from './owed'
 import { EngineDevice } from '../test/sim-device'
 
-interface Private {
-  ready(): Promise<Engine | null>
-  disk: {
-    read(path: string): Promise<string | null>
-    typed(path: string, text: string): Promise<void>
-  }
-  root: string
-}
 class TwoWindows extends EngineDevice {
   private unheard: Owing[] = []
   private readonly owed = new Owed((item) => this.unheard.push(item))
-  private get self(): Private {
-    return this as unknown as Private
-  }
   private async hear(engine: Engine) {
     for (const item of this.unheard.splice(0)) {
       await takeOwed(engine, item, async (op) => {
         if (op.op === 'created') {
-          await engine.created(op.path, false, (await this.self.disk.read(op.path)) ?? '')
+          await engine.created(op.path, false, (await this.disk.read(op.path)) ?? '')
         }
       })
       this.owed.done(item.id)
     }
   }
   override async act(action: Parameters<EngineDevice['act']>[0]) {
-    const engine = await this.self.ready()
+    const engine = await this.engineNow()
     if (action.t === 'type' && action.words.startsWith('B-')) {
       const name = action.note === 0 ? 'Plan.md' : 'Log.md'
-      const path = `${this.self.root}/${name}`
-      const text = `${(await this.self.disk.read(path)) ?? ''}\n${action.words}`
-      await this.self.disk.typed(path, text)
+      const path = `${this.root}/${name}`
+      const text = `${(await this.disk.read(path)) ?? ''}\n${action.words}`
+      await this.disk.typed(path, text)
       this.owed.add({ kind: 'wrote', path, text })
       if (engine && !action.words.startsWith('B-unheard')) await this.hear(engine)
       return
     }
     if (action.t === 'create' && action.name.startsWith('B-') && engine) {
-      const path = `${this.self.root}/${action.name}`
-      await this.self.disk.typed(path, action.words)
+      const path = `${this.root}/${action.name}`
+      await this.disk.typed(path, action.words)
       this.owed.add({
         kind: 'op',
-        op: { op: 'created', path, kind: 'file', root: this.self.root },
+        op: { op: 'created', path, kind: 'file', root: this.root },
       })
       await this.hear(engine)
       this.owed.add({
         kind: 'op',
-        op: { op: 'created', path, kind: 'file', root: this.self.root },
+        op: { op: 'created', path, kind: 'file', root: this.root },
       })
       await this.hear(engine)
       return
@@ -57,7 +46,7 @@ class TwoWindows extends EngineDevice {
     await super.act(action)
   }
   override async pass(link: Parameters<EngineDevice['pass']>[0]) {
-    const engine = await this.self.ready()
+    const engine = await this.engineNow()
     if (engine) await this.hear(engine)
     await super.pass(link)
   }
@@ -172,5 +161,11 @@ describe('a thing said again', () => {
     expect(follow).not.toHaveBeenCalled()
     await takeOwed(engine('old'), removed('old'), follow)
     expect(follow).toHaveBeenCalledTimes(1)
+  })
+  test('a file written by its bytes in a window without the engine is read again by the window that has it', async () => {
+    const told: string[] = []
+    const one = { ...engine(null), foreign: (path: string) => Promise.resolve(void told.push(`foreign ${path}`)) }
+    await takeOwed(one, { id: '1', what: { kind: 'changed', path: '/s/assets/minutes.pdf' } }, () => undefined)
+    expect(told).toEqual(['foreign /s/assets/minutes.pdf'])
   })
 })

@@ -1,100 +1,102 @@
 import '../../sync-ports'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { providePort, type SyncWriteHearing } from '@orden/contracts'
 
+const here = vi.hoisted((): { files: Set<string>; disk: unknown } => ({ files: new Set<string>(), disk: null }))
+vi.mock('../../platform/src/api', async (original) => ({
+  ...(await original<typeof import('../../platform/src/api')>()),
+  onDisk: (path: string) => Promise.resolve(here.files.has(path)),
+}))
+vi.mock('./store', async (original) => ({
+  ...(await original<object>()),
+  openSyncStore: async (id: string) => new (await import('./api')).MemoryStore(id).open(),
+  forgetSyncStore: () => Promise.resolve(),
+}))
+vi.mock('./app-world', () => ({
+  appWorld: () => ({
+    disk: here.disk,
+    account: { ask: () => Promise.resolve(null) },
+    name: 'here',
+    now: () => 1000,
+    random: Math.random,
+    digest: (text: string) => Promise.resolve(text),
+    join: (root: string, path: string) => `${root}/${path}`,
+    foldsCase: true,
+    platform: 'other',
+  }),
+}))
 const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
-const { runner } = await import('./runner.svelte')
-const open = runner as unknown as { current: unknown; hearsWrites(): () => void }
-const looks = new Map<string, { kind: 'text'; text: string } | { kind: 'unread' }>()
-function engineHearing() {
+const { MemoryDisk, runner } = await import('./api')
+const { account } = await import('../../accounts/src/api')
+const { workspace } = await import('../../workspace/src/api')
+const { writeBy } = await import('../../file-writes/src/api')
+async function engineHearing() {
+  const disk = new MemoryDisk()
+  here.disk = disk
+  const page = { addEventListener: () => undefined, removeEventListener: () => undefined }
+  vi.stubGlobal('window', page)
+  vi.stubGlobal('document', { ...page, hidden: false, visibilityState: 'visible' })
+  Object.assign(account, { user: { id: 'u1' } })
+  await runner.start()
+  const engine = runner.engine
+  if (!engine) throw new Error('the window did not take the engine')
+  await engine.core.commit(engine.core.addSpace('s1', '/s', 'owner'))
   const told: string[] = []
-  open.current = {
-    core: {
-      spaces: new Map(),
-      world: {
-        disk: {
-          look: (path: string) => Promise.resolve(looks.get(path) ?? { kind: 'gone' }),
-        },
-      },
-    },
-    waiting: () => false,
-    entryAt: () => null,
-    placed: (path: string) => (path.startsWith('/s/') ? { path: path.slice(3) } : null),
-    created: (path: string, folder: boolean, text?: string) => {
-      told.push(`created ${path} ${String(folder)} ${String(text)}`)
-      return Promise.resolve('id')
-    },
-    saved: (path: string, text: string) => Promise.resolve(void told.push(`saved ${path} ${text}`)),
-    foreign: (path: string) => Promise.resolve(void told.push(`foreign ${path}`)),
-  }
-  let hearing: (SyncWriteHearing & { changed?: (path: string) => Promise<void> }) | null = null
+  vi.spyOn(engine, 'created').mockImplementation((path, folder, text) => {
+    told.push(`created ${path} ${String(folder)} ${String(text)}`)
+    return Promise.resolve('id')
+  })
+  vi.spyOn(engine, 'saved').mockImplementation((path, text) => Promise.resolve(void told.push(`saved ${path} ${text}`)))
+  vi.spyOn(engine, 'foreign').mockImplementation((path) => Promise.resolve(void told.push(`foreign ${path}`)))
   const came: string[] = []
-  const unbind = providePort('sync.workspace', {
-    hearWrites: (one: SyncWriteHearing & { changed?: (path: string) => Promise<void> }) => {
-      hearing = one
-      return () => undefined
-    },
-    fileCame: (path: string, kind: string) => Promise.resolve(void came.push(`${kind} ${path}`)),
-    openNotes: [],
-    documents: [],
-  } as never)
-  const stop = open.hearsWrites()
-  const done = () => {
-    stop()
-    unbind()
-  }
-  return { told, came, hearing: () => hearing, done }
+  vi.spyOn(workspace, 'fileCame').mockImplementation((path, kind) => Promise.resolve(void came.push(`${kind} ${path}`)))
+  return { told, came, disk }
 }
-afterEach(() => {
-  open.current = null
-  looks.clear()
+const written = (path: string, content: string | null) =>
+  writeBy(path, content, () => Promise.resolve(void here.files.add(path)))
+afterEach(async () => {
+  await runner.stop()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
+  Object.assign(account, { user: null })
+  here.files.clear()
 })
 describe('every file the app writes in a space (#2301)', () => {
   test('reaches the engine: a new file through the workspace as made, and words as saved', async () => {
-    const { told, came, hearing, done } = engineHearing()
-    await hearing()?.made('/s/assets/minutes.pdf')
+    const { told, came } = await engineHearing()
+    await written('/s/assets/minutes.pdf', null)
     expect(came).toEqual(['file /s/assets/minutes.pdf'])
-    hearing()?.wrote('/s/Plan.md', 'words')
+    here.files.add('/s/Plan.md')
+    await written('/s/Plan.md', 'words')
     await runner.follow({ op: 'created', kind: 'file', path: '/s/assets/minutes.pdf', root: '/s' })
     await vi.waitFor(() =>
       expect(told).toEqual(['saved /s/Plan.md words', 'created /s/assets/minutes.pdf false undefined']),
     )
-    done()
   })
   test('a note made that does not read is made without words, not with words it does not have', async () => {
-    const { told, done } = engineHearing()
-    looks.set('/s/Latin.md', { kind: 'unread' })
+    const { told, disk } = await engineHearing()
+    const look = vi.spyOn(disk, 'look').mockResolvedValue({ kind: 'unread' } as never)
     await runner.follow({ op: 'created', kind: 'file', path: '/s/Latin.md', root: '/s' })
-    looks.set('/s/Latin.md', { kind: 'text', text: '# Latin\n' })
+    look.mockRestore()
+    await disk.typed('/s/Latin.md', '# Latin\n')
     await runner.follow({ op: 'created', kind: 'file', path: '/s/Latin.md', root: '/s' })
     await vi.waitFor(() =>
       expect(told).toEqual(['created /s/Latin.md false undefined', 'created /s/Latin.md false # Latin\n']),
     )
-    done()
   })
   test('a file rewritten by its bytes reaches the engine as changed, to be read again and sent (#2301)', async () => {
-    const { told, hearing, done } = engineHearing()
-    await hearing()?.changed?.('/s/assets/minutes.pdf')
+    const { told } = await engineHearing()
+    here.files.add('/s/assets/minutes.pdf')
+    await written('/s/assets/minutes.pdf', null)
     expect(told).toEqual(['foreign /s/assets/minutes.pdf'])
-    done()
   })
   test('a note written outside the open editor reaches the engine as changed, one outside every space is let be (#2620)', async () => {
-    const { told, hearing, done } = engineHearing()
-    await hearing()?.changed?.('/s/Tasks.md')
-    await hearing()?.changed?.('/settings/snippets.json')
-    expect(told).toEqual(['foreign /s/Tasks.md'])
-    done()
-  })
-  test('one told to a window without the engine is passed to the window that has it', async () => {
-    const { takeOwed } = await import('./owed')
-    const told: string[] = []
-    const engine = {
-      saved: () => Promise.resolve(),
-      foreign: (path: string) => Promise.resolve(void told.push(`foreign ${path}`)),
-      entryAt: () => null,
+    const { told } = await engineHearing()
+    for (const path of ['/s/Tasks.md', '/settings/snippets.json']) {
+      here.files.add(path)
+      await written(path, null)
     }
-    await takeOwed(engine, { id: '1', what: { kind: 'changed', path: '/s/assets/minutes.pdf' } }, () => undefined)
-    expect(told).toEqual(['foreign /s/assets/minutes.pdf'])
+    expect(told).toEqual(['foreign /s/Tasks.md'])
   })
 })

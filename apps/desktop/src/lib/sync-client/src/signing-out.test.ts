@@ -23,6 +23,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => ({
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
+const { DeviceNames } = await import('./device-names')
 const { workspace } = await import('../../workspace/src/api')
 beforeEach(() => {
   forgotten.length = 0
@@ -50,7 +51,7 @@ function engineWithOneSpace() {
 }
 describe('signing out', () => {
   test('writes the mirrors before the store is closed, though syncing stops at once', async () => {
-    Object.assign(runner, { current: engineWithOneSpace() })
+    runner.runs(engineWithOneSpace() as never)
     const leaving = runner.signedOut('u1')
     const stopping = runner.stop()
     await Promise.all([leaving, stopping])
@@ -102,7 +103,7 @@ describe('a browser signed out of', () => {
       workspace.spaces = workspace.spaces.filter((one) => one.id !== id)
       return Promise.resolve()
     })
-    Object.assign(runner, { current: engine })
+    runner.runs(engine as never)
     await runner.signedOut('u2')
     expect(dropped).toEqual(['1'])
     expect(leftBy('/Notes')).toBe(null)
@@ -115,7 +116,7 @@ describe('a browser signed out of', () => {
     workspace.spaces = [{ id: '1', name: 'Notes', root: '/Notes' }]
     leaveSpaces('u3', ['/Notes'])
     const drop = vi.spyOn(workspace, 'dropSpace')
-    Object.assign(runner, { current: engineWithSpaces(new Set()) })
+    runner.runs(engineWithSpaces(new Set()) as never)
     await runner.signedOut('u3', true)
     expect(drop).not.toHaveBeenCalled()
     expect(leftBy('/Notes')).toBe(null)
@@ -123,39 +124,46 @@ describe('a browser signed out of', () => {
   })
 })
 describe("a device's name", () => {
-  const nameOf = (device: string) => (runner as unknown as { nameOf(device: string): Promise<string> }).nameOf(device)
   test('is asked for once by everyone who wants it at once, and a failure is not kept', async () => {
-    const { account } = await import('../../accounts/src/account.svelte')
-    account.token = 't1'
-    Object.assign(account, { user: { id: 'u1' } })
-    Object.assign(runner, { names: null, accountId: 'u1' })
+    const names = new DeviceNames(
+      () => 'u1',
+      () => 't1',
+    )
     devices.asked = 0
     let answer: (value: unknown) => void = () => undefined
     devices.answer = () => new Promise((settle) => (answer = settle))
-    const first = nameOf('d1')
-    const second = nameOf('d1')
-    await new Promise((settle) => setTimeout(settle, 0))
+    const first = names.of('u1', 'd1')
+    const second = names.of('u1', 'd1')
+    await vi.waitFor(() => expect(devices.asked).toBe(1))
     answer({ devices: [{ id: 'd1', name: 'Laptop' }] })
     expect(await Promise.all([first, second])).toEqual(['Laptop', 'Laptop'])
     expect(devices.asked).toBe(1)
-    Object.assign(runner, { names: null })
+    const later = new DeviceNames(
+      () => 'u1',
+      () => 't1',
+    )
     devices.answer = () => Promise.reject(new Error('offline'))
-    expect(await nameOf('d1')).toBe('')
+    expect(await later.of('u1', 'd1')).toBe('')
     devices.answer = () => Promise.resolve({ devices: [{ id: 'd1', name: 'Laptop' }] })
-    expect(await nameOf('d1')).toBe('Laptop')
+    expect(await later.of('u1', 'd1')).toBe('Laptop')
   })
-  test('is asked again of the account signed in after another', async () => {
-    const { account } = await import('../../accounts/src/account.svelte')
-    account.token = 't1'
-    Object.assign(account, { user: { id: 'u1' } })
-    Object.assign(runner, { names: null, accountId: 'u1' })
+  test('is asked only for the account signed in, again once another is, and never with no token', async () => {
+    const signedIn = { id: 'u1', token: 't1' as string | null }
+    const names = new DeviceNames(
+      () => signedIn.id,
+      () => signedIn.token,
+    )
+    devices.asked = 0
     devices.answer = () => Promise.resolve({ devices: [{ id: 'd1', name: 'Laptop' }] })
-    expect(await nameOf('d1')).toBe('Laptop')
-    account.token = 't2'
-    Object.assign(account, { user: { id: 'u2' } })
-    expect(await nameOf('d1')).toBe('')
-    Object.assign(runner, { accountId: 'u2' })
+    expect(await names.of('u1', 'd1')).toBe('Laptop')
+    Object.assign(signedIn, { id: 'u2', token: 't2' })
+    expect(await names.of('u1', 'd1')).toBe('')
+    expect(devices.asked).toBe(1)
+    signedIn.token = null
+    expect(await names.of('u2', 'd1')).toBe('')
+    expect(devices.asked).toBe(1)
+    signedIn.token = 't2'
     devices.answer = () => Promise.resolve({ devices: [{ id: 'd1', name: 'Phone' }] })
-    expect(await nameOf('d1')).toBe('Phone')
+    expect(await names.of('u2', 'd1')).toBe('Phone')
   })
 })

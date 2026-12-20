@@ -1,3 +1,4 @@
+import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { sha256 } from '../../platform/src/bytes'
 import { memoryStorage } from '../test/memory-storage'
@@ -26,7 +27,11 @@ function engine() {
   return {
     entryAt: (path: string) => entries.get(path) ?? null,
     placed: (path: string) => (path.startsWith('/Notes/') ? { space: { row: { role: 'owner' } } } : null),
+    awayAt: () => null,
+    quit: () => Promise.resolve(),
+    stop: () => undefined,
     core: {
+      store: { close: () => Promise.resolve() },
       isHeld: (id: string) => held.has(id),
       hasPending: (id: string) => pending.has(id),
       touched,
@@ -61,7 +66,7 @@ async function inStep(path: string, kind: string, words: string) {
 }
 beforeEach(() => {
   for (const one of [disk, entries, held, pending, touched]) one.clear()
-  Object.assign(runner, { current: engine() })
+  runner.runs(engine() as never)
 })
 describe('a paper', () => {
   test('in step with the account is held', async () => {
@@ -135,7 +140,7 @@ describe('a note the account brought back after it was deleted here', () => {
   test('is not known, and so not taken as brought back, where the entry there is another or sync is not running', async () => {
     await inStep('/Notes/A/kept.md', 'note', '# kept')
     expect(await runner.broughtBack('another', '/Notes/A/kept.md')).toBe(false)
-    Object.assign(runner, { current: null })
+    await runner.stop()
     expect(await runner.broughtBack('/Notes/A/kept.md', '/Notes/A/kept.md')).toBe(false)
   })
 })

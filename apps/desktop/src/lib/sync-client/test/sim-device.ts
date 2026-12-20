@@ -63,7 +63,7 @@ export class EngineDevice implements DeviceAdapter {
   private heldNow: Held[] = []
   running = true
   private life = 0
-  private readonly root: string
+  protected readonly root: string
   private starting: Promise<void>
   constructor(
     readonly id: string,
@@ -155,7 +155,7 @@ export class EngineDevice implements DeviceAdapter {
     this.engine = await Engine.start(this.world(), this.store.open(), { freshens: false })
     await this.refreshHeld()
   }
-  private async ready(): Promise<Engine | null> {
+  async engineNow(): Promise<Engine | null> {
     await this.starting
     return this.running ? this.engine : null
   }
@@ -230,7 +230,7 @@ export class EngineDevice implements DeviceAdapter {
     }
   }
   async act(action: Action): Promise<void> {
-    const engine = await this.ready()
+    const engine = await this.engineNow()
     if (!engine) return
     const life = this.life
     await engine.core.use(() => this.perform(engine, action))
@@ -441,7 +441,7 @@ export class EngineDevice implements DeviceAdapter {
     return full.startsWith(`${this.root}/`) ? full.slice(this.root.length + 1) : null
   }
   async pass(link: Link): Promise<void> {
-    const engine = await this.ready()
+    const engine = await this.engineNow()
     if (!engine || this.link) return
     const life = this.life
     this.link = link
@@ -459,14 +459,14 @@ export class EngineDevice implements DeviceAdapter {
     return this.heldNow
   }
   async answer(id: string, choice: Answer): Promise<void> {
-    const engine = await this.ready()
+    const engine = await this.engineNow()
     if (!engine) return
     await engine.held.answer(id, choice)
     await this.saved(engine)
     await this.refreshHeld()
   }
   async quit(): Promise<void> {
-    const engine = await this.ready()
+    const engine = await this.engineNow()
     if (!engine) return
     await this.saved(engine)
     await engine.quit()
@@ -474,7 +474,7 @@ export class EngineDevice implements DeviceAdapter {
     this.stopped()
   }
   async crash(): Promise<void> {
-    const engine = await this.ready()
+    const engine = await this.engineNow()
     engine?.stop()
     this.stopped()
   }
@@ -507,7 +507,7 @@ export class EngineDevice implements DeviceAdapter {
     await this.starting
   }
   async view(): Promise<View> {
-    const engine = await this.ready()
+    const engine = await this.engineNow()
     if (!engine) return { entries: [], texts: {} }
     return await engine.core.use(async () => {
       const entries = this.live(engine).map(({ id, kind, parent, name, pos }) => ({
@@ -536,7 +536,7 @@ export class EngineDevice implements DeviceAdapter {
     })
   }
   async filed(): Promise<{ missing: string[]; stray: string[] }> {
-    const engine = await this.ready()
+    const engine = await this.engineNow()
     const paths = engine?.core.spaces.get(SPACE)?.paths()
     if (!engine || !paths) return { missing: [], stray: [] }
     const { entries, texts, away: far = [] } = await this.view()

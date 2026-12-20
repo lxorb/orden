@@ -59,6 +59,7 @@ import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
 import { forgetMadeDeviceId, hubDeviceOf, madeDeviceId } from './made-device'
 import { Owed, type Owing, takeOwed } from './owed'
+import { DeviceNames } from './device-names'
 import { placesOf } from './placing'
 import { manages } from './manages'
 import type { Carried } from './papers-carried'
@@ -1259,27 +1260,12 @@ class Runner {
     const space = engine ? spaceRooted(engine.core.spaces.values(), root) : undefined
     if (engine && space) await engine.core.commit(engine.core.forgetSpace(space.id))
   }
-  private names: { account: string; asked: Promise<Map<string, string>> } | null = null
-  private async nameOf(device: string | null): Promise<string> {
-    const owner = this.accountId
-    if (!device || !owner) return ''
-    const token = tokenOf(owner)()
-    if (!token) return ''
-    let held = this.names
-    if (held?.account !== owner) {
-      const asked = (async () => {
-        const listed = await remote().devices(token)
-        return new Map((listed.devices ?? []).map((one) => [one.id, one.name]))
-      })()
-      const fresh = { account: owner, asked }
-      this.names = fresh
-      held = fresh
-      asked.catch(() => {
-        if (this.names === fresh) this.names = null
-      })
-    }
-    const names = await held.asked.catch(() => null)
-    return names?.get(device) ?? ''
+  private readonly names = new DeviceNames(
+    () => this.holderNow(),
+    () => account().token,
+  )
+  private nameOf(device: string | null): Promise<string> {
+    return this.names.of(this.accountId, device)
   }
   private seen = $state.raw<Rows>({ spaces: [], notes: [] })
   private seenAt = $state.raw(new Map<string, { id: string; version: number; hash: string }>())

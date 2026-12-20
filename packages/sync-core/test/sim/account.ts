@@ -39,6 +39,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export class ReferenceAccount implements AccountAdapter {
   readonly tree: TreeState
   private readonly docs = new Map<string, Document>()
+  private readonly fileHashes = new Map<string, string>()
   private readonly changedAt = new Map<string, number>()
   private readonly changedBy = new Map<string, string>()
   private readonly versions: string[] = []
@@ -106,7 +107,7 @@ export class ReferenceAccount implements AccountAdapter {
   }
   private hashOf(id: string): string | undefined {
     const text = this.docs.get(id)?.doc.getText(TEXT).toJSON()
-    return text ? sha256(text) : undefined
+    return text ? sha256(text) : this.fileHashes.get(id)
   }
   private ops(device: string, value: unknown) {
     const request = opsRequestOf(value)
@@ -120,6 +121,7 @@ export class ReferenceAccount implements AccountAdapter {
         hashOf: (id) => this.hashOf(id),
         hidden: (id) => this.hiddenFrom(device, id),
       })
+      if (op.t === 'create' && op.kind === 'file' && op.hash && 'id' in result) this.fileHashes.set(op.id, op.hash)
       if (op.t === 'create' && op.kind === 'url' && 'id' in result && !this.makers.has(op.id)) {
         this.makers.set(op.id, device)
       }

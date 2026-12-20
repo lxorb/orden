@@ -11,9 +11,6 @@ import type { Change } from './store'
 import type { World } from './world'
 
 const ROOT = '/device/space'
-interface Writing {
-  write(changes: readonly Change[]): number[]
-}
 async function heard(size: number, note: boolean): Promise<number> {
   const disk = new MemoryDisk()
   disk.folders.add(ROOT)
@@ -79,18 +76,31 @@ describe('a pass sending thousands of new notes', () => {
   test('writes each op down a few times, not once a round for every op still waiting', async () => {
     const clock = new Clock()
     const account = new ReferenceAccount(clock, [])
+    const writes: (readonly Change[])[] = []
     const device = new EngineDevice('a', clock, new Random(1), [])
-    await device.launch()
+    const open = device.store.open.bind(device.store)
+    vi.spyOn(device.store, 'open').mockImplementation(() => {
+      const store = open()
+      return {
+        ...store,
+        write: (changes) => {
+          writes.push(changes)
+          return store.write(changes)
+        },
+      }
+    })
     const size = 2000
     for (let at = 0; at < size; at++) {
       await device.act({ t: 'create', folder: null, name: `Note ${String(at)}.md`, words: 'w' })
     }
-    const written = vi.spyOn(device.store as unknown as Writing, 'write')
+    expect(writes.length).toBeGreaterThan(0)
+    const from = writes.length
     for (let round = 0; round < 3; round++) {
       await device.pass((route, body) => account.handle('a', route, body))
     }
-    const puts = written.mock.calls
-      .flatMap(([changes]) => changes)
+    const puts = writes
+      .slice(from)
+      .flat()
       .filter((change) => change.t === 'put' && change.table === 'outbox').length
     expect((await account.view()).entries).toHaveLength(size)
     expect(puts).toBeLessThan(size * 2)

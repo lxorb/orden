@@ -243,12 +243,9 @@ describe('a new file acted on while the account joins it to the same file it has
   }
   test.each(cases)('%s, leaves that one alone', async (_, act, names) => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
-    const hashes = new Map<string, string>()
-    Object.assign(account, { hashOf: (id: string) => hashes.get(id) })
     let during: (() => Promise<unknown>) | null = null
     const heard = async (device: string, route: Route, body: Uint8Array) => {
       const ops = route === 'ops' ? (opsRequestOf(unframe(body))?.ops ?? []) : []
-      for (const op of ops) if (op.t === 'create' && op.kind === 'file' && op.hash) hashes.set(op.id, op.hash)
       const answer = await account.handle(device, route, body)
       const now = ops.length ? during : null
       if (now) during = null

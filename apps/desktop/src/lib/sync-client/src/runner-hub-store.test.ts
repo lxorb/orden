@@ -272,10 +272,10 @@ describe('a drop left waiting from a v1 sign-in', () => {
     await a.runner.stop()
     crate.log.length = 0
     await settle(1500)
-    const kept = b.runner as unknown as { current: unknown; local: boolean }
-    expect(kept.current).not.toBeNull()
-    expect(kept.local).toBe(true)
+    expect(crate.held?.account).toBe('local')
+    expect(crate.log).not.toContain('close local')
     expect(crate.log).not.toContain('forget local')
+    expect(crate.log).toContain('open local')
   })
 })
 describe('who holds the device store, and for how long', () => {
@@ -292,13 +292,14 @@ describe('who holds the device store, and for how long', () => {
     expect(await walked).toBe(false)
     await settle(300)
     expect(a.runner.engine).not.toBeNull()
-    expect((a.runner as unknown as { storeLead: unknown }).storeLead).not.toBeNull()
+    const opened = opens('u1')
     const b = await aWindow()
     const bHub = await import('./hub.svelte')
     Object.assign(b.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
     void b.runner.start()
     expect(await bHub.deviceId()).toBe(a.runner.engine?.core.store.opened.device)
     expect(crate.held?.account).toBe('u1')
+    expect(opens('u1')).toBe(opened)
     expect(wrong()).toEqual([])
   }, 20_000)
   test('a v1 session has the device id of the store at once, in the window that dropped the local engine and in another (M3F-2)', async () => {
@@ -384,10 +385,12 @@ describe('a start that a stop and a start overtake', () => {
       await settle(300)
       expect(a.runner.engine ?? b.runner.engine).not.toBeNull()
       await a.runner.stop()
-      await settle(50)
-      const held = a.runner as unknown as { storeLead: unknown; lead: unknown }
-      expect(held.storeLead).toBeNull()
-      expect(held.lead).toBeNull()
+      await b.runner.stop()
+      const c = await aWindow()
+      Object.assign(c.account, { user: { id: 'u1', syncVersion: 2 }, token: 't' })
+      void c.runner.start()
+      await vi.waitFor(() => expect(c.runner.engine).not.toBeNull())
+      await c.runner.stop()
       expect(wrong()).toEqual([])
     })
   }
