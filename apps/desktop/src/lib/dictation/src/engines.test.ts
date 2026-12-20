@@ -45,8 +45,8 @@ vi.mock('../../platform/src/stored', () => ({
   keep: (key: string, value: string) => world.stored.set(key, value),
   forget: (key: string) => world.stored.delete(key),
 }))
-const { canDictate, deviceHears, engines, showsDictateButton, whereTo } = await import('./engines.svelte')
-const { local } = await import('./local.svelte')
+const started = async () => ({ ...(await import('./engines.svelte')), ...(await import('./local.svelte')) })
+let { canDictate, deviceHears, engines, showsDictateButton, whereTo, local } = await started()
 const PARAKEET = { id: 'parakeet', name: 'Parakeet TDT 0.6B v3', bytes: 670_000_000 }
 function computer(fit: 'fits' | 'cores', installed: boolean, pace: number | null = null) {
   world.desktop = true
@@ -54,16 +54,13 @@ function computer(fit: 'fits' | 'cores', installed: boolean, pace: number | null
   local.machine = { fit, model: PARAKEET, installed }
   local.pace = pace
 }
-beforeEach(() => {
+beforeEach(async () => {
   Object.assign(world, { token: null, provider: null, native: false })
   Object.assign(world, { os: '', phone: false, desktop: false })
   world.stored.clear()
   world.invoked.length = 0
-  Object.assign(local, { asked: null })
-  local.machine = null
-  local.fetching = null
-  local.pace = null
-  engines.choose(null)
+  vi.resetModules()
+  ;({ canDictate, deviceHears, engines, showsDictateButton, whereTo, local } = await started())
 })
 afterEach(() => {
   delete (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition

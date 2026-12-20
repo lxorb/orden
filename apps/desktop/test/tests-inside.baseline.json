@@ -123,7 +123,7 @@
   "apps/desktop/src/lib/ai-chat/src/rewrite.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/rewriting.effect.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/shut-ai.test.ts": 2,
-  "apps/desktop/src/lib/ai-chat/src/store/chat.test.ts": 46,
+  "apps/desktop/src/lib/ai-chat/src/store/chat.test.ts": 45,
   "apps/desktop/src/lib/ai-chat/src/store/citations.test.ts": 2,
   "apps/desktop/src/lib/ai-chat/src/store/do-todo.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/store/export.test.ts": 3,

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { elapse, settle } from './settle'
 
 vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
@@ -25,17 +25,19 @@ const BOX = { left: 100, right: 300, bottom: 38 }
 const alpha = tab('a', 'Alpha')
 const beta = tab('b', 'Beta')
 const shownFor = () => hovering.card?.title ?? null
-beforeEach(() => {
+beforeAll(() => {
   vi.useFakeTimers()
-  Object.assign(hovering, { leftAt: Number.NEGATIVE_INFINITY })
 })
-afterEach(() => {
+afterEach(async () => {
   hovering.hush()
   hovering.leave('a')
   hovering.leave('b')
   vi.runAllTimers()
-  vi.useRealTimers()
+  await elapse(WAIT)
   viewport.device = 'desktop'
+})
+afterAll(() => {
+  vi.useRealTimers()
 })
 test('waits half a second before the first card, and is drawn', async () => {
   hovering.enter({ tab: alpha, box: BOX })

@@ -68,11 +68,9 @@ describe('the blocks drawn after an edit', () => {
     const doc = `[toc]\n\n${Array.from({ length: 80 }, (_, i) => `## H${i}\n\npara ${i}\n\n${TABLE}\n`).join('')}`
     let current = state(doc, doc.length)
     const contents = (set: DecorationSet) =>
-      widgetsIn(set).flatMap((widget) =>
-        widget instanceof TocWidget
-          ? [(widget as unknown as { entries: readonly { text: string }[] }).entries.map((one) => one.text)]
-          : [],
-      )
+      widgetsIn(set).filter((widget): widget is TocWidget => widget instanceof TocWidget)
+    const titles = [...Array.from({ length: 80 }, (_, i) => (i === 40 ? 'Hrenamed 40' : `H${i}`)), 'Last']
+    const wanted = new TocWidget(titles.map((text) => ({ level: 2, text, from: 0 })))
     const before = widgetsIn(current.field(blockDecorations).decorations)
     looked.paragraphs = 0
     const at = doc.indexOf('## H40') + 4
@@ -83,9 +81,9 @@ describe('the blocks drawn after an edit', () => {
     const after = current.field(blockDecorations).decorations
     expect(looked.paragraphs).toBeLessThan(10)
     expect(widgetsIn(after).filter((widget, index) => widget === before[index])).toHaveLength(80)
-    expect(contents(after)).toEqual(contents(buildBlockDecorations(current)))
-    expect(contents(after)[0]).toContain('Hrenamed 40')
-    expect(contents(after)[0]?.at(-1)).toBe('Last')
+    expect(contents(after)).toHaveLength(1)
+    expect(contents(after)[0]?.eq(wanted)).toBe(true)
+    expect(contents(buildBlockDecorations(current))[0]?.eq(wanted)).toBe(true)
   })
   test('only the blocks around the edit are looked at again', () => {
     const doc = Array.from({ length: 60 }, (_, i) => `para ${i}\n\n${TABLE}\n`).join('')

@@ -1385,18 +1385,38 @@ describe('a v2 space whose role is not known yet', () => {
     await signIn()
     const forgotten: string[] = []
     const runner = {
+      status: 'idle',
+      lastError: null,
+      lastSyncedAt: null,
+      start: () => Promise.resolve(),
+      stop: () => Promise.resolve(),
       remoteIdFor: (root: string) => (root === '/Plan' ? 's-Plan' : null),
       roleKept: () => kept,
-      forget: (root: string) => {
+      forget: (root: string): Promise<void> => {
         forgotten.push(root)
         return Promise.resolve()
       },
     }
-    ;(sync as unknown as { v2: typeof runner }).v2 = runner
+    vi.doMock('../src/lib/sync-client/src/api', async (importOriginal) => ({
+      ...(await importOriginal<object>()),
+      runner,
+    }))
+    const done = () => {
+      sync.stop()
+      vi.doUnmock('../src/lib/sync-client/src/api')
+      vi.unstubAllGlobals()
+      vi.stubGlobal('BroadcastChannel', undefined)
+    }
+    standInForTheWindow()
+    account.user = { ...account.user!, syncVersion: 2 }
+    sync.start()
+    const { startup } = await import('../src/lib/launch/src/api')
+    void startup.shown()
+    await vi.waitFor(() => expect(sync.engine).toBe(runner))
     account.spaces = []
     account.listed = false
     fake.remote.calls = []
-    return { forgotten, done: () => ((sync as unknown as { v2: null }).v2 = null) }
+    return { runner, forgotten, done }
   }
   test('is never deleted from the account when it is let go of', async () => {
     const { roleOf } = await import('../src/lib/sharing/src/sharing.svelte')
@@ -1426,10 +1446,9 @@ describe('a v2 space whose role is not known yet', () => {
   })
   test('is never deleted with the next session when the account changes while it is let go of', async () => {
     const { roleOf } = await import('../src/lib/sharing/src/sharing.svelte')
-    const { done } = await unknown('owner')
-    const v2 = (sync as unknown as { v2: { forget: (root: string) => Promise<void> } }).v2
+    const { runner, done } = await unknown('owner')
     const gate: { free: (() => void) | null } = { free: null }
-    v2.forget = () => new Promise<void>((resolve) => (gate.free = resolve))
+    runner.forget = () => new Promise<void>((resolve) => (gate.free = resolve))
     const was = account.token
     try {
       account.listed = true

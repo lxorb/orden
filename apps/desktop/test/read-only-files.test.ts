@@ -220,14 +220,14 @@ describe('a tab saved into a space shared to be read', () => {
     if (!web) throw new Error('no web tab')
     web.address = 'https://example.com/'
     expect(await keepWeb(workspace, (_path, run) => run(), web, '/theirs')).toBeNull()
-    await workspace.newCanvas()
+    expect(writes()).toEqual([])
+    workspace.openBlank('Board', '# Board', 'theirs')
     const draft = front()
     if (!draft) throw new Error('no draft')
-    const { saving } = workspace as unknown as {
-      saving: { place: (note: unknown, folder: string, file: string) => Promise<string | null> }
-    }
-    expect(await saving.place(draft.note, '/theirs', 'Board.canvas')).toBeNull()
-    expect(writes()).toEqual([])
+    workspace.openBlank('Board', '# Board', 'mine')
+    await vi.waitFor(() => expect(files.get('/mine/Board.md')).toBe('# Board'))
+    expect(draft.path).toBeNull()
+    expect(before().filter(([path]) => path.startsWith('/theirs/'))).toEqual([['/theirs/Plan.md', '# Plan']])
   })
   test('while one saved into the reader’s own space is written', async () => {
     await workspace.newCanvas()

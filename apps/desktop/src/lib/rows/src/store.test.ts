@@ -355,10 +355,13 @@ describe('the rows of every space', () => {
   })
   test('a note the index read again without its rows is read once more', async () => {
     const files = { [`${WORK}/Plan.md`]: '- [ ] Saved since\n' }
-    const { store, settled } = rig(files, WORK)
-    const host = (store as unknown as { host: Host }).host
-    const open = host.open.bind(host)
-    host.open = () => ({ ...open(), notes: () => [scanNote('Plan.md', '- [ ] Saved since\n')] })
+    const { store, settled } = rig(files, WORK, [], {
+      open: () => ({
+        root: WORK,
+        scanned: () => Promise.resolve(),
+        notes: () => [scanNote('Plan.md', '- [ ] Saved since\n')],
+      }),
+    })
     store.spacesAre([{ root: WORK, name: 'Work' }])
     await settled()
     expect(tasks(store.of())).toEqual(['Work:Plan.md:Saved since'])

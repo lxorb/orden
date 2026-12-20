@@ -1,29 +1,4 @@
 {
-  "apps/desktop/src/lib/ai-chat/src/store/chat.test.ts": {
-    "orden/private-reach": {
-      "count": 2
-    }
-  },
-  "apps/desktop/src/lib/ai-chat/test/contract.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/chats-client/src/copied.store.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/dictation/src/engines.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/src/lib/rows/src/store.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/lib/terminal/src/online/read-only.test.ts": {
     "orden/private-reach": {
       "count": 3
@@ -39,32 +14,7 @@
       "count": 3
     }
   },
-  "apps/desktop/src/lib/web-tab/src/pages.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/test/effects/hover-card.effect.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
   "apps/desktop/test/effects/terminal-kept.effect.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/test/read-only-files.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
-  "apps/desktop/test/sync.test.ts": {
-    "orden/private-reach": {
-      "count": 3
-    }
-  },
-  "packages/editor/src/live-preview/blocks-nearby.test.ts": {
     "orden/private-reach": {
       "count": 1
     }

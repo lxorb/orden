@@ -83,7 +83,7 @@ beforeEach(async () => {
   await chats.start('account-1')
 })
 const paths = () => chats.list.map((one) => one.path)
-const rescan = () => (chats as unknown as { lookForPointers(): Promise<void> }).lookForPointers()
+const rescan = () => chats.lookAgain()
 const OTHER_FIRST = [1, 0, 2].flatMap((at) => SPACES.slice(at, at + 1))
 async function came(path: string) {
   disk.pointers.set(path, CHAT)

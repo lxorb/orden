@@ -237,12 +237,10 @@ describe('a chat that runs', () => {
     rewinds.length = 0
     chat.running = [thread.id]
     expect(chat.answers(thread)).toBe(true)
-    const begun = vi.spyOn(chat as unknown as { begin: (thread: unknown) => AbortController }, 'begin')
     chat.rewind('u1')
     chat.compact()
-    await new Promise((resolve) => setTimeout(resolve, 0))
     expect(rewinds).toEqual([])
-    expect(begun).not.toHaveBeenCalled()
+    expect(chat.running).toEqual([thread.id])
     chat.running = []
     chat.rewind('u1')
     expect(rewinds).toHaveLength(1)

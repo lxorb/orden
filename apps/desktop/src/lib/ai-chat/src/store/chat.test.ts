@@ -27,6 +27,7 @@ const fromWindowB = (kind: string, what: Record<string, unknown>) =>
   windowsLine()?.onmessage?.({ data: { ...what, kind, from: 'window-b' } })
 const toldOthers = (kind: string) => (windowsLine()?.said ?? []).filter((one) => one.kind === kind)
 const reads = vi.hoisted(() => ({ count: 0, limit: Infinity }))
+const readIds = vi.hoisted(() => [] as string[])
 const kept = vi.hoisted(() => new Map<string, Map<string, { head: unknown; body: string }>>())
 const stoppedCalls = vi.hoisted(() => [] as string[])
 const goneCalls = vi.hoisted(() => [] as string[])
@@ -63,6 +64,7 @@ vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
     }
     if (command === 'ai_thread_read') {
       reads.count += 1
+      readIds.push(String(args.id))
       if (reads.count > reads.limit) return new Promise(() => undefined)
       const body = shelf.get(String(args.id))?.body ?? null
       return counted(
@@ -281,8 +283,15 @@ describe('the panel’s chats', () => {
     for (const [at, name] of names.entries()) made.push(await had('work', name, 1_000 + at))
     const chat = await opened()
     for (const one of made) await chat.openThread(one.id, false)
-    const held = (chat as unknown as { live: Map<string, unknown> }).live
-    expect([...held.keys()]).toEqual([made.at(-1)?.id])
+    const readsOf = (id = '') => readIds.filter((one) => one === id).length
+    const reopened = async (id = '') => {
+      const was = readsOf(id)
+      await chat.openThread(id, false)
+      return readsOf(id) > was
+    }
+    expect(await reopened(made.at(-1)?.id)).toBe(false)
+    for (const one of made.slice(0, -1)) expect(await reopened(one.id)).toBe(true)
+    expect(await reopened(made.at(-1)?.id)).toBe(true)
     await chat.openThread(made[0]?.id ?? '', false)
     expect(chat.thread?.title).toBe('Chat 0')
   })
@@ -918,13 +927,7 @@ describe('a chat while it answers', () => {
   test('stays deleted once deleted in another window while it answers here', async () => {
     const { chat, id } = await answeringOn()
     kept.get('work')?.delete(id)
-    const { windows } = await import('../../../platform/src/windows')
-    ;(windows as unknown as { heard(said: unknown): void }).heard({
-      kind: 'thread-deleted',
-      from: 'another window',
-      id,
-      space: 'work',
-    })
+    fromWindowB('thread-deleted', { id, space: 'work' })
     await settled()
     expect(kept.get('work')?.has(id)).toBe(false)
     expect(chat.heads.map((one) => one.id)).not.toContain(id)
