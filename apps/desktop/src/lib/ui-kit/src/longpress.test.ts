@@ -56,15 +56,16 @@ function touch(kind: 'touchstart' | 'touchmove' | 'touchend', event: unknown) {
   host.listeners.get(kind)?.(event as never)
 }
 describe('a finger held still', () => {
-  test('asks for the menu, once the hold is long enough', () => {
+  test('asks for the menu once the hold is long enough, counted from the last press when one began without an end', () => {
     touch('touchstart', at(100, 100))
     vi.advanceTimersByTime(499)
     expect(shown).toBe(0)
-    vi.advanceTimersByTime(1)
+    touch('touchstart', at(100, 100))
+    vi.advanceTimersByTime(500)
     expect(shown).toBe(1)
   })
   test('and names what was pressed and what listened, so one listener for many rows can tell which row it was', () => {
-    const row = { id: 'row' }
+    const row = { ...node(), id: 'row' }
     let named: unknown = null
     let heard: unknown = null
     const action = longPress(host as unknown as HTMLElement, (event) => {
@@ -77,12 +78,14 @@ describe('a finger held still', () => {
     expect(named).toBe(row)
     expect(heard).toBe(host)
   })
-  test('and lifting before that asks for nothing', () => {
-    touch('touchstart', at(100, 100))
-    vi.advanceTimersByTime(300)
-    touch('touchend', at(100, 100))
-    vi.advanceTimersByTime(1000)
-    expect(shown).toBe(0)
+  test('and lifting before that asks for nothing, even when what was pressed left the page meanwhile, so its lift never reached the host', () => {
+    for (const pressed of [host, node()]) {
+      touch('touchstart', { ...(at(100, 100) as object), target: pressed })
+      vi.advanceTimersByTime(300)
+      pressed.listeners.get('touchend')?.(at(100, 100) as never)
+      vi.advanceTimersByTime(1000)
+      expect(shown, pressed === host ? 'host' : 'gone').toBe(0)
+    }
   })
 })
 describe('a finger that moves first', () => {

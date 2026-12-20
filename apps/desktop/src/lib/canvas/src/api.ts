@@ -6,7 +6,7 @@ export const handwriting = () => import('./handwrite')
 export { middleDrag } from './middle-drag'
 export { drawnWidth, pens, shownWidth } from './pens.svelte'
 export { type KeptView, viewOf } from './place'
-export { FORGIVING, inks, rubReach, takesOver, tapped, type Tool } from './pointer'
+export { FORGIVING, grasp, inks, rubReach, takesOver, tapped, type Tool } from './pointer'
 export { RightPan } from './right-pan'
 export { InkIndex } from './ink-grid'
 export { Rubbing } from './rub'

@@ -3,6 +3,7 @@ import {
   type Context,
   type Down,
   type Effect,
+  grasp,
   type Hit,
   type Input,
   type Machine,
@@ -116,6 +117,73 @@ describe('picking with the arrow', () => {
     const { machine, effects } = play([down({ hit: hit({ node: 'a' }) })], context({ editing: 'a', picked: ['a'] }))
     expect(effects).toEqual([])
     expect(machine.gesture).toBeNull()
+  })
+})
+describe('a card picked before the press', () => {
+  const where = context({ picked: ['a'] })
+  const press = (pointer: Down['pointer'], to = HERE, over: Partial<Down> = {}) =>
+    play([down({ pointer, hit: hit({ node: 'a' }), ...over }), move(to), up(to)], where)
+  test('is written in once a finger or a pen taps it', () => {
+    for (const pointer of ['touch', 'pen'] as const) {
+      expect(verbs(press(pointer).effects), pointer).toEqual(['leave', 'edit'])
+    }
+  })
+  test('is only carried when the tap moved', () => {
+    expect(verbs(press('touch', { x: 40, y: 0 }).effects)).toEqual(['leave', 'move'])
+  })
+  test('is left to the double click under a mouse, and to the picking under shift', () => {
+    expect(verbs(press('mouse').effects)).toEqual(['leave'])
+    expect(verbs(press('touch', HERE, { shift: true }).effects)).toEqual(['leave', 'pick'])
+  })
+  test('one of several is written in on a tap, but a tap under shift only takes it out of the picked', () => {
+    const several = context({ picked: ['a', 'b'] })
+    const tap = (over: Partial<Down>) =>
+      play([down({ pointer: 'touch', hit: hit({ node: 'a' }), ...over }), up(HERE)], several)
+    expect(tap({}).effects).toContainEqual({ do: 'edit', id: 'a', at: HERE })
+    expect(verbs(tap({ shift: true }).effects)).toEqual(['leave', 'pick'])
+  })
+  test('is written in on a finger tap whichever ink tool is in hand, as a finger beside a pen is the arrow', () => {
+    for (const tool of ['draw', 'erase', 'lasso'] as const) {
+      const where = context({ tool, penSeen: true, picked: ['a'] })
+      const { effects } = play([down({ pointer: 'touch', hit: hit({ node: 'a' }) }), up(HERE)], where)
+      expect(verbs(effects), tool).toEqual(['leave', 'edit'])
+    }
+  })
+  test('is written in on a tap that lands on its handle or its dot from inside it, and resized or connected once it moves', () => {
+    for (const over of [{ handle: 'n' as const }, { port: { id: 'a', side: 'top' as const } }]) {
+      const on = hit({ ...over, under: 'a' })
+      const still = play([down({ pointer: 'touch', hit: on }), up(HERE)], where)
+      expect(still.effects).toEqual([{ do: 'edit', id: 'a', at: HERE }])
+      const away = { x: 0, y: -40 }
+      const moved = play(
+        [down({ pointer: 'touch', hit: on }), move(away), up(away, { hit: hit({ node: 'b' }) })],
+        where,
+      )
+      expect(verbs(moved.effects)).toEqual([over.handle ? 'resize' : 'connect'])
+    }
+  })
+})
+describe('what a press on a card does', () => {
+  const held = { picked: ['a'], editing: null }
+  test('carries a card that is not picked under a finger on cards, and pans under it on pages until a tap picks it', () => {
+    expect(grasp('b', held, 'touch', 'cards')).toBe('carry')
+    expect(grasp('b', held, 'touch', 'pages')).toBe('pan')
+  })
+  test('carries a card that is not picked under a pen or a mouse on either face', () => {
+    for (const face of ['cards', 'pages'] as const) {
+      expect(grasp('b', held, 'pen', face), face).toBe('carry')
+      expect(grasp('b', held, 'mouse', face), face).toBe('carry')
+    }
+  })
+  test('writes in a picked card on a tap that is not a mouse click, on either face', () => {
+    for (const face of ['cards', 'pages'] as const) {
+      expect(grasp('a', held, 'touch', face), face).toBe('write')
+      expect(grasp('a', held, 'pen', face), face).toBe('write')
+      expect(grasp('a', held, 'mouse', face), face).toBe('carry')
+    }
+  })
+  test('leaves the card being written in to its editor', () => {
+    expect(grasp('a', { picked: ['a'], editing: 'a' }, 'touch', 'pages')).toBe('own')
   })
 })
 describe('dragging', () => {

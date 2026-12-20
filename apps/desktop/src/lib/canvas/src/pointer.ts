@@ -37,6 +37,7 @@ export interface Hit {
   port: { id: string; side: Side } | null
   endpoint: { id: string; end: EdgeEnd } | null
   node: string | null
+  under: string | null
   edge: string | null
   stroke: string | null
   ink: HandleId | 'turn' | 'inside' | null
@@ -46,6 +47,7 @@ export const NOTHING: Hit = {
   port: null,
   endpoint: null,
   node: null,
+  under: null,
   edge: null,
   stroke: null,
   ink: null,
@@ -93,7 +95,7 @@ export type Effect =
   | { do: 'pick'; ids: string[]; adding: boolean }
   | { do: 'band'; from: Point; to: Point; was: string[]; adding: boolean }
   | { do: 'clear' }
-  | { do: 'edit'; id: string }
+  | { do: 'edit'; id: string; at: Point }
   | { do: 'leave' }
   | { do: 'move'; ids: string[]; dx: number; dy: number }
   | {
@@ -147,7 +149,7 @@ type Gesture =
       angle: number
       turning: boolean
     }
-  | { kind: 'drag'; ids: string[]; screen: Point; dx: number; dy: number }
+  | { kind: 'drag'; ids: string[]; screen: Point; dx: number; dy: number; writes?: string }
   | {
       kind: 'resize'
       ids: string[]
@@ -156,9 +158,10 @@ type Gesture =
       dx: number
       dy: number
       aspect: boolean
+      writes?: string
     }
   | { kind: 'band'; from: Point; to: Point; was: string[]; adding: boolean }
-  | { kind: 'connect'; id: string; side: Side; to: Point }
+  | { kind: 'connect'; id: string; side: Side; from: Point; to: Point; writes?: string }
   | { kind: 'reconnect'; edge: string; end: EdgeEnd; to: Point }
   | { kind: 'pull'; tool: PutTool; from: Point; to: Point; fromNode: string | null }
   | { kind: 'draw'; stroke: PendingStroke; id: number; leaves?: boolean; shaped?: true }
@@ -504,6 +507,22 @@ function holding(held: Machine, input: Down, context: Context, tool: Tool): Step
   }
   return select(held, input, context)
 }
+export type Face = 'cards' | 'pages'
+export type Grasp = 'own' | 'carry' | 'write' | 'pan'
+export function grasp(
+  card: string,
+  held: { picked: readonly string[]; editing: string | null },
+  pointer: PointerKind,
+  face: Face,
+): Grasp {
+  if (card === held.editing) return 'own'
+  if (held.picked.includes(card)) return pointer === 'mouse' ? 'carry' : 'write'
+  return face === 'pages' && pointer === 'touch' ? 'pan' : 'carry'
+}
+function writing(card: string | null, input: Down, context: Context): { writes?: string } {
+  if (!card || input.adds || input.shift) return {}
+  return grasp(card, context, input.pointer, 'cards') === 'write' ? { writes: card } : {}
+}
 function select(machine: Machine, input: Down, context: Context): Step {
   const { hit } = input
   if (hit.handle && context.picked.length) {
@@ -518,6 +537,7 @@ function select(machine: Machine, input: Down, context: Context): Step {
           dx: 0,
           dy: 0,
           aspect: context.aspect ? hit.handle.length === 2 && !input.shift : input.shift,
+          ...writing(hit.under, input, context),
         },
       },
       effects: [],
@@ -541,7 +561,14 @@ function select(machine: Machine, input: Down, context: Context): Step {
     return {
       machine: {
         ...machine,
-        gesture: { kind: 'connect', id: hit.port.id, side: hit.port.side, to: input.at },
+        gesture: {
+          kind: 'connect',
+          id: hit.port.id,
+          side: hit.port.side,
+          from: input.at,
+          to: input.at,
+          ...writing(hit.under, input, context),
+        },
       },
       effects: [],
     }
@@ -551,9 +578,6 @@ function select(machine: Machine, input: Down, context: Context): Step {
       machine,
       effects: [{ do: 'pick', ids: [hit.edge], adding: input.adds || input.shift }, { do: 'leave' }],
     }
-  }
-  if (context.editing !== null && hit.node === context.editing) {
-    return { machine: { ...machine, driver: null }, effects: [] }
   }
   if (!hit.node) {
     if (input.pointer === 'touch') {
@@ -580,7 +604,11 @@ function select(machine: Machine, input: Down, context: Context): Step {
       effects: adding ? [{ do: 'leave' }] : [{ do: 'leave' }, { do: 'clear' }],
     }
   }
+  if (grasp(hit.node, context, input.pointer, 'cards') === 'own') {
+    return { machine: { ...machine, driver: null }, effects: [] }
+  }
   const adding = input.adds || input.shift
+  const writes = writing(hit.node, input, context)
   const effects: Effect[] = [{ do: 'leave' }]
   if (adding || !context.picked.includes(hit.node)) {
     effects.push({ do: 'pick', ids: [hit.node], adding })
@@ -597,7 +625,7 @@ function select(machine: Machine, input: Down, context: Context): Step {
   return {
     machine: {
       ...machine,
-      gesture: { kind: 'drag', ids, screen: input.screen, dx: 0, dy: 0 },
+      gesture: { kind: 'drag', ids, screen: input.screen, dx: 0, dy: 0, ...writes },
     },
     effects,
   }
@@ -791,11 +819,15 @@ function onUp(machine: Machine, input: Extract<Input, { kind: 'up' }>, context: 
     case 'pinch':
       return { machine: rest, effects: [] }
     case 'drag': {
-      if (Math.hypot(one.dx, one.dy) * context.scale <= SLOP) return { machine: rest, effects: [] }
+      if (Math.hypot(one.dx, one.dy) * context.scale <= SLOP) {
+        return { machine: rest, effects: one.writes ? [{ do: 'edit', id: one.writes, at: input.at }] : [] }
+      }
       return { machine: rest, effects: [{ do: 'move', ids: one.ids, dx: one.dx, dy: one.dy }] }
     }
     case 'resize': {
-      if (Math.hypot(one.dx, one.dy) * context.scale <= SLOP) return { machine: rest, effects: [] }
+      if (Math.hypot(one.dx, one.dy) * context.scale <= SLOP) {
+        return { machine: rest, effects: one.writes ? [{ do: 'edit', id: one.writes, at: input.at }] : [] }
+      }
       return {
         machine: rest,
         effects: [
@@ -813,6 +845,9 @@ function onUp(machine: Machine, input: Extract<Input, { kind: 'up' }>, context: 
     case 'band':
       return { machine: rest, effects: [] }
     case 'connect': {
+      if (one.writes && Math.hypot(input.at.x - one.from.x, input.at.y - one.from.y) * context.scale <= SLOP) {
+        return { machine: rest, effects: [{ do: 'edit', id: one.writes, at: input.at }] }
+      }
       const target = input.hit.node
       if (!target || target === one.id) return { machine: rest, effects: [] }
       return {

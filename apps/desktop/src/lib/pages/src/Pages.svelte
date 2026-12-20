@@ -32,6 +32,7 @@
     drawnWidth,
     type Found,
     freeScroll,
+    grasp,
     hand,
     holdFreeScroll,
     InkIndex,
@@ -468,8 +469,9 @@
         from: Camera
         moved: boolean
         onSlot: boolean
+        picks?: string
       }
-    | { kind: 'drag'; id: number; from: Point; offset: Point; moved: boolean }
+    | { kind: 'drag'; id: number; from: Point; offset: Point; moved: boolean; writes?: { id: string; at: Point } }
     | { kind: 'pinch'; ids: [number, number]; screens: [Point, Point]; apart: number }
     | { kind: 'choose'; id: number; held: Chosen }
   let gesture = $state.raw<Gesture | null>(null)
@@ -603,10 +605,6 @@
     if (pen && driver?.touch) dropTouch()
     const screen = screenAt(event)
     const one = gesture
-    if (!one && kind === 'mouse' && !asks && onWords(event)) {
-      contacts.went(event.pointerId)
-      return
-    }
     if (one && driver?.touch && kind === 'touch' && driver.id !== event.pointerId) {
       if (!takesOver(one.kind, driver.since, event.timeStamp)) return
       store.halt()
@@ -621,6 +619,14 @@
       return
     }
     if (one) return
+    const point = planeAt(event)
+    if (store.editing !== null && !cards.some((node) => node.id === store.editing && inside(point, node))) {
+      store.editing = null
+    }
+    if (kind === 'mouse' && !asks && onWords(event)) {
+      contacts.went(event.pointerId)
+      return
+    }
     tapping = linkUnder(event)
     try {
       host?.setPointerCapture(event.pointerId)
@@ -636,7 +642,6 @@
       if (choose(event.pointerId, event.clientX, event.clientY, false)) return
     }
     if (chosenIn(host)) getSelection()?.removeAllRanges()
-    const point = planeAt(event)
     const page = pageAt(pages, point)
     const drawing = inks(kind, { penSeen: hand.penSeen, fingerDraws: hand.fingerDraws })
     const asked = asks ?? tools.which
@@ -711,9 +716,20 @@
       }
       return
     }
+    const held = grasp(hit.id, store, kind, 'pages')
+    if (held === 'own') {
+      driver = null
+      if (host?.hasPointerCapture(event.pointerId)) host.releasePointerCapture(event.pointerId)
+      return
+    }
+    if (held === 'pan') {
+      gesture = { kind: 'pan', id: event.pointerId, screen, from: camera, moved: false, onSlot: false, picks: hit.id }
+      return
+    }
+    const adding = event.shiftKey || event.ctrlKey
     if (!store.isPicked(hit.id)) {
       sprung = false
-      store.pick(hit.id, event.shiftKey || event.ctrlKey)
+      store.pick(hit.id, adding)
     }
     gesture = {
       kind: 'drag',
@@ -721,6 +737,7 @@
       from: point,
       offset: { x: 0, y: 0 },
       moved: false,
+      ...(held === 'write' && !adding ? { writes: { id: hit.id, at: { x: event.clientX, y: event.clientY } } } : {}),
     }
   }
   const pickedWidth = $derived.by(() => {
@@ -1084,6 +1101,10 @@
     if (!one) return
     if (one.kind === 'pan' || one.kind === 'pinch') {
       if (one.kind === 'pan' && one.onSlot && !one.moved) madePage()
+      if (one.kind === 'pan' && one.picks && !one.moved) {
+        sprung = false
+        store.pick(one.picks)
+      }
       return
     }
     if (one.kind === 'erase') {
@@ -1106,6 +1127,8 @@
     }
     if (one.kind === 'drag' && one.moved) {
       store.edit(movedBy(canvas, store.picked, one.offset.x, one.offset.y))
+    } else if (one.kind === 'drag' && one.writes && writable) {
+      run.writeAt(store, one.writes.id, one.writes.at)
     }
   }
   const index = new InkIndex()
@@ -1280,6 +1303,9 @@
   function ondblclick(event: MouseEvent) {
     if (onWords(event)) return
     if (tools.which !== 'select' && tools.which !== 'hand') return
+    const point = planeAt(event)
+    const card = tools.which === 'select' && writable ? cards.find((node) => inside(point, node)) : undefined
+    if (card && run.writeAt(store, card.id, { x: event.clientX, y: event.clientY })) return
     store.halt()
     const fitted = store.fitted
     if (fitted && Math.abs(camera.scale - fitted) < fitted * 0.005) store.fitPage()
@@ -1355,6 +1381,7 @@
         picked={store.isPicked(node.id)}
         paper={onPaper(node, sheetsOfPaper)}
         editing={store.editing === node.id}
+        caret={store.caret?.id === node.id ? store.caret : null}
         readOnly={store.readOnly}
         offset={store.isPicked(node.id) ? dragging : { x: 0, y: 0 }}
         scale={camera.scale}

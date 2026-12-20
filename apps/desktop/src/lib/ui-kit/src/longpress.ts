@@ -5,26 +5,43 @@ export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) 
   let startX = 0
   let startY = 0
   let fired = false
+  let followed: EventTarget | null = null
   const cancel = () => {
     clearTimeout(timer)
     timer = undefined
   }
-  const onEnd = (event: TouchEvent) => {
+  const unfollow = () => {
+    followed?.removeEventListener('touchmove', onMove as EventListener)
+    followed?.removeEventListener('touchend', onEnd as EventListener)
+    followed?.removeEventListener('touchcancel', onCancel)
+    followed = null
+  }
+  const follow = (pressed: EventTarget) => {
+    unfollow()
+    followed = pressed
+    pressed.addEventListener('touchmove', onMove as EventListener, { passive: true })
+    pressed.addEventListener('touchend', onEnd as EventListener)
+    pressed.addEventListener('touchcancel', onCancel)
+  }
+  const onCancel = () => {
     cancel()
+    unfollow()
+  }
+  const onEnd = (event: TouchEvent) => {
+    onCancel()
     if (!fired) return
     fired = false
     if (event.cancelable) event.preventDefault()
   }
   const onStart = (event: TouchEvent) => {
+    cancel()
     const touch = event.touches.length === 1 ? event.touches[0] : undefined
-    if (!touch) {
-      cancel()
-      return
-    }
+    if (!touch) return
     startX = touch.clientX
     startY = touch.clientY
     fired = false
     const pressed = event.target
+    follow(pressed ?? node)
     timer = setTimeout(() => {
       timer = undefined
       fired = true
@@ -48,20 +65,14 @@ export function longPress(node: HTMLElement, show: (event: MouseEvent) => void) 
     }
   }
   node.addEventListener('touchstart', onStart, { passive: true })
-  node.addEventListener('touchmove', onMove, { passive: true })
-  node.addEventListener('touchend', onEnd)
-  node.addEventListener('touchcancel', cancel)
   node.addEventListener('orden-took-over', cancel)
   return {
     update(next: (event: MouseEvent) => void) {
       show = next
     },
     destroy() {
-      cancel()
+      onCancel()
       node.removeEventListener('touchstart', onStart)
-      node.removeEventListener('touchmove', onMove)
-      node.removeEventListener('touchend', onEnd)
-      node.removeEventListener('touchcancel', cancel)
       node.removeEventListener('orden-took-over', cancel)
     },
   }

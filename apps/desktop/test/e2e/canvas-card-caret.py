@@ -19,7 +19,56 @@ CARET = """() => {
   }
   return { before, text: box.textContent }
 }"""
+def by_finger(browser: Browser) -> None:
+    page = DRIVE.page(browser, viewport={"width": 1280, "height": 820}, has_touch=True)
+    DRIVE.open(page)
+    wait_for(page, "typeof window.ordenApp.tasks === 'function'", "the app's handles")
+    root = page.evaluate("() => window.ordenApp.workspace.activeSpace.root.replace(/\\/+$/, '')")
+    path = f"{root}/Tapped.canvas"
+    page.evaluate(
+        "async ([path, text]) => { const ws = window.ordenApp.workspace;"
+        " await window.ordenApp.tasks().then((t) => t.writeFile(path, text));"
+        " await ws.loadTree(); await ws.openEntry(path, { activate: true }) }",
+        [path, json.dumps(BOARD)],
+    )
+    wait_for(page, "!!document.querySelector('.node[data-id=\"t\"]')", "the card")
+    box = page.locator('.node[data-id="t"]').first.bounding_box()
+    assert box
+    middle = box["y"] + box["height"] / 2
+    page.touchscreen.tap(box["x"] + box["width"] * 0.2, middle)
+    if DRIVE.waited(page, "!!document.querySelector('.node.picked[data-id=\"t\"]')", "[finger] a tap to pick the card", 5):
+        if page.evaluate("() => !!document.querySelector('.node[data-id=\"t\"] .cm-content')"):
+            wrong("[finger] a tap on a card that was not picked opened it")
+        page.touchscreen.tap(box["x"] + box["width"] * 0.8, middle)
+        if DRIVE.waited(page, f"!!document.querySelector('{OPEN}')", "[finger] a tap on the picked card to open it", 5):
+            say("ok   [finger] a tap picks the card and a tap on the picked card opens it")
+            quickly(page, box)
+    page.close()
+OPEN = '.node[data-id="t"] .cm-content'
+def quickly(page, box: dict) -> None:
+    was = page.evaluate(f"() => document.querySelector('{OPEN}').textContent")
+    page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] + 160)
+    if not DRIVE.waited(page, f"!document.querySelector('{OPEN}') && !document.querySelector('.node.picked[data-id=\"t\"]')", "[finger] a tap away to let the card go", 5):
+        return
+    page.evaluate("() => { window.__presses = 0; addEventListener('mousedown', () => window.__presses++, true) }")
+    word = page.evaluate(
+        "() => { const walk = document.createTreeWalker(document.querySelector('.node[data-id=\"t\"]'), NodeFilter.SHOW_TEXT);"
+        " let text = walk.nextNode(); while (text && text.textContent.trim().length < 2) text = walk.nextNode(); const range = document.createRange(); const at = text.textContent.search(/\\S/) + 1; range.setStart(text, at); range.setEnd(text, at + 1);"
+        " const b = range.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2] }"
+    )
+    page.touchscreen.tap(*word)
+    page.touchscreen.tap(*word)
+    if not DRIVE.waited(page, f"!!document.querySelector('{OPEN}') && window.__presses >= 2", "[finger] two quick taps to open the card, and the mouse presses they bring", 5):
+        return
+    page.keyboard.type("!", delay=20)
+    if not DRIVE.waited(page, f"document.querySelector('{OPEN}').textContent.includes('!')", "[finger] the key to land", 5):
+        return
+    now = page.evaluate(f"() => document.querySelector('{OPEN}').textContent")
+    say(f"[finger] two quick taps and a key: {now!r}, was {was!r}")
+    if now.replace("!", "", 1).replace("**", "") != was.replace("**", ""):
+        wrong(f"[finger] two quick taps on a card and a key wrote over its words: {now!r}, was {was!r}")
 def drive(browser: Browser) -> None:
+    by_finger(browser)
     page = DRIVE.page(browser, viewport={"width": 1280, "height": 820})
     DRIVE.open(page)
     wait_for(page, "typeof window.ordenApp.tasks === 'function'", "the app's handles")

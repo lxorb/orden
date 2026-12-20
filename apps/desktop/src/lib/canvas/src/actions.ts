@@ -146,11 +146,17 @@ export const run = {
     const made = copied(store.canvas, store.picked, 0, 0)
     store.edit(made.canvas, run)
   },
-  write(store: CanvasStore): boolean {
-    const id = store.picked[0]
+  write(store: CanvasStore, id = store.picked[0]): boolean {
     const node = store.canvas.nodes.find((one) => one.id === id)
     if (!node || (node.type !== 'text' && node.type !== 'shape')) return false
+    store.pick(node.id)
     store.editing = node.id
+    return true
+  },
+  writeAt(store: CanvasStore, id: string, at: { x: number; y: number }): boolean {
+    if (!run.write(store, id)) return false
+    store.caret = { id, ...at }
+    keepTheCaret()
     return true
   },
   stroke(store: CanvasStore, pending: PendingStroke) {
@@ -555,6 +561,19 @@ export interface KeyView {
   name: string
   palette: Palette
   onfind: () => void
+}
+const PLACE_CARET = ['mousedown', 'dblclick'] as const
+function keepTheCaret() {
+  const swallow = (event: Event) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  const done = () => {
+    for (const kind of PLACE_CARET) window.removeEventListener(kind, swallow, true)
+    window.removeEventListener('pointerdown', done, true)
+  }
+  for (const kind of PLACE_CARET) window.addEventListener(kind, swallow, true)
+  window.addEventListener('pointerdown', done, true)
 }
 function putText(store: CanvasStore, text: string, box: Box, writing = false) {
   if (store.readOnly) return

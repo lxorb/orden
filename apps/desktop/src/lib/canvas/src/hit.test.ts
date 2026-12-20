@@ -41,6 +41,7 @@ describe('what a point is on', () => {
       port: null,
       endpoint: null,
       node: null,
+      under: null,
       edge: null,
       stroke: null,
       ink: null,
@@ -62,6 +63,23 @@ describe('what a point is on', () => {
     expect(hitAt(picked, { x: box.x + box.width, y: box.y + box.height })).toMatchObject({
       handle: 'se',
     })
+  })
+  test('is a handle that names the card under it, when a finger lands inside the card', () => {
+    const box = boxOf(NODES[0]!)
+    const finger = where({ picked: ['a'], box, coarse: true })
+    const inside = hitAt(finger, { x: box.x + box.width / 2, y: box.y + 10 })
+    expect(inside.handle).not.toBeNull()
+    expect(inside.under).toBe('a')
+    expect(hitAt(finger, { x: box.x + box.width / 2, y: box.y - 6 }).under).toBeNull()
+  })
+  test('is a dot that names the card under it, when the press lands inside the card', () => {
+    const box = boxOf(NODES[0]!)
+    const inside = hitAt(where(), { x: box.x + box.width / 2, y: box.y + 2 })
+    expect(inside.port).toEqual({ id: 'a', side: 'top' })
+    expect(inside.under).toBe('a')
+    const outside = hitAt(where(), { x: box.x + box.width / 2, y: box.y - 3 })
+    expect(outside.port).toEqual({ id: 'a', side: 'top' })
+    expect(outside.under).toBeNull()
   })
 })
 describe('what a point is on, over something locked in place', () => {

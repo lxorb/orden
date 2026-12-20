@@ -577,6 +577,16 @@ describe('words pasted onto a plane', () => {
     }
   })
 })
+describe('a card opened for writing out of several picked', () => {
+  test('is the only one left picked', () => {
+    const { store } = opened()
+    store.edit({ ...store.canvas, nodes: [card('a'), card('b', 400)] })
+    store.pickAll(['a', 'b'])
+    expect(run.write(store, 'b')).toBe(true)
+    expect(store.picked).toEqual(['b'])
+    expect(store.editing).toBe('b')
+  })
+})
 describe('a plane whose tab is switched away from and back', () => {
   test('can still take back what was drawn on it', () => {
     const { store, note, tab } = opened()

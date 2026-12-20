@@ -176,7 +176,123 @@ def by_pen_and_finger(browser: Browser) -> None:
     if page.evaluate(INK):
         wrong("choosing words with a finger drew ink")
     context.close()
+CARD = """
+() => {
+  const store = window.ordenApp.pages.current.store
+  const node = store.canvas.nodes.find((one) => one.type === 'text')
+  const box = node && document.querySelector(`.pages .node[data-id="${node.id}"]`)?.getBoundingClientRect()
+  const y = box && box.y + box.height / 2
+  return node && box ? { id: node.id, text: node.text, x: node.x, y: node.y, editing: store.editing, picked: store.picked, left: [box.x + box.width * 0.2, y], right: [box.x + box.width * 0.8, y] } : null
+}
+"""
+STORE = "window.ordenApp.pages.current.store"
+STILL = f"(() => {{ const y = {STORE}.camera.y; const was = window.__still; window.__still = y; return was === y }})()"
+WORD = """
+(id) => {
+  const card = document.querySelector(`.pages .node[data-id="${id}"]`)
+  const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT)
+  let text = walk.nextNode()
+  while (text && text.textContent.trim().length < 2) text = walk.nextNode()
+  const range = document.createRange()
+  const at = text.textContent.search(/\\S/) + 1
+  range.setStart(text, at)
+  range.setEnd(text, at + 1)
+  const box = range.getBoundingClientRect()
+  return [box.x + box.width / 2, box.y + box.height / 2]
+}
+"""
+PRESSES ="() => { window.__presses = 0; addEventListener('mousedown', () => window.__presses++, true) }"
+KEPT = """(() => {
+  if (document.querySelector('[role=menu]')) return 'menu'
+  if (!document.activeElement?.closest('.pages .node.editing .cm-content')) return (window.__kept = undefined), false
+  window.__kept ??= performance.now()
+  return performance.now() - window.__kept > 700 && 'kept'
+})()"""
+WRITTEN = f"(() => {{ const s = {STORE}; return s.editing === null && s.canvas.nodes.some((one) => one.type === 'text' && one.text === %r) }})()"
+def a_text_box(browser: Browser) -> None:
+    context = browser.new_context(viewport={"width": 1100, "height": 800}, device_scale_factor=2, has_touch=True)
+    page = opened(context)
+    if not page:
+        return
+    cdp = context.new_cdp_session(page)
+    waited = DRIVE.waited
+    def beside(text: str) -> tuple[float, float]:
+        line = page.evaluate(SPAN, text)
+        return line["x"] + line["width"] + 140, line["y"] + line["height"] / 2
+    def swipe(x: float, y: float, dx: float, dy: float) -> None:
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y, "id": 1}]})
+        for step in range(1, 9):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x + dx * step / 8, "y": y + dy * step / 8, "id": 1}]})
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    def done() -> None:
+        context.close()
+    page.locator(".pages:visible").first.focus()
+    page.keyboard.press("w")
+    page.touchscreen.tap(*beside("Line 6:"))
+    if not waited(page, f"{STORE}.editing !== null", "a text box to write in", 10):
+        return done()
+    page.keyboard.type("hawk", delay=20)
+    page.touchscreen.tap(*beside("Line 18:"))
+    if not waited(page, WRITTEN % "hawk", "the box written and left by a tap away", 10):
+        return done()
+    card = page.evaluate(CARD)
+    before = page.evaluate(f"() => {STORE}.camera.y")
+    swipe(*card["left"], 0, -96)
+    waited(page, f"{STORE}.camera.y !== {before}", "the page to scroll under a finger over a box that is not picked", 5)
+    wait_for(page, STILL, "the page to come to rest", 10)
+    after = page.evaluate(CARD)
+    say(f"a finger swept over the box that is not picked: box at {after['x']},{after['y']}, was {card['x']},{card['y']}")
+    if (after["x"], after["y"]) != (card["x"], card["y"]):
+        wrong(f"a finger swept over a text box that is not picked moved the box: {card} to {after}")
+    page.evaluate(f"() => {{ const s = {STORE}; const n = s.canvas.nodes.find((one) => one.type === 'text'); s.camera = s.held({{ ...s.camera, y: n.y }}) }}")
+    wait_for(page, STILL, "the box in sight", 10)
+    card = page.evaluate(CARD)
+    page.touchscreen.tap(*card["left"])
+    if not waited(page, f"{STORE}.picked.includes({card['id']!r}) && {STORE}.editing === null", "a tap to pick the box", 5):
+        return done()
+    page.touchscreen.tap(*card["right"])
+    if not waited(page, f"{STORE}.editing === {card['id']!r}", "a tap on the picked box to open it for writing", 5):
+        return done()
+    count = page.evaluate(f"() => {STORE}.count")
+    kept = wait_for(page, KEPT, "the opened box to keep the keys past a long press, or a menu to take them", 10)
+    say(f"a box opened by a tap, past a long press: {kept}, pages {page.evaluate(f'() => {STORE}.count')} (were {count})")
+    if kept != "kept" or page.evaluate(f"() => {STORE}.count") != count:
+        wrong(f"a box opened by a tap lost the keys to a menu ({kept}) or the pages changed")
+        return done()
+    page.keyboard.press("End")
+    page.keyboard.type(" soars", delay=20)
+    say(f"written again: {page.evaluate('() => document.querySelector(`.pages .node.editing .cm-content`)?.textContent')!r}")
+    page.touchscreen.tap(*beside("Line 18:"))
+    if not waited(page, WRITTEN % "hawk soars", "the box written again and left", 10):
+        say(f"the box holds {page.evaluate(CARD)['text']!r}")
+    card = page.evaluate(CARD)
+    page.touchscreen.tap(*card["left"])
+    waited(page, f"{STORE}.picked.includes({card['id']!r})", "a tap to pick the box again", 5)
+    swipe(*card["right"], 80, 0)
+    waited(page, f"{STORE}.canvas.nodes.find((one) => one.id === {card['id']!r}).x > {card['x']} && {STORE}.editing === null", "a finger to carry the picked box", 5)
+    page.touchscreen.tap(*beside("Line 18:"))
+    waited(page, f"{STORE}.picked.length === 0 && {STORE}.editing === null", "a tap away to let the box go", 5)
+    card = page.evaluate(CARD)
+    page.evaluate(PRESSES)
+    word = page.evaluate(WORD, card["id"])
+    page.touchscreen.tap(*word)
+    page.touchscreen.tap(*word)
+    if waited(page, f"{STORE}.editing === {card['id']!r} && window.__presses >= 2", "a quick second tap to open the box, and the mouse presses a tap brings", 5):
+        page.keyboard.type("!", delay=20)
+        page.touchscreen.tap(*beside("Line 18:"))
+        waited(page, f"{STORE}.editing === null", "a tap away to leave the box", 5)
+        text = page.evaluate(CARD)["text"]
+        say(f"a box picked and opened by two quick taps, then written in: {text!r}, was {card['text']!r}")
+        if "!" not in text or text.replace("!", "", 1) != card["text"]:
+            wrong(f"two quick taps on a box and a key wrote over its words: {text!r}, was {card['text']!r}")
+    card = page.evaluate(CARD)
+    scale = page.evaluate(f"() => {STORE}.camera.scale")
+    page.mouse.dblclick(*card["left"])
+    waited(page, f"{STORE}.editing === {card['id']!r} && {STORE}.camera.scale === {scale}", "a double click to open the box without zooming", 5)
+    shot(page, "text-box")
+    context.close()
 def drive(browser: Browser) -> None:
+    a_text_box(browser)
     by_pen_and_finger(browser)
     context = browser.new_context(viewport={"width": 1100, "height": 800}, device_scale_factor=2)
     page = opened(context)

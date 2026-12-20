@@ -674,7 +674,11 @@
         if (store.editing !== null) store.editing = null
         break
       case 'edit':
-        if (!store.readOnly) store.editing = effect.id
+        if (!store.readOnly) {
+          const rect = host?.getBoundingClientRect()
+          const at = onScreen(effect.at)
+          run.writeAt(store, effect.id, { x: (rect?.left ?? 0) + at.x, y: (rect?.top ?? 0) + at.y })
+        }
         break
       case 'move':
       case 'resize':

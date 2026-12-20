@@ -37,19 +37,20 @@ export interface Where {
 export function hitAt(where: Where, point: Point): Hit {
   const unit = 1 / where.scale
   const slack = (where.coarse ? FORGIVING : 0) * unit
+  const free = where.canvas.nodes.filter((one) => !one.locked)
+  const under = () => nodeAt(free, point, 0)?.id ?? null
   const handle = handleAt(where, point, slack)
-  if (handle) return where.lassoed ? { ...NOTHING, ink: handle } : { ...NOTHING, handle }
+  if (handle) return where.lassoed ? { ...NOTHING, ink: handle } : { ...NOTHING, handle, under: under() }
   if (where.lassoed && where.box && turnAt(where.box, point, HANDLE * 2.4 * unit + slack)) {
     return { ...NOTHING, ink: 'turn' }
   }
   const endpoint = endpointAt(where, point, HANDLE / 2 / where.scale + slack)
   if (endpoint) return { ...NOTHING, endpoint }
-  const free = where.canvas.nodes.filter((one) => !one.locked)
   const edgeReach = 6 * unit + slack
   const port = where.ports ? portAt(where, free, point, slack) : null
   const dot = PORT / 2 / where.scale + 2 * unit + slack
   if (port && (port.away <= dot || !edgeAt(where.canvas, point, edgeReach, port.id))) {
-    return { ...NOTHING, port: { id: port.id, side: port.side } }
+    return { ...NOTHING, port: { id: port.id, side: port.side }, under: under() }
   }
   const node = nodeAt(free, point, 12)
   if (node) return { ...NOTHING, node: node.id }
