@@ -4,7 +4,7 @@ import { asked, holdPicture, sha256, spaceRelative } from '../../platform/src/ap
 import { editedInPlace, saveAsset } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
 import { workspace } from './workspace.svelte'
-import { syncStore } from '@orden/contracts'
+import { syncStore, unawaited } from '@orden/contracts'
 
 function extensionFor(type: string, name: string): string {
   const fromName = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
@@ -63,7 +63,7 @@ export async function storeAttachment(file: File, notePath: string | null): Prom
     : `${(await sha256(bytes)).slice(0, 16)}.${extensionFor(file.type, file.name)}`
   const written = await storeBeside(bytes, notePath, name)
   if (!written) return null
-  void workspace.loadTree()
+  unawaited(workspace.loadTree())
   return written
 }
 export async function storeBeside(bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> {

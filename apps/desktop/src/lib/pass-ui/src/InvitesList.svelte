@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { VaultMeta } from '@orden/pass/types'
   import type { Invite } from '@orden/pass/wire'
+  import { unawaited } from '@orden/contracts'
   import { message, said } from '../../ui-kit/src/api'
   import { roleName, pass, passSync } from '../../pass-sync/src/api'
   import VaultMark from './VaultMark.svelte'
@@ -38,7 +39,7 @@
       else await pass.declineInvite(invite.vault)
       passSync.invites = passSync.invites.filter((one) => one.vault !== invite.vault)
       said.say(accept ? `You joined ${name}` : 'Invitation declined')
-      void passSync.refresh()
+      unawaited(passSync.refresh())
     } catch (error) {
       wrong = message(error, 'The invitation could not be answered.')
     } finally {

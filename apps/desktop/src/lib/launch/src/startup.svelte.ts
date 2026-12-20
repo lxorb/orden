@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { log, mark, sendTrace } from '../../platform/src/api'
 
 const STAGES = ['index', 'search', 'icons', 'rooms', 'doors', 'left', 'right'] as const
@@ -28,7 +29,7 @@ class Startup {
   async shown(): Promise<void> {
     await frame()
     mark('first frame painted')
-    if (!this.moving) void this.run()
+    if (!this.moving) unawaited(this.run())
   }
   async turn(stage: Stage): Promise<void> {
     if (this.reached(stage)) {

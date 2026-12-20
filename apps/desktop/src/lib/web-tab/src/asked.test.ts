@@ -133,11 +133,10 @@ describe('a page’s context menu', () => {
     const rows = menuRows(menu, () => undefined, { open: () => undefined, mark: pageMark })
     expect(rows.slice(0, 2).map((one) => one !== DIVIDER && one.disabled)).toEqual([true, true])
   })
-  test('with no page placed to show it over is dismissed at once', async () => {
+  test('with no page placed to show it over is dismissed before showing it is done', async () => {
     const menu = readMenu({ ...said, tab: 'nowhere' })
     if (!menu) throw new Error('no menu')
     await asked.showMenu(menu)
-    await settle()
     expect(calls).toEqual([{ command: 'web_menu_pick', args: { tab: 'nowhere', id: 7, command: null } }])
   })
 })

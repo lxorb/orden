@@ -5,6 +5,7 @@ import { isRetiredChat } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import { chatsOn } from '../../gates/src/api'
+import { unawaited } from '@orden/contracts'
 import { asked, invoke, joinPath, spaceHolding, readText } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -23,7 +24,7 @@ async function make(folder: string, name: string): Promise<ChatPlace | null> {
   if (path === null) return null
   await workspace.fileCame(path, 'file')
   sync.wrote(path, text)
-  void sync.pass().catch(() => false)
+  unawaited(sync.pass().catch(() => false))
   return { root: space.root, path }
 }
 async function read(path: string): Promise<string | null> {

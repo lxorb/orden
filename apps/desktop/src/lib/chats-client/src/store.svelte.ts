@@ -16,7 +16,7 @@ import {
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { account } from '../../accounts/src/api'
-import type { ChatPlaces } from '@orden/contracts'
+import { type ChatPlaces, unawaited } from '@orden/contracts'
 import { samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
 import {
   type ChatEntry,
@@ -139,7 +139,7 @@ class ChatsStore implements Chats {
     this.cache = cache
     this.engine = engine
     this.takeBlocks(keptBlocks(id), false)
-    void this.loadBlocks()
+    unawaited(this.loadBlocks())
     for (const one of await cache.drafts().catch(() => [])) {
       if (where?.retired(one.chat)) void cache.write([{ t: 'undraft', chat: one.chat }]).catch(() => undefined)
       else this.drafts.set(one.chat, one.text)
@@ -199,7 +199,7 @@ class ChatsStore implements Chats {
   async reconnected(): Promise<void> {
     const engine = this.engine
     if (!engine) return
-    void this.loadBlocks()
+    unawaited(this.loadBlocks())
     await engine.flushAll()
     for (let wait = HEARD_FIRST; this.engine === engine && wait <= HEARD_LAST; wait *= 2) {
       if (await engine.refresh()) return

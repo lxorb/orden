@@ -9,7 +9,7 @@ import UserPen from 'lucide/dist/esm/icons/user-pen.mjs'
 import { account } from '../../accounts/src/api'
 import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt, retried } from '../../ui-kit/src/api'
 import { canTrustAgain, isShared, roleOf, trustAgain } from '../../sharing/src/api'
-import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow } from '@orden/contracts'
+import { hearSidebarParts, registerSettingsPart, type SettingPlace, settingsWindow, unawaited } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
 import { samePath } from '../../platform/src/api'
@@ -67,7 +67,7 @@ export function stepSpace(direction: number) {
 async function moveSpace(id: string, beforeId: string | null) {
   if (!workspace.moveSpace(id, beforeId)) return
   const { sync } = await import('../../sync-store/src/api')
-  void sync.pushSpaceOrder()
+  unawaited(sync.pushSpaceOrder())
 }
 function neighbour(space: Space, by: -1 | 1): Space | null {
   const shown = workspace.shownSpaces

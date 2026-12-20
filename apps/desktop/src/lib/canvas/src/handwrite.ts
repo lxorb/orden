@@ -3,6 +3,7 @@ import { blankCanvas } from '@orden/markdown/canvas'
 import { formatWikilink } from '@orden/markdown/links'
 import type { EditorView } from '@orden/editor'
 import { views } from '../../panes/src/api'
+import { unawaited } from '@orden/contracts'
 import { folderOf, isMarkdownPath, joinPath, nameOf, spaceRelative } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { storeBeside, workspace } from '../../workspace/src/api'
@@ -17,7 +18,7 @@ export function handwritingName(at: Date): string {
 export async function keptHandwriting(notePath: string, at: Date): Promise<string | null> {
   const bytes = new TextEncoder().encode(blankCanvas())
   const written = await storeBeside(bytes.slice().buffer, notePath, handwritingName(at))
-  if (written) void workspace.loadTree()
+  if (written) unawaited(workspace.loadTree())
   return written
 }
 export function placedAtCaret(view: EditorView, text: string) {

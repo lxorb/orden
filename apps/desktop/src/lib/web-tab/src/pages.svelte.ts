@@ -1,4 +1,4 @@
-import { providePort } from '@orden/contracts'
+import { providePort, unawaited } from '@orden/contracts'
 import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
 import { isNumber, isRecord, isString, stored, storedText, invoke, isDesktop } from '../../platform/src/api'
@@ -503,7 +503,7 @@ class Pages {
   private async cover(tabId: string, page: Page, pane: Rect, over: Over): Promise<void> {
     if (!over.cut) return
     const placed = this.put(tabId, page, { ...over, pane, visible: true })
-    if (over.cut.all) void this.shoot(tabId)
+    if (over.cut.all) unawaited(this.shoot(tabId))
     await placed
     if (!over.cut.all) this.ground(tabId)
   }
@@ -604,7 +604,7 @@ class Pages {
     this.wake(page)
     page.frozen = false
     const thawed = (await sleeping()).lull(this, tabId, page, false)
-    if (!page.onScreen) void this.rest(tabId)
+    if (!page.onScreen) unawaited(this.rest(tabId))
     return thawed
   }
   retime() {
@@ -726,7 +726,7 @@ class Pages {
     page.icon = null
     page.shot = null
     if (!isDesktop) {
-      void this.saw(tabId, url, '')
+      unawaited(this.saw(tabId, url, ''))
       return
     }
     if (page.opening) this.goingTo.set(page, url)
@@ -906,7 +906,7 @@ class Pages {
         const said = readDownload(event.payload)
         if (said && downloads.heard(said)) void this.downloaded(said.tab)
       })
-      void downloads.load()
+      unawaited(downloads.load())
       await listen('orden://web-icon', (event) => {
         const said = readIconed(event.payload)
         const page = said ? this.held.get(said.tab) : undefined

@@ -1,5 +1,5 @@
 import { tick } from 'svelte'
-import { askSheet, webPages } from '@orden/contracts'
+import { askSheet, unawaited, webPages } from '@orden/contracts'
 import { focusEditor } from './focus'
 import { identifier, log, without, forget, isRecord, stored, invoke, isDesktop } from '../../platform/src/api'
 import { IN_A_PAGE } from '../../ui-controls/src/api'
@@ -92,7 +92,7 @@ class Sets {
     this.putAside(left)
     this.bringIn(to, coming)
     ws.activeSpaceId = id
-    void this.settle(left, to, coming)
+    unawaited(this.settle(left, to, coming))
   }
   private putAside(key: string) {
     const ws = workspace
@@ -124,7 +124,7 @@ class Sets {
     await tick()
     const front = workspace.active
     if (coming?.inPage && front?.kind === 'web') {
-      void invoke('keyboard_back', { tab: front.id }).catch(() => undefined)
+      unawaited(invoke('keyboard_back', { tab: front.id }).catch(() => undefined))
     } else if (coming && typeof document !== 'undefined' && front?.kind === 'note') {
       focusEditor()
     }

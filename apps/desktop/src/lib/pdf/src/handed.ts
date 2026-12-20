@@ -1,5 +1,6 @@
 import { plainWords } from '@orden/markdown/escapes'
 import { isHtmlTarget } from '@orden/markdown/links'
+import { unawaited } from '@orden/contracts'
 import { log, invoke, isMarkdownPath, nameOf } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -11,7 +12,7 @@ export async function hearPdfs(): Promise<() => void> {
   const stop = await getCurrentWindow().listen<unknown>('orden://open-pdfs', (event) => {
     void showPdfs(event.payload)
   })
-  void showPdfs(await invoke<unknown>('take_startup_pdfs').catch(() => []))
+  unawaited(showPdfs(await invoke<unknown>('take_startup_pdfs').catch(() => [])))
   return stop
 }
 export async function showPdfs(said: unknown) {

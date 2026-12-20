@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { message } from '../../ui-kit/src/api'
 import { heardPiece } from './recorder/transcribe'
 import { RATE, wavOf } from './recorder/wav'
@@ -36,7 +37,7 @@ export async function listen(field: Field, engine: Road, words: readonly string[
 }
 export async function hearsHere(words: readonly string[]): Promise<Hears> {
   if (!local.ready) {
-    void local.fetch()
+    unawaited(local.fetch())
     throw new Error('The speech model is still downloading.')
   }
   await local.open()

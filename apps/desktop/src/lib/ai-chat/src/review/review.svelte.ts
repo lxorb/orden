@@ -4,6 +4,7 @@ import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setRevi
 import { agentDocs } from '../../../agent-docs/src/api'
 import { busy } from '../../../ui-kit/src/api'
 import { asked, insideSpace, notePath, withinSpace, dur, onDisk, onceAFrame } from '../../../platform/src/api'
+import { unawaited } from '@orden/contracts'
 import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { writeFile } from '../../../file-writes/src/api'
@@ -414,7 +415,7 @@ class Review {
       if (redo.turns) {
         thread.turns.push(...redo.turns)
         if (redo.compaction) thread.compaction = redo.compaction
-        void rewound(thread)
+        unawaited(rewound(thread))
         panel?.release?.()
         if (panel) panel.text = ''
         panel?.touched?.(thread)
