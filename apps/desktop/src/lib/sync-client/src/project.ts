@@ -62,28 +62,28 @@ export async function project(
   const holder = space.at(path)
   if (holder && holder !== entry) return []
   const text = doc.text()
+  const { local_path: local, written_hash: written } = entry
   const full = core.world.join(space.row.root, path)
   const seen = await core.world.disk.look(full)
   if ((entry.local_path || space.placeOf(entry.id)) !== path) return []
   const was = seen.kind === 'text' ? seen.text : null
   const same = was !== null && unixLines(was) === unixLines(text)
-  if (!entry.local_path && !same && was !== null) return []
-  if (!entry.local_path && !same && seen.kind === 'unread') {
+  if (!local && !same && was !== null) return []
+  if (!local && !same && seen.kind === 'unread') {
     notWritten(core, space, entry, doc, new Error('its place on the disk will not read'))
     return []
   }
-  if (seen.kind === 'unread' && entry.local_path) {
+  if (seen.kind === 'unread' && local) {
     readRefused(core, entry)
     return []
   }
   if (same) {
-    const placed = !entry.local_path
     entry.local_path = path
     const digest = await core.world.digest(unixLines(text))
-    return entry.written_hash === digest && !placed ? [] : await wrote(core, entry, text)
+    return written === digest && local ? [] : await wrote(core, entry, text)
   }
-  if (!folded && was !== null && entry.local_path && entry.written_hash !== null) {
-    if ((await core.world.digest(unixLines(was))) !== entry.written_hash) {
+  if (!folded && was !== null && local && written !== null) {
+    if ((await core.world.digest(unixLines(was))) !== written) {
       core.unfolded.add(entry.id)
       return []
     }

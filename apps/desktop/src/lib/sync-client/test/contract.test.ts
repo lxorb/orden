@@ -932,9 +932,9 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     if (theirs) await writeThere(theirs)
     const state = { points: 0, acted: false, failing: false, over: false }
     let device: FreshDevice | null = null
-    const point = async (looks = false) => {
+    const point = async () => {
       const here = device
-      if (!here || state.over || (looks && act === 'write') || state.acted || state.points++ !== at) return
+      if (!here || state.over || state.acted || state.points++ !== at) return
       state.acted = true
       const path = `${here.space().row.root}/Plan.md`
       if (act === 'delete') {
@@ -959,7 +959,7 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     device = here
     const look = here.disk.look.bind(here.disk)
     here.disk.look = async (path) => {
-      await point(true)
+      await point()
       return look(path)
     }
     const root = here.space().row.root
@@ -978,10 +978,9 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     if (act === 'write') await engine.foreign(`${root}/Plan.md`)
     const told: string[] = []
     engine.on('resurrected', (one) => told.push(one.id))
-    await engine.pass('sim')
-    for (let round = 0; round < 8 && (space().outbox.length || engine.core.wanted('sim').size); round += 1) {
-      await engine.pass('sim')
-    }
+    let passed = await engine.pass('sim')
+    const owed = () => !passed?.finished || space().outbox.length > 0 || engine.core.wanted('sim').size > 0
+    for (let round = 0; round < 8 && owed(); round += 1) passed = await engine.pass('sim')
     const view = await account.view()
     return {
       acted: state.acted,
@@ -1032,7 +1031,7 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     expect(plan && view.texts[plan.id]).toBe(await here.disk.read(path))
   })
   test.each<Ending>(['ends', 'fails', 'restarts'])(
-    'words written to it meanwhile reach the account wherever that pass is, when the pass %s',
+    'words written to it meanwhile, at any account call or disk read, stay on the disk and reach the account (lxorb/orden-issues#2334), when the pass %s',
     async (ending) => {
       const wrong = await wrongAt(async (at) => {
         const met = await firstPassMet('write', at, ending)
