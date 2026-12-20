@@ -193,22 +193,22 @@ def forward(app: App, pid: int) -> None:
     user32.SetForegroundWindow(hwnd)
     user32.BringWindowToTop(hwnd)
     user32.AttachThreadInput(ours, theirs, False)
-def _ax(element: Any, name: str) -> Any:
+def ax(element: Any, name: str) -> Any:
     from ApplicationServices import AXUIElementCopyAttributeValue
     error, value = AXUIElementCopyAttributeValue(element, name, None)
     return value if error == 0 else None
-def _within(element: Any, depth: int = 0) -> list[Any]:
-    return [element] + ([one for child in _ax(element, "AXChildren") or [] for one in _within(child, depth + 1)] if depth < 6 else [])
+def within(element: Any, depth: int = 0) -> list[Any]:
+    return [element] + ([one for child in ax(element, "AXChildren") or [] for one in within(child, depth + 1)] if depth < 6 else [])
 def _prompts() -> list[tuple[str, Any]]:
     import Quartz
     from ApplicationServices import AXUIElementCreateApplication
     listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []
     found = []
     for pid in {int(one["kCGWindowOwnerPID"]) for one in listed if one.get("kCGWindowOwnerName") == "UserNotificationCenter"}:
-        for window in _ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
-            parts = _within(window)
-            text = " ".join(str(_ax(one, "AXValue") or "") for one in parts if _ax(one, "AXRole") == "AXStaticText").strip()
-            found.append((text, next((one for one in parts if _ax(one, "AXRole") == "AXButton" and str(_ax(one, "AXTitle") or "").startswith("Don")), None)))
+        for window in ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
+            parts = within(window)
+            text = " ".join(str(ax(one, "AXValue") or "") for one in parts if ax(one, "AXRole") == "AXStaticText").strip()
+            found.append((text, next((one for one in parts if ax(one, "AXRole") == "AXButton" and str(ax(one, "AXTitle") or "").startswith("Don")), None)))
     return found
 def refuse_prompts() -> list[str]:
     from ApplicationServices import AXUIElementPerformAction
@@ -248,11 +248,11 @@ def keyed(pid: int, app: App | None = None, seconds: float = 90) -> None:
     stop = time.monotonic() + seconds
     while True:
         refuse_prompts()
-        if _ax(own, "AXFrontmost") and _ax(own, "AXFocusedWindow") is not None:
+        if ax(own, "AXFrontmost") and ax(own, "AXFocusedWindow") is not None:
             return
         if time.monotonic() > stop:
             break
-        if _ax(own, "AXWindows"):
+        if ax(own, "AXWindows"):
             if app is not None:
                 app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|set_focus', { label: 'main' }); return true", 10)
             subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of (first process whose unix id is {pid}) to true'], check=False, timeout=30)
@@ -260,7 +260,7 @@ def keyed(pid: int, app: App | None = None, seconds: float = 90) -> None:
     left = [text or "(no words)" for text, no in _prompts() if no is None]
     raise SystemExit(
         f"the app's window ({pid}) never became the key window in {seconds:.0f} s, and macOS sends a window that is not key no pointer moves:"
-        f" in front {in_front()}" + ("; its window is minimised" if any(_ax(one, "AXMinimized") for one in _ax(own, "AXWindows") or []) else "") + (f"; a prompt with no Don't Allow: {'; '.join(left)}" if left else "")
+        f" in front {in_front()}" + ("; its window is minimised" if any(ax(one, "AXMinimized") for one in ax(own, "AXWindows") or []) else "") + (f"; a prompt with no Don't Allow: {'; '.join(left)}" if left else "")
     )
 def known(issue: int, what: str) -> None:
     print(f"::warning::known (#{issue}): {what}", flush=True)
@@ -329,15 +329,16 @@ def _close_on_linux(pid: int) -> int:
     shown.flush()
     shown.close()
     return closed
-def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> str | None:
+def ask_to_quit(pid: int) -> str:
     if sys.platform == "darwin":
         from AppKit import NSRunningApplication
-        running = NSRunningApplication.runningApplicationWithProcessIdentifier_(process.pid)
-        how = f"was sent the Quit Apple Event ({'taken' if running is not None and running.terminate() else 'not taken'})"
-    elif sys.platform == "win32":
-        how = f"had {_close_on_windows(process.pid)} of its windows closed with WM_CLOSE"
-    else:
-        how = f"had {_close_on_linux(process.pid)} of its windows closed with WM_DELETE_WINDOW"
+        running = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        return f"was sent the Quit Apple Event ({'taken' if running is not None and running.terminate() else 'not taken'})"
+    if sys.platform == "win32":
+        return f"had {_close_on_windows(pid)} of its windows closed with WM_CLOSE"
+    return f"had {_close_on_linux(pid)} of its windows closed with WM_DELETE_WINDOW"
+def quit_as_a_person(process: subprocess.Popen[bytes], seconds: float = 60) -> str | None:
+    how = ask_to_quit(process.pid)
     try:
         process.wait(seconds)
     except subprocess.TimeoutExpired:

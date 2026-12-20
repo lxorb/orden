@@ -520,7 +520,7 @@ jobs:
             *) python3 "${drive[@]}" ;;
           esac
 
-      - name: Quitting writes the words not yet saved, lets a kept terminal's running shell live on to be found again, takes a second quit, and with the tray on keeps the app when its last window closes
+      - name: Quitting writes the words not yet saved, lets a kept terminal's running shell live on to be found again, takes a second quit, and with the tray on keeps the app when its last window closes (Quit from the Windows tray is not driven)
         if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' quit-ask ')) }}
         timeout-minutes: 15
         run: |
@@ -538,7 +538,7 @@ jobs:
         if: ${{ !cancelled() && env.EXE != '' && contains(format(' {0} ', steps.only.outputs.words), ' quit-ask-second ') }}
         timeout-minutes: 10
         run: |
-          drive=(scripts/quit-ask-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --phases second)
+          drive=(scripts/quit-ask-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --phases second --out quit-ask)
           case "$RUNNER_OS" in
             Linux)
               python3 -m pip install --quiet --break-system-packages python-xlib==0.33
@@ -547,6 +547,14 @@ jobs:
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() && hashFiles('quit-ask/**') != '' }}
+        with:
+          name: web-tab-quit-ask-${{ runner.os }}
+          path: quit-ask
+          if-no-files-found: ignore
+          retention-days: 5
 
       - name: The rules the app found broken
         if: ${{ !cancelled() && env.EXE != '' }}

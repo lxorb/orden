@@ -382,9 +382,9 @@ def window(app: App, command: str) -> Any:
 def restored(pid: int) -> None:
     if sys.platform == "darwin":
         from ApplicationServices import AXUIElementCreateApplication, AXUIElementSetAttributeValue
-        from native_app import _ax
-        for one in _ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
-            if _ax(one, "AXMinimized"):
+        from native_app import ax
+        for one in ax(AXUIElementCreateApplication(pid), "AXWindows") or []:
+            if ax(one, "AXMinimized"):
                 AXUIElementSetAttributeValue(one, "AXMinimized", False)
 def away(app: App, pid: int, how: str, seconds: float) -> None:
     if how == "minimised":

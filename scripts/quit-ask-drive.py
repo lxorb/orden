@@ -12,17 +12,23 @@ import sys
 import tempfile
 from typing import Any, Callable
 from fresh_app import ended, fresh
-import native_app
-from native_app import App, at_prompt, config_of, endpoint, gone, known, quit_as_a_person, shells_ended, waited
+from native_app import App, ask_to_quit, at_prompt, ax, config_of, endpoint, gone, known, quit_as_a_person, shells_ended, waited, within
 said = importlib.import_module("said-invariants")
 TRAY = sys.platform in ("win32", "darwin")
 PHASES = ("unsaved", "terminal", "twice", "tray")
 READY = "const ws = orden.workspace, root = ws.activeSpace?.root; return root && ws.tree && ws.tree.path === root ? root : null"
+EXEMPT_UNTIL_LANDED = 2327
+exempted: list[str] = []
 class Known(Exception):
     pass
+def summary(line: str) -> None:
+    print(line, flush=True)
+    if path := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(path, "a", encoding="utf-8") as out:
+            out.write(line + "\n\n")
 class Drive:
-    def __init__(self, exe: pathlib.Path, identifier: str) -> None:
-        self.exe, self.config = exe, config_of(identifier)
+    def __init__(self, exe: pathlib.Path, identifier: str, out: pathlib.Path) -> None:
+        self.exe, self.config, self.out = exe, config_of(identifier), out
         self.reports = said.logs_of(identifier) / "crash-reports"
         self.spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-quit-ask-spaces-"))
         self.process: subprocess.Popen[bytes] | None = None
@@ -50,7 +56,8 @@ class Drive:
         why = quit_as_a_person(self.process, 60)
         if why and sys.platform == "linux" and self.process.poll() is None:
             ended(self.process)
-            known(2327, f"{phase}: {why}; the close was not taken, the shape #2327 knows (a second close ends it); not closed again")
+            known(EXEMPT_UNTIL_LANDED, f"{phase}: {why}; the close was not taken, the shape #{EXEMPT_UNTIL_LANDED} knows (a second close ends it); not closed again")
+            exempted.append(phase)
             raise Known(phase)
         return [f"{phase}: {why}"] if why else self.after(phase)
     def after(self, phase: str) -> list[str]:
@@ -65,16 +72,6 @@ class Drive:
         if self.process is not None and self.process.poll() is None:
             ended(self.process)
         self.process = None
-def asked_to_quit(pid: int) -> None:
-    if sys.platform == "darwin":
-        from AppKit import NSRunningApplication
-        running = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
-        if running is not None:
-            running.terminate()
-    elif sys.platform == "win32":
-        native_app._close_on_windows(pid)
-    else:
-        native_app._close_on_linux(pid)
 def on_disk(app: App, path: str) -> Any:
     return app.eval(f"return await orden.invoke('read_note', {{ path: {json.dumps(path)} }})", 20)
 def note(app: App, root: str, name: str) -> tuple[str, str]:
@@ -114,7 +111,7 @@ def twice(it: Drive) -> list[str]:
     path, words = note(app, root, "Quit twice.md")
     unwritten(app, path, words, "twice")
     assert it.process is not None
-    asked_to_quit(it.process.pid)
+    ask_to_quit(it.process.pid)
     wrong = it.quit("twice")
     return wrong or read_back(it, path, words, "twice")
 def children() -> dict[int, int]:
@@ -178,23 +175,23 @@ def mac_app(pid: int) -> Any:
 def mac_press(element: Any) -> bool:
     from ApplicationServices import AXUIElementPerformAction
     return AXUIElementPerformAction(element, "AXPress") == 0
-def mac_close(pid: int) -> int:
-    windows = native_app._ax(mac_app(pid), "AXWindows") or []
-    return sum(1 for one in windows if (button := native_app._ax(one, "AXCloseButton")) is not None and mac_press(button))
+def mac_close(pid: int) -> str:
+    windows = ax(mac_app(pid), "AXWindows") or []
+    return f"had {sum(1 for one in windows if (button := ax(one, 'AXCloseButton')) is not None and mac_press(button))} of its windows' close buttons pressed"
 def mac_tray_quit(pid: int) -> str | None:
-    bar = native_app._ax(mac_app(pid), "AXExtrasMenuBar")
-    item = next(iter(native_app._ax(bar, "AXChildren") or []), None) if bar is not None else None
+    bar = ax(mac_app(pid), "AXExtrasMenuBar")
+    item = next(iter(ax(bar, "AXChildren") or []), None) if bar is not None else None
     if item is None or not mac_press(item):
         return "the app shows no item in the menu bar to press"
     def entry() -> Any:
-        return next((one for one in native_app._within(item) if native_app._ax(one, "AXRole") == "AXMenuItem" and native_app._ax(one, "AXTitle") == "Quit"), None)
+        return next((one for one in within(item) if ax(one, "AXRole") == "AXMenuItem" and ax(one, "AXTitle") == "Quit"), None)
     found = waited(entry, 10)
     return None if found is not None and mac_press(found) else "the menu bar item's menu has no Quit to press"
 def hidden(pid: int) -> bool | None:
     if sys.platform == "win32":
         from probe_app import main_window
         return not main_window(pid) or None
-    return not any(not native_app._ax(one, "AXMinimized") for one in native_app._ax(mac_app(pid), "AXWindows") or []) or None
+    return not any(not ax(one, "AXMinimized") for one in ax(mac_app(pid), "AXWindows") or []) or None
 def tray(it: Drive) -> list[str]:
     if not TRAY:
         print("tray: Linux has no tray, so closing the last window quits, as the other phases show", flush=True)
@@ -210,9 +207,9 @@ def tray(it: Drive) -> list[str]:
         return ["tray: the tray could not be kept"]
     assert it.process is not None
     pid = it.process.pid
-    closed = mac_close(pid) if sys.platform == "darwin" else native_app._close_on_windows(pid)
-    if not closed or not waited(lambda: hidden(pid), 30):
-        return [f"tray: closing the last window ({closed} closed) did not hide it"]
+    how = mac_close(pid) if sys.platform == "darwin" else ask_to_quit(pid)
+    if not waited(lambda: hidden(pid), 30):
+        return [f"tray: the app {how}, and its last window was not hidden"]
     wrong = []
     if it.process.poll() is not None:
         wrong.append(f"tray: closing the last window with the tray on ended the app with {it.process.returncode}")
@@ -221,7 +218,7 @@ def tray(it: Drive) -> list[str]:
     else:
         print("tray: closing the last window hid it and the app stays in the tray", flush=True)
     if sys.platform == "win32":
-        print("::notice::tray: Quit from the Windows notification area's menu is not driven; the app is ended by the drive (#2232)", flush=True)
+        summary("Limit: tray: Quit from the Windows tray's menu is not driven, so it is not shown to end the app; the drive kills the app")
         it.stop()
         return wrong
     if why := mac_tray_quit(pid):
@@ -234,19 +231,38 @@ def tray(it: Drive) -> list[str]:
         return wrong + [f"tray: Quit in the menu bar's menu ended the app with {it.process.returncode}"]
     print("tray: Quit in the menu bar's menu ended the app with 0", flush=True)
     return wrong + it.after("tray")
+def tree(pids: set[int]) -> str:
+    if sys.platform == "win32":
+        from probe_app import image_of
+        found = set().union(*(under(one) | {one} for one in pids))
+        parents = children()
+        return "\n".join(f"{one} {parents.get(one, '?')} {image_of(one)}" for one in sorted(found) if not gone(one))
+    found = set().union(*(under(one) | {one} for one in pids))
+    listed = subprocess.run(["ps", "-eo", "pid=,ppid=,stat=,etime=,wchan=,args="], capture_output=True, text=True, check=False).stdout
+    return "\n".join(line for line in listed.splitlines() if line.split() and int(line.split()[0]) in found)
+def evidence(out: pathlib.Path, pids: set[int], log: pathlib.Path | None) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "second-processes.txt").write_text(f"pid ppid state\n{tree(pids)}\n", encoding="utf-8")
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-200:] if log and log.is_file() else [f"no log at {log}"]
+    (out / "second-orden-log.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"second: the processes and the last {len(lines)} lines of the quitting app's log are in {out}", flush=True)
 def second(it: Drive) -> list[str]:
-    it.start()
+    app, _ = it.start()
+    said_log = app.eval("return await window.__TAURI_INTERNALS__.invoke('log_dir')", 20)
+    log = pathlib.Path(said_log) if isinstance(said_log, str) else None
+    log = log / "orden.log" if log and log.is_dir() else log
     handed = pathlib.Path(tempfile.mkdtemp(prefix="orden-quit-ask-handed-")) / "Handed.md"
     handed.write_text("# Handed\n", encoding="utf-8")
     assert it.process is not None
     first = it.process
-    asked_to_quit(first.pid)
+    ask_to_quit(first.pid)
     later = subprocess.Popen([str(it.exe), str(handed)], env={**os.environ, "ORDEN_SPACES_DIR": str(it.spaces)})
     try:
         first.wait(60)
         code: int | None = first.returncode
     except subprocess.TimeoutExpired:
         code = None
+        evidence(it.out, {first.pid, later.pid}, log)
     try:
         later.wait(15)
         print(f"second: the start right after the quit ended by itself with {later.returncode}", flush=True)
@@ -263,6 +279,8 @@ def second(it: Drive) -> list[str]:
     if later.poll() is None:
         ended(later)
     shutil.rmtree(handed.parent, ignore_errors=True)
+    if code is not None and shown is not True:
+        evidence(it.out, set(), log)
     wrong = [] if code == 0 else [f"second: the app asked to quit with a start right behind it ended with {code} (#2227)"]
     return wrong + ([] if shown is True else [f"second: the file handed to a start while the app quit was not opened: {shown} (#2227)"])
 DRIVES: dict[str, Callable[[Drive], list[str]]] = {"unsaved": unsaved, "terminal": terminal, "twice": twice, "tray": tray, "second": second}
@@ -271,13 +289,14 @@ def main() -> int:
     parser.add_argument("--exe", required=True, type=pathlib.Path)
     parser.add_argument("--identifier", required=True)
     parser.add_argument("--phases", default=" ".join(PHASES))
+    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("quit-ask"))
     args = parser.parse_args()
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     phases = args.phases.replace(",", " ").split()
     if unknown := [one for one in phases if one not in DRIVES]:
         raise SystemExit(f"no phase {unknown}; the phases are {' '.join(DRIVES)}")
-    it = Drive(args.exe, args.identifier)
+    it = Drive(args.exe, args.identifier, args.out)
     aside = pathlib.Path(tempfile.mkdtemp(prefix="orden-quit-ask-reports-"))
     if it.reports.is_dir():
         shutil.copytree(it.reports, aside, dirs_exist_ok=True)
@@ -304,10 +323,12 @@ def main() -> int:
         it.reports.mkdir(parents=True, exist_ok=True)
         shutil.copytree(aside, it.reports, dirs_exist_ok=True)
         shutil.rmtree(aside, ignore_errors=True)
+    if exempted:
+        summary(f"::warning::{len(exempted)} of {len(phases)} phases ({' '.join(exempted)}) were not judged: the app did not take the close, as #{EXEMPT_UNTIL_LANDED} shows; delete this exemption once #{EXEMPT_UNTIL_LANDED} lands")
     for one in wrong:
         print(f"::error::{one}", flush=True)
     if not wrong:
-        print(f"quitting held in {' '.join(phases)}", flush=True)
+        print(f"quitting held in {' '.join(one for one in phases if one not in exempted)}", flush=True)
     return 1 if wrong else 0
 if __name__ == "__main__":
     raise SystemExit(main())
