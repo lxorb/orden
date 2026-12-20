@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::sync::{LazyLock, Mutex, OnceLock};
+use std::sync::{Condvar, LazyLock, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
@@ -20,38 +20,39 @@ static STARTED: LazyLock<(Instant, u64)> = LazyLock::new(|| (Instant::now(), clo
 static BEFORE: LazyLock<Duration> = LazyLock::new(|| before_main().unwrap_or(Duration::ZERO));
 static MARKS: Mutex<Vec<Mark>> = Mutex::new(Vec::new());
 static FOLLOWED: OnceLock<PathBuf> = OnceLock::new();
-static LAUNCHED: OnceLock<Instant> = OnceLock::new();
-const LOOK_EVERY: Duration = Duration::from_millis(50);
-#[derive(Debug, PartialEq, Eq)]
-enum Launch {
-    Wait(Duration),
-    Ready,
-    Late,
+static LAUNCHED: Launched = Launched::new();
+struct Launched {
+    at: Mutex<Option<Instant>>,
+    told: Condvar,
 }
-fn launch(
-    launched: Option<Instant>,
-    now: Instant,
-    up: Duration,
-    after: Duration,
-    most: Duration,
-) -> Launch {
-    match launched {
-        Some(at) => match (at + after).checked_duration_since(now) {
-            Some(left) if !left.is_zero() => Launch::Wait(left),
-            _ => Launch::Ready,
-        },
-        None if up >= most => Launch::Late,
-        None => Launch::Wait(LOOK_EVERY),
+impl Launched {
+    const fn new() -> Self {
+        Self { at: Mutex::new(None), told: Condvar::new() }
+    }
+    fn set(&self, at: Instant) {
+        let mut held = self.at.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.is_none() {
+            *held = Some(at);
+            self.told.notify_all();
+        }
+    }
+    fn wait(&self, patience: Duration) -> Option<Instant> {
+        let held = self.at.lock().unwrap_or_else(PoisonError::into_inner);
+        let (held, _) = self
+            .told
+            .wait_timeout_while(held, patience, |at| at.is_none())
+            .unwrap_or_else(PoisonError::into_inner);
+        *held
     }
 }
 pub fn after_launch(after: Duration, most: Duration) -> bool {
-    loop {
-        match launch(LAUNCHED.get().copied(), Instant::now(), STARTED.0.elapsed(), after, most) {
-            Launch::Wait(left) => std::thread::sleep(left),
-            Launch::Ready => return true,
-            Launch::Late => return false,
-        }
+    let Some(at) = LAUNCHED.wait(most.saturating_sub(STARTED.0.elapsed())) else {
+        return false;
+    };
+    if let Some(left) = (at + after).checked_duration_since(Instant::now()) {
+        std::thread::sleep(left);
     }
+    true
 }
 struct Mark {
     step: String,
@@ -176,7 +177,7 @@ fn push_with(step: &str, at: Duration, cpu: Option<Duration>) {
 }
 #[tauri::command(async)]
 pub fn trace_startup(app: AppHandle, origin: f64, steps: Vec<Said>, facts: Option<String>) {
-    let _ = LAUNCHED.set(Instant::now());
+    LAUNCHED.set(Instant::now());
     let shift = offset(origin);
     for said in steps {
         let at = span_of(said.at);
@@ -280,21 +281,22 @@ fn before_main() -> Option<Duration> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{
-        launch, line, millis, offset, page, push, said, span_of, Launch, Mark, COLUMN, MARKS,
-    };
+    use super::{line, millis, offset, page, push, said, span_of, Launched, Mark, COLUMN, MARKS};
     use std::time::{Duration, Instant};
 
     #[test]
-    fn a_page_waits_for_the_launch_and_its_settling_and_no_longer_than_the_most() {
-        let now = Instant::now();
-        let (after, most) = (Duration::from_secs(2), Duration::from_secs(30));
-        let up = Duration::from_secs(3);
-        assert_eq!(launch(None, now, up, after, most), Launch::Wait(Duration::from_millis(50)));
-        assert_eq!(launch(None, now, most, after, most), Launch::Late);
-        assert_eq!(launch(Some(now), now, up, after, most), Launch::Wait(after));
-        let settled = now.checked_sub(after).expect("a clock that ran two seconds");
-        assert_eq!(launch(Some(settled), now, up, after, most), Launch::Ready);
+    fn a_page_is_woken_by_the_launch_it_waits_for_and_keeps_the_first() {
+        let launched: &'static Launched = Box::leak(Box::new(Launched::new()));
+        assert_eq!(launched.wait(Duration::ZERO), None);
+        let most = Duration::from_secs(30);
+        let began = Instant::now();
+        let waiting = std::thread::spawn(move || launched.wait(most));
+        let at = Instant::now();
+        launched.set(at);
+        assert_eq!(waiting.join().expect("the waiter"), Some(at));
+        assert!(began.elapsed() < most, "the waiter slept through the launch");
+        launched.set(Instant::now());
+        assert_eq!(launched.wait(Duration::ZERO), Some(at));
     }
 
     fn only(marks: Vec<Mark>) -> String {
