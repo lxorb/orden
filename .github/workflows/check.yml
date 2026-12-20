@@ -14,7 +14,7 @@ on:
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/unstable' }}
 
 permissions:
   contents: read
@@ -45,7 +45,7 @@ jobs:
         run: bash scripts/static.sh
 
   plan:
-    if: ${{ github.ref != 'refs/heads/unstable' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -68,7 +68,9 @@ jobs:
           HERE: '^\.github/workflows/(check|pick)\.yml$'
           NATIVE: '^(apps/desktop/src-tauri/|rust-toolchain\.toml$|\.github/workflows/check\.yml$|\.github/actions/rust/)'
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/unstable ]; then
+            jobs="rust-linux rust-windows rust-macos"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             read -ra asked <<<"$ASKED"
             jobs=${asked[*]}
             if [ -z "$jobs" ]; then echo "::error::no job asked; check.yml has: $ALL"; exit 1; fi
@@ -254,6 +256,8 @@ jobs:
         shell: bash
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      DEPS_DEBUG: '0'
+      WARM: ${{ github.event_name == 'push' && github.ref == 'refs/heads/unstable' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
@@ -266,47 +270,71 @@ jobs:
 
       - uses: ./.github/actions/rust
 
+      - name: The dependencies, built without debug info
+        run: |
+          mkdir -p "${CARGO_HOME:-$HOME/.cargo}"
+          printf '[profile.dev.package."*"]\ndebug = %s\n' "$DEPS_DEBUG" >>"${CARGO_HOME:-$HOME/.cargo}/config.toml"
+
       - name: The desktop manifest
         run: |
           node scripts/linux-manifest.mjs --check
           bash scripts/linux-cef.sh
 
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+      - id: cache
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
         with:
-          env-vars: ImageVersion
+          env-vars: ImageVersion DEPS_DEBUG
           workspaces: |
             apps/desktop/src-tauri
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: check
+          lookup-only: ${{ env.WARM }}
+          save-if: ${{ env.WARM }}
+
+      - id: need
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          if [ "$WARM" != true ]; then
+            need=check
+          elif [ "$HIT" = true ]; then
+            need=none
+          else
+            need=build
+            echo NORUN=--no-run >>"$GITHUB_ENV"
+          fi
+          echo "need=$need" | tee -a "$GITHUB_OUTPUT"
 
       - name: System dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.need.outputs.need != 'none'
         timeout-minutes: 25
         run: |
           bash scripts/ci-apt.sh --no-install-recommends libgtk-4-dev libdbus-1-dev cmake ninja-build pandoc
           bash scripts/linux-cef.sh cef
 
       - name: Frontend
+        if: steps.need.outputs.need != 'none'
         run: |
           pnpm install --frozen-lockfile
           pnpm --filter @orden/desktop build
 
       - name: Format
+        if: steps.need.outputs.need == 'check'
         run: |
           cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
 
       - name: The module crates, each alone
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && steps.need.outputs.need != 'none'
         run: |
           for M in apps/desktop/src-tauri/crates/*/Cargo.toml; do
             echo "::group::$M"
             cargo fmt --manifest-path $M --check
             cargo clippy --manifest-path $M --all-targets -- -D warnings
-            cargo test --manifest-path $M
+            cargo test --manifest-path $M $NORUN
             echo "::endgroup::"
           done
 
       - name: The module crates, each alone, build
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && steps.need.outputs.need != 'none'
         run: |
           failed=
           for M in apps/desktop/src-tauri/crates/*/Cargo.toml; do
@@ -317,21 +345,23 @@ jobs:
           [ -z "$failed" ] || { echo "::error::these crates do not build alone:$failed"; exit 1; }
 
       - name: Clippy
+        if: steps.need.outputs.need != 'none'
         run: |
           cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Tests
+        if: steps.need.outputs.need != 'none'
         timeout-minutes: 25
         run: |
           export LD_LIBRARY_PATH="$PWD/apps/desktop/src-tauri/target/debug${CEF_PATH:+:$CEF_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           M=apps/desktop/src-tauri/Cargo.toml
           if [ "$RUNNER_OS" = Windows ]; then
-            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey -p winit-win32 --lib --bins --tests
-            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey --doc
+            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey -p winit-win32 --lib --bins --tests $NORUN
+            [ -n "$NORUN" ] || cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey --doc
           else
-            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey
+            cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p global-hotkey $NORUN
           fi
-          CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --manifest-path $M -p orden-base --release --test contract
+          CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --manifest-path $M -p orden-base --release --test contract $NORUN
 
   windows-probe:
     needs: plan
@@ -411,13 +441,6 @@ jobs:
       - uses: ./.github/actions/rust
         with:
           targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
-        with:
-          env-vars: ImageVersion
-          workspaces: apps/desktop/src-tauri
-          shared-key: clippy-${{ matrix.target }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Frontend
         run: |

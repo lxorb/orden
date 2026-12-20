@@ -35,6 +35,65 @@ test('every Rust a workflow builds with is the one rust-toolchain.toml names, by
   )
   expect(own).toEqual([])
 })
+const SAVERS: Record<string, string[]> = {
+  'check.yml rust': ['lookup-only: ${{ env.WARM }}', 'save-if: ${{ env.WARM }}'],
+  'android.yml build': ["save-if: ${{ github.ref == 'refs/heads/unstable' }}"],
+}
+test('only the Rust caches a landing reads are saved, each on a push to unstable or a landing check, which every branch reads (lxorb/orden-issues#2306)', () => {
+  const actions = join(ROOT, '.github/actions')
+  const files = [
+    ...readdirSync(WORKFLOWS).map((name) => join(WORKFLOWS, name)),
+    ...readdirSync(actions).map((name) => join(actions, name, 'action.yml')),
+  ]
+  const indent = (line: string) => line.length - line.trimStart().length
+  const caches = files.flatMap((file) => {
+    const lines = readFileSync(file, 'utf8').split('\n')
+    return lines.flatMap((line, at) => {
+      if (!line.includes('Swatinem/rust-cache@')) return []
+      const step = line.trimStart().startsWith('- ') ? indent(line) : indent(line) - 2
+      const end = lines.findIndex((next, i) => i > at && next.trim() !== '' && indent(next) <= step)
+      const block = lines.slice(at + 1, end < 0 ? undefined : end).map((next) => next.trim())
+      const job =
+        lines
+          .slice(0, at)
+          .reverse()
+          .find((next) => /^ {2}[\w-]+:$/.test(next)) ?? ''
+      return [{ who: `${file.split('/').pop()} ${job.trim().slice(0, -1)}`, block }]
+    })
+  })
+  const kept = caches.map(({ who, block }) => ({
+    who,
+    shared: block.some((line) => line.startsWith('shared-key: ')),
+    onFailure: block.some((line) => line.startsWith('cache-on-failure:')),
+    saves: block.filter((line) => /^(?:save-if|lookup-only):/.test(line)),
+  }))
+  expect(
+    kept
+      .filter(({ who }) => SAVERS[who])
+      .map(({ who }) => who)
+      .sort(),
+  ).toEqual(Object.keys(SAVERS).sort())
+  expect(kept).toEqual(
+    kept.map(({ who }) => ({ who, shared: true, onFailure: false, saves: SAVERS[who] ?? ['save-if: false'] })),
+  )
+  const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
+  expect(check).toMatch(/push:\n {4}branches: \[[^\]]*\bunstable\b/)
+  expect(check).toContain(
+    "cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/unstable' }}\n",
+  )
+  expect(check).toContain(
+    'if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/unstable ]; then\n            jobs="rust-linux rust-windows rust-macos"\n',
+  )
+  const rust = check.slice(check.indexOf('\n  rust:\n'), check.indexOf('\n  windows-probe:\n'))
+  expect(rust).toContain("WARM: ${{ github.event_name == 'push' && github.ref == 'refs/heads/unstable' }}\n")
+  const after = rust
+    .slice(rust.indexOf('- id: need\n'))
+    .split(/\n(?= {6}- )/)
+    .slice(1)
+  const need = /\n {8}if: .*steps\.need\.outputs\.need [!=]= '(?:none|check)'/
+  expect(after.length).toBeGreaterThan(0)
+  expect(after.filter((step) => !need.test(step))).toEqual([])
+})
 test('check.yml takes the jobs asked as words, so one shaped like an option of echo is refused and none asked fails (lxorb/orden-issues#2174)', () => {
   const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
   expect(check).toContain('read -ra asked <<<"$ASKED"\n            jobs=${asked[*]}\n')

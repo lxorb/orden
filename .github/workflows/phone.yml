@@ -111,8 +111,8 @@ jobs:
         with:
           env-vars: ImageVersion
           workspaces: apps/desktop/src-tauri
-          shared-key: android-phone
-          cache-on-failure: true
+          shared-key: android
+          save-if: false
 
       - run: pnpm install --frozen-lockfile
 

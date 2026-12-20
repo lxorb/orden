@@ -1,9 +1,9 @@
 name: desktop setup
-description: pnpm, Node, Rust and the crate's cache, Linux's libraries, and the packages.
+description: pnpm, Node, Rust, Linux's libraries, and the packages.
 
 inputs:
   target:
-    description: The target triple the job builds, which names the crate's cache.
+    description: The target triple the job builds.
     required: true
   rust-targets:
     description: The rustup targets to install, where that is not `target` itself.
@@ -30,14 +30,6 @@ runs:
     - name: The desktop manifest
       shell: bash
       run: bash scripts/linux-cef.sh
-
-    - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
-      with:
-        env-vars: ImageVersion
-        workspaces: |
-          apps/desktop/src-tauri
-        key: ${{ inputs.target }}
-        save-if: ${{ github.ref == 'refs/heads/unstable' }}
 
     - name: System dependencies
       if: runner.os == 'Linux'

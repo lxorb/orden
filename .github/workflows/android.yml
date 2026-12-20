@@ -49,7 +49,7 @@ jobs:
           env-vars: ImageVersion
           workspaces: apps/desktop/src-tauri
           shared-key: android
-          save-if: false
+          save-if: ${{ github.ref == 'refs/heads/unstable' }}
 
       - run: pnpm install --frozen-lockfile
 

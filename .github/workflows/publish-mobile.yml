@@ -107,7 +107,7 @@ jobs:
           workspaces: |
             apps/desktop/src-tauri
           shared-key: android
-          save-if: ${{ matrix.app == 'notes' }}
+          save-if: false
 
       - run: pnpm install --frozen-lockfile
 
@@ -276,14 +276,6 @@ jobs:
       - uses: ./.github/actions/rust
         with:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
-        with:
-          env-vars: ImageVersion
-          workspaces: |
-            apps/desktop/src-tauri
-          key: ios
-          save-if: ${{ matrix.app == 'orden' }}
 
       - run: pnpm install --frozen-lockfile
 
