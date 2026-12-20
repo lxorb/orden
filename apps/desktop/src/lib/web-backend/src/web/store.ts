@@ -263,6 +263,64 @@ const ownAssets = {
       change.objectStore('stats').delete(path)
     }).then(() => unshown(path)),
 }
+export type Held = { content: string; plane?: PlaneMarks } | { data: string; type: string }
+function holding(seen: Held | null, file: FileRow | undefined, picture: AssetRow | undefined): boolean {
+  if (!seen) return !file && !picture
+  if ('content' in seen) return file?.content === seen.content && !picture
+  return picture?.data === seen.data && !file
+}
+function ownSwap(path: string, seen: Held | null, next: Held | null, aside?: string): Promise<boolean> {
+  let swapped = false
+  const written: string[] = []
+  const gone: string[] = []
+  const shownRows: AssetRow[] = []
+  const unshownPaths: string[] = []
+  return batch(['files', 'assets', 'stats'], (change) => {
+    const words = change.objectStore('files')
+    const pictures = change.objectStore('assets')
+    const listing = change.objectStore('stats')
+    const file = words.get(path)
+    const picture = pictures.get(path)
+    const below = (at: string) => listing.getKey(IDBKeyRange.bound(`${at}/`, `${at}/￿`))
+    const folder = path.slice(0, path.lastIndexOf('/'))
+    const inside = below(path)
+    const beside = below(folder)
+    beside.onsuccess = () => {
+      const row = file.result as FileRow | undefined
+      const asset = picture.result as AssetRow | undefined
+      const made = folder === '' || beside.result !== undefined
+      if (!holding(seen, row, asset) || (!seen && (inside.result !== undefined || !made))) return
+      swapped = true
+      const at = Date.now()
+      const put = (one: Held, to: string, created: number) => {
+        if ('content' in one) {
+          const kept = { path: to, content: one.content, created, modified: at }
+          words.put(kept)
+          listing.put({ ...statOf(kept), ...(one.plane ? { plane: one.plane } : {}) })
+          written.push(to)
+          return
+        }
+        const kept = { path: to, type: one.type, data: one.data, modified: at }
+        pictures.put(kept)
+        listing.put(statOf(kept))
+        shownRows.push(kept)
+      }
+      if (row) words.delete(path)
+      if (asset) pictures.delete(path)
+      listing.delete(path)
+      if (seen && aside !== undefined) put(seen, aside, row?.created ?? at)
+      if (next) put(next, path, row?.created ?? at)
+      if (row && !written.includes(path)) gone.push(path)
+      if (asset && !shownRows.some((one) => one.path === path)) unshownPaths.push(path)
+    }
+  }).then(async () => {
+    if (!swapped) return false
+    announce(written, gone)
+    for (const one of shownRows) await shown(one)
+    for (const one of unshownPaths) await unshown(one)
+    return true
+  })
+}
 const ASSET_CHANNEL = 'orden:assets'
 const onPage =
   !native() &&
@@ -341,7 +399,7 @@ export interface TreeRows {
   move(from: string, to: string): Promise<void>
   remove(path: string): Promise<void>
   trash: {
-    take(path: string, item: Omit<Trashed, 'from'>, beside: readonly string[]): Promise<boolean>
+    take(path: string, item: Omit<Trashed, 'from'>, beside: readonly string[], seen?: Held): Promise<boolean>
     words(path: string, content: string, item: Omit<Trashed, 'from'>): Promise<void>
     list(): Promise<Trashed[]>
     restore(id: string, to: string): Promise<void>
@@ -352,9 +410,10 @@ export interface Rows {
   files: typeof ownFiles
   assets: typeof ownAssets
   stats: typeof ownStats
+  swap: typeof ownSwap
   tree?: TreeRows
 }
-const OWN: Rows = { files: ownFiles, assets: ownAssets, stats: ownStats }
+const OWN: Rows = { files: ownFiles, assets: ownAssets, stats: ownStats, swap: ownSwap }
 const OWN_HERE: Rows | null = native() ? null : OWN
 function native(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -438,6 +497,11 @@ export const assets: Rows['assets'] = {
   paths: () => together((rows) => rows.assets.paths(), own),
   put: (row) => rowsAt(row.path).assets.put(row),
   remove: (path) => rowsAt(path).assets.remove(path),
+}
+export const swap: Rows['swap'] = (path, seen, next, aside) => {
+  const rows = rowsAt(path)
+  if (aside !== undefined && rowsAt(aside) !== rows) throw new Error(`${path} cannot be set aside in another store`)
+  return rows.swap(path, seen, next, aside)
 }
 export const stats: Rows['stats'] = {
   holds: async (path) => {

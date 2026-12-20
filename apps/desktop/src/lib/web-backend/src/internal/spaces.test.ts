@@ -349,11 +349,11 @@ describe('a new space', () => {
     expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: made.path }])
     expect(await read(`${made.path}/Plan.md`)).toBe('ship it')
   })
-  test('is not binned by one who says what it read, until this build can compare', async () => {
+  test('is not binned by one who says what it read: a space is no file that was read, as on the desktop', async () => {
     const made = await call<{ path: string }>('create_space', { name: 'Plans' })
     await put(`${made.path}/Plan.md`, 'ship it')
-    for (const was of ['none', { token: 'x' }]) {
-      await expect(call('trash_item', { path: made.path, kind: 'space', was })).rejects.toThrow()
+    for (const was of ['none', { token: 'x' }, {}]) {
+      expect(await call('trash_item', { path: made.path, kind: 'space', was })).toBe('changed')
     }
     expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: made.path }])
     expect(await read(`${made.path}/Plan.md`)).toBe('ship it')

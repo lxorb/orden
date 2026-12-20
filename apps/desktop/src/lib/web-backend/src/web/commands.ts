@@ -39,18 +39,20 @@ import {
   assets,
   type FileRow,
   files,
+  type Held,
   KEEP,
   keepsOwnRows,
   meta,
   snapshots,
   stats,
+  swap,
   treeAt,
   type Trashed,
   type TreeRows,
   trees,
 } from './store'
 import { markSeedSpace, markSeeded, wasSeeded } from '../../../seeded/src/api'
-import { type Read, WELCOME, WELCOME_PATH, WELCOME_SPACE } from '@orden/contracts'
+import { type Read, WELCOME, WELCOME_PATH, WELCOME_SPACE, type WroteOver } from '@orden/contracts'
 
 interface Entry {
   name: string
@@ -257,8 +259,66 @@ const unreadAt = (path: string) =>
     () => false,
     () => true,
   )
+const planeOf = (path: string, content: string) => (isCanvas(path) || isPages(path) ? planeMarks(content) : undefined)
 async function writeNote(path: string, content: string) {
-  await files.write(normalise(path), content, now(), isCanvas(path) || isPages(path) ? planeMarks(content) : undefined)
+  await files.write(normalise(path), content, now(), planeOf(path, content))
+}
+function noteHeld(path: string, content: string): Held {
+  const plane = planeOf(path, content)
+  return plane ? { content, plane } : { content }
+}
+function bytesHeld(path: string, base64: string): Held {
+  const words = readsAsText(path) ? wordsOf(base64) : null
+  return words === null ? { data: base64, type: assetType(path) } : noteHeld(path, words)
+}
+async function heldAt(path: string, raw: unknown): Promise<Held | null> {
+  const row = await wordsAt(path, raw)
+  if (row) return { content: row.content }
+  const asset = await assets.get(normalise(path))
+  return asset ? { data: asset.data, type: asset.type } : null
+}
+function tokenOf(held: Held): Promise<string> {
+  const bytes = 'content' in held ? new TextEncoder().encode(held.content) : fromBase64(held.data)
+  const unnamed = new Uint8Array(bytes.length + 1)
+  unnamed.set(bytes, 1)
+  return sha256(unnamed)
+}
+type Asked = 'none' | { token: string | null }
+function askedOf(path: string, was: unknown): Asked | undefined {
+  if (was === undefined || was === null || was === 'none') return was ?? undefined
+  const token = isRecord(was) ? (was.token ?? null) : undefined
+  if (token === null || isString(token)) return { token }
+  throw new Error(`${path} came with a was that is not understood`)
+}
+async function readAs(path: string, token: string | null, raw: unknown): Promise<Held | null> {
+  const held = token === null ? null : await heldAt(path, raw)
+  return held && (await tokenOf(held)) === token ? held : null
+}
+async function seenAt(path: string, asked: Asked): Promise<Held | 'changed'> {
+  if (asked !== 'none') return (await readAs(path, asked.token, false)) ?? 'changed'
+  if (keptAway.under(path).length || (await stats.holds(normalise(path)))) return 'changed'
+  throw new Error(`nothing is at ${path}`)
+}
+interface Over {
+  next: Held
+  aside: boolean
+  arrived: boolean
+  raw: unknown
+}
+async function writtenOver(path: string, asked: Asked, { next, aside, arrived, raw }: Over): Promise<WroteOver> {
+  const at = normalise(path)
+  if (asked === 'none') {
+    if (keptAway.under(at).length) return 'changed'
+    if (await swap(at, null, next)) return null
+    if (parent(at) !== '/' && !(await stats.holds(parent(at)))) throw new Error(`there is no folder for ${path}`)
+    return 'changed'
+  }
+  const seen = await readAs(at, asked.token, raw)
+  if (!seen) return 'changed'
+  const unread = !('content' in seen) || tooLarge(seen.content)
+  if (!aside || !unread) return (await swap(at, seen, next)) ? null : 'changed'
+  if ((await trashItem(at, 'note', true, arrived, seen)) === 'changed') return 'changed'
+  return (await swap(at, null, next)) ? null : 'changed'
 }
 async function renameNote(from: string, to: string, hold = false, alone = false, raw = false) {
   const source = normalise(from)
@@ -486,10 +546,19 @@ async function pairedTaken(path: string): Promise<boolean> {
   if (/\.pages$/i.test(path)) return holds(`${path}.pdf`)
   return false
 }
-async function trashItem(path: string, kind: string, alone = false, arrived = false): Promise<Trashed> {
+async function trashItem(
+  path: string,
+  kind: string,
+  alone = false,
+  arrived = false,
+  seen?: Held,
+): Promise<Trashed | 'changed'> {
   const source = normalise(path)
   if (source === '/' || source.startsWith(TRASH)) throw new Error('that cannot be deleted')
-  if (!(await holds(source))) throw new Error('nothing is there')
+  if (!(await holds(source))) {
+    if (seen) return 'changed'
+    throw new Error('nothing is there')
+  }
   const id = trashId()
   const name = basename(source)
   const tree = treeAt(source)
@@ -498,16 +567,25 @@ async function trashItem(path: string, kind: string, alone = false, arrived = fa
     if (isPdf(source) && !alone) beside.push(sidecarOf(source))
     if (isPages(source)) beside.push(paperOf(source), ...(alone ? [] : [sidecarOf(paperOf(source))]))
     const entry = { id: `internal-${id}`, kind, name, trashedAt: now(), ...flagged(alone, arrived) }
-    if (!(await tree.trash.take(source, entry, beside))) throw new Error('nothing is there')
-    return { ...entry, from: source }
+    if (await tree.trash.take(source, entry, beside, seen)) return { ...entry, from: source }
+    if (seen) return 'changed'
+    throw new Error('nothing is there')
   }
   if (kind !== 'space') await bringBackUnder(source)
   else if (!(await keptAway.bringBackUnder(source))) keptAway.letGoUnder(source)
   const entry = { id, kind, name, from: source, trashedAt: now(), ...flagged(alone, arrived) }
   if (kind === 'space' && !(await holds(source))) return entry
-  await renameNote(source, `${TRASH}/${id}/${name}`, false, alone)
+  const slot = `${TRASH}/${id}/${name}`
+  if (!seen) await renameNote(source, slot, false, alone)
+  else if (!(await takenInto(source, slot, seen, alone))) return 'changed'
   await changeTrash((entries) => [...entries, entry])
   return entry
+}
+async function takenInto(source: string, target: string, seen: Held, alone: boolean): Promise<boolean> {
+  if (!(await swap(source, seen, null, target))) return false
+  if (isPdf(source) && !alone) await moveHighlights(source, target)
+  if (isPages(source)) await renamePaper(paperOf(source), paperOf(target), !alone)
+  return true
 }
 async function trashWords(path: string, content: string): Promise<Trashed> {
   const source = normalise(path)
@@ -811,9 +889,6 @@ async function freshAt(path: string, fresh: string, taken: unknown): Promise<str
   return `${at(name)}${normalise(path).slice(asked.length)}`
 }
 const below = (fresh: string, at: string) => at.slice(parent(normalise(fresh)).length).replace(/^\/+/, '')
-function blind(path: string, was: unknown) {
-  if (was !== undefined && was !== null) throw new Error(`${path}: this build cannot yet act only on what was read`)
-}
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
     const words = await noteAt(path, raw)
@@ -821,23 +896,28 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return words
   },
   async look_note(args): Promise<Read> {
-    const row = await wordsAt(args.path, args.raw)
-    const held = row?.content ?? (await assets.get(normalise(args.path)))?.data
-    if (held === undefined) return (await there(args)) ? { kind: 'unread' } : { kind: 'gone' }
-    const token = await sha256(held)
-    return row && !tooLarge(row.content) ? { kind: 'text', text: row.content, token } : { kind: 'unread', token }
+    const held = await heldAt(args.path, args.raw)
+    if (!held) return (await there(args)) ? { kind: 'unread' } : { kind: 'gone' }
+    const token = await tokenOf(held)
+    return 'content' in held && !tooLarge(held.content)
+      ? { kind: 'text', text: held.content, token }
+      : { kind: 'unread', token }
   },
   read_file: ({ path, start = 0, most = Infinity, raw }) => readFile(path, start, most, raw),
   async write_note({ path, content, arrived, raw, fresh, taken, was }) {
-    blind(path, was)
+    const asked = askedOf(path, was)
     if (typeof fresh === 'string') {
+      if (asked) throw new Error(`${path} is new, so nothing was there to be read`)
       const at = await freshAt(path, fresh, taken)
       if (at !== null) await writeNote(at, content)
       return at === null ? null : below(fresh, at)
     }
     if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
+    if (asked)
+      return writtenOver(path, asked, { next: noteHeld(path, content), aside: true, arrived: arrived === true, raw })
     if (await unreadAt(path)) await trashItem(path, 'note', true, arrived === true)
     await writeNote(path, content)
+    return null
   },
   async set_file_times({ path, modified, created }) {
     const at = normalise(path)
@@ -848,21 +928,31 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     throw new Error(`no file at ${path}`)
   },
   async write_bytes({ path, bytes, base64, fresh, taken, was }) {
-    blind(path, was)
+    const asked = askedOf(path, was)
+    const data = bytes instanceof Uint8Array ? toBase64(bytes) : base64
+    if (typeof fresh === 'string' && asked) throw new Error(`${path} is new, so nothing was there to be read`)
+    if (asked)
+      return writtenOver(path, asked, { next: bytesHeld(path, data), aside: false, arrived: false, raw: false })
     const at = typeof fresh === 'string' ? await freshAt(path, fresh, taken) : path
     if (at === null) return null
-    await writeBytes(at, bytes instanceof Uint8Array ? toBase64(bytes) : base64, assetType(at))
-    return typeof fresh === 'string' ? below(fresh, at) : undefined
+    await writeBytes(at, data, assetType(at))
+    return typeof fresh === 'string' ? below(fresh, at) : null
   },
   async delete_note({ path, was }) {
-    blind(path, was)
-    await files.remove(normalise(path))
-    await assets.remove(normalise(path))
+    const asked = askedOf(path, was)
+    const seen = asked && (await seenAt(path, asked))
+    if (seen === 'changed') return seen
+    if (seen && !(await swap(normalise(path), seen, null))) return 'changed'
+    if (!seen) {
+      await files.remove(normalise(path))
+      await assets.remove(normalise(path))
+    }
     if (isPdf(path)) await files.remove(sidecarOf(path))
     if (isPages(path)) {
       await assets.remove(paperOf(normalise(path)))
       await files.remove(sidecarOf(paperOf(path)))
     }
+    return null
   },
   async rename_note({ from, to, hold, alone, raw }) {
     await renameNote(from, to, hold === true, alone === true, raw === true)
@@ -926,8 +1016,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   },
   delete_space: ({ path }) => removeFolder(path).then(() => keptAway.letGoUnder(path)),
   async trash_item({ path, kind, alone, arrived, was }) {
-    blind(path, was)
-    return trashItem(path, kind, alone === true, arrived === true)
+    const asked = askedOf(path, was)
+    const seen = asked && (await seenAt(path, asked))
+    if (seen === 'changed') return seen
+    return trashItem(path, kind, alone === true, arrived === true, seen)
   },
   trash_words: ({ path, content }) => trashWords(path, content),
   list_trash: async () => (await trashEntries()).sort((a, b) => b.trashedAt - a.trashedAt),

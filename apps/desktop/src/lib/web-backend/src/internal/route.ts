@@ -305,8 +305,8 @@ export async function internalInvoke<T>(
     }
     case 'trash_item':
     case 'trash_words': {
-      const entry = await web<Trashed>(command, inWeb)
-      return { ...entry, from: outOf(mount, entry.from) } as T
+      const entry = await web<Trashed | 'changed'>(command, inWeb)
+      return (entry === 'changed' ? entry : { ...entry, from: outOf(mount, entry.from) }) as T
     }
     default:
       return web<T>(command, inWeb)

@@ -1,7 +1,7 @@
 import { fromBase64, toBase64, assetType, basename, normalise, parent } from '../../../platform/src/api'
 import type { PlaneMarks } from '@orden/scan/canvas'
-import { type AssetRow, type FileRow, KEEP, type Rows, type Trashed } from '../web/store'
-import type { InternalEntry, InternalFolder } from './folder'
+import { type AssetRow, type FileRow, type Held, KEEP, type Rows, type Trashed } from '../web/store'
+import type { Check, InternalEntry, InternalFolder } from './folder'
 
 function emptiedFirst(paths: readonly string[], isKeep: (path: string) => boolean): string[] {
   const folders = paths.filter(isKeep).sort((a, b) => b.split('/').length - a.split('/').length)
@@ -134,6 +134,28 @@ export function internalRows(folder: InternalFolder, root: string, words: (path:
       return Promise.resolve()
     },
   }
+  const holding =
+    (path: string, seen: Held | null): Check =>
+    async (there) => {
+      if (!seen) {
+        const folderAt = inSpace(parent(path))
+        return !there && (!folderAt || folder.atNow(folderAt)?.key === null)
+      }
+      if (!there?.key) return false
+      if ('content' in seen) return words(path) && (await folder.bytes.readText(there.key)) === seen.content
+      const bytes = words(path) ? null : await folder.bytes.read(there.key)
+      return !!bytes && toBase64(bytes) === seen.data
+    }
+  const swap: Rows['swap'] = async (path, seen, next, aside) => {
+    if (aside !== undefined) throw new Error(`${path} is set aside only into its own space's bin`)
+    const at = inSpace(path)
+    const check = holding(path, seen)
+    if (!next) return folder.remove(at, check)
+    const wrote = await folder.write(at, 'content' in next ? next.content : fromBase64(next.data), check)
+    if (wrote !== null && 'content' in next && next.plane) planes.set(normalise(path), next.plane)
+    else if (wrote !== null) planes.delete(normalise(path))
+    return wrote !== null
+  }
   const listed = (one: Awaited<ReturnType<InternalFolder['trash']>>[number]): Trashed => ({
     id: one.id,
     kind: one.kind,
@@ -147,15 +169,19 @@ export function internalRows(folder: InternalFolder, root: string, words: (path:
     files,
     assets,
     stats,
+    swap,
     tree: {
       move: (from, to) => folder.move(inSpace(from), inSpace(to)),
-      remove: (path) => folder.remove(inSpace(path)),
+      remove: async (path) => {
+        await folder.remove(inSpace(path))
+      },
       trash: {
-        take: (path, item, beside) =>
+        take: (path, item, beside, seen) =>
           folder.toTrash(
             inSpace(path),
             item,
             beside.map((one) => inSpace(one)),
+            seen && holding(path, seen),
           ),
         words: (path, content, item) => folder.wordsToTrash(inSpace(path), content, item),
         list: async () => (await folder.trash()).map(listed),

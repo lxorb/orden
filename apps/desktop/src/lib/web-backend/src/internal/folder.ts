@@ -46,6 +46,9 @@ interface Writes {
   write<T>(work: () => Promise<T>): Promise<T>
 }
 const atOnce: Writes = { write: (work) => work() }
+export type Check = (there: InternalEntry | null) => Promise<boolean>
+const still = async (there: InternalEntry | null, was: number | null | Check) =>
+  typeof was === 'function' ? await was(there) : (there?.modified ?? null) === was
 export interface InternalWorld {
   now(): number
   key(): string
@@ -341,12 +344,12 @@ export class InternalFolder {
       })
     })
   }
-  async write(path: string, what: string | Uint8Array, was?: number | null): Promise<number | null> {
+  async write(path: string, what: string | Uint8Array, was?: number | null | Check): Promise<number | null> {
     let wrote: number | null = null
     await this.op(() =>
       this.change(async () => {
         const there = this.atNow(path)
-        if (was !== undefined && (there?.modified ?? null) !== was) return null
+        if (was !== undefined && !(await still(there, was))) return null
         if (there && !there.key) throw new Error(`${path} is a folder`)
         const at = this.world.now()
         const size = typeof what === 'string' ? what.length : what.byteLength
@@ -443,19 +446,22 @@ export class InternalFolder {
       })
     })
   }
-  async remove(path: string, was?: number): Promise<void> {
+  async remove(path: string, was?: number | Check): Promise<boolean> {
     return this.op(async () => {
       let keys: string[] = []
-      await this.change(() => {
+      let removed = false
+      await this.change(async () => {
         const going = this.under(path)
-        const kept = this.atNow(path)?.modified !== was || going.some((one) => one.rest && one.entry.key)
-        if (!going.length || (was !== undefined && kept)) return null
+        const inside = going.some((one) => one.rest && one.entry.key)
+        if (!going.length || (was !== undefined && (inside || !(await still(this.atNow(path), was))))) return null
+        removed = true
         this.forget(going)
         keys = going.flatMap((one) => (one.entry.key ? [one.entry.key] : []))
         const { path: at = path, entry } = going.find((one) => one.rest === '') ?? {}
         return [{ kind: 'removed', path: at, dir: !entry?.key, id: entry?.key ?? null }]
       })
       for (const key of keys) await this.bytes.remove(key).catch(() => undefined)
+      return removed
     })
   }
   async trash(): Promise<InternalTrashed[]> {
@@ -466,13 +472,14 @@ export class InternalFolder {
     path: string,
     item: Omit<InternalTrashed, 'held' | 'from'>,
     beside: readonly string[] = [],
+    was?: Check,
   ): Promise<boolean> {
     return this.op(async () => {
       let taken = false
-      await this.change(() => {
+      await this.change(async () => {
         const going = this.under(path)
         const top = going.find((one) => one.rest === '')
-        if (!top) return null
+        if (!top || (was && !(await was(top.entry)))) return null
         for (const one of beside) {
           if (!one.startsWith(top.path) || one === top.path) continue
           const at = this.paths.get(this.keyOf(one))

@@ -51,6 +51,7 @@ function kept(): Kept {
       all: () => Promise.resolve(listing()),
       learn: () => Promise.resolve(),
     },
+    swap: () => Promise.reject(new Error('these rows do not swap')),
   }
   return { rows, files: held, assets: pictures }
 }
