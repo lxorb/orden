@@ -19,6 +19,8 @@ pub fn install(dir: &Path, version: &str) {
     }
     here::install(&dir.join(STUB));
 }
+#[cfg(unix)]
+pub use here::{asked_to_end, ignore_asks_to_end};
 struct Out<'a> {
     room: &'a mut [u8],
     len: usize,
@@ -140,7 +142,9 @@ fn room_bytes(len: usize) -> &'static [u8] {
 mod here {
     #![allow(unsafe_code)]
     use std::ffi::{c_int, c_void, CString};
+    use std::num::NonZeroU32;
     use std::path::Path;
+    use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
     use std::sync::OnceLock;
 
     use super::{room_bytes, written, MOST_FRAMES};
@@ -174,6 +178,82 @@ mod here {
                 })
                 .collect()
         });
+    }
+    const ENDING: [c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
+    static TOLD: AtomicI32 = AtomicI32::new(-1);
+    static WITHIN: AtomicU32 = AtomicU32::new(0);
+    static HEARD: AtomicU32 = AtomicU32::new(0);
+    pub fn asked_to_end(within: NonZeroU32, quit: impl FnOnce() + Send + 'static) -> Vec<c_int> {
+        use std::io::Read as _;
+        use std::os::fd::IntoRawFd as _;
+        let heard: Vec<c_int> = ENDING.into_iter().filter(|signal| !ignored(*signal)).collect();
+        let Ok((mut reading, told)) = std::os::unix::net::UnixStream::pair() else {
+            return Vec::new();
+        };
+        let told = told.into_raw_fd();
+        if TOLD.compare_exchange(-1, told, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            unsafe { libc::close(told) };
+            return Vec::new();
+        }
+        WITHIN.store(within.get(), Ordering::SeqCst);
+        HEARD.store(heard.iter().fold(0, |mask, signal| mask | (1 << signal)), Ordering::SeqCst);
+        let waiting = std::thread::Builder::new().name("asked-to-end".into()).spawn(move || {
+            if reading.read_exact(&mut [0u8]).is_ok() {
+                quit();
+            }
+        });
+        if waiting.is_err() {
+            return Vec::new();
+        }
+        for signal in &heard {
+            unsafe {
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = asked as extern "C" fn(c_int) as usize;
+                action.sa_flags = libc::SA_RESTART;
+                libc::sigemptyset(&raw mut action.sa_mask);
+                for one in ENDING {
+                    libc::sigaddset(&raw mut action.sa_mask, one);
+                }
+                libc::sigaction(*signal, &raw const action, std::ptr::null_mut());
+            }
+        }
+        heard
+    }
+    pub fn ignore_asks_to_end() {
+        for signal in ENDING {
+            unsafe { libc::signal(signal, libc::SIG_IGN) };
+        }
+    }
+    fn ignored(signal: c_int) -> bool {
+        unsafe {
+            let mut was: libc::sigaction = std::mem::zeroed();
+            libc::sigaction(signal, std::ptr::null(), &raw mut was) == 0
+                && was.sa_sigaction == libc::SIG_IGN
+        }
+    }
+    #[cfg(target_os = "linux")]
+    fn errno() -> *mut c_int {
+        unsafe { libc::__errno_location() }
+    }
+    #[cfg(target_os = "macos")]
+    fn errno() -> *mut c_int {
+        unsafe { libc::__error() }
+    }
+    extern "C" fn asked(_signal: c_int) {
+        unsafe {
+            let errno = errno();
+            let was = *errno;
+            let heard = HEARD.load(Ordering::SeqCst);
+            for one in ENDING {
+                if heard & (1 << one) != 0 {
+                    libc::signal(one, libc::SIG_DFL);
+                }
+            }
+            libc::signal(libc::SIGALRM, libc::SIG_DFL);
+            libc::alarm(WITHIN.load(Ordering::SeqCst));
+            libc::write(TOLD.load(Ordering::SeqCst), std::ptr::from_ref(&0u8).cast(), 1);
+            *errno = was;
+        }
     }
     fn name_of(signal: c_int) -> &'static [u8] {
         match signal {

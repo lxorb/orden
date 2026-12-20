@@ -100,6 +100,14 @@ wrap_render_process_handler! {
 wrap_app! {
     struct Helper;
     impl App {
+        fn on_before_command_line_processing(
+            &self,
+            _process_type: Option<&CefString>,
+            _command_line: Option<&mut CommandLine>,
+        ) {
+            #[cfg(all(unix, not(target_os = "macos")))]
+            orden_crashes::crashes::ignore_asks_to_end();
+        }
         fn render_process_handler(&self) -> Option<RenderProcessHandler> {
             Some(OwnOriginOnly::new())
         }

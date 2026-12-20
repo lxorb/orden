@@ -12,10 +12,10 @@ const QUIT: &str = "orden://quit";
 const QUIT_ASK: &str = "orden://quit-ask";
 const UPDATE_SETTLE: &str = "orden://update-settle";
 const SETTLE_WAIT: Duration = Duration::from_secs(4);
-pub struct Quitting(AtomicU8);
+pub struct Quitting(AtomicU8, AtomicBool);
 impl Default for Quitting {
     fn default() -> Self {
-        Self(AtomicU8::new(RUNNING))
+        Self(AtomicU8::new(RUNNING), AtomicBool::new(false))
     }
 }
 const RUNNING: u8 = 0;
@@ -28,6 +28,13 @@ impl Quitting {
     }
     fn set(&self, to: u8) {
         self.0.store(to, Ordering::SeqCst);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn asked_by_the_system(&self) {
+        self.1.store(true, Ordering::SeqCst);
+    }
+    fn by_the_system(&self) -> bool {
+        self.1.load(Ordering::SeqCst)
     }
 }
 #[derive(Default)]
@@ -94,8 +101,12 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
                 );
             });
         }
-        #[cfg(target_os = "macos")]
-        RunEvent::Ready => asked_to_quit::listen(app),
+        RunEvent::Ready => {
+            #[cfg(target_os = "macos")]
+            asked_to_quit::listen(app);
+            #[cfg(all(unix, not(target_os = "macos")))]
+            asked_to_end::listen(app);
+        }
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { has_visible_windows: false, .. } => launch::reopen(app),
         RunEvent::ExitRequested { code, api, .. } => {
@@ -167,19 +178,22 @@ fn let_helpers_go(app: &AppHandle) {
 fn installer_may_start(closing: bool, now: u8, others: usize) -> bool {
     !closing || now == ASKING || others == 0
 }
+fn installs(by_the_system: bool, windows: bool, installer: impl FnOnce() -> bool) -> bool {
+    !by_the_system && (!windows || installer())
+}
 #[tauri::command]
 pub fn update_may_install(webview: tauri::Webview, closing: bool) -> bool {
-    if !cfg!(windows) {
-        return true;
-    }
     let app = webview.app_handle();
-    let installer = app.state::<Installer>();
-    let others = listening_windows(app, Some(webview.label()))
-        .iter()
-        .map(|window| window.label().to_owned())
-        .collect::<Vec<_>>();
-    let others = if closing { installer.closing(webview.label(), others) } else { others.len() };
-    installer_may_start(closing, state(app).now(), others) && installer.take()
+    installs(state(app).by_the_system(), cfg!(windows), || {
+        let installer = app.state::<Installer>();
+        let others = listening_windows(app, Some(webview.label()))
+            .iter()
+            .map(|window| window.label().to_owned())
+            .collect::<Vec<_>>();
+        let others =
+            if closing { installer.closing(webview.label(), others) } else { others.len() };
+        installer_may_start(closing, state(app).now(), others) && installer.take()
+    })
 }
 #[tauri::command]
 pub fn update_install_failed(app: AppHandle) {
@@ -402,6 +416,21 @@ mod asked_to_quit {
         true
     }
 }
+#[cfg(all(unix, not(target_os = "macos")))]
+mod asked_to_end {
+    use std::num::NonZeroU32;
+    use tauri::AppHandle;
+
+    const WITHIN: NonZeroU32 = NonZeroU32::new(5).expect("five seconds");
+    pub fn listen(app: &AppHandle) {
+        let app = app.clone();
+        let _heard = orden_crashes::crashes::asked_to_end(WITHIN, move || {
+            orden_base::logs::say(&app, "info", "lifecycle: asked to end by a signal, quitting");
+            super::state(&app).asked_by_the_system();
+            super::quit(&app);
+        });
+    }
+}
 fn leave(app: &AppHandle) {
     state(app).set(LEAVING);
     #[cfg(target_os = "macos")]
@@ -449,8 +478,8 @@ fn on_exit(code: Option<i32>, now: u8, mac: bool) -> Exit {
 #[cfg(test)]
 mod tests {
     use super::{
-        helpers_stay, installer_may_start, on_exit, Exit, Installer, ASKING, CONFIRMING, LEAVING,
-        RUNNING,
+        helpers_stay, installer_may_start, installs, on_exit, Exit, Installer, ASKING, CONFIRMING,
+        LEAVING, RUNNING,
     };
     use std::sync::Arc;
     use std::time::Duration;
@@ -561,6 +590,15 @@ mod tests {
         assert!(helpers_stay(false, RUNNING, 0, true));
         assert!(helpers_stay(true, RUNNING, 0, false));
         assert!(helpers_stay(false, LEAVING, 0, false));
+    }
+    #[test]
+    fn a_quit_the_system_asked_for_installs_no_update_it_could_cut_off() {
+        for windows in [false, true] {
+            assert!(!installs(true, windows, || true));
+        }
+        assert!(installs(false, false, || false));
+        assert!(installs(false, true, || true));
+        assert!(!installs(false, true, || false));
     }
     #[test]
     fn a_restart_is_never_held() {
