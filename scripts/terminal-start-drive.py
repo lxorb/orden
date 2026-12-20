@@ -7,9 +7,9 @@
    reloads while the shell starts, sits at its prompt once a terminal takes it up;
 3. terminals opened one right after another each sit at their prompt.
 
-Then, for each shell, #2326: a kept terminal runs a program that prints a line every half second,
-and Orden is restarted --restarts times, quit as a person quits it and ended by force in turn (on
-Windows also with its process tree, as taskkill /T and Task Manager end it). Each time the tab
+Then, for each shell, #2326, --restarts times: a kept terminal the running Orden opens runs a
+program that prints a line every half second, and Orden is restarted, quit as a person quits it
+and ended by force in turn (on Windows also with its process tree, as taskkill /T ends it). Each time the tab
 comes back to the same shell: the holder lists the same shell process, the program's output goes
 on in the tab, and no history is restored in its place.
 
@@ -192,18 +192,18 @@ def until(ask: Any, seconds: float) -> Any:
         got = ask()
     return got
 def kept(run: Run, shell: str, folder: pathlib.Path, lap: int, restarts: int, tally: dict[str, list[int]]) -> None:
-    key = f"start-kept-{lap}"
-    tick = folder / f"{key}.py"
-    marks = folder / f"{key}.tick"
+    tick = folder / "tick.py"
     tick.write_text(TICK, encoding="utf-8")
-    tab = opened(run.app, shell, folder, key)
-    if not check(prompted(run.app, tab) is not None, f"{lap}.4 {shell}: the kept terminal sits at its prompt ({rows(run.app)})"):
-        return
-    was = ticking(run.app, key, tick, marks)
-    if not check(was is not None, f"{lap}.4 {shell}: a program runs in the kept terminal, its shell {was} ({rows(run.app)})"):
-        return
     for one in range(restarts):
         how = ENDS[one % len(ENDS)]
+        key = f"start-kept-{lap}-{one + 1}"
+        marks = folder / f"{key}.tick"
+        tab = opened(run.app, shell, folder, key)
+        if not check(prompted(run.app, tab) is not None, f"{lap}.4.{one + 1} {shell}: the kept terminal sits at its prompt ({rows(run.app)})"):
+            return
+        was = ticking(run.app, key, tick, marks)
+        if not check(was is not None, f"{lap}.4.{one + 1} {shell}: a program runs in the kept terminal, its shell {was} ({rows(run.app)})"):
+            return
         run.app.eval("await orden.workspace.writesSettled?.(); return true")
         run.restart(how)
         app = run.app
@@ -226,13 +226,8 @@ def kept(run: Run, shell: str, folder: pathlib.Path, lap: int, restarts: int, ta
             f"{lap}.4.{one + 1} {shell}: {how}, Orden comes back to the same shell (shell {again}, was {was};"
             f" the tab shows tick-{shown_tick(app)}, the program wrote {ticked(marks)}; {'history restored' if restored else 'no history restored'})",
         )
-        if again != was:
-            was = ticking(app, key, tick, marks)
-            if was is None:
-                check(False, f"{lap}.4.{one + 1} {shell}: the program runs again in the new shell ({rows(app)})")
-                return
 def program(shell: str) -> str:
-    name =pathlib.PureWindowsPath(shell).name if WINDOWS else pathlib.PurePosixPath(shell).name
+    name = pathlib.PureWindowsPath(shell).name if WINDOWS else pathlib.PurePosixPath(shell).name
     return name.lower().removesuffix(".exe")
 def offered(app: App) -> list[str]:
     said = app.eval("return (await orden.invoke('terminal_shells')).map((one) => one.id)")
