@@ -593,6 +593,30 @@ mod tests {
         assert!(!orden_base::stat::running(pid), "the shell {pid} outlived its end");
         assert!(!super::held(&place, "kept"), "the ended session is still listed");
     }
+    #[cfg(windows)]
+    fn parent_of(pid: u32) -> Option<u32> {
+        process::processes().into_iter().find(|one| one.id == pid).map(|one| one.parent)
+    }
+    #[cfg(unix)]
+    fn parent_of(pid: u32) -> Option<u32> {
+        let out = orden_base::outside::command("ps")
+            .args(["-o", "ppid=", "-p", &pid.to_string()])
+            .output()
+            .ok()?;
+        String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+    }
+    #[test]
+    fn a_kept_shell_is_held_by_no_child_of_the_app_so_ending_the_app_with_its_children_spares_it() {
+        let (_folder, place) = place();
+        let (held, heard) = opened(&place, "apart", 80, 24);
+        line(&held, SAYS_OK);
+        let _ = printed_until(&held, &heard, "orden-ok");
+        let holder = hold::read_record(&place.file("apart")).expect("a record").holder;
+        let parent = parent_of(holder);
+        taken(&held).end();
+        assert!(parent.is_some(), "the holder {holder} has no parent to read");
+        assert_ne!(parent, Some(std::process::id()), "the holder {holder} is a child of the app");
+    }
     fn writer_said(heard: &Receiver<Out>) -> Option<bool> {
         let until = Instant::now() + Duration::from_secs(10);
         while let Ok(out) = heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
