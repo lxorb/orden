@@ -929,14 +929,14 @@ function stopsAt(disk: MemoryDisk, point: () => Promise<void>): void {
     return keep(path, text)
   }
 }
-async function wrongAt(run: (at: number) => Promise<{ acted: boolean; wrong: boolean }>): Promise<number[]> {
+async function wrongAt(run: (at: number) => Promise<{ acted: boolean; wrong: boolean }>, least = 3): Promise<number[]> {
   const wrong: number[] = []
   let at = 0
   for (let met = await run(at); met.acted; met = await run(at)) {
     if (met.wrong) wrong.push(at)
     at += 1
   }
-  expect(at).toBeGreaterThanOrEqual(3)
+  expect(at).toBeGreaterThanOrEqual(least)
   return wrong
 }
 describe('a note deleted in Orden before the first pass of its space is done (lxorb/orden-issues#2229)', () => {
@@ -1055,47 +1055,108 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
   )
 })
 describe('words written to a note while sync writes it (lxorb/orden-issues#2334)', () => {
-  async function meanwhile(at: number, held = false) {
+  async function apart() {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const there = await freshDevice(account, 'there')
     const here = await freshDevice(account, 'here')
-    const plan = (one: FreshDevice) => `${one.space().row.root}/Plan.md`
+    const path = `${here.space().row.root}/Plan.md`
     for (const one of [there, here]) {
       expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
       await one.engine.pass('sim')
     }
-    const first = (await here.disk.read(plan(here))) ?? ''
-    await there.disk.typed(plan(there), `${first}\nmk11 there\n`)
-    await there.engine.foreign(plan(there))
+    const first = (await here.disk.read(path)) ?? ''
+    const thereAt = `${there.space().row.root}/Plan.md`
+    await there.disk.typed(thereAt, `${first}\nmk11 there\n`)
+    await there.engine.foreign(thereAt)
     await there.engine.pass('sim')
-    const local = held ? 'A note rewritten in another program, start to end.\n' : `mk1w\n${first}`
-    await here.disk.typed(plan(here), local)
-    if (held) {
-      const row = { id: 'n1', remote: new Uint8Array(), remote_sv: new Uint8Array(), device: null, at: 1000 }
-      await here.engine.core.commit(here.engine.core.holdChanges({ row, against: { t: 'file', base: first, local } }))
+    const typed = (mark: string) =>
+      here.disk.read(path).then((text) => here.disk.typed(path, `${text ?? ''}\n${mark}\n`))
+    const ended = async () => {
+      await here.engine.foreign(path)
+      for (let round = 0; round < 8; round += 1) await here.engine.pass('sim')
+      const disk = (await here.disk.read(path)) ?? ''
+      const words = (await account.view()).texts.n1 ?? ''
+      return { disk, words, kept: (mark: string) => disk === words && disk.includes(mark) }
     }
+    return { here, there, path, first, typed, ended }
+  }
+  async function foldMet(second: number) {
+    const { here, path, typed, ended } = await apart()
+    const marks: string[] = []
+    const heard: Promise<void>[] = []
+    let looks = 0
+    let over = false
+    const look = here.disk.look.bind(here.disk)
+    here.disk.look = async (one) => {
+      if (!over && one === path && [1, 1 + second].includes(++looks)) {
+        marks.push(`mk${String(looks)}w`)
+        await typed(`mk${String(looks)}w`)
+        heard.push(here.engine.foreign(path))
+      }
+      return look(one)
+    }
+    await here.engine.pass('sim')
+    await Promise.all(heard)
+    over = true
+    const acted = marks.length === 2
+    const met = await ended()
+    return { acted, wrong: ![...marks, 'mk11 there'].every((mark) => met.kept(mark)) }
+  }
+  test('at a pull’s projection and at any disk read after it, while folds run side by side, stay on the disk and reach the account with the account’s words', async () => {
+    expect(await wrongAt((at) => foldMet(at + 1))).toEqual([])
+  })
+  type Kind = 'file' | 'moved' | 'merge'
+  type Answer = 'mine' | 'theirs'
+  async function answerMet(kind: Kind, answer: Answer, at: number) {
+    const { here, there, path, first, typed, ended } = await apart()
+    const core = here.engine.core
+    const mine = `${first}\nmk66l here\n`
+    await here.engine.pass('sim')
+    const base = (await here.disk.read(path)) ?? ''
+    let against: Parameters<typeof core.holdChanges>[0]['against']
+    if (kind === 'file') {
+      await here.disk.typed(path, mine)
+      against = { t: 'file', base, local: mine }
+    } else if (kind === 'moved') {
+      await here.disk.typed(path, mine)
+      await here.engine.foreign(path)
+      const theirs = await there.engine.core.doc('n1')
+      against = { t: 'moved', update: theirs?.whole() ?? new Uint8Array(), seq: theirs?.seq ?? 0, at: 1000 }
+    } else {
+      against = { t: 'merge', base, local: mine, from: 'n9' }
+    }
+    const row = { id: 'n1', remote: new Uint8Array(), remote_sv: new Uint8Array(), device: null, at: 1000 }
+    await core.commit(core.holdChanges({ row, against }))
     const state = { points: 0, acted: false }
     stopsAt(here.disk, async () => {
       if (state.acted || state.points++ !== at) return
       state.acted = true
-      await here.disk.typed(plan(here), `${(await here.disk.read(plan(here))) ?? ''}\nmk2w\n`)
+      await typed('mk2w')
     })
-    if (held) await here.engine.held.answer('n1', 'theirs')
-    else await here.engine.pass('sim')
+    await here.engine.held.answer('n1', answer)
     const acted = state.acted
     state.acted = true
-    await here.engine.foreign(plan(here))
-    for (let round = 0; round < 8; round += 1) await here.engine.pass('sim')
-    const disk = (await here.disk.read(plan(here))) ?? ''
-    const words = (await account.view()).texts.n1 ?? ''
-    return { acted, wrong: ![disk, words].every((one) => one.includes('mk2w') && (held || one.includes('mk1w'))) }
+    const met = await ended()
+    const chosen = answer === 'mine' ? 'mk66l' : 'mk11 there'
+    const left = answer === 'mine' ? 'mk11 there' : 'mk66l'
+    return { acted, met, wrong: !met.kept('mk2w') || !met.kept(chosen), chosen, left }
   }
-  test('folded in with the account’s, stay on the disk and reach the account wherever the fold is', async () => {
-    expect(await wrongAt((at) => meanwhile(at))).toEqual([])
-  })
-  test('while a held note is answered with the account’s words, stay on the disk and reach the account wherever the answer is', async () => {
-    expect(await wrongAt((at) => meanwhile(at, true))).toEqual([])
-  })
+  test.each<[Kind, Answer]>([
+    ['file', 'mine'],
+    ['file', 'theirs'],
+    ['moved', 'mine'],
+    ['moved', 'theirs'],
+    ['merge', 'mine'],
+    ['merge', 'theirs'],
+  ])(
+    'while a %s hold is answered %s, stay on the disk and reach the account, and the side chosen is what both hold',
+    async (kind, answer) => {
+      const calm = await answerMet(kind, answer, -1)
+      expect(calm.met.kept(calm.chosen)).toBe(true)
+      expect(calm.met.disk).not.toContain(calm.left)
+      expect(await wrongAt((at) => answerMet(kind, answer, at), 1)).toEqual([])
+    },
+  )
 })
 describe('ports', () => {
   test('a port bound by the shell is what the module reads', () => {
