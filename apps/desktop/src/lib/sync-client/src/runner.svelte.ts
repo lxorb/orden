@@ -78,7 +78,7 @@ import {
   localSpaceId,
 } from './local'
 import { flushAll } from './pass'
-import { deviceOfSyncStore, forgetSyncStore, get, openSyncStore, put, remove, scan } from './store'
+import { deviceOfSyncStore, forgetSyncStore, openSyncStore, put } from './store'
 import { eachDue, reachable, sentAll } from './rounds'
 import { Cadence, FALLBACK, NUDGE, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
@@ -90,7 +90,6 @@ const ASKS_AT_MOST = 30_000
 const ASK_ALIVE_EVERY = 10_000
 const ASK_LONGEST = 10 * 60_000
 const SIGN_OUT_WAITS = 10_000
-const FIRST = 'first:'
 function v1Spaces(accountId: string): Map<string, V1Space> {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once by the first pass; nothing renders from it
   const out = new Map<string, V1Space>()
@@ -143,7 +142,6 @@ class Runner {
   private failed = 0
   private reconciledAt = 0
   private readonly own = new Set<string>()
-  private readonly firsts = new Set<string>()
   private readonly bound = new Map<
     string,
     {
@@ -305,10 +303,8 @@ class Runner {
       )
       try {
         await engine.core.commit(flushAll(engine.core))
-        const first = await store.read([scan('meta')])
-        const firsts = new Set(first[0].filter((row) => row.key.startsWith(FIRST)).map((row) => row.key))
         const reached = new Set(account().spaces.map((one) => one.id))
-        const found = await mirrorsAsSent(engine.core, (id) => firsts.has(`${FIRST}${id}`) && reached.has(id))
+        const found = await mirrorsAsSent(engine.core, (id) => engine.core.firsts.has(id) && reached.has(id))
         if (!Object.keys(found).length) return
         const mirrors = { ...found, ...mirrorsFor(stored(MIRRORS_KEY), userId) }
         keepJson(MIRRORS_KEY, { account: userId, seen: true, mirrors })
@@ -330,7 +326,6 @@ class Runner {
     )
   }
   private async running(user: { id: string }, live: () => boolean): Promise<Engine | null> {
-    this.firsts.clear()
     const store = await openSyncStore(user.id, true, madeDeviceId(user.id))
     const deviceId = () => hubDeviceOf(store.opened.device, user.id)
     const engine = await Engine.start(appWorld(tokenOf(user.id), this.telling, deviceId), store, {
@@ -409,7 +404,7 @@ class Runner {
       const { watchFolders } = await import('./watching')
       const watched = await watchFolders({
         engine,
-        ready: (id) => this.firsts.has(id),
+        ready: (id) => engine.core.firsts.has(id),
         changed: (tree) => (tree ? this.push() : this.nudge()),
         moved: (from, to, kind) => this.telling.moved(from, to, kind),
       })
@@ -453,7 +448,7 @@ class Runner {
       const { watchFolders } = await import('./watching')
       const watched = await watchFolders({
         engine,
-        ready: (id) => this.firsts.has(id),
+        ready: (id) => engine.core.firsts.has(id),
         changed: (tree) => (tree ? this.push() : this.nudge()),
         moved: (from, to, kind) => this.telling.moved(from, to, kind),
       })
@@ -598,7 +593,6 @@ class Runner {
       engine.stop()
       await store.close().catch(() => undefined)
       if (back) {
-        this.firsts.clear()
         await forgetSyncStore(user.id).catch(() => undefined)
         if (!isNative()) await forgetIndex(user.id)
       }
@@ -695,7 +689,6 @@ class Runner {
     }
     const led = !!engine || !!this.lead || !!this.storeLead
     await this.halt(true)
-    this.firsts.clear()
     if (led) {
       forgetMadeDeviceId(accountId)
       try {
@@ -798,25 +791,20 @@ class Runner {
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             if (!(await localFirst(engine.core, space, carried))) return
-            await engine.core.commit([put('meta', { key: `${FIRST}${id}`, value: 1 }), carriedGone(space.row.root)])
-            this.firsts.add(id)
+            await engine.core.commit([...engine.core.firstDone(id), carriedGone(space.row.root)])
             this.watched?.follow()
             this.watched?.caughtUp(id)
           } else if (!(await this.firstDone(engine, id))) {
             const v1 = await wholeV1(space.row.root, this.accountId ? (v1Spaces(this.accountId).get(id) ?? null) : null)
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            const first = `${FIRST}${id}`
-            const done = [put('meta', { key: first, value: 1 }), carriedGone(space.row.root)]
-            if (!(await firstPass(engine.core, space, v1, carried, done))) {
+            if (!(await firstPass(engine.core, space, v1, carried, [carriedGone(space.row.root)]))) {
               offline = true
               await engine.core.commit([
                 ...engine.core.forgetSpace(id),
                 ...engine.core.addSpace(id, space.row.root, space.row.role),
-                remove('meta', first),
               ])
               return
             }
-            this.firsts.add(id)
             this.watched?.follow()
             this.watched?.caughtUp(id)
           }
@@ -882,11 +870,8 @@ class Runner {
     this.reorders = engine.core.reorders
     workspace().repositioned()
   }
-  private async firstDone(engine: Engine, id: string): Promise<boolean> {
-    if (this.firsts.has(id)) return true
-    const [row] = await engine.core.store.read([get('meta', `${FIRST}${id}`)])
-    if (row !== null) this.firsts.add(id)
-    return row !== null
+  private firstDone(engine: Engine, id: string): Promise<boolean> {
+    return Promise.resolve(engine.core.firsts.has(id))
   }
   private spaceOnScreen(engine: Engine): string | null {
     const root = workspace().activeSpace?.root

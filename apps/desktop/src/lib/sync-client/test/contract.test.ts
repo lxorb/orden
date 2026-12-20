@@ -26,7 +26,7 @@ import { firstPass } from '../src/migrate'
 import { madeTwice } from '../src/twins'
 import { SpaceState } from '../src/places'
 import { type EntryRow } from '../src/store'
-import { EngineDevice, feedThrough, type FreshDevice, freshDevice } from './sim-device'
+import { askedThrough, EngineDevice, feedThrough, type FreshDevice, freshDevice, restarted } from './sim-device'
 import { memoryStorage } from './memory-storage'
 import { dropLeft, leftHere, ownRoots, unsentRoots } from '../src/left'
 
@@ -910,6 +910,136 @@ describe('its own unsent deletes on a browser that keeps few notes (lxorb/orden-
       script,
       device: (id, clock, random, seeded) => new EngineDevice(id, clock, random, seeded, 0, id === 'd1'),
     }),
+  )
+})
+describe('a note deleted in Orden before the first pass of its space is done (lxorb/orden-issues#2229)', () => {
+  type Ending = 'ends' | 'fails' | 'restarts'
+  async function firstPassMet(act: 'delete' | 'write', at: number, ending: Ending, theirs = '') {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await freshDevice(account, 'there')
+    expect(await firstPass(there.engine.core, there.space(), null)).toBe(true)
+    await there.engine.pass('sim')
+    const writeThere = async (words: string) => {
+      const path = `${there.space().row.root}/Plan.md`
+      await there.disk.typed(path, `${(await there.disk.read(path)) ?? ''}${words}`)
+      await there.engine.foreign(path)
+      await there.engine.pass('sim')
+      await there.engine.pass('sim')
+    }
+    await writeThere('\nmk55w there\n')
+    const files: Record<string, string> = {}
+    for (const one of SEEDED) files[one.name] = (await there.disk.read(`${there.space().row.root}/${one.name}`)) ?? ''
+    if (theirs) await writeThere(theirs)
+    const state = { points: 0, acted: false, failing: false, over: false }
+    let device: FreshDevice | null = null
+    const point = async (looks = false) => {
+      const here = device
+      if (!here || state.over || (looks && act === 'write') || state.acted || state.points++ !== at) return
+      state.acted = true
+      const path = `${here.space().row.root}/Plan.md`
+      if (act === 'delete') {
+        await here.engine.removing(path, () => here.disk.remove(path))
+      } else {
+        await here.disk.typed(path, `${(await here.disk.read(path)) ?? ''}\nmk77z\n`)
+        await here.engine.foreign(path)
+      }
+      if (ending === 'restarts') here.engine.stop()
+      state.failing = ending === 'fails'
+    }
+    const here = await freshDevice(account, 'here', files, (route, body) =>
+      (async () => {
+        await point()
+        if (state.failing) {
+          state.failing = false
+          return null
+        }
+        return askedThrough(account, 'here', route, body)
+      })(),
+    )
+    device = here
+    const look = here.disk.look.bind(here.disk)
+    here.disk.look = async (path) => {
+      await point(true)
+      return look(path)
+    }
+    const root = here.space().row.root
+    await point()
+    let engine = here.engine
+    const space = () => engine.core.spaces.get('sim') ?? here.space()
+    if (!(await firstPass(engine.core, space(), null))) {
+      if (ending === 'restarts') {
+        engine = await restarted(here, engine)
+      } else {
+        await engine.core.commit([...engine.core.forgetSpace('sim'), ...engine.core.addSpace('sim', root, 'owner')])
+      }
+      expect(await firstPass(engine.core, space(), null)).toBe(true)
+    }
+    state.over = true
+    if (act === 'write') await engine.foreign(`${root}/Plan.md`)
+    const told: string[] = []
+    engine.on('resurrected', (one) => told.push(one.id))
+    await engine.pass('sim')
+    for (let round = 0; round < 8 && (space().outbox.length || engine.core.wanted('sim').size); round += 1) {
+      await engine.pass('sim')
+    }
+    const view = await account.view()
+    return {
+      acted: state.acted,
+      told,
+      disk: await here.disk.read(`${root}/Plan.md`),
+      names: view.entries.map((one) => one.name),
+      words: view.texts.n1 ?? '',
+    }
+  }
+  async function wrongAt(run: (at: number) => Promise<{ acted: boolean; wrong: boolean }>): Promise<number[]> {
+    const wrong: number[] = []
+    let at = 0
+    for (let met = await run(at); met.acted; met = await run(at)) {
+      if (met.wrong) wrong.push(at)
+      at += 1
+    }
+    expect(at).toBeGreaterThanOrEqual(3)
+    return wrong
+  }
+  test.each<Ending>(['ends', 'fails', 'restarts'])(
+    'stays deleted here and on the account wherever that pass is when it is deleted, when the pass %s',
+    async (ending) => {
+      const wrong = await wrongAt(async (at) => {
+        const met = await firstPassMet('delete', at, ending)
+        return { acted: met.acted, wrong: met.disk !== null || met.names.includes('Plan.md') || met.told.length > 0 }
+      })
+      expect(wrong).toEqual([])
+    },
+  )
+  test('comes back with the account’s words, and the person is told, when the account holds words it did not have', async () => {
+    const met = await firstPassMet('delete', 0, 'ends', '\nmk88q there\n')
+    expect(met.names.sort()).toEqual(['Ideas.md', 'Plan.md'])
+    expect(met.disk).toContain('mk88q there')
+    expect(met.told).toEqual(['n1'])
+  })
+  test('made again at its place on the disk before the pass, keeps the new words and is the same here and on the account', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await freshDevice(account, 'here', Object.fromEntries(SEEDED.map((one) => [one.name, one.text])))
+    const path = `${here.space().row.root}/Plan.md`
+    await here.engine.removing(path, () => here.disk.remove(path))
+    await here.disk.typed(path, 'mk66v made again\n')
+    expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
+    await here.engine.pass('sim')
+    for (let round = 0; round < 8 && here.space().outbox.length; round += 1) await here.engine.pass('sim')
+    const view = await account.view()
+    const plan = view.entries.find((one) => one.name === 'Plan.md')
+    expect(Object.values(view.texts).some((one) => one.includes('mk66v made again'))).toBe(true)
+    expect(plan && view.texts[plan.id]).toBe(await here.disk.read(path))
+  })
+  test.each<Ending>(['ends', 'fails', 'restarts'])(
+    'words written to it meanwhile reach the account wherever that pass is, when the pass %s',
+    async (ending) => {
+      const wrong = await wrongAt(async (at) => {
+        const met = await firstPassMet('write', at, ending)
+        return { acted: met.acted, wrong: !met.words.includes('mk77z') || !met.disk?.includes('mk77z') }
+      })
+      expect(wrong).toEqual([])
+    },
   )
 })
 describe('ports', () => {

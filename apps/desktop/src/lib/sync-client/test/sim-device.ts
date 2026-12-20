@@ -24,7 +24,7 @@ import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
 import { Refused } from '../src/transport'
 import { folderOf, joined, nameOf, type SpaceState } from '../src/places'
-import { numbersRow, wantedRow } from '../src/records'
+import { firstKey, numbersRow, wantedRow } from '../src/records'
 import { put, type Change } from '../src/store'
 import type { World } from '../src/world'
 
@@ -89,6 +89,7 @@ export class EngineDevice implements DeviceAdapter {
         store: null,
       }),
       put('meta', wantedRow(SPACE, new Map())),
+      put('meta', { key: firstKey(SPACE), value: 1 }),
     ]
     seeded.forEach((note, index) => {
       const confirmed = seedUpdate(note.id, 1, note.text)
@@ -569,12 +570,24 @@ export interface FreshDevice {
   routes: string[]
   space: () => SpaceState
 }
-export async function feedThrough(
+export async function askedThrough(
+  account: { handle(device: string, route: string, body: Uint8Array): Promise<Uint8Array> },
+  device: string,
+  route: string,
+  body: unknown,
+): Promise<unknown> {
+  return unframe(await account.handle(device, route, frame(body as Parameters<typeof frame>[0])))
+}
+export async function restarted(device: FreshDevice, engine: Engine): Promise<Engine> {
+  await engine.core.store.close()
+  return Engine.start(engine.core.world, device.store.open(), { freshens: false })
+}
+export function feedThrough(
   account: { handle(device: string, route: string, body: Uint8Array): Promise<Uint8Array> },
   device: string,
   body: unknown,
 ): Promise<unknown> {
-  return unframe(await account.handle(device, 'feed', frame(body as Parameters<typeof frame>[0])))
+  return askedThrough(account, device, 'feed', body)
 }
 export async function freshDevice(
   account: { handle(device: string, route: string, body: Uint8Array): Promise<Uint8Array> },

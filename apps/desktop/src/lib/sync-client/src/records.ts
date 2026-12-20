@@ -285,6 +285,33 @@ export function goneRow(space: string, gone: Gone): MetaRow {
   }
   return { key: goneKey(space), value: JSON.stringify(value) }
 }
+const FIRST = 'first:'
+export const firstKey = (space: string) => `${FIRST}${space}`
+export const firstOf = (row: MetaRow): string | null => (row.key.startsWith(FIRST) ? row.key.slice(FIRST.length) : null)
+export interface Early {
+  hash: string
+  id: string | null
+}
+const EARLY = 'early:'
+export const earlyKey = (space: string) => `${EARLY}${space}`
+export function earlyOf(row: MetaRow): { space: string; early: Map<string, Early> } | null {
+  if (!row.key.startsWith(EARLY) || typeof row.value !== 'string') return null
+  try {
+    const value: unknown = JSON.parse(row.value)
+    if (!isRecord(value)) return null
+    const early = new Map<string, Early>()
+    for (const [path, one] of Object.entries(value)) {
+      if (!isRecord(one) || typeof one.hash !== 'string') continue
+      early.set(path, { hash: one.hash, id: typeof one.id === 'string' ? one.id : null })
+    }
+    return { space: row.key.slice(EARLY.length), early }
+  } catch {
+    return null
+  }
+}
+export function earlyRow(space: string, early: ReadonlyMap<string, Early>): MetaRow {
+  return { key: earlyKey(space), value: JSON.stringify(Object.fromEntries(early)) }
+}
 const EMPTIED = 'emptied:'
 const UNSURE = 'unsure:'
 function listOf(prefix: string, row: MetaRow): { space: string; list: string[] } | null {

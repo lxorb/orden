@@ -1,13 +1,13 @@
 import { holderOf } from '@orden/markdown/pages'
 import type { Mirror, Moving, Tracked, Untold } from '../../sync-mirror/src/api'
 import type { Core } from './core'
-import { kindOfName, made, moved } from './create'
+import { kindOfName, made, moved, unsent } from './create'
 import { MINE } from './docs'
 import { copyPath, writeCopy } from './held'
 import { readFeed } from './pass'
 import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
-import { againstBytes } from './records'
+import { againstBytes, type Early } from './records'
 import { keepLosers } from './rejoin'
 import { project, wrote } from './project'
 import type { Change, EntryRow } from './store'
@@ -154,34 +154,10 @@ export async function firstPass(
       needs.push(one)
     }
   }
-  for (let at = 0; at < needs.length; at += PULL_BATCH) {
-    let batch = needs.slice(at, at + PULL_BATCH)
-    while (batch.length) {
-      const reply = await world.account.ask(
-        'pull',
-        {
-          docs: batch.map((one) => ({
-            id: one.entry.id,
-            epoch: one.item.epoch ?? 1,
-            sv: EMPTY_SV,
-          })),
-          part: true,
-        },
-        space.id,
-      )
-      if (!alive() || reply === null) return false
-      const answered = new Map((pullResponseOf(reply)?.docs ?? []).map((doc) => [doc.id, doc]))
-      for (const one of batch) {
-        const whole = answered.get(one.entry.id)
-        if (whole && 'update' in whole) {
-          changes.push(...(await reconcile(core, space, one, whole.update, whole.seq)))
-        }
-      }
-      const left = batch.filter((one) => !answered.has(one.entry.id))
-      if (left.length === batch.length) return false
-      batch = left
-    }
-  }
+  const reconciled = await pullWhole(core, space, needs, alive, async (one, update, seq) => {
+    changes.push(...(await reconcile(core, space, one, update, seq)))
+  })
+  if (!reconciled) return false
   if (v1) {
     for (const tracked of Object.values(v1.notes)) {
       const entry = space.entries.get(tracked.id)
@@ -218,10 +194,83 @@ export async function firstPass(
     await world.disk.move(full(path), full(copy), 'file')
     changes.push(...(await made(core, space, { path: copy, folder: false })).changes)
   }
-  changes.push(...done)
-  if (!alive()) return false
-  await core.commit(changes)
+  for (const asked = new Set<string>(); ;) {
+    if (!alive()) return false
+    const early = [...(core.early.get(space.id) ?? [])].filter(([path]) => !asked.has(path))
+    if (!early.length) break
+    for (const [path] of early) asked.add(path)
+    const deleted = await deletedEarly(core, space, items, early, alive)
+    if (!deleted) return false
+    changes.push(...deleted)
+  }
+  await core.commit([...changes, ...done, ...core.firstDone(space.id)])
   return true
+}
+async function pullWhole<T extends { entry: EntryRow; item: FeedItem }>(
+  core: Core,
+  space: SpaceState,
+  needs: readonly T[],
+  alive: () => boolean,
+  each: (one: T, update: Uint8Array, seq: number) => Promise<void>,
+): Promise<boolean> {
+  for (let at = 0; at < needs.length; at += PULL_BATCH) {
+    let batch = needs.slice(at, at + PULL_BATCH)
+    while (batch.length) {
+      const reply = await core.world.account.ask(
+        'pull',
+        {
+          docs: batch.map((one) => ({
+            id: one.entry.id,
+            epoch: one.item.epoch ?? 1,
+            sv: EMPTY_SV,
+          })),
+          part: true,
+        },
+        space.id,
+      )
+      if (!alive() || reply === null) return false
+      const answered = new Map((pullResponseOf(reply)?.docs ?? []).map((doc) => [doc.id, doc]))
+      for (const one of batch) {
+        const whole = answered.get(one.entry.id)
+        if (whole && 'update' in whole) await each(one, whole.update, whole.seq)
+      }
+      const left = batch.filter((one) => !answered.has(one.entry.id))
+      if (left.length === batch.length) return false
+      batch = left
+    }
+  }
+  return true
+}
+async function deletedEarly(
+  core: Core,
+  space: SpaceState,
+  items: ReadonlyMap<string, FeedItem>,
+  early: readonly (readonly [string, Early])[],
+  alive: () => boolean,
+): Promise<Change[] | null> {
+  const changes: Change[] = []
+  const found: { entry: EntryRow; item: FeedItem; hash: string }[] = []
+  for (const [path, { hash, id }] of early) {
+    const entry = space.entries.get(id ?? space.wantedAt(path)[0] ?? '')
+    const item = entry && items.get(entry.id)
+    if (!entry || !item || entry.deleted || entry.kind === 'folder') continue
+    if ((await core.world.disk.look(core.world.join(space.row.root, path))).kind !== 'gone') continue
+    entry.local_path = ''
+    found.push({ entry, item, hash })
+  }
+  const seen = new Map(found.map((one) => [one.entry.id, one.hash !== '' && one.hash === one.item.hash]))
+  const documents = found.filter((one) => shapeOf(one.entry.kind))
+  const pulled = await pullWhole(core, space, documents, alive, async (one, update) => {
+    const words = fileOfUpdates(shapeOf(one.entry.kind) ?? 'words', update)
+    seen.set(one.entry.id, one.hash === (await core.world.digest(unixLines(words))))
+  })
+  if (!pulled) return null
+  for (const { entry, item } of found) {
+    unsent(space, entry.id, changes)
+    const op: Op = { op: core.nextId('o'), t: 'delete', id: entry.id, seen: seen.get(entry.id) ? item.seq : 0 }
+    changes.push(...core.entryChanges([entry]), ...send(core, space, op))
+  }
+  return changes
 }
 interface Renamed {
   entry: EntryRow

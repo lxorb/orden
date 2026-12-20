@@ -44,7 +44,7 @@ function engineWithOneSpace() {
   }
   const space = { id: 's1', row: { root: '/Notes', role: 'owner' }, entries: new Map() }
   return {
-    core: { spaces: new Map([['s1', space]]), store, isHeld: () => false, world: {} },
+    core: { spaces: new Map([['s1', space]]), firsts: new Set(['s1']), store, isHeld: () => false, world: {} },
     quit: () => Promise.resolve(),
     stop: () => undefined,
   }
@@ -81,7 +81,7 @@ function engineWithSpaces(waiting: ReadonlySet<string>, unsentFiles: ReadonlySet
     ]),
   )
   return {
-    core: { spaces, store, isHeld: () => false, touched: new Set<string>(), world: {} },
+    core: { spaces, firsts: new Set(spaces.keys()), store, isHeld: () => false, touched: new Set<string>(), world: {} },
     waiting: (id: string) => waiting.has(id),
     quit: () => Promise.resolve(),
     stop: () => undefined,

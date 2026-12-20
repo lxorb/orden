@@ -64,6 +64,7 @@ export async function project(
   const text = doc.text()
   const full = core.world.join(space.row.root, path)
   const seen = await core.world.disk.look(full)
+  if ((entry.local_path || space.placeOf(entry.id)) !== path) return []
   const was = seen.kind === 'text' ? seen.text : null
   const same = was !== null && unixLines(was) === unixLines(text)
   if (!entry.local_path && !same && was !== null) return []

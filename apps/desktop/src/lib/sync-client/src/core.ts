@@ -43,6 +43,12 @@ import {
   type Outgoing,
   binnedKey,
   binnedOf,
+  earlyKey,
+  earlyOf,
+  earlyRow,
+  firstKey,
+  firstOf,
+  type Early,
 } from './records'
 import { clear, get, put, remove, scan, type Change, type EntryRow, type HeldRow, type SyncStore } from './store'
 import type { World } from './world'
@@ -86,6 +92,8 @@ export class Core {
   readonly pinned = new Set<string>()
   readonly held = new Map<string, Holding>()
   readonly wants = new Map<string, Wants>()
+  readonly firsts = new Set<string>()
+  readonly early = new Map<string, Map<string, Early>>()
   readonly by = new Map<string, string>()
   readonly mine = new Set<string>()
   readonly carried = new Set<string>()
@@ -148,6 +156,10 @@ export class Core {
       if (read) core.numbers.set(read.id, read.numbers)
       const binned = binnedOf(row)
       if (binned) core.binned.set(binned.id, binned.numbers)
+      const first = firstOf(row)
+      if (first !== null) core.firsts.add(first)
+      const early = earlyOf(row)
+      if (early) core.early.set(early.space, early.early)
       if (row.key.startsWith(GEN)) {
         core.generations.set(row.key.slice(GEN.length), Number(row.value) || 0)
       }
@@ -285,6 +297,17 @@ export class Core {
       remove('meta', mountKey(spaceId)),
     )
     return changes
+  }
+  firstDone(spaceId: string): Change[] {
+    this.firsts.add(spaceId)
+    this.early.delete(spaceId)
+    return [put('meta', { key: firstKey(spaceId), value: 1 }), remove('meta', earlyKey(spaceId))]
+  }
+  removedEarly(spaceId: string, path: string, early: Early): Change[] {
+    if (this.firsts.has(spaceId)) return []
+    const known = this.early.get(spaceId) ?? new Map<string, Early>()
+    this.early.set(spaceId, known.set(path, early))
+    return [put('meta', earlyRow(spaceId, known))]
   }
   mountSeen(space: SpaceState, mounted: boolean): Promise<void> {
     if (space.mounted === mounted) return Promise.resolve()

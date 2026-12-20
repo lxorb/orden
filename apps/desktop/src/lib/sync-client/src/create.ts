@@ -320,7 +320,7 @@ function making(space: SpaceState, id: string, unsent = false): boolean {
       !(unsent && one.record.sent),
   )
 }
-function unsent(space: SpaceState, id: string, changes: Change[]): boolean {
+export function unsent(space: SpaceState, id: string, changes: Change[]): boolean {
   const one = space.outbox.find(
     (op) => op.record.t === 'op' && !op.record.sent && op.record.op.t === 'delete' && op.record.op.id === id,
   )

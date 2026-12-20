@@ -14,6 +14,7 @@ import {
   carried,
   described,
   intended,
+  kindOfName,
   made,
   mergeableAfter,
   moved,
@@ -24,7 +25,7 @@ import {
 } from './create'
 import type { Doc } from './docs'
 import { HeldList, type Names } from './held'
-import { holdsDocument } from './kinds'
+import { holdsDocument, unixLines } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
 import { claimed, restNoLonger, waitsForBytes } from './files'
 import { foldIn, hashWritten } from './ingest'
@@ -456,8 +457,9 @@ export class Engine implements AskedEngine {
     const placed = this.placed(path)
     const release = this.handle(placed ? atOrUnder(placed.space, placed.path) : [], [path])
     try {
+      const hash = placed && !this.core.firsts.has(placed.space.id) ? await this.hashAt(path) : ''
       const back = await run()
-      await this.core.use(() => this.remove(path, typeof back === 'string' ? back : undefined))
+      await this.core.use(() => this.remove(path, typeof back === 'string' ? back : undefined, hash))
     } finally {
       release()
     }
@@ -522,12 +524,23 @@ export class Engine implements AskedEngine {
       return true
     })
   }
-  private async remove(path: string, back?: string): Promise<void> {
+  private async hashAt(path: string): Promise<string> {
+    const world = this.core.world
+    if (!holdsDocument(kindOfName(path))) {
+      const bytes = world.blobs ? await world.blobs.read(path) : null
+      return bytes && world.blobs ? world.blobs.hash(bytes) : ''
+    }
+    const seen = await world.disk.look(path)
+    return seen.kind === 'text' ? world.digest(unixLines(seen.text)) : ''
+  }
+  private async remove(path: string, back?: string, hash = ''): Promise<void> {
     const placed = this.placed(path)
     if (!placed) return
     if (await this.core.world.disk.evicted(path)) return
     await hashWritten(this.core, atOrUnder(placed.space, placed.path))
-    await this.core.commit(removed(this.core, placed.space, placed.path, back))
+    const { space } = placed
+    const early = this.core.removedEarly(space.id, placed.path, { hash, id: space.at(placed.path)?.id ?? null })
+    await this.core.commit([...early, ...removed(this.core, space, placed.path, back)])
     await this.settle(placed.space)
     await this.held.refresh()
   }
