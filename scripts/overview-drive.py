@@ -17,7 +17,7 @@ import mss
 import numpy
 from PIL import Image, ImageStat
 from fresh_app import ended, fresh
-from native_app import App, endpoint
+from native_app import App, endpoint, press
 import overview_pick
 
 COLOUR = (255, 0, 255)
@@ -289,16 +289,17 @@ LOG = """
 })()
 """
 TAKE = "(() => { const got = window.__ov; window.__ov = null; return got })()"
-TOGGLE = "document.querySelector('button.orden-glyph.overview')?.click(); return true"
-SHOWN = "document.querySelector('button.orden-glyph.overview')?.getAttribute('aria-pressed') === 'true'"
+TOGGLE = "button.orden-glyph.overview"
+def shown(up: bool) -> str:
+    return f"document.querySelector('{TOGGLE}')?.getAttribute('aria-pressed') === '{json.dumps(up)}'"
 def toggled(app: App, desk: Desk, up: bool, pressed: list[tuple[float, str]]) -> str:
     what = "open" if up else "close"
     pressed.append((desk.alt_alt(), what))
     time.sleep(0.6)
-    if app.eval(SHOWN) is up:
+    if app.eval(shown(up)) is True:
         return "keys"
     pressed.append((time.time() * 1000, what))
-    app.eval(TOGGLE)
+    press(app, TOGGLE, shown(up))
     return "button"
 def small(image: Image.Image) -> numpy.ndarray:
     return numpy.asarray(image.convert("L").resize((CELLS[0] * 20, CELLS[1] * 20)), dtype=numpy.float32)

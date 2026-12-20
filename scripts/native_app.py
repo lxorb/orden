@@ -46,6 +46,42 @@ class App:
         return said.get("value") if said.get("ok", said.get("status") == "ok") else said
     def until(self, code: str, seconds: float = 30, every: float = 0.25) -> Any:
         return waited(lambda: self.eval(code), seconds, every)
+PRESS = """((what) => {
+  const named = (it) => it ? it.tagName.toLowerCase() + String(it.className?.baseVal ?? it.className ?? '').replace(/svelte-\\S+/g, '').trim().split(/\\s+/).filter(Boolean).map((part) => '.' + part).join('') : 'nothing'
+  const why = (one) => {
+    const box = one.getBoundingClientRect()
+    if (!box.width || !box.height || !one.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return 'it is not drawn'
+    if (one.matches(':disabled, [aria-disabled="true"]') || one.closest('[inert]')) return 'it is disabled'
+    one.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    const at = one.getBoundingClientRect()
+    const top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2)
+    return top === one || one.contains(top) ? '' : `its middle shows ${named(top)}`
+  }
+  const all = [...document.querySelectorAll(what)]
+  let first = ''
+  for (const one of all) {
+    const not = why(one)
+    if (!not) {
+      one.click()
+      return true
+    }
+    first ||= not
+  }
+  return all.length ? `the first of the ${all.length} it names cannot be pressed: ${first}` : 'nothing on the screen is it'
+})"""
+def press(app: App, what: str, then: str, seconds: float = 10) -> None:
+    if not failed(app.eval(then)):
+        raise SystemExit(f"{what}: what pressing it should do ({then}) holds before it is pressed, so the press would show nothing")
+    code = f"return {PRESS}({json.dumps(what)})"
+    said: list[Any] = [None]
+    def pressed() -> bool | None:
+        said[0] = app.eval(code)
+        return said[0] is True or None
+    if not waited(pressed, seconds):
+        why = said[0].get("error") if isinstance(said[0], dict) else said[0]
+        raise SystemExit(f"{what} could not be pressed within {seconds:g} s: {why}")
+    if failed(app.until(then, seconds)):
+        raise SystemExit(f"{what} was pressed, but what that should do ({then}) did not hold within {seconds:g} s")
 def endpoint(
     config: pathlib.Path,
     pid: int = 0,

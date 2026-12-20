@@ -33,7 +33,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import INNER, SHELL_ROWS, App, at_prompt, config_of, endpoint, forward, shells_ended  # noqa: E402
+from native_app import INNER, SHELL_ROWS, App, at_prompt, config_of, endpoint, forward, press, shells_ended  # noqa: E402
 
 MAC = sys.platform == "darwin"
 WINDOWS = sys.platform == "win32"
@@ -110,6 +110,9 @@ BUSY = 15
 DRAWN_AT_ONCE = 0.5
 TERMINAL_TURN = 'button[aria-label^="Show in file explorer"], button[aria-label^="Back to the file explorer"]'
 EXPLORER_TURN = 'button[aria-label^="Terminal here"], button[aria-label^="Back to the terminal"]'
+UP = 'button[aria-label="Folder above"]'
+SHOWS_EXPLORER = "orden.workspace.active?.kind === 'explorer'"
+SHOWS_TERMINAL = "orden.workspace.active?.kind === 'terminal'"
 failures: list[str] = []
 def say(words: str) -> None:
     print(words, flush=True)
@@ -165,9 +168,8 @@ class Drive:
     def drawn(self, which: str, seconds: float = 10) -> str | None:
         said = self.app.until(f"return [...document.querySelectorAll({json.dumps(which)})].find((one) => one.offsetParent !== null)?.getAttribute('aria-label') ?? null", seconds)
         return said if isinstance(said, str) else None
-    def press(self, which: str) -> bool:
-        pressed = self.app.until(f"const one = [...document.querySelectorAll({json.dumps(which)})].find((one) => one.offsetParent !== null); one?.click(); return !!one", 10) is True
-        return pressed or check(False, f"{which} is drawn and pressed")
+    def moved(self) -> str:
+        return f"JSON.parse(orden.workspace.active?.doc || '{{}}').folder !== {json.dumps(self.folder())}"
     def chord(self, letter: str) -> None:
         forward(self.app, self.pid)
         time.sleep(0.3)
@@ -272,7 +274,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     tabs = before.get("tabs")
     label = drive.button(TERMINAL_TURN)
     check(label is not None and label.startswith("Show in file explorer"), f"2. the terminal offers its turn button ({label!r})")
-    drive.press(TERMINAL_TURN)
+    press(drive.app, TERMINAL_TURN, SHOWS_EXPLORER)
     shown = until(lambda: drive.active().get("kind") == "explorer" and drive.active(), 10) or {}
     check(shown.get("kind") == "explorer", f"2. the button shows a file explorer in its place ({shown.get('kind')})")
     check(same(drive.folder(), deep), f"2. the explorer is on {deep} ({drive.folder()})")
@@ -283,7 +285,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     check(label is not None and label.startswith("Back to the terminal"), f"2. the explorer offers Back to the terminal ({label!r}, drawn {took:.2f} s after the tab showed an explorer)")
     check(took < DRAWN_AT_ONCE, f"2. its code was loaded ahead, so the explorer is drawn within {DRAWN_AT_ONCE} s ({took:.2f} s)")
     drive.shot("2-explorer")
-    drive.press('button[aria-label="Folder above"]')
+    press(drive.app, UP, drive.moved())
     check(until(lambda: same(drive.folder(), tmp / "a"), 10), f"3. the explorer goes up to {tmp / 'a'} ({drive.folder()})")
     left = drive.twin_folder()
     drive.chord("u")
@@ -301,29 +303,29 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     followed = drive.wrote(marks / "followed")
     check(same(followed, tmp / "a"), f"3. the shell itself is in {tmp / 'a'} ({followed!r})")
     drive.shot("3-terminal")
-    drive.press(TERMINAL_TURN)
+    press(drive.app, TERMINAL_TURN, SHOWS_EXPLORER)
     check(until(lambda: drive.active().get("kind") == "explorer", 10), "4. turned again, the explorer shows")
     time.sleep(1)
     check(same(drive.folder(), tmp / "a"), f"4. the shell followed it, so the explorer stays on {tmp / 'a'} ({drive.folder()}; the shell says {drive.twin_folder()}, it said {left!r} when turned away)")
-    drive.press(EXPLORER_TURN)
+    press(drive.app, EXPLORER_TURN, SHOWS_TERMINAL)
     check(until(lambda: drive.active().get("kind") == "terminal", 10), "4. and back to the terminal")
     time.sleep(1)
     drive.typed(shell.go(tmp) + "\r")
     check(until(lambda: same(drive.folder(), tmp), 20), f"4. the shell reports {tmp} ({drive.folder()})")
-    drive.press(TERMINAL_TURN)
+    press(drive.app, TERMINAL_TURN, SHOWS_EXPLORER)
     check(until(lambda: drive.active().get("kind") == "explorer" and same(drive.folder(), tmp), 10), f"4. the explorer follows the shell to {tmp} ({drive.folder()})")
     drive.shot("4-followed")
-    drive.press(EXPLORER_TURN)
+    press(drive.app, EXPLORER_TURN, SHOWS_TERMINAL)
     check(until(lambda: drive.active().get("kind") == "terminal", 10), "4. back to the terminal, to start a program")
     time.sleep(1)
     drive.typed(shell.busy(BUSY) + "\r")
     started = time.monotonic()
     time.sleep(2)
-    drive.press(TERMINAL_TURN)
+    press(drive.app, TERMINAL_TURN, SHOWS_EXPLORER)
     check(until(lambda: drive.active().get("kind") == "explorer" and same(drive.folder(), tmp), 10), f"4. with the program running, the explorer shows {tmp} ({drive.folder()})")
-    drive.press('button[aria-label="Folder above"]')
+    press(drive.app, UP, drive.moved())
     check(until(lambda: same(drive.folder(), tmp.parent), 10), f"4. the explorer goes up to {tmp.parent} ({drive.folder()})")
-    drive.press(EXPLORER_TURN)
+    press(drive.app, EXPLORER_TURN, SHOWS_TERMINAL)
     check(until(lambda: drive.active().get("kind") == "terminal", 10), "4. and turns back to the busy terminal")
     time.sleep(2)
     check(same(drive.folder(), tmp), f"4. the busy terminal still reports {tmp} ({drive.folder()})")
@@ -332,19 +334,19 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     drive.typed(shell.where(marks / "busy") + "\r")
     stayed = drive.wrote(marks / "busy", 20)
     check(same(stayed, tmp), f"4. nothing was typed into the program: once it ended the shell is still in {tmp} ({stayed!r})")
-    drive.press(TERMINAL_TURN)
+    press(drive.app, TERMINAL_TURN, SHOWS_EXPLORER)
     check(until(lambda: drive.active().get("kind") == "explorer" and same(drive.folder(), tmp), 10), f"4. turned again, the explorer comes back to the shell's folder {tmp} ({drive.folder()})")
     if issubclass(shell, Posix):
-        drive.press(EXPLORER_TURN)
+        press(drive.app, EXPLORER_TURN, SHOWS_TERMINAL)
         check(until(lambda: drive.active().get("kind") == "terminal", 10), "4. back to the terminal, to wait in read")
         time.sleep(1)
         drive.typed(shell.asking() + "\r")
         time.sleep(1.5)
-        drive.press(TERMINAL_TURN)
+        press(drive.app, TERMINAL_TURN, SHOWS_EXPLORER)
         check(until(lambda: drive.active().get("kind") == "explorer", 10), "4. with read waiting, the explorer shows")
-        drive.press('button[aria-label="Folder above"]')
+        press(drive.app, UP, drive.moved())
         check(until(lambda: same(drive.folder(), tmp.parent), 10), f"4. the explorer goes up to {tmp.parent} ({drive.folder()})")
-        drive.press(EXPLORER_TURN)
+        press(drive.app, EXPLORER_TURN, SHOWS_TERMINAL)
         check(until(lambda: drive.active().get("kind") == "terminal", 10), "4. and turns back to the shell waiting in read")
         time.sleep(2)
         drive.typed("ENDREAD\r")
@@ -355,7 +357,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
         drive.typed(shell.where(marks / "after-read") + "\r")
         stayed = drive.wrote(marks / "after-read")
         check(same(stayed, tmp), f"4. the shell is still in {tmp} after read ({stayed!r})")
-        drive.press(TERMINAL_TURN)
+        press(drive.app, TERMINAL_TURN, SHOWS_EXPLORER)
         check(until(lambda: drive.active().get("kind") == "explorer" and same(drive.folder(), tmp), 10), f"4. turned again, the explorer comes back to {tmp} ({drive.folder()})")
     drive.chord("e")
     made = until(lambda: drive.active().get("kind") == "explorer" and drive.active().get("id") != shown.get("id") and drive.active(), 10) or {}
@@ -363,7 +365,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     start = drive.folder()
     label = drive.drawn(EXPLORER_TURN)
     check(label is not None and label.startswith("Terminal here"), f"5. it offers Terminal here ({label!r})")
-    drive.press(EXPLORER_TURN)
+    press(drive.app, EXPLORER_TURN, SHOWS_TERMINAL)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "5. it turns into a terminal")
     check(at_prompt(drive.run) is not None, f"5. its shell sits at its prompt ({drive.run(SHELL_ROWS)})")
     here = kind_of(drive.run("return JSON.parse(orden.workspace.active?.doc || '{}').shell ?? ''") or "")
@@ -398,7 +400,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     terminal(drive, tmp, "turn-again", shell.id)
     offered = until(lambda: drive.button(TERMINAL_TURN), 20)
     check(bool(offered), f"7. on again, a new terminal offers its turn button ({offered!r})")
-    drive.press(TERMINAL_TURN)
+    press(drive.app, TERMINAL_TURN, SHOWS_EXPLORER)
     tucked = until(lambda: drive.active().get("kind") == "explorer" and drive.active(), 10) or {}
     check(bool(tucked), "7. a terminal turns into its explorer")
     drive.run("await orden.workspace.writesSettled?.(); return true")
@@ -408,7 +410,7 @@ def steps(drive: Drive, tmp: pathlib.Path, restart: Any, shell: Any) -> None:
     check(again.get("kind") == "explorer", f"7. after a restart the tab still shows the explorer ({again.get('kind')})")
     label = drive.drawn(EXPLORER_TURN, 30)
     check(label is not None and label.startswith("Back to the terminal"), f"7. and offers Back to the terminal ({label!r})")
-    drive.press(EXPLORER_TURN)
+    press(drive.app, EXPLORER_TURN, SHOWS_TERMINAL)
     check(until(lambda: drive.active().get("kind") == "terminal" and drive.run("return !!document.querySelector('.xterm-helper-textarea')") is True, 30), "7. which turns it into its terminal")
     drive.shot("7-restarted")
 def chosen(drive: Drive, asked: str) -> Any:
