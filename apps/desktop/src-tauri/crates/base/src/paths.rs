@@ -455,7 +455,7 @@ impl Rooted {
         Self::served(path, real, served_from_here)
     }
     fn served(path: &Path, real: PathBuf, here: impl FnOnce(&Path) -> Option<bool>) -> Self {
-        let looped = share_of(&real).is_some_and(|share| here(&share) != Some(false));
+        let looped = on_a_share(&real) && here(&real) != Some(false);
         Self { spelled: path.to_path_buf(), real, looped }
     }
     pub fn spelled(&self) -> &Path {
@@ -540,25 +540,18 @@ fn this_computer(host: &str, named: &str) -> bool {
         || first == "localhost"
         || (!named.is_empty() && first.eq_ignore_ascii_case(named))
 }
-fn share_of(path: &Path) -> Option<PathBuf> {
-    let Some(Component::Prefix(prefix)) = path.components().next() else {
-        return None;
-    };
-    let (Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share)) = prefix.kind() else {
-        return None;
-    };
-    let mut root = std::ffi::OsString::from(r"\\?\UNC\");
-    for part in [host, OsStr::new(r"\"), share, OsStr::new(r"\")] {
-        root.push(part);
-    }
-    Some(PathBuf::from(root))
+fn on_a_share(path: &Path) -> bool {
+    matches!(
+        path.components().next(),
+        Some(Component::Prefix(prefix)) if matches!(prefix.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..))
+    )
 }
 #[cfg(windows)]
 #[allow(unsafe_code)]
-fn served_from_here(share: &Path) -> Option<bool> {
+fn served_from_here(path: &Path) -> Option<bool> {
     use std::os::windows::fs::OpenOptionsExt as _;
     use std::os::windows::io::AsRawHandle as _;
-    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, HANDLE};
     use windows::Win32::Storage::FileSystem::{
         FileRemoteProtocolInfo, GetFileInformationByHandleEx, FILE_FLAG_BACKUP_SEMANTICS,
         FILE_READ_ATTRIBUTES, FILE_REMOTE_PROTOCOL_INFO,
@@ -567,11 +560,23 @@ fn served_from_here(share: &Path) -> Option<bool> {
     #[repr(C, align(8))]
     struct Said(FILE_REMOTE_PROTOCOL_INFO);
 
-    let open = fs::OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES.0)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
-        .open(share)
-        .ok()?;
+    let missing = |error: &std::io::Error| {
+        [ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND]
+            .iter()
+            .any(|code| error.raw_os_error() == i32::try_from(code.0).ok())
+    };
+    let mut held = path.ancestors();
+    let open = loop {
+        let opened = fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES.0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+            .open(held.next()?);
+        match opened {
+            Ok(open) => break open,
+            Err(error) if missing(&error) => {}
+            Err(_) => return None,
+        }
+    };
     let mut said = Said(FILE_REMOTE_PROTOCOL_INFO::default());
     let size = u32::try_from(std::mem::size_of_val(&said.0)).ok()?;
     let into = std::ptr::from_mut(&mut said.0).cast::<std::ffi::c_void>();
@@ -587,7 +592,7 @@ fn served_from_here(share: &Path) -> Option<bool> {
     Some(said.0.Flags & REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK != 0)
 }
 #[cfg(not(windows))]
-fn served_from_here(_share: &Path) -> Option<bool> {
+fn served_from_here(_path: &Path) -> Option<bool> {
     None
 }
 pub fn path_key(path: &Path) -> String {
@@ -1254,9 +1259,14 @@ mod tests {
         socket.connect("192.0.2.1:9").expect("a route");
         let address = socket.local_addr().expect("an address").ip().to_string();
         let named = std::env::var("COMPUTERNAME").expect("a computer name");
+        std::fs::create_dir(dir.path().join("a")).expect("a folder in the share");
+        std::fs::write(dir.path().join("a").join("b.md"), "b").expect("a note in the share");
         for host in ["localhost", "127.0.0.1", &address, &named] {
             let share = PathBuf::from(format!(r"\\?\UNC\{host}\{}\", shared.0));
-            assert_eq!(super::served_from_here(&share), Some(true), "{}", share.display());
+            for tail in ["", r"a\b.md", r"a\gone\new.md"] {
+                let at = share.join(tail);
+                assert_eq!(super::served_from_here(&at), Some(true), "{}", at.display());
+            }
         }
     }
     #[cfg(windows)]
@@ -1271,8 +1281,8 @@ mod tests {
             (r"\\nas\music\Users\me\a.md", r"\\nas\music\Users\me\a.md"),
         ] {
             let asked = |answer: Option<bool>| {
-                Rooted::served(Path::new(spelled), real.into(), |share| {
-                    assert_eq!(share, Path::new(r"\\?\UNC\nas\music\"), "{real}");
+                Rooted::served(Path::new(spelled), real.into(), |asked| {
+                    assert_eq!(asked, Path::new(real), "{real}");
                     answer
                 })
             };
