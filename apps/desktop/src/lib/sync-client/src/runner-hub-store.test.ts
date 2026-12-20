@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { hash32 } from '@orden/sync-core'
 import { memoryStorage } from '../test/memory-storage'
+import { locksOf } from '../test/window-pair'
 const crate = vi.hoisted(() => ({
   held: null as null | { account: string; session: import('./store').SyncStore },
   mems: new Map<string, unknown>(),
@@ -82,44 +83,6 @@ vi.mock('./app-world', async () => {
 })
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('BroadcastChannel', undefined)
-function locksOf() {
-  const holders = new Set<string>()
-  const waiting = new Map<string, (() => void)[]>()
-  return {
-    request(name: string, ...rest: unknown[]) {
-      const run = rest.at(-1) as (lock: unknown) => Promise<unknown>
-      const options = (rest.length > 1 ? rest[0] : {}) as {
-        signal?: AbortSignal
-        ifAvailable?: boolean
-      }
-      if (options.ifAvailable && holders.has(name)) return Promise.resolve(run(null))
-      return new Promise((resolve, reject) => {
-        const go = () => {
-          holders.add(name)
-          void Promise.resolve(run({ name })).then((value) => {
-            holders.delete(name)
-            waiting.get(name)?.shift()?.()
-            resolve(value)
-          })
-        }
-        if (!holders.has(name)) {
-          go()
-          return
-        }
-        const queue = waiting.get(name) ?? []
-        waiting.set(name, queue)
-        queue.push(go)
-        options.signal?.addEventListener('abort', () => {
-          const at = queue.indexOf(go)
-          if (at < 0) return
-          queue.splice(at, 1)
-          reject(new DOMException('gave up', 'AbortError'))
-        })
-      })
-    },
-    query: () => Promise.resolve({ held: [], pending: [] }),
-  } as unknown as LockManager
-}
 const settle = (ms = 50) => new Promise((done) => setTimeout(done, ms))
 async function aWindow() {
   vi.resetModules()
@@ -172,7 +135,8 @@ beforeEach(() => {
   crate.log.length = 0
   crate.hang = false
   crate.tokens.length = 0
-  Object.defineProperty(navigator, 'locks', { value: locksOf(), configurable: true })
+  const query = () => Promise.resolve({ held: [], pending: [] })
+  Object.defineProperty(navigator, 'locks', { value: Object.assign(locksOf().manager, { query }), configurable: true })
 })
 describe('the hub asking the device id', () => {
   test('as the account signs in, before the engine kept signed out let go, the ids carry (M3-1)', async () => {

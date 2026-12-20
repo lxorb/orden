@@ -24,16 +24,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/lib/sync-client/src/runner-away.test.ts": {
-    "orden/private-reach": {
-      "count": 5
-    }
-  },
-  "apps/desktop/src/lib/sync-client/src/runner-joined.test.ts": {
-    "orden/private-reach": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/lib/terminal/src/online/read-only.test.ts": {
     "orden/private-reach": {
       "count": 3

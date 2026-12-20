@@ -1,53 +1,49 @@
 import '../../sync-ports'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { hash32, frame, unframe } from '@orden/sync-core'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
+import { memoryStorage } from '../test/memory-storage'
+import { locksOf } from '../test/window-pair'
 import { Engine } from './engine'
-import { MemoryDisk } from './memory-disk'
-import { MemoryStore } from './memory-store'
-import { put } from './store'
 import { wantedRow } from './records'
 import type { World } from './world'
 
-vi.stubGlobal('localStorage', {
-  length: 0,
-  key: () => null,
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
+vi.mock('../../platform/src/windows', async (original) => {
+  const real = await original<typeof import('../../platform/src/windows')>()
+  const [mine, theirs] = (await import('../test/window-pair')).linePair()
+  return { ...real, windows: new real.Windows(() => mine), other: new real.Windows(() => theirs) }
 })
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isNative: false,
-  isDesktop: false,
+const given = vi.hoisted(() => ({ store: (): unknown => null, world: (): unknown => null }))
+vi.mock('./store', async (original) => ({
+  ...(await original<object>()),
+  openSyncStore: () => Promise.resolve(given.store()),
+  forgetSyncStore: () => Promise.resolve(),
 }))
-const { runner } = await import('./runner.svelte')
+vi.mock('./app-world', () => ({ appWorld: () => given.world() }))
+vi.stubGlobal('localStorage', memoryStorage())
+const channel = await import('../../platform/src/windows')
+const { other } = channel as unknown as { other: typeof channel.windows }
+const { MemoryDisk, MemoryStore, put, runner } = await import('./api')
 const { keptAway } = await import('../../away/src/api')
-const { windows } = await import('../../platform/src/windows')
+const { account } = await import('../../accounts/src/api')
+const { workspace } = await import('../../workspace/src/api')
+type Said = Parameters<Parameters<typeof other.hear>[1]>[0]
 const ROOT = '/browser/space'
 const SPACE = 'sim'
-interface Open {
-  current: Engine | null
-  telling: { moved(from: string, to: string, kind: string): Promise<void> }
-  awayHeard(engine: Engine, told: boolean): Promise<void>
-}
-interface Window {
-  leaderId: string | null
-  asked: Map<string, (value: unknown) => void>
-  answering(said: { what: string; args: unknown }): Promise<unknown>
-  heardAway(files: unknown): void
-}
-async function device(account: ReferenceAccount, id: string, lazy: boolean) {
+async function seeded(id: string) {
   const store = new MemoryStore(id)
   const seeding = store.open()
   await seeding.write([
     put('spaces', { space_id: SPACE, root: ROOT, cursor: 0, role: 'owner', store: null }),
     put('meta', wantedRow(SPACE, new Map())),
+    put('meta', { key: `first:${SPACE}`, value: 1 }),
   ])
   await seeding.cleanExit(true)
-  const disk = new MemoryDisk()
+  return store
+}
+function worldOf(account: ReferenceAccount, id: string, lazy: boolean, disk = new MemoryDisk()): World {
   let tick = 1000
-  const world: World = {
+  return {
     disk,
     account: {
       ask: async (route, body) => {
@@ -65,34 +61,88 @@ async function device(account: ReferenceAccount, id: string, lazy: boolean) {
     platform: 'other',
     lazy,
   }
-  return { disk, engine: await Engine.start(world, store.open(), { freshens: false }) }
 }
+async function device(account: ReferenceAccount, id: string, lazy: boolean) {
+  const disk = new MemoryDisk()
+  return {
+    disk,
+    engine: await Engine.start(worldOf(account, id, lazy, disk), (await seeded(id)).open(), { freshens: false }),
+  }
+}
+let locks: ReturnType<typeof locksOf>
+const stops: (() => void)[] = []
+const heard = (...kinds: string[]) => {
+  const out: Said[] = []
+  for (const kind of kinds) stops.push(other.hear(kind, (said) => out.push(said)))
+  return out
+}
+const leading = async (
+  id: string,
+  store = new MemoryStore(id),
+  world: unknown = worldOf(new ReferenceAccount(new Clock(), SEEDED), id, false),
+) => {
+  given.store = () => store.open()
+  given.world = () => world
+  Object.assign(account, { user: { id } })
+  await runner.start()
+  const engine = runner.engine
+  if (!engine) throw new Error('the window did not take the engine')
+  return engine
+}
+const following = (id: string, asked: (said: Said) => void) => {
+  Object.assign(account, { user: { id } })
+  locks.busy(`orden-sync:${id}`)
+  stops.push(other.hear('sync-ask', asked))
+  void runner.start()
+}
+const answer = (said: Said, kind: string, value: unknown) =>
+  other.say(kind, { account: said.account, id: said.id, to: said.from, value })
+async function browsing() {
+  const reference = new ReferenceAccount(new Clock(), SEEDED)
+  const kept = await device(reference, 'o', false)
+  await kept.engine.pass(SPACE)
+  await kept.disk.mkdir(`${ROOT}/F`)
+  await kept.engine.created(`${ROOT}/F`, true)
+  for (const name of ['a.md', 'b.md']) {
+    await kept.disk.typed(`${ROOT}/F/${name}`, `# ${name}\n`)
+    await kept.engine.created(`${ROOT}/F/${name}`, false, `# ${name}\n`)
+  }
+  await kept.engine.pass(SPACE)
+  const disk = new MemoryDisk()
+  await leading('b', await seeded('b'), worldOf(reference, 'b', true, disk))
+  await runner.passNow()
+  await vi.waitFor(() => expect(keptAway.under(`${ROOT}/F`)).toHaveLength(2))
+  return disk
+}
+const away = (name: string) => ({ id: name, path: `${ROOT}/${name}`, size: 1, modified: 1 })
+const page = (name: string) => ({ hits: [{ path: `${ROOT}/${name}` }], loose: [] })
+beforeEach(() => {
+  locks = locksOf()
+  vi.stubGlobal('navigator', { locks: locks.manager })
+  const page = { addEventListener: () => undefined, removeEventListener: () => undefined }
+  vi.stubGlobal('window', page)
+  vi.stubGlobal('document', { ...page, hidden: false, visibilityState: 'visible' })
+})
+afterEach(async () => {
+  for (const stop of stops.splice(0)) stop()
+  await runner.stop()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.stubGlobal('localStorage', memoryStorage())
+  Object.assign(account, { user: null })
+  keptAway.clear()
+})
 describe('a browser moving a folder of notes it keeps no words of', () => {
   test('lists them at their new place only once the move is done, and says each moved', async () => {
-    const account = new ReferenceAccount(new Clock(), SEEDED)
-    const other = await device(account, 'o', false)
-    await other.engine.pass(SPACE)
-    await other.disk.mkdir(`${ROOT}/F`)
-    await other.engine.created(`${ROOT}/F`, true)
-    for (const name of ['a.md', 'b.md']) {
-      await other.disk.typed(`${ROOT}/F/${name}`, `# ${name}\n`)
-      await other.engine.created(`${ROOT}/F/${name}`, false, `# ${name}\n`)
-    }
-    await other.engine.pass(SPACE)
-    const browser = await device(account, 'b', true)
-    await browser.engine.pass(SPACE)
-    const open = runner as unknown as Open
-    open.current = browser.engine
+    await browsing()
     const moved: string[] = []
-    const telling = vi
-      .spyOn(open.telling, 'moved')
-      .mockImplementation((from, to) => Promise.resolve(void moved.push(`${from} -> ${to}`)))
-    keptAway.clear()
-    await open.awayHeard(browser.engine, false)
-    expect(keptAway.under(`${ROOT}/F`)).toHaveLength(2)
+    vi.spyOn(workspace, 'fileMoved').mockImplementation((from, to) =>
+      Promise.resolve(void moved.push(`${from} -> ${to}`)),
+    )
+    await vi.waitFor(() => expect(runner.passing).toBe(false))
     let during: number | null = null
     await runner.doer({ op: 'moved', from: `${ROOT}/F`, to: `${ROOT}/G`, kind: 'folder', root: ROOT }, async () => {
-      await open.awayHeard(browser.engine, true)
+      await runner.passNow()
       during = keptAway.under(`${ROOT}/G`).length
     })
     expect(during).toBe(0)
@@ -104,149 +154,117 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     ).toEqual([`${ROOT}/G/a.md`, `${ROOT}/G/b.md`])
     expect(keptAway.under(`${ROOT}/F`)).toEqual([])
     expect(moved.sort()).toEqual([`${ROOT}/F/a.md -> ${ROOT}/G/a.md`, `${ROOT}/F/b.md -> ${ROOT}/G/b.md`])
-    telling.mockRestore()
-    open.current = null
-    keptAway.clear()
   })
   test('are listed in another window too, which brings one back through the window syncing', async () => {
-    const account = new ReferenceAccount(new Clock(), SEEDED)
-    const other = await device(account, 'o', false)
-    await other.engine.pass(SPACE)
-    await other.disk.mkdir(`${ROOT}/F`)
-    await other.engine.created(`${ROOT}/F`, true)
-    for (const name of ['a.md', 'b.md']) {
-      await other.disk.typed(`${ROOT}/F/${name}`, `# ${name}\n`)
-      await other.engine.created(`${ROOT}/F/${name}`, false, `# ${name}\n`)
-    }
-    await other.engine.pass(SPACE)
-    const browser = await device(account, 'b', true)
-    await browser.engine.pass(SPACE)
-    const open = runner as unknown as Open & Window
-    open.current = browser.engine
-    const said: { kind: string; files?: unknown }[] = []
-    const alone = vi.spyOn(windows, 'alone', 'get').mockReturnValue(false)
-    const saying = vi.spyOn(windows, 'say').mockImplementation((kind, what = {}) => {
-      said.push({ kind, ...what })
-      if (kind !== 'sync-ask') return
-      void open
-        .answering(what as { what: string; args: unknown })
-        .then((value) => open.asked.get(what.id as string)?.(value))
+    const told = heard('sync-away')
+    const disk = await browsing()
+    const all = (runner.engine?.awayFiles() ?? []).map(({ id, path, size, modified }) => ({ id, path, size, modified }))
+    expect(all.map((one) => one.path)).toEqual(expect.arrayContaining([`${ROOT}/F/a.md`, `${ROOT}/F/b.md`]))
+    expect(all.length).toBeGreaterThan(2)
+    await vi.waitFor(() => expect(told.at(-1)?.files).toEqual(all))
+    const files = told.at(-1)?.files
+    const said = heard('sync-said')
+    other.say('sync-ask', { account: 'b', id: 'f1', what: 'fetch-away', args: { path: `${ROOT}/F/a.md` } })
+    await vi.waitFor(() => expect(said).toContainEqual(expect.objectContaining({ id: 'f1', value: true })))
+    expect(await disk.read(`${ROOT}/F/a.md`)).toBe('# a.md\n')
+    await runner.stop()
+    const asked: unknown[] = []
+    following('b', (one) => {
+      asked.push([one.what, one.args])
+      answer(one, 'sync-said', true)
     })
-    keptAway.clear()
-    await open.awayHeard(browser.engine, false)
-    const told = [...said].reverse().find((one) => one.kind === 'sync-away')
-    const paths = (told?.files as { path: string }[] | undefined)?.map((one) => one.path) ?? []
-    expect(paths).toEqual(expect.arrayContaining([`${ROOT}/F/a.md`, `${ROOT}/F/b.md`]))
-    keptAway.clear()
-    open.leaderId = 'the window syncing'
-    open.heardAway(told?.files)
+    other.say('sync-away', { account: 'b', files })
     expect(keptAway.under(`${ROOT}/F`)).toHaveLength(2)
     expect(await keptAway.bringBack(`${ROOT}/F/a.md`)).toBe(true)
-    expect(await browser.disk.read(`${ROOT}/F/a.md`)).toBe('# a.md\n')
+    expect(asked).toEqual([['fetch-away', { path: `${ROOT}/F/a.md` }]])
     expect(keptAway.under(`${ROOT}/F`).map((one) => one.path)).toEqual([`${ROOT}/F/b.md`])
-    saying.mockRestore()
-    alone.mockRestore()
-    open.leaderId = null
-    open.current = null
-    keptAway.clear()
   })
   test('a search in another window hears each page as it is found, even from an older window', async () => {
-    const open = runner as unknown as Window & { parts: Map<string, (value: unknown) => void> }
-    const page = (name: string) => ({ hits: [{ path: `${ROOT}/${name}` }], loose: [] })
-    let finalIs: 'all' | 'nothing streamed' = 'all'
-    const saying = vi.spyOn(windows, 'say').mockImplementation((kind, what = {}) => {
-      if (kind !== 'sync-ask') return
-      const id = what.id as string
-      if (finalIs === 'all') open.parts.get(id)?.(page('a.md'))
-      queueMicrotask(() => open.asked.get(id)?.([page('a.md'), page('b.md')]))
+    let streams = true
+    const finals: (() => void)[] = []
+    following('b', (said) => {
+      if (said.what !== 'search-away') return
+      if (streams) answer(said, 'sync-part', page('a.md'))
+      finals.push(() => answer(said, 'sync-said', [page('a.md'), page('b.md')]))
     })
-    keptAway.clear()
-    open.leaderId = 'the window syncing'
-    open.heardAway([{ id: 'n1', path: `${ROOT}/a.md`, size: 1, modified: 1 }])
+    other.say('sync-away', { account: 'b', files: [away('a.md')] })
     const query = { text: 'a' } as never
     const heard: string[] = []
-    const searching = keptAway.search(ROOT, query, [], 10, (found) => heard.push(...found.hits.map((one) => one.path)))
-    expect(heard).toEqual([`${ROOT}/a.md`])
+    const found = (one: { hits: { path: string }[] }) => heard.push(...one.hits.map((hit) => hit.path))
+    const searching = keptAway.search(ROOT, query, [], 10, found)
+    await vi.waitFor(() => expect(heard).toEqual([`${ROOT}/a.md`]))
+    expect(finals).toHaveLength(1)
+    finals[0]?.()
     await searching
     expect(heard).toEqual([`${ROOT}/a.md`, `${ROOT}/b.md`])
-    finalIs = 'nothing streamed'
+    streams = false
     heard.length = 0
-    await keptAway.search(ROOT, query, [], 10, (found) => heard.push(...found.hits.map((one) => one.path)))
+    const older = keptAway.search(ROOT, query, [], 10, found)
+    await vi.waitFor(() => expect(finals).toHaveLength(2))
+    expect(heard).toEqual([])
+    finals[1]?.()
+    await older
     expect(heard).toEqual([`${ROOT}/a.md`, `${ROOT}/b.md`])
-    saying.mockRestore()
-    open.leaderId = null
-    keptAway.clear()
   })
   test('the window syncing answers a search at once, not after the writes waiting their turn', async () => {
-    const open = runner as unknown as Window & {
-      taking: Promise<unknown>
-      heardAsk(said: Record<string, unknown>): void
-    }
-    const said: { kind: string; value?: unknown }[] = []
-    const saying = vi.spyOn(windows, 'say').mockImplementation((kind, what = {}) => {
-      said.push({ kind, ...what })
+    const engine = await leading('a')
+    let written: () => void = () => undefined
+    const saving = vi.spyOn(engine, 'saved').mockImplementation(() => new Promise((done) => (written = done)))
+    other.say('sync-owed', {
+      account: 'a',
+      item: { id: '1', what: { kind: 'wrote', path: `${ROOT}/b.md`, text: 'b' } },
     })
-    keptAway.clear()
-    keptAway.keep([{ id: 'n1', path: `${ROOT}/a.md`, size: 1, modified: 1 }], () => Promise.resolve(true))
+    await vi.waitFor(() => expect(saving).toHaveBeenCalled())
+    keptAway.keep([away('a.md')], () => Promise.resolve(true))
     keptAway.answeredBy(new Map(), (_root, _query, _terms, _limit, onFound) => {
-      onFound({ hits: [{ path: `${ROOT}/a.md` }], loose: [] } as never)
+      onFound(page('a.md') as never)
       return Promise.resolve(true)
     })
-    const before = open.taking
-    open.taking = new Promise(() => undefined)
-    open.heardAsk({
-      kind: 'sync-ask',
-      id: 'q1',
-      from: 'another window',
-      what: 'search-away',
-      args: { root: ROOT, query: { text: 'a' }, terms: [], limit: 10, excluded: [] },
-    })
-    await vi.waitFor(() => expect(said.map((one) => one.kind)).toEqual(['sync-part', 'sync-said']))
-    expect(said[1]?.value).toEqual([{ hits: [{ path: `${ROOT}/a.md` }], loose: [] }])
-    open.taking = before
-    saying.mockRestore()
-    keptAway.clear()
+    const said = heard('sync-part', 'sync-said')
+    const args = { root: ROOT, query: { text: 'a' }, terms: [], limit: 10, excluded: [] }
+    try {
+      other.say('sync-ask', { account: 'a', id: 'q1', what: 'search-away', args })
+      await vi.waitFor(() => expect(said.map((one) => one.kind)).toEqual(['sync-part', 'sync-said']))
+      expect(said[1]?.value).toEqual([page('a.md')])
+    } finally {
+      written()
+    }
   })
   test('another window waits for a long fetch for as long as the window syncing says it is still at it', async () => {
+    const asked: Said[] = []
+    following('b', (said) => asked.push(said))
+    other.say('sync-away', { account: 'b', files: [away('a.md')] })
     vi.useFakeTimers()
-    const open = runner as unknown as Window & {
-      alive: Map<string, () => void>
-      heardAsk(said: Record<string, unknown>): void
-      taking: Promise<unknown>
+    try {
+      let brought: boolean | null = null
+      void keptAway.bringBack(`${ROOT}/a.md`).then((here) => (brought = here))
+      for (let at = 0; at < 6; at++) {
+        await vi.advanceTimersByTimeAsync(20_000)
+        for (const one of asked) other.say('sync-alive', { account: 'b', id: one.id, to: one.from })
+      }
+      expect(brought).toBeNull()
+      expect(asked).toHaveLength(1)
+      for (const one of asked) answer(one, 'sync-said', true)
+      await vi.waitFor(() => expect(brought).toBe(true))
+    } finally {
+      vi.useRealTimers()
     }
-    let asked = ''
-    const saying = vi.spyOn(windows, 'say').mockImplementation((kind, what = {}) => {
-      if (kind === 'sync-ask') asked = what.id as string
-    })
-    keptAway.clear()
-    open.leaderId = 'the window syncing'
-    open.heardAway([{ id: 'n1', path: `${ROOT}/a.md`, size: 1, modified: 1 }])
-    let brought: boolean | null = null
-    void keptAway.bringBack(`${ROOT}/a.md`).then((here) => (brought = here))
-    for (let at = 0; at < 6; at++) {
-      await vi.advanceTimersByTimeAsync(20_000)
-      open.alive.get(asked)?.()
+  })
+  test('the window syncing says it is still at a long fetch until it answers', async () => {
+    const engine = await leading('a')
+    const said = heard('sync-alive', 'sync-said')
+    vi.useFakeTimers()
+    try {
+      vi.spyOn(engine, 'fetch').mockImplementation(() => new Promise((done) => setTimeout(() => done(true), 25_000)))
+      other.say('sync-ask', { account: 'a', id: 'f1', what: 'fetch-away', args: { path: `${ROOT}/a.md` } })
+      await vi.advanceTimersByTimeAsync(26_000)
+      expect(said.map((one) => one.kind)).toEqual(['sync-alive', 'sync-alive', 'sync-said'])
+      expect(said.at(-1)?.value).toBe(true)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(said).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
     }
-    expect(brought).toBeNull()
-    open.asked.get(asked)?.(true)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(brought).toBe(true)
-    saying.mockRestore()
-    const beats: string[] = []
-    const beating = vi.spyOn(windows, 'say').mockImplementation((kind) => void beats.push(kind))
-    const slow = vi
-      .spyOn(open, 'answering')
-      .mockImplementation(() => new Promise((done) => setTimeout(() => done(true), 25_000)))
-    open.heardAsk({ kind: 'sync-ask', id: 'f1', from: 'another', what: 'fetch-away', args: {} })
-    await vi.advanceTimersByTimeAsync(26_000)
-    expect(beats).toEqual(['sync-alive', 'sync-alive', 'sync-said'])
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(beats).toHaveLength(3)
-    slow.mockRestore()
-    beating.mockRestore()
-    open.leaderId = null
-    keptAway.clear()
-    vi.useRealTimers()
   })
 })
 describe('a browser keeping no words of a note the engine has just heard of', () => {

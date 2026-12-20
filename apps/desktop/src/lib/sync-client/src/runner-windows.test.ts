@@ -1,26 +1,15 @@
 import '../../sync-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { NoteDoc } from '../../documents/src/api'
 import type { Said } from '../../platform/src/windows'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { memoryStorage } from '../test/memory-storage'
 import { freshDevice } from '../test/sim-device'
+import { locksOf } from '../test/window-pair'
 
 vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
-  const ends: { onmessage: ((event: MessageEvent<unknown>) => void) | null }[] = []
-  const end = () => {
-    const line = {
-      onmessage: null as ((event: MessageEvent<unknown>) => void) | null,
-      postMessage: (message: unknown) => {
-        for (const one of ends) {
-          if (one !== line) one.onmessage?.({ data: message } as MessageEvent<unknown>)
-        }
-      },
-    }
-    ends.push(line)
-    return line
-  }
-  const [mine, theirs] = [end(), end()]
+  const [mine, theirs] = (await import('../test/window-pair')).linePair()
   return { ...real, windows: new real.Windows(() => mine), other: new real.Windows(() => theirs) }
 })
 const opening = vi.hoisted(() => ({
@@ -45,56 +34,21 @@ vi.mock('./left', async (importOriginal) => ({
     return Promise.resolve(false)
   },
 }))
+const joining = vi.hoisted(() => ({ attached: (): Promise<void> => Promise.resolve() }))
+vi.mock('./binding', async (original) => ({
+  ...(await original<object>()),
+  attach: async (engine: { hold(id: string): Promise<unknown>; letGo(id: string): Promise<void> }, id: string) => {
+    await engine.hold(id)
+    await joining.attached()
+    return Object.assign(() => void engine.letGo(id), { bound: () => true })
+  },
+}))
 vi.stubGlobal('localStorage', memoryStorage())
-function locksOf() {
-  const holders = new Map<string, boolean>()
-  const waiting = new Map<string, (() => void)[]>()
-  const release = (name: string) => {
-    holders.delete(name)
-    waiting.get(name)?.shift()?.()
-  }
-  const manager = {
-    request(name: string, ...rest: unknown[]) {
-      const run = rest.at(-1) as (lock: unknown) => Promise<unknown> | undefined
-      const options = (rest.length > 1 ? rest[0] : {}) as {
-        ifAvailable?: boolean
-        signal?: AbortSignal
-      }
-      if (options.ifAvailable && holders.get(name)) return Promise.resolve(run(null))
-      return new Promise((resolve, reject) => {
-        const go = () => {
-          holders.set(name, true)
-          void Promise.resolve(run({ name })).then((value) => {
-            release(name)
-            resolve(value)
-          })
-        }
-        if (!holders.get(name)) {
-          go()
-          return
-        }
-        const queue = waiting.get(name) ?? []
-        waiting.set(name, queue)
-        queue.push(go)
-        options.signal?.addEventListener('abort', () => {
-          queue.splice(queue.indexOf(go), 1)
-          reject(new DOMException('gave up', 'AbortError'))
-        })
-      })
-    },
-  } as unknown as LockManager
-  return {
-    manager,
-    busy: (name: string) => holders.set(name, true),
-    free: release,
-  }
-}
-const { other, windows } = (await import('../../platform/src/windows')) as unknown as {
-  other: import('../../platform/src/windows').Windows
-  windows: import('../../platform/src/windows').Windows
-}
+const channel = await import('../../platform/src/windows')
+const { windows } = channel
+const { other } = channel as unknown as { other: typeof windows }
 const { MemoryDisk, MemoryStore, put, runner } = await import('./api')
-const { account } = await import('../../accounts/src/account.svelte')
+const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const flush = async () => {
   for (let at = 0; at < 30; at += 1) await Promise.resolve()
@@ -278,6 +232,40 @@ describe('the engine’s window', () => {
     }
   })
 })
+describe('a note open in the engine’s window', () => {
+  const opened = async () => {
+    const { engine, disk } = await leading('a')
+    await engine.core.commit(engine.core.addSpace('s1', '/s', 'owner'))
+    await disk.typed('/s/a.md', 'words')
+    const id = await engine.created('/s/a.md', false, 'words')
+    if (id === null) throw new Error('the note was not made')
+    const note = { key: 'k', path: '/s/a.md', kind: 'note', arrivals: 0 } as unknown as NoteDoc
+    const open = vi.spyOn(workspace, 'openNotes', 'get').mockReturnValue([{ key: 'k', path: '/s/a.md', note }])
+    stops.push(() => {
+      open.mockRestore()
+      joining.attached = () => Promise.resolve()
+    })
+    other.say('live-want', { account: 'a', ids: [id] })
+    await vi.waitFor(() => expect(engine.core.pinned.has(id)).toBe(true))
+    return { id, note }
+  }
+  test('is not joined, so nothing writes to it, until its live session is attached', async () => {
+    let attach: () => void = () => undefined
+    joining.attached = () => new Promise((done) => (attach = done))
+    const { note } = await opened()
+    expect(runner.joinedOf(note)).toBeNull()
+    attach()
+    await vi.waitFor(() => expect(runner.joinedOf(note)?.text()).toBe('words'))
+  })
+  test('stays not joined when its live session fails to attach', async () => {
+    joining.attached = () => Promise.reject(new Error('the room would not attach'))
+    const { id, note } = await opened()
+    const said = heardByOther('sync-said')
+    other.say('sync-ask', { account: 'a', id: 'm1', what: 'live-meet', args: { id, mine: 'words' } })
+    await vi.waitFor(() => expect(said.map((one) => one.id)).toContain('m1'))
+    expect(runner.joinedOf(note)).toBeNull()
+  })
+})
 describe('signing out in a window with no engine', () => {
   test('tells nothing to delete under the engine: the store goes once its window let go', async () => {
     signedInAs('a')
@@ -394,5 +382,23 @@ describe('the engine’s window reconciling with the folder of a space away', ()
       Object.assign(workspace, { spaces })
       Object.assign(account, { token: null, spaces: [] })
     }
+  })
+})
+describe('the locks these windows share', () => {
+  test('a request that gives up after it was granted keeps its lock, and the next in line still gets it', async () => {
+    const ends = new Map<string, () => void>()
+    const holding = (who: string) => () => new Promise<string>((done) => ends.set(who, () => done(who)))
+    const giving = new AbortController()
+    void locks.manager.request('n', holding('a'))
+    const late = locks.manager.request('n', { signal: giving.signal }, holding('b'))
+    const next = locks.manager.request('n', holding('c'))
+    ends.get('a')?.()
+    await vi.waitFor(() => expect(ends.has('b')).toBe(true))
+    giving.abort()
+    ends.get('b')?.()
+    expect(await late).toBe('b')
+    await vi.waitFor(() => expect(ends.has('c')).toBe(true))
+    ends.get('c')?.()
+    expect(await next).toBe('c')
   })
 })

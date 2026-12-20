@@ -152,7 +152,7 @@
   "apps/desktop/src/lib/sync-client/src/engine.test.ts": 2,
   "apps/desktop/src/lib/sync-client/src/made-twice.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/papers-carried.test.ts": 1,
-  "apps/desktop/src/lib/sync-client/src/runner-away.test.ts": 5,
+  "apps/desktop/src/lib/sync-client/src/runner-away.test.ts": 4,
   "apps/desktop/src/lib/sync-client/src/runner-crate.test.ts": 2,
   "apps/desktop/src/lib/sync-client/src/runner-hub-store.test.ts": 5,
   "apps/desktop/src/lib/sync-client/src/runner-local.test.ts": 2,
