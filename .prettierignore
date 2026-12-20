@@ -7,6 +7,7 @@ target
 .claude
 .svelte-kit
 pnpm-lock.yaml
+eslint-suppressions.json
 packaging
 *.md
 apps/desktop/src-tauri/gen

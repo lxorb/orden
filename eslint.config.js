@@ -5,6 +5,7 @@ import tseslint from 'typescript-eslint'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
 import { check as checkModules, moduleOf, ROOT } from './scripts/modules.mjs'
+import { privateReach } from './scripts/private-reach.mjs'
 
 const DIRECTIVE =
   /^\s*(?:eslint(?:-disable|-enable)?(?:-next-line|-line)?\s|global\s|@ts-(?:expect-error|ignore|nocheck|check)\b|@vitest-environment\s|prettier-ignore\b|svelte-ignore\s|@vite-ignore\s*$|[@#]__PURE__\s*$|__[A-Z_]+__\s*$|kept\s*$|\*\s*@(?:public|internal)\s*$|\/\s*<reference\s)/
@@ -605,6 +606,7 @@ export default tseslint.config(
           'own-pickers': ownPickers,
           'caught-awaits': caughtAwaits,
           'turn-writes': turnWrites,
+          'private-reach': privateReach,
         },
       },
     },
@@ -623,6 +625,10 @@ export default tseslint.config(
   {
     files: ['**/*.test.ts'],
     rules: { 'orden/clocked-limits': 'error' },
+  },
+  {
+    files: ['**/*.{test,long}.{ts,js,mjs}', '**/{test,tests}/**/*.{ts,js,mjs,svelte}'],
+    rules: { 'orden/private-reach': 'error' },
   },
   {
     files: MODULE_FILES,

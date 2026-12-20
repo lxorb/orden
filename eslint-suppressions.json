@@ -1,0 +1,162 @@
+{
+  "apps/desktop/src/lib/ai-chat/src/store/chat.test.ts": {
+    "orden/private-reach": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/lib/ai-chat/test/contract.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/chats-client/src/copied.store.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/dictation/src/engines.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/rows/src/store.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/apart.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/holding.test.ts": {
+    "orden/private-reach": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/many-files.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/revived-sync.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/runner-away.test.ts": {
+    "orden/private-reach": {
+      "count": 5
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/runner-folder-away.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/runner-hearing.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/runner-hub-store.test.ts": {
+    "orden/private-reach": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/runner-ids.test.ts": {
+    "orden/private-reach": {
+      "count": 4
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/runner-joined.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/runner-windows.test.ts": {
+    "orden/private-reach": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/signing-out.test.ts": {
+    "orden/private-reach": {
+      "count": 8
+    }
+  },
+  "apps/desktop/src/lib/sync-client/src/two-windows.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/terminal/src/online/read-only.test.ts": {
+    "orden/private-reach": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/lib/terminal/src/online/source.test.ts": {
+    "orden/private-reach": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/lib/terminal/src/session.effect.test.ts": {
+    "orden/private-reach": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/lib/web-tab/src/pages.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/test/effects/hover-card.effect.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/test/effects/terminal-kept.effect.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/test/read-only-files.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "apps/desktop/test/sync.test.ts": {
+    "orden/private-reach": {
+      "count": 3
+    }
+  },
+  "packages/editor/src/live-preview/blocks-nearby.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  },
+  "services/machine/src/ordend.test.ts": {
+    "orden/private-reach": {
+      "count": 5
+    }
+  },
+  "services/sync/test/chats.test.ts": {
+    "orden/private-reach": {
+      "count": 2
+    }
+  },
+  "services/sync/test/mcp-room-words.test.ts": {
+    "orden/private-reach": {
+      "count": 2
+    }
+  },
+  "services/sync/test/purge.test.ts": {
+    "orden/private-reach": {
+      "count": 2
+    }
+  },
+  "services/sync/test/share-below.test.ts": {
+    "orden/private-reach": {
+      "count": 1
+    }
+  }
+}
