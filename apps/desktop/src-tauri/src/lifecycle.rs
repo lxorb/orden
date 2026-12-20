@@ -29,7 +29,7 @@ impl Quitting {
     fn set(&self, to: u8) {
         self.0.store(to, Ordering::SeqCst);
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     fn asked_by_the_system(&self) {
         self.1.store(true, Ordering::SeqCst);
     }
@@ -425,11 +425,15 @@ mod asked_to_end {
     pub fn listen(app: &AppHandle) {
         let app = app.clone();
         let _heard = orden_crashes::crashes::asked_to_end(WITHIN, move || {
-            orden_base::logs::say(&app, "info", "lifecycle: asked to end by a signal, quitting");
-            super::state(&app).asked_by_the_system();
-            super::quit(&app);
+            super::quit_as_the_system_asks(&app);
         });
     }
+}
+#[cfg(not(target_os = "macos"))]
+pub fn quit_as_the_system_asks(app: &AppHandle) {
+    orden_base::logs::say(app, "info", "lifecycle: asked to end by the system, quitting");
+    state(app).asked_by_the_system();
+    quit(app);
 }
 fn leave(app: &AppHandle) {
     state(app).set(LEAVING);

@@ -25,6 +25,7 @@ on:
       - scripts/pane-front-drive.py
       - scripts/gesture-drive.py
       - scripts/edge-drive.py
+      - scripts/session-end-drive.py
       - scripts/native_app.py
       - scripts/fresh_app.py
       - scripts/fresh-app-check.py
@@ -491,6 +492,11 @@ jobs:
           path: terminals
           if-no-files-found: ignore
           retention-days: 5
+
+      - name: A Windows session that ends runs the app's quit whatever window hears it first, and the app keeps what it and its engine were just given
+        if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' session-end ')) }}
+        timeout-minutes: 10
+        run: python scripts/session-end-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - name: The app quits as a person quits it, and leaves nothing behind
         if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' quit ')) }}

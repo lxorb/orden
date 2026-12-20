@@ -811,6 +811,9 @@ impl<T: UserEvent> WinitCefApp<T> {
     #[cfg(windows)]
     appwindow.draw_background_surface();
 
+    #[cfg(windows)]
+    crate::platform::hear_session_end_on_the_thread_of(appwindow.hwnd());
+
     #[cfg(not(windows))]
     if appwindow.attrs.background_color.is_some() {
       appwindow.set_background_color(appwindow.attrs.background_color);

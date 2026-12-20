@@ -2397,6 +2397,8 @@ impl<T: UserEvent> WinitCefApp<T> {
 
     if self.state.exiting && self.state.unhosted.is_empty() {
       self.run_callback(RunEvent::Exit);
+      #[cfg(windows)]
+      crate::platform::ran_to_the_end();
       event_loop.exit();
     }
   }

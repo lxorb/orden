@@ -94,7 +94,7 @@ export async function restartToUpdate(install = true) {
 export async function installStaged(closing = false): Promise<boolean> {
   const update = staged
   if (!update) return false
-  if (!(await invoke<boolean>('update_may_install', { closing }).catch(() => true))) {
+  if (!(await invoke<boolean>('update_may_install', { closing }).catch(() => false))) {
     if (closing) handOn()
     return false
   }

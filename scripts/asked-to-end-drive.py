@@ -17,7 +17,7 @@ from native_app import App, config_of, endpoint, quit_as_a_person, waited
 said = importlib.import_module("said-invariants")
 ASKED = ["nl-NL"]
 WITHIN = 5
-SAID = "lifecycle: asked to end by a signal, quitting"
+SAID = "lifecycle: asked to end by the system, quitting"
 AGAIN = 20
 class Stop(Exception):
     pass

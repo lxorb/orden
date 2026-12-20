@@ -784,6 +784,11 @@ fn first_of_all(handle: &tauri::AppHandle) {
         quit: lifecycle::quit,
         before_installer: lifecycle::before_installer,
     });
+    #[cfg(windows)]
+    {
+        let app = handle.clone();
+        tauri_runtime_cef::hear_session_end(move || lifecycle::quit_as_the_system_asks(&app));
+    }
     paths::decide_spaces(handle);
     if let Ok(config) = paths::config_dir(handle) {
         let _ = std::fs::remove_file(config.join("dns.json"));

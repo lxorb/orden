@@ -29,6 +29,10 @@ pub(crate) use windows::key_pressed;
 pub(crate) use windows::keep_dead_key;
 #[cfg(windows)]
 pub(crate) use windows::let_go_of_drops_in_time;
+#[cfg(windows)]
+pub use windows::hear_session_end;
+#[cfg(windows)]
+pub(crate) use windows::{hear_session_end_on_the_thread_of, ran_to_the_end};
 
 #[cfg(target_os = "macos")]
 pub(crate) use macos::put_out_of_sight;

@@ -11,6 +11,7 @@ const world = vi.hoisted(() => ({
   answer: (): void => undefined,
   installs: 0,
   mayInstall: true,
+  askFails: false,
   installFails: false,
   askedToInstall: [] as unknown[],
   systemUpdates: [] as unknown[],
@@ -32,7 +33,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     world.asked.push(command)
     if (command === 'update_may_install') {
       world.askedToInstall.push(args)
-      return Promise.resolve(world.mayInstall)
+      return world.askFails ? Promise.reject(new Error('gone')) : Promise.resolve(world.mayInstall)
     }
     if (command === 'install_manager') return Promise.resolve(world.manager)
     if (command === 'update_install_failed' && world.holding)
@@ -83,6 +84,7 @@ beforeEach(async () => {
   world.holding = false
   world.installs = 0
   world.mayInstall = true
+  world.askFails = false
   world.installFails = false
   world.askedToInstall = []
   world.systemUpdates = []
@@ -166,6 +168,17 @@ describe('the installer on the way out', () => {
     expect(await updater.installStaged(true)).toBe(false)
     expect(world.installs).toBe(0)
     expect(world.askedToInstall).toEqual([{ closing: true }])
+  })
+  test('an ask the app could not answer installs nothing, and the update stays for the next time', async () => {
+    await updater.stageUpdate('stable')
+    world.askFails = true
+    expect(await updater.installStaged(true)).toBe(false)
+    await updater.restartToUpdate()
+    expect(world.installs).toBe(0)
+    expect(world.relaunched).toBe(0)
+    world.askFails = false
+    expect(await updater.installStaged(true)).toBe(true)
+    expect(world.installs).toBe(1)
   })
   test('a window told no tells the others to look', async () => {
     await updater.stageUpdate('stable')
