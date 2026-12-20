@@ -912,6 +912,33 @@ describe('its own unsent deletes on a browser that keeps few notes (lxorb/orden-
     }),
   )
 })
+function stopsAt(disk: MemoryDisk, point: () => Promise<void>): void {
+  const look = disk.look.bind(disk)
+  const write = disk.write.bind(disk)
+  const keep = disk.keep.bind(disk)
+  disk.look = async (path) => {
+    await point()
+    return look(path)
+  }
+  disk.write = async (path, text, was) => {
+    await point()
+    return write(path, text, was)
+  }
+  disk.keep = async (path, text) => {
+    await point()
+    return keep(path, text)
+  }
+}
+async function wrongAt(run: (at: number) => Promise<{ acted: boolean; wrong: boolean }>): Promise<number[]> {
+  const wrong: number[] = []
+  let at = 0
+  for (let met = await run(at); met.acted; met = await run(at)) {
+    if (met.wrong) wrong.push(at)
+    at += 1
+  }
+  expect(at).toBeGreaterThanOrEqual(3)
+  return wrong
+}
 describe('a note deleted in Orden before the first pass of its space is done (lxorb/orden-issues#2229)', () => {
   type Ending = 'ends' | 'fails' | 'restarts'
   async function firstPassMet(act: 'delete' | 'write', at: number, ending: Ending, theirs = '') {
@@ -957,11 +984,7 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
       })(),
     )
     device = here
-    const look = here.disk.look.bind(here.disk)
-    here.disk.look = async (path) => {
-      await point()
-      return look(path)
-    }
+    stopsAt(here.disk, point)
     const root = here.space().row.root
     await point()
     let engine = here.engine
@@ -989,16 +1012,6 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
       names: view.entries.map((one) => one.name),
       words: view.texts.n1 ?? '',
     }
-  }
-  async function wrongAt(run: (at: number) => Promise<{ acted: boolean; wrong: boolean }>): Promise<number[]> {
-    const wrong: number[] = []
-    let at = 0
-    for (let met = await run(at); met.acted; met = await run(at)) {
-      if (met.wrong) wrong.push(at)
-      at += 1
-    }
-    expect(at).toBeGreaterThanOrEqual(3)
-    return wrong
   }
   test.each<Ending>(['ends', 'fails', 'restarts'])(
     'stays deleted here and on the account wherever that pass is when it is deleted, when the pass %s',
@@ -1031,7 +1044,7 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     expect(plan && view.texts[plan.id]).toBe(await here.disk.read(path))
   })
   test.each<Ending>(['ends', 'fails', 'restarts'])(
-    'words written to it meanwhile, at any account call or disk read, stay on the disk and reach the account (lxorb/orden-issues#2334), when the pass %s',
+    'words written to it meanwhile, at any account or disk call, stay on the disk and reach the account (lxorb/orden-issues#2334), when the pass %s',
     async (ending) => {
       const wrong = await wrongAt(async (at) => {
         const met = await firstPassMet('write', at, ending)
@@ -1040,6 +1053,49 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
       expect(wrong).toEqual([])
     },
   )
+})
+describe('words written to a note while sync writes it (lxorb/orden-issues#2334)', () => {
+  async function meanwhile(at: number, held = false) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await freshDevice(account, 'there')
+    const here = await freshDevice(account, 'here')
+    const plan = (one: FreshDevice) => `${one.space().row.root}/Plan.md`
+    for (const one of [there, here]) {
+      expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+      await one.engine.pass('sim')
+    }
+    const first = (await here.disk.read(plan(here))) ?? ''
+    await there.disk.typed(plan(there), `${first}\nmk11 there\n`)
+    await there.engine.foreign(plan(there))
+    await there.engine.pass('sim')
+    const local = held ? 'A note rewritten in another program, start to end.\n' : `mk1w\n${first}`
+    await here.disk.typed(plan(here), local)
+    if (held) {
+      const row = { id: 'n1', remote: new Uint8Array(), remote_sv: new Uint8Array(), device: null, at: 1000 }
+      await here.engine.core.commit(here.engine.core.holdChanges({ row, against: { t: 'file', base: first, local } }))
+    }
+    const state = { points: 0, acted: false }
+    stopsAt(here.disk, async () => {
+      if (state.acted || state.points++ !== at) return
+      state.acted = true
+      await here.disk.typed(plan(here), `${(await here.disk.read(plan(here))) ?? ''}\nmk2w\n`)
+    })
+    if (held) await here.engine.held.answer('n1', 'theirs')
+    else await here.engine.pass('sim')
+    const acted = state.acted
+    state.acted = true
+    await here.engine.foreign(plan(here))
+    for (let round = 0; round < 8; round += 1) await here.engine.pass('sim')
+    const disk = (await here.disk.read(plan(here))) ?? ''
+    const words = (await account.view()).texts.n1 ?? ''
+    return { acted, wrong: ![disk, words].every((one) => one.includes('mk2w') && (held || one.includes('mk1w'))) }
+  }
+  test('folded in with the account’s, stay on the disk and reach the account wherever the fold is', async () => {
+    expect(await wrongAt((at) => meanwhile(at))).toEqual([])
+  })
+  test('while a held note is answered with the account’s words, stay on the disk and reach the account wherever the answer is', async () => {
+    expect(await wrongAt((at) => meanwhile(at, true))).toEqual([])
+  })
 })
 describe('ports', () => {
   test('a port bound by the shell is what the module reads', () => {

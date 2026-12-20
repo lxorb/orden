@@ -45,13 +45,7 @@ export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: 
   const why = error instanceof Error ? error.message : String(error)
   trouble(core, `${shownName(entry.name)} was not written here: ${why}`)
 }
-export async function project(
-  core: Core,
-  space: SpaceState,
-  entry: EntryRow,
-  doc: Doc,
-  folded = false,
-): Promise<Change[]> {
+export async function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<Change[]> {
   if (core.pinned.has(entry.id) || space.foreign(entry.id)) return []
   if (isUnknown(space, entry.id)) {
     wantAgain(core, space, entry, doc)
@@ -82,7 +76,7 @@ export async function project(
     const digest = await core.world.digest(unixLines(text))
     return written === digest && local ? [] : await wrote(core, entry, text)
   }
-  if (!folded && was !== null && local && written !== null) {
+  if (was !== null && local && written !== null) {
     if ((await core.world.digest(unixLines(was))) !== written) {
       core.unfolded.add(entry.id)
       return []

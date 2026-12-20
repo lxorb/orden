@@ -7,7 +7,7 @@ import { made } from './create'
 import { type Doc, MINE } from './docs'
 import { fileOfUpdates, turn } from './kinds'
 import { folderOf, joined, type SpaceState } from './places'
-import { project } from './project'
+import { project, wrote } from './project'
 import { keepLosers } from './rejoin'
 import { ChangedSince } from './world'
 import { put, type Change, type EntryRow } from './store'
@@ -154,7 +154,8 @@ export class HeldList implements HeldNotes {
     }
     changes.push(...core.letGoChanges(id))
     changes.push(...core.docChanges(doc))
-    changes.push(...(await project(core, space, entry, doc, true)))
+    if (against.t === 'file') changes.push(...(await wrote(core, entry, against.local)))
+    changes.push(...(await project(core, space, entry, doc)))
     let copy: string | undefined
     if (copied !== undefined) {
       const made_ = await made(core, space, { path: copied, folder: false, text: local, kind: entry.kind as EntryKind })

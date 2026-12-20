@@ -113,7 +113,7 @@ export async function foldIn(core: Core, space: SpaceState, entry: EntryRow): Pr
   const changes = keepLosers(core, space, entry.id, judged.lost, file, ours)
   doc.write((live) => turn(doc.shape, live, ours, resolution, MINE))
   doc.flush()
-  changes.push(...core.docChanges(doc))
-  changes.push(...(await project(core, space, entry, doc, true)))
+  changes.push(...core.docChanges(doc), ...(await wrote(core, entry, file)))
+  changes.push(...(await project(core, space, entry, doc)))
   return changes
 }
