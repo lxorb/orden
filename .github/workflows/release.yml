@@ -271,7 +271,9 @@ jobs:
           ORDEN_RELEASE: ${{ (needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-')) && 'stable' || ((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/unstable') && 'unstable' || '') }}
         run: |
           source scripts/edge-profile.sh
-          bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle \
+          export TAURI_SIGNING_PRIVATE_KEY="$RUNNER_TEMP/stand-in.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
+          bash scripts/linux-cef.sh tauri signer generate --ci -f -w "$TAURI_SIGNING_PRIVATE_KEY" >/dev/null
+          bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --bundles app \
             --ignore-version-mismatches \
             --config '{"version":"${{ needs.version.outputs.version }}"}'
 
@@ -295,7 +297,6 @@ jobs:
           for name in "${apple[@]}"; do [ -n "${!name}" ] || unset "$name"; done
           tauri=(node ../../scripts/signer/node_modules/@tauri-apps/cli/tauri.js)
           export TAURI_SIGNING_PRIVATE_KEY="$RUNNER_TEMP/stand-in.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
-          "${tauri[@]}" signer generate --ci -f -w "$TAURI_SIGNING_PRIVATE_KEY" >/dev/null
           "${tauri[@]}" bundle --target ${{ matrix.target }} --config '{"version":"${{ needs.version.outputs.version }}"}'
           app=$(ls -d src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
           ls "$app/Contents/Frameworks"

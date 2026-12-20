@@ -260,7 +260,12 @@ const SECRETS: Record<string, string[]> = {
   'packaging-bump.yml land': ['PACKAGING_PR_TOKEN'],
   'phone.yml android': ['GOOGLE_SERVICES_JSON'],
   'publish-linux.yml snap': ['inherit'],
-  'publish-mobile.yml android': ['ANDROID_KEYSTORE', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'GOOGLE_SERVICES_JSON'],
+  'publish-mobile.yml android': [
+    'ANDROID_KEYSTORE',
+    'ANDROID_KEYSTORE_PASSWORD',
+    'ANDROID_KEY_ALIAS',
+    'GOOGLE_SERVICES_JSON',
+  ],
   'publish-mobile.yml gates': ['GOOGLE_SERVICES_JSON'],
   'publish-mobile.yml gates-told': ['inherit'],
   'publish-mobile.yml ios': ['APPLE_DEVELOPMENT_TEAM'],
@@ -305,13 +310,15 @@ test('each secret is named only by the jobs listed for it, so a job that starts 
   const named = readdirSync(WORKFLOWS)
     .filter((name) => name.endsWith('.yml'))
     .flatMap((file) =>
-      jobsOf(file).map(({ name, job }) => [
-        `${file} ${name}`,
-        [...new Set([...job.matchAll(/secrets\.(\w+)|secrets: (inherit)/g)].map(([, secret, all]) => secret ?? all))],
-      ]),
+      jobsOf(file).map(({ name, job }) => ({
+        who: `${file} ${name}`,
+        secrets: [
+          ...new Set([...job.matchAll(/secrets\.(\w+)|secrets: (inherit)/g)].map(([, secret, all]) => secret ?? all)),
+        ].sort(),
+      })),
     )
-    .filter(([, secrets]) => secrets.length > 0)
-  expect(Object.fromEntries(named.map(([who, secrets]) => [who, [...secrets].sort()]))).toEqual(SECRETS)
+    .filter(({ secrets }) => secrets.length > 0)
+  expect(Object.fromEntries(named.map(({ who, secrets }) => [who, secrets]))).toEqual(SECRETS)
 })
 test('in the release, a secret reaches one step of the repo’s own commands through its env and goes no further, and the Apple ones reach only the bundler their lock pins, after the build (lxorb/orden-issues#2319)', () => {
   const handed = jobsOf('release.yml').flatMap(({ name, job }) => {
@@ -337,7 +344,7 @@ test('in the release, a secret reaches one step of the repo’s own commands thr
   const mac = jobsOf('release.yml').find(({ name }) => name === 'mac')?.job ?? ''
   const steps = mac.split(/\n {6}- /).slice(1)
   const at = (test: (step: string) => boolean) => steps.findIndex(test)
-  const built = at((step) => /tauri build --target \$\{\{ matrix\.target \}\} --no-bundle\b/.test(step))
+  const built = at((step) => /tauri build --target \$\{\{ matrix\.target \}\} --bundles app \\\n/.test(step))
   const locked = at((step) =>
     step.includes('working-directory: scripts/signer\n        run: npm ci --ignore-scripts --no-audit --no-fund'),
   )
