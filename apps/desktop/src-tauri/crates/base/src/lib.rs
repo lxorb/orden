@@ -21,6 +21,7 @@ pub mod real;
 pub mod sent;
 #[cfg(desktop)]
 pub mod stat;
+pub mod told;
 pub mod trace;
 pub mod trees;
 #[cfg(desktop)]

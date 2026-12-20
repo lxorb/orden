@@ -2,12 +2,13 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::sync::{Condvar, LazyLock, Mutex, OnceLock, PoisonError};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 use crate::clock;
 use crate::paths::log_dir;
+use crate::told::Told;
 
 const SWITCH: &str = "ORDEN_TRACE_STARTUP";
 const FILE: &str = "startup-trace.log";
@@ -20,31 +21,7 @@ static STARTED: LazyLock<(Instant, u64)> = LazyLock::new(|| (Instant::now(), clo
 static BEFORE: LazyLock<Duration> = LazyLock::new(|| before_main().unwrap_or(Duration::ZERO));
 static MARKS: Mutex<Vec<Mark>> = Mutex::new(Vec::new());
 static FOLLOWED: OnceLock<PathBuf> = OnceLock::new();
-static LAUNCHED: Launched = Launched::new();
-struct Launched {
-    at: Mutex<Option<Instant>>,
-    told: Condvar,
-}
-impl Launched {
-    const fn new() -> Self {
-        Self { at: Mutex::new(None), told: Condvar::new() }
-    }
-    fn set(&self, at: Instant) {
-        let mut held = self.at.lock().unwrap_or_else(PoisonError::into_inner);
-        if held.is_none() {
-            *held = Some(at);
-            self.told.notify_all();
-        }
-    }
-    fn wait(&self, patience: Duration) -> Option<Instant> {
-        let held = self.at.lock().unwrap_or_else(PoisonError::into_inner);
-        let (held, _) = self
-            .told
-            .wait_timeout_while(held, patience, |at| at.is_none())
-            .unwrap_or_else(PoisonError::into_inner);
-        *held
-    }
-}
+static LAUNCHED: Told<Instant> = Told::new();
 pub fn after_launch(after: Duration, most: Duration) -> bool {
     let Some(at) = LAUNCHED.wait(most.saturating_sub(STARTED.0.elapsed())) else {
         return false;
@@ -177,7 +154,7 @@ fn push_with(step: &str, at: Duration, cpu: Option<Duration>) {
 }
 #[tauri::command(async)]
 pub fn trace_startup(app: AppHandle, origin: f64, steps: Vec<Said>, facts: Option<String>) {
-    LAUNCHED.set(Instant::now());
+    LAUNCHED.tell(Instant::now());
     let shift = offset(origin);
     for said in steps {
         let at = span_of(said.at);
@@ -281,23 +258,8 @@ fn before_main() -> Option<Duration> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{line, millis, offset, page, push, said, span_of, Launched, Mark, COLUMN, MARKS};
-    use std::time::{Duration, Instant};
-
-    #[test]
-    fn a_page_is_woken_by_the_launch_it_waits_for_and_keeps_the_first() {
-        let launched: &'static Launched = Box::leak(Box::new(Launched::new()));
-        assert_eq!(launched.wait(Duration::ZERO), None);
-        let most = Duration::from_secs(30);
-        let began = Instant::now();
-        let waiting = std::thread::spawn(move || launched.wait(most));
-        let at = Instant::now();
-        launched.set(at);
-        assert_eq!(waiting.join().expect("the waiter"), Some(at));
-        assert!(began.elapsed() < most, "the waiter slept through the launch");
-        launched.set(Instant::now());
-        assert_eq!(launched.wait(Duration::ZERO), Some(at));
-    }
+    use super::{line, millis, offset, page, push, said, span_of, Mark, COLUMN, MARKS};
+    use std::time::Duration;
 
     fn only(marks: Vec<Mark>) -> String {
         with(marks, |marks| page(marks, "0.0.0"))
