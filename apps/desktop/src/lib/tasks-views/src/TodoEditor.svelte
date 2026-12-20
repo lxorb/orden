@@ -406,7 +406,6 @@
     margin-inline-start: calc(-1px - var(--space-2));
   }
   .listed .head {
-    gap: var(--space-2);
     margin-inline-start: 0;
   }
   .title {
@@ -414,7 +413,7 @@
     font-size: var(--text-base);
   }
   .listed .title {
-    margin-inline-start: calc(-1px - var(--space-2));
+    padding-inline: calc(var(--space-1) - 1px);
     font-size: var(--text-row);
     font-weight: var(--weight-row);
   }
