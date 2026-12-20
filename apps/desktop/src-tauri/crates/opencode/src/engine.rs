@@ -354,13 +354,18 @@ mod tests {
         let kept = ranges.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let range = served(stream, &body, honours_range, status);
-                kept.lock().expect("ranges").push(range);
+                served(stream, &body, honours_range, status, &kept);
             }
         });
         Registry { url, ranges }
     }
-    fn served(stream: TcpStream, body: &[u8], honours_range: bool, status: u16) -> Option<String> {
+    fn served(
+        stream: TcpStream,
+        body: &[u8],
+        honours_range: bool,
+        status: u16,
+        ranges: &Mutex<Vec<Option<String>>>,
+    ) {
         let mut reader = BufReader::new(stream.try_clone().expect("clone"));
         let mut range = None;
         loop {
@@ -372,13 +377,14 @@ mod tests {
                 range = Some(value.trim().trim_end_matches('-').to_owned());
             }
         }
+        ranges.lock().expect("ranges").push(range.clone());
         let mut stream = stream;
         if status != 200 {
             let _ = write!(
                 stream,
                 "HTTP/1.1 {status} No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
             );
-            return range;
+            return;
         }
         let from =
             range.as_deref().filter(|_| honours_range).and_then(|one| one.parse::<usize>().ok());
@@ -392,7 +398,6 @@ mod tests {
             rest.len()
         );
         let _ = stream.write_all(rest);
-        range
     }
     struct Case {
         dir: tempfile::TempDir,
