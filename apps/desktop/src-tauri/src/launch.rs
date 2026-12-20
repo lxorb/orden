@@ -1,5 +1,6 @@
 use orden_base::handed::{BACKGROUND_FLAG, RELAUNCHED_FLAG};
 use orden_base::labels::{document_windows, host, MAIN};
+use orden_base::Held as _;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
@@ -57,37 +58,39 @@ impl Waiting {
 }
 impl Pending {
     pub fn hold(&self, handed: Handed, arrived: Vec<String>) {
-        self.keep(handed, arrived.into_iter().map(Arrived::Plain).collect());
-    }
-    fn keep(&self, handed: Handed, arrived: Vec<Arrived>) {
-        if let Ok(mut waiting) = self.0.lock() {
-            waiting.road(handed).waiting.extend(arrived);
-        }
+        let mut waiting = self.0.held();
+        waiting.road(handed).waiting.extend(arrived.into_iter().map(Arrived::Plain));
     }
     pub fn launched(&self) {
-        if let Ok(mut waiting) = self.0.lock() {
-            waiting.launched = true;
-        }
+        self.0.held().launched = true;
     }
     pub fn forget(&self, label: &str) {
-        if let Ok(mut waiting) = self.0.lock() {
-            waiting.pages.listening.remove(label);
-            waiting.pdfs.listening.remove(label);
-        }
+        let mut waiting = self.0.held();
+        waiting.pages.listening.remove(label);
+        waiting.pdfs.listening.remove(label);
     }
     pub fn is_listening(&self, label: &str) -> bool {
-        self.hears(Handed::Pages, label)
-    }
-    fn hears(&self, handed: Handed, label: &str) -> bool {
-        self.0.lock().is_ok_and(|mut waiting| waiting.road(handed).listening.contains(label))
+        self.0.held().pages.listening.contains(label)
     }
     fn take(&self, handed: Handed, label: &str) -> Vec<Arrived> {
-        let Ok(mut waiting) = self.0.lock() else {
-            return Vec::new();
-        };
+        let mut waiting = self.0.held();
         let road = waiting.road(handed);
         road.listening.insert(label.to_owned());
         std::mem::take(&mut road.waiting)
+    }
+    fn hand(&self, handed: Handed, windows: &[Seen], arrived: Vec<Arrived>) -> Handover {
+        let mut waiting = self.0.held();
+        let launched = waiting.launched;
+        let road = waiting.road(handed);
+        if let Some(label) = receiver(windows, &road.listening) {
+            return Handover::To(label, arrived);
+        }
+        road.waiting.extend(arrived);
+        if windows.is_empty() && launched {
+            Handover::HoldAndOpen
+        } else {
+            Handover::Hold
+        }
     }
 }
 pub fn handed_by(args: &[String]) -> Vec<String> {
@@ -212,18 +215,15 @@ fn handed_over(app: &AppHandle, handed: Handed, arrived: Vec<Arrived>) {
     let Some(pending) = app.try_state::<Pending>() else {
         return;
     };
-    let seen = seen(app, &pending, handed);
-    let launched = pending.0.lock().is_ok_and(|waiting| waiting.launched);
-    match receiver(&seen, launched) {
-        Handover::To(label) => {
+    match pending.hand(handed, &seen(app), arrived) {
+        Handover::To(label, arrived) => {
+            let _ = app.emit_to(label.as_str(), handed.event(), arrived);
             if let Some(window) = app.get_window(&label) {
                 bring_forward(&window);
             }
-            let _ = app.emit_to(label.as_str(), handed.event(), arrived);
         }
-        Handover::Hold => pending.keep(handed, arrived),
+        Handover::Hold => {}
         Handover::HoldAndOpen => {
-            pending.keep(handed, arrived);
             let _ = open_again(app);
         }
     }
@@ -241,9 +241,7 @@ pub fn shown(app: &AppHandle) {
     }
 }
 pub fn open_for_what_waits(app: &AppHandle) {
-    let launched = app
-        .try_state::<Pending>()
-        .is_some_and(|pending| pending.0.lock().is_ok_and(|waiting| waiting.launched));
+    let launched = app.try_state::<Pending>().is_some_and(|pending| pending.0.held().launched);
     if launched && document_windows(app).is_empty() {
         let _ = open_again(app);
     }
@@ -335,35 +333,29 @@ pub fn show_window(window: tauri::Window) {
 struct Seen {
     label: String,
     focused: bool,
-    listening: bool,
 }
-fn seen(app: &AppHandle, pending: &Pending, handed: Handed) -> Vec<Seen> {
+fn seen(app: &AppHandle) -> Vec<Seen> {
     document_windows(app)
         .into_iter()
         .map(|window| Seen {
             focused: window.is_focused().unwrap_or(false),
-            listening: pending.hears(handed, window.label()),
             label: window.label().to_owned(),
         })
         .collect()
 }
 #[derive(Debug, PartialEq, Eq)]
 enum Handover {
-    To(String),
+    To(String, Vec<Arrived>),
     Hold,
     HoldAndOpen,
 }
-fn receiver(windows: &[Seen], launched: bool) -> Handover {
-    let listening = || windows.iter().filter(|one| one.listening);
-    let chosen = listening()
+fn receiver(windows: &[Seen], listening: &HashSet<String>) -> Option<String> {
+    let listeners = || windows.iter().filter(|one| listening.contains(&one.label));
+    listeners()
         .find(|one| one.focused)
-        .or_else(|| listening().find(|one| one.label == MAIN))
-        .or_else(|| listening().next());
-    match chosen {
-        Some(one) => Handover::To(one.label.clone()),
-        None if windows.is_empty() && launched => Handover::HoldAndOpen,
-        None => Handover::Hold,
-    }
+        .or_else(|| listeners().find(|one| one.label == MAIN))
+        .or_else(|| listeners().next())
+        .map(|one| one.label.clone())
 }
 fn free_label(app: &AppHandle) -> String {
     loop {
@@ -380,32 +372,56 @@ mod tests {
         without_ours, Arrived, Handed, Handover, Pending, Seen, BACKGROUND_FLAG,
     };
 
-    fn window(label: &str, focused: bool, listening: bool) -> Seen {
-        Seen { label: label.to_owned(), focused, listening }
+    fn window(label: &str, focused: bool) -> Seen {
+        Seen { label: label.to_owned(), focused }
+    }
+    fn chosen(windows: &[Seen], listening: &[&str]) -> Option<String> {
+        receiver(windows, &listening.iter().map(|one| (*one).to_owned()).collect())
+    }
+    fn pdf() -> Vec<Arrived> {
+        vec![Arrived::Plain(r"C:\Downloads\a.pdf".to_owned())]
     }
     #[test]
     fn pages_go_to_the_window_in_front() {
-        let windows = [window("main", false, true), window("orden-2", true, true)];
-        assert_eq!(receiver(&windows, true), Handover::To("orden-2".into()));
+        let windows = [window("main", false), window("orden-2", true)];
+        assert_eq!(chosen(&windows, &["main", "orden-2"]).as_deref(), Some("orden-2"));
     }
     #[test]
     fn with_nothing_in_front_the_first_window_takes_them() {
-        let windows = [window("orden-3", false, true), window("main", false, true)];
-        assert_eq!(receiver(&windows, true), Handover::To("main".into()));
-        let windows = [window("orden-3", false, true)];
-        assert_eq!(receiver(&windows, true), Handover::To("orden-3".into()));
+        let windows = [window("orden-3", false), window("main", false)];
+        assert_eq!(chosen(&windows, &["orden-3", "main"]).as_deref(), Some("main"));
+        let windows = [window("orden-3", false)];
+        assert_eq!(chosen(&windows, &["orden-3"]).as_deref(), Some("orden-3"));
     }
     #[test]
     fn a_window_still_loading_is_not_handed_anything() {
-        let windows = [window("main", true, false)];
-        assert_eq!(receiver(&windows, true), Handover::Hold);
-        let windows = [window("main", true, false), window("orden-2", false, true)];
-        assert_eq!(receiver(&windows, true), Handover::To("orden-2".into()));
+        let windows = [window("main", true)];
+        assert_eq!(chosen(&windows, &[]), None);
+        let windows = [window("main", true), window("orden-2", false)];
+        assert_eq!(chosen(&windows, &["orden-2"]).as_deref(), Some("orden-2"));
     }
     #[test]
     fn with_no_window_at_all_one_is_opened_once_the_launch_is_through() {
-        assert_eq!(receiver(&[], false), Handover::Hold);
-        assert_eq!(receiver(&[], true), Handover::HoldAndOpen);
+        let pending = Pending::default();
+        assert_eq!(pending.hand(Handed::Pdfs, &[], pdf()), Handover::Hold);
+        pending.launched();
+        assert_eq!(pending.hand(Handed::Pdfs, &[], pdf()), Handover::HoldAndOpen);
+        assert_eq!(pending.take(Handed::Pdfs, "main"), [pdf(), pdf()].concat());
+    }
+    #[test]
+    fn a_pdf_handed_as_the_window_starts_listening_reaches_it_once_in_either_order() {
+        let pending = Pending::default();
+        assert_eq!(pending.hand(Handed::Pdfs, &[window("main", true)], pdf()), Handover::Hold);
+        assert_eq!(pending.take(Handed::Pdfs, "main"), pdf());
+
+        let pending = Pending::default();
+        let windows = [window("main", true)];
+        assert!(pending.take(Handed::Pdfs, "main").is_empty());
+        assert_eq!(
+            pending.hand(Handed::Pdfs, &windows, pdf()),
+            Handover::To("main".to_owned(), pdf())
+        );
+        assert!(pending.take(Handed::Pdfs, "main").is_empty());
     }
     #[test]
     fn a_window_is_up_once_it_has_asked_for_its_pages() {
@@ -422,16 +438,18 @@ mod tests {
     #[test]
     fn pdfs_wait_on_a_road_of_their_own() {
         let pending = Pending::default();
+        let main = [window("main", true)];
         pending.hold(Handed::Pdfs, vec![r"C:\Downloads\a.pdf".into()]);
         assert!(pending.take(Handed::Pages, "main").is_empty());
-        assert!(!pending.hears(Handed::Pdfs, "main"));
+        assert_eq!(pending.hand(Handed::Pdfs, &main, pdf()), Handover::Hold);
         assert_eq!(
             pending.take(Handed::Pdfs, "main"),
-            vec![Arrived::Plain(r"C:\Downloads\a.pdf".to_owned())]
+            [vec![Arrived::Plain(r"C:\Downloads\a.pdf".to_owned())], pdf()].concat()
         );
-        assert!(pending.hears(Handed::Pdfs, "main"));
+        assert_eq!(pending.hand(Handed::Pdfs, &main, pdf()), Handover::To("main".into(), pdf()));
         pending.forget("main");
-        assert!(!pending.hears(Handed::Pdfs, "main"));
+        assert!(!pending.is_listening("main"));
+        assert_eq!(pending.hand(Handed::Pdfs, &main, pdf()), Handover::Hold);
     }
     #[test]
     fn a_page_opened_in_web_data_of_its_own_or_privately_waits_with_where_it_belongs() {
@@ -439,11 +457,9 @@ mod tests {
         let page = |store: Option<&str>, private| {
             Arrived::page("https://account.example/".into(), store.map(str::to_owned), private)
         };
-        pending.keep(
-            Handed::Pages,
-            vec![page(Some("note_3f9a0c17e2b4d685"), false), page(None, true)],
-        );
-        pending.keep(Handed::Pages, vec![page(None, false)]);
+        let kept = [page(Some("note_3f9a0c17e2b4d685"), false), page(None, true)];
+        assert_eq!(pending.hand(Handed::Pages, &[], kept.into()), Handover::Hold);
+        assert_eq!(pending.hand(Handed::Pages, &[], vec![page(None, false)]), Handover::Hold);
         let taken = serde_json::to_value(pending.take(Handed::Pages, "main")).expect("said");
         assert_eq!(
             taken,

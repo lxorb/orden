@@ -1,3 +1,4 @@
+use orden_base::Held as _;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_deep_link::DeepLinkExt as _;
@@ -40,13 +41,14 @@ pub fn watch(app: &AppHandle) {
         return;
     }
     if let Some(pending) = app.try_state::<Pending>() {
-        if let Ok(mut waiting) = pending.0.lock() {
-            *waiting = launched;
-        }
+        *pending.0.held() = launched;
     }
 }
 #[cfg(desktop)]
 fn hand_over(app: &AppHandle, urls: Vec<String>) {
+    let Some(pending) = app.try_state::<Pending>() else {
+        return;
+    };
     let waiting = app.state::<orden_agents::endpoint::Waiting>();
     let windows: Vec<LinkWindow> = orden_base::labels::document_windows(app)
         .iter()
@@ -54,34 +56,48 @@ fn hand_over(app: &AppHandle, urls: Vec<String>) {
             label: one.label().to_owned(),
             focused: one.is_focused().unwrap_or(false),
             visible: one.is_visible().unwrap_or(false),
-            listening: waiting.hears(one.label()),
         })
         .collect();
-    let chosen = link_window(&windows).and_then(|label| app.get_window(&label));
-    if let Some(window) = chosen {
-        crate::launch::brought_up(&window);
-        let _ = app.emit_to(window.label(), OPENED, urls);
-        return;
-    }
-    if let Some(pending) = app.try_state::<Pending>() {
-        if let Ok(mut held) = pending.0.lock() {
-            held.extend(urls);
+    match pending.hand(&windows, |label| waiting.hears(label), urls) {
+        Some((label, urls)) => {
+            let _ = app.emit_to(label.as_str(), OPENED, urls);
+            if let Some(window) = app.get_window(&label) {
+                crate::launch::brought_up(&window);
+            }
         }
+        None => crate::launch::open_for_what_waits(app),
     }
-    crate::launch::open_for_what_waits(app);
+}
+impl Pending {
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.held())
+    }
+    #[cfg(desktop)]
+    fn hand(
+        &self,
+        windows: &[LinkWindow],
+        hears: impl Fn(&str) -> bool,
+        urls: Vec<String>,
+    ) -> Option<(String, Vec<String>)> {
+        let mut held = self.0.held();
+        if let Some(label) = link_window(windows, hears) {
+            return Some((label, urls));
+        }
+        held.extend(urls);
+        None
+    }
 }
 #[cfg(desktop)]
 struct LinkWindow {
     label: String,
     focused: bool,
     visible: bool,
-    listening: bool,
 }
 #[cfg(desktop)]
-fn link_window(windows: &[LinkWindow]) -> Option<String> {
+fn link_window(windows: &[LinkWindow], hears: impl Fn(&str) -> bool) -> Option<String> {
     windows
         .iter()
-        .filter(|one| one.listening)
+        .filter(|one| hears(&one.label))
         .min_by_key(|one| (!one.focused, !one.visible, one.label != "main", one.label.clone()))
         .map(|one| one.label.clone())
 }
@@ -100,10 +116,7 @@ pub fn launched_quietly(app: &AppHandle) -> bool {
 }
 #[tauri::command]
 pub fn take_startup_uris(pending: tauri::State<'_, Pending>) -> Vec<String> {
-    let Ok(mut urls) = pending.0.lock() else {
-        return Vec::new();
-    };
-    std::mem::take(&mut *urls)
+    pending.take()
 }
 const SCHEME: &str = "orden";
 fn schemes_of(app: &AppHandle) -> Vec<String> {
@@ -157,33 +170,64 @@ fn is_ours(url: &str, schemes: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     #[cfg(desktop)]
-    use super::{link_window, LinkWindow};
+    use super::{link_window, LinkWindow, Pending};
     use super::{said, schemes_in, SCHEME};
 
     #[cfg(desktop)]
-    fn window(label: &str, focused: bool, visible: bool, listening: bool) -> LinkWindow {
-        LinkWindow { label: label.to_owned(), focused, visible, listening }
+    fn window(label: &str, focused: bool, visible: bool) -> LinkWindow {
+        LinkWindow { label: label.to_owned(), focused, visible }
+    }
+    #[cfg(desktop)]
+    fn all(_: &str) -> bool {
+        true
     }
     #[cfg(desktop)]
     #[test]
     fn a_link_goes_to_the_window_in_front_and_never_to_one_hidden_while_another_shows() {
-        let windows = [window("main", false, false, true), window("orden-2", false, true, true)];
-        assert_eq!(link_window(&windows).as_deref(), Some("orden-2"));
-        let windows = [window("main", false, true, true), window("orden-2", true, true, true)];
-        assert_eq!(link_window(&windows).as_deref(), Some("orden-2"));
-        let windows = [window("orden-3", false, true, true), window("main", false, true, true)];
-        assert_eq!(link_window(&windows).as_deref(), Some("main"));
-        let windows = [window("orden-2", false, false, true), window("main", false, false, true)];
-        assert_eq!(link_window(&windows).as_deref(), Some("main"));
+        let windows = [window("main", false, false), window("orden-2", false, true)];
+        assert_eq!(link_window(&windows, all).as_deref(), Some("orden-2"));
+        let windows = [window("main", false, true), window("orden-2", true, true)];
+        assert_eq!(link_window(&windows, all).as_deref(), Some("orden-2"));
+        let windows = [window("orden-3", false, true), window("main", false, true)];
+        assert_eq!(link_window(&windows, all).as_deref(), Some("main"));
+        let windows = [window("orden-2", false, false), window("main", false, false)];
+        assert_eq!(link_window(&windows, all).as_deref(), Some("main"));
     }
     #[cfg(desktop)]
     #[test]
     fn a_link_waits_when_nothing_listens() {
-        assert_eq!(link_window(&[]), None);
-        let windows = [window("main", true, true, false)];
-        assert_eq!(link_window(&windows), None);
-        let windows = [window("orden-3", true, true, false), window("main", false, true, true)];
-        assert_eq!(link_window(&windows).as_deref(), Some("main"));
+        assert_eq!(link_window(&[], all), None);
+        let windows = [window("main", true, true)];
+        assert_eq!(link_window(&windows, |_| false), None);
+        let windows = [window("orden-3", true, true), window("main", false, true)];
+        assert_eq!(link_window(&windows, |label| label == "main").as_deref(), Some("main"));
+    }
+    #[cfg(desktop)]
+    #[test]
+    fn a_link_kept_as_the_window_starts_listening_is_in_its_next_take() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{mpsc, Arc};
+        let pending = Arc::new(Pending::default());
+        let listening = Arc::new(AtomicBool::new(false));
+        let (looked, has_looked) = mpsc::channel();
+        let (took, has_taken) = mpsc::channel();
+        let (window_side, flag) = (Arc::clone(&pending), Arc::clone(&listening));
+        let starting = std::thread::spawn(move || {
+            has_looked.recv().expect("the launch looked");
+            flag.store(true, Ordering::SeqCst);
+            let waited = window_side.take();
+            let _ = took.send(());
+            waited
+        });
+        let hears = |_: &str| {
+            let now = listening.load(Ordering::SeqCst);
+            looked.send(()).expect("the window waits");
+            let _ = has_taken.recv_timeout(std::time::Duration::from_millis(300));
+            now
+        };
+        let link = vec!["orden://open?path=Idea.md".to_owned()];
+        assert_eq!(pending.hand(&[window("main", true, true)], hears, link.clone()), None);
+        assert_eq!(starting.join().expect("the window started"), link);
     }
     fn orden() -> Vec<String> {
         vec![SCHEME.to_owned()]

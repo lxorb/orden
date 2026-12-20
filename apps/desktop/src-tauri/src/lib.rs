@@ -669,6 +669,9 @@ fn links_out_and_in(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
             if let Some(waiting) = webview.try_state::<orden_agents::endpoint::Waiting>() {
                 waiting.forget(webview.label());
             }
+            if let Some(pending) = webview.try_state::<launch::Pending>() {
+                pending.forget(webview.label());
+            }
             orden_ai::ai_cli::page_started(webview.app_handle(), webview.label());
         }
     });

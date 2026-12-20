@@ -15,6 +15,7 @@ const world = vi.hoisted(() => ({
   hangs: false,
   deadlines: [] as (AbortSignal | undefined)[],
   results: [] as { id: number; result: unknown }[],
+  steps: [] as string[],
 }))
 function sendTo(label: string, event: string, payload: unknown) {
   for (const one of world.listeners) {
@@ -34,6 +35,7 @@ vi.mock('@tauri-apps/api/window', () => ({
       label: on,
       listen: (event: string, then: Heard['then']) => {
         world.listeners.push({ on, event, then })
+        world.steps.push(`listen ${event}`)
         return Promise.resolve(() => undefined)
       },
     }
@@ -44,6 +46,7 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args?: { id: number; result: unknown }) => {
     if (command === 'automation_result' && args) world.results.push(args)
+    world.steps.push(command)
     return Promise.resolve(command === 'automation_claim' ? world.claims : [])
   },
   openExternal: () => Promise.resolve(),
@@ -78,7 +81,7 @@ async function openWindow(label: string) {
 describe('with two windows open', () => {
   beforeEach(async () => {
     Object.assign(world, { listeners: [], ran: [], claims: true, hangs: false })
-    Object.assign(world, { deadlines: [], results: [] })
+    Object.assign(world, { deadlines: [], results: [], steps: [] })
     await openWindow('main')
     await openWindow('orden-2')
   })
@@ -118,6 +121,17 @@ describe('with two windows open', () => {
     sendTo('main', 'orden://automation', { id: 1, verb: 'run_terminal' })
     await vi.waitFor(() => expect(world.deadlines).toHaveLength(1))
     expect(world.deadlines[0]).toBeUndefined()
+  })
+  test('a window hears links, says it listens, and only then takes the links that waited', async () => {
+    world.steps = []
+    await openWindow('orden-3')
+    const linked = ['listen orden://open-url', 'automation_listening', 'take_startup_uris']
+    expect(world.steps.filter((step) => linked.includes(step))).toEqual([
+      'take_startup_uris',
+      'listen orden://open-url',
+      'automation_listening',
+      'take_startup_uris',
+    ])
   })
   test('a link runs once, in the window it was sent to', async () => {
     sendTo('main', 'orden://open-url', ['orden://new?title=x'])
