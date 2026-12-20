@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { serveSyncStore } from '../../../../test/sync-store'
 import { needPort, providePort, workspaceView } from '@orden/contracts'
 import '../../sharing-ports'
@@ -262,7 +263,7 @@ async function land(...order: number[]) {
   world.held = held.filter((_one, at) => !when.includes(at))
   for (const at of when) {
     held[at]?.()
-    for (let turn = 0; turn < 6; turn++) await Promise.resolve()
+    await settle()
   }
 }
 beforeEach(() => {

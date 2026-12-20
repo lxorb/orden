@@ -1,0 +1,22 @@
+{
+  "apps/desktop/src/lib/sync-client/src/gone-source.test.ts": 1,
+  "apps/desktop/src/lib/sync-client/src/runner-named.test.ts": 1,
+  "apps/desktop/src/lib/sync-client/src/runner-windows.test.ts": 1,
+  "apps/desktop/src/lib/ui-kit/src/roving-writes.effect.test.ts": 1,
+  "apps/desktop/src/lib/web-backend/src/web/space-cache.test.ts": 1,
+  "apps/desktop/test/effects/tab-overview-frames.effect.test.ts": 2,
+  "packages/contracts/test/contract.test.ts": 1,
+  "packages/editor/src/images.test.ts": 1,
+  "packages/editor/src/live-preview/fields.test.ts": 1,
+  "packages/editor/src/live-preview/widgets-kept.test.ts": 1,
+  "packages/editor/src/table/remote.test.ts": 1,
+  "packages/editor/src/table/steady.test.ts": 3,
+  "packages/editor/src/table/switching.test.ts": 1,
+  "packages/editor/src/table/undo.test.ts": 2,
+  "packages/editor/src/wikilink/block-complete-items.test.ts": 1,
+  "packages/editor/src/wikilink/block-complete-list-items.test.ts": 1,
+  "packages/editor/src/wikilink/complete-typed.test.ts": 1,
+  "packages/editor/src/wikilink/complete.test.ts": 2,
+  "packages/editor/src/wikilink/drop.test.ts": 1,
+  "packages/sync-core/test/sim/run.ts": 1
+}

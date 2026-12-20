@@ -103,7 +103,7 @@ describe('the space a search holds', () => {
   test('a search while the warm pass runs leaves the whole space to it', async () => {
     for (let at = 0; at < 600; at++) write(`n${String(at).padStart(3, '0')}.md`, 'wind')
     const filling = space.fill(ROOT)
-    for (let tick = 0; tick < 20 && space.warmth().of === 0; tick++) await Promise.resolve()
+    await vi.waitFor(() => expect(space.warmth().of).not.toBe(0))
     const first: string[] = []
     await searchRows(ROOT, parseQuery('wind'), [], 5, (batch) => {
       for (const hit of batch.hits) first.push(hit.path)

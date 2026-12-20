@@ -1,5 +1,5 @@
-import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const machine = vi.hoisted(() => ({ native: false }))
 vi.mock('../../platform/src/api', async (original) => {
@@ -24,9 +24,7 @@ async function fresh() {
 async function signIn(account: Awaited<ReturnType<typeof fresh>>['account']) {
   account.token = 'token'
   account.user = { id: 'one', email: 'one@example.com' } as never
-  flushSync()
-  await Promise.resolve()
-  await Promise.resolve()
+  await settle()
 }
 beforeEach(() => {
   localStorage.clear()

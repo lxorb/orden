@@ -1482,20 +1482,26 @@ describe('an answer on its way', () => {
       { id: 'm', role: 'model', at: 2, parts: [{ kind: 'text', text: 'stale' }] },
     ]
     await keepThread(thread)
-    thread.elsewhere = true
-    chat.adopt(thread, true)
+    const shelf = kept.get('work')
+    const stored = shelf?.get(thread.id)
+    if (!shelf || !stored) throw new Error('not kept')
+    const body = JSON.parse(stored.body) as { turns: Turn[] }
+    shelf.set(thread.id, {
+      ...stored,
+      body: JSON.stringify({ ...body, answering: 'm', answeringIn: 'window-b', answeringAt: Date.now() }),
+    })
+    const answered = await new Promise<() => void>((held) => {
+      void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
+    })
+    onTestFinished(answered)
+    chat.adopt({ ...thread, elsewhere: true }, true)
     engine.send.mockClear()
-    const held = chat as unknown as { readAgain(id: string): Promise<void>; enqueue: unknown }
-    const reading = vi.spyOn(held, 'readAgain').mockResolvedValue(undefined)
     chat.send('Next')
+    await settled()
     expect(engine.send).not.toHaveBeenCalled()
-    expect(thread.turns).toHaveLength(2)
-    reading.mockRestore()
-    const finished = await readThread('work', thread.id)
-    if (!finished) throw new Error('no thread')
-    finished.turns[1] = { id: 'm', role: 'model', at: 2, parts: [{ kind: 'text', text: 'whole' }] }
-    await keepThread(finished)
-    await held.readAgain(thread.id)
+    body.turns[1] = { id: 'm', role: 'model', at: 2, parts: [{ kind: 'text', text: 'whole' }] }
+    shelf.set(thread.id, { ...stored, body: JSON.stringify(body) })
+    answered()
     await waitFor(() => expect(engine.send).toHaveBeenCalled())
     const live = (await readThread('work', thread.id))?.turns ?? []
     expect(JSON.stringify(live)).toContain('whole')

@@ -1,5 +1,6 @@
 import { WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const sent: { command: string; path: string; content: string }[] = []
 let holding: Promise<void> | null = null
@@ -386,7 +387,7 @@ describe('a write the disk refuses', () => {
         A,
         async () => {
           coming.arrive?.()
-          for (let turn = 0; turn < 50; turn++) await Promise.resolve()
+          await settle()
           inside.push(written(A).length)
         },
         notStalled,
@@ -607,7 +608,7 @@ describe('a note renamed while its write was in the air', () => {
     const renaming = saving.holdingUnder(`${SPACE}/a.md`, async () => {
       order.push('renamed')
     })
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    await settle()
     expect(order).toEqual([])
     letGo()
     holding = null
@@ -651,13 +652,13 @@ describe('a note renamed while its write was in the air', () => {
       landSecond = () => go()
     })
     const second = saving.now(note, `${SPACE}/a.md`)
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    await settle()
     expect(written()).toHaveLength(2)
     letGo()
     holding = null
     await writing
     const moving2 = saving.holdingWrites(`${SPACE}/a.md`, run, later)
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    await settle()
     expect(ran).toBe(false)
     landSecond()
     await Promise.all([second, moving2])
@@ -700,9 +701,6 @@ describe('what saving keeps of a note', () => {
     const opened = { go: () => undefined as unknown }
     const shut = new Promise<void>((go) => (opened.go = go))
     return { shut, go: () => opened.go() }
-  }
-  const turns = async () => {
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
   }
   const placed = async ({ note, type, saving }: Opened) => {
     type('# a')
@@ -789,9 +787,9 @@ describe('what saving keeps of a note', () => {
     it.closed()
     one.go()
     await first
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    await settle()
     const under = it.saving.settledUnder([A]).then(() => order.push('settled'))
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    await settle()
     const beforeSecond = [...order]
     two.go()
     await Promise.all([second, under])
@@ -830,7 +828,7 @@ describe('what saving keeps of a note', () => {
     holding = null
     const order: string[] = []
     const settling = it.saving.settled().then(() => order.push('settled'))
-    await turns()
+    await settle()
     const before = [...order]
     air.go()
     await Promise.all([asked, settling])
@@ -851,7 +849,7 @@ describe('what saving keeps of a note', () => {
     const moving = it.saving.holdingWrites(A, async () => void order.push('moved'), notStalled)
     two.go()
     await second
-    await turns()
+    await settle()
     const beforeFirst = [...order]
     one.go()
     await Promise.all([first, moving])
@@ -931,7 +929,7 @@ describe('what saving keeps of a note', () => {
     const hold = it.saving.holdingWrites(
       path,
       async () => {
-        await turns()
+        await settle()
         it.note.adopt({ path: B, name: 'b.md', text: '# b' })
       },
       notStalled,
@@ -985,7 +983,7 @@ describe('what saving keeps of a note', () => {
     holding = null
     const order: string[] = []
     const moving = it.saving.holdingUnder(A, async () => void order.push('moved'))
-    await turns()
+    await settle()
     const before = [...order]
     air.go()
     await Promise.all([asked, moving])
@@ -1010,7 +1008,7 @@ describe('what saving keeps of a note', () => {
     const inside: number[] = []
     const run = async () => {
       snapshot.go()
-      await turns()
+      await settle()
       inside.push(written(A).length)
     }
     await it.saving.holdingWrites(A, run, notStalled)
@@ -1076,7 +1074,7 @@ describe('what saving keeps of a note', () => {
     other.replace('# b typed')
     const round = it.saving.settled()
     await vi.waitFor(() => expect(written(A)).toHaveLength(1))
-    await turns()
+    await settle()
     await it.saving.settledUnder([A])
     const flushed = written(A).length
     slow.go()

@@ -2,6 +2,7 @@ import { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import { pushPlane, readPlane, seedPlane } from '@orden/rooms/plane'
 import { beforeEach, describe, expect, test } from 'vitest'
+import { settle as settled } from '../../../../test/effects/settle'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { type Canvas, type CanvasNode, emptyCanvas } from '@orden/markdown/canvas'
@@ -95,9 +96,6 @@ class Device {
       if (kind === 'live-hello') mirrors.hello(what.id)
     }
   }
-}
-async function settled() {
-  for (let round = 0; round < 50; round++) await Promise.resolve()
 }
 function type(note: NoteDoc, at: number, words: string) {
   note.live.edit([{ from: at, to: at, insert: words }])

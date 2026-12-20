@@ -49,8 +49,6 @@ describe('what was read ahead', () => {
     arrived(READ)
     const ahead = await fresh()
     ahead.forgetAhead()
-    await Promise.resolve()
-    await Promise.resolve()
     expect(await ahead.treeAhead(ROOT, { showHidden: false })).toBeNull()
     expect(await ahead.noteAhead(`${ROOT}\\Plan.md`)).toBeNull()
   })
@@ -76,9 +74,11 @@ describe('what the next launch asks for first', () => {
     ahead.plan(plan)
     ahead.plan({ ...plan, notes: [...plan.notes] })
     ahead.plan({ ...plan, root: 'C:\\Orden\\Home' })
-    expect(sent).toEqual([
-      ['remember_launch', { plan }],
-      ['remember_launch', { plan: { ...plan, root: 'C:\\Orden\\Home' } }],
-    ])
+    await vi.waitFor(() =>
+      expect(sent).toEqual([
+        ['remember_launch', { plan }],
+        ['remember_launch', { plan: { ...plan, root: 'C:\\Orden\\Home' } }],
+      ]),
+    )
   })
 })

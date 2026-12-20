@@ -27,9 +27,10 @@ async function launched(os: string) {
   shell.os = os
   vi.resetModules()
   const { modes } = await import('./modes.svelte')
+  const { dataset } = document.documentElement
+  delete dataset.frame
   modes.restore()
-  await Promise.resolve()
-  await Promise.resolve()
+  await vi.waitFor(() => expect(dataset.frame).toBeDefined())
   return modes
 }
 const kept = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>

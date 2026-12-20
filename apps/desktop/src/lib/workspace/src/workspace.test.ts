@@ -20,10 +20,11 @@ const pathOf = (args?: Record<string, unknown>) => (typeof args?.path === 'strin
 const sent: { command: string; path: string; content: string }[] = []
 const given: { command: string; args: Record<string, unknown> | undefined }[] = []
 const copyingSeen: boolean[] = []
-const holding: { write: Promise<void> | null; read: Promise<void> | null; readPath: string } = {
+const holding: { write: Promise<void> | null; read: Promise<void> | null; readPath: string; reached: boolean } = {
   write: null,
   read: null,
   readPath: '',
+  reached: false,
 }
 const trash: { id: string; path: string; content: string }[] = []
 const disk: { tree: unknown } = { tree: undefined }
@@ -59,6 +60,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       return undefined
     }
     if (command === 'read_note' && holding.read && holding.readPath === pathOf(args)) {
+      holding.reached = true
       await holding.read
     }
     if (command === 'path_exists') {
@@ -1079,7 +1081,7 @@ function hold(readPath?: string) {
   let release: () => void = () => undefined
   const held = new Promise<void>((resolve) => (release = resolve))
   if (readPath === undefined) holding.write = held
-  else Object.assign(holding, { read: held, readPath })
+  else Object.assign(holding, { read: held, readPath, reached: false })
   return () => release()
 }
 function blank(words?: string) {
@@ -2640,8 +2642,7 @@ describe('a panel asked for while the session is still arriving', () => {
     workspace.panel = 'tree'
     const release = hold('/space/a.md')
     const arriving = workspace.applyLayout(laidOut([draft('/space/a.md')], 0, 'tree'), false)
-    await Promise.resolve()
-    await Promise.resolve()
+    await vi.waitFor(() => expect(holding.reached).toBe(true))
     workspace.showPanel('search')
     release()
     await arriving
@@ -2803,8 +2804,7 @@ describe('a click in the file list landing inside a gesture that re-reads the no
     expect(tab.note.text).toBe('# a')
     const release = hold('/space/a.md')
     const renaming = workspace.rename('/space/c.md', 'renamed.md')
-    await Promise.resolve()
-    await Promise.resolve()
+    await vi.waitFor(() => expect(holding.reached).toBe(true))
     const moved = await preview('/space/b.md')
     expect(moved.id).toBe(tab.id)
     expect(moved.note.path).toBe('/space/b.md')

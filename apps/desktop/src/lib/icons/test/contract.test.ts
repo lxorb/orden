@@ -1,5 +1,5 @@
 import { providePort, type SiteIcon } from '@orden/contracts'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { ICON_SETS, keptPicture, keptSitePicture, LATER_SETS, PICKER_SETS, refreshSites, setNamed } from '../src/api'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
@@ -46,9 +46,7 @@ describe('the web icons', () => {
     expect(set?.unoffered).toBe(true)
     expect(held.refreshed).toBe(1)
     refreshSites()
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(held.refreshed).toBe(2)
+    await vi.waitFor(() => expect(held.refreshed).toBe(2))
     stop()
   })
   test('are absent while no module provides the port', async () => {

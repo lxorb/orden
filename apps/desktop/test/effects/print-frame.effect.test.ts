@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { printInFrame } from '../../src/lib/files-out/src/api'
 
 interface Shown {
@@ -32,9 +32,7 @@ function shown(): Shown {
   return held
 }
 async function loaded(held: Shown): Promise<void> {
-  held.frame.dispatchEvent(new Event('load'))
-  await Promise.resolve()
-  await Promise.resolve()
+  await vi.waitFor(() => expect(held.printed).toBe(1))
 }
 function typing(): HTMLInputElement {
   const field = document.createElement('input')

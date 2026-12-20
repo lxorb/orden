@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const held = vi.hoisted(() => ({
   drawn: [] as string[],
@@ -85,9 +86,6 @@ vi.mock('../../repaints/src/api', () => ({ repaints: gpu }))
 const { closeUpOf, densityFor, forgetPaper, holdPaper, PapersHeld, paperEdition, paperOf, paperRewritten } =
   await import('./paper')
 const AT = { file: 'Thick.pages.pdf', note: '/s/Thick.pages', root: '/s' }
-async function settle() {
-  for (let round = 0; round < 20; round++) await Promise.resolve()
-}
 async function drawNext() {
   await settle()
   held.release.shift()?.()

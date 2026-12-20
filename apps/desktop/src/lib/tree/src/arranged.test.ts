@@ -264,9 +264,7 @@ describe('a space that keeps places', () => {
     expect(arranged.listOf('/space/Work')).toEqual(['c.md', 'a.md', 'rest.md'])
     expect(arranged.of(ROOT)).toEqual({ Work: ['c.md', 'a.md'] })
     one.land()
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(arranged.listOf('/space/Work')).toEqual(['c.md', 'a.md'])
+    await vi.waitFor(() => expect(arranged.listOf('/space/Work')).toEqual(['c.md', 'a.md']))
   })
   test('after a pass, an order from before places becomes places once, and places are written in the map', () => {
     arranged.set('/space/Old', ['y.md', 'x.md'])

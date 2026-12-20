@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { prompt } from './prompt.svelte'
 
-async function settle() {
-  for (let round = 0; round < 5; round++) await Promise.resolve()
-}
 describe('asks that come while another is open', () => {
   test('wait their turn and are answered one by one, none dropped', async () => {
     const first = prompt.choose({ title: 'First.pdf', options: [{ id: 'all', label: 'All' }] })

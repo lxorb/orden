@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle as settled } from '../../../../test/effects/settle'
 
 const file = { text: null as string | null, stamp: 0 }
 let heard: (() => void)[] = []
@@ -43,10 +44,6 @@ async function windowOn(profile: Storage) {
     expect(heard.length).toBeGreaterThan(0)
   })
   return ai
-}
-async function settled() {
-  for (let round = 0; round < 10; round++) await Promise.resolve()
-  await new Promise((done) => setTimeout(done, 0))
 }
 const EARLIER = JSON.stringify({
   providers: [

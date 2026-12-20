@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 
 const server = vi.hoisted(() => ({
   refuse: false,
@@ -64,7 +65,7 @@ async function release() {
   const held = server.held ?? []
   server.held = null
   for (const one of held) one()
-  for (let turn = 0; turn < 6; turn++) await Promise.resolve()
+  await settle()
 }
 vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),

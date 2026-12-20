@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { render } from 'svelte/server'
+import { settle as settled } from '../../../../test/effects/settle'
 
 const askedOf: string[] = []
 vi.mock('../../platform/src/tauri', async (original) => ({
@@ -13,9 +14,6 @@ vi.mock('../../platform/src/tauri', async (original) => ({
 const { KindIcons, kindOf } = await import('./kind-icons')
 const EntryMark = (await import('./EntryMark.svelte')).default
 const { workspace } = await import('../../workspace/src/api')
-const settled = async () => {
-  for (let turn = 0; turn < 10; turn++) await Promise.resolve()
-}
 function held() {
   const asked: string[] = []
   const waiting = new Map<string, (url: string | null) => void>()

@@ -75,19 +75,20 @@ test('an element the engine kept is left alone', async () => {
 test('the crate hears once that the keyboard is in the page, and again after it left', async () => {
   terminal.focus()
   editor.focus()
+  await settle()
   expect(asked.filter((one) => one === 'keyboard_here')).toHaveLength(1)
   window.dispatchEvent(new FocusEvent('blur'))
+  await settle()
   expect(asked).toContain('keyboard_went')
   terminal.focus()
+  await settle()
   expect(asked.filter((one) => one === 'keyboard_here')).toHaveLength(2)
 })
 test('a site taking the keyboard is known to the page, until a person takes it back', async () => {
   terminal.focus()
   pageTakesIt = true
   window.dispatchEvent(new FocusEvent('blur'))
-  await Promise.resolve()
-  await Promise.resolve()
-  expect(document.documentElement.hasAttribute('data-keyboard-in-page')).toBe(true)
+  await vi.waitFor(() => expect(document.documentElement.hasAttribute('data-keyboard-in-page')).toBe(true))
   editor.focus()
   expect(document.documentElement.hasAttribute('data-keyboard-in-page')).toBe(false)
 })

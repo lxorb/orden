@@ -1,7 +1,7 @@
 {
   "apps/desktop/src/lib/ai-chat/src/store/chat.test.ts": {
     "orden/private-reach": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/desktop/src/lib/ai-chat/test/contract.test.ts": {

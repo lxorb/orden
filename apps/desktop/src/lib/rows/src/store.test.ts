@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import type { Row } from '@orden/bases'
 import { scanNote, type ScannedNote, type SpaceLinks } from '@orden/scan/note'
 import { scanRows } from '@orden/bases/scan'
@@ -58,9 +59,6 @@ function rig(
   const store = new RowsStore(host)
   const heard: RowsChange[] = []
   store.watch((change) => heard.push(change))
-  const settled = async () => {
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
-  }
   return {
     store,
     disk: files,
@@ -69,7 +67,7 @@ function rig(
       waiting.get(root)?.()
       waiting.delete(root)
     },
-    settled,
+    settled: settle,
   }
 }
 const tasks = (rows: readonly Row[]) =>

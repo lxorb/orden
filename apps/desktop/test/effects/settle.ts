@@ -3,6 +3,7 @@ import { vi } from 'vitest'
 
 const frame = () =>
   new Promise((done) => {
+    if (typeof requestAnimationFrame !== 'function') return void setTimeout(done)
     requestAnimationFrame(() => done(undefined))
     setTimeout(done, 20)
   })

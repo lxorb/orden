@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import type { Picture } from '../../../agent-protocol/src/api'
 import { Watching } from './watching.svelte'
 
@@ -15,9 +15,7 @@ test('looks asked while one runs are one more look, not a pile', async () => {
   void watching.look()
   expect(asked).toBe(1)
   answers[0]?.(shot('a'))
-  await Promise.resolve()
-  await Promise.resolve()
-  expect(asked).toBe(2)
+  await vi.waitFor(() => expect(asked).toBe(2))
   answers[1]?.(shot('b'))
   await first
   expect(asked).toBe(2)

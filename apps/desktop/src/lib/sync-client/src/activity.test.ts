@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { IDLE_AFTER, INPUT_EVERY } from '../../platform/src/backoff'
 import { Activity, readSystemInput, type SystemInput } from './activity'
 
@@ -77,9 +77,7 @@ describe('activity', () => {
     const stop = one.start()
     now += IDLE_AFTER + 1
     tick?.()
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(one.active).toBe(false)
+    await vi.waitFor(() => expect(one.active).toBe(false))
     stop()
     expect(tick).toBeNull()
     expect(heard).toBeNull()

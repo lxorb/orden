@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readGrant } from './crate'
 import { FakeCrate, freeId, seeded, standIn } from './fake'
 import { ownGrant, thirdPartyGrant, withScope, withSite } from './grant'
@@ -84,9 +84,7 @@ describe('the pane over the crate', () => {
   it('hears a pairing and an agent at work', async () => {
     const { fake, pane } = await paired()
     fake.pair('Claude Code', 1)
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(pane.grants.map((one) => one.id)).toEqual(['claude-code'])
+    await vi.waitFor(() => expect(pane.grants.map((one) => one.id)).toEqual(['claude-code']))
     fake.emit({ kind: 'acting', agent: 'claude-code', thread: null })
     expect(pane.last.get('claude-code')).toBeGreaterThan(0)
     pane.close()

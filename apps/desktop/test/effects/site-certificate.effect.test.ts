@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { settle } from './settle'
 
 interface Answers {
   certificate: unknown
@@ -51,11 +52,7 @@ async function opened(url: string, certificate: unknown) {
     target,
     props: { url, site: new URL(url).host, tab: 'tab-1', onclose: () => undefined },
   })
-  flushSync()
-  await Promise.resolve()
-  await Promise.resolve()
-  await Promise.resolve()
-  flushSync()
+  await settle()
 }
 const text = (selector: string) => target.querySelector(selector)?.textContent ?? ''
 const codes = () => [...target.querySelectorAll('.code .hex')].map((one) => one.textContent.replaceAll('\u200b', ''))

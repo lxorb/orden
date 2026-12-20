@@ -17,7 +17,6 @@
   "apps/desktop/src/lib/ai-chat/test/contract.test.ts": 3,
   "apps/desktop/src/lib/ai-providers/src/local/session.test.ts": 1,
   "apps/desktop/src/lib/ai-providers/src/seam.test.ts": 2,
-  "apps/desktop/src/lib/ai-providers/src/store.test.ts": 1,
   "apps/desktop/src/lib/ai-providers/test/contract.test.ts": 1,
   "apps/desktop/src/lib/ai-sidebar/src/Composer.effect.test.ts": 1,
   "apps/desktop/src/lib/ai-sidebar/src/at-its-cost.test.ts": 5,

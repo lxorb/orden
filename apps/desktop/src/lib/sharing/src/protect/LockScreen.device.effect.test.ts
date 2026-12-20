@@ -1,5 +1,6 @@
-import { flushSync, mount, unmount } from 'svelte'
+import { mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../../test/effects/settle'
 
 const owner = vi.hoisted(() => ({ can: true, says: true, asked: 0 }))
 vi.mock('../../../protect/src/device', () => ({
@@ -19,9 +20,7 @@ let target: HTMLElement
 let shown: ReturnType<typeof mount> | undefined
 async function show() {
   shown = mount(LockScreen, { target, props: { path: NOTE }, intro: false })
-  await Promise.resolve()
-  await Promise.resolve()
-  flushSync()
+  await settle()
 }
 function deviceButton(): HTMLButtonElement | undefined {
   return [...target.querySelectorAll('button')].find((one) => one.textContent.includes('Touch ID'))

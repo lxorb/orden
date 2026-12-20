@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import type { Peek } from './commands'
 import { Thumbs } from './thumbs'
 
@@ -20,7 +21,7 @@ function held() {
   const answer = async (path: string) => {
     waiting.get(path)?.()
     waiting.delete(path)
-    for (let turn = 0; turn < 10; turn++) await Promise.resolve()
+    await settle()
   }
   return { thumbs, asked, answer }
 }
@@ -76,9 +77,6 @@ test('a picture changed on disk is drawn again, its old small picture let go onc
     },
     () => Promise.resolve(`small:${++made}`),
   )
-  const settle = async () => {
-    for (let turn = 0; turn < 10; turn++) await Promise.resolve()
-  }
   const one = (stamp: string) => [{ path: '/f/a.jpg', name: 'a.jpg', stamp }]
   thumbs.want('/f', one('1:1'))
   await settle()

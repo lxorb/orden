@@ -1436,7 +1436,7 @@ describe('a v2 space whose role is not known yet', () => {
       const role = roleOf('/Plan')
       expect(role).toBe('owner')
       const forgetting = sync.forget('/Plan', role)
-      for (let turn = 0; turn < 100 && !gate.free; turn++) await Promise.resolve()
+      await vi.waitFor(() => expect(gate.free).not.toBeNull())
       account.token = 'another-session'
       gate.free?.()
       await forgetting

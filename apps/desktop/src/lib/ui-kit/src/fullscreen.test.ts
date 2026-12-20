@@ -193,9 +193,7 @@ describe('the tab it shows', () => {
     fullscreen.follow()
     expect(fullscreen.on).toBe(false)
     expect(panes.fills).toBe(null)
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(asked).toEqual([true, false])
+    await vi.waitFor(() => expect(asked).toEqual([true, false]))
   })
   test('a pane showing nothing is never put full screen', async () => {
     panes = twoPanes({ left: null, right: 'tab-2' })
