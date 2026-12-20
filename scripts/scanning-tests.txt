@@ -14,6 +14,7 @@ apps/desktop/src/lib/chats-client/src/view/feel.test.ts
 apps/desktop/src/lib/demo/test/contract.test.ts
 apps/desktop/src/lib/documents/test/contract.test.ts
 apps/desktop/src/lib/double-tap/src/double-tap.test.ts
+apps/desktop/src/lib/faces/src/Avatar.effect.test.ts
 apps/desktop/src/lib/file-writes/test/contract.test.ts
 apps/desktop/src/lib/files-out/src/reveal.test.ts
 apps/desktop/src/lib/import/src/drive-stages.test.ts

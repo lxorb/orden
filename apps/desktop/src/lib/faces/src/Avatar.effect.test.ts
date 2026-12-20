@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test } from 'vitest'
 import { BASE } from '../../accounts/src/api'
@@ -79,5 +81,58 @@ describe('a person picture', () => {
     expect(face.querySelector('img')).toBeNull()
     expect(face.querySelector('.face.plain')).not.toBeNull()
     expect(fillOf(face)).toBe('')
+  })
+})
+describe('a person picture that can be pressed', () => {
+  const LIB = join(import.meta.dirname, '../..')
+  const source = readFileSync(join(import.meta.dirname, 'Avatar.svelte'), 'utf8')
+  const rule = (selector: string) => {
+    const at = source.indexOf(`\n  ${selector} {`)
+    expect(at, selector).toBeGreaterThan(-1)
+    return source.slice(at, source.indexOf('}', at))
+  }
+  test('is the button the touch rule names, and one that cannot is not', () => {
+    const target = document.createElement('div')
+    document.body.append(target)
+    shown = mount(Avatar, { target, props: { face: { name: 'Ada' }, size: 32, onpress: () => undefined } })
+    flushSync()
+    expect(target.querySelector('button.avatar')).not.toBeNull()
+    void unmount(shown)
+    expect(drawn({ name: 'Ada' }).querySelector('button.avatar')).toBeNull()
+  })
+  test('reaches one touch target on a touch screen around a picture of the same size, taking no room', () => {
+    const reach = rule(':global([data-touch]) button.avatar')
+    expect(reach).toContain('--reach: max(0px, calc((var(--touch-target) - var(--size)) / 2));')
+    expect(reach).toContain('box-sizing: content-box;')
+    expect(reach).toContain('padding: var(--reach);')
+    expect(reach).toContain('margin: calc(-1 * var(--reach));')
+    expect(rule('.avatar')).toContain('width: var(--size);')
+    expect(rule('.dot')).toMatch(
+      /inset-inline-end: calc\(var\(--reach\) - 1px\);\s*bottom: calc\(var\(--reach\) - 1px\);/,
+    )
+    expect(rule('.mark')).toMatch(
+      /inset-inline-start: calc\(var\(--reach\) - 2px\);\s*bottom: calc\(var\(--reach\) - 2px\);/,
+    )
+    expect(rule('button:focus-visible')).toContain('outline-offset: calc(2px - var(--reach));')
+    expect(rule('button.avatar::after')).toContain('inset: var(--reach);')
+  })
+  test('owns that reach alone: no other part styles an avatar', () => {
+    const NAMED = /\.avatar(?![\w-])|\[\s*class\s*[~*^$|]?=\s*["']?[^\]]*avatar/
+    for (const named of [
+      '.avatar {',
+      ':global(button.avatar)',
+      '[class~=avatar]',
+      "[class*='avatar']",
+      '[class="x avatar"]',
+    ])
+      expect(NAMED.test(named), named).toBe(true)
+    for (const other of ['.avatars {', '.avatar-ring {', '[class~=face]']) expect(NAMED.test(other), other).toBe(false)
+    const reaching = readdirSync(LIB, { recursive: true, encoding: 'utf8' })
+      .filter((name) => name.endsWith('.svelte') && !name.startsWith('faces'))
+      .filter((name) => {
+        const text = readFileSync(join(LIB, name), 'utf8')
+        return text.includes('<style') && NAMED.test(text.slice(text.indexOf('<style')))
+      })
+    expect(reaching).toEqual([])
   })
 })

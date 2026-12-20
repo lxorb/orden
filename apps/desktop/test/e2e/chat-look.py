@@ -1,7 +1,9 @@
+import json
 import sys
 from typing import Any
-from playwright.sync_api import Page
+from playwright.sync_api import Browser, Page
 from harness import Drive
+from phone_kit import PROBE
 
 DRIVE = Drive(__file__, dev=True, chats=True)
 say, wrong = DRIVE.say, DRIVE.wrong
@@ -164,6 +166,75 @@ def still(page: Page) -> None:
     say(f"with reduced motion a reaction moves with {moved} animations")
     if moved:
         wrong("a reaction moved although the system asks for reduced motion")
+FACES = """() => Object.fromEntries([...document.querySelectorAll('.chat-tab .message')].flatMap((row) => {
+  const button = row.querySelector('button.avatar')
+  const box = button?.getBoundingClientRect()
+  if (!button || !box.height || box.bottom < 0 || box.top > innerHeight) return []
+  const at = row.getBoundingClientRect()
+  const face = button.querySelector('.face').getBoundingClientRect()
+  const main = row.querySelector('.main').getBoundingClientRect()
+  return [[row.dataset.message, { who: button.getAttribute('aria-label'), hit: [box.width, box.height],
+    placed: [face.left - at.left, face.top - at.top, face.width, face.height, main.left - at.left, main.top - at.top] }]]
+}))"""
+TOUCH = "(on) => document.documentElement.toggleAttribute('data-touch', on)"
+PHONE_AGENT = (
+    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)"
+    " Chrome/140.0.0.0 Mobile Safari/537.36"
+)
+def faces(browser: Browser) -> None:
+    page = DRIVE.page(
+        browser,
+        viewport={"width": 393, "height": 852},
+        user_agent=PHONE_AGENT,
+        has_touch=True,
+        is_mobile=True,
+        device_scale_factor=2,
+    )
+    if begin(page, "light", panel=False):
+        measured(page)
+    page.context.close()
+def measured(page: Page) -> None:
+    if not page.evaluate("() => document.documentElement.hasAttribute('data-touch')"):
+        wrong("the phone at 393px is not taken for a touch screen")
+        return
+    page.evaluate("() => { const box = document.querySelector('.chat-tab .scroller'); box.scrollTop = box.scrollHeight }")
+    DRIVE.settled(page)
+    touched = page.evaluate(FACES)
+    probed = json.loads(page.evaluate(PROBE))
+    shot(page, "phone-faces-touch")
+    page.evaluate(TOUCH, False)
+    DRIVE.settled(page)
+    plain = page.evaluate(FACES)
+    page.evaluate(TOUCH, True)
+    both = [id for id in touched if id in plain]
+    if not both:
+        wrong(f"at 393px no pressable face to measure: {touched} on touch, {plain} without")
+        return
+    for id in both:
+        now, was = touched[id], plain[id]
+        if min(now["hit"]) < 47.5:
+            wrong(f"at 393px on a touch screen {now['who']}'s face is {now['hit']} to press, not a touch target")
+        if any(abs(a - b) > 0.5 for a, b in zip(now["placed"], was["placed"], strict=True)):
+            wrong(f"at 393px the touch reach moved {now['who']}'s face or message: {was['placed']} became {now['placed']}")
+    near = [one for one in probed["small"] + probed["crowded"] if "button.avatar" in one]
+    if near:
+        wrong(f"at 393px on a touch screen a face is small or on another target: {near}")
+    say(f"393px on a touch screen: {len(both)} faces, each {touched[both[0]]['hit']} to press, drawn where they are without touch")
+    pressed(page, f"[data-message='{both[0]}'] button.avatar")
+PRESSED = """(selector) => {
+  const button = document.querySelector(selector)
+  const box = button.getBoundingClientRect()
+  const face = button.querySelector('.face').getBoundingClientRect()
+  const shade = getComputedStyle(button, '::after')
+  return {
+    shade: [box.left + parseFloat(shade.left), box.top + parseFloat(shade.top), box.right - parseFloat(shade.right), box.bottom - parseFloat(shade.bottom)],
+    face: [face.left, face.top, face.right, face.bottom] }
+}"""
+def pressed(page: Page, selector: str) -> None:
+    held = page.evaluate(PRESSED, selector)
+    say(f"the shade of a face held down: {held}")
+    if any(abs(a - b) > 0.5 for a, b in zip(held["shade"], held["face"], strict=True)):
+        wrong(f"a face held down darkens {held['shade']}, not its picture {held['face']}")
 def phone(page: Page, scheme: str) -> None:
     if not begin(page, scheme, panel=False):
         return
@@ -187,6 +258,7 @@ def main() -> int:
             )
             phone(page, scheme)
             page.context.close()
+        faces(browser)
         page = DRIVE.page(browser, viewport={"width": 1280, "height": 820}, reduced_motion="reduce")
         still(page)
         page.context.close()

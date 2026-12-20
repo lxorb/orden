@@ -78,6 +78,7 @@
 
 <style>
   .avatar {
+    --reach: 0px;
     position: relative;
     flex: none;
     display: inline-grid;
@@ -89,6 +90,12 @@
     background: none;
     font: inherit;
     line-height: 1;
+  }
+  :global([data-touch]) button.avatar {
+    --reach: max(0px, calc((var(--touch-target) - var(--size)) / 2));
+    box-sizing: content-box;
+    padding: var(--reach);
+    margin: calc(-1 * var(--reach));
   }
   .face {
     display: grid;
@@ -137,8 +144,8 @@
   }
   .dot {
     position: absolute;
-    inset-inline-end: -1px;
-    bottom: -1px;
+    inset-inline-end: calc(var(--reach) - 1px);
+    bottom: calc(var(--reach) - 1px);
     width: max(6px, calc(var(--size) * 0.3));
     height: max(6px, calc(var(--size) * 0.3));
     border-radius: 50%;
@@ -152,8 +159,8 @@
   }
   .mark {
     position: absolute;
-    inset-inline-start: -2px;
-    bottom: -2px;
+    inset-inline-start: calc(var(--reach) - 2px);
+    bottom: calc(var(--reach) - 2px);
     display: grid;
     place-items: center;
     width: max(10px, calc(var(--size) * 0.45));
@@ -162,7 +169,10 @@
     background: var(--avatar-ring, var(--surface));
   }
   button:focus-visible {
-    outline-offset: 2px;
+    outline-offset: calc(2px - var(--reach));
+  }
+  button.avatar::after {
+    inset: var(--reach);
   }
   @media (prefers-reduced-motion: reduce) {
     img {
