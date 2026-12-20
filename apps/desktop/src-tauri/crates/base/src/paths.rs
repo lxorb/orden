@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use std::fmt::Display;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 #[cfg(desktop)]
@@ -436,9 +436,76 @@ fn short_alias(name: &str) -> bool {
         && !number.is_empty()
         && number.chars().all(|one| one.is_ascii_digit())
 }
-#[cfg(desktop)]
-pub fn spoken(path: &Path) -> bool {
-    !path.components().any(|part| unspoken(NAMING, part))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    In,
+    Out,
+    Unsure,
+}
+pub struct Rooted {
+    spelled: PathBuf,
+    real: PathBuf,
+}
+impl Rooted {
+    pub fn of(path: &Path) -> Self {
+        Self { spelled: path.to_path_buf(), real: real(path) }
+    }
+    pub fn real(&self) -> &Path {
+        &self.real
+    }
+    pub fn within(&self, root: &Rooted) -> Place {
+        if unnamed(&self.real).is_some() {
+            return Place::Unsure;
+        }
+        match (inside(&root.spelled, &self.spelled), inside(&root.real, &self.real)) {
+            (true, true) => Place::In,
+            (false, false) => Place::Out,
+            _ => Place::Unsure,
+        }
+    }
+}
+pub fn placed(root: &Path, path: &Path) -> Place {
+    Rooted::of(path).within(&Rooted::of(root))
+}
+pub fn unnamed(path: &Path) -> Option<&'static str> {
+    if path.components().any(|part| unspoken(NAMING, part)) || shared_from_here(path) {
+        return Some("is not a file name");
+    }
+    if cfg!(windows) && path.components().any(stripped_by_win32) {
+        return Some(
+            "ends a name in a dot or a space, which Windows drops: it would reach another file",
+        );
+    }
+    None
+}
+fn stripped_by_win32(part: Component) -> bool {
+    matches!(part, Component::Normal(name) if name.to_string_lossy().ends_with(['.', ' ']))
+}
+fn shared_from_here(path: &Path) -> bool {
+    let mut parts = path.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return false;
+    };
+    let host = match prefix.kind() {
+        Prefix::UNC(host, _) | Prefix::VerbatimUNC(host, _) => host,
+        Prefix::DeviceNS(device) if device.eq_ignore_ascii_case("UNC") => {
+            match parts.find(|part| matches!(part, Component::Normal(_))) {
+                Some(host) => host.as_os_str(),
+                None => return false,
+            }
+        }
+        _ => return false,
+    };
+    this_computer(&host.to_string_lossy(), &std::env::var("COMPUTERNAME").unwrap_or_default())
+}
+fn this_computer(host: &str, named: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    let first = host.split('.').next().unwrap_or_default();
+    let ip = host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>();
+    ip.is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified())
+        || ["localhost", ".", "?", "0--1.ipv6-literal.net"].contains(&host.as_str())
+        || first == "localhost"
+        || (!named.is_empty() && first.eq_ignore_ascii_case(named))
 }
 pub fn path_key(path: &Path) -> String {
     path_key_as(NAMING, path)
@@ -1071,13 +1138,13 @@ mod tests {
         folder_key, folder_key_as, folder_named, free_spot, held_paper, highlights_of, inside,
         inside_as, is_base, is_canvas, is_markdown, is_pages, is_pdf, is_shortcut, judged,
         judged_as, judged_below, judged_beyond, judged_space, kept_folder_named, link_to,
-        move_held, paper_of, path_key_as, piece_of, same_path, space_root, unspoken, upcased,
-        walked_files, write_atomically, Naming, Picked, ORIGIN,
+        move_held, paper_of, path_key_as, piece_of, same_path, space_root, stripped_by_win32,
+        this_computer, unspoken, upcased, walked_files, write_atomically, Naming, Picked, ORIGIN,
     };
     #[cfg(unix)]
     use super::{stays_in_space, walked};
     use std::ffi::OsStr;
-    use std::path::{Path, PathBuf};
+    use std::path::{Component, Path, PathBuf};
 
     #[test]
     fn a_path_key_is_one_folder_however_it_is_spelled() {
@@ -1097,6 +1164,46 @@ mod tests {
         assert!(unsaid(Naming::Win32, "/a/PROGRA~1/b"));
         assert!(!unsaid(Naming::Win32, "/a/Program Files/b"));
         assert!(!unsaid(Naming::Exact, "/a/b.txt:hidden"));
+    }
+    #[test]
+    fn a_name_windows_would_cut_short_is_known() {
+        let normal = |name: &'static str| Component::Normal(name.as_ref());
+        for name in ["a.", "a ", "a. .", "..."] {
+            assert!(stripped_by_win32(normal(name)), "{name:?}");
+        }
+        for name in ["a", "a.b", " a", ".a"] {
+            assert!(!stripped_by_win32(normal(name)), "{name:?}");
+        }
+        assert!(!stripped_by_win32(Component::ParentDir));
+        assert!(!stripped_by_win32(Component::CurDir));
+    }
+    #[test]
+    fn a_share_of_this_computer_is_known_by_any_of_its_names() {
+        for host in ["localhost", "LOCALHOST", "127.0.0.1", "127.1.2.3", "[::1]", "::1", ".", "?"] {
+            assert!(this_computer(host, "DESK-7"), "{host}");
+        }
+        for host in ["0--1.ipv6-literal.net", "desk-7", "Desk-7.home.lan", "0.0.0.0"] {
+            assert!(this_computer(host, "DESK-7"), "{host}");
+        }
+        for host in ["nas", "192.168.1.20", "desk-70", "desk"] {
+            assert!(!this_computer(host, "DESK-7"), "{host}");
+        }
+        assert!(!this_computer("desk-7", ""));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_path_through_a_share_of_this_computer_is_not_a_name() {
+        for path in [
+            r"\\localhost\C$\Users\a.md",
+            r"\\127.0.0.1\C$\Users\a.md",
+            r"\\?\UNC\localhost\C$\Users\a.md",
+            r"\\.\UNC\localhost\C$\Users\a.md",
+        ] {
+            assert_eq!(super::unnamed(Path::new(path)), Some("is not a file name"), "{path}");
+        }
+        for path in [r"\\nas\share\a.md", r"\\?\UNC\nas\share\a.md", r"C:\Users\a.md"] {
+            assert_eq!(super::unnamed(Path::new(path)), None, "{path}");
+        }
     }
     #[test]
     fn a_device_name_is_reserved_however_it_is_written() {

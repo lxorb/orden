@@ -119,28 +119,29 @@ fn moved_by(
     }
     Ok(())
 }
-pub fn goes_into_itself(source: &Path, target: &Path) -> bool {
-    if crate::paths::inside(source, target) {
-        return true;
-    }
-    if !fs::symlink_metadata(source).is_ok_and(|kind| kind.is_dir()) {
-        return false;
-    }
-    let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else {
-        return false;
+pub fn into_itself(source: &Path, target: &Path) -> Result<(), String> {
+    let real_target = match (target.parent(), target.file_name()) {
+        (Some(parent), Some(name)) => crate::paths::real(parent).join(name),
+        _ => target.to_path_buf(),
     };
-    match (fs::canonicalize(source), fs::canonicalize(parent)) {
-        (Ok(source), Ok(parent)) => crate::paths::inside(&source, &parent.join(name)),
-        _ => false,
+    if let Some(why) = crate::paths::unnamed(&real_target) {
+        return Err(format!("{} {why}", target.display()));
     }
+    let folder = fs::symlink_metadata(source).is_ok_and(|kind| kind.is_dir());
+    if crate::paths::inside(source, target)
+        || (folder
+            && fs::canonicalize(source)
+                .is_ok_and(|source| crate::paths::inside(&source, &real_target)))
+    {
+        return Err(format!("{} cannot go inside itself", source.display()));
+    }
+    Ok(())
 }
 fn copy_or_nothing(source: &Path, target: &Path, links: Links) -> Result<(), String> {
     if fs::symlink_metadata(target).is_ok() {
         return Err("something already lives there".into());
     }
-    if goes_into_itself(source, target) {
-        return Err(format!("{} cannot go inside itself", source.display()));
-    }
+    into_itself(source, target)?;
     let mut made = false;
     copy_all(source, target, links, &mut made).inspect_err(|_| {
         if made {
@@ -253,7 +254,7 @@ impl Drop for Unreadable {
 #[cfg(test)]
 mod tests {
     use super::{
-        copy_whole, goes_into_itself, move_whole, moved_by, rename_new, taken_away, unreadable,
+        copy_whole, into_itself, move_whole, moved_by, rename_new, taken_away, unreadable,
     };
     use crate::paths::link_to;
     use std::fs;
@@ -420,10 +421,10 @@ mod tests {
         whole_trip(&source);
         let seen = dir.path().join("Seen");
         if link_to(&source, &seen) {
-            assert!(goes_into_itself(&source, &seen.join("assets").join("Trip")));
-            assert!(!goes_into_itself(&seen, &source.join("assets").join("Link")));
+            assert!(into_itself(&source, &seen.join("assets").join("Trip")).is_err());
+            assert!(into_itself(&seen, &source.join("assets").join("Link")).is_ok());
         }
-        assert!(!goes_into_itself(&source, &dir.path().join("Trip 2")));
+        assert!(into_itself(&source, &dir.path().join("Trip 2")).is_ok());
     }
     #[test]
     fn a_copy_never_writes_over_anything() {

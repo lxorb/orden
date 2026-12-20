@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager as _};
 
-use orden_base::paths::{folded, inside, path_key, spoken};
+use orden_base::paths::{folded, inside, path_key, unnamed};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Use {
@@ -124,17 +124,6 @@ pub(crate) fn judged(
     }
     Ok(path)
 }
-fn unnamed(path: &Path) -> Option<&'static str> {
-    if !spoken(path) {
-        return Some("is not a file name");
-    }
-    if cfg!(windows) && path.components().any(stripped_by_win32) {
-        return Some(
-            "ends a name in a dot or a space, which Windows drops: it would reach another file",
-        );
-    }
-    None
-}
 pub(crate) fn touched(
     fences: &Fences,
     real: &impl Fn(&Path) -> PathBuf,
@@ -179,9 +168,6 @@ pub(crate) fn refusals(fences: &Fences, real: &impl Fn(&Path) -> PathBuf) -> Vec
             Some(Refusal { path: one.display().to_string(), said })
         })
         .collect()
-}
-fn stripped_by_win32(part: Component) -> bool {
-    matches!(part, Component::Normal(name) if name.to_string_lossy().ends_with(['.', ' ']))
 }
 fn unseen(path: &Path) -> String {
     format!("{} is not in a folder a file explorer has shown", path.display())
@@ -242,8 +228,8 @@ fn fenced(
 }
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{judged, lent, stripped_by_win32, Explored, Fences, Use};
-    use std::path::{Component, Path, PathBuf};
+    use super::{judged, lent, Explored, Fences, Use};
+    use std::path::{Path, PathBuf};
 
     fn fences() -> Fences {
         Fences {
@@ -327,18 +313,6 @@ mod tests {
             Ok(PathBuf::from("/home/me/Music /a.mp3"))
         );
         assert!(judge(&seen, "/home/me/Music/a.mp3", Use::Look).is_err());
-    }
-    #[test]
-    fn a_name_windows_would_cut_short_is_known() {
-        let normal = |name: &'static str| Component::Normal(name.as_ref());
-        for name in ["a.", "a ", "a. .", "..."] {
-            assert!(stripped_by_win32(normal(name)), "{name:?}");
-        }
-        for name in ["a", "a.b", " a", ".a"] {
-            assert!(!stripped_by_win32(normal(name)), "{name:?}");
-        }
-        assert!(!stripped_by_win32(Component::ParentDir));
-        assert!(!stripped_by_win32(Component::CurDir));
     }
     #[test]
     fn a_path_is_judged_by_where_it_points() {

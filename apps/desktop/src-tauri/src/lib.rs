@@ -1793,3 +1793,166 @@ mod space_locks {
         assert!(late.is_empty(), "writes a space without its lock: {late:#?}");
     }
 }
+#[cfg(test)]
+mod inside_answers {
+    const INSIDE: &str = concat!("ins", "ide");
+    const ASKED: [&str; 2] = ["(", "_as("];
+    const ALLOWS: [(&str, &str); 21] = [
+        ("crates/base/src/paths.rs", "inside"),
+        ("crates/base/src/paths.rs", "judged_as"),
+        ("crates/base/src/paths.rs", "judged_space"),
+        ("crates/base/src/paths.rs", "reach"),
+        ("crates/base/src/paths.rs", "really_inside"),
+        ("crates/base/src/paths.rs", "same_path"),
+        ("crates/base/src/real.rs", "held_at"),
+        ("crates/documents/src/assets.rs", "asset_dir"),
+        ("crates/documents/src/dropped_paths.rs", "same_dropped"),
+        ("crates/documents/src/handed_pdfs.rs", "same_handed"),
+        ("crates/documents/src/pandoc.rs", "admitted"),
+        ("crates/explorer/src/explorer/bin.rs", "newest_from"),
+        ("crates/explorer/src/explorer/jobs.rs", "same"),
+        ("crates/import/src/obsidian_vaults.rs", "file_in"),
+        ("crates/import/src/obsidian_vaults.rs", "known"),
+        ("crates/notes/src/history.rs", "read_snapshot"),
+        ("crates/notes/src/space_watch.rs", "working_copy"),
+        ("crates/notes/src/themes.rs", "is_a_theme"),
+        ("crates/notes/src/trash.rs", "restore_target"),
+        ("crates/notes/src/tree.rs", "in_the_space"),
+        ("siri.rs", "inbox_in"),
+    ];
+    const REFUSES_AFTER_UNNAMED: [(&str, &str); 2] =
+        [("crates/base/src/carry.rs", "into_itself"), ("crates/base/src/paths.rs", "within")];
+    const REFUSES_JUDGED_KEPT_BY_REVIEW: [(&str, &str); 11] = [
+        ("crates/agents/src/working.rs", "kept"),
+        ("crates/base/src/paths.rs", "judged_below"),
+        ("crates/base/src/paths.rs", "judged_beyond"),
+        ("crates/base/src/paths.rs", "really_under"),
+        ("crates/base/src/paths.rs", "space_root"),
+        ("crates/explorer/src/explorer/jobs.rs", "planned_by"),
+        ("crates/explorer/src/explorer/reach.rs", "in_spaces"),
+        ("crates/explorer/src/explorer/reach.rs", "is_top"),
+        ("crates/explorer/src/explorer/reach.rs", "meets"),
+        ("crates/explorer/src/explorer/reach.rs", "stored"),
+        ("crates/notes/src/outside.rs", "spaces_outside"),
+    ];
+    fn said_of_paths(source: &str) -> Vec<&str> {
+        source
+            .match_indices("paths::")
+            .map(|(at, found)| {
+                let rest = &source[at + found.len()..];
+                &rest[..rest.find(';').unwrap_or(rest.len())]
+            })
+            .collect()
+    }
+    fn uses_inside(file: &str, source: &str) -> bool {
+        file == "crates/base/src/paths.rs"
+            || said_of_paths(source).iter().any(|said| {
+                said.starts_with('*')
+                    || said
+                        .split(|one: char| !(one.is_alphanumeric() || one == '_'))
+                        .any(|word| word == INSIDE)
+            })
+    }
+    fn calls(source: &str) -> Vec<usize> {
+        let mut found = Vec::new();
+        for tail in ASKED {
+            let asked = format!("{INSIDE}{tail}");
+            for (at, _) in source.match_indices(asked.as_str()) {
+                let before = &source[..at];
+                let called =
+                    !before.ends_with(|one: char| one.is_alphanumeric() || "_.".contains(one));
+                if called && !before.ends_with("fn ") {
+                    found.push(at);
+                }
+            }
+        }
+        found
+    }
+    fn asks_unnamed_first(body: &str) -> bool {
+        let Some(check) = body.find("unnamed(") else {
+            return false;
+        };
+        let start = body[..check].rfind('\n').map_or(0, |at| at + 1);
+        let end = body[check..].find('\n').map_or(body.len(), |at| check + at);
+        let line = body[start..end].trim();
+        let then = body[end..].trim_start();
+        let used = line.contains(")?")
+            || line.starts_with("return ")
+            || (line.starts_with("if ") && line.ends_with('{') && then.starts_with("return "));
+        used && calls(body).iter().all(|at| *at > check)
+    }
+    fn body(source: &str, from: usize) -> &str {
+        let open = from + source[from..].find('{').expect("a body");
+        let mut depth = 0;
+        for (at, one) in source[open..].char_indices() {
+            match one {
+                '{' => depth += 1,
+                '}' if depth == 1 => return &source[from..=open + at],
+                '}' => depth -= 1,
+                _ => {}
+            }
+        }
+        &source[from..]
+    }
+    fn callers() -> (Vec<(String, String, String)>, Vec<String>) {
+        let mut found: Vec<(String, String, String)> = Vec::new();
+        let mut renamed = Vec::new();
+        for (file, path) in crate::sources() {
+            if path.extension().is_none_or(|one| one != "rs") {
+                continue;
+            }
+            let whole = std::fs::read_to_string(&path).expect("a source");
+            let source = whole.split("\nmod tests {").next().unwrap_or_default();
+            let named_otherwise = source.contains("::paths as ")
+                || said_of_paths(source).iter().any(|said| {
+                    said.contains(&format!("{INSIDE} as ")) || said.contains("self as ")
+                });
+            if named_otherwise {
+                renamed.push(file.clone());
+            }
+            if !uses_inside(&file, source) {
+                continue;
+            }
+            for at in calls(source) {
+                let before = &source[..at];
+                let start = before
+                    .rmatch_indices("fn ")
+                    .map(|(at, _)| at)
+                    .find(|at| *at == 0 || before[..*at].ends_with(char::is_whitespace))
+                    .expect("a caller is a fn");
+                let name: String = before[start + 3..]
+                    .chars()
+                    .take_while(|one| one.is_alphanumeric() || *one == '_')
+                    .collect();
+                if !found.iter().any(|(one, named, _)| *one == file && *named == name) {
+                    found.push((file.clone(), name, body(source, start).to_owned()));
+                }
+            }
+        }
+        (found, renamed)
+    }
+    #[test]
+    fn every_caller_of_inside_says_whether_it_allows_or_refuses_and_a_refusal_asks_unnamed() {
+        let (found, renamed) = callers();
+        assert!(renamed.is_empty(), "call inside by its own name: {renamed:#?}");
+        let mut named: Vec<(&str, &str)> =
+            found.iter().map(|(file, name, _)| (file.as_str(), name.as_str())).collect();
+        let mut listed: Vec<(&str, &str)> = ALLOWS
+            .into_iter()
+            .chain(REFUSES_AFTER_UNNAMED)
+            .chain(REFUSES_JUDGED_KEPT_BY_REVIEW)
+            .collect();
+        named.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(named, listed, "say of each caller of inside whether it allows or refuses");
+        let unasked: Vec<String> = found
+            .iter()
+            .filter(|(file, name, body)| {
+                REFUSES_AFTER_UNNAMED.contains(&(file.as_str(), name.as_str()))
+                    && !asks_unnamed_first(body)
+            })
+            .map(|(file, name, _)| format!("{file} {name}"))
+            .collect();
+        assert!(unasked.is_empty(), "refuses by inside before unnamed is asked: {unasked:#?}");
+    }
+}

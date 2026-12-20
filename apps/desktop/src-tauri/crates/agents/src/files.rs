@@ -10,7 +10,7 @@ use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Mode, Scope};
 use crate::verbs::{Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp};
 use crate::Caller;
-use orden_base::paths::{linked, own_folders, real};
+use orden_base::paths::{linked, own_folders, placed, unnamed, Place, Rooted};
 use orden_base::trees::trees_of;
 
 const MOST_READ: usize = 1_000_000;
@@ -118,24 +118,15 @@ pub fn fenced_out(app: &AppHandle, path: &Path) -> Option<Answer> {
     behind_but_spaces(orden_base::paths::spaces_dir(app).ok().as_deref(), &own_folders(app), path)
 }
 pub fn behind_but_spaces(spaces: Option<&Path>, own: &[PathBuf], path: &Path) -> Option<Answer> {
-    let in_spaces = spaces.is_some_and(|spaces| {
-        orden_base::paths::inside(spaces, path)
-            && orden_base::paths::inside(&real(spaces), &real(path))
-    });
-    if in_spaces {
+    if spaces.is_some_and(|spaces| placed(spaces, path) == Place::In) {
         return None;
     }
     behind(own, path)
 }
 pub fn behind(fenced: &[PathBuf], path: &Path) -> Option<Answer> {
-    let real_path = real(path);
-    fenced
-        .iter()
-        .any(|fence| {
-            let real_fence = real(fence);
-            orden_base::paths::inside(fence, path) || orden_base::paths::inside(&real_fence, &real_path)
-        })
-        .then(|| {
+    match met(&rooted(fenced), path, false) {
+        Err(unread) => Some(unread),
+        Ok(hit) => hit.map(|_| {
             Answer::error(
                 Code::NotGranted,
                 format!(
@@ -143,7 +134,23 @@ pub fn behind(fenced: &[PathBuf], path: &Path) -> Option<Answer> {
                     path.display()
                 ),
             )
-        })
+        }),
+    }
+}
+fn rooted(fenced: &[PathBuf]) -> Vec<Rooted> {
+    fenced.iter().map(PathBuf::as_path).map(Rooted::of).collect()
+}
+fn met(walls: &[Rooted], path: &Path, whole: bool) -> Result<Option<usize>, Answer> {
+    let asked = Rooted::of(path);
+    if let Err(why) = on_this_computer(&asked.real().to_string_lossy()) {
+        return Err(Answer::error(Code::BadArguments, why));
+    }
+    if let Some(why) = unnamed(asked.real()) {
+        return Err(Answer::error(Code::BadArguments, format!("{} {why}", path.display())));
+    }
+    Ok(walls.iter().position(|wall| {
+        asked.within(wall) != Place::Out || (whole && wall.within(&asked) != Place::Out)
+    }))
 }
 fn reads(op: FilesOp) -> bool {
     matches!(op, FilesOp::Read | FilesOp::List | FilesOp::Search | FilesOp::Changes)
@@ -202,27 +209,24 @@ fn fences(app: &AppHandle) -> Vec<PathBuf> {
 }
 fn refused(fenced: &[PathBuf], op: FilesOp, path: &Path, to: Option<&Path>) -> Option<Answer> {
     let whole = matches!(op, FilesOp::Move | FilesOp::Copy | FilesOp::Delete);
-    let meets = |fence: &Path, one: &Path| {
-        orden_base::paths::inside(fence, one) || (whole && orden_base::paths::inside(one, fence))
-    };
-    let hit = std::iter::once(path).chain(to).find_map(|one| {
-        let real_one = real(one);
-        fenced.iter().find(|fence| {
-            meets(fence.as_path(), one) || meets(real(fence).as_path(), real_one.as_path())
-        })
-    })?;
-    let why = if fenced.first() == Some(hit) {
-        "is in your spaces: use read_note, write_note, move_file, trash_file or create_folder, which keep links, undo and sync right"
-    } else {
-        "holds Orden's own folder, with the agents' grants and the sites' cookies: no agent reaches it"
-    };
-    Some(Answer::error(Code::NotGranted, format!("{} {why}", path.display())))
-}
-fn fenced_off(fenced: &[PathBuf], real_fenced: &[PathBuf], path: &Path) -> bool {
-    fenced.iter().any(|fence| orden_base::paths::inside(fence, path)) || {
-        let real_path = real(path);
-        real_fenced.iter().any(|fence| orden_base::paths::inside(fence, &real_path))
+    let walls = rooted(fenced);
+    for one in std::iter::once(path).chain(to) {
+        let hit = match met(&walls, one, whole) {
+            Err(unread) => return Some(unread),
+            Ok(None) => continue,
+            Ok(Some(hit)) => hit,
+        };
+        let why = if hit == 0 {
+            "is in your spaces: use read_note, write_note, move_file, trash_file or create_folder, which keep links, undo and sync right"
+        } else {
+            "holds Orden's own folder, with the agents' grants and the sites' cookies: no agent reaches it"
+        };
+        return Some(Answer::error(Code::NotGranted, format!("{} {why}", path.display())));
     }
+    None
+}
+fn fenced_off(walls: &[Rooted], path: &Path) -> bool {
+    !matches!(met(walls, path, false), Ok(None))
 }
 fn question(
     app: &AppHandle,
@@ -398,10 +402,7 @@ fn needed(to: Option<&Path>) -> Result<&Path, String> {
     to.ok_or_else(|| "say where it goes, as to".to_owned())
 }
 fn outside_of<'a>(from: &Path, to: &'a Path) -> Result<&'a Path, String> {
-    if orden_base::carry::goes_into_itself(from, to) {
-        return Err(format!("{} cannot go inside itself", from.display()));
-    }
-    Ok(to)
+    orden_base::carry::into_itself(from, to).map(|()| to)
 }
 fn content(asked: &Files) -> Result<Vec<u8>, String> {
     let words =
@@ -497,7 +498,7 @@ fn walk(
     if !root.is_dir() {
         return Err(format!("{} is not a folder", root.display()));
     }
-    let real_fenced: Vec<PathBuf> = fenced.iter().map(PathBuf::as_path).map(real).collect();
+    let walls = rooted(fenced);
     let mut waiting = vec![root.to_path_buf()];
     let mut walked = 0;
     while let Some(folder) = waiting.pop() {
@@ -516,9 +517,7 @@ fn walk(
             };
             if found.kind == FileKind::Folder {
                 let name = one.file_name();
-                if !fenced_off(fenced, &real_fenced, &path)
-                    && !SKIPPED.iter().any(|skip| name == *skip)
-                {
+                if !fenced_off(&walls, &path) && !SKIPPED.iter().any(|skip| name == *skip) {
                     waiting.push(path);
                 }
                 continue;
@@ -596,6 +595,7 @@ pub fn hidden_within(root: &Path, path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orden_base::trees::trees_in;
 
     #[test]
     fn a_change_locks_every_path_it_touches_and_a_read_locks_none() {
@@ -806,6 +806,85 @@ mod tests {
         let found = done(&search, &root, None, &fenced).expect("searched");
         assert_eq!(found.entries.len(), 1);
         assert!(found.entries[0].path.ends_with("mine.txt"));
+    }
+    #[test]
+    fn a_name_shaped_like_a_short_alias_never_passes_the_fence() {
+        let (_dir, root) = temp();
+        let spaces = root.join("Documents").join("Orden");
+        let own = root.join("orden");
+        fs::create_dir_all(spaces.join("Work")).expect("a space");
+        fs::create_dir_all(&own).expect("orden's own folder");
+        let fenced = [spaces.clone(), own.clone()];
+        let mine = root.join("Documents").join("mine.md");
+        let grants = own.join("AGENTS~1.JSO");
+        for alias in
+            [spaces.join("Work").join("A~1.md"), spaces.join("NEW~1").join("a.md"), grants.clone()]
+        {
+            let said = alias.display().to_string();
+            assert!(refused(&fenced, FilesOp::Write, &alias, None).is_some(), "{said}");
+            assert!(refused(&fenced, FilesOp::Copy, &mine, Some(&alias)).is_some(), "{said}");
+            assert!(fenced_off(&rooted(&fenced), &alias), "{said}");
+        }
+        assert!(behind(&[own], &grants).is_some());
+        assert!(refused(&fenced, FilesOp::Write, &mine, None).is_none());
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_share_of_this_computer_never_passes_the_fence() {
+        let (_dir, root) = temp();
+        let spaces = orden_base::paths::real(&root.join("Orden"));
+        let own = orden_base::paths::real(&root.join("orden"));
+        fs::create_dir_all(spaces.join("Work")).expect("a space");
+        fs::create_dir_all(&own).expect("orden's own folder");
+        fs::write(spaces.join("Work").join("plan.md"), "plan").expect("a note");
+        fs::write(own.join("grants.json"), "{}").expect("the grants");
+        let fenced = [spaces.clone(), own.clone()];
+        let shared = |path: &Path, host: &str| {
+            let said = orden_base::real::plain(path).display().to_string();
+            PathBuf::from(format!(r"\\{host}\{}$\{}", &said[..1], &said[3..]))
+        };
+        for host in ["localhost", "127.0.0.1"] {
+            for path in [
+                shared(&spaces.join("Work").join("plan.md"), host),
+                shared(&spaces.join("Work").join("new.md"), host),
+                shared(&own.join("grants.json"), host),
+            ] {
+                let said = path.display().to_string();
+                assert!(refused(&fenced, FilesOp::Write, &path, None).is_some(), "{said}");
+                assert!(fenced_off(&rooted(&fenced), &path), "{said}");
+                assert!(behind(std::slice::from_ref(&own), &path).is_some(), "{said}");
+            }
+        }
+        let far = Path::new(r"\\nas.invalid\share\Orden");
+        assert!(fenced_off(&rooted(&fenced), far));
+        assert!(refused(&fenced, FilesOp::Read, far, None).is_some());
+    }
+    #[test]
+    fn a_copy_or_move_never_goes_into_a_short_alias_below_itself() {
+        let (_dir, root) = temp();
+        let from = root.join("from");
+        fs::create_dir_all(&from).expect("a folder");
+        fs::write(from.join("a.txt"), "a").expect("a file");
+        let alias = from.join("SUB~1");
+        for (op, to) in [(FilesOp::Copy, alias.clone()), (FilesOp::Move, alias.join("deeper"))] {
+            let why = done(&files(op, &from), &from, Some(&to), &[]).expect_err("into itself");
+            assert!(why.contains("inside itself") || why.ends_with("is not a file name"), "{why}");
+        }
+        assert_eq!(fs::read_dir(&from).expect("the folder").count(), 1);
+    }
+    #[test]
+    fn a_change_into_a_space_is_refused_or_takes_the_space_s_lock() {
+        let (_dir, root) = temp();
+        let spaces = root.join("Orden");
+        let work = spaces.join("Work");
+        fs::create_dir_all(&work).expect("a space");
+        let fenced = [spaces.clone()];
+        let unlocked = trees_in(Some(&spaces), &[] as &[&Path]);
+        for path in [work.join("A~1.md"), work.join("SUB~1").join("a.md"), spaces.join("NEW~1")] {
+            let locked = trees_in(Some(&spaces), &[&path]).inside_spaces() != unlocked;
+            let stopped = refused(&fenced, FilesOp::Write, &path, None).is_some();
+            assert!(locked || stopped, "{}", path.display());
+        }
     }
     #[cfg(unix)]
     #[test]

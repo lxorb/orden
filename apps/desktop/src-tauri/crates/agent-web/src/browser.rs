@@ -17,6 +17,7 @@ use orden_agents::verbs::{
     World, EVENT,
 };
 use orden_agents::Caller;
+use orden_base::paths::{placed, Place as Placed};
 
 const WAIT: Duration = Duration::from_secs(30);
 const LONGEST_WAIT: Duration = Duration::from_secs(120);
@@ -1177,7 +1178,7 @@ fn files_of(
             if matches!(caller, Caller::Agent(_)) && twin.is_none() {
                 handed_from_own(root.as_deref(), &orden_base::paths::own_folders(app), &path)?;
             }
-            let mut inside = orden_base::paths::in_spaces(app, &path.to_string_lossy()).is_ok();
+            let mut inside = in_the_spaces(root.as_deref(), &path)?;
             if let (Caller::Agent(grant), Some(root)) = (caller, &root) {
                 if inside && beyond_the_grant(root, &logical, &grant.spaces) {
                     return Err(absent());
@@ -1202,12 +1203,19 @@ fn files_of(
         })
         .collect()
 }
+fn in_the_spaces(root: Option<&Path>, path: &Path) -> Result<bool, Answer> {
+    match root.map(|root| placed(root, path)) {
+        Some(Placed::In) => Ok(true),
+        Some(Placed::Out) | None => Ok(false),
+        Some(Placed::Unsure) => Err(locked(path)),
+    }
+}
+fn locked(path: &Path) -> Answer {
+    Answer::error(Code::Denied, format!("{} is locked away from agents", path.display()))
+}
 fn kept_from_agents(app: &AppHandle, root: Option<&Path>, path: &Path) -> Result<(), Answer> {
     if root.is_some_and(|root| hidden_within(root, path)) || !may_hand(app, path) {
-        return Err(Answer::error(
-            Code::Denied,
-            format!("{} is locked away from agents", path.display()),
-        ));
+        return Err(locked(path));
     }
     Ok(())
 }
@@ -1248,9 +1256,40 @@ mod tests {
     #[cfg(unix)]
     use super::handed_from_own;
     use super::{
-        beyond_the_grant, handing_granted, hidden_within, modifiers, plainly, policy, question_key,
-        seen, Act, Caller, Facts, Grant, Scope,
+        beyond_the_grant, handing_granted, hidden_within, in_the_spaces, modifiers, plainly,
+        policy, question_key, seen, Act, Caller, Facts, Grant, Scope,
     };
+
+    #[test]
+    fn a_file_of_the_spaces_handed_by_another_spelling_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("Orden");
+        let work = root.join("Work");
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::write(work.join("Secret Plan.md"), "plan").unwrap();
+        std::fs::write(dir.path().join("free.md"), "free").unwrap();
+        let door = dir.path().join("door");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&work, &door).unwrap();
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(&door)
+                .arg(&work)
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        assert!(matches!(in_the_spaces(Some(&root), &work.join("Secret Plan.md")), Ok(true)));
+        assert!(matches!(in_the_spaces(Some(&root), &dir.path().join("free.md")), Ok(false)));
+        assert!(in_the_spaces(Some(&root), &door.join("Secret Plan.md")).is_err());
+        if cfg!(windows) {
+            for asked in [work.join("SECRET~1.MD"), work.join("Secret Plan.md:x")] {
+                assert!(in_the_spaces(Some(&root), &asked).is_err(), "{}", asked.display());
+            }
+        }
+    }
 
     #[cfg(unix)]
     #[test]

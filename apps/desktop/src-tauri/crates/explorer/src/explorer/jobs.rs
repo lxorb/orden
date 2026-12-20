@@ -252,7 +252,7 @@ fn planned_by(
             first_spot(to, is_file, |one| !taken(one, is_file) && !landing.contains(&path_key(one)))
         };
         let mut to = folder.join(name);
-        if orden_base::carry::goes_into_itself(from, folder) {
+        if orden_base::carry::into_itself(from, folder).is_err() {
             out.failed.push(failed(from, "a folder cannot go inside itself".to_owned()));
             continue;
         }
@@ -489,7 +489,8 @@ fn put_all(
             out.failed.push(failed(&from, format!("{} is there already", to.display())));
             continue;
         }
-        if to.parent().is_some_and(|folder| orden_base::carry::goes_into_itself(&from, folder)) {
+        if to.parent().is_some_and(|folder| orden_base::carry::into_itself(&from, folder).is_err())
+        {
             out.failed.push(failed(&from, "a folder cannot go inside itself".to_owned()));
             continue;
         }
