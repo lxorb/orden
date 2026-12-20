@@ -1932,7 +1932,6 @@
   "apps/desktop/src/lib/tasks-views/src/TodosPanel.svelte": {
     "hand-made": 1,
     "icon": 2,
-    "kit-name": 1,
     "new-style": 1,
     "radius": 1,
     "spacing": 1
