@@ -635,6 +635,23 @@
   min-width: 100%;
   max-width: 100%;
 }
+#write > .orden-table-wrap {
+  --reach: calc(100% + max(var(--space-5), (100cqi - 100%) / 2 - var(--block-room)));
+  width: max-content;
+  min-width: var(--reach);
+  max-width: calc(var(--reach) + max(0px, (100cqi - 100%) / 2 - var(--fold-room, var(--block-room))));
+  inset-inline-start: var(--reach);
+  translate: -100%;
+  pointer-events: none;
+}
+#write > .orden-table-wrap:dir(rtl) {
+  translate: 100%;
+}
+#write > .orden-table-wrap > .orden-table-scroll {
+  min-width: min(100%, 2 * (100% + var(--block-room)) - 100cqi + var(--space-5));
+  max-width: 100%;
+  pointer-events: auto;
+}
 #write table.orden-table {
   display: table;
   width: auto;
@@ -860,6 +877,13 @@
   top: 0;
   width: 16px;
   margin-inline-start: 4px;
+}
+.orden-table-add-column::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 100%;
+  width: 4px;
 }
 .orden-table-add svg {
   width: 10px;

@@ -211,11 +211,13 @@ select option {
   color: var(--text);
 }
 #write {
+  --page-start: max(var(--space-5), var(--inset-left));
+  --page-end: max(var(--space-5), var(--inset-right));
   max-width: var(--measure);
   margin: 0 auto;
   padding: var(--space-7) var(--space-5) 45vh;
-  padding-inline-start: max(var(--space-5), var(--inset-left));
-  padding-inline-end: max(var(--space-5), var(--inset-right));
+  padding-inline-start: var(--page-start);
+  padding-inline-end: var(--page-end);
   font-family: var(--font-content);
   font-size: var(--text-content);
   line-height: var(--leading-content);
@@ -2093,6 +2095,16 @@ select:focus-visible,
 @container reading (width > 0) {
   #write .reading-table {
     max-width: calc(100% + max(0px, (100cqi - 100%) / 2 - var(--space-5)));
+  }
+  #write > .reading-table {
+    --column: calc(min(var(--measure), 100cqi) - var(--page-start) - var(--page-end));
+    --past: calc(var(--column) + max(0px, (100cqi - var(--column)) / 2 - var(--space-5)) - 100%);
+    position: relative;
+    max-width: calc(100% + 2 * max(0px, (100cqi - 100%) / 2 - var(--space-5)));
+    translate: min(0px, var(--past));
+  }
+  #write > .reading-table:dir(rtl) {
+    translate: max(0px, -1 * var(--past));
   }
 }
 #write .reading-table > table {
