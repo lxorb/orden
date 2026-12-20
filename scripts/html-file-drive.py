@@ -38,6 +38,21 @@ def shown(app, title: str, seconds: float = 30, named: str | None = None) -> str
                     return ""
         time.sleep(0.5)
     return f"no web tab showed {title} in {seconds:.0f} s, the web tabs are {tabs}"
+def tab_of(app, named: str) -> str | None:
+    return app.eval(
+        "return orden.workspace.tabs.find((t) => t.kind === 'web'"
+        " && decodeURIComponent(orden.pages.of(t.id).url ?? '').endsWith(%s))?.id ?? null" % json.dumps(f"/{named}")
+    )
+def drawn(app, tab: str, title: str, seconds: float = 30) -> str:
+    said = (
+        f"const tab = {json.dumps(tab)};"
+        " const look = String(await window.__TAURI_INTERNALS__.invoke('web_look', { tab }).then((l) => l.url, (e) => 'no look: ' + e));"
+    )
+    look = app.until(f"{said} return orden.pages.of(tab).title === {json.dumps(title)} && look.startsWith('file:') ? look : false", seconds)
+    if isinstance(look, str):
+        print(f"{title}: its tab shows {look}", flush=True)
+        return ""
+    return f"its tab {tab} did not draw {title} in {seconds:.0f} s: {app.eval(f'{said} return [orden.pages.of(tab).title, look]')}"
 def apart(exe: pathlib.Path, env: dict[str, str], outside: pathlib.Path) -> list[str]:
     alone = tempfile.mkdtemp(prefix="orden-html-config-")
     other = {name: value for name, value in env.items() if name != "DBUS_SESSION_BUS_ADDRESS"}
@@ -85,6 +100,18 @@ def two_at_once(
         for one in files:
             if why := shown(app, one.name, 90, one.name):
                 wrong.append(f"an HTML file of one of two Ordens started at once was not opened: {why}")
+        if wrong:
+            return wrong
+        tabs = {tab_of(app, one.name): one for one in files}
+        front = app.eval("return orden.workspace.activeTabId")
+        if front not in tabs:
+            return [f"of two HTML files handed to a starting Orden at once, neither is in front: {front}, {tabs}"]
+        for tab in sorted(tabs, key=lambda one: one != front):
+            if tab != front:
+                app.eval(f"orden.workspace.activate({json.dumps(tab)}); return true")
+            if why := drawn(app, tab, f"{tabs[tab].stem} page"):
+                where = "in front" if tab == front else "shown after it"
+                wrong.append(f"of two HTML files handed to a starting Orden at once, the one {where} is not drawn: {why}")
     finally:
         for one in starts:
             if one.poll() is None:
