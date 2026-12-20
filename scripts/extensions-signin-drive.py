@@ -16,7 +16,7 @@ import traceback
 from typing import Any
 from devtools import Session, targets
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, forward
+from native_app import App, config_of, endpoint, forward, quit_as_a_person
 
 KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwdo9/Kh8CEYCi0o8S9p3h8xS0iUJLIGLTqGEgqlR1/fvCT2+3+E43pV1DEN5FegPtcQCLOcsxu2NxGndyfSos1iC+zAJ0ZMGRzA+p0sb8IXArLoF7NqwoACB9YL2WgRBI5TIHkhmCumCKhMDPu95EMbP9fIh6a+beOSvOlf5l/XHe389VT3du2Ye/jePST83N8kvsaO1ZXDSeEqRkUDO9+ZbK6xtSeNYP3Wq6fUoJR/nKrXGIsrjvFwVL7y1dl95l755DojljjaJggd4C5Zebp37Wu97f8IXWKosHW6SuqmAD4C5SQgRc0MzEVirC4aETcrMb+pZpWayKecbd71dNQIDAQAB"
 ID = "kjoieacefidgoibopehdfpkabkpahcma"
@@ -397,20 +397,15 @@ def later(it: Drive) -> None:
     said = it.eval(f"return await window.__TAURI_INTERNALS__.invoke('extensions_remove', {{ id: {json.dumps(PASS)} }}).then(() => 'done', (error) => 'ERR ' + error)", 120)
     if said != "done":
         it.fail(f"Proton Pass could not be removed: {said}")
-    def why() -> str:
-        log = pathlib.Path(str(it.eval("return await window.__TAURI_INTERNALS__.invoke('log_dir')", 20)))
-        said = [line[:400] for line in log.read_text(encoding="utf-8", errors="replace").splitlines() if "extensions:" in line][-30:]
-        entries = {}
-        for file in sorted((it.config / "chromium").glob("**/*Preferences")):
-            one = json.loads(file.read_text(encoding="utf-8")).get("extensions", {}).get("settings", {}).get(PASS)
-            if one:
-                entries[str(file.relative_to(it.config / "chromium"))] = {key: one.get(key) for key in ("location", "path", "state", "disable_reasons")}
-        folder = it.config / "extensions" / PASS
-        return f"Proton Pass is still kept after its removal: {json.dumps(entries)}, its folder {'stays' if folder.exists() else 'is gone'}, the log says {json.dumps(said)}"
-    it.until(lambda: not held_by(it, PASS) and "gone", 60, why)
-    live = [one.get("url") for one in it.every() if str(one.get("url", "")).startswith(f"chrome-extension://{PASS}/")]
-    if live:
-        it.fail(f"Proton Pass still runs after its removal: {live}")
+    def live() -> list[Any]:
+        return [one.get("url") for one in it.every() if str(one.get("url", "")).startswith(f"chrome-extension://{PASS}/")]
+    it.until(lambda: not live() and "gone", 20, lambda: f"Proton Pass still runs after its removal: {live()}")
+    assert it.process is not None
+    if why := quit_as_a_person(it.process, 60):
+        it.fail(f"Orden did not quit cleanly, so what each web data keeps is not known: {why}")
+    it.process = None
+    if kept := held_by(it, PASS):
+        it.fail(f"Proton Pass is still kept by {kept} after its removal")
     print("Proton Pass is gone from every web data", flush=True)
 def main() -> int:
     parser = argparse.ArgumentParser()
