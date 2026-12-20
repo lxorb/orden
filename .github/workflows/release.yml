@@ -264,8 +264,24 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
-      - name: Apple signing
+      - name: Build the app
         shell: bash
+        env:
+          ROLLING: ${{ needs.version.outputs.rolling }}
+          ORDEN_RELEASE: ${{ (needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-')) && 'stable' || ((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/unstable') && 'unstable' || '') }}
+        run: |
+          source scripts/edge-profile.sh
+          bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle \
+            --ignore-version-mismatches \
+            --config '{"version":"${{ needs.version.outputs.version }}"}'
+
+      - name: The bundler, as its lock pins it
+        working-directory: scripts/signer
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Bundle, sign and notarize
+        shell: bash
+        working-directory: apps/desktop
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -274,29 +290,16 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          [ -n "$APPLE_CERTIFICATE" ] || exit 0
-          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-            value="${!name}"
-            [ -n "$value" ] || continue
-            echo "::add-mask::$value"
-            { echo "$name<<__orden_eof__"; echo "$value"; echo "__orden_eof__"; } >> "$GITHUB_ENV"
-          done
-
-      - name: Build the app
-        shell: bash
-        env:
-          ROLLING: ${{ needs.version.outputs.rolling }}
-          ORDEN_RELEASE: ${{ (needs.version.outputs.rolling == 'false' && !contains(needs.version.outputs.version, '-')) && 'stable' || ((startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/unstable') && 'unstable' || '') }}
-        run: |
-          source scripts/edge-profile.sh
+          apple=(APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID)
+          [ -n "$APPLE_CERTIFICATE" ] || unset "${apple[@]}"
+          for name in "${apple[@]}"; do [ -n "${!name}" ] || unset "$name"; done
+          tauri=(node ../../scripts/signer/node_modules/@tauri-apps/cli/tauri.js)
           export TAURI_SIGNING_PRIVATE_KEY="$RUNNER_TEMP/stand-in.key" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
-          bash scripts/linux-cef.sh tauri signer generate --ci -f -w "$TAURI_SIGNING_PRIVATE_KEY" >/dev/null
-          bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} \
-            --ignore-version-mismatches \
-            --config '{"version":"${{ needs.version.outputs.version }}"}'
-          app=$(ls -d apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
+          "${tauri[@]}" signer generate --ci -f -w "$TAURI_SIGNING_PRIVATE_KEY" >/dev/null
+          "${tauri[@]}" bundle --target ${{ matrix.target }} --config '{"version":"${{ needs.version.outputs.version }}"}'
+          app=$(ls -d src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
           ls "$app/Contents/Frameworks"
-          du -sh "$app" apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          du -sh "$app" src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
 
       - name: Orden downloads and starts OpenCode
         shell: bash
@@ -356,6 +359,7 @@ jobs:
     needs: [version, build, mac]
     if: ${{ !cancelled() && needs.build.result != 'failure' && needs.mac.result != 'failure' && (needs.build.result == 'success' || needs.mac.result == 'success') }}
     runs-on: ubuntu-latest
+    environment: update-signing
     permissions:
       contents: read
     steps:
@@ -587,7 +591,6 @@ jobs:
       contents: read
     env:
       GH_TOKEN: ${{ github.token }}
-      ISSUES_TOKEN: ${{ secrets.NIGHTLY_ISSUES_TOKEN }}
       ISSUE: 1451
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -595,6 +598,8 @@ jobs:
           sparse-checkout: scripts
 
       - name: Say so on the issue that collects failed releases
+        env:
+          ISSUES_TOKEN: ${{ secrets.NIGHTLY_ISSUES_TOKEN }}
         run: |
           edge=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/edge" --jq '"\(.name): \(.body)"' 2>/dev/null || echo "no edge release")
           DETAIL="Edge is now $edge" bash scripts/report-failed-run.sh

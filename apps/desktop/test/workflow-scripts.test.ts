@@ -238,11 +238,139 @@ test('the update signing key reaches only the sign job, on its own runner, which
     'needs',
     'if',
     'runs-on',
+    'environment',
     'permissions',
     'steps',
   ])
+  expect(sign).toContain('\n    environment: update-signing\n')
   const steps = sign.split(/\n {6}- /).slice(1)
   expect(steps.map((step) => SIGN_STEPS.findIndex((shape) => shape.test(step.trimEnd())))).toEqual([0, 1, 2, 3, 4, 5])
+})
+const SECRETS: Record<string, string[]> = {
+  'agents.yml report': ['inherit'],
+  'apt.yml gate': ['APT_SIGNING_KEY', 'CLOUDFLARE_API_TOKEN', 'PACKAGING_TOKEN'],
+  'apt.yml move': ['APT_SIGNING_KEY', 'PACKAGING_TOKEN'],
+  'apt.yml publish': ['APT_SIGNING_KEY', 'CLOUDFLARE_API_TOKEN'],
+  'check.yml deploy': ['CLOUDFLARE_API_TOKEN'],
+  'check.yml report': ['inherit'],
+  'cla.yml cla': ['GITHUB_TOKEN'],
+  'drives.yml report': ['NIGHTLY_ISSUES_TOKEN'],
+  'edge.yml report': ['inherit'],
+  'nightly-report.yml report': ['NIGHTLY_ISSUES_TOKEN'],
+  'packaging-bump.yml land': ['PACKAGING_PR_TOKEN'],
+  'phone.yml android': ['GOOGLE_SERVICES_JSON'],
+  'publish-linux.yml snap': ['inherit'],
+  'publish-mobile.yml android': ['ANDROID_KEYSTORE', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'GOOGLE_SERVICES_JSON'],
+  'publish-mobile.yml gates': ['GOOGLE_SERVICES_JSON'],
+  'publish-mobile.yml gates-told': ['inherit'],
+  'publish-mobile.yml ios': ['APPLE_DEVELOPMENT_TEAM'],
+  'publish.yml apt': ['inherit'],
+  'publish.yml chocolatey': ['CHOCOLATEY_API_KEY'],
+  'publish.yml gate': ['CHOCOLATEY_API_KEY', 'PACKAGING_TOKEN', 'WINGET_TOKEN'],
+  'publish.yml homebrew': ['PACKAGING_TOKEN'],
+  'publish.yml rpm': ['inherit'],
+  'publish.yml scoop': ['PACKAGING_TOKEN'],
+  'publish.yml winget': ['WINGET_TOKEN'],
+  'release.yml apt': ['inherit'],
+  'release.yml failed': ['NIGHTLY_ISSUES_TOKEN'],
+  'release.yml linux': ['inherit'],
+  'release.yml mac': [
+    'APPLE_CERTIFICATE',
+    'APPLE_CERTIFICATE_PASSWORD',
+    'APPLE_ID',
+    'APPLE_PASSWORD',
+    'APPLE_SIGNING_IDENTITY',
+    'APPLE_TEAM_ID',
+  ],
+  'release.yml rpm': ['inherit'],
+  'release.yml sign': ['TAURI_SIGNING_PRIVATE_KEY'],
+  'release.yml snap': ['inherit'],
+  'rpm.yml gate': ['APT_SIGNING_KEY', 'CLOUDFLARE_API_TOKEN'],
+  'rpm.yml publish': ['CLOUDFLARE_API_TOKEN'],
+  'rpm.yml write': ['APT_SIGNING_KEY'],
+  'site.yml deploy': ['CLOUDFLARE_API_TOKEN'],
+  'snap.yml snap': ['SNAPCRAFT_STORE_CREDENTIALS'],
+  'walks.yml report': ['inherit'],
+  'web-unstable.yml deploy': ['CLOUDFLARE_API_TOKEN'],
+}
+const jobsOf = (name: string) => {
+  const text = readFileSync(join(WORKFLOWS, name), 'utf8')
+  return text
+    .slice(text.indexOf('\njobs:\n'))
+    .split(/\n(?= {2}[\w-]+:\s*$)/m)
+    .slice(1)
+    .map((job) => ({ name: job.trimStart().split(':')[0] ?? '', job }))
+}
+test('each secret is named only by the jobs listed for it, so a job that starts to take one, or a new secret, fails here (lxorb/orden-issues#2319)', () => {
+  const named = readdirSync(WORKFLOWS)
+    .filter((name) => name.endsWith('.yml'))
+    .flatMap((file) =>
+      jobsOf(file).map(({ name, job }) => [
+        `${file} ${name}`,
+        [...new Set([...job.matchAll(/secrets\.(\w+)|secrets: (inherit)/g)].map(([, secret, all]) => secret ?? all))],
+      ]),
+    )
+    .filter(([, secrets]) => secrets.length > 0)
+  expect(Object.fromEntries(named.map(([who, secrets]) => [who, [...secrets].sort()]))).toEqual(SECRETS)
+})
+test('in the release, a secret reaches one step of the repo’s own commands through its env and goes no further, and the Apple ones reach only the bundler their lock pins, after the build (lxorb/orden-issues#2319)', () => {
+  const handed = jobsOf('release.yml').flatMap(({ name, job }) => {
+    const [head = '', ...steps] = job.split(/\n {6}- /)
+    return [
+      ...(/secrets\.\w+/.test(head) ? [`${name}: the job's own keys`] : []),
+      ...steps
+        .filter((step) => /secrets\.\w+/.test(step))
+        .filter(
+          (step) =>
+            !/\n {8}env:\n/.test(step) ||
+            !/\n {8}run: /.test(step) ||
+            /^uses: |\n {8}uses: |GITHUB_ENV|GITHUB_OUTPUT/.test(step) ||
+            step
+              .split('\n')
+              .filter((line) => line.includes('secrets.'))
+              .some((line) => !/^ {10}\w+: \$\{\{ secrets\.\w+ \}\}$/.test(line)),
+        )
+        .map((step) => `${name}: ${step.split('\n')[0]}`),
+    ]
+  })
+  expect(handed).toEqual([])
+  const mac = jobsOf('release.yml').find(({ name }) => name === 'mac')?.job ?? ''
+  const steps = mac.split(/\n {6}- /).slice(1)
+  const at = (test: (step: string) => boolean) => steps.findIndex(test)
+  const built = at((step) => /tauri build --target \$\{\{ matrix\.target \}\} --no-bundle\b/.test(step))
+  const locked = at((step) =>
+    step.includes('working-directory: scripts/signer\n        run: npm ci --ignore-scripts --no-audit --no-fund'),
+  )
+  const apple = steps.filter((step) => step.includes('secrets.APPLE_'))
+  expect(apple).toHaveLength(1)
+  const bundled = steps.indexOf(apple[0] ?? '')
+  expect([built >= 0, built < locked, locked < bundled]).toEqual([true, true, true])
+  expect(apple[0]).toContain('tauri=(node ../../scripts/signer/node_modules/@tauri-apps/cli/tauri.js)\n')
+  expect(apple[0]).toContain('"${tauri[@]}" bundle --target ')
+  expect(apple[0]).not.toMatch(/\bnpx\b|linux-cef\.sh|\bpnpm\b|tauri build\b/)
+})
+const WRITES: Record<string, string[]> = {
+  draft: ['contents: write'],
+  caches: ['actions: write'],
+  publish: ['contents: write', 'actions: write'],
+  'nix-edge': ['contents: write'],
+}
+test('every job of the release says what its token may do, and only the jobs that publish, draft or prune may write (lxorb/orden-issues#2319)', () => {
+  const release = readFileSync(join(WORKFLOWS, 'release.yml'), 'utf8')
+  expect(release).toContain('\npermissions:\n  contents: read\n\njobs:\n')
+  const jobs = jobsOf('release.yml').map(({ name, job }) => ({
+    name,
+    permissions: /\n {4}permissions:((?: \{\})|(?:\n {6}[\w-]+: \w+)+)/.exec(job)?.[1] ?? 'none said',
+  }))
+  expect(jobs.filter(({ permissions }) => permissions === 'none said').map(({ name }) => name)).toEqual([])
+  expect(
+    Object.fromEntries(
+      jobs
+        .map(({ name, permissions }) => [name, permissions.split('\n').map((line) => line.trim())] as const)
+        .map(([name, lines]) => [name, lines.filter((line) => line.endsWith(': write'))] as const)
+        .filter(([, writes]) => writes.length > 0),
+    ),
+  ).toEqual(WRITES)
 })
 test('publish waits for the sign job, drops every signature a build made, and takes only the sign job’s once they all hold, before it writes latest.json or uploads (lxorb/orden-issues#2310)', () => {
   const publish =
