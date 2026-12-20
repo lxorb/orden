@@ -296,6 +296,25 @@ mod tests {
         assert!(file_in(&vault, "Notes").is_err());
         assert!(file_in(&vault, "Missing.md").is_err());
     }
+    #[cfg(unix)]
+    #[test]
+    fn a_link_out_of_the_vault_is_neither_listed_nor_read() {
+        let here = tempfile::tempdir().expect("a folder");
+        let vault = here.path().join("Vault");
+        let away = here.path().join("Away");
+        fs::create_dir_all(vault.join("Bilder")).expect("folders");
+        fs::create_dir_all(&away).expect("a folder beside it");
+        fs::write(vault.join("Bilder/kept.png"), "png").expect("a picture");
+        fs::write(away.join("secret.png"), "no").expect("a file beside it");
+        std::os::unix::fs::symlink(away.join("secret.png"), vault.join("Bilder/secret.png"))
+            .expect("a file link");
+        std::os::unix::fs::symlink(&away, vault.join("Away")).expect("a folder link");
+        let listed: Vec<String> = files_of(&vault).into_iter().map(|one| one.path).collect();
+        assert_eq!(listed, vec!["Bilder/kept.png".to_string()]);
+        assert!(file_in(&vault, "Bilder/kept.png").is_ok());
+        assert!(file_in(&vault, "Bilder/secret.png").is_err());
+        assert!(file_in(&vault, "Away/secret.png").is_err());
+    }
     #[test]
     fn the_walk_leaves_the_big_folders_apps_keep_and_lists_the_rest_for_the_import_to_judge() {
         let here = tempfile::tempdir().expect("a folder");
