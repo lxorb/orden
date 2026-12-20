@@ -1,5 +1,6 @@
 import { AGENT_WINDOW_VERBS, BROWSER_VERBS } from '../../../agent-protocol/src/api'
 import { occurrenceField, type Todo } from '../../../tasks-model/src/api'
+import { prompt } from '../../../ui-kit/src/api'
 import { DEFAULT_ASK, TASK_TOOLS, type TaskTool, taskAsk, taskMode, taskUses } from './prefs'
 
 const FINISH = [
@@ -37,6 +38,7 @@ export const reachOf = (on: readonly TaskTool[]): string[] => [
 ]
 export async function doWithAi(todo: Todo, space: string): Promise<boolean> {
   if (todo.done || space === '') return false
+  if (!(await prompt.confirm({ title: todo.title, confirmLabel: 'Do with AI' }))) return false
   const { chat } = await import('./chat.svelte')
   const only = reachOf(TASK_TOOLS.filter(taskUses))
   void chat.startAside(space, todo.title, taskMode(), askOf(todo, taskAsk()), only).catch(() => undefined)
