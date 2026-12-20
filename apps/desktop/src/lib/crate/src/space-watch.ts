@@ -5,6 +5,7 @@ export interface Listed {
   dir: boolean
   size: number
   mtime: number
+  mark?: string
   id: string | null
   unlisted?: true
 }
@@ -87,7 +88,15 @@ function listedOf(value: unknown): Listed | null {
     return null
   }
   if (!identity(id)) return null
-  return { path, dir, size, mtime, id, ...(value.unlisted === true ? { unlisted: true } : {}) }
+  return {
+    path,
+    dir,
+    size,
+    mtime,
+    ...(typeof value.mark === 'string' ? { mark: value.mark } : {}),
+    id,
+    ...(value.unlisted === true ? { unlisted: true } : {}),
+  }
 }
 function changeOf(value: unknown): SpaceChange | null {
   if (!record(value)) return null

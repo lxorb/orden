@@ -16,6 +16,7 @@ export interface Stamp {
   size: number
   mtime: number
   ctime: number
+  mark?: string
 }
 export interface ScannedRows {
   front: string | null

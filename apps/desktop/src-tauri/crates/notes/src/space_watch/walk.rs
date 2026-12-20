@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::identity::{device, identity};
 use crate::tree::MAX_ENTRIES;
@@ -12,9 +13,36 @@ pub struct Found {
     pub dir: bool,
     pub size: u64,
     pub mtime: u64,
-    pub stamp: u128,
+    pub mark: Option<String>,
     pub id: Option<String>,
     pub unlisted: bool,
+}
+const SETTLED: Duration = Duration::from_secs(3);
+#[cfg(not(any(test, feature = "testing")))]
+fn now() -> SystemTime {
+    SystemTime::now()
+}
+#[cfg(any(test, feature = "testing"))]
+fn now() -> SystemTime {
+    SystemTime::now() + SETTLED
+}
+pub fn mark_of(meta: &fs::Metadata) -> Option<String> {
+    mark_at(meta, now())
+}
+fn mark_at(meta: &fs::Metadata, now: SystemTime) -> Option<String> {
+    let modified = meta.modified().ok()?;
+    let mark =
+        format!("{:x}:{:x}", meta.len(), modified.duration_since(UNIX_EPOCH).ok()?.as_nanos());
+    #[cfg(unix)]
+    let (mark, last) = {
+        use std::os::unix::fs::MetadataExt;
+        let secs = u64::try_from(meta.ctime()).ok()?;
+        let changed = UNIX_EPOCH + Duration::new(secs, u32::try_from(meta.ctime_nsec()).ok()?);
+        (format!("{mark}:{:x}.{:x}", meta.ctime(), meta.ctime_nsec()), changed.max(modified))
+    };
+    #[cfg(not(unix))]
+    let last = modified;
+    (now.duration_since(last).ok()? >= SETTLED).then_some(mark)
 }
 pub fn ignored(name: &str) -> bool {
     name.starts_with('.')
@@ -34,10 +62,14 @@ pub fn ignored_path(rel: &Path) -> bool {
     rel.components().any(|part| part.as_os_str().to_str().is_none_or(ignored))
 }
 pub fn found(root: &Path, rel: &Path) -> Option<Found> {
-    looked(root, rel).ok().flatten()
+    looked(root, rel).ok().flatten().map(|one| identified(root, one))
 }
 pub fn found_hidden(root: &Path, rel: &Path) -> Option<Found> {
-    measured(root, rel).ok().flatten()
+    measured(root, rel).ok().flatten().map(|one| identified(root, one))
+}
+fn identified(root: &Path, mut one: Found) -> Found {
+    one.id = identity(&root.join(&one.rel));
+    one
 }
 fn looked(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
     if ignored_path(rel) {
@@ -63,12 +95,8 @@ fn measured(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
         dir: meta.is_dir(),
         size: if meta.is_dir() { 0 } else { meta.len() },
         mtime: clock::of(meta.modified().ok()),
-        stamp: meta
-            .modified()
-            .ok()
-            .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |since| since.as_nanos()),
-        id: identity(&path),
+        mark: if meta.is_dir() { None } else { mark_of(&meta) },
+        id: None,
         unlisted: false,
     }))
 }
@@ -101,19 +129,28 @@ pub fn present(root: &Path, rel: &Path) -> bool {
 }
 struct Listing {
     found: Vec<Found>,
+    links: Vec<PathBuf>,
     whole: bool,
 }
 fn listed_in(root: &Path, rel: &Path) -> std::io::Result<Listing> {
     let mut names = Vec::new();
+    let mut links = Vec::new();
     for entry in fs::read_dir(root.join(rel))? {
-        if let Ok(name) = entry?.file_name().into_string() {
-            if !ignored(&name) || carried(&rel.join(&name)) {
+        let entry = entry?;
+        if let Ok(name) = entry.file_name().into_string() {
+            if ignored(&name) && !carried(&rel.join(&name)) {
+                continue;
+            }
+            if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
+                links.push(rel.join(name));
+            } else {
                 names.push(name);
             }
         }
     }
     names.sort_unstable();
-    let mut listing = Listing { found: Vec::with_capacity(names.len()), whole: true };
+    links.sort_unstable();
+    let mut listing = Listing { found: Vec::with_capacity(names.len()), links, whole: true };
     for name in names {
         match looked(root, &rel.join(name)) {
             Ok(Some(one)) => listing.found.push(one),
@@ -132,22 +169,50 @@ pub fn walk(
     if rel.components().count() >= MAX_DEPTH {
         return Ok(());
     }
-    let listing = listed_in(root, rel)
-        .map_err(|error| format!("{} would not list: {error}", root.join(rel).display()))?;
+    let listing = listed(root, rel)?;
     let whole = listing.whole;
-    walk_listing(root, listing, left, visit)?;
+    walk_listing(root, listing, left, &mut |one| visit(identified(root, one)), &mut |_| {})?;
     if whole {
         Ok(())
     } else {
         Err(format!("{} would not list in full", root.join(rel).display()))
     }
 }
+fn listed(root: &Path, rel: &Path) -> Result<Listing, String> {
+    listed_in(root, rel)
+        .map_err(|error| format!("{} would not list: {error}", root.join(rel).display()))
+}
+#[derive(Debug)]
+pub struct SpaceFiles {
+    pub files: Vec<Found>,
+    pub links: Vec<PathBuf>,
+}
+pub fn space_files(root: &Path) -> Result<SpaceFiles, String> {
+    let (mut files, mut links) = (Vec::new(), Vec::new());
+    let mut left = usize::MAX;
+    walk_listing(
+        root,
+        listed(root, Path::new(""))?,
+        &mut left,
+        &mut |one| {
+            if !one.dir && !carried(&one.rel) {
+                files.push(one);
+            }
+        },
+        &mut |rel| links.push(rel),
+    )?;
+    Ok(SpaceFiles { files, links })
+}
 fn walk_listing(
     root: &Path,
     listing: Listing,
     left: &mut usize,
     visit: &mut dyn FnMut(Found),
+    linked: &mut dyn FnMut(PathBuf),
 ) -> Result<(), String> {
+    for rel in listing.links {
+        linked(rel);
+    }
     for mut one in listing.found {
         *left = left
             .checked_sub(1)
@@ -163,7 +228,7 @@ fn walk_listing(
             };
         visit(one);
         if let Some(Ok(listing)) = inside {
-            walk_listing(root, listing, left, visit)?;
+            walk_listing(root, listing, left, visit, linked)?;
         }
     }
     Ok(())
@@ -229,6 +294,88 @@ mod tests {
             return;
         }
         assert_eq!(rels(&root), [PathBuf::from("Plan.md")]);
+        let walked = super::space_files(&root).expect("the files");
+        assert_eq!(walked.links, [PathBuf::from("loop"), PathBuf::from("out")]);
+        assert!(walked.files.iter().all(|one| one.id.is_none()), "no file is opened for its id");
+    }
+    #[test]
+    fn a_file_written_within_the_settling_time_has_no_mark_and_one_left_alone_has_one() {
+        use super::{mark_at, SETTLED};
+        use std::time::SystemTime;
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("Plan.md");
+        fs::write(&path, "words").expect("a note");
+        let meta = fs::metadata(&path).expect("its times");
+        assert_eq!(
+            mark_at(&meta, SystemTime::now()),
+            None,
+            "a second write could fall in its tick"
+        );
+        assert!(mark_at(&meta, SystemTime::now() + SETTLED).is_some());
+    }
+    #[test]
+    fn a_whole_second_left_alone_has_a_mark_and_a_write_inside_that_second_moves_it() {
+        use super::{mark_at, SETTLED};
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("Plan.md");
+        fs::write(&path, "words").expect("a note");
+        let file = fs::File::options().write(true).open(&path).expect("opened");
+        let whole = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let mark = |path: &Path| {
+            mark_at(&fs::metadata(path).expect("its times"), SystemTime::now() + SETTLED)
+        };
+        file.set_modified(whole).expect("an unpacked file's time");
+        let before = mark(&path).expect("a mark for a file left alone");
+        file.set_modified(whole + Duration::from_micros(1)).expect("a microsecond later");
+        assert_ne!(mark(&path).expect("a mark"), before, "the same size and the same second");
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_mark_carries_the_change_time_that_no_tool_can_put_back() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("Plan.md");
+        fs::write(&path, "words").expect("a note");
+        let meta = fs::metadata(&path).expect("its times");
+        let mark = super::mark_of(&meta).expect("a mark once the test clock has moved on");
+        assert!(mark.ends_with(&format!(":{:x}.{:x}", meta.ctime(), meta.ctime_nsec())), "{mark}");
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_will_not_list_leaves_the_rest_of_the_files() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path();
+        fs::create_dir_all(root.join("Shut")).expect("a folder");
+        fs::write(root.join("Shut").join("Inside.md"), "words").expect("a note");
+        fs::write(root.join("Open.md"), "words").expect("a note");
+        let Some(_locked) = Locked::up(root.join("Shut")) else {
+            return;
+        };
+        let walked = super::space_files(root).expect("what could be read");
+        let files: Vec<PathBuf> = walked.files.into_iter().map(|one| one.rel).collect();
+        assert_eq!(files, [PathBuf::from("Open.md")]);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_whose_names_will_not_stat_leaves_the_rest_of_the_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path();
+        let half = root.join("Half");
+        fs::create_dir_all(&half).expect("a folder");
+        fs::write(half.join("Inside.md"), "words").expect("a note");
+        fs::write(root.join("Open.md"), "words").expect("a note");
+        fs::set_permissions(&half, fs::Permissions::from_mode(0o444)).expect("half shut");
+        if fs::symlink_metadata(half.join("Inside.md")).is_ok() {
+            fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
+            return;
+        }
+        let walked = super::space_files(root);
+        fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
+        let files: Vec<PathBuf> =
+            walked.expect("the rest").files.into_iter().map(|one| one.rel).collect();
+        assert_eq!(files, [PathBuf::from("Open.md")]);
     }
     #[test]
     fn a_space_larger_than_the_walk_says_so() {
@@ -253,6 +400,13 @@ mod tests {
             rels(root),
             [PathBuf::from(".Inbox.md"), PathBuf::from("Plan.md"), PathBuf::from("Work"),]
         );
+        let notes: Vec<PathBuf> = super::space_files(root)
+            .expect("the files")
+            .files
+            .into_iter()
+            .map(|one| one.rel)
+            .collect();
+        assert_eq!(notes, [PathBuf::from("Plan.md")], "the inbox is no note of the space");
         assert!(!super::ignored_path(Path::new(".Inbox.md")));
         assert!(super::ignored_path(Path::new(".other.md")));
         assert!(super::ignored_path(&Path::new("Work").join(".Inbox.md")));

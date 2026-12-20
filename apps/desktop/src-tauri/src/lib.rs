@@ -1797,12 +1797,11 @@ mod space_locks {
 mod inside_answers {
     const INSIDE: &str = concat!("ins", "ide");
     const ASKED: [&str; 2] = ["(", "_as("];
-    const ALLOWS: [(&str, &str); 21] = [
+    const ALLOWS: [(&str, &str); 20] = [
         ("crates/base/src/paths.rs", "inside"),
         ("crates/base/src/paths.rs", "judged_as"),
         ("crates/base/src/paths.rs", "judged_space"),
         ("crates/base/src/paths.rs", "reach"),
-        ("crates/base/src/paths.rs", "really_inside"),
         ("crates/base/src/paths.rs", "same_path"),
         ("crates/base/src/real.rs", "held_at"),
         ("crates/documents/src/assets.rs", "asset_dir"),

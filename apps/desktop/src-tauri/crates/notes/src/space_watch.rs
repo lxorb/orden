@@ -3,7 +3,7 @@ mod known;
 mod walk;
 mod watching;
 
-pub use walk::says_gone;
+pub use walk::{mark_of, says_gone, space_files, Found, SpaceFiles};
 
 use orden_base::Held as _;
 use serde::Serialize;
@@ -17,7 +17,6 @@ use tauri::{AppHandle, Manager};
 use crate::tree::MAX_ENTRIES;
 use known::Seen;
 use orden_base::paths::{a_space, cannot, folded, in_spaces, inside, openable, spaces_dir};
-use walk::Found;
 use watching::{armed, Heard, Root, Said, Watch, MOST_CHANGES};
 
 #[derive(Default)]
@@ -43,6 +42,8 @@ pub struct Listed {
     dir: bool,
     size: u64,
     mtime: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mark: Option<String>,
     id: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unlisted: bool,
@@ -87,6 +88,7 @@ fn listed(root: &Path, one: Found) -> Listed {
         dir: one.dir,
         size: one.size,
         mtime: one.mtime,
+        mark: one.mark,
         id: one.id,
         unlisted: one.unlisted,
     }
@@ -255,7 +257,7 @@ mod tests {
             dir: false,
             size: 5,
             mtime: 1_700_000_000_000,
-            stamp: 1_700_000_000_000_000_000,
+            mark: Some("5:1".into()),
             unlisted: false,
             id: Some("2a:1f".into()),
         };
@@ -265,7 +267,8 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&renamed).expect("json"),
             json!({ "kind": "renamed", "from": spelled("Old.md"), "path": spelled("New.md"),
-                    "dir": false, "size": 5, "mtime": 1_700_000_000_000_u64, "id": "2a:1f" })
+                    "dir": false, "size": 5, "mtime": 1_700_000_000_000_u64, "mark": "5:1",
+                    "id": "2a:1f" })
         );
         let removed =
             change(root, Seen::Removed { rel: PathBuf::from("Gone"), dir: true, id: None });
@@ -278,6 +281,7 @@ mod tests {
             dir: false,
             size: 0,
             mtime: 0,
+            mark: None,
             id: None,
             unlisted: false,
         });

@@ -9,6 +9,9 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+testing = []
+
 [dependencies]
 orden-base = { path = "../base" }
 tauri.workspace = true

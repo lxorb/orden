@@ -7,9 +7,8 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, Url};
 
-use orden_base::paths::{
-    a_space, cannot, files_in, folded, inside, is_markdown, is_pdf, write_atomically,
-};
+use orden_base::paths::{a_space, cannot, folded, inside, is_markdown, is_pdf, write_atomically};
+use orden_notes::space_watch::space_files;
 
 const LONGEST: usize = 32 * 1024;
 #[derive(Default)]
@@ -155,8 +154,8 @@ pub fn same_pdf(app: AppHandle, from: String, space: String) -> Result<Option<St
 }
 fn same_in(root: &Path, pdf: &Path) -> Option<PathBuf> {
     let size = pdf.metadata().ok()?.len();
-    let (_, others) = files_in(root, root);
-    others.into_iter().find(|one| {
+    let walked = space_files(root).ok()?;
+    walked.files.into_iter().map(|one| root.join(one.rel)).find(|one| {
         is_pdf(one)
             && one.metadata().is_ok_and(|meta| meta.len() == size)
             && same_bytes(one, pdf).unwrap_or(false)

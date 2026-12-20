@@ -22,14 +22,16 @@ const stringOf = (args: Record<string, unknown> | undefined, name: string) => {
 function stampOf(text: string) {
   let mtime = 7
   for (let at = 0; at < text.length; at++) mtime = (mtime * 31 + text.charCodeAt(at)) >>> 0
-  return { size: text.length, mtime, ctime: 1 }
+  return { size: text.length, mtime, ctime: 1, mark: `${text.length}:${mtime}` }
 }
 let listings = 0
 let unlisted = false
 let listing: Promise<void> | null = null
-const stamped = new Map<string, ReturnType<typeof stampOf>>()
+const stamped = new Map<string, { size: number; mtime: number; ctime: number; mark?: string }>()
 const passedBy = new Set<string>()
 const unreadable = new Set<string>()
+const unopened = new Set<string>()
+let rustShaped = false
 let tries = 0
 vi.mock('../src/lib/crate/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/crate/src/api')>()),
@@ -62,10 +64,12 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
           return {
             notes: Object.entries(notes)
               .filter(([one]) => inside(one))
-              .map(([one, content]) => ({
-                ...scanNote(own(one), content),
-                stamp: stamped.get(one) ?? stampOf(content),
-              })),
+              .map(([one, content]) => {
+                const note = { ...scanNote(own(one), content), stamp: stamped.get(one) ?? stampOf(content) }
+                return rustShaped
+                  ? Object.fromEntries(Object.entries({ ...note, front: null, tasks: [] }).reverse())
+                  : note
+              }),
             files: files.filter(inside).map(own),
           }
         }
@@ -77,12 +81,16 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
         const relative = path.slice(ROOT.length + 1)
         const doc = notes[relative]
         if (unreadable.has(relative)) tries += 1
-        if (doc === undefined || unreadable.has(relative)) throw new Error(`no such note: ${path}`)
+        if (doc === undefined || unreadable.has(relative) || unopened.has(relative)) {
+          throw new Error(`no such note: ${path}`)
+        }
         reads += 1
         return doc
       }
-      case 'file_there':
-        return unreadable.has(path.slice(ROOT.length + 1))
+      case 'file_there': {
+        const relative = path.slice(ROOT.length + 1)
+        return unreadable.has(relative) ? `opened ${relative}` : unopened.has(relative)
+      }
       case 'write_note': {
         const relative = path.slice(ROOT.length + 1)
         if (unwritable.has(relative)) throw new Error(`permission denied: ${path}`)
@@ -203,6 +211,8 @@ beforeEach(() => {
   stamped.clear()
   passedBy.clear()
   unreadable.clear()
+  unopened.clear()
+  rustShaped = false
 })
 describe('backlinks', () => {
   test('find every note that points here, whichever way it was written', async () => {
@@ -1983,7 +1993,7 @@ describe('a note changed on disk where the index did not hear it', () => {
   })
   test('has its links rewritten by a rename even when a catch-up missed it behind an unchanged stamp', async () => {
     await space({ 'Y.md': '# Y\n', 'X.md': '# X\n', 'A.md': 'see [[X]]\n' })
-    stamped.set('A.md', { size: 10, mtime: 5000, ctime: 1 })
+    stamped.set('A.md', { size: 10, mtime: 5000, ctime: 1, mark: 'kept' })
     await links.catchUp(ROOT)
     notes['A.md'] = 'see [[Y]]\n'
     await links.catchUp(ROOT)
@@ -2025,6 +2035,51 @@ describe('a note changed on disk where the index did not hear it', () => {
     await links.catchUp(ROOT)
     await links.catchUp(ROOT)
     expect([tries, links.targetOf(at('A.md'), { kind: 'wikilink', target: 'Huge' })]).toEqual([1, 'Huge.md'])
+  })
+  test('edited to the same size inside one tick of its time is read again, as its mark moved', async () => {
+    await space({ 'X.md': '# X\n', 'Y.md': '# Y\n', 'A.md': 'see [[Y]]\n' })
+    stamped.set('A.md', { size: 10, mtime: 5000, ctime: 1, mark: 'one' })
+    await links.catchUp(ROOT)
+    notes['A.md'] = 'see [[X]]\n'
+    stamped.set('A.md', { size: 10, mtime: 5000, ctime: 1, mark: 'two' })
+    await links.catchUp(ROOT)
+    expect(links.backlinks(at('X.md')).map((one) => one.path)).toEqual(['A.md'])
+  })
+  test('with no mark is read at every catch-up, and moves nothing when it did not change', async () => {
+    await space({ 'X.md': '# X\n', 'A.md': 'see [[X]]\n' })
+    stamped.set('A.md', { size: 10, mtime: 5000, ctime: 1 })
+    await links.catchUp(ROOT)
+    const version = links.version
+    reads = 0
+    await links.catchUp(ROOT)
+    expect([reads, links.version === version]).toEqual([1, true])
+  })
+  test('that could not be opened for a moment joins by name and is read again at the next catch-up', async () => {
+    await space({ 'X.md': '# X\n', 'A.md': 'see [[Late]]\n' })
+    notes['Late.md'] = 'see [[X]]\n'
+    unopened.add('Late.md')
+    await links.catchUp(ROOT)
+    const named = links.targetOf(at('A.md'), { kind: 'wikilink', target: 'Late' })
+    unopened.delete('Late.md')
+    await links.catchUp(ROOT)
+    expect([named, links.backlinks(at('X.md')).map((one) => one.path)]).toEqual(['Late.md', ['Late.md']])
+  })
+  test('in a folder the listing could not read stays, and the catch-up still compares marks', async () => {
+    await space({ 'X.md': '# X\n', 'Plan.md': '# Plan\n', 'Shut/A.md': 'a [[X]]\n' })
+    passedBy.add('Shut/A.md')
+    unopened.add('Shut/A.md')
+    scansAsked = 0
+    reads = 0
+    await links.catchUp(ROOT)
+    expect([scansAsked, reads, links.backlinks(at('X.md')).map((one) => one.path)]).toEqual([0, 0, ['Shut/A.md']])
+  })
+  test('read alone after a whole scan written in another key order moves nothing', async () => {
+    rustShaped = true
+    await space({ 'X.md': '# X\n', 'Linked/A.md': 'a [[X]]\n' })
+    passedBy.add('Linked/A.md')
+    const version = links.version
+    await links.catchUp(ROOT)
+    expect(links.version === version).toBe(true)
   })
   test('is caught up once more for any number of catch-ups asked while one runs', async () => {
     await space({ 'X.md': '# X\n', 'A.md': '# A\n' })

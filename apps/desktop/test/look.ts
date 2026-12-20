@@ -6,7 +6,9 @@ const asked = (invoke: Invoke, command: string, args: unknown) =>
 async function looked(invoke: Invoke, args: unknown): Promise<Read> {
   const text = await asked(invoke, 'read_note', args).catch(() => null)
   if (text !== null) return { kind: 'text', text: text as string }
-  return (await asked(invoke, 'file_there', args).catch(() => true)) ? { kind: 'unread' } : { kind: 'gone' }
+  const there = await asked(invoke, 'file_there', args).catch(() => true)
+  if (typeof there === 'string') return { kind: 'unread', token: there }
+  return there ? { kind: 'unread' } : { kind: 'gone' }
 }
 export function withLook<T extends Invoke>(invoke: T): T {
   const answer = (command: string, args?: unknown) =>

@@ -14,13 +14,12 @@ pub enum Seen {
 #[derive(Clone, Debug)]
 struct Known {
     dir: bool,
-    size: u64,
-    stamp: u128,
+    mark: Option<String>,
     id: Option<String>,
 }
 impl From<&Found> for Known {
     fn from(one: &Found) -> Self {
-        Self { dir: one.dir, size: one.size, stamp: one.stamp, id: one.id.clone() }
+        Self { dir: one.dir, mark: one.mark.clone(), id: one.id.clone() }
     }
 }
 #[derive(Default, Debug)]
@@ -241,7 +240,7 @@ impl Space {
             self.arriving(root, now, seen);
             return;
         }
-        if known.dir || (now.size == known.size && now.stamp == known.stamp && now.id == known.id) {
+        if known.dir || (now.mark.is_some() && now.mark == known.mark && now.id == known.id) {
             return;
         }
         if let Some(old) = &known.id {

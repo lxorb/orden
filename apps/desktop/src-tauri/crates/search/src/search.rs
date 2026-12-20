@@ -10,12 +10,13 @@ use crate::fuzzy::{without_words, Fuzzy, FuzzyHit};
 use crate::matcher::{Hit, Matcher, Note};
 use crate::query::Query;
 use crate::tags::tags_in;
-use orden_base::paths::{files_in, is_shortcut, relative_to, space_of, walked_in_spaces};
-use orden_notes::notes::{stamp_of, words_of, Stamp};
+use orden_base::paths::{is_markdown, is_shortcut, relative_to, walked_in_spaces};
+use orden_notes::notes::words_of;
+use orden_notes::space_watch::{mark_of, space_files};
 
 const CAP: usize = 24_000_000;
 struct Kept {
-    stamp: Stamp,
+    mark: Option<String>,
     body: Arc<str>,
 }
 struct Warm {
@@ -55,9 +56,9 @@ pub struct Warmth {
     warm: bool,
 }
 impl Warm {
-    fn keep(&mut self, path: &Path, stamp: Stamp, body: &Arc<str>) {
+    fn keep(&mut self, path: &Path, mark: Option<String>, body: &Arc<str>) {
         if let Some(was) =
-            self.notes.insert(path.to_path_buf(), Kept { stamp, body: Arc::clone(body) })
+            self.notes.insert(path.to_path_buf(), Kept { mark, body: Arc::clone(body) })
         {
             self.characters = self.characters.saturating_sub(was.body.len());
             self.by_size.remove(&(Reverse(was.body.len()), path.to_path_buf()));
@@ -97,23 +98,24 @@ fn held() -> MutexGuard<'static, Warm> {
     cache().held()
 }
 fn body_of(path: &Path) -> Option<Arc<str>> {
-    let stamp = stamp_of(path)?;
-    {
+    let meta = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
+    let mark = mark_of(&meta);
+    if mark.is_some() {
         let warm = held();
-        if let Some(kept) = warm.notes.get(path).filter(|kept| kept.stamp == stamp) {
+        if let Some(kept) = warm.notes.get(path).filter(|kept| kept.mark == mark) {
             return Some(Arc::clone(&kept.body));
         }
     }
     let body: Arc<str> = Arc::from(words_of(path).ok()?);
     let mut warm = held();
     warm.read += 1;
-    warm.keep(path, stamp, &body);
+    warm.keep(path, mark, &body);
     Some(body)
 }
 #[tauri::command(async)]
 pub fn warm_search(app: AppHandle, root: String) -> Result<Warmth, String> {
     let dir = walked_in_spaces(&app, &root)?;
-    let paths = notes_in(&dir, &space_of(&app, &dir));
+    let paths = notes_in(&dir);
     {
         let mut warm = held();
         if warm.root.as_deref() != Some(dir.as_path()) {
@@ -162,7 +164,7 @@ pub fn search_space(
     let mut pending: Vec<Hit> = Vec::new();
     let mut loose: Vec<FuzzyHit> = Vec::new();
     let mut found = 0;
-    for path in notes_in(&dir, &space_of(app, &dir)) {
+    for path in notes_in(&dir) {
         if found >= limit {
             break;
         }
@@ -221,7 +223,7 @@ fn send(window: &tauri::Window, id: u32, pending: &mut Vec<Hit>, loose: Vec<Fuzz
 pub fn space_tags(app: AppHandle, root: String) -> Result<Vec<Tag>, String> {
     let dir = walked_in_spaces(&app, &root)?;
     let mut counts: HashMap<String, usize> = HashMap::new();
-    for path in notes_in(&dir, &space_of(&app, &dir)) {
+    for path in notes_in(&dir) {
         let Some(body) = body_of(&path) else {
             continue;
         };
@@ -252,16 +254,21 @@ fn left_out(relative: &str, excluded: &HashSet<&str>) -> bool {
     }
     false
 }
-fn notes_in(dir: &Path, space: &Path) -> Vec<PathBuf> {
-    let (mut notes, others) = files_in(dir, space);
-    notes.extend(others.into_iter().filter(|path| is_shortcut(path)));
+fn notes_in(dir: &Path) -> Vec<PathBuf> {
+    let mut notes: Vec<PathBuf> = space_files(dir)
+        .map(|walked| walked.files)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|one| dir.join(one.rel))
+        .filter(|path| is_markdown(path) || is_shortcut(path))
+        .collect();
     notes.sort();
     notes
 }
 #[cfg(test)]
 mod tests {
     use super::{body_of, held, left_out, notes_in, Warm};
-    use orden_notes::notes::{Stamp, MOST_NOTE_BYTES};
+    use orden_notes::notes::MOST_NOTE_BYTES;
     use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
@@ -269,9 +276,6 @@ mod tests {
 
     fn words(of: usize) -> Arc<str> {
         Arc::from("ink ".repeat(of).as_str())
-    }
-    fn stamp(len: u64) -> Stamp {
-        Stamp { modified: 1, created: 1, len }
     }
     #[test]
     fn a_note_linked_in_from_another_space_is_not_searched_in_this_one() {
@@ -282,27 +286,27 @@ mod tests {
         fs::write(work.join("One.md"), "words").expect("a note");
         fs::write(home.join("secret.md"), "words").expect("a note of the other space");
         assert!(orden_base::paths::file_link(&home.join("secret.md"), &work.join("x.md")));
-        assert_eq!(notes_in(&work, &work), [work.join("One.md")]);
+        assert_eq!(notes_in(&work), [work.join("One.md")]);
     }
     #[test]
     fn what_is_held_is_counted_once_per_note() {
         let mut warm = Warm::default();
         let plan = Path::new("Plan.md");
-        warm.keep(plan, stamp(8), &words(2));
+        warm.keep(plan, None, &words(2));
         assert_eq!(warm.notes.len(), 1);
         assert_eq!(warm.characters, 8);
-        warm.keep(plan, stamp(16), &words(4));
+        warm.keep(plan, None, &words(4));
         assert_eq!(warm.notes.len(), 1);
         assert_eq!(warm.characters, 16);
     }
     #[test]
     fn the_cap_lets_the_largest_notes_go_first() {
         let mut warm = Warm { cap: 100, ..Warm::default() };
-        warm.keep(Path::new("Plan.md"), stamp(20), &words(5));
-        warm.keep(Path::new("Ink.md"), stamp(20), &words(5));
+        warm.keep(Path::new("Plan.md"), None, &words(5));
+        warm.keep(Path::new("Ink.md"), None, &words(5));
         assert_eq!(warm.notes.len(), 2);
         assert_eq!(warm.dropped, 0);
-        warm.keep(Path::new("Novel.md"), stamp(400), &words(100));
+        warm.keep(Path::new("Novel.md"), None, &words(100));
         assert_eq!(warm.dropped, 1);
         assert!(warm.characters <= warm.cap);
         assert!(!warm.notes.contains_key(Path::new("Novel.md")));
@@ -311,12 +315,12 @@ mod tests {
     #[test]
     fn a_note_rewritten_is_held_at_its_new_size() {
         let mut warm = Warm { cap: 100, ..Warm::default() };
-        warm.keep(Path::new("Draft.md"), stamp(80), &words(20));
-        warm.keep(Path::new("Draft.md"), stamp(8), &words(2));
-        warm.keep(Path::new("Plan.md"), stamp(60), &words(15));
+        warm.keep(Path::new("Draft.md"), None, &words(20));
+        warm.keep(Path::new("Draft.md"), None, &words(2));
+        warm.keep(Path::new("Plan.md"), None, &words(15));
         assert_eq!(warm.characters, 68);
         assert_eq!(warm.dropped, 0);
-        warm.keep(Path::new("Ink.md"), stamp(40), &words(10));
+        warm.keep(Path::new("Ink.md"), None, &words(10));
         assert_eq!(warm.dropped, 1);
         assert!(!warm.notes.contains_key(Path::new("Plan.md")));
         assert!(warm.notes.contains_key(Path::new("Draft.md")));
@@ -343,6 +347,25 @@ mod tests {
             .expect("a file past the ceiling");
         assert!(body_of(&huge).is_none());
         assert_eq!(held().read, read + 1, "the file was read");
+    }
+    #[test]
+    fn a_rewrite_of_the_same_size_in_the_same_millisecond_is_read_again() {
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let note = dir.path().join("Plan.md");
+        let written = |words: &str, at: SystemTime| {
+            fs::write(&note, words).expect("written");
+            fs::File::options()
+                .write(true)
+                .open(&note)
+                .and_then(|file| file.set_modified(at))
+                .expect("its time");
+        };
+        let at = UNIX_EPOCH + Duration::new(1_700_000_000, 500_000_100);
+        written("plan one", at);
+        assert_eq!(&*body_of(&note).expect("the words"), "plan one");
+        written("plan two", at + Duration::from_micros(100));
+        assert_eq!(&*body_of(&note).expect("the words"), "plan two");
     }
     #[test]
     fn a_space_leaves_out_a_note_and_everything_in_a_folder_it_leaves_out() {

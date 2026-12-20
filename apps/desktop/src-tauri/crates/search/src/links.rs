@@ -9,9 +9,11 @@ use crate::front_matter;
 use crate::tags::tags_in;
 use crate::tasks::task_at;
 use orden_base::paths::{
-    is_canvas, is_pages, is_shortcut, relative_to, space_of, walked_files, walked_in_spaces,
+    is_canvas, is_markdown, is_pages, is_shortcut, relative_to, walked_in_spaces, HIGHLIGHTS,
 };
-use orden_notes::notes::{words_of, words_stamped};
+use orden_notes::notes::words_stamped;
+use orden_notes::space_watch::{mark_of, space_files};
+use std::path::Path;
 
 const LINE: usize = 200;
 const LONGEST_LINK: usize = 1000;
@@ -83,11 +85,13 @@ fn under(open: &mut Vec<Open>, tasks: &mut [Task], line: &str, task: Option<usiz
         }
     }
 }
-#[derive(Serialize, Clone, Copy)]
+#[derive(Serialize)]
 pub struct Stamp {
     size: u64,
     mtime: u64,
     ctime: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mark: Option<String>,
 }
 #[derive(Serialize)]
 pub struct Link {
@@ -131,33 +135,44 @@ pub struct SpaceLinks {
 }
 #[tauri::command(async)]
 pub fn scan_links(app: AppHandle, root: String) -> Result<SpaceLinks, String> {
-    let dir = walked_in_spaces(&app, &root)?;
-    let walk = walked_files(&dir, &space_of(&app, &dir));
-    let (notes, others) = (walk.notes, walk.others);
-    let mut out = Vec::with_capacity(notes.len());
-    for path in notes {
-        let Ok((body, meta)) = words_stamped(&path) else {
+    links_in_folder(&walked_in_spaces(&app, &root)?)
+}
+fn links_in_folder(dir: &Path) -> Result<SpaceLinks, String> {
+    let walked = space_files(dir)?;
+    let mut notes = Vec::new();
+    let mut files = Vec::new();
+    for one in &walked.files {
+        let path = dir.join(&one.rel);
+        let relative = relative_to(dir, &path);
+        let markdown = is_markdown(&path);
+        if !markdown && !relative.ends_with(HIGHLIGHTS) {
+            files.push(relative.clone());
+        }
+        let made: fn(String, &str) -> Note = if markdown {
+            note_at
+        } else if is_canvas(&path) || is_pages(&path) {
+            canvas_note
+        } else if is_shortcut(&path) {
+            shortcut_note
+        } else {
             continue;
         };
-        let mut note = note_at(relative_to(&dir, &path), &body);
-        note.stamp = Some(stamp_of(&meta));
-        out.push(note);
+        match words_stamped(&path) {
+            Ok((body, meta)) => {
+                let mut note = made(relative, &body);
+                note.stamp = Some(stamp_of(&meta));
+                notes.push(note);
+            }
+            Err(_) if is_shortcut(&path) => notes.push(shortcut_note(relative, "")),
+            Err(_) => {}
+        }
     }
-    for path in others.iter().filter(|path| is_canvas(path) || is_pages(path)) {
-        let Ok(body) = words_of(path) else {
-            continue;
-        };
-        out.push(canvas_note(relative_to(&dir, path), &body));
-    }
-    for path in others.iter().filter(|path| is_shortcut(path)) {
-        let body = words_of(path).unwrap_or_default();
-        out.push(shortcut_note(relative_to(&dir, path), &body));
-    }
-    out.sort_by(|one, other| one.path.cmp(&other.path));
+    notes.sort_by(|one, other| one.path.cmp(&other.path));
+    files.sort();
     Ok(SpaceLinks {
-        notes: out,
-        files: others.iter().map(|path| relative_to(&dir, path)).collect(),
-        away: walk.away.iter().map(|path| relative_to(&dir, path)).collect(),
+        notes,
+        files,
+        away: walked.links.iter().map(|rel| relative_to(dir, &dir.join(rel))).collect(),
     })
 }
 fn note_at(relative: String, body: &str) -> Note {
@@ -463,7 +478,12 @@ fn stamp_of(meta: &Metadata) -> Stamp {
             .map(|one| u64::try_from(one.as_millis()).unwrap_or(u64::MAX))
     };
     let mtime = millis(meta.modified()).unwrap_or_default();
-    Stamp { size: meta.len(), mtime, ctime: millis(meta.created()).unwrap_or(mtime) }
+    Stamp {
+        size: meta.len(),
+        mtime,
+        ctime: millis(meta.created()).unwrap_or(mtime),
+        mark: mark_of(meta),
+    }
 }
 fn loose(words: &str) -> String {
     let spaced: String = words
@@ -1830,5 +1850,52 @@ mod tests {
         assert_eq!(words, "- [ ] a");
         assert_eq!(stamp.size, 7);
         assert!(stamp.mtime > 0 && stamp.ctime > 0);
+    }
+    #[test]
+    fn the_index_and_the_listing_of_a_space_name_the_same_files_with_the_same_marks() {
+        use orden_base::paths::link_to;
+        use std::fs;
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = dir.path().join("Space");
+        let elsewhere = dir.path().join("Elsewhere");
+        fs::create_dir_all(root.join("Work")).expect("a space");
+        fs::create_dir_all(&elsewhere).expect("somewhere else");
+        fs::write(elsewhere.join("Away.md"), "words").expect("a note elsewhere");
+        for (name, words) in [
+            ("Plan.md", "[[Deep]]"),
+            ("Work/Deep.MD", "words"),
+            ("Board.canvas", "{}"),
+            ("Site.url", "[InternetShortcut]\nURL=https://example.com\n"),
+            ("shot.png", "png"),
+            (".Inbox.md", "- [ ] milk"),
+            (".hidden.md", "words"),
+            ("~$Plan.md", "lock"),
+            ("Thumbs.db", ""),
+        ] {
+            fs::write(root.join(name), words).expect("a file");
+        }
+        let linked = link_to(&elsewhere, &root.join("Out"))
+            && link_to(&root.join("Work"), &root.join("Again"));
+        let indexed = super::links_in_folder(&root).expect("the index");
+        let listed = orden_notes::space_watch::space_files(&root).expect("the listing");
+        let in_listing: std::collections::BTreeMap<String, Option<String>> = listed
+            .files
+            .iter()
+            .map(|one| (one.rel.to_string_lossy().replace('\\', "/"), one.mark.clone()))
+            .collect();
+        let mut in_index: Vec<&str> = indexed.notes.iter().map(|one| one.path.as_str()).collect();
+        in_index.extend(indexed.files.iter().map(String::as_str));
+        in_index.sort_unstable();
+        in_index.dedup();
+        assert_eq!(in_index, in_listing.keys().map(String::as_str).collect::<Vec<_>>());
+        assert_eq!(in_index, ["Board.canvas", "Plan.md", "Site.url", "Work/Deep.MD", "shot.png"]);
+        for note in &indexed.notes {
+            let mark = note.stamp.as_ref().and_then(|stamp| stamp.mark.clone());
+            assert!(mark.is_some(), "{}", note.path);
+            assert_eq!(mark, in_listing[&note.path], "{}", note.path);
+        }
+        if linked {
+            assert_eq!(indexed.away, ["Again", "Out"]);
+        }
     }
 }

@@ -176,16 +176,21 @@ interface Stamp {
   size: number
   mtime: number
   ctime: number
+  mark?: string
 }
 interface OnDisk {
   path: string
   stamp?: Stamp
 }
-const sameStamp = (one: Stamp | null | undefined, other: Stamp): boolean =>
-  one?.size === other.size && one.mtime === other.mtime
-const wordsOfNote = (one: ScannedNote): string => JSON.stringify({ ...one, stamp: null })
+const unchanged = (held: Stamp | null | undefined, now: Stamp): boolean => !!now.mark && held?.mark === now.mark
+const keysInOrder = (_: string, value: unknown): unknown =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([one], [other]) => (one < other ? -1 : 1)))
+    : value
+const canonical = (value: unknown): string => JSON.stringify(value, keysInOrder)
+const wordsOfNote = (one: ScannedNote): string => canonical({ ...one, stamp: null, front: null, tasks: null })
 const sameNote = (held: ScannedNote | undefined, read: ScannedNote): boolean =>
-  !!held && (!read.stamp || sameStamp(held.stamp, read.stamp)) && wordsOfNote(held) === wordsOfNote(read)
+  !!held && (!read.stamp || canonical(held.stamp) === canonical(read.stamp)) && wordsOfNote(held) === wordsOfNote(read)
 const scanLinks = (root: string): Promise<SpaceLinks | null> =>
   invoke<SpaceLinks | undefined>('scan_links', { root }).then(
     (found) => (found ? { ...found, files: found.files.filter((one) => !isChatTarget(one)) } : null),
@@ -1196,18 +1201,18 @@ class Links {
     const stale = (listed ?? []).flatMap((one) => {
       const was = entries.get(this.keyOf(back.path(one.path)))?.stamp
       if (!one.stamp) return [one]
-      return sameStamp(was, one.stamp)
+      return unchanged(was, one.stamp)
         ? []
         : [{ ...one, stamp: { ...one.stamp, ctime: was?.ctime ?? one.stamp.mtime } }]
     })
     const seen = new Set((listed ?? found?.notes ?? []).map((one) => this.keyOf(back.path(one.path))))
     const lost = how.only ? [] : [...held].filter((one) => !seen.has(this.keyOf(one.path)))
-    const rows = [...stale, ...lost.map(({ path }) => ({ path }))]
+    const rows: OnDisk[] = [...stale, ...lost.map(({ path }) => ({ path }))]
     const reads = await this.readEach(rows)
     const gone = new Set(lost.filter((_, at) => reads[stale.length + at] === 'gone').map((one) => this.keyOf(one.path)))
-    const got = reads.flatMap((one) => {
+    const got = reads.flatMap((one, at) => {
       if (one === 'gone') return []
-      return one.read || (one.note.stamp && !entries.has(this.keyOf(back.path(one.note.path)))) ? [one.note] : []
+      return one.read || (rows[at]?.stamp && !entries.has(this.keyOf(back.path(one.note.path)))) ? [one.note] : []
     })
     const scanned = [...(found?.notes ?? []), ...got]
       .map(back.note)
@@ -1232,10 +1237,10 @@ class Links {
     const { scanSpace } = await import('../../crate/src/api')
     const all = await scanSpace(root).catch(() => null)
     return (
-      all?.flatMap(({ path, dir, size, mtime }) => {
+      all?.flatMap(({ path, dir, size, mtime, mark }) => {
         const relative = this.relative(path)
         if (dir || !relative || isHiddenPath(relative) || !readsWords(relative)) return []
-        return [{ path: relative, stamp: { size, mtime, ctime: mtime } }]
+        return [{ path: relative, stamp: { size, mtime, ctime: mtime, ...(mark ? { mark } : {}) } }]
       }) ?? null
     )
   }
@@ -1249,7 +1254,8 @@ class Links {
       const plane = isCanvasTarget(path) || isPagesTarget(path)
       const note = plane ? scanCanvas(path, text) : isWebTarget(path) ? scanShortcut(path, text) : scanNote(path, text)
       const read = got?.kind === 'text'
-      return { note: { ...note, ...(read ? {} : { bare: false }), ...(stamp ? { stamp } : {}) }, read }
+      const opened = read || (got?.kind === 'unread' && got.token !== undefined)
+      return { note: { ...note, ...(read ? {} : { bare: false }), ...(opened && stamp ? { stamp } : {}) }, read }
     }
     return Promise.all(rows.map(read))
   }

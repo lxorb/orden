@@ -20,4 +20,5 @@ icu_properties = "2"
 
 [dev-dependencies]
 orden-base = { path = "../base", features = ["testing"] }
+orden-notes = { path = "../notes", features = ["testing"] }
 tempfile.workspace = true
