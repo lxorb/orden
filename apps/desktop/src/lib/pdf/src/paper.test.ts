@@ -8,6 +8,8 @@ const held = vi.hoisted(() => ({
   release: [] as (() => void)[],
   views: [] as { width: number; height: number; offsetX: number; offsetY: number }[],
   cancelled: 0,
+  page: Promise.resolve(),
+  bytes: null as Promise<Uint8Array> | null,
 }))
 vi.mock('./document', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./document')>()),
@@ -23,7 +25,7 @@ vi.mock('./document', async (importOriginal) => ({
       doc: {
         numPages: 1000,
         getPage: (number: number) =>
-          Promise.resolve({
+          held.page.then(() => ({
             getViewport: ({
               scale,
               offsetX = 0,
@@ -64,11 +66,15 @@ vi.mock('./document', async (importOriginal) => ({
               }
             },
             cleanup: () => undefined,
-          }),
+          })),
       },
     })
   },
 }))
+vi.mock('../../platform/src/api', async (importOriginal) => {
+  const platform = await importOriginal<typeof import('../../platform/src/api')>()
+  return { ...platform, fileBytes: (path: string) => held.bytes ?? platform.fileBytes(path) }
+})
 class Sheet {
   constructor(
     readonly width: number,
@@ -331,5 +337,86 @@ describe('a paper written again on disk', () => {
     expect(paperEdition(AT)).toBe(edition)
     expect(held.opened).toBe(opened + 1)
     expect(await again).not.toBeNull()
+  })
+})
+describe('a paper drawn off the main thread (lxorb/orden-issues#2321)', () => {
+  interface Away {
+    asked: { kind: string; id?: number; doc?: number }[]
+    ended: boolean
+    onmessage: ((event: { data: unknown }) => void) | null
+  }
+  let made: Away[] = []
+  beforeEach(() => {
+    made = []
+    held.bytes = Promise.resolve(new Uint8Array([1]))
+    vi.stubGlobal(
+      'Worker',
+      class {
+        asked: Away['asked'] = []
+        ended = false
+        onmessage = null
+        onerror = null
+        constructor() {
+          made.push(this)
+        }
+        postMessage(asked: Away['asked'][number]) {
+          this.asked.push(asked)
+        }
+        terminate() {
+          this.ended = true
+        }
+      },
+    )
+  })
+  afterEach(async () => {
+    forgetPaper(AT)
+    await settle()
+    expect(made.every((one) => one.ended)).toBe(true)
+    held.bytes = null
+    held.page = Promise.resolve()
+  })
+  const draws = (one: Away | undefined) => one?.asked.filter((asked) => asked.kind === 'draw') ?? []
+  const answer = (one: Away | undefined) => {
+    const image = { width: 1, height: 1, close: () => undefined }
+    for (const asked of draws(one)) one?.onmessage?.({ data: { id: asked.id, image, here: false } })
+    return image
+  }
+  test('ends its worker with the last paper open there, and a new one draws the next', async () => {
+    const first = paperOf(AT, 1, new AbortController().signal)
+    await settle()
+    expect(made).toHaveLength(1)
+    const image = answer(made[0])
+    expect((await first)?.image).toBe(image)
+    expect(made[0]?.ended).toBe(false)
+    forgetPaper(AT)
+    await settle()
+    expect(made[0]?.ended).toBe(true)
+    const again = paperOf(AT, 1, new AbortController().signal)
+    await settle()
+    expect(made).toHaveLength(2)
+    expect(draws(made[1])).toHaveLength(1)
+    answer(made[1])
+    expect(await again).not.toBeNull()
+  })
+  test('a draw under way when its paper is let go gives nothing, and none is sent for a paper let go', async () => {
+    const flying = paperOf(AT, 1, new AbortController().signal)
+    await settle()
+    forgetPaper(AT)
+    expect(await flying).toBeNull()
+    expect(made[0]?.ended).toBe(true)
+    const done = paperOf(AT, 1, new AbortController().signal)
+    await settle()
+    expect(draws(made[1])).toHaveLength(1)
+    answer(made[1])
+    expect(await done).not.toBeNull()
+    let turn: () => void = () => undefined
+    held.page = new Promise<void>((go) => (turn = go))
+    const late = paperOf(AT, 2, new AbortController().signal)
+    forgetPaper(AT)
+    await settle()
+    turn()
+    expect(await late).toBeNull()
+    expect(made).toHaveLength(2)
+    expect(draws(made[1])).toHaveLength(1)
   })
 })

@@ -344,7 +344,7 @@ async function rendered(
 ): Promise<ImageBitmap | null> {
   const door = one.local ? null : paperAway()
   const away = door ? await door : null
-  const doc = away?.drawsAway() ? await awayOf(one) : null
+  const doc = away ? await awayOf(one) : null
   if (away && doc !== null) {
     const drawn = await away.drawAway(doc, asked, signal)
     if (drawn !== away.HERE) {

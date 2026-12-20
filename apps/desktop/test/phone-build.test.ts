@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { judge, watch } from '../../../scripts/phone-budget.mjs'
+import { BUILD_GATES, judge, unmeasured, watch } from '../../../scripts/phone-budget.mjs'
 import budgets from '../phone-budgets.json'
 import { ORDEN_APPS } from '../app-build'
 
@@ -132,6 +132,40 @@ describe('a phone budget (#2286)', () => {
         }
       }
     }
+  })
+  test('a night names each gate it did not measure, and is red for it even after the drive failed (lxorb/orden-issues#2321)', () => {
+    const night = { notes: { apkBytes: { most: 1, target: 1 }, memoryPss: { most: 235, target: 220 } } }
+    expect(unmeasured(night, 'notes', {})).toEqual([
+      { gate: 'memoryPss', passed: false, said: 'memoryPss not measured this night, so not judged' },
+    ])
+    expect(unmeasured(night, 'notes', { memoryPss: 270 })).toEqual([])
+    const shots = mkdtempSync(join(tmpdir(), 'orden-gates-'))
+    const script = join(ROOT, 'scripts', 'phone-budget.mjs')
+    const env = { ...process.env, GITHUB_STEP_SUMMARY: '' }
+    const budget = (...more: string[]) =>
+      spawnSync('node', [script, 'notes', `--from=${join(shots, 'gates.json')}`, ...more], { encoding: 'utf8', env })
+    const told = budget('--night')
+    expect(told.status).toBe(1)
+    expect(told.stdout).toContain('UNMEASURED notes memoryPss not measured this night, so not judged')
+    expect(told.stdout).toMatch(/^::error title=notes not measured::.*\bmemoryPss\b/m)
+    expect(told.stdout).not.toContain('apkBytes')
+    const pushed = budget()
+    expect(pushed.status).toBe(1)
+    expect(pushed.stdout).toBe(`UNWRITTEN notes no gates were written to ${join(shots, 'gates.json')}\n`)
+    const most = held.notes?.memoryPss?.most ?? 0
+    writeFileSync(join(shots, 'gates.json'), JSON.stringify({ memoryPss: most + 1 }))
+    expect(budget().stdout).toBe(`OVER notes memoryPss ${most + 1}, at most ${most} allowed, target 220 not reached\n`)
+    const step = /- name: What was measured is within the app's budgets\n([\s\S]*?)(?=\n {6}- )/.exec(
+      read('.github', 'workflows', 'phone.yml'),
+    )?.[1]
+    expect(step).toContain('if: ${{ !cancelled() }}')
+    expect(step).toContain("NIGHT: ${{ inputs.night && '--night' || '' }}")
+    expect(step).toContain('measured.json" $NIGHT')
+    const drives = ['phone_kit.py', 'notes-phone.py'].map((one) => read('apps', 'desktop', 'test', 'e2e', one)).join()
+    for (const [app, gates] of Object.entries(held))
+      for (const [gate, bound] of Object.entries(gates))
+        if ('most' in bound || 'least' in bound)
+          expect(BUILD_GATES.includes(gate) || drives.includes(`gates["${gate}"]`), `${app} ${gate}`).toBe(true)
   })
   test('is held for the APK of every app that has an overlay, against the size the plan asks for', () => {
     for (const app of ORDEN_APPS) {

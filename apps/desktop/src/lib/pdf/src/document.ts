@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import workerUrl from './pdf-worker?worker&url'
 import { door } from '@orden/markdown/door'
-import { fileBytes, sha256 } from '../../platform/src/api'
+import { fileBytes, mark, sha256, whenQuiet } from '../../platform/src/api'
 import { PDF_TO_CSS } from './pages'
 import { decodesImages } from './engine'
 
@@ -12,11 +12,21 @@ export const pdfjs: () => Promise<Library> = door(() =>
     return library
   }),
 )
+const LENT_FOR = 10_000
 let shared: InstanceType<Library['PDFWorker']> | null = null
+let users = 0
+const ending = whenQuiet(() => {
+  if (users || !shared) return
+  shared.destroy()
+  shared = null
+  mark('pdf worker ended')
+}, LENT_FOR)
 function workerOf(library: Library): InstanceType<Library['PDFWorker']> {
+  ending.cancel()
   if (shared && !shared.destroyed) return shared
   const made = new library.PDFWorker()
   shared = made
+  mark('pdf worker started')
   made.promise.catch(() => {
     if (shared === made) shared = null
   })
@@ -24,21 +34,32 @@ function workerOf(library: Library): InstanceType<Library['PDFWorker']> {
 }
 export function warmPdf(): void {
   void pdfjs()
-    .then(workerOf)
+    .then((library) => {
+      workerOf(library)
+      if (!users) ending()
+    })
     .catch(() => undefined)
 }
-export const loading = (library: Library, data: Uint8Array) =>
-  library.getDocument({
-    data,
-    isImageDecoderSupported: decodesImages(),
-    worker: workerOf(library),
-  })
+export function loading(library: Library, data: Uint8Array) {
+  const task = library.getDocument({ data, isImageDecoderSupported: decodesImages(), worker: workerOf(library) })
+  const destroy = task.destroy.bind(task)
+  let held = true
+  users += 1
+  const release = () => {
+    if (!held) return
+    held = false
+    users -= 1
+    if (!users) ending()
+  }
+  task.promise.catch(release)
+  task.destroy = () => destroy().finally(release)
+  return task
+}
 export interface OpenPdf {
   doc: PDFDocumentProxy
   hash: string
   close: () => Promise<void>
 }
-const LENT_FOR = 10_000
 const lent = new Map<string, { opened: OpenPdf; timer: ReturnType<typeof setTimeout> }>()
 function lend(path: string, opened: OpenPdf) {
   const before = lent.get(path)

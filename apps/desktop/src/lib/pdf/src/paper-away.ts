@@ -24,7 +24,16 @@ let worker: Worker | null = null
 let broken = false
 let asked = 0
 let docs = 0
+const open = new Set<number>()
 const waiting = new Map<number, (drawn: Drawn) => void>()
+function ended(said: Drawn) {
+  if (worker) mark('paper worker ended')
+  worker?.terminate()
+  worker = null
+  const left = [...waiting.values()]
+  waiting.clear()
+  for (const done of left) done(said)
+}
 function opened(): Worker | null {
   if (worker) return worker
   if (broken) return null
@@ -43,31 +52,29 @@ function opened(): Worker | null {
     else image?.close()
   }
   worker.onerror = () => {
-    worker?.terminate()
-    worker = null
     broken = true
-    const left = [...waiting.values()]
-    waiting.clear()
-    for (const done of left) done(HERE)
+    ended(HERE)
   }
   return worker
 }
-export const drawsAway = (): boolean => opened() !== null
 export function openAway(bytes: Uint8Array): number | null {
   const away = opened()
   if (!away) return null
   const doc = ++docs
   const copy = bytes.slice().buffer
+  open.add(doc)
   away.postMessage({ kind: 'open', doc, bytes: copy } satisfies AwayAsked, [copy])
   return doc
 }
 export function closeAway(doc: number): void {
-  worker?.postMessage({ kind: 'close', doc } satisfies AwayAsked)
+  if (!open.delete(doc)) return
+  if (open.size) worker?.postMessage({ kind: 'close', doc } satisfies AwayAsked)
+  else ended(null)
 }
 export function drawAway(doc: number, draw: AwayDraw, signal?: AbortSignal): Promise<Drawn> {
+  if (signal?.aborted || !open.has(doc)) return Promise.resolve(null)
   const away = opened()
   if (!away) return Promise.resolve(HERE)
-  if (signal?.aborted) return Promise.resolve(null)
   const id = ++asked
   return new Promise<Drawn>((done) => {
     const drop = () => {

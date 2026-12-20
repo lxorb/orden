@@ -9,7 +9,8 @@ IFS=$'\t' read -r name url attempt branch sha < <(gh api "repos/$repo/actions/ru
   --jq '[.name, .html_url, .run_attempt, .head_branch, .head_sha] | @tsv')
 failed=$(gh api "repos/$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100" --paginate --jq '.jobs[]
   | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")
-  | "- \(.name) (\(.conclusion))" + ([.steps[] | select(.conclusion == "failure") | .name] | if length > 0 then ": " + join(", ") else "" end)')
+  | "- \(.name) (\(.conclusion))" + ([.steps[] | select(.conclusion == "failure") | .name] | if length > 0 then ": " + join(", ") else "" end)
+  + ([.steps[] | select((.name | startswith("What was measured is within")) and .conclusion != "success" and .conclusion != "failure")] | if length > 0 then "; its budgets were not judged" else "" end)')
 body=$(printf '%s run %s (attempt %s) on %s at %s failed.\n\n%s\n' "$name" "$url" "$attempt" "$branch" "$sha" "${failed:-- no job says it failed}")
 [ -z "${DETAIL:-}" ] || body=$(printf '%s\n\n%s\n' "$body" "$DETAIL")
 

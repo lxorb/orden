@@ -911,6 +911,10 @@ def opens_a_pdf() -> None:
         say(f"Plover.pdf opened as a notebook of {PLOVER} pages on {engine}")
     except SystemExit as gave:
         wrong(str(gave))
+WORKERS_ENDED = """(() => {
+  const seen = (step) => performance.getEntriesByName(`orden: ${step}`).length
+  return seen('pdf worker started') === seen('pdf worker ended') && seen('paper drawn away') === seen('paper worker ended')
+})()"""
 def steps(worker: harness.Worker) -> None:
     page = PHONE.page
     without_an_account(page)
@@ -936,6 +940,9 @@ def steps(worker: harness.Worker) -> None:
     pages_coast()
     opens_a_pdf()
     if phone_kit.NIGHT:
+        PHONE.page.evaluate(f"[...{WS}.tabs].forEach((tab) => {WS}.close(tab.id))")
+        heron()
+        PHONE.page.wait_for(WORKERS_ENDED, "the PDF workers to end with the last PDF closed")
         PHONE.memory(opens_and_closes)
         PHONE.background(PHONE.asked)
         exact(worker)
