@@ -193,13 +193,9 @@ function tabCommands(): Command[] {
     keyed('deselect-all', 'Deselect all tabs', 'app.deselect-all', {
       disabled: !workspace.tabs.some((one) => workspace.panes.at(one.paneId)),
     }),
-    {
-      id: 'duplicate-tab',
-      label: 'Duplicate tab',
-      hint: shortcuts.hint('app.duplicate-tab'),
+    keyed('duplicate-tab', 'Duplicate tab', 'app.duplicate-tab', {
       disabled: !tab || !workspace.canDuplicateTab(tab),
-      run: () => void tabOps().then((ops) => ops.duplicateTab(id)),
-    },
+    }),
     {
       id: 'rename',
       label: 'Rename',

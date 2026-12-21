@@ -287,7 +287,9 @@ const APP_ENTRIES: Shortcut[] = [
     () => closeAroundActive('right'),
   ),
   app('file', 'app.close-all', 'Close all tabs', null, () => closeAroundActive('all')),
-  app('file', 'app.duplicate-tab', 'Duplicate tab', null, () => void runCommand('app.duplicate-tab')),
+  app('file', 'app.duplicate-tab', 'Duplicate tab', 'Alt-Shift-d', () => void runCommand('app.duplicate-tab'), {
+    mac: null,
+  }),
   app('file', 'app.settings', 'Settings', 'Mod-,', () => settingsWindow().show()),
   app('file', 'app.keys', 'Keyboard shortcuts', 'Mod-Shift-/', () => settingsWindow().show('shortcuts'), { mac: null }),
   app('file', 'app.print', 'Print', 'Mod-p', () => void runCommand('app.print')),

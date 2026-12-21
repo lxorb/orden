@@ -98,6 +98,12 @@ describe('the keys a page hands the app', () => {
     expect(named('KeyF', { meta: true, ctrl: true, shift: true })).toBe(true)
     expect(named('KeyO', { ctrl: true })).toBe(false)
   })
+  test.each(['win', 'linux'] as const)('with Alt+Shift+D, which duplicates the tab (%s)', (platform) => {
+    expect(tableOn(platform).named('KeyD', { alt: true, shift: true })).toBe(true)
+  })
+  test('but leave a Mac page the letter Option and Shift type on D', () => {
+    expect(tableOn('mac').named('KeyD', { alt: true, shift: true })).toBe(false)
+  })
   test('and leave the page its typing, its editing and the double taps', () => {
     const { keys, named } = tableOn('win')
     expect(named('KeyB', { ctrl: true })).toBe(false)
