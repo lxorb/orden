@@ -1,16 +1,16 @@
 import type { CommandExtension } from './shell'
 
+export type TabSurfaceId =
+  'canvas' | 'channel' | 'explorer' | 'import-tab' | 'pages' | 'pass' | 'terminal' | 'time' | 'view' | 'web'
 export type SurfaceId =
+  | TabSurfaceId
   | 'agent-rows'
   | 'agent-session'
   | 'archive'
   | 'ask'
-  | 'canvas'
-  | 'channel'
   | 'chat-links'
   | 'chats'
   | 'crash-ask'
-  | 'explorer'
   | 'export'
   | 'find-bar'
   | 'graph'
@@ -21,9 +21,7 @@ export type SurfaceId =
   | 'note-head'
   | 'note-head-rows'
   | 'overview'
-  | 'pages'
   | 'pages-navigator'
-  | 'pass'
   | 'pass-fill'
   | 'phone-tabs'
   | 'phone-you'
@@ -39,16 +37,11 @@ export type SurfaceId =
   | 'spark'
   | 'takeover-bar'
   | 'tasks'
-  | 'terminal'
   | 'terminal-mark'
-  | 'time'
-  | 'import-tab'
   | 'import-mark'
   | 'time-panel'
   | 'todos'
   | 'undo-toast'
-  | 'view'
-  | 'web'
 export interface FindFlags {
   caseSensitive: boolean
   regexp: boolean
@@ -155,12 +148,21 @@ let missing = (id: SurfaceId): Promise<unknown> =>
 export function whenNoSurface(load: (id: SurfaceId) => Promise<unknown>) {
   missing = load
 }
-export function registerSurfaces(given: Partial<Record<SurfaceId, () => Promise<unknown>>>): () => void {
+function register(given: Partial<Record<SurfaceId, () => Promise<unknown>>>): () => void {
   const held = Object.entries(given) as [SurfaceId, () => Promise<unknown>][]
   for (const [id, load] of held) loads.set(id, load)
   return () => {
     for (const [id, load] of held) if (loads.get(id) === load) loads.delete(id)
   }
+}
+export function registerSurfaces(
+  given: Partial<Record<Exclude<SurfaceId, TabSurfaceId>, () => Promise<unknown>> & Record<TabSurfaceId, never>>,
+) {
+  return register(given)
+}
+export function tabSurfaceRegistry<Drawn = never>() {
+  const typed: (given: Partial<Record<TabSurfaceId, () => Promise<{ default: Drawn }>>>) => () => void = register
+  return { register: typed, load: (id: TabSurfaceId) => surfaceLoad(id) as Promise<{ default: Drawn }> }
 }
 export function surfaceLoad(id: SurfaceId): Promise<unknown> {
   const load = loads.get(id)

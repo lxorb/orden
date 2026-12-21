@@ -6,6 +6,8 @@ import {
   type SheetsPort,
   type SurfaceId,
   surfaceLoad,
+  tabSurfaceRegistry,
+  type TabSurfaceId,
 } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import type { NoteGraph } from '../../graph/src/api'
@@ -18,11 +20,16 @@ import { loadSpaceMenu, loadSpacePicker, spaceSound } from '../../spaces/src/api
 
 type Loaded<T> = () => Promise<{ default: T }>
 type Shown = Loaded<Component>
-type TabShown = Loaded<Component<{ tab: Tab; focused: boolean }>>
-type TabOnly = Loaded<Component<{ tab: Tab }>>
-type Drawn = () => Promise<Component<{ tab: Tab; focused: boolean }>>
-const from = (id: SurfaceId) => () => surfaceLoad(id)
-export const canvasSurface = held(from('canvas') as TabShown)
+export interface SurfaceProps {
+  tab: Tab
+  focused: boolean
+  shown?: boolean
+}
+const tabRegistry = tabSurfaceRegistry<Component<SurfaceProps>>()
+export const registerTabSurfaces = tabRegistry.register
+const tabFrom = (id: TabSurfaceId) => held(() => tabRegistry.load(id))
+const from = (id: Exclude<SurfaceId, TabSurfaceId>) => () => surfaceLoad(id)
+export const canvasSurface = tabFrom('canvas')
 export const graphSurface = held(
   from('graph') as Loaded<
     Component<{
@@ -35,19 +42,11 @@ export const graphSurface = held(
     }>
   >,
 )
-const viewSurface = held(from('view') as TabOnly)
 export const tasksPanel = held(from('tasks') as Shown)
 const todosBoard = held(from('todos') as Shown)
-const chatSurface = held(from('channel') as TabOnly)
 export const chatsPanel = held(from('chats') as Shown)
 export const timePanel = held(from('time-panel') as Shown)
-const timeSurface = held(from('time') as TabOnly)
-const importSurface = held(from('import-tab') as TabOnly)
-const pagesSurface = held(from('pages') as TabShown)
-const webSurface = held(from('web') as TabShown)
-const terminalSurface = held(from('terminal') as TabShown)
-const explorerSurface = held(from('explorer') as TabShown)
-const passSurface = held(from('pass') as TabShown)
+const pagesSurface = tabFrom('pages')
 export const passFill = held(from('pass-fill') as Loaded<Component<{ bubble: unknown }>>)
 export const emptySurface = held(() => import('../../new-here/src/api').then((one) => one.loadNewHere()))
 export const readingSurface = held(
@@ -84,23 +83,26 @@ export const askPanel = held(
 )
 export const archiveSection = held(from('archive') as Shown)
 export const noteHead = held(from('note-head') as Loaded<Component<{ paneId: string; path: string; kind: string }>>)
+const shaped = {
+  canvas: canvasSurface,
+  pages: pagesSurface,
+  pdf: pagesSurface,
+  web: tabFrom('web'),
+  terminal: tabFrom('terminal'),
+  view: tabFrom('view'),
+  channel: tabFrom('channel'),
+  explorer: tabFrom('explorer'),
+  pass: tabFrom('pass'),
+  time: tabFrom('time'),
+  import: tabFrom('import-tab'),
+}
 export const tabSurfaces = {
   graph: graphSurface,
   chat: askPanel,
   reading: readingSurface,
-  todos: todosBoard as unknown as Drawn,
-  settings: settingsSurface as unknown as Drawn,
-  canvas: canvasSurface,
-  pages: pagesSurface,
-  pdf: pagesSurface,
-  web: webSurface,
-  terminal: terminalSurface,
-  view: viewSurface,
-  channel: chatSurface,
-  explorer: explorerSurface,
-  pass: passSurface,
-  time: timeSurface,
-  import: importSurface,
+  todos: todosBoard,
+  settings: settingsSurface,
+  ...shaped,
 }
 export type DrawnAs = keyof typeof tabSurfaces
 export function drawnAs(tab: Pick<Tab, 'kind' | 'path' | 'reading'>): DrawnAs | null {

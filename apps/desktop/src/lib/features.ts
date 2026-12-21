@@ -46,6 +46,7 @@ import {
   promptSheet,
   quickAddSheet,
   readingSurface,
+  registerTabSurfaces,
   searchPanel,
   sheets,
   signInSheet,
@@ -112,7 +113,6 @@ if (__ORDEN_APP__ === 'orden')
 registerSurfaces({
   graph: () => import('./graph-view/src/api').then((one) => one.loadGraph()),
   settings: () => Promise.all([loadSettingsPanel(), registered()]).then(([one]) => one),
-  view: () => import('./views/src/api').then((one) => one.loadViewTab()),
   reading: () => import('./reading/src/api').then((one) => one.loadReading()),
   'find-bar': () => import('./reading/src/api').then((one) => ({ default: one.FindBar })),
   import: () => import('./import/src/api').then((one) => one.loadImportSheet()),
@@ -189,31 +189,38 @@ setListScrollbar((list, host) => {
 })
 registerCommandRows('transcribe', async () => (await import('./dictation/src/api')).transcribeRows)
 if (__AI__) registerCommandRows('rewrite', async () => (await rewritingStore()).rewriteRows)
-registerSurfaces({
+registerTabSurfaces({
   canvas: () => import('./canvas/src/api').then((one) => one.loadCanvas()),
+  view: () => import('./views/src/api').then((one) => one.loadViewTab()),
+  'import-tab': () => import('./import/src/api').then((one) => one.loadImportTab()),
+  pages: () => import('./pages/src/api').then((one) => one.loadPages()),
+  ...(__ORDEN_APP__ === 'orden'
+    ? {
+        channel: () => import('./chats-client/src/api').then((one) => one.loadChatTab()),
+        time: () => import('./time/src/api').then((one) => one.loadTimeTab()),
+        pass: () => import('./pass-ui/src/api').then((one) => one.loadPassTab()),
+        terminal: () => import('./terminal/src/api').then((one) => one.loadTerminalTab()),
+        explorer: () => import('./explorer/src/api').then((one) => one.loadExplorerTab()),
+        web: loadWebTab,
+      }
+    : {}),
+})
+registerSurfaces({
   ...(__ORDEN_APP__ === 'orden'
     ? {
         tasks: () => import('./tasks-views/src/api').then((api) => ({ default: api.TodosPanel })),
         todos: () => import('./tasks-views/src/api').then((api) => ({ default: api.TodosBoard })),
-        channel: () => import('./chats-client/src/api').then((one) => one.loadChatTab()),
         'chat-links': () => import('./chats-client/src/api').then((one) => one.loadChatLinks()),
         chats: () => import('./chats-client/src/api').then((one) => one.loadChatsPanel()),
         'time-panel': () => import('./time/src/api').then((one) => one.loadTimePanel()),
-        time: () => import('./time/src/api').then((one) => one.loadTimeTab()),
-        pass: () => import('./pass-ui/src/api').then((one) => one.loadPassTab()),
         'pass-fill': () => import('./pass-ui/src/api').then((one) => one.loadPassFill()),
-        terminal: () => import('./terminal/src/api').then((one) => one.loadTerminalTab()),
         'host-picker': () => import('./terminal/src/api').then((one) => one.loadHostPicker()),
         'terminal-mark': () => import('./terminal/src/api').then((one) => one.loadTerminalMark()),
-        explorer: () => import('./explorer/src/api').then((one) => one.loadExplorerTab()),
         'private-mark': loadPrivateMark,
         'quick-add': () => import('./quick-add/src/api').then((one) => one.loadQuickAddSheet()),
-        web: loadWebTab,
       }
     : {}),
-  'import-tab': () => import('./import/src/api').then((one) => one.loadImportTab()),
   'import-mark': () => import('./import/src/api').then((one) => one.loadImportMark()),
-  pages: () => import('./pages/src/api').then((one) => one.loadPages()),
   'pages-navigator': () => import('./pages/src/api').then((one) => one.loadNavigator()),
   ...(__AI__
     ? {

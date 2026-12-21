@@ -222,6 +222,8 @@ export {
   type SurfaceId,
   type SurfacePorts,
   surfaceLoad,
+  tabSurfaceRegistry,
+  type TabSurfaceId,
   whenNoSurface,
   type IconChoicePort,
   type KeySeen,

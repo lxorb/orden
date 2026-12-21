@@ -1,6 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { registerSurfaces } from '@orden/contracts'
 
 Element.prototype.animate = () =>
   ({
@@ -10,7 +9,7 @@ Element.prototype.animate = () =>
     effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
   }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
-const { tabSurfaces } = await import('../../surfaces/src/api')
+const { registerTabSurfaces, tabSurfaces } = await import('../../surfaces/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/api')
 const { EXPERIMENTAL_WORD, EXPLORER_WORD, hiddenKinds } = await import('../../gates/src/api')
@@ -23,7 +22,7 @@ function slow(failing = 0) {
   const waiting: (() => void)[] = []
   const one = {
     asked: 0,
-    load: () => {
+    load: (): Promise<{ default: typeof Counted }> => {
       one.asked += 1
       if (one.asked <= failing) return Promise.reject(new Error(UNLOADED))
       return new Promise((go) => waiting.push(() => go({ default: Counted })))
@@ -63,7 +62,7 @@ test('a terminal opened after warming began warms the explorer it turns into, on
   const explorer = slow()
   const terminal = slow()
   const canvas = slow()
-  done.push(registerSurfaces({ terminal: terminal.load, explorer: explorer.load, canvas: canvas.load }))
+  done.push(registerTabSurfaces({ terminal: terminal.load, explorer: explorer.load, canvas: canvas.load }))
   done.push(warmSurfaces())
   shown()
   flushSync()
@@ -90,7 +89,7 @@ test('a terminal opened after warming began warms the explorer it turns into, on
 })
 test('an explorer tab with the explorer switched off is neither drawn nor fetched', async () => {
   const explorer = slow()
-  done.push(registerSurfaces({ explorer: explorer.load }))
+  done.push(registerTabSurfaces({ explorer: explorer.load }))
   hiddenKinds.hidden = []
   const tab = opened('explorer')
   shown()
@@ -103,7 +102,7 @@ test('an explorer tab with the explorer switched off is neither drawn nor fetche
 })
 test('a surface nobody warmed is still drawn once its code arrives', async () => {
   const time = slow()
-  done.push(registerSurfaces({ time: time.load }))
+  done.push(registerTabSurfaces({ time: time.load }))
   const tab = opened('time')
   shown()
   await settle()
@@ -116,7 +115,7 @@ test('a surface nobody warmed is still drawn once its code arrives', async () =>
 })
 test('a warming that could not fetch the code leaves no pane empty: opening the tab fetches it again', async () => {
   const pass = slow(2)
-  done.push(registerSurfaces({ terminal: ready, pass: pass.load }))
+  done.push(registerTabSurfaces({ terminal: ready, pass: pass.load }))
   opened('terminal')
   const tab = opened('pass', false)
   shown()

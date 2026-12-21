@@ -91,6 +91,10 @@
             />{/await}
         {:else if as === 'chat'}
           {#await quietly(tabSurfaces.chat()) then ChatPanel}<ChatPanel wide tab={current} />{/await}
+        {:else if as === 'todos'}
+          {#await quietly(tabSurfaces.todos()) then TodosBoard}<TodosBoard />{/await}
+        {:else if as === 'settings'}
+          {#await quietly(tabSurfaces.settings()) then SettingsPanel}<SettingsPanel />{/await}
         {:else if as}
           {#await quietly(tabSurfaces[as]()) then Surface}<Surface tab={current} focused={false} />{/await}
         {/if}

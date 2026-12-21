@@ -76,6 +76,7 @@
     lockScreen,
     noteHead,
     sharedFolder,
+    type SurfaceProps,
     tabSurfaces,
   } from '../../surfaces/src/api'
   import { pageLock } from '../../page-lock/src/api'
@@ -479,11 +480,7 @@
   {/if}
 </div>
 
-{#snippet surface(
-  load: () => Promise<Component<{ tab: Tab; focused: boolean; shown: boolean }>>,
-  one: Tab,
-  here: boolean,
-)}
+{#snippet surface(load: () => Promise<Component<SurfaceProps>>, one: Tab, here: boolean)}
   {#await load() then Surface}
     <Surface tab={one} focused={here && workspace.panes.focusedId === pane.id} shown={here} />
   {:catch}
@@ -517,6 +514,18 @@
   {:else if as === 'reading'}
     {#await tabSurfaces.reading() then Reading}
       <Reading tab={one} focused={here && workspace.panes.focusedId === pane.id} head={readingHead} />
+    {:catch}
+      <Unloaded />
+    {/await}
+  {:else if as === 'todos'}
+    {#await tabSurfaces.todos() then TodosBoard}
+      <TodosBoard />
+    {:catch}
+      <Unloaded />
+    {/await}
+  {:else if as === 'settings'}
+    {#await tabSurfaces.settings() then SettingsPanel}
+      <SettingsPanel />
     {:catch}
       <Unloaded />
     {/await}
