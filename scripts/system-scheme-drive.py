@@ -52,6 +52,25 @@ STATE = """(async () => {
     background: getComputedStyle(document.body).backgroundColor,
   }
 })()"""
+def chose(key: str, value: str) -> str:
+    return f"""(() => {{ localStorage.setItem({json.dumps(key)}, {json.dumps(value)});
+  dispatchEvent(new StorageEvent('storage', {{ key: {json.dumps(key)}, newValue: {json.dumps(value)} }})); return true }})()"""
+WORN = """(() => ({
+  app: document.documentElement.dataset.theme ?? null,
+  media: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  others: [...new Set([...document.querySelectorAll('[data-theme]')]
+    .filter((one) => !one.closest('[data-palette]') && one.dataset.theme !== document.documentElement.dataset.theme)
+    .map((one) => one.tagName.toLowerCase() + '.' + [...one.classList].join('.') + '=' + one.dataset.theme))],
+  schemes: [...new Set([...document.querySelectorAll('body, body *')]
+    .filter((one) => !one.closest('[data-palette]') && one.checkVisibility?.())
+    .map((one) => getComputedStyle(one).colorScheme))],
+}))()"""
+def shoot(path: pathlib.Path) -> None:
+    if sys.platform == "darwin":
+        subprocess.run(["screencapture", "-x", str(path)], check=False)
+    elif sys.platform.startswith("linux"):
+        raw = subprocess.run(["xwd", "-root", "-silent"], capture_output=True, check=False).stdout
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "xwd_pipe", "-i", "-", str(path)], input=raw, check=False)
 class Mac:
     def wear(self, scheme: str) -> None:
         dark = "true" if scheme == "dark" else "false"
@@ -220,6 +239,28 @@ def main() -> int:
                 wrong.append(f"the system turned {want} and the app stayed {state.get('app')} (its media query says {state.get('media')}, its window {state.get('native')})")
             if state.get("page") != want:
                 wrong.append(f"the system turned {want} and a web page's media query says {state.get('page')}")
+        for look in ["graphite", "glass"]:
+            app.eval(chose("orden:theme", look))
+            for system_wears, orden_wears in [("dark", "light"), ("light", "dark")]:
+                desk.wear(system_wears)
+                app.eval(chose("orden:theme-scheme", orden_wears))
+                worn: Any = None
+                stop = time.monotonic() + 20
+                while time.monotonic() < stop:
+                    worn = app.eval(WORN)
+                    if isinstance(worn, dict) and worn.get("app") == orden_wears:
+                        break
+                    time.sleep(0.5)
+                time.sleep(2)
+                worn = app.eval(WORN)
+                worn = worn if isinstance(worn, dict) else {"error": worn}
+                worn.update(look=look, system=system_wears, orden=orden_wears)
+                seen.append(worn)
+                print(f"{look}: orden {orden_wears} on a {system_wears} system: {json.dumps(worn)}", flush=True)
+                shoot(args.out / f"{look}-orden-{orden_wears}-system-{system_wears}.png")
+                if worn.get("app") != orden_wears or worn.get("others") or worn.get("schemes") not in ([orden_wears], []):
+                    wrong.append(f"{look}: orden wears {orden_wears} on a {system_wears} system and some surface wears else: {json.dumps(worn)}")
+            app.eval(chose("orden:theme-scheme", "system"))
     finally:
         ended(process)
         site.shutdown()
