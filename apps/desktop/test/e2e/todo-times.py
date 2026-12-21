@@ -23,28 +23,42 @@ def titles(page: Page) -> list[str]:
 def due(page: Page, title: str) -> str:
     row = page.locator(f"{PANEL} [data-todo]", has=page.locator(".title", has_text=title))
     return " ".join(row.locator(".deadline").inner_text().split())
+def open_after(opener, what: str) -> bool:
+    if opener.get_attribute("aria-expanded") == "true":
+        return True
+    wrong(what)
+    return False
 def edits(page: Page, locale: str, scheme: str, says: str) -> None:
     add(page, "Send the slides")
     page.locator(f"{PANEL} [data-todo] .body", has_text="Send the slides").click()
     box = page.locator("[data-todo-editor] .date", has=page.locator("input[aria-label='Deadline']"))
-    box.locator("[aria-label='Choose a date']").click()
+    opener = box.locator("[aria-label='Choose a date']")
+    opener.click()
     dialog = page.locator("[role=dialog][aria-label='Deadline']")
     time = dialog.locator("input[aria-label='Time']")
     time.wait_for(state="visible")
     page.wait_for_timeout(500)
     shot(page, f"picker-empty-{locale}-{scheme}")
+    dialog.locator("[data-day='2026-12-08']").click()
+    DRIVE.steady(page, f"day-picked-{locale}-{scheme}")
+    if not open_after(opener, f"{locale}: picking a day closes the picker before a time can be set"):
+        page.locator("[data-todo-editor] [aria-label='Close']").click()
+        return
     time.fill("13:00")
-    time.press("Enter")
+    DRIVE.steady(page, f"time-typed-{locale}-{scheme}")
+    dialog.get_by_role("button", name="Done", exact=True).click()
     dialog.wait_for(state="detached")
-    if due(page, "Send the slides") != f"Today {says}":
-        wrong(f"{locale}: the row says {due(page, 'Send the slides')!r}, not Today {says}")
-    box.locator("[aria-label='Choose a date']").click()
+    if due(page, "Send the slides") != f"Tomorrow {says}":
+        wrong(f"{locale}: the row says {due(page, 'Send the slides')!r}, not Tomorrow {says}")
+    opener.click()
     time.wait_for(state="visible")
     page.wait_for_timeout(500)
     shot(page, f"picker-{locale}-{scheme}")
-    dialog.locator("[data-day='2026-12-08']").click()
+    dialog.locator("[data-day='2026-12-07']").click()
+    if open_after(opener, f"{locale}: picking another day closes the picker"):
+        time.press("Enter")
     dialog.wait_for(state="detached")
-    if due(page, "Send the slides") != f"Tomorrow {says}":
+    if due(page, "Send the slides") != f"Today {says}":
         wrong(f"{locale}: another day lost the time: {due(page, 'Send the slides')!r}")
     field = box.locator("input[aria-label='Deadline']")
     clipped = field.evaluate("(one) => one.scrollWidth > one.clientWidth")
@@ -52,10 +66,8 @@ def edits(page: Page, locale: str, scheme: str, says: str) -> None:
         wrong(f"{locale}: the date and time do not fit their field: {field.input_value()!r}")
     for one in harness.dates_fit(page, "[data-todo-editor] .fields"):
         wrong(f"{locale}: {one}")
-    field.fill("2026-12-07 13:00")
-    field.press("Enter")
     page.locator("[data-todo-editor] [aria-label='Close']").click()
-def starts(page: Page, locale: str, scheme: str) -> None:
+def starts(page: Page, locale: str, scheme: str, noon: str) -> None:
     page.locator(f"{PANEL} [data-todo] .body", has_text="Send the slides").click()
     box = page.locator("[data-todo-editor] .date", has=page.locator("input[aria-label='Start date']"))
     due_box = page.locator("[data-todo-editor] .date", has=page.locator("input[aria-label='Deadline']"))
@@ -72,7 +84,8 @@ def starts(page: Page, locale: str, scheme: str) -> None:
         wrong(f"{locale}: a passed start typed is not refused in words: {field.input_value()!r}")
     page.wait_for_timeout(300)
     shot(page, f"start-refused-{locale}-{scheme}")
-    box.locator("[aria-label='Choose a date']").click()
+    opener = box.locator("[aria-label='Choose a date']")
+    opener.click()
     dialog = page.locator("[role=dialog][aria-label='Start date']")
     page.wait_for_timeout(500)
     shot(page, f"start-picker-{locale}-{scheme}")
@@ -83,9 +96,13 @@ def starts(page: Page, locale: str, scheme: str) -> None:
     if at != ["2026-12-05", "true"] or not dialog.is_visible():
         wrong(f"{locale}: the keys do not stand on a passed day that says it is disabled: {at}")
     dialog.locator("[data-day='2026-12-07']").click()
+    if open_after(opener, f"{locale}: picking a start day closes the picker before a time can be set"):
+        time = dialog.locator("input[aria-label='Time']")
+        time.fill("12:00")
+        time.press("Enter")
     dialog.wait_for(state="detached")
-    if told.count() or not field.input_value():
-        wrong(f"{locale}: today is not taken as a start: {field.input_value()!r}")
+    if told.count() or not field.input_value().endswith(noon):
+        wrong(f"{locale}: today at {noon} is not taken as a start: {field.input_value()!r}")
     page.locator("[data-todo-editor] .orden-hint button").hover()
     page.wait_for_timeout(700)
     if page.locator(".orden-bubble").count() != 1:
@@ -112,10 +129,10 @@ def passes(page: Page, locale: str, scheme: str) -> None:
     page.wait_for_timeout(500)
     shot(page, f"list-{locale}-{scheme}")
 def drive(browser: Browser) -> None:
-    for locale, scheme, says in [("de-CH", "light", "13:00"), ("en-US", "dark", "1:00 PM")]:
+    for locale, scheme, says, noon in [("de-CH", "light", "13:00", "12:00"), ("en-US", "dark", "1:00 PM", "12:00 PM")]:
         page = opened(browser, locale, scheme)
         edits(page, locale, scheme, says)
-        starts(page, locale, scheme)
+        starts(page, locale, scheme, noon)
         passes(page, locale, scheme)
         page.context.close()
 raise SystemExit(DRIVE.run(drive, "a todo starts and is due at a time, shown as the region writes it, and no passed day can be picked as its start"))

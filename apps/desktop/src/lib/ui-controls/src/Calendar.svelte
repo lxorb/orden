@@ -34,7 +34,7 @@
   const passed = (iso: string) => fromToday && iso < today && iso !== value
   const first = $derived(weekStart())
   const names = $derived(weekdayNames(first))
-  let cursor = $state(untrack(() => (dateOf(value) ? value : today)))
+  let cursor = $derived(dateOf(value) ? value : today)
   let grid = $state<HTMLElement>()
   const weeks = $derived(monthGrid(cursor, first))
   const titled = $derived(monthName(cursor))

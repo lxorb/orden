@@ -112,7 +112,7 @@ describe('the todo editor draws its fields with the app controls', () => {
     flushSync()
     expect(onchange).toHaveBeenCalledWith({ start: '2099-01-01' })
   })
-  test('a day picked from the calendar is written as the deadline', () => {
+  test('a day picked from the calendar is written as the deadline, and the picker stays open for a time', () => {
     const { onchange } = editor(todo({ deadline: '2099-01-10' }))
     document.querySelectorAll<HTMLButtonElement>('[aria-label="Choose a date"]')[1]?.click()
     flushSync()
@@ -121,7 +121,7 @@ describe('the todo editor draws its fields with the app controls', () => {
     dialog?.querySelector<HTMLButtonElement>('[data-day="2099-01-12"]')?.click()
     flushSync()
     expect(onchange).toHaveBeenCalledWith({ deadline: '2099-01-12' })
-    expect(document.querySelectorAll('[aria-label="Choose a date"]')[1]?.getAttribute('aria-expanded')).toBe('false')
+    expect(document.querySelectorAll('[aria-label="Choose a date"]')[1]?.getAttribute('aria-expanded')).toBe('true')
   })
   test('a time beside the day is typed in the same field, and taken off there', () => {
     const { props, onchange, field } = editor(todo({ start: '2099-01-01' }))
@@ -214,7 +214,7 @@ describe('the start date of a todo', () => {
     document.querySelector<HTMLButtonElement>('[data-day="2020-01-02"]')?.click()
     document.querySelector<HTMLButtonElement>('[data-day="2020-01-01"]')?.click()
     flushSync()
-    expect(opener?.getAttribute('aria-expanded')).toBe('false')
+    expect(opener?.getAttribute('aria-expanded')).toBe('true')
     expect(onchange).not.toHaveBeenCalled()
     typed(field('Start date'), '2020-01-01 13:00')
     expect(onchange).toHaveBeenLastCalledWith({ startTime: '13:00' })

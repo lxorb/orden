@@ -35,35 +35,39 @@
   let opener = $state<HTMLButtonElement>()
   let pop = $state<HTMLElement>()
   let wrong = $state<'unread' | 'passed' | null>(null)
-  let clock = $derived(time ?? '')
-  const shown = $derived(momentShown(value, clock))
+  const timed = $derived(time !== undefined)
+  let draft = $state<{ iso: string; clock: string } | null>(null)
+  const moment = $derived(draft ?? { iso: value, clock: time ?? '' })
+  const shown = $derived(momentShown(moment.iso, moment.clock))
   const popId = `date-${Math.random().toString(36).slice(2, 8)}`
   function close(refocus = false) {
     open = false
+    draft = null
     if (refocus) field?.focus()
   }
-  function keep(iso: string, at: string) {
+  function keep(iso: string, clock: string) {
     wrong = null
-    const was = clock
-    clock = iso ? at : ''
-    if (iso !== value || clock !== was) onchange(iso, clock)
+    const next = { iso, clock: iso ? clock : '' }
+    if (next.iso === moment.iso && next.clock === moment.clock) return
+    if (open) draft = next
+    onchange(next.iso, next.clock)
   }
-  function choose(iso: string) {
-    close(true)
-    keep(iso, clock)
+  function pick(iso: string) {
+    keep(iso, moment.clock)
+    if (!timed || !iso) close(true)
   }
   function read(words: string): { iso: string; clock: string } | null {
-    if (words === '') return clearable ? { iso: '', clock: '' } : { iso: value, clock }
-    if (time !== undefined) return readMoment(words)
+    if (words === '') return clearable ? { iso: '', clock: '' } : moment
+    if (timed) return readMoment(words)
     const iso = readDate(words)
-    return iso === null ? null : { iso, clock }
+    return iso === null ? null : { iso, clock: '' }
   }
   function settle(typed: HTMLInputElement) {
     if (typed.value === shown) return
     const said = read(typed.value.trim())
     typed.value = shown
     if (said === null) wrong = 'unread'
-    else if (fromToday && said.iso && said.iso !== value && said.iso < todayIso()) wrong = 'passed'
+    else if (fromToday && said.iso && said.iso !== moment.iso && said.iso < todayIso()) wrong = 'passed'
     else keep(said.iso, said.clock)
   }
   function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
@@ -102,21 +106,24 @@
 </script>
 
 {#snippet picker()}
-  <Calendar {value} {label} {fromToday} autofocus onpick={choose} />
-  {#if time !== undefined}
+  <Calendar value={moment.iso} {label} {fromToday} autofocus onpick={pick} />
+  {#if timed}
     <div class="time">
       <TimeField
         label="Time"
         placeholder="No time"
-        value={clock}
-        onchange={(next: string) => keep(value || (next && todayIso()), next)}
+        value={moment.clock}
+        onchange={(next: string) => keep(moment.iso || (next && todayIso()), next)}
       />
     </div>
   {/if}
   <div class="foot">
-    <button type="button" class="orden-chip" onclick={() => choose(todayIso())}>Today</button>
-    {#if clearable && value}
-      <button type="button" class="orden-chip" onclick={() => choose('')}>Clear</button>
+    <button type="button" class="orden-chip" onclick={() => pick(todayIso())}>Today</button>
+    {#if clearable && moment.iso}
+      <button type="button" class="orden-chip" onclick={() => pick('')}>Clear</button>
+    {/if}
+    {#if timed}
+      <button type="button" class="orden-chip" onclick={() => close(true)}>Done</button>
     {/if}
   </div>
 {/snippet}
@@ -150,7 +157,7 @@
       aria-expanded={open}
       aria-controls={open ? popId : undefined}
       {disabled}
-      onclick={() => (open = !open)}
+      onclick={() => (open ? close() : (open = true))}
     >
       <svg viewBox="0 0 16 16" aria-hidden="true"
         ><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg
