@@ -55,22 +55,106 @@ STATE = """(async () => {
 def chose(key: str, value: str) -> str:
     return f"""(() => {{ localStorage.setItem({json.dumps(key)}, {json.dumps(value)});
   dispatchEvent(new StorageEvent('storage', {{ key: {json.dumps(key)}, newValue: {json.dumps(value)} }})); return true }})()"""
-WORN = """(() => ({
-  app: document.documentElement.dataset.theme ?? null,
-  media: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
-  others: [...new Set([...document.querySelectorAll('[data-theme]')]
-    .filter((one) => !one.closest('[data-palette]') && one.dataset.theme !== document.documentElement.dataset.theme)
-    .map((one) => one.tagName.toLowerCase() + '.' + [...one.classList].join('.') + '=' + one.dataset.theme))],
-  schemes: [...new Set([...document.querySelectorAll('body, body *')]
-    .filter((one) => !one.closest('[data-palette]') && one.checkVisibility?.())
-    .map((one) => getComputedStyle(one).colorScheme))],
-}))()"""
+WORN = """(() => {
+  const root = document.documentElement
+  const others = [...document.querySelectorAll('[data-theme]')]
+    .filter((one) => !one.closest('[data-palette]') && one.dataset.theme !== root.dataset.theme)
+  return {
+    app: root.dataset.theme ?? null,
+    media: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+    rootScheme: getComputedStyle(root).colorScheme,
+    tinted: root.hasAttribute('data-tinted'),
+    others: [...new Set(others.map((one) => one.tagName.toLowerCase() + '.' + [...one.classList].join('.') + '=' + one.dataset.theme))],
+    otherSchemes: [...new Set(others.map((one) => one.dataset.theme))],
+    stranger: root.dataset.strangerRan ?? null,
+    bg: getComputedStyle(root).getPropertyValue('--bg').trim(),
+    window: { x: screenX, y: screenY, width: outerWidth, height: outerHeight, screen: screen.width },
+  }
+})()"""
+STRANGER = {
+    "manifest_version": 3,
+    "name": "Darkens light pages",
+    "version": "1.0",
+    "content_scripts": [{"matches": ["<all_urls>"], "js": ["darken.js"], "run_at": "document_start"}],
+}
+DARKEN = """const root = document.documentElement
+root.dataset.strangerRan = '1'
+const media = matchMedia('(prefers-color-scheme: dark)')
+const lit = () => {
+  const [r, g, b] = (getComputedStyle(document.body || root).color.match(/\\d+/g) || [255, 255, 255]).map(Number)
+  return r + g + b < 200
+}
+const darken = () => { root.style.filter = media.matches && lit() ? 'invert(1)' : '' }
+media.addEventListener('change', darken)
+new MutationObserver(darken).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+setInterval(darken, 500)
+"""
+def stranger(at: pathlib.Path) -> pathlib.Path:
+    at.mkdir(parents=True, exist_ok=True)
+    (at / "manifest.json").write_text(json.dumps(STRANGER), encoding="utf-8")
+    (at / "darken.js").write_text(DARKEN, encoding="utf-8")
+    return at
 def shoot(path: pathlib.Path) -> None:
     if sys.platform == "darwin":
         subprocess.run(["screencapture", "-x", str(path)], check=False)
     elif sys.platform.startswith("linux"):
         raw = subprocess.run(["xwd", "-root", "-silent"], capture_output=True, check=False).stdout
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "xwd_pipe", "-i", "-", str(path)], input=raw, check=False)
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "xwd_pipe", "-i", "-", "-pix_fmt", "rgb24", str(path)], input=raw, check=False)
+def pixels(path: pathlib.Path) -> tuple[int, int, list[bytes], int]:
+    import struct
+    import zlib
+    data = path.read_bytes()
+    at, packed = 8, b""
+    width = height = kind = 0
+    while at < len(data):
+        size = struct.unpack(">I", data[at : at + 4])[0]
+        tag, body = data[at + 4 : at + 8], data[at + 8 : at + 8 + size]
+        at += 12 + size
+        if tag == b"IHDR":
+            width, height, _, kind = struct.unpack(">IIBB", body[:10])
+        elif tag == b"IDAT":
+            packed += body
+    step = {2: 3, 6: 4}[kind]
+    raw, stride, before, rows = zlib.decompress(packed), width * step, bytearray(width * step), []
+    for y in range(height):
+        kind_of, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1 : (y + 1) * (stride + 1)])
+        for x in range(stride):
+            a = line[x - step] if x >= step else 0
+            b, c = before[x], before[x - step] if x >= step else 0
+            if kind_of == 1:
+                line[x] = (line[x] + a) & 255
+            elif kind_of == 2:
+                line[x] = (line[x] + b) & 255
+            elif kind_of == 3:
+                line[x] = (line[x] + (a + b) // 2) & 255
+            elif kind_of == 4:
+                p = a + b - c
+                near = a if abs(p - a) <= abs(p - b) and abs(p - a) <= abs(p - c) else b if abs(p - b) <= abs(p - c) else c
+                line[x] = (line[x] + near) & 255
+        rows.append(bytes(line))
+        before = line
+    return width, height, rows, step
+def inverted(path: pathlib.Path, worn: dict[str, Any]) -> bool | None:
+    bg = str(worn.get("bg") or "")
+    box = worn.get("window") or {}
+    if not path.exists() or len(bg) != 7 or not bg.startswith("#") or not box.get("screen"):
+        return None
+    want = tuple(int(bg[at : at + 2], 16) for at in (1, 3, 5))
+    width, height, rows, step = pixels(path)
+    scale = width / box["screen"]
+    counts: dict[tuple[int, ...], int] = {}
+    for gy in range(4, 17):
+        for gx in range(1, 8):
+            x = int((box["x"] + box["width"] * gx / 50) * scale)
+            y = int((box["y"] + box["height"] * gy / 20) * scale)
+            if 0 <= x < width and 0 <= y < height:
+                seen = tuple(rows[y][x * step : x * step + 3])
+                counts[seen] = counts.get(seen, 0) + 1
+    if not counts:
+        return None
+    common = max(counts, key=lambda one: counts[one])
+    far = lambda a, b: sum(abs(x - y) for x, y in zip(a, b))
+    return far(common, tuple(255 - one for one in want)) < far(common, want)
 class Mac:
     def wear(self, scheme: str) -> None:
         dark = "true" if scheme == "dark" else "false"
@@ -206,7 +290,11 @@ def main() -> int:
     log = open(args.out / "app.log", "wb")
     process = subprocess.Popen(
         [str(args.exe)],
-        env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)},
+        env={
+            **os.environ,
+            "ORDEN_SPACES_DIR": str(spaces),
+            "ORDEN_CEF_ARGS": f"load-extension={stranger(spaces.parent / (spaces.name + '-stranger'))}",
+        },
         cwd=str(args.exe.parent),
         stdout=log,
         stderr=subprocess.STDOUT,
@@ -239,6 +327,7 @@ def main() -> int:
                 wrong.append(f"the system turned {want} and the app stayed {state.get('app')} (its media query says {state.get('media')}, its window {state.get('native')})")
             if state.get("page") != want:
                 wrong.append(f"the system turned {want} and a web page's media query says {state.get('page')}")
+        app.eval("orden.workspace.newTab(); return true")
         for look in ["graphite", "glass"]:
             app.eval(chose("orden:theme", look))
             for system_wears, orden_wears in [("dark", "light"), ("light", "dark")]:
@@ -251,15 +340,22 @@ def main() -> int:
                     if isinstance(worn, dict) and worn.get("app") == orden_wears:
                         break
                     time.sleep(0.5)
-                time.sleep(2)
-                worn = app.eval(WORN)
                 worn = worn if isinstance(worn, dict) else {"error": worn}
-                worn.update(look=look, system=system_wears, orden=orden_wears)
+                shot = args.out / f"{look}-orden-{orden_wears}-system-{system_wears}.png"
+                shoot(shot)
+                worn.update(look=look, system=system_wears, orden=orden_wears, inverted=inverted(shot, worn))
                 seen.append(worn)
                 print(f"{look}: orden {orden_wears} on a {system_wears} system: {json.dumps(worn)}", flush=True)
-                shoot(args.out / f"{look}-orden-{orden_wears}-system-{system_wears}.png")
-                if worn.get("app") != orden_wears or worn.get("others") or worn.get("schemes") not in ([orden_wears], []):
-                    wrong.append(f"{look}: orden wears {orden_wears} on a {system_wears} system and some surface wears else: {json.dumps(worn)}")
+                case = f"{look}: orden wears {orden_wears} on a {system_wears} system"
+                if worn.get("app") != orden_wears:
+                    wrong.append(f"{case} and the page wears {worn.get('app')}")
+                if worn.get("stranger") is not None:
+                    wrong.append(f"{case} and an extension's script ran in Orden's own page")
+                if not worn.get("others") and worn.get("inverted") is not False:
+                    wrong.append(f"{case} and the window shows its colours inverted (or could not be read: {worn.get('inverted')})")
+                tinting = look == "glass" and worn.get("tinted") is True and len(worn.get("otherSchemes") or []) <= 1
+                if worn.get("others") and not tinting:
+                    wrong.append(f"{case} and surfaces wear another scheme: {worn.get('others')}")
             app.eval(chose("orden:theme-scheme", "system"))
     finally:
         ended(process)
