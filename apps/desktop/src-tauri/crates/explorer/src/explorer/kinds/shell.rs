@@ -3,12 +3,25 @@ use windows::Win32::Graphics::Gdi::{
     DIB_RGB_COLORS, HBITMAP,
 };
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+use windows::Win32::UI::Shell::{
+    BHID_Transfer, IShellItem, ITransferSource, SHCreateItemFromParsingName,
+};
 
 pub struct Com(bool);
+#[allow(unsafe_code)]
 impl Com {
-    #[allow(unsafe_code)]
     pub fn start() -> Com {
         Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
+    }
+    pub fn moved_to_the_bin(path: &std::path::Path) -> windows::core::Result<()> {
+        let _com = Com::start();
+        let named = windows::core::HSTRING::from(orden_base::real::plain(path).as_os_str());
+        unsafe {
+            let item: IShellItem = SHCreateItemFromParsingName(&named, None)?;
+            let folder: ITransferSource = item.GetParent()?.BindToHandler(None, &BHID_Transfer)?;
+            folder.RecycleItem(&item, None, 0)?;
+        }
+        Ok(())
     }
 }
 impl Drop for Com {

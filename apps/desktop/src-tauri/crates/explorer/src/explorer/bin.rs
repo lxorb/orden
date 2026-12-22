@@ -6,6 +6,11 @@ use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(windows)]
+mod recycled;
+#[cfg(windows)]
+use recycled::recycled as binned;
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Ticket {
     pub path: String,
@@ -28,7 +33,17 @@ fn hand_out(ticket: Ticket) -> Ticket {
 fn take_back(ticket: &Ticket) -> bool {
     given().as_mut().is_some_and(|all| all.remove(ticket))
 }
-pub fn trash(path: &Path) -> Result<Ticket, String> {
+#[derive(Debug)]
+pub struct Stays {
+    pub why: String,
+    pub binless: bool,
+}
+impl From<String> for Stays {
+    fn from(why: String) -> Self {
+        Self { why, binless: false }
+    }
+}
+pub fn trash(path: &Path) -> Result<Ticket, Stays> {
     trashed(path).map(hand_out)
 }
 pub fn untrash(ticket: &Ticket) -> Result<PathBuf, String> {
@@ -40,7 +55,7 @@ pub fn untrash(ticket: &Ticket) -> Result<PathBuf, String> {
     })
 }
 #[cfg(target_os = "macos")]
-fn trashed(path: &Path) -> Result<Ticket, String> {
+fn trashed(path: &Path) -> Result<Ticket, Stays> {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
 
     let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
@@ -65,15 +80,19 @@ fn restored(ticket: &Ticket) -> Result<PathBuf, String> {
         .map_err(|why| format!("{}: {why}", path.display()))?;
     Ok(path)
 }
+#[cfg(target_os = "linux")]
+fn binned(path: &Path) -> Result<(), Stays> {
+    trash::delete(path).map_err(|why| format!("{}: {why}", path.display()).into())
+}
 #[cfg(any(target_os = "linux", windows))]
-fn trashed(path: &Path) -> Result<Ticket, String> {
+fn trashed(path: &Path) -> Result<Ticket, Stays> {
     let back = match (path.parent(), path.file_name()) {
         (Some(folder), Some(name)) => std::fs::canonicalize(folder)
             .map_or_else(|_| path.to_path_buf(), |folder| folder.join(name)),
         _ => path.to_path_buf(),
     };
     let at = now();
-    trash::delete(path).map_err(|why| format!("{}: {why}", path.display()))?;
+    binned(&back)?;
     Ok(Ticket { path: path.display().to_string(), back: back.display().to_string(), at })
 }
 #[cfg(any(target_os = "linux", windows))]
@@ -98,8 +117,8 @@ fn restored(ticket: &Ticket) -> Result<PathBuf, String> {
     Ok(path)
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-fn trashed(path: &Path) -> Result<Ticket, String> {
-    Err(format!("{}: this system has no trash Orden reaches", path.display()))
+fn trashed(path: &Path) -> Result<Ticket, Stays> {
+    Err(format!("{}: this system has no trash Orden reaches", path.display()).into())
 }
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn restored(ticket: &Ticket) -> Result<PathBuf, String> {

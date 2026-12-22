@@ -74,9 +74,13 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
       asked.push(question.title)
       return Promise.resolve(answer)
     },
-    confirm: () => Promise.resolve(true),
+    confirm: (question: { title: string }) => {
+      asked.push(question.title)
+      return Promise.resolve(forGood)
+    },
   },
 }))
+let forGood = true
 const {
   carry,
   changeable,
@@ -115,6 +119,7 @@ beforeEach(() => {
   answer = 'keep'
   many.length = 0
   sure = true
+  forGood = true
   readOnly.clear()
   vi.resetAllMocks()
 })
@@ -169,6 +174,45 @@ describe("a file explorer's changes", () => {
       },
     ])
     expect(here.tell).toHaveBeenCalledWith('/home/me/Downloads/a.zip: in use; /home/me/Downloads/c.zip: denied')
+  })
+  describe('what no bin would keep', () => {
+    const [near, locked, far] = ['/home/me/Downloads/a.zip', '/home/me/Downloads/b.zip', '/mnt/nas/c.zip']
+    const ticket = { path: near, back: near, at: 1 }
+    beforeEach(() => {
+      crate.trashPaths.mockRejectedValueOnce({
+        went: [ticket],
+        failed: [
+          { path: locked, why: 'b.zip: in use' },
+          { path: far, why: 'c.zip: no bin' },
+        ],
+        binless: [far],
+      })
+    })
+    test('is deleted only after the person says so for good, and has no undo', async () => {
+      const here = view()
+      await trash(here as never, [near, locked, far])
+      expect(asked).toEqual(['Delete 1 item for good?'])
+      expect(crate.deleteForGood.mock.calls).toEqual([[[far]]])
+      expect(recorded).toEqual([{ kind: 'outside', steps: [{ op: 'trashed', tickets: [ticket] }] }])
+      expect(here.tell.mock.calls).toEqual([['b.zip: in use']])
+    })
+    test('stays when the person says no', async () => {
+      forGood = false
+      await trash(view() as never, [near, locked, far])
+      expect(crate.deleteForGood).not.toHaveBeenCalled()
+    })
+    test('stays when an agent trashes it, which is told why', async () => {
+      const here = view()
+      await trash(here as never, [near, locked, far], true)
+      expect([asked, crate.deleteForGood.mock.calls]).toEqual([[], []])
+      expect(here.tell.mock.calls).toEqual([['b.zip: in use; c.zip: no bin']])
+    })
+    test('is left where it was by a move into a space unless the person deletes it for good', async () => {
+      forGood = false
+      const left = await carry(view() as never, [near, locked, far], '/home/me/Orden/Work', 'move')
+      expect(left).toEqual([locked, far])
+      expect(asked).toEqual(['Delete 1 item for good?'])
+    })
   })
   test('delete for good every picked file past ones that will not go, naming each that stayed', async () => {
     crate.deleteForGood.mockRejectedValueOnce([

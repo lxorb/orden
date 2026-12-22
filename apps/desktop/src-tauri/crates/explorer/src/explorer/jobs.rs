@@ -194,8 +194,8 @@ pub async fn explorer_transfer(
             if clash == Clash::Replace && fs::symlink_metadata(&to).is_ok() {
                 match bin::trash(&to) {
                     Ok(ticket) => out.replaced.push(ticket),
-                    Err(why) => {
-                        out.failed.push(failed(&from, why));
+                    Err(stays) => {
+                        out.failed.push(failed(&from, stays.why));
                         continue;
                     }
                 }

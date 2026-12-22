@@ -76,6 +76,7 @@ export interface Failed {
 export interface Trashing {
   went: OutsideTicket[]
   failed: Failed[]
+  binless: string[]
 }
 export const trashPaths = (paths: readonly string[]): Promise<OutsideTicket[]> =>
   invoke<OutsideTicket[]>('explorer_trash', { paths })

@@ -117,20 +117,45 @@ export async function trash(view: ExplorerView, paths: readonly string[], asked 
   if (!asked && outside.length && !(await mayChange(view, 'Delete', paths))) return
   await workspace.undone.batch(async () => {
     if (inside.length) await workspace.removeMany(inside, asked || outside.length > 0)
-    if (outside.length) await toTrash(outside, (said) => view.tell(said))
+    if (outside.length) await toTrash(outside, (said) => view.tell(said), !asked)
   })
   await view.reload()
 }
-async function toTrash(paths: readonly string[], tell: (said: string) => void): Promise<string[]> {
+async function toTrash(paths: readonly string[], tell: (said: string) => void, asks = true): Promise<string[]> {
   try {
     const tickets = await trashPaths(paths)
     record([{ op: 'trashed', tickets }])
     return tickets.map((one) => one.path)
   } catch (error) {
-    const stopped = error as Partial<Trashing>
-    if (stopped.went?.length) record([{ op: 'trashed', tickets: stopped.went }])
-    tell(stayedSaid(stopped.failed) ?? message(error, 'could not move this to the trash'))
-    return stopped.went?.map((one) => one.path) ?? []
+    const { went = [], failed = [], binless = [] } = error as Partial<Trashing>
+    if (went.length) record([{ op: 'trashed', tickets: went }])
+    const asking = asks ? binless : []
+    const stayed = failed.filter((one) => !asking.includes(one.path))
+    if (stayed.length || !asking.length) tell(stayedSaid(stayed) ?? message(error, 'could not move this to the trash'))
+    const gone = asking.length && (await sureForGood(asking)) ? await goneForGood(asking, tell) : []
+    return [...went.map((one) => one.path), ...gone]
+  }
+}
+const sureForGood = (paths: readonly string[]): Promise<boolean> =>
+  prompt.confirm({
+    title: paths.length === 1 ? 'Delete 1 item for good?' : `Delete ${paths.length} items for good?`,
+    detail: 'This cannot be undone.',
+    confirmLabel: 'Delete for good',
+    danger: true,
+  })
+async function goneForGood(paths: readonly string[], tell: (said: string) => void): Promise<string[]> {
+  try {
+    await deleteForGood(paths)
+    return [...paths]
+  } catch (error) {
+    const stayed = Array.isArray(error) ? (error as Failed[]) : undefined
+    tell(stayedSaid(stayed) ?? message(error, 'could not delete this'))
+    return stayed
+      ? leftOf(
+          paths,
+          stayed.map((one) => one.path),
+        )
+      : []
   }
 }
 const leftOf = (paths: readonly string[], gone: readonly string[]): string[] =>
@@ -142,20 +167,9 @@ export async function removeForGood(view: ExplorerView, paths: readonly string[]
     await trash(view, inside)
     return
   }
-  const sure = await prompt.confirm({
-    title: outside.length === 1 ? 'Delete 1 item for good?' : `Delete ${outside.length} items for good?`,
-    detail: 'This cannot be undone.',
-    confirmLabel: 'Delete for good',
-    danger: true,
-  })
-  if (!sure) return
+  if (!(await sureForGood(outside))) return
   await trash(view, inside, true)
-  try {
-    await deleteForGood(outside)
-  } catch (error) {
-    const stayed = Array.isArray(error) ? (error as Failed[]) : undefined
-    view.tell(stayedSaid(stayed) ?? message(error, 'could not delete this'))
-  }
+  await goneForGood(outside, (said) => view.tell(said))
   await view.reload()
 }
 export async function paste(view: ExplorerView, into?: string) {

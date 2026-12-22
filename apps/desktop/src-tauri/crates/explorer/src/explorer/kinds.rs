@@ -4,7 +4,7 @@ use std::sync::{Mutex, OnceLock};
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", test))]
 mod icons;
 #[cfg(target_os = "windows")]
-mod shell;
+pub(super) mod shell;
 #[cfg(target_os = "linux")]
 mod theme;
 

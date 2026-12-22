@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use tauri::AppHandle;
 
-use super::bin::{self, Ticket};
+use super::bin::{self, Stays, Ticket};
 use super::jobs::Failed;
 use super::listing::{asked, touches};
 use super::reach::Use;
@@ -126,40 +126,46 @@ fn renamed(
     if taken && !orden_base::paths::same_entry(from, &to) {
         return Err(format!("{} is there already", to.display()));
     }
-    let moved =
-        if taken { fs::rename(from, &to) } else { orden_base::carry::rename_new(from, &to) };
-    moved.map_err(|why| format!("{}: {why}", from.display()))?;
+    if taken {
+        orden_base::carry::respell(from, &to)?;
+    } else {
+        orden_base::carry::rename_new(from, &to)
+            .map_err(|why| format!("{}: {why}", from.display()))?;
+    }
     Ok(to)
 }
 #[tauri::command]
 pub async fn explorer_trash(app: AppHandle, paths: Vec<String>) -> Result<Vec<Ticket>, Trashing> {
     orden_base::lane::off_the_runtime(move || {
-        trashed_each(&paths, |one| asked(&app, one, Use::Change).and_then(|path| bin::trash(&path)))
+        trashed_each(&paths, |one| bin::trash(&asked(&app, one, Use::Change)?))
     })
     .await
 }
 fn trashed_each(
     paths: &[String],
-    trash: impl Fn(&str) -> Result<Ticket, String>,
+    trash: impl Fn(&str) -> Result<Ticket, Stays>,
 ) -> Result<Vec<Ticket>, Trashing> {
-    let mut went = Vec::new();
-    let mut failed = Vec::new();
+    let mut out = Trashing::default();
     for one in paths {
         match trash(one) {
-            Ok(ticket) => went.push(ticket),
-            Err(why) => failed.push(Failed { path: one.clone(), why }),
+            Ok(ticket) => out.went.push(ticket),
+            Err(Stays { why, binless }) => {
+                out.failed.push(Failed { path: one.clone(), why });
+                out.binless.extend(binless.then(|| one.clone()));
+            }
         }
     }
-    if failed.is_empty() {
-        Ok(went)
+    if out.failed.is_empty() {
+        Ok(out.went)
     } else {
-        Err(Trashing { went, failed })
+        Err(out)
     }
 }
-#[derive(serde::Serialize, Debug)]
+#[derive(serde::Serialize, Debug, Default)]
 pub struct Trashing {
     pub went: Vec<Ticket>,
     pub failed: Vec<Failed>,
+    pub binless: Vec<String>,
 }
 #[tauri::command]
 pub async fn explorer_untrash(app: AppHandle, tickets: Vec<Ticket>) -> Vec<String> {
@@ -207,17 +213,19 @@ pub(super) fn gone(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::super::reach::{fenced_tree, judged, touched, Explored, Use};
-    use super::{bad_name, gone_each, made, renamed, trashed_each, wrote, Ticket, Written};
+    use super::{bad_name, gone_each, made, renamed, trashed_each, wrote, Stays, Ticket, Written};
     use std::fs;
     use std::path::Path;
 
     #[test]
     fn trashing_several_goes_past_one_that_will_not_go_and_names_it() {
         let paths: Vec<String> =
-            ["/a/one.txt", "/a/locked.txt", "/a/two.txt"].map(str::to_owned).to_vec();
+            ["/a/one.txt", "/a/locked.txt", "/nas/a.txt", "/a/two.txt"].map(str::to_owned).to_vec();
         let stopped = trashed_each(&paths, |one| {
             if one.ends_with("locked.txt") {
-                Err(format!("{one}: in use"))
+                Err(format!("{one}: in use").into())
+            } else if one.starts_with("/nas") {
+                Err(Stays { why: format!("{one}: no bin"), binless: true })
             } else {
                 Ok(Ticket { path: one.to_owned(), back: one.to_owned(), at: 1 })
             }
@@ -225,14 +233,15 @@ mod tests {
         .expect_err("one stayed");
         let went: Vec<&str> = stopped.went.iter().map(|one| one.path.as_str()).collect();
         assert_eq!(went, ["/a/one.txt", "/a/two.txt"]);
-        assert_eq!(stopped.failed.len(), 1);
+        let why: Vec<&str> = stopped.failed.iter().map(|one| one.why.as_str()).collect();
+        assert_eq!(why, ["/a/locked.txt: in use", "/nas/a.txt: no bin"]);
         assert_eq!(stopped.failed[0].path, "/a/locked.txt");
-        assert_eq!(stopped.failed[0].why, "/a/locked.txt: in use");
+        assert_eq!(stopped.binless, ["/nas/a.txt"]);
         let all = trashed_each(&paths, |one| {
             Ok(Ticket { path: one.to_owned(), back: one.to_owned(), at: 1 })
         })
         .expect("all went");
-        assert_eq!(all.len(), 3);
+        assert_eq!(all.len(), 4);
     }
     #[test]
     fn deleting_several_goes_past_one_that_will_not_go_and_names_it() {
@@ -399,6 +408,21 @@ mod tests {
         let third = dir.path().join("third.txt");
         assert_eq!(renamed(&one, "third.txt", &any), Ok(third.clone()));
         assert!(third.is_file() && !one.exists());
+    }
+    #[test]
+    fn a_name_changes_only_its_case() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let any = |_: &Path| Ok::<(), String>(());
+        fs::write(dir.path().join("one.txt"), "1").expect("a file");
+        fs::create_dir(dir.path().join("letters")).expect("a folder in it");
+        renamed(&dir.path().join("one.txt"), "One.txt", &any).expect("the file");
+        renamed(&dir.path().join("letters"), "Letters", &any).expect("the folder");
+        let mut names: Vec<_> = fs::read_dir(dir.path())
+            .expect("the folder")
+            .map(|one| one.expect("an entry").file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Letters", "One.txt"]);
     }
     #[cfg(unix)]
     #[test]

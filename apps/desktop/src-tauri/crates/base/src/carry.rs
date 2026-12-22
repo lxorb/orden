@@ -25,6 +25,24 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     }
     fs::rename(from, to)
 }
+pub fn respell(source: &Path, target: &Path) -> Result<(), String> {
+    let step = stepping_name(source)
+        .ok_or_else(|| format!("{} has no name to rename", source.display()))?;
+    if fs::symlink_metadata(&step).is_ok() {
+        return Err("something already lives there".into());
+    }
+    rename_new(source, &step).map_err(|error| cannot("rename", source, &error))?;
+    rename_new(&step, target).map_err(|error| {
+        let _ = rename_new(&step, source);
+        cannot("rename", source, &error)
+    })
+}
+fn stepping_name(source: &Path) -> Option<PathBuf> {
+    let mut name = std::ffi::OsString::from(".");
+    name.push(source.file_name()?);
+    name.push(".orden-renaming");
+    Some(source.with_file_name(name))
+}
 fn unsupported(error: &io::Error) -> bool {
     matches!(error.kind(), io::ErrorKind::Unsupported)
         || error.raw_os_error().is_some_and(|code| UNSUPPORTED.contains(&code))

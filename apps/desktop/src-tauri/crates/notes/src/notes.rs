@@ -12,7 +12,7 @@ use tauri::AppHandle;
 #[cfg(any(target_os = "macos", test))]
 pub mod icloud;
 
-use orden_base::carry::{copy_whole, move_whole, rename_new};
+use orden_base::carry::{copy_whole, move_whole, rename_new, respell};
 use orden_base::clock;
 use orden_base::paths::{
     at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held, in_spaces, is_pdf,
@@ -557,24 +557,6 @@ pub(crate) fn move_entry(source: &Path, target: &Path, respelling: bool) -> Resu
         made(parent)?;
     }
     move_whole(source, target, "rename")
-}
-fn respell(source: &Path, target: &Path) -> Result<(), String> {
-    let step = stepping_name(source)
-        .ok_or_else(|| format!("{} has no name to rename", source.display()))?;
-    if fs::symlink_metadata(&step).is_ok() {
-        return Err("something already lives there".into());
-    }
-    rename_new(source, &step).map_err(|error| cannot("rename", source, &error))?;
-    rename_new(&step, target).map_err(|error| {
-        let _ = rename_new(&step, source);
-        cannot("rename", source, &error)
-    })
-}
-fn stepping_name(source: &Path) -> Option<PathBuf> {
-    let mut name = std::ffi::OsString::from(".");
-    name.push(source.file_name()?);
-    name.push(".orden-renaming");
-    Some(source.with_file_name(name))
 }
 #[tauri::command]
 pub async fn copy_path(app: AppHandle, from: String, to: String) -> Result<(), String> {
@@ -1416,17 +1398,21 @@ mod tests {
         assert!(move_entry(&from, &to, false).is_err());
         assert_eq!(fs::read_to_string(&to).expect("the other note"), "b");
     }
-    #[cfg(unix)]
     #[test]
-    fn a_hard_link_is_not_the_same_entry() {
+    fn a_hard_link_or_a_link_to_it_is_not_the_same_entry() {
         use super::same_entry;
 
         let dir = tempfile::tempdir().expect("a temp dir");
         let (one, other) = (dir.path().join("a.md"), dir.path().join("b.md"));
         fs::write(&one, "a").expect("the note");
+        assert!(same_entry(&one, &one));
         fs::hard_link(&one, &other).expect("a second link");
         assert!(!same_entry(&one, &other));
         assert!(same_entry(dir.path(), dir.path()));
+        let link = dir.path().join("link");
+        if orden_base::paths::link_to(dir.path(), &link) {
+            assert!(!same_entry(&link, dir.path()));
+        }
     }
     #[cfg(unix)]
     fn ignores_case(dir: &tempfile::TempDir) -> bool {

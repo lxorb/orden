@@ -532,6 +532,64 @@ mod shares {
         socket.local_addr().expect("an address").ip().to_string()
     }
     #[test]
+    fn only_what_the_bin_keeps_is_trashed_and_it_comes_back_whole() {
+        use crate::explorer::bin::{trash, untrash};
+
+        let dir = tempfile::tempdir().expect("a folder");
+        let share = format!("bin{}", std::process::id());
+        let given = format!("{share}={}", dir.path().display());
+        let mut undone = Undone(Vec::new());
+        undone.net(&["share", &given, "/grant:everyone,full"], ["share", &share]);
+        undone.net(&["use", "N:", &format!(r"\\localhost\{share}")], ["use", "N:"]);
+        std::fs::create_dir(dir.path().join("folder")).expect("a folder");
+        for name in ["one.txt", r"folder\two.txt"] {
+            std::fs::write(dir.path().join(name), name).expect("a file");
+        }
+        for base in [format!(r"\\localhost\{share}"), "N:".to_owned()] {
+            for name in ["one.txt", "folder"] {
+                let far = format!(r"{base}\{name}");
+                let stays = trash(Path::new(&far)).expect_err(&far);
+                assert!(stays.binless, "{far}: {}", stays.why);
+            }
+        }
+        for name in ["one.txt", "folder"] {
+            let near = dir.path().join(name);
+            let ticket = trash(&near).expect("kept in the bin");
+            assert!(!near.exists(), "{name}");
+            assert_eq!(untrash(&ticket).as_deref(), Ok(near.as_path()));
+        }
+        for name in ["one.txt", r"folder\two.txt"] {
+            let back = std::fs::read_to_string(dir.path().join(name)).expect("back");
+            assert_eq!(back, name);
+        }
+    }
+    #[test]
+    fn what_is_too_big_for_the_bin_stays_and_is_called_binless() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let big = dir.path().join("big.bin");
+        let file = std::fs::File::create(&big).expect("a file");
+        let sparse = Command::new("fsutil").args(["sparse", "setflag"]).arg(&big).status();
+        assert!(sparse.expect("fsutil").success());
+        file.set_len(1 << 42).expect("four terabytes long, none of them written");
+        drop(file);
+        let stays = crate::explorer::bin::trash(&big).expect_err("too big");
+        assert!(stays.binless, "{}", stays.why);
+        assert!(big.exists());
+    }
+    #[test]
+    fn what_is_in_use_stays_and_is_not_called_binless() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+
+        let dir = tempfile::tempdir().expect("a folder");
+        let used = dir.path().join("used.txt");
+        std::fs::write(&used, "used").expect("a file");
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&used);
+        let stays = crate::explorer::bin::trash(&used).expect_err("in use");
+        assert!(!stays.binless, "{}", stays.why);
+        drop(held);
+        assert_eq!(std::fs::read_to_string(&used).expect("still there"), "used");
+    }
+    #[test]
     fn a_drive_mapped_to_a_share_of_this_computer_reaches_nothing_the_explorer_judges() {
         let dir = tempfile::tempdir().expect("a folder");
         let (root, fences) = fenced_tree(dir.path());

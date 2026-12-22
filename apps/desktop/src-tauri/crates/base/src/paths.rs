@@ -547,18 +547,10 @@ fn on_a_share(path: &Path) -> bool {
     )
 }
 #[cfg(windows)]
-#[allow(unsafe_code)]
 fn served_from_here(path: &Path) -> Option<bool> {
-    use std::os::windows::fs::OpenOptionsExt as _;
-    use std::os::windows::io::AsRawHandle as _;
-    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, HANDLE};
-    use windows::Win32::Storage::FileSystem::{
-        FileRemoteProtocolInfo, GetFileInformationByHandleEx, FILE_FLAG_BACKUP_SEMANTICS,
-        FILE_READ_ATTRIBUTES, FILE_REMOTE_PROTOCOL_INFO,
-    };
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND};
+    use windows::Win32::Storage::FileSystem::{FileRemoteProtocolInfo, FILE_REMOTE_PROTOCOL_INFO};
     const REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK: u32 = 1;
-    #[repr(C, align(8))]
-    struct Said(FILE_REMOTE_PROTOCOL_INFO);
 
     let missing = |error: &std::io::Error| {
         [ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND]
@@ -567,29 +559,14 @@ fn served_from_here(path: &Path) -> Option<bool> {
     };
     let mut held = path.ancestors();
     let open = loop {
-        let opened = fs::OpenOptions::new()
-            .access_mode(FILE_READ_ATTRIBUTES.0)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
-            .open(held.next()?);
-        match opened {
+        match looked_at(held.next()?, 0) {
             Ok(open) => break open,
             Err(error) if missing(&error) => {}
             Err(_) => return None,
         }
     };
-    let mut said = Said(FILE_REMOTE_PROTOCOL_INFO::default());
-    let size = u32::try_from(std::mem::size_of_val(&said.0)).ok()?;
-    let into = std::ptr::from_mut(&mut said.0).cast::<std::ffi::c_void>();
-    unsafe {
-        GetFileInformationByHandleEx(
-            HANDLE(open.as_raw_handle()),
-            FileRemoteProtocolInfo,
-            into,
-            size,
-        )
-    }
-    .ok()?;
-    Some(said.0.Flags & REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK != 0)
+    let said: FILE_REMOTE_PROTOCOL_INFO = told(&open, FileRemoteProtocolInfo)?;
+    Some(said.Flags & REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK != 0)
 }
 #[cfg(not(windows))]
 fn served_from_here(_path: &Path) -> Option<bool> {
@@ -1149,12 +1126,56 @@ pub fn same_entry(one: &Path, other: &Path) -> bool {
         _ => false,
     }
 }
-#[cfg(not(unix))]
+#[cfg(windows)]
 pub fn same_entry(one: &Path, other: &Path) -> bool {
-    match (fs::canonicalize(one), fs::canonicalize(other)) {
-        (Ok(one), Ok(other)) => one == other,
+    use windows::Win32::Storage::FileSystem::{
+        FileIdInfo, FileStandardInfo, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO,
+        FILE_STANDARD_INFO,
+    };
+    let entry = |path: &Path| {
+        let open = looked_at(path, FILE_FLAG_OPEN_REPARSE_POINT.0).ok()?;
+        let kind: FILE_STANDARD_INFO = told(&open, FileStandardInfo)?;
+        let alone = kind.Directory.as_bool() || kind.NumberOfLinks == 1;
+        alone.then(|| told::<FILE_ID_INFO>(&open, FileIdInfo))
+    };
+    match (entry(one), entry(other)) {
+        (Some(None), Some(None)) => same_real_name(one, other),
+        (Some(one), Some(other)) => one == other,
         _ => false,
     }
+}
+#[cfg(any(windows, test))]
+fn same_real_name(one: &Path, other: &Path) -> bool {
+    let real = |path: &Path| fs::canonicalize(path).ok().filter(|_| !path.is_symlink());
+    real(one).is_some_and(|one| real(other) == Some(one))
+}
+#[cfg(windows)]
+fn looked_at(path: &Path, more: u32) -> std::io::Result<fs::File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use windows::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES};
+
+    fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES.0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | more)
+        .open(path)
+}
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn told<T: Default>(
+    open: &fs::File,
+    what: windows::Win32::Storage::FileSystem::FILE_INFO_BY_HANDLE_CLASS,
+) -> Option<T> {
+    use std::os::windows::io::AsRawHandle as _;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::GetFileInformationByHandleEx;
+    #[repr(C, align(8))]
+    struct Said<T>(T);
+
+    let mut said = Said(T::default());
+    let size = u32::try_from(std::mem::size_of::<T>()).ok()?;
+    let into = std::ptr::from_mut(&mut said.0).cast::<std::ffi::c_void>();
+    unsafe { GetFileInformationByHandleEx(HANDLE(open.as_raw_handle()), what, into, size) }.ok()?;
+    Some(said.0)
 }
 #[cfg(all(any(test, feature = "testing"), any(target_os = "linux", target_os = "macos")))]
 pub fn pipe_in(folder: &Path) -> PathBuf {
@@ -1267,7 +1288,29 @@ mod tests {
                 let at = share.join(tail);
                 assert_eq!(super::served_from_here(&at), Some(true), "{}", at.display());
             }
+            for tail in ["a", r"a\b.md"] {
+                let (near, far) = (dir.path().join(tail), share.join(tail));
+                assert!(super::same_entry(&near, &far), "{}", far.display());
+            }
+            assert!(!super::same_entry(&dir.path().join("a"), &share), "{host}");
         }
+    }
+    #[test]
+    fn a_disk_that_gives_no_file_id_is_asked_for_the_real_name() {
+        use super::same_real_name;
+
+        let dir = tempfile::tempdir().expect("a folder");
+        let at = |name: &str| dir.path().join(name);
+        std::fs::write(at("a.md"), "a").expect("a note");
+        std::fs::create_dir(at("folder")).expect("a folder in it");
+        std::fs::hard_link(at("a.md"), at("b.md")).expect("a second name");
+        assert!(super::link_to(&at("folder"), &at("link")));
+        assert!(same_real_name(&at("a.md"), &at("a.md")));
+        #[cfg(windows)]
+        assert!(same_real_name(&at("a.md"), &at("A.md")));
+        assert!(!same_real_name(&at("a.md"), &at("b.md")));
+        assert!(!same_real_name(&at("folder"), &at("link")));
+        assert!(!same_real_name(&at("gone"), &at("gone")));
     }
     #[cfg(windows)]
     #[test]
