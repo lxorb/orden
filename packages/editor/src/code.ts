@@ -1,8 +1,11 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { EditorState, Line, SelectionRange, Text } from '@codemirror/state'
-import type { SyntaxNode } from '@lezer/common'
+import type { SyntaxNode, Tree } from '@lezer/common'
 import { enclosing, enclosingNamed } from './nodes'
 
+export const PARSE_BUDGET = 200
+export const treeTo = (state: EditorState, to: number): Tree =>
+  ensureSyntaxTree(state, to, PARSE_BUDGET) ?? syntaxTree(state)
 const CODE = new Set(['InlineCode', 'CodeText', 'CodeMark', 'CodeInfo', 'FencedCode', 'CodeBlock'])
 export const inCode = (state: EditorState, pos: number, side: -1 | 1 = 1): boolean =>
   enclosingNamed(syntaxTree(state).resolveInner(pos, side), CODE) !== null
@@ -48,7 +51,7 @@ const VERBATIM_BLOCKS = new Set([
   'CommentBlock',
 ])
 export function verbatimBlockAt(state: EditorState, line: { from: number; to: number }): SyntaxNode | null {
-  const tree = syntaxTree(state)
+  const tree = treeTo(state, line.to)
   return (
     enclosingNamed(tree.resolveInner(line.to, -1), VERBATIM_BLOCKS) ??
     enclosingNamed(tree.resolveInner(line.from, 1), VERBATIM_BLOCKS)
@@ -65,7 +68,7 @@ export interface Place {
 }
 const spaced = (lead: string): string => (lead.endsWith('>') ? `${lead} ` : lead)
 export function placeOf(state: EditorState, line: Line): Place {
-  const tree = ensureSyntaxTree(state, line.to, 50) ?? syntaxTree(state)
+  const tree = treeTo(state, line.to)
   let at = line.from
   let under = ''
   let opens: number | null = null
@@ -100,6 +103,24 @@ export function quoteEnd(text: string, marks = Infinity): number | null {
   return at
 }
 export const TAB_STOP = 4
+export function offsetAt(text: string, column: number): number {
+  let at = 0
+  while (/[ \t]/.test(text.charAt(at)) && columnOf(text.slice(0, at)) < column) at++
+  return at
+}
+export function heldTo(state: EditorState, line: Line, marks: number): number {
+  const block = verbatimBlockAt(state, line)
+  if (!block) return Infinity
+  const first = state.doc.lineAt(block.from)
+  return columnOf(first.text.slice(quoteEnd(first.text, marks) ?? 0, block.from - first.from))
+}
+export function movedLead(space: string, by: number, held: number, tabs = false, up = false): string {
+  const lead = space.slice(0, offsetAt(space, Math.max(held, -by)))
+  const column = Math.max(0, columnOf(lead) + by)
+  const stop = tabs || lead.includes('\t') ? TAB_STOP : Infinity
+  const stops = up && by < 0 && columnOf(lead) <= held ? Math.ceil(column / stop) : Math.floor(column / stop)
+  return '\t'.repeat(stops) + ' '.repeat(Math.max(0, column - stops * TAB_STOP)) + space.slice(lead.length)
+}
 const AN_ITEM = /^((?:[ \t]*>)+[ \t]?|)([ \t]*)(?:\d+[.)]|[-*+]) +/u
 export interface Item {
   quote: number

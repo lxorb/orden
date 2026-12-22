@@ -345,7 +345,7 @@ describe('turning a block of several lines into a list', () => {
 })
 describe('turning a nested list into numbers', () => {
   test('each level counts for itself and stays nested', () => {
-    const { view, said } = viewOf('- a\n  - b\n    - c\n  - d\n- e\n', 0, 28)
+    const { view, said } = viewOf('- a\n  - b\n    - c\n  - d\n- e\n', 0, 28, [listsNumbered])
     expect(turnBlocksInto(view, 0, 'numbered')).toBe(true)
     expect(said()).toBe('1. a\n   1. b\n      1. c\n   2. d\n2. e\n')
   })

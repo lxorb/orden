@@ -14,10 +14,12 @@ import { ownLine } from '@orden/markdown/links'
 import { isWritten, ownIdEnd } from './block/span'
 import {
   columnOf,
+  heldTo,
   inCode,
   type Item,
   itemAbove,
   itemOf,
+  movedLead,
   placeOf,
   quoteEnd,
   TAB_STOP,
@@ -51,16 +53,14 @@ function hanging(state: EditorState, line: Line, item: Item): Line[] {
   }
   return held
 }
-function shifted(line: Line, by: number, marks = Infinity, tabs = false): ChangeSpec[] {
+function shifted(line: Line, by: number, held: number, marks = Infinity, tabs = false): ChangeSpec[] {
   const quote = quoteEnd(line.text, marks) ?? 0
   const words = line.text.slice(quote)
   if (!words.trim() || by === 0) return []
   const blanks = words.length - words.trimStart().length
   const lead = words.slice(0, blanks)
   if (tabs || lead.includes('\t')) {
-    const wanted = Math.max(0, columnOf(lead) + by)
-    const insert = '\t'.repeat(Math.floor(wanted / TAB_STOP)) + ' '.repeat(wanted % TAB_STOP)
-    return [{ from: line.from + quote, to: line.from + quote + blanks, insert }]
+    return [{ from: line.from + quote, to: line.from + quote + blanks, insert: movedLead(lead, by, held, tabs) }]
   }
   if (by > 0) return [{ from: line.from + quote, insert: ' '.repeat(by) }]
   return [{ from: line.from + quote, to: line.from + quote + Math.min(-by, blanks) }]
@@ -86,10 +86,11 @@ function placeLines(
     }
     const landing = to(line, item)
     step = Math.abs(landing - item.indent)
-    changes.push(...shifted(line, landing - item.indent, Infinity, item.tabs))
+    changes.push(...shifted(line, landing - item.indent, Infinity, Infinity, item.tabs))
+    const marks = marksOf(item, line)
     for (const held of hanging(state, line, item)) {
       done.add(held.number)
-      changes.push(...shifted(held, landing - item.indent, marksOf(item, line), item.tabs))
+      changes.push(...shifted(held, landing - item.indent, heldTo(state, held, marks), marks, item.tabs))
     }
   }
   return changes
@@ -106,7 +107,7 @@ function inRow(state: EditorState, line: Line, { block, inRows }: Cut, by: numbe
   const marks = under.split('>').length - 1
   const spaceOf = (text: string) => /^[ \t]*/.exec(text.slice(quoteEnd(text, marks) ?? 0))?.[0] ?? ''
   const least = block.name === 'CodeBlock' ? 0 : columnOf(spaceOf(under))
-  return shifted(line, Math.max(by, Math.min(0, least - columnOf(spaceOf(line.text)))), marks)
+  return shifted(line, Math.max(by, Math.min(0, least - columnOf(spaceOf(line.text)))), Infinity, marks)
 }
 function placing(
   library: StateCommand,
@@ -122,7 +123,7 @@ function placing(
     const unit = state.facet(indentUnit).length
     const other = (line: Line, step: number) => {
       const cut = partly(state, line.number, numbers)
-      return cut ? inRow(state, line, cut, way * step) : shifted(line, way * step)
+      return cut ? inRow(state, line, cut, way * step) : shifted(line, way * step, heldTo(state, line, Infinity))
     }
     const set = state.changes(placeLines(state, (line, item) => to(state, line, item, unit), other))
     dispatch(state.update({ changes: set, selection: state.selection.map(set, 1), userEvent }))
@@ -289,8 +290,11 @@ function settling(target: Parameters<StateCommand>[0], passed?: Beside): Paramet
         const indent = columnOf(words.slice(0, words.length - words.trimStart().length))
         const by = landingIn(state.doc, line, indent) - indent
         const marks = quote.split('>').length - 1
-        const now = state.doc
-        const settled = state.changes(numbers.flatMap((at) => shifted(now.line(at), by, marks, item?.tabs)))
+        const now = state
+        const lines = numbers.map((at) => now.doc.line(at))
+        const settled = now.changes(
+          lines.flatMap((one) => shifted(one, by, heldTo(now, one, marks), marks, item?.tabs)),
+        )
         if (settled.empty) continue
         changes = changes.compose(settled)
         state = state.update({ changes: settled, filter: false }).state

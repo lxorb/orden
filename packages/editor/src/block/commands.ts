@@ -11,13 +11,14 @@ import {
   ownLine,
   rowsOf,
 } from '@orden/markdown/links'
+import { columnOf } from '../code'
 import { indentItems, outdentItems } from '../list-keys'
 import { headingLevel, headingText } from '../headings'
 import { landInWords } from '../live-preview/item-start'
 import { enclosing } from '../nodes'
 import { copyBlock, cutBlock, moveBlock } from './move'
 import { verbatimLines } from './verbatim'
-import { type BlockShape, shaped, wordsOf } from './shape'
+import { type BlockShape, LISTED, shaped, wordsOf } from './shape'
 import { blockAt, type BlockKind, blocksIn, type BlockSpan, withListIds, writtenLine } from './span'
 
 export function blocksFor(view: EditorView, pos: number, named = true): BlockSpan[] {
@@ -148,12 +149,6 @@ function ownEnd(state: EditorState, span: BlockSpan): number {
   return before ? before.to : span.to
 }
 const PROSE = new Set<BlockKind>(['heading', 'paragraph', 'list', 'quote'])
-interface Counting {
-  written: number
-  at: number
-  column: number
-  nth: number
-}
 function startsAnItem(state: EditorState, line: Line): boolean {
   let found = false
   syntaxTree(state).iterate({
@@ -167,34 +162,24 @@ function startsAnItem(state: EditorState, line: Line): boolean {
   })
   return found
 }
-function numberedLine(text: string, counting: Counting[], listed: boolean, quoted: boolean): string {
-  const { lead, indent, words } = wordsOf(text, listed, quoted)
-  const written = indent.length
-  while (counting.length > 1 && (counting.at(-1)?.written ?? 0) > written) counting.pop()
-  let level = counting.at(-1)
-  if (!level || level.written < written) {
-    level = { written, at: level ? level.column : written, column: 0, nth: 1 }
-    counting.push(level)
-  }
-  const mark = `${level.nth}. `
-  level.nth++
-  level.column = level.at + mark.length
-  return lead + ' '.repeat(level.at) + mark + words
+function nextIn(counts: number[], column: number): number {
+  const nth = (counts[column] ?? 0) + 1
+  counts.length = column
+  counts.push(nth)
+  return nth
 }
-const LISTED = new Set<BlockShape>(['bullet', 'numbered', 'task'])
 const INDENT = /^[ \t]*/
 const BARE_QUOTE = /^[ \t]*(?:>[ \t]*)+$/
 const QUOTE_MARKS = /^(?:[ \t]*>)*/
 const LINE_LEAD = /^(?:[ \t]*>)*[ \t]*/
 export function turnBlocksInto(view: EditorView, pos: number, shape: BlockShape): boolean {
-  const spans = blocksFor(view, pos).filter((span) => PROSE.has(span.kind))
+  const spans = blocksFor(view, pos).filter(({ kind }) => PROSE.has(kind) && !(kind === 'quote' && shape === kind))
   if (!spans.length) return false
   const doc = view.state.doc
   const changes: ChangeSpec[] = []
   const heading = shape.startsWith('heading')
-  const counting: Counting[] = []
+  const counts: number[] = []
   const seen = new Set<number>()
-  let nth = 1
   for (const span of spans) {
     const first = doc.lineAt(span.from).number
     const last = span.kind !== 'heading' ? doc.lineAt(Math.min(span.to, doc.length)).number : first
@@ -214,18 +199,14 @@ export function turnBlocksInto(view: EditorView, pos: number, shape: BlockShape)
         continue
       }
       if (verbatim.has(number)) continue
-      if (!wordsOf(line.text, listed, quoted).words.trim()) {
-        if (!quoted && shape !== 'quote' && BARE_QUOTE.test(line.text)) {
-          changes.push({ from: line.from, to: line.to, insert: '' })
-        }
+      const { indent, nested, words } = wordsOf(line.text, listed, quoted)
+      if (!words.trim()) {
+        if (!quoted && BARE_QUOTE.test(line.text)) changes.push({ from: line.from, to: line.to, insert: '' })
         continue
       }
       const into: BlockShape = heading && number > first ? 'paragraph' : shape
-      const text =
-        into === 'numbered'
-          ? numberedLine(line.text, counting, listed, quoted)
-          : shaped(line.text, into, nth, listed, quoted)
-      if (into === 'numbered') nth++
+      const nth = into === 'numbered' ? nextIn(counts, columnOf(indent + nested)) : 1
+      const text = shaped(line.text, into, nth, listed, quoted)
       if (itemwise && span.kind === 'paragraph') hang = text.length - line.text.length
       if (text === line.text) continue
       changes.push({ from: line.from, to: line.to, insert: text })

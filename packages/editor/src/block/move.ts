@@ -3,6 +3,7 @@ import { calloutOf } from '@orden/markdown/callouts'
 import type { ChangeSpec, EditorState, Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { frontMatterSpan } from '../live-preview/front-matter'
+import { quoteEnd, TAB_STOP, verbatimBlockAt } from '../code'
 import { enclosing } from '../nodes'
 import { above, below, gap, indentOf, itemsAround, holderQuote, leadOf, type Side } from './separation'
 import type { BlockSpan } from './span'
@@ -82,11 +83,18 @@ function bodyAt(
   leaving: SyntaxNode | undefined,
 ): { text: string; taken: number[] } {
   const doc = state.doc
-  const lines = doc.sliceString(block.first.from, block.last.to).split('\n')
-  const depth = leaving ? leaving.from - doc.lineAt(leaving.from).from : indentOf(block.first.text)
-  const out = Math.max(0, indentOf(block.first.text) - depth)
-  const taken = lines.map((line) => Math.min(out, indentOf(line)))
-  return { text: lines.map((line, index) => line.slice(taken[index])).join('\n'), taken }
+  const marks = block.holder.split('>').length - 1
+  const parted = (line: string) => {
+    const at = quoteEnd(line, marks) ?? 0
+    return { quote: line.slice(0, at), rest: line.slice(at) }
+  }
+  const { quote, rest } = parted(block.first.text)
+  const lines = doc.sliceString(block.first.from, block.last.to).split('\n').map(parted)
+  const code = verbatimBlockAt(state, block.first)?.name === 'CodeBlock' ? TAB_STOP : 0
+  const depth = quote.length + indentOf(rest) - code
+  const out = leaving ? Math.max(0, depth - leaving.from + doc.lineAt(leaving.from).from) : 0
+  const taken = lines.map((line) => Math.min(out, indentOf(line.rest)))
+  return { text: lines.map((line, index) => line.quote + line.rest.slice(taken[index])).join('\n'), taken }
 }
 function caretIn(state: EditorState, block: Measured, taken: number[], caret: number): number {
   const doc = state.doc

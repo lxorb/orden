@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
@@ -8,10 +9,12 @@ import { noRects } from '../test/views'
 import { turnBlocksInto } from './block/commands'
 import type { BlockShape } from './block/shape'
 import { blockAt } from './block/span'
+import { verbatimBlockAt } from './code'
 import { insertChart, insertPageBreak } from './commands'
 import { createEditor } from './editor'
 import { ordenBindings, standardBindings } from './keymap'
 import { loadLineCommands } from './line-door'
+import { ordenMarkdownExtensions } from './markdown/extensions'
 import { enclosing } from './nodes'
 import { documentOf, SharedDoc, undoEdit } from './shared'
 
@@ -99,6 +102,15 @@ describe('Nothing is written into a line that takes no words', () => {
         expect(after(note, command(id))).toBe(note.replace(/[«»]/g, ''))
     },
   )
+})
+test('a command at the end of a note that is not read that far yet knows the code it is in', () => {
+  const doc = `${`${'words '.repeat(100)}\n\n`.repeat(60)}\`\`\`\ncode\n\`\`\``
+  const state = EditorState.create({
+    doc,
+    extensions: markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }),
+  })
+  expect(syntaxTree(state).length).toBeLessThan(doc.length)
+  expect(verbatimBlockAt(state, state.doc.line(state.doc.lines - 1))?.name).toBe('FencedCode')
 })
 describe('Move line, copy line and join lines keep a block a block', () => {
   const TABLE = '| a | b |\n| - | - |\n| c | d |\n| e | f |'
@@ -198,7 +210,75 @@ describe('The items beside a changed item', () => {
     ],
     ['one above its parent', '- a\n    - b‸', command('edit.move-line-up'), '- b\n- a'],
     ['turned with the selection inside a nested one', '- a\n  - «b»\n- c', turned('numbered'), '- a\n  1. b\n- c'],
+    ['turned behind a tab', '- a\n\t- b‸\n\t- c', turned('numbered'), '- a\n\t1. b\n\t- c'],
+    [
+      'moved with one of its own above their parent',
+      '- a\n  - «b\n    - c»\n      - d',
+      command('edit.move-line-up'),
+      '  - b\n    - c\n- a\n    - d',
+    ],
+    [
+      'taken out of the quote with one of its own',
+      '> «- a\n>     - b»\n>         - c\n>             - d',
+      command('paragraph.quote'),
+      '- a\n    - b\n> - c\n>     - d',
+    ],
+    [
+      'left above by code of its own, in a quote',
+      '> - a\n>\n>       co‸de',
+      command('edit.move-block-up'),
+      '>     code\n> - a',
+    ],
+    [
+      'moved above its parent in a quote',
+      '> - a\n>     - b‸\n>         - c',
+      command('edit.move-block-up'),
+      '> - b\n> - a\n>     - c',
+    ],
   ])('when it is %s', (_name, note, step, expected) => {
+    expect(after(note, step)).toBe(expected)
+  })
+  test.each([
+    ['bullet', '- a\n  - b\n    - c\n- d'],
+    ['numbered', '1. a\n   1. b\n      1. c\n2. d'],
+    ['task', '- [ ] a\n  - [ ] b\n    - [ ] c\n- [ ] d'],
+    ['heading2', '## a\nb\nc\nd'],
+    ['paragraph', 'a\nb\nc\nd'],
+    ['quote', '> - a\n>   - b\n>     - c\n> - d'],
+  ] as const)('a quote with a nested list in it, turned into %s', (shape, expected) => {
+    expect(after('> - a‸\n>   - b\n>     - c\n> - d', turned(shape))).toBe(expected)
+  })
+  test.each([
+    ['heading-2', '- a\n  - b\n    ## \n    - c'],
+    ['bullet-list', '- a\n  - b\n    - \n    - c'],
+    ['ordered-list', '- a\n  - b\n    1. \n    - c'],
+    ['task-list', '- a\n  - b\n    - [ ] \n    - c'],
+    ['task', '- a\n  - b\n    - [ ] \n    - c'],
+    ['body', '- a\n  - b\n\n    - c'],
+  ])('a %s on an empty line in an item stays in it', (id, expected) => {
+    expect(after('- a\n  - b\n‸\n    - c', command(`paragraph.${id}`))).toBe(expected)
+  })
+  test('a heading on the empty line that ends HTML in an item is not taken into it', () => {
+    expect(after('- a\n  <div>\n  </div>\n‸\n  - b', command('paragraph.heading-2'))).toBe(
+      '- a\n  <div>\n  </div>\n\n  ## \n  - b',
+    )
+  })
+  test('a selection from an empty line in an item is wrapped in the item', () => {
+    expect(after('- a\n«\n  more»\n  - b', command('paragraph.code-block'))).toBe(
+      '- a\n  ```\n  \n  more\n  ```\n  - b',
+    )
+  })
+  test.each([
+    ['1. a‸\n   ```\n   \tx\n   ```', turned('bullet'), '- a\n  ```\n  \tx\n  ```'],
+    ['1. a‸\n   ```\n   \tx\n   ```', turned('paragraph'), 'a\n```\n\tx\n```'],
+    ['- a‸\n\t```\n\t\tx\n\t```', turned('numbered'), '1. a\n\t ```\n\t \tx\n\t ```'],
+    ['- a\n  - b‸\n    ```\n    \t\tx\n    ```', command('edit.outdent'), '- a\n- b\n  ```\n  \t\tx\n  ```'],
+    [
+      '- a\n  - b‸\n    ```\n    \t\tx\n    ```',
+      command('edit.indent'),
+      '- a\n    - b\n      ```\n      \t\tx\n      ```',
+    ],
+  ])('the tabs of code in it are the code’s own: %j', (note, step, expected) => {
     expect(after(note, step)).toBe(expected)
   })
   test('quoting a line of code quotes the code', () => {
@@ -231,11 +311,9 @@ const numberedWords = (note: string) => {
   return note.replace(/\bw\b/g, () => `w${count++}`)
 }
 const DEEP = '- w\n    - w\n        - w\n            - w\n        - w\n    - w\n- w'
-const QUOTED_DEEP = numberedWords(DEEP.replace(/^/gm, '> '))
-const DEEP_NOTES = new Set([
-  ...[DEEP, DEEP.replaceAll('    ', '\t'), DEEP.replaceAll('-', '1.')].map(numberedWords),
-  QUOTED_DEEP,
-])
+const DEEP_NOTES = new Set(
+  [DEEP, DEEP.replaceAll('    ', '\t'), DEEP.replaceAll('-', '1.'), DEEP.replace(/^/gm, '> ')].map(numberedWords),
+)
 function notes(): string[] {
   const found: string[] = []
   for (const [name, holder] of Object.entries(HOLDERS))
@@ -326,7 +404,6 @@ describe('Any command on any line of any block', () => {
     const broken: string[] = []
     const view = opened('', 0)
     for (const [nth, note] of ALL.entries()) {
-      if (name === 'edit.move-block-up' && note === QUOTED_DEEP) continue
       const lines = note.split('\n')
       let start = 0
       lines.forEach((line, at) => {

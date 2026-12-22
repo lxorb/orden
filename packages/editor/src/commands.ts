@@ -20,14 +20,19 @@ import { taskAt } from '@orden/markdown/tasks'
 import { isWritten, writtenLine } from './block/span'
 import {
   columnOf,
+  heldTo,
   inCode,
   inVerbatimBlock,
   itemAbove,
+  movedLead,
+  offsetAt,
+  PARSE_BUDGET,
   type Place,
   placeOf,
   quoteEnd,
   takesWords,
   tooDeep,
+  treeTo,
   verbatimBlockAt,
   wholeBlocks,
 } from './code'
@@ -250,8 +255,36 @@ function headingLines(state: EditorState): Words[] {
   const written = lines.filter((line) => line.text.trim() !== '')
   return (written.length ? written : lines).map((line) => wordsOfLine(state, line))
 }
+export const ENDS_AT_A_BLANK = new Set(['Table', 'HTMLBlock', 'CommentBlock'])
+const caretIn = (range: SelectionRange) => (range.empty ? [range.head] : [])
+function inItsItem(writesAt: (range: SelectionRange) => number[], command: StateCommand): StateCommand {
+  return (target) => {
+    const { state } = target
+    const numbers = new Set(state.selection.ranges.flatMap(writesAt).map((at) => state.doc.lineAt(at).number))
+    const pads = state.changes(
+      [...numbers].map((number) => {
+        const line = state.doc.line(number)
+        const item = enclosingNamed(treeTo(state, line.to).resolveInner(line.from, 1), 'ListItem')
+        if (!item || item.from >= line.from || isWritten(state, number)) return []
+        const { under } = placeOf(state, state.doc.lineAt(item.from))
+        const above = verbatimBlockAt(state, state.doc.line(number - 1))
+        const apart = state.selection.main.empty && !!above && ENDS_AT_A_BLANK.has(above.name)
+        return { from: line.to, insert: apart ? `\n${under}` : under.slice(line.length) }
+      }),
+    )
+    if (pads.empty) return command(target)
+    const padded = state.update({ changes: pads, selection: state.selection.map(pads, 1), filter: false }).state
+    const dispatch = ({ docChanged, changes, newSelection: selection }: Transaction) => {
+      if (!docChanged) return
+      target.dispatch(
+        state.update({ changes: pads.compose(changes), selection, scrollIntoView: true, userEvent: 'input' }),
+      )
+    }
+    return command({ state: padded, dispatch })
+  }
+}
 export function setHeading(level: number): StateCommand {
-  return ({ state, dispatch }) => {
+  return inItsItem(caretIn, ({ state, dispatch }) => {
     const lines = headingLines(state)
     const already = level > 0 && lines.every((line) => headingOf(line.text).level === level)
     const insert = level && !already ? `${'#'.repeat(level)} ` : ''
@@ -261,11 +294,11 @@ export function setHeading(level: number): StateCommand {
     })
     dispatch(withCaretAfter(state, changes))
     return true
-  }
+  })
 }
 const ITEM_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/
 export function shiftHeading(delta: number): StateCommand {
-  return ({ state, dispatch }) => {
+  return inItsItem(caretIn, ({ state, dispatch }) => {
     const changes: ChangeSpec[] = headingLines(state).map((line) => {
       const existing = headingOf(line.text)
       const next = Math.min(6, Math.max(0, existing.level + delta))
@@ -278,27 +311,17 @@ export function shiftHeading(delta: number): StateCommand {
     })
     dispatch(withCaretAfter(state, changes))
     return true
-  }
+  })
 }
 const QUOTE_MARK = /^([ \t]*)>[ \t]?/
 function quoteColumn(state: EditorState, first: Line, last: Line): number {
-  const tree = ensureSyntaxTree(state, last.to, 50) ?? syntaxTree(state)
+  const tree = treeTo(state, last.to)
   const start = first.from + (INDENT.exec(first.text)?.[0].length ?? 0)
   for (let node: SyntaxNode | null = tree.resolveInner(start, 1); node; node = node.parent) {
     if (node.name !== 'ListItem' || node.from >= first.from || node.to < last.from) continue
     return columnOf(MARKER.exec(state.doc.lineAt(node.from).text)?.[0] ?? '')
   }
   return 0
-}
-function offsetAt(text: string, column: number): number {
-  const space = INDENT.exec(text)?.[0] ?? ''
-  let reached = 0
-  let at = 0
-  while (at < space.length && reached < column) {
-    reached = space[at] === '\t' ? reached + 4 - (reached % 4) : reached + 1
-    at++
-  }
-  return at
 }
 function runsOf(lines: Line[]): Line[][] {
   const runs: Line[][] = []
@@ -366,8 +389,7 @@ function taskLines(state: EditorState): Line[] {
   const own = written.filter((line) => !carriedIn(state, quotedLine(line)))
   return own.length ? own : written
 }
-export const toggleTask: StateCommand = (target) => {
-  const { state, dispatch } = target
+export const toggleTask = inItsItem(caretIn, ({ state, dispatch }) => {
   const changes: ChangeSpec[] = []
   for (const line of taskLines(state)) {
     if (!taskable(state, line)) continue
@@ -382,10 +404,9 @@ export const toggleTask: StateCommand = (target) => {
     changes.push({ from: line.from + indent, to: line.from + marker, insert: '- [ ] ' })
   }
   if (!changes.length) return false
-  const set = state.changes(changes)
-  dispatch(state.update({ changes: set, selection: state.selection.map(set, 1), userEvent: 'input' }))
+  dispatch(withCaretAfter(state, changes))
   return true
-}
+})
 export const tickTaskAtCaret: StateCommand = (target) => {
   const { state } = target
   const { main } = state.selection
@@ -436,7 +457,7 @@ function encloses(outer: number[], inner: number[], orSibling: boolean): boolean
   return own < theirs || (orSibling && last === inner.length - 1 && own === theirs)
 }
 function itemContent(state: EditorState, line: Quoted): number | null {
-  const tree = ensureSyntaxTree(state, line.start + line.text.length, 50) ?? syntaxTree(state)
+  const tree = treeTo(state, line.start + line.text.length)
   const at = line.from + line.space.length
   for (let node: SyntaxNode | null = tree.resolveInner(at, 1); node; node = node.parent) {
     if (node.name !== 'ListItem') continue
@@ -455,14 +476,14 @@ function carriedIn(state: EditorState, line: Quoted): boolean {
 const HELD = new Set(['FencedCode', 'CodeBlock', 'Table', 'BlockMath', 'HTMLBlock', 'CommentBlock', 'FrontMatter'])
 const SINGLE_LINE_FREE = new Set(['HTMLBlock', 'CommentBlock'])
 function inBlock(state: EditorState, line: Quoted): boolean {
-  const tree = ensureSyntaxTree(state, line.start + line.text.length, 50) ?? syntaxTree(state)
+  const tree = treeTo(state, line.start + line.text.length)
   const block = enclosingNamed(tree.resolveInner(line.from + line.space.length, 1), HELD)
   if (!block) return false
   if (!SINGLE_LINE_FREE.has(block.name)) return true
   return state.doc.lineAt(block.from).number !== state.doc.lineAt(block.to).number
 }
 function toggleList(own: RegExp, markerFor: (count: number) => string, boxed = false): StateCommand {
-  return ({ state, dispatch }) => {
+  return inItsItem(caretIn, ({ state, dispatch }) => {
     const chosen = selectedLines(state)
     const quoted = chosen.map(quotedLine)
     const written = quoted.filter((line) => line.text.trim())
@@ -502,7 +523,7 @@ function toggleList(own: RegExp, markerFor: (count: number) => string, boxed = f
     }
     dispatch(withCaretAfter(state, changes))
     return true
-  }
+  })
 }
 export const toggleBulletList = toggleList(BULLETED, () => '- ')
 export const toggleOrderedList = toggleList(NUMBERED, (count) => `${count}. `)
@@ -521,17 +542,12 @@ interface Room {
 const APART = /^(?:#{1,6}\s|\|)/
 const structured = (state: EditorState, line: Line, place: Place): boolean =>
   !!state.sliceDoc(line.from, place.words).trim() || APART.test(state.sliceDoc(place.words, line.to))
-function itemAcross(state: EditorState, line: Line): Place | null {
-  if (isWritten(state, line.number)) return null
-  const item = enclosingNamed(syntaxTree(state).resolveInner(line.from, 1), 'ListItem')
-  if (!item || item.from >= line.from) return null
-  const { under } = placeOf(state, state.doc.lineAt(item.from))
-  return line.text.length < under.length ? { opens: line.from, words: line.to, beside: under, under } : null
-}
-export const ENDS_AT_A_BLANK = new Set(['Table', 'HTMLBlock', 'CommentBlock'])
-const insertBlock =
-  (build: () => Block, room: Room = {}): StateCommand =>
-  ({ state, dispatch }) => {
+const endsIn =
+  ({ wrap }: Room) =>
+  ({ from, to }: SelectionRange) =>
+    wrap ? [from, to] : [to]
+const insertBlock = (build: () => Block, room: Room = {}): StateCommand =>
+  inItsItem(endsIn(room), ({ state, dispatch }) => {
     const range = state.selection.main
     const first = state.doc.lineAt(range.from)
     const last = state.doc.lineAt(range.to)
@@ -552,11 +568,10 @@ const insertBlock =
       (range.to < last.to && structured(state, last, bottom) && !(starts && range.empty))
     const wrap = holder || splits || range.empty ? undefined : room.wrap
     const line = holder ? state.doc.lineAt(holder.to) : wrap ? first : last
-    const gap = wrap || holder ? null : itemAcross(state, line)
-    const place = gap ?? (holder ? placeOf(state, state.doc.lineAt(holder.from)) : wrap ? top : bottom)
+    const place = holder ? placeOf(state, state.doc.lineAt(holder.from)) : wrap ? top : bottom
     const caretAt = wrap ? range.from : range.to
-    const from = gap ? line.from : holder || splits ? line.to : Math.max(caretAt, starts ? place.opens : 0)
-    const to = gap ? line.to : wrap ? range.to - (range.to === last.from ? 1 : 0) : from
+    const from = holder || splits ? line.to : Math.max(caretAt, starts ? place.opens : 0)
+    const to = wrap ? range.to - (range.to === last.from ? 1 : 0) : from
     const outside = holder ? holder === quote : wrap ? starts : from === place.opens
     const lead = outside ? place.beside : place.under.slice(0, code ? -4 : undefined)
     const next = `\n${lead}`
@@ -566,7 +581,7 @@ const insertBlock =
     const begun = place.opens < place.words || !isWritten(state, line.number - 1)
     const before = holder ?? (line.number > 1 && verbatimBlockAt(state, state.doc.line(line.number - 1)))
     const apart = !!room.above || (!!before && ENDS_AT_A_BLANK.has(before.name))
-    const above = fresh ? (apart && !begun ? next : gap ? lead : '') : (apart ? blank : '') + next
+    const above = fresh ? (apart && !begun ? next : '') : (apart ? blank : '') + next
     const end = state.doc.lineAt(to)
     const ended = text.endsWith('\n')
     const goesOn = ended ? (room.below ? next : '') : (room.below ? blank : '') + next
@@ -581,7 +596,7 @@ const insertBlock =
       }),
     )
     return true
-  }
+  })
 function fenceFor(words: string): string {
   const longest = words
     .split('\n')
@@ -1019,7 +1034,6 @@ const continueListsAt: StateCommand = ({ state, dispatch }) => {
   })
 }
 
-const PARSE_BUDGET = 200
 const ORDINAL = /^((?:[ \t]*>)*)[ \t]*\d{1,9}(?=[.)](?:[ \t]|$))/
 const LEAD = /^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$))*(?:\[[ xX]\] )?/
 const BOX = /\[[xX]\] $/
@@ -1098,12 +1112,7 @@ function leadIn(line: Line, marks: number): Lead | null {
   const [lead = '', space = '', marker = ''] = MARKED.exec(line.text.slice(at)) ?? []
   return { at: line.from + at, space, words: columnOf(lead), item: marker !== '' }
 }
-function indented(space: string, by: number, item: boolean): string {
-  if (by > 0) return space + ' '.repeat(by)
-  const column = Math.max(0, columnOf(space) + by)
-  if (!space.includes('\t')) return ' '.repeat(column)
-  return item ? '\t'.repeat(Math.ceil(column / 4)) : '\t'.repeat(Math.floor(column / 4)) + ' '.repeat(column % 4)
-}
+const quotesOf = (line: Line): number => (/^(?:[ \t]*>)*/.exec(line.text)?.[0].split('>').length ?? 1) - 1
 function carried(made: Transaction): ChangeSpec[] {
   const { startState, newDoc: doc, changes: edit } = made
   const old = startState.doc
@@ -1113,7 +1122,7 @@ function carried(made: Transaction): ChangeSpec[] {
     const [start, end] = [edit.mapPos(line.from, 1, MapMode.TrackDel), edit.mapPos(line.to, -1, MapMode.TrackDel)]
     return start === null || end === null ? null : doc.lineAt(start)
   }
-  const leads = new Map<number, { lead: Lead; by: number; item: boolean }>()
+  const leads = new Map<number, { was: Line; marks: number; lead: Lead; by: number; item: boolean }>()
   treePast(startState, last)?.iterate({
     from: old.lineAt(first).from,
     to: old.lineAt(last).to,
@@ -1126,28 +1135,36 @@ function carried(made: Transaction): ChangeSpec[] {
       const was = leadIn(line, marks)
       const now = kept(line)
       if (!was || now?.text === line.text) return
-      const is = (now && leadIn(now, marks)) ?? { ...was, words: columnOf(was.space), item: false }
+      const quotes = now ? Math.min(marks, quotesOf(now)) : marks
+      const stays = now && leadIn(now, quotes)
+      const gone = { ...was, words: columnOf(was.space), item: false }
       let lost: boolean | undefined
-      let held: number | undefined
+      let moved: number | undefined
+      let inner: number | undefined
       for (let number = line.number + 1; number <= old.lineAt(node.to).number; number++) {
         const under = old.line(number)
         const before = leadIn(under, marks)
         if (!before?.space || !under.text.slice(before.at - under.from).trim()) continue
         const column = columnOf(before.space)
         const code = () => tooDeep(itemAbove(old, number, column), column)
-        held ??= is.item || code() ? was.words : column
         const here = kept(under)
-        const lead = here && leadIn(here, marks)
+        const together = !!here && Math.min(marks, quotesOf(here)) === quotes
+        const is = together && stays ? stays : gone
+        inner ??= code() ? was.words : column
+        const lead = here && leadIn(here, together ? quotes : marks)
         if (!here || lead?.space !== before.space) continue
-        if (!now && lost === undefined) {
+        if (!now && here.number - number !== moved) {
+          moved = here.number - number
           const above = itemAbove(doc, here.number, column)
           lost = code() ? (above?.column ?? 0) < was.words : tooDeep(above, column)
         }
-        if (lost === false) return
+        if (lost === false) continue
         const outer = is.space === was.space ? leads.get(lead.at) : undefined
         leads.set(lead.at, {
+          was: under,
+          marks,
           lead,
-          by: (outer?.by ?? 0) + is.words - held,
+          by: (outer?.by ?? 0) + is.words - (is.item ? was.words : inner),
           item: is.item && outer?.item !== false,
         })
       }
@@ -1155,10 +1172,10 @@ function carried(made: Transaction): ChangeSpec[] {
   })
   return [...leads.values()]
     .filter(({ by }) => by)
-    .map(({ lead, by, item }) => ({
+    .map(({ was, marks, lead, by, item }) => ({
       from: lead.at,
       to: lead.at + lead.space.length,
-      insert: indented(lead.space, by, item),
+      insert: movedLead(lead.space, by, heldTo(startState, was, marks), false, item),
     }))
 }
 function counted(made: Transaction): ChangeSpec[] {
