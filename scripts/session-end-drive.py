@@ -33,7 +33,8 @@ class Way(NamedTuple):
     backwards: bool = False
     tucked: bool = False
     two: bool = False
-WAYS = [Way("in order"), Way("backwards", backwards=True), Way("tucked in the tray", backwards=True, tucked=True), Way("with two windows", backwards=True, two=True)]
+    called_off: bool = False
+WAYS = [Way("in order"), Way("backwards", backwards=True), Way("tucked in the tray", backwards=True, tucked=True), Way("with two windows", backwards=True, two=True), Way("after a sign-out that was called off", called_off=True)]
 def windows_of(pid: int) -> list[int]:
     found: list[int] = []
     def each(hwnd: int, _lparam: int) -> bool:
@@ -121,6 +122,13 @@ def ending(exe: pathlib.Path, config: pathlib.Path, folder: pathlib.Path, spaces
             windows.reverse()
         if not windows:
             raise SystemExit("the app has no top-level window to tell that the session ends")
+        if way.called_off:
+            for message in (WM_QUERYENDSESSION, WM_ENDSESSION):
+                for hwnd in windows:
+                    sent(hwnd, message, 0, WITHIN)
+            held = app.eval("return orden.workspace.active?.doc", 10)
+            if held != OWED or leaving(folder) is not False:
+                raise SystemExit(f"a sign-out that was called off did not leave the app as it was: it holds {held} and its marker says leaving {leaving(folder)}")
         asked = [sent(hwnd, WM_QUERYENDSESSION, 0, WITHIN) for hwnd in windows]
         if any(answer == 0 for answer in asked):
             wrong.append(f"a window answered WM_QUERYENDSESSION with FALSE, which holds the logout: {asked}")
