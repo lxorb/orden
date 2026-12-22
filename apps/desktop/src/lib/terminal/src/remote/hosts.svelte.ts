@@ -38,30 +38,36 @@ function readKept(value: unknown): Kept {
 function ownId(): string {
   return `n-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
 }
+type Edit = (kept: Kept, hosts: readonly Host[]) => Kept
 class Remote {
   hosts = $state.raw<Host[]>([])
   kept = $state.raw<Kept>(NOTHING_KEPT)
   file = $state<string | null>(null)
   read = $state(false)
   private config: ConfigHost[] = []
+  private disk = NOTHING_KEPT
+  private pending: readonly Edit[] = []
+  private last: Promise<void> = Promise.resolve()
   private asking: Promise<void> | null = null
-  private changes = 0
+  private next(work: () => Promise<void>): Promise<void> {
+    return (this.last = this.last.then(work))
+  }
   refresh(): Promise<void> {
     if (!isDesktop) return Promise.resolve()
-    const changes = this.changes
-    this.asking ??= invoke<unknown>('remote_hosts')
+    this.asking ??= this.next(() => this.reread()).finally(() => (this.asking = null))
+    return this.asking
+  }
+  private reread(): Promise<void> {
+    return invoke<unknown>('remote_hosts')
       .then((answer) => {
         const { config, kept, file } = readAnswer(answer)
         this.config = config
         this.file = file
-        this.take(changes === this.changes ? kept : this.kept)
+        this.disk = kept
+        this.show()
       })
       .catch(() => undefined)
-      .finally(() => {
-        this.read = true
-        this.asking = null
-      })
-    return this.asking
+      .finally(() => (this.read = true))
   }
   async ready(): Promise<void> {
     if (!this.read) await this.refresh()
@@ -69,20 +75,32 @@ class Remote {
   byId(id: string): Host | undefined {
     return this.hosts.find((host) => host.id === id)
   }
-  private take(kept: Kept) {
-    this.kept = kept
-    this.hosts = hostsOf(this.config, kept)
+  private edited(kept: Kept, edit: Edit): Kept {
+    return edit(kept, hostsOf(this.config, kept))
   }
-  async keep(change: (kept: Kept) => Kept): Promise<void> {
-    const next = change(this.kept)
-    const turn = ++this.changes
-    this.take(next)
-    try {
-      const kept = readKept(await invoke<unknown>('remote_keep', { kept: next }))
-      if (turn === this.changes) this.take(kept)
-    } catch {
-      await this.asking
-      await this.refresh()
+  private show() {
+    this.kept = this.pending.reduce((kept, edit) => this.edited(kept, edit), this.disk)
+    this.hosts = hostsOf(this.config, this.kept)
+  }
+  keep(edit: Edit): Promise<void> {
+    this.pending = [...this.pending, edit]
+    this.show()
+    return this.next(async () => {
+      await this.write(edit)
+      this.pending = this.pending.slice(1)
+      this.show()
+    })
+  }
+  private async write(edit: Edit): Promise<void> {
+    for (;;) {
+      const was = this.disk
+      try {
+        this.disk = readKept(await invoke<unknown>('remote_keep', { was, kept: this.edited(was, edit) }))
+        return
+      } catch {
+        await this.reread()
+        if (JSON.stringify(this.disk) === JSON.stringify(was)) return
+      }
     }
   }
   async make(wanted: Destination, name?: string): Promise<Host | undefined> {
@@ -100,8 +118,8 @@ class Remote {
     void this.keep((kept) => withAbout(kept, id, { last: Date.now() }))
   }
   connected(id: string): void {
-    const about = { ...this.kept.about, [id]: { ...this.kept.about[id], last: Date.now() } }
-    this.take({ ...this.kept, about })
+    this.disk = withAbout(this.disk, id, { last: Date.now() })
+    this.show()
   }
 }
 export const remote = new Remote()

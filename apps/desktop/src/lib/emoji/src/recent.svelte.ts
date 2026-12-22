@@ -1,4 +1,4 @@
-import { isNumber, keepJson, stored, stringList } from '../../platform/src/api'
+import { isNumber, keepJson, Kept, stored, stringList } from '../../platform/src/api'
 import type { Tone } from './tones'
 
 const RECENT_KEY = 'orden:emoji-recent'
@@ -10,14 +10,16 @@ function storedTone(): Tone {
   return isNumber(said) && Number.isInteger(said) && said >= 0 && said <= 5 ? (said as Tone) : 0
 }
 class EmojiRecent {
-  list = $state<string[]>(stringList(stored(RECENT_KEY))?.slice(0, MOST_RECENT) ?? [])
+  private readonly kept = new Kept(RECENT_KEY, (saved) => stringList(saved)?.slice(0, MOST_RECENT) ?? [])
+  get list(): string[] {
+    return this.kept.value
+  }
   tone = $state<Tone>(storedTone())
   first(count: number): string[] {
     return [...new Set([...this.list, ...STARTERS])].slice(0, count)
   }
   add(emoji: string): void {
-    this.list = [emoji, ...this.list.filter((one) => one !== emoji)].slice(0, MOST_RECENT)
-    keepJson(RECENT_KEY, this.list)
+    this.kept.change((list) => [emoji, ...list.filter((one) => one !== emoji)].slice(0, MOST_RECENT))
   }
   setTone(tone: Tone): void {
     this.tone = tone

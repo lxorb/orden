@@ -49,6 +49,11 @@ export class Kept<T> {
     this.text = now
     return textOf(this.value) !== textOf(was)
   }
+  change(make: (value: T) => T) {
+    this.reread()
+    this.value = make(this.value)
+    this.write()
+  }
   write() {
     this.reread()
     const text = JSON.stringify(this.value)

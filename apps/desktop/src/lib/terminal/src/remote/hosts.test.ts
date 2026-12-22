@@ -167,7 +167,7 @@ describe('Settings', () => {
   })
   test('moving a host keeps the whole order, and the groups as their first hosts now come', () => {
     const hosts = hostsOf(CONFIG, NOTHING_KEPT)
-    const next = moved(NOTHING_KEPT, hosts, 2, 0)
+    const next = moved(NOTHING_KEPT, hosts, 'office', 0)
     expect(next.order).toEqual(['office', 'pi', 'nas', 'build'])
     expect(next.groups).toEqual(['Work', 'Home'])
   })

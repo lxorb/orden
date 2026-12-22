@@ -233,11 +233,12 @@ export function withoutOwn(kept: Kept, id: string): Kept {
     order: kept.order.filter((one) => one !== id),
   }
 }
-export function moved(kept: Kept, hosts: readonly Host[], from: number, to: number): Kept {
+export function moved(kept: Kept, hosts: readonly Host[], id: string, to: number): Kept {
   const ids = hosts.map((host) => host.id)
-  const [one] = ids.splice(from, 1)
-  if (one === undefined) return kept
-  ids.splice(Math.max(0, Math.min(to, ids.length)), 0, one)
+  const from = ids.indexOf(id)
+  if (from === -1) return kept
+  ids.splice(from, 1)
+  ids.splice(to, 0, id)
   const byId = new Map(hosts.map((host) => [host.id, host]))
   const groups: string[] = []
   for (const id of ids) {

@@ -24,6 +24,13 @@ describe('what the picker remembers', () => {
     recent.add('rocket')
     expect((await launch()).list).toEqual(['rocket', '🚀'])
   })
+  test('and the ones another window chose since', async () => {
+    const [here, there] = [await launch(), await launch()]
+    here.add('rocket')
+    there.add('🚀')
+    here.add('star')
+    expect((await launch()).list).toEqual(['star', '🚀', 'rocket'])
+  })
   test('and not the tab it was left on, whose key goes at the first launch', async () => {
     store.set('orden:icon-set', 'emoji')
     await launch()

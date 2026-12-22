@@ -168,7 +168,6 @@
   "apps/desktop/src/lib/tasks-views/test/contract.test.ts": 1,
   "apps/desktop/src/lib/tasks-views/test/open.effect.test.ts": 1,
   "apps/desktop/src/lib/terminal/src/online/source.test.ts": 3,
-  "apps/desktop/src/lib/terminal/src/remote/kept.test.ts": 1,
   "apps/desktop/src/lib/terminal/src/repaint.effect.test.ts": 2,
   "apps/desktop/src/lib/terminal/src/session.effect.test.ts": 2,
   "apps/desktop/src/lib/theme/src/ground.effect.test.ts": 1,

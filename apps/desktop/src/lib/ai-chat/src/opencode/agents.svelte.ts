@@ -1,6 +1,5 @@
-import { keepJson, stored } from '../../../platform/src/api'
+import { isString, Kept, recordOf } from '../../../platform/src/api'
 
-const KEY = 'orden:opencode-agents'
 export const FIRST_AGENT = 'build'
 interface AgentRow {
   name: string
@@ -10,19 +9,14 @@ const BUILT_IN: AgentRow[] = [
   { name: 'build', description: 'Works on your notes with the tools you allow' },
   { name: 'plan', description: 'Reads and plans, changes nothing' },
 ]
-function kept(): Record<string, string> {
-  const value = stored(KEY)
-  return typeof value === 'object' && value !== null ? (value as Record<string, string>) : {}
-}
 class OpenCodeAgents {
-  chosen = $state<Record<string, string>>(kept())
+  private readonly chosen = new Kept('orden:opencode-agents', (saved) => recordOf(saved, isString))
   rows = $state.raw<AgentRow[]>(BUILT_IN)
   of(thread: string): string {
-    return this.chosen[thread] ?? FIRST_AGENT
+    return this.chosen.value[thread] ?? FIRST_AGENT
   }
   choose(thread: string, name: string): void {
-    this.chosen = { ...this.chosen, [thread]: name }
-    keepJson(KEY, this.chosen)
+    this.chosen.change((chosen) => ({ ...chosen, [thread]: name }))
   }
   async load(): Promise<void> {
     const { opencode } = await import('../../../opencode-client/src/api')

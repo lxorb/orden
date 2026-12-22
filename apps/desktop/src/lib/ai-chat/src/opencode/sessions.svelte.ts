@@ -1,19 +1,13 @@
-import { keepJson, stored } from '../../../platform/src/api'
+import { isString, keepJson, Kept, recordOf, stored } from '../../../platform/src/api'
 
-const SESSIONS = 'orden:opencode-sessions'
 const SINCE = 'orden:opencode-since'
-function kept(): Record<string, string> {
-  const value = stored(SESSIONS)
-  return typeof value === 'object' && value !== null ? (value as Record<string, string>) : {}
-}
 class OpenCodeSessions {
-  held = $state<Record<string, string>>(kept())
+  private readonly held = new Kept('orden:opencode-sessions', (saved) => recordOf(saved, isString))
   of(thread: string): string | undefined {
-    return this.held[thread]
+    return this.held.value[thread]
   }
   set(thread: string, session: string): void {
-    this.held = { ...this.held, [thread]: session }
-    keepJson(SESSIONS, this.held)
+    this.held.change((held) => ({ ...held, [thread]: session }))
   }
   since(): number {
     const value = stored(SINCE)

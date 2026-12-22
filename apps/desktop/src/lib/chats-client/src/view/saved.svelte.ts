@@ -1,6 +1,6 @@
 import type { Message } from '@orden/chats'
 import { account } from '../../../accounts/src/api'
-import { forget, isNumber, isRecord, isString, keepJson, stored } from '../../../platform/src/api'
+import { forget, isNumber, isRecord, isString, Kept } from '../../../platform/src/api'
 import { host } from './host'
 
 const KEY = 'orden:chats-saved'
@@ -11,8 +11,7 @@ interface SavedMessage {
   line: string
   at: number
 }
-function read(): SavedMessage[] {
-  const said = stored(KEY)
+function read(said: unknown): SavedMessage[] {
   if (!Array.isArray(said)) return []
   return said.flatMap((one: unknown) =>
     isRecord(one) &&
@@ -35,30 +34,24 @@ function read(): SavedMessage[] {
   )
 }
 class Saved {
-  list = $state<SavedMessage[]>(read())
+  private readonly kept = new Kept(KEY, read)
+  get list(): SavedMessage[] {
+    return this.kept.value
+  }
   has(chat: string, message: string): boolean {
     return this.list.some((one) => one.chat === chat && one.message === message)
   }
   toggle(chat: string, message: Message): void {
-    const rest = this.list.filter((one) => !(one.chat === chat && one.message === message.id))
-    this.list =
-      rest.length === this.list.length
-        ? [
-            {
-              chat,
-              message: message.id,
-              author: message.author,
-              line: message.body.split('\n')[0] ?? '',
-              at: message.at,
-            },
-            ...rest,
-          ]
-        : rest
-    keepJson(KEY, this.list)
+    const { id, author, body, at } = message
+    const without = (list: SavedMessage[]) => list.filter((one) => !(one.chat === chat && one.message === id))
+    const taken = this.has(chat, id)
+    this.kept.change((list) =>
+      taken ? without(list) : [{ chat, message: id, author, line: body.split('\n')[0] ?? '', at }, ...without(list)],
+    )
   }
   forget(): void {
-    this.list = []
     forget(KEY)
+    this.kept.reread()
   }
 }
 export const saved = new Saved()

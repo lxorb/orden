@@ -247,13 +247,12 @@ pub fn checked(kept: Kept) -> Result<Kept, String> {
     }
     Ok(kept)
 }
-fn merged(mut kept: Kept, before: &Kept) -> Kept {
-    for (id, was) in &before.about {
-        let Some(last) = was.last else { continue };
-        let now = kept.about.entry(id.clone()).or_default();
-        now.last = Some(now.last.map_or(last, |one| one.max(last)));
+fn replaced(now: &mut Kept, was: &Kept, kept: Kept) -> Result<Kept, String> {
+    if now != was {
+        return Err("the hosts have changed since".to_owned());
     }
-    kept
+    *now = checked(kept)?;
+    Ok(now.clone())
 }
 pub fn arguments(target: &Target, config: Option<&Path>) -> Vec<String> {
     let mut args = Vec::new();
@@ -467,14 +466,10 @@ pub fn remote_hosts(webview: Webview) -> Result<Hosts, String> {
     Ok(Hosts { config, kept: read_kept(&webview, &places), file })
 }
 #[tauri::command(async)]
-pub fn remote_keep(webview: Webview, kept: Kept) -> Result<Kept, String> {
+pub fn remote_keep(webview: Webview, was: Kept, kept: Kept) -> Result<Kept, String> {
     super::owner(&webview)?;
     let places = places(&webview)?;
-    let kept = checked(kept)?;
-    HOSTS.update(&places.kept, |Checked(now)| {
-        *now = merged(kept, now);
-        Ok(now.clone())
-    })
+    HOSTS.update(&places.kept, |Checked(now)| replaced(now, &was, kept))
 }
 #[tauri::command]
 pub async fn remote_config_open(webview: Webview) -> Result<(), String> {
@@ -828,16 +823,15 @@ mod tests {
         assert!(target("other", &config, &kept).is_none());
     }
     #[test]
-    fn a_connection_noted_down_is_never_set_back() {
-        let mut before = Kept::default();
-        before.about.insert("pi".to_owned(), About { last: Some(20), ..About::default() });
-        let mut saving = Kept::default();
-        saving
-            .about
-            .insert("pi".to_owned(), About { last: Some(10), pinned: true, ..About::default() });
-        let kept = merged(saving, &before);
-        assert_eq!(kept.about["pi"].last, Some(20));
-        assert!(kept.about["pi"].pinned);
+    fn a_list_made_from_an_older_one_is_refused() {
+        let older = Kept::default();
+        let mut now = Kept { order: vec!["pi".to_owned()], ..Kept::default() };
+        let next = Kept { order: vec!["nas".to_owned()], ..Kept::default() };
+        assert!(replaced(&mut now, &older, next.clone()).is_err());
+        assert_eq!(now.order, ["pi"]);
+        let was = now.clone();
+        assert_eq!(replaced(&mut now, &was, next.clone()), Ok(next.clone()));
+        assert_eq!(now, next);
     }
     fn ssh(args: &[&str]) -> Option<Destination> {
         let args: Vec<String> = args.iter().map(|one| (*one).to_owned()).collect();

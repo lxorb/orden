@@ -30,7 +30,7 @@
     const made = await remote.make(wanted)
     if (made) chosen = made.id
   }
-  const move = (from: number, to: number) => void remote.keep((kept) => moved(kept, remote.hosts, from, to))
+  const move = (id: string, to: number) => void remote.keep((kept, hosts) => moved(kept, hosts, id, to))
   async function openConfig() {
     problem = ''
     await invoke('remote_config_open').catch((error: unknown) => {
@@ -47,8 +47,7 @@
   }
   function dropped(event: DragEvent, at: number) {
     event.preventDefault()
-    const from = remote.hosts.findIndex((one) => one.id === dragging)
-    if (from !== -1) move(from, at)
+    if (dragging !== null) move(dragging, at)
     dragging = null
     dropAt = null
   }
@@ -95,7 +94,7 @@
                 disabled={at === 0}
                 title="Move up"
                 aria-label="Move up"
-                onclick={() => move(at, at - 1)}
+                onclick={() => move(one.id, at - 1)}
               >
                 <svg viewBox="0 0 16 16"><path d="M4.5 9.5L8 6l3.5 3.5" /></svg>
               </button>
@@ -104,7 +103,7 @@
                 disabled={at === remote.hosts.length - 1}
                 title="Move down"
                 aria-label="Move down"
-                onclick={() => move(at, at + 1)}
+                onclick={() => move(one.id, at + 1)}
               >
                 <svg viewBox="0 0 16 16"><path d="M4.5 6.5L8 10l3.5-3.5" /></svg>
               </button>
