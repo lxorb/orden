@@ -550,7 +550,6 @@ fn on_a_share(path: &Path) -> bool {
 fn served_from_here(path: &Path) -> Option<bool> {
     use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND};
     use windows::Win32::Storage::FileSystem::{FileRemoteProtocolInfo, FILE_REMOTE_PROTOCOL_INFO};
-    const REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK: u32 = 1;
 
     let missing = |error: &std::io::Error| {
         [ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND]
@@ -566,7 +565,18 @@ fn served_from_here(path: &Path) -> Option<bool> {
         }
     };
     let said: FILE_REMOTE_PROTOCOL_INFO = told(&open, FileRemoteProtocolInfo)?;
-    Some(said.Flags & REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK != 0)
+    looped_by(said.Protocol, said.Flags)
+}
+#[cfg(windows)]
+fn looped_by(protocol: u32, flags: u32) -> Option<bool> {
+    const WNNC_NET_SMB: u32 = 0x0002_0000;
+    const WNNC_NET_9P: u32 = 0x0048_0000;
+    const REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK: u32 = 1;
+    match protocol {
+        WNNC_NET_SMB => Some(flags & REMOTE_PROTOCOL_INFO_FLAG_LOOPBACK != 0),
+        WNNC_NET_9P => Some(false),
+        _ => None,
+    }
 }
 #[cfg(not(windows))]
 fn served_from_here(_path: &Path) -> Option<bool> {
@@ -1299,6 +1309,17 @@ mod tests {
         assert!(!same_real_name(&at("a.md"), &at("b.md")));
         assert!(!same_real_name(&at("folder"), &at("link")));
         assert!(!same_real_name(&at("gone"), &at("gone")));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn only_an_smb_share_without_loopback_or_a_wsl_share_is_elsewhere() {
+        let smb = 0x0002_0000;
+        assert_eq!(super::looped_by(smb, 0x31), Some(true));
+        assert_eq!(super::looped_by(smb, 0x30), Some(false));
+        assert_eq!(super::looped_by(0x0048_0000, 0), Some(false), "wsl 9p");
+        for (protocol, kind) in [(0x002E_0000, "dav"), (0x0036_0000, "rdp"), (0, "unnamed")] {
+            assert_eq!(super::looped_by(protocol, 0), None, "{kind}");
+        }
     }
     #[cfg(windows)]
     #[test]
