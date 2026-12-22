@@ -300,7 +300,7 @@ def installed(drive: Drive, link: str, ext: str) -> None:
     print(f"installed: {str(said)[:200]}", flush=True)
     if isinstance(said, str) and said.startswith("ERR") and any(why in said for why in UNREACHED):
         raise Away(f"{link} could not be downloaded: {said}")
-    if not isinstance(said, str) or said.startswith("ERR") or ext not in said or '"pending":true' in said:
+    if not isinstance(said, str) or said.startswith("ERR") or ext not in said or '"problem":null' not in said:
         drive.fail(f"{link} did not install and run: {said!r}")
 def ublock(drive: Drive, tab: str) -> None:
     drive.step("uBlock Origin Lite's popup names the site of the tab it opened over")

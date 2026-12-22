@@ -20,6 +20,7 @@ from native_app import App, config_of, endpoint, forward, quit_as_a_person
 KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm4E3EbEEMas0rGBZRWZoOyGu3Z/1Y22lP3fgQOsPwbaq9e8ON7honIRq3ElbT+VLAQOIGJbY4RjdYeUUW28wp4E7rqpINGjPbGX413t7tlgq9+ePjxIGJofzLkXwooA1c2daTlX/Gz1IZYJYhi59i4UWOfhc245xMs/XoUzBJOAzGK91qKKSjWSMxQAqZpxCxeMDsFGWJLKR1d6rWoGSO9/LjyigCaFTTB6OTWu8jalQ+z0LtbnIK20vHPmXe6LMsRX4Jz+pkQR8SdOQZ7R1JuhHmLrsqzGzgJTn7040vU1WjCDP5TpVeHP7PyWHbxrrjijUx8HxxVKF5jKPazGoCQIDAQAB"
 ID = "pdpohffpigmmcalppcomfihphbdjlckg"
 POPUP = f"chrome-extension://{ID}/popup.html"
+OFF = "o" * 32
 OWN = "d2504d2504d2504d"
 MARK = "data-web-data-drive"
 PAGE = b"<!doctype html><title>a page</title><p style='font:20px sans-serif;margin:40px'>a page"
@@ -351,48 +352,38 @@ def drive(it: Drive, base: str) -> None:
             print(f"::warning::on macOS every page is an Alloy view with no tab Chromium can name, so the popup over the {name} tab sees none", flush=True)
         elif seen != [path]:
             it.fail(f"the popup over the {name} tab sees another tab as its tab: {said}")
-    if ALLOY_ONLY:
-        it.step("turned off, it stops in both web data once Orden restarts")
-        it.turned("extensions_set", {"id": ID, "enabled": False})
-        restarted()
-        everywhere(pair("after the restart"), False, "turned off and restarted")
-        it.step("turned on, it runs in both web data once Orden restarts")
-        it.turned("extensions_set", {"id": ID, "enabled": True})
-        restarted()
-        everywhere(pair("after the restart"), True, "turned on and restarted")
-    else:
-        it.step("turned off, it stops in both web data")
-        it.turned("extensions_set", {"id": ID, "enabled": False})
-        everywhere(tabs, False, "turned off")
-        it.step("turned on, it runs again in both web data")
-        it.turned("extensions_set", {"id": ID, "enabled": True})
-        everywhere(tabs, True, "turned back on")
-        it.step("turned off with the separate tab closed, Orden restarts and it is turned on: it runs at once")
-        it.turned("extensions_set", {"id": ID, "enabled": False})
-        it.eval(f"orden.workspace.close({json.dumps(tabs['separate'][0])}); return true")
-        time.sleep(2)
-        restarted()
-        three = it.opened(f"{base}/three")
-        it.turned("extensions_set", {"id": ID, "enabled": True})
-        everywhere({"global": (three, "/three")}, True, "turned off, restarted and turned on")
-        it.step("Orden restarts and a tab in that separate web data opens: it runs there too")
-        restarted()
-        tabs = pair("after the restart")
-        it.step("the first page after the restart already had the extension when it loaded")
-        if not it.marked(*tabs["global"]):
-            it.fail("the first page after the restart loaded before the extension was there")
-        everywhere(tabs, True, "turned on while no tab used that web data")
-        it.step("after three restarts each web data has seen the extension installed once, its storage kept")
-        for name, (tab, _) in tabs.items():
-            said = it.popup(tab)
-            if said.get("installs") != ["install"]:
-                it.fail(f"in the {name} web data the extension was told it was installed {said.get('installs')!r}, not once")
-            if (said.get("alarms"), said.get("scripts")) != (1, 1):
-                it.fail(f"in the {name} web data the extension lost its alarm or its registered script over the restarts: {said}")
+    it.step("turned off, it stops in both web data")
+    it.turned("extensions_set", {"id": ID, "enabled": False})
+    everywhere(tabs, False, "turned off")
+    it.step("turned on, it runs again in both web data")
+    it.turned("extensions_set", {"id": ID, "enabled": True})
+    everywhere(tabs, True, "turned back on")
+    it.step("turned off with the separate tab closed, Orden restarts and it is turned on: it runs at once")
+    it.turned("extensions_set", {"id": ID, "enabled": False})
+    it.eval(f"orden.workspace.close({json.dumps(tabs['separate'][0])}); return true")
+    time.sleep(2)
+    restarted()
+    three = it.opened(f"{base}/three")
+    it.turned("extensions_set", {"id": ID, "enabled": True})
+    everywhere({"global": (three, "/three")}, True, "turned off, restarted and turned on")
+    it.step("Orden restarts and a tab in that separate web data opens: it runs there too")
+    restarted()
+    tabs = pair("after the restart")
+    it.step("the first page after the restart already had the extension when it loaded")
+    if not it.marked(*tabs["global"]):
+        it.fail("the first page after the restart loaded before the extension was there")
+    everywhere(tabs, True, "turned on while no tab used that web data")
+    it.step("after three restarts each web data has seen the extension installed once, its storage kept")
+    for name, (tab, _) in tabs.items():
+        said = it.popup(tab)
+        if said.get("installs") != ["install"]:
+            it.fail(f"in the {name} web data the extension was told it was installed {said.get('installs')!r}, not once")
+        if (said.get("alarms"), said.get("scripts")) != (1, 1):
+            it.fail(f"in the {name} web data the extension lost its alarm or its registered script over the restarts: {said}")
     if ALLOY_ONLY:
         carried(it, base)
-        print("::warning::on macOS an extension Chromium loaded at start can be neither taken out through the browser pipe nor through the extensions page, so Remove is not driven here", flush=True)
-        return
+        it.start(again=True)
+        tabs = pair("after Orden quit")
     it.step("removed, it is gone from both web data")
     it.turned("extensions_remove", {"id": ID})
     everywhere(tabs, False, "removed")
@@ -423,6 +414,11 @@ def migrated(it: Drive, base: str) -> None:
     if not it.runs(tab, "/old", "old"):
         it.fail("the extension did not run when handed on the command line")
     it.args = ""
+    library = it.config / "extensions"
+    (library / OFF / "1.0").mkdir(parents=True)
+    (library / OFF / "1.0" / "manifest.json").write_text(json.dumps({"manifest_version": 3, "name": "Turned off", "version": "1.0"}), encoding="utf-8")
+    entries = json.loads((library / "library.json").read_text(encoding="utf-8"))
+    (library / "library.json").write_text(json.dumps([*entries, {**entries[0], "id": OFF, "enabled": False}]), encoding="utf-8")
     seen = []
     for at in range(3):
         left(it)
@@ -430,6 +426,9 @@ def migrated(it: Drive, base: str) -> None:
         said = it.popup(it.opened(f"{base}/new{at}"))
         print(f"the popup after start {at + 1} of this Orden: {said}", flush=True)
         seen.append(said.get("installs"))
+        listed = it.eval("return (await window.__TAURI_INTERNALS__.invoke('extensions_list')).map((one) => [one.id, one.enabled])", 40)
+        if sorted(listed) != sorted([[OFF, False], [ID, True]]):
+            it.fail(f"moving from the command line changed what is installed or what is on: {listed}")
     left(it)
     if seen != [["install", "install"]] * 3:
         it.fail(f"moving from the command line told the extension it was installed, start by start: {seen!r}, not once more")
@@ -465,7 +464,7 @@ def updated(it: Drive, base: str) -> None:
         it.fail(f"the older version's folder stayed once no web data loaded from it: {sorted(one.name for one in old.parent.iterdir())}")
     removed_unopened(it, base)
 def removed_unopened(it: Drive, base: str) -> None:
-    it.step("removed while a note's own web data is not open: that web data drops it once it opens, and no web data keeps it")
+    it.step("removed while a note's own web data is not open: its folder goes at once, so that web data has nothing to load once it opens")
     it.start(again=True)
     for tab in it.eval("return orden.workspace.tabs.filter((tab) => tab.apart).map((tab) => tab.id)"):
         it.eval(f"orden.workspace.close({json.dumps(tab)}); return true")
@@ -473,22 +472,20 @@ def removed_unopened(it: Drive, base: str) -> None:
     left(it)
     it.start(again=True)
     it.turned("extensions_remove", {"id": ID})
-    tab = it.opened(f"{base}/apart")
-    it.separate(tab)
-    until = time.monotonic() + 30
-    while it.runs(tab, "/apart", f"apart{int(time.monotonic() * 1000)}"):
-        if time.monotonic() >= until:
-            it.fail("removed while a note's own web data was not open, it still runs there once that web data opens")
-    left(it)
-    kept = {where: one for where, one in entry(it).items() if one.get("location") != 8}
-    if kept:
-        it.fail(f"a web data still keeps the removed extension: {json.dumps(kept)}")
-    it.start(again=True)
-    it.turned("extensions_list", {})
-    left(it)
     folder = it.config / "extensions" / ID
     if folder.exists():
-        it.fail(f"the removed extension's folder stayed once no web data loaded from it: {sorted(one.name for one in folder.iterdir())}")
+        it.fail(f"the removed extension's folder stayed: {sorted(one.name for one in folder.iterdir())}")
+    for start in ("the same start", "one more start"):
+        tab = it.opened(f"{base}/apart")
+        it.separate(tab)
+        if it.runs(tab, "/apart", f"apart{int(time.monotonic() * 1000)}"):
+            it.fail(f"removed while a note's own web data was not open, it runs there once that web data opens, in {start}")
+        left(it)
+        print(f"after {start} the web data still name the removed extension in {json.dumps(entry(it))}", flush=True)
+        if start == "the same start":
+            it.start(again=True)
+    if folder.exists():
+        it.fail("the removed extension's folder came back")
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)

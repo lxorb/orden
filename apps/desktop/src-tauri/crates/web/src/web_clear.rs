@@ -34,8 +34,8 @@ pub async fn web_clear(
     }
     let app = webview.app_handle().clone();
     for store in stores {
-        let store = crate::web_stores::named(store.as_deref())?.map(str::to_string);
-        let page = page_in_store(&app, &webview.window(), store.as_deref()).await?;
+        let data = crate::engine::WebData::named(store.as_deref())?;
+        let page = page_in_store(&app, &webview.window(), &data).await?;
         let cleared = engine::clear(&page, clearing, &sites).await;
         let _ = page.close();
         cleared?;
@@ -45,7 +45,7 @@ pub async fn web_clear(
 async fn page_in_store(
     app: &AppHandle,
     window: &tauri::Window,
-    store: Option<&str>,
+    data: &crate::engine::WebData,
 ) -> Result<Webview, String> {
     let label = crate::web_tabs::own_page("clearing");
     let blank: tauri::Url =
@@ -53,7 +53,7 @@ async fn page_in_store(
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(blank))
         .focused(false)
         .disable_drag_drop_handler();
-    let builder = crate::engine::web_store(builder, app, store)?;
+    let builder = crate::engine::web_store(builder, app, data).await?;
     let (sending, mut waiting) = tauri::async_runtime::channel::<Result<(), String>>(1);
     let building = window.clone();
     app.run_on_main_thread(move || {

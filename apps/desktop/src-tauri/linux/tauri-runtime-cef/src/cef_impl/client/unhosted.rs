@@ -78,19 +78,61 @@ wrap_request_handler! {
       let (Some(browser), Some(frame), Some(request)) = (browser, frame, request) else {
         return 0;
       };
-      let address = CefString::from(&request.url()).to_string();
-      if frame.is_main() == 0 || address.is_empty() || address == "about:blank" {
+      if frame.is_main() == 0 {
         return 0;
       }
-      log::info!("a window Chrome opened by itself, handed over as a tab: {address}");
-      if let (Some(handler), Ok(url)) = (&self.handler, url::Url::parse(&address)) {
-        handler(url, profile_of(browser));
+      let address = CefString::from(&request.url()).to_string();
+      handed_over(self.handler.as_deref(), browser, &address)
+    }
+  }
+}
+
+fn handed_over(
+  handler: Option<&crate::UnhostedTabHandler>,
+  browser: &Browser,
+  address: &str,
+) -> std::os::raw::c_int {
+  if address.is_empty() || address == "about:blank" {
+    return 0;
+  }
+  log::info!("a window Chrome opened by itself, handed over as a tab: {address}");
+  if let (Some(handler), Ok(url)) = (handler, url::Url::parse(address)) {
+    handler(url, profile_of(browser));
+  }
+  if let Some(host) = browser.host() {
+    crate::platform::put_out_of_sight(host.window_handle());
+    host.close_browser(1);
+  }
+  1
+}
+
+wrap_request_handler! {
+  struct PageRequestHandler {
+    handler: Option<Arc<crate::UnhostedTabHandler>>,
+    address: String,
+    own: Arc<OnceLock<i32>>,
+  }
+
+  impl RequestHandler {
+    fn on_before_browse(
+      &self,
+      browser: Option<&mut Browser>,
+      frame: Option<&mut Frame>,
+      request: Option<&mut Request>,
+      _user_gesture: std::os::raw::c_int,
+      _is_redirect: std::os::raw::c_int,
+    ) -> std::os::raw::c_int {
+      let (Some(browser), Some(frame), Some(request)) = (browser, frame, request) else {
+        return 1;
+      };
+      if frame.is_main() == 0 {
+        return 0;
       }
-      if let Some(host) = browser.host() {
-        crate::platform::put_out_of_sight(host.window_handle());
-        host.close_browser(1);
+      let address = CefString::from(&request.url()).to_string();
+      if self.own.get().is_none_or(|own| *own == browser.identifier()) {
+        return std::os::raw::c_int::from(address != self.address);
       }
-      1
+      handed_over(self.handler.as_deref(), browser, &address)
     }
   }
 }
@@ -121,15 +163,64 @@ wrap_client! {
   }
 }
 
-static CLIENT: OnceLock<Client> = OnceLock::new();
+wrap_client! {
+  struct PageClient {
+    label: String,
+    heard: Arc<Heard>,
+    browsing: RequestHandler,
+  }
+
+  impl Client {
+    fn life_span_handler(&self) -> Option<LifeSpanHandler> {
+      Some(UnhostedLifeSpanHandler::new(self.heard.clone()))
+    }
+
+    fn request_handler(&self) -> Option<RequestHandler> {
+      Some(self.browsing.clone())
+    }
+
+    fn dialog_handler(&self) -> Option<DialogHandler> {
+      Some(super::file_dialog::TauriCefDialogHandler::new(self.label.clone()))
+    }
+  }
+}
+
+type Served = (Option<Arc<crate::UnhostedTabHandler>>, Arc<Heard>);
+static SERVED: OnceLock<Served> = OnceLock::new();
 
 pub(crate) fn serve(handler: Option<Arc<crate::UnhostedTabHandler>>, heard: Arc<Heard>) {
-  let _ = CLIENT.set(UnhostedClient::new(handler, heard));
+  let _ = SERVED.set((handler, heard));
 }
 
 /// The client every browser Chrome's own UI makes is given.
 pub(crate) fn client() -> Option<Client> {
-  CLIENT.get().cloned()
+  let (handler, heard) = SERVED.get()?.clone();
+  Some(UnhostedClient::new(handler, heard))
+}
+
+fn windowed(client: &mut Client, address: &str, context: &RequestContext) -> Option<Browser> {
+  let info = WindowInfo {
+    runtime_style: RuntimeStyle::CHROME,
+    ..Default::default()
+  };
+  browser_host_create_browser_sync(
+    Some(&info),
+    Some(client),
+    Some(&CefString::from(address)),
+    Some(&BrowserSettings::default()),
+    None,
+    Some(&mut context.clone()),
+  )
+}
+
+pub(crate) fn page(label: &str, address: &str, context: &RequestContext) -> Option<Browser> {
+  let (handler, heard) = SERVED.get()?.clone();
+  let own = Arc::new(OnceLock::new());
+  let browsing = PageRequestHandler::new(handler, address.to_owned(), own.clone());
+  let mut client = PageClient::new(label.to_owned(), heard, browsing);
+  let browser = windowed(&mut client, address, context)?;
+  let _ = own.set(browser.identifier());
+  Some(browser)
 }
 
 const LAST_USED: &str = "profile.last_used";
@@ -168,20 +259,8 @@ fn keep_on_global() {
 pub(crate) fn carry(request_context: &RequestContext) {
   static KEPT: std::sync::Once = std::sync::Once::new();
   KEPT.call_once(keep_on_global);
-  let Some(mut client) = client() else {
-    return;
-  };
-  let info = WindowInfo {
-    runtime_style: RuntimeStyle::CHROME,
-    ..Default::default()
-  };
-  browser_host_create_browser_sync(
-    Some(&info),
-    Some(&mut client),
-    Some(&CefString::from("about:blank")),
-    Some(&BrowserSettings::default()),
-    None,
-    Some(&mut request_context.clone()),
-  );
+  if let Some(mut client) = client() {
+    windowed(&mut client, "about:blank", request_context);
+  }
 }
 

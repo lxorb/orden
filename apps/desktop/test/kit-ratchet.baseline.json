@@ -2472,9 +2472,6 @@
   "apps/desktop/src/lib/web-tab/src/ExtensionGaps.svelte": {
     "new-style": 1
   },
-  "apps/desktop/src/lib/web-tab/src/ExtensionRestart.svelte": {
-    "new-style": 1
-  },
   "apps/desktop/src/lib/web-tab/src/ExtensionRows.svelte": {
     "hand-made": 1,
     "new-style": 1

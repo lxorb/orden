@@ -29,7 +29,8 @@ impl Hidden {
                     let _ = loaded.try_send(payload.url().to_string());
                 }
             });
-        let builder = crate::engine::web_store(builder, &app, store)?;
+        let data = crate::engine::WebData::named(store)?;
+        let builder = crate::engine::web_store(builder, &app, &data).await?;
         let (made, mut waiting) = channel(1);
         let holder = window.clone();
         app.run_on_main_thread(move || {

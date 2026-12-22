@@ -9,7 +9,7 @@ use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager as _, Webview, WebviewBuilder, WebviewUrl,
 };
 
-use orden_web::engine::devtools;
+use orden_web::engine::{chrome_page, devtools, ChromePage, WebData};
 
 use super::library::{key as plain, Kept};
 use super::link::Store;
@@ -18,7 +18,6 @@ const CONTROL: &str = "extensions-control";
 const LEAVING: &str = "extension-leaving";
 const PATIENCE: Duration = Duration::from_secs(20);
 static USING: Mutex<()> = Mutex::new(());
-static REMOVING: Mutex<()> = Mutex::new(());
 static UNREACHABLE: AtomicBool = AtomicBool::new(false);
 static OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 pub fn own_pages_open() -> Vec<String> {
@@ -41,50 +40,53 @@ impl<T> Drop for Borrowed<T> {
         OPEN.held().retain(|one| *one != self.label);
     }
 }
-fn shut(page: &Webview) {
-    devtools::let_go_of(page.label());
-    let _ = page.close();
+const VIEWS_ARE_ALLOY: bool = cfg!(target_os = "macos");
+enum Shown {
+    View(Webview),
+    Window(ChromePage),
 }
-fn borrowed(
-    app: &AppHandle,
-    name: &str,
-    address: &str,
-    store: Option<&str>,
-) -> Option<Borrowed<Webview>> {
-    let label = orden_web::web_tabs::own_page(name);
-    hidden(app, &label, address, store).map(|page| Borrowed::new(label, page, shut))
+struct Page {
+    shown: Shown,
+    origin: String,
 }
-fn profiles() -> Vec<Option<String>> {
-    std::iter::once(None).chain(orden_web::engine::stores_open().into_iter().map(Some)).collect()
-}
-pub const UNREACHED: &str = "the engine's extensions could not be reached";
-fn everywhere(
-    stores: &[Option<String>],
-    mut each: impl FnMut(Option<&str>) -> Option<Result<bool, String>>,
-) -> Result<bool, String> {
-    let mut held = false;
-    for store in stores {
-        match (store, each(store.as_deref())) {
-            (_, Some(Err(why))) => return Err(why),
-            (_, Some(Ok(had))) => held |= had,
-            (None, None) => return Err(UNREACHED.to_owned()),
-            (Some(_), None) => {}
-        }
+fn shut(page: &Page) {
+    if let Shown::View(view) = &page.shown {
+        closed(view);
     }
-    Ok(held)
 }
-fn holds(page: &Webview, id: &str) -> bool {
-    let asking = format!("chrome.management.get({}).then(() => true, () => false)", json!(id));
+fn closed(view: &Webview) {
+    devtools::let_go_of(view.label());
+    let _ = view.close();
+}
+fn borrowed(app: &AppHandle, name: &str, address: &str, data: &WebData) -> Option<Borrowed<Page>> {
+    let label = orden_web::web_tabs::own_page(name);
+    let shown = if VIEWS_ARE_ALLOY {
+        let beside = hidden(app, &label, "about:blank", data)?;
+        let window = chrome_page(&beside, &label, address, PATIENCE);
+        closed(&beside);
+        Shown::Window(window?)
+    } else {
+        Shown::View(hidden(app, &label, address, data)?)
+    };
+    let page = Page { shown, origin: origin_of(address) };
+    Some(Borrowed::new(label, page, shut))
+}
+fn origin_of(address: &str) -> String {
+    address.split('/').take(3).collect::<Vec<_>>().join("/")
+}
+const UNREACHED: &str = "the engine's extensions could not be reached";
+fn is_gone(page: &Page, id: &str) -> bool {
+    let asking = format!("chrome.management.get({}).then(() => false, () => true)", json!(id));
     asked(page, &asking) == Some(Value::Bool(true))
 }
 pub fn installed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
-    let Some(all) = controlled(app, None, |page| asked(page, LIST)) else {
+    let Some(all) = controlled(app, &WebData::GLOBAL, |page| asked(&page.page, LIST)) else {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| {
             orden_base::logs::say(
                 app,
                 "warn",
-                "extensions: Chromium's extensions page cannot be opened here, so only Orden's own extensions are listed and they are turned on and off through the browser pipe",
+                "extensions: Chromium's extensions page cannot be opened here, so only Orden's own extensions are listed",
             );
         });
         return Vec::new();
@@ -131,7 +133,7 @@ fn unpacked(home: &Path, version: &str) -> Option<PathBuf> {
         .map(|entry| entry.path())
         .max()
 }
-fn set(page: &Webview, id: &str, on: bool) -> Result<(), String> {
+fn set(page: &Page, id: &str, on: bool) -> Result<(), String> {
     asked(page, &format!("chrome.management.setEnabled({}, {on}).then(() => true)", json!(id)))
         .map(|_| ())
         .ok_or_else(|| "the engine did not change it".to_string())
@@ -188,28 +190,23 @@ fn steps(all: &[Value], wanted: &[Wanted], library: &Path, removes: bool) -> Vec
 }
 pub fn aligned(
     app: &AppHandle,
-    store: Option<&str>,
+    data: &WebData,
     library: &Path,
     removes: bool,
-    wanted: impl Fn() -> Result<Vec<Wanted>, String>,
-) -> Option<Done> {
-    let place = store.unwrap_or("the global web data");
-    let reached = controlled(app, store, |page| {
+    wanted: &[Wanted],
+) -> Result<Done, String> {
+    let place = data.store().unwrap_or("the global web data");
+    let reached = controlled(app, data, |control| {
+        let page = &control.page;
         let developer = asked(page, DEVELOPER).is_some();
         let all = asked(page, LIST)?;
         let all = all.as_array().map(Vec::as_slice).unwrap_or_default();
         let mut done = Vec::new();
-        let wanted = match wanted() {
-            Ok(wanted) => wanted,
-            Err(why) => return Some((format!("{all:?}, and nothing is changed: {why}"), done)),
-        };
-        for step in steps(all, &wanted, library, removes) {
+        for step in steps(all, wanted, library, removes) {
             let result = match &step {
-                Step::Load(folder) => loaded(page, folder).map(|_| ()).map_err(|why| match why {
-                    Failed::Said(why) | Failed::CannotRun(why) => why,
-                }),
+                Step::Load(folder) => loaded(control, folder),
                 Step::Turn(id, on) => set(page, id, *on),
-                Step::Remove(id) => removed(app, store, page, id),
+                Step::Remove(id) => removed(app, data, page, id),
             };
             done.push((step, result));
         }
@@ -226,22 +223,7 @@ pub fn aligned(
         }
         None => orden_base::logs::say(app, "info", &format!("extensions: {place} was not reached")),
     }
-    reached.map(|(_, done)| done)
-}
-pub fn aligned_everywhere(
-    app: &AppHandle,
-    library: &Path,
-    removes: bool,
-    wanted: impl Fn() -> Result<Vec<Wanted>, String>,
-) -> Option<Done> {
-    let mut global = None;
-    for store in profiles() {
-        let done = aligned(app, store.as_deref(), library, removes, &wanted);
-        if store.is_none() {
-            global = done;
-        }
-    }
-    global
+    reached.map(|(_, done)| done).ok_or_else(|| UNREACHED.to_owned())
 }
 pub struct Recorded {
     pub id: String,
@@ -254,8 +236,12 @@ pub fn recorded(engine: &Path) -> Option<Vec<Recorded>> {
         .flatten()
         .map(|entry| entry.path())
         .flat_map(|profile| [profile.clone(), profile.join("Default")]);
+    recorded_in(profiles)
+}
+fn recorded_in(profiles: impl IntoIterator<Item = PathBuf>) -> Option<Vec<Recorded>> {
     let mut recorded = Vec::new();
     for file in profiles
+        .into_iter()
         .flat_map(|profile| ["Preferences", "Secure Preferences"].map(|name| profile.join(name)))
         .filter(|file| file.is_file())
     {
@@ -266,7 +252,7 @@ pub fn recorded(engine: &Path) -> Option<Vec<Recorded>> {
         recorded.extend(all.iter().map(|(id, one)| {
             Recorded {
                 id: id.clone(),
-                on: turned_on(one, ALLOY_ONLY),
+                on: turned_on(one),
                 held: one["path"]
                     .as_str()
                     .filter(|_| one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE))
@@ -276,49 +262,52 @@ pub fn recorded(engine: &Path) -> Option<Vec<Recorded>> {
     }
     Some(recorded)
 }
-fn turned_on(one: &Value, handed_at_start: bool) -> bool {
+pub fn already_there(profile: &Path, wanted: &[Wanted], library: &Path, removes: bool) -> bool {
+    recorded_in([profile.to_owned(), profile.join("Default")]).is_some_and(|recorded| {
+        let held: Vec<Value> = recorded
+            .iter()
+            .filter_map(|one| {
+                let path = one.held.as_ref().filter(|path| path.is_dir())?;
+                Some(json!({ "id": one.id, "enabled": one.on, "path": path.to_string_lossy() }))
+            })
+            .collect();
+        steps(&held, wanted, library, removes).is_empty()
+    })
+}
+fn turned_on(one: &Value) -> bool {
     let reasons = match &one["disable_reasons"] {
         Value::Null => true,
         Value::Number(reasons) => reasons.as_u64() == Some(0),
         Value::Array(reasons) => reasons.is_empty(),
         _ => false,
     };
-    let loaded = handed_at_start || one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE);
+    let loaded =
+        cfg!(target_os = "macos") || one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE);
     loaded && reasons && one["state"].as_u64() != Some(0)
 }
 pub fn held(recorded: &[Recorded]) -> Vec<PathBuf> {
     recorded.iter().filter_map(|one| one.held.clone()).collect()
 }
-pub fn held_on_disk(engine: &Path) -> Option<Vec<PathBuf>> {
-    recorded(engine).map(|all| held(&all))
-}
 const FROM_THE_COMMAND_LINE: u64 = 8;
-pub fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
+pub fn remove(app: &AppHandle, data: &WebData, id: &str) -> Result<(), String> {
     if id.len() != 32 || !id.bytes().all(|byte| (b'a'..=b'p').contains(&byte)) {
         return Err("that is not an extension".to_string());
     }
-    let _removing = REMOVING.held();
-    everywhere(&profiles(), |store| {
-        controlled(app, store, |page| {
-            Some(if holds(page, id) {
-                removed(app, store, page, id).map(|()| true)
-            } else {
-                Ok(false)
-            })
-        })
+    controlled(app, data, |control| {
+        let page = &control.page;
+        Some(if is_gone(page, id) { Ok(()) } else { removed(app, data, page, id) })
     })
-    .map(|_| ())
+    .unwrap_or_else(|| Err(UNREACHED.to_owned()))
 }
-fn removed(app: &AppHandle, store: Option<&str>, page: &Webview, id: &str) -> Result<(), String> {
-    let held = |expression: &str| asked(page, &expression.replace("ID", &json!(id).to_string()));
-    let was_on = held("chrome.management.get(ID).then((one) => one.enabled)")
-        .and_then(|on| on.as_bool())
-        .ok_or("the engine does not have it")?;
+fn removed(app: &AppHandle, data: &WebData, page: &Page, id: &str) -> Result<(), String> {
+    let was_on = format!("chrome.management.get({}).then((one) => one.enabled)", json!(id));
+    let was_on =
+        asked(page, &was_on).and_then(|on| on.as_bool()).ok_or("the engine does not have it")?;
     if !was_on {
         set(page, id, true)?;
     }
     if let Some(own) =
-        borrowed(app, LEAVING, &format!("chrome-extension://{id}/manifest.json"), store)
+        borrowed(app, LEAVING, &format!("chrome-extension://{id}/manifest.json"), data)
     {
         for _ in 0..50 {
             let ready = asked(&own.page, "typeof chrome.management?.uninstallSelf === 'function'");
@@ -330,9 +319,7 @@ fn removed(app: &AppHandle, store: Option<&str>, page: &Webview, id: &str) -> Re
         }
     }
     for _ in 0..50 {
-        if held("chrome.management.get(ID).then(() => true, () => false)")
-            == Some(Value::Bool(false))
-        {
+        if is_gone(page, id) {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -342,151 +329,60 @@ fn removed(app: &AppHandle, store: Option<&str>, page: &Webview, id: &str) -> Re
     }
     Err("the engine did not remove it".to_string())
 }
-const READY: &str = "typeof chrome.management === 'object' || location.href";
-const SETTLED: Duration = Duration::from_secs(10);
+const REFUSED_OR_AT: &str = "location.protocol === 'chrome-error:' || location.origin";
 const LOOK_EVERY: Duration = Duration::from_millis(100);
-#[derive(Debug, PartialEq, Eq)]
-enum Ready {
-    Yes,
-    Blocked,
-    Not,
-}
-fn ready(said: Option<&Value>, waited: Duration) -> Ready {
-    match said {
-        Some(Value::Bool(true)) => Ready::Yes,
-        Some(Value::String(at)) if at.starts_with("chrome-error:") => Ready::Blocked,
-        Some(Value::String(at)) if waited >= SETTLED && !at.starts_with("chrome://extensions") => {
-            Ready::Blocked
-        }
-        _ => Ready::Not,
-    }
-}
-pub const ALLOY_ONLY: bool = cfg!(target_os = "macos");
-fn worth_trying(alloy_only: bool, unreachable: bool) -> bool {
-    !alloy_only && !unreachable
-}
+const LOOK_PATIENCE: Duration = Duration::from_secs(2);
+const LOOKS_AT_EACH_PAGE: [u32; 5] = [15, 15, 30, 50, 90];
 fn controlled<T>(
     app: &AppHandle,
-    store: Option<&str>,
-    with: impl FnOnce(&Webview) -> Option<T>,
+    data: &WebData,
+    with: impl FnOnce(&Borrowed<Page>) -> Option<T>,
 ) -> Option<T> {
-    if !worth_trying(ALLOY_ONLY, UNREACHABLE.load(Ordering::SeqCst)) {
+    if blocked() {
         return None;
     }
     let _using = USING.held();
-    let page = borrowed(app, CONTROL, "chrome://extensions/", store)?;
-    let (mut waited, mut answered) = (Duration::ZERO, false);
-    while waited < PATIENCE {
-        let said = asked(&page.page, READY);
-        answered |= said.is_some();
-        match ready(said.as_ref(), waited) {
-            Ready::Yes => return with(&page.page),
-            Ready::Blocked => break,
-            Ready::Not => {}
+    for looks in LOOKS_AT_EACH_PAGE {
+        let page = borrowed(app, CONTROL, "chrome://extensions/", data)?;
+        for _ in 0..looks {
+            match told(&page.page, REFUSED_OR_AT, LOOK_PATIENCE) {
+                Some(Value::Bool(true)) => {
+                    UNREACHABLE.store(true, Ordering::SeqCst);
+                    return None;
+                }
+                Some(Value::String(at)) if at == page.page.origin => return with(&page),
+                _ => std::thread::sleep(LOOK_EVERY),
+            }
         }
-        std::thread::sleep(LOOK_EVERY);
-        waited += LOOK_EVERY;
-    }
-    if answered {
-        UNREACHABLE.store(true, Ordering::SeqCst);
     }
     None
-}
-#[derive(Debug, PartialEq, Eq)]
-enum Route {
-    Load(PathBuf),
-    Remove(String),
-}
-fn routed(method: &str, params: &Value) -> Option<Route> {
-    match method {
-        "Extensions.loadUnpacked" => Some(Route::Load(PathBuf::from(params["path"].as_str()?))),
-        "Extensions.uninstall" => Some(Route::Remove(params["id"].as_str()?.to_owned())),
-        _ => None,
-    }
-}
-#[derive(Debug, PartialEq, Eq)]
-enum Failed {
-    Said(String),
-    CannotRun(String),
-}
-pub fn in_global(
-    app: &AppHandle,
-    method: &str,
-    params: Value,
-    pipe: impl FnOnce(&str, Value) -> Result<Value, String>,
-) -> Result<Value, String> {
-    let Some(route) = routed(method, &params) else {
-        return pipe(method, params);
-    };
-    let answered = controlled(app, None, |page| {
-        Some(match &route {
-            Route::Load(folder) => loaded(page, folder),
-            Route::Remove(id) if holds(page, id) => {
-                removed(app, None, page, id).map(|()| json!({})).map_err(Failed::Said)
-            }
-            Route::Remove(_) => {
-                Err(Failed::Said("Uninstall failed. Reason: could not find extension.".to_owned()))
-            }
-        })
-    });
-    settled(
-        answered,
-        || pipe(method, params),
-        |id| controlled(app, None, |page| Some(holds(page, id))),
-    )
-}
-fn settled(
-    answered: Option<Result<Value, Failed>>,
-    pipe: impl FnOnce() -> Result<Value, String>,
-    global_holds: impl FnOnce(&str) -> Option<bool>,
-) -> Result<Value, String> {
-    match answered {
-        None => pipe(),
-        Some(Ok(said)) => Ok(said),
-        Some(Err(Failed::Said(why))) => Err(why),
-        Some(Err(Failed::CannotRun(_))) => {
-            let said = pipe()?;
-            match said["id"].as_str() {
-                Some(id) if global_holds(id) == Some(false) => Err(format!(
-                    "Chromium loaded {id} through the browser pipe into other web data, not the global one"
-                )),
-                _ => Ok(said),
-            }
-        }
-    }
 }
 const DEVELOPER: &str =
     "chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }).then(() => true)";
 const LOAD: &str = "chrome.developerPrivate.loadUnpacked({ failQuietly: true, populateError: true }).then((failed) => (failed ? { refused: failed.error || 'it was refused' } : {}), (error) => ({ unavailable: String((error && error.message) || error) }))";
 const FOUND: &str = "chrome.developerPrivate.getExtensionsInfo({ includeDisabled: true, includeTerminated: true }).then((all) => all.map((one) => ({ id: one.id, path: one.path || null })))";
-fn loaded(page: &Webview, folder: &Path) -> Result<Value, Failed> {
-    let cannot = |why: &str| Failed::CannotRun(format!("Extensions.loadUnpacked: {why}"));
+fn loaded(Borrowed { label, page, .. }: &Borrowed<Page>, folder: &Path) -> Result<(), String> {
     if asked(page, DEVELOPER).is_none() {
-        return Err(cannot("developer mode could not be turned on"));
+        return Err("Extensions.loadUnpacked: developer mode could not be turned on".to_owned());
     }
-    orden_web::engine::pick_folder(page.label(), Some(folder)).map_err(|why| cannot(&why))?;
+    orden_web::engine::pick_folder(label, Some(folder))?;
     let said = asked(page, LOAD);
-    let _ = orden_web::engine::pick_folder(page.label(), None);
+    let _ = orden_web::engine::pick_folder(label, None);
     said_by_load(said.as_ref())?;
     asked(page, FOUND)
         .and_then(|all| which(&all, super::manifest::id(folder).as_deref(), folder))
-        .map(|id| json!({ "id": id }))
-        .ok_or_else(|| Failed::Said("Chromium did not say which extension it loaded".to_owned()))
+        .map(|_| ())
+        .ok_or_else(|| "Chromium did not say which extension it loaded".to_owned())
 }
-fn said_by_load(said: Option<&Value>) -> Result<(), Failed> {
-    let why = |field: &str| {
-        said?
-            .get(field)
-            .map(|why| format!("Extensions.loadUnpacked: {}", why.as_str().unwrap_or_default()))
+fn said_by_load(said: Option<&Value>) -> Result<(), String> {
+    let why = match said {
+        None => "Chromium did not answer",
+        Some(said) => match said["refused"].as_str().or(said["unavailable"].as_str()) {
+            None => return Ok(()),
+            Some(why) => why,
+        },
     };
-    match (said, why("refused"), why("unavailable")) {
-        (None, _, _) => {
-            Err(Failed::CannotRun("Extensions.loadUnpacked: Chromium did not answer".to_owned()))
-        }
-        (_, Some(why), _) => Err(Failed::Said(why)),
-        (_, _, Some(why)) => Err(Failed::CannotRun(why)),
-        _ => Ok(()),
-    }
+    Err(format!("Extensions.loadUnpacked: {why}"))
 }
 fn which(all: &Value, expected: Option<&str>, folder: &Path) -> Option<String> {
     let all = all.as_array()?;
@@ -505,41 +401,53 @@ fn same_folder(one: &Path, other: &Path) -> bool {
     plain(one) == plain(other)
 }
 pub fn blocked() -> bool {
-    !worth_trying(ALLOY_ONLY, UNREACHABLE.load(Ordering::SeqCst))
+    UNREACHABLE.load(Ordering::SeqCst)
 }
-pub fn has(app: &AppHandle, id: &str) -> Option<bool> {
-    everywhere(&profiles(), |store| controlled(app, store, |page| Some(Ok(holds(page, id))))).ok()
-}
-fn hidden(app: &AppHandle, label: &str, address: &str, store: Option<&str>) -> Option<Webview> {
+fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Option<Webview> {
     let window = app.get_window("main")?;
     let address: tauri::Url = address.parse().ok()?;
+    let only = address.clone();
     let builder = WebviewBuilder::new(label, WebviewUrl::External(address))
         .focused(false)
+        .on_navigation(move |to| *to == only)
         .disable_drag_drop_handler();
-    let builder = orden_web::engine::web_store(builder, app, store).ok()?;
+    let builder = orden_web::engine::own_page_in(builder, app, data).ok()?;
     let (made, waiting) = std::sync::mpsc::sync_channel(1);
     app.run_on_main_thread(move || {
-        let built = orden_web::engine::add_child(
-            &window,
-            builder,
-            LogicalPosition::new(-10_000.0, -10_000.0),
-            LogicalSize::new(400.0, 300.0),
-        );
-        if let Ok(view) = &built {
-            let _ = view.hide();
-        }
-        let _ = made.try_send(built.ok());
+        orden_web::engine::once_built(move || {
+            let built = orden_web::engine::add_child(
+                &window,
+                builder,
+                LogicalPosition::new(-10_000.0, -10_000.0),
+                LogicalSize::new(400.0, 300.0),
+            );
+            if let Ok(view) = &built {
+                let _ = view.hide();
+            }
+            let _ = made.try_send(built.ok());
+        });
     })
     .ok()?;
     waiting.recv_timeout(PATIENCE).ok().flatten()
 }
-fn asked(page: &Webview, expression: &str) -> Option<Value> {
+fn asked(page: &Page, expression: &str) -> Option<Value> {
+    told(page, &only_at(&page.origin, expression), PATIENCE)
+}
+fn only_at(origin: &str, expression: &str) -> String {
+    let origin = json!(origin);
+    format!("(() => {{ if (location.origin !== {origin}) throw new Error('elsewhere'); return ({expression}) }})()")
+}
+fn told(page: &Page, expression: &str, patience: Duration) -> Option<Value> {
+    let view = match &page.shown {
+        Shown::View(view) => view,
+        Shown::Window(ask) => return ask(expression, patience),
+    };
     let said = devtools::call(
-        page,
+        view,
         None,
         "Runtime.evaluate",
         &json!({ "expression": expression, "awaitPromise": true, "returnByValue": true }),
-        PATIENCE,
+        patience,
     )
     .ok()?;
     if said.get("exceptionDetails").is_some() {
@@ -625,26 +533,6 @@ mod tests {
         assert_eq!(CLOSED.with(|all| all.borrow().clone()), ["t1", "t2", "t3"]);
     }
     #[test]
-    fn a_change_reaches_every_web_data_that_holds_the_extension_and_fails_only_where_it_must() {
-        let stores = [None, Some("note_a".to_owned()), Some("note_b".to_owned())];
-        let mut seen = Vec::new();
-        let held = everywhere(&stores, |store| {
-            seen.push(store.map(str::to_owned));
-            Some(Ok(store == Some("note_b")))
-        });
-        assert_eq!(held, Ok(true));
-        assert_eq!(seen, stores.to_vec());
-        assert_eq!(everywhere(&stores, |_| Some(Ok(false))), Ok(false));
-        assert_eq!(everywhere(&stores, |store| store.map(|_| Ok(true))), Err(UNREACHED.to_owned()));
-        assert_eq!(everywhere(&stores, |store| store.is_none().then_some(Ok(true))), Ok(true));
-        let mut after = 0;
-        let failed = everywhere(&stores, |store| {
-            after += 1;
-            Some(if store == Some("note_a") { Err("refused".to_owned()) } else { Ok(true) })
-        });
-        assert_eq!((failed, after), (Err("refused".to_owned()), 2));
-    }
-    #[test]
     fn a_web_data_that_holds_an_extension_where_orden_keeps_it_is_never_handed_it_again() {
         let home = tempfile::tempdir().expect("a home");
         let kept = folder(&home.path().join("a").join("1.0"));
@@ -725,12 +613,12 @@ mod tests {
         write(engine.path().join("store-note_x").join("Secure Preferences"), "/kept/a/0.9", 4);
         write(engine.path().join("app").join("Preferences"), "/kept/a/0.8", 8);
         std::fs::write(engine.path().join("Local State"), "{}").expect("a file");
-        let mut held = held_on_disk(engine.path()).expect("every web data read");
-        held.sort();
-        assert_eq!(held, [PathBuf::from("/kept/a/0.9"), PathBuf::from("/kept/a/1.0")]);
+        let mut still = held(&recorded(engine.path()).expect("every web data read"));
+        still.sort();
+        assert_eq!(still, [PathBuf::from("/kept/a/0.9"), PathBuf::from("/kept/a/1.0")]);
         std::fs::write(engine.path().join("app").join("Preferences"), "{\"extensions\": {")
             .expect("half written");
-        assert_eq!(held_on_disk(engine.path()), None);
+        assert!(recorded(engine.path()).is_none());
     }
     #[test]
     fn an_extension_is_taken_out_of_a_web_data_only_when_a_library_that_can_be_read_leaves_it_out()
@@ -796,15 +684,49 @@ mod tests {
             .map(|one| one.id)
             .collect();
         on.sort();
-        let mut expected = vec!["a".repeat(32), "f".repeat(32)];
-        if ALLOY_ONLY {
-            expected.push("c".repeat(32));
-            expected.sort();
+        let expected: &[&str] =
+            if cfg!(target_os = "macos") { &["a", "c", "f"] } else { &["a", "f"] };
+        assert_eq!(on, expected.iter().map(|one| one.repeat(32)).collect::<Vec<_>>());
+    }
+    #[test]
+    fn a_page_waits_only_where_the_web_data_does_not_already_keep_what_is_wanted() {
+        let home = tempfile::tempdir().expect("a home");
+        let library = folder(&home.path().join("extensions"));
+        let profile = folder(&home.path().join("profile"));
+        let (one, other) = ("a".repeat(32), "b".repeat(32));
+        let at = |id: &str, version: &str| folder(&library.join(id).join(version));
+        let wants = |on: bool| Wanted { id: one.clone(), folder: Some(at(&one, "1.0")), on };
+        let there = |wanted: &[Wanted]| already_there(&profile, wanted, &library, true);
+        assert!(there(&[]));
+        assert!(!there(&[wants(true)]));
+        assert!(there(&[wants(false)]));
+        let keeps = |settings: Value| {
+            let prefs = json!({ "extensions": { "settings": settings } }).to_string();
+            std::fs::write(profile.join("Preferences"), prefs).expect("preferences");
+        };
+        let kept = |version: &str, location: u64, reasons: Value| {
+            json!({
+                "path": at(&one, version).to_string_lossy(),
+                "location": location,
+                "disable_reasons": reasons,
+            })
+        };
+        keeps(json!({ one.clone(): kept("1.0", 4, json!([])) }));
+        assert!(there(&[wants(true)]));
+        assert!(!there(&[wants(false)]));
+        assert!(!there(&[]));
+        for other_way in [
+            kept("0.9", 4, json!([])),
+            kept("1.0", 4, json!([1])),
+            kept("1.0", FROM_THE_COMMAND_LINE, json!([])),
+        ] {
+            keeps(json!({ one.clone(): other_way }));
+            assert!(!there(&[wants(true)]));
         }
-        assert_eq!(on, expected);
-        let left = json!({ "location": 8, "disable_reasons": [] });
-        assert!(!turned_on(&left, false));
-        assert!(turned_on(&left, true));
+        keeps(json!({ other: { "path": "/somewhere/else", "location": 4 } }));
+        assert!(there(&[]));
+        std::fs::write(profile.join("Preferences"), "{").expect("cut short");
+        assert!(!there(&[wants(true)]));
     }
     #[test]
     fn developer_mode_is_turned_on_before_a_web_data_is_compared_so_what_it_keeps_stays_on() {
@@ -817,29 +739,15 @@ mod tests {
         assert!(developer < listed, "{body}");
     }
     #[test]
-    fn loading_and_removing_go_through_the_global_web_data_s_own_page_not_the_one_last_used() {
-        let path = "/config/extensions/x/1.0";
-        assert_eq!(
-            routed("Extensions.loadUnpacked", &json!({ "path": path })),
-            Some(Route::Load(PathBuf::from(path)))
-        );
-        assert_eq!(
-            routed("Extensions.uninstall", &json!({ "id": "a".repeat(32) })),
-            Some(Route::Remove("a".repeat(32)))
-        );
-        assert_eq!(routed("Extensions.loadUnpacked", &json!({})), None);
-        assert_eq!(routed("Extensions.getExtensions", &json!({})), None);
+    fn a_load_picks_its_folder_for_its_own_page_and_forgets_it_after() {
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let body = code.split("pub fn in_global(").nth(1).unwrap_or_default();
-        let body = body.split("\n}\n").next().unwrap_or_default();
-        assert!(body.contains("controlled(app, None,"), "{body}");
         let loading = code.split("fn loaded(").nth(1).unwrap_or_default();
         let loading = loading.split("\n}\n").next().unwrap_or_default();
         let (asks, loads, forgets) = (
-            loading.find("pick_folder(page.label(), Some(folder))").unwrap_or(usize::MAX),
+            loading.find("pick_folder(label, Some(folder))").unwrap_or(usize::MAX),
             loading.find("asked(page, LOAD)").unwrap_or(usize::MAX),
-            loading.find("pick_folder(page.label(), None)").unwrap_or(usize::MAX),
+            loading.find("pick_folder(label, None)").unwrap_or(usize::MAX),
         );
         assert!(asks < loads && loads < forgets && forgets < usize::MAX, "{loading}");
         assert!(!code.contains("set_focus"));
@@ -868,117 +776,56 @@ mod tests {
         assert_eq!(which(&json!(null), None, &real), None);
     }
     #[test]
-    fn what_the_global_page_cannot_do_goes_through_the_pipe_but_what_chromium_refuses_is_said() {
-        let refused = Failed::Said("Extensions.loadUnpacked: Manifest file is missing".to_owned());
-        let cannot = Failed::CannotRun("Extensions.loadUnpacked: developer mode".to_owned());
-        let id = "a".repeat(32);
-        let piped = || Ok(json!({ "id": "a".repeat(32) }));
-        let unused = || -> Result<Value, String> { panic!("the pipe is not asked") };
-        assert_eq!(
-            settled(Some(Err(refused)), unused, |_| panic!("nothing is checked")),
-            Err("Extensions.loadUnpacked: Manifest file is missing".to_owned())
-        );
-        assert_eq!(
-            settled(Some(Ok(json!({ "id": id }))), unused, |_| None),
-            Ok(json!({ "id": id }))
-        );
-        assert_eq!(settled(None, piped, |_| panic!("nothing is checked")), Ok(json!({ "id": id })));
-        let mut checked = Vec::new();
-        assert_eq!(
-            settled(Some(Err(cannot)), piped, |one| {
-                checked.push(one.to_owned());
-                Some(true)
-            }),
-            Ok(json!({ "id": id }))
-        );
-        assert_eq!(checked, std::slice::from_ref(&id));
-        let cannot = || Some(Err(Failed::CannotRun("no developer mode".to_owned())));
-        let elsewhere = settled(cannot(), piped, |_| Some(false)).expect_err("not claimed");
-        assert!(elsewhere.contains(&id) && elsewhere.contains("not the global"), "{elsewhere}");
-        assert_eq!(settled(cannot(), piped, |_| None), Ok(json!({ "id": id })));
-        assert_eq!(
-            settled(cannot(), || Err("Extensions.loadUnpacked: not allowed".to_owned()), |_| None),
-            Err("Extensions.loadUnpacked: not allowed".to_owned())
-        );
-    }
-    #[test]
-    fn a_load_chromium_tried_and_refused_is_final_and_one_the_page_could_not_start_is_not() {
+    fn a_load_that_did_not_happen_says_why_in_chromium_s_words() {
         assert_eq!(said_by_load(Some(&json!({}))), Ok(()));
-        assert_eq!(
-            said_by_load(Some(&json!({ "refused": "Manifest file is missing or unreadable" }))),
-            Err(Failed::Said(
-                "Extensions.loadUnpacked: Manifest file is missing or unreadable".to_owned()
-            ))
-        );
-        for unable in [
-            Some(
-                json!({ "unavailable": "Must be in developer mode to load unpacked extensions." }),
-            ),
-            Some(json!({ "unavailable": "File selection was canceled." })),
-            None,
-        ] {
-            assert!(
-                matches!(said_by_load(unable.as_ref()), Err(Failed::CannotRun(_))),
-                "{unable:?}"
-            );
+        let why = |said: Option<Value>| said_by_load(said.as_ref()).expect_err("not loaded");
+        for field in ["refused", "unavailable"] {
+            assert!(LOAD.contains(&format!("{field}:")), "{LOAD}");
+            assert_eq!(why(Some(json!({ field: "no" }))), "Extensions.loadUnpacked: no");
         }
-        assert!(LOAD.contains("refused:") && LOAD.contains("unavailable:"), "{LOAD}");
+        assert_eq!(why(None), "Extensions.loadUnpacked: Chromium did not answer");
     }
     #[test]
     fn every_change_asks_each_web_data_through_a_page_opened_in_it() {
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let aligning = code.split("pub fn aligned_everywhere(").nth(1).unwrap_or_default();
-        let aligning = aligning.split("\n}\n").next().unwrap_or_default();
-        assert!(aligning.contains("for store in profiles()"), "{aligning}");
-        let aligned = code.split("pub fn aligned(").nth(1).unwrap_or_default();
-        let aligned = aligned.split("\n}\n").next().unwrap_or_default();
-        assert!(aligned.contains("controlled(app, store,"), "{aligned}");
-        for name in ["pub fn remove(", "pub fn has("] {
-            let body = code
-                .split(name)
-                .nth(1)
-                .unwrap_or_default()
-                .split("\n}\n")
-                .next()
-                .unwrap_or_default();
-            assert!(body.contains("everywhere(&profiles()"), "{name}");
-            assert!(body.contains("controlled(app, store,"), "{name}");
+        for (name, asks) in [
+            ("pub fn aligned(", "controlled(app, data,"),
+            ("pub fn remove(", "controlled(app, data,"),
+        ] {
+            let body = code.split(name).nth(1).unwrap_or_default();
+            let body = body.split("\n}\n").next().unwrap_or_default();
+            assert!(body.contains(asks), "{name}: {body}");
         }
-        assert!(code.contains("web_store(builder, app, store)"));
+        assert!(code.contains("own_page_in(builder, app, data)"));
     }
     #[test]
-    fn the_extensions_page_is_given_up_only_when_chromium_blocks_it_not_while_it_loads() {
-        let at = |href: &str| Value::String(href.to_owned());
-        let early = Duration::from_millis(300);
-        assert_eq!(ready(Some(&Value::Bool(true)), early), Ready::Yes);
-        assert_eq!(ready(Some(&at("chrome-error://chromewebdata/")), early), Ready::Blocked);
-        assert_eq!(ready(Some(&at("about:blank")), early), Ready::Not);
-        assert_eq!(ready(Some(&at("about:blank")), SETTLED), Ready::Blocked);
-        assert_eq!(ready(Some(&at("chrome://extensions/")), SETTLED * 3), Ready::Not);
-        assert_eq!(ready(Some(&Value::Bool(false)), SETTLED * 3), Ready::Not);
-        assert_eq!(ready(None, SETTLED * 3), Ready::Not);
-    }
-    #[test]
-    fn where_every_tab_is_alloy_the_extensions_page_is_never_tried_so_a_listing_does_not_wait() {
-        assert!(worth_trying(false, false));
-        assert!(!worth_trying(true, false));
-        assert!(!worth_trying(false, true));
+    fn a_page_that_is_not_where_orden_opened_it_answers_nothing_and_blocks_nothing() {
+        assert_eq!(origin_of("chrome://extensions/"), "chrome://extensions");
+        let own = format!("chrome-extension://{}", "a".repeat(32));
+        assert_eq!(origin_of(&format!("{own}/manifest.json")), own);
+        let asks = only_at("chrome://extensions", LIST);
+        let elsewhere = "if (location.origin !== \"chrome://extensions\") throw";
+        assert!(asks.find(elsewhere) < asks.find(LIST), "{asks}");
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let body = code.split("fn controlled<T>").nth(1).unwrap_or_default();
-        let inside = body.split_once("{\n").map(|(_, rest)| rest).unwrap_or_default();
-        let first = inside.lines().next().unwrap_or_default();
-        assert!(first.contains("worth_trying(ALLOY_ONLY"), "{first}");
+        assert_eq!(code.matches("told(").count(), 3);
+        assert_eq!(code.matches("UNREACHABLE.store(true").count(), 1);
+        assert!(REFUSED_OR_AT.starts_with("location.protocol === 'chrome-error:' ||"));
+        assert!(code.contains(".on_navigation(move |to| *to == only)"));
     }
     #[test]
     fn every_page_orden_opens_for_itself_is_borrowed_and_so_closed() {
         let source = include_str!("chromium.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        assert_eq!(code.matches("hidden(app, ").count(), 1, "a page opened outside borrowed()");
-        assert!(code.contains(
-            "hidden(app, &label, address, store).map(|page| Borrowed::new(label, page, shut))"
-        ));
+        let borrowing = code.split("\nfn borrowed(").nth(1).unwrap_or_default();
+        let borrowing = borrowing.split("\n}\n").next().unwrap_or_default();
+        for opens in ["hidden(app, ", "chrome_page(&"] {
+            let all = code.matches(opens).count();
+            assert!(all > 0 && borrowing.matches(opens).count() == all, "{opens} elsewhere");
+        }
+        assert!(borrowing.contains("closed(&beside)"), "{borrowing}");
+        assert!(borrowing.ends_with("Some(Borrowed::new(label, page, shut))"), "{borrowing}");
         assert!(!code.contains("get_webview("), "a page kept around to be found again");
     }
 }

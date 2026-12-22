@@ -1,7 +1,5 @@
-use orden_base::Held as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -10,7 +8,6 @@ use super::link::Store;
 use super::{crx, manifest, unzip};
 
 const LIST: &str = "library.json";
-static RUNNING: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Kept {
@@ -162,20 +159,9 @@ pub fn prune(root: &Path, id: &str, keep: &str) {
         cleared(&home, Some(keep), &[]);
     }
 }
-pub fn dropped(root: &Path, list: &[Kept], id: &str) -> Result<(), String> {
-    let kept: Vec<Kept> = list.iter().filter(|one| one.id != id).cloned().collect();
-    write(root, &kept)?;
-    for folder in
-        list.iter().filter(|one| one.id == id).map(|one| folder_of(root, &one.id, &one.version))
-    {
-        stopped(&folder);
-    }
-    forget(root, id, Some(&[]));
-    Ok(())
-}
-pub fn forget(root: &Path, id: &str, held: Option<&[PathBuf]>) {
-    if let (Some(home), Some(held)) = (home_of(root, id), held) {
-        cleared(&home, None, &held.iter().map(|one| key(one)).collect::<Vec<_>>());
+pub fn forget(root: &Path, id: &str) {
+    if let Some(home) = home_of(root, id) {
+        cleared(&home, None, &[]);
     }
 }
 pub fn tidy(root: &Path) {
@@ -267,33 +253,6 @@ pub fn ours(root: &Path, one: &Kept) -> bool {
     one.store == Store::Firefox
         || folder_of(root, &one.id, &one.version).join("manifest.json").is_file()
 }
-pub fn loaded_folders(root: &Path) -> Vec<PathBuf> {
-    let folders: Vec<PathBuf> = read(root)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|one| one.enabled)
-        .map(|one| folder_of(root, &one.id, &one.version))
-        .filter(|folder| {
-            manifest::fault(folder).is_none() && !folder.to_string_lossy().contains(',')
-        })
-        .collect();
-    for folder in &folders {
-        ran(folder);
-    }
-    folders
-}
-pub fn ran(folder: &Path) {
-    let mut running = RUNNING.held();
-    if !running.iter().any(|one| one == folder) {
-        running.push(folder.to_path_buf());
-    }
-}
-pub fn stopped(folder: &Path) {
-    RUNNING.held().retain(|one| one != folder);
-}
-pub fn running(folder: &Path) -> bool {
-    RUNNING.held().iter().any(|one| one == folder)
-}
 #[cfg(test)]
 mod amo_tests {
     use sha2::{Digest as _, Sha256};
@@ -303,8 +262,7 @@ mod amo_tests {
     use super::super::firefox::{chromium_version, id_and_key};
     use super::super::unzip::tests::zip;
     use super::{
-        folder_of, loaded_folders, read, tidy, unpack, unpack_checked, unpack_firefox, write, Kept,
-        Store,
+        folder_of, read, tidy, unpack, unpack_checked, unpack_firefox, write, Kept, Store,
     };
 
     fn xpi(version: &str) -> (Vec<u8>, Listing) {
@@ -380,7 +338,7 @@ mod amo_tests {
         assert!(!folder.exists());
     }
     #[test]
-    fn a_store_file_unpacks_under_its_own_id_with_its_key_and_loads_at_the_next_start() {
+    fn a_store_file_unpacks_under_its_own_id_with_its_key() {
         use base64::Engine as _;
 
         let root = tempfile::tempdir().expect("a folder");
@@ -410,11 +368,6 @@ mod amo_tests {
         assert_eq!(crx::id_of_key(&checked.key), id);
         assert!(folder.join("popup.html").is_file());
         assert!(!folder.join("_metadata").exists());
-        let kept =
-            Kept { id, store: Store::Chrome, version, enabled: true, pinned: true, addon: None };
-        let pin = Kept { id: "a".repeat(32), ..kept.clone() };
-        write(root, &[kept, pin]).expect("written");
-        assert_eq!(loaded_folders(root), vec![folder]);
     }
     #[test]
     fn a_store_file_in_an_old_format_is_refused_and_nothing_is_kept() {
@@ -552,19 +505,14 @@ mod amo_tests {
         assert!(folder.join("manifest.json").is_file());
     }
     #[test]
-    fn a_removed_extension_s_folder_stays_while_a_web_data_still_loads_from_it() {
+    fn a_removed_extension_s_every_version_goes_with_it() {
         let root = tempfile::tempdir().expect("a folder");
         let root = root.path();
         let id = "a".repeat(32);
         for version in ["1.0", "1.1"] {
             std::fs::create_dir_all(folder_of(root, &id, version)).expect("a folder");
         }
-        super::forget(root, &id, None);
-        assert!(folder_of(root, &id, "1.0").is_dir() && folder_of(root, &id, "1.1").is_dir());
-        super::forget(root, &id, Some(&[folder_of(root, &id, "1.1")]));
-        assert!(!folder_of(root, &id, "1.0").exists());
-        assert!(folder_of(root, &id, "1.1").is_dir());
-        super::forget(root, &id, Some(&[]));
+        super::forget(root, &id);
         assert!(!root.join(&id).exists());
     }
     #[cfg(unix)]
@@ -595,7 +543,7 @@ mod amo_tests {
         write(&root, std::slice::from_ref(&kept)).expect("written");
         tidy(&root);
         super::prune(&root, &id, "1.0");
-        super::forget(&root, &id, Some(&[]));
+        super::forget(&root, &id);
         write(&root, &[]).expect("written");
         tidy(&root);
         let checked = crx::checked(&bytes, &id, None).expect("checked");

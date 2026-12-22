@@ -102,7 +102,6 @@
   "apps/desktop/src-tauri/gen/android/app/src/main/java/so/orden/Orden/Tiles.kt": 1,
   "apps/desktop/src-tauri/gen/android/app/src/main/java/so/orden/Orden/Track.kt": 1,
   "apps/desktop/src-tauri/gen/android/buildSrc/src/main/java/so/orden/Orden/kotlin/RustPlugin.kt": 1,
-  "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/browser_pipe.rs": 1,
   "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/lib.rs": 2,
   "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/platform/macos/application.rs": 3,
   "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/platform/macos/dock.rs": 1,

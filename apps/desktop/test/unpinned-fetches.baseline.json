@@ -1,6 +1,5 @@
 {
   ".github/workflows/android.yml": 1,
-  ".github/workflows/browser-pipe.yml": 1,
   ".github/workflows/cef-desktop.yml": 1,
   ".github/workflows/check.yml": 2,
   ".github/workflows/cla.yml": 1,

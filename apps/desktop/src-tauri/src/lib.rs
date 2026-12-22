@@ -344,7 +344,6 @@ macro_rules! desktop_commands {
             orden_extensions::extensions::extensions_set,
             orden_extensions::extensions::extensions_remove,
             orden_extensions::extensions::extensions_update,
-            orden_extensions::extensions::extensions_restart,
             orden_extensions::extensions::extensions_page,
             orden_extensions::extensions::extensions_named,
             orden_extensions::extensions::popup::extension_popup_open,
@@ -766,11 +765,10 @@ fn first_of_all(handle: &tauri::AppHandle) {
         permissions: engine::permissions,
         permission_answer: engine::permission_answer,
         fails: engine::fails,
-        extensions_cdp: tauri_runtime_cef::extensions_cdp,
+        chrome_page: engine::chrome_page,
         pick_folder: tauri_runtime_cef::pick_folder_for,
         history: engine::history::history,
     });
-    engine::try_browser_pipe();
     engine::hear_keys();
     orden_agent_web::engines::hand(orden_agent_web::engines::Pages {
         page: engine::windowless::shared,

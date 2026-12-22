@@ -1299,43 +1299,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         }
       }
       WebviewMessage::EvaluateScriptWithCallback(script, callback) => {
-        let host = &child.host;
-        let Ok(message_id) = crate::devtools::allocate_runtime_devtools_message_id() else {
-          callback(String::new());
-          return;
-        };
-        let callback = Arc::new(Mutex::new(Some(callback)));
-        let registration = Arc::new(Mutex::new(None));
-        let mut observer = EvalScriptWithCallbackDevToolsObserver::new(
-          message_id,
-          callback.clone(),
-          registration.clone(),
-        );
-
-        if let Some(observer_registration) =
-          host.add_dev_tools_message_observer(Some(&mut observer))
-        {
-          *registration.lock().unwrap() = Some(observer_registration);
-
-          let message = serde_json::json!({
-            "id": message_id,
-            "method": "Runtime.evaluate",
-            "params": {
-              "expression": script,
-              "returnByValue": true,
-            }
-          })
-          .to_string();
-
-          if host.send_dev_tools_message(Some(message.as_bytes())) != 1 {
-            let _ = registration.lock().unwrap().take();
-            if let Some(callback) = callback.lock().unwrap().take() {
-              callback(String::new());
-            }
-          }
-        } else if let Some(callback) = callback.lock().unwrap().take() {
-          callback(String::new());
-        }
+        evaluate(&child.host, &script, false, callback);
       }
       WebviewMessage::Navigate(url) => {
         if let Some(frame) = child.browser.main_frame() {
@@ -2351,6 +2315,49 @@ fn runtime_evaluate_result_to_json(result: Option<&[u8]>) -> String {
 }
 
 type EvalScriptCallback = Box<dyn Fn(String) + Send + 'static>;
+
+pub(crate) fn evaluate(
+  host: &BrowserHost,
+  script: &str,
+  await_promise: bool,
+  callback: EvalScriptCallback,
+) {
+  let Ok(message_id) = crate::devtools::allocate_runtime_devtools_message_id() else {
+    callback(String::new());
+    return;
+  };
+  let callback = Arc::new(Mutex::new(Some(callback)));
+  let registration = Arc::new(Mutex::new(None));
+  let mut observer = EvalScriptWithCallbackDevToolsObserver::new(
+    message_id,
+    callback.clone(),
+    registration.clone(),
+  );
+
+  if let Some(observer_registration) = host.add_dev_tools_message_observer(Some(&mut observer)) {
+    *registration.lock().unwrap() = Some(observer_registration);
+
+    let message = serde_json::json!({
+      "id": message_id,
+      "method": "Runtime.evaluate",
+      "params": {
+        "expression": script,
+        "awaitPromise": await_promise,
+        "returnByValue": true,
+      }
+    })
+    .to_string();
+
+    if host.send_dev_tools_message(Some(message.as_bytes())) != 1 {
+      let _ = registration.lock().unwrap().take();
+      if let Some(callback) = callback.lock().unwrap().take() {
+        callback(String::new());
+      }
+    }
+  } else if let Some(callback) = callback.lock().unwrap().take() {
+    callback(String::new());
+  }
+}
 
 cef::wrap_dev_tools_message_observer! {
   struct EvalScriptWithCallbackDevToolsObserver {

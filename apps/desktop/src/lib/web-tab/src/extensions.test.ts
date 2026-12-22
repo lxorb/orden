@@ -29,17 +29,8 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return refuse ? Promise.reject(new Error('no')) : Promise.resolve(undefined)
   },
 }))
-const {
-  PENDING_SAID,
-  POPUP_UNKNOWN,
-  UNKNOWN_ANSWER,
-  UPDATE_EVERY,
-  extensions,
-  pinnedOf,
-  readExtension,
-  readPopupSaid,
-  updateDue,
-} = await import('./extensions.svelte')
+const { POPUP_UNKNOWN, UNKNOWN_ANSWER, UPDATE_EVERY, extensions, pinnedOf, readExtension, readPopupSaid, updateDue } =
+  await import('./extensions.svelte')
 const { ASK_AGAIN, NOT_ANSWERING } = await import('./answering')
 function row(fields: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -72,22 +63,20 @@ test('a row is read whole, and anything that is not one is nothing', () => {
     permissions: ['tabs'],
   })
 })
-test('a Firefox add-on’s row says its slug, what of it does not run, and that it waits', () => {
-  expect(readExtension(row({}))).toMatchObject({ addon: null, gaps: null, pending: false })
+test('a Firefox add-on’s row says its slug and what of it does not run', () => {
+  expect(readExtension(row({}))).toMatchObject({ addon: null, gaps: null })
   expect(
     readExtension(
       row({
         store: 'firefox',
         addon: 'tree-style-tab',
         gaps: { said: ['sidebar', 3], apis: ['dns'] },
-        pending: true,
       }),
     ),
   ).toMatchObject({
     store: 'firefox',
     addon: 'tree-style-tab',
     gaps: { said: ['sidebar'], apis: ['dns'] },
-    pending: true,
   })
   expect(readExtension(row({ store: 'safari', gaps: { said: [], apis: [] } }))).toMatchObject({
     store: 'chrome',
@@ -110,15 +99,15 @@ test('a Firefox add-on that does not run whole waits for the reader, and is inst
     { link, anyway: true },
   ])
 })
-test('the bar shows what is on, has a button and is pinned, and runs already', () => {
+test('the bar shows what is on, has a button and is pinned, also one that did not load, so its reason can be read', () => {
   const list = [
     row({ id: 'on' }),
     row({ id: 'off', enabled: false }),
     row({ id: 'buttonless', action: false }),
     row({ id: 'unpinned', pinned: false }),
-    row({ id: 'next-launch', store: 'firefox', pending: true }),
+    row({ id: 'refused', problem: 'Chromium would not load it' }),
   ].map((one) => readExtension(one))
-  expect(pinnedOf(list.filter((one) => one !== null)).map((one) => one.id)).toEqual(['on'])
+  expect(pinnedOf(list.filter((one) => one !== null)).map((one) => one.id)).toEqual(['on', 'refused'])
 })
 test('the stores are asked once in a while, and again after a clock went back', () => {
   const now = 1_800_000_000_000
@@ -138,6 +127,16 @@ test('a switch moves at once, and comes back when the crate refuses it', async (
   expect(extensions.list[0]?.enabled).toBe(true)
   refuse = false
   expect(asked.some((one) => one.command === 'extensions_set')).toBe(true)
+})
+test('a removal the crate could not do says why, until the next one does', async () => {
+  await extensions.load()
+  refuse = true
+  await extensions.remove('a')
+  expect(extensions.failed).toBe('no')
+  expect(extensions.list.map((one) => one.id)).toEqual(['a'])
+  refuse = false
+  await extensions.remove('a')
+  expect(extensions.failed).toBeNull()
 })
 test('one popup at a time, and pressing its button again closes it', () => {
   extensions.open('a', 't1', null)
@@ -285,15 +284,6 @@ describe('what a popup says', () => {
     }
     await extensions.load()
   })
-  test('an extension waiting for a restart opens no popup', async () => {
-    lists.push(Promise.resolve([row({ id: 'p', pending: true })]))
-    await extensions.load()
-    asked.length = 0
-    extensions.open('p', 't1', null)
-    expect(extensions.popped).toBeNull()
-    expect(asked).toEqual([])
-    await extensions.load()
-  })
 })
 function later<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve: (value: T) => void = () => undefined
@@ -350,19 +340,13 @@ describe('every answer to an install shows', () => {
     asked.length = 0
     expect(await extensions.install(link)).toBe(true)
     expect(asked.map((one) => one.command)).toContain('extensions_list')
-    expect([extensions.failed, extensions.said]).toEqual([null, null])
-  })
-  test('installed for the next start: it says when it starts', async () => {
-    answers(row({ id: 'b', pending: true }))
-    expect(await extensions.install(link)).toBe(true)
-    expect(extensions.said).toBe(PENDING_SAID)
+    expect(extensions.failed).toBeNull()
   })
   test('installed from a tab: that tab shows the bubble, where the outcome is said', async () => {
-    answers(row({ id: 'b', pending: true }))
+    answers(row({ id: 'b' }))
     const done = extensions.installFrom('t7', link)
     expect(extensions.shownIn).toBe('t7')
     expect(await done).toBe(true)
-    expect(extensions.said).toBe(PENDING_SAID)
     extensions.shownIn = null
   })
   test('nothing, or an answer it does not know: it says so, and the link stays', async () => {

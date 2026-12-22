@@ -496,7 +496,6 @@ pub struct Cef {
   chrome_policy_id: Option<String>,
   persist_session_cookies: bool,
   remote_debugging: RemoteDebugging,
-  browser_pipe: bool,
   devtools: DevToolsPolicy,
   debug_environment: DebugEnvironment,
   certificate_errors: CertificateErrorPolicy,
@@ -538,7 +537,6 @@ impl fmt::Debug for Cef {
       .field("chrome_policy_id", &self.chrome_policy_id)
       .field("persist_session_cookies", &self.persist_session_cookies)
       .field("remote_debugging", &self.remote_debugging)
-      .field("browser_pipe", &self.browser_pipe)
       .field("devtools", &self.devtools)
       .field("debug_environment", &self.debug_environment)
       .field("certificate_errors", &self.certificate_errors)
@@ -1007,14 +1005,6 @@ impl Cef {
   #[must_use]
   pub fn remote_debugging(mut self, remote_debugging: RemoteDebugging) -> Self {
     self.remote_debugging = remote_debugging;
-    self
-  }
-
-  /// A DevTools protocol pipe to the browser target that only this application holds,
-  /// reached through [`crate::extensions_cdp`]. No TCP server is opened for it.
-  #[must_use]
-  pub fn browser_pipe(mut self, on: bool) -> Self {
-    self.browser_pipe = on;
     self
   }
 
@@ -2790,7 +2780,7 @@ wrap_with_args! {
         }
 
         append_command_line_args(command_line, &self.browser_command_line_args);
-        for name in crate::browser_pipe::DEBUGGING_SWITCHES {
+        for name in DEBUGGING_SWITCHES {
           command_line.remove_switch(Some(&CefString::from(*name)));
         }
         append_command_line_args(command_line, &self.debugging_command_line_args);
@@ -2834,6 +2824,14 @@ wrap_with_args! {
 /// (`crates/tauri-bundler/cef-helper/main.rs`), which parses this switch itself. Keep
 /// both in sync.
 pub(crate) const API_VERSION_SWITCH: &str = "tauri-cef-api-version";
+
+const DEBUGGING_SWITCHES: &[&str] = &[
+  "remote-debugging-port",
+  "remote-debugging-address",
+  "remote-debugging-pipe",
+  "remote-debugging-io-pipes",
+  "remote-allow-origins",
+];
 
 /// The CEF API version the browser process passed to this child process.
 ///
@@ -3233,7 +3231,6 @@ impl<T: UserEvent> CefRuntime<T> {
       chrome_policy_id,
       persist_session_cookies,
       remote_debugging,
-      browser_pipe,
       devtools: devtools_policy,
       debug_environment,
       certificate_errors,
@@ -3369,24 +3366,9 @@ impl<T: UserEvent> CefRuntime<T> {
     // and the local-state preference is pinned off otherwise so a switch that reaches
     // Chromium another way is refused as well.
     let mut debugging_command_line_args = Vec::new();
-    let wanted_browser_pipe = browser_pipe;
-    let browser_pipe = browser_pipe
-      .then(crate::browser_pipe::open)
-      .flatten()
-      .map(|switches| debugging_command_line_args.extend(switches))
-      .is_some();
-    if wanted_browser_pipe && !browser_pipe {
-      log::warn!("the browser pipe could not be opened, so extensions_cdp answers that it is not open");
-    }
-    let remote_debugging_enabled = browser_pipe
-      | match &remote_debugging {
+    let remote_debugging_enabled = match &remote_debugging {
       RemoteDebugging::Disabled => false,
-      RemoteDebugging::Pipe if browser_pipe => {
-        log::warn!("ignoring RemoteDebugging::Pipe: the browser pipe holds descriptors 3 and 4");
-        false
-      }
       RemoteDebugging::Pipe => {
-        crate::browser_pipe::hand_back_inherited();
         debugging_command_line_args.push(("--remote-debugging-pipe".to_string(), None));
         true
       }

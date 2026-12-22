@@ -433,7 +433,6 @@
   "scripts/alt-alone-drive.py": 9,
   "scripts/appearance-e2e.py": 10,
   "scripts/auto-tidy-drive.py": 10,
-  "scripts/browser-pipe-drive.py": 2,
   "scripts/canvas-pan-drive.py": 9,
   "scripts/capture-e2e.py": 4,
   "scripts/carry-drive.py": 8,

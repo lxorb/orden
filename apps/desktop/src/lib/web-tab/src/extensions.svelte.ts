@@ -20,7 +20,6 @@ export interface Extension {
   permissions: string[]
   problem: string | null
   gaps: Gaps | null
-  pending: boolean
   cannotRun: string | null
 }
 interface Asking {
@@ -46,7 +45,6 @@ export function readExtension(said: unknown): Extension | null {
     permissions: words(said.permissions),
     problem: text(said.problem),
     gaps: readGaps(said.gaps),
-    pending: said.pending === true,
     cannotRun: text(said.cannotRun),
   }
 }
@@ -69,13 +67,11 @@ function readAsks(said: unknown): { name: string; gaps: Gaps } | null {
   const gaps = readGaps(said.asks)
   return gaps ? { name: typeof said.name === 'string' ? said.name : '', gaps } : null
 }
-export const PENDING_SAID = 'Starts when Orden next opens'
-export const OFF_SAID = 'Turns off when Orden next opens'
 export const UNKNOWN_ANSWER = 'Orden could not install that extension: it got an answer it does not know'
 export const POPUP_UNKNOWN = 'Orden closed this popup: it got an answer it does not know'
 export const NOT_WORKING = 'Not working'
 export function runs(one: Extension): boolean {
-  return !one.pending && one.cannotRun === null
+  return one.cannotRun === null
 }
 export function pinnedOf(list: readonly Extension[]): Extension[] {
   return list.filter((one) => one.enabled && one.action && one.pinned && runs(one))
@@ -111,12 +107,14 @@ interface PopupRect {
   width: number
   height: number
 }
+function saidBy(error: unknown): string {
+  return typeof error === 'string' ? error : error instanceof Error ? error.message : 'that did not work'
+}
 class Extensions {
   list = $state<Extension[]>([])
   read = $state(false)
   installing = $state<string | null>(null)
   failed = $state<string | null>(null)
-  said = $state<string | null>(null)
   shownIn = $state<string | null>(null)
   asking = $state<Asking | null>(null)
   popped = $state<Popped | null>(null)
@@ -149,13 +147,6 @@ class Extensions {
     this.problems.clear()
     this.read = true
   }
-  async restart(): Promise<void> {
-    try {
-      await invoke('extensions_restart')
-    } catch (error) {
-      this.failed = `Orden could not restart: ${typeof error === 'string' ? error : error instanceof Error ? error.message : 'that did not work'}`
-    }
-  }
   installFrom(tab: string, link: string): Promise<boolean> {
     this.shownIn = tab
     return this.install(link)
@@ -163,7 +154,6 @@ class Extensions {
   async install(link: string, anyway = false): Promise<boolean> {
     this.installing = link
     this.failed = null
-    this.said = null
     this.asking = null
     try {
       const answer = await invoke<unknown>('extensions_install', { link, anyway })
@@ -172,16 +162,14 @@ class Extensions {
         this.asking = { link, ...asks }
         return false
       }
-      const installed = readExtension(answer)
-      if (installed) {
+      if (readExtension(answer)) {
         await this.load()
-        if (installed.pending) this.said = PENDING_SAID
         return true
       }
       this.failed = UNKNOWN_ANSWER
       return false
     } catch (error) {
-      this.failed = typeof error === 'string' ? error : error instanceof Error ? error.message : 'that did not work'
+      this.failed = saidBy(error)
       return false
     } finally {
       if (this.installing === link) this.installing = null
@@ -198,7 +186,10 @@ class Extensions {
   async remove(id: string): Promise<void> {
     if (this.popped?.id === id) this.close()
     this.list = this.list.filter((one) => one.id !== id)
-    await this.moved(invoke('extensions_remove', { id }))
+    this.failed = null
+    const removing = invoke('extensions_remove', { id })
+    void removing.catch((error: unknown) => (this.failed = saidBy(error)))
+    await this.moved(removing)
   }
   async optionsOf(id: string): Promise<string | null> {
     return invoke<string>('extensions_page', { id, options: true }).catch(() => null)

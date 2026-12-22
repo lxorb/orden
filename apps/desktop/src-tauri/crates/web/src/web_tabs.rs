@@ -510,7 +510,9 @@ pub async fn web_open(
         None => builder,
     };
     mark_private(&label_of(&tab), private);
-    let builder = crate::engine::web_store(builder, &app, store.as_deref())?.incognito(private);
+    let data = crate::engine::WebData::named(store.as_deref())?;
+    let builder = crate::engine::web_store(builder, &app, &data).await?;
+    let builder = builder.incognito(private);
     let builder = windows_asked(builder, &app, &tab, webview.window().label(), private);
     let builder = crate::downloads::saving(builder, &app, &tab, webview.window().label());
     let builder = reporting(builder, &app, &tab, private);

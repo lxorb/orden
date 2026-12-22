@@ -5,7 +5,7 @@ fn chromium_quiet() -> Vec<(String, Option<String>)> {
     vec![(NO_ERROR_DIALOGS.to_owned(), None)]
 }
 pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
-    use orden_web_engine::{debug_port, switches, with_extensions};
+    use orden_web_engine::{debug_port, switches};
     use tauri_runtime_cef::{Cef, DevToolsPolicy, RemoteDebugging, SandboxPolicy, SecretStorage};
 
     let sandbox = match orden_web_engine::SandboxPolicy::parse(
@@ -22,18 +22,10 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
     let debugging = debug_port(asked_port.as_deref()).map_or(RemoteDebugging::Disabled, |port| {
         RemoteDebugging::Port { port, allowed_origins: Vec::new() }
     });
-    let mut asked = switches(&from_run("ORDEN_CEF_ARGS").unwrap_or_default());
-    let loaded = cef_root()
-        .and_then(|root| Some(root.parent()?.join("extensions")))
-        .map(|root| orden_extensions::extensions::library::loaded_folders(&root))
-        .unwrap_or_default();
-    if orden_extensions::extensions::HANDED_AT_START {
-        with_extensions(&mut asked, &loaded);
-    }
     let settings = orden_web_engine::EngineSettings::default()
         .with_switches(orden_web::page_scale::switches())
         .with_switches(chromium_quiet())
-        .with_switches(asked);
+        .with_switches(switches(&from_run("ORDEN_CEF_ARGS").unwrap_or_default()));
     let mut engine = Cef::default()
         .own_profile(orden_web_engine::APP_PROFILE)
         .sandbox(sandbox)
@@ -43,8 +35,7 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
         .enable_features(settings.enabled_features.clone())
         .command_line_args(settings.switches.clone())
         .devtools(DevToolsPolicy::Allowed)
-        .remote_debugging(debugging)
-        .browser_pipe(true);
+        .remote_debugging(debugging);
     if cfg!(target_os = "macos") {
         engine = engine.secret_storage(SecretStorage::Mock);
     }
@@ -62,21 +53,14 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
     }
     engine
 }
-pub(crate) fn try_browser_pipe() {
-    let Some(path) = from_run("ORDEN_BROWSER_PIPE_PROBE") else {
-        return;
-    };
-    std::thread::spawn(move || {
-        let said = tauri_runtime_cef::extensions_cdp(
-            "Extensions.loadUnpacked",
-            &serde_json::json!({ "path": path }),
-            std::time::Duration::from_secs(60),
-        );
-        match said {
-            Ok(answer) => eprintln!("browser pipe: ok {answer}"),
-            Err(error) => eprintln!("browser pipe: error {error}"),
-        }
-    });
+pub(crate) fn chrome_page(
+    beside: &tauri::webview::PlatformWebview,
+    label: &str,
+    address: &str,
+) -> Option<orden_web::engine::ChromePage> {
+    let beside = beside.downcast_ref::<tauri_runtime_cef::Webview>()?;
+    let page = tauri_runtime_cef::chrome_page(beside, label, address)?;
+    Some(Box::new(move |expression, patience| page.evaluate(expression, patience)))
 }
 fn windowless_on(agents: bool, config: &std::path::Path) -> bool {
     agents || orden_web::inside::wanted(config)
@@ -430,16 +414,17 @@ mod tests {
         assert!(!linux.contains("--debug"), "{linux}");
     }
     #[test]
-    fn the_library_is_on_the_engine_s_command_line_only_where_no_web_data_can_keep_it() {
-        let source = include_str!("engine.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or_default();
-        let body = code.split("fn cef_runtime()").nth(1).unwrap_or_default();
-        let at = body.find("with_extensions(&mut asked, &loaded)").expect("the library handed");
-        assert!(
-            body[..at].trim_end().ends_with("if orden_extensions::extensions::HANDED_AT_START {"),
-            "{body}"
-        );
-        assert_eq!(code.matches("with_extensions(").count(), 1);
-        assert_eq!(orden_extensions::extensions::HANDED_AT_START, cfg!(target_os = "macos"));
+    fn no_extension_is_handed_to_the_whole_engine_so_none_reaches_orden_s_own_pages() {
+        let runtime = crate::app_dir().join("linux/tauri-runtime-cef/src/runtime.rs");
+        let mut checked = 0;
+        for path in crate::sources().into_iter().map(|(_, path)| path).chain([runtime]) {
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let text = text.split("#[cfg(test)]").next().unwrap_or_default();
+            checked += usize::from(text.contains("command_line_args"));
+            for all in ["load-extension", "disable-extensions-except"] {
+                assert!(!text.contains(all), "{all} in {}", path.display());
+            }
+        }
+        assert!(checked >= 2, "the switches were not where they were looked for");
     }
 }

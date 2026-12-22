@@ -458,10 +458,12 @@ mod kept_open_tests {
     let made = unhosted.split("fn on_after_created(").nth(1).unwrap_or_default();
     let made = made.split("\n    }\n").next().unwrap_or_default();
     assert!(made.contains("Some(&mut OutOfSight::new(host))"), "{made}");
-    assert!(carry.contains("runtime_style: RuntimeStyle::CHROME"), "{carry}");
+    assert!(carry.contains("windowed(&mut client, \"about:blank\", request_context)"), "{carry}");
+    let windowed = unhosted.split("fn windowed(").nth(1).unwrap_or_default();
+    assert!(windowed.contains("runtime_style: RuntimeStyle::CHROME"), "{windowed}");
     assert!(unhosted.contains("const LAST_USED: &str = \"profile.last_used\";"));
     assert!(unhosted.contains("const GLOBAL_PROFILE: &str = \"Default\";"));
-    assert!(carry.contains("browser_host_create_browser_sync(\n    Some(&info),\n    Some(&mut client),"), "{carry}");
+    assert!(windowed.contains("browser_host_create_browser_sync(\n    Some(&info),\n    Some(client),"), "{windowed}");
   }
 }
 

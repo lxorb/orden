@@ -14,10 +14,12 @@ on:
       - apps/desktop/src/lib/web-tab/src/WebTab.svelte
       - scripts/extensions-store-drive.py
       - scripts/extensions-web-data-drive.py
+      - scripts/extensions-own-pages-drive.py
       - scripts/extensions-signin-drive.py
       - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/client/unhosted.rs
       - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/client/file_dialog.rs
       - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/client/mod.rs
+      - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/chrome_page.rs
       - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/folder_pick.rs
       - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/runtime.rs
       - apps/desktop/src-tauri/src/launch.rs
@@ -124,6 +126,17 @@ jobs:
               python -m pip install --quiet mss pillow==12.0.0 comtypes
               python "${drive[@]}"
               ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: An extension that runs in an outside page reaches none of Orden's own pages
+        if: ${{ success() || failure() }}
+        timeout-minutes: 15
+        run: |
+          drive=(scripts/extensions-own-pages-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out extensions-store/own-pages)
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac
 

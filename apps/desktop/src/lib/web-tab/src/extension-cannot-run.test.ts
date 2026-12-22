@@ -24,14 +24,13 @@ test('an extension Chromium cannot run is read with its reason, and one it runs 
   expect(one('c', 'Dark Reader', { cannotRun: '' }).cannotRun).toBeNull()
 })
 test('it is not working, says why, offers only Remove, and has no button in the bar', () => {
-  extensions.list = [one('a', 'uBlock Origin', { cannotRun: OLD, pending: true }), one('b', 'Proton Pass')]
+  extensions.list = [one('a', 'uBlock Origin', { cannotRun: OLD }), one('b', 'Proton Pass')]
   const bubble = render(WebExtensions, { props: { right: 0, onpress: () => undefined, onclose: () => undefined } }).body
   const settings = render(ExtensionRows).body
   for (const html of [bubble, settings]) {
     expect(html).toContain(NOT_WORKING)
     expect(html).toContain(OLD)
     expect(html.match(/>\s*Remove\s*</g)?.length ?? 0).toBeGreaterThanOrEqual(1)
-    expect(html).not.toContain('Restart Orden to finish installing uBlock Origin')
   }
   expect((bubble.match(/aria-label="(Pin|Unpin)"/g) ?? []).length).toBe(1)
   expect(settings).not.toContain('Turn uBlock Origin on or off')

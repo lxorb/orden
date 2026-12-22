@@ -97,7 +97,7 @@ pub async fn extension_popup_open(
     if !laid(&rect) {
         return Ok(None);
     }
-    let store = orden_web::web_stores::named(store.as_deref())?.map(str::to_owned);
+    let data = orden_web::engine::WebData::named(store.as_deref())?;
     let label = orden_web::web_tabs::own_page(KIND);
     want(Some(label.clone()));
     let app = webview.app_handle().clone();
@@ -112,7 +112,7 @@ pub async fn extension_popup_open(
         .focused(orden_placement::placement::away().is_none())
         .disable_drag_drop_handler()
         .on_navigation(orden_web::web_tabs::tab_may_open);
-    let builder = orden_web::engine::web_store(builder, &app, store.as_deref())?;
+    let builder = orden_web::engine::web_store(builder, &app, &data).await?;
     let measuring = app.clone();
     let builder = builder.on_page_load(move |view, payload| {
         if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
@@ -120,8 +120,8 @@ pub async fn extension_popup_open(
         }
         let (app, view) = (measuring.clone(), view.clone());
         if refused(payload.url()) {
-            let (id, elsewhere) = (id.clone(), store.is_some());
-            std::thread::spawn(move || failed(&app, &view, &id, elsewhere));
+            let (id, data) = (id.clone(), data.clone());
+            std::thread::spawn(move || failed(&app, &view, &id, &data));
         } else if orden_web::extension_ids::ours(payload.url()) {
             std::thread::spawn(move || measure(&app, &view));
         }
@@ -241,17 +241,14 @@ fn went(app: &AppHandle, label: &str) {
 fn refused(url: &Url) -> bool {
     url.scheme() == "chrome-error"
 }
-const NOT_HERE: &str = "ERR_BLOCKED_BY_CLIENT";
-const STARTS_HERE: &str = "It starts in this tab's web data when Orden next opens";
-fn why(code: Option<&str>, elsewhere: bool) -> String {
+fn why(code: Option<&str>) -> String {
     match code.map(str::trim).filter(|code| !code.is_empty()) {
-        Some(NOT_HERE) if elsewhere => STARTS_HERE.to_owned(),
         Some(code) => format!("Chromium would not open this extension's popup: {code}"),
         None => "Chromium would not open this extension's popup".to_owned(),
     }
 }
 const CODE: &str = "(() => { const one = document.querySelector('.error-code'); return one ? one.textContent : '' })()";
-fn failed(app: &AppHandle, view: &Webview, id: &str, elsewhere: bool) {
+fn failed(app: &AppHandle, view: &Webview, id: &str, data: &orden_web::engine::WebData) {
     let code = orden_web::engine::devtools::call(
         view,
         None,
@@ -261,11 +258,9 @@ fn failed(app: &AppHandle, view: &Webview, id: &str, elsewhere: bool) {
     )
     .ok()
     .and_then(|said| said.get("result")?.get("value")?.as_str().map(str::to_owned));
-    let problem = why(code.as_deref(), elsewhere);
-    if problem != STARTS_HERE {
-        super::went(id, Some(problem.clone()));
-        super::changed(app);
-    }
+    let problem = why(code.as_deref());
+    super::went(id, data, Some(problem.clone()));
+    super::changed(app);
     let _ = app.emit(SAID, Said::Failed { problem });
     let (closing, label) = (app.clone(), view.label().to_owned());
     let _ = app.run_on_main_thread(move || went(&closing, &label));
@@ -499,17 +494,12 @@ mod tests {
             assert!(!refused(&address(fine)), "{fine}");
         }
         assert_eq!(
-            why(Some("ERR_BLOCKED_BY_CLIENT"), false),
+            why(Some(" ERR_BLOCKED_BY_CLIENT ")),
             "Chromium would not open this extension's popup: ERR_BLOCKED_BY_CLIENT"
         );
-        assert_eq!(why(Some(" ERR_BLOCKED_BY_CLIENT "), true), STARTS_HERE);
-        assert_eq!(
-            why(Some("ERR_FILE_NOT_FOUND"), true),
-            "Chromium would not open this extension's popup: ERR_FILE_NOT_FOUND"
-        );
-        assert_eq!(why(Some("  "), true), "Chromium would not open this extension's popup");
-        assert_eq!(why(None, false), "Chromium would not open this extension's popup");
-        let said = serde_json::to_value(Said::Failed { problem: why(None, false) }).expect("said");
+        assert_eq!(why(Some("  ")), "Chromium would not open this extension's popup");
+        assert_eq!(why(None), "Chromium would not open this extension's popup");
+        let said = serde_json::to_value(Said::Failed { problem: why(None) }).expect("said");
         assert_eq!(said["kind"], "failed");
         assert_eq!(said["problem"], "Chromium would not open this extension's popup");
     }
@@ -518,7 +508,8 @@ mod tests {
         let source = include_str!("popup.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
         assert_eq!(code.matches("web_store(").count(), 1);
-        assert!(code.contains("web_store(builder, &app, store.as_deref())"));
+        assert!(code.contains("let data = orden_web::engine::WebData::named(store.as_deref())?;"));
+        assert!(code.contains("web_store(builder, &app, &data)"));
         assert!(!code.contains("let _ = store;"));
     }
     #[test]

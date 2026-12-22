@@ -26,7 +26,6 @@ NAME = "Proton Pass"
 LINK = f"https://chromewebstore.google.com/detail/proton-pass-free-password/{ID}"
 FIELD = "Paste a Chrome Web Store or Firefox Add-ons link"
 ORIGIN = f"chrome-extension://{ID}"
-PENDING = "Starts when Orden next opens"
 AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 FIRST = b"<!doctype html><title>a page</title><p style='font:20px sans-serif;margin:40px'>a page to start from"
 LOGIN = b"""<!doctype html><title>sign in</title>
@@ -352,27 +351,24 @@ def removed(drive: Drive) -> None:
         time.sleep(1)
     if drive.listed():
         drive.fail("extensions_remove left the extension listed")
-def restarted(drive: Drive) -> None:
-    drive.step("the extension is pending until Orden opens again")
-    restart = drive.eval("[...document.querySelectorAll('button')].map((one) => one.innerText.trim()).find((words) => /^restart/i.test(words)) ?? null")
-    print(f"a restart button: {restart!r}", flush=True)
+def at_once(drive: Drive) -> None:
+    drive.step("the extension asks for no restart")
     drive.eval("orden.settings.show('browser'); return true")
     rows = drive.waited(SETTINGS, 20, "Settings has no Extensions card")
-    drive.shot("pending")
-    if PENDING not in str(rows):
-        drive.fail(f"Settings does not say it starts when Orden next opens: {rows!r}")
+    drive.shot("installed")
     print(f"Settings says: {str(rows).strip()[:160]!r}", flush=True)
-    drive.stopped()
-    drive.step("Orden was started again on the same profile")
-    drive.start(again=True)
+    restart = drive.eval("[...document.querySelectorAll('button')].map((one) => one.innerText.trim()).find((words) => /restart/i.test(words)) ?? null")
+    if restart or "Orden next opens" in str(rows):
+        drive.fail(f"the extension waits for a restart: {restart!r}, {rows!r}")
+    drive.eval("(orden.settings.hide ? orden.settings.hide() : (orden.settings.open = false)); return true")
 def ran(drive: Drive, login: str) -> None:
     one = drive.listed()
     print(f"extensions_list: {json.dumps(one)}", flush=True)
     if not one:
         drive.fail(f"extensions_list does not list {ID}")
     assert one is not None
-    if one.get("pending") or not one.get("enabled", True):
-        drive.fail(f"the extension is listed but not running: enabled {one.get('enabled')}, pending {one.get('pending')}")
+    if one.get("problem") or not one.get("enabled", True):
+        drive.fail(f"the extension is listed but not running: enabled {one.get('enabled')}, problem {one.get('problem')}")
     drive.step("a login page the drive serves is opened in a web tab")
     drive.opened(login)
     wanted = re.compile("^" + re.escape(login))
@@ -709,10 +705,7 @@ def switched(drive: Drive, login: str) -> None:
     one = drive.listed()
     if not one or one.get("enabled") is not False:
         drive.fail(f"turning it off did not stick: {one}")
-    if sys.platform == "darwin" and one.get("pending"):
-        print("on macOS Chromium cannot turn it off at once: it says it turns off when Orden next opens", flush=True)
-    else:
-        stopped_in(drive, login, "it was turned off")
+    stopped_in(drive, login, "it was turned off")
     drive.step("Proton Pass is turned on again: its content script runs again")
     said = drive.eval(f"return await window.__TAURI_INTERNALS__.invoke('extensions_set', {{ id: {json.dumps(ID)}, enabled: true }}).then(() => 'on', (error) => 'ERR ' + error)", 60)
     if str(said).startswith("ERR"):
@@ -780,8 +773,7 @@ def main() -> int:
             drive.opened(f"{base}/start")
         one = pasted(drive)
         print(f"the link installed: {json.dumps(one)}", flush=True)
-        if one.get("pending"):
-            restarted(drive)
+        at_once(drive)
         ran(drive, f"{base}/login")
         popup(drive, f"{base}/login", keys=True)
         switched(drive, f"{base}/login")

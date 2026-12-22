@@ -6,8 +6,7 @@
   import { dur, slide } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import ExtensionGaps from './ExtensionGaps.svelte'
-  import { extensions, NOT_WORKING, OFF_SAID, PENDING_SAID } from './extensions.svelte'
-  import ExtensionRestart from './ExtensionRestart.svelte'
+  import { extensions, NOT_WORKING } from './extensions.svelte'
 
   let opened = $state<string | null>(null)
   let link = $state('')
@@ -38,8 +37,6 @@
           <small class="warn">{NOT_WORKING}</small>
         {:else if one.problem}
           <small class="warn">Did not load</small>
-        {:else if one.pending}
-          <small>{one.enabled ? PENDING_SAID : OFF_SAID}</small>
         {:else}
           <small>{one.version}</small>
         {/if}
@@ -57,8 +54,6 @@
   </div>
   {#if one.cannotRun !== null}
     <p class="warn cannot">{one.cannotRun}</p>
-  {:else if one.pending}
-    <ExtensionRestart {one} />
   {/if}
   {#if opened === one.id}
     <div class="details" transition:slide={{ duration: dur(140) }}>
@@ -101,8 +96,6 @@
   <p class="warn">{extensions.failed}</p>
 {:else if extensions.asking}
   <ExtensionGaps gaps={extensions.asking.gaps} asking />
-{:else if extensions.said}
-  <p class="told">{extensions.said}</p>
 {/if}
 
 <style>
@@ -190,12 +183,8 @@
     flex: 1;
     min-width: 0;
   }
-  p.warn,
-  p.told {
+  p.warn {
     margin: 0;
     font-size: var(--text-xs);
-  }
-  p.told {
-    color: var(--muted);
   }
 </style>

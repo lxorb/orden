@@ -1,11 +1,11 @@
 use orden_base::Held as _;
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, PoisonError, RwLock};
+use std::sync::Mutex;
 
+use orden_web::engine::{Missed, PagesHeld, WebData};
 use serde::Serialize;
-use serde_json::Value;
-use tauri::{AppHandle, Emitter as _};
+use tauri::{AppHandle, Emitter as _, Manager as _};
 
 mod amo;
 mod crx;
@@ -13,7 +13,6 @@ mod fetch;
 mod firefox;
 pub mod library;
 pub mod link;
-mod live;
 mod manifest;
 pub mod popup;
 mod unzip;
@@ -30,9 +29,8 @@ use manifest::About;
 const CHANGED: &str = "orden://extensions";
 static WRITING: Mutex<()> = Mutex::new(());
 static LISTING: Mutex<()> = Mutex::new(());
-static PROBLEMS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
-static PENDING: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(RwLock::default);
-const PATIENCE: std::time::Duration = std::time::Duration::from_secs(20);
+static CHANGING: Mutex<()> = Mutex::new(());
+static PROBLEMS: Mutex<BTreeMap<(String, WebData), String>> = Mutex::new(BTreeMap::new());
 const PREINSTALLED: &str = "ublock-origin-lite";
 const DECIDED: &str = ".preinstalled";
 pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
@@ -50,65 +48,56 @@ fn made_again(healed: &Result<library::Healed, String>) -> bool {
 fn removes() -> bool {
     MADE_AGAIN.get() != Some(&true)
 }
+fn tidied(app: &AppHandle) {
+    static TIDIED: std::sync::Once = std::sync::Once::new();
+    if let (Ok(root), Ok(engine)) = (root(app), orden_web::engine::root(app)) {
+        TIDIED.call_once(|| {
+            let recorded = chromium::recorded(&engine);
+            let on: Vec<String> =
+                recorded.iter().flatten().filter(|one| one.on).map(|one| one.id.clone()).collect();
+            let healed = library::healed(&root, &on);
+            let _ = MADE_AGAIN.set(made_again(&healed));
+            match healed {
+                Ok(library::Healed::Read) => {}
+                Ok(library::Healed::Missing) => orden_base::logs::say(
+                    app,
+                    "warn",
+                    "extensions: the library was missing while extensions are kept, so it was made again from the extensions on disk",
+                ),
+                Ok(library::Healed::Aside(aside)) => orden_base::logs::say(
+                    app,
+                    "warn",
+                    &format!(
+                        "extensions: the library could not be read, so it was kept as {} and made again from the extensions on disk",
+                        aside.display()
+                    ),
+                ),
+                Err(why) => orden_base::logs::say(
+                    app,
+                    "warn",
+                    &format!("extensions: the library could not be read nor made again: {why}"),
+                ),
+            }
+            let held = recorded.as_deref().map(chromium::held);
+            let said = format!("extensions: web data load from {held:?}");
+            orden_base::logs::say(app, "info", &said);
+            library::tidy_keeping(&root, held.as_deref());
+        });
+    }
+}
 fn listed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
     let _listing = LISTING.held();
-    let list: Vec<(Kept, PathBuf)> = {
-        static TIDIED: std::sync::Once = std::sync::Once::new();
-        if let (Ok(root), Ok(engine)) = (root(app), orden_web::engine::root(app)) {
-            TIDIED.call_once(|| {
-                let recorded = chromium::recorded(&engine);
-                let on: Vec<String> =
-                    recorded.iter().flatten().filter(|one| one.on).map(|one| one.id.clone()).collect();
-                let healed = library::healed(&root, &on);
-                let _ = MADE_AGAIN.set(made_again(&healed));
-                match healed {
-                    Ok(library::Healed::Read) => {}
-                    Ok(library::Healed::Missing) => orden_base::logs::say(
-                        app,
-                        "warn",
-                        "extensions: the library was missing while extensions are kept, so it was made again from the extensions on disk",
-                    ),
-                    Ok(library::Healed::Aside(aside)) => orden_base::logs::say(
-                        app,
-                        "warn",
-                        &format!(
-                            "extensions: the library could not be read, so it was kept as {} and made again from the extensions on disk",
-                            aside.display()
-                        ),
-                    ),
-                    Err(why) => orden_base::logs::say(
-                        app,
-                        "warn",
-                        &format!("extensions: the library could not be read nor made again: {why}"),
-                    ),
-                }
-                let held = recorded.as_deref().map(chromium::held);
-                let said = format!("extensions: web data load from {held:?}");
-                orden_base::logs::say(app, "info", &said);
-                library::tidy_keeping(&root, held.as_deref());
-            });
-        }
-        aligned_at_start(app);
-        let installed = chromium::installed(app);
-        match root(app) {
-            Ok(root) => {
-                let (list, pending) =
-                    merged(installed, &kept(app).unwrap_or_default(), &root, library::running);
-                *PENDING.write().unwrap_or_else(PoisonError::into_inner) = pending;
-                list
-            }
-            Err(_) => installed,
-        }
+    tidied(app);
+    orden_web::engine::opened(&WebData::GLOBAL);
+    let installed = chromium::installed(app);
+    let list = match root(app) {
+        Ok(root) => merged(installed, &kept(app).unwrap_or_default(), &root),
+        Err(_) => installed,
     };
     orden_web::extension_ids::replace(list.iter().map(|(one, _)| one.id.clone()));
     list
 }
-fn merged(
-    installed: Vec<(Kept, PathBuf)>,
-    pins: &[Kept],
-    root: &Path,
-    running: impl Fn(&Path) -> bool,
-) -> (Vec<(Kept, PathBuf)>, HashSet<String>) {
+fn merged(installed: Vec<(Kept, PathBuf)>, pins: &[Kept], root: &Path) -> Vec<(Kept, PathBuf)> {
     let mut list: Vec<(Kept, PathBuf)> = installed
         .into_iter()
         .map(|(mut one, folder)| {
@@ -116,19 +105,14 @@ fn merged(
             (one, folder)
         })
         .collect();
-    let mut pending = HashSet::new();
     for one in pins.iter().filter(|one| library::ours(root, one)) {
         let folder = library::folder_of(root, &one.id, &one.version);
-        let loaded = list.iter().position(|(there, _)| there.id == one.id);
-        if one.enabled != running(&folder) && manifest::fault(&folder).is_none() {
-            pending.insert(one.id.clone());
-        }
-        match loaded {
+        match list.iter().position(|(there, _)| there.id == one.id) {
             Some(at) => list[at] = (one.clone(), folder),
             None => list.push((one.clone(), folder)),
         }
     }
-    (list, pending)
+    list
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -140,16 +124,14 @@ pub struct Shown {
     picture: Option<String>,
     problem: Option<String>,
     gaps: Option<Gaps>,
-    pending: bool,
     cannot_run: Option<String>,
 }
 pub fn shown(kept: Kept, folder: &Path) -> Shown {
     let about = manifest::read(folder).unwrap_or_default();
     let picture = about.icon.as_deref().and_then(|icon| picture(folder, icon));
-    let problem = PROBLEMS.held().iter().find(|(id, _)| *id == kept.id).map(|(_, why)| why.clone());
-    let pending = PENDING.read().unwrap_or_else(PoisonError::into_inner).contains(&kept.id);
+    let problem = problem_of(&kept.id);
     let cannot_run = manifest::fault(folder);
-    Shown { kept, about, picture, problem, gaps: firefox::gaps_in(folder), pending, cannot_run }
+    Shown { kept, about, picture, problem, gaps: firefox::gaps_in(folder), cannot_run }
 }
 const LARGEST: u64 = 512 * 1024;
 fn picture(folder: &Path, path: &str) -> Option<String> {
@@ -173,76 +155,90 @@ fn picture(folder: &Path, path: &str) -> Option<String> {
         format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
     })
 }
-pub const HANDED_AT_START: bool = chromium::ALLOY_ONLY;
-fn with_folders(root: &Path) -> Result<Vec<(Kept, Option<PathBuf>)>, String> {
-    let ours = |one: Kept| {
+fn wanted(root: &Path) -> Result<Vec<chromium::Wanted>, String> {
+    let wanted = |one: Kept| {
         let folder =
             library::ours(root, &one).then(|| library::folder_of(root, &one.id, &one.version));
-        (one, folder)
-    };
-    Ok(library::read(root)?.into_iter().map(ours).collect())
-}
-fn wanted(root: &Path) -> Result<Vec<chromium::Wanted>, String> {
-    let wanted = |(one, folder): (Kept, Option<PathBuf>)| {
         let runs = folder.as_deref().is_none_or(|at| manifest::fault(at).is_none());
         chromium::Wanted { on: one.enabled && runs, id: one.id, folder }
     };
-    Ok(with_folders(root)?.into_iter().map(wanted).collect())
+    Ok(library::read(root)?.into_iter().map(wanted).collect())
 }
-fn align(app: &AppHandle, store: Option<&str>) -> Option<chromium::Done> {
-    let root = root(app).ok()?;
-    chromium::aligned(app, store, &root, removes(), || wanted(&root))
+fn align(app: &AppHandle, data: &WebData) -> Result<(), String> {
+    let root = root(app)?;
+    aligned_with(&root, data, |wanted| chromium::aligned(app, data, &root, removes(), wanted))
 }
-fn align_everywhere(app: &AppHandle, root: &Path) -> Option<chromium::Done> {
-    chromium::aligned_everywhere(app, root, removes(), || wanted(root))
-}
-fn aligned_at_start(app: &AppHandle) {
-    use std::sync::atomic::{AtomicU8, Ordering};
-    static STATE: AtomicU8 = AtomicU8::new(0);
-    const IDLE: u8 = 0;
-    const ALIGNING: u8 = 1;
-    const DONE: u8 = 2;
-    if HANDED_AT_START
-        || STATE.compare_exchange(IDLE, ALIGNING, Ordering::SeqCst, Ordering::SeqCst).is_err()
-    {
-        return;
+fn aligned_with(
+    root: &Path,
+    data: &WebData,
+    aligned: impl FnOnce(&[chromium::Wanted]) -> Result<chromium::Done, String>,
+) -> Result<(), String> {
+    let _changing = CHANGING.held();
+    let wanted = wanted(root)?;
+    let done = aligned(&wanted);
+    for one in &wanted {
+        let problem = match &done {
+            Ok(done) => trouble(done, one),
+            Err(why) => Some(why.clone()),
+        };
+        went(&one.id, data, problem);
     }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        let began = std::time::Instant::now();
-        let reached = align(&app, None).is_some();
-        if !reached && chromium::blocked() {
-            piped(&app);
-        }
-        let settled = reached || chromium::blocked();
-        STATE.store(if settled { DONE } else { IDLE }, Ordering::SeqCst);
-        let took = format!("extensions: aligned at start: {settled} in {:?}", began.elapsed());
-        orden_base::logs::say(&app, "info", &took);
-    });
+    done.map(|_| ())
 }
-fn piped(app: &AppHandle) {
-    let Ok(root) = root(app) else {
-        return;
+fn everywhere(
+    all: &[WebData],
+    id: &str,
+    each: impl Fn(&WebData) -> Result<(), String>,
+) -> Result<(), String> {
+    let done = all.iter().map(each).fold(Ok(()), Result::and);
+    problem_of(id).map_or(done, Err)
+}
+fn align_everywhere(app: &AppHandle, id: &str) -> Result<(), String> {
+    everywhere(&orden_web::engine::web_data_open(), id, |data| align(app, data))
+}
+fn aligned_at_opening(
+    app: &AppHandle,
+    data: &WebData,
+    pages: Option<PagesHeld>,
+) -> Result<(), Missed> {
+    let began = std::time::Instant::now();
+    tidied(app);
+    let (Ok(root), Ok(profile)) = (root(app), orden_web::engine::profile(app, data)) else {
+        return Err(Missed::Failed);
     };
-    for (one, folder) in with_folders(&root).unwrap_or_default() {
-        if let Some(folder) = folder {
-            land(&mut global(app), &one, &folder);
-        }
+    if app.get_window("main").is_none() {
+        return Err(Missed::TooEarly);
     }
+    let ready = wanted(&root)
+        .is_ok_and(|wanted| chromium::already_there(&profile, &wanted, &root, removes()));
+    let pages = pages.filter(|_| !ready);
+    let before = PROBLEMS.held().clone();
+    let settled = align(app, data).is_ok() || chromium::blocked();
+    drop(pages);
+    if before != *PROBLEMS.held() {
+        changed(app);
+    }
+    let took = format!(
+        "extensions: {} aligned at its opening: {settled} in {:?}, already there: {ready}",
+        data.store().unwrap_or("the global web data"),
+        began.elapsed()
+    );
+    orden_base::logs::say(app, "info", &took);
+    settled.then_some(()).ok_or(Missed::Failed)
 }
-fn loaded_into(done: &[(chromium::Step, Result<(), String>)], folder: &Path) -> Option<String> {
+fn trouble(done: &chromium::Done, one: &chromium::Wanted) -> Option<String> {
     done.iter().find_map(|(step, result)| match (step, result) {
-        (chromium::Step::Load(at), Err(why)) if at == folder => {
+        (chromium::Step::Load(at), Err(why)) if Some(at) == one.folder.as_ref() => {
             Some(format!("Chromium did not load it: {why}"))
         }
+        (chromium::Step::Turn(id, _), Err(why)) if *id == one.id => Some(why.clone()),
         _ => None,
     })
 }
 fn aligned_where_opened(app: &AppHandle) {
     let holding = app.clone();
-    orden_web::engine::when_a_store_opens(move |store| {
-        let (app, store) = (holding.clone(), store.to_owned());
-        std::thread::spawn(move || align(&app, Some(&store)));
+    orden_web::engine::when_a_web_data_opens(move |data, pages| {
+        aligned_at_opening(&holding, data, pages)
     });
 }
 pub fn preinstall(app: &AppHandle) {
@@ -265,41 +261,15 @@ pub fn preinstall(app: &AppHandle) {
         let _ = std::fs::write(&decided, PREINSTALLED);
     });
 }
-fn browser(method: &str, params: Value) -> Result<Value, String> {
-    orden_web::engine::extensions_cdp(method, &params, PATIENCE)
+fn went(id: &str, data: &WebData, problem: Option<String>) {
+    let of = (id.to_owned(), data.clone());
+    match problem {
+        Some(why) => PROBLEMS.held().insert(of, why),
+        None => PROBLEMS.held().remove(&of),
+    };
 }
-fn global(app: &AppHandle) -> impl FnMut(&str, Value) -> Result<Value, String> + '_ {
-    move |method, params| chromium::in_global(app, method, params, browser)
-}
-fn land(cdp: &mut impl FnMut(&str, Value) -> Result<Value, String>, one: &Kept, folder: &Path) {
-    let problem =
-        if manifest::fault(folder).is_some() { None } else { live::landed(cdp, one, folder) };
-    if one.enabled && problem.is_none() {
-        library::ran(folder);
-    }
-    went(&one.id, problem);
-}
-fn may_wait(on: bool, running: bool, blocked: bool) -> bool {
-    on || !running || blocked
-}
-fn turned(
-    cdp: &mut impl FnMut(&str, Value) -> Result<Value, String>,
-    one: Kept,
-    folder: &Path,
-    on: bool,
-) {
-    if on && !library::running(folder) {
-        land(cdp, &Kept { enabled: true, ..one }, folder);
-    } else {
-        went(&one.id, None);
-    }
-}
-fn went(id: &str, problem: Option<String>) {
-    let mut problems = PROBLEMS.held();
-    problems.retain(|(one, _)| one != id);
-    if let Some(why) = problem {
-        problems.push((id.to_owned(), why));
-    }
+fn problem_of(id: &str) -> Option<String> {
+    PROBLEMS.held().iter().find(|((one, _), _)| one == id).map(|(_, why)| why.clone())
 }
 fn changed(app: &AppHandle) {
     let _ = app.emit(CHANGED, ());
@@ -395,16 +365,7 @@ fn listed_as(
         one
     };
     let folder = library::folder_of(root, &one.id, &one.version);
-    match align_everywhere(app, root) {
-        Some(done) => {
-            let problem = loaded_into(&done, &folder);
-            if one.enabled && problem.is_none() {
-                library::ran(&folder);
-            }
-            went(&one.id, problem);
-        }
-        None => land(&mut global(app), &one, &folder),
-    }
+    let _ = align_everywhere(app, &one.id);
     let _ = listed(app);
     changed(app);
     Ok(shown(one, &folder))
@@ -428,42 +389,17 @@ pub async fn extensions_set(
                     .ok_or("that extension is not installed")?;
                 list.push(one);
             }
-            if let Some(one) = list.iter_mut().find(|one| one.id == id) {
-                if let Some(on) = enabled {
-                    one.enabled = on;
-                }
-                if let Some(on) = pinned {
-                    one.pinned = on;
-                }
-            }
+            let one = list
+                .iter_mut()
+                .find(|one| one.id == id)
+                .ok_or("that extension is not installed")?;
+            one.enabled = enabled.unwrap_or(one.enabled);
+            one.pinned = pinned.unwrap_or(one.pinned);
             library::write(&root, &list)?;
         }
-        if let Some(on) = enabled {
-            let ours =
-                kept(&app)?.into_iter().find(|one| one.id == id && library::ours(&root, one));
-            let reached = align_everywhere(&app, &root).is_some();
-            match (reached, ours) {
-                (true, Some(one)) => {
-                    let folder = library::folder_of(&root, &one.id, &one.version);
-                    if on {
-                        library::ran(&folder);
-                    } else {
-                        library::stopped(&folder);
-                    }
-                }
-                (false, Some(one)) => {
-                    let folder = library::folder_of(&root, &one.id, &one.version);
-                    if !may_wait(on, library::running(&folder), chromium::blocked()) {
-                        return Err(chromium::UNREACHED.to_owned());
-                    }
-                    turned(&mut global(&app), one, &folder, on);
-                }
-                (false, None) => return Err(chromium::UNREACHED.to_owned()),
-                (true, None) => {}
-            }
-        }
+        let done = if enabled.is_some() { align_everywhere(&app, &id) } else { Ok(()) };
         changed(&app);
-        Ok(())
+        done
     })
     .await
     .map_err(|error| error.to_string())?
@@ -472,59 +408,23 @@ pub async fn extensions_set(
 pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = root(&app)?;
-        let ours = kept(&app)?.into_iter().find(|one| one.id == id && library::ours(&root, one));
         {
             let _writing = WRITING.held();
             let list = kept(&app)?.into_iter().filter(|one| one.id != id).collect::<Vec<_>>();
             library::write(&root, &list)?;
         }
-        match &ours {
-            Some(one) => {
-                let running = library::running(&library::folder_of(&root, &one.id, &one.version));
-                taken_out(
-                    &mut global(&app),
-                    &id,
-                    || chromium::remove(&app, &id),
-                    || chromium::has(&app, &id),
-                    running,
-                )?;
-            }
-            None => chromium::remove(&app, &id)?,
-        }
-        went(&id, None);
-        if let Some(one) = &ours {
-            library::stopped(&library::folder_of(&root, &one.id, &one.version));
-            let held =
-                orden_web::engine::root(&app).ok().and_then(|at| chromium::held_on_disk(&at));
-            library::forget(&root, &id, held.as_deref());
-        }
-        let _ = listed(&app);
+        let done = everywhere(&orden_web::engine::web_data_open(), &id, |data| {
+            let _changing = CHANGING.held();
+            let done = chromium::remove(&app, data, &id);
+            went(&id, data, done.clone().err());
+            done
+        });
+        library::forget(&root, &id);
         changed(&app);
-        Ok(())
+        done
     })
     .await
     .map_err(|error| error.to_string())?
-}
-fn taken_out(
-    cdp: &mut impl FnMut(&str, Value) -> Result<Value, String>,
-    id: &str,
-    fallback: impl FnOnce() -> Result<(), String>,
-    still_there: impl FnOnce() -> Option<bool>,
-    running: bool,
-) -> Result<(), String> {
-    let unloaded = live::unload(cdp, id);
-    match (unloaded, fallback()) {
-        (_, Ok(())) => Ok(()),
-        (Ok(()), Err(why)) => match still_there() {
-            Some(true) => Err(why),
-            _ => Ok(()),
-        },
-        (Err(why), Err(_)) => match still_there() {
-            Some(false) => Ok(()),
-            None if !running => Ok(()),
-            _ => Err(why),
-        },
-    }
 }
 #[tauri::command]
 pub async fn extensions_update(app: AppHandle) -> Result<usize, String> {
@@ -574,10 +474,6 @@ async fn amo_update(app: &AppHandle, one: &Kept) -> Result<bool, String> {
     .map_err(|error| error.to_string())?
 }
 #[tauri::command]
-pub fn extensions_restart(app: AppHandle) {
-    app.restart()
-}
-#[tauri::command]
 pub async fn extensions_page(app: AppHandle, id: String, options: bool) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || page_of(&app, &id, options))
         .await
@@ -588,16 +484,12 @@ fn page_of(app: &AppHandle, id: &str, options: bool) -> Result<String, String> {
         .into_iter()
         .find(|(one, _)| one.id == id)
         .ok_or("that extension is not installed")?;
-    let pending = PENDING.read().unwrap_or_else(PoisonError::into_inner).contains(id);
-    page_for(&one, &manifest::read(&folder)?, pending, options)
+    page_for(&one, &manifest::read(&folder)?, options)
 }
-fn page_for(one: &Kept, about: &About, pending: bool, options: bool) -> Result<String, String> {
+fn page_for(one: &Kept, about: &About, options: bool) -> Result<String, String> {
     let name = if about.name.is_empty() { one.id.as_str() } else { about.name.as_str() };
     if !one.enabled {
         return Err(format!("{name} is turned off"));
-    }
-    if pending {
-        return Err(format!("{name} is not running yet: restart Orden to finish installing it"));
     }
     let page = if options { &about.options } else { &about.popup };
     page.as_ref()
@@ -616,8 +508,8 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{
-        land, library, may_wait, merged, page_for, shown, taken_out, turned, wanted, went, About,
-        Kept, Store, LARGEST,
+        aligned_with, chromium, everywhere, library, merged, page_for, problem_of, shown, trouble,
+        wanted, went, About, Kept, Store, WebData, LARGEST,
     };
 
     const RUNS: &str = r#"{"manifest_version": 3, "name": "Pass", "version": "1.2.3"}"#;
@@ -710,7 +602,7 @@ mod tests {
         }
     }
     #[test]
-    fn one_kept_by_orden_is_listed_once_and_pending_only_until_this_run_loads_it() {
+    fn one_kept_by_orden_is_listed_once_as_orden_keeps_it_and_a_bare_pin_is_not() {
         let root = tempfile::tempdir().expect("a folder");
         let root = root.path();
         let pass = Kept { version: "1.2.3".to_owned(), ..kept() };
@@ -721,33 +613,14 @@ mod tests {
         let unpinned = Kept { pinned: false, ..other.clone() };
         let profile = PathBuf::from("profile");
         let installed = vec![(kept(), profile.clone()), (other.clone(), profile)];
-        let nothing = |_: &Path| false;
-        let this_run = |at: &Path| at == folder;
-        let (list, pending) = merged(installed, &[pass.clone(), unpinned], root, nothing);
+        let list = merged(installed, &[pass.clone(), unpinned], root);
         assert_eq!(list.len(), 2);
         assert_eq!(list[0], (pass.clone(), folder.clone()));
         assert_eq!(list[1].0, Kept { pinned: false, ..other });
-        assert!(pending.contains(&pass.id) && pending.len() == 1);
-        let (list, pending) = merged(Vec::new(), std::slice::from_ref(&pass), root, this_run);
-        assert_eq!(list, vec![(pass.clone(), folder.clone())]);
-        assert!(pending.is_empty());
-        let (_, pending) = merged(Vec::new(), std::slice::from_ref(&pass), root, nothing);
-        assert!(pending.contains(&pass.id));
-        let off = Kept { enabled: false, ..pass.clone() };
-        let (list, pending) = merged(Vec::new(), std::slice::from_ref(&off), root, nothing);
-        assert_eq!(list.len(), 1);
-        assert!(pending.is_empty());
-        let (_, pending) = merged(Vec::new(), std::slice::from_ref(&off), root, this_run);
-        assert!(pending.contains(&off.id));
-        let newer = Kept { version: "1.3.0".to_owned(), ..pass };
-        let newer_folder = root.join(&newer.id).join(&newer.version);
-        fs::create_dir_all(&newer_folder).expect("a folder");
-        fs::write(newer_folder.join("manifest.json"), RUNS).expect("a manifest");
-        let (_, pending) = merged(Vec::new(), std::slice::from_ref(&newer), root, this_run);
-        assert!(pending.contains(&newer.id));
+        let off = Kept { enabled: false, ..pass };
+        assert_eq!(merged(Vec::new(), std::slice::from_ref(&off), root), [(off, folder)]);
         let pin = Kept { id: "c".repeat(32), ..kept() };
-        let (list, pending) = merged(Vec::new(), &[pin], root, nothing);
-        assert!(list.is_empty() && pending.is_empty());
+        assert!(merged(Vec::new(), &[pin], root).is_empty());
     }
     #[test]
     fn why_chromium_would_not_load_one_shows_on_its_row_until_it_goes() {
@@ -755,73 +628,80 @@ mod tests {
         let id = "e".repeat(32);
         let one = Kept { id: id.clone(), ..kept() };
         let why = "Chromium did not load it: Extensions.loadUnpacked: Manifest file is missing";
-        went(&id, Some(why.to_owned()));
+        went(&id, &WebData::GLOBAL, Some(why.to_owned()));
         let said = serde_json::to_value(shown(one.clone(), folder.path())).expect("a row");
         assert_eq!(said["problem"], why);
-        went(&id, None);
+        went(&id, &WebData::GLOBAL, None);
         let said = serde_json::to_value(shown(one, folder.path())).expect("a row");
         assert_eq!(said["problem"], Value::Null);
     }
     #[test]
-    fn with_no_extensions_page_one_loaded_at_once_runs_and_one_refused_waits_saying_why() {
-        let root = tempfile::tempdir().expect("a folder");
-        let root = root.path();
-        let made = |id: &str| {
-            let one = Kept { id: id.to_owned(), version: "2.0".to_owned(), ..kept() };
-            let folder = root.join(id).join("2.0");
-            fs::create_dir_all(&folder).expect("a folder");
-            fs::write(folder.join("manifest.json"), RUNS).expect("a manifest");
-            (one, folder)
-        };
-        let (fine, fine_folder) = made(&"h".repeat(32));
-        let mut loads = |_: &str, _: Value| Ok(json!({ "id": "h".repeat(32) }));
-        land(&mut loads, &fine, &fine_folder);
-        let (refused, refused_folder) = made(&"i".repeat(32));
-        let mut declining =
-            |_: &str, _: Value| Err("Extensions.loadUnpacked: not allowed".to_owned());
-        land(&mut declining, &refused, &refused_folder);
-        let (_, pending) =
-            merged(Vec::new(), &[fine.clone(), refused.clone()], root, library::running);
-        assert!(!pending.contains(&fine.id));
-        assert!(pending.contains(&refused.id));
-        let said = |one: &Kept, folder: &Path| {
-            serde_json::to_value(shown(one.clone(), folder)).expect("a row")["problem"].clone()
-        };
-        assert_eq!(said(&fine, &fine_folder), Value::Null);
-        assert_eq!(
-            said(&refused, &refused_folder),
-            "Chromium did not load it: Extensions.loadUnpacked: not allowed"
-        );
+    fn a_change_is_asked_of_every_web_data_and_a_failure_in_any_of_them_is_told() {
+        let named = |name| WebData::named(Some(name)).expect("a name");
+        let all = [WebData::GLOBAL, named("note_a"), named("note_b")];
+        let id = "f".repeat(32);
+        for failing in &all {
+            let seen = std::cell::RefCell::new(Vec::new());
+            let done = everywhere(&all, &id, |data| {
+                seen.borrow_mut().push(data.clone());
+                went(&id, data, (data == failing).then(|| "refused".to_owned()));
+                Ok(())
+            });
+            assert_eq!(done, Err("refused".to_owned()), "{failing:?}");
+            assert_eq!(seen.into_inner(), all);
+            went(&id, failing, None);
+            let unread = everywhere(&all, &id, |data| {
+                if data == failing {
+                    return Err("unread".to_owned());
+                }
+                Ok(())
+            });
+            assert_eq!(unread, Err("unread".to_owned()), "{failing:?}");
+        }
+        assert_eq!(everywhere(&all, &id, |_| Ok(())), Ok(()));
     }
     #[test]
-    fn with_no_extensions_page_one_turned_off_keeps_its_settings_and_runs_until_the_next_start() {
-        let root = tempfile::tempdir().expect("a folder");
-        let root = root.path();
-        let one = Kept { id: "j".repeat(32), version: "3.0".to_owned(), ..kept() };
-        let folder = root.join(&one.id).join("3.0");
-        fs::create_dir_all(&folder).expect("a folder");
-        fs::write(folder.join("manifest.json"), RUNS).expect("a manifest");
-        let asked = std::cell::RefCell::new(Vec::new());
-        let mut cdp = |method: &str, _: Value| {
-            asked.borrow_mut().push(method.to_owned());
-            Ok(json!({ "id": "j".repeat(32) }))
-        };
-        library::ran(&folder);
-        let off = Kept { enabled: false, ..one.clone() };
-        turned(&mut cdp, off.clone(), &folder, false);
-        let (_, pending) = merged(Vec::new(), std::slice::from_ref(&off), root, library::running);
-        assert!(pending.contains(&off.id));
-        turned(&mut cdp, off, &folder, true);
-        let (_, pending) = merged(Vec::new(), std::slice::from_ref(&one), root, library::running);
-        assert!(pending.is_empty());
-        assert!(asked.borrow().is_empty(), "{asked:?}");
-        library::stopped(&folder);
-        turned(&mut cdp, one.clone(), &folder, true);
-        assert_eq!(*asked.borrow(), ["Extensions.loadUnpacked"]);
-        assert!(library::running(&folder));
+    fn what_chromium_did_not_do_for_an_extension_is_told_of_that_extension() {
+        let root = Path::new("/library");
+        let one = kept();
+        let folder = library::folder_of(root, &one.id, &one.version);
+        let one = chromium::Wanted { id: one.id, folder: Some(folder.clone()), on: true };
+        let refused = || Err("refused".to_owned());
+        let turned = vec![(chromium::Step::Turn(one.id.clone(), false), refused())];
+        assert_eq!(trouble(&turned, &one), Some("refused".to_owned()));
+        let loaded = vec![(chromium::Step::Load(folder), refused())];
+        let why = "Chromium did not load it: refused".to_owned();
+        assert_eq!(trouble(&loaded, &one), Some(why));
+        let other = vec![(chromium::Step::Turn("b".repeat(32), false), refused())];
+        assert_eq!(trouble(&other, &one), None);
     }
     #[test]
-    fn a_page_is_given_only_for_an_extension_that_runs() {
+    fn a_change_is_done_only_with_the_library_that_was_read_for_it_and_a_failure_is_passed_on() {
+        let root = tempfile::tempdir().expect("a folder");
+        let root = root.path();
+        let id = "g".repeat(32);
+        let library = root.join("library.json");
+        let list = json!([Kept { id: id.clone(), enabled: false, ..kept() }]).to_string();
+        fs::write(&library, "[{\"id\": ").expect("half written");
+        let unread = aligned_with(root, &WebData::GLOBAL, |_| {
+            fs::write(&library, &list).expect("made whole too late");
+            Ok(Vec::new())
+        });
+        assert!(unread.is_err() && fs::read_to_string(&library).expect("a library") != list);
+        fs::write(&library, &list).expect("a library");
+        let unreached = aligned_with(root, &WebData::GLOBAL, |wanted| {
+            assert!(wanted.iter().all(|one| one.id == id && !one.on) && wanted.len() == 1);
+            fs::write(&library, "[]").expect("another list");
+            Err("unreached".to_owned())
+        });
+        assert_eq!(unreached, Err("unreached".to_owned()));
+        assert_eq!(problem_of(&id), Some("unreached".to_owned()));
+        fs::write(&library, &list).expect("a library");
+        assert_eq!(aligned_with(root, &WebData::GLOBAL, |_| Ok(Vec::new())), Ok(()));
+        assert_eq!(problem_of(&id), None);
+    }
+    #[test]
+    fn a_page_is_given_only_for_an_extension_that_is_on() {
         let about = About {
             name: "Proton Pass".to_owned(),
             popup: Some("popup.html".to_owned()),
@@ -830,29 +710,20 @@ mod tests {
         };
         let on = kept();
         assert_eq!(
-            page_for(&on, &about, false, false),
+            page_for(&on, &about, false),
             Ok(format!("chrome-extension://{}/popup.html", on.id))
         );
         assert_eq!(
-            page_for(&on, &about, false, true),
+            page_for(&on, &about, true),
             Ok(format!("chrome-extension://{}/settings.html#general", on.id))
         );
-        assert_eq!(
-            page_for(&on, &about, true, false),
-            Err("Proton Pass is not running yet: restart Orden to finish installing it".to_owned())
-        );
         let off = Kept { enabled: false, ..kept() };
-        for pending in [false, true] {
-            assert_eq!(
-                page_for(&off, &about, pending, true),
-                Err("Proton Pass is turned off".to_owned())
-            );
-        }
+        assert_eq!(page_for(&off, &about, true), Err("Proton Pass is turned off".to_owned()));
         let bare = About::default();
-        assert_eq!(page_for(&on, &bare, false, false), Err(format!("{} has no such page", on.id)));
+        assert_eq!(page_for(&on, &bare, false), Err(format!("{} has no such page", on.id)));
     }
     #[test]
-    fn an_old_format_one_left_on_disk_cannot_run_is_never_handed_over_and_never_waits() {
+    fn an_old_format_one_left_on_disk_is_listed_as_unable_to_run_and_never_handed_over() {
         let root = tempfile::tempdir().expect("a folder");
         let root = root.path();
         let old = Kept { id: "k".repeat(32), version: "2026.1115.76.4".to_owned(), ..kept() };
@@ -863,106 +734,42 @@ mod tests {
             r#"{"manifest_version": 2, "name": "uBlock Origin"}"#,
         )
         .expect("a manifest");
-        let (list, pending) =
-            merged(Vec::new(), std::slice::from_ref(&old), root, |_: &Path| false);
-        assert_eq!(list.len(), 1);
-        assert!(pending.is_empty());
-        let mut asked = Vec::new();
-        let mut cdp = |method: &str, _: Value| {
-            asked.push(method.to_owned());
-            Ok(json!({}))
-        };
-        land(&mut cdp, &old, &folder);
-        assert!(asked.is_empty(), "{asked:?}");
+        assert_eq!(merged(Vec::new(), std::slice::from_ref(&old), root).len(), 1);
+        fs::write(root.join("library.json"), json!([old]).to_string()).expect("a library");
+        assert!(wanted(root).expect("read").iter().all(|one| !one.on));
         let said = serde_json::to_value(shown(old, &folder)).expect("a row");
         assert_eq!(said["cannotRun"], "It uses an old format this browser no longer runs");
         assert_eq!(said["problem"], Value::Null);
-        assert_eq!(said["pending"], false);
-    }
-    #[test]
-    fn a_removal_holds_only_once_chromium_has_let_go_of_it_and_says_why_when_not() {
-        let id = "n".repeat(32);
-        let gone = || Ok(json!({}));
-        let kept_it = || Err::<Value, String>("Uninstall failed".to_owned());
-        let mut fallback_asked = false;
-        assert_eq!(
-            taken_out(
-                &mut |_: &str, _: Value| gone(),
-                &id,
-                || {
-                    fallback_asked = true;
-                    Ok(())
-                },
-                || Some(true),
-                true
-            ),
-            Ok(())
-        );
-        assert!(fallback_asked, "the pipe reaches one web data, so every other one is asked too");
-        let elsewhere = |there: Option<bool>| {
-            taken_out(
-                &mut |_: &str, _: Value| gone(),
-                &id,
-                || Err("the engine did not remove it".to_owned()),
-                || there,
-                true,
-            )
-        };
-        assert_eq!(elsewhere(Some(true)), Err("the engine did not remove it".to_owned()));
-        assert_eq!(elsewhere(Some(false)), Ok(()));
-        assert_eq!(elsewhere(None), Ok(()));
-        let refused = |fallback: Result<(), String>, there: Option<bool>, running: bool| {
-            taken_out(&mut |_: &str, _: Value| kept_it(), &id, || fallback, || there, running)
-        };
-        assert_eq!(refused(Ok(()), Some(true), true), Ok(()));
-        let no = || Err("the engine did not remove it".to_owned());
-        assert_eq!(refused(no(), Some(false), true), Ok(()));
-        assert_eq!(refused(no(), None, false), Ok(()));
-        let why = Err("Chromium did not remove it: Uninstall failed".to_owned());
-        assert_eq!(refused(no(), Some(true), true), why);
-        assert_eq!(refused(no(), None, true), why);
-    }
-    #[test]
-    fn a_running_extension_turned_off_stops_at_once_unless_chromium_cannot_be_asked() {
-        assert!(!may_wait(false, true, false));
-        assert!(may_wait(false, true, true));
-        assert!(may_wait(false, false, false));
-        assert!(may_wait(true, true, false));
-        assert!(may_wait(true, false, false));
-    }
-    #[test]
-    fn a_listing_begun_before_a_load_never_leaves_its_pending_over_the_one_after() {
-        let source = include_str!("extensions.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let body = code.split("\nfn listed(").nth(1).unwrap_or_default();
-        let body = body.split("\n}\n").next().unwrap_or_default();
-        let held = body.find("LISTING.held()").expect("one listing at a time");
-        let read = body.find("chromium::installed(app)").expect("what Chromium has");
-        let written = body.find("*PENDING.write()").expect("what waits for a restart");
-        assert!(held < read && read < written, "{body}");
     }
     #[test]
     fn a_broken_library_is_made_again_before_any_folder_is_tidied_or_web_data_aligned() {
         let source = include_str!("extensions.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        let body = code.split("\nfn listed(").nth(1).unwrap_or_default();
-        let body = body.split("\n}\n").next().unwrap_or_default();
+        let body_of = |name: &str| {
+            let body = code.split(name).nth(1).unwrap_or_default();
+            body.split("\n}\n").next().unwrap_or_default().to_owned()
+        };
+        let body = body_of("\nfn tidied(");
         let read = body.find("chromium::recorded(&engine)").expect("what web data keep");
         let healed = body.find("library::healed(&root, &on)").expect("a broken library made again");
-        assert!(read < healed, "{body}");
         let tidied = body.find("library::tidy_keeping(").expect("folders tidied");
-        let aligned = body.find("aligned_at_start(app)").expect("web data aligned");
-        assert!(healed < tidied && tidied < aligned, "{body}");
+        assert!(read < healed && healed < tidied, "{body}");
+        let body = body_of("\nfn aligned_at_opening(");
+        let tidied = body.find("tidied(app)").expect("the library made again and tidied");
+        let ready = body.find("chromium::already_there(").expect("what the web data keeps");
+        let aligned = body.find("align(app, data)").expect("web data aligned");
+        let let_go = body.find("drop(pages)").expect("its pages let go");
+        assert!(tidied < ready && ready < aligned && aligned < let_go, "{body}");
     }
     #[test]
-    fn a_removed_extension_s_folder_stays_while_a_web_data_not_open_still_loads_from_it() {
+    fn a_removed_extension_s_folder_goes_even_where_chromium_did_not_remove_it() {
         let source = include_str!("extensions.rs").replace('\r', "");
         let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
         let removing = code.split("pub async fn extensions_remove(").nth(1).unwrap_or_default();
         let removing = removing.split("\n}\n").next().unwrap_or_default();
-        let held = removing.find("chromium::held_on_disk(").expect("what web data load from");
-        let forgot = removing.find("library::forget(&root, &id, held.as_deref())").expect("kept");
-        assert!(held < forgot, "{removing}");
+        let asked = removing.find("let done = everywhere(").expect("every web data asked");
+        let forgot = removing.find("library::forget(&root, &id)").expect("the folder gone");
+        assert!(asked < forgot && !removing[asked..forgot].contains('?'), "{removing}");
     }
     #[test]
     fn a_web_data_is_aligned_with_a_change_only_once_orden_has_kept_it() {
@@ -973,9 +780,9 @@ mod tests {
             body.split("\n}\n").next().unwrap_or_default().to_owned()
         };
         for (name, change) in [
-            ("pub async fn extensions_set(", "align_everywhere(&app, &root)"),
-            ("fn listed_as(", "align_everywhere(app, root)"),
-            ("pub async fn extensions_remove(", "taken_out("),
+            ("pub async fn extensions_set(", "align_everywhere(&app, &id)"),
+            ("fn listed_as(", "align_everywhere(app, &one.id)"),
+            ("pub async fn extensions_remove(", "chromium::remove(&app, data, &id)"),
         ] {
             let body = body_of(name);
             let kept = body.find("library::write(").expect("the change kept");
@@ -983,14 +790,20 @@ mod tests {
             assert!(kept < after, "{name}: {body}");
         }
         assert!(!code.contains("chromium::enable("));
-        assert!(code.contains("chromium::aligned(app, store, &root, removes(), || wanted(&root))"));
-        assert!(
-            code.contains("chromium::aligned_everywhere(app, root, removes(), || wanted(root))")
-        );
+        assert!(!body_of("pub async fn extensions_remove(").contains("listed("));
+        for changes in ["fn aligned_with(", "pub async fn extensions_remove("] {
+            let body = body_of(changes);
+            let alone = body.find("let _changing = CHANGING.held();").expect("one at a time");
+            let asked = body.find("aligned(&wanted)").or(body.find("chromium::remove("));
+            let read = body.find("wanted(root)?");
+            assert!(asked.is_some_and(|asked| alone < asked), "{body}");
+            assert!(read.is_none_or(|read| alone < read), "{body}");
+        }
+        assert_eq!(code.matches("everywhere(&orden_web::engine::web_data_open(), ").count(), 2);
     }
     #[test]
     fn a_library_that_cannot_be_read_is_taken_for_an_empty_one_only_where_nothing_is_changed() {
-        let calls = ["kept(", "with_folders(", "library::read(", "wanted(", " read(root)"];
+        let calls = ["kept(", "library::read(", "wanted(", " read(root)"];
         let swallows = [".unwrap_or_default()", ".unwrap_or(", ".ok()"];
         let mut swallowed = Vec::new();
         for source in [include_str!("extensions.rs"), include_str!("extensions/library.rs")] {
@@ -1022,7 +835,7 @@ mod tests {
         }
         swallowed.sort();
         swallowed.dedup();
-        assert_eq!(swallowed, ["listed", "loaded_folders", "piped"]);
+        assert_eq!(swallowed, ["listed"]);
     }
     #[test]
     fn a_library_that_cannot_be_read_asks_no_web_data_for_anything() {
@@ -1030,19 +843,5 @@ mod tests {
         assert_eq!(wanted(root.path()).map(|all| all.len()), Ok(0));
         fs::write(root.path().join("library.json"), "[{\"id\": ").expect("half written");
         assert!(wanted(root.path()).is_err());
-    }
-    #[test]
-    fn every_load_and_removal_goes_through_the_global_web_data_first() {
-        let source = include_str!("extensions.rs").replace('\r', "");
-        let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-        assert_eq!(code.matches("&mut browser").count(), 0);
-        assert_eq!(code.matches("fn browser(").count(), 1);
-        assert_eq!(
-            code.matches("&mut global(&app)").count() + code.matches("&mut global(app)").count(),
-            4
-        );
-        let global = code.split("fn global(").nth(1).unwrap_or_default();
-        let global = global.split("\n}\n").next().unwrap_or_default();
-        assert!(global.contains("chromium::in_global(app, method, params, browser)"), "{global}");
     }
 }

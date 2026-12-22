@@ -10,7 +10,6 @@
   import { settingsWindow } from '@orden/contracts'
   import ExtensionGaps from './ExtensionGaps.svelte'
   import { extensions, NOT_WORKING, runs, type Extension } from './extensions.svelte'
-  import ExtensionRestart from './ExtensionRestart.svelte'
 
   const {
     right,
@@ -71,15 +70,12 @@
           {#if one.cannotRun !== null}
             <p class="why"><strong>{NOT_WORKING}</strong> {one.cannotRun}</p>
             <button class="orden-chip is-quiet danger" onclick={() => void extensions.remove(one.id)}>Remove</button>
-          {:else if one.problem && !one.pending}
+          {:else if one.problem}
             <p class="why">{one.problem}</p>
           {/if}
         </li>
       {/each}
     </ul>
-    {#each extensions.list.filter((one) => one.pending && one.cannotRun === null) as one (one.id)}
-      <ExtensionRestart {one} />
-    {/each}
   {/if}
 
   <form onsubmit={add}>
@@ -100,8 +96,6 @@
     <p class="said">{extensions.failed}</p>
   {:else if extensions.asking}
     <ExtensionGaps gaps={extensions.asking.gaps} asking />
-  {:else if extensions.said}
-    <p class="said told">{extensions.said}</p>
   {/if}
 
   <button
@@ -201,9 +195,6 @@
     padding: 0 var(--space-2);
     color: var(--danger);
     font-size: var(--text-xs);
-  }
-  .said.told {
-    color: var(--muted);
   }
   .line {
     position: relative;

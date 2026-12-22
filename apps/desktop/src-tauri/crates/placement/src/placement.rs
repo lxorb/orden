@@ -445,6 +445,9 @@ pub fn note_every_window(app: &AppHandle) {
     }
 }
 fn follow(window: &Window) {
+    if !orden_base::labels::is_document_window(window.label()) {
+        return;
+    }
     if window.is_minimized().unwrap_or(true) || window.is_fullscreen().unwrap_or(true) {
         return;
     }

@@ -269,10 +269,10 @@ elif PHASE == "firefox-install":
     print(f"firefox-install: installed {done.get('name')!r} as {done.get('id')}, gaps {done.get('gaps')}")
     if done.get("addon") != SLUG:
         fail(f"it was kept as {done.get('addon')!r}, not as {SLUG!r}")
-    if done.get("pending") or done.get("problem"):
-        fail(f"it waits for Orden to start again, though the engine loads an add-on at once: {done.get('problem')!r}")
+    if done.get("problem"):
+        fail(f"the engine did not load it at once: {done.get('problem')!r}")
     rows = settings_rows()
-    if not rows or str(done.get("name")) not in rows or "Starts when Orden next opens" in rows:
+    if not rows or str(done.get("name")) not in rows:
         fail(f"Settings does not list it as running now: {rows!r}")
     else:
         print(f"firefox-install: Settings says {rows.strip()[:160]!r}")
@@ -283,10 +283,10 @@ elif PHASE == "firefox-run":
     one = None
     for _ in range(60):
         one = next((each for each in listed() or [] if each.get("addon") == SLUG), None)
-        if one and not one.get("pending"):
+        if one:
             break
         time.sleep(1)
-    if not one or one.get("pending"):
+    if not one or one.get("problem"):
         raise SystemExit(f"::error::firefox-run: the engine did not load it as it started: {one}")
     print(f"firefox-run: the engine runs {one['name']!r} as {one['id']}")
     base = f"chrome-extension://{one['id']}/"

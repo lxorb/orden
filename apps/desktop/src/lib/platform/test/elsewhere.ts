@@ -100,7 +100,6 @@ export const ELSEWHERE: readonly string[] = [
   'extensions_named',
   'extensions_page',
   'extensions_remove',
-  'extensions_restart',
   'extensions_set',
   'extensions_update',
   'file_identity',

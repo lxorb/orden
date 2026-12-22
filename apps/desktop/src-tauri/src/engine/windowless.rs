@@ -167,7 +167,7 @@ pub fn build(
                 .into(),
         );
     }
-    let profile = orden_web::engine::profile(app, store)?;
+    let profile = orden_web::engine::profile_of_an_agent_s_page(app, store)?;
     let (built, waiting) = sync_channel(1);
     let page = Arc::new(Page {
         owner: owner.clone(),

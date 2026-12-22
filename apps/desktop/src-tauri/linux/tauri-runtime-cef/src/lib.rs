@@ -7,9 +7,9 @@
 
 #[cfg(target_os = "macos")]
 mod accessibility;
-mod browser_pipe;
 mod capture;
-pub use browser_pipe::{EXTENSION_METHODS, extensions_cdp};
+mod chrome_page;
+pub use chrome_page::{ChromePage, chrome_page};
 mod cef_impl;
 pub use cef_impl::request_context::keep_open;
 pub use runtime::self_waits_refused;
