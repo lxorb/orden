@@ -443,18 +443,9 @@ export class InkTiles {
   #repair(level: Level, tile: Tile, patch: Patch, members: readonly InkStroke[], palette: Palette) {
     const ctx = this.#surfaceOf(level, tile)
     if (!ctx) return
-    const wide = patch.right - patch.left
-    const tall = patch.bottom - patch.top
     plain(ctx)
-    ctx.clearRect(patch.left, patch.top, wide, tall)
-    if (!members.length) return
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(patch.left, patch.top, wide, tall)
-    ctx.clip()
-    this.#ink(ctx, level, tile, members, palette)
-    ctx.restore()
-    plain(ctx)
+    ctx.clearRect(patch.left, patch.top, patch.right - patch.left, patch.bottom - patch.top)
+    if (members.length) this.#within(ctx, [patch], () => this.#ink(ctx, level, tile, members, palette))
   }
   #surfaceOf(level: Level, tile: Tile): Paintable | null {
     if (tile.surface) return tile.surface.context
@@ -469,7 +460,16 @@ export class InkTiles {
     const adds = tile.adds
     tile.adds = []
     const ctx = this.#surfaceOf(level, tile)
-    if (ctx) this.#ink(ctx, level, tile, adds, palette)
+    if (ctx) this.#within(ctx, tile.patches, () => this.#ink(ctx, level, tile, adds, palette))
+  }
+  #within(ctx: Paintable, patches: readonly Patch[], paint: () => void) {
+    ctx.save()
+    ctx.beginPath()
+    for (const { left, top, right, bottom } of patches) ctx.rect(left, top, right - left, bottom - top)
+    ctx.clip()
+    paint()
+    ctx.restore()
+    plain(ctx)
   }
   #letGo(level: Level, wanted: readonly Spot[]) {
     for (const { across, down } of wanted) {
