@@ -51,6 +51,7 @@ vi.mock('../../ai-providers/src/api', () => {
     },
     listModels: () => (held.refusing ? Promise.reject(new Error('That key was refused.')) : Promise.resolve(['m1'])),
     firstModel: (_kind: string, models: string[]) => models[0] ?? '',
+    chatgptPlan: () => Promise.resolve({}),
     localCli: () =>
       Promise.resolve({
         plans: { check: () => Promise.resolve(held.standing), watch: () => undefined },

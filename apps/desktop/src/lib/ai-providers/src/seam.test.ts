@@ -118,6 +118,7 @@ describe('which provider a feature asks', () => {
   })
 })
 describe('Claude Code on this machine', () => {
+  beforeEach(() => void ai.add('claude-code'))
   const SAYS = [
     '{"type":"system","subtype":"init","model":"claude-opus-5-5[1m]","tools":[]}',
     '{"type":"stream_event","event":{"type":"message_start","message":{"model":"claude-opus-5-5"}}}',
@@ -181,6 +182,7 @@ describe('Claude Code on this machine', () => {
   })
 })
 describe('a ChatGPT plan', () => {
+  beforeEach(() => void ai.add('chatgpt'))
   const events = (...said: object[]) => said.map((one) => `event: x\ndata: ${JSON.stringify(one)}\n\n`).join('')
   test('streams from the Responses API with the token of the hour and no system message', async () => {
     reply = () =>
@@ -218,7 +220,7 @@ describe('a ChatGPT plan', () => {
     await expect(complete({ provider: CHATGPT, model: 'gpt-plan', messages: ASKED })).rejects.toThrow(
       'Your ChatGPT plan is at its limit for now.',
     )
-    expect(plans.chatgptLimit?.state).toBe('reached')
+    expect(plans.of('chatgpt').limit?.state).toBe('reached')
   })
   test('a response that failed mid-stream says why', async () => {
     reply = () =>

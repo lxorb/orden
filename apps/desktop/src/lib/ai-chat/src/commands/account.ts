@@ -1,5 +1,5 @@
 import { settingsWindow } from '@orden/contracts'
-import { localDate, invoke } from '../../../platform/src/api'
+import { localDate } from '../../../platform/src/api'
 import { isLocal, KIND_NAMES, type Provider, type Thread } from '../../../ai-providers/src/api'
 import { filled } from '../chat/usage'
 import { engineFor } from '../chat/engine'
@@ -27,9 +27,7 @@ export async function status(thread: Thread | null, provider: Provider | null): 
     plan = now.plan
     account = now.account ?? (now.state === 'out' ? 'Signed out' : null)
   } else if (provider.kind === 'chatgpt') {
-    const plans = await plansOf()
-    await plans.checkChatgpt()
-    account = plans.chatgpt?.email ?? 'Signed out'
+    account = (await (await plansOf()).check({ id: provider.id, kind: provider.kind })).account ?? 'Signed out'
   }
   return rows([
     [
@@ -46,9 +44,7 @@ export async function status(thread: Thread | null, provider: Provider | null): 
 export async function usage(thread: Thread | null, provider: Provider | null): Promise<string> {
   const spent = thread?.spent
   const window = thread?.usage.window ?? null
-  let limit = null
-  if (provider && isLocal(provider.kind)) limit = (await plansOf()).of(provider.id).limit
-  else if (provider?.kind === 'chatgpt') limit = (await plansOf()).chatgptLimit
+  const limit = provider && (await plansOf()).of(provider.id).limit
   const until = limit?.until ? localDate(limit.until, { dateStyle: 'medium', timeStyle: 'short' }) : limit?.untilWords
   const standing =
     limit && limit.state !== 'fine' ? [limit.state === 'reached' ? 'At its limit' : 'Near its limit', until] : []
@@ -85,12 +81,12 @@ export async function sign(provider: Provider | null, out: boolean): Promise<voi
     settingsWindow().show('ai')
     return
   }
-  const plans = await plansOf()
   if (provider.kind === 'chatgpt') {
-    await invoke(out ? 'chatgpt_sign_out' : 'chatgpt_sign_in').catch(() => undefined)
-    await plans.checkChatgpt()
+    const { signInToPlan, signOutOfPlan } = await (await import('../../../ai-providers/src/api')).chatgptPlan()
+    await (out ? signOutOfPlan : signInToPlan)(provider.id).catch(() => undefined)
     return
   }
+  const plans = await plansOf()
   const account = { id: provider.id, kind: provider.kind }
   const known = plans.of(account.id)
   const plan = known.program ? known : await plans.check(account)

@@ -49,8 +49,7 @@ vi.mock('../../src/lib/ai-providers/src/accounts-file', () => ({
   hearChanges: () => Promise.resolve(),
 }))
 vi.mock('../../src/lib/ai-providers/src/keys', async (original) => ({
-  forgetCopies: (await original<{ forgetCopies: () => Promise<void> }>()).forgetCopies,
-  keysAreGuarded: () => true,
+  ...(await original<typeof import('../../src/lib/ai-providers/src/keys')>()),
   keysMoved: () => () => undefined,
   hasKey: (id: string) => Promise.resolve(world.keys.has(id)),
   readKey: () => Promise.resolve(''),
@@ -68,13 +67,12 @@ vi.mock('../../src/lib/ai-providers/src/complete', () => ({
   listModels: () => Promise.resolve(['model-a']),
 }))
 vi.mock('../../src/lib/ai-providers/src/vault/start.svelte', () => ({
-  vault: { standing: 'open', seen: {} },
+  vault: { standing: 'open' },
   startVault: () => undefined,
 }))
 const { default: AiPane } = await import('../../src/lib/ai-sidebar/src/AiPane.svelte')
 const { ai } = await import('../../src/lib/ai-providers/src/store.svelte')
 const { NONE, added } = await import('../../src/lib/ai-providers/src/accounts')
-const { usage } = await import('../../src/lib/ai-providers/src/usage.svelte')
 Element.prototype.animate = () =>
   ({
     cancel: () => undefined,
@@ -111,7 +109,6 @@ beforeEach(() => {
   world.asked = []
   world.keys = new Map()
   world.chatgpt = null
-  for (const one of ai.accounts) usage.forget(one.id)
   start()
   host = document.createElement('div')
   document.body.append(host)
@@ -269,8 +266,9 @@ describe('Add', () => {
     const form = await through('openai', 'chatgpt')
     expect(form.querySelectorAll('input')).toHaveLength(0)
     await submit(form)
-    expect(world.asked.some((one) => one.command === 'chatgpt_sign_in')).toBe(true)
+    const { name } = world.asked.find((one) => one.command === 'chatgpt_sign_in')!.args as { name: string }
     expect(ai.accounts.map((one) => one.kind)).toEqual(['chatgpt'])
+    expect(ai.logins).toEqual({ chatgpt: `chatgpt/${name}` })
   })
   test('connects an OpenAI-compatible server by its URL, the key optional', async () => {
     const form = await through('compatible', null)

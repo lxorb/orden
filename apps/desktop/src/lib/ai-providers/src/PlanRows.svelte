@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { vault } from './vault/start.svelte'
-  import { USAGE } from './chatgpt'
+  import { signInToPlan, signOutOfPlan, USAGE } from './chatgpt'
+  import { ai } from './store.svelte'
   import ChatGptMark from './ChatGptMark.svelte'
   import { plans } from './local/status.svelte'
   import { limitSentence } from './local/trouble'
   import type { Limit } from './local/heard'
   import type { LocalKind, Provider } from './providers'
   import { message } from '../../ui-kit/src/api'
-  import { dur, slide, invoke, openExternal } from '../../platform/src/api'
+  import { dur, slide, openExternal } from '../../platform/src/api'
 
   interface Props {
     provider: Provider
@@ -47,8 +47,7 @@
     signingIn = true
     trouble('')
     try {
-      await invoke('chatgpt_sign_in')
-      await plans.checkChatgpt()
+      await signInToPlan(provider.id)
       await refresh(provider)
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error)
@@ -60,11 +59,9 @@
     }
   }
   async function signOutOfChatgpt() {
-    await invoke('chatgpt_sign_out').catch((error: unknown) => {
+    await signOutOfPlan(provider.id).catch((error: unknown) => {
       trouble(message(error, 'Could not sign out.'))
     })
-    plans.chatgptLimit = null
-    await plans.checkChatgpt()
   }
   function limitWords(kind: LocalKind | 'chatgpt', limit: Limit | null): string {
     if (!limit || limit.state === 'fine') return ''
@@ -88,8 +85,8 @@
         <span class="hint" title={plan.account ?? ''}>
           {plan.plan === 'API key' ? 'API key' : plan.plan ? `${plan.plan} plan` : 'Signed in'}
         </span>
-      {:else if vault.seen[provider.id]}
-        <span class="hint">{vault.seen[provider.id]}</span>
+      {:else if ai.seen[provider.id]}
+        <span class="hint">{ai.seen[provider.id]}</span>
         <button class="orden-chip" disabled={!plan.program} onclick={() => void signInTo(kind)}> Sign in here </button>
       {:else}
         <button class="orden-chip" disabled={!plan.program} onclick={() => void signInTo(kind)}> Sign in </button>
@@ -100,15 +97,16 @@
 {/snippet}
 
 {#snippet chatgpt()}
+  {@const plan = plans.of(provider.id)}
   <div class="orden-setting setting">
     <span class="name">Account</span>
     <div class="row">
-      {#if plans.chatgpt}
-        <span class="hint">{plans.chatgpt.email ?? 'Signed in'}</span>
+      {#if plan.state === 'in'}
+        <span class="hint">{plan.account ?? 'Signed in'}</span>
         <button class="orden-chip is-danger" onclick={() => void signOutOfChatgpt()}> Sign out </button>
-      {:else if plans.chatgpt === null}
+      {:else if plan.state === 'out'}
         {#if signingIn}<span class="hint">Asking…</span>
-        {:else if vault.seen[provider.id]}<span class="hint">{vault.seen[provider.id]}</span>{/if}
+        {:else if ai.seen[provider.id]}<span class="hint">{ai.seen[provider.id]}</span>{/if}
         <button class="orden-chip continue" onclick={() => void continueWithChatgpt()}>
           <ChatGptMark />
           Continue with ChatGPT
@@ -118,7 +116,7 @@
       {/if}
     </div>
   </div>
-  {@render limited('chatgpt', plans.chatgptLimit)}
+  {@render limited('chatgpt', plan.limit)}
 {/snippet}
 
 {#snippet limited(kind: LocalKind | 'chatgpt', limit: Limit | null)}

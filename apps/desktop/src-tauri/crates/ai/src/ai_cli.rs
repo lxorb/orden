@@ -48,6 +48,7 @@ pub struct Asks {
 }
 struct Held {
     owner: String,
+    home: Option<Home>,
     opening: u64,
     running: Option<Running>,
     stopped: bool,
@@ -62,6 +63,7 @@ impl Held {
 }
 struct Session {
     owner: String,
+    home: Option<Home>,
     opening: u64,
     on: Arc<On>,
     _loan: Option<Loan>,
@@ -119,12 +121,11 @@ impl Asks {
     }
     fn page_started(&self, owner: &str) {
         *self.loads.held().entry(owner.to_owned()).or_insert(0) += 1;
-        self.stop_where(Some(owner));
+        self.stop_where(|one, _| one == owner);
     }
-    fn stop_where(&self, owner: Option<&str>) {
-        let mine = |one: &str| owner.is_none_or(|owner| one == owner);
+    fn stop_where(&self, mine: impl Fn(&str, Option<&Home>) -> bool) {
         for held in self.running.held().values_mut() {
-            if mine(&held.owner) {
+            if mine(&held.owner, held.home.as_ref()) {
                 held.stop();
             }
         }
@@ -132,7 +133,7 @@ impl Asks {
             let mut sessions = self.sessions.held();
             let ids: Vec<String> = sessions
                 .iter()
-                .filter(|(_, session)| mine(&session.owner))
+                .filter(|(_, session)| mine(&session.owner, session.home.as_ref()))
                 .map(|(id, _)| id.clone())
                 .collect();
             ids.iter().filter_map(|id| sessions.remove(id)).collect()
@@ -146,7 +147,8 @@ impl Asks {
         }
         let hosts: Vec<Arc<Host>> = {
             let mut hosts = self.hosts.held();
-            let keys: Vec<HostKey> = hosts.keys().filter(|key| mine(&key.owner)).cloned().collect();
+            let mine = |key: &&HostKey| mine(&key.owner, key.home.as_ref());
+            let keys: Vec<HostKey> = hosts.keys().filter(mine).cloned().collect();
             keys.iter().filter_map(|key| hosts.remove(key)).collect()
         };
         for host in hosts {
@@ -156,7 +158,7 @@ impl Asks {
 }
 pub fn window_gone(app: &AppHandle, label: &str) {
     if let Some(asks) = app.try_state::<Asks>() {
-        asks.stop_where(Some(label));
+        asks.stop_where(|one, _| one == label);
     }
 }
 pub fn page_started(app: &AppHandle, label: &str) {
@@ -167,7 +169,7 @@ pub fn page_started(app: &AppHandle, label: &str) {
 pub fn end_all(app: &AppHandle) {
     if let Some(asks) = app.try_state::<Asks>() {
         asks.closing.store(true, Ordering::SeqCst);
-        asks.stop_where(None);
+        asks.stop_where(|_, _| true);
     }
 }
 fn owner(webview: &Webview) -> Result<String, String> {
@@ -197,12 +199,6 @@ fn command(
         home.apply(&mut command);
     }
     command
-}
-fn home_for(app: &AppHandle, tool: Tool, account: Option<&str>) -> Result<Option<Home>, String> {
-    if let Some(id) = account {
-        usable(id)?;
-    }
-    home::of(app, tool, account)
 }
 fn workroom(app: &AppHandle) -> Result<PathBuf, String> {
     let folder = app.path().app_local_data_dir().map_err(|error| error.to_string())?.join("ai");
@@ -234,7 +230,7 @@ pub struct Status {
 pub async fn ai_cli_status(
     webview: Webview,
     tool: Tool,
-    account: Option<String>,
+    home: Option<String>,
 ) -> Result<Option<Status>, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Option<Status>, String> {
         owner(&webview)?;
@@ -242,7 +238,7 @@ pub async fn ai_cli_status(
         let Some(program) = tool.find() else {
             return Ok(None);
         };
-        let home = home_for(webview.app_handle(), tool, account.as_deref())?;
+        let home = home::of(webview.app_handle(), tool, home.as_deref())?;
         let folder = workroom(webview.app_handle())?;
         let mut said =
             run::run_to_end(command(&program, args::status(tool), &folder, home.as_ref()), TELLING)
@@ -272,13 +268,16 @@ pub fn ai_cli_enroll_write(webview: Webview, on: bool) -> Result<(), String> {
     enroll::turned(webview.app_handle(), on)
 }
 #[tauri::command]
-pub async fn ai_cli_forget(webview: Webview, tool: Tool, account: String) -> Result<(), String> {
+pub async fn ai_cli_forget(webview: Webview, tool: Tool, home: String) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
         owner(&webview)?;
         offered(tool)?;
-        let Some(home) = home_for(webview.app_handle(), tool, Some(&account))? else {
+        let root = orden_store::ai_accounts::root(webview.app_handle())?;
+        let home = home::under(&root, tool, &home)?;
+        webview.state::<Asks>().stop_where(|_, one| one == Some(&home));
+        if !home.dir().is_dir() {
             return Ok(());
-        };
+        }
         if let Some(program) = tool.find().filter(|_| !args::logout(tool).is_empty()) {
             let folder = workroom(webview.app_handle())?;
             let _ = run::run_to_end(
@@ -301,7 +300,7 @@ pub async fn ai_cli_ask(
     id: String,
     tool: Tool,
     model: Option<String>,
-    account: Option<String>,
+    home: Option<String>,
     prompt: String,
     output: Channel<Value>,
 ) -> Result<(), String> {
@@ -315,7 +314,7 @@ pub async fn ai_cli_ask(
         }
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
         let app = webview.app_handle().clone();
-        let home = home_for(&app, tool, account.as_deref())?;
+        let home = home::of(&app, tool, home.as_deref())?;
         let folder = workroom(&app)?;
         let model = model.filter(|one| !one.trim().is_empty());
         let args = args::ask(model.as_deref(), &caps_of(&program, &folder))?;
@@ -329,7 +328,9 @@ pub async fn ai_cli_ask(
             if running.contains_key(&id) {
                 return Err(format!("{id} is already being asked"));
             }
-            running.insert(id.clone(), Held { owner, opening, running: None, stopped: false });
+            let home = home.clone();
+            let held = Held { owner, home, opening, running: None, stopped: false };
+            running.insert(id.clone(), held);
         }
         let name = id.clone();
         let started = run::start(
@@ -420,7 +421,7 @@ pub struct Opening {
     model: Option<String>,
     effort: Option<Effort>,
     fork_of: Option<String>,
-    account: Option<String>,
+    home: Option<String>,
     thread: Option<String>,
     #[serde(default)]
     without: Vec<String>,
@@ -473,7 +474,7 @@ pub async fn ai_cli_open(
         let lent =
             chat.map(|chat| crate::ai_agent::lend(&app, &opening.agent, chat)).transpose()?;
         let token = lent.as_ref().map(Loan::token);
-        let home = home_for(&app, tool, opening.account.as_deref())?;
+        let home = home::of(&app, tool, opening.home.as_deref())?;
         let claude = match tool {
             Tool::ClaudeCode => {
                 Some(claude_command(&program, &folder, &opening, model, token, home.as_ref())?)
@@ -519,7 +520,7 @@ pub async fn ai_cli_open(
                     None => None,
                 };
                 let caps = caps_of(&program, &folder);
-                let room = folder.clone();
+                let (room, home) = (folder.clone(), home.clone());
                 let launch = gemini::Launch {
                     base: Box::new(move |args: &[String]| {
                         command(&program, args, &room, home.as_ref())
@@ -534,7 +535,7 @@ pub async fn ai_cli_open(
                 On::Gemini(Box::new(gemini))
             }
         };
-        let session = Session { owner, opening: number, on: Arc::new(on), _loan: lent };
+        let session = Session { owner, home, opening: number, on: Arc::new(on), _loan: lent };
         kept(&asks, id, session, load, &ended)
     })
     .await
@@ -653,22 +654,22 @@ enum Asking {
 pub async fn ai_cli_models(
     webview: Webview,
     tool: Tool,
-    account: Option<String>,
+    home: Option<String>,
 ) -> Result<Value, String> {
-    ask_program(webview, tool, account, Asking::Models).await
+    ask_program(webview, tool, home, Asking::Models).await
 }
 #[tauri::command]
 pub async fn ai_cli_usage(
     webview: Webview,
     tool: Tool,
-    account: Option<String>,
+    home: Option<String>,
 ) -> Result<Value, String> {
-    ask_program(webview, tool, account, Asking::Usage).await
+    ask_program(webview, tool, home, Asking::Usage).await
 }
 async fn ask_program(
     webview: Webview,
     tool: Tool,
-    account: Option<String>,
+    home: Option<String>,
     asking: Asking,
 ) -> Result<Value, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Value, String> {
@@ -681,7 +682,7 @@ async fn ask_program(
             };
         }
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
-        let home = home_for(webview.app_handle(), tool, account.as_deref())?;
+        let home = home::of(webview.app_handle(), tool, home.as_deref())?;
         let folder = workroom(webview.app_handle())?;
         match tool {
             Tool::ClaudeCode => {
@@ -782,15 +783,8 @@ mod tests {
     fn a_second_account_signs_in_and_out_in_a_home_of_its_own() {
         needs_node!();
         let dir = tempfile::tempdir().expect("a folder");
-        orden_store::ai_accounts::write(
-            dir.path(),
-            r#"{"accounts":[{"id":"claude-code-2","kind":"claude-code","name":"","model":"","own":true}]}"#,
-            "",
-        )
-        .expect("accounts");
-        let home = home::under(dir.path(), Tool::ClaudeCode, Some("claude-code-2"))
-            .expect("read")
-            .expect("a home");
+        let home = home::under(dir.path(), Tool::ClaudeCode, "claude-code-2").expect("a home");
+        home.made().expect("made");
         let mut asked = fake(Tool::ClaudeCode, "answer", args::status(Tool::ClaudeCode));
         asked.env("ANTHROPIC_API_KEY", "from-the-shell");
         home.apply(&mut asked);
@@ -1250,7 +1244,9 @@ exec node '{}' {name} \"$@\"
             let token = lent.token().to_owned();
             let on = Arc::new(On::Codex(Arc::clone(&self.host)));
             let opening = next_opening();
-            let session = Session { owner: "main".into(), opening, on, _loan: Some(lent) };
+            let home = home::under(Path::new("ai"), Tool::Codex, id).ok();
+            let owner = "main".into();
+            let session = Session { owner, home, opening, on, _loan: Some(lent) };
             (token, kept(&self.asks, id.into(), session, load, &AtomicBool::new(false)))
         }
     }
@@ -1306,6 +1302,16 @@ exec node '{}' {name} \"$@\"
         assert!(!lent(&leaving));
         let (late, held) = lending.open("s-late", in_thread("gone-b"), 0);
         assert!(held.is_err() && !lent(&late));
+    }
+    #[test]
+    fn a_home_that_is_forgotten_ends_its_own_sessions_alone() {
+        needs_node!();
+        let lending = Lending::new();
+        let (forgotten, _) = lending.open("s-forgotten", in_thread("home-a"), 0);
+        let (other, _) = lending.open("s-other", in_thread("home-b"), 0);
+        let home = home::under(Path::new("ai"), Tool::Codex, "s-forgotten").expect("a home");
+        lending.asks.stop_where(|_, one| one == Some(&home));
+        assert!(!lent(&forgotten) && lent(&other));
     }
     #[test]
     fn nothing_on_the_command_line_comes_from_the_window_but_what_it_names() {

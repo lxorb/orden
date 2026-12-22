@@ -12,8 +12,8 @@ class KeysMoved {
     let missing = false
     for (const one of keyed) {
       if (one.kind === 'chatgpt') {
-        const { invoke } = await import('../../platform/src/api')
-        missing ||= (await invoke<unknown>('chatgpt_account').catch(() => null)) === null
+        const { plans } = await import('./local/status.svelte')
+        missing ||= (await plans.check({ id: one.id, kind: one.kind })).state === 'out'
       } else {
         missing ||= !(await hasKey(one.id).catch(() => true))
       }

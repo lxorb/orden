@@ -1,5 +1,7 @@
-import { without, invoke, isRecord } from '../../platform/src/api'
+import { invoke, isRecord } from '../../platform/src/api'
 import type { Provider, ProviderKind } from './providers'
+import { ai } from './store.svelte'
+import { nameIn } from './vault/shelf'
 
 export interface Weekly {
   used: number
@@ -43,23 +45,18 @@ class Usage {
   weeks = $state<Record<string, Weekly | null>>({})
   private asked = new Map<string, number>()
   of(id: string): Weekly | null {
-    return this.weeks[id] ?? null
+    return this.weeks[ai.logins[id] ?? ''] ?? null
   }
-  async look(account: Pick<Provider, 'id' | 'kind'>, force = false): Promise<void> {
-    if (account.kind !== 'claude-code' && account.kind !== 'codex') return
-    const last = this.asked.get(account.id)
+  async look({ id, kind }: Pick<Provider, 'id' | 'kind'>, force = false): Promise<void> {
+    if (kind !== 'claude-code' && kind !== 'codex') return
+    const login = await ai.login(id).catch(() => null)
+    if (login === null) return
+    const last = this.asked.get(login)
     if (!force && last !== undefined && Date.now() - last < AGAIN) return
-    this.asked.set(account.id, Date.now())
-    const said = await invoke<unknown>('ai_cli_usage', {
-      tool: account.kind,
-      account: account.id,
-    }).catch(() => undefined)
+    this.asked.set(login, Date.now())
+    const said = await invoke<unknown>('ai_cli_usage', { tool: kind, home: nameIn(login) }).catch(() => undefined)
     if (said === undefined) return
-    this.weeks = { ...this.weeks, [account.id]: weeklyIn(account.kind, said) }
-  }
-  forget(id: string): void {
-    this.asked.delete(id)
-    this.weeks = without(this.weeks, id)
+    this.weeks = { ...this.weeks, [login]: weeklyIn(kind, said) }
   }
 }
 export const usage = /* @__PURE__ */ new Usage()

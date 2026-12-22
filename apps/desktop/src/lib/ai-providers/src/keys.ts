@@ -1,10 +1,11 @@
 import { invoke, inTurn, isDesktop, log, secrets } from '../../platform/src/api'
+import { added } from './accounts'
 import type { Provider } from './providers'
 import { ai } from './store.svelte'
 import { freshName } from './vault/crypto'
 import { without } from './vault/merge'
 import { noted } from './vault/removed'
-import { at, named, type Shelf } from './vault/shelf'
+import { at, type Edit, named, nameIn, type Shelf } from './vault/shelf'
 
 const PATIENCE = 5 * 60_000
 export async function readKey(provider: Provider): Promise<string> {
@@ -47,6 +48,29 @@ export async function forgetKey(id: string, quiet = false): Promise<void> {
 export async function forgetCopies(): Promise<void> {
   if (isDesktop) await invoke('secret_copies_forget')
 }
+export function keepLogin(owner: string, login: string, id?: string): Promise<string> {
+  return alone(async () => {
+    let its = id ?? ''
+    const add: Edit = (table) => {
+      const { state, account } = added(table.accounts, 'chatgpt')
+      its = account.id
+      const logins = { ...table.logins, [its]: login }
+      return { ...table, accounts: state, logins, removed: noted(table, 'accounts', its, false) }
+    }
+    const shelf = await ai.change((now) => (id ? now : at(now, owner, add)))
+    if (!named(shelf).includes(login)) throw new Error('stopped')
+    await invoke('chatgpt_keep', { name: nameIn(login) })
+    await swept()
+    for (const one of moved) one()
+    return its
+  })
+}
+async function forgetNamed(name: string): Promise<void> {
+  const home = name.includes('/') && nameIn(name)
+  if (!home) return (await secrets()).forgetSecret(name)
+  const [tool] = name.split('/')
+  await (tool === 'chatgpt' ? invoke('chatgpt_sign_out', { name: home }) : invoke('ai_cli_forget', { tool, home }))
+}
 export async function readSecret(id: string): Promise<string | null> {
   const name = ai.names[id]
   return name === undefined ? null : readNamed(name)
@@ -84,7 +108,7 @@ async function swept(): Promise<void> {
   try {
     const gone: string[] = []
     for (const name of (await ai.fresh()).loose) {
-      await (await secrets()).forgetSecret(name).then(
+      await forgetNamed(name).then(
         () => gone.push(name),
         (error: unknown) => {
           log('warn', `ai keys: could not forget a key no account has, so it is tried again: ${String(error)}`)

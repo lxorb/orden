@@ -55,6 +55,7 @@ export const ELSEWHERE: readonly string[] = [
   'chat_store_read',
   'chat_store_write',
   'chatgpt_account',
+  'chatgpt_keep',
   'chatgpt_sign_in',
   'chatgpt_sign_out',
   'chatgpt_token',

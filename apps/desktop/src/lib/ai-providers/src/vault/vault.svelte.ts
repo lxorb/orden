@@ -42,7 +42,6 @@ async function sideOf(contents: Contents): Promise<Side> {
 }
 export class Vault {
   standing = $state<Standing>('off')
-  seen = $state.raw<Record<string, string>>({})
   owed = false
   private line: Promise<unknown> = Promise.resolve()
   private next: Promise<void> | null = null
@@ -79,7 +78,6 @@ export class Vault {
   signedOut(): void {
     this.hangUp()
     this.standing = 'off'
-    this.seen = {}
   }
   private async once(): Promise<void> {
     await this.world.sweep()
@@ -113,9 +111,9 @@ export class Vault {
     const remote = kept && (await sideOf(kept))
     const local = await this.world.local(account)
     const { accounts, keys, seen, unread, table } = local
-    const here = await sideOf({ accounts, keys, seen: { ...this.seen, ...seen } })
     const { sent, removed: gone } = table
     const base = sent && kept?.writes.includes(sent.write) ? sent.base : table.base
+    const here = await sideOf({ accounts, keys, seen: { ...base?.seen, ...seen } })
     const { contents, moved } = remote
       ? await merged(base, here, remote, gone, unread)
       : { contents: here.contents, moved: {} }
@@ -123,7 +121,6 @@ export class Vault {
     const agreed = !!remote && agrees(baseOf(remote.contents, remote.prints), contents, side.prints)
     const write = agreed ? null : crypto.randomUUID()
     this.still(account)
-    this.seen = contents.seen
     const basis = ({ contents: { accounts: to, ...rest }, prints }: Side, out: readonly string[]) => {
       const was = Object.entries(base?.keys ?? {}).filter(([id]) => out.includes(id))
       const held: Accounts = heldBack(to, accounts, base?.accounts ?? null, out)

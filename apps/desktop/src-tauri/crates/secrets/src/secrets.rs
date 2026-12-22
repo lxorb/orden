@@ -278,7 +278,7 @@ mod tests {
         assert!(body(ours, "delete_with_copies").contains("secret_copies_forget("));
         assert!(body(ours, "withheld_delete").contains("delete_with_copies("));
         let chatgpt = include_str!("chatgpt.rs");
-        assert!(body(chatgpt, "chatgpt_sign_out").contains("delete_with_copies(&app, REFRESH)"));
+        assert!(body(chatgpt, "chatgpt_sign_out").contains("delete_with_copies(&app, "));
         assert_eq!(chatgpt.matches("delete_with_copies(").count(), 1);
     }
     #[cfg(not(target_os = "macos"))]

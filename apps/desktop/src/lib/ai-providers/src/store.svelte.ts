@@ -11,7 +11,7 @@ import { type Provider, type ProviderKind, transcribes, usable } from './provide
 import { stuck } from './stuck'
 import { ordered } from './vault/merge'
 import { noted } from './vault/removed'
-import { at, baseKey, type Change, earlier, type Edit, joined, SERVED } from './vault/shelf'
+import { at, baseKey, type Change, earlier, type Edit, joined, loginsOf, SERVED } from './vault/shelf'
 import { settled, type Shelf, shelfIn, shelfText, tableOf } from './vault/shelf'
 
 const EARLIER = 'orden:ai'
@@ -32,6 +32,8 @@ function parsedText(text: string | null): Shelf | null {
 const unread = (error: unknown) => log('warn', `ai accounts: could not read the kept accounts: ${String(error)}`)
 class Ai {
   state = $state.raw<Accounts>(NONE)
+  logins = $state.raw<Record<string, string>>({})
+  seen = $state.raw<Record<string, string>>({})
   readonly accounts = $derived<Account[]>(this.state.accounts)
   readonly providers = $derived<Provider[]>(actives(this.state))
   readonly vendors = $derived<Vendor[]>(vendors(this.state))
@@ -63,6 +65,12 @@ class Ai {
   }
   get names(): Record<string, string> {
     return tableOf(this.shelf).names
+  }
+  async login(id: string): Promise<string> {
+    if (!this.logins[id]) await this.fresh()
+    const login = this.logins[id]
+    if (!login) throw new Error(`${id} is not an account`)
+    return login
   }
   provider(id: string): Provider | null {
     return resolve(this.state, id)
@@ -109,11 +117,14 @@ class Ai {
   }
   private show() {
     this.shelf = this.pending.reduce((shelf, make) => make(shelf), this.kept)
-    const { accounts, names } = tableOf(this.shelf)
-    const shown = ordered([accounts, names])
+    const table = tableOf(this.shelf)
+    const { accounts, names, logins, base } = table
+    const shown = ordered([accounts, names, logins, base?.seen])
     if (shown === this.shown) return
     this.shown = shown
     this.state = accounts
+    this.logins = loginsOf(table)
+    this.seen = base?.seen ?? {}
     if (accounts.accounts.some(stuck)) void import('./mend').then(({ mend }) => mend(this, this.state))
   }
   private took() {
@@ -160,7 +171,7 @@ class Ai {
     const change: Change = (shelf) => at(shelf, owner, make)
     void this.change(change).catch((error: unknown) => {
       log('warn', `ai accounts: could not keep the accounts: ${String(error)}`)
-      this.kept = change(this.kept)
+      this.kept = settled(this.kept, change(this.kept))
       this.took()
     })
     for (const one of this.local) one()

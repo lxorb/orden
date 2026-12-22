@@ -23,6 +23,7 @@ import {
   type Thread,
   type Turn,
   type Usage,
+  ai,
   KIND_NAMES,
   type Heard,
   type Level,
@@ -151,9 +152,10 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     return provider
   }
   async function liveFor(thread: Thread, provider: Provider): Promise<[Live, boolean]> {
+    const login = await ai.login(provider.id)
     const held = sessions.get(thread.id)
-    const fits =
-      held?.reach === reachOf(thread) && held.account === provider.id && held.standing === instructionsKept.text
+    const mine = held?.session.opening.login === login && held.account === provider.id
+    const fits = mine && held.reach === reachOf(thread) && held.standing === instructionsKept.text
     if (held && !held.session.ended && fits) return [held, false]
     if (held) await held.session.close()
     let session: Session
@@ -163,6 +165,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       session = await openSession(
         {
           tool: kind,
+          login,
           agent: { id: provider.id, name: provider.name },
           mode: thread.mode,
           model: thread.model || null,
@@ -346,13 +349,13 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
         if (said.limit) {
           const until = said.limit.until ?? (heard.limit?.state === 'reached' ? heard.limit.until : null)
           heard.limit = { ...said.limit, until }
-          plans.heard(provider.id, heard.limit)
+          plans.heard(live.session.opening.login, heard.limit)
           on({ type: 'limit', limit: heard.limit })
         }
         if (said.trouble) heard.trouble = said.trouble
         if (said.signedOut) {
           heard.signedOut = true
-          plans.signedOut(provider.id)
+          plans.signedOut(live.session.opening.login)
         }
         if (said.thinking) {
           const last = turn.parts.at(-1)

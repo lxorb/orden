@@ -1,6 +1,7 @@
 mod oauth;
 
 use orden_base::Held as _;
+use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -8,12 +9,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Webview};
 
 use oauth::{Attempt, Callback, Tokens};
 
-const REFRESH: &str = "chatgpt.refresh";
+const EARLIER: &str = "refresh";
 const KEPT: &str = "chatgpt.installation";
 const PORT: u16 = 1455;
 const SIGNING_IN: Duration = Duration::from_secs(300);
@@ -27,9 +28,17 @@ struct Installation {
     #[serde(default)]
     email: Option<String>,
 }
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Login {
+    refresh: Option<String>,
+    client: String,
+    email: Option<String>,
+}
+type Access = (String, Instant);
 #[derive(Default)]
 pub struct ChatGpt {
-    access: tokio::sync::Mutex<Option<(String, Instant)>>,
+    access: tokio::sync::Mutex<HashMap<String, Access>>,
+    made: std::sync::Mutex<Option<(String, Login, Access)>>,
     signing: std::sync::Mutex<Option<Arc<AtomicBool>>>,
 }
 #[derive(Serialize)]
@@ -44,13 +53,14 @@ fn installation_file(app: &AppHandle) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     Ok(folder.join("chatgpt.json"))
 }
+fn read_in<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
+    serde_json::from_slice(bytes).ok()
+}
 fn known(
     file: &Path,
     secret: impl FnOnce() -> Result<Option<String>, String>,
 ) -> Result<Option<Installation>, String> {
-    let read = |bytes: &[u8]| {
-        serde_json::from_slice::<Installation>(bytes).ok().filter(|found| !found.host.is_empty())
-    };
+    let read = |bytes: &[u8]| read_in(bytes).filter(|found: &Installation| !found.host.is_empty());
     if let Some(found) = std::fs::read(file).ok().and_then(|bytes| read(&bytes)) {
         return Ok(Some(found));
     }
@@ -78,8 +88,45 @@ fn keep(app: &AppHandle, installation: &Installation) -> Result<(), String> {
     }
     std::fs::write(installation_file(app)?, text).map_err(|error| error.to_string())
 }
-fn refresh_token(app: &AppHandle) -> Result<Option<String>, String> {
-    crate::secrets::get(app, REFRESH)
+fn filed(name: &str) -> Result<String, String> {
+    let made = name.len() == 36 && name.bytes().all(|one| one.is_ascii_hexdigit() || one == b'-');
+    if made || name == EARLIER {
+        Ok(format!("chatgpt.{name}"))
+    } else {
+        Err("that is not a sign-in".to_owned())
+    }
+}
+fn login_in(
+    text: String,
+    earlier: impl FnOnce() -> Result<Installation, String>,
+) -> Result<Option<Login>, String> {
+    if let Some(login) = read_in(text.as_bytes()) {
+        return Ok(Some(login));
+    }
+    let Installation { client, email, .. } = earlier()?;
+    Ok(client.map(|client| Login { refresh: Some(text), client, email }))
+}
+fn login(app: &AppHandle, name: &str) -> Result<Option<Login>, String> {
+    match crate::secrets::get(app, &filed(name)?)? {
+        Some(text) => login_in(text, || installation(app)),
+        None => Ok(None),
+    }
+}
+fn keep_login(app: &AppHandle, name: &str, login: &Login) -> Result<(), String> {
+    let text = serde_json::to_string(login).map_err(|error| error.to_string())?;
+    crate::secrets::set(app, &filed(name)?, &text)?;
+    let _ = earlier_gone(app, name);
+    Ok(())
+}
+fn earlier_gone(app: &AppHandle, name: &str) -> Result<(), String> {
+    if name != EARLIER {
+        return Ok(());
+    }
+    let Installation { host, client, email } = installation(app)?;
+    if client.is_none() && email.is_none() {
+        return Ok(());
+    }
+    keep(app, &Installation { host, ..Installation::default() })
 }
 fn client() -> Result<reqwest::Client, String> {
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -158,17 +205,18 @@ fn answer_callback(
     result
 }
 #[tauri::command]
-pub async fn chatgpt_sign_in(webview: Webview) -> Result<Account, String> {
+pub async fn chatgpt_sign_in(webview: Webview, name: String) -> Result<Account, String> {
     owner(&webview)?;
     let app = webview.app_handle().clone();
     let state = app.state::<ChatGpt>();
+    let known = login(&app, &name)?.map(|found| found.client);
     let stop = Arc::new(AtomicBool::new(false));
     let earlier = state.signing.held().replace(Arc::clone(&stop));
     if let Some(earlier) = earlier {
         earlier.store(true, Ordering::SeqCst);
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
-    let mut found = installation(&app)?;
+    let host = installation(&app)?.host;
     let mut random = [0_u8; 96];
     getrandom::fill(&mut random).map_err(|error| error.to_string())?;
     let attempt = Attempt::from_random(&random);
@@ -176,7 +224,7 @@ pub async fn chatgpt_sign_in(webview: Webview) -> Result<Account, String> {
         .or_else(|_| TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))))
         .map_err(|error| error.to_string())?;
     let port = listener.local_addr().map_err(|error| error.to_string())?.port();
-    let url = oauth::authorize_url(&attempt, port, &found.host, found.client.as_deref());
+    let url = oauth::authorize_url(&attempt, port, &host, known.as_deref());
     orden_base::lane::off_the_runtime(move || orden_base::outside::open(url))
         .await
         .map_err(|error| error.to_string())?;
@@ -187,13 +235,11 @@ pub async fn chatgpt_sign_in(webview: Webview) -> Result<Account, String> {
     })
     .await
     .map_err(|error| error.to_string())??;
-    let client_id = issued
-        .or_else(|| found.client.clone())
-        .ok_or_else(|| "OpenAI issued no client".to_owned())?;
+    let client = issued.or(known).ok_or_else(|| "OpenAI issued no client".to_owned())?;
     let redirect = oauth::redirect(port);
     let got = tokens(&[
         ("grant_type", "authorization_code"),
-        ("client_id", &client_id),
+        ("client_id", &client),
         ("code", &code),
         ("code_verifier", &attempt.verifier),
         ("redirect_uri", &redirect),
@@ -202,77 +248,83 @@ pub async fn chatgpt_sign_in(webview: Webview) -> Result<Account, String> {
     .await?;
     let refresh =
         got.refresh_token.clone().ok_or_else(|| "OpenAI sent no refresh token".to_owned())?;
-    crate::secrets::set(&app, REFRESH, &refresh)?;
-    found.client = Some(client_id);
-    found.email = got.id_token.as_deref().and_then(oauth::email_in);
-    keep(&app, &found)?;
-    *state.access.lock().await = Some(fresh(&got));
-    Ok(Account { email: found.email })
-}
-fn fresh(got: &Tokens) -> (String, Instant) {
-    let lasts = Duration::from_secs(got.expires_in.unwrap_or(3600)).saturating_sub(EARLY);
-    (got.access_token.clone(), Instant::now() + lasts)
-}
-#[tauri::command(async)]
-pub fn chatgpt_account(webview: Webview) -> Result<Option<Account>, String> {
-    owner(&webview)?;
-    if refresh_token(webview.app_handle())?.is_none() {
-        return Ok(None);
-    }
-    let found = installation(webview.app_handle())?;
-    Ok(Some(Account { email: found.email }))
+    let email = got.id_token.as_deref().and_then(oauth::email_in);
+    let login = Login { refresh: Some(refresh), client, email: email.clone() };
+    *state.made.held() = Some((name, login, fresh(&got)));
+    Ok(Account { email })
 }
 #[tauri::command]
-pub async fn chatgpt_token(webview: Webview) -> Result<String, String> {
+pub async fn chatgpt_keep(webview: Webview, name: String) -> Result<(), String> {
     owner(&webview)?;
     let app = webview.app_handle().clone();
     let state = app.state::<ChatGpt>();
     let mut access = state.access.lock().await;
-    if let Some((token, until)) = access.as_ref() {
+    let made = state.made.held().take_if(|(its, ..)| *its == name);
+    let (_, made, token) = made.ok_or_else(|| "stopped".to_owned())?;
+    let before = login(&app, &name)?;
+    keep_login(&app, &name, &made)?;
+    access.insert(name, token);
+    ended(before);
+    Ok(())
+}
+fn ended(login: Option<Login>) {
+    if let Some(Login { refresh: Some(refresh), client, .. }) = login {
+        tauri::async_runtime::spawn(async move { revoke(&refresh, &client).await });
+    }
+}
+fn fresh(got: &Tokens) -> Access {
+    let lasts = Duration::from_secs(got.expires_in.unwrap_or(3600)).saturating_sub(EARLY);
+    (got.access_token.clone(), Instant::now() + lasts)
+}
+#[tauri::command(async)]
+pub fn chatgpt_account(webview: Webview, name: String) -> Result<Option<Account>, String> {
+    owner(&webview)?;
+    let found = login(webview.app_handle(), &name)?.filter(|found| found.refresh.is_some());
+    Ok(found.map(|found| Account { email: found.email }))
+}
+#[tauri::command]
+pub async fn chatgpt_token(webview: Webview, name: String) -> Result<String, String> {
+    owner(&webview)?;
+    let app = webview.app_handle().clone();
+    let state = app.state::<ChatGpt>();
+    let mut access = state.access.lock().await;
+    if let Some((token, until)) = access.get(&name) {
         if Instant::now() < *until {
             return Ok(token.clone());
         }
     }
-    let refresh = refresh_token(&app)?.ok_or_else(|| "signed out".to_owned())?;
-    let found = installation(&app)?;
-    let client_id = found.client.ok_or_else(|| "signed out".to_owned())?;
-    let got = match tokens(&[
+    let mut found = login(&app, &name)?.ok_or_else(|| "signed out".to_owned())?;
+    let refresh = found.refresh.take().ok_or_else(|| "signed out".to_owned())?;
+    let got = tokens(&[
         ("grant_type", "refresh_token"),
-        ("client_id", &client_id),
+        ("client_id", &found.client),
         ("refresh_token", &refresh),
         ("resource", oauth::RESOURCE),
     ])
-    .await
-    {
-        Ok(got) => got,
-        Err(error) => {
-            if error == "signed out" {
-                let _ = crate::secrets::delete(&app, REFRESH);
-            }
-            return Err(error);
-        }
-    };
-    if let Some(next) = &got.refresh_token {
-        crate::secrets::set(&app, REFRESH, next)?;
+    .await;
+    if got.as_ref().is_err_and(|error| error == "signed out") {
+        let _ = keep_login(&app, &name, &found);
+    }
+    let got = got?;
+    if got.refresh_token.is_some() {
+        found.refresh.clone_from(&got.refresh_token);
+        keep_login(&app, &name, &found)?;
     }
     let (token, until) = fresh(&got);
-    *access = Some((token.clone(), until));
+    access.insert(name, (token.clone(), until));
     Ok(token)
 }
 #[tauri::command]
-pub async fn chatgpt_sign_out(webview: Webview) -> Result<(), String> {
+pub async fn chatgpt_sign_out(webview: Webview, name: String) -> Result<(), String> {
     owner(&webview)?;
     let app = webview.app_handle().clone();
     let state = app.state::<ChatGpt>();
-    *state.access.lock().await = None;
-    let mut found = installation(&app)?;
-    if let (Some(refresh), Some(client_id)) = (refresh_token(&app)?, found.client.clone()) {
-        let _ = revoke(&refresh, &client_id).await;
-    }
-    crate::secrets::delete_with_copies(&app, REFRESH)?;
-    found.client = None;
-    found.email = None;
-    keep(&app, &found)
+    let mut access = state.access.lock().await;
+    let found = login(&app, &name)?;
+    crate::secrets::delete_with_copies(&app, &filed(&name)?)?;
+    access.remove(&name);
+    ended(found);
+    earlier_gone(&app, &name)
 }
 async fn revoke(refresh: &str, client_id: &str) -> Result<(), String> {
     let http = client()?;
@@ -305,8 +357,33 @@ async fn revoke(refresh: &str, client_id: &str) -> Result<(), String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::known;
+    use super::{filed, known, login_in, Installation, Login};
 
+    #[test]
+    fn a_sign_in_is_filed_only_under_a_name_made_for_it_or_the_one_there_was_before() {
+        let made = "0b9f2c1e-7a53-4c1d-9e0f-5a6b7c8d9e0f";
+        assert_eq!(filed(made), Ok(format!("chatgpt.{made}")));
+        assert_eq!(filed("refresh").as_deref(), Ok("chatgpt.refresh"));
+        for bad in ["", "installation", "chatgpt", "../refresh", &made.replace('0', "x")] {
+            assert!(filed(bad).is_err(), "{bad:?}");
+        }
+    }
+    #[test]
+    fn a_sign_in_carries_its_own_client_and_email_and_an_earlier_one_takes_them_from_beside_it() {
+        let login = |email: &str| Login {
+            refresh: Some("rt".to_owned()),
+            client: "app".to_owned(),
+            email: Some(email.to_owned()),
+        };
+        let beside = || {
+            let (client, email) = (Some("app".to_owned()), Some("beside@example.com".to_owned()));
+            Ok(Installation { host: "h".to_owned(), client, email })
+        };
+        let text = serde_json::to_string(&login("own@example.com")).unwrap();
+        assert_eq!(login_in(text, beside), Ok(Some(login("own@example.com"))));
+        assert_eq!(login_in("rt".to_owned(), beside), Ok(Some(login("beside@example.com"))));
+        assert_eq!(login_in("rt".to_owned(), || Ok(Installation::default())), Ok(None));
+    }
     #[test]
     fn secrets_that_cannot_be_read_are_never_taken_for_an_account_that_is_not_there() {
         let dir = tempfile::tempdir().unwrap();

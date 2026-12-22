@@ -4,12 +4,15 @@ import { READER_TABS } from '../chat/choices'
 import { rightsKey } from '../moves'
 import type { Mode } from '../modes'
 import type { LocalKind } from '../providers'
+import { ai } from '../store.svelte'
+import { nameIn } from '../vault/shelf'
 import type { Ending } from './trouble'
 
 type ToolsOf = Mode | null
 export type Level = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export interface Opening {
   tool: LocalKind
+  login: string
   agent: { id: string; name: string }
   mode: ToolsOf
   model: string | null
@@ -90,7 +93,7 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
       model: opening.model,
       effort: opening.effort,
       ...(opening.forkOf ? { forkOf: opening.forkOf } : {}),
-      account: opening.agent.id,
+      home: nameIn(opening.login),
       ...(opening.thread ? { thread: opening.thread } : {}),
       ...(opening.without?.length ? { without: opening.without } : {}),
       ...(opening.only ? { only: opening.only } : {}),
@@ -120,5 +123,5 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
   }
 }
 export async function listedModels(tool: LocalKind, account: string): Promise<unknown> {
-  return await invoke<unknown>('ai_cli_models', { tool, account })
+  return await invoke<unknown>('ai_cli_models', { tool, home: nameIn(await ai.login(account)) })
 }

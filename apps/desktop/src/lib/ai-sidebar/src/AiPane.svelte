@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localDate, localNumber, NoWord, wordSaid, dur, slide } from '../../platform/src/api'
-  import { invoke, isDesktop } from '../../platform/src/api'
+  import { isDesktop } from '../../platform/src/api'
   import { unawaited } from '@orden/contracts'
   import { onMount } from 'svelte'
   import { accountName, vendorName, type Account, repeatable } from '../../ai-providers/src/api'
@@ -8,7 +8,7 @@
   import { forgetCopies, forgetKey, hasKey } from '../../ai-providers/src/api'
   import { writeKey, localCli, loadPlanRows } from '../../ai-providers/src/api'
   import { type LocalPlans, USAGE_EVERY, usage, type Weekly } from '../../ai-providers/src/api'
-  import { vault, ProviderMark } from '../../ai-providers/src/api'
+  import { chatgptPlan, ProviderMark } from '../../ai-providers/src/api'
   import { firstModel, isLocal, offeredKinds, type Provider } from '../../ai-providers/src/api'
   import type { Adding } from '../../ai-providers/src/api'
   import { message, held, Unloaded } from '../../ui-kit/src/api'
@@ -38,8 +38,7 @@
   async function ask(account: Provider) {
     const { kind } = account
     const held = await plansHeld
-    if (isLocal(kind)) await held.check({ id: account.id, kind })
-    if (kind === 'chatgpt') await held.checkChatgpt()
+    if (isLocal(kind) || kind === 'chatgpt') await held.check({ id: account.id, kind })
   }
   $effect(() => {
     for (const account of ai.accounts) {
@@ -100,11 +99,9 @@
     trouble = { ...trouble, [provider.id]: text }
   }
   async function add({ kind, key, name, baseUrl }: Adding): Promise<string | null> {
-    const held = kind !== 'chatgpt' ? null : await plansHeld
-    if (held && !held.chatgpt) {
+    if (kind === 'chatgpt') {
       try {
-        await invoke('chatgpt_sign_in')
-        await held.checkChatgpt()
+        await (await chatgptPlan()).signInToPlan()
       } catch (error) {
         const said = error instanceof Error ? error.message : String(error)
         if (said === 'stopped') return ''
@@ -140,12 +137,6 @@
   function forget(provider: Account) {
     const { kind } = provider
     if (!isLocal(kind) && kind !== 'chatgpt') void drop(provider)
-    if (isLocal(kind) && provider.own) {
-      void invoke('ai_cli_forget', { tool: kind, account: provider.id }).catch((error: unknown) =>
-        said(provider)(message(error, 'Could not sign out.')),
-      )
-    }
-    usage.forget(provider.id)
     ai.remove(provider.id)
   }
   function engineName(engine: Engine): string {
@@ -158,7 +149,7 @@
   function labelOf(provider: Account): string {
     if (provider.name) return provider.name
     const email = isLocal(provider.kind) ? (plans?.of(provider.id).account ?? null) : null
-    return email ?? vault.seen[provider.id] ?? accountName(provider)
+    return email ?? ai.seen[provider.id] ?? accountName(provider)
   }
   const doWithAi = held(() => import('./DoWithAiCard.svelte'))
 </script>
@@ -274,7 +265,7 @@
           </div>
         </div>
       {/if}
-      {#if provider.kind === 'chatgpt' && plans?.chatgpt}
+      {#if provider.kind === 'chatgpt' && plans?.of(provider.id).state === 'in'}
         <p class="hint">Using ChatGPT plan</p>
       {/if}
       {#if trouble[provider.id]}

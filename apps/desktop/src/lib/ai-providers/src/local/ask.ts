@@ -2,6 +2,8 @@ import { identifier, invoke, isDesktop } from '../../../platform/src/api'
 import { Channel } from '../../../crate/src/api'
 import type { Ask } from '../complete'
 import { KIND_NAMES, type LocalKind } from '../providers'
+import { ai } from '../store.svelte'
+import { nameIn } from '../vault/shelf'
 import { claudeReader } from './claude'
 import type { Heard } from './heard'
 import { promptFor } from './prompt'
@@ -24,6 +26,7 @@ class Listening {
   model = ''
   constructor(
     private readonly kind: LocalKind,
+    private readonly login: string,
     private readonly ask: Ask,
     private readonly read: (line: string) => Heard,
   ) {}
@@ -32,7 +35,7 @@ class Listening {
     if (said.model) this.model = said.model
     if (said.limit) {
       this.heard.limit = said.limit
-      plans.heard(this.ask.provider.id, said.limit)
+      plans.heard(this.login, said.limit)
     }
     if (said.trouble) this.heard.trouble = said.trouble
     if (said.signedOut) this.heard.signedOut = true
@@ -45,7 +48,7 @@ class Listening {
   }
   finish(end: Ending): string {
     if (end.stopped || this.ask.signal?.aborted) throw stopped()
-    if (this.heard.signedOut) plans.signedOut(this.ask.provider.id)
+    if (this.heard.signedOut) plans.signedOut(this.login)
     const name = KIND_NAMES[this.kind]
     const trouble = troubleOf(name, PLANS[this.kind], this.heard, end, !!this.answer)
     if (trouble) throw new Error(trouble)
@@ -60,11 +63,12 @@ function startError(error: unknown, kind: LocalKind): Error {
 export async function askLocal(ask: Ask & { provider: { kind: LocalKind } }): Promise<string> {
   if (!isDesktop) throw new Error('Only in the desktop app.')
   if (ask.signal?.aborted) throw stopped()
-  const { kind } = ask.provider
-  return kind === 'claude-code' ? await askClaude(ask) : await askInSession(kind, ask)
+  const { id, kind } = ask.provider
+  const login = await ai.login(id)
+  return kind === 'claude-code' ? await askClaude(login, ask) : await askInSession(kind, login, ask)
 }
-async function askClaude(ask: Ask): Promise<string> {
-  const listening = new Listening('claude-code', ask, claudeReader())
+async function askClaude(login: string, ask: Ask): Promise<string> {
+  const listening = new Listening('claude-code', login, ask, claudeReader())
   const id = `ask-${identifier()}`
   const channel = new Channel<unknown>()
   const ended = new Promise<Ending>((resolve) => {
@@ -82,7 +86,7 @@ async function askClaude(ask: Ask): Promise<string> {
         id,
         tool: 'claude-code',
         model: ask.model.trim() || null,
-        account: ask.provider.id,
+        home: nameIn(login),
         prompt: promptFor(ask.messages),
         output: channel,
       })
@@ -95,8 +99,8 @@ async function askClaude(ask: Ask): Promise<string> {
     ask.signal?.removeEventListener('abort', stop)
   }
 }
-async function askInSession(kind: Exclude<LocalKind, 'claude-code'>, ask: Ask): Promise<string> {
-  const listening = new Listening(kind, ask, readerOf(kind))
+async function askInSession(kind: Exclude<LocalKind, 'claude-code'>, login: string, ask: Ask): Promise<string> {
+  const listening = new Listening(kind, login, ask, readerOf(kind))
   let done: (end: Ending) => void = () => undefined
   const ended = new Promise<Ending>((resolve) => (done = resolve))
   let session: Session
@@ -104,6 +108,7 @@ async function askInSession(kind: Exclude<LocalKind, 'claude-code'>, ask: Ask): 
     session = await openSession(
       {
         tool: kind,
+        login,
         agent: { id: ask.provider.id, name: ask.provider.name },
         mode: null,
         model: ask.model.trim() || null,

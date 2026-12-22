@@ -52,7 +52,7 @@ impl Home {
         }
         command.env(self.variable(), &self.dir);
     }
-    fn made(&self) -> Result<(), String> {
+    pub fn made(&self) -> Result<(), String> {
         orden_base::paths::made(&self.dir)?;
         if self.tool == Tool::Codex {
             let config = self.dir.join("config.toml");
@@ -64,26 +64,16 @@ impl Home {
         Ok(())
     }
 }
-fn kind_of(tool: Tool) -> &'static str {
-    match tool {
-        Tool::ClaudeCode => "claude-code",
-        Tool::Codex => "codex",
-        Tool::Gemini => "gemini-cli",
-    }
+pub fn under(root: &Path, tool: Tool, name: &str) -> Result<Home, String> {
+    Ok(Home { tool, dir: orden_store::ai_accounts::home_dir(root, name)? })
 }
-pub fn under(root: &Path, tool: Tool, account: Option<&str>) -> Result<Option<Home>, String> {
-    let Some(id) = account else {
+pub fn of(app: &AppHandle, tool: Tool, name: Option<&str>) -> Result<Option<Home>, String> {
+    let Some(name) = name else {
         return Ok(None);
     };
-    if !orden_store::ai_accounts::has_own_home(root, id, kind_of(tool))? {
-        return Ok(None);
-    }
-    let home = Home { tool, dir: orden_store::ai_accounts::home_dir(root, id)? };
+    let home = under(&orden_store::ai_accounts::root(app)?, tool, name)?;
     home.made()?;
     Ok(Some(home))
-}
-pub fn of(app: &AppHandle, tool: Tool, account: Option<&str>) -> Result<Option<Home>, String> {
-    under(&orden_store::ai_accounts::root(app)?, tool, account)
 }
 pub fn removed(home: &Home) -> Result<(), String> {
     match std::fs::remove_dir_all(&home.dir) {
@@ -96,42 +86,23 @@ pub fn removed(home: &Home) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn root(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("orden-ai-homes-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        orden_store::ai_accounts::write(
-            &dir,
-            r#"{"accounts":[
-                {"id":"claude-code","kind":"claude-code","name":"","model":""},
-                {"id":"claude-code-2","kind":"claude-code","name":"","model":"","own":true},
-                {"id":"codex-2","kind":"codex","name":"","model":"","own":true}
-            ]}"#,
-            "",
-        )
-        .expect("accounts");
-        dir
-    }
     #[test]
-    fn the_first_account_is_the_readers_own_home() {
-        let dir = root("first");
-        assert_eq!(under(&dir, Tool::ClaudeCode, Some("claude-code")), Ok(None));
-        assert_eq!(under(&dir, Tool::ClaudeCode, None), Ok(None));
+    fn a_home_is_the_folder_of_the_name_it_is_given_and_goes_alone() {
+        let dir = std::env::temp_dir().join(format!("orden-ai-homes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-    #[test]
-    fn a_second_one_is_a_folder_of_ordens_made_on_first_use() {
-        let dir = root("second");
-        let home =
-            under(&dir, Tool::ClaudeCode, Some("claude-code-2")).expect("read").expect("a home");
-        assert_eq!(home.dir(), dir.join("homes").join("claude-code-2"));
-        assert!(home.dir().is_dir());
+        let home = under(&dir, Tool::ClaudeCode, "1f0c").expect("a home");
+        assert_eq!(home.dir(), dir.join("homes").join("1f0c"));
         assert_eq!(home.variable(), "CLAUDE_CONFIG_DIR");
-        let codex = under(&dir, Tool::Codex, Some("codex-2")).expect("read").expect("a home");
+        home.made().expect("made");
+        let codex = under(&dir, Tool::Codex, "codex-2").expect("a home");
+        codex.made().expect("made");
         let config = std::fs::read_to_string(codex.dir().join("config.toml")).expect("config");
         assert_eq!(config, CODEX_CONFIG);
         removed(&codex).expect("removed");
+        removed(&codex).expect("removed again");
         assert!(!codex.dir().exists());
+        assert!(home.dir().is_dir());
+        assert!(under(&dir, Tool::Codex, "../accounts").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]

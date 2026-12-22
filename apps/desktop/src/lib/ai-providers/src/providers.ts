@@ -14,12 +14,14 @@ export function offeredKinds(desktop: boolean, claudeCode: boolean): ProviderKin
     : ['chatgpt', 'codex', 'gemini-cli']
   return [...plans, ...keyed]
 }
+export const LOGIN = Symbol('login')
 export interface Provider {
   id: string
   kind: ProviderKind
   name: string
   baseUrl?: string
   model: string
+  [LOGIN]?: string
 }
 export const KIND_NAMES: Record<ProviderKind, string> = {
   anthropic: 'Claude',

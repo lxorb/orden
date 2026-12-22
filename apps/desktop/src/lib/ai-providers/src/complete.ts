@@ -17,7 +17,7 @@ export async function complete(ask: Ask): Promise<string> {
     const { askLocal } = await import('./local/ask')
     return await askLocal({ ...ask, provider: { ...ask.provider, kind: ask.provider.kind } })
   }
-  const provider: Provider = { ...ask.provider, model: ask.model }
+  const provider = await signedIn({ ...ask.provider, model: ask.model })
   if (!usable(provider)) throw new Error('That provider is not set up yet.')
   const apiKey = await keyFor(provider)
   if (!reachable(provider, !!apiKey)) throw new Error('That provider is not set up yet.')
@@ -36,10 +36,13 @@ export async function complete(ask: Ask): Promise<string> {
   if (!streaming || !response.body) return whole(await response.text(), provider)
   return await streamed(response.body, provider, ask.stream)
 }
-async function keyFor(provider: Provider): Promise<string> {
+export async function signedIn(provider: Provider): Promise<Provider> {
+  return provider.kind === 'chatgpt' ? await (await import('./chatgpt')).withLogin(provider) : provider
+}
+export async function keyFor(provider: Provider): Promise<string> {
   if (provider.kind !== 'chatgpt') return await readKey(provider)
   const { planToken } = await import('./chatgpt')
-  return await planToken()
+  return await planToken(provider)
 }
 export function wasStopped(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
@@ -57,7 +60,7 @@ async function refusal(response: Response, provider: Provider): Promise<string> 
 async function planSaid(provider: Provider, status: number, body: unknown): Promise<string | null> {
   if (provider.kind !== 'chatgpt') return null
   const { planRefusal } = await import('./chatgpt')
-  return planRefusal(status, body)
+  return planRefusal(provider, status, body)
 }
 function whole(text: string, provider: Provider): string {
   const body = sseJson(text)
@@ -114,7 +117,8 @@ async function streamed(
   }
   return answer
 }
-export async function listModels(provider: Provider, signal?: AbortSignal): Promise<string[]> {
+export async function listModels(account: Provider, signal?: AbortSignal): Promise<string[]> {
+  const provider = await signedIn(account)
   const apiKey = await keyFor(provider)
   if (!reachable(provider, !!apiKey)) throw new Error('That provider is not set up yet.')
   const response = await providerFetch(modelsUrl(provider), {

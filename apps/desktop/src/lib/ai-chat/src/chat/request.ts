@@ -1,6 +1,7 @@
 import {
   chatgptPlan,
-  readKey,
+  keyFor,
+  signedIn,
   headersFor,
   type Provider,
   providerFetch,
@@ -23,11 +24,6 @@ export class Refused extends Error {
 }
 export function wasStopped(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
-}
-async function keyFor(provider: Provider): Promise<string> {
-  if (provider.kind !== 'chatgpt') return await readKey(provider)
-  const { planToken } = await chatgptPlan()
-  return await planToken()
 }
 async function headers(provider: Provider, extra: Record<string, string> = {}): Promise<Record<string, string>> {
   if (!usable({ ...provider, model: provider.model || '-' })) {
@@ -77,11 +73,12 @@ function goesAgain(status: number): boolean {
   return AGAIN.has(status) || status >= 500
 }
 export async function request(
-  provider: Provider,
+  account: Provider,
   url: string,
   init: { method?: 'GET' | 'POST'; body?: string; headers?: Record<string, string> },
   signal?: AbortSignal,
 ): Promise<Response> {
+  const provider = await signedIn(account)
   const sent = await headers(provider, init.headers)
   for (let tries = 0; ; tries++) {
     if (signal?.aborted) throw stopped()
@@ -112,7 +109,7 @@ export async function refusalIn(body: unknown, status: number, provider: Provide
   const { param, code } = detailsIn(body)
   if (provider.kind === 'chatgpt') {
     const { planRefusal } = await chatgptPlan()
-    const plan = planRefusal(status, body)
+    const plan = planRefusal(provider, status, body)
     if (plan) return new Refused(plan, status, param, code)
   }
   const said = troubleIn(body)

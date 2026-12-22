@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, expectTypeOf, test, vi } from 'vitest'
 import { ai, complete, firstModel, isLocal, KIND_NAMES, localCli, MODES, modeIn, modeOfGrant } from '../src/api'
-import { noMoreThan, offeredKinds, signOut, sseJson, sseLines, talkable, type Thread, vault } from '../src/api'
+import { noMoreThan, offeredKinds, signOut, sseJson, sseLines, talkable, type Thread } from '../src/api'
 import { listModels, providerFetch, type Provider, wasStopped } from '../src/api'
 import type { Engine, ToolOutput } from '../src/api'
 
@@ -122,14 +122,15 @@ describe('an Orden account leaving the device', () => {
     const theirs = ai.add('anthropic')
     const unsent = ai.add('openai')
     const accounts = { accounts: [theirs], active: {}, defaultVendor: '' as const, uses: {} }
+    const seen = { [theirs.id]: 'a@example.com' }
     await ai.change(({ tables, ...shelf }) => ({
       ...shelf,
       owner: 'u1',
       tables: Object.fromEntries(
-        Object.values(tables).map((table) => ['u1', { ...table, base: { accounts, keys: {}, seen: {} } }]),
+        Object.values(tables).map((table) => ['u1', { ...table, base: { accounts, keys: {}, seen } }]),
       ),
     }))
-    vault.seen = { [theirs.id]: 'a@example.com' }
+    expect(ai.seen).toEqual(seen)
     road.desktop = true
     await signOut()
     await vi.waitFor(() => expect(road.asked.map((one) => one.command)).toContain('secret_copies_forget'))
@@ -138,7 +139,7 @@ describe('an Orden account leaving the device', () => {
     expect(ai.accounts).toEqual([])
     const { u1 } = (await ai.fresh()).tables
     expect(u1?.accounts.accounts.map((one) => one.id)).toEqual([unsent.id])
-    expect(vault.seen).toEqual({})
+    expect(ai.seen).toEqual({})
   })
 })
 describe('two tabs of the web app', () => {

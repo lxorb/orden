@@ -77,7 +77,8 @@ vi.mock('../../ai-providers/src/api', async (original) => ({
   },
   ai: (() => {
     const local = { id: 'compatible-1', kind: 'compatible', name: 'Ollama', model: 'llama', baseUrl: 'http://x' }
-    return { providers: [local], provider: () => local, providerFor: () => local }
+    const login = () => Promise.resolve('claude-code/')
+    return { providers: [local], provider: () => local, providerFor: () => local, login }
   })(),
   usable: () => true,
 }))

@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { vi } from 'vitest'
 import { type Accounts, accountsText, NONE, removed } from '../accounts'
-import type { ProviderKind } from '../providers'
+import type { Provider, ProviderKind } from '../providers'
 import { fingerprint, printIn } from './crypto'
 import { type Contents, only, same, without } from './merge'
-import { at, type Shelf, shelfIn, shelfText, type Table, tableOf } from './shelf'
+import { at, nameIn, type Shelf, shelfIn, shelfText, type Table, tableOf } from './shelf'
 
 const byKey = ([a]: [string, unknown], [b]: [string, unknown]) => (a < b ? -1 : 1)
 const asRustWrites = (text: string) =>
@@ -41,11 +41,19 @@ export class Server {
 export class Machine {
   readonly storage = new Map<string, string>()
   ring: Record<string, string> = {}
+  tokens: Record<string, string> = {}
+  homes: Record<string, string> = {}
+  made: Record<string, string> = {}
+  pays = 'a@example.com'
+  browser: () => Promise<unknown> = () => Promise.resolve()
   private readonly silent = new Set<string>()
   readonly bad = {
     add: (id: string) => this.silent.add(this.table.names[id] ?? id),
     has: (id: string) => this.silent.has(this.table.names[id] ?? id),
     clear: () => this.silent.clear(),
+  }
+  goesSilent(...names: string[]): void {
+    for (const name of names) this.silent.add(name)
   }
   full = false
   text: string | null = null
@@ -76,6 +84,8 @@ export class Machine {
     this.server = server
     this.line = 'up'
     this.ring = {}
+    this.tokens = {}
+    this.homes = {}
     this.bad.clear()
     this.full = false
     this.storage.clear()
@@ -153,6 +163,25 @@ export class Machine {
     else this.ring[name] = secret
     return null
   }
+  async says(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    if (command === 'secret_copies_forget') return null
+    if (command.startsWith('secret_')) return this.sayRing(command, String(args.name), String(args.secret))
+    const at = String(args.name ?? args.home)
+    if (this.silent.has(at)) throw new Error('the program does not answer')
+    await this.step()
+    if (command === 'chatgpt_sign_in') await this.browser()
+    if (command === 'chatgpt_sign_in') this.made[at] = this.pays
+    else if (command === 'chatgpt_keep') this.tokens[at] = this.made[at] ?? ''
+    else if (command === 'chatgpt_sign_out') Reflect.deleteProperty(this.tokens, at)
+    else if (command === 'ai_cli_forget') Reflect.deleteProperty(this.homes, at)
+    else if (command === 'chatgpt_token') return `token of ${this.tokens[at] ?? ''}`
+    else if (command === 'chatgpt_account') return at in this.tokens ? { email: this.tokens[at] } : null
+    else if (command === 'ai_cli_status') {
+      const email = this.homes[at]
+      return { program: 'claude', home: `homes/${at}`, code: 0, out: JSON.stringify({ loggedIn: !!email, email }) }
+    } else throw new Error(`${command} is no word of the device`)
+    return null
+  }
   async call(path: string, method?: string, body?: unknown): Promise<unknown> {
     const { server, line } = this
     await Promise.resolve()
@@ -207,7 +236,11 @@ vi.doMock('../accounts-file', () => ({
   },
 }))
 vi.doMock('../../../sync-client/src/api', () => ({ hub: { on: vi.fn(), opened: vi.fn() } }))
-vi.doMock('../../../platform/src/api', async (original) => ({ ...(await original<object>()), isNative: true }))
+vi.doMock('../../../platform/src/api', async (original) => ({
+  ...(await original<object>()),
+  isNative: true,
+  isDesktop: true,
+}))
 const person = (id: string) => ({ id, email: `${id}@example.com`, name: null, syncVersion: 2 })
 vi.doMock('../../../accounts/src/routes', () => ({
   routes: {
@@ -225,7 +258,7 @@ export async function opened(machine: Machine) {
       vi.resetModules()
       const { providePort } = await import('@orden/contracts')
       providePort('backend.web', {
-        invoke: (command, args) => here().sayRing(command, String(args?.name), String(args?.secret)) as Promise<never>,
+        invoke: (command, args) => here().says(command, args) as Promise<never>,
       })
       const start = await import('./start.svelte')
       start.world.call = <T>(path: string, method?: string, body?: unknown) =>
@@ -235,11 +268,23 @@ export async function opened(machine: Machine) {
       await (machine.line === 'up' ? restored : account.looked)
       start.startVault()
       const { ai } = await import('../store.svelte')
-      return { account, ai, start, keys: await import('../keys'), moves: await import('../moves') }
+      const { plans } = await import('../local/status.svelte')
+      const chatgpt = await import('../chatgpt')
+      const complete = await import('../complete')
+      return {
+        account,
+        ai,
+        start,
+        chatgpt,
+        complete,
+        plans,
+        keys: await import('../keys'),
+        moves: await import('../moves'),
+      }
     }),
   )
   loading = loaded
-  const { account, ai, keys, start, moves } = await loaded
+  const { account, ai, chatgpt, complete, keys, plans, start, moves } = await loaded
   await within(() => ai.fresh())()
   const { vault } = start
   let left = Promise.resolve()
@@ -260,6 +305,14 @@ export async function opened(machine: Machine) {
       await ai.written()
       return id
     }),
+    addsCli: within(async () => {
+      const { id, own } = ai.add('claude-code')
+      await ai.written()
+      if (own) machine.homes[nameIn(await ai.login(id)) ?? ''] = machine.pays
+      return id
+    }),
+    signsInToPlan: within((id?: string) => chatgpt.signInToPlan(id)),
+    signsOutOfPlan: within((id: string) => chatgpt.signOutOfPlan(id)),
     types: within((id: string, key: string) => keys.writeKey(id, key)),
     renames: within(async (id: string, name: string) => {
       ai.update(id, { name })
@@ -296,6 +349,15 @@ export async function opened(machine: Machine) {
     goesDeaf: () => machine.windows.splice(machine.windows.indexOf(hears), 1),
     reads: within((id: string) => keys.readSecret(id)),
     shown: () => ai.accounts,
+    plan: within(async (id: string, kind: 'chatgpt' | 'claude-code') => {
+      const { state, account, home } = await plans.check({ id, kind })
+      return { state, account, home }
+    }),
+    standing: (id: string) => plans.of(id),
+    asks: within((id: string) => complete.signedIn({ id, kind: 'chatgpt', name: '', model: '' })),
+    tokenOf: within((one: Provider) => complete.keyFor(one)),
+    refused: (one: Provider) => chatgpt.planRefusal(one, 401, {}),
+    seen: () => ai.seen,
     looks: within(() => ai.fresh()),
     refresh: within(() => vault.refresh()),
     removed: (who = 'u1') => tableOf(machine.shelf, who).removed,

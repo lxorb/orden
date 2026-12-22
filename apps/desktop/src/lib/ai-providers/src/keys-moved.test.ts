@@ -21,6 +21,7 @@ vi.mock('./store.svelte', () => ({
       { id: 'local', kind: 'claude-code' },
     ],
     names: { anthropic: 'anthropic' },
+    login: () => Promise.resolve('chatgpt/refresh'),
   },
 }))
 beforeEach(() => {

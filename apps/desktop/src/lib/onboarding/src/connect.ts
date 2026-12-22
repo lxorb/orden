@@ -2,7 +2,7 @@ import { message } from '../../ui-kit/src/api'
 import type { Account } from '../../ai-providers/src/api'
 import type { LocalKind, ProviderKind } from '../../ai-providers/src/api'
 import { unawaited } from '@orden/contracts'
-import { invoke, isDesktop, openExternal } from '../../platform/src/api'
+import { isDesktop, openExternal } from '../../platform/src/api'
 import type { Compatible, Plan } from './catalog'
 
 export type Connecting =
@@ -36,11 +36,11 @@ async function withModel(account: Account): Promise<void> {
 export async function signInWith(plan: Plan): Promise<Connecting> {
   const kind = signInKind(plan)
   if (!kind) return { state: 'failed', said: 'Could not sign in.' }
-  const { plans } = await (await import('../../ai-providers/src/api')).localCli()
+  const { chatgptPlan, localCli } = await import('../../ai-providers/src/api')
+  const { plans } = await localCli()
   if (kind === 'chatgpt') {
     try {
-      await invoke('chatgpt_sign_in')
-      await plans.checkChatgpt()
+      await (await chatgptPlan()).signInToPlan()
       const { account } = await accountOf('chatgpt')
       unawaited(withModel(account).catch(() => undefined))
       return { state: 'in', id: account.id }

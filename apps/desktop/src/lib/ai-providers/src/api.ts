@@ -7,7 +7,7 @@ export type { Api, Attachment, AutoCompact, Command, Compaction, Draft, Effort }
 export type { Engine, EngineEvent, Goal, GoalState, ModelInfo, NoticeCode } from './chat/types'
 export type { Part, Question, Stop, Thread, ThreadHead, ToolOutput, ToolState, Turn } from './chat/types'
 export type { Usage } from './chat/types'
-export { complete, listModels, wasStopped } from './complete'
+export { complete, keyFor, listModels, signedIn, wasStopped } from './complete'
 export { providerFetch } from './fetching'
 export { canTranscribe, transcriberNow } from './hears'
 export { forgetCopies, forgetKey, hasKey, keysMoved as onKeysMoved } from './keys'

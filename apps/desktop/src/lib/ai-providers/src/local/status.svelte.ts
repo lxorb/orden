@@ -1,6 +1,8 @@
 import { unawaited } from '@orden/contracts'
-import { invoke, waited } from '../../../platform/src/api'
+import { invoke, isRecord, isString, waited } from '../../../platform/src/api'
 import type { LocalKind } from '../providers'
+import { ai } from '../store.svelte'
+import { nameIn } from '../vault/shelf'
 import type { Limit } from './heard'
 import { saidIn, type Standing, standingOf } from './standing'
 
@@ -12,7 +14,7 @@ interface Plan extends Standing {
 }
 export interface LocalAccount {
   id: string
-  kind: LocalKind
+  kind: LocalKind | 'chatgpt'
 }
 const unasked = (): Plan => ({
   state: 'unknown',
@@ -23,32 +25,31 @@ const unasked = (): Plan => ({
   home: null,
 })
 class Plans {
-  local = $state<Record<string, Plan>>({})
-  chatgpt = $state<{ email: string | null } | null | undefined>(undefined)
-  chatgptLimit = $state<Limit | null>(null)
+  private logins = $state<Record<string, Plan>>({})
   private watching = new Set<string>()
+  at(login: string): Plan {
+    return this.logins[login] ?? unasked()
+  }
   of(id: string): Plan {
-    return this.local[id] ?? unasked()
+    return this.at(ai.logins[id] ?? '')
   }
-  async check(account: LocalAccount): Promise<Plan> {
-    const said = await invoke<unknown>('ai_cli_status', {
-      tool: account.kind,
-      account: account.id,
-    }).catch(() => null)
-    const home = (said as { home?: unknown } | null)?.home
-    const now: Plan = {
-      ...standingOf(account.kind, saidIn(said)),
-      limit: this.of(account.id).limit,
-      home: typeof home === 'string' ? home : null,
+  private now(login: string, now: Partial<Plan>): Plan {
+    const plan = { ...this.at(login), ...now }
+    this.logins = { ...this.logins, [login]: plan }
+    return plan
+  }
+  async check({ id, kind }: LocalAccount): Promise<Plan> {
+    const login = await ai.login(id).catch(() => null)
+    if (login === null) return unasked()
+    const name = nameIn(login)
+    if (kind === 'chatgpt') {
+      const said = await invoke<unknown>('chatgpt_account', { name }).catch(() => null)
+      if (!isRecord(said)) return this.signedOut(login)
+      return this.now(login, { state: 'in', account: isString(said.email) ? said.email : null })
     }
-    this.local = { ...this.local, [account.id]: now }
-    return now
-  }
-  async checkChatgpt(): Promise<void> {
-    const said = await invoke<unknown>('chatgpt_account').catch(() => null)
-    const email = (said as { email?: unknown } | null)?.email
-    this.chatgpt =
-      typeof said === 'object' && said !== null ? { email: typeof email === 'string' ? email : null } : null
+    const said = await invoke<unknown>('ai_cli_status', { tool: kind, home: name }).catch(() => null)
+    const home = (said as { home?: unknown } | null)?.home
+    return this.now(login, { ...standingOf(kind, saidIn(said)), home: isString(home) ? home : null })
   }
   watch(account: LocalAccount): void {
     if (this.watching.has(account.id)) return
@@ -62,11 +63,11 @@ class Plans {
     }
     void again()
   }
-  heard(id: string, limit: Limit): void {
-    this.local = { ...this.local, [id]: { ...this.of(id), limit } }
+  heard(login: string, limit: Limit): void {
+    this.now(login, { limit })
   }
-  signedOut(id: string): void {
-    this.local = { ...this.local, [id]: { ...this.of(id), state: 'out' } }
+  signedOut(login: string): Plan {
+    return this.now(login, { state: 'out', account: null, limit: null })
   }
 }
 export const plans = /* @__PURE__ */ new Plans()

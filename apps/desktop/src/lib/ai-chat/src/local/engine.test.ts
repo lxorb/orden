@@ -53,6 +53,7 @@ vi.mock('../../../platform/src/tauri', async (original) => ({
   isDesktop: true,
 }))
 const { createLocalEngine } = await import('./engine')
+const { ai } = await import('../../../ai-providers/src/api')
 const { instructionsKept, standingInstructions } = await import('../store/standing.svelte')
 const { DEFAULT_WINDOW: SEED_WINDOW } = await import('../chat/window')
 const { estimateText } = await import('../chat/usage')
@@ -69,6 +70,12 @@ const GEMINI: Provider & { kind: 'gemini-cli' } = {
   name: 'Gemini CLI',
   model: '',
 }
+const WORK = { ...CLAUDE, id: 'cc-2', name: 'Work', own: true as const }
+const accounts = { accounts: [CLAUDE, WORK, CODEX, GEMINI], active: {}, defaultVendor: '' as const, uses: {} }
+await ai.change(({ tables, ...shelf }) => ({
+  ...shelf,
+  tables: Object.fromEntries(Object.entries(tables).map(([owner, table]) => [owner, { ...table, accounts }])),
+}))
 function thread(provider: Provider, extra: Partial<Thread> = {}): Thread {
   return {
     id: 'thread-1',
@@ -322,7 +329,6 @@ describe('Stop in a program’s session (lxorb/orden-issues#1743)', () => {
 })
 describe('a switch of account', () => {
   test('the next send opens a session in the account now in use, the turns carried', async () => {
-    const work: Provider & { kind: 'claude-code' } = { ...CLAUDE, id: 'cc-2', name: 'Work' }
     let answering: Provider = CLAUDE
     const built = createLocalEngine('claude-code', {
       provider: () => answering,
@@ -331,12 +337,27 @@ describe('a switch of account', () => {
     })
     const on = thread(CLAUDE)
     await send(CLAUDE, on, 'one', built)
-    answering = work
-    await send(work, on, 'two', built)
-    expect(opened.map((one) => one.opening.account)).toEqual(['cc', 'cc-2'])
+    answering = WORK
+    await send(WORK, on, 'two', built)
+    expect(opened.map((one) => one.opening.home)).toEqual([null, ai.logins['cc-2']?.split('/')[1]])
     expect(opened.map((one) => (one.opening.agent as { id: string }).id)).toEqual(['cc', 'cc-2'])
     const seed = opened[1]?.said[0] as { text?: string } | undefined
     expect(seed?.text).toContain('one')
+  })
+  test('a session is of the sign-in it was opened with, also when the next account has the same id', async () => {
+    const built = engine(WORK)
+    const on = thread(WORK)
+    await send(WORK, on, 'one', built)
+    await send(WORK, on, 'two', built)
+    expect(opened).toHaveLength(1)
+    const before = ai.logins['cc-2']
+    await ai.change(({ tables, ...shelf }) => ({
+      ...shelf,
+      tables: Object.fromEntries(Object.entries(tables).map(([owner, table]) => [owner, { ...table, logins: {} }])),
+    }))
+    await send(WORK, on, 'three', built)
+    expect(ai.logins['cc-2']).not.toBe(before)
+    expect(opened.map((one) => one.opening.home)).toEqual([before, ai.logins['cc-2']].map((one) => one?.split('/')[1]))
   })
 })
 describe('a Claude Code thread', () => {
@@ -369,7 +390,7 @@ describe('a Claude Code thread', () => {
       mode: 'approve',
       model: 'opus',
       effort: 'high',
-      account: 'cc',
+      home: null,
       thread: 'thread-1',
       space: 'Notes',
     })

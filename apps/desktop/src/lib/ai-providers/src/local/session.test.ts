@@ -29,6 +29,7 @@ test('what is said to a session reaches it one at a time, in the order it was sa
   const session = await openSession(
     {
       tool: 'codex',
+      login: 'codex/',
       agent: { id: 'cx', name: 'Codex' },
       mode: null,
       model: null,
@@ -60,6 +61,7 @@ test('a session of an account the vault moved to a fresh id goes by the agent ri
   await openSession(
     {
       tool: 'codex',
+      login: 'codex/its-own',
       agent: { id: 'cx-2', name: 'Codex' },
       mode: 'auto',
       model: null,
@@ -69,12 +71,13 @@ test('a session of an account the vault moved to a fresh id goes by the agent ri
   )
   expect(opened.at(-1)).toMatchObject({
     agent: { id: 'cx', name: 'Codex', readerTabs: true },
-    account: 'cx-2',
+    home: 'its-own',
   })
 })
 test('a session opened with only some tools names just those, and an empty list allows none, while one without a list names no list', async () => {
   const opening = {
     tool: 'codex',
+    login: 'codex/',
     agent: { id: 'cx', name: 'Codex' },
     mode: 'auto',
     model: null,
@@ -90,6 +93,7 @@ test('a session opened with only some tools names just those, and an empty list 
 test('a session opened for a thread of a space names the space, and one of no space names none', async () => {
   const opening = {
     tool: 'codex',
+    login: 'codex/',
     agent: { id: 'cx', name: 'Codex' },
     mode: 'auto',
     model: null,

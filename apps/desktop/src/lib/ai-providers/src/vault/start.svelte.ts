@@ -2,30 +2,25 @@ import { untrack } from 'svelte'
 import { account, request } from '../../../accounts/src/api'
 import { everyInFront, whenQuiet, inTurn, log } from '../../../platform/src/api'
 import { isNative, wordSaid } from '../../../platform/src/api'
-import { isLocal } from '../providers'
 import { forgetCopies, keysMoved, placed, readNamed, sweep } from '../keys'
 import { keepMoves } from '../moves'
 import { fingerprint, printIn } from './crypto'
 import { ai } from '../store.svelte'
 import { type Contents, heldBack, only } from './merge'
 import { after } from './removed'
-import { at, clashes, DEVICE, entered, left, renamedIn, tableOf, taken } from './shelf'
+import { at, clashes, DEVICE, entered, left, loginsOf, renamedIn, type Table, tableOf, taken } from './shelf'
 import { Vault, type VaultWorld } from './vault.svelte'
 
 const SETTLE = 800
 const EVERY = 5 * 60_000
-async function signIns(): Promise<Record<string, string>> {
+async function signIns(table: Table): Promise<Record<string, string>> {
   const { plans } = await import('../local/status.svelte')
-  const seen: Record<string, string> = {}
-  for (const one of ai.accounts) {
-    const who = isLocal(one.kind)
-      ? plans.of(one.id).account
-      : one.kind === 'chatgpt'
-        ? (plans.chatgpt?.email ?? null)
-        : null
-    if (who) seen[one.id] = who
-  }
-  return seen
+  return Object.fromEntries(
+    Object.entries(loginsOf(table)).flatMap(([id, login]) => {
+      const who = plans.at(login).account
+      return who ? [[id, who]] : []
+    }),
+  )
 }
 async function whoStayed(after: Contents, moved: Record<string, string>): Promise<Record<string, string>> {
   const who: Record<string, string> = {}
@@ -79,7 +74,7 @@ export const world: VaultWorld = {
       })
       if (key) keys[id] = key
     }
-    return { accounts: table.accounts, keys, seen: await signIns(), unread, table }
+    return { accounts: table.accounts, keys, seen: await signIns(table), unread, table }
   },
   async take(who, to, before, moves, marks) {
     const was = renamedIn(before.table, moves)

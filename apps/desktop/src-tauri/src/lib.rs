@@ -210,6 +210,7 @@ macro_rules! desktop_commands {
             orden_ai::ai_fetch::ai_fetch,
             orden_ai::ai_fetch::ai_fetch_stop,
             orden_secrets::chatgpt::chatgpt_sign_in,
+            orden_secrets::chatgpt::chatgpt_keep,
             orden_secrets::chatgpt::chatgpt_account,
             orden_secrets::chatgpt::chatgpt_token,
             orden_secrets::chatgpt::chatgpt_sign_out,

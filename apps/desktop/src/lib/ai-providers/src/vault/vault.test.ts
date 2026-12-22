@@ -135,12 +135,10 @@ describe('a device signed in to the account', () => {
 describe('an Orden account leaving the device', () => {
   test('takes the AI accounts and keys it kept off the device, and the next account never gets them', async () => {
     const { laptop } = await begun()
-    laptop.vault.seen = { anthropic: 'a@example.com' }
     await laptop.person.removesKey('anthropic')
     await laptop.person.signsOut()
     expect(laptop.machine.accounts).toEqual(NONE)
     expect(laptop.machine.keys).toEqual({})
-    expect(laptop.vault.seen).toEqual({})
     expect(laptop.machine.ring).toEqual({})
     await laptop.person.adds('openai', 'sk-only-here')
     const other = new Server()
@@ -376,6 +374,279 @@ describe('an Orden account leaving the device', () => {
       if (lived) break
     }
     expect(dies).toBeGreaterThan(3)
+  })
+})
+describe('a sign-in to a plan', () => {
+  const [A, B] = ['a@example.com', 'b@example.com']
+  const OUT = { state: 'out', account: null }
+  const into = (account: string) => ({ state: 'in', account })
+  async function signedIn(pc: Device, who: string) {
+    pc.machine.pays = who
+    const plan = await pc.person.signsInToPlan()
+    await pc.person.addsCli()
+    return [plan, await pc.person.addsCli()] as const
+  }
+  async function shows(pc: Device, plan: unknown, cli = plan) {
+    expect(await pc.plan('chatgpt', 'chatgpt')).toMatchObject(plan as object)
+    expect(await pc.plan('claude-code-2', 'claude-code')).toMatchObject(cli as object)
+  }
+  test('is of the one signed in alone, in every window and offline, and is there again when that one is back', async () => {
+    const [first, second] = [new Server(), new Server()]
+    const behind = await device(first)
+    const { machine } = behind
+    const pc = await opened(machine)
+    await pc.refresh()
+    machine.line = 'down'
+    expect(await signedIn(pc, A)).toEqual(['chatgpt', 'claude-code-2'])
+    await shows(pc, into(A))
+    const { home } = pc.standing('claude-code-2')
+    await pc.person.signsOut()
+    await behind.looks()
+    expect(pc.shown()).toEqual([])
+    pc.person.signsIn('u2', second)
+    await Promise.all([pc.refresh(), behind.refresh()])
+    expect(behind.shown()).toEqual([])
+    pc.machine.pays = B
+    await pc.person.addsCli()
+    await pc.person.addsCli()
+    const mine = await pc.person.signsInToPlan()
+    expect(mine).toBe('chatgpt')
+    for (const window of [behind, pc]) {
+      await window.looks()
+      await shows(window, into(B))
+      expect(window.standing('claude-code-2').home).not.toBe(home)
+    }
+    machine.line = 'up'
+    await pc.refresh()
+    expect(pc.seen()).toEqual({ chatgpt: B, 'claude-code-2': B })
+    await pc.person.signsOut()
+    expect(pc.seen()).toEqual({})
+    pc.person.signsIn('u1', first)
+    await pc.refresh()
+    for (const window of [behind, pc]) {
+      await window.looks()
+      await shows(window, into(A))
+      expect(window.standing('claude-code-2').home).toBe(home)
+    }
+    await pc.refresh()
+    expect(first.held().seen).toEqual({ chatgpt: A, 'claude-code-2': A })
+    expect(second.held().seen).toEqual({ chatgpt: B, 'claude-code-2': B })
+    expect([Object.values(machine.tokens).sort(), Object.values(machine.homes).sort()]).toEqual([
+      [A, B],
+      [A, B],
+    ])
+  })
+  test('that no one has made is out, whoever had one of the same name', async () => {
+    const [first, second] = [new Server(), new Server()]
+    second.put(text([...added(added(claudes, 'claude-code').state, 'chatgpt').state.accounts], {}))
+    const pc = await device(first)
+    await pc.refresh()
+    await signedIn(pc, A)
+    pc.person.signsIn('u2', second)
+    await pc.refresh()
+    expect(ids(pc)).toEqual(['claude-code', 'claude-code-2', 'chatgpt'])
+    await shows(pc, OUT)
+    await pc.refresh()
+    expect(second.contents).not.toContain(A)
+  })
+  test('goes from the device with its account and no other does, once it can', async () => {
+    const [first, second] = [new Server(), new Server()]
+    const pc = await device(first)
+    await pc.refresh()
+    await signedIn(pc, A)
+    await pc.refresh()
+    await pc.person.signsOut()
+    pc.person.signsIn('u2', second)
+    await pc.refresh()
+    const [plan, cli] = await signedIn(pc, B)
+    pc.machine.homes['claude-code-9'] = 'nobody Orden knows'
+    const { logins } = pc.machine.table
+    const [token, home] = [plan, cli].map((id) => logins[id]?.split('/')[1] ?? '')
+    pc.machine.goesSilent(token ?? '', home ?? '')
+    await pc.person.removes(plan)
+    await pc.person.removes(cli)
+    expect(Object.values(pc.machine.tokens)).toEqual([A, B])
+    pc.machine.bad.clear()
+    const again = await opened(pc.machine)
+    await again.refresh()
+    await again.refresh()
+    expect(Object.values(pc.machine.tokens)).toEqual([A])
+    expect(Object.values(pc.machine.homes)).toEqual([A, 'nobody Orden knows'])
+    expect(pc.machine.shelf.loose).toEqual([])
+  })
+  test('made on the device before does not meet the one the account has', async () => {
+    const first = new Server()
+    const pc = await device(first)
+    await pc.refresh()
+    await signedIn(pc, A)
+    await pc.refresh()
+    await pc.person.signsOut()
+    await signedIn(pc, B)
+    pc.person.signsIn('u1', first)
+    await pc.refresh()
+    await shows(pc, into(A))
+    expect(await pc.plan(pc.movedTo('chatgpt'), 'chatgpt')).toMatchObject(into(B))
+    expect(await pc.plan(pc.movedTo('claude-code-2'), 'claude-code')).toMatchObject(into(B))
+  })
+  test('ended here is out, and one made anew leaves nothing of the one before', async () => {
+    const pc = await device(new Server())
+    const [plan] = await signedIn(pc, A)
+    await pc.person.signsOutOfPlan(plan)
+    expect(await pc.plan(plan, 'chatgpt')).toMatchObject(OUT)
+    pc.machine.pays = B
+    await pc.person.signsInToPlan(plan)
+    expect(await pc.person.signsInToPlan(plan)).toBe(plan)
+    expect(await pc.plan(plan, 'chatgpt')).toMatchObject(into(B))
+    expect(Object.values(pc.machine.tokens)).toEqual([B])
+  })
+  test('is kept on the device only once a table names it, whatever step dies', async () => {
+    for (const again of [false, true]) {
+      for (let dies = 0; ; dies++) {
+        const pc = await device(new Server())
+        await pc.refresh()
+        const id = again ? await pc.person.signsInToPlan() : undefined
+        pc.machine.pays = B
+        const lived = await diesAt(pc.machine, dies, () => pc.person.signsInToPlan(id))
+        const where = `step ${dies}`
+        const { tokens, table } = pc.machine
+        const login = table.logins.chatgpt?.split('/')[1]
+        expect([[], [login]], where).toContainEqual(Object.keys(tokens))
+        if (lived) break
+      }
+    }
+  })
+  async function meanwhile(pc: Device, id: string | undefined, happens: () => Promise<unknown>) {
+    const asked = new Promise<() => void>((opens) => {
+      pc.machine.browser = () => new Promise<void>((done) => opens(done))
+    })
+    const signing = pc.person.signsInToPlan(id).catch(String)
+    const answer = await asked
+    await happens()
+    answer()
+    expect(await signing).toBe('Error: stopped')
+  }
+  test('that ends after its person left is theirs, and the next one sees nothing of it', async () => {
+    for (const again of [false, true]) {
+      const [first, second] = [new Server(), new Server()]
+      const pc = await device(first)
+      await pc.refresh()
+      const id = again ? await pc.person.signsInToPlan() : undefined
+      await meanwhile(pc, id, async () => {
+        await pc.person.signsOut()
+        pc.person.signsIn('u2', second)
+        await pc.refresh()
+      })
+      await pc.refresh()
+      expect(pc.shown()).toEqual([])
+      expect(second.contents ?? '').not.toContain(A)
+      await pc.person.signsOut()
+      pc.person.signsIn('u1', first)
+      await pc.refresh()
+      expect(await pc.plan('chatgpt', 'chatgpt')).toMatchObject(into(A))
+    }
+  })
+  test('to an account removed meanwhile is not kept', async () => {
+    const pc = await device(new Server())
+    const id = await pc.person.signsInToPlan()
+    await meanwhile(pc, id, () => pc.person.removes(id))
+    expect([pc.machine.tokens, pc.shown()]).toEqual([{}, []])
+  })
+  test('is the one a question began with to its end, whoever is in by then', async () => {
+    const pc = await device(new Server())
+    await pc.refresh()
+    const id = await pc.person.signsInToPlan()
+    const asked = await pc.asks(id)
+    await pc.person.signsOut()
+    pc.person.signsIn('u2', new Server())
+    await pc.refresh()
+    pc.machine.pays = B
+    await pc.person.signsInToPlan()
+    expect(await pc.tokenOf(asked)).toBe(`token of ${A}`)
+    pc.refused(asked)
+    expect(pc.standing(id)).toMatchObject(into(B))
+  })
+  const claudes = added(NONE, 'claude-code').state
+  test.each(['before accounts had owners', 'since accounts have owners'])(
+    'that an older version left with no account, %s, goes from the device',
+    async (when) => {
+      const machine = new Machine(new Server())
+      if (when.startsWith('since')) {
+        machine.keep(JSON.stringify({ ...claudes, names: {}, owner: 'u1', others: {}, loose: [], came: {} }))
+      } else await machine.wasOlder(claudes, {})
+      machine.tokens = { refresh: A }
+      const pc = await opened(machine)
+      await pc.refresh()
+      expect([machine.tokens, machine.shelf.loose]).toEqual([{}, []])
+    },
+  )
+  const three = added(added(claudes, 'claude-code').state, 'chatgpt').state
+  test.each([
+    ['u1', 'before accounts had owners'],
+    ['u1', 'since accounts have owners'],
+    [null, 'before accounts had owners'],
+    [null, 'since accounts have owners'],
+  ])('that an older version made while %s was in, %s, stays theirs, whatever step dies', async (who, when) => {
+    for (let dies = 0; ; dies++) {
+      const [first, second] = [new Server(), new Server()]
+      const machine = new Machine(first)
+      machine.who = who
+      if (when.startsWith('since')) {
+        machine.keep(JSON.stringify({ ...three, names: {}, owner: who ?? '', others: {}, loose: [], came: {} }))
+      } else await machine.wasOlder(three, {})
+      machine.tokens = { refresh: A }
+      machine.homes = { 'claude-code-2': A, 'claude-code-9': 'nobody Orden knows' }
+      const lived = await diesAt(machine, dies, async () => {
+        const pc = await opened(machine)
+        await pc.refresh()
+        await (who ? pc.person.signsOut() : undefined)
+      })
+      const where = `step ${dies}`
+      if (who) {
+        const pc = await opened(machine)
+        pc.person.signsIn('u2', second)
+        await pc.refresh()
+        expect(pc.shown(), where).toEqual([])
+        expect(second.contents ?? '', where).not.toContain(A)
+        await pc.person.signsOut()
+        pc.person.signsIn('u1', first)
+      }
+      const again = await opened(machine)
+      await again.refresh()
+      await shows(again, into(A))
+      expect([machine.tokens, machine.homes], where).toEqual([
+        { refresh: A },
+        { 'claude-code-2': A, 'claude-code-9': 'nobody Orden knows' },
+      ])
+      if (lived) break
+    }
+  })
+  test('removed or left is whole or gone, whatever step dies', async () => {
+    for (let dies = 0; ; dies++) {
+      const [first, second] = [new Server(), new Server()]
+      const pc = await device(first)
+      await pc.refresh()
+      const [plan] = await signedIn(pc, A)
+      await pc.refresh()
+      const lived = await diesAt(pc.machine, dies, async () => {
+        await pc.person.removes(plan)
+        await pc.looks()
+        await pc.person.signsOut()
+      })
+      const where = `step ${dies}`
+      const again = await opened(pc.machine)
+      again.person.signsIn('u2', second)
+      await again.refresh()
+      expect(again.shown(), where).toEqual([])
+      again.person.signsIn('u1', first)
+      await again.refresh()
+      await again.refresh()
+      const { accounts, logins } = pc.machine.table
+      const held = accounts.accounts.some(({ id }) => id === plan)
+      expect(Object.values(pc.machine.tokens), where).toEqual(held ? [A] : [])
+      expect(Object.values(pc.machine.homes), where).toEqual([A])
+      expect(Object.keys(logins).length, where).toBe(held ? 2 : 1)
+      if (lived) break
+    }
   })
 })
 describe('a window that has not heard who is signed in now', () => {

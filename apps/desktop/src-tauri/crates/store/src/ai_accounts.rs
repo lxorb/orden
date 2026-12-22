@@ -58,33 +58,14 @@ pub fn write(root: &Path, text: &str, over: &str) -> Result<String, String> {
     })
 }
 #[cfg(desktop)]
-pub fn has_own_home(root: &Path, id: &str, kind: &str) -> Result<bool, String> {
-    if !matches!(kind, "claude-code" | "codex" | "gemini-cli") {
-        return Ok(false);
-    }
-    let kept = ACCOUNTS.read(root)?;
-    if kept.is_empty() {
-        return Ok(false);
-    }
-    let account = kept
-        .get("accounts")
-        .and_then(Value::as_array)
-        .and_then(|all| all.iter().find(|one| one.get("id").and_then(Value::as_str) == Some(id)));
-    match account {
-        None => Err(format!("{id} is not an account")),
-        Some(one) => Ok(one.get("kind").and_then(Value::as_str) == Some(kind)
-            && one.get("own").and_then(Value::as_bool) == Some(true)),
-    }
-}
-#[cfg(desktop)]
-pub fn home_dir(root: &Path, id: &str) -> Result<PathBuf, String> {
-    let fits = !id.is_empty()
-        && id.len() <= 64
-        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+pub fn home_dir(root: &Path, name: &str) -> Result<PathBuf, String> {
+    let fits = !name.is_empty()
+        && name.len() <= 64
+        && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
     if fits {
-        Ok(root.join("homes").join(id))
+        Ok(root.join("homes").join(name))
     } else {
-        Err(format!("{id} is not an account"))
+        Err(format!("{name} is not a sign-in"))
     }
 }
 #[tauri::command(async)]
@@ -149,23 +130,6 @@ mod tests {
         assert_eq!(write(&root, r#"{"a":3}"#, &first), Err("stale".to_owned()));
         assert_eq!(write(&root, r#"{"a":4}"#, ""), Err("stale".to_owned()));
         assert_eq!(read(&root).expect("read").text.as_deref(), Some(r#"{"a":2}"#));
-        let _ = fs::remove_dir_all(&root);
-    }
-    #[cfg(desktop)]
-    #[test]
-    fn only_a_second_sign_in_to_that_program_has_a_home_of_its_own() {
-        let root = folder("homes");
-        let text = r#"{"accounts":[
-            {"id":"claude-code","kind":"claude-code","name":"","model":""},
-            {"id":"claude-code-2","kind":"claude-code","name":"","model":"","own":true},
-            {"id":"anthropic","kind":"anthropic","name":"","model":"","own":true}
-        ]}"#;
-        write(&root, text, "").expect("written");
-        assert_eq!(has_own_home(&root, "claude-code", "claude-code"), Ok(false));
-        assert_eq!(has_own_home(&root, "claude-code-2", "claude-code"), Ok(true));
-        assert_eq!(has_own_home(&root, "claude-code-2", "codex"), Ok(false));
-        assert_eq!(has_own_home(&root, "anthropic", "anthropic"), Ok(false));
-        assert!(has_own_home(&root, "nobody", "claude-code").is_err());
         let _ = fs::remove_dir_all(&root);
     }
     #[cfg(desktop)]

@@ -4,12 +4,15 @@ const asked = vi.hoisted(() => {
   const answer: unknown = null
   return { calls: [] as unknown[], answer }
 })
-vi.mock('../../platform/src/tauri', () => ({
+vi.mock('../../platform/src/tauri', async (original) => ({
+  ...(await original<object>()),
+  isDesktop: true,
   invoke: (command: string, args: unknown) => {
     asked.calls.push({ command, args })
     return Promise.resolve(asked.answer)
   },
 }))
+const { ai } = await import('./api')
 const { usage, weeklyIn } = await import('./usage.svelte')
 const CLAUDE = {
   subscription_type: 'max',
@@ -55,24 +58,35 @@ describe('the weekly usage', () => {
   })
 })
 describe('reading the usage', () => {
-  beforeEach(() => {
+  const work = { id: 'claude-code-2', kind: 'claude-code' } as const
+  async function anew() {
+    for (const { id } of ai.accounts) ai.remove(id)
+    await ai.written()
+    ai.add('claude-code')
+    ai.add('claude-code')
+    await ai.written()
     asked.calls = []
+  }
+  beforeEach(async () => {
     asked.answer = null
-    usage.forget('claude-code')
-    usage.forget('anthropic')
+    await anew()
   })
-  test('asks the program of that account and keeps its week', async () => {
+  test('asks the program of that account and keeps its week for that sign-in alone', async () => {
     asked.answer = CLAUDE
-    await usage.look({ id: 'claude-code', kind: 'claude-code' }, true)
-    expect(asked.calls).toEqual([{ command: 'ai_cli_usage', args: { tool: 'claude-code', account: 'claude-code' } }])
-    expect(usage.of('claude-code')?.used).toBe(92)
+    await usage.look(work, true)
+    const home = ai.logins[work.id]?.split('/')[1]
+    expect(asked.calls).toEqual([{ command: 'ai_cli_usage', args: { tool: 'claude-code', home } }])
+    expect(home).toHaveLength(36)
+    expect(usage.of(work.id)?.used).toBe(92)
+    await anew()
+    expect(usage.of(work.id)).toBeNull()
   })
   test('asks again only after a while unless pressed', async () => {
     asked.answer = CLAUDE
-    await usage.look({ id: 'claude-code', kind: 'claude-code' })
-    await usage.look({ id: 'claude-code', kind: 'claude-code' })
+    await usage.look(work)
+    await usage.look(work)
     expect(asked.calls).toHaveLength(1)
-    await usage.look({ id: 'claude-code', kind: 'claude-code' }, true)
+    await usage.look(work, true)
     expect(asked.calls).toHaveLength(2)
   })
   test('never asks for an API key account', async () => {

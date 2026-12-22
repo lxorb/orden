@@ -2,6 +2,7 @@ import {
   type LocalKind,
   isLocal,
   onMoves,
+  signedIn,
   type Provider,
   type ProviderKind,
   type Api,
@@ -94,10 +95,10 @@ export function createApiEngine(setup: Setup): Engine {
     moves++
     for (const one of moved) listed.delete(one.from)
   })
-  function providerOf(thread: Thread): Provider {
+  async function providerOf(thread: Thread): Promise<Provider> {
     const provider = setup.provider(thread.provider)
     if (!provider || !apiOf(provider.kind)) throw new Error('That provider is not set up yet.')
-    return provider
+    return await signedIn(provider)
   }
   async function modelOf(provider: Provider, id: string): Promise<ModelInfo> {
     let models = listed.get(provider.id)
@@ -121,7 +122,7 @@ export function createApiEngine(setup: Setup): Engine {
     let provider: Provider
     let api: Api
     try {
-      provider = providerOf(thread)
+      provider = await providerOf(thread)
       api = apiOf(provider.kind) ?? 'completions'
     } catch (error) {
       on({ type: 'done', stop: 'error', error: errorText(error) })
@@ -131,7 +132,7 @@ export function createApiEngine(setup: Setup): Engine {
     let model = await modelOf(provider, thread.model)
     thread.effort = within(thread.effort, model.efforts)
     if (shouldCompact(thread.usage, estimate(message), thread.autocompact)) {
-      await compact(thread, undefined, signal).catch(() => undefined)
+      await compactBy(provider, thread, undefined, signal).catch(() => undefined)
     }
     const switched = lastModel(thread)
     const context = allows(thread, 'get_context') ? await tools.context(provider, thread.id).catch(() => '') : ''
@@ -413,8 +414,7 @@ export function createApiEngine(setup: Setup): Engine {
       unhear?.()
     })
   }
-  async function compact(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<void> {
-    const provider = providerOf(thread)
+  async function compactBy(provider: Provider, thread: Thread, focus: string | undefined, signal: AbortSignal) {
     const api = apiOf(provider.kind) ?? 'completions'
     const model = await modelOf(provider, thread.model)
     const listing = given(
@@ -436,7 +436,9 @@ export function createApiEngine(setup: Setup): Engine {
       list?.push(text)
       return Promise.resolve(!!list)
     },
-    compact,
+    async compact(thread, focus, signal) {
+      await compactBy(await providerOf(thread), thread, focus, signal)
+    },
   }
 }
 function spend(thread: Thread, usage: Usage): void {
