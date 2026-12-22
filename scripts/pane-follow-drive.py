@@ -100,8 +100,7 @@ def main() -> int:
     wrong: list[str] = []
     try:
         app = endpoint(config, process.pid, secret)
-        if app.until("orden.workspace ? true : null", 90) is not True:
-            raise SystemExit("the app never answered")
+        app.up()
         forward(app, process.pid)
         time.sleep(2)
         stage = app.eval(STAGE % json.dumps(url))

@@ -941,9 +941,13 @@ impl<T: UserEvent> WinitCefApp<T> {
       move |mut request_context| {
         request_context::apply_theme_scheme(request_context.as_ref(), theme);
 
-        // Create with an inert document so the BrowserHost exists before the real
+        // Create without the real URL so the BrowserHost exists before the real
         // navigation; the real URL is loaded once the document-start script is set.
-        let initial_url = CefString::from(INITIAL_LOAD_URL);
+        let initial_url = CefString::from(created_with(
+          &real_initial_url,
+          &custom_protocol_scheme,
+          &custom_scheme_domain_names,
+        ));
         let mut create = || {
           cef::browser_host_create_browser_sync(
             Some(&window_info),
@@ -2479,6 +2483,36 @@ fn devtools_initialization_script_source(
   Some(source)
 }
 
+fn waits_for_its_scripts(
+  initial_url: &str,
+  custom_protocol_scheme: &str,
+  custom_scheme_domain_names: &[String],
+) -> bool {
+  Url::parse(initial_url).is_ok_and(|url| {
+    let own = url.scheme() == custom_protocol_scheme
+      && custom_scheme_domain_names
+        .iter()
+        .any(|name| Some(name.as_str()) == url.host_str());
+    matches!(url.scheme(), "http" | "https") && !own
+  })
+}
+
+fn created_with(
+  initial_url: &str,
+  custom_protocol_scheme: &str,
+  custom_scheme_domain_names: &[String],
+) -> &'static str {
+  if waits_for_its_scripts(
+    initial_url,
+    custom_protocol_scheme,
+    custom_scheme_domain_names,
+  ) {
+    INITIAL_LOAD_URL
+  } else {
+    ""
+  }
+}
+
 fn register_initialization_scripts(
   browser: &Browser,
   initialization_scripts: &[CefInitScript],
@@ -2508,12 +2542,19 @@ fn register_initialization_scripts(
   })
   .to_string();
 
-  pending_initial_loads
-    .lock()
-    .unwrap()
-    .insert(message_id, (browser.clone(), initial_url));
+  let waits = waits_for_its_scripts(
+    &initial_url,
+    custom_protocol_scheme,
+    custom_scheme_domain_names,
+  );
+  if waits {
+    pending_initial_loads
+      .lock()
+      .unwrap()
+      .insert(message_id, (browser.clone(), initial_url));
+  }
   if host.send_dev_tools_message(Some(message.as_bytes())) == 1 {
-    Ok(true)
+    Ok(waits)
   } else {
     pending_initial_loads.lock().unwrap().remove(&message_id);
     Ok(false)
@@ -2538,11 +2579,11 @@ fn post_load_initial_url(browser: Browser, initial_url: String) {
   cef::post_task(sys::cef_thread_id_t::TID_UI.into(), Some(&mut task));
 }
 
-// Browsers are created with an inert internal document so the BrowserHost exists
-// before the app's real first navigation starts. That gives us a chance to
-// register the CDP document-start script for remote/cross-site navigations; the
-// custom-protocol path still injects into HTML because CEF does not apply this
-// CDP hook to those documents reliably.
+// A browser whose first page comes from the network is created with an inert internal
+// document so the BrowserHost exists before the real first navigation starts. That
+// gives us a chance to register the CDP document-start script; the custom-protocol
+// path injects into HTML because CEF does not apply this CDP hook to those documents
+// reliably, so its page is the browser's first document.
 //
 // The real load is posted as a CEF UI task instead of performed inline. This
 // keeps the browser creation/CDP setup stack from re-entering navigation.
@@ -2588,6 +2629,32 @@ fn load_initial_url(browser: &Browser, initial_url: &str) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn only_a_page_from_the_network_waits_for_its_scripts_behind_another_document() {
+    let own = ["tauri.localhost".to_string(), "asset.localhost".to_string()];
+    let waits = |url: &str| waits_for_its_scripts(url, "http", &own);
+    for at_once in [
+      "http://tauri.localhost/",
+      "http://tauri.localhost/quick-add.html",
+      "tauri://localhost/",
+      "about:blank",
+      "file:///tmp/orden-print-1.html",
+      "chrome-extension://dbjlfjaacppnhejbdmdjclmlnfbnammi/popup.html",
+    ] {
+      assert!(!waits(at_once), "{at_once} waits for an answer it has no need of");
+      assert_eq!(created_with(at_once, "http", &own), "", "{at_once} is not the first document");
+    }
+    for remote in [
+      "http://localhost:1420/",
+      "https://tauri.localhost/",
+      "http://tauri.localhost.example.org/",
+      "https://example.org/",
+    ] {
+      assert!(waits(remote), "{remote} loads before its scripts are known");
+      assert_eq!(created_with(remote, "http", &own), INITIAL_LOAD_URL);
+    }
+  }
 
   #[test]
   fn offscreen_background_is_transparent_only_on_request() {

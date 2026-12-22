@@ -114,8 +114,7 @@ def main() -> int:
     process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent))
     try:
         app = endpoint(config, process.pid, secret, 20)
-        if app.until("orden.workspace ? true : null", 90) is not True:
-            raise SystemExit("the app never came up")
+        app.up()
         time.sleep(2)
         forward(app, process.pid)
         wrong = drive(app, url, other)

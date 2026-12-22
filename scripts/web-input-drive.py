@@ -469,8 +469,7 @@ def main() -> int:
     shown = "orden.pages.each().some(([id, one]) => id === %s && one.shown && one.sent && one.sent.visible) || null"
     try:
         app = endpoint(config, process.pid, secret)
-        if app.until("orden.workspace ? true : null", 90) is not True:
-            raise SystemExit("the app never answered")
+        app.up()
         forward(app, process.pid)
         time.sleep(2)
         web = app.eval(f"const ws = orden.workspace; const web = ws.openPage({json.dumps(url + '/input')}); ws.activate(web); return web")

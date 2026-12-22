@@ -220,12 +220,10 @@ def main() -> int:
     wrong: list[str] = []
     try:
         app = endpoint(config, process.pid, secret, 8)
-        if app.until("orden.workspace ? true : null", 90) is not True:
-            raise SystemExit("the app never answered")
+        app.up()
         app.eval(f"localStorage.setItem({json.dumps(STILL[0])}, {json.dumps(STILL[1])}); setTimeout(() => location.reload(), 100); return true")
         time.sleep(3)
-        if app.until("orden.workspace ? true : null", 90) is not True:
-            raise SystemExit("the app never answered after it was reloaded with tabs that hold still")
+        app.up()
         time.sleep(2)
         tabs: dict[str, str] = {}
         for name in COLOURS:

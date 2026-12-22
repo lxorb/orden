@@ -118,8 +118,7 @@ def main() -> int:
     wrong: list[str] = []
     try:
         app = endpoint(config, process.pid, secret)
-        if app.until("orden.workspace ? true : null", 90) is not True:
-            raise SystemExit("the app never answered")
+        app.up()
         app.eval(WATCH)
         web = app.eval(f"const ws = orden.workspace; const web = ws.openPage({json.dumps(url)}); ws.activate(web); return web")
         if not isinstance(web, str) or not isinstance(app.until(PANE % json.dumps(web), 40), dict):

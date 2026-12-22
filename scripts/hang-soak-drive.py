@@ -40,7 +40,7 @@ from typing import Any, Callable
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import App, at_prompt, config_of, endpoint, shells_ended  # noqa: E402
+from native_app import App, at_prompt, config_of, endpoint, shells_ended, stacks  # noqa: E402
 from probe_app import main_window  # noqa: E402
 import tab_press  # noqa: E402
 
@@ -158,45 +158,9 @@ def forward(pid: int) -> None:
         u32.keybd_event(0x12, 0, 0, 0)
         u32.SetForegroundWindow(hwnd)
         u32.keybd_event(0x12, 0, 2, 0)
-def cdb() -> pathlib.Path | None:
-    roots = [os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), os.environ.get("ProgramFiles", r"C:\Program Files")]
-    arch = "arm64" if os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() == "ARM64" else "x64"
-    for root in roots:
-        found = pathlib.Path(root) / "Windows Kits" / "10" / "Debuggers" / arch / "cdb.exe"
-        if found.is_file():
-            return found
-    return None
-def renderers(pid: int) -> list[tuple[int, str]]:
-    said = subprocess.run(
-        ["powershell", "-NoProfile", "-Command",
-         f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}' | ForEach-Object {{ \"$($_.ProcessId)`t$($_.CommandLine)\" }}"],
-        capture_output=True, text=True, check=False, timeout=60,
-    ).stdout
-    found = []
-    for line in said.splitlines():
-        child, _, line_said = line.partition("\t")
-        kind = next((part.split("=", 1)[1] for part in line_said.split() if part.startswith("--type=")), "")
-        if child.strip().isdigit():
-            found.append((int(child), kind or "?"))
-    return found
-def stacks(pid: int, exe: pathlib.Path, into: pathlib.Path) -> None:
-    debugger = cdb()
-    if debugger is None:
-        into.write_text("no cdb on this machine\n", encoding="utf-8")
-        return
+def keep_stacks(pid: int, exe: pathlib.Path, into: pathlib.Path) -> None:
     symbols = f"srv*{tempfile.gettempdir()}\\symbols*https://msdl.microsoft.com/download/symbols;{exe.parent}"
-    with open(into, "w", encoding="utf-8") as kept:
-        for one, kind in [(pid, "orden"), *renderers(pid)]:
-            kept.write(f"==== {one} {kind}\n")
-            kept.flush()
-            try:
-                said = subprocess.run(
-                    [str(debugger), "-pv", "-p", str(one), "-y", symbols, "-c", ".reload /f orden.exe; ~*kn 48; q"],
-                    capture_output=True, text=True, check=False, timeout=900,
-                )
-                kept.write(said.stdout[-200_000:])
-            except subprocess.TimeoutExpired:
-                kept.write("cdb took too long\n")
+    into.write_text(stacks(pid, symbols, 900), encoding="utf-8")
 class Run:
     def __init__(self, args: argparse.Namespace, url: str) -> None:
         self.args, self.url = args, url
@@ -212,7 +176,7 @@ class Run:
         return self.config / "logs" if (self.config / "logs").exists() else pathlib.Path(os.environ["LOCALAPPDATA"]) / self.args.identifier / "logs"
     def stuck(self, why: str) -> SystemExit:
         assert self.process is not None
-        stacks(self.process.pid, self.args.exe, self.args.out / "start-stacks.txt")
+        keep_stacks(self.process.pid, self.args.exe, self.args.out / "start-stacks.txt")
         return SystemExit(why)
     def start(self) -> App:
         secret = secrets.token_hex(32)
@@ -226,13 +190,11 @@ class Run:
         self.process = subprocess.Popen([str(self.args.exe)], env=environment, cwd=str(self.args.exe.parent), stdout=self.log, stderr=subprocess.STDOUT)
         self.app = endpoint(self.config, self.process.pid, secret, 30)
         self.starts += 1
-        if self.app.until("return orden.workspace ? true : null", 120) is not True:
-            raise self.stuck("the app's interface never came up")
+        self.app.up(120)
         if self.app.eval(TOLD) == "changed":
             self.app.eval("setTimeout(() => location.reload(), 50); return true")
             time.sleep(3)
-            if self.app.until("return orden.workspace ? true : null", 120) is not True:
-                raise self.stuck("the app's interface never came back after a reload")
+            self.app.up(120)
         self.app.eval(TOLD)
         self.watch = Watch(self.process.pid, self.app)
         self.watch.start()
@@ -267,7 +229,7 @@ class Run:
         into = self.args.out / f"hang-{number}"
         into.mkdir(parents=True, exist_ok=True)
         print(f"::error::hang {number}: the {what} did not answer for {held:.0f} s, while {doing}", flush=True)
-        stacks(self.process.pid, self.args.exe, into / "stacks.txt")
+        keep_stacks(self.process.pid, self.args.exe, into / "stacks.txt")
         self.keep_reports(into / "before")
         self.hangs.append({"what": what, "held": round(held), "doing": doing})
         self.kill()

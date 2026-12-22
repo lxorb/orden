@@ -1,5 +1,6 @@
-import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { ROOT, walk } from './files'
@@ -55,6 +56,28 @@ up.write_text(json.dumps({"port": 4321, "secret": "kept", "eval": False, "pid": 
 found = native_app.endpoint(config, seconds=5)
 print(json.dumps({"said": said, "took": time.monotonic() - began, "port": found.port, "secret": found.secret, "pid": found.pid}))
 `
+const SILENT = `
+import functools, http.server, json, os, pathlib, sys, threading
+sys.path.insert(0, sys.argv[1])
+import native_app
+native_app.App.up = functools.partialmethod(native_app.App.up, 1)
+class Silent(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers["content-length"]))
+        self.send_response(503)
+        self.end_headers()
+        self.wfile.write(b"the window is not listening yet")
+    def log_message(self, *_):
+        pass
+served = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Silent)
+threading.Thread(target=served.serve_forever, daemon=True).start()
+places = native_app.places("orden.silent.probe")
+for one in ("config", "logs"):
+    places[one].mkdir(parents=True)
+(places["logs"] / "orden.log").write_text("the last line of its log")
+(places["config"] / "automation.json").write_text(json.dumps({"port": served.server_address[1], "secret": "s", "eval": True, "pid": os.getpid()}))
+native_app.endpoint(places["config"], os.getpid(), "s", seconds=5)
+`
 describe('a drive waits for the app through native_app.endpoint (lxorb/orden-issues#2096)', () => {
   const sources = [
     ...walk(join(ROOT, 'scripts'), (path) => path.endsWith('.py')),
@@ -80,6 +103,15 @@ describe('a drive waits for the app through native_app.endpoint (lxorb/orden-iss
     expect(said.said).toContain('automation.json is still the one written before the launch')
     expect(said.took).toBeLessThan(30)
     expect([said.port, said.secret, said.pid]).toEqual([4321, 'kept', 7])
+  })
+  test('an app that opens its port and never answers stops the drive there, with its reason and its log (lxorb/orden-issues#2398)', () => {
+    const home = mkdtempSync(join(tmpdir(), 'orden-silent-'))
+    const env = { PATH: process.env.PATH, HOME: home }
+    const ran = spawnSync('python3', ['-c', SILENT, join(ROOT, 'scripts')], { encoding: 'utf8', env })
+    rmSync(home, { recursive: true })
+    expect(ran.status).toBe(1)
+    expect(ran.stderr).toMatch(/^the app never answered in 1 s: .*503 the window is not listening yet.*it still runs/)
+    expect(ran.stdout).toContain('the last line of its log')
   })
 })
 describe('a workflow fails when a drive fails (lxorb/orden-issues#2096)', () => {

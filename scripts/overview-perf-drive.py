@@ -1068,8 +1068,7 @@ def main() -> int:
     try:
         app = endpoint(config, process.pid, secret, 30)
         desk.app = app
-        if app.until("return orden.workspace ? true : null", 90) is not True:
-            raise SystemExit("the app's interface never came up")
+        app.up()
         until = time.monotonic() + 60
         while time.monotonic() < until and not desk.found():
             time.sleep(0.25)

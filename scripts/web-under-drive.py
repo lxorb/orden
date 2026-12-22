@@ -20,7 +20,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from carry_page import PAGE as CARRY_PAGE, carried  # noqa: E402
 from probe_app import main_window, refuse_updating  # noqa: E402
 from fresh_app import ended, fresh  # noqa: E402
-from native_app import App, config_of, endpoint
+from native_app import App, config_of, endpoint, stacks
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 COLOUR = (255, 0, 255)
@@ -270,15 +270,6 @@ def overview(app: App, hwnd: int, hole: tuple[int, int, int, int], out: pathlib.
             wrong.append(f"[overview {name}] frame {index}: the page is drawn over the overview, {open:.2f} out")
     print(f"[overview {name}] {len(frames)} frames, open {[None if o is None else round(o, 2) for o in opens]}", flush=True)
     return wrong
-def stacks(pid: int, out: pathlib.Path) -> None:
-    for root in (r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64", r"C:\Program Files\Windows Kits\10\Debuggers\x64"):
-        cdb = pathlib.Path(root) / "cdb.exe"
-        if cdb.exists():
-            said = subprocess.run([str(cdb), "-p", str(pid), "-pv", "-c", "~*kn 40; q"], capture_output=True, text=True, timeout=300)
-            (out / "stacks.txt").write_text(said.stdout + said.stderr, encoding="utf-8")
-            print(said.stdout[-20000:], flush=True)
-            return
-    print("no debugger on this machine", flush=True)
 def carried_alone(exe: pathlib.Path, identifier: str, secret: str, env: dict[str, str], url: str, out: pathlib.Path) -> list[str]:
     said = open(out / "carry-app.log", "wb")
     process = subprocess.Popen([str(exe)], env=env, cwd=str(exe.parent), stdout=said, stderr=subprocess.STDOUT)
@@ -366,7 +357,7 @@ def main() -> int:
         answering = app.eval("1 + 1")
         if answering != 2:
             hung = user32.IsHungAppWindow(hwnd)
-            stacks(process.pid, args.out)
+            (args.out / "stacks.txt").write_text(stacks(process.pid), encoding="utf-8")
             raise SystemExit(f"the window stopped answering once the page was built (hung: {hung}, alive: {process.poll() is None})")
         pane = app.eval(
             "(() => { const all = orden.pages.each().map(([, one]) => one.sent)"

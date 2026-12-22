@@ -25,8 +25,8 @@ def waited(look: Callable[[], Any], seconds: float = 30, every: float = 0.25) ->
         time.sleep(every)
     return None if isinstance(last, dict) else last
 class App:
-    def __init__(self, port: int, secret: str, patience: float = 20, pid: int = 0) -> None:
-        self.port, self.secret, self.patience, self.pid = port, secret, patience, pid
+    def __init__(self, port: int, secret: str, patience: float = 20, pid: int = 0, config: pathlib.Path | None = None) -> None:
+        self.port, self.secret, self.patience, self.pid, self.config = port, secret, patience, pid, config
     def answer(self, code: str, seconds: float | None = None, verb: str = "eval", args: dict[str, Any] | None = None) -> dict[str, Any]:
         body = json.dumps({"verb": verb, "args": args or {"code": code, "yes": True}, "rest": []}).encode()
         asked = urllib.request.Request(
@@ -46,6 +46,9 @@ class App:
         return said.get("value") if said.get("ok", said.get("status") == "ok") else said
     def until(self, code: str, seconds: float = 30, every: float = 0.25) -> Any:
         return waited(lambda: self.eval(code), seconds, every)
+    def up(self, seconds: float = 90) -> None:
+        if self.until("orden.workspace ? true : null", seconds) is not True:
+            raise SystemExit(f"the app never answered in {seconds:g} s: {unanswered(self)}")
 PRESS = """((what) => {
   const named = (it) => it ? it.tagName.toLowerCase() + String(it.className?.baseVal ?? it.className ?? '').replace(/svelte-\\S+/g, '').trim().split(/\\s+/).filter(Boolean).map((part) => '.' + part).join('') : 'nothing'
   const why = (one) => {
@@ -99,8 +102,9 @@ def endpoint(
             said = json.loads(path.read_text(encoding="utf-8-sig"))
             written = int(said.get("pid") or 0)
             if said.get("port") and said.get("secret") and (not pid or started_by(written, pid)):
-                app = App(int(said["port"]), secret or str(said["secret"]), patience, written)
+                app = App(int(said["port"]), secret or str(said["secret"]), patience, written, config)
                 if tell and said.get("eval"):
+                    app.up()
                     crash_told.told(app.port, app.secret)
                 if pid and key:
                     keyed(pid, app)
@@ -171,6 +175,47 @@ def state(config: pathlib.Path, pid: int) -> str:
     else:
         told.append("it wrote no startup steps")
     return "; ".join(told)
+def unanswered(app: App) -> str:
+    said = app.answer("return true", 40)
+    if app.config is None:
+        return f"asked with 40 s of patience it said {said}"
+    log = places(app.config.name)["logs"] / "orden.log"
+    print("::group::the app never answered: the end of its log, and where its threads are", flush=True)
+    print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]) if log.exists() else f"there is no {log}", flush=True)
+    if sys.platform == "win32":
+        print(stacks(app.pid), flush=True)
+    print("::endgroup::", flush=True)
+    return f"asked with 40 s of patience it said {said}; {state(app.config, app.pid)}"
+def children(pid: int) -> list[tuple[int, str]]:
+    said = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         f"Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}' | ForEach-Object {{ \"$($_.ProcessId)`t$($_.CommandLine)\" }}"],
+        capture_output=True, text=True, check=False, timeout=60,
+    ).stdout
+    found = []
+    for line in said.splitlines():
+        child, _, line_said = line.partition("\t")
+        kind = next((part.split("=", 1)[1] for part in line_said.split() if part.startswith("--type=")), "")
+        if child.strip().isdigit():
+            found.append((int(child), kind or "?"))
+    return found
+def stacks(pid: int, symbols: str = "", seconds: float = 60) -> str:
+    kits = [pathlib.Path(root) / "Windows Kits" / "10" / "Debuggers" for root in (r"C:\Program Files (x86)", r"C:\Program Files")]
+    arch = "arm64" if os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() == "ARM64" else "x64"
+    debugger = next((one for one in (kit / arch / "cdb.exe" for kit in kits) if one.is_file()), None)
+    if debugger is None:
+        return "no cdb on this machine"
+    told = []
+    for one, kind in [(pid, "orden"), *children(pid)]:
+        try:
+            said = subprocess.run(
+                [str(debugger), "-pv", "-p", str(one), *(["-y", symbols] if symbols else []), "-c", ".reload /f orden.exe; ~*kn 48; q"],
+                capture_output=True, text=True, errors="replace", check=False, timeout=seconds,
+            ).stdout[-200_000:]
+        except subprocess.TimeoutExpired:
+            said = "cdb took too long"
+        told.append(f"==== {one} {kind}\n{said}")
+    return "\n".join(told)
 INNER = (
     "const i = window.__TAURI_INTERNALS__;"
     "const at = await i.invoke('plugin:window|inner_position', { label: 'main' });"

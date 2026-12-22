@@ -141,8 +141,7 @@ def launch(exe: pathlib.Path, config: pathlib.Path, spaces: pathlib.Path, debug:
     env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces), "ORDEN_CEF_DEBUG_PORT": str(debug)}
     process = subprocess.Popen([str(exe)], env=env, cwd=str(exe.parent))
     app = endpoint(config, process.pid, secret)
-    if app.until("orden.workspace ? true : null", 90) is not True:
-        raise SystemExit("the app never answered")
+    app.up()
     forward(app, process.pid)
     time.sleep(2)
     return process, app

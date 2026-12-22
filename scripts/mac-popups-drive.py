@@ -440,8 +440,7 @@ def main() -> int:
     drive: Drive | None = None
     try:
         app = endpoint(config, process.pid, secret)
-        if app.until("orden.workspace ? true : null", 90) is not True:
-            raise SystemExit("the app never answered")
+        app.up()
         web = app.eval(f"return orden.workspace.openPage({json.dumps(url)})")
         if not isinstance(web, str):
             raise SystemExit(f"no page opened: {web}")
