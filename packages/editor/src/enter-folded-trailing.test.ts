@@ -37,4 +37,9 @@ describe('Enter at the end of a folded item whose line ends in a space', () => {
     view.dispatch(view.state.replaceSelection('new'))
     expect(view.state.doc.toString()).toBe('1. item\n   - child\n2. new\n3. next')
   })
+  test('and leaves them where they are when the next number is wider', () => {
+    const view = folded('9. item  \n   - child\n10. next', '9. item  ')
+    runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor')
+    expect(view.state.doc.toString()).toBe('9. item\n   - child\n10. \n11. next')
+  })
 })

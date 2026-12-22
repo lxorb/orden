@@ -1,7 +1,7 @@
-import { syntaxTree } from '@codemirror/language'
-import type { EditorState, SelectionRange } from '@codemirror/state'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import type { EditorState, Line, SelectionRange, Text } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
-import { enclosingNamed } from './nodes'
+import { enclosing, enclosingNamed } from './nodes'
 
 const CODE = new Set(['InlineCode', 'CodeText', 'CodeMark', 'CodeInfo', 'FencedCode', 'CodeBlock'])
 export const inCode = (state: EditorState, pos: number, side: -1 | 1 = 1): boolean =>
@@ -56,4 +56,99 @@ export function verbatimBlockAt(state: EditorState, line: { from: number; to: nu
 }
 export function inVerbatimBlock(state: EditorState, line: { from: number; to: number }): boolean {
   return verbatimBlockAt(state, line) !== null
+}
+export interface Place {
+  opens: number
+  words: number
+  beside: string
+  under: string
+}
+const spaced = (lead: string): string => (lead.endsWith('>') ? `${lead} ` : lead)
+export function placeOf(state: EditorState, line: Line): Place {
+  const tree = ensureSyntaxTree(state, line.to, 50) ?? syntaxTree(state)
+  let at = line.from
+  let under = ''
+  let opens: number | null = null
+  for (;;) {
+    const space = /^[ \t]*/.exec(line.text.slice(at - line.from))?.[0] ?? ''
+    at += space.length
+    under += space
+    const mark = tree.resolveInner(at, 1)
+    const quote = mark.name === 'QuoteMark'
+    if (at >= line.to || mark.from !== at || (!quote && mark.name !== 'ListMark')) break
+    const begins = !quote || [...enclosing(mark)].some((node) => node.name === 'Blockquote' && node.from === at)
+    if (begins) opens ??= under.length
+    under += quote ? '>' : ' '.repeat(mark.to - mark.from)
+    at = mark.to
+  }
+  opens ??= under.length
+  return { opens: line.from + opens, words: at, beside: spaced(under.slice(0, opens)), under: spaced(under) }
+}
+export function columnOf(space: string): number {
+  let column = 0
+  for (const character of space) column = character === '\t' ? column + 4 - (column % 4) : column + 1
+  return column
+}
+const QUOTE_MARK = /[ \t]*>[ \t]?/y
+export function quoteEnd(text: string, marks = Infinity): number | null {
+  let at = 0
+  for (let left = marks; left > 0; left--) {
+    QUOTE_MARK.lastIndex = at
+    if (!QUOTE_MARK.test(text)) return marks === Infinity ? at : null
+    at = QUOTE_MARK.lastIndex
+  }
+  return at
+}
+export const TAB_STOP = 4
+const AN_ITEM = /^((?:[ \t]*>)+[ \t]?|)([ \t]*)(?:\d+[.)]|[-*+]) +/u
+export interface Item {
+  quote: number
+  indent: number
+  tabs: boolean
+  column: number
+}
+export function itemOf(text: string): Item | null {
+  const found = AN_ITEM.exec(text)
+  if (!found) return null
+  const quote = found[1]?.length ?? 0
+  const lead = found[2] ?? ''
+  const indent = columnOf(lead)
+  return { quote, indent, tabs: lead.includes('\t'), column: indent + found[0].length - quote - lead.length }
+}
+export function itemAbove(doc: Text, number: number, depth: number): Item | null {
+  for (let at = number - 1; at >= 1; at--) {
+    const text = doc.line(at).text
+    const words = text.slice(quoteEnd(text) ?? 0)
+    if (!words.trim()) continue
+    const item = itemOf(text)
+    if (item && item.indent <= depth) return item
+    if (!item && !/^\s/u.test(words)) return null
+  }
+  return null
+}
+export const tooDeep = (above: Item | null, column: number): boolean => column >= (above?.column ?? 0) + TAB_STOP
+const WORDLESS = new Set(['FencedCode', 'CodeBlock', 'BlockMath', 'FrontMatter'])
+export function takesWords(state: EditorState, ...at: number[]): boolean {
+  return at.every((pos) => {
+    const line = state.doc.lineAt(pos)
+    const block = verbatimBlockAt(state, line)
+    if (!block) return true
+    if (WORDLESS.has(block.name)) return false
+    if (block.name !== 'Table') return block.to <= line.to || (pos > block.from && pos < block.to)
+    const rows = [...block.getChildren('TableHeader'), ...block.getChildren('TableRow')]
+    const row = rows.find((one) => one.from >= line.from && one.from <= line.to)
+    const [open, close] = [row?.firstChild, row?.lastChild]
+    if (!open || !close) return false
+    return (open.name === 'TableCell' || pos > open.from) && (close.name === 'TableCell' || pos < close.to)
+  })
+}
+export function wholeBlocks(state: EditorState, lines: readonly Line[]): Line[] {
+  const numbers = new Set<number>()
+  for (const line of lines) {
+    const block = verbatimBlockAt(state, line)
+    if (block?.name === 'FrontMatter') continue
+    const last = block ? state.doc.lineAt(block.to).number : line.number
+    for (let at = block ? state.doc.lineAt(block.from).number : last; at <= last; at++) numbers.add(at)
+  }
+  return [...numbers].sort((one, other) => one - other).map((number) => state.doc.line(number))
 }

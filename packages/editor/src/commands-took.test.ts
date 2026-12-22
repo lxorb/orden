@@ -72,7 +72,7 @@ const selects = (command: StateCommand, rows: [string, number[]][]) =>
   test.each(rows)('%j', (marked, wanted) => expect(runSelection(command, marked)).toEqual(wanted))
 runs(insertHorizontalRule, [
   ['```\nco|de\nmore\n```\nb', '```\ncode\nmore\n```\n\n---\n\nb'],
-  ['> on|e\n> two\n\nb', '> one\n> two\n\n---\n\n\nb'],
+  ['> on|e\n> two\n\nb', '> one\n>\n> ---\n> \n> two\n\nb'],
   ['[words]', 'words\n\n---\n'],
   ['words|', 'words\n\n---\n'],
   ['words\n|', 'words\n\n---\n'],
@@ -133,10 +133,10 @@ runs(insertCodeFence, [
   ['text|', 'text\n```\n\n```'],
   ['one |two\nthree', 'one \n```\n\n```\ntwo\nthree'],
   ['|two', '```\n\n```\ntwo'],
-  ['- [item]\n- two', '- item\n```\n\n```\n- two'],
-  ['> [quoted]', '> quoted\n```\n\n```'],
+  ['- [item]\n- two', '- item\n  ```\n  \n  ```\n- two'],
+  ['> [quoted]', '> quoted\n> ```\n> \n> ```'],
   ['# [Title]\nwords', '# Title\n```\n\n```\nwords'],
-  ['- it|em', '- item\n```\n\n```'],
+  ['- it|em', '- item\n  ```\n  \n  ```'],
   ['[- one\n- two]', '```\n- one\n- two\n```'],
   ['[one\ntwo]\nthree', '```\none\ntwo\n```\nthree'],
   ['a [word] b', 'a \n```\nword\n```\n b'],
@@ -146,7 +146,7 @@ runs(insertCodeFence, [
 runs(insertMathBlock, [
   ['|', '$$\n\n$$'],
   ['one |two', 'one \n$$\n\n$$\ntwo'],
-  ['1. it[em] b', '1. item b\n$$\n\n$$'],
+  ['1. it[em] b', '1. item b\n   $$\n   \n   $$'],
   ['[one\ntwo]\nthree', '$$\none\ntwo\n$$\nthree'],
 ])
 runs(insertTable(1, 2), [['|', '| Column 1 | Column 2 |\n| --- | --- |\n|     |     |']])
@@ -162,7 +162,7 @@ runs(insertTable(1, 1), [
   ['|\nnext', `${ONE_BY_ONE}\n\nnext`],
 ])
 runs(insertCallout, [
-  ['- [item]', '- item\n> [!NOTE]\n> '],
+  ['- [item]', '- item\n  > [!NOTE]\n  > '],
   ['[hello] world', '> [!NOTE]\n> hello\n\n world'],
   ['one |two', 'one \n> [!NOTE]\n> \n\ntwo'],
   ['[hello]\n\nnext', '> [!NOTE]\n> hello\n\nnext'],

@@ -1,7 +1,7 @@
 export { duplicateBlock, moveBlockDown, moveBlockUp } from './block/commands'
 export { lowerCase, titleCase, upperCase } from './case'
 export { expandSelection, shrinkSelection } from './grow'
-export { indentItems, moveLineOver, outdentItems } from './list-keys'
+export { copyLineOver, indentItems, moveLineOver, outdentItems } from './list-keys'
 export { deleteLine, insertLineAbove, joinLines, reverseLines, sortLines } from './lines'
 export { clearFormatting, highlightAcross, marksAcross } from './marks'
 export { linkedPaste } from './paste-link'

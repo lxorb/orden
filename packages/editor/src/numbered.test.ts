@@ -106,7 +106,7 @@ describe('A numbered list after one of its items changes', () => {
     expect(after('1. |a\n2. b\n3. c', key('Backspace'))).toBe('a\n1. b\n2. c')
   })
   test('begins at one below an item that went into a quote and left its own list behind', () => {
-    expect(after('1. a\n2. b|\n   - c\n3. d', command('paragraph.quote'))).toBe('1. a\n> 2. b\n   - c\n1. d')
+    expect(after('1. a\n2. b|\n   - c\n3. d', command('paragraph.quote'))).toBe('1. a\n> 2. b\n- c\n1. d')
   })
   test.each([
     ['a parenthesis stays one', '1) a|\n2) b', '- [ ] a\n1) b'],

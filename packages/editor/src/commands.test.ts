@@ -111,8 +111,8 @@ describe('a block that holds its lines', () => {
     insertHorizontalRule({ state, dispatch: (one: Transaction) => (next = one.state) })
     expect(next.doc.toString()).toBe('$$\na\nb\n$$\n\n---\n')
   })
-  test('and under a quote, which a line of it does not end', () => {
-    expect(run(insertHorizontalRule, '> on|e\n> two\n\nb')).toBe('> one\n> two\n\n---\n\n\nb')
+  test('and between the lines of a quote, which it does not end', () => {
+    expect(run(insertHorizontalRule, '> on|e\n> two\n\nb')).toBe('> one\n>\n> ---\n> \n> two\n\nb')
   })
   test('a line moved with part of a table selected goes nowhere', () => {
     const doc = `words\n\n${TABLE}`
@@ -269,9 +269,9 @@ describe('line prefixes', () => {
     expect(apply(toggleOrderedList, doc, 0, doc.length).doc).toBe('1. a\n   > x\n   >\n   > y')
   })
   test('takes an item off without taking its children or its later paragraphs out of the list', () => {
-    expect(at(toggleBulletList, '- a\n    - b', 0)).toBe('a\n  - b')
+    expect(at(toggleBulletList, '- a\n    - b', 0)).toBe('a\n- b')
     expect(at(toggleOrderedList, '10. a\n    - b', 0)).toBe('a\n- b')
-    expect(at(toggleBulletList, '- a\n\n    b', 0)).toBe('a\n\n  b')
+    expect(at(toggleBulletList, '- a\n\n    b', 0)).toBe('a\n\nb')
   })
   test('numbers the items after a first item that is taken off from one', () => {
     expect(at(toggleOrderedList, '1. a\n2. b\n3. c', 0)).toBe('a\n1. b\n2. c')
@@ -302,7 +302,7 @@ describe('line prefixes', () => {
   })
   test('takes off a whole loose nested list without making code of its deeper items', () => {
     const doc = '- a\n\n    - b'
-    expect(apply(toggleBulletList, doc, 0, doc.length).doc).toBe('a\n\n  b')
+    expect(apply(toggleBulletList, doc, 0, doc.length).doc).toBe('a\n\nb')
   })
   test('leaves the code, tables and wrapped lines inside items alone', () => {
     const fenced = '- a\n  ```\n  x\n  ```\n- b'
@@ -372,12 +372,12 @@ describe('blocks', () => {
     expect(run(insertHorizontalRule, '|')).toBe('---\n')
   })
   test('goes below a line of structure rather than splitting it', () => {
-    expect(run(insertCodeFence, '- [item]\n- two')).toBe('- item\n```\n\n```\n- two')
-    expect(run(insertCodeFence, '> [quoted]')).toBe('> quoted\n```\n\n```')
+    expect(run(insertCodeFence, '- [item]\n- two')).toBe('- item\n  ```\n  \n  ```\n- two')
+    expect(run(insertCodeFence, '> [quoted]')).toBe('> quoted\n> ```\n> \n> ```')
     expect(run(insertCodeFence, '# [Title]\nwords')).toBe('# Title\n```\n\n```\nwords')
-    expect(run(insertMathBlock, '1. it[em] b')).toBe('1. item b\n$$\n\n$$')
-    expect(run(insertCodeFence, '- it|em')).toBe('- item\n```\n\n```')
-    expect(run(insertCallout, '- [item]')).toBe('- item\n> [!NOTE]\n> ')
+    expect(run(insertMathBlock, '1. it[em] b')).toBe('1. item b\n   $$\n   \n   $$')
+    expect(run(insertCodeFence, '- it|em')).toBe('- item\n  ```\n  \n  ```')
+    expect(run(insertCallout, '- [item]')).toBe('- item\n  > [!NOTE]\n  > ')
   })
   test('still wraps such lines selected whole', () => {
     expect(run(insertCodeFence, '[- one\n- two]')).toBe('```\n- one\n- two\n```')

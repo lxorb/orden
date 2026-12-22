@@ -1,68 +1,34 @@
-import { indentLess, indentMore, moveLineDown, moveLineUp } from '@codemirror/commands'
-import { foldEffect, foldedRanges, indentUnit, syntaxTree } from '@codemirror/language'
+import { copyLineDown, copyLineUp, indentLess, indentMore, moveLineDown, moveLineUp } from '@codemirror/commands'
+import { foldEffect, foldedRanges, indentUnit } from '@codemirror/language'
 import {
   type ChangeSpec,
   EditorSelection,
   type EditorState,
   type Line,
   type StateCommand,
+  type Text,
   type Transaction,
 } from '@codemirror/state'
+import type { SyntaxNode } from '@lezer/common'
 import { ownLine } from '@orden/markdown/links'
-import { ownIdEnd } from './block/span'
-import { inCode } from './code'
-import { selectedLines } from './commands'
-import { enclosingNamed } from './nodes'
+import { isWritten, ownIdEnd } from './block/span'
+import {
+  columnOf,
+  inCode,
+  type Item,
+  itemAbove,
+  itemOf,
+  placeOf,
+  quoteEnd,
+  TAB_STOP,
+  tooDeep,
+  verbatimBlockAt,
+} from './code'
+import { ENDS_AT_A_BLANK, type Lines, linesOf, selectedLines } from './commands'
+import { rowsOf } from './lines'
 
-const AN_ITEM = /^((?:[ \t]*>)+[ \t]?|)([ \t]*)(?:\d+[.)]|[-*+]) +/u
-const TAB_STOP = 4
-const QUOTE_MARK = /^[ \t]*>[ \t]?/u
-interface Item {
-  quote: number
-  indent: number
-  tabs: boolean
-  column: number
-}
-function columnsOf(lead: string): number {
-  let columns = 0
-  for (const one of lead) columns = one === '\t' ? columns + TAB_STOP - (columns % TAB_STOP) : columns + 1
-  return columns
-}
-function itemOf(text: string): Item | null {
-  const found = AN_ITEM.exec(text)
-  if (!found) return null
-  const quote = found[1]?.length ?? 0
-  const lead = found[2] ?? ''
-  const indent = columnsOf(lead)
-  return {
-    quote,
-    indent,
-    tabs: lead.includes('\t'),
-    column: indent + found[0].length - quote - lead.length,
-  }
-}
-function quoteOf(text: string, marks = Infinity): number | null {
-  let at = 0
-  for (let left = marks; left > 0; left--) {
-    const mark = QUOTE_MARK.exec(text.slice(at))
-    if (!mark) return marks === Infinity ? at : null
-    at += mark[0].length
-  }
-  return at
-}
 function marksOf(item: Item, line: Line): number {
   return line.text.slice(0, item.quote).split('>').length - 1
-}
-function itemAbove(state: EditorState, number: number, depth: number): Item | null {
-  for (let at = number - 1; at >= 1; at--) {
-    const text = state.doc.line(at).text
-    const words = text.slice(quoteOf(text) ?? 0)
-    if (!words.trim()) continue
-    const item = itemOf(text)
-    if (item && item.indent <= depth) return item
-    if (!item && !/^\s/u.test(words)) return null
-  }
-  return null
 }
 const itemLines = (state: EditorState): boolean =>
   selectedLines(state).some((line) => itemOf(line.text) !== null && !inCode(state, line.from))
@@ -72,27 +38,27 @@ function hanging(state: EditorState, line: Line, item: Item): Line[] {
   const marks = marksOf(item, line)
   for (let at = line.number + 1; at <= state.doc.lines; at++) {
     const below = state.doc.line(at)
-    const quote = quoteOf(below.text, marks)
+    const quote = quoteEnd(below.text, marks)
     if (quote === null) break
     const words = below.text.slice(quote)
     if (!words.trim()) {
       blanks.push(below)
       continue
     }
-    if (columnsOf(words.slice(0, words.length - words.trimStart().length)) <= item.indent) break
+    if (columnOf(words.slice(0, words.length - words.trimStart().length)) <= item.indent) break
     held.push(...blanks, below)
     blanks = []
   }
   return held
 }
 function shifted(line: Line, by: number, marks = Infinity, tabs = false): ChangeSpec[] {
-  const quote = quoteOf(line.text, marks) ?? 0
+  const quote = quoteEnd(line.text, marks) ?? 0
   const words = line.text.slice(quote)
   if (!words.trim() || by === 0) return []
   const blanks = words.length - words.trimStart().length
   const lead = words.slice(0, blanks)
   if (tabs || lead.includes('\t')) {
-    const wanted = Math.max(0, columnsOf(lead) + by)
+    const wanted = Math.max(0, columnOf(lead) + by)
     const insert = '\t'.repeat(Math.floor(wanted / TAB_STOP)) + ' '.repeat(wanted % TAB_STOP)
     return [{ from: line.from + quote, to: line.from + quote + blanks, insert }]
   }
@@ -128,17 +94,36 @@ function placeLines(
   }
   return changes
 }
+function partly(state: EditorState, number: number, picked: readonly number[]): Cut | null {
+  const cut = cutBlockAt(state, { first: number, last: number })
+  if (!cut) return null
+  const [first, last] = [cut.block.from, cut.block.to].map((at) => state.doc.lineAt(at).number)
+  return picked.includes(first ?? 0) && picked.includes(last ?? 0) ? null : cut
+}
+function inRow(state: EditorState, line: Line, { block, inRows }: Cut, by: number): ChangeSpec[] {
+  if (!inRows || block.name === 'Table') return []
+  const { under } = placeOf(state, state.doc.lineAt(block.from))
+  const marks = under.split('>').length - 1
+  const spaceOf = (text: string) => /^[ \t]*/.exec(text.slice(quoteEnd(text, marks) ?? 0))?.[0] ?? ''
+  const least = block.name === 'CodeBlock' ? 0 : columnOf(spaceOf(under))
+  return shifted(line, Math.max(by, Math.min(0, least - columnOf(spaceOf(line.text)))), marks)
+}
 function placing(
   library: StateCommand,
   to: (state: EditorState, line: Line, item: Item, unit: number) => number,
-  other: (line: Line, step: number) => ChangeSpec[],
+  way: -1 | 1,
   userEvent: string,
 ): StateCommand {
   return (target) => {
     const { state, dispatch } = target
-    if (!itemLines(state)) return library(target)
+    const numbers = selectedLines(state).map((line) => line.number)
+    if (!itemLines(state) && !numbers.some((number) => partly(state, number, numbers))) return library(target)
     if (state.readOnly) return false
     const unit = state.facet(indentUnit).length
+    const other = (line: Line, step: number) => {
+      const cut = partly(state, line.number, numbers)
+      return cut ? inRow(state, line, cut, way * step) : shifted(line, way * step)
+    }
     const set = state.changes(placeLines(state, (line, item) => to(state, line, item, unit), other))
     dispatch(state.update({ changes: set, selection: state.selection.map(set, 1), userEvent }))
     return true
@@ -147,39 +132,63 @@ function placing(
 export const indentItems: StateCommand = placing(
   indentMore,
   (state, line, item, unit) => {
-    const above = itemAbove(state, line.number, item.indent)
+    const above = itemAbove(state.doc, line.number, item.indent)
     const step = item.tabs ? TAB_STOP : unit
-    return tabbed(above?.indent === item.indent ? above.column : item.indent + step, item, true)
+    const landing = tabbed(above?.indent === item.indent ? above.column : item.indent + step, item, true)
+    return tooDeep(above, landing) ? item.indent : landing
   },
-  shifted,
+  1,
   'input.indent',
 )
 export const outdentItems: StateCommand = placing(
   indentLess,
   (state, line, item, unit) => {
-    const above = item.indent > 0 ? itemAbove(state, line.number, item.indent - 1) : null
+    const above = item.indent > 0 ? itemAbove(state.doc, line.number, item.indent - 1) : null
     const step = item.tabs ? TAB_STOP : unit
     return above ? above.indent : tabbed(Math.max(0, item.indent - step), item, false)
   },
-  (line, step) => shifted(line, -step),
+  -1,
   'delete.dedent',
 )
-function tableBeside(state: EditorState, line: Line, delta: -1 | 1): { from: number; to: number } | null {
+interface Beside extends Span {
+  name: string
+}
+function blockBeside(state: EditorState, line: Line, delta: -1 | 1, anyLine: boolean): Beside | null {
   const doc = state.doc
   const inDoc = (number: number) => number >= 1 && number <= doc.lines
   let near = line.number + delta
-  if (inDoc(near) && !doc.line(near).text.trim()) near += delta
+  if (inDoc(near) && !isWritten(state, near)) near += delta
   if (delta < 0 && inDoc(near) && ownLine(doc.line(near).text)) {
     near += delta
-    if (inDoc(near) && !doc.line(near).text.trim()) near += delta
+    if (inDoc(near) && !isWritten(state, near)) near += delta
   }
   if (!inDoc(near)) return null
-  const table = tableAt(state, doc.line(near).from)
-  return table && { from: table.from, to: ownIdEnd(doc, table.to) }
+  const found = doc.line(near)
+  const block = verbatimBlockAt(state, found)
+  if (!block) return anyLine && found.text.trim() ? { name: '', from: found.from, to: found.to } : null
+  return { name: block.name, from: doc.lineAt(block.from).from, to: ownIdEnd(doc, doc.lineAt(block.to).to) }
 }
-function tableAt(state: EditorState, at: number): { from: number; to: number } | null {
-  return enclosingNamed(syntaxTree(state).resolveInner(at, 1), 'Table')
+interface Cut {
+  block: SyntaxNode
+  rows: Lines | null
+  inRows: boolean
 }
+function cutBlockAt(state: EditorState, lines: Lines): Cut | null {
+  for (const number of [lines.first, lines.last]) {
+    const block = verbatimBlockAt(state, state.doc.line(number))
+    if (!block) continue
+    if (block.from >= state.doc.line(lines.first).from && block.to <= state.doc.line(lines.last).to) continue
+    const rows = rowsOf(state, block)
+    return { block, rows, inRows: !!rows && rows.first <= lines.first && lines.last <= rows.last }
+  }
+  return null
+}
+const cutsABlock = (state: EditorState): boolean =>
+  state.selection.ranges.some((range) => cutBlockAt(state, linesOf(state, range.from, range.to))?.inRows === false)
+export const copyLineOver =
+  (delta: -1 | 1): StateCommand =>
+  (target) =>
+    cutsABlock(target.state) || (delta < 0 ? copyLineUp : copyLineDown)(target)
 interface Span {
   from: number
   to: number
@@ -247,37 +256,89 @@ function movedWithFolds(
   )
   return true
 }
+const FIXED = new Set(['Table', 'FrontMatter'])
+function landingIn(doc: Text, line: Line, indent: number): number {
+  const above = itemAbove(doc, line.number, indent)
+  const between = above && indent > above.indent && indent < above.column
+  return between || tooDeep(above, indent) ? (above?.column ?? 0) : indent
+}
+function settling(target: Parameters<StateCommand>[0], passed?: Beside): Parameters<StateCommand>[0] {
+  const [top] = selectedLines(target.state)
+  const code = top && verbatimBlockAt(target.state, top)?.name === 'CodeBlock'
+  return {
+    state: target.state,
+    dispatch: (made) => {
+      let { state, changes } = made
+      const { doc } = state
+      const numbersIn = (from: number, to: number) => {
+        const first = doc.lineAt(from).number
+        return Array.from({ length: doc.lineAt(to).number - first + 1 }, (_, at) => first + at)
+      }
+      const moved = selectedLines(state).map((line) => line.number)
+      const over = passed ? numbersIn(changes.mapPos(passed.from, 1), changes.mapPos(passed.to, -1)) : []
+      const groups = [...(code ? [] : [moved]), ...(passed?.name === 'CodeBlock' ? [] : [over])]
+      changes.iterChangedRanges((_from, _to, from, to) => {
+        for (const at of numbersIn(from, to)) if (!moved.includes(at) && !over.includes(at)) groups.push([at])
+      })
+      for (const numbers of groups.sort(([one = 0], [other = 0]) => one - other)) {
+        if (!numbers[0]) continue
+        const line = state.doc.line(numbers[0])
+        const item = itemOf(line.text)
+        const quote = line.text.slice(0, quoteEnd(line.text) ?? 0)
+        const words = line.text.slice(quote.length)
+        const indent = columnOf(words.slice(0, words.length - words.trimStart().length))
+        const by = landingIn(state.doc, line, indent) - indent
+        const marks = quote.split('>').length - 1
+        const now = state.doc
+        const settled = state.changes(numbers.flatMap((at) => shifted(now.line(at), by, marks, item?.tabs)))
+        if (settled.empty) continue
+        changes = changes.compose(settled)
+        state = state.update({ changes: settled, filter: false }).state
+      }
+      const { selection } = state
+      target.dispatch(target.state.update({ changes, selection, scrollIntoView: true, userEvent: 'move.line' }))
+    },
+  }
+}
 export function moveLineOver(delta: -1 | 1): StateCommand {
   return (target) => {
-    const { state, dispatch } = target
+    const { state } = target
     const { doc } = state
     const library = delta < 0 ? moveLineUp : moveLineDown
     const range = state.selection.main
+    if (cutsABlock(state)) return true
     if (state.selection.ranges.length > 1) return library(target)
-    const first = doc.lineAt(range.from)
-    const last = doc.lineAt(range.to)
-    const table = tableBeside(state, delta < 0 ? first : last, delta)
-    const inside = tableAt(state, first.from)
-    if (inside?.from !== tableAt(state, last.from)?.from) return true
+    const lines = linesOf(state, range.from, range.to)
+    const first = doc.line(lines.first)
+    const last = doc.line(lines.last)
+    const inside = cutBlockAt(state, lines)
+    const edge = inside?.rows && (delta < 0 ? inside.rows.first === lines.first : inside.rows.last === lines.last)
+    if (inside) return (!!edge && FIXED.has(inside.block.name)) || library(target)
+    const open = ENDS_AT_A_BLANK.has(verbatimBlockAt(state, last)?.name ?? '')
+    const block = blockBeside(state, delta < 0 ? first : last, delta, open)
     if (state.readOnly) return library(target)
-    if (!table && !inside) return movedWithFolds(target, first, last, delta) || library(target)
-    if (!table || inside) return library(target)
-    const before = first.number > 1 && doc.line(first.number - 1).text.trim() !== ''
-    const after = last.number < doc.lines && doc.line(last.number + 1).text.trim() !== ''
-    const moved = doc.sliceString(first.from, last.to)
-    const held = doc.sliceString(table.from, table.to)
-    const from = delta < 0 ? table.from : first.from
-    const to = delta < 0 ? last.to : table.to
-    const over = delta > 0 && before ? '\n' : ''
-    const under = delta < 0 && after ? '\n' : ''
-    const shift = delta < 0 ? table.from - first.from : over.length + held.length + 2
-    dispatch(
+    if (block?.name !== 'FrontMatter' && movedWithFolds(target, first, last, delta)) return true
+    if (!block) return library(settling(target))
+    if (block.name === 'FrontMatter') return block.to === first.from - 1 || library(target)
+    const lead = placeOf(state, delta < 0 ? first : doc.lineAt(block.from)).beside.trimEnd()
+    const beyond = open && delta > 0 && isWritten(state, doc.lineAt(block.to).number + 1) ? `\n${lead}` : ''
+    const moved = doc.sliceString(first.from, last.to) + beyond
+    const over = isWritten(state, first.number - 1) ? `${lead}\n` : ''
+    const under = isWritten(state, last.number + 1) ? `\n${lead}` : ''
+    const held = block.to - block.from
+    const shift = delta < 0 ? block.from - first.from : over.length + held + lead.length + 2
+    settling(target, block).dispatch(
       state.update({
-        changes: {
-          from,
-          to,
-          insert: delta < 0 ? `${moved}\n\n${held}${under}` : `${over}${held}\n\n${moved}`,
-        },
+        changes:
+          delta < 0
+            ? [
+                { from: block.from, insert: `${moved}\n${lead}\n` },
+                { from: block.to, to: last.to, insert: under },
+              ]
+            : [
+                { from: first.from, to: block.from, insert: over },
+                { from: block.to, insert: `\n${lead}\n${moved}` },
+              ],
         selection: EditorSelection.range(range.anchor + shift, range.head + shift),
         scrollIntoView: true,
         userEvent: 'move.line',

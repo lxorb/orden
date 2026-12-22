@@ -146,3 +146,5 @@ export function writtenLine(state: EditorState, number: number, delta: -1 | 1): 
   }
   return null
 }
+export const isWritten = (state: EditorState, number: number): boolean =>
+  writtenLine(state, number, 1)?.number === number

@@ -8,7 +8,8 @@ import {
   type StateCommand,
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
-import { verbatimBlockAt } from './code'
+import { isWritten } from './block/span'
+import { placeOf, verbatimBlockAt } from './code'
 import { type Lines, linesOf } from './commands'
 import { frontMatterSpan } from './live-preview/front-matter'
 
@@ -37,7 +38,7 @@ function listAround(state: EditorState, line: Line): Run | null {
   }
   return null
 }
-function rowsOf(state: EditorState, block: SyntaxNode): Lines | null {
+export function rowsOf(state: EditorState, block: SyntaxNode): Lines | null {
   const lineOf = (pos: number) => state.doc.lineAt(pos).number
   if (block.name === 'FencedCode') {
     const close = block.getChildren('CodeMark')[1]
@@ -245,6 +246,14 @@ function leadOf(state: EditorState, line: Line): number {
     at = mark.to
   }
 }
+const JOINED = new Set(['FencedCode', 'CodeBlock', 'BlockMath', 'HTMLBlock', 'CommentBlock'])
+function joins(state: EditorState, line: Line, next: Line): boolean {
+  const [block, other] = [verbatimBlockAt(state, line), verbatimBlockAt(state, next)]
+  if (!block && !other) return true
+  if (!block) return !isWritten(state, line.number) && other?.name !== 'CodeBlock'
+  const rows = JOINED.has(block.name) ? rowsOf(state, block) : null
+  return rows !== null && rows.first <= line.number && next.number <= rows.last
+}
 export const joinLines: StateCommand = ({ state, dispatch }) => {
   const doc = state.doc
   const changes: ChangeSpec[] = []
@@ -254,6 +263,12 @@ export const joinLines: StateCommand = ({ state, dispatch }) => {
     for (let number = first; number < end; number++) {
       const line = doc.line(number)
       const next = doc.line(number + 1)
+      if (!joins(state, line, next)) continue
+      if (number === first && !isWritten(state, number)) {
+        changes.push({ from: line.from, to: next.from })
+        carets.push(line.from)
+        continue
+      }
       const lead = leadOf(state, next)
       const spaced = /\s$/.test(line.text) || next.text.length === lead || !line.text ? '' : ' '
       changes.push({ from: line.to, to: next.from + lead, insert: spaced })
@@ -279,10 +294,21 @@ export const joinLines: StateCommand = ({ state, dispatch }) => {
 export const insertLineAbove: StateCommand = ({ state, dispatch }) => {
   const update = state.changeByRange((range) => {
     const line = state.doc.lineAt(range.from)
-    const indent = /^[ \t]*/.exec(line.text)?.[0] ?? ''
+    const { beside } = placeOf(state, line)
+    const block = verbatimBlockAt(state, line)
+    if (block?.name === 'FrontMatter' && line.number === 1) return { range }
+    if (block?.name === 'Table' && block.from < line.from) {
+      const divider = state.doc.line(state.doc.lineAt(block.from).number + 1)
+      const above = state.doc.line(Math.max(line.number - 1, divider.number))
+      const words = placeOf(state, divider).words - divider.from
+      return {
+        changes: { from: above.to, insert: state.lineBreak + divider.text.replace(/[-:]/g, ' ') },
+        range: EditorSelection.cursor(above.to + 1 + words + (divider.text[words] === '|' ? 2 : 0)),
+      }
+    }
     return {
-      changes: { from: line.from, insert: indent + state.lineBreak },
-      range: EditorSelection.cursor(line.from + indent.length),
+      changes: { from: line.from, insert: beside + state.lineBreak },
+      range: EditorSelection.cursor(line.from + beside.length),
     }
   })
   dispatch(state.update(update, { scrollIntoView: true, userEvent: 'input' }))

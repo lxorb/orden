@@ -135,7 +135,7 @@ export function moveBlock(
   })
   const { text, taken } = bodyAt(state, block, leaving[0])
   const own: Side = {
-    items: itemsAround(state, block.last.to).filter((item) => !leaving.includes(item)),
+    items: span.kind === 'block' ? [] : itemsAround(state, block.last.to).filter((item) => !leaving.includes(item)),
     item: below(state, block.first).item,
     indent: indentOf(text),
     moving: true,

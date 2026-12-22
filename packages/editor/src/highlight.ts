@@ -7,6 +7,7 @@ import {
   readHighlight,
   writeHighlight,
 } from '@orden/markdown/highlights'
+import { takesWords } from './code'
 import { inside, spansLines, splitPoints } from './commands'
 import { highlightAcross } from './line-door'
 import { enclosingNamed } from './nodes'
@@ -81,6 +82,7 @@ export function toggleHighlight(colour: HighlightColour): StateCommand {
     }
     const update = state.changeByRange((range) => {
       const { from, to } = inside(state, range.from, range.to)
+      if (!takesWords(state, from, to)) return { range }
       const typed = highlighted(state.doc, from, to)
       const around = !typed && from === to ? runAt(state, from) : null
       if (around && from === around.to - MARK.length) {

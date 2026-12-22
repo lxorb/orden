@@ -1,5 +1,6 @@
 import { EditorSelection, type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
+import { quoteEnd } from './code'
 import { enclosingNamed } from './nodes'
 import { everywhere, type Landing, plainAt, withLineFeeds } from './paste'
 
@@ -66,19 +67,10 @@ export function placed(state: EditorState, written: string): TransactionSpec {
   const text = withLineFeeds(written)
   return everywhere(state, (range) => placedAt(state, keptBreak(state, range, text), text))
 }
-const QUOTE_MARK = /^[ \t]*>[ \t]?/
 function quoteDepth(text: string): number {
   return (/^(?:[ \t]*>)*/.exec(text)?.[0] ?? '').split('>').length - 1
 }
-function unquoted(line: string, marks: number): string {
-  let rest = line
-  for (let left = marks; left > 0; left--) {
-    const mark = QUOTE_MARK.exec(rest)
-    if (!mark) return rest
-    rest = rest.slice(mark[0].length)
-  }
-  return rest
-}
+const unquoted = (line: string, marks: number): string => line.slice(quoteEnd(line, marks) ?? quoteEnd(line) ?? 0)
 const CALLOUT_HEAD = /^[ \t]*\[![^\]\s]+\]/
 const ITEM_LEAD = /^((?:[ \t]*>)*[ \t]*)(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?$/
 function placedAt(state: EditorState, range: SelectionRange, written: string): Landing {

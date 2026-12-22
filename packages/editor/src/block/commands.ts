@@ -26,9 +26,9 @@ export function blocksFor(view: EditorView, pos: number, named = true): BlockSpa
   const owned = (spans: BlockSpan[]) => (named ? withListIds(view.state, spans) : spans)
   const picked = pressed ? [pressed] : []
   if (range.empty || pos < range.from || pos > range.to) return owned(picked)
-  const covered = blocksIn(view.state, range.from, range.to).filter(
-    (span) => span.to >= range.from && span.from <= range.to,
-  )
+  const touched = blocksIn(view.state, range.from, range.to)
+  const start = touched.filter((span) => span.from <= range.from && span.to >= range.from).at(-1)?.from ?? range.from
+  const covered = touched.filter((span) => span.from >= start && span.from <= range.to)
   return owned(covered.length ? covered : picked)
 }
 function runOf(spans: BlockSpan[]): BlockSpan | null {
@@ -47,7 +47,7 @@ function outermost(spans: readonly BlockSpan[]): BlockSpan[] {
   return kept
 }
 export function duplicateBlocks(view: EditorView, pos: number): boolean {
-  const spans = outermost(blocksFor(view, pos, false))
+  const spans = outermost(blocksFor(view, pos, false)).filter((span) => span.kind !== 'front-matter')
   const last = spans.at(-1)
   if (!last) return false
   const changes = view.state.changes(spans.flatMap((span) => copyBlock(view.state, span).changes))
@@ -186,21 +186,6 @@ const INDENT = /^[ \t]*/
 const BARE_QUOTE = /^[ \t]*(?:>[ \t]*)+$/
 const QUOTE_MARKS = /^(?:[ \t]*>)*/
 const LINE_LEAD = /^(?:[ \t]*>)*[ \t]*/
-const ITEM_CONTENT = /^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?/
-const contentColumn = (text: string) => ITEM_CONTENT.exec(text)?.[0].length ?? 0
-function itemsHolding(state: EditorState, line: Line): number[] {
-  const at = line.from + (LINE_LEAD.exec(line.text)?.[0].length ?? 0)
-  return [...enclosing(syntaxTree(state).resolveInner(at, 1))]
-    .filter((node) => node.name === 'ListItem')
-    .map((node) => state.doc.lineAt(node.from).number)
-}
-function shiftedIn(text: string, shift: number, holder: string): string {
-  const quote = holder.length && text.startsWith(holder) ? holder.length : 0
-  const indent = text.slice(0, quote + (INDENT.exec(text.slice(quote))?.[0].length ?? 0))
-  if (shift > 0) return indent + ' '.repeat(shift) + text.slice(indent.length)
-  const spaces = / *$/.exec(indent)?.[0].length ?? 0
-  return indent.slice(0, indent.length - Math.min(spaces, -shift)) + text.slice(indent.length)
-}
 export function turnBlocksInto(view: EditorView, pos: number, shape: BlockShape): boolean {
   const spans = blocksFor(view, pos).filter((span) => PROSE.has(span.kind))
   if (!spans.length) return false
@@ -216,21 +201,18 @@ export function turnBlocksInto(view: EditorView, pos: number, shape: BlockShape)
     const verbatim = verbatimLines(view.state, span.from, doc.line(last).to)
     const itemwise = span.kind === 'list' || (LISTED.has(shape) && span.kind !== 'quote')
     const quoted = span.kind !== 'quote'
-    const shifts = new Map<number, number>()
+    let hang = 0
     for (let number = first; number <= last; number++) {
       if (seen.has(number)) continue
       seen.add(number)
       const line = doc.line(number)
       if (!line.text.trim() || (number > first && ownLine(line.text.replace(QUOTE_MARKS, '')))) continue
-      const items = itemwise && number > first ? itemsHolding(view.state, line) : [number]
-      if (items[0] !== number || (itemwise && number > first && !LISTED.has(shape))) {
-        const owner = items.find((item) => shifts.has(item)) ?? first
-        const holder = QUOTE_MARKS.exec(doc.line(owner).text)?.[0] ?? ''
-        const text = shiftedIn(line.text, shifts.get(owner) ?? 0, holder)
-        if (text !== line.text) changes.push({ from: line.from, to: line.to, insert: text })
+      const listed = startsAnItem(view.state, line)
+      if (itemwise && number > first && !(listed && LISTED.has(shape))) {
+        const at = line.from + (LINE_LEAD.exec(line.text)?.[0].length ?? 0)
+        if (hang) changes.push({ from: at, insert: ' '.repeat(hang) })
         continue
       }
-      const listed = startsAnItem(view.state, line)
       if (verbatim.has(number)) continue
       if (!wordsOf(line.text, listed, quoted).words.trim()) {
         if (!quoted && shape !== 'quote' && BARE_QUOTE.test(line.text)) {
@@ -244,7 +226,7 @@ export function turnBlocksInto(view: EditorView, pos: number, shape: BlockShape)
           ? numberedLine(line.text, counting, listed, quoted)
           : shaped(line.text, into, nth, listed, quoted)
       if (into === 'numbered') nth++
-      if (itemwise) shifts.set(number, contentColumn(text) - contentColumn(line.text))
+      if (itemwise && span.kind === 'paragraph') hang = text.length - line.text.length
       if (text === line.text) continue
       changes.push({ from: line.from, to: line.to, insert: text })
     }

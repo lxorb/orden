@@ -17,8 +17,20 @@ import {
 import { type Callout, calloutOf } from '@orden/markdown/callouts'
 import { blockIdOf } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
-import { writtenLine } from './block/span'
-import { inCode, inVerbatimBlock } from './code'
+import { isWritten, writtenLine } from './block/span'
+import {
+  columnOf,
+  inCode,
+  inVerbatimBlock,
+  itemAbove,
+  type Place,
+  placeOf,
+  quoteEnd,
+  takesWords,
+  tooDeep,
+  verbatimBlockAt,
+  wholeBlocks,
+} from './code'
 import { isExternal } from './external'
 import { marksAcross } from './line-door'
 import { headingLevel } from './headings'
@@ -72,6 +84,7 @@ export function toggleWrap(before: string, after = before): StateCommand {
     const update = state.changeByRange((range) => {
       const { from, to } = inside(state, range.from, range.to)
       const doc = state.doc
+      if (!takesWords(state, from, to)) return { range }
       const leading = doc.sliceString(Math.max(0, from - before.length), from)
       const trailing = doc.sliceString(to, Math.min(doc.length, to + after.length))
       const line = doc.lineAt(from)
@@ -213,7 +226,7 @@ const ITEM_HEADING = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?=#{1,6}(?:[ \t]|$))/
 function inItemBody(state: EditorState, line: Line): boolean {
   const start = line.from + line.text.length - line.text.trimStart().length
   for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(start, 1); node; node = node.parent) {
-    if (node.name === 'ListItem') return node.from < line.from
+    if (node.name === 'ListItem' && node.from < line.from) return true
   }
   return false
 }
@@ -297,7 +310,8 @@ function runsOf(lines: Line[]): Line[][] {
   return runs
 }
 export const toggleQuote: StateCommand = ({ state, dispatch }) => {
-  const lines = selectedLines(state)
+  const lines = wholeBlocks(state, selectedLines(state))
+  if (!lines.length) return false
   const allQuoted = lines.every((line) => QUOTE_MARK.test(line.text))
   const changes: ChangeSpec[] = runsOf(lines).flatMap((run) => {
     const [first] = run
@@ -382,31 +396,22 @@ export const tickTaskAtCaret: StateCommand = (target) => {
 }
 const NUMBERED = /^\s*\d+[.)]\s+/
 const BULLETED = /^\s*[-*+]\s+/
-interface Parent {
-  depth: number
-  levels: number[]
-  shift: number
-}
 interface Quoted {
   start: number
   from: number
   depth: number
-  leads: string[]
-  marks: string[]
   levels: number[]
   text: string
   space: string
   column: number
 }
-const QUOTE_LEVEL = /([ \t]*)(>[ \t]?)/y
+const QUOTE_LEVEL = /([ \t]*)>[ \t]?/y
 function quotedLine(line: Line): Quoted {
-  const leads: string[] = []
-  const marks: string[] = []
+  const levels: number[] = []
   let at = 0
   QUOTE_LEVEL.lastIndex = 0
   for (let found = QUOTE_LEVEL.exec(line.text); found; found = QUOTE_LEVEL.exec(line.text)) {
-    leads.push(found[1] ?? '')
-    marks.push(found[2] ?? '')
+    levels.push(columnOf(found[1] ?? ''))
     at = QUOTE_LEVEL.lastIndex
   }
   const text = line.text.slice(at)
@@ -415,25 +420,12 @@ function quotedLine(line: Line): Quoted {
   return {
     start: line.from,
     from: line.from + at,
-    depth: leads.length,
-    leads,
-    marks,
-    levels: [...leads.map(columnOf), column],
+    depth: levels.length,
+    levels: [...levels, column],
     text,
     space,
     column,
   }
-}
-function columnOf(space: string): number {
-  let column = 0
-  for (const character of space) column = character === '\t' ? column + 4 - (column % 4) : column + 1
-  return column
-}
-function shiftedSpace(space: string, shift: number): string {
-  if (shift > 0) return space + ' '.repeat(shift)
-  if (shift === 0) return space
-  const trailing = /[ ]*$/.exec(space)?.[0].length ?? 0
-  return space.slice(0, space.length - Math.min(trailing, -shift))
 }
 function encloses(outer: number[], inner: number[], orSibling: boolean): boolean {
   const last = outer.length - 1
@@ -442,27 +434,6 @@ function encloses(outer: number[], inner: number[], orSibling: boolean): boolean
   const own = outer[last] ?? 0
   const theirs = inner[last] ?? 0
   return own < theirs || (orSibling && last === inner.length - 1 && own === theirs)
-}
-function shiftsOf(parents: Parent[], line: Quoted): number[] {
-  for (let top = parents.at(-1); top; top = parents.at(-1)) {
-    if (encloses(top.levels, line.levels, false)) break
-    parents.pop()
-  }
-  const shifts = Array.from({ length: line.depth + 1 }, () => 0)
-  for (const parent of parents) shifts[parent.depth] = parent.shift
-  return shifts
-}
-function quotePrefix(line: Quoted, shifts: number[]): string {
-  return line.leads.map((lead, at) => shiftedSpace(lead, shifts[at] ?? 0) + (line.marks[at] ?? '')).join('')
-}
-function prefixOf(line: Quoted, shifts: number[]): string {
-  return quotePrefix(line, shifts) + shiftedSpace(line.space, shifts[line.depth] ?? 0)
-}
-function leadShifts(parents: Parent[], line: Quoted): number[] {
-  const probe = [...line.levels.slice(0, -1), Number.POSITIVE_INFINITY]
-  const shifts = Array.from({ length: line.depth + 1 }, () => 0)
-  for (const parent of parents) if (encloses(parent.levels, probe, false)) shifts[parent.depth] = parent.shift
-  return shifts
 }
 function itemContent(state: EditorState, line: Quoted): number | null {
   const tree = ensureSyntaxTree(state, line.start + line.text.length, 50) ?? syntaxTree(state)
@@ -506,49 +477,28 @@ function toggleList(own: RegExp, markerFor: (count: number) => string, boxed = f
     const picked = new Set(lines.map((line) => line.start))
     const last = chosen.at(-1)?.number ?? 0
     const counts = new Map<string, { levels: number[]; count: number }>()
-    const parents: Parent[] = []
     const changes: ChangeSpec[] = []
     const drop = (line: Quoted, orSibling: boolean) => {
       for (const [key, one] of counts) if (!encloses(one.levels, line.levels, orSibling)) counts.delete(key)
     }
     const first = chosen[0]?.number ?? 1
-    for (let number = first; number <= state.doc.lines; number++) {
+    for (let number = first; number <= last; number++) {
       const line = quotedLine(state.doc.line(number))
       const chose = picked.has(line.start)
-      if (!line.text.trim() && (skipsBlank || !chose)) {
-        const shifts = leadShifts(parents, line)
-        if (shifts.slice(0, line.depth).some(Boolean)) {
-          changes.push({ from: line.start, to: line.from, insert: quotePrefix(line, shifts) })
-        }
-        continue
-      }
+      if (!line.text.trim() && (skipsBlank || !chose)) continue
       const key = line.levels.join(',')
       if (!chose) {
         drop(line, false)
-        const shifts = shiftsOf(parents, line)
-        if (!parents.length && number > last) break
         if (own.test(line.text) && !inBlock(state, line)) counts.set(key, { levels: line.levels, count: 1 })
-        parents.push({ depth: line.depth, levels: line.levels, shift: shifts[line.depth] ?? 0 })
-        if (shifts.some(Boolean)) {
-          changes.push({ from: line.start, to: line.from + line.space.length, insert: prefixOf(line, shifts) })
-        }
         continue
       }
       drop(line, true)
       const count = (counts.get(key)?.count ?? 0) + 1
       counts.set(key, { levels: line.levels, count })
-      const shifts = shiftsOf(parents, line)
-      const written_marker = MARKER.exec(line.text)?.[0] ?? ''
+      const marked = MARKER.exec(line.text)?.[0].length ?? line.space.length
       const task = off || boxed ? taskAt(line.text) : null
-      const matched = task ? Math.max(task.marker, written_marker.length) : written_marker.length
-      const marker = off ? '' : markerFor(count)
-      const widened = written_marker
-        ? (MARKER.exec(marker)?.[0].length ?? 0) - (written_marker.length - line.space.length)
-        : 0
-      const shift = (shifts[line.depth] ?? 0) + widened
-      parents.push({ depth: line.depth, levels: line.levels, shift })
-      const to = line.from + Math.max(matched, line.space.length)
-      changes.push({ from: line.start, to, insert: prefixOf(line, shifts) + marker })
+      const to = line.from + Math.max(task?.marker ?? 0, marked)
+      changes.push({ from: line.from + line.space.length, to, insert: off ? '' : markerFor(count) })
     }
     dispatch(withCaretAfter(state, changes))
     return true
@@ -566,51 +516,66 @@ interface Room {
   wrap?: (selected: string) => Block
   above?: boolean
   below?: boolean
+  leavesQuote?: boolean
 }
-const STRUCTURED = /^\s*(?:[-*+]\s|\d+[.)]\s|>|#{1,6}\s|\|)/
-function splitsStructure(state: EditorState, from: number, to: number): boolean {
-  const first = state.doc.lineAt(from)
-  const last = state.doc.lineAt(to)
-  if (from === to && from === first.from) return false
-  return (from > first.from && STRUCTURED.test(first.text)) || (to < last.to && STRUCTURED.test(last.text))
+const APART = /^(?:#{1,6}\s|\|)/
+const structured = (state: EditorState, line: Line, place: Place): boolean =>
+  !!state.sliceDoc(line.from, place.words).trim() || APART.test(state.sliceDoc(place.words, line.to))
+function itemAcross(state: EditorState, line: Line): Place | null {
+  if (isWritten(state, line.number)) return null
+  const item = enclosingNamed(syntaxTree(state).resolveInner(line.from, 1), 'ListItem')
+  if (!item || item.from >= line.from) return null
+  const { under } = placeOf(state, state.doc.lineAt(item.from))
+  return line.text.length < under.length ? { opens: line.from, words: line.to, beside: under, under } : null
 }
-function roomAbove(state: EditorState, at: number, blank: boolean): string {
-  const line = state.doc.lineAt(at)
-  if (at > line.from) return blank ? '\n\n' : '\n'
-  if (!blank || line.number === 1) return ''
-  return state.doc.line(line.number - 1).text.trim() ? '\n' : ''
-}
-function roomBelow(state: EditorState, at: number, text: string, blank: boolean): string {
-  const line = state.doc.lineAt(at)
-  if (state.sliceDoc(at, line.to) !== '') {
-    if (blank) return '\n\n'
-    return text.endsWith('\n') ? '' : '\n'
-  }
-  if (!blank || line.number === state.doc.lines) return ''
-  return state.doc.line(line.number + 1).text.trim() ? '\n' : ''
-}
-const HOLDS_ITS_LINES: ReadonlySet<string> = new Set(['Table', 'FencedCode', 'BlockMath'])
+export const ENDS_AT_A_BLANK = new Set(['Table', 'HTMLBlock', 'CommentBlock'])
 const insertBlock =
   (build: () => Block, room: Room = {}): StateCommand =>
   ({ state, dispatch }) => {
     const range = state.selection.main
-    const inTree = syntaxTree(state).resolveInner(range.to, -1)
-    const holder = enclosingNamed(inTree, HOLDS_ITS_LINES)
-    const quote = !holder && !room.wrap ? enclosingNamed(inTree, 'Blockquote') : null
-    const around = holder ?? quote
-    const whole = around && (around.from < range.from || around.to > range.to) ? around : null
-    const splits = !!whole || splitsStructure(state, range.from, range.to)
-    const wrap = splits ? undefined : room.wrap
-    const below = whole ? whole.to : splits ? state.doc.lineAt(range.to).to : range.to
-    const from = wrap ? range.from : below
-    const to = wrap && state.sliceDoc(from, below).endsWith('\n') ? below - 1 : below
-    const { text, caret } = wrap && from < to ? wrap(state.sliceDoc(from, to)) : build()
-    const prefix = roomAbove(state, from, !!room.above)
-    const insert = prefix + text + roomBelow(state, to, text, !!room.below)
+    const first = state.doc.lineAt(range.from)
+    const last = state.doc.lineAt(range.to)
+    const [top, bottom] = [placeOf(state, first), placeOf(state, last)]
+    const starts = range.from <= top.opens
+    const within = [...enclosing(syntaxTree(state).resolveInner(last.to, -1))]
+    const quote = room.leavesQuote ? within.filter((node) => node.name === 'Blockquote').at(-1) : undefined
+    const around = quote ?? verbatimBlockAt(state, last)
+    const ahead = around && around.name !== 'FrontMatter' && around.from >= last.from && range.to <= bottom.opens
+    const code = around?.name === 'CodeBlock'
+    const holder = around && (code || (!ahead && (around.from < range.from || around.to > range.to))) ? around : null
+    const cut = verbatimBlockAt(state, first)
+    const splits =
+      (!!cut && cut.from < range.from && cut.to < range.to) ||
+      (!range.empty &&
+        within.some((node) => node.name === 'ListItem' && node.from >= range.from && node.to > last.to)) ||
+      (!starts && structured(state, first, top)) ||
+      (range.to < last.to && structured(state, last, bottom) && !(starts && range.empty))
+    const wrap = holder || splits || range.empty ? undefined : room.wrap
+    const line = holder ? state.doc.lineAt(holder.to) : wrap ? first : last
+    const gap = wrap || holder ? null : itemAcross(state, line)
+    const place = gap ?? (holder ? placeOf(state, state.doc.lineAt(holder.from)) : wrap ? top : bottom)
+    const caretAt = wrap ? range.from : range.to
+    const from = gap ? line.from : holder || splits ? line.to : Math.max(caretAt, starts ? place.opens : 0)
+    const to = gap ? line.to : wrap ? range.to - (range.to === last.from ? 1 : 0) : from
+    const outside = holder ? holder === quote : wrap ? starts : from === place.opens
+    const lead = outside ? place.beside : place.under.slice(0, code ? -4 : undefined)
+    const next = `\n${lead}`
+    const blank = `\n${lead.trimEnd()}`
+    const { text, caret } = wrap ? wrap(state.sliceDoc(from, to).replaceAll(next, '\n')) : build()
+    const fresh = !holder && (from === place.opens || !state.sliceDoc(place.words, line.to).trim())
+    const begun = place.opens < place.words || !isWritten(state, line.number - 1)
+    const before = holder ?? (line.number > 1 && verbatimBlockAt(state, state.doc.line(line.number - 1)))
+    const apart = !!room.above || (!!before && ENDS_AT_A_BLANK.has(before.name))
+    const above = fresh ? (apart && !begun ? next : gap ? lead : '') : (apart ? blank : '') + next
+    const end = state.doc.lineAt(to)
+    const ended = text.endsWith('\n')
+    const goesOn = ended ? (room.below ? next : '') : (room.below ? blank : '') + next
+    const below = to < end.to ? goesOn : room.below && !ended && isWritten(state, end.number + 1) ? blank : ''
+    const led = text.replaceAll('\n', next)
     dispatch(
       state.update({
-        changes: { from, to, insert },
-        selection: { anchor: from + prefix.length + caret },
+        changes: { from, to, insert: above + led + below },
+        selection: { anchor: from + above.length + text.slice(0, caret).replaceAll('\n', next).length },
         scrollIntoView: true,
         userEvent: 'input',
       }),
@@ -806,30 +771,22 @@ export const setCalloutSign =
     return true
   }
 export const insertToc = insertBlock(() => ({ text: '[toc]\n', caret: 6 }))
-const BARE_MARKER = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?|#{1,6}[ \t]+)$/
 export const insertFootnote: StateCommand = ({ state, dispatch }) => {
+  const at = state.selection.main.to
+  if (!takesWords(state, at)) return false
   const text = state.doc.toString()
   const used = new Set([...text.matchAll(/\[\^([^\]\s]+)\]/g)].map((found) => found[1]))
   let number = 1
   while (used.has(String(number))) number++
   const label = `[^${number}]`
-  const trimmed = text.replace(/\s+$/, '').length
-  const caret = state.selection.main.to
-  const line = state.doc.lineAt(caret)
-  const bare = caret > trimmed && BARE_MARKER.test(state.sliceDoc(line.from, caret))
-  const end = bare ? caret : trimmed
-  const at = Math.min(caret, end)
+  const end = Math.max(at, text.trimEnd().length)
   const definition = `\n\n${label}: `
-  const changes: ChangeSpec[] =
-    at === end
-      ? [{ from: end, to: state.doc.length, insert: label + definition }]
-      : [
-          { from: at, insert: label },
-          { from: end, to: state.doc.length, insert: definition },
-        ]
   dispatch(
     state.update({
-      changes,
+      changes: [
+        { from: at, insert: label },
+        { from: end, to: state.doc.length, insert: definition },
+      ],
       selection: EditorSelection.cursor(end + label.length + definition.length),
       scrollIntoView: true,
       userEvent: 'input',
@@ -838,10 +795,10 @@ export const insertFootnote: StateCommand = ({ state, dispatch }) => {
   return true
 }
 export const insertComment = toggleWrap('<!-- ', ' -->')
-export const insertPageBreak = insertBlock(() => ({
-  text: '<div style="page-break-after: always;"></div>\n',
-  caret: 45,
-}))
+export const insertPageBreak = insertBlock(
+  () => ({ text: '<div style="page-break-after: always;"></div>\n', caret: 45 }),
+  { below: true, leavesQuote: true },
+)
 export function insertTable(rows = 2, columns = 2, named = true): StateCommand {
   const header = `| ${Array.from({ length: columns }, (_, i) => (named ? `Column ${i + 1}` : '   ')).join(' | ')} |`
   const divider = `| ${Array.from({ length: columns }, () => '---').join(' | ')} |`
@@ -852,7 +809,7 @@ export function insertTable(rows = 2, columns = 2, named = true): StateCommand {
   })
   return (target) => {
     const line = target.state.doc.lineAt(target.state.selection.main.head)
-    return !/^\s*\|/.test(line.text) && block(target)
+    return verbatimBlockAt(target.state, line)?.name !== 'Table' && block(target)
   }
 }
 function linkHolding(state: EditorState, at: number): SelectionRange | null {
@@ -876,6 +833,7 @@ function wrapped(bang: '' | '!'): StateCommand {
       const held = range.empty ? linkHolding(state, range.head) : null
       if (held) return { range: held }
       const { from, to } = range.empty ? range : inside(state, range.from, range.to)
+      if (!takesWords(state, from, to)) return { range }
       const label = state.doc.sliceString(from, to)
       const insert = `${bang}[${label}]()`
       return {
@@ -1119,19 +1077,100 @@ function shifted(doc: Text, item: Item, column: number, by: number): ChangeSpec[
   }
   return changes
 }
+function reshapes(made: Transaction): boolean {
+  let [was, is] = ['', '']
+  made.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    was += `${shapesIn(made.startState.doc, fromA, toA)}\n`
+    is += `${shapesIn(made.newDoc, fromB, toB)}\n`
+  })
+  return was !== is
+}
+interface Lead {
+  at: number
+  space: string
+  words: number
+  item: boolean
+}
+const MARKED = /^([ \t]*)((?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$))?/
+function leadIn(line: Line, marks: number): Lead | null {
+  const at = quoteEnd(line.text, marks)
+  if (at === null) return null
+  const [lead = '', space = '', marker = ''] = MARKED.exec(line.text.slice(at)) ?? []
+  return { at: line.from + at, space, words: columnOf(lead), item: marker !== '' }
+}
+function indented(space: string, by: number, item: boolean): string {
+  if (by > 0) return space + ' '.repeat(by)
+  const column = Math.max(0, columnOf(space) + by)
+  if (!space.includes('\t')) return ' '.repeat(column)
+  return item ? '\t'.repeat(Math.ceil(column / 4)) : '\t'.repeat(Math.floor(column / 4)) + ' '.repeat(column % 4)
+}
+function carried(made: Transaction): ChangeSpec[] {
+  const { startState, newDoc: doc, changes: edit } = made
+  const old = startState.doc
+  let [first, last] = [old.length, 0]
+  edit.iterChangedRanges((from, to) => ([first, last] = [Math.min(first, from), Math.max(last, to)]))
+  const kept = (line: Line): Line | null => {
+    const [start, end] = [edit.mapPos(line.from, 1, MapMode.TrackDel), edit.mapPos(line.to, -1, MapMode.TrackDel)]
+    return start === null || end === null ? null : doc.lineAt(start)
+  }
+  const leads = new Map<number, { lead: Lead; by: number; item: boolean }>()
+  treePast(startState, last)?.iterate({
+    from: old.lineAt(first).from,
+    to: old.lineAt(last).to,
+    enter: ({ name, node }) => {
+      if (name !== 'ListItem') return
+      const line = old.lineAt(node.from)
+      const ahead = old.sliceString(line.from, node.from)
+      if (/[^ \t>]/.test(ahead)) return
+      const marks = ahead.split('>').length - 1
+      const was = leadIn(line, marks)
+      const now = kept(line)
+      if (!was || now?.text === line.text) return
+      const is = (now && leadIn(now, marks)) ?? { ...was, words: columnOf(was.space), item: false }
+      let lost: boolean | undefined
+      let held: number | undefined
+      for (let number = line.number + 1; number <= old.lineAt(node.to).number; number++) {
+        const under = old.line(number)
+        const before = leadIn(under, marks)
+        if (!before?.space || !under.text.slice(before.at - under.from).trim()) continue
+        const column = columnOf(before.space)
+        const code = () => tooDeep(itemAbove(old, number, column), column)
+        held ??= is.item || code() ? was.words : column
+        const here = kept(under)
+        const lead = here && leadIn(here, marks)
+        if (!here || lead?.space !== before.space) continue
+        if (!now && lost === undefined) {
+          const above = itemAbove(doc, here.number, column)
+          lost = code() ? (above?.column ?? 0) < was.words : tooDeep(above, column)
+        }
+        if (lost === false) return
+        const outer = is.space === was.space ? leads.get(lead.at) : undefined
+        leads.set(lead.at, {
+          lead,
+          by: (outer?.by ?? 0) + is.words - held,
+          item: is.item && outer?.item !== false,
+        })
+      }
+    },
+  })
+  return [...leads.values()]
+    .filter(({ by }) => by)
+    .map(({ lead, by, item }) => ({
+      from: lead.at,
+      to: lead.at + lead.space.length,
+      insert: indented(lead.space, by, item),
+    }))
+}
 function counted(made: Transaction): ChangeSpec[] {
   const { startState, newDoc: doc, changes: edit } = made
   const old = startState.doc
   let [first, last, from, to] = [old.length, 0, doc.length, 0]
-  let [was, is] = ['', '']
   const touched = new Set<number>()
   edit.iterChangedRanges((fromA, toA, fromB, toB) => {
     ;[first, last] = [Math.min(first, fromA), Math.max(last, toA)]
     ;[from, to] = [Math.min(from, fromB), Math.max(to, toB)]
-    ;[was, is] = [`${was}${shapesIn(old, fromA, toA)}\n`, `${is}${shapesIn(doc, fromB, toB)}\n`]
     for (let number = doc.lineAt(fromB).number; number <= doc.lineAt(toB).number; number++) touched.add(number)
   })
-  if (was === is) return []
 
   const start = Math.max(1, doc.lineAt(from).number - 1)
   const top = writtenLine(startState, old.lineAt(first).number - 1, -1)?.from ?? 0
@@ -1209,7 +1248,10 @@ function byHand(made: Transaction): boolean {
   return within
 }
 export const listsNumbered = EditorState.transactionFilter.of((made) => {
-  if (!made.docChanged || isExternal(made) || byHand(made)) return made
-  const changes = counted(made)
-  return changes.length ? [made, { changes, sequential: true }] : made
+  if (!made.docChanged || isExternal(made) || byHand(made) || !reshapes(made)) return made
+  const leads = made.state.changes(carried(made))
+  const moved = leads.empty ? made : made.startState.update({ changes: made.changes.compose(leads), filter: false })
+  const numbers = counted(moved)
+  if (leads.empty && !numbers.length) return made
+  return [made, { changes: leads, sequential: true }, { changes: numbers, sequential: true }]
 })

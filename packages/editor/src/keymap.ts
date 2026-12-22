@@ -33,6 +33,7 @@ import { foldHeadings, foldLess, foldMore, toggleFold, unfoldEverything } from '
 import { highlightSelection } from './highlight'
 import { copyMarkdown } from './copy'
 import {
+  copyLineOver,
   deleteLine,
   duplicateBlock,
   expandSelection,
@@ -275,8 +276,8 @@ export const standardBindings: BindingSpec[] = [
   { id: 'edit.goto-line', key: 'Mod-Alt-g', run: gotoLine },
   adopt('edit.move-line-up', defaultKeymap, 'Alt-ArrowUp', { run: moveLineOver(-1) }),
   adopt('edit.move-line-down', defaultKeymap, 'Alt-ArrowDown', { run: moveLineOver(1) }),
-  adopt('edit.copy-line-up', defaultKeymap, 'Shift-Alt-ArrowUp'),
-  adopt('edit.copy-line-down', defaultKeymap, 'Shift-Alt-ArrowDown'),
+  adopt('edit.copy-line-up', defaultKeymap, 'Shift-Alt-ArrowUp', { run: copyLineOver(-1) }),
+  adopt('edit.copy-line-down', defaultKeymap, 'Shift-Alt-ArrowDown', { run: copyLineOver(1) }),
 ]
 export const unclaimedKeymap: KeyBinding[] = [
   ...defaultKeymap,

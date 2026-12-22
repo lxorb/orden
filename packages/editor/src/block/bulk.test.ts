@@ -17,6 +17,7 @@ import {
   turnBlocksInto,
 } from './commands'
 import { shaped, wordsOf } from './shape'
+import { listsNumbered } from '../commands'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
 import { parsed } from '../../test/parsed'
 
@@ -337,7 +338,7 @@ describe('turning a block of several lines into a list', () => {
     expect(said()).toBe('- [ ] a\n  more words\n')
   })
   test('the second paragraph of an item moves in with the wider number', () => {
-    const { view, said } = viewOf('- a\n\n  second paragraph\n', 0)
+    const { view, said } = viewOf('- a\n\n  second paragraph\n', 0, 0, [listsNumbered])
     turnBlocksInto(view, 0, 'numbered')
     expect(said()).toBe('1. a\n\n   second paragraph\n')
   })
