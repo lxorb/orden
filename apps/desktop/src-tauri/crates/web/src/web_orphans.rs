@@ -56,9 +56,7 @@ pub fn app_reloaded(app: &AppHandle, window: &str) {
         if label == window || view.window().label() != window {
             continue;
         }
-        let tab = crate::web_tabs::tab_of(&label);
-        let lingering = tab.as_deref().is_some_and(|tab| crate::downloads::lingers(app, tab));
-        match left(&label, lingering) {
+        match left(&label, crate::downloads::lingers(app, &label)) {
             Left::Lingering => continue,
             Left::Page => {
                 kept(|all| all.keep(window, &label, now));
@@ -78,9 +76,7 @@ pub fn app_reloaded(app: &AppHandle, window: &str) {
         let closing = app.clone();
         let _ = app.run_on_main_thread(move || {
             for page in kept(|all| all.unclaimed(Instant::now())) {
-                if let Some(tab) = crate::web_tabs::tab_of(&page) {
-                    crate::web_tabs::close_page(&closing, &tab);
-                }
+                crate::web_tabs::close_page(&closing, &page);
             }
         });
     });

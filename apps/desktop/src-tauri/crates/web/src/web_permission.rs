@@ -42,13 +42,17 @@ pub fn read(tab: &str, said: serde_json::Value) -> Option<Told> {
 pub fn asking(
     page: crate::engine::Page,
     app: &AppHandle,
-    tab: &str,
+    label: &str,
     window: &str,
 ) -> crate::engine::Page {
-    let (app, tab, window) = (app.clone(), tab.to_owned(), window.to_owned());
+    let (app, label, window) = (app.clone(), label.to_owned(), window.to_owned());
+    let tab = crate::web_tabs::opened_for(&label).unwrap_or_default().to_owned();
     crate::engine::permissions(
         page,
         Box::new(move |said| match read(&tab, said) {
+            Some(Told::Asked(Asked { said, .. })) if crate::web_tabs::tab_of(&label).is_none() => {
+                crate::engine::engine().is_ok_and(|one| (one.permission_answer)(said.id, false))
+            }
             Some(Told::Asked(_)) if !crate::web_page_ui::takes(&window, "permission") => false,
             Some(Told::Asked(asked)) => app.emit_to(&window, ASKED, asked).is_ok(),
             Some(Told::Gone(gone)) => app.emit_to(&window, GONE, gone).is_ok(),

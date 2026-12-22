@@ -108,14 +108,17 @@ mod engine {
             Vec::new()
         }
     }
-    pub fn asking(view: &Webview, app: &tauri::AppHandle, tab: &str, window: &str) {
-        let (app, tab, window) = (app.clone(), tab.to_string(), window.to_string());
+    pub fn asking(view: &Webview, app: &tauri::AppHandle, window: &str) {
+        let (app, window) = (app.clone(), window.to_string());
         let page = view.clone();
         let _ = devtools::hear(view, move |method, session, params| {
             if method != "Runtime.bindingCalled" {
                 return;
             }
             let Some(payload) = params.get("payload").and_then(Value::as_str) else {
+                return;
+            };
+            let Some(tab) = crate::web_tabs::tab_of(page.label()) else {
                 return;
             };
             match params.get("name").and_then(Value::as_str) {

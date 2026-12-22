@@ -49,35 +49,29 @@ struct Heard {
     said: Said,
 }
 pub fn ended(view: &tauri::Webview) {
-    use tauri::{Emitter, Manager};
-
-    let Some(tab) = crate::web_tabs::tab_of(view.label()) else {
-        return;
-    };
-    let window = view.window().label().to_string();
-    let heard = Heard { tab, said: Said::Crashed };
-    let _ = view.app_handle().emit_to(window.as_str(), SAID, heard);
+    heard(view, Said::Crashed);
 }
-pub fn failed(app: &AppHandle, tab: &str, url: &str, code: i32) {
+pub fn failed(app: &AppHandle, page: &str, url: &str, code: i32) {
+    if let Some(failure) = Failure::of(code) {
+        said_by(app, page, Said::Arrived { url: url.to_string(), failure, bare: true });
+    }
+}
+pub fn stepped(app: &AppHandle, page: &str, step: Step) {
+    said_by(app, page, Said::Step { step });
+}
+fn said_by(app: &AppHandle, page: &str, said: Said) {
+    use tauri::Manager;
+
+    if let Some(view) = app.get_webview(page) {
+        heard(&view, said);
+    }
+}
+fn heard(view: &tauri::Webview, said: Said) {
     use tauri::Emitter;
 
-    let Some(failure) = Failure::of(code) else {
-        return;
-    };
-    let Ok(view) = crate::web_tabs::found(app, tab) else {
-        return;
-    };
-    let said = Said::Arrived { url: url.to_string(), failure, bare: true };
-    let _ = app.emit_to(view.window().label(), SAID, Heard { tab: tab.to_string(), said });
-}
-pub fn stepped(app: &AppHandle, tab: &str, step: Step) {
-    use tauri::Emitter;
-
-    let Ok(view) = crate::web_tabs::found(app, tab) else {
-        return;
-    };
-    let heard = Heard { tab: tab.to_string(), said: Said::Step { step } };
-    let _ = app.emit_to(view.window().label(), SAID, heard);
+    if let Some(tab) = crate::web_tabs::tab_of(view.label()) {
+        let _ = view.emit_to(view.window().label(), SAID, Heard { tab, said });
+    }
 }
 pub fn actual_size(app: &AppHandle, window: &str, tab: &str) {
     use tauri::Emitter;

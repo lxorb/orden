@@ -147,7 +147,7 @@ pub async fn extension_popup_open(
         }
         closed(&building);
         let mut over = None;
-        if let Some(page) = building.get_webview(&orden_web::web_tabs::label_of(&tab)) {
+        if let Ok(page) = orden_web::web_tabs::found(&building, &tab) {
             if !orden_web::web_answers::answers(&page) {
                 orden_web::web_answers::said(&building);
                 let _ = sending.try_send(Err(orden_web::web_answers::NOT_ANSWERING.to_owned()));

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter};
+use tauri::{Emitter, Webview};
 
 const ICON: &str = "orden://web-icon";
 const WANT: u32 = 32;
@@ -9,8 +9,10 @@ struct Iconed<'a> {
     tab: &'a str,
     icon: &'a str,
 }
-pub fn said(app: &AppHandle, window: &str, tab: &str, icon: &str) {
-    let _ = app.emit_to(window, ICON, Iconed { tab, icon });
+pub fn said(view: &Webview, icon: &str) {
+    if let Some(tab) = crate::web_tabs::tab_of(view.label()) {
+        let _ = view.emit_to(view.window().label(), ICON, Iconed { tab: &tab, icon });
+    }
 }
 #[derive(Debug, Default, Deserialize)]
 struct Declared {

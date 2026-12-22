@@ -44,7 +44,6 @@ fn pages(app: &AppHandle) -> Vec<ReaderTab> {
         .collect()
 }
 pub fn page(app: &AppHandle, tab: &str) -> Option<View> {
-    let label = orden_web::web_tabs::label_of(tab);
     let lend = window::Lend { tab: tab.to_string() };
     let _ = orden_agents::endpoint::ask(
         app,
@@ -52,5 +51,5 @@ pub fn page(app: &AppHandle, tab: &str) -> Option<View> {
         serde_json::to_value(lend).unwrap_or_default(),
         LENDING,
     );
-    crate::engines::view(app, &label)
+    crate::engines::view(app, &orden_web::web_tabs::label_of(tab)?)
 }

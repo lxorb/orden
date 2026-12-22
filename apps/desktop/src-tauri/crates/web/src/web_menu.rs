@@ -47,17 +47,18 @@ pub fn read(tab: &str, said: serde_json::Value) -> Option<Menu> {
 pub fn asking(
     page: crate::engine::Page,
     app: &AppHandle,
-    tab: &str,
+    label: &str,
     window: &str,
 ) -> crate::engine::Page {
-    let (app, tab, window) = (app.clone(), tab.to_owned(), window.to_owned());
+    let (app, label, window) = (app.clone(), label.to_owned(), window.to_owned());
     crate::engine::menus(
         page,
         Box::new(move |said| {
             if !crate::web_page_ui::takes(&window, "menu") {
                 return false;
             }
-            let Some(menu) = read(&tab, said) else {
+            let tab = crate::web_tabs::tab_of(&label);
+            let Some(menu) = tab.and_then(|tab| read(&tab, said)) else {
                 return false;
             };
             app.emit_to(&window, ASKED, menu).is_ok()

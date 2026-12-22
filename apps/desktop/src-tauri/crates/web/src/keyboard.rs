@@ -242,11 +242,11 @@ pub fn left(label: &str, next: bool) {
 }
 #[tauri::command]
 pub fn keyboard_into(webview: Webview, tab: String, last: bool) -> bool {
-    let label = crate::web_tabs::label_of(&tab);
     let window = webview.window().label().to_string();
-    let Some(page) = webview.app_handle().get_webview(&label) else {
+    let Ok(page) = crate::web_tabs::found(webview.app_handle(), &tab) else {
         return false;
     };
+    let label = page.label().to_string();
     if page.window().label() != window || !native::take(webview.app_handle(), &label) {
         return false;
     }
@@ -319,8 +319,7 @@ pub fn keyboard_went(webview: Webview) -> bool {
 #[tauri::command]
 pub fn keyboard_back(webview: Webview, tab: Option<String>) -> bool {
     let window = webview.window();
-    if let Some(tab) = tab {
-        let page = crate::web_tabs::label_of(&tab);
+    if let Some(page) = tab.and_then(|tab| crate::web_tabs::label_of(&tab)) {
         homes(|all| all.page_took(window.label(), &page));
     }
     if orden_placement::placement::away().is_some() || !native::in_front(&window) {
@@ -465,7 +464,7 @@ pub use native::x11_took;
 #[cfg(test)]
 mod tests {
     use super::{Back, Engine, Homes, Presses};
-    use crate::web_tabs::{label_of, own_page};
+    use crate::web_tabs::own_page;
 
     #[test]
     fn the_keyboard_s_home_is_only_ever_a_tab_so_it_goes_back_to_the_tab_under_a_popup() {
@@ -473,7 +472,7 @@ mod tests {
             let mut homes = Homes::default();
             homes.page_took("main", &own_page(kind));
             assert_eq!(homes.back("main"), Back::Own, "{kind}");
-            let tab = label_of("a1");
+            let tab = "web-a1/global".to_string();
             let mut homes = typing_in("main", &tab);
             homes.page_took("main", &own_page(kind));
             assert_eq!(homes.back("main"), Back::Page(tab), "{kind}");

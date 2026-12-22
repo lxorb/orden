@@ -28,6 +28,7 @@ new MutationObserver(note).observe(document.body, { subtree: true, childList: tr
 return true
 """
 LECTURE = "# Lecture\n\nOn sorting.\n"
+HELD = b"x" * 65536
 DRAG = """
 const from = document.querySelector(%s), onto = document.querySelector(%s)
 if (!from || !onto) return `no ${from ? 'place to drop' : 'row'}`
@@ -234,6 +235,72 @@ def from_the_web(app: App, downloads: pathlib.Path) -> list[str]:
     press(app, row, "return document.body.innerText.includes('That file could not be read') ? true : null")
     server.shutdown()
     return wrong
+class Slow(http.server.BaseHTTPRequestHandler):
+    homes: list[str | None] = []
+    release = threading.Event()
+    def do_GET(self) -> None:
+        if self.path not in ("/", "/held"):
+            self.send_error(404)
+            return
+        self.send_response(200)
+        if self.path == "/":
+            self.homes.append(self.headers.get("cookie"))
+            self.send_header("content-type", "text/html")
+            self.send_header("cache-control", "no-store")
+            self.send_header("set-cookie", f"seen={len(self.homes)}")
+            self.end_headers()
+            self.wfile.write(b"<!doctype html><title>Held</title><p>a page with a slow file")
+            return
+        self.send_header("content-type", "application/octet-stream")
+        self.send_header("content-disposition", 'attachment; filename="held.bin"')
+        self.send_header("content-length", str(2 * len(HELD)))
+        self.end_headers()
+        self.wfile.write(HELD)
+        self.wfile.flush()
+        self.release.wait(240)
+        self.wfile.write(HELD)
+    def log_message(self, *_: Any) -> None:
+        pass
+def moved_while_saving(app: App, downloads: pathlib.Path) -> list[str]:
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    site = f"http://127.0.0.1:{server.server_port}"
+    tab = json.dumps(app.eval(f"return orden.workspace.openPage({json.dumps(site + '/')})", 30))
+    if not app.until(f"const page = orden.pages.of({tab}); return page.title === 'Held' && page.live && page.sent?.visible ? true : null", 60):
+        return ["the page with a slow file never loaded"]
+    app.eval(f"await orden.invoke('web_navigate', {{ tab: {tab}, url: {json.dumps(site + '/held')} }}); return true", 30)
+    state = "((await orden.invoke('web_downloads')).find((one) => one.name === 'held.bin')?.state ?? null)"
+    if app.until(f"return {state}", 60) != "going":
+        return ["held.bin never started"]
+    def moved(own: str | None) -> Any:
+        app.eval(f"orden.workspace.tabs.find((one) => one.id === {tab}).apart = {json.dumps(own)}; await orden.pages.rehouse({tab}, {json.dumps(own)}); return true", 60)
+        at = f"const at = (await orden.invoke('web_look', {{ tab: {tab} }})).url"
+        return app.until(f"const page = orden.pages.of({tab}); if (!page.live) return null; {at}; return at.startsWith({json.dumps(site)}) ? [page.store ?? null, at] : null", 60)
+    there = moved("d2448d2448d2448d")
+    waited(lambda: len(Slow.homes) > 1 or None, 30)
+    print(f"moved to its own web data while held.bin was {app.eval(f'return {state}')}: {there}, the cookies sent {Slow.homes}", flush=True)
+    wrong: list[str] = []
+    if Slow.homes != [None, None]:
+        wrong.append(f"a page moved to its own web data was opened with the cookies {Slow.homes}, not twice with none")
+    if (still := app.eval(f"return {state}")) != "going":
+        wrong.append(f"held.bin was {still} after its page moved")
+    back = moved(None)
+    print(f"moved back while held.bin was {app.eval(f'return {state}')}: {back}, the cookies sent {Slow.homes}", flush=True)
+    if len(Slow.homes) != 2:
+        wrong.append(f"the page kept for held.bin did not come back to its own web data: {Slow.homes}")
+    again = moved("d2448d2448d2448d")
+    if again != there:
+        wrong.append(f"moved a second time the tab is at {again}, not {there}")
+    Slow.release.set()
+    if app.until(f"const now = {state}; return now === 'going' ? null : now", 60) != "done":
+        wrong.append(f"held.bin ended as {app.eval(f'return {state}')}")
+    elif (downloads / "held.bin").read_bytes() != HELD * 2:
+        wrong.append("held.bin is not whole")
+    look = app.until(f"return (await orden.invoke('web_look', {{ tab: {tab} }})).url", 30)
+    if not there or look != there[1]:
+        wrong.append(f"after held.bin was done the tab's page is at {look}, not {there}")
+    server.shutdown()
+    return wrong
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -310,6 +377,7 @@ def main() -> int:
         if f"Downloading {dropped}.md" in (said or []):
             wrong.append(f"{dropped}.md was cancelled, yet Orden said it downloads it")
         wrong += from_the_web(app, downloads)
+        wrong += moved_while_saving(app, downloads)
     finally:
         ended(process)
         shutil.rmtree(downloads, ignore_errors=True)

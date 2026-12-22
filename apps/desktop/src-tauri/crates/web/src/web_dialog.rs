@@ -51,13 +51,18 @@ pub fn read(tab: &str, said: serde_json::Value) -> Option<Told> {
 pub fn asking(
     page: crate::engine::Page,
     app: &AppHandle,
-    tab: &str,
+    label: &str,
     window: &str,
 ) -> crate::engine::Page {
-    let (app, tab, window) = (app.clone(), tab.to_owned(), window.to_owned());
+    let (app, label, window) = (app.clone(), label.to_owned(), window.to_owned());
+    let tab = crate::web_tabs::opened_for(&label).unwrap_or_default().to_owned();
     crate::engine::dialogs(
         page,
         Box::new(move |said| match read(&tab, said) {
+            Some(Told::Asked(Dialog { said, .. })) if crate::web_tabs::tab_of(&label).is_none() => {
+                let leaves = said.kind == "beforeunload";
+                crate::engine::engine().is_ok_and(|one| (one.dialog_answer)(said.id, leaves, None))
+            }
             Some(Told::Asked(_)) if !crate::web_page_ui::takes(&window, "dialog") => false,
             Some(Told::Asked(dialog)) => app.emit_to(&window, ASKED, dialog).is_ok(),
             Some(Told::Gone(gone)) => app.emit_to(&window, GONE, gone).is_ok(),
@@ -67,15 +72,15 @@ pub fn asking(
 }
 static SIGNING_IN: LazyLock<Mutex<HashMap<u64, (String, String)>>> = LazyLock::new(Mutex::default);
 static NEXT: AtomicU64 = AtomicU64::new(1 << 40);
-pub fn signing_in(view: &Webview, app: &AppHandle, tab: &str, window: &str) {
-    let (page, app, tab, window) = (view.clone(), app.clone(), tab.to_owned(), window.to_owned());
+pub fn signing_in(view: &Webview, app: &AppHandle, window: &str) {
+    let (page, app, window) = (view.clone(), app.clone(), window.to_owned());
     let heard = crate::engine::devtools::hear(view, move |method, session, params| {
         let (None, Some(request)) = (session, params["requestId"].as_str()) else {
             return;
         };
         match method {
             "Fetch.requestPaused" => answer_fetch(&page, "Fetch.continueRequest", request, None),
-            "Fetch.authRequired" => asked_sign_in(&page, &app, &tab, &window, request, params),
+            "Fetch.authRequired" => asked_sign_in(&page, &app, &window, request, params),
             _ => {}
         }
     });
@@ -90,19 +95,13 @@ pub fn signing_in(view: &Webview, app: &AppHandle, tab: &str, window: &str) {
         }
     }
 }
-fn asked_sign_in(
-    page: &Webview,
-    app: &AppHandle,
-    tab: &str,
-    window: &str,
-    request: &str,
-    params: &Value,
-) {
+fn asked_sign_in(page: &Webview, app: &AppHandle, window: &str, request: &str, params: &Value) {
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let said = |at: &str| params.pointer(at).and_then(Value::as_str).unwrap_or_default().to_owned();
     let origin = Some(said("/authChallenge/origin")).filter(|one| !one.is_empty());
-    let dialog = Dialog {
-        tab: tab.to_owned(),
+    let tab = crate::web_tabs::tab_of(page.label());
+    let dialog = tab.filter(|_| crate::web_page_ui::takes(window, "dialog")).map(|tab| Dialog {
+        tab,
         said: Said {
             id,
             kind: "sign-in".into(),
@@ -111,9 +110,9 @@ fn asked_sign_in(
             origin,
             reload: false,
         },
-    };
+    });
     SIGNING_IN.held().insert(id, (page.label().to_owned(), request.to_owned()));
-    if crate::web_page_ui::takes(window, "dialog") && app.emit_to(window, ASKED, dialog).is_ok() {
+    if dialog.is_some_and(|dialog| app.emit_to(window, ASKED, dialog).is_ok()) {
         return;
     }
     SIGNING_IN.held().remove(&id);

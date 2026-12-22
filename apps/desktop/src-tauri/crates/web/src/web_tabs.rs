@@ -1,5 +1,5 @@
 use orden_base::Held as _;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
@@ -10,33 +10,42 @@ use tauri::{
     WebviewUrl,
 };
 
+use crate::engine::WebData;
+
 const LABEL: &str = "web-";
 const OWN: &str = "own-";
-pub fn label_of(tab: &str) -> String {
-    format!("{LABEL}{tab}")
+const PRIVATE: &str = "private";
+static STANDING: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+fn page_label_of(tab: &str, data: &WebData, private: bool) -> String {
+    let home = if private { PRIVATE } else { data.store().unwrap_or("global") };
+    format!("{LABEL}{tab}/{}", home.replace('.', ":"))
+}
+fn stand(tab: &str, label: &str) {
+    let before = STANDING.held().insert(tab.to_string(), label.to_string());
+    if before.is_some_and(|before| before != label) {
+        crate::web_steady::forget(tab);
+        crate::web_pass::forget(tab);
+    }
+}
+pub fn label_of(tab: &str) -> Option<String> {
+    STANDING.held().get(tab).cloned()
 }
 pub fn tab_of(label: &str) -> Option<String> {
-    label.strip_prefix(LABEL).map(str::to_string)
+    let tab = opened_for(label)?;
+    (label_of(tab)? == label).then(|| tab.to_string())
+}
+pub fn opened_for(label: &str) -> Option<&str> {
+    Some(label.strip_prefix(LABEL)?.rsplit_once('/')?.0)
 }
 pub fn is_page(label: &str) -> bool {
-    tab_of(label).is_some()
+    label.starts_with(LABEL)
+}
+pub fn is_private(label: &str) -> bool {
+    is_page(label) && label.rsplit_once('/').is_some_and(|(_, home)| home == PRIVATE)
 }
 pub fn own_page(kind: &str) -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     format!("{OWN}{kind}-{}", MADE.fetch_add(1, Ordering::Relaxed))
-}
-static PRIVATE: Mutex<std::collections::BTreeSet<String>> =
-    Mutex::new(std::collections::BTreeSet::new());
-fn mark_private(label: &str, private: bool) {
-    let mut marked = PRIVATE.held();
-    if private {
-        marked.insert(label.to_string());
-    } else {
-        marked.remove(label);
-    }
-}
-pub fn is_private(label: &str) -> bool {
-    PRIVATE.held().contains(label)
 }
 const CHOSEN: &str = "orden://web-chosen";
 pub fn page_chosen(app: &AppHandle, window: &str, page: &str) {
@@ -158,12 +167,11 @@ impl<T> Onward<T> {
 static ONWARD: std::sync::LazyLock<Mutex<Onward<Url>>> = std::sync::LazyLock::new(Mutex::default);
 struct GoingOn {
     view: Webview,
-    tab: String,
 }
 impl Drop for GoingOn {
     fn drop(&mut self) {
         loop {
-            let next = ONWARD.held().next(&self.tab);
+            let next = ONWARD.held().next(self.view.label());
             let Some(url) = next else {
                 return;
             };
@@ -245,7 +253,6 @@ async fn engine_history(view: &Webview) -> Option<crate::engine::Entries> {
 struct Telling {
     app: AppHandle,
     view: Webview,
-    tab: String,
     url: String,
     title: Option<String>,
     loading: bool,
@@ -267,11 +274,14 @@ fn in_order(telling: Telling) {
     }
 }
 fn tell(told: Telling) {
-    let Telling { app, view, tab, url, title, loading } = told;
+    let Telling { app, view, url, title, loading } = told;
     if app.get_webview(view.label()).is_none() {
         return;
     }
     let engine = engine_history_now(&view);
+    let Some(tab) = tab_of(view.label()) else {
+        return;
+    };
     let steps = app.try_state::<WebTabs>().map(|tabs| tabs.steps(&tab, engine)).unwrap_or_default();
     let payload = Moved {
         tab: tab.clone(),
@@ -420,11 +430,8 @@ fn page_built(
     window: &tauri::Window,
     builder: WebviewBuilder<orden_base::Engine>,
     pane: &Pane,
-    app: &AppHandle,
-    store: Option<&str>,
 ) -> Result<(), String> {
     let _doing = orden_crashes::stall::doing("web_open: building the page");
-    let _ = (app, store);
     let bounds = crate::web_follow::Bounds::from(pane);
     let scale = crate::page_scale::of(window).unwrap_or(1.0);
     let (left, top, width, height) = crate::web_follow::edges(bounds, scale);
@@ -455,12 +462,11 @@ pub struct Profile {
     pass: bool,
 }
 impl Profile {
-    fn checked(&self) -> Result<(Option<String>, bool), String> {
+    fn checked(&self) -> Result<(WebData, bool), String> {
         if self.private {
-            return Ok((None, true));
+            return Ok((WebData::GLOBAL, true));
         }
-        let store = crate::web_stores::named(self.store.as_deref())?.map(str::to_string);
-        Ok((store, false))
+        Ok((WebData::named(self.store.as_deref())?, false))
     }
 }
 #[tauri::command]
@@ -476,11 +482,16 @@ pub async fn web_open(
     ground: Option<String>,
 ) -> Result<crate::web_cut::Layering, String> {
     let address = address(&url)?;
-    let (store, private) = profile.checked()?;
-    let label = label_of(&tab);
+    let (data, private) = profile.checked()?;
+    let label = page_label_of(&tab, &data, private);
     let app = webview.app_handle().clone();
+    if let Some(other) = label_of(&tab).filter(|other| *other != label) {
+        let closing = app.clone();
+        let _ = app.run_on_main_thread(move || close_page(&closing, &other));
+    }
     if app.get_webview(&label).is_some() {
-        if crate::downloads::revive(&app, &tab) || crate::web_orphans::claim(&label) {
+        if crate::downloads::revive(&app, &label) || crate::web_orphans::claim(&label) {
+            stand(&tab, &label);
             return Ok(crate::web_cut::layering(&label));
         }
         return Err("that tab already has a page".into());
@@ -488,14 +499,15 @@ pub async fn web_open(
     let Some(claim) = tabs.claimed(&tab) else {
         return Err("that tab is already opening a page".into());
     };
+    stand(&tab, &label);
     tabs.restore(&tab, revived.trail, revived.at);
     let scripts = crate::page_style::with(opening(revived.place, &url, profile.pass));
     let (built_on, onward) = (
         Url::parse(BLANK).map_err(|error| format!("that page could not be opened: {error}"))?,
         Some((address, scripts)),
     );
-    let starting = (app.clone(), tab.clone());
-    let builder = WebviewBuilder::new(label, WebviewUrl::External(built_on))
+    let starting = (app.clone(), label.clone());
+    let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(built_on))
         .focused(orden_placement::placement::away().is_none())
         .on_navigation(move |to| {
             let going = tab_may_open(to) || orden_web_engine::local_page(to);
@@ -509,33 +521,24 @@ pub async fn web_open(
         Some(colour) => builder.background_color(colour),
         None => builder,
     };
-    mark_private(&label_of(&tab), private);
-    let data = crate::engine::WebData::named(store.as_deref())?;
     let builder = crate::engine::web_store(builder, &app, &data).await?;
     let builder = builder.incognito(private);
-    let builder = windows_asked(builder, &app, &tab, webview.window().label(), private);
-    let builder = crate::downloads::saving(builder, &app, &tab, webview.window().label());
-    let builder = reporting(builder, &app, &tab, private);
-    let builder = crate::web_menu::asking(builder, &app, &tab, webview.window().label());
-    let builder = crate::web_dialog::asking(builder, &app, &tab, webview.window().label());
-    let builder = crate::web_permission::asking(builder, &app, &tab, webview.window().label());
-    let stepping = (app.clone(), tab.clone());
+    let builder = windows_asked(builder, &app, &label, webview.window().label());
+    let builder = crate::downloads::saving(builder, &app, &label, webview.window().label());
+    let builder = reporting(builder, &app, &label, private);
+    let builder = crate::web_menu::asking(builder, &app, &label, webview.window().label());
+    let builder = crate::web_dialog::asking(builder, &app, &label, webview.window().label());
+    let builder = crate::web_permission::asking(builder, &app, &label, webview.window().label());
+    let stepping = (app.clone(), label.clone());
     let builder = crate::engine::zooms(
         builder,
         Box::new(move |step| crate::web_page::stepped(&stepping.0, &stepping.1, step)),
     );
     let window = webview.window();
     let (sending, mut waiting) = tauri::async_runtime::channel::<Result<(), String>>(1);
-    let (building, storing) = (app.clone(), store.clone());
     let posted = app.run_on_main_thread(move || {
         crate::engine::once_built(move || {
-            let _ = sending.try_send(page_built(
-                &window,
-                builder,
-                &pane,
-                &building,
-                storing.as_deref(),
-            ));
+            let _ = sending.try_send(page_built(&window, builder, &pane));
         });
     });
     let made = match posted {
@@ -546,21 +549,22 @@ pub async fn web_open(
     };
     drop(claim);
     made?;
-    listening(&app, &tab, store, onward);
-    Ok(crate::web_cut::layering(&label_of(&tab)))
+    listening(&app, &label, onward);
+    Ok(crate::web_cut::layering(&label))
 }
 fn windows_asked(
     builder: WebviewBuilder<orden_base::Engine>,
     app: &AppHandle,
-    tab: &str,
+    label: &str,
     holder: &str,
-    private: bool,
 ) -> WebviewBuilder<orden_base::Engine> {
-    let _ = private;
     let opening = app.clone();
-    let asking = tab.to_string();
+    let asking = label.to_string();
     let holder = holder.to_string();
     builder.on_new_window(move |url: Url, features| {
+        let Some(tab) = tab_of(&asking) else {
+            return NewWindowResponse::Deny;
+        };
         let sized = features.size().is_some() || features.position().is_some();
         let address = match becomes(&url, sized) {
             Becomes::Nothing => {
@@ -570,7 +574,7 @@ fn windows_asked(
             Becomes::Tab(address) => address,
             Becomes::Window => return NewWindowResponse::Allow,
         };
-        let payload = Opening { tab: asking.clone(), url: address, behind: false };
+        let payload = Opening { tab, url: address, behind: false };
         let _ = opening.emit_to(&holder, OPENED, payload);
         NewWindowResponse::Deny
     })
@@ -578,10 +582,9 @@ fn windows_asked(
 fn reporting(
     builder: WebviewBuilder<orden_base::Engine>,
     app: &AppHandle,
-    tab: &str,
+    label: &str,
     private: bool,
 ) -> WebviewBuilder<orden_base::Engine> {
-    let moved = tab.to_string();
     let sending = app.clone();
     let seen = std::sync::Arc::new(Mutex::new(String::new()));
     let noting = seen.clone();
@@ -590,7 +593,7 @@ fn reporting(
         if let Ok(mut last) = noting.lock() {
             payload.url().as_str().clone_into(&mut last);
         }
-        say(&sending, &view, &moved, payload.url().as_str(), None, loading);
+        say(&sending, &view, payload.url().as_str(), None, loading);
         if loading {
             return;
         }
@@ -599,9 +602,6 @@ fn reporting(
             crate::web_cookies::keep(&view, || ());
         }
         {
-            let marked = sending.clone();
-            let named = moved.clone();
-            let holder = view.window().label().to_string();
             let asking = view.clone();
             std::thread::spawn(move || {
                 let declaring = crate::web_worlds::value(&asking, crate::web_icons::ASK)
@@ -610,27 +610,26 @@ fn reporting(
                 let Some(icon) = crate::web_icons::best(&declaring) else {
                     return;
                 };
-                crate::web_icons::said(&marked, &holder, &named, &icon);
+                crate::web_icons::said(&asking, &icon);
                 if let Some(drawing) = crate::web_icons::drawing(&icon) {
                     let said = crate::web_worlds::value(&asking, &drawing);
                     let worn = crate::web_icons::drawn(said.as_ref(), icon.clone());
                     if worn != icon {
-                        crate::web_icons::said(&marked, &holder, &named, &worn);
+                        crate::web_icons::said(&asking, &worn);
                     }
                 }
             });
         }
     });
-    let failing = (app.clone(), tab.to_string());
+    let failing = (app.clone(), label.to_string());
     let builder = crate::engine::fails(
         builder,
         Box::new(move |url, code| crate::web_page::failed(&failing.0, &failing.1, url, code)),
     );
-    let titled = tab.to_string();
     let naming = app.clone();
     builder.on_document_title_changed(move |view, title| {
         let url = address_now(&view, &seen);
-        say(&naming, &view, &titled, &url, Some(title), false);
+        say(&naming, &view, &url, Some(title), false);
     })
 }
 fn address_now(view: &Webview, seen: &Mutex<String>) -> String {
@@ -639,56 +638,46 @@ fn address_now(view: &Webview, seen: &Mutex<String>) -> String {
         seen.lock().map(|last| last.clone()).unwrap_or_default()
     }
 }
-fn listening(app: &AppHandle, tab: &str, store: Option<String>, onward: Option<(Url, String)>) {
-    let _ = store;
-    let Some(view) = app.get_webview(&label_of(tab)) else {
+fn listening(app: &AppHandle, label: &str, onward: Option<(Url, String)>) {
+    let Some(view) = app.get_webview(label) else {
         return;
     };
     if let Some((address, scripts)) = onward.clone() {
-        ONWARD.held().waits(tab, address);
-        let going = GoingOn { view: view.clone(), tab: tab.to_string() };
+        ONWARD.held().waits(label, address);
+        let going = GoingOn { view: view.clone() };
         let clearing = view.clone();
-        let (hearing, named, holder) =
-            (app.clone(), tab.to_string(), view.window().label().to_string());
+        let (hearing, holder) = (app.clone(), view.window().label().to_string());
         std::thread::spawn(move || {
-            crate::web_worlds::asking(&clearing, &hearing, &named, &holder);
+            crate::web_worlds::asking(&clearing, &hearing, &holder);
             crate::downloads::follow(&clearing, &hearing, &holder);
-            crate::web_dialog::signing_in(&clearing, &hearing, &named, &holder);
+            crate::web_dialog::signing_in(&clearing, &hearing, &holder);
             let sent = crate::web_worlds::sent(&clearing, &scripts, move || drop(going));
             orden_base::trace::mark(&format!("web tab: {}", sent.said()));
         });
     }
     let window = view.window().label().to_string();
-    let label = view.label().to_string();
+    let named = label.to_string();
     let asking = app.clone();
-    let _ = on_the_page(app, &label_of(tab), move |view| {
+    let _ = on_the_page(app, label, move |view| {
         let _ = crate::engine::with_platform!(view, move |platform| {
             crate::web_keys::listen(&platform, asking.clone(), window.clone());
-            crate::keyboard::page(&asking, &platform, &label, &window);
-            crate::pinch::web_page(&platform, &asking, &label);
+            crate::keyboard::page(&asking, &platform, &named, &window);
+            crate::pinch::web_page(&platform, &asking, &named);
         });
     });
 }
-fn started(app: &AppHandle, tab: &str) {
-    if let Some(view) = app.get_webview(&label_of(tab)) {
-        say(app, &view, tab, "", None, true);
+fn started(app: &AppHandle, label: &str) {
+    if let Some(view) = app.get_webview(label) {
+        say(app, &view, "", None, true);
     }
 }
-fn say(
-    app: &AppHandle,
-    view: &Webview,
-    tab: &str,
-    url: &str,
-    title: Option<String>,
-    loading: bool,
-) {
+fn say(app: &AppHandle, view: &Webview, url: &str, title: Option<String>, loading: bool) {
     if url == BLANK || crate::engine::internal(url) {
         return;
     }
     in_order(Telling {
         app: app.clone(),
         view: view.clone(),
-        tab: tab.to_string(),
         url: url.to_string(),
         title,
         loading,
@@ -788,7 +777,7 @@ impl From<&Pane> for crate::web_follow::Bounds {
 pub fn web_navigate(app: AppHandle, tab: String, url: String) -> Result<(), String> {
     let at = address(&url)?;
     let view = found(&app, &tab)?;
-    let Some(at) = ONWARD.held().asked(&tab, at) else {
+    let Some(at) = ONWARD.held().asked(view.label(), at) else {
         return Ok(());
     };
     view.navigate(at).map_err(|error| format!("that address could not be opened: {error}"))
@@ -825,9 +814,9 @@ pub async fn web_step(
 }
 #[tauri::command]
 pub async fn web_trail(app: AppHandle, tab: String) -> (Vec<String>, usize) {
-    let engine = match app.get_webview(&label_of(&tab)) {
-        Some(view) => engine_history(&view).await,
-        None => None,
+    let engine = match found(&app, &tab) {
+        Ok(view) => engine_history(&view).await,
+        Err(_) => None,
     };
     let steps = app.state::<WebTabs>().steps(&tab, engine);
     (steps.urls, steps.at)
@@ -915,7 +904,7 @@ pub async fn web_close(
     tab: String,
     keep: bool,
 ) -> Result<(), String> {
-    let label = label_of(&tab);
+    let label = label_of(&tab).unwrap_or_default();
     if keep {
         if let Some(view) = app.get_webview(&label) {
             let steps = tabs.steps(&tab, engine_history(&view).await);
@@ -924,27 +913,9 @@ pub async fn web_close(
     }
     let (sending, mut waiting) = tauri::async_runtime::channel::<()>(1);
     let closing = app.clone();
-    let named = tab.clone();
     let posted = app.run_on_main_thread(move || {
         let _doing = orden_crashes::stall::doing("web_close");
-        if let Some(view) = closing.get_webview(&label) {
-            crate::web_steady::forget(&named);
-            crate::web_pass::forget(&named);
-            crate::keyboard::closed(view.label());
-            crate::web_follow::unfollow(view.label());
-            crate::web_cut::uncut(view.label());
-            crate::web_drawing::forget(view.label());
-            let_go(view.label());
-            if !crate::web_answers::answers(&view) {
-                crate::web_answers::said(&closing);
-                crate::web_answers::put_away(&view);
-                crate::web_answers::close_when_answering(&closing, view.label().to_owned());
-            } else if crate::downloads::linger(&closing, &named) {
-                let _ = view.hide();
-            } else {
-                let _ = view.close();
-            }
-        }
+        close_page(&closing, &label);
         let _ = sending.try_send(());
     });
     if posted.is_ok() {
@@ -990,21 +961,33 @@ async fn photographed(view: Webview, quick: bool) -> Result<Option<String>, Stri
         }
     })
 }
-pub fn close_page(app: &AppHandle, tab: &str) {
-    if let Some(view) = app.get_webview(&label_of(tab)) {
-        let_go(view.label());
-        crate::keyboard::closed(view.label());
-        crate::web_follow::unfollow(view.label());
-        crate::web_cut::uncut(view.label());
-        crate::web_drawing::forget(view.label());
+pub fn close_page(app: &AppHandle, label: &str) {
+    let Some(view) = app.get_webview(label) else {
+        return;
+    };
+    if let Some(tab) = tab_of(label) {
+        crate::web_steady::forget(&tab);
+        crate::web_pass::forget(&tab);
+    }
+    crate::keyboard::closed(label);
+    crate::web_follow::unfollow(label);
+    crate::web_cut::uncut(label);
+    crate::web_drawing::forget(label);
+    crate::engine::devtools::let_go_of(label);
+    if !crate::web_answers::answers(&view) {
+        crate::web_answers::said(app);
+        crate::web_answers::put_away(&view);
+        crate::web_answers::close_when_answering(app, label.to_owned());
+    } else if crate::downloads::linger(app, label) {
+        let _ = view.hide();
+    } else {
         let _ = view.close();
     }
 }
-fn let_go(label: &str) {
-    crate::engine::devtools::let_go_of(label);
-}
 pub fn found(app: &AppHandle, tab: &str) -> Result<Webview, String> {
-    app.get_webview(&label_of(tab)).ok_or_else(|| "that tab has no page open".to_string())
+    label_of(tab)
+        .and_then(|label| app.get_webview(&label))
+        .ok_or_else(|| "that tab has no page open".to_string())
 }
 pub fn on_the_page(
     app: &AppHandle,
@@ -1021,9 +1004,11 @@ pub fn on_the_page(
 #[cfg(test)]
 mod tests {
     use super::{
-        address, allowed, becomes, handed_over, is_page, label_of, on_screen, opening, own_page,
-        reader, steps_of, tab_of, Becomes, Onward, Place, Profile, Steps, WebTabs, BLANK,
+        address, allowed, becomes, handed_over, is_page, label_of, on_screen, opened_for, opening,
+        own_page, page_label_of, reader, steps_of, tab_of, Becomes, Onward, Place, Profile, Steps,
+        WebData, WebTabs, BLANK,
     };
+    use orden_base::Held as _;
     use tauri::Url;
 
     #[test]
@@ -1135,23 +1120,43 @@ mod tests {
         Url::parse(url).expect("an address")
     }
     #[test]
-    fn a_page_is_private_as_it_was_last_built() {
-        let label = "web-private-test";
-        assert!(!super::is_private(label));
-        super::mark_private(label, true);
-        assert!(super::is_private(label));
-        super::mark_private(label, false);
-        assert!(!super::is_private(label));
+    fn a_page_is_found_by_its_tab_and_its_web_data_together() {
+        let home = |name| WebData::named(name).expect("a name");
+        let own = page_label_of("t", &home(Some("site_0_a.b-c_d.ch")), false);
+        let shared = page_label_of("t", &WebData::GLOBAL, false);
+        let private = page_label_of("t", &WebData::GLOBAL, true);
+        let note = page_label_of("t", &home(Some("note_1")), false);
+        let all = [&own, &shared, &private, &note];
+        assert_eq!(all.iter().collect::<std::collections::BTreeSet<_>>().len(), 4);
+        for label in all {
+            assert!(label.chars().all(|one| one.is_alphanumeric() || "-/:_".contains(one)));
+            assert_eq!(opened_for(label), Some("t"));
+            assert!(is_page(label));
+            assert_eq!(super::is_private(label), *label == private);
+        }
+    }
+    #[test]
+    fn only_the_page_that_stands_for_a_tab_speaks_for_it() {
+        let old = page_label_of("stood", &WebData::GLOBAL, false);
+        let new = page_label_of("stood", &WebData::named(Some("note_1")).expect("a name"), false);
+        assert_eq!((label_of("stood"), tab_of(&old)), (None, None));
+        for (stands, silent) in [(&old, &new), (&new, &old), (&old, &new)] {
+            super::STANDING.held().insert("stood".to_string(), stands.clone());
+            assert_eq!(label_of("stood").as_ref(), Some(stands));
+            assert_eq!(tab_of(stands).as_deref(), Some("stood"));
+            assert_eq!(tab_of(silent), None);
+        }
     }
     #[test]
     fn a_private_page_is_in_no_space_s_store() {
         let read = |said: &str| serde_json::from_str::<Profile>(said).expect("a profile");
-        assert_eq!(read(r#"{"store":null}"#).checked(), Ok((None, false)));
+        let space = WebData::named(Some("space_s1")).expect("a name");
+        assert_eq!(read(r#"{"store":null}"#).checked(), Ok((WebData::GLOBAL, false)));
+        assert_eq!(read(r#"{"store":"space_s1"}"#).checked(), Ok((space, false)));
         assert_eq!(
-            read(r#"{"store":"space_s1"}"#).checked(),
-            Ok((Some("space_s1".to_string()), false))
+            read(r#"{"store":"space_s1","private":true}"#).checked(),
+            Ok((WebData::GLOBAL, true))
         );
-        assert_eq!(read(r#"{"store":"space_s1","private":true}"#).checked(), Ok((None, true)));
         assert!(read(r#"{"store":"../web"}"#).checked().is_err());
     }
     #[test]
@@ -1356,11 +1361,6 @@ mod tests {
         let tabs = WebTabs::default();
         assert!(build(&tabs).is_err());
         assert!(tabs.claim("a"));
-    }
-    #[test]
-    fn a_tab_is_told_from_its_page_s_label() {
-        assert_eq!(tab_of(&label_of("a1")).as_deref(), Some("a1"));
-        assert_eq!(tab_of("main"), None);
     }
     #[test]
     fn a_page_orden_opens_for_itself_is_never_taken_for_a_tab() {

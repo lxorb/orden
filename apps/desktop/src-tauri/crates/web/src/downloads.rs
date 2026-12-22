@@ -40,6 +40,8 @@ pub struct Download {
     total: Option<u64>,
     path: PathBuf,
     #[serde(skip)]
+    page: String,
+    #[serde(skip)]
     ended: bool,
 }
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +93,7 @@ fn read_kept(kept: Vec<Kept>, there: impl Fn(&Path) -> bool) -> Vec<Download> {
             received: one.received,
             total: one.total,
             path: one.path,
+            page: String::new(),
             ended: true,
         })
         .collect()
@@ -101,12 +104,12 @@ pub struct Downloads {
     lingering: Mutex<HashSet<String>>,
 }
 impl Downloads {
-    fn busy(&self, tab: &str) -> bool {
+    fn busy(&self, page: &str) -> bool {
         self.held
             .lock()
-            .is_ok_and(|held| held.iter().any(|one| one.tab == tab && one.state == State::Going))
+            .is_ok_and(|held| held.iter().any(|one| one.page == page && one.state == State::Going))
     }
-    fn start(&self, tab: &str, url: &str, suggested: &Path, folder: &Path) -> Option<Download> {
+    fn start(&self, page: &str, url: &str, suggested: &Path, folder: &Path) -> Option<Download> {
         let name = clean_name(suggested.file_name().unwrap_or_default());
         let mut held = self.held.lock().ok()?;
         let path = free_path(folder, &name, |one| {
@@ -114,7 +117,7 @@ impl Downloads {
         });
         let made = Download {
             id: held.last().map_or(1, |last| last.id + 1).max(now_ms()),
-            tab: tab.to_string(),
+            tab: crate::web_tabs::opened_for(page).unwrap_or_default().to_string(),
             url: url.to_string(),
             name: path
                 .file_name()
@@ -123,6 +126,7 @@ impl Downloads {
             received: 0,
             total: None,
             path,
+            page: page.to_string(),
             ended: false,
         };
         held.push(made.clone());
@@ -158,10 +162,11 @@ impl Downloads {
         one.total = total.or(one.total);
         Some(one.clone())
     }
-    fn going_from(&self, url: &str, taken: &[u64]) -> Option<(u64, PathBuf)> {
+    fn going_from(&self, page: &str, url: &str, taken: &[u64]) -> Option<(u64, PathBuf)> {
         self.held.lock().ok().and_then(|held| {
             held.iter()
-                .find(|one| one.state == State::Going && one.url == url && !taken.contains(&one.id))
+                .filter(|one| one.page == page && one.url == url)
+                .find(|one| one.state == State::Going && !taken.contains(&one.id))
                 .map(|one| (one.id, one.path.clone()))
         })
     }
@@ -318,15 +323,15 @@ pub fn folder(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn saving<R: Runtime>(
     builder: WebviewBuilder<R>,
     app: &AppHandle,
-    tab: &str,
+    page: &str,
     window: &str,
 ) -> WebviewBuilder<R> {
     let app = app.clone();
-    let tab = tab.to_string();
+    let page = page.to_string();
     let window = window.to_string();
-    builder.on_download(move |_view, event| heard(&app, &tab, &window, event))
+    builder.on_download(move |_view, event| heard(&app, &page, &window, event))
 }
-fn heard(app: &AppHandle, tab: &str, window: &str, event: DownloadEvent<'_>) -> bool {
+fn heard(app: &AppHandle, page: &str, window: &str, event: DownloadEvent<'_>) -> bool {
     let downloads = held(app);
     let said = match event {
         DownloadEvent::Requested { url, destination } => {
@@ -334,7 +339,7 @@ fn heard(app: &AppHandle, tab: &str, window: &str, event: DownloadEvent<'_>) -> 
                 return true;
             };
             let _ = std::fs::create_dir_all(&folder);
-            let made = downloads.start(tab, url.as_str(), destination, &folder);
+            let made = downloads.start(page, url.as_str(), destination, &folder);
             if let Some(made) = &made {
                 destination.clone_from(&made.path);
             }
@@ -344,7 +349,7 @@ fn heard(app: &AppHandle, tab: &str, window: &str, event: DownloadEvent<'_>) -> 
             let ended = downloads.finish(url.as_str(), path.as_deref(), success);
             if let Some(one) = &ended {
                 handed(app, std::slice::from_ref(one));
-                let _ = settle(app, &one.tab);
+                settle(app, &one.page);
                 keep(app);
             }
             ended
@@ -356,31 +361,30 @@ fn heard(app: &AppHandle, tab: &str, window: &str, event: DownloadEvent<'_>) -> 
     }
     true
 }
-pub fn linger(app: &AppHandle, tab: &str) -> bool {
+pub fn linger(app: &AppHandle, page: &str) -> bool {
     let downloads = held(app);
-    if !downloads.busy(tab) {
+    if !downloads.busy(page) {
         return false;
     }
     if let Ok(mut lingering) = downloads.lingering.lock() {
-        lingering.insert(tab.to_string());
+        lingering.insert(page.to_string());
     }
     true
 }
-pub fn lingers(app: &AppHandle, tab: &str) -> bool {
-    held(app).lingering.lock().is_ok_and(|lingering| lingering.contains(tab))
+pub fn lingers(app: &AppHandle, page: &str) -> bool {
+    held(app).lingering.lock().is_ok_and(|lingering| lingering.contains(page))
 }
-pub fn revive(app: &AppHandle, tab: &str) -> bool {
-    held(app).lingering.lock().is_ok_and(|mut lingering| lingering.remove(tab))
+pub fn revive(app: &AppHandle, page: &str) -> bool {
+    held(app).lingering.lock().is_ok_and(|mut lingering| lingering.remove(page))
 }
-fn settle(app: &AppHandle, tab: &str) -> bool {
-    let downloads = held(app);
-    if downloads.busy(tab) || !revive(app, tab) {
-        return false;
-    }
+fn settle(app: &AppHandle, page: &str) {
     let closing = app.clone();
-    let tab = tab.to_string();
-    let _ = app.run_on_main_thread(move || crate::web_tabs::close_page(&closing, &tab));
-    true
+    let page = page.to_string();
+    let _ = app.run_on_main_thread(move || {
+        if !held(&closing).busy(&page) && revive(&closing, &page) {
+            crate::web_tabs::close_page(&closing, &page);
+        }
+    });
 }
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -406,7 +410,7 @@ pub fn web_download_cancel(webview: tauri::Webview, id: u64) {
         return;
     };
     let _ = app.run_on_main_thread(move || progress::cancel(id));
-    let _ = settle(app, &stopped.tab);
+    settle(app, &stopped.page);
     let _ = app.emit_to(webview.window().label(), MOVED, stopped);
 }
 mod progress {
@@ -432,7 +436,7 @@ mod progress {
         }
         let app = APP.get()?;
         let taken: Vec<u64> = begun.iter().filter_map(|one| one.id).collect();
-        let (id, _) = held(app).going_from(&begun[at].url, &taken)?;
+        let (id, _) = held(app).going_from(&begun[at].view, &begun[at].url, &taken)?;
         begun[at].id = Some(id);
         Some(id)
     }
@@ -504,7 +508,7 @@ mod progress {
             return;
         };
         if let Some(one) = downloads.finish(url, Some(&path), false) {
-            let _ = super::settle(app, &one.tab);
+            super::settle(app, &one.page);
             let _ = app.emit_to(window, MOVED, one);
         }
     }
@@ -514,11 +518,12 @@ mod progress {
         };
         let mut begun = BEGUN.held();
         let found = (0..begun.len()).find(|&at| begun[at].id == Some(id)).or_else(|| {
-            let url =
-                held(app).held.lock().ok().and_then(|list| {
-                    list.iter().find(|one| one.id == id).map(|one| one.url.clone())
-                })?;
-            (0..begun.len()).find(|&at| begun[at].id.is_none() && begun[at].url == url)
+            let downloads = held(app);
+            let list = downloads.held.lock().ok()?;
+            let one = list.iter().find(|one| one.id == id)?;
+            begun.iter().position(|begun| {
+                begun.id.is_none() && begun.view == one.page && begun.url == one.url
+            })
         });
         let Some(at) = found else {
             return;
@@ -561,6 +566,7 @@ mod tests {
             received: 10,
             total: Some(10),
             path: PathBuf::from(path),
+            page: String::new(),
             ended: true,
         }
     }
@@ -706,8 +712,9 @@ mod tests {
     fn tmp() -> PathBuf {
         std::env::temp_dir().join("orden-downloads-test-that-does-not-exist")
     }
+    const PAGE: &str = "web-t1/global";
     fn begun(downloads: &Downloads, url: &str, file: &str) -> super::Download {
-        downloads.start("a", url, Path::new(file), &tmp()).expect("started")
+        downloads.start(PAGE, url, Path::new(file), &tmp()).expect("started")
     }
     #[test]
     fn two_downloads_of_one_name_at_once_get_two_files() {
@@ -749,23 +756,30 @@ mod tests {
         let downloads = Downloads::default();
         let one = begun(&downloads, "https://x.example/f", "f.pdf");
         let two = begun(&downloads, "https://x.example/f", "f.pdf");
-        assert_eq!(
-            downloads.going_from("https://x.example/f", &[]),
-            Some((one.id, one.path.clone()))
-        );
-        assert_eq!(
-            downloads.going_from("https://x.example/f", &[one.id]),
-            Some((two.id, two.path.clone()))
-        );
-        assert!(downloads.going_from("https://x.example/f", &[one.id, two.id]).is_none());
-        assert!(downloads.going_from("https://x.example/g", &[]).is_none());
+        let going_from = |url, taken: &[u64]| downloads.going_from(PAGE, url, taken);
+        assert_eq!(going_from("https://x.example/f", &[]), Some((one.id, one.path.clone())));
+        assert_eq!(going_from("https://x.example/f", &[one.id]), Some((two.id, two.path.clone())));
+        assert!(going_from("https://x.example/f", &[one.id, two.id]).is_none());
+        assert!(going_from("https://x.example/g", &[]).is_none());
         assert_eq!(downloads.going_to(one.id), Some(one.path.clone()));
         downloads.cancelled(one.id);
         assert!(downloads.going_to(one.id).is_none());
-        assert_eq!(
-            downloads.going_from("https://x.example/f", &[]).map(|(id, _)| id),
-            Some(two.id)
-        );
+        assert_eq!(going_from("https://x.example/f", &[]).map(|(id, _)| id), Some(two.id));
+    }
+    #[test]
+    fn two_pages_of_one_tab_never_answer_for_each_other_s_download() {
+        const OTHER: &str = "web-t1/note_1";
+        let downloads = Downloads::default();
+        let one = begun(&downloads, "https://x.example/f", "f.pdf");
+        assert_eq!((one.tab.as_str(), one.page.as_str()), ("t1", PAGE));
+        assert!(downloads.busy(PAGE) && !downloads.busy(OTHER));
+        assert_eq!(downloads.going_from(OTHER, "https://x.example/f", &[]), None);
+        let two = downloads
+            .start(OTHER, "https://x.example/f", Path::new("f.pdf"), &tmp())
+            .expect("started");
+        assert_eq!(two.tab, "t1");
+        downloads.cancelled(one.id).expect("stopped");
+        assert!(!downloads.busy(PAGE) && downloads.busy(OTHER));
     }
     #[test]
     fn a_stopped_download_keeps_its_name_until_the_engine_lets_go() {
