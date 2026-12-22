@@ -17,6 +17,7 @@ import {
 import { message, prompt } from '../../ui-kit/src/api'
 import { rooms } from '../../collab/src/api'
 import {
+  everyInFront,
   samePath,
   forget,
   joinPath,
@@ -711,7 +712,7 @@ class SharedWithYou {
   follow(fromId: string, target: string, keep?: Keep): Promise<void> {
     return import('./shared-tree').then((one) => one.follow(this, fromId, target, keep))
   }
-  private asking: ReturnType<typeof setInterval> | undefined
+  private asking: (() => void) | undefined
   private listed = 0
   mayWrite(id: string): boolean {
     return this.rootOf(id)?.role === 'write'
@@ -747,7 +748,7 @@ class SharedWithYou {
     }
   }
   stop() {
-    clearInterval(this.asking)
+    this.asking?.()
     this.asking = undefined
   }
   forget() {
@@ -760,8 +761,7 @@ class SharedWithYou {
     this.pictures.clear()
   }
   private keepAsking() {
-    if (this.asking) return
-    this.asking = setInterval(() => void this.load(), ASK_EVERY)
+    this.asking ??= everyInFront(() => void this.load(), ASK_EVERY)
   }
   async open(item: SharedItem) {
     const token = account.token

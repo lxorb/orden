@@ -1,4 +1,5 @@
 import { eachAlone, owes } from '../../parting/src/api'
+import { isMobile } from './tauri'
 
 export const waited = (ms = 0): Promise<void> => new Promise((go) => setTimeout(go, ms))
 export interface Later {
@@ -45,6 +46,37 @@ function quiet(run: () => void, ms: Wait, atMost: number, owed: boolean): Later 
   }
   const one = later(ask, stop, () => timer !== undefined, run)
   return one
+}
+const away = () => typeof document !== 'undefined' && document.visibilityState === 'hidden' && isMobile
+export function inFront(run: () => void, ms: number, owed = () => false): () => void {
+  const back = () => {
+    if (away()) return
+    stop()
+    stop = inFront(run, 0, owed)
+  }
+  const due = whenQuiet(() => {
+    if (!away() || owed()) {
+      run()
+      return
+    }
+    document.addEventListener('visibilitychange', back)
+    stop = () => document.removeEventListener('visibilitychange', back)
+  }, ms)
+  let stop = () => due.cancel()
+  due()
+  return () => stop()
+}
+export function everyInFront(run: () => void, ms: number, owed?: () => boolean): () => void {
+  let stop: () => void
+  const next = () => {
+    const due = () => {
+      next()
+      run()
+    }
+    stop = inFront(due, ms, owed)
+  }
+  next()
+  return () => stop()
 }
 export function onceAFrame(run: () => void): Later {
   let frame: number | undefined

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { comesBack, goesAway } from '../../../../test/away'
 import { elapse } from '../../../../test/effects/settle'
 
 const fake = vi.hoisted(() => ({
@@ -18,6 +19,9 @@ const fake = vi.hoisted(() => ({
 vi.mock('../../accounts/src/account.svelte', () => ({ account: fake.account }))
 vi.mock('../../accounts/src/client', () => ({ BASE: 'http://hub.test', request: vi.fn() }))
 vi.mock('../../platform/src/log', () => ({ log: vi.fn() }))
+vi.mock('../../platform/src/api', async (original) =>
+  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
+)
 vi.mock('../../gates/src/api', () => ({ passOn: () => true }))
 vi.mock('../../sync-client/src/api', () => ({ hub: fake.hub }))
 vi.mock('./device-rows', () => ({ deviceRows: {} }))
@@ -28,7 +32,7 @@ vi.mock('./synced', () => ({ invitesOf: () => Promise.resolve([]) }))
 afterEach(() => {
   vi.useRealTimers()
 })
-test('a sync the network refused is tried again soon, not at the next five-minute round', async () => {
+test('a sync the network refused is tried again soon, not at the next five-minute round, and no round runs while the phone has the app in the background', async () => {
   vi.useFakeTimers()
   fake.syncOnce.mockRejectedValue(new TypeError('Failed to fetch'))
   const { passSync, startPassSync } = await import('./syncing.svelte')
@@ -44,4 +48,19 @@ test('a sync the network refused is tried again soon, not at the next five-minut
   window.dispatchEvent(new Event('online'))
   await elapse(0)
   expect(fake.syncOnce.mock.calls.length).toBe(settled + 1)
+  goesAway()
+  await elapse(60 * 60_000)
+  expect(fake.syncOnce.mock.calls.length).toBe(settled + 1)
+  comesBack()
+  await elapse(0)
+  expect(fake.syncOnce.mock.calls.length).toBe(settled + 2)
+  fake.syncOnce.mockRejectedValue(new TypeError('Failed to fetch'))
+  window.dispatchEvent(new Event('online'))
+  goesAway()
+  await elapse(60_000)
+  expect(passSync.state).toBe('offline')
+  fake.syncOnce.mockResolvedValue('synced')
+  await elapse(60_000)
+  expect(passSync.state).toBe('synced')
+  comesBack()
 })

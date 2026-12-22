@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { BEAT_EVERY } from '../../platform/src/backoff'
 import { account } from '../../accounts/src/account.svelte'
 import { Hub, type HubWorld, type SocketEvents } from './hub.svelte'
+import { comesBack, goesAway } from '../../../../test/away'
+import { elapse } from '../../../../test/effects/settle'
+
+vi.mock('../../platform/src/api', async (original) =>
+  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
+)
 
 interface Opened {
   url: string
@@ -125,6 +131,18 @@ describe('a device’s hub socket', () => {
     await open()
     expect(sockets).toHaveLength(2)
     expect(again).toHaveBeenCalledTimes(2)
+  })
+  test('dropped while the phone has the app in the background, comes back only once the app is', async () => {
+    const hub = new Hub(world())
+    hub.follow('token-1')
+    const first = await open()
+    goesAway()
+    first.events.closed(1006)
+    await elapse(60 * 60_000)
+    expect(sockets).toHaveLength(1)
+    comesBack()
+    await open()
+    expect(sockets).toHaveLength(2)
   })
   test('comes back online by opening a fresh socket, though the old one was never told it dropped (#2321)', async () => {
     const hub = new Hub(world())

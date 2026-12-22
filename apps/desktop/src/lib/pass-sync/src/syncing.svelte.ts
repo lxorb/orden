@@ -2,7 +2,7 @@ import type { Invite } from '@orden/pass/wire'
 import { untrack } from 'svelte'
 import { account, BASE, request } from '../../accounts/src/api'
 import { unawaited } from '@orden/contracts'
-import { whenQuiet, roomDelay, log } from '../../platform/src/api'
+import { everyInFront, whenQuiet, roomDelay, log } from '../../platform/src/api'
 import { passOn } from '../../gates/src/api'
 import { hub } from '../../sync-client/src/api'
 import { deviceRows } from './device-rows'
@@ -128,7 +128,7 @@ export function startPassSync(): void {
   pass.onLocalChange(soon)
   hub.on('pass', now)
   hub.opened(now)
-  setInterval(now, EVERY)
+  everyInFront(now, EVERY)
   if (typeof window !== 'undefined') {
     window.addEventListener('focus', now)
     window.addEventListener('online', now)

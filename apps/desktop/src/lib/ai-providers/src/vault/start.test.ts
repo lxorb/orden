@@ -1,4 +1,6 @@
 import { expect, test, vi } from 'vitest'
+import { comesBack, goesAway } from '../../../../../test/away'
+import { elapse } from '../../../../../test/effects/settle'
 
 const opened: (() => void)[] = []
 vi.mock('../../../sync-client/src/api', async (original) => ({
@@ -11,6 +13,9 @@ vi.mock('../../../sync-client/src/api', async (original) => ({
     },
   },
 }))
+vi.mock('../../../platform/src/api', async (original) =>
+  (await import('../../../../../test/away')).awayFrom(await original<typeof import('../../../platform/src/api')>()),
+)
 const keys = vi.hoisted(() => ({ refuse: false }))
 vi.mock('../keys', async (original) => ({
   ...(await original<typeof import('../keys')>()),
@@ -18,19 +23,31 @@ vi.mock('../keys', async (original) => ({
     if (keys.refuse) throw new Error('the keychain said no')
   },
 }))
+vi.useFakeTimers()
 const { memoryStorage } = await import('../../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 await import('../../../sync-client/src/api')
 const { ai } = await import('../store.svelte')
 const { startVault, vault, world } = await import('./start.svelte')
 const { movedSince } = await import('../moves')
-test('a hub open again reads the vault again', async () => {
+test('a hub open again reads the vault again, and so does the return of the app the phone had in the background, not before', async () => {
   const refresh = vi.spyOn(vault, 'refresh').mockResolvedValue()
   startVault()
   await vi.waitFor(() => expect(opened).not.toHaveLength(0))
   refresh.mockClear()
   for (const run of opened) run()
   expect(refresh).toHaveBeenCalledOnce()
+  goesAway()
+  await elapse(60 * 60_000)
+  expect(refresh).toHaveBeenCalledOnce()
+  comesBack()
+  expect(refresh).toHaveBeenCalledTimes(2)
+  goesAway()
+  vault.owed = true
+  await elapse(30 * 60_000)
+  expect(refresh.mock.calls.length).toBeGreaterThan(2)
+  vault.owed = false
+  comesBack()
 })
 test('what moved to a fresh id is kept as moved before the accounts are taken', async () => {
   const none = {

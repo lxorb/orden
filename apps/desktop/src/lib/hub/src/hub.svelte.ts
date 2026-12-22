@@ -1,6 +1,6 @@
 import { CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut, TOKEN_PROTOCOL, turnedAway } from '@orden/sync-core'
 import { untrack } from 'svelte'
-import { BEAT_EVERY, linkDelay, heldForLife, roomDelay } from '../../platform/src/api'
+import { BEAT_EVERY, heldForLife, inFront, linkDelay, roomDelay } from '../../platform/src/api'
 import { hubDeviceOf, madeDeviceId } from './made-device'
 import { account, engine, invoke, isDesktop, platform, remote } from './ports'
 import { BEAT, readHubFrame, type FromDevice, type FromHub, type HubFrame, type HubType } from './hub-frames'
@@ -43,7 +43,7 @@ export class Hub {
   private socket: HubSocket | null = null
   private tries = 0
   private refused = false
-  private retry: ReturnType<typeof setTimeout> | undefined
+  private retry: (() => void) | undefined
   private stopBeat: (() => void) | null = null
   private opening: ReturnType<typeof setTimeout> | undefined
   private quiet = 0
@@ -71,7 +71,7 @@ export class Hub {
   }
   back(): void {
     if (!this.leading || !this.token || this.refused) return
-    clearTimeout(this.retry)
+    this.retry?.()
     this.retry = undefined
     this.tries = 0
     if (this.socket) this.lost(this.socket)
@@ -266,7 +266,7 @@ export class Hub {
     if (!this.token || this.retry) return
     this.tries++
     const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
-    this.retry = setTimeout(
+    this.retry = inFront(
       () => {
         this.retry = undefined
         this.connect()
@@ -275,7 +275,7 @@ export class Hub {
     )
   }
   private drop(): void {
-    clearTimeout(this.retry)
+    this.retry?.()
     this.retry = undefined
     this.tries = 0
     this.lost(this.socket)

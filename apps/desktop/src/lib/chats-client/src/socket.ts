@@ -3,7 +3,7 @@ import { serverFrameOf, socketPath, text, type ClientFrame } from '@orden/chats/
 import { subprotocol } from '@orden/rooms'
 import { BEAT, CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut } from '@orden/sync-core'
 import { BASE } from '../../accounts/src/api'
-import { BEAT_EVERY, roomDelay } from '../../platform/src/api'
+import { BEAT_EVERY, inFront, roomDelay } from '../../platform/src/api'
 
 const SILENT_BEATS = 3
 const OPEN_WITHIN = 10_000
@@ -49,7 +49,7 @@ export class ChatSocket {
   private stopped = false
   private tries = 0
   private quiet = 0
-  private retry: ReturnType<typeof setTimeout> | undefined
+  private retry: (() => void) | undefined
   private opening: ReturnType<typeof setTimeout> | undefined
   private beat: ReturnType<typeof setInterval> | undefined
   constructor(
@@ -73,7 +73,7 @@ export class ChatSocket {
   }
   close(): void {
     this.stopped = true
-    clearTimeout(this.retry)
+    this.retry?.()
     this.drop()
   }
   private say(frame: ClientFrame): boolean {
@@ -190,7 +190,7 @@ export class ChatSocket {
   private again(): void {
     if (this.stopped || this.retry) return
     this.tries += 1
-    this.retry = setTimeout(() => {
+    this.retry = inFront(() => {
       this.retry = undefined
       this.connect()
     }, roomDelay(this.tries))

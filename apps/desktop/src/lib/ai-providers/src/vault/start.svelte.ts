@@ -1,6 +1,6 @@
 import { untrack } from 'svelte'
 import { account, request } from '../../../accounts/src/api'
-import { whenQuiet, forget, keep, keepJson, log } from '../../../platform/src/api'
+import { everyInFront, whenQuiet, forget, keep, keepJson, log } from '../../../platform/src/api'
 import { parsed, storedText, isNative, NoWord, wordSaid } from '../../../platform/src/api'
 import { removed } from '../accounts'
 import { isLocal, type ProviderKind } from '../providers'
@@ -105,7 +105,11 @@ export function startVault(): void {
       hub.opened(() => void vault.refresh())
     })
     .catch((error: unknown) => log('warn', `ai vault: could not hear the sync hub: ${String(error)}`))
-  setInterval(() => void vault.refresh(), EVERY)
+  everyInFront(
+    () => void vault.refresh(),
+    EVERY,
+    () => vault.owed,
+  )
   void wordSaid().then(() => vault.refresh())
   if (typeof window !== 'undefined') {
     window.addEventListener('focus', () => void vault.refresh())

@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp } from '../../parting/src/api'
-import { afterQuiet, onceAFrame, waited, whenQuiet } from './timing'
+import { afterQuiet, onceAFrame, waited, whenQuiet } from './api'
+import { elapse } from '../../../../test/effects/settle'
+
+const device = vi.hoisted(() => ({ mobile: false }))
+vi.mock('./tauri', async (original) => ({
+  ...(await original<object>()),
+  get isMobile() {
+    return device.mobile
+  },
+}))
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -212,6 +221,99 @@ describe('a call that happens once a frame', () => {
     soon()
     expect(ran).toBe(0)
     vi.advanceTimersByTime(0)
+    expect(ran).toBe(1)
+  })
+})
+describe('a call put off while the phone has the app in the background', () => {
+  async function phone(mobile: boolean) {
+    device.mobile = mobile
+    const page = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    vi.stubGlobal('document', page)
+    vi.resetModules()
+    const { everyInFront, inFront } = await import('./api')
+    const shown = (on: boolean) => {
+      page.visibilityState = on ? 'visible' : 'hidden'
+      page.dispatchEvent(new Event('visibilitychange'))
+    }
+    return { everyInFront, inFront, shown }
+  }
+  test('runs when due while the app is in front', async () => {
+    const { inFront } = await phone(true)
+    let ran = 0
+    inFront(() => ran++, 1000)
+    await elapse(999)
+    expect(ran).toBe(0)
+    await elapse(1)
+    expect(ran).toBe(1)
+  })
+  test('due while away, runs once, at once, when the app is back, and not before', async () => {
+    const { inFront, shown } = await phone(true)
+    let ran = 0
+    inFront(() => ran++, 1000)
+    shown(false)
+    await elapse(60 * 60_000)
+    shown(false)
+    await elapse(1000)
+    expect(ran).toBe(0)
+    shown(true)
+    shown(true)
+    await elapse(0)
+    expect(ran).toBe(1)
+    await elapse(60 * 60_000)
+    expect(ran).toBe(1)
+  })
+  test('due while away, runs then if something is owed as it falls due, however it was when it was put off', async () => {
+    const { everyInFront, inFront, shown } = await phone(true)
+    const ran = { once: 0, every: 0 }
+    let owed = false
+    const owing = () => owed
+    inFront(() => ran.once++, 1000, owing)
+    everyInFront(() => ran.every++, 1000, owing)
+    shown(false)
+    owed = true
+    await elapse(2000)
+    expect(ran).toEqual({ once: 1, every: 2 })
+    owed = false
+    await elapse(60_000)
+    expect(ran).toEqual({ once: 1, every: 2 })
+  })
+  test('cancelled while it waits for the app, or by what the return runs first, it does not run', async () => {
+    const { inFront, shown } = await phone(true)
+    let ran = 0
+    const waiting = inFront(() => ran++, 1000)
+    const returning = inFront(() => ran++, 1000)
+    shown(false)
+    await elapse(1000)
+    waiting()
+    shown(true)
+    returning()
+    await elapse(60_000)
+    expect(ran).toBe(0)
+  })
+  test('one that repeats runs once for all it missed while away, then in its time again, until it is stopped', async () => {
+    const { everyInFront, shown } = await phone(true)
+    let ran = 0
+    const stop = everyInFront(() => ran++, 1000)
+    await elapse(2000)
+    expect(ran).toBe(2)
+    shown(false)
+    await elapse(60 * 60_000)
+    expect(ran).toBe(2)
+    shown(true)
+    await elapse(0)
+    expect(ran).toBe(3)
+    await elapse(1000)
+    expect(ran).toBe(4)
+    stop()
+    await elapse(60_000)
+    expect(ran).toBe(4)
+  })
+  test('off a phone, runs when due though the window is hidden', async () => {
+    const { inFront, shown } = await phone(false)
+    let ran = 0
+    inFront(() => ran++, 1000)
+    shown(false)
+    await elapse(1000)
     expect(ran).toBe(1)
   })
 })

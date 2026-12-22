@@ -361,6 +361,45 @@ WARM = 10
 ROUNDS = 3
 AWAY = 120
 WATCHED = 60
+WAKES = """(() => {
+  if (window.__ordenWakes) return
+  const wakes = (window.__ordenWakes = { from: Date.now(), asked: [], fired: [], real: {} })
+  const site = () => (new Error().stack ?? '').split('\\n').slice(1)
+    .filter((line) => !line.includes('<anonymous>'))
+    .slice(0, 3).map((line) => line.trim().replace(/^at /, '').replace(/[?#][^:)\\s]*/g, '')).join(' < ')
+  const at = () => Date.now() - wakes.from
+  wakes.real.fetch = window.fetch
+  window.fetch = function (input, init) {
+    wakes.asked.push([at(), String(input instanceof Request ? input.url : input).replace(/[?#].*/, ''), site()])
+    return wakes.real.fetch.call(this, input, init)
+  }
+  wakes.real.WebSocket = window.WebSocket
+  window.WebSocket = new Proxy(wakes.real.WebSocket, {
+    construct: (made, args) => (wakes.asked.push([at(), String(args[0]).replace(/[?#].*/, ''), site()]), Reflect.construct(made, args)),
+  })
+  for (const name of ['setTimeout', 'setInterval', 'requestAnimationFrame']) {
+    const real = (wakes.real[name] = window[name])
+    window[name] = function (run, ...rest) {
+      if (typeof run !== 'function') return real.call(this, run, ...rest)
+      const from = `${name} ${site()}`
+      return real.call(this, function (...args) {
+        if (!wakes.done) wakes.fired.push([at(), from])
+        return run.apply(this, args)
+      }, ...rest)
+    }
+  }
+})()"""
+WOKEN = """((from, to) => {
+  const wakes = window.__ordenWakes
+  if (!wakes) return null
+  wakes.done = true
+  Object.assign(window, wakes.real)
+  delete window.__ordenWakes
+  const inside = ([at]) => at >= from && at < to
+  const fired = {}
+  for (const [, where] of wakes.fired.filter(inside)) fired[where] = (fired[where] ?? 0) + 1
+  return { asked: wakes.asked.filter(inside).map(([at, url, where]) => `${Math.round(at / 1000)} s ${url} from ${where}`), fired }
+})"""
 STARTS = 20
 say = harness.say
 def over(tops: list[float], bottoms: list[float]) -> list[float]:
@@ -711,6 +750,7 @@ class Phone:
         self.notes: dict[str, float] = {}
         self.logs: list[str] = []
         self.asked: Callable[[], int] = lambda: 0
+        self.heard: Callable[[], list[str]] = lambda: []
         self.found: set[str] = set()
         self.looks: dict[str, Any] = {}
         self.rotation = "0"
@@ -1261,13 +1301,15 @@ class Phone:
         self.notes["memoryPageGrowth"] = round(after[1] - before[1], 0)
     def background(self, requests: Callable[[], int]) -> None:
         uid = re.search(r"userId=(\d+)", adb("shell", "dumpsys", "package", self.package, check=False))
+        self.page.evaluate(WAKES)
         adb("shell", "input", "keyevent", "3")
         time.sleep(AWAY)
         watched = self.processes()
         spent = lambda: [ticks(adb("shell", "cat", f"/proc/{one}/stat", check=False)) for one in watched]
-        asked, began = requests(), spent()
+        heard, asked, began = len(self.heard()), requests(), spent()
         time.sleep(WATCHED)
         ended = spent()
+        heard_then = self.heard()[heard:]
         awake = held_awake(adb("shell", "dumpsys", "power", check=False), self.package, uid.group(1) if uid else "")
         if any(one is None for one in [*began, *ended]):
             raise SystemExit("the phone would not say how much processor time the app took")
@@ -1275,11 +1317,18 @@ class Phone:
         busy = 100 * spent_ticks / 100 / WATCHED
         said = f"{requests() - asked} requests, {busy:.2f}% of a processor, {len(awake)} wake locks {awake}"
         say(f"in the background, from {AWAY} s on, over {WATCHED} s: {said}")
+        for one in heard_then:
+            say(f"the server was asked in the background: {re.sub(r'[?#][^ ]*', '', one)}")
         self.gates["backgroundRequests"] = float(requests() - asked)
         self.gates["backgroundCpu"] = round(busy, 2)
         self.gates["backgroundWakeLocks"] = float(len(awake))
         adb("shell", "am", "start", "-W", "-n", f"{self.package}/{ACTIVITY}")
         time.sleep(3)
+        woken = self.page.evaluate(f"{WOKEN}({AWAY * 1000}, {(AWAY + WATCHED) * 1000})") or {}
+        for one in woken.get("asked", []):
+            say(f"the page asked in the background, {one}")
+        for where, times in sorted(woken.get("fired", {}).items(), key=lambda one: -one[1])[:12]:
+            say(f"ran in the background {times} times: {where}")
     def released(self) -> None:
         at = harness.ROOT / "out" / f"{self.app}-release.apk"
         apk = Path(os.environ.get(f"ORDEN_{self.app.upper()}_RELEASE_APK", at))
@@ -1459,6 +1508,7 @@ class Phone:
         harness.worker_port = lambda: PORT
         worker = harness.Worker(self.drive)
         self.asked = lambda: worker.log.read_text(encoding="utf-8", errors="replace").count("[wrangler:info]")
+        self.heard = lambda: re.findall(r"\[wrangler:info\] (.*)", worker.log.read_text(encoding="utf-8", errors="replace"))
         self.shots.mkdir(parents=True, exist_ok=True)
         try:
             worker.start()

@@ -1,5 +1,5 @@
 import { api, fromServer, type Invitation, type Joined, account } from '../../accounts/src/api'
-import { passing, pollDelay, forget, keep, storedText } from '../../platform/src/api'
+import { forget, inFront, keep, passing, pollDelay, storedText } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-mirror/src/api'
@@ -43,7 +43,7 @@ class Joining {
   }
   private token: string | null = null
   private wanted: string | null = null
-  private asking: ReturnType<typeof setTimeout> | undefined
+  private asking: (() => void) | undefined
   private asks = 0
   private stall: ReturnType<typeof setTimeout> | undefined
   watch() {
@@ -225,10 +225,10 @@ class Joining {
     const page = typeof document === 'undefined' ? null : document
     if (page && !this.watching) page.addEventListener('visibilitychange', this.seen)
     this.watching = page
-    this.asking = setTimeout(() => this.askNow(), askDelay(this.asks, page?.visibilityState === 'hidden'))
+    this.asking = inFront(() => this.askNow(), askDelay(this.asks, page?.visibilityState === 'hidden'))
   }
   private askNow() {
-    clearTimeout(this.asking)
+    this.asking?.()
     this.asking = undefined
     this.asks += 1
     void this.walkThrough().finally(() => {
@@ -240,7 +240,7 @@ class Joining {
   }
   private watching: Document | null = null
   private stopAsking() {
-    clearTimeout(this.asking)
+    this.asking?.()
     this.asking = undefined
     this.watching?.removeEventListener('visibilitychange', this.seen)
     this.watching = null
@@ -263,7 +263,7 @@ class Joining {
   async cancel() {
     const token = this.token
     if (this.step === 'waiting' && token && account.token) {
-      clearTimeout(this.asking)
+      this.asking?.()
       this.asking = undefined
       try {
         await api.withdraw(token, account.token)

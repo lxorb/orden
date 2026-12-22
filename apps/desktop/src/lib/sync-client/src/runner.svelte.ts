@@ -18,7 +18,14 @@ import {
 import { isAside, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/src/api'
 import { type HoldCheck, spend } from '@orden/sync-core'
 import { calledAlso, revived } from './revived'
-import { providePort, type SyncFileDoer, type SyncFileOp, type SyncPairing, whenPortProvided } from '@orden/contracts'
+import {
+  providePort,
+  type SyncFileDoer,
+  type SyncFileOp,
+  type SyncPairing,
+  unawaited,
+  whenPortProvided,
+} from '@orden/contracts'
 import { owes, writing } from '../../parting/src/api'
 import { keptAway } from '../../away/src/api'
 import { aloneHere, holdThisWindow, keptBudget, TRIM_AFTER } from './budget'
@@ -80,10 +87,11 @@ import {
 import { flushAll } from './pass'
 import { deviceOfSyncStore, forgetSyncStore, openSyncStore, put } from './store'
 import { eachDue, reachable, sentAll } from './rounds'
-import { Cadence, FALLBACK, NUDGE, nextPassIn } from './cadence'
+import { Cadence, FALLBACK, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
 import { usage } from '../../accounts/src/api'
-import { dropLeft, leaveUnsent, leftHere, ownRoots, unsentIn, unsentRoots } from './left'
+import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
+import { dropLeft, leaveUnsent, leftHere, ownRoots, unsentIn, unsentRoots, unsentSomewhere } from './left'
 
 type Light = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 const ASKS_AT_MOST = 30_000
@@ -137,6 +145,7 @@ class Runner {
     owed: () => this.current !== null && this.due.size > 0,
     fire: () => this.kick(),
     next: () => this.nextPassIn(),
+    unsent: () => spacesOwe() || (this.current !== null && unsentSomewhere(this.current)),
   })
   private quiet = 0
   private failed = 0
@@ -752,7 +761,7 @@ class Runner {
     }
     this.quiet = 0
     this.failed = 0
-    this.cadence.in(NUDGE)
+    this.cadence.nudge()
   }
   private nextPassIn(): number | null {
     const engine = this.current
@@ -1135,7 +1144,7 @@ class Runner {
               return
             }
             await engine.core.commit(engine.core.rootMoved(space.id, op.to))
-            void this.named(space.id, op.to)
+            unawaited(this.named(space.id, op.to))
           }
         } else {
           await engine.moved(op.from, op.to)
@@ -1167,7 +1176,6 @@ class Runner {
   }
   private async named(spaceId: string, root: string) {
     const token = account().token
-    const { holder, sendName } = await import('../../space-owed/src/api')
     const accountId = holder()
     const listed = account().spaces.find((one) => one.id === spaceId)
     const name = workspace().spaces.find((one) => samePath(one.root, root))?.name ?? nameOf(root)

@@ -6,6 +6,11 @@ import { ChatEngine, type Remote } from './engine'
 import type { Results } from '@orden/chats/wire'
 import { keepsRow } from './fold'
 import { Account, CHAT, chatRow, messageOf, random } from './test-account'
+import { comesBack, goesAway } from '../../../../test/away'
+
+vi.mock('../../platform/src/api', async (original) =>
+  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
+)
 
 interface Device {
   who: Who
@@ -137,6 +142,24 @@ describe('three devices in one chat', () => {
     expect(account.log.map((one) => one.kind)).toEqual(['post', 'edit'])
     await expectOneState(account, [again])
     expect((await kept(again)).get(message)?.body).toBe('and after')
+  })
+  test('a message the account did not take is sent again by itself, though the phone has the app in the background', async () => {
+    const account = new Account()
+    const ana = await device(account, 'user:ana')
+    vi.useFakeTimers()
+    goesAway()
+    try {
+      ana.online = false
+      await ana.engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'on the train' })
+      await elapse(60_000)
+      expect(account.log).toEqual([])
+      ana.online = true
+      await elapse(60_000)
+      expect(account.log.map((one) => one.kind)).toEqual(['post'])
+    } finally {
+      comesBack()
+      vi.useRealTimers()
+    }
   })
   test('a refusal stays until the reader retries or lets it go', async () => {
     const account = new Account()

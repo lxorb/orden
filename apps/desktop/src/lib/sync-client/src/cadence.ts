@@ -1,4 +1,4 @@
-import { pollDelay } from '../../platform/src/api'
+import { inFront, pollDelay } from '../../platform/src/api'
 
 export const NUDGE = 2_000
 export const FALLBACK = 30_000
@@ -33,14 +33,15 @@ export interface Passing {
   owed(): boolean
   fire(): void
   next(): number | null
+  unsent(): boolean
 }
 export class Cadence {
   running: Promise<void> | null = null
   private again = false
-  private timer: ReturnType<typeof setTimeout> | undefined
+  private timer: (() => void) | undefined
   constructor(private readonly how: Passing) {}
   go(): void {
-    clearTimeout(this.timer)
+    this.timer?.()
     if (this.running) {
       this.again = true
       return
@@ -51,15 +52,18 @@ export class Cadence {
       this.again = false
       const next = again ? null : this.how.next()
       if (again) this.go()
-      else if (next !== null) this.in(next)
+      else if (next !== null) this.in(next, () => this.how.unsent())
     })
   }
-  in(ms: number): void {
-    clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.how.fire(), ms)
+  nudge(): void {
+    this.in(NUDGE, () => true)
+  }
+  private in(ms: number, owed: () => boolean): void {
+    this.timer?.()
+    this.timer = inFront(() => this.how.fire(), ms, owed)
   }
   stop(): void {
-    clearTimeout(this.timer)
+    this.timer?.()
     this.again = false
   }
 }

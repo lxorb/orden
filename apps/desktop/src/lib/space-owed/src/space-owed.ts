@@ -107,13 +107,19 @@ export async function sendIcon(token: string, accountId: string, spaceId: string
   if (answer === 'kept') icons.paid(accountId, spaceId, icon)
   if (answer === 'refused') refusedIcons.set(slot(accountId, spaceId), JSON.stringify(icon))
 }
+const iconRefused = (accountId: string, spaceId: string, icon: Icon) =>
+  refusedIcons.get(slot(accountId, spaceId)) === JSON.stringify(icon)
 export async function iconSent(token: string, accountId: string, spaceId: string): Promise<boolean> {
   const owed = iconOwed(accountId, spaceId)
   if (!owed) return false
-  if (refusedIcons.get(slot(accountId, spaceId)) !== JSON.stringify(owed)) {
-    await sendIcon(token, accountId, spaceId, owed)
-  }
+  if (!iconRefused(accountId, spaceId, owed)) await sendIcon(token, accountId, spaceId, owed)
   return true
+}
+export function spacesOwe(): boolean {
+  const who = holder()
+  if (who === null) return false
+  if ([ends, names, orders].some((shelf) => Object.keys(shelf.of(who)).length)) return true
+  return Object.entries(icons.of(who)).some(([spaceId, icon]) => !iconRefused(who, spaceId, icon))
 }
 export async function sendName(token: string, accountId: string, spaceId: string, name: string): Promise<void> {
   names.put(accountId, spaceId, name)

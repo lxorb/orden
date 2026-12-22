@@ -17,7 +17,7 @@ import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { account } from '../../accounts/src/api'
 import { type ChatPlaces, unawaited } from '@orden/contracts'
-import { samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
+import { inFront, samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
 import {
   type ChatEntry,
   type ChatMember,
@@ -99,7 +99,7 @@ class ChatsStore implements Chats {
   private readonly people = new Map<string, Promise<ChatMember[]>>()
   private readonly listeners = new Set<() => void>()
   private readonly arrivals = new Set<(chat: string, messages: readonly Message[]) => void>()
-  private looking: ReturnType<typeof setTimeout> | null = null
+  private looking: (() => void) | null = null
   private lookWait = LOOK_FIRST
   private missing = false
   private where: ChatPlaces | null = null
@@ -175,7 +175,7 @@ class ChatsStore implements Chats {
       held.view.close()
     }
     this.views.clear()
-    if (this.looking) clearTimeout(this.looking)
+    this.looking?.()
     this.looking = null
     this.lookWait = LOOK_FIRST
     this.missing = false
@@ -324,7 +324,7 @@ class ChatsStore implements Chats {
   private awaitPointers(): void {
     if (this.looking) return
     this.where?.nudge()
-    this.looking = setTimeout(() => {
+    this.looking = inFront(() => {
       this.looking = null
       this.lookWait = Math.min(this.lookWait * 2, LOOK_AGAIN)
       void this.lookForPointers()

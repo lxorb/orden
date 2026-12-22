@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { comesBack, goesAway } from '../../../../test/away'
+import { elapse } from '../../../../test/effects/settle'
 import { Cadence, FALLBACK, NUDGE, nextPassIn, ONLINE_POLL } from './cadence'
 
-function passes(owed = () => true) {
+vi.mock('../../platform/src/api', async (original) =>
+  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
+)
+
+function passes(owed = () => true, unsent = () => false) {
   const started: number[] = []
   const ends: (() => void)[] = []
   const fired: number[] = []
@@ -17,6 +23,7 @@ function passes(owed = () => true) {
       cadence?.go()
     },
     next: () => FALLBACK,
+    unsent,
   })
   cadence = made
   const end = async () => {
@@ -35,7 +42,7 @@ afterEach(() => {
 describe('a change to the tree (#2280)', () => {
   test('starts a pass at once, where words wait for the nudge', async () => {
     const { cadence, started } = passes()
-    cadence.in(NUDGE)
+    cadence.nudge()
     await vi.advanceTimersByTimeAsync(100)
     expect(started).toEqual([])
     cadence.go()
@@ -59,6 +66,36 @@ describe('a change to the tree (#2280)', () => {
     expect(started).toEqual([0])
     await vi.advanceTimersByTimeAsync(FALLBACK)
     expect(fired).toEqual([FALLBACK])
+  })
+  test('on a phone in the background, the next pass waits for the app to be back, and comes at once then', async () => {
+    const { cadence, started, end } = passes(() => false)
+    cadence.go()
+    goesAway()
+    await end()
+    await elapse(60 * 60_000)
+    expect(started).toEqual([0])
+    comesBack()
+    await elapse(0)
+    expect(started).toEqual([0, 60 * 60_000])
+  })
+  test('on a phone in the background, a nudge still brings its pass, and so does what is left unsent', async () => {
+    let unsent = true
+    const { cadence, started, end } = passes(
+      () => false,
+      () => unsent,
+    )
+    goesAway()
+    cadence.nudge()
+    await elapse(NUDGE)
+    expect(started).toEqual([NUDGE])
+    await end()
+    await elapse(FALLBACK)
+    expect(started).toEqual([NUDGE, NUDGE + FALLBACK])
+    unsent = false
+    await end()
+    await elapse(60 * 60_000)
+    expect(started).toHaveLength(2)
+    comesBack()
   })
 })
 describe('the next pass, with the hub not open (#2280)', () => {

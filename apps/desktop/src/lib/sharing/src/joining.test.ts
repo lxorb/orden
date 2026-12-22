@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { comesBack, goesAway } from '../../../../test/away'
+import { elapse } from '../../../../test/effects/settle'
 
 interface World {
   about: {
@@ -122,6 +124,9 @@ vi.mock('../../ui-kit/src/message', () => ({
   message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
 }))
 vi.mock('../../collab/src/api', () => ({ deviceName: () => 'Windows' }))
+vi.mock('../../platform/src/api', async (original) =>
+  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
+)
 function memoryStorage(): Storage {
   const store = new Map<string, string>()
   return {
@@ -561,6 +566,15 @@ describe('the asking behind a wait', () => {
     page.visibilityState = 'visible'
     page.dispatchEvent(new Event('visibilitychange'))
     await vi.advanceTimersByTimeAsync(0)
+    expect(world.asked.length).toBe(asks + 1)
+  })
+  test('on a phone with the app in the background asks no more, and asks once as soon as the app is back', async () => {
+    const asks = world.asked.length
+    goesAway()
+    await elapse(60 * 60_000)
+    expect(world.asked.length).toBe(asks)
+    comesBack()
+    await elapse(0)
     expect(world.asked.length).toBe(asks + 1)
   })
   test('is quick for the first minutes', async () => {

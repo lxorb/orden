@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { settle } from '../../../../test/effects/settle'
+import { comesBack, goesAway } from '../../../../test/away'
+import { elapse, settle } from '../../../../test/effects/settle'
 import { serveSyncStore } from '../../../../test/sync-store'
 import { needPort, providePort, workspaceView } from '@orden/contracts'
 import '../../sharing-ports'
@@ -204,6 +205,9 @@ providePort('workspace.view', {
     return () => undefined
   },
 })
+vi.mock('../../platform/src/api', async (original) =>
+  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
+)
 vi.mock('../../ui-kit/src/message', () => ({
   message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
 }))
@@ -1387,6 +1391,23 @@ describe('the files other people shared with you', () => {
     await sharedWithYou.load()
     expect(sharedWithYou.items).toHaveLength(1)
     expect(world.closed).toEqual([])
+  })
+  test('are not listed again while the phone has the app in the background, and once when it is back', async () => {
+    vi.useFakeTimers()
+    try {
+      world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada')]
+      await sharedWithYou.load()
+      const listed = vi.spyOn(sharedWithYou, 'load')
+      goesAway()
+      await elapse(60 * 60_000)
+      expect(listed).not.toHaveBeenCalled()
+      comesBack()
+      expect(listed).toHaveBeenCalledOnce()
+      listed.mockRestore()
+    } finally {
+      sharedWithYou.stop()
+      vi.useRealTimers()
+    }
   })
   test('and one handed back while a listing was in the air stays gone', async () => {
     world.shared = [sharedFile('n1', 'Plans/meeting.md', 'Ada'), sharedFile('n2', 'Plans/next.md', 'Ada')]

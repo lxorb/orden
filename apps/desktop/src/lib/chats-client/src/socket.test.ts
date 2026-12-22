@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ChatSocket, type Dial, type Heard } from './socket'
+import { comesBack, goesAway } from '../../../../test/away'
+import { elapse } from '../../../../test/effects/settle'
+
+vi.mock('../../platform/src/api', async (original) =>
+  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
+)
 
 const CHAT = `c_${'c'.repeat(32)}`
 function dialed() {
@@ -74,6 +80,16 @@ describe('a chat’s socket', () => {
     expect(sockets).toHaveLength(2)
     expect(ears.calls.at(-1)).toBe('ended []')
     expect(socket.open).toBe(false)
+  })
+  test('dropped while the phone has the app in the background, is dialled again only once the app is back', async () => {
+    const { sockets } = started()
+    sockets[0]?.on.opened()
+    goesAway()
+    sockets[0]?.on.closed(1006)
+    await elapse(60 * 60_000)
+    expect(sockets).toHaveLength(1)
+    comesBack()
+    expect(sockets).toHaveLength(2)
   })
   test('is not dialled again once the server says the session ended', () => {
     const { sockets, ears } = started()

@@ -69,6 +69,31 @@ describe('who owes the server', () => {
     world.user = { id: 'u1' }
     expect(owed.holder()).toBe('u1')
   })
+  test('owes for each kind of change until it is sent, and for a refused icon no more', async () => {
+    const icon = { icon: 'star', tint: null }
+    const sends = [
+      () => owed.sendName('t', 'u1', 's1', 'Plans'),
+      () => owed.sendOrder('t', 'u1', ['s1']),
+      () => owed.endSpace('t', 'u1', 's1', 'leave'),
+      () => owed.sendIcon('t', 'u1', 's1', icon),
+    ]
+    for (const send of sends) {
+      world.user = { id: 'u1' }
+      world.answer = 0
+      await send()
+      expect(owed.spacesOwe()).toBe(true)
+      world.user = { id: 'u2' }
+      expect(owed.spacesOwe()).toBe(false)
+      world.user = { id: 'u1' }
+      world.answer = 200
+      await send()
+      expect(owed.spacesOwe()).toBe(false)
+    }
+    world.answer = 400
+    await owed.sendIcon('t', 'u1', 's1', icon)
+    expect(owed.iconOwed('u1', 's1')).toEqual(icon)
+    expect(owed.spacesOwe()).toBe(false)
+  })
 })
 describe('what the server did not hear', () => {
   test('a space ended offline stays owed until the server takes it', async () => {

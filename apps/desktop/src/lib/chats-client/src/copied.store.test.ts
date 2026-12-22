@@ -1,5 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { serveSyncStore } from '../../../../test/sync-store'
+import { comesBack, goesAway } from '../../../../test/away'
+import { elapse } from '../../../../test/effects/settle'
 
 const CHAT = `c_${'1'.repeat(32)}`
 const POINTER = '/space/Plans.chat'
@@ -8,12 +10,15 @@ const moves = vi.hoisted(() => [] as string[])
 const disk = vi.hoisted(() => ({ pointers: new Map<string, string>(), unreadable: [] as string[] }))
 const store = vi.hoisted(() => ({
   remoteIdFor: (root: string) => ({ '/space': 'space-1', '/other': 'space-2', '/third': 'space-3' })[root] ?? null,
-  nudge: () => undefined,
+  nudge: vi.fn(),
   tracked: () => null,
   roleKept: () => null,
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: store }))
 serveSyncStore(store)
+vi.mock('../../platform/src/api', async (original) =>
+  (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
+)
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isNative: false,
@@ -98,6 +103,25 @@ async function moved(from: string, to: string) {
   disk.pointers.set(to, CHAT)
   await chats.pointerMoved(from, to)
 }
+test('a chat whose pointer has not come asks the sync no more while the phone has the app in the background, and once when it is back', async () => {
+  vi.useFakeTimers()
+  try {
+    await chats.forget()
+    disk.pointers.clear()
+    store.nudge.mockClear()
+    await chats.start('account-1')
+    expect(store.nudge).toHaveBeenCalledOnce()
+    store.nudge.mockClear()
+    goesAway()
+    await elapse(60 * 60_000)
+    expect(store.nudge).not.toHaveBeenCalled()
+    comesBack()
+    await elapse(0)
+    expect(store.nudge).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
+  }
+})
 test('a pointer copied into another space leaves its chat where it lives', async () => {
   await came('/other/Plans.chat')
   expect(moves).toEqual([])

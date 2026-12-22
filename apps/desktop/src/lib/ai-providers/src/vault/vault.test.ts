@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { added, type Accounts, NONE, removed, resolve, updated } from '../accounts'
 import type { Base, Contents } from './merge'
 import { Vault, type VaultWorld } from './vault.svelte'
@@ -72,6 +72,18 @@ describe('a device signed in to the account', () => {
     const { account, laptop } = await opened()
     expect(laptop.vault.standing).toBe('open')
     expect(account.held().keys).toEqual({ anthropic: 'sk-ant-secret' })
+  })
+  test('owes the account a refresh from one that failed until one that did not', async () => {
+    const { account, laptop } = await opened()
+    expect(laptop.vault.owed).toBe(false)
+    const line = vi.spyOn(account, 'answer').mockRejectedValue(new TypeError('Failed to fetch'))
+    laptop.here.keys = { anthropic: 'sk-changed-offline' }
+    await laptop.vault.refresh()
+    expect(laptop.vault.owed).toBe(true)
+    line.mockRestore()
+    await laptop.vault.refresh()
+    expect(laptop.vault.owed).toBe(false)
+    expect(account.held().keys).toEqual({ anthropic: 'sk-changed-offline' })
   })
   test('new to the account has its AI accounts and keys on its first look, with nothing asked of another device', async () => {
     const { account } = await opened()

@@ -42,6 +42,7 @@ async function sideOf(contents: Contents): Promise<Side> {
 export class Vault {
   standing = $state<Standing>('off')
   seen = $state.raw<Record<string, string>>({})
+  owed = false
   private running: Promise<void> | null = null
   private again = false
   constructor(private readonly world: VaultWorld) {}
@@ -53,7 +54,10 @@ export class Vault {
     this.running = (async () => {
       do {
         this.again = false
-        await this.once().catch(() => undefined)
+        this.owed = await this.once().then(
+          () => false,
+          () => true,
+        )
       } while (this.asked())
     })().finally(() => {
       this.running = null

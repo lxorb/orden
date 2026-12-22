@@ -7,6 +7,7 @@ import {
   keepJson,
   stored,
   storedText,
+  inFront,
   nudgeDelay,
   pollDelay,
   RECONCILE_INTERVAL,
@@ -50,11 +51,12 @@ class Sync {
   lastSyncedAt = $state<number | null>(null)
   private mirrors = $state.raw<Record<string, Mirror>>({})
   private moving = $state.raw<readonly { path: string; tracked: Tracked }[]>([])
-  private timer: ReturnType<typeof setTimeout> | null = null
+  private timer: (() => void) | null = null
   private dueAt = 0
   private running = false
   private ticking = false
   private owed = false
+  private spacesOwe = () => false
   private quiet = 0
   private reconciledAt = 0
   private generation = 0
@@ -150,7 +152,7 @@ class Sync {
     this.startV1()
   }
   private leaveEngine(): Promise<void> | null {
-    if (this.timer) clearTimeout(this.timer)
+    this.timer?.()
     this.timer = null
     document.removeEventListener('visibilitychange', this.onVisibility)
     window.removeEventListener('focus', this.onReturn)
@@ -230,6 +232,7 @@ class Sync {
     window.addEventListener('focus', this.onReturn)
     if (this.seen) arriving.settled()
     else arriving.begin()
+    this.owed = true
     this.schedule(0)
   }
   get passing(): boolean {
@@ -360,12 +363,12 @@ class Sync {
     }
     if (!this.timer) return
     this.quiet = 0
-    if (this.ticking) this.owed = true
-    else this.schedule(nudgeDelay(this.dueAt - Date.now()))
+    this.owed = true
+    if (!this.ticking) this.schedule(nudgeDelay(this.dueAt - Date.now()))
   }
   private readonly onVisibility = () => {
-    if (document.hidden) this.schedule()
-    else this.onReturn()
+    if (!document.hidden) this.onReturn()
+    else if (!this.owed) this.schedule()
   }
   private readonly onReturn = () => {
     if (!this.timer) return
@@ -373,16 +376,23 @@ class Sync {
     this.reconciledAt = 0
     this.schedule(0)
   }
-  private schedule(delay = this.delay()) {
-    if (this.timer) clearTimeout(this.timer)
+  private schedule(delay = pollDelay(this.quiet, document.hidden)) {
+    this.timer?.()
     this.dueAt = Date.now() + delay
-    this.timer = setTimeout(() => void this.tick(), delay)
+    this.timer = inFront(
+      () => void this.tick(),
+      delay,
+      () => this.owed || this.spacesOwe(),
+    )
   }
-  private delay(): number {
-    return pollDelay(this.quiet, document.hidden)
+  private taken(): boolean {
+    const owed = this.owed
+    this.owed = false
+    return owed
   }
   private async tick() {
     const mine = this.generation
+    const sending = this.taken()
     let moved = false
     this.ticking = true
     try {
@@ -396,10 +406,10 @@ class Sync {
       this.ticking = false
     }
     if (mine !== this.generation) return
-    const owed = this.owed
-    this.owed = false
-    this.quiet = moved || owed ? 0 : Math.min(this.quiet + 1, 8)
-    this.schedule(owed ? nudgeDelay(Infinity) : this.delay())
+    const nudged = this.owed
+    this.owed ||= sending && (this.status === 'error' || this.status === 'offline')
+    this.quiet = moved || nudged ? 0 : Math.min(this.quiet + 1, 8)
+    this.schedule(nudged ? nudgeDelay(Infinity) : undefined)
   }
   get engineComing(): boolean {
     return this.version === 2 && !this.v2
@@ -413,6 +423,7 @@ class Sync {
     const first = this.first
     this.first = false
     try {
+      this.spacesOwe = (await import('../../space-owed/src/api')).spacesOwe
       await this.reconcile()
       if (first) arriving.expect(this.notesOnTheirWay())
       return await this.run()

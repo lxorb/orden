@@ -128,7 +128,7 @@ export {
   platform,
   whenScreenGivenBack,
 } from './tauri'
-export { afterQuiet, BYTES_WITHIN, fetchInTime, onceAFrame, waited, whenQuiet } from './timing'
+export { afterQuiet, BYTES_WITHIN, everyInFront, fetchInTime, inFront, onceAFrame, waited, whenQuiet } from './timing'
 export type { Later } from './timing'
 export {
   basename,

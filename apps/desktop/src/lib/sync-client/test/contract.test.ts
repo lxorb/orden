@@ -360,6 +360,7 @@ describe('how soon what changed here goes up (#2280)', () => {
       owed: () => true,
       fire: () => undefined,
       next: () => null,
+      unsent: () => false,
     })
     cadence.go()
     expect(runs).toHaveLength(1)
