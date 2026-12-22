@@ -41,7 +41,11 @@ const tab = (doc = '') => ({
   },
 })
 function shown(component: unknown, props: Record<string, unknown> = {}) {
-  const made = mount(component as typeof TimeTab, { target, props: props as never, intro: false })
+  const made = mount(component as typeof TimeTab, {
+    target,
+    props: { focused: true, ...props } as never,
+    intro: false,
+  })
   close = () => void unmount(made)
   flushSync()
 }
@@ -135,6 +139,33 @@ describe('the time tracker as a tab', () => {
     expect(undoToast.kind).toBe('deleted')
     time.start(work.id, at(14))
     expect(undoToast.kind).toBeNull()
+  })
+  test('Undo after Stop, whose button took the focus with it, takes the stop back only in the tab in front', () => {
+    const pressedZ = (on: Element) => {
+      on.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true }))
+      flushSync()
+    }
+    const work = time.addActivity('Work')
+    const stopped = (focused: boolean) => {
+      time.start(work.id, at(14))
+      shown(TimeTab, { tab: tab(), focused })
+      const stop = target.querySelector<HTMLElement>('[aria-label="Stop timer"]')
+      stop?.focus()
+      pressed(stop)
+      expect(time.running).toEqual([])
+      expect(document.activeElement).toBe(document.body)
+    }
+    stopped(false)
+    pressedZ(document.body)
+    expect(time.running).toEqual([])
+    close?.()
+    stopped(true)
+    const elsewhere = document.body.appendChild(document.createElement('button'))
+    pressedZ(elsewhere)
+    elsewhere.remove()
+    expect(time.running).toEqual([])
+    pressedZ(document.body)
+    expect(time.running.map((one) => one.start)).toEqual([at(14)])
   })
   test('a gap the computer was used in is a Not set row as long as the gap, one pick fills it, and Untracked counts it or leaves it out', async () => {
     const work = time.addActivity('Work')

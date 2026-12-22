@@ -126,7 +126,7 @@ def timer(page: Page, scheme: str) -> None:
         ("Control+Shift+z", "Rest", False),
         ("Control+Shift+z", "Rest", True),
     ):
-        now.locator("[data-time-pick]").press(key)
+        page.keyboard.press(key)
         want = [name, end if stopped else None, 0 if stopped else 1]
         got = page.evaluate(TIMED)
         if end is None or got != want:
