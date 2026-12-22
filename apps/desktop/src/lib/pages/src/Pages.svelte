@@ -75,6 +75,10 @@
     cardsInLasso,
     Contacts,
     DEFAULT_INK,
+    type Drawn,
+    drawnFrom,
+    drawnOn,
+    drawnTo,
     hovering,
     leadPoint,
     movedBy,
@@ -88,6 +92,7 @@
     onPaper,
     paperInk,
     rubbedBetween,
+    samplesOf,
     sized,
     type WordsChange,
     wordsChanged,
@@ -450,7 +455,7 @@
     predicted: typeof PointerEvent !== 'undefined' && 'getPredictedEvents' in PointerEvent.prototype,
   })
   type Gesture =
-    | { kind: 'draw'; id: number; page: string; stroke: InkStroke; began: number; on: Camera; leaves?: boolean }
+    | ({ kind: 'draw'; id: number; page: string; began: number; on: Camera; leaves?: boolean } & Drawn<InkStroke>)
     | {
         kind: 'erase'
         id: number
@@ -583,10 +588,10 @@
     if (contacts.echo(event)) return
     const coasted = coast.stop()
     stopSnapping()
-    endDoubting()
     tools.used()
     const { kind, asks } = kindOf(event)
     const pen = kind === 'pen'
+    if (pen) endDoubting()
     if (event.button === 2 && !pen) {
       if (right.down(event)) {
         try {
@@ -686,11 +691,7 @@
         began: event.timeStamp,
         on: camera,
         leaves,
-        stroke: {
-          id: freshId(),
-          ...nib,
-          points: [sampleOf(event, event.timeStamp)],
-        },
+        ...drawnFrom({ id: freshId(), ...nib, points: [sampleOf(event, event.timeStamp)] }),
       }
       return
     }
@@ -974,19 +975,11 @@
       return
     }
     if (one.kind === 'draw') {
-      const events = 'getCoalescedEvents' in event ? event.getCoalescedEvents() : []
-      const samples = (events.length ? events : [event]).map((one) =>
-        sampleOf(one, gesture?.kind === 'draw' ? gesture.began : event.timeStamp),
-      )
-      const points = [...one.stroke.points, ...samples]
-      gesture = { ...one, stroke: { ...one.stroke, points } }
-      const guessed =
-        'getPredictedEvents' in event
-          ? event
-              .getPredictedEvents()
-              .map((one) => sampleOf(one, gesture?.kind === 'draw' ? gesture.began : event.timeStamp))
-          : []
-      predicted = leadPoint(points[points.length - 2], points[points.length - 1], guessed)
+      const sampled = (events: PointerEvent[]) => events.map((each) => sampleOf(each, one.began))
+      const now = { ...one, ...drawnOn(one, sampled(samplesOf(event))) }
+      const guessed = 'getPredictedEvents' in event ? sampled(event.getPredictedEvents()) : []
+      gesture = now
+      predicted = leadPoint(now.samples.at(-2), now.samples.at(-1), guessed)
       return
     }
     if (one.kind === 'erase') {
@@ -1042,7 +1035,7 @@
       if (chosenIn(host)) showMenu(event)
       return
     }
-    if (one?.id === event.pointerId) finish()
+    if (one?.id === event.pointerId) finish(planeAt(event))
     const still =
       one?.kind === 'pan' ? !one.moved : one?.kind === 'lasso' && one.clicks && tapped(one.points, camera.scale)
     if (link && still && one?.id === event.pointerId) follow(link, event)
@@ -1069,6 +1062,11 @@
     const mine = one?.kind === 'pinch' ? one.ids.includes(event.pointerId) : one?.id === event.pointerId
     if (!mine) return
     const by = driver
+    if (one?.kind === 'draw' && !by?.touch) {
+      gesture = { ...one, leaves: true }
+      finish()
+      return
+    }
     if (one?.kind === 'erase') {
       if (by?.touch) unrub()
       else rubOut(one.run)
@@ -1092,7 +1090,7 @@
     driver = null
     predicted = []
   }
-  function finish() {
+  function finish(lift: Point | null = null) {
     const one = gesture
     gesture = null
     driver = null
@@ -1111,8 +1109,9 @@
       return
     }
     if (one.kind === 'draw') {
-      if (one.leaves && tapped(one.stroke.points, camera.scale)) return
-      const stroke = tidied(one.stroke, camera.scale)
+      const drawn = drawnTo(one, sameView(one.on, camera) ? lift : null)
+      if (one.leaves && tapped(drawn.points, camera.scale)) return
+      const stroke = tidied(drawn, camera.scale)
       if (stroke.points.length) store.edit({ ...canvas, ink: [...canvas.ink, stroke] })
       tools.done()
       return

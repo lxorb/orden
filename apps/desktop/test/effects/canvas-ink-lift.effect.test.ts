@@ -78,3 +78,12 @@ test('picked ink dragged moves by as much as dragged, though a palm or a second 
   expect(first?.x).toBeCloseTo(160)
   expect(first?.y).toBeCloseTo(100)
 })
+test('a stroke ends where the pen lifted, past the last place it was seen to move', () => {
+  tools.choose('draw')
+  pointer('pointerdown', 1, 'pen', 100, 300, 1)
+  for (let x = 110; x <= 200; x += 10) pointer('pointermove', 1, 'pen', x, 300, 1)
+  pointer('pointerup', 1, 'pen', 210, 300, 0)
+  const drawn = store().canvas.ink.at(-1)
+  const xs = drawn?.points.map((point) => point.x) ?? []
+  expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(110, 0)
+})

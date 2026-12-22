@@ -56,6 +56,7 @@
     hovering,
     Stylus,
     leadPoint,
+    samplesOf,
     penFelt,
     transformed,
     inkColour,
@@ -808,6 +809,15 @@
     window.clearTimeout(doubting.timer)
     doubting = null
   }
+  function endDoubting() {
+    if (!doubting) return
+    const { id } = doubting
+    stopDoubting()
+    contacts.went(id)
+    predicted = []
+    carriedInk = { dx: 0, dy: 0, scale: 1, turn: 0, about: STILL }
+    send({ kind: 'cancel', id })
+  }
   function capture(id: number) {
     try {
       host?.setPointerCapture(id)
@@ -822,6 +832,7 @@
     note('down', event)
     if (contacts.echo(event)) return
     coast.stop()
+    if (pen) endDoubting()
     lastPen = pen
     if (event.button === 2 && !pen) {
       if (right.down(event)) capture(event.pointerId)
@@ -896,22 +907,8 @@
     const kind = kindOf(event).kind
     const coarse = kind === 'touch'
     lastPen = kind === 'pen'
-    const drawing = ours && !afloat && machine.gesture?.kind === 'draw' ? machine.gesture : null
-    const samples = drawing
-      ? (typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : [event]).map((one) =>
-          sampleOf(one, began),
-        )
-      : []
-    if (drawing) {
-      const guessed =
-        typeof event.getPredictedEvents === 'function'
-          ? event.getPredictedEvents().map((one) => sampleOf(one, began))
-          : []
-      const laid = drawing.stroke.points
-      const nib = samples[samples.length - 1] ?? laid[laid.length - 1]
-      const before = samples.length > 1 ? samples[samples.length - 2] : laid[laid.length - (samples.length ? 1 : 2)]
-      predicted = leadPoint(before, nib, guessed)
-    }
+    const drawing = ours && !afloat && machine.gesture?.kind === 'draw'
+    const samples = drawing ? samplesOf(event).map((one) => sampleOf(one, began)) : []
     if (!afloat) repairPen(event, point)
     else if (kind === 'pen') penFloats()
     if (ours && holding && Math.hypot(point.x - held.x, point.y - held.y) * camera.scale > A_TWITCH) {
@@ -932,6 +929,15 @@
       samples,
       hit: found,
     })
+    if (drawing && machine.gesture?.kind === 'draw') {
+      const drawn = machine.gesture.samples
+      const guessed = typeof event.getPredictedEvents === 'function' ? event.getPredictedEvents() : []
+      predicted = leadPoint(
+        drawn.at(-2),
+        drawn.at(-1),
+        guessed.map((one) => sampleOf(one, began)),
+      )
+    }
     if (ours && machine.gesture?.kind === 'draw' && !holding) waitForHold(point)
     if (machine.gesture?.kind === 'pan' && machine.gesture.id === event.pointerId && kind !== 'mouse') {
       coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
@@ -962,6 +968,7 @@
       at: point,
       screen: screenAt(event),
       hit: hitFor(point, event.pointerType === 'touch'),
+      lift: event.type === 'pointerup' ? point : null,
     })
     if (ours) predicted = []
     coastOn(event.pointerId, event.timeStamp)
@@ -1001,17 +1008,7 @@
     const pen = machine.driver?.kind === 'pen' && machine.driver.id === event.pointerId
     if (pen && machine.gesture) {
       stopDoubting()
-      const id = event.pointerId
-      doubting = {
-        id,
-        timer: window.setTimeout(() => {
-          doubting = null
-          contacts.went(id)
-          predicted = []
-          carriedInk = { dx: 0, dy: 0, scale: 1, turn: 0, about: STILL }
-          send({ kind: 'cancel', id })
-        }, GRACE),
-      }
+      doubting = { id: event.pointerId, timer: window.setTimeout(endDoubting, GRACE) }
       return
     }
     contacts.went(event.pointerId)

@@ -268,13 +268,17 @@ export function bent(
   next: InkPoint | undefined,
   most: number,
   each: (point: InkPoint) => void,
+  steer = steering,
 ) {
   const span = Math.hypot(to.x - from.x, to.y - from.y)
   if (span <= most) return
-  const before = steering(came, from, to)
-  const after = steering(next, to, from)
+  const before = steer(came, from, to)
+  const after = steer(next, to, from)
   const many = Math.min(MOST_ON_A_STEP, Math.ceil(span / most) - 1)
   for (let at = 1; at <= many; at++) each(curved(before, from, to, after, at / (many + 1)))
+}
+export function rounding(came: InkPoint | undefined, from: InkPoint, to: InkPoint): InkPoint {
+  return came ?? mirrored(from, to)
 }
 function steering(came: InkPoint | undefined, from: InkPoint, to: InkPoint): InkPoint {
   if (!came) return mirrored(from, to)

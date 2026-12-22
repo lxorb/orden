@@ -1,5 +1,6 @@
 export { Contacts, hovering, type PenAsk, penKind, Stylus } from './contacts'
 export { drawingOf, planeSvg } from './drawing'
+export { type Drawn, drawnFrom, drawnOn, drawnTo, samplesOf } from './drawn'
 export {
   coloured,
   connected,

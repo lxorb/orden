@@ -121,7 +121,7 @@ export class LiveInk {
       was.opacity === stroke.opacity &&
       stroke.points.length >= known &&
       stroke.points[0] === was.points[0] &&
-      stroke.points[known - 1] === was.points[known - 1]
+      stroke.points[known - 2] === was.points[known - 2]
     )
   }
   #take(stroke: InkStroke) {

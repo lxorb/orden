@@ -3,6 +3,10 @@ import type { InkPoint, InkTool, Shape, Side } from '@orden/markdown/canvas'
 import {
   assisted,
   type Box,
+  type Drawn,
+  drawnFrom,
+  drawnOn,
+  drawnTo,
   type HandleId,
   type PenAsk,
   type Point,
@@ -87,7 +91,7 @@ export type Input =
   | Down
   | Move
   | Penned
-  | { kind: 'up'; id: number; at: Point; screen: Point; hit: Hit }
+  | { kind: 'up'; id: number; at: Point; screen: Point; hit: Hit; lift: Point | null }
   | { kind: 'cancel'; id: number }
   | { kind: 'space'; down: boolean }
   | { kind: 'held'; at: Point }
@@ -164,7 +168,7 @@ type Gesture =
   | { kind: 'connect'; id: string; side: Side; from: Point; to: Point; writes?: string }
   | { kind: 'reconnect'; edge: string; end: EdgeEnd; to: Point }
   | { kind: 'pull'; tool: PutTool; from: Point; to: Point; fromNode: string | null }
-  | { kind: 'draw'; stroke: PendingStroke; id: number; leaves?: boolean; shaped?: true }
+  | ({ kind: 'draw'; id: number; leaves?: boolean; shaped?: true } & Drawn<PendingStroke>)
   | { kind: 'erase'; whole: boolean; id: number; last: Point; lastScreen: Point }
   | { kind: 'lasso'; from: Point; points: Point[]; box: boolean; cards?: boolean; sprung?: boolean; clicks?: boolean }
   | { kind: 'ink'; how: 'move' | HandleId | 'turn'; box: Box; from: Point }
@@ -310,7 +314,7 @@ function onPenned(machine: Machine, input: Penned, context: Context): Step {
     return {
       machine: {
         ...now,
-        gesture: { kind: 'draw', id: input.id, stroke: { ...context.pen, points: [input.sample] } },
+        gesture: { kind: 'draw', id: input.id, ...drawnFrom({ ...context.pen, points: [input.sample] }) },
       },
       effects: [{ do: 'leave' }],
     }
@@ -351,7 +355,7 @@ function taken(machine: Machine, input: Input, context: Context): Step {
     case 'up':
       return onUp(machine, input, context)
     case 'cancel':
-      return onCancel(machine, input.id)
+      return onCancel(machine, input.id, context)
     case 'held':
       return onHeld(machine, input.at, context)
   }
@@ -360,23 +364,30 @@ export function drives(machine: Machine, id: number): boolean {
   const one = machine.gesture
   return machine.driver === null || machine.driver.id === id || (one?.kind === 'pinch' && one.ids.includes(id))
 }
-function onCancel(machine: Machine, id: number): Step {
+function inked(one: Extract<Gesture, { kind: 'draw' }>, lift: Point | null, context: Context): Effect[] {
+  const stroke = drawnTo(one, lift)
+  return one.leaves && tapped(stroke.points, context.scale) ? [] : [{ do: 'stroke', stroke }]
+}
+function brokenOff({ gesture, driver }: Machine, context: Context): Effect[] {
+  const touch = driver?.kind === 'touch'
+  if (gesture?.kind === 'erase' && touch) return [{ do: 'unrub' }]
+  return gesture?.kind === 'draw' && !touch ? inked({ ...gesture, leaves: true }, null, context) : []
+}
+function onCancel(machine: Machine, id: number, context: Context): Step {
   if (!drives(machine, id)) {
     return {
       machine: { ...machine, spare: machine.spare.filter((held) => held.id !== id) },
       effects: [],
     }
   }
-  const palmRubbed = machine.gesture?.kind === 'erase' && machine.driver?.kind === 'touch'
   return {
     machine: { ...machine, gesture: null, spare: [], penDown: false, driver: null },
-    effects: palmRubbed ? [{ do: 'unrub' }] : [],
+    effects: brokenOff(machine, context),
   }
 }
 function onDown(machine: Machine, input: Down, context: Context): Step {
   const next = landing(machine, input, context)
-  const palmRubbed = input.pointer === 'pen' && machine.gesture?.kind === 'erase' && machine.driver?.kind === 'touch'
-  return palmRubbed ? { ...next, effects: [{ do: 'unrub' }, ...next.effects] } : next
+  return input.pointer === 'pen' ? { ...next, effects: [...brokenOff(machine, context), ...next.effects] } : next
 }
 function landing(machine: Machine, input: Down, context: Context): Step {
   if (input.pointer === 'touch' && machine.penDown) return { machine, effects: [] }
@@ -480,7 +491,7 @@ function holding(held: Machine, input: Down, context: Context, tool: Tool): Step
           gesture: {
             kind: 'draw',
             id: input.id,
-            stroke: { ...context.pen, points: [input.sample] },
+            ...drawnFrom({ ...context.pen, points: [input.sample] }),
           },
         },
         effects: [{ do: 'leave' }],
@@ -707,16 +718,8 @@ function onMove(machine: Machine, input: Move, context: Context): Step {
     case 'pull':
       return { machine: { ...machine, gesture: { ...one, to: input.at } }, effects: [] }
     case 'draw': {
-      if (input.id !== one.id || one.shaped) return { machine, effects: [] }
-      const points = input.samples.length ? input.samples : []
-      if (!points.length) return { machine, effects: [] }
-      return {
-        machine: {
-          ...machine,
-          gesture: { ...one, stroke: { ...one.stroke, points: [...one.stroke.points, ...points] } },
-        },
-        effects: [],
-      }
+      if (input.id !== one.id || one.shaped || !input.samples.length) return { machine, effects: [] }
+      return { machine: { ...machine, gesture: { ...one, ...drawnOn(one, input.samples) } }, effects: [] }
     }
     case 'erase': {
       if (input.id !== one.id) return { machine, effects: [] }
@@ -890,8 +893,7 @@ function onUp(machine: Machine, input: Extract<Input, { kind: 'up' }>, context: 
       }
     }
     case 'draw':
-      if (one.leaves && tapped(one.stroke.points, context.scale)) return { machine: rest, effects: [] }
-      return { machine: rest, effects: [{ do: 'stroke', stroke: one.stroke }] }
+      return { machine: rest, effects: inked(one, input.lift, context) }
     case 'erase': {
       if (input.id !== one.id) return { machine: rest, effects: [] }
       const touch = machine.driver?.kind === 'touch'
@@ -935,12 +937,12 @@ function onHeld(machine: Machine, at: Point, context: Context): Step {
   return { machine, effects: [] }
 }
 function shaped(machine: Machine, one: Extract<Gesture, { kind: 'draw' }>): Machine {
-  const stroke = { id: 'live', ...one.stroke }
-  const shape = assisted(stroke)
+  const hand = { id: 'live', ...one.stroke, points: [...one.samples] }
+  const shape = assisted(hand)
   if (!shape) return machine
   return {
     ...machine,
-    gesture: { ...one, shaped: true, stroke: { ...one.stroke, points: tidyShape(stroke, shape).points } },
+    gesture: { ...one, shaped: true, stroke: { ...one.stroke, points: tidyShape(hand, shape).points }, samples: [] },
   }
 }
 const angleOf = (one: Point, other: Point): number => Math.atan2(other.y - one.y, other.x - one.x)

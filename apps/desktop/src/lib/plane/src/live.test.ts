@@ -23,6 +23,7 @@ class Path {
 beforeAll(() => vi.stubGlobal('Path2D', Path))
 const { LiveInk, CHUNK } = await import('./live')
 const { outlineOf } = await import('./ink')
+const { drawnFrom, drawnOn } = await import('./api')
 const curve = (count: number, step = 1.4): InkPoint[] =>
   Array.from({ length: count }, (_, at) => ({
     x: at * step * 0.6 + Math.cos(at * 0.12) * 30,
@@ -94,6 +95,24 @@ describe('a stroke being drawn', () => {
     live.follow(stroke('pen', points.slice(0, 1196)))
     const dirty = live.follow(stroke('pen', points))
     expect(dirty?.width ?? 0).toBeLessThan((live.box?.width ?? 0) / 4)
+  })
+  test.each(INK_TOOLS)('a fast %s stroke reaches the pen at every sample and is never laid from its start', (tool) => {
+    const [first, ...rest] = curve(60, 1.4).map((one, at) => ({ ...curve(480)[at * 8]!, t: one.t }))
+    const live = new LiveInk()
+    let line = drawnFrom(stroke(tool, [first!]))
+    live.follow(line.stroke)
+    let pieces = 0
+    for (const sample of rest) {
+      line = drawnOn(line, [sample])
+      live.follow(line.stroke)
+      const { parts } = live.over({ x: -1e4, y: -1e4, width: 2e4, height: 2e4 }) as unknown as Path
+      const near = parts.flatMap(({ ring }) => ring.map((one) => Math.hypot(one.x - sample.x, one.y - sample.y)))
+      expect(Math.min(...near)).toBeLessThan(8)
+      expect(parts.length).toBeGreaterThanOrEqual(pieces)
+      pieces = parts.length
+    }
+    expect(pieces).toBeGreaterThan(2)
+    expect(live.outlined).toBeLessThan(CHUNK * 8)
   })
   test('a guess ahead is drawn and then forgotten', () => {
     const points = curve(40)

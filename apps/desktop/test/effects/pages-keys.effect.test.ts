@@ -207,7 +207,7 @@ test('a pen stroke the browser cancels while the pen tip still writes goes on, a
   const xs = drawn[0]?.points.map((point) => point.x) ?? []
   expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(70)
 })
-test('a pen stroke the browser cancels ends once the pen tip says nothing more', async () => {
+test('a pen stroke the browser cancels ends where it was once the pen tip says nothing more', async () => {
   tools.choose('draw')
   pointer('pointerdown', 4, 'pen', 100, 360, 1)
   for (let x = 110; x <= 150; x += 10) pointer('pointermove', 4, 'pen', x, 360, 1)
@@ -215,7 +215,10 @@ test('a pen stroke the browser cancels ends once the pen tip says nothing more',
   await idle(400)
   pointer('pointermove', 4, 'pen', 200, 360, 1)
   pointer('pointerup', 4, 'pen', 200, 360, 0)
-  expect(store().canvas.ink.filter((stroke) => stroke.id !== 's')).toHaveLength(0)
+  const drawn = store().canvas.ink.filter((stroke) => stroke.id !== 's')
+  expect(drawn).toHaveLength(1)
+  const xs = drawn[0]?.points.map((point) => point.x) ?? []
+  expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(50, 0)
 })
 test('a pen put down again after a cancelled stroke draws, rather than waiting on the old one', () => {
   tools.choose('draw')
@@ -224,11 +227,13 @@ test('a pen put down again after a cancelled stroke draws, rather than waiting o
   pointer('pointercancel', 7, 'pen', 150, 440, 0)
   pointer('pointerdown', 8, 'pen', 100, 480, 1)
   for (let x = 110; x <= 200; x += 10) pointer('pointermove', 8, 'pen', x, 480, 1)
-  pointer('pointerup', 8, 'pen', 200, 480, 0)
+  pointer('pointerup', 8, 'pen', 210, 480, 0)
   const drawn = store().canvas.ink.filter((stroke) => stroke.id !== 's')
-  expect(drawn).toHaveLength(1)
-  const xs = drawn[0]?.points.map((point) => point.x) ?? []
-  expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(50)
+  const wide = drawn.map(({ points }) => {
+    const xs = points.map((point) => point.x)
+    return Math.round(Math.max(...xs) - Math.min(...xs))
+  })
+  expect(wide).toEqual([50, 110])
 })
 test('the pen’s button pressed mid-line turns the line into rubbing out, as on a canvas', () => {
   tools.choose('draw')
