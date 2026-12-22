@@ -31,9 +31,10 @@ impl Quitting {
     fn set(&self, to: u8) {
         self.0.store(to, Ordering::SeqCst);
     }
-    fn asked(&self, by_the_system: bool) -> bool {
-        self.1.fetch_or(by_the_system, Ordering::SeqCst);
-        !matches!(self.now(), ASKING | LEAVING)
+    #[cfg(not(target_os = "macos"))]
+    fn asked_by_the_system(&self) {
+        orden_crashes::crashes::crash_leaving();
+        self.1.store(true, Ordering::SeqCst);
     }
     fn by_the_system(&self) -> bool {
         self.1.load(Ordering::SeqCst)
@@ -220,11 +221,8 @@ pub fn before_installer(app: &AppHandle, from: &str) {
     }
 }
 pub fn quit(app: &AppHandle) {
-    quit_asked(app, false);
-}
-fn quit_asked(app: &AppHandle, by_the_system: bool) {
     let quitting = state(app);
-    if !quitting.asked(by_the_system) {
+    if quitting.now() == ASKING || quitting.now() == LEAVING {
         return;
     }
     let windows = listening_windows(app, None);
@@ -435,7 +433,8 @@ mod asked_to_end {
 #[cfg(not(target_os = "macos"))]
 pub fn quit_as_the_system_asks(app: &AppHandle) {
     orden_base::logs::say(app, "info", "lifecycle: asked to end by the system, quitting");
-    quit_asked(app, true);
+    state(app).asked_by_the_system();
+    quit(app);
 }
 fn leave(app: &AppHandle) {
     state(app).set(LEAVING);
@@ -597,18 +596,18 @@ mod tests {
         assert!(helpers_stay(true, RUNNING, 0, false));
         assert!(helpers_stay(false, LEAVING, 0, false));
     }
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_quit_the_system_asked_for_installs_no_update_it_could_cut_off() {
-        for (now, starts) in [(RUNNING, true), (ASKING, false)] {
-            let quitting = Quitting::default();
-            quitting.set(now);
-            assert_eq!(quitting.asked(true), starts);
-            for windows in [false, true] {
-                assert!(!installs(&quitting, windows, || true));
-            }
+        let asked = Quitting::default();
+        asked.asked_by_the_system();
+        for windows in [false, true] {
+            assert!(!installs(&asked, windows, || true));
         }
+    }
+    #[test]
+    fn a_quit_a_person_asked_for_installs_as_its_installer_says() {
         let person = Quitting::default();
-        assert!(person.asked(false));
         assert!(installs(&person, false, || false));
         assert!(installs(&person, true, || true));
         assert!(!installs(&person, true, || false));

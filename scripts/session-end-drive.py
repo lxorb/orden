@@ -9,6 +9,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from ctypes import wintypes
 from typing import Any, NamedTuple
@@ -151,6 +152,34 @@ def ending(exe: pathlib.Path, config: pathlib.Path, folder: pathlib.Path, spaces
         if process.poll() is None:
             ended(process)
     return [f"{way.name}: {one}" for one in wrong]
+def leaving(folder: pathlib.Path) -> Any:
+    try:
+        return json.loads((folder / "running.json").read_text(encoding="utf-8")).get("leaving")
+    except (OSError, ValueError) as error:
+        return str(error)
+def cut_short(exe: pathlib.Path, config: pathlib.Path, folder: pathlib.Path, spaces: pathlib.Path) -> list[str]:
+    how = "with a page that hangs"
+    shutil.rmtree(folder, ignore_errors=True)
+    process, app = started(exe, config, spaces)
+    wrong: list[str] = []
+    try:
+        threading.Thread(target=lambda: app.eval("const until = Date.now() + 120000; while (Date.now() < until); return true", 150), daemon=True).start()
+        if not waited(lambda: app.answer("return true", 2).get("error"), 30):
+            return [f"{how}: the page still answered"]
+        if (before := leaving(folder)) is not False:
+            wrong.append(f"{how}: before the session ended the marker said leaving {before}, not false")
+        sent(windows_of(process.pid)[0], WM_ENDSESSION, 1, 2 * WITHIN)
+        if process.poll() is not None:
+            wrong.append(f"{how}: the app ended by itself with {process.returncode}, so nothing cut its quit short")
+        ended(process)
+        if (cut := leaving(folder)) is not True:
+            wrong.append(f"{how}: the marker of the quit Windows cut short says leaving {cut}, not true")
+        if not wrong:
+            print(f"{how}: the quit Windows cut short had marked itself leaving", flush=True)
+    finally:
+        if process.poll() is None:
+            ended(process)
+    return wrong
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -168,6 +197,7 @@ def main() -> int:
     try:
         for way in WAYS:
             wrong += ending(args.exe, config, folder, pathlib.Path(tempfile.mkdtemp(prefix="space-", dir=spaces)), way)
+        wrong += cut_short(args.exe, config, folder, pathlib.Path(tempfile.mkdtemp(prefix="space-", dir=spaces)))
     finally:
         shutil.rmtree(spaces, ignore_errors=True)
         shutil.rmtree(folder, ignore_errors=True)

@@ -9,7 +9,8 @@ use syn::visit::Visit;
 use syn::visit_mut::VisitMut;
 
 const DEEPEST: usize = 8;
-const AWAY: [&str; 3] = ["spawn", "spawn_blocking", "off_the_runtime"];
+const AWAY: [&str; 5] =
+    ["spawn", "spawn_blocking", "off_the_runtime", "asked_to_end", "hear_session_end"];
 const PEELED: [&str; 4] = ["unwrap", "expect", "unwrap_or_else", "map_err"];
 const MAIN: [&str; 13] = [
     "run_on_main_thread",

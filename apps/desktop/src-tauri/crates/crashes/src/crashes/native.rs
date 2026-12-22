@@ -197,7 +197,6 @@ mod here {
         WITHIN.store(within.get(), Ordering::SeqCst);
         let waiting = std::thread::Builder::new().name("asked-to-end".into()).spawn(move || {
             if reading.read_exact(&mut [0u8]).is_ok() {
-                crate::crashes::exit::leaving();
                 quit();
             }
         });
