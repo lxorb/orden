@@ -75,7 +75,7 @@ interface Widens {
   entryAt(path: string): Entry | null
   keepsArchived(path: string): boolean
 }
-export function widened(ws: Widens, paths: readonly string[], folder?: boolean): { path: string; isFolder: boolean }[] {
+export function widened(ws: Widens, paths: readonly string[]): string[] {
   const going = new Set(paths)
   for (const path of paths) {
     let at = path
@@ -89,11 +89,5 @@ export function widened(ws: Widens, paths: readonly string[], folder?: boolean):
     }
   }
   const all = [...going]
-  return all
-    .filter((one) => !all.some((other) => other !== one && within(other, one) !== null))
-    .flatMap((path) => {
-      const entry = ws.entryAt(path)
-      if (entry) return [{ path, isFolder: entry.is_dir }]
-      return folder === undefined ? [] : [{ path, isFolder: folder }]
-    })
+  return all.filter((one) => !all.some((other) => other !== one && within(other, one) !== null))
 }

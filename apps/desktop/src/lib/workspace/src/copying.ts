@@ -8,6 +8,7 @@ import { links } from '../../link-index/src/api'
 import {
   asked,
   copyName,
+  entryOnDisk,
   folderOf,
   isMarkdownPath,
   nameOf,
@@ -18,20 +19,22 @@ import {
   parent,
   quietly,
   samePath,
+  SHARED_TO_READ,
   writeInTurn,
 } from '../../platform/src/api'
 import type { Protection } from '../../protect/src/api'
 import type { ItemMetaStore } from '../../space-kept/src/api'
 import type { Copied, FileActions } from '../../file-undo/src/api'
 import { copyPath, writeFresh } from '../../file-writes/src/api'
+import { each } from './left'
 import { services } from './services'
+import { filesOf } from './space-files.svelte'
 
 export interface Copies {
   readonly undone: FileActions
   readonly protection: Pick<Protection, 'copied' | 'moved'>
   rootHolding(path: string | null): string | null
   readonly itemMeta: Pick<ItemMetaStore, 'copied' | 'moved' | 'set'>
-  entryAt(path: string): Entry | null
   showEntry(entry: Entry): void
   heardGone(path: string): void
   freshEntry(path: string, isFolder: boolean): Entry
@@ -39,10 +42,6 @@ export interface Copies {
   fileCame(path: string, kind: 'file' | 'folder'): Promise<void>
   pageNoteForPdf(path: string): Promise<string | null>
   savingSettled(): Promise<void>
-}
-export interface Copying {
-  from: string
-  into: string
 }
 async function copyNameIn(
   ws: Pick<Copies, 'freeNameOnDisk'>,
@@ -61,36 +60,44 @@ function ownNoteRenamed(entry: Entry, to: string): { from: string; to: string } 
   if (renamed === own.name) return null
   return { from: joinPath(to, own.name), to: joinPath(to, renamed) }
 }
-export async function copyRows(ws: Copies, rows: readonly Copying[]): Promise<string[]> {
+export async function copyRows(
+  ws: Copies,
+  paths: readonly string[],
+  into: (from: string) => string,
+): Promise<{ landed: string[]; left: string[] }> {
   await ws.savingSettled()
-  const made: Copied[] = []
-  for (const { from, into } of rows) {
-    const entry = ws.entryAt(from)
-    if (!entry || !copiesInto([from], into)) continue
-    const path = joinPath(into, await copyNameIn(ws, into, entry.name, entry.is_dir))
-    if (await copyEntry(ws, entry, path)) made.push({ path, folder: entry.is_dir, from })
-  }
-  if (made.length) ws.undone.record({ kind: 'copy', made })
-  return made.map((one) => one.path)
+  const { went, left } = await each(paths, async (from): Promise<Copied> => {
+    const folder = into(from)
+    if (!copiesInto([from], folder)) throw new Error('cannot go inside itself')
+    const entry = await entryOnDisk(from)
+    const path = joinPath(folder, await copyNameIn(ws, folder, entry.name, entry.is_dir))
+    await copyEntry(ws, entry, path)
+    return { path, folder: entry.is_dir, from }
+  })
+  if (went.length) ws.undone.record({ kind: 'copy', made: went })
+  return { landed: went.map((one) => one.path), left }
 }
-export async function copyAgain(ws: Copies, made: readonly Copied[]): Promise<void> {
+export async function copyAgain(ws: Copies, made: readonly Copied[]): Promise<Copied[]> {
   await ws.savingSettled()
-  const again: Copied[] = []
-  for (const one of made) {
-    const entry = one.from === undefined ? null : ws.entryAt(one.from)
-    if (entry && (await copyEntry(ws, entry, one.path))) again.push(one)
-  }
-  if (again.length) ws.undone.record({ kind: 'copy', made: again })
+  const known = made.flatMap(({ from, ...one }) => (from === undefined ? [] : [{ ...one, from }]))
+  const { went, left } = await each(known, async (one) => {
+    await copyEntry(ws, await entryOnDisk(one.from), one.path)
+    return one
+  })
+  if (went.length) ws.undone.record({ kind: 'copy', made: went })
+  return left
 }
-async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<boolean> {
+async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> {
   ws.showEntry(ws.freshEntry(path, entry.is_dir))
-  const landed = await asked(async () => {
-    await copyPath(entry.path, path)
-    return true
-  }).catch(() => false)
-  if (!landed) {
+  try {
+    const landed = await asked(async () => {
+      await copyPath(entry.path, path)
+      return true
+    })
+    if (!landed) throw new Error(SHARED_TO_READ)
+  } catch (error) {
     ws.heardGone(path)
-    return false
+    throw error
   }
   await notesCopied(entry, path)
   ws.itemMeta.copied(entry.path, path)
@@ -107,18 +114,13 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<boolea
     ws.protection.moved(own.from, own.to, ws.rootHolding(own.to))
   }
   await ws.fileCame(path, entry.is_dir ? 'folder' : 'file')
-  return true
-}
-function notesIn(entry: Entry): Entry[] {
-  if (!entry.is_dir) return isMarkdownPath(entry.name) ? [entry] : []
-  return entry.children.flatMap(notesIn)
 }
 async function notesCopied(entry: Entry, path: string) {
   const { numbersAt, withoutIds } = await services().rowsCopied()
   const numbered = numbersAt(path)
   if (!numbered && samePath(parent(entry.path), parent(path))) return
   const { protection } = await import('../../protect/src/api')
-  for (const note of notesIn(entry)) {
+  for (const note of filesOf(entry).filter((one) => isMarkdownPath(one.path))) {
     const at = path + note.path.slice(entry.path.length)
     const read = await look(at)
     if (read.kind !== 'text') continue

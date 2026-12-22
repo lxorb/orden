@@ -109,6 +109,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   invoke: withLook((command: string, args?: { path?: string; content?: string }) => {
     const path = args?.path ?? ''
     if (command === 'write_note') written.set(path, args?.content ?? '')
+    if (command === 'read_tree') return Promise.resolve({ children: [{ path: '/space/paper.pdf', is_dir: false }] })
     if (command !== 'read_note') return Promise.resolve(undefined)
     const held = written.get(path) ?? (/(\.(pages|pdf)|\/\.keep)$/.test(path) ? undefined : CANVAS)
     return held === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(held)

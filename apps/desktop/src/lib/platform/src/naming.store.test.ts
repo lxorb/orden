@@ -178,6 +178,8 @@ vi.mock('./tauri', async (importOriginal) => ({
         return (files.has(path) && !late.has(path)) || locked.has(path) ? { modified: 1, len: 1 } : null
       case 'file_there':
         return (files.has(path) && !late.has(path)) || locked.has(path)
+      case 'root_there':
+        return folders.has(path) || [...files.keys()].some((one) => one.startsWith(`${path}/`))
       default:
         return undefined
     }

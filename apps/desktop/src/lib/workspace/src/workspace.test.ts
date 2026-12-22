@@ -53,7 +53,8 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       trash.push({ id, path: pathOf(args), content: String(args?.content) })
       return { id }
     }
-    if (command === 'read_tree') return disk.tree
+    if (command === 'read_tree')
+      return disk.tree ?? ((args?.options as { every?: true } | undefined)?.every && listed(args?.root))
     if (command === 'root_identity') return 'disk'
     if (command === 'list_trash') return trash.map((one) => ({ id: one.id }))
     if (command === 'purge_trash') {
@@ -152,6 +153,11 @@ const folder = (path: string, children: Entry[]): Entry => ({
   is_dir: true,
   children,
 })
+const FILES = ['a.md', 'b.md', 'c.md', 'd.md', 'renamed.md', 'paper.pdf', 'A draft: first.md', 'AGENTS.md']
+function listed(root: unknown): Entry {
+  const files = FILES.map((name) => note(`${String(root)}/${name}`))
+  return folder(String(root), [...files, folder(`${String(root)}/f`, [])])
+}
 const shown = (entry: Entry | null): string[] =>
   !entry ? [] : entry.children.flatMap((child) => [child.path, ...shown(child.is_dir ? child : null)])
 type Draft = import('../../session/src/api').Draft

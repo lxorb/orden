@@ -225,8 +225,10 @@ export { forReader, type Reached, reachedAt, staysInItsSpace } from './reached'
 export {
   type Absent,
   absentFrom,
+  entryOnDisk,
   fileThere,
   judgeRoot,
+  kindOnDisk,
   lookedAt,
   type RootId,
   rootIdentity,

@@ -222,14 +222,14 @@ export async function carry(
     if (into) {
       if (inside.length && how === 'move')
         left.push(...(await workspace.moveLeaving(inside, folder, false, settled)).left)
-      else if (inside.length) await workspace.copyMany(inside, folder, settled)
+      else if (inside.length) left.push(...(await workspace.copyMany(inside, folder, settled)))
       if (outside.length) left.push(...(await bringInto(outside, folder, how === 'move', tell)))
       return
     }
     const staying = how === 'move' ? inside : []
     const carried = await across([...outside, ...inside], folder, { how, clash, staying, fenced }, tell)
     const going = carried.stayed.filter((one) => canWriteAt(one))
-    if (going.length) await workspace.removeMany(going, true)
+    if (going.length) left.push(...(await workspace.removeMany(going, true)))
     left.push(...carried.left)
   })
   await view?.reload()

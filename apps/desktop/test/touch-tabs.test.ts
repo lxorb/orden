@@ -20,6 +20,8 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
       case 'write_note':
         notes.set(path, text(args?.content))
         return undefined
+      case 'file_stamp':
+        return path === '/space/Paper.pdf' ? { modified: 1, len: 1 } : null
       case 'list_spaces':
         return [{ name: 'space', path: '/space' }]
       case 'read_tree':

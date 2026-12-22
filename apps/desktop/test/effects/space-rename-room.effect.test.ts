@@ -33,6 +33,8 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
     switch (command) {
       case 'read_note':
         return '# Together\n'
+      case 'file_stamp':
+        return { modified: 1, len: 1 }
       case 'rename_space':
         return { name: 'Renamed', path: NEW }
       case 'read_tree':

@@ -38,14 +38,14 @@ beforeEach(() => {
   ])
 })
 test('deleting a folder asks about the chats inside it, and Cancel keeps the folder', async () => {
-  const removing = vi.spyOn(workspace, 'removeMany').mockResolvedValue(undefined)
+  const removing = vi.spyOn(workspace, 'removeMany').mockResolvedValue([])
   await removeAsking(['/s/Trip'])
   expect(asked.paths).toEqual([['/s/Trip/Plans.chat']])
   expect(removing).not.toHaveBeenCalled()
   removing.mockRestore()
 })
 test('a delete with no chat in it asks nothing', async () => {
-  const removing = vi.spyOn(workspace, 'removeMany').mockResolvedValue(undefined)
+  const removing = vi.spyOn(workspace, 'removeMany').mockResolvedValue([])
   await removeAsking(['/s/loose.md'])
   expect(asked.paths).toEqual([])
   expect(removing).toHaveBeenCalledOnce()

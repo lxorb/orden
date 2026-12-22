@@ -16,7 +16,7 @@ vi.mock('./tauri', () => ({
       : Promise.reject(new Error(`nothing at ${key}`))
   },
 }))
-const { isVault, onDisk, vaultTemplates } = await import('./api')
+const { isVault, kindOnDisk, onDisk, vaultTemplates } = await import('./api')
 beforeEach(() => state.answers.clear())
 describe('a file on the disk', () => {
   test('on the desktop, is what the crate stamps', async () => {
@@ -46,6 +46,27 @@ describe('a file on the disk', () => {
     expect(await onDisk('/s/gone.md')).toBe(false)
     expect(await onDisk('/s/unasked.md')).toBe(false)
   })
+  test.each([true, false])(
+    'has a kind, or says it is gone or cannot be read, never silence (native: %s)',
+    async (on) => {
+      state.native = on
+      for (const path of ['Work', 'gone.md', 'locked.md']) state.answers.set(`file_stamp /s/${path}`, null)
+      for (const path of ['gone.md', 'locked.md']) state.answers.set(`root_there /s/${path}`, false)
+      state.answers.set('file_stamp /s/.env', { modified: 1, len: 1 })
+      state.answers.set('root_there /s/Work', true)
+      state.answers.set('read_tree /s', {
+        children: [
+          { path: '/s/.env', is_dir: false },
+          { path: '/s/Work', is_dir: true },
+        ],
+      })
+      state.answers.set('file_there /s/gone.md', false)
+      expect(await kindOnDisk('/s/.env')).toBe('file')
+      expect(await kindOnDisk('/s/Work')).toBe('folder')
+      await expect(kindOnDisk('/s/gone.md')).rejects.toThrow('nothing is there')
+      await expect(kindOnDisk('/s/locked.md')).rejects.toThrow('could not be read')
+    },
+  )
 })
 test.each([
   [true, 'file_stamp', { modified: 1, len: 1 }],

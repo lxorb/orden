@@ -1,4 +1,4 @@
-import { type Entry, portOf } from '@orden/contracts'
+import { portOf } from '@orden/contracts'
 import {
   caughtFiles,
   dragged,
@@ -13,23 +13,16 @@ import {
   landing,
 } from '../../ui-kit/src/api'
 import { keeping } from '../../file-ops/src/api'
-import { movedTo, nameOf, spaceHolding } from '../../platform/src/api'
+import { movedTo, spaceHolding } from '../../platform/src/api'
 import { workspace } from './workspace.svelte'
 
 class FileClipboard {
   paths = $state<string[]>([])
   cut = $state(false)
   private readonly cutting = $derived(new Set(this.cut ? this.paths : []))
-  private held = new Map<string, Entry>()
   hold(paths: readonly string[], cut: boolean) {
     this.paths = [...paths]
     this.cut = cut
-    this.held = new Map(
-      paths.flatMap((path) => {
-        const entry = workspace.entryAt(path)
-        return entry ? [[path, entry] as const] : []
-      }),
-    )
   }
   isCut(path: string): boolean {
     return this.cutting.has(path)
@@ -37,12 +30,6 @@ class FileClipboard {
   moved(from: string, to: string) {
     const now = this.paths.map((path) => movedTo(path, from, to) ?? path)
     if (!now.some((path, at) => path !== this.paths[at])) return
-    this.held = new Map(
-      [...this.held].map(([path, entry]) => {
-        const there = movedTo(path, from, to)
-        return there === null ? [path, entry] : [there, { ...entry, path: there, name: nameOf(there), children: [] }]
-      }),
-    )
     this.paths = now
   }
   spaceMoved(from: string, to: string) {
@@ -51,39 +38,21 @@ class FileClipboard {
   gone(path: string) {
     const kept = this.paths.filter((one) => movedTo(one, path, path) === null)
     if (kept.length === this.paths.length) return
-    for (const one of this.held.keys()) if (movedTo(one, path, path) !== null) this.held.delete(one)
     this.paths = kept
   }
   async paste(into: string) {
-    const inSpace = (one: string) => spaceHolding(workspace.spaces, one) !== null
-    const outside = this.paths.filter((one) => !inSpace(one))
-    const explorer = portOf('explorer.carry')
-    if (outside.length && explorer.ok) {
-      const { paths, cut } = this
-      if (cut) this.hold([], false)
-      const left = await explorer.value.carry(paths, into, cut ? 'move' : 'copy')
-      if (cut && left.length && !this.paths.length) this.hold(left, true)
-      return
-    }
-    const away = this.paths.flatMap((one) => {
-      const entry = workspace.entryAt(one) === null && inSpace(one) ? this.held.get(one) : undefined
-      return entry ? [entry] : []
-    })
-    const paths = this.paths.filter(
-      (one) => workspace.entryAt(one) !== null || away.some((entry) => entry.path === one),
-    )
+    const { paths, cut } = this
     if (!paths.length) return
-    if (!this.cut) return workspace.carrying(away, () => workspace.copyMany(paths, into))
-    const cut = { paths: this.paths, held: this.held }
-    this.hold([], false)
-    const { left } = await workspace.carrying(away, () => workspace.moveLeaving(paths, into))
-    if (left.length && !this.paths.length) {
-      Object.assign(this, {
-        paths: left,
-        held: new Map([...cut.held].filter(([path]) => left.includes(path))),
-        cut: true,
-      })
-    }
+    const explorer = portOf('explorer.carry')
+    const outside = paths.some((one) => spaceHolding(workspace.spaces, one) === null)
+    if (cut) this.hold([], false)
+    const left =
+      outside && explorer.ok
+        ? await explorer.value.carry(paths, into, cut ? 'move' : 'copy')
+        : cut
+          ? (await workspace.moveLeaving(paths, into)).left
+          : await workspace.copyMany(paths, into)
+    if (cut && left.length && !this.paths.length) this.hold(left, true)
   }
 }
 export const fileClipboard = new FileClipboard()

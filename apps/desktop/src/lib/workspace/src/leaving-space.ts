@@ -1,11 +1,10 @@
-import type { Entry } from '@orden/contracts'
 import { links } from '../../link-index/src/api'
-import { isMarkdownPath } from '../../platform/src/api'
+import { entryOnDisk, isMarkdownPath } from '../../platform/src/api'
 import { changeText, copyPath, type HoldsOpen, turned } from '../../file-writes/src/api'
 import { services } from './services'
+import { filesOf } from './space-files.svelte'
 
 interface Leaves extends HoldsOpen {
-  entryAt(path: string): Entry | null
   noteText(path: string): Promise<string | null>
   fileCame(path: string, kind: 'file' | 'folder'): Promise<void>
 }
@@ -14,16 +13,14 @@ export interface Wrote {
   before: string
   after: string
 }
-const notesIn = (entry: Entry): string[] =>
-  entry.is_dir ? entry.children.flatMap(notesIn) : isMarkdownPath(entry.path) ? [entry.path] : []
 export async function leavingSpace(ws: Leaves, from: string, folder: string, to: string) {
+  const entry = await entryOnDisk(from)
   const back = await services().chatsCarried(from, folder)
-  const entry = ws.entryAt(from)
-  const along = entry?.is_dir ? from : undefined
+  const along = entry.is_dir ? from : undefined
   const plans: (Wrote & { note: string; carry: { from: string; to: string }[] })[] = []
-  for (const note of entry ? notesIn(entry) : isMarkdownPath(from) ? [from] : []) {
+  for (const { path: note } of filesOf(entry).filter((one) => isMarkdownPath(one.path))) {
     const before = await ws.noteText(note)
-    const path = to + note.slice(from.length)
+    const path = to + note.slice(entry.path.length)
     const left = before === null ? null : await links.leaving(before, note, path, along)
     if (before !== null && left) plans.push({ path, note, before, after: left.text, carry: left.carry })
   }

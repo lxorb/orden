@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import type { Entry } from '@orden/contracts'
 import { serveSyncStore } from '../../../../test/sync-store'
 import { comesBack, goesAway } from '../../../../test/away'
 import { elapse } from '../../../../test/effects/settle'
@@ -23,7 +24,8 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isNative: false,
   isDesktop: false,
-  invoke: () => Promise.resolve(),
+  invoke: (command: string, args?: { root?: string }) =>
+    Promise.resolve(command === 'read_tree' ? treeOf(args?.root ?? '') : undefined),
 }))
 vi.mock('./http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./http')>()),
@@ -67,6 +69,13 @@ vi.mock('./pointers', async (importOriginal) => ({
   },
   readPointer: (path: string) => Promise.resolve(disk.pointers.get(path) ?? null),
 }))
+function treeOf(path: string): Entry {
+  const under = [...disk.pointers.keys()].filter((one) => one.startsWith(`${path}/`))
+  const names = new Set(under.map((one) => one.slice(path.length + 1).split('/')[0]))
+  const children = [...names].map((name) => treeOf(`${path}/${name}`))
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  return { path, name, is_dir: under.length > 0, modified: 0, created: 0, children }
+}
 const { chats } = await import('./store.svelte')
 const { workspace } = await import('../../workspace/src/api')
 const { chatsCarried } = await import('./leaving')
@@ -358,28 +367,15 @@ async function folderOf(pointers: [string, string][]) {
   await chats.forget()
   disk.pointers = new Map(pointers)
   await chats.start(`account-${Math.random()}`)
-  const leaf = (path: string) => ({
-    path,
-    name: path.split('/').pop(),
-    is_dir: false,
-    children: [],
-  })
-  const children = pointers.map(([path]) => leaf(path))
-  return vi
-    .spyOn(workspace, 'entryAt')
-    .mockImplementation((path: string) =>
-      path === '/space/F' ? ({ path, name: 'F', is_dir: true, children } as never) : null,
-    )
 }
 test('a folder holding a chat twice, own pointer not known, asks once', async () => {
-  const tree = await folderOf([
+  await folderOf([
     ['/space/F/Plans copy.chat', CHAT],
     ['/space/F/Plans.chat', CHAT],
   ])
   const choose = vi.spyOn(prompt, 'choose').mockResolvedValue('chat')
   await chatsCarried('/space/F', '/other')
   const asked = choose.mock.calls.length
-  tree.mockRestore()
   choose.mockRestore()
   expect(asked).toBe(1)
   expect(moves).toEqual([`${CHAT} space-2`])
@@ -387,12 +383,11 @@ test('a folder holding a chat twice, own pointer not known, asks once', async ()
 test('a folder holding two chats asks once, naming both', async () => {
   const second = `c_${'3'.repeat(32)}`
   account.chats = [CHAT, second]
-  const tree = await folderOf([
+  await folderOf([
     ['/space/F/Plans.chat', CHAT],
     ['/space/F/Trip.chat', second],
   ])
   const { asked } = await carried('/space/F', '/other', 'file')
-  tree.mockRestore()
   expect(asked).toBe('Move the chats Plans, Trip to Other?')
   expect(moves).toEqual([])
 })

@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 
 type Heard = (event: { payload: { job: string; found: unknown[] } }) => void
 const ears = vi.hoisted(() => ({ heard: null as Heard | null }))
-vi.mock('../../platform/src/tauri', () => ({ isDesktop: true }))
+vi.mock('../../platform/src/tauri', () => ({ invoke: undefined, isDesktop: true }))
 vi.mock('@tauri-apps/api/event', () => ({
   listen: async (_event: string, heard: Heard) => {
     await new Promise((resolve) => setTimeout(resolve, 20))

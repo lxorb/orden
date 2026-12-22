@@ -13,6 +13,7 @@ interface Holds {
   readonly treeOptions: TreeOptions
   listedIn(tree: Entry): Entry[]
 }
+export const filesOf = (entry: Entry): Entry[] => (entry.is_dir ? filesUnder(entry) : [entry])
 export function filesUnder(tree: Entry | null): Entry[] {
   const out: Entry[] = []
   const walk = (entry: Entry) => {

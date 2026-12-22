@@ -3,7 +3,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
-const { told, disk, reads, scanned } = vi.hoisted(() => ({
+const { told, disk, listed, reads, scanned } = vi.hoisted(() => ({
+  listed: { all: [] as Entry[] },
   reads: [] as string[],
   told: [] as string[],
   disk: new Map<string, string>(),
@@ -11,12 +12,12 @@ const { told, disk, reads, scanned } = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook(async (command: string, args: { from: string; to: string; path: string; content: string }) => {
+  invoke: withLook(async (command: string, args: Record<'from' | 'to' | 'path' | 'root' | 'content', string>) => {
     if (command === 'scan_links') {
       const { scanNote } = await import('@orden/scan/note')
       return { notes: scanned.notes.map((one) => scanNote(one, disk.get(`/s/${one}`) ?? '')), files: scanned.files }
     }
-    if (command === 'file_stamp') return null
+    if (command === 'read_tree') return listed.all.find((one) => one.path === args.root) ?? { children: listed.all }
     if (command === 'read_note') {
       reads.push(args.path)
       return disk.get(args.path) ?? null
@@ -68,12 +69,12 @@ const entry = (path: string, children: Entry[] = []): Entry => ({
 function rig(entries: Entry[]) {
   told.length = 0
   reads.length = 0
+  listed.all = entries
   return {
     undone: { record: () => undefined },
     itemMeta: meta,
     protection: { copied: () => undefined, moved: () => undefined },
     rootHolding: () => '/s',
-    entryAt: (path: string) => entries.find((one) => one.path === path) ?? null,
     shown: new Set<string>(),
     showEntry(one: Entry) {
       this.shown.add(one.path)
@@ -94,7 +95,7 @@ describe('a copied folder note', () => {
     disk.clear()
     disk.set('/s/Trip/Trip.md', '# Trip\n')
     const ws = rig([entry('/s/Trip', [entry('/s/Trip/Trip.md')])])
-    await copyRows(ws as never, [{ from: '/s/Trip', into: '/s' }])
+    await copyRows(ws as never, ['/s/Trip'], () => '/s')
     expect(reads).toEqual([])
     expect(told).toEqual([
       'copy /s/Trip -> /s/Trip copy',
@@ -111,7 +112,7 @@ describe('a copied note in a base that numbers its rows', () => {
     const { hearNoteWrites } = await import('../../platform/src/api')
     const heard: string[] = []
     const deaf = hearNoteWrites((path) => heard.push(path))
-    await copyRows(ws as never, [{ from: '/s/Bugs/A.md', into: '/s/Bugs/2025' }])
+    await copyRows(ws as never, ['/s/Bugs/A.md'], () => '/s/Bugs/2025')
     deaf()
     expect(heard).toEqual(['/s/Bugs/2025/A.md'])
     expect(told).toEqual([
@@ -132,7 +133,7 @@ describe('a copied note in a base that numbers its rows', () => {
         entry('/s/Bugs/Sprint/Deep', [entry('/s/Bugs/Sprint/Deep/Y.md')]),
       ]),
     ])
-    await copyRows(ws as never, [{ from: '/s/Bugs/Sprint', into: '/s/Bugs/2025' }])
+    await copyRows(ws as never, ['/s/Bugs/Sprint'], () => '/s/Bugs/2025')
     expect(disk.get('/s/Bugs/2025/Sprint/X.md')).not.toContain('BUG')
     expect(disk.get('/s/Bugs/2025/Sprint/Deep/Y.md')).not.toContain('BUG')
     expect(told.at(-1)).toBe('came /s/Bugs/2025/Sprint')
@@ -144,7 +145,7 @@ describe('a copy keeps what Orden keeps about the item', () => {
     disk.set('/s/Groceries.md', '- [x] Milk\n')
     meta.set('/s/Groceries.md', { 'todo-list': 'yes', icon: 'cart', 'done-on': 'abc:20261101' })
     const ws = rig([entry('/s/Groceries.md')])
-    await copyRows(ws as never, [{ from: '/s/Groceries.md', into: '/s/Old' }])
+    await copyRows(ws as never, ['/s/Groceries.md'], () => '/s/Old')
     expect(meta.of('/s/Old/Groceries.md')).toEqual({
       'todo-list': 'yes',
       icon: 'cart',
@@ -164,7 +165,7 @@ describe('a copy keeps what Orden keeps about the item', () => {
     meta.set('/s/Trip/Trip.md', { cover: 'sea' })
     meta.set('/s/Trip/Packing.md', { 'todo-list': 'yes' })
     const ws = rig([entry('/s/Trip', [entry('/s/Trip/Trip.md'), entry('/s/Trip/Packing.md')])])
-    await copyRows(ws as never, [{ from: '/s/Trip', into: '/s' }])
+    await copyRows(ws as never, ['/s/Trip'], () => '/s')
     expect(meta.of('/s/Trip copy')).toEqual({ icon: 'plane' })
     expect(meta.of('/s/Trip copy/Trip copy.md')).toEqual({ cover: 'sea' })
     expect(meta.of('/s/Trip copy/Trip.md')).toBeNull()
@@ -176,7 +177,7 @@ describe('a copy keeps what Orden keeps about the item', () => {
     disk.set('/s/Plan.md', '- [ ] Call\n')
     meta.set('/s/Plan.md', { 'todo-list': 'yes' })
     const ws = rig([entry('/s/Plan.md')])
-    await copyRows(ws as never, [{ from: '/s/Plan.md', into: '/t' }])
+    await copyRows(ws as never, ['/s/Plan.md'], () => '/t')
     expect(meta.of('/t/Plan.md', '/t')).toEqual({ 'todo-list': 'yes' })
   })
   test('a protected note copied leaves a copy that is as protected', async () => {
@@ -191,7 +192,8 @@ describe('a copy keeps what Orden keeps about the item', () => {
         protection,
         rootHolding: (path: string | null) => (path?.startsWith('/t/') ? '/t' : '/s'),
       } as never,
-      [{ from: '/s/Diary.md', into: '/t' }],
+      ['/s/Diary.md'],
+      () => '/t',
     )
     expect(protection.covering('/t/Diary.md')).toEqual([{ root: '/t', key: 'Diary.md', way: 'password' }])
   })
@@ -201,7 +203,7 @@ describe('a copy keeps what Orden keeps about the item', () => {
     const ws = rig([entry('/s/Trip', [entry('/s/Trip/Trip.md')])])
     const protection = new Protection()
     protection.set('/s', '/s/Trip/Trip.md', 'password')
-    await copyRows({ ...ws, protection } as never, [{ from: '/s/Trip', into: '/s' }])
+    await copyRows({ ...ws, protection } as never, ['/s/Trip'], () => '/s')
     expect(protection.locked('/s/Trip copy/Trip copy.md')).toBe(true)
     expect(protection.agentsMay('/s/Trip copy/Trip copy.md')).toBe(false)
   })
@@ -211,8 +213,8 @@ describe('a copy that fails', () => {
     disk.clear()
     disk.set('/s/Locked.md', '# Locked\n')
     const ws = rig([entry('/s/Locked.md')])
-    const made = await copyRows(ws as never, [{ from: '/s/Locked.md', into: '/s/Box' }])
-    expect(made).toEqual([])
+    const made = await copyRows(ws as never, ['/s/Locked.md'], () => '/s/Box')
+    expect(made).toEqual({ landed: [], left: ['/s/Locked.md'] })
     expect([...ws.shown]).toEqual([])
   })
 })
@@ -227,7 +229,7 @@ describe('a note copied into another folder', () => {
   test('resolves every link and picture its source resolved', async () => {
     const plan = '![](../assets/a.png) [readme](../Read%20me.md) [[Read me]]\n'
     await space({ 'Work/Plan.md': plan, 'Read me.md': '# Read me\n' }, ['assets/a.png'])
-    await copyRows(rig([entry('/s/Work/Plan.md')]) as never, [{ from: '/s/Work/Plan.md', into: '/s' }])
+    await copyRows(rig([entry('/s/Work/Plan.md')]) as never, ['/s/Work/Plan.md'], () => '/s')
     expect(disk.get('/s/Plan.md')).toBe('![](assets/a.png) [readme](Read%20me.md) [[Read me]]\n')
     expect(disk.get('/s/Work/Plan.md')).toBe(plan)
   })
@@ -244,7 +246,7 @@ describe('a note copied into another folder', () => {
         entry('/s/Work/Tour/Gear', [entry('/s/Work/Tour/Gear/List.md')]),
       ]),
     ])
-    await copyRows(ws as never, [{ from: '/s/Work/Tour', into: '/s' }])
+    await copyRows(ws as never, ['/s/Work/Tour'], () => '/s')
     expect(disk.get('/s/Tour/Day.md')).toBe('![](../assets/a.png) [gear](Gear/List.md) ![](map.png)\n')
     expect(disk.get('/s/Work/Tour/Day.md')).toBe(day)
   })

@@ -79,7 +79,8 @@ async function again(ws: DoesAgain, action: FileAction): Promise<void> {
       break
     }
     case 'copy':
-      await copyAgain(ws, action.made)
+      action.made = await copyAgain(ws, action.made)
+      if (action.made.length) throw new Error('not every copy was made again')
       break
     case 'archive':
     case 'unarchive':

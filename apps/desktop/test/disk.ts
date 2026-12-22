@@ -163,9 +163,11 @@ export class Disk {
         return this.listing(text(args.root), options.showHidden === true)
       }
       case 'file_stamp':
-        return this.spelled(path) === null ? null : { modified: 1, len: 1 }
+        return this.files.has(this.spelled(path) ?? '') ? { modified: 1, len: 1 } : null
       case 'file_there':
         return this.spelled(path) !== null || this.holdsUnder(path)
+      case 'root_there':
+        return !this.files.has(this.spelled(path) ?? '') && this.holdsUnder(path)
       case 'root_identity':
         return this.holdsUnder(path) ? this.drive : null
       default:
