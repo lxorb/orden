@@ -5,7 +5,10 @@ import { ROOT } from '../../../../test/files'
 import { COVERS } from './covers'
 
 const LIB = join(ROOT, 'apps', 'desktop', 'src', 'lib')
-const ONLY_A_PHONE_SHEET = new Set(['chats-client/src/view/MembersPanel.svelte'])
+const NEVER_OVER_A_PAGE = new Set([
+  'chats-client/src/view/MembersPanel.svelte',
+  'terminal/src/online/OnlineStatus.svelte',
+])
 const MARK = new RegExp(`\\b(${COVERS.join('|')})\\b|data-covers`)
 function svelteFiles(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -21,7 +24,7 @@ function markup(path: string): string {
 test('every scrim the app draws comes with a mark on the box it stands behind, which a page is cut round', () => {
   const bare = svelteFiles(LIB)
     .map((path) => [relative(LIB, path).split('\\').join('/'), markup(path)] as const)
-    .filter(([name, text]) => !ONLY_A_PHONE_SHEET.has(name) && /\borden-scrim\b/.test(text) && !MARK.test(text))
+    .filter(([name, text]) => !NEVER_OVER_A_PAGE.has(name) && /\borden-scrim\b/.test(text) && !MARK.test(text))
     .map(([name]) => name)
   expect(bare).toEqual([])
 })

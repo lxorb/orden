@@ -7,9 +7,11 @@
   const gone = $derived('gone' in status)
   const held = $derived('held' in status ? status : null)
   const stopped = $derived('press' in status ? status.press : null)
+  const now = $derived(failed || held !== null || stopped !== null)
 </script>
 
-<div class="status" class:failed={failed || held !== null} class:stopped role="status">
+{#if stopped !== 'Restart'}<div class="orden-scrim veil" class:now aria-hidden="true"></div>{/if}
+<div class="status" class:failed={failed || held !== null} class:stopped class:now role="status">
   {#if !stopped}<p>{statusLine(status)}</p>{/if}
   {#if stopped}
     <button type="button" class="orden-button" onclick={onretry}>{stopped}</button>
@@ -23,6 +25,12 @@
 </div>
 
 <style>
+  .veil {
+    --scrim-z: var(--z-raised);
+    position: absolute;
+    pointer-events: none;
+    animation: fade-in var(--dur-base) var(--ease-out) var(--dur-slow) both;
+  }
   .status {
     position: absolute;
     top: 50%;
@@ -40,8 +48,7 @@
     box-shadow: var(--shadow-md);
     animation: arrive var(--dur-base) var(--ease-out) var(--dur-slow) both;
   }
-  .status.failed,
-  .status.stopped {
+  .now {
     animation-delay: 0s;
   }
   .status.stopped {
@@ -67,6 +74,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .veil,
     .status {
       animation-name: none;
     }

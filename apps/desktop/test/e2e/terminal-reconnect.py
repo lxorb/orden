@@ -38,6 +38,9 @@ LOOK = """async () => {
   const button = card?.querySelector('button')
   const box = card?.getBoundingClientRect()
   const hit = button?.getBoundingClientRect()
+  const veil = all[0].querySelector('.veil')
+  const over = veil?.getBoundingClientRect()
+  const whole = all[0].getBoundingClientRect()
   const buffer = session.term.buffer.active
   const from = buffer.viewportY
   session.term.scrollLines(-5)
@@ -54,6 +57,8 @@ LOOK = """async () => {
     onTop: !hit || document.elementFromPoint((hit.left + hit.right) / 2, (hit.top + hit.bottom) / 2) === button,
     filled: !button || getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)',
     opacity: getComputedStyle(all[0].querySelector('.place')).opacity,
+    blur: veil && (document.documentElement.hasAttribute('data-touch') || getComputedStyle(veil).backdropFilter.startsWith('blur(')),
+    veiled: !!over && [over.left - whole.left, over.top - whole.top, over.right - whole.right, over.bottom - whole.bottom].every((one) => Math.abs(one) < 1),
     scrolled,
     chosen,
   }
@@ -75,6 +80,8 @@ def looked(page, name: str) -> None:
             wrong(f"[{name}] {state} is not a filled button in the middle of its terminal: {seen}")
         if seen["covers"] > 0.1 or seen["opacity"] != "1":
             wrong(f"[{name}] {state} hides the last screen: {seen}")
+        if [bool(seen["blur"]), seen["veiled"]] != [state != "Restart"] * 2:
+            wrong(f"[{name}] the screen behind {state} is {'blurred' if state == 'Restart' else 'not blurred'}: {seen}")
         if seen["scrolled"] != 5 or not seen["chosen"]:
             wrong(f"[{name}] the last screen does not scroll or select under {state}: {seen}")
 def drive(browser: Browser) -> None:
