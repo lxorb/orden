@@ -16,7 +16,7 @@ vi.mock('../../../platform/src/tauri', () => ({
       case 'ai_thread_write':
         await slowly
         writes.push(String(args.body))
-        disk.set(key, { head: args.head, body: String(args.body) })
+        disk.set(key, { head: JSON.parse(String(args.body)), body: String(args.body) })
         return null
       case 'ai_thread_read':
         reads.push(key)
@@ -147,14 +147,13 @@ describe('a thread kept', () => {
     expect(await readThread('space-1', thread.id)).toEqual(thread)
     expect(await readThread('space-1', 'nobody')).toBeNull()
   })
-  test('is listed newest first by its head, which carries its words for the search', async () => {
+  test('is listed newest first by its head', async () => {
     const older = { ...had(), updated: 1 }
     const newer = { ...had(), id: 'newer', title: 'Egrets', updated: 2 }
     await writeThread(older)
     await writeThread(newer)
     const heads = await listThreads('space-1')
     expect(heads.map((one) => one.title)).toEqual(['Egrets', 'Herons'])
-    expect(heads[0]?.words).toBe('What is in Birds.md? Herons stand still. And then?')
     expect(await listThreads('space-2')).toEqual([])
   })
   test('kept with an Always the page kept before hands it to its owner once, and its file keeps no copy after (lxorb/orden-issues#2188)', async () => {

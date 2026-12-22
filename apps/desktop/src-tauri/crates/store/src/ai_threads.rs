@@ -12,14 +12,29 @@ use orden_base::kept::Kept;
 use orden_base::paths::{made, write_privately};
 
 const MOST_BYTES: usize = 64 * 1024 * 1024;
+const MOST_WORDS: usize = 2_000;
 static LISTS: Mutex<()> = Mutex::new(());
 static LIST: Kept<BTreeMap<String, Value>> = Kept::new("index.json", |_, dir| heads_in(dir));
+fn head_of(body: &[u8]) -> Option<Value> {
+    let mut thread: Value = serde_json::from_slice(body).ok()?;
+    let head = thread.as_object_mut()?;
+    head.remove("compaction");
+    let turns = head.remove("turns").unwrap_or_default();
+    let said = turns.as_array().into_iter().flatten().flat_map(|turn| {
+        let parts = turn["parts"].as_array().into_iter().flatten();
+        let texts = parts.filter(|part| part["kind"] == "text").map(|part| &part["text"]);
+        std::iter::once(&turn["draft"]["text"]).chain(texts)
+    });
+    let words: Vec<&str> =
+        said.filter_map(Value::as_str).flat_map(str::split_whitespace).take(MOST_WORDS).collect();
+    let words: String = words.join(" ").chars().take(MOST_WORDS).collect();
+    head.insert("words".into(), words.into());
+    Some(thread)
+}
 fn heads_in(dir: &Path) -> BTreeMap<String, Value> {
     let head = |path: PathBuf| {
         let id = thread_named(path.file_name()?.to_str()?.strip_suffix(".json")?).ok()?;
-        let mut head: Value = serde_json::from_slice(&fs::read(&path).ok()?).ok()?;
-        head.as_object_mut()?.remove("turns");
-        Some((id.to_owned(), head))
+        Some((id.to_owned(), head_of(&fs::read(&path).ok()?)?))
     };
     fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|one| head(one.path())).collect()
 }
@@ -58,12 +73,13 @@ pub fn read(root: &Path, space: &str, id: &str) -> Result<Option<String>, String
         Err(error) => Err(format!("could not read that thread: {error}")),
     }
 }
-pub fn write(root: &Path, space: &str, id: &str, head: Value, body: &str) -> Result<(), String> {
+pub fn write(root: &Path, space: &str, id: &str, body: &str) -> Result<(), String> {
     if body.len() > MOST_BYTES {
         return Err("that thread is too long to keep".into());
     }
     let dir = space_dir(root, space)?;
     let file = format!("{}.json", thread_named(id)?);
+    let head = head_of(body.as_bytes()).ok_or("that is not a thread")?;
     made(&dir)?;
     let _held = LISTS.held();
     write_privately(&dir.join(file), body.as_bytes())?;
@@ -123,11 +139,10 @@ pub fn ai_thread_write(
     app: AppHandle,
     space: String,
     id: String,
-    head: Value,
     body: String,
 ) -> Result<(), String> {
     ours(&webview)?;
-    write(&root(&app)?, &space, &id, head, &body)
+    write(&root(&app)?, &space, &id, &body)
 }
 #[tauri::command(async)]
 pub fn ai_thread_delete(
@@ -162,9 +177,9 @@ mod tests {
     #[test]
     fn a_thread_never_takes_the_place_of_the_list() {
         let root = folder("list-named");
-        write(&root, "space-1", "t-1", json!({"id": "t-1"}), "{}").expect("written");
+        write(&root, "space-1", "t-1", "{}").expect("written");
         for id in ["index", "INDEX", "Index"] {
-            assert!(write(&root, "space-1", id, json!({"id": id}), "{}").is_err());
+            assert!(write(&root, "space-1", id, "{}").is_err());
         }
         assert_eq!(list(&root, "space-1").expect("listed").len(), 1);
         let _ = fs::remove_dir_all(&root);
@@ -172,14 +187,10 @@ mod tests {
     #[test]
     fn a_thread_written_reads_back_with_its_line_in_the_list() {
         let root = folder("round");
-        write(&root, "space-1", "t-1", json!({"id": "t-1", "title": "Herons"}), "{\"id\":\"t-1\"}")
-            .expect("written");
-        write(&root, "space-1", "t-2", json!({"id": "t-2", "title": "Egrets"}), "{\"id\":\"t-2\"}")
-            .expect("written");
-        assert_eq!(
-            read(&root, "space-1", "t-1").expect("read").as_deref(),
-            Some("{\"id\":\"t-1\"}")
-        );
+        let herons = r#"{"id":"t-1","title":"Herons"}"#;
+        write(&root, "space-1", "t-1", herons).expect("written");
+        write(&root, "space-1", "t-2", r#"{"id":"t-2","title":"Egrets"}"#).expect("written");
+        assert_eq!(read(&root, "space-1", "t-1").expect("read").as_deref(), Some(herons));
         let titles: Vec<String> = list(&root, "space-1")
             .expect("listed")
             .iter()
@@ -192,20 +203,24 @@ mod tests {
     #[test]
     fn a_damaged_list_is_kept_aside_and_made_again_from_the_threads() {
         let root = folder("damaged");
-        for id in ["t-1", "t-2"] {
-            let body = json!({"id": id, "title": "Herons", "turns": []}).to_string();
-            write(&root, "s", id, json!({"id": id}), &body).expect("written");
+        for id in ["t-1", "t-2", "t-3"] {
+            let turns = json!([
+                {"draft": {"text": "What is in\nBirds.md?"}, "parts": []},
+                {"parts": [{"kind": "thinking", "text": "hm"}, {"kind": "text", "text": "Herons."}]},
+            ]);
+            let body = json!({"id": id, "title": "Birds", "compaction": {}, "turns": turns});
+            write(&root, "s", id, &body.to_string()).expect("written");
         }
+        let heads = list(&root, "s").expect("listed");
+        let words = "What is in Birds.md? Herons.";
+        assert_eq!(heads[0], json!({"id": "t-1", "title": "Birds", "words": words}));
         let path = root.join("s").join("index.json");
         fs::write(&path, r#"{"t-1": {"id""#).expect("cut short");
-        write(&root, "s", "t-3", json!({"id": "t-3"}), "{}").expect("written");
-        let heads = list(&root, "s").expect("listed");
-        let line = |id: &str| json!({"id": id, "title": "Herons"});
-        assert_eq!(heads, [line("t-1"), line("t-2"), json!({"id": "t-3"})]);
+        assert_eq!(list(&root, "s").expect("made again"), heads);
         let copy = root.join("s").join("index.unread.json");
         assert_eq!(fs::read_to_string(copy).expect("the copy"), r#"{"t-1": {"id""#);
         fs::write(&path, "[]").expect("another form");
-        write(&root, "s", "t-1", json!({}), "{}").expect_err("refused");
+        write(&root, "s", "t-1", "{}").expect_err("refused");
         assert!(list(&root, "s").is_err());
         assert_eq!(fs::read_to_string(&path).expect("left"), "[]");
         let _ = fs::remove_dir_all(&root);
@@ -213,18 +228,21 @@ mod tests {
     #[test]
     fn writing_again_replaces_the_line_rather_than_adding_one() {
         let root = folder("again");
-        write(&root, "s", "t", json!({"title": "one"}), "1").expect("written");
-        write(&root, "s", "t", json!({"title": "two"}), "2").expect("written");
+        write(&root, "s", "t", r#"{"title":"one"}"#).expect("written");
+        write(&root, "s", "t", r#"{"title":"two"}"#).expect("written");
         let heads = list(&root, "s").expect("listed");
         assert_eq!(heads.len(), 1);
         assert_eq!(heads[0]["title"], "two");
-        assert_eq!(read(&root, "s", "t").expect("read").as_deref(), Some("2"));
+        let body = read(&root, "s", "t").expect("read");
+        assert_eq!(body.as_deref(), Some(r#"{"title":"two"}"#));
+        write(&root, "s", "t", "cut sho").expect_err("not a thread");
+        assert_eq!(read(&root, "s", "t").expect("read"), body);
         let _ = fs::remove_dir_all(&root);
     }
     #[test]
     fn a_thread_deleted_is_gone_from_the_folder_and_the_list() {
         let root = folder("delete");
-        write(&root, "s", "t", json!({}), "x").expect("written");
+        write(&root, "s", "t", "{}").expect("written");
         delete(&root, "s", "t").expect("deleted");
         assert_eq!(read(&root, "s", "t").expect("read"), None);
         assert!(list(&root, "s").expect("listed").is_empty());
@@ -234,19 +252,19 @@ mod tests {
     #[test]
     fn a_space_forgotten_takes_every_thread_and_no_other_space() {
         let root = folder("forget");
-        write(&root, "a", "t", json!({}), "x").expect("written");
-        write(&root, "b", "t", json!({}), "y").expect("written");
+        write(&root, "a", "t", "{}").expect("written");
+        write(&root, "b", "t", "{}").expect("written");
         forget(&root, "a").expect("forgotten");
         assert_eq!(read(&root, "a", "t").expect("read"), None);
-        assert_eq!(read(&root, "b", "t").expect("read").as_deref(), Some("y"));
+        assert_eq!(read(&root, "b", "t").expect("read").as_deref(), Some("{}"));
         let _ = fs::remove_dir_all(&root);
     }
     #[test]
     fn an_id_that_could_name_another_file_is_refused() {
         let root = folder("names");
         for bad in ["", "..", "../x", "a/b", "a\\b", "c:", &"x".repeat(65)] {
-            assert!(write(&root, bad, "t", json!({}), "x").is_err(), "space {bad:?}");
-            assert!(write(&root, "s", bad, json!({}), "x").is_err(), "thread {bad:?}");
+            assert!(write(&root, bad, "t", "{}").is_err(), "space {bad:?}");
+            assert!(write(&root, "s", bad, "{}").is_err(), "thread {bad:?}");
             assert!(read(&root, "s", bad).is_err(), "read {bad:?}");
         }
         assert!(!root.exists());
@@ -254,8 +272,8 @@ mod tests {
     #[test]
     fn a_thread_too_long_to_keep_is_refused() {
         let root = folder("long");
-        let body = "x".repeat(MOST_BYTES + 1);
-        assert!(write(&root, "s", "t", json!({}), &body).is_err());
+        let body = format!("{{}}{}", " ".repeat(MOST_BYTES));
+        assert!(write(&root, "s", "t", &body).is_err());
         let _ = fs::remove_dir_all(&root);
     }
 }

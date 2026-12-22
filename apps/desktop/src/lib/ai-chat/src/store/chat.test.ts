@@ -74,7 +74,8 @@ vi.mock('../../../platform/src/tauri', async (importOriginal) => ({
     }
     if (command === 'ai_thread_write') {
       if (refusing.write) return counted(Promise.reject(new Error('the disk is full')), false)
-      const write = () => void shelf.set(String(args.id), { head: args.head, body: String(args.body) })
+      const body = String(args.body)
+      const write = () => void shelf.set(String(args.id), { head: JSON.parse(body), body })
       if (slow.write) return counted(slow.write.then(write), true)
       write()
       return counted(Promise.resolve(null), false)

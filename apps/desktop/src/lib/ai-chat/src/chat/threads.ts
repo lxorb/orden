@@ -661,12 +661,12 @@ function asWritten({ own, ...thread }: Thread): Thread {
 }
 export async function writeThread(given: Thread): Promise<void> {
   const thread = asWritten(given)
-  const head = { ...headOf(thread), ...aliveIn(thread) }
   const body = JSON.stringify(thread)
   if (isNative) {
-    await invoke<null>('ai_thread_write', { space: thread.space, id: thread.id, head, body })
+    await invoke<null>('ai_thread_write', { space: thread.space, id: thread.id, body })
     return
   }
+  const head = { ...headOf(thread), ...aliveIn(thread) }
   const store = await web()
   await inTurn(thread.space, async () => {
     await store.meta.put(store.threadKey(thread.space, thread.id), body)

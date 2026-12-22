@@ -21,6 +21,24 @@ test('threads written at once in one space are all in its list', async () => {
   await Promise.all([deleteThread('space-1', gone.id), ...rest.map((one) => writeThread(one))])
   expect((await listThreads('space-1')).map((one) => one.id).sort()).toEqual(rest.map((one) => one.id).sort())
 })
+test('a thread is listed with its words for the search', async () => {
+  const thread = newThread('space-3', 'anthropic', 'claude-opus-5-5', 'high', 'full')
+  const draft = { text: 'What is in\nBirds.md?', attachments: [] }
+  thread.turns = [
+    { id: 'y1', role: 'you', at: 1, draft, parts: [] },
+    {
+      id: 'm1',
+      role: 'model',
+      at: 2,
+      parts: [
+        { kind: 'thinking', text: 'hm', ms: 40 },
+        { kind: 'text', text: 'Herons.' },
+      ],
+    },
+  ]
+  await writeThread(thread)
+  expect((await listThreads('space-3')).map((one) => one.words)).toEqual(['What is in Birds.md? Herons.'])
+})
 test('threads two windows write at once in one space are all in its list', async () => {
   vi.resetModules()
   const other = await import('./threads')
