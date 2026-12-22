@@ -45,7 +45,7 @@ async function meets(token: string, root: string, spaceId: string): Promise<bool
     }
   }
   if (!differing.length) return false
-  const older = await behind(token, differing)
+  const older = await behind(token, differing).catch(() => new Set<string>())
   return differing.some((one) => !older.has(one.id))
 }
 async function notesOf(token: string, spaceId: string): Promise<Map<string, { id: string; hash: string }>> {

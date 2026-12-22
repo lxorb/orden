@@ -35,6 +35,7 @@ export interface World {
   platform: 'windows' | 'mac' | 'other'
   list?(root: string): Promise<{ path: string; dir: boolean }[] | null>
   ancestor?(id: string, hash: string): Promise<string | null>
+  said?(copies: readonly { id: string; hash: string }[]): Promise<ReadonlySet<string> | null>
   classify?: Classify
   blobs?: Blobs
   lazy?: boolean

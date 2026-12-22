@@ -94,6 +94,7 @@ const fake = vi.hoisted(() => {
       Object.assign(note, { path, content, version: note.version + 1, seq: ++seq })
       return { note: await present(note) }
     },
+    said: () => Promise.resolve({ said: [] }),
     createNote: async (_token: string, _spaceId: string, path: string, content: string) => {
       calls.push(`createNote ${path}`)
       const taken = [...remote.values()].find((one) => one.path === path && !one.deleted)

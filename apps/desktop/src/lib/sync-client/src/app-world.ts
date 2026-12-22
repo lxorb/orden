@@ -16,6 +16,7 @@ import {
   writeArrivedOver,
   writeBytesMade,
 } from '../../platform/src/api'
+import { ancestry } from '../../sync-mirror/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
 import { holderOf } from '@orden/markdown/pages'
@@ -238,6 +239,10 @@ export function appWorld(
       },
       hash: (bytes) => sha256(bytes),
       ...remoteFiles(reaching),
+    },
+    async said(copies) {
+      const session = token()
+      return session ? (await ancestry()).behind(session, copies).catch(() => null) : null
     },
     async ancestor(id, hash) {
       const session = token()

@@ -34,7 +34,7 @@ export function readFine(core: Core, id: string): void {
   core.unreadFor.delete(id)
   core.unsyncedTold.delete(id)
 }
-function wantAgain(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): void {
+export function wantAgain(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): void {
   core.wanted(space.id).set(entry.id, { docSeq: doc.pulled, epoch: doc.epoch })
 }
 export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, error: unknown): void {

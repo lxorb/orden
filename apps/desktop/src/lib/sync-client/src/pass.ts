@@ -95,7 +95,7 @@ export async function pass(core: Core, space: SpaceState): Promise<Passed> {
   if (pushed === null) return passed
   passed.pushed = pushed
   restUnanswered(core, space, passed)
-  if (core.unfolded.size) await core.commit(await foldedLate(core, space))
+  await core.commit(await foldedLate(core, space))
   if (unsettled) throw unsettled.error
   passed.finished = !passed.unanswered.size
   return passed

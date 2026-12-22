@@ -9,6 +9,7 @@ import {
   type Link,
   type Pick,
   type Random,
+  type ReferenceAccount,
   type Seeded,
   sha256,
   type View,
@@ -563,6 +564,21 @@ export class EngineDevice implements DeviceAdapter {
     if (!engine) return []
     return engine.core.classified.splice(0)
   }
+}
+export function saidIn(account: ReferenceAccount): NonNullable<World['said']> {
+  const history = new Set<string>()
+  const note = async () => {
+    for (const [id, text] of Object.entries((await account.view()).texts)) history.add(`${id}:${sha256(text)}`)
+  }
+  const handle = account.handle.bind(account)
+  account.handle = async (...asked) => {
+    await note()
+    const reply = await handle(...asked)
+    await note()
+    return reply
+  }
+  return (copies) =>
+    Promise.resolve(new Set(copies.filter(({ id, hash }) => history.has(`${id}:${hash}`)).map(({ id }) => id)))
 }
 export interface FreshDevice {
   engine: Engine

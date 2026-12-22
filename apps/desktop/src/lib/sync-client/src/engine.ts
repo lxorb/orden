@@ -23,6 +23,7 @@ import {
   restored,
   unsynced,
 } from './create'
+import { arrived, standingIn, UNPROVEN } from './arrived'
 import type { Doc } from './docs'
 import { HeldList, type Names } from './held'
 import { holdsDocument, unixLines } from './kinds'
@@ -540,10 +541,10 @@ export class Engine implements AskedEngine {
       (entry) => entry.local_path && !entry.deleted && !hiddenPath(entry.local_path) && !space.foreign(entry.id),
     )
     const files = known.filter((entry) => entry.kind !== 'folder')
+    const replaced = !!space.rootId && !isLocal(space.id)
     const look = await space.disk.lookedAt(async (disk) => {
-      const listed = await disk.holds(root)
-      const names =
-        listed && new Set(listed.map((path) => space.key(relative(root, path, this.core.world.foldsCase) ?? '')))
+      const listed = (await disk.holds(root))?.map((path) => relative(root, path, this.core.world.foldsCase) ?? '')
+      const names = listed && new Set(listed.map((path) => space.key(path)))
       const found = new Set<EntryRow>()
       for (const entry of files) {
         const there = names
@@ -553,20 +554,28 @@ export class Engine implements AskedEngine {
             : (await disk.look(full(entry))).kind === 'text'
         if (there) found.add(entry)
       }
-      const missing: EntryRow[] = []
-      if (!found.size && !again) return { found, missing }
+      const missing = new Set<EntryRow>()
+      if (!found.size && !again) return { found, missing, standing: [] }
       for (const entry of known) {
         if (found.has(entry) || this.ownWork(full(entry)) || (await disk.exists(full(entry)))) continue
-        missing.push(entry)
+        missing.add(entry)
       }
-      return { found, missing }
+      const paths = listed ?? [...found].map((entry) => entry.local_path)
+      return { found, missing, standing: replaced ? await standingIn(this.core, space, disk, paths, missing) : [] }
     })
     const verdict = judgeMissing(root, space.rootId, look?.now ?? null, files.length, look?.seen.found.size ?? 0)
     if (!look || verdict === 'waits') return false
     if (verdict !== 'adopts') return true
-    for (const entry of look.seen.missing) entry.local_path = ''
+    const { missing, standing } = look.seen
+    for (const entry of missing) entry.local_path = ''
+    const here = replaced ? files.filter((entry) => !missing.has(entry)) : []
+    for (const entry of here) entry.written_hash = UNPROVEN
+    const judged = await arrived(this.core, space, standing)
+    const unproven = here.filter((entry) => entry.written_hash === UNPROVEN)
     space.changed()
-    await this.core.commit([...this.core.entryChanges(look.seen.missing), ...this.core.rootSeen(space, look.now)])
+    const changes = [...this.core.entryChanges([...missing, ...unproven]), ...judged]
+    await this.core.commit([...changes, ...this.core.rootSeen(space, look.now)])
+    if (standing.length) await this.settle(space)
     return true
   }
   restored(path: string, back: string): Promise<boolean> {

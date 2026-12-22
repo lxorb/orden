@@ -112,7 +112,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     await world.step()
     const asked = new Request(url, init)
-    if (refusing && asked.method === 'DELETE') return new Response('{"error":"away"}', { status: 503 })
+    if (refusing && (asked.method === 'DELETE' || asked.url.endsWith('/said')))
+      return new Response('{"error":"away"}', { status: 503 })
     if (asked.method === 'PUT' && asked.url.endsWith('/files')) {
       const { files } = (await asked.clone().json()) as { files: { path: string }[] }
       manifest = files.map((one) => one.path).sort()
@@ -287,6 +288,154 @@ describe('a root that is not the one its notes were last seen in', () => {
     await pass()
     expect(manifest).toEqual(['other.pdf'])
     world.at.drive = drive
+  })
+})
+describe('an older copy that took the place of the space', () => {
+  const there = (name: string) => `/Other/${name}`
+  async function aged() {
+    const one = await synced([...NAMES, 'four.md'])
+    const other = newMirror(one.spaceId, '/Other')
+    const { files } = world.at.other
+    const round = async () => {
+      env.db.exec('update note_versions set at = at - 3600000')
+      await one.pass(other)
+      await one.pass()
+    }
+    await round()
+    const old = driveOf('copy', [...NAMES, 'four.md'])
+    one.drive.files.set(full('one.md'), 'typed since\n')
+    await one.pass()
+    await round()
+    files.set(there('two.md'), 'shorter\n')
+    await round()
+    files.delete(there('three.md'))
+    await round()
+    files.delete(there('four.md'))
+    files.set(there('renamed.md'), words('four.md'))
+    await movedHere(other, one.token, there('four.md'), there('renamed.md'))
+    await round()
+    const now = { 'one.md': 'typed since\n', 'renamed.md': words('four.md'), 'two.md': 'shorter\n' }
+    const at = (root: string, drive: Drive) =>
+      Object.fromEntries([...drive.files].map(([path, text]) => [path.slice(root.length + 1), text]))
+    const here = () => at(ROOT, world.at.drive)
+    const elsewhere = () => at('/Other', world.at.other)
+    expect(here()).toEqual(now)
+    expect(elsewhere()).toEqual(now)
+    return { ...one, old, now, here, elsewhere, round }
+  }
+  test('changes nothing on any device and takes the newer words', async () => {
+    const { old, now, here, elsewhere, round, live } = await aged()
+    const before = await live()
+    world.at.drive = old
+    for (let time = 0; time < 3; time += 1) await round()
+    expect(elsewhere()).toEqual(now)
+    expect(here()).toEqual(now)
+    expect(await live()).toEqual(before)
+  })
+  test('has words the account never had kept beside the newer ones, and a new note in it is taken', async () => {
+    const { old, now, here, elsewhere, round } = await aged()
+    old.files.set(full('two.md'), 'typed in the copy\n')
+    old.files.set(full('mine.md'), words('mine.md'))
+    world.at.drive = old
+    for (let time = 0; time < 3; time += 1) await round()
+    expect(here()).toEqual(elsewhere())
+    expect(here()).toMatchObject({
+      'one.md': now['one.md'],
+      'renamed.md': words('four.md'),
+      'mine.md': words('mine.md'),
+    })
+    expect(Object.values(here())).toEqual(expect.arrayContaining(['shorter\n', 'typed in the copy\n']))
+    expect(Object.keys(here())).toHaveLength(5)
+  })
+  test('is not taken on by a push, nor while the account cannot say what it once held', async () => {
+    const { old, now, token, mirror, here, elsewhere, round, live } = await aged()
+    const before = await live()
+    world.at.drive = old
+    await push(mirror, token, NOBODY)
+    expect(mirror.rootId).toBe('drive')
+    refusing = true
+    await expect(pull(mirror, token, NOBODY)).rejects.toThrow()
+    await push(mirror, token, NOBODY)
+    refusing = false
+    expect(await live()).toEqual(before)
+    for (let time = 0; time < 3; time += 1) await round()
+    expect(here()).toEqual(now)
+    expect(elsewhere()).toEqual(now)
+  })
+  test.each(STEPS.flatMap((after) => [[after, 'stays away'] as const, [after, 'comes back'] as const]))(
+    'that goes at step %i as it is taken on, and %s, wins over no newer words',
+    async (after, then) => {
+      const { drive, old, now, mirror, token, here, elsewhere, round } = await aged()
+      world.at.drive = old
+      world.at.due = [{ after, run: () => (world.at.drive = drive) }]
+      await pull(mirror, token, NOBODY)
+      world.at.due = []
+      if (then === 'comes back') world.at.drive = old
+      await push(mirror, token, NOBODY)
+      for (let time = 0; time < 2; time += 1) await round()
+      expect(elsewhere()).toMatchObject(now)
+      expect(here()).toMatchObject(now)
+      if (then === 'stays away') expect([elsewhere(), here()]).toEqual([now, now])
+    },
+  )
+  test('has a file it could not read at first, or one the record of notes no longer knows, give way to the newer words', async () => {
+    const unread = await aged()
+    world.at.drive = unread.old
+    const first = unread.old.files.get(full('one.md')) ?? ''
+    unread.old.files.delete(full('one.md'))
+    unread.old.folders.add(full('one.md'))
+    await pull(unread.mirror, unread.token, NOBODY)
+    unread.old.folders.clear()
+    unread.old.files.set(full('one.md'), first)
+    unread.mirror.notes = Object.fromEntries(Object.entries(unread.mirror.notes).filter(([path]) => path !== 'one.md'))
+    refusing = true
+    await expect(push(unread.mirror, unread.token, NOBODY)).rejects.toThrow()
+    refusing = false
+    await push(unread.mirror, unread.token, NOBODY)
+    for (let time = 0; time < 2; time += 1) await unread.round()
+    expect(unread.here()).toEqual(unread.now)
+    expect(unread.elsewhere()).toEqual(unread.now)
+  })
+  test('has the newer words win too when the storage was full and the record of notes was let go', async () => {
+    const { old, now, here, elsewhere, round, mirror } = await aged()
+    world.at.drive = old
+    const offered = { 'one.md': await sha256(now['one.md']) }
+    Object.assign(mirror, { notes: {}, offered, files: {}, dropped: true })
+    await round()
+    await round()
+    expect(elsewhere()).toMatchObject(now)
+    expect(here()).toMatchObject(now)
+  })
+  test('that differs only by a note deleted since has that note go again', async () => {
+    const { drive, now, here, elsewhere, round } = await aged()
+    const next = { ...driveOf('new'), files: new Map(drive.files).set(full('three.md'), words('three.md')) }
+    world.at.drive = next
+    for (let time = 0; time < 2; time += 1) await round()
+    expect(here()).toEqual(now)
+    expect(elsewhere()).toEqual(now)
+  })
+  test('has a new note in it that only looks like another one stay a note of its own', async () => {
+    const { drive, now, mirror, here, elsewhere, round } = await aged()
+    drive.files.set(full('idea.md'), '')
+    await round()
+    await round()
+    const files = new Map(drive.files).set(full('buy milk.md'), '').set(full('again.md'), 'typed since\n')
+    files.delete(full('idea.md'))
+    files.delete(full('one.md'))
+    removedHere(mirror, full('one.md'))
+    world.at.drive = { ...driveOf('new'), files }
+    for (let time = 0; time < 3; time += 1) await round()
+    const left = Object.fromEntries(Object.entries(now).filter(([name]) => name !== 'one.md'))
+    expect(here()).toEqual({ ...left, 'idea.md': '', 'buy milk.md': '', 'again.md': 'typed since\n' })
+    expect(elsewhere()).toEqual(here())
+  })
+  test('is not what one file put back to its older words by hand is: that one is an edit', async () => {
+    const { drive, now, here, elsewhere, round } = await aged()
+    drive.files.set(full('one.md'), words('one.md'))
+    await round()
+    await round()
+    expect(here()).toEqual({ ...now, 'one.md': words('one.md') })
+    expect(elsewhere()).toEqual(here())
   })
 })
 describe('a drive that goes', () => {

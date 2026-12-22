@@ -1,6 +1,7 @@
+import { judgedAnew, UNPROVEN } from './arrived'
 import type { Core } from './core'
 import { MINE } from './docs'
-import { judge, readable, turn, unixLines } from './kinds'
+import { holdsDocument, judge, readable, turn, unixLines } from './kinds'
 import { project, readFine, readRefused, saidUnsynced, wrote } from './project'
 import { keepLosers } from './rejoin'
 import type { SpaceState } from './places'
@@ -54,13 +55,22 @@ export async function foldedLate(core: Core, space: SpaceState): Promise<Change[
     if (core.isHeld(id) || core.pinned.has(id) || space.foreign(id)) continue
     changes.push(...(await foldIn(core, space, entry)))
   }
-  return changes
+  const unproven = [...space.entries.values()].filter(
+    (entry) =>
+      entry.written_hash === UNPROVEN &&
+      entry.local_path &&
+      holdsDocument(entry.kind) &&
+      !core.isHeld(entry.id) &&
+      !core.unreadFor.has(entry.id),
+  )
+  return [...changes, ...(await judgedAnew(core, space, unproven))]
 }
 export function foldIn(core: Core, space: SpaceState, entry: EntryRow, base?: string): Promise<Change[]> {
   return core.oneAt(`fold:${entry.id}`, () => folding(core, space, entry, base))
 }
 async function folding(core: Core, space: SpaceState, entry: EntryRow, base?: string): Promise<Change[]> {
   if (!entry.local_path || core.isHeld(entry.id)) return []
+  if (entry.written_hash === UNPROVEN) return await judgedAnew(core, space, [entry])
   const full = core.world.join(space.row.root, entry.local_path)
   const seen = await space.disk.look(full)
   if (seen === LEFT) core.unfolded.add(entry.id)

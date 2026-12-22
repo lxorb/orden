@@ -1,0 +1,94 @@
+import { inForeignCopy, kindOfName } from '@orden/sync-core'
+import type { Core } from './core'
+import { holdsDocument, unixLines } from './kinds'
+import { folderOf, hiddenPath, joined, nameOf, type SpaceState } from './places'
+import { readFine, readRefused, wantAgain, wrote } from './project'
+import type { RootDisk } from './root-disk'
+import type { Change, EntryRow } from './store'
+
+export const UNPROVEN = ''
+interface Standing {
+  entry: EntryRow
+  path: string
+  text: string
+  hash: string
+  same: boolean
+}
+function lastPlace(space: SpaceState, entry: EntryRow): string {
+  const folder = entry.parent === null ? undefined : space.entries.get(entry.parent)
+  return joined(folder ? lastPlace(space, folder) : '', space.spelled(entry.name))
+}
+export async function standingIn(
+  core: Core,
+  space: SpaceState,
+  disk: RootDisk,
+  paths: readonly string[],
+  missing: ReadonlySet<EntryRow>,
+): Promise<Standing[]> {
+  const away = [...space.entries.values()].filter(
+    (entry) => holdsDocument(entry.kind) && (!entry.local_path || missing.has(entry)),
+  )
+  const live = away.filter((entry) => space.isLive(entry.id))
+  const deleted = away.filter((entry) => !space.isLive(entry.id))
+  const byPlace = new Map([...deleted, ...live].map((entry) => [space.key(lastPlace(space, entry)), entry]))
+  const byHash = new Map(live.map((entry) => [entry.written_hash, entry]))
+  const byName = (hash: string, name: string) =>
+    deleted.find((one) => one.written_hash === hash && space.key(space.spelled(one.name)) === space.key(name))
+  const standing: Standing[] = []
+  for (const path of paths) {
+    const entry = space.at(path)
+    if (hiddenPath(path) || inForeignCopy(path) || !holdsDocument(entry?.kind ?? kindOfName(path))) continue
+    const seen = await disk.look(core.world.join(space.row.root, path))
+    if (seen.kind !== 'text') continue
+    const text = unixLines(seen.text)
+    const hash = await core.world.digest(text)
+    const twin = entry || !text.trim() ? undefined : byHash.get(hash)
+    const homeless = text.trim() && space.folderAt(folderOf(path)) === undefined
+    const known = entry ?? twin ?? byPlace.get(space.key(path)) ?? (homeless ? byName(hash, nameOf(path)) : undefined)
+    if (twin) byHash.delete(hash)
+    if (known) standing.push({ entry: known, path, text, hash, same: known.written_hash === hash })
+  }
+  return standing
+}
+export async function arrived(core: Core, space: SpaceState, standing: readonly Standing[]): Promise<Change[]> {
+  const asked = standing.flatMap(({ entry, hash, same }) => (same ? [] : [{ id: entry.id, hash }]))
+  const said = asked.length ? ((await core.world.said?.(asked)) ?? null) : null
+  const changes: Change[] = []
+  for (const { entry, path, text, hash, same } of standing) {
+    const older = same || said?.has(entry.id) === true
+    const live = space.isLive(entry.id)
+    if (!live && !older) continue
+    const moved = entry.local_path !== path
+    entry.local_path = path
+    entry.written_hash = same ? hash : UNPROVEN
+    if (same) {
+      if (moved) changes.push(...core.entryChanges([entry]))
+      continue
+    }
+    const doc = live ? await core.doc(entry.id) : null
+    const against = core.held.get(entry.id)?.against
+    const shown = against?.t === 'file' && against.local === text
+    if (!said || (live && !doc) || (against && !shown)) {
+      changes.push(...core.entryChanges([entry]))
+      continue
+    }
+    if (doc && doc.text() !== text && !against) {
+      if (older) wantAgain(core, space, entry, doc)
+      else changes.push(...core.holdChanges(doc, { t: 'file', base: doc.text(), local: text }, null))
+    }
+    changes.push(...(await wrote(core, entry, text)))
+  }
+  return changes
+}
+export async function judgedAnew(core: Core, space: SpaceState, entries: readonly EntryRow[]): Promise<Change[]> {
+  const standing: Standing[] = []
+  for (const entry of entries) {
+    const seen = await space.disk.look(core.world.join(space.row.root, entry.local_path))
+    if (seen.kind === 'unread') readRefused(core, entry)
+    else readFine(core, entry.id)
+    if (seen.kind !== 'text') continue
+    const text = unixLines(seen.text)
+    standing.push({ entry, path: entry.local_path, text, hash: await core.world.digest(text), same: false })
+  }
+  return arrived(core, space, standing)
+}

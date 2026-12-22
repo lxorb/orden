@@ -1,5 +1,6 @@
 import { holderOf } from '@orden/markdown/pages'
 import type { Mirror, Moving, Tracked, Untold } from '../../sync-mirror/src/api'
+import { UNPROVEN } from './arrived'
 import type { Core } from './core'
 import { deleted, kindOfName, made, moved, unsent } from './create'
 import { MINE } from './docs'
@@ -77,6 +78,7 @@ export async function firstPass(
   const look = await lookNow()
   if (!look) return false
   const { everything, absent } = look
+  const replaced = !!v1?.rootId && !absent
   const seenRoot = core.rootSeen(space, look.now)
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))
   const mine = everything.filter((one) => {
@@ -142,6 +144,7 @@ export async function firstPass(
     }
     claimed.add(entry.id)
     entry.local_path = listed.path
+    if (!listed.dir && shapeOf(entry.kind)) entry.written_hash = UNPROVEN
     changes.push(...core.entryChanges([entry]))
     if (listed.dir || !shapeOf(entry.kind)) continue
     const seen = await space.disk.look(full(listed.path))
@@ -162,8 +165,8 @@ export async function firstPass(
   for (const { entry, from, path, file, tracked } of renamed) {
     claimed.add(entry.id)
     if (entry.parent !== null) vacated.add(entry.parent)
-    entry.local_path = from
-    changes.push(...moved(core, space, from, path))
+    entry.local_path = replaced ? path : from
+    changes.push(...(replaced ? core.entryChanges([entry]) : moved(core, space, from, path)))
     await match(entry, file, tracked)
   }
   const missing = Object.entries(v1?.notes ?? {}).flatMap(([path, { id }]) => {
@@ -171,6 +174,7 @@ export async function firstPass(
     return entry && !entry.deleted && !claimed.has(id) ? [{ path, entry }] : []
   })
   const needs: Matched[] = []
+  const copies: { id: string; hash: string }[] = []
   for (const one of matched) {
     const digest = await world.digest(one.file)
     const seeds = one.item.epochBase === digest && (one.tracked === undefined || one.tracked.hash === digest)
@@ -178,9 +182,14 @@ export async function firstPass(
       seed(core, space, one, changes)
     } else if (one.tracked?.hash !== digest) {
       needs.push(one)
+      copies.push({ id: one.entry.id, hash: digest })
     }
   }
-  const reconciled = await pullWhole(core, space, needs, alive, async (one, update, seq) => {
+  const older = replaced && copies.length ? await world.said?.(copies) : undefined
+  if (older === null) return false
+  const unknown = needs.filter((one) => !older?.has(one.entry.id))
+  const reconciled = await pullWhole(core, space, unknown, alive, async (one, update, seq) => {
+    if (replaced && one.tracked) one.tracked = { ...one.tracked, hash: '' }
     changes.push(...(await reconcile(core, space, one, update, seq)))
   })
   if (!reconciled) return false
@@ -394,7 +403,7 @@ async function reconcile(
   } else if (one.tracked?.hash === remoteDigest) {
     take(local)
   } else {
-    const ancestor = one.tracked ? ((await core.world.ancestor?.(one.entry.id, one.tracked.hash)) ?? null) : null
+    const ancestor = one.tracked?.hash ? ((await core.world.ancestor?.(one.entry.id, one.tracked.hash)) ?? null) : null
     if (ancestor !== null) {
       const times = { local: core.world.now(), remote: 0 }
       const judged = judge(shape, ancestor, local, remote, times)
@@ -429,7 +438,7 @@ export interface V1Listing {
   cursor: number
   notes: readonly V1Note[]
 }
-const UNPROVEN = 0
+const UNSURE = 0
 export async function mirrorsFrom(
   core: Core,
   listings: ReadonlyMap<string, V1Listing> | null,
@@ -479,11 +488,11 @@ async function confirmed(core: Core, space: SpaceState): Promise<Record<string, 
   const notes: Record<string, Tracked> = {}
   for (const entry of space.entries.values()) {
     if (entry.deleted || !entry.local_path || entry.seq === null || !shapeOf(entry.kind)) continue
-    const doc = await core.doc(entry.id)
+    const doc = entry.written_hash === UNPROVEN ? null : await core.doc(entry.id)
     if (!doc) continue
     notes[entry.local_path] = {
       id: entry.id,
-      version: UNPROVEN,
+      version: UNSURE,
       hash: core.isHeld(entry.id) ? '' : await core.world.digest(doc.confirmedText()),
     }
   }
@@ -509,14 +518,15 @@ async function provenOne(core: Core, space: SpaceState, remote: V1Note): Promise
   if (!entry || entry.deleted || entry.local_path !== remote.path || !shapeOf(entry.kind)) {
     return null
   }
+  if (entry.written_hash === UNPROVEN) return null
   const doc = await core.doc(entry.id)
   const seen = await space.disk.look(core.world.join(space.row.root, entry.local_path))
   if (!doc || seen.kind !== 'text') return null
   const read = seen.text
-  if (core.isHeld(entry.id)) return { id: entry.id, version: UNPROVEN, hash: '' }
+  if (core.isHeld(entry.id)) return { id: entry.id, version: UNSURE, hash: '' }
   const agreed = await core.world.digest(doc.confirmedText())
   if (agreed === remote.hash || (await hashesOf(core, read)).includes(remote.hash)) {
     return { id: entry.id, version: remote.version, hash: remote.hash }
   }
-  return { id: entry.id, version: UNPROVEN, hash: agreed }
+  return { id: entry.id, version: UNSURE, hash: agreed }
 }
