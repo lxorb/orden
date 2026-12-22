@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settleUp } from '../../parting/src/api'
-import { recentLog } from './api'
 import { afterQuiet, onceAFrame, waited, whenQuiet } from './timing'
 
 beforeEach(() => {
@@ -87,17 +86,20 @@ describe('a call that waits for quiet', () => {
     timer.flush()
     expect(timed).toBe(1)
   })
-  test('one that fails as the app goes is logged, and the rest still run', () => {
+  test('one that fails as the app goes is reported, and the rest still run', () => {
     let ran = 0
+    const reported = vi.fn()
+    vi.stubGlobal('reportError', reported)
+    const failure = new Error('disk full')
     const failing = afterQuiet(() => {
-      throw new Error('disk full')
+      throw failure
     }, 100)
     const after = afterQuiet(() => ran++, 100)
     failing()
     after()
     settleUp()
     expect(ran).toBe(1)
-    expect(recentLog().at(-1)).toContain('error put off: Error: disk full')
+    expect(reported.mock.calls).toEqual([[failure]])
   })
   test('flushing with nothing waiting does nothing', () => {
     let ran = 0

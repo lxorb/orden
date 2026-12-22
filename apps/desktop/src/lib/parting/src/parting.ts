@@ -1,31 +1,23 @@
-const owing = new Set<() => void>()
-const lastly = new Set<() => void>()
-export function owes(write: () => void): void {
-  owing.add(write)
+type Turn = 'words' | 'work' | 'last' | 'end'
+const owing: Record<Turn, Set<() => void>> = { words: new Set(), work: new Set(), last: new Set(), end: new Set() }
+export function owes(turn: Turn, write: () => void): void {
+  owing[turn].add(write)
 }
-export function owesLast(write: () => void): void {
-  lastly.add(write)
+export function eachAlone<One>(many: Iterable<One>, run: (one: One) => void): void {
+  for (const one of many) {
+    try {
+      run(one)
+    } catch (error) {
+      reportError(error)
+    }
+  }
 }
-const surfaces = new Set<() => void>()
-export function owesWords(write: () => void): void {
-  surfaces.add(write)
-  owing.add(write)
+function write(...turns: Turn[]): void {
+  for (const turn of turns) eachAlone(owing[turn], (one) => one())
 }
-export function surfacesToWords(): void {
-  for (const write of surfaces) write()
-}
-const ending = new Set<() => void>()
-export function owesAtTheEnd(write: () => void): void {
-  ending.add(write)
-}
-export function writeOwed(): void {
-  for (const write of owing) write()
-  for (const write of lastly) write()
-}
-export function settleUp(): void {
-  writeOwed()
-  for (const write of ending) write()
-}
+export const surfacesToWords = () => write('words')
+export const writeOwed = () => write('words', 'work', 'last')
+export const settleUp = () => write('words', 'work', 'last', 'end')
 export const GIVE_UP = 3000
 const underway = new Set<Promise<unknown>>()
 export function writing(work: Promise<unknown>): void {
@@ -52,8 +44,5 @@ export function trayKeeper(): (() => Promise<boolean>) | null {
 const tucked = new Set<() => void>()
 export const onTuckedAway = (run: () => void) => void tucked.add(run)
 export function tuckedAway(): void {
-  for (const run of tucked) run()
+  eachAlone(tucked, (run) => run())
 }
-const running = new Set<() => boolean>()
-export const runs = (any: () => boolean) => void running.add(any)
-export const anythingRuns = () => [...running].some((any) => any())

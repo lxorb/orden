@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
-import { anythingRuns, owes, owesAtTheEnd, owesLast, runs, settleUp, stillWriting, writing, written } from '../src/api'
+import { owes, settleUp, stillWriting, surfacesToWords, writeOwed, writing, written } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
@@ -21,13 +21,26 @@ describe('the module stands on its own', () => {
   })
 })
 describe('what is owed before the app goes', () => {
-  test('is written in order: what is owed, then what goes last, then the end', () => {
+  test('is written in order, and one that throws is reported and stops none after it', () => {
+    const reported = vi.fn()
+    vi.stubGlobal('reportError', reported)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const turns = ['end', 'last', 'work', 'words'] as const
     const order: string[] = []
-    owesAtTheEnd(() => order.push('end'))
-    owesLast(() => order.push('last'))
-    owes(() => order.push('owed'))
+    for (const turn of turns) {
+      owes(turn, () => {
+        throw new Error(turn)
+      })
+      owes(turn, () => order.push(turn))
+    }
+    surfacesToWords()
+    expect(order.splice(0)).toEqual(['words'])
+    writeOwed()
+    expect(order.splice(0)).toEqual(['words', 'work', 'last'])
+    reported.mockClear()
     settleUp()
-    expect(order).toEqual(['owed', 'last', 'end'])
+    expect(order).toEqual(['words', 'work', 'last', 'end'])
+    expect(reported.mock.calls.map(([error]) => (error as Error).message)).toEqual(['words', 'work', 'last', 'end'])
   })
   test('a write underway is waited for, and a failed one holds nothing up and is not hidden', async () => {
     const theirs = process.listeners('unhandledRejection')
@@ -49,12 +62,5 @@ describe('what is owed before the app goes', () => {
     await done
     expect(stillWriting()).toBe(false)
     await vi.waitFor(() => expect(heard).toEqual([failed]))
-  })
-  test('something still running is told', () => {
-    let busy = false
-    runs(() => busy)
-    expect(anythingRuns()).toBe(false)
-    busy = true
-    expect(anythingRuns()).toBe(true)
   })
 })

@@ -1,4 +1,3 @@
-import { runs } from '../../../parting/src/api'
 import type { Engine, Thread } from '../../../ai-providers/src/api'
 
 interface Send {
@@ -10,7 +9,6 @@ interface Send {
 }
 const KEPT = 500
 const sends: Send[] = []
-runs(() => sends.some((send) => send.to === null))
 const starting = new Set<(thread: string) => void>()
 const ending = new Set<(thread: string) => void>()
 export function onSend(listener: (thread: string) => void): () => void {

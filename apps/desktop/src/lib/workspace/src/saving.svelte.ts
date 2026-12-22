@@ -16,7 +16,7 @@ import {
   afterQuiet,
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
-import { owesLast, surfacesToWords, writeOwed } from '../../parting/src/api'
+import { owes, surfacesToWords, writeOwed } from '../../parting/src/api'
 import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave, writer } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Status } from '../../sync-store/src/api'
@@ -65,18 +65,16 @@ export class Saving {
   private readonly running = new Set<Promise<void>>()
   private readonly making = new WeakSet<NoteDoc>()
   constructor(private readonly ws: Writes) {
-    owesLast(() => this.part())
+    owes('last', () => this.ws.persist())
+    owes('last', () => this.hurry())
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('blur', () => this.hurry())
-      window.addEventListener('pagehide', () => this.part())
+      window.addEventListener('pagehide', () => this.ws.persist())
+      window.addEventListener('pagehide', () => this.hurry())
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') this.hurry()
       })
     }
-  }
-  private part() {
-    this.ws.persist()
-    this.hurry()
   }
   edited(note: NoteDoc) {
     const preview = this.ws.tabs.find((tab) => tab.id === this.ws.previewTabId)

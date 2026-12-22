@@ -1,15 +1,6 @@
-import {
-  anythingRuns,
-  GIVE_UP,
-  settleUp,
-  stillWriting,
-  trayKeeper,
-  tuckedAway,
-  writeOwed,
-  written,
-} from '../../parting/src/api'
+import { GIVE_UP, settleUp, trayKeeper, tuckedAway, writeOwed, written } from '../../parting/src/api'
 import { currentWindow, isDesktop, isMobile, waited } from '../../platform/src/api'
-import { installStaged, ready, settledForInstaller } from '../../updates/src/api'
+import { installStaged, settledForInstaller } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { workspace } from './workspace.svelte'
 
@@ -30,7 +21,7 @@ export async function guardClose(quitting: () => Promise<Quitting>): Promise<voi
   if (isDesktop) {
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     const own = getCurrentWindow()
-    await own.listen('orden://quit', () => void onQuit(window))
+    await own.listen('orden://quit', () => void quit(window))
     await own.listen('orden://update-settle', () => {
       settle()
       void settledForInstaller(owed)
@@ -45,46 +36,28 @@ interface Closing {
 interface Closable {
   destroy(): Promise<void>
 }
-let going = false
 async function onClose(event: Closing, window: Closable) {
+  if (isDesktop) event.preventDefault()
   writeOwed()
-  const hide = agentMarks.holding ? agentMarks.hide : trayKeeper()
-  if (hide) {
-    event.preventDefault()
-    if (await hide()) {
-      tuckedAway()
-      return
-    }
-    if (going) return
-    await go()
-    await window.destroy()
-    return
-  }
   if (!isDesktop) return
-  const runs = anythingRuns()
-  if (!runs) settle()
-  if (!runs && !workspace.writing && !stillWriting() && !ready() && !going) return
-  event.preventDefault()
-  if (going) return
-  await go()
-  await window.destroy()
-}
-async function onQuit(window: Closable) {
-  if (going) return
-  await go()
-  await window.destroy()
+  const hide = agentMarks.holding ? agentMarks.hide : trayKeeper()
+  if (hide && (await hide())) tuckedAway()
+  else await quit(window)
 }
 export const settle = settleUp
 function owed() {
   return Promise.all([workspace.writesSettled(), written()])
 }
-async function go(): Promise<void> {
-  settle()
+let going = false
+async function quit(window: Closable): Promise<void> {
+  if (going) return
   going = true
   try {
+    settle()
     await Promise.race([owed(), waited(GIVE_UP)])
     await installStaged(true)
   } finally {
     going = false
+    await window.destroy()
   }
 }

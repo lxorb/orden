@@ -30,7 +30,7 @@ import { untrack } from 'svelte'
 import { copyText } from '../../ui-controls/src/api'
 import { identifier, invoke, localDate, platform, samePath } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
-import { owes } from '../../parting/src/api'
+import { eachAlone, owes } from '../../parting/src/api'
 import { BY_ID, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
 import { hostReached } from './remote/hosts'
 import { remote } from './remote/hosts.svelte'
@@ -1563,9 +1563,7 @@ function watch() {
     attributeFilter: ['data-theme', 'style', 'class'],
   })
   page.observe(document.head, { childList: true, subtree: true, characterData: true, characterDataOldValue: true })
-  owes(() => {
-    for (const one of sessions.values()) one.remember()
-  })
+  owes('work', () => eachAlone(sessions.values(), (one) => one.remember()))
   moveLegacy(workspace.tabs.filter(keepsHistory).map(placeOf))
 }
 watch()

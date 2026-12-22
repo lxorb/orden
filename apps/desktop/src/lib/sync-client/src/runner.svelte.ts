@@ -19,7 +19,7 @@ import { isAside, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/sr
 import { type HoldCheck, spend } from '@orden/sync-core'
 import { calledAlso, revived } from './revived'
 import { providePort, type SyncFileDoer, type SyncFileOp, type SyncPairing, whenPortProvided } from '@orden/contracts'
-import { owesAtTheEnd, owesLast, writing } from '../../parting/src/api'
+import { owes, writing } from '../../parting/src/api'
 import { keptAway } from '../../away/src/api'
 import { aloneHere, holdThisWindow, keptBudget, TRIM_AFTER } from './budget'
 import { links } from '../../link-index/src/api'
@@ -1874,8 +1874,8 @@ function isIdAt(value: unknown): value is IdAt {
   return value.none === 'not-running' || value.none === 'outside' || value.none === 'untaken'
 }
 export const runner = new Runner()
-owesLast(() => runner.flushing())
-owesAtTheEnd(() => runner.parting())
+owes('last', () => runner.flushing())
+owes('end', () => runner.parting())
 const SENDING_ROUNDS = 4
 const GONE_AGAIN = 2_000
 const SETTLING = 1_500

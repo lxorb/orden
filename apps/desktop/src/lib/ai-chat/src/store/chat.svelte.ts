@@ -1478,7 +1478,7 @@ export const chat = new Chat()
 void import('../helpers/helpers.svelte').then(({ helpers }) => {
   helpers.released = (thread) => chat.closeSession(thread)
 })
-owes(() => {
+owes('work', () => {
   for (const done of keepOwed()) writing(done.catch(() => undefined))
 })
 tasks.watch((id) => chat.worked(id))

@@ -1,7 +1,4 @@
-import { runs } from '../../parting/src/api'
-
 const running = new Map<string, string>()
-runs(() => running.size > 0)
 export function ptyOf(tabId: string): string | undefined {
   return running.get(tabId)
 }

@@ -33,7 +33,7 @@ vi.mock('../../sync-store/src/api', () => ({
   sync: Object.assign(light, { nudge: () => undefined, wrote: () => undefined }),
 }))
 const { IN_THE_AIR_AT_MOST, Saving } = await import('./saving.svelte')
-const { owesAtTheEnd, settleUp } = await import('../../parting/src/api')
+const { owes, settleUp } = await import('../../parting/src/api')
 const { NoteDoc, Tab, UNTITLED, fetchAcross } = await import('../../documents/src/api')
 type Across = import('../../documents/src/api').Across
 const { writesAsTold } = await import('../../../../test/writes-as-told')
@@ -298,7 +298,7 @@ describe('Ctrl+S', () => {
   test('runs nothing that only the end of the session may', async () => {
     const { saving } = open(`${SPACE}/ended.md`)
     const ended = vi.fn()
-    owesAtTheEnd(ended)
+    owes('end', ended)
     await saving.writeNow()
     expect(ended).not.toHaveBeenCalled()
     settleUp()

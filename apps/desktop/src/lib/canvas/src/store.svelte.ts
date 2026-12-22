@@ -1,6 +1,6 @@
 import { flushHeldEdits } from '@orden/contracts'
 import { type Camera, clampScale, CLOSEST, framingBox, turnOf, zoomed, zoomGlide } from '../../camera/src/api'
-import { owesWords } from '../../parting/src/api'
+import { eachAlone, owes } from '../../parting/src/api'
 import { type Canvas, canvasRuns, emptyCanvas, printStrokes, readCanvas, takeParsed } from '@orden/markdown/canvas'
 import { merged, stamped } from '@orden/markdown/canvas-merge'
 import { changesBetween, type Written, written } from './written'
@@ -408,11 +408,10 @@ export class CanvasStore implements PlaneSurface {
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- nothing renders from it; see above
 const drawn = new Set<WeakRef<CanvasStore>>()
 const LEFT = new WeakMap<Tab, { note: NoteDoc; revision: number; history: CanvasHistory }>()
-function flushCanvases(): void {
-  for (const held of drawn) {
+owes('words', () =>
+  eachAlone(drawn, (held) => {
     const store = held.deref()
     if (store) store.part()
     else drawn.delete(held)
-  }
-}
-owesWords(flushCanvases)
+  }),
+)
