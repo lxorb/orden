@@ -66,7 +66,7 @@ describe.each(SURFACES)('on a $surface', ({ kind, name, blank, Store }) => {
     return !button.disabled
   }
   function put(id: string) {
-    store.edit({ ...store.canvas, nodes: [...store.canvas.nodes, card(id)] })
+    store.edit((canvas) => ({ ...canvas, nodes: [...canvas.nodes, card(id)] }))
   }
   test('nothing drawn is nothing to take back', () => {
     expect(lit('Undo')).toBe(false)

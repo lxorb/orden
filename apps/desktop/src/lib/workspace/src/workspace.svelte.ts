@@ -675,6 +675,16 @@ class Workspace {
     release()
     return null
   }
+  async whileHeld<T>(note: NoteDoc, run: () => Promise<T>): Promise<T> {
+    if (!this.documents.includes(note)) return run()
+    const letGo = this.opened.hold(note)
+    try {
+      return await run()
+    } finally {
+      letGo()
+      this.leftBehind(note)
+    }
+  }
   private leftBehind(note: NoteDoc) {
     if (this.isShown(note)) return
     if (isDraft(note) && hasWords(note)) {
@@ -1438,6 +1448,7 @@ class Workspace {
       return
     }
     note.letGo()
+    this.opened.unhold((one) => one === note)
     this.closeEach(this.tabs.filter((tab) => tab.note === note).map((tab) => tab.id))
   }
   keepAsDraft(note: NoteDoc) {
@@ -2527,7 +2538,7 @@ class Workspace {
         ...(batch ? { batch } : {}),
       })
       const last = !this.tabs.some((one) => one !== tab && one.note === tab.note)
-      if (last && isDraft(tab.note)) void this.trashWords(tab.note)
+      if (last && isDraft(tab.note) && !this.opened.glancedAt(tab.note)) void this.trashWords(tab.note)
     }
     webPages().forget(tab.id)
     this.tabs = this.tabs.filter((one) => one.id !== id)

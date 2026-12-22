@@ -635,10 +635,10 @@ describe('a note renamed while a canvas showing it is open and drawn on', () => 
     const tab = workspace.active
     if (!tab) throw new Error('no tab')
     const store = new CanvasStore(tab)
-    store.edit({
-      ...store.canvas,
-      nodes: store.canvas.nodes.map((one) => (one.id === 'a' ? { ...one, x: 40 } : one)),
-    })
+    store.edit((canvas) => ({
+      ...canvas,
+      nodes: canvas.nodes.map((one) => (one.id === 'a' ? { ...one, x: 40 } : one)),
+    }))
     store.part()
     await workspace.writeNow()
     await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
@@ -685,10 +685,10 @@ describe('a note renamed while a canvas showing it is drawn on and not yet writt
       edges: [],
       orden: { version: 1, at: { f: 1 } },
     })
-    store.edit({
-      ...store.canvas,
-      nodes: store.canvas.nodes.map((one) => (one.id === 'f' ? { ...one, x: 40 } : one)),
-    })
+    store.edit((canvas) => ({
+      ...canvas,
+      nodes: canvas.nodes.map((one) => (one.id === 'f' ? { ...one, x: 40 } : one)),
+    }))
     await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
     await settled(store)
     const shown = store.canvas.nodes.find((one) => one.id === 'f') as { file?: string; x: number }
@@ -703,10 +703,10 @@ describe('a note renamed while a canvas showing it is drawn on and not yet writt
       ],
       edges: [],
     })
-    store.edit({
-      ...store.canvas,
-      nodes: store.canvas.nodes.map((one) => (one.id === 'a' ? { ...one, x: 40 } : one)),
-    })
+    store.edit((canvas) => ({
+      ...canvas,
+      nodes: canvas.nodes.map((one) => (one.id === 'a' ? { ...one, x: 40 } : one)),
+    }))
     await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
     await settled(store)
     const shown = store.canvas.nodes.find((one) => one.id === 'f') as { file?: string }
@@ -810,10 +810,10 @@ describe('a note renamed while a canvas showing it is open in the back of its pa
     new CanvasStore(tab).gone()
     const now = new CanvasStore(tab)
     expect(CanvasStore.drawing(tab.note, workspace.tabs)).toBe(now)
-    now.edit({
-      ...now.canvas,
-      nodes: now.canvas.nodes.map((one) => (one.id === 'g' ? { ...one, x: 40 } : one)),
-    })
+    now.edit((canvas) => ({
+      ...canvas,
+      nodes: canvas.nodes.map((one) => (one.id === 'g' ? { ...one, x: 40 } : one)),
+    }))
     await workspace.rename(`${ROOT}/Plan.md`, 'Road.md')
     now.follow()
     now.part()

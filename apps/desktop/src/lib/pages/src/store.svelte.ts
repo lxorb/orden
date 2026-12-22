@@ -234,10 +234,8 @@ export class PagesStore extends CanvasStore {
   }
   addPage(after: string | null = null): number {
     if (!this.canAdd) return 0
-    const { canvas, id } = added(this.canvas, after)
-    this.edit(canvas)
-    const at = pagesOf(this.canvas).findIndex((one) => one.id === id)
-    return at < 0 ? 0 : at + 1
+    const made = this.make((canvas) => added(canvas, after))
+    return pagesOf(this.canvas).findIndex((one) => one.id === made?.id) + 1
   }
   glideTo(number: number) {
     const page = this.pages[Math.min(Math.max(1, Math.round(number)), this.pages.length) - 1]
@@ -296,8 +294,8 @@ export class PagesStore extends CanvasStore {
   }
   private gliding = 0
   private goal: number | null = null
-  override edit(next: Canvas, run?: string) {
-    super.edit(next === this.canvas ? next : grown(settled(next), lowestOf(next, strokeBox)), run)
+  protected override fitting(canvas: Canvas): Canvas {
+    return grown(settled(canvas), lowestOf(canvas, strokeBox))
   }
   protected override parse(text: string): Canvas {
     return settled(takeParsed(text) ?? readCanvas(text))

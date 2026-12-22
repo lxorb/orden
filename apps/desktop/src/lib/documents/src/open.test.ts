@@ -35,6 +35,14 @@ function open() {
   }
   return { documents, tabs, made, opener, release: () => releasing() }
 }
+test('a canvas held by work and renamed into a notebook is open once, as the notebook', () => {
+  const { documents, tabs } = open()
+  const was = documents.make({ ...noteStart('/s/a.canvas', '{}'), kind: 'canvas' })
+  tabs.push(new Tab(was, 'p1'))
+  documents.hold(was)
+  documents.follow({ op: 'moved', from: '/s/a.canvas', to: '/s/a.pages', kind: 'file', root: '/s' }, () => undefined)
+  expect(documents.all.map((note) => note.kind)).toEqual(['pages'])
+})
 describe('a file being opened', () => {
   test('is one open however many ask for it at once', async () => {
     const { documents, made, opener, release } = open()

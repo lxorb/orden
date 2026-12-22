@@ -117,7 +117,7 @@ test('a hand resting before the pen lands pans, zooms, turns and lets go of noth
 test('a hand resting on a card picks nothing once the pen comes', () => {
   tools.choose('select')
   const card = { id: 'c', type: 'text' as const, text: 'Card', x: 300, y: 300, width: 200, height: 100 }
-  store().edit({ ...store().canvas, nodes: [card] })
+  store().edit((canvas) => ({ ...canvas, nodes: [card] }))
   store().pickAll(['s'])
   flushSync()
   pointer('pointerdown', 2, 'touch', 400, 350, 1)
@@ -131,7 +131,7 @@ test('what the pen lassoed is still its to move after a hand rested on a card', 
   onTestFinished(() => penButton.set(was))
   tools.choose('draw')
   const card = { id: 'c', type: 'text' as const, text: 'Card', x: 300, y: 300, width: 200, height: 100 }
-  store().edit({ ...store().canvas, nodes: [card] })
+  store().edit((canvas) => ({ ...canvas, nodes: [card] }))
   flushSync()
   pointer('pointerdown', 1, 'pen', 80, 60, 3)
   for (const [x, y] of [
@@ -156,7 +156,7 @@ test('what was rubbed out under a resting hand is not picked again', () => {
   store().pickAll(['s'])
   flushSync()
   pointer('pointerdown', 2, 'touch', 600, 500, 1)
-  store().edit({ ...store().canvas, ink: [] })
+  store().edit((canvas) => ({ ...canvas, ink: [] }))
   pointer('pointermove', 1, 'pen', 500, 500, 0)
   expect(store().picked).toEqual([])
 })

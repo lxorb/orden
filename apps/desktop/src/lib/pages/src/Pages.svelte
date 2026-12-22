@@ -102,6 +102,7 @@
     Stylus,
     tidied,
     withoutPalms,
+    withStroke,
     withText,
   } from '../../plane/src/api'
   import { freshId, type InkPoint, type InkStroke, type Pattern, type Spacing } from '@orden/markdown/canvas'
@@ -1129,7 +1130,7 @@
       const drawn = drawnTo(one, sameView(one.on, camera) ? lift : null)
       if (one.leaves && tapped(drawn.points, camera.scale)) return
       const stroke = tidied(drawn, camera.scale)
-      if (stroke.points.length) store.edit({ ...canvas, ink: [...canvas.ink, stroke] })
+      if (stroke.points.length) store.edit((canvas) => withStroke(canvas, stroke))
       tools.done()
       return
     }
@@ -1141,7 +1142,7 @@
       return
     }
     if (one.kind === 'drag' && one.moved) {
-      store.edit(movedBy(canvas, store.picked, one.offset.x, one.offset.y))
+      store.edit((canvas) => movedBy(canvas, store.picked, one.offset.x, one.offset.y))
     } else if (one.kind === 'drag' && one.writes && writable) {
       run.writeAt(store, one.writes.id, one.writes.at)
     }
@@ -1161,7 +1162,7 @@
   function rubOut(run: string) {
     const done = rubbing
     unrub()
-    if (done?.touched) store.edit({ ...canvas, ink: [...done.over(canvas.ink)] }, run)
+    if (done?.touched) store.edit((canvas) => ({ ...canvas, ink: [...done.over(canvas.ink)] }), run)
   }
   function madePage() {
     const number = store.addPage()
@@ -1404,7 +1405,7 @@
         offset={store.isPicked(node.id) ? dragging : { x: 0, y: 0 }}
         scale={camera.scale}
         {seen}
-        ontext={(text: string) => store.edit(withText(canvas, node.id, text))}
+        ontext={(text: string) => store.edit((canvas) => withText(canvas, node.id, text))}
         onleave={() => (store.editing = null)}
       />
     {/each}
@@ -1445,9 +1446,9 @@
       grouping={null}
       oncolour={colourPicked}
       onsize={(size: number, drag: string) =>
-        store.edit(sized(canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
+        store.edit((canvas) => sized(canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
       words={wordsLook(canvas, store.picked)}
-      onwords={(change: WordsChange) => store.edit(wordsChanged(canvas, store.picked, change))}
+      onwords={(change: WordsChange) => store.edit((canvas) => wordsChanged(canvas, store.picked, change))}
       onduplicate={duplicatePicked}
       ondelete={deletePicked}
       ongroup={() => undefined}
@@ -1475,7 +1476,7 @@
       places={false}
       onundo={() => store.undo()}
       onredo={() => store.redo()}
-      onerase={() => store.edit({ ...canvas, ink: [] })}
+      onerase={() => run.eraseAll(store)}
       onroom={(room: BarRoom) => store.besideBar(room)}
       sheet={templated ? { icon: PATTERN_ICONS[templated.pattern], title: 'Page', panel: template } : undefined}
     />
@@ -1487,7 +1488,7 @@
     <PagesTemplate
       page={templated}
       onchange={(change: { pattern?: Pattern; spacing?: Spacing }) =>
-        store.edit(reshaped(canvas, templated.id, change))}
+        store.edit((canvas) => reshaped(canvas, templated.id, change))}
     />
   {/if}
 {/snippet}

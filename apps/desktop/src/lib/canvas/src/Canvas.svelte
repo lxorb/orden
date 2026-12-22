@@ -301,22 +301,28 @@
     turn: 0,
     about: STILL,
   })
-  const shown = $derived.by((): Plane => {
-    const base = store.canvas
-    if (drag) return movedBy(base, drag.ids, dragSnap.dx, dragSnap.dy)
+  const sketched = $derived.by((): ((base: Plane) => Plane) => {
+    if (drag) {
+      const { ids } = drag
+      const { dx, dy } = dragSnap
+      return (base) => movedBy(base, ids, dx, dy)
+    }
     if (sizing) {
-      return resizedPick(base, sizing.ids, sizing.handle, sizeSnap.dx, sizeSnap.dy, sizing.aspect)
+      const { ids, handle, aspect } = sizing
+      const { dx, dy } = sizeSnap
+      return (base) => resizedPick(base, ids, handle, dx, dy, aspect)
     }
     if (inking) {
       const moved = { ...carriedInk, sx: carriedInk.scale, sy: carriedInk.scale }
       const wanted = new Set(store.picked)
-      return {
+      return (base) => ({
         ...base,
         ink: base.ink.map((stroke) => (wanted.has(stroke.id) ? transformed(stroke, moved) : stroke)),
-      }
+      })
     }
-    return base
+    return (base) => base
   })
+  const shown = $derived(sketched(store.canvas))
   const roughX = $derived(Math.round(camera.x / QUANTUM))
   const roughY = $derived(Math.round(camera.y / QUANTUM))
   const roughZoom = $derived(Math.round(Math.log2(camera.scale) * 4))
@@ -625,7 +631,7 @@
   let cloning: string | null = null
   const putting = () => ({ colour: tools.colour })
   function send(input: Input) {
-    const preview = shown
+    const sketch = sketched
     const aiming = pullTo
     const beginning = machine.gesture === null
     if (beginning && input.kind === 'down') tools.used()
@@ -648,7 +654,7 @@
     const erasing = machine.gesture?.kind === 'erase'
     machine = next.machine
     store.holding = machine.gesture !== null
-    for (const effect of next.effects) apply(effect, preview, aiming)
+    for (const effect of next.effects) apply(effect, sketch, aiming)
     if (machine.caught && !store.picked.length) machine = { ...machine, caught: false }
     if (erasing && machine.gesture?.kind !== 'erase') rubOut()
   }
@@ -659,16 +665,16 @@
     const done = rubs
     rubs = null
     rubbed++
-    if (done?.touched) store.edit({ ...store.canvas, ink: [...done.over(store.canvas.ink)] }, `rub:${gestures}`)
+    if (done?.touched) store.edit((canvas) => ({ ...canvas, ink: [...done.over(canvas.ink)] }), `rub:${gestures}`)
   }
-  function apply(effect: Effect, preview: Plane, aiming: Point | null) {
+  function apply(effect: Effect, sketch: (base: Plane) => Plane, aiming: Point | null) {
     switch (effect.do) {
       case 'pick':
         if (effect.ids.length === 1 && effect.ids[0]) store.pick(effect.ids[0], effect.adding)
         else store.pickAll(effect.ids, effect.adding)
         break
       case 'band':
-        store.pickAll([...effect.was, ...caught(preview.nodes, rectBetween(effect.from, effect.to))])
+        store.pickAll([...effect.was, ...caught(store.canvas.nodes, rectBetween(effect.from, effect.to))])
         break
       case 'clear':
         store.clearPicked()
@@ -685,7 +691,7 @@
         break
       case 'move':
       case 'resize':
-        store.edit(preview, cloning ?? undefined)
+        store.edit(sketch, cloning ?? undefined)
         cloning = null
         break
       case 'ink': {
@@ -995,22 +1001,14 @@
       const moved = carriedInk
       carriedInk = { dx: 0, dy: 0, scale: 1, turn: 0, about: STILL }
       if (moved.dx || moved.dy || moved.scale !== 1 || moved.turn) {
-        const wanted = new Set(store.picked)
-        const turned = turnedInk(store.canvas, store.picked, moved.turn, moved.about)
-        store.edit({
-          ...turned,
-          ink: turned.ink.map((stroke) =>
-            wanted.has(stroke.id)
-              ? transformed(stroke, {
-                  dx: moved.dx,
-                  dy: moved.dy,
-                  sx: moved.scale,
-                  sy: moved.scale,
-                  turn: 0,
-                  about: moved.about,
-                })
-              : stroke,
-          ),
+        store.edit((canvas) => {
+          const wanted = new Set(store.picked)
+          const turned = turnedInk(canvas, store.picked, moved.turn, moved.about)
+          const by = { ...moved, sx: moved.scale, sy: moved.scale, turn: 0 }
+          return {
+            ...turned,
+            ink: turned.ink.map((stroke) => (wanted.has(stroke.id) ? transformed(stroke, by) : stroke)),
+          }
         })
       }
     }
@@ -1249,7 +1247,7 @@
     return node?.color ?? store.canvas.edges.find((one) => one.id === first)?.color ?? null
   })
   function colourPicked(colour: string | null) {
-    store.edit(coloured(store.canvas, store.picked, colour))
+    store.edit((canvas) => coloured(canvas, store.picked, colour))
     if (colour !== null) tools.colour = colour
   }
   const pickedSpan = $derived.by(() => {
@@ -1426,7 +1424,7 @@
           offset={STILL}
           scale={camera.scale}
           seen={watched}
-          ontext={(text: string) => store.edit(withText(store.canvas, node.id, text))}
+          ontext={(text: string) => store.edit((canvas) => withText(canvas, node.id, text))}
           onleave={() => (store.editing = null)}
           onfollow={followNote}
           onplaying={(on: boolean) => heard(node.id, on)}
@@ -1622,8 +1620,8 @@
       grouping={onFrame ? 'ungroup' : store.picked.length > 1 ? 'group' : null}
       oncolour={colourPicked}
       onsize={(size: number, drag: string) =>
-        store.edit(sized(store.canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
-      onwords={(change: WordsChange) => store.edit(wordsChanged(store.canvas, store.picked, change))}
+        store.edit((canvas) => sized(canvas, store.picked, drawnWidth(size, camera.scale)), drag)}
+      onwords={(change: WordsChange) => store.edit((canvas) => wordsChanged(canvas, store.picked, change))}
       onduplicate={() => run.duplicate(store)}
       ondelete={() => run.remove(store)}
       ongroup={() => (onFrame ? run.ungroup(store) : run.group(store))}

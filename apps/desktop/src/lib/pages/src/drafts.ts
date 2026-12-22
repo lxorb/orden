@@ -1,4 +1,3 @@
-import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { fileBytes, log, nameFromTitle, nameOf, samePath, spaceHolding } from '../../platform/src/api'
 import { writeBytesIfAbsent } from '../../file-writes/src/api'
 import { CanvasStore } from '../../canvas/src/api'
@@ -44,10 +43,7 @@ export async function keepPaper(ws: Drafts, note: NoteDoc, path: string): Promis
   try {
     const paper = paperOf(path)
     await writeBytesIfAbsent(paper, await fileBytes(from))
-    const named = (plane: Canvas) => paperNamed(plane, from, nameOf(paper))
-    const drawing = CanvasStore.drawing(note, ws.tabs)
-    if (drawing) drawing.relinked(named)
-    else note.replace(writeCanvas(named(readCanvas(note.text))))
+    CanvasStore.change(note, ws.tabs, (plane) => paperNamed(plane, from, nameOf(paper)), true)
   } catch (error) {
     log('warn', `keep the paper of ${path}: ${from} - ${String(error)}`)
   }

@@ -179,9 +179,7 @@ type Change = (canvas: Canvas) => { canvas: Canvas; made: string[] }
 async function edited(target: Target, change: Change): Promise<string[]> {
   const drawn = await drawnAt(target)
   if (drawn) {
-    const done = change(drawn.canvas)
-    drawn.edit(done.canvas)
-    return done.made
+    return drawn.make(change)?.made ?? []
   }
   let made: string[] = []
   const make = (now: string) => {

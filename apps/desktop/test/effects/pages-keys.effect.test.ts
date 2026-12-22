@@ -125,11 +125,11 @@ test('a notebook finds only what it draws: a label on a link between its cards i
     height: 60,
     text: `kestrel ${id}`,
   })
-  store().edit({
-    ...store().canvas,
+  store().edit((canvas) => ({
+    ...canvas,
     nodes: [page, card('one', 100), card('two', 300)],
     edges: [{ id: 'link', fromNode: 'one', toNode: 'two', label: 'kestrel link' }],
-  })
+  }))
   flushSync()
   press('f', true)
   const field = host.querySelector<HTMLInputElement>('.find input')
@@ -329,7 +329,7 @@ test('what was rubbed out under a resting hand is not picked again on a page', (
   store().pickAll(['s'])
   flushSync()
   pointer('pointerdown', 2, 'touch', 600, 500, 1)
-  store().edit({ ...store().canvas, ink: [] })
+  store().edit((canvas) => ({ ...canvas, ink: [] }))
   pointer('pointermove', 1, 'pen', 500, 500, 0)
   expect(store().picked).toEqual([])
 })

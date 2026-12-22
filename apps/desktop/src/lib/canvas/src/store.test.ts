@@ -72,6 +72,7 @@ function room(): Shared & { pushed: Canvas[]; hows: Pushed[]; undone: number } {
   }
 }
 const ids = (canvas: Canvas) => canvas.nodes.map((node) => node.id)
+const draw = (store: InstanceType<typeof CanvasStore>, canvas: Canvas, run?: string) => store.edit(() => canvas, run)
 test('a plane arriving from a room says nothing about the icon, so the file keeps it and its colour', () => {
   const { store } = opened(JSON.stringify({ nodes: [], edges: [], orden: { icon: 'star', iconColor: 'red' } }))
   store.arrived({ ...blank(), nodes: [card('a')] })
@@ -100,16 +101,16 @@ describe('a plane in a space somebody shared to read', () => {
   test('takes no edit at all', () => {
     const { store, note } = opened()
     store.readOnly = true
-    store.edit({ ...store.canvas, nodes: [card('a')] })
+    draw(store, { ...store.canvas, nodes: [card('a')] })
     expect(store.canvas.nodes).toEqual([])
     expect(readCanvas(note.text).nodes).toEqual([])
     expect(note.dirty).toBe(false)
   })
   test('nor an undo or redo of what was done before it became read only', () => {
     const { store, note } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a')] })
+    draw(store, { ...store.canvas, nodes: [card('a')] })
     store.undo()
-    store.edit({ ...store.canvas, nodes: [card('b')] })
+    draw(store, { ...store.canvas, nodes: [card('b')] })
     store.readOnly = true
     const before = note.text
     store.undo()
@@ -120,7 +121,7 @@ describe('a plane in a space somebody shared to read', () => {
   })
   test('while one nobody shared takes every edit', () => {
     const { store, note } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a')] })
+    draw(store, { ...store.canvas, nodes: [card('a')] })
     expect(ids(store.canvas)).toEqual(['a'])
     store.part()
     expect(readCanvas(note.text).nodes).toHaveLength(1)
@@ -129,18 +130,18 @@ describe('a plane in a space somebody shared to read', () => {
 describe('a gesture that edits as it goes', () => {
   test('is one step to take back, however many points the drag had', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b'), card('c')] })
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b')] }, 'rub:1')
-    store.edit({ ...store.canvas, nodes: [card('a')] }, 'rub:1')
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b'), card('c')] })
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b')] }, 'rub:1')
+    draw(store, { ...store.canvas, nodes: [card('a')] }, 'rub:1')
     store.undo()
     expect(ids(store.canvas)).toEqual(['a', 'b', 'c'])
     expect(store.canUndo).toBe(true)
   })
   test('a drag a pinch took over is taken back whole, and leaves nothing to redo', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b'), card('c')] })
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b')] }, 'rub:1')
-    store.edit({ ...store.canvas, nodes: [card('a')] }, 'rub:1')
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b'), card('c')] })
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b')] }, 'rub:1')
+    draw(store, { ...store.canvas, nodes: [card('a')] }, 'rub:1')
     expect(store.takeBack('rub:1')).toBe(true)
     expect(ids(store.canvas)).toEqual(['a', 'b', 'c'])
     expect(store.canRedo).toBe(false)
@@ -148,10 +149,10 @@ describe('a gesture that edits as it goes', () => {
   })
   test('an undo ends the drag, so what the same drag does next is a step of its own', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a')] }, 'width')
+    draw(store, { ...store.canvas, nodes: [card('a')] }, 'width')
     store.undo()
     expect(ids(store.canvas)).toEqual([])
-    store.edit({ ...store.canvas, nodes: [card('b')] }, 'width')
+    draw(store, { ...store.canvas, nodes: [card('b')] }, 'width')
     expect(store.canRedo).toBe(false)
     store.undo()
     expect(ids(store.canvas)).toEqual([])
@@ -160,9 +161,9 @@ describe('a gesture that edits as it goes', () => {
   })
   test('and only that drag, never one before it or what came after it', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b')] }, 'rub:1')
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b')] }, 'rub:1')
     expect(store.takeBack('rub:2')).toBe(false)
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b'), card('c')] })
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b'), card('c')] })
     expect(store.takeBack('rub:1')).toBe(false)
     expect(ids(store.canvas)).toEqual(['a', 'b', 'c'])
   })
@@ -170,14 +171,14 @@ describe('a gesture that edits as it goes', () => {
     const { store } = opened()
     const shared = room()
     store.shared = shared
-    store.edit({ ...store.canvas, nodes: [card('a')] }, 'rub:1')
+    draw(store, { ...store.canvas, nodes: [card('a')] }, 'rub:1')
     expect(store.takeBack('rub:1')).toBe(true)
     expect(shared.undone).toBe(1)
   })
   test('and a second drag is a second step', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b')] }, 'rub:1')
-    store.edit({ ...store.canvas, nodes: [card('a')] }, 'rub:2')
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b')] }, 'rub:1')
+    draw(store, { ...store.canvas, nodes: [card('a')] }, 'rub:2')
     store.undo()
     expect(ids(store.canvas)).toEqual(['a', 'b'])
   })
@@ -186,7 +187,7 @@ describe('a gesture that edits as it goes', () => {
     try {
       const { store, note } = opened()
       const before = note.text
-      store.edit({ ...store.canvas, nodes: [card('a')] }, 'rub:1')
+      draw(store, { ...store.canvas, nodes: [card('a')] }, 'rub:1')
       expect(ids(store.canvas)).toEqual(['a'])
       expect(note.text).toBe(before)
       vi.advanceTimersByTime(1300)
@@ -200,7 +201,7 @@ describe('a gesture that edits as it goes', () => {
     try {
       const { store, note } = opened()
       for (const id of ['a', 'b', 'c', 'd']) {
-        store.edit({ ...store.canvas, nodes: [...store.canvas.nodes, card(id)] })
+        draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card(id)] })
       }
       vi.advanceTimersByTime(1300)
       const written = vi.spyOn(note, 'replace')
@@ -221,7 +222,7 @@ describe('a gesture that edits as it goes', () => {
     vi.useFakeTimers()
     try {
       const { store, note } = opened()
-      store.edit({ ...store.canvas, nodes: [card('a')] }, 'rub:1')
+      draw(store, { ...store.canvas, nodes: [card('a')] }, 'rub:1')
       store.part()
       expect(ids(readCanvas(note.text))).toEqual(['a'])
     } finally {
@@ -239,7 +240,7 @@ describe('a gesture that edits as it goes', () => {
         replace(text)
       }
       for (let stroke = 0; stroke < 6; stroke++) {
-        store.edit({ ...store.canvas, nodes: [...store.canvas.nodes, card(`s${stroke}`)] })
+        draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card(`s${stroke}`)] })
         vi.advanceTimersByTime(100)
       }
       expect(writes).toBe(0)
@@ -257,9 +258,9 @@ test('picked ink given another width (#432) widens every picked stroke, and one 
   const { store } = opened()
   const points = [{ x: 0, y: 0, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }]
   const stroke = (id: string) => ({ id, tool: 'pen' as const, color: '#000000', size: 2, points })
-  store.edit({ ...store.canvas, ink: [stroke('a'), stroke('b'), stroke('c')] })
-  store.edit(sized(store.canvas, ['a', 'b'], 4), 'width:1')
-  store.edit(sized(store.canvas, ['a', 'b'], 6), 'width:1')
+  draw(store, { ...store.canvas, ink: [stroke('a'), stroke('b'), stroke('c')] })
+  draw(store, sized(store.canvas, ['a', 'b'], 4), 'width:1')
+  draw(store, sized(store.canvas, ['a', 'b'], 6), 'width:1')
   expect(store.canvas.ink.map((one) => one.size)).toEqual([6, 6, 2])
   store.undo()
   expect(store.canvas.ink.map((one) => one.size)).toEqual([2, 2, 2])
@@ -274,7 +275,7 @@ describe('the stroke eraser', () => {
   })
   test('takes a line as far off as its width reaches, and leaves one further off', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, ink: [line(8), line(20)] })
+    draw(store, { ...store.canvas, ink: [line(8), line(20)] })
     run.rub(store, [{ x: 20, y: 0 }], pens.eraser.stroke)
     expect(store.canvas.ink.map((stroke) => stroke.id)).toEqual(['at8', 'at20'])
     pens.rubbing({ strokeRub: 10 })
@@ -287,7 +288,7 @@ describe('a plane that is in a room', () => {
     const { store } = opened()
     const held = room()
     store.shared = held
-    store.edit({ ...store.canvas, nodes: [card('a')] })
+    draw(store, { ...store.canvas, nodes: [card('a')] })
     expect(held.pushed).toHaveLength(1)
     expect(ids(held.pushed[0] ?? blank())).toEqual(['a'])
     expect(store.canUndo).toBe(false)
@@ -299,7 +300,7 @@ describe('a plane that is in a room', () => {
   test('and still writes the file, so the plane is on this disk too', () => {
     const { store, note } = opened()
     store.shared = room()
-    store.edit({ ...store.canvas, nodes: [card('a')] })
+    draw(store, { ...store.canvas, nodes: [card('a')] })
     store.part()
     expect(ids(readCanvas(note.text))).toEqual(['a'])
   })
@@ -371,7 +372,7 @@ describe('a plane written after it opens', () => {
     await warmed()
     const handed = watched(note)
     const stroke = { ...store.canvas.ink[0]!, id: 'new' }
-    store.edit({ ...store.canvas, ink: [...store.canvas.ink, stroke] })
+    draw(store, { ...store.canvas, ink: [...store.canvas.ink, stroke] })
     store.part()
     expect(handed).toHaveLength(1)
     expect(handed[0]?.known).toBe(true)
@@ -383,7 +384,7 @@ describe('a plane written after it opens', () => {
     const { store, note } = opened(drawnPlane(300))
     await warmed()
     const handed = watched(note)
-    store.edit({ ...store.canvas, ink: store.canvas.ink.filter((_, at) => at !== 150) })
+    draw(store, { ...store.canvas, ink: store.canvas.ink.filter((_, at) => at !== 150) })
     store.part()
     expect(handed[0]?.known).toBe(true)
     expect(handed[0]?.inserted).toBeLessThan(note.text.length / 50)
@@ -396,7 +397,7 @@ describe('a plane written after it opens', () => {
     const handed = watched(note)
     for (const id of ['one', 'two']) {
       const stroke = { ...store.canvas.ink[0]!, id }
-      store.edit({ ...store.canvas, ink: [...store.canvas.ink, stroke] })
+      draw(store, { ...store.canvas, ink: [...store.canvas.ink, stroke] })
       store.part()
     }
     expect(handed.map((one) => one.known)).toEqual([false, true])
@@ -404,11 +405,23 @@ describe('a plane written after it opens', () => {
     expect(note.live.text.toString()).toBe(note.text)
   })
 })
+test('a card taken back by undo stays away when another program writes before the undo is written', () => {
+  const { store, note } = opened()
+  draw(store, { ...store.canvas, nodes: [card('mine')] })
+  store.part()
+  note.letGo()
+  store.undo()
+  const theirs = readCanvas(note.text)
+  note.replace(writeCanvas({ ...theirs, nodes: [...theirs.nodes, card('theirs')] }))
+  note.letGo()
+  store.follow()
+  expect(ids(store.canvas)).toEqual(['theirs'])
+})
 describe('a version put back from the history (#533)', () => {
   function laterThanTheVersion() {
     const version = writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('kept')] })
     const { store, note } = opened(version)
-    store.edit({ ...store.canvas, nodes: [card('later', 300)] })
+    draw(store, { ...store.canvas, nodes: [card('later', 300)] })
     store.part()
     return { store, note, version }
   }
@@ -448,9 +461,9 @@ describe('a version put back from the history (#533)', () => {
 describe('undo while a room comes and goes (#2173)', () => {
   test('has nothing from before the room to take back once the room is gone', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('before')] })
+    draw(store, { ...store.canvas, nodes: [card('before')] })
     store.shared = room()
-    store.edit({ ...store.canvas, nodes: [card('before'), card('in-the-room', 300)] })
+    draw(store, { ...store.canvas, nodes: [card('before'), card('in-the-room', 300)] })
     store.shared = null
     expect(store.canUndo).toBe(false)
     store.undo()
@@ -468,8 +481,8 @@ describe('undo while a room comes and goes (#2173)', () => {
     const { store } = opened(writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('a')] }))
     const shared = room()
     store.shared = shared
-    for (const x of [10, 20, 30]) store.edit({ ...store.canvas, nodes: [card('a', x)] }, 'drag')
-    store.edit({ ...store.canvas, nodes: [card('a', 40)] })
+    for (const x of [10, 20, 30]) draw(store, { ...store.canvas, nodes: [card('a', x)] }, 'drag')
+    draw(store, { ...store.canvas, nodes: [card('a', 40)] })
     expect(shared.hows).toEqual(['step', 'more', 'more', 'step'])
   })
 })
@@ -490,15 +503,15 @@ describe('a rename the plane follows (#2173)', () => {
   const files = (canvas: Canvas) => canvas.nodes.map((node) => (node.type === 'file' ? node.file : node.id))
   test('is no step undo takes back', () => {
     const { store } = opened(writeCanvas({ ...readCanvas(blankCanvas()), nodes: [linked('Old.md')] }))
-    store.edit({ ...store.canvas, nodes: [...store.canvas.nodes, card('a')] })
+    draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card('a')] })
     store.relinked(renamed)
     store.undo()
     expect(files(store.canvas)).toEqual(['New.md'])
   })
   test('and the steps undo goes back to point at the new name too', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [linked('Old.md')] })
-    store.edit({ ...store.canvas, nodes: [linked('Old.md'), card('a')] })
+    draw(store, { ...store.canvas, nodes: [linked('Old.md')] })
+    draw(store, { ...store.canvas, nodes: [linked('Old.md'), card('a')] })
     store.relinked(renamed)
     store.undo()
     expect(files(store.canvas)).toEqual(['New.md'])
@@ -518,7 +531,7 @@ describe('a rename the plane follows (#2173)', () => {
 describe('an edit another window made meanwhile (#1847)', () => {
   function edited() {
     const { store, note } = opened(writeCanvas({ ...readCanvas(blankCanvas()), nodes: [card('a'), card('b', 300)] }))
-    store.edit({ ...store.canvas, nodes: [{ ...card('a'), y: 200 }, card('b', 300)] })
+    draw(store, { ...store.canvas, nodes: [{ ...card('a'), y: 200 }, card('b', 300)] })
     store.part()
     return { store, note }
   }
@@ -589,7 +602,7 @@ describe('words pasted onto a plane', () => {
 describe('a card opened for writing out of several picked', () => {
   test('is the only one left picked', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b', 400)] })
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b', 400)] })
     store.pickAll(['a', 'b'])
     expect(run.write(store, 'b')).toBe(true)
     expect(store.picked).toEqual(['b'])
@@ -599,7 +612,7 @@ describe('a card opened for writing out of several picked', () => {
 describe('a plane whose tab is switched away from and back', () => {
   test('can still take back what was drawn on it', () => {
     const { store, note, tab } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a')] })
+    draw(store, { ...store.canvas, nodes: [card('a')] })
     store.part()
     const again = new CanvasStore(tab)
     again.undo()
@@ -609,7 +622,7 @@ describe('a plane whose tab is switched away from and back', () => {
   })
   test('but not past words that arrived while it was away', () => {
     const { store, note, tab } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a')] })
+    draw(store, { ...store.canvas, nodes: [card('a')] })
     store.part()
     note.replace(writeCanvas({ ...readCanvas(note.text), nodes: [card('b')] }))
     const again = new CanvasStore(tab)
@@ -620,7 +633,7 @@ describe('a plane whose tab is switched away from and back', () => {
 describe('something locked in place', () => {
   test('is never picked, alone or among others', () => {
     const { store } = opened()
-    store.edit(locking({ ...store.canvas, nodes: [card('a'), card('b', 300)] }, ['a'], true))
+    draw(store, locking({ ...store.canvas, nodes: [card('a'), card('b', 300)] }, ['a'], true))
     store.pick('a')
     expect(store.picked).toEqual([])
     store.pickAll(['a', 'b'])
@@ -628,8 +641,8 @@ describe('something locked in place', () => {
   })
   test('is let go when an unlock is taken back', () => {
     const { store } = opened()
-    store.edit(locking({ ...store.canvas, nodes: [card('a')] }, ['a'], true))
-    store.edit(locking(store.canvas, ['a'], false))
+    draw(store, locking({ ...store.canvas, nodes: [card('a')] }, ['a'], true))
+    draw(store, locking(store.canvas, ['a'], false))
     store.pick('a')
     store.undo()
     expect(store.picked).toEqual([])
@@ -660,9 +673,11 @@ describe('something locked in place', () => {
     }
   })
   test('is cropped from the menu when it is a picture alone, keeps its width, and is one step back', async () => {
-    const { store } = opened()
+    const { store, tab } = opened()
+    const { workspace } = await import('../../workspace/src/api')
+    workspace.tabs = [tab]
     const photo: CanvasNode = { ...card('p'), type: 'file', file: 'assets/cat.png', width: 300, height: 200 }
-    store.edit({ ...store.canvas, nodes: [photo, card('a', 400)] })
+    draw(store, { ...store.canvas, nodes: [photo, card('a', 400)] })
     const drawn = () => ({ src: 'blob:cat', naturalWidth: 900 }) as HTMLImageElement
     const offered = (path: string | null = '/space/Board.canvas') =>
       canvasMenu(store, { x: 10, y: 10 }, { ...view(null), path, drawn }).some((row) => row?.label === 'Crop')
@@ -683,7 +698,7 @@ describe('something locked in place', () => {
   })
   test('is locked from the menu of what is picked, and let go of', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a')] })
+    draw(store, { ...store.canvas, nodes: [card('a')] })
     store.pick('a')
     press(store, null, 'Lock')
     expect(store.canvas.nodes[0]?.locked).toBe(true)
@@ -691,7 +706,7 @@ describe('something locked in place', () => {
   })
   test('is offered Unlock by its own menu, and nothing it cannot do, and is one step back', () => {
     const { store } = opened()
-    store.edit(locking({ ...store.canvas, nodes: [card('a')] }, ['a'], true))
+    draw(store, locking({ ...store.canvas, nodes: [card('a')] }, ['a'], true))
     expect(labels(store, 'a')).toContain('Unlock')
     expect(labels(store, 'a')).not.toContain('Lock')
     expect(labels(store, 'a')).not.toContain('Delete')
@@ -704,7 +719,7 @@ describe('something locked in place', () => {
     const { store } = opened()
     const points = [0, 200].map((x) => ({ x, y: 30, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }))
     const ink = [{ id: 'ink', tool: 'pen' as const, color: 'ink', size: 2, points }]
-    store.edit(locking({ ...store.canvas, nodes: [card('a')], ink }, ['a'], true))
+    draw(store, locking({ ...store.canvas, nodes: [card('a')], ink }, ['a'], true))
     const before = store.canvas.nodes
     run.cut(store, [{ x: 100, y: 30 }], 20)
     run.rub(store, [{ x: 10, y: 30 }], 20)
@@ -743,7 +758,7 @@ describe('a plane with something on it this app does not read', () => {
     }
   test('keeps it all through an edit, written back with the edit in it', () => {
     const { store, note } = opened(vault())
-    store.edit({ ...store.canvas, nodes: [...store.canvas.nodes, card('b', 600)] })
+    draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card('b', 600)] })
     store.part()
     const written = file(note)
     expect(written.nodes.map((one) => one.id).sort()).toEqual(['a', 'b', 'x'])
@@ -753,7 +768,7 @@ describe('a plane with something on it this app does not read', () => {
   })
   test('takes what another app changed in the file, even with the reader’s edits open', () => {
     const { store, note } = opened(vault())
-    store.edit({ ...store.canvas, nodes: [...store.canvas.nodes, card('b', 600)] })
+    draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card('b', 600)] })
     store.part()
     const written = note.text
     const movedTo = (x: number) => {
@@ -762,7 +777,7 @@ describe('a plane with something on it this app does not read', () => {
       if (drawing) drawing.x = x
       return `${JSON.stringify(file, null, '\t')}\n`
     }
-    store.edit({ ...store.canvas, nodes: [...store.canvas.nodes, card('c', 900)] })
+    draw(store, { ...store.canvas, nodes: [...store.canvas.nodes, card('c', 900)] })
     note.replace(movedTo(25))
     store.follow()
     note.replace(movedTo(50))
@@ -772,7 +787,7 @@ describe('a plane with something on it this app does not read', () => {
   })
   test('and lets a card taken away take its own fields and its edges with it', () => {
     const { store, note } = opened(vault())
-    store.edit({ ...store.canvas, nodes: [] })
+    draw(store, { ...store.canvas, nodes: [] })
     store.part()
     const written = file(note)
     expect(written.nodes.map((one) => one.id)).toEqual(['x'])
@@ -819,9 +834,9 @@ describe('ink deleted while picked', () => {
   const stroke = { id: 's', tool: 'pen' as const, color: '#000000', size: 2, points }
   test('is picked no more, however the delete came, so an undo brings it back unpicked', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, ink: [stroke] })
+    draw(store, { ...store.canvas, ink: [stroke] })
     store.pick('s')
-    store.edit({ ...store.canvas, ink: [] })
+    draw(store, { ...store.canvas, ink: [] })
     expect(store.picked).toEqual([])
     store.undo()
     expect(store.canvas.ink.map((one) => one.id)).toEqual(['s'])
@@ -829,16 +844,16 @@ describe('ink deleted while picked', () => {
   })
   test('and a card rubbed out of the plane in the same way', () => {
     const { store } = opened()
-    store.edit({ ...store.canvas, nodes: [card('a'), card('b', 300)] })
+    draw(store, { ...store.canvas, nodes: [card('a'), card('b', 300)] })
     store.pickAll(['a', 'b'])
-    store.edit({ ...store.canvas, nodes: [card('b', 300)] })
+    draw(store, { ...store.canvas, nodes: [card('b', 300)] })
     expect(store.picked).toEqual(['b'])
   })
 })
 test('framing what is picked a picked arrow alone frames the two cards it joins, not the whole plane', () => {
   const { store } = opened()
   const far = { ...card('far', 20000), y: 20000 }
-  store.edit({
+  draw(store, {
     ...store.canvas,
     nodes: [card('a'), card('b', 600), far],
     edges: [{ id: 'e', fromNode: 'a', toNode: 'b', label: 'pays' }],
@@ -865,7 +880,7 @@ describe('the menu of a canvas with thousands picked', () => {
       ...{ id: `s${at}`, tool: 'pen' as const, color: '#000', size: 2 },
       points: [dot(at), dot(at + 5)],
     }))
-    store.edit({ ...store.canvas, nodes, ink })
+    draw(store, { ...store.canvas, nodes, ink })
     store.pickAll([...nodes.map((one) => one.id), ...ink.map((one) => one.id)])
     stores.set(count, store)
     return store

@@ -46,10 +46,13 @@ export class OpenDocuments {
     })
     return note && { note, letGo: made.letGo ?? this.hold(note) }
   }
-  private hold(note: NoteDoc): () => void {
+  hold(note: NoteDoc): () => void {
     const one = { note }
     this.glances.add(one)
     return () => void this.glances.delete(one)
+  }
+  unhold(gone: (note: NoteDoc) => boolean) {
+    for (const one of [...this.glances]) if (gone(one.note)) this.glances.delete(one)
   }
   glancedAt(note: NoteDoc): boolean {
     return [...this.glances].some((one) => one.note === note)
@@ -70,6 +73,7 @@ export class OpenDocuments {
   }
   private show(note: NoteDoc, was: NoteDoc) {
     for (const tab of this.showing()) if (tab.note === was) tab.note = note
+    this.unhold((one) => one === was)
   }
   opening(path: string, run: () => Promise<NoteDoc | null>): Promise<NoteDoc | null> {
     const held = this.at(path)
@@ -92,6 +96,7 @@ export class OpenDocuments {
       for (const tab of this.showing()) {
         if (tab.path !== null && within(op.path, tab.path) !== null) close(tab.id)
       }
+      this.unhold((note) => note.path !== null && within(op.path, note.path) !== null)
       return
     }
     for (const note of this.all) {

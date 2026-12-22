@@ -53,7 +53,10 @@ test.each([
 ])('a link card saying %j asks for %j', async (url, asked) => {
   opened.hrefs = []
   const store = board()
-  store.edit({ ...store.canvas, nodes: [{ id: 'link', type: 'link', x: 0, y: 0, width: 100, height: 100, url }] })
+  store.edit((canvas) => ({
+    ...canvas,
+    nodes: [{ id: 'link', type: 'link', x: 0, y: 0, width: 100, height: 100, url }],
+  }))
   await run.open(store, { node: 'link', edge: null } as never, { x: 0, y: 0 })
   expect(opened.hrefs).toEqual([asked])
 })

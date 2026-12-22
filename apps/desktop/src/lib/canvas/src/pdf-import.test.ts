@@ -1,6 +1,12 @@
+import '../../sync-ports'
+import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { Disk, memoryStorage } from '../../../../test/disk'
 
+const disk = new Disk()
+providePort('backend.web', {
+  invoke: <T>(command: string, args?: Record<string, unknown>) => disk.invoke(command, args) as Promise<T>,
+})
 const world = vi.hoisted(() => ({
   meanwhile: null as (() => void) | null,
   stored: 0,
@@ -20,7 +26,13 @@ const paper = {
   },
 }
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
-  prompt: { choose: () => Promise.resolve('all') },
+  prompt: {
+    choose: () => Promise.resolve('all'),
+    ask: () => {
+      world.meanwhile?.()
+      return Promise.resolve('https://orden.so/')
+    },
+  },
 }))
 vi.mock('../../workspace/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../workspace/src/api')>()),
@@ -61,25 +73,30 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
       }),
     }),
 }))
-const { run } = await import('./actions')
+const { place, run } = await import('./actions')
+const { pageLock } = await import('../../page-lock/src/api')
+const { busy } = await import('../../ui-kit/src/api')
 const { CanvasStore } = await import('./store.svelte')
-const { blankCanvas } = await import('@orden/markdown/canvas')
-const { NoteDoc, Tab } = await import('../../documents/src/api')
-const { workspace } = await import('../../workspace/src/api')
+const { blankCanvas, readCanvas } = await import('@orden/markdown/canvas')
+const { Tab } = await import('../../documents/src/api')
+const { workspace, acrossStarting } = await import('../../workspace/src/api')
+await (await acrossStarting()).startAcross()
+const PATH = '/space/Board.canvas'
 function board() {
-  const note = new NoteDoc(
-    {
-      kind: 'canvas',
-      path: '/space/Board.canvas',
-      name: 'Board.canvas',
-      text: blankCanvas(),
-      dirty: false,
-    },
-    () => undefined,
-  )
-  return new CanvasStore(new Tab(note, 'pane'))
+  disk.files.set(PATH, blankCanvas())
+  const start = { kind: 'canvas' as const, path: PATH, name: 'Board.canvas', text: blankCanvas(), dirty: false }
+  const tab = new Tab(workspace.opened.make(start), 'pane')
+  workspace.tabs = [tab]
+  return new CanvasStore(tab)
 }
-beforeEach(() => {
+const texts = (canvas: string) =>
+  readCanvas(canvas).nodes.map((node) => (node.type === 'text' ? node.text : node.type === 'file' ? node.file : ''))
+beforeEach(async () => {
+  workspace.tabs = []
+  await workspace.writesSettled()
+  disk.reset()
+  busy.clear()
+  disk.folders.add('/space')
   world.meanwhile = null
   world.stored = 0
   world.pages = 2
@@ -91,13 +108,13 @@ beforeEach(() => {
 test('a card drawn while the pages render is kept, beside every page', async () => {
   const store = board()
   world.meanwhile = () => {
-    store.edit({
-      ...store.canvas,
+    store.edit((canvas) => ({
+      ...canvas,
       nodes: [
-        ...store.canvas.nodes,
+        ...canvas.nodes,
         { id: 'mine', type: 'text', x: 0, y: 0, width: 200, height: 80, text: 'drawn meanwhile' },
       ],
-    })
+    }))
   }
   const pdf = new File([new Uint8Array([37, 80, 68, 70])], 'Lecture.pdf', {
     type: 'application/pdf',
@@ -126,6 +143,82 @@ async function dropped(store: ReturnType<typeof board>) {
     vi.stubGlobal('localStorage', memoryStorage())
   }
 }
+const PAGES = ['space/assets/page-1.png', 'space/assets/page-2.png']
+test('a card drawn after the canvas was left and opened again stays when the import ends', async () => {
+  const first = board()
+  world.meanwhile = () => {
+    first.gone()
+    const again = new CanvasStore(first.tab)
+    run.paste(again, readCanvas('{}'), 'drawn later', { x: 0, y: 0 })
+    again.gone()
+  }
+  await dropped(first)
+  await workspace.writesSettled()
+  expect(texts(disk.files.get(PATH) ?? '')).toEqual(['drawn later', ...PAGES])
+})
+test('an import ends in the file though its tab was closed, and keeps the one note open until then', async () => {
+  const store = board()
+  let kept = false
+  world.meanwhile = () => {
+    store.gone()
+    workspace.close(store.tab.id)
+    kept = workspace.documentAt(PATH) === store.tab.note
+  }
+  await dropped(store)
+  await workspace.writesSettled()
+  expect(kept).toBe(true)
+  expect(texts(disk.files.get(PATH) ?? '')).toEqual(PAGES)
+  expect(workspace.documentAt(PATH)).toBeNull()
+})
+test.each(['told', 'found by a write'])(
+  'an import into a canvas deleted meanwhile, %s, is dropped and said, and its file stays gone',
+  async (how) => {
+    const store = board()
+    world.meanwhile = () => {
+      store.gone()
+      disk.files.delete(PATH)
+      if (how === 'told') void workspace.fileGone(PATH, 'file')
+      else workspace.fileWentFrom(store.note)
+    }
+    await dropped(store)
+    await workspace.writesSettled()
+    expect(disk.files.has(PATH)).toBe(false)
+    expect(busy.trouble).toBe('Board could not be written.')
+  },
+)
+test('a link answered for a canvas locked and closed since is dropped and said', async () => {
+  const store = board()
+  world.meanwhile = () => {
+    store.gone()
+    workspace.close(store.tab.id)
+    pageLock.lock(PATH)
+  }
+  await place(store, 'link', { x: 0, y: 0 }, { colour: 'ink' })
+  await workspace.writesSettled()
+  await pageLock.unlock(PATH)
+  expect(texts(disk.files.get(PATH) ?? '')).toEqual([])
+  expect(busy.trouble).toBe('Board could not be written.')
+})
+test('a canvas never saved, closed before a link is answered, reaches Recently deleted once, with the link', async () => {
+  const text = JSON.stringify({ nodes: [{ id: 'a', type: 'text', x: 0, y: 0, width: 9, height: 9, text: 'a' }] })
+  const start = { kind: 'canvas' as const, path: null, name: 'Untitled', text, dirty: true }
+  const tab = new Tab(workspace.opened.make(start), 'pane')
+  workspace.tabs = [tab]
+  const store = new CanvasStore(tab)
+  const asked = vi.spyOn(disk, 'invoke')
+  world.meanwhile = () => {
+    store.gone()
+    workspace.close(tab.id)
+  }
+  await place(store, 'link', { x: 0, y: 0 }, { colour: 'ink' })
+  const binned = () =>
+    asked.mock.calls.flatMap(([command, args]) =>
+      command === 'trash_words' ? [String(args?.content).includes('orden.so')] : [],
+    )
+  await vi.waitFor(() => expect(binned()).not.toEqual([]))
+  expect(binned()).toEqual([true])
+  asked.mockRestore()
+})
 test('a long strip of a page is drawn within what a canvas can hold', async () => {
   world.pages = 3
   await dropped(board())
@@ -136,7 +229,6 @@ test('a long strip of a page is drawn within what a canvas can hold', async () =
   }
 })
 test('pages stored before the space runs out are placed, and the reader is told', async () => {
-  const { busy } = await import('../../ui-kit/src/api')
   world.pages = 5
   world.full = 2
   const store = board()

@@ -224,7 +224,7 @@ const card = { id: 'card-1', type: 'text', text: 'Idea', x: 0, y: 0, width: 200,
 const drawn = {
   picked: ['card-1'],
   canvas: { nodes: [card], edges: [], ink: [] },
-  edit: vi.fn(),
+  make: vi.fn((change: (canvas: unknown) => unknown) => change(drawn.canvas)),
 }
 vi.mock('../src/lib/canvas/src/store.svelte', () => ({
   CanvasStore: { drawing: (note: unknown) => (note === tabs[2]?.note ? drawn : null) },
@@ -729,8 +729,10 @@ describe('a note and a canvas, by their tab', () => {
         ops: [{ op: 'edit_text', id: 'card-1', text: 'Plan' }],
       }),
     ).toMatchObject({ result: { path: '' } })
-    expect(drawn.edit).toHaveBeenCalledWith(
-      expect.objectContaining({ nodes: [expect.objectContaining({ text: 'Plan' })] }),
+    expect(drawn.make).toHaveReturnedWith(
+      expect.objectContaining({
+        canvas: expect.objectContaining({ nodes: [expect.objectContaining({ text: 'Plan' })] }),
+      }),
     )
   })
 })

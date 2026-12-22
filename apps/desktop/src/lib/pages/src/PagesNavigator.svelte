@@ -5,7 +5,7 @@
   import ScrollText from 'lucide/dist/esm/icons/scroll-text.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import type { IconNode } from 'lucide'
-  import { moved, removed, reshaped } from '@orden/markdown/pages'
+  import { moved, pagesOf, removed, reshaped } from '@orden/markdown/pages'
   import { type Canvas, type PageNode, type Paper, PAPER_NAMES, PATTERNS } from '@orden/markdown/canvas'
   import { inkOnPaper, isPaper, paintSketch, paperInk, readPalette } from '../../plane/src/api'
   import {
@@ -248,9 +248,6 @@
     }, SETTLE)
     return () => window.clearTimeout(timer)
   })
-  function edit(next: Canvas) {
-    store?.edit(next)
-  }
   function add(after: string | null) {
     const at = store?.addPage(after) ?? 0
     if (at) store?.turnTo(at)
@@ -277,30 +274,21 @@
         icon: Trash2,
         danger: true,
         disabled: pages.length < 2,
-        run: () => {
-          const canvas = store?.canvas
-          if (canvas) edit(removed(canvas, page.id))
-        },
+        run: () => store?.edit((canvas) => removed(canvas, page.id)),
       },
       DIVIDER,
       ...PAPER_NAMES.map((paper) => ({
         label: PAPER_WORDS[paper],
         icon: PAPER_ICONS[paper],
         disabled: page.paper === paper,
-        run: () => {
-          const canvas = store?.canvas
-          if (canvas) edit(reshaped(canvas, page.id, { paper }))
-        },
+        run: () => store?.edit((canvas) => reshaped(canvas, page.id, { paper })),
       })),
       DIVIDER,
       ...PATTERNS.map((pattern) => ({
         label: PATTERN_WORDS[pattern],
         icon: PATTERN_ICONS[pattern],
         disabled: page.pattern === pattern,
-        run: () => {
-          const canvas = store?.canvas
-          if (canvas) edit(reshaped(canvas, page.id, { pattern }))
-        },
+        run: () => store?.edit((canvas) => reshaped(canvas, page.id, { pattern })),
       })),
     ]
   }
@@ -320,11 +308,12 @@
     over = null
     if (!carried) return
     event.preventDefault()
-    const canvas = store?.canvas
-    const from = pages.findIndex((one) => one.id === carried.page)
-    if (!canvas || carried.note !== store.path || from < 0) return
+    if (carried.note !== store?.path) return
     const to = above ? at : at + 1
-    edit(moved(canvas, carried.page, to > from ? to - 1 : to))
+    store.edit((canvas) => {
+      const from = pagesOf(canvas).findIndex((one) => one.id === carried.page)
+      return moved(canvas, carried.page, to > from ? to - 1 : to)
+    })
   }
 </script>
 

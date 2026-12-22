@@ -1,7 +1,15 @@
 import { flushHeldEdits } from '@orden/contracts'
 import { type Camera, clampScale, CLOSEST, framingBox, turnOf, zoomed, zoomGlide } from '../../camera/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
-import { type Canvas, canvasRuns, emptyCanvas, printStrokes, readCanvas, takeParsed } from '@orden/markdown/canvas'
+import {
+  type Canvas,
+  canvasRuns,
+  emptyCanvas,
+  printStrokes,
+  readCanvas,
+  takeParsed,
+  writeCanvas,
+} from '@orden/markdown/canvas'
 import { merged, stamped } from '@orden/markdown/canvas-merge'
 import { changesBetween, type Written, written } from './written'
 import { idSet, pickedBox, planeBox } from '../../plane/src/api'
@@ -53,7 +61,7 @@ export class CanvasStore implements PlaneSurface {
   private local = $state.raw<Reachable>({ undo: false, redo: false })
   readOnly = $state(false)
   readonly tab: Tab
-  private readonly note: NoteDoc
+  readonly note: NoteDoc
   private readonly history: CanvasHistory
   private at = -1
   holding = false
@@ -133,47 +141,71 @@ export class CanvasStore implements PlaneSurface {
   get box() {
     return pickedBox(this.canvas, this.picked)
   }
-  edit(next: Canvas, run?: string) {
-    if (next === this.canvas || this.readOnly) return
+  static change(note: NoteDoc, tabs: readonly Tab[], change: (canvas: Canvas) => Canvas, aside = false): boolean {
+    const store = CanvasStore.drawing(note, tabs)
+    if (store) return aside ? store.relinked(change) : store.edit(change)
+    note.flush()
+    const before = readCanvas(note.text)
+    const after = change(before)
+    if (after !== before) note.replace(writeCanvas(stamped(before, after, Date.now())))
+    return after !== before
+  }
+  protected fitting(canvas: Canvas): Canvas {
+    return canvas
+  }
+  private put<T extends { canvas: Canvas }>(change: (canvas: Canvas) => T): { made: T; before: Canvas } | null {
+    if (this.readOnly) return null
+    this.follow()
     const before = this.canvas
-    const after = stamped(before, next, Date.now())
-    this.canvas = after
-    this.keepPicked()
+    const made = change(before)
+    if (made.canvas !== before) {
+      this.canvas = stamped(before, this.fitting(made.canvas), Date.now())
+      this.keepPicked()
+    }
+    return { made, before }
+  }
+  make<T extends { canvas: Canvas }>(change: (canvas: Canvas) => T, run?: string): T | null {
+    const done = this.put(change)
+    this.step(done?.before, run)
+    return done?.made ?? null
+  }
+  edit(change: (canvas: Canvas) => Canvas, run?: string): boolean {
+    return this.step(this.put((canvas) => ({ canvas: change(canvas) }))?.before, run)
+  }
+  private step(before = this.canvas, run?: string): boolean {
+    if (before === this.canvas) return false
     const carrying = run !== undefined && run === this.during
     this.during = run ?? null
-    if (this.shared) this.shared.push(before, after, carrying ? 'more' : 'step')
+    if (this.shared) this.shared.push(before, this.canvas, carrying ? 'more' : 'step')
     else if (!carrying) {
       this.history.record(before)
       this.stackChanged()
     }
-    this.soon()
+    this.writing()
+    return true
   }
   relinked(change: (canvas: Canvas) => Canvas): boolean {
-    if (this.readOnly) return false
-    this.follow()
-    const next = change(this.canvas)
-    if (next === this.canvas) return false
-    const before = this.canvas
-    const after = stamped(before, next, Date.now())
-    this.history.carry(before, after)
-    this.canvas = after
-    this.keepPicked()
-    this.shared?.push(before, after, 'aside')
+    const before = this.put((canvas) => ({ canvas: change(canvas) }))?.before ?? this.canvas
+    if (before === this.canvas) return false
+    this.history.carry(before, this.canvas)
+    this.shared?.push(before, this.canvas, 'aside')
     this.writing()
     this.writing.flush()
     return true
+  }
+  private back(to: Canvas) {
+    this.stackChanged()
+    this.canvas = stamped(this.canvas, to, Date.now())
+    this.keepPicked()
+    this.writing()
   }
   takeBack(run: string): boolean {
     if (this.readOnly || this.during !== run) return false
     this.during = null
     if (this.shared) return this.shared.undo()
     const before = this.history.drop()
-    if (!before) return false
-    this.stackChanged()
-    this.canvas = stamped(this.canvas, before, Date.now())
-    this.keepPicked()
-    this.soon()
-    return true
+    if (before) this.back(before)
+    return before !== null
   }
   undo() {
     this.during = null
@@ -183,11 +215,7 @@ export class CanvasStore implements PlaneSurface {
       return
     }
     const before = this.history.undo(this.canvas)
-    if (!before) return
-    this.stackChanged()
-    this.canvas = stamped(this.canvas, before, Date.now())
-    this.keepPicked()
-    this.soon()
+    if (before) this.back(before)
   }
   redo() {
     this.during = null
@@ -197,11 +225,7 @@ export class CanvasStore implements PlaneSurface {
       return
     }
     const after = this.history.redo(this.canvas)
-    if (!after) return
-    this.stackChanged()
-    this.canvas = stamped(this.canvas, after, Date.now())
-    this.keepPicked()
-    this.soon()
+    if (after) this.back(after)
   }
   arrived(canvas: Canvas) {
     this.canvas = {
@@ -210,9 +234,6 @@ export class CanvasStore implements PlaneSurface {
       iconColor: this.canvas.iconColor ?? null,
     }
     this.keepPicked()
-    this.soon()
-  }
-  private soon() {
     this.writing()
   }
   handsAre(hands: readonly Hand[]) {
@@ -240,12 +261,11 @@ export class CanvasStore implements PlaneSurface {
     const arrived = this.parse(this.note.text)
     if (this.note.restoredAt === this.note.revision) {
       this.at = this.note.revision
-      this.edit(arrived)
-      this.keepPicked()
+      this.edit(() => arrived)
       return true
     }
     const ours = this.canvas
-    const mine = this.shared !== null || this.history.canUndo || this.note.dirty
+    const mine = this.shared !== null || this.history.canUndo || this.note.dirty || this.canvas !== this.opened?.canvas
     this.at = this.note.revision
     if (!mine) {
       this.history.carry(ours, arrived)
@@ -300,11 +320,11 @@ export class CanvasStore implements PlaneSurface {
     return read.text === this.note.text ? read : null
   }
   protected commit() {
+    if (this.follow()) return
     this.writing.cancel()
     const next = written(this.runs(this.canvas))
     const text = next.text
     const last = this.wrote?.text === this.note.text ? this.wrote : this.asRead()
-    this.opened = null
     const changes = last ? changesBetween(last, next.runs) : null
     this.wrote = next
     if (changes && last) {
@@ -313,6 +333,7 @@ export class CanvasStore implements PlaneSurface {
       this.note.replace(text)
     }
     this.at = this.note.revision
+    this.opened = { canvas: this.canvas, revision: this.at }
   }
   keepPicked() {
     if (!this.picked.length && this.editing === null) return
