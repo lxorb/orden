@@ -22,7 +22,7 @@ async () => {
 GAP = """
 () => {
   const aside = [...document.querySelectorAll('aside[data-sidebar]')].find((one) => !one.classList.contains('right'))
-  const head = aside?.querySelector('.head')
+  const head = aside?.querySelector('.find') ?? aside?.querySelector('.head')
   const tiles = aside?.querySelector('.tiles')
   const row = aside?.querySelector('.switch')
   if (!head || !tiles) return null
@@ -58,7 +58,7 @@ def drive(browser: Browser) -> None:
         if seen["row"]:
             wrong(f"[{name}] an empty {seen['row']} px row stands where the picker would be")
         if seen["gap"] > 12:
-            wrong(f"[{name}] {seen['gap']} px lie between the space header and the Essentials")
+            wrong(f"[{name}] {seen['gap']} px lie between the space header, with its Search, and the Essentials")
         context.close()
 def main() -> int:
     return DRIVE.run(drive, "a space without the panel picker keeps no empty row for it")

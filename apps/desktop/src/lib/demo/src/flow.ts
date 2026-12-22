@@ -5,7 +5,7 @@ import { overlays } from '../../ui-kit/src/api'
 import { paletteWords, tabOverview, toggleTabOverview, type Tab, workspace } from '../../workspace/src/api'
 import { opened, phone, rest, shown, stepOf, stepper, type LoopScene } from './kit'
 import { keysOf, type Move, PAUSE, typedAt } from './motion'
-import { boxOf, type Pointer } from './pointer'
+import { boxOf, type Pointer, searchButton } from './pointer'
 import type { Stage } from './run'
 import { CHECKLIST, NOTES, RIDE_DATA, ROOT } from './space'
 import { writer } from './writer'
@@ -155,7 +155,6 @@ export function flowScene(stage: Stage, you: () => Pointer, draw: Draw): LoopSce
         const busy = step === 7 && ms >= T.asked && ms < T.answered
         if (asking.running.length > 0 !== busy) asking.running = busy ? [thread.id] : []
       }
-      const search = () => boxOf('button[aria-label="Search notes and commands"]')
       const tabs = () => boxOf('button.overview[aria-label="Tabs"]')
       const left = () => boxOf('[data-side-toggle="left"]')
       const right = () => boxOf('[data-side-toggle="right"]')
@@ -167,7 +166,7 @@ export function flowScene(stage: Stage, you: () => Pointer, draw: Draw): LoopSce
         { at: T.note + 1500, to: rest },
         { at: T.tick - 1200, to: rest },
         { at: T.tick, to: tickBox, press: true },
-        { at: T.search - PAUSE, to: search, press: true },
+        { at: T.search - PAUSE, to: searchButton, press: true },
         { at: T.query + 900, to: () => boxOf('[role="option"][aria-selected="true"]') },
         { at: T.picked - PAUSE, to: () => boxOf('[role="option"][aria-selected="true"]'), press: true },
         { at: T.overview - PAUSE, to: tabs, press: true },

@@ -603,13 +603,14 @@
     await tick()
     paletteScreen?.showCommands()
   }
+  const showPalette = () => (palette = true)
   function appContext(): AppContext {
     return {
       view: writingIn,
       palette: (mode, again) => {
         if (again && palette) paletteScreen?.dismiss()
         else if (mode === 'commands') void showCommands()
-        else palette = true
+        else showPalette()
       },
       fullscreen: () => void fullscreen.toggle(workspace.panes),
     }
@@ -622,7 +623,7 @@
       .then(({ followMenuBar }) =>
         followMenuBar(() => ({
           view,
-          onpalette: () => (palette = true),
+          onpalette: showPalette,
           onhistory: () => (settings.historyOpen = true),
           app: appContext(),
         })),
@@ -691,7 +692,7 @@
         >
           {#if keptLeft}
             <Region name="left sidebar">
-              <Sidebar ongoto={goto} onmovesection={moveSectionTo} />
+              <Sidebar ongoto={goto} onmovesection={moveSectionTo} onpalette={showPalette} />
             </Region>
           {/if}
         </div>
@@ -899,13 +900,7 @@
 
 {#snippet bar()}
   <Region name="title bar">
-    <Titlebar
-      panes={panesWide}
-      onback={backAScreen}
-      onpalette={() => {
-        palette = true
-      }}
-    />
+    <Titlebar panes={panesWide} onback={backAScreen} onpalette={showPalette} />
   </Region>
 {/snippet}
 

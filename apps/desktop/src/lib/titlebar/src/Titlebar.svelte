@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chrome } from '../../theme/src/api'
-  import { keepFocus, SEARCH_MARK, UnsavedDot, viewport, Door, held } from '../../ui-kit/src/api'
+  import { keepFocus, SearchButton, UnsavedDot, viewport, Door, held } from '../../ui-kit/src/api'
   import { modes } from '../../modes/src/api'
   import SidebarToggle from './SidebarToggle.svelte'
   import { FileMark } from '../../marks/src/api'
@@ -108,17 +108,7 @@
 </script>
 
 {#snippet searchGlyph()}
-  <button
-    class="orden-glyph search"
-    data-overview-keeps
-    {@attach shortcuts.tip('Search', 'app.palette')}
-    aria-label="Search notes and commands"
-    onpointerdown={keepFocus}
-    onmousedown={keepFocus}
-    onclick={() => onpalette()}
-  >
-    <svg viewBox="0 0 13 13"><path d={SEARCH_MARK} /></svg>
-  </button>
+  <SearchButton tip={shortcuts.tip('Search', 'app.palette')} onclick={onpalette} />
 {/snippet}
 
 {#snippet overviewGlyph()}
@@ -259,7 +249,7 @@
       {#snippet children(TabGrid)}<TabGrid onclose={() => (grid = false)} />{/snippet}
     </Door>
 
-    {#if !phone}
+    {#if !phone && !sideHolds}
       {@render searchGlyph()}
     {/if}
     {#if sharable}
@@ -278,8 +268,10 @@
     {@render windowButtons()}
   {:else}
     <div class="lead" bind:clientWidth={leadWide}>
-      {#if !sideHolds}{@render leftToggle()}{/if}
-      {@render searchGlyph()}
+      {#if !sideHolds}
+        {@render leftToggle()}
+        {@render searchGlyph()}
+      {/if}
       {@render overviewGlyph()}
     </div>
     <div class="drag" data-tauri-drag-region></div>
@@ -340,8 +332,7 @@
   .steady .heads {
     width: var(--steady-wide);
   }
-  .overview,
-  .search {
+  .overview {
     align-self: center;
   }
   .drag {

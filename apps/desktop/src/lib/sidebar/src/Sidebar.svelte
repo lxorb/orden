@@ -20,6 +20,7 @@
     roving,
     SCRATCHPAD_MARK,
     scrollbar,
+    SearchButton,
     segmented,
     TASKS_MARK,
     TIME_MARK,
@@ -72,10 +73,12 @@
     side = 'left',
     ongoto,
     onmovesection,
+    onpalette,
   }: {
     side?: PanelSide
     ongoto?: (line: number) => void
     onmovesection?: (from: number, to: number) => void
+    onpalette?: () => void
   } = $props()
   const syncNotice = retried(() => import('./SyncNotice.svelte'))
   const mascot = retried(() => import('../../mascot/src/api'))
@@ -326,13 +329,6 @@
   const held = $derived(workspace.held)
   const holdable = $derived(showing !== 'scratchpad' && workspace.holdable(showing))
   const picking = $derived(!phoneTabs && mine.length > 1)
-  const tooled = $derived(
-    holdable ||
-      foldsHere ||
-      showing === 'links' ||
-      showing === 'search' ||
-      (sidebarPart(showing)?.tools ?? []).some((tool) => tool.shown?.() ?? true),
-  )
   let headingWords = $state<(text: string) => string>()
   onMount(() => {
     import('@orden/markdown/escapes').then(
@@ -537,12 +533,16 @@
       </div>
     {/if}
 
-    <div
-      class="switch"
-      class:lone={!picking}
-      hidden={side === 'left' && !picking && (phoneTabs || !tooled)}
-      bind:clientWidth={rowWidth}
-    >
+    {#if side === 'left' && !phoneTabs}
+      <div class="find">
+        {#if showing !== 'search'}
+          <SearchButton field tip={shortcuts.tip('Search', 'app.palette')} onclick={onpalette} />
+        {/if}
+        {#if !picking}{@render tools()}{/if}
+      </div>
+    {/if}
+
+    <div class="switch" class:lone={!picking} hidden={side === 'left' && !picking} bind:clientWidth={rowWidth}>
       {#if picking}
         <div
           bind:this={tablist}
@@ -608,7 +608,7 @@
         </div>
       {/if}
 
-      {#if !phoneTabs}{@render tools()}{/if}
+      {#if side === 'right' || picking}{@render tools()}{/if}
     </div>
 
     <div class="stack" bind:this={stack}>
@@ -879,12 +879,16 @@
   :global([data-lights]) .head {
     padding-inline-start: var(--traffic-lights);
   }
+  .find,
   .switch {
     position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-1);
     padding: 0 var(--space-1) var(--space-2);
+  }
+  .find .tools:not(:has(button)) {
+    display: none;
   }
   .switch[hidden] {
     display: none;

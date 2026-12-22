@@ -55,6 +55,7 @@
         "e65e44179b": "2 at apps/desktop/src/lib/ui-controls/src/Swatches.svelte:37",
         "f11f4cd332": "34 at apps/desktop/src/lib/ui-controls/src/Hint.svelte:20",
         "f16d9273d1": "3 at apps/desktop/src/lib/faces/src/Avatar.svelte:36",
+        "f2535fbe3b": "2 at apps/desktop/src/lib/ui-kit/src/SearchButton.svelte:12",
         "f9a78741d5": "2 at apps/desktop/src/lib/ui-controls/src/Swatches.svelte:37"
       },
       "dark": {
@@ -98,6 +99,7 @@
         "c08aa3631e": "2 at apps/desktop/src/lib/ui-controls/src/Swatches.svelte:37",
         "c26642e978": "1 at apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte:324",
         "c3fa3d18b0": "2 at apps/desktop/src/lib/ui-controls/src/Swatches.svelte:37",
+        "c4d9f17ffc": "2 at apps/desktop/src/lib/ui-kit/src/SearchButton.svelte:12",
         "ce9063d17d": "2 at apps/desktop/src/lib/ui-controls/src/Swatches.svelte:37",
         "d08d7262bc": "13 at apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte:166",
         "d7a4ce3d24": "1 at apps/desktop/src/lib/note-head/src/NoteHead.svelte:85",

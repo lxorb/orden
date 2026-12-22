@@ -9,6 +9,7 @@ export { default as Cross } from './Cross.svelte'
 export { default as CountBadge } from './CountBadge.svelte'
 export { default as UnreadDot } from './UnreadDot.svelte'
 export { default as Facts } from './Facts.svelte'
+export { default as SearchButton } from './SearchButton.svelte'
 export { default as Sweep } from './Sweep.svelte'
 export { default as UnsavedDot } from './UnsavedDot.svelte'
 export { frameOf, paneCorners } from './pane-corners.svelte'
@@ -84,6 +85,7 @@ export {
   SEARCH_MARK,
   TASKS_MARK,
   TIME_MARK,
+  TRASH_X,
   UNARCHIVE_MARK,
 } from './panel-marks'
 export { default as Twist } from './Twist.svelte'
@@ -94,7 +96,6 @@ export { default as SharedMark } from './SharedMark.svelte'
 export { edgePeek, GRACE } from './edge-peek.svelte'
 export type { Spelling, Walk } from './list-keys'
 export { DIVIDER, isSubmenu, walkableRows } from './menu-item'
-export { TRASH_X } from './trash-x'
 export type { MenuAction, MenuEntry, MenuGroup, MenuItem, MenuRow } from './menu-item'
 export {
   aimsAt,

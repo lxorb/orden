@@ -92,15 +92,16 @@ describe('the panel tabs', () => {
     expect(two).not.toMatch(/class="switch[^"]*"[^>]*\shidden/)
     expect(phone).toMatch(/class="switch[^"]*"[^>]*\shidden/)
   })
-  test('keeps the row without a picker only for the panel tools it holds', () => {
+  test('and without a picker the panel tools stand beside Search, in no row of their own', () => {
     open('# Head\n')
     workspace.right = panels.PANELS.filter((one) => one !== 'ask')
     const html = drawn('ask')
     workspace.right = [...panels.STARTS_RIGHT]
     expect(html).not.toContain('role="tablist"')
-    expect(html).toMatch(/class="switch[^"]*\blone\b/)
-    expect(html).not.toMatch(/class="switch[^"]*"[^>]*\shidden/)
-    expect(html).toContain('data-tool="new-chat"')
+    expect(html).toMatch(/class="switch[^"]*"[^>]*\shidden/)
+    const beside = html.slice(html.indexOf('class="find'), html.indexOf('class="switch'))
+    expect(beside).toContain('aria-label="Search notes and commands"')
+    expect(beside).toContain('data-tool="new-chat"')
   })
   test('and a panel moved over is on the other side, at the end of its strip', () => {
     open('# Head\n')

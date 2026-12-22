@@ -17,6 +17,7 @@ export function boxOf(selector: string, inside: ParentNode = document): Point | 
   const box = found.getBoundingClientRect()
   return box.width || box.height ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
 }
+export const searchButton = () => boxOf('button[aria-label="Search notes and commands"]:not([inert] *)')
 export function onPlane(host: string, camera: { x: number; y: number; scale: number }, point: Point): Point | null {
   const found = document.querySelector(host)
   if (!found) return null

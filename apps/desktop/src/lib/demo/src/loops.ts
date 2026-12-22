@@ -29,7 +29,7 @@ import { flowScene } from './flow'
 import { bubblesScene } from './bubbles'
 import { browsing, scriptOf, turnsAt, working } from './ai'
 import { inkAt } from './ink'
-import { boxOf, onPlane, Pointer, type Stop } from './pointer'
+import { boxOf, onPlane, Pointer, searchButton, type Stop } from './pointer'
 import { keysOf, typedAt } from './motion'
 import type { Stage } from './run'
 import { PAGE, RIDE_DATA, ROOT, ROUTES, INTERVIEWS, SPEC } from './space'
@@ -231,17 +231,16 @@ export function loopScenes(stage: Stage, draw: Draw): Record<string, LoopScene |
             paletteWords.words = query
           }
         }
-        const search = () => boxOf('button[aria-label="Search notes and commands"]')
         const picked = () => boxOf('[role="option"][aria-selected="true"]')
         follow(phase, SEARCH, [
           { at: 0, to: rest },
           { at: 900 / SEARCH, to: rest },
-          { at: 1800 / SEARCH, to: search, press: true },
-          { at: 3400 / SEARCH, to: nudged(search, 60, 50) },
+          { at: 1800 / SEARCH, to: searchButton, press: true },
+          { at: 3400 / SEARCH, to: nudged(searchButton, 60, 50) },
           { at: 5600 / SEARCH, to: picked, press: true },
           { at: 7600 / SEARCH, to: rest },
-          { at: 9300 / SEARCH, to: search, press: true },
-          { at: 11000 / SEARCH, to: nudged(search, 50, 60) },
+          { at: 9300 / SEARCH, to: searchButton, press: true },
+          { at: 11000 / SEARCH, to: nudged(searchButton, 50, 60) },
           { at: 13800 / SEARCH, to: picked, press: true },
           { at: 15800 / SEARCH, to: rest },
           { at: 18300 / SEARCH, to: tabButton(() => stage.canvas), press: true },

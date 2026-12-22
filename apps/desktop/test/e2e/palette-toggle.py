@@ -53,10 +53,56 @@ def toggling(page: Page, scheme: str) -> None:
         wrong(f"[{scheme}] the palette came back on {typed!r}, not an empty field")
     page.keyboard.press("Escape")
     wait_for(page, f"!({UP})", f"[{scheme}] Escape to close it")
+EDGES = """
+() => {
+  const side = document.querySelector('aside[data-sidebar]:not(.right)')
+  const edges = (one, words) => {
+    const box = one.getBoundingClientRect()
+    const mark = one.querySelector('svg').getBoundingClientRect()
+    const said = document.createRange()
+    said.selectNodeContents(words)
+    return { left: box.left, right: box.right, height: box.height, mark: mark.left, icon: mark.width, words: said.getBoundingClientRect().left }
+  }
+  const search = side.querySelector('.find button.orden-field')
+  const row = side.querySelector('.row')
+  return [edges(search, [...search.childNodes].find((one) => one.textContent.trim())), edges(row, row.querySelector('.orden-row-label'))]
+}
+"""
+SEARCH = "button[aria-label='Search notes and commands']"
+def in_line(page: Page, at: str) -> None:
+    search, row = page.evaluate(EDGES)
+    say(f"[{at}] Search {search}, a row {row}")
+    off = {key: search[key] - row[key] for key in row if abs(search[key] - row[key]) > 0.1}
+    if off:
+        wrong(f"[{at}] Search is out of line with the rows under it: {off}")
+def pressing(page: Page, scheme: str, where: str) -> None:
+    page.locator(".cm-content").first.click()
+    page.locator(f"{where} {SEARCH}").click()
+    wait_for(page, UP, f"[{scheme}] the palette on Search in {where}")
+    if page.evaluate(WHERE) != "palette":
+        wrong(f"[{scheme}] the palette's field did not take the keyboard from Search in {where}")
+    DRIVE.shot(page, f"{scheme}-03-{where}")
+    shift_twice(page)
+    wait_for(page, f"!({UP})", f"[{scheme}] what Search in {where} opened gone on Shift twice")
+    wait_for(page, f"({WHERE})() === 'note'", f"[{scheme}] the keyboard back in the note after Search in {where}")
+def searching(page: Page, scheme: str) -> None:
+    page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
+    wait_for(page, "!document.querySelector('.column.shut:not(.right), .column.moving')", f"[{scheme}] the sidebar open")
+    in_line(page, scheme)
+    pressing(page, scheme, "aside")
+    if page.locator(f"header {SEARCH}").count():
+        wrong(f"[{scheme}] the title bar has a second Search while the sidebar shows one")
+    page.locator("aside [role=separator]").first.focus()
+    page.keyboard.press("Home")
+    wait_for(page, "document.querySelector('aside [role=separator]').getAttribute('aria-valuenow') === document.querySelector('aside [role=separator]').getAttribute('aria-valuemin')", f"[{scheme}] the narrowest sidebar")
+    in_line(page, f"{scheme} narrowest")
+    page.evaluate("() => window.ordenApp.workspace.toggleSidebar('left')")
+    pressing(page, scheme, "header")
 def drive(browser: Browser) -> None:
     for scheme in ("light", "dark"):
         page = DRIVE.page(browser, viewport={"width": 1180, "height": 800})
         DRIVE.open(page)
         toggling(page, scheme)
+        searching(page, scheme)
         page.context.close()
-raise SystemExit(DRIVE.run(drive, "Shift twice opens the palette and puts it away"))
+raise SystemExit(DRIVE.run(drive, "Shift twice and Search open the palette and Shift twice puts it away"))

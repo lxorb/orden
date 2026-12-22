@@ -70,7 +70,7 @@ describe('the button that opens the file list', () => {
     expect(squeezed).toContain(
       '{#if viewport.drawer || !shut} <SidebarToggle unseen={phoneTabs && swipeOpens()} /> {/if}',
     )
-    expect(titlebar.replace(/\s+/g, ' ')).toContain('{#if !sideHolds}{@render leftToggle()}{/if}')
+    expect(titlebar.replace(/\s+/g, ' ')).toContain('{#if !sideHolds} {@render leftToggle()}')
     expect(squeezed).toContain('{#if side === \'left\'} <div class="head"')
   })
 })
@@ -99,9 +99,9 @@ describe('the menu of the whole app', () => {
   })
 })
 describe('the search button', () => {
-  test('opens the palette, says its key on the tooltip, and is in both bars', () => {
-    expect(titlebar).toContain("{@attach shortcuts.tip('Search', 'app.palette')}")
-    expect(titlebar).toContain('onclick={() => onpalette()}')
+  test('opens the palette, says its key on the tooltip, and is in both bars and the sidebar', () => {
+    expect(titlebar).toContain("<SearchButton tip={shortcuts.tip('Search', 'app.palette')} onclick={onpalette} />")
+    expect(sidebar).toContain("<SearchButton field tip={shortcuts.tip('Search', 'app.palette')} onclick={onpalette} />")
     expect(titlebar.match(/\{@render searchGlyph\(\)\}/g) ?? []).toHaveLength(2)
   })
 })
