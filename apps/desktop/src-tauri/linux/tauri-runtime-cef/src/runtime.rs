@@ -478,6 +478,7 @@ pub struct Cef {
   enabled_features: Vec<String>,
   deep_link_schemes: Vec<String>,
   cache_path: Option<PathBuf>,
+  own_profile: PathBuf,
   api_version: Option<i32>,
   secret_storage: SecretStorage,
   profile_preferences: Vec<(String, serde_json::Value)>,
@@ -514,6 +515,7 @@ impl fmt::Debug for Cef {
       .field("enabled_features", &self.enabled_features)
       .field("deep_link_schemes", &self.deep_link_schemes)
       .field("cache_path", &self.cache_path)
+      .field("own_profile", &self.own_profile)
       .field("api_version", &self.api_version)
       .field("secret_storage", &self.secret_storage)
       .field("profile_preferences", &self.profile_preferences)
@@ -665,6 +667,12 @@ impl Cef {
   #[must_use]
   pub fn root_cache_path<P: AsRef<std::path::Path>>(mut self, path: P) -> Self {
     self.cache_path = Some(path.as_ref().to_path_buf());
+    self
+  }
+
+  #[must_use]
+  pub fn own_profile<P: Into<PathBuf>>(mut self, data_directory: P) -> Self {
+    self.own_profile = data_directory.into();
     self
   }
 
@@ -1284,6 +1292,7 @@ pub(crate) struct RuntimeContext<T: UserEvent> {
   /// [`cef::initialize`]. Per-webview `data_directory` profiles must resolve
   /// under this root for CEF request contexts to be accepted.
   pub(crate) cache_path: Arc<PathBuf>,
+  pub(crate) own_profile: Arc<PathBuf>,
   /// Chromium profile preferences the application asked for, applied to every
   /// webview's request context after the runtime's own defaults. See
   /// [`Cef::profile_preference`].
@@ -3207,6 +3216,7 @@ impl<T: UserEvent> CefRuntime<T> {
       enabled_features,
       deep_link_schemes,
       cache_path: cache_path_override,
+      own_profile,
       secret_storage,
       mut profile_preferences,
       mut global_preferences,
@@ -3515,6 +3525,7 @@ impl<T: UserEvent> CefRuntime<T> {
       app_wide_theme: Default::default(),
       cef_pump,
       cache_path: Arc::new(cache_path.clone()),
+      own_profile: Arc::new(own_profile),
       profile_preferences: Arc::new(profile_preferences),
       content_settings: Arc::new(content_settings),
       certificate_errors,

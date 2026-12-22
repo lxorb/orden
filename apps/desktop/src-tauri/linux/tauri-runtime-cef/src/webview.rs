@@ -758,6 +758,12 @@ impl<T: UserEvent> WinitCefApp<T> {
       );
     }
 
+    if pending.webview_attributes.data_directory.as_ref() != Some(&*context.own_profile) {
+      pending.uri_scheme_protocols.clear();
+      pending.ipc_handler = None;
+      pending.webview_attributes.initialization_scripts.clear();
+    }
+
     let initialization_scripts = initialization_scripts(&mut pending.webview_attributes);
     let uri_scheme_protocols: Arc<HashMap<_, _>> = Arc::new(
       pending
@@ -861,6 +867,12 @@ impl<T: UserEvent> WinitCefApp<T> {
           .and_then(|options| options.cursor_handler.clone()),
         handlers,
         sender: context.sender.clone(),
+        own_page: (!uri_scheme_protocols.is_empty()).then(|| {
+          Arc::new(request_handler::OwnPage::new(
+            pending.url.as_str(),
+            uri_scheme_protocols.keys(),
+          ))
+        }),
       });
 
     // If the bounds are not specified, default to the parent window's size and position.

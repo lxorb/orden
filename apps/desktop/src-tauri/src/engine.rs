@@ -35,6 +35,7 @@ pub(crate) fn cef_runtime() -> tauri_runtime_cef::Cef {
         .with_switches(chromium_quiet())
         .with_switches(asked);
     let mut engine = Cef::default()
+        .own_profile(orden_web_engine::APP_PROFILE)
         .sandbox(sandbox)
         .deep_link_schemes(settings.deep_link_schemes.clone())
         .on_unhosted_tab(orden_extensions::extensions::tabs::opened)
@@ -112,22 +113,16 @@ pub(crate) fn ui_window<'a, M: tauri::Manager<orden_base::Engine>>(
         tauri::WebviewWindowBuilder::from_config(manager, config)?.devtools(cfg!(debug_assertions));
     #[cfg(not(any(target_os = "macos", windows)))]
     let building = building.disable_drag_drop_handler();
-    let building = {
-        let _ = OWN_PROFILE.set(orden_web::engine::app_profile(manager.app_handle())?);
-        orden_web::page_scale::read_chosen(manager.app_handle());
-        orden_carry::kept::read_kept(manager.app_handle());
-        own_window(building)
-    };
-    Ok(building
+    orden_web::page_scale::read_chosen(manager.app_handle());
+    orden_carry::kept::read_kept(manager.app_handle());
+    Ok(own_window(building)
         .initialization_script(orden_carry::old_home::script())
         .initialization_script(orden_carry::old_engine::script()))
 }
 pub(crate) fn own_window<M: tauri::Manager<orden_base::Engine>>(
     building: tauri::WebviewWindowBuilder<'_, orden_base::Engine, M>,
 ) -> tauri::WebviewWindowBuilder<'_, orden_base::Engine, M> {
-    use tauri_runtime_cef::{RuntimeStyle, WebviewWindowBuilderCefExt as _};
-    let building = building
-        .browser_runtime_style(RuntimeStyle::Alloy)
+    own_profile(building)
         .initialization_script(orden_carry::kept::kept_script())
         .initialization_script(crate::window_drag::SCRIPT)
         .initialization_script(orden_web::page_drag::SCRIPT)
@@ -135,23 +130,16 @@ pub(crate) fn own_window<M: tauri::Manager<orden_base::Engine>>(
         .initialization_script(orden_system::region::script())
         .initialization_script(orden_web::page_scale::SCRIPT)
         .initialization_script(orden_web::keyboard::PRESS_SCRIPT)
-        .initialization_script(orden_web::page_scheme::SCRIPT);
-    match OWN_PROFILE.get() {
-        Some(profile) => building.data_directory(profile.clone()),
-        None => building,
-    }
+        .initialization_script(orden_web::page_scheme::SCRIPT)
 }
 pub(crate) fn own_profile<M: tauri::Manager<orden_base::Engine>>(
     building: tauri::WebviewWindowBuilder<'_, orden_base::Engine, M>,
 ) -> tauri::WebviewWindowBuilder<'_, orden_base::Engine, M> {
     use tauri_runtime_cef::{RuntimeStyle, WebviewWindowBuilderCefExt as _};
-    let building = building.browser_runtime_style(RuntimeStyle::Alloy);
-    match OWN_PROFILE.get() {
-        Some(profile) => building.data_directory(profile.clone()),
-        None => building,
-    }
+    building
+        .browser_runtime_style(RuntimeStyle::Alloy)
+        .data_directory(orden_web_engine::APP_PROFILE.into())
 }
-static OWN_PROFILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 pub(crate) fn zooms(
     page: orden_web::engine::Page,
     zooms: orden_web::engine::Zooms,

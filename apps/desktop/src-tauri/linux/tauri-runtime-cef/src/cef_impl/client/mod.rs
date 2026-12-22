@@ -114,6 +114,7 @@ wrap_with_args! {
     cursor_handler: Option<Arc<crate::CursorHandler>>,
     pub(crate) handlers: TauriCefBrowserClientHandlers<T>,
     sender: Sender<Message<T>>,
+    pub(crate) own_page: Option<Arc<request_handler::OwnPage>>,
   }
 
   impl Client {
@@ -147,6 +148,7 @@ wrap_with_args! {
           web_content_process_terminate_handler:
             self.handlers.web_content_process_terminate_handler.clone(),
           certificate_errors: self.context.certificate_errors,
+          own_page: self.own_page.clone(),
         },
       ))
     }
@@ -229,6 +231,7 @@ wrap_with_args! {
             web_content_process_terminate_handler: None,
           },
           sender: context.sender.clone(),
+          own_page: None,
         })
       });
       Some(TauriCefChildLifeSpanHandler::build(TauriCefChildLifeSpanHandlerArgs {

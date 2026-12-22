@@ -8,7 +8,9 @@ use cef::*;
 use tauri_runtime::{UserEvent, webview::DetachedWebview};
 
 use crate::{
-  cef_impl::client::TauriCefBrowserClient, runtime::CefRuntime, webview::CefWebviewDispatcher,
+  cef_impl::{client::TauriCefBrowserClient, request_handler::origin_of},
+  runtime::CefRuntime,
+  webview::CefWebviewDispatcher,
 };
 
 const IPC_MESSAGE_NAME: &str = "tauri:ipc";
@@ -113,10 +115,13 @@ wrap_render_process_handler! {
     fn on_context_created(
       &self,
       _browser: Option<&mut Browser>,
-      _frame: Option<&mut Frame>,
+      frame: Option<&mut Frame>,
       context: Option<&mut V8Context>,
     ) {
-      install_ipc_post_message(context);
+      let origin = frame.and_then(|frame| origin_of(&CefString::from(&frame.url()).to_string()));
+      if origin.as_deref() == Some("http://tauri.localhost") {
+        install_ipc_post_message(context);
+      }
     }
   }
 }
@@ -143,12 +148,12 @@ pub(crate) fn on_process_message_received<T: UserEvent>(
     return 1;
   };
 
-  let mut url = CefString::from(&args.string(0)).to_string();
-  if url.is_empty()
-    && let Some(frame) = frame
-  {
-    url = CefString::from(&frame.url()).to_string();
-  }
+  let Some(url) = frame
+    .map(|frame| CefString::from(&frame.url()).to_string())
+    .filter(|url| client.own_page.as_ref().is_some_and(|own| own.holds(url)))
+  else {
+    return 1;
+  };
   let body = CefString::from(&args.string(1)).to_string();
 
   if let Ok(request) = http::Request::builder().uri(url).body(body) {

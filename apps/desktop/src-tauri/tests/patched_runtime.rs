@@ -74,6 +74,31 @@ fn linux_builds_the_patched_copy_at_the_pinned_version() {
         "the copy is not tauri-runtime-cef {pinned}: move it with the pin"
     );
 }
+fn rust_under(folder: &Path, found: &mut Vec<PathBuf>) {
+    for path in fs::read_dir(folder).expect("a source folder").map(|one| one.expect("read").path())
+    {
+        if path.is_dir() {
+            rust_under(&path, found);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            found.push(path);
+        }
+    }
+}
+#[test]
+fn a_protocol_is_registered_in_one_place_alone() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut sources = Vec::new();
+    for folder in ["src", "crates", "linux/tauri-runtime-cef/src"] {
+        rust_under(&app.join(folder), &mut sources);
+    }
+    let serving: Vec<_> = sources
+        .iter()
+        .filter(|path| read(path).contains("register_scheme_handler_factory("))
+        .collect();
+    let one = root().join("src/cef_impl/request_context.rs");
+    assert_eq!(serving, [&one]);
+    assert_eq!(read(&one).matches("register_scheme_handler_factory(").count(), 1);
+}
 #[test]
 fn every_window_is_orden_s_and_none_chromium_s() {
     let runtime = read(&root().join("src/runtime.rs"));

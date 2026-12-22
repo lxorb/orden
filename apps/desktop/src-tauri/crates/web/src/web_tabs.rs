@@ -653,8 +653,8 @@ fn listening(app: &AppHandle, tab: &str, store: Option<String>, onward: Option<(
             crate::web_worlds::asking(&clearing, &hearing, &named, &holder);
             crate::downloads::follow(&clearing, &hearing, &holder);
             crate::web_dialog::signing_in(&clearing, &hearing, &named, &holder);
-            let cleared = crate::web_worlds::sent(&clearing, &scripts, move || drop(going));
-            orden_base::trace::mark(&format!("web tab: {}", cleared.said()));
+            let sent = crate::web_worlds::sent(&clearing, &scripts, move || drop(going));
+            orden_base::trace::mark(&format!("web tab: {}", sent.said()));
         });
     }
     let window = view.window().label().to_string();

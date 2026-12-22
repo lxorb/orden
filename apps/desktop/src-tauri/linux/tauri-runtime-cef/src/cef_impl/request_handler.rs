@@ -165,6 +165,60 @@ fn keep_encoding_declaration_first(document: &NodeRef, head: &NodeRef) {
   }
 }
 
+pub struct OwnPage {
+  origin: Option<String>,
+  hosts: Vec<String>,
+}
+
+impl OwnPage {
+  pub(crate) fn new<'a>(address: &str, schemes: impl Iterator<Item = &'a String>) -> Self {
+    Self {
+      origin: origin_of(address),
+      hosts: schemes.map(|scheme| format!("{scheme}.localhost")).collect(),
+    }
+  }
+
+  fn refuses(&self, address: &str, main_navigation: bool, initiator: &str) -> bool {
+    let served = Url::parse(address).is_ok_and(|url| {
+      url
+        .host_str()
+        .is_some_and(|host| self.hosts.iter().any(|own| own == host))
+    });
+    let own = self.origin.is_some()
+      && (origin_of(initiator) == self.origin
+        || (main_navigation && origin_of(address) == self.origin));
+    served && !own
+  }
+
+  pub(crate) fn holds(&self, address: &str) -> bool {
+    match &self.origin {
+      Some(own) => origin_of(address).as_ref() == Some(own),
+      None => address.starts_with("file:"),
+    }
+  }
+}
+
+pub(crate) fn origin_of(address: &str) -> Option<String> {
+  let origin = Url::parse(address).ok()?.origin();
+  origin.is_tuple().then(|| origin.ascii_serialization())
+}
+
+wrap_resource_request_handler! {
+  struct RefusedRequestHandler;
+
+  impl ResourceRequestHandler {
+    fn on_before_resource_load(
+      &self,
+      _browser: Option<&mut Browser>,
+      _frame: Option<&mut Frame>,
+      _request: Option<&mut Request>,
+      _callback: Option<&mut Callback>,
+    ) -> ReturnValue {
+      sys::cef_return_value_t::RV_CANCEL.into()
+    }
+  }
+}
+
 wrap_with_args! {
   wrap_request_handler => WebRequestHandlerArgs;
 
@@ -179,6 +233,7 @@ wrap_with_args! {
     drag_drop_state: Arc<Mutex<DragDropState>>,
     web_content_process_terminate_handler: Option<Arc<tauri_runtime::webview::OnWebContentProcessTerminateHandler>>,
     certificate_errors: crate::CertificateErrorPolicy,
+    own_page: Option<Arc<OwnPage>>,
   }
 
   impl RequestHandler {
@@ -263,7 +318,8 @@ wrap_with_args! {
       // Preserve the portable main-frame policy. Native observers receive only
       // admitted navigations, so a denied navigation cannot strand their barrier.
       if frame.is_main() != 0
-        && self.navigation_handler.as_ref().is_some_and(|handler| !handler(&url))
+        && (self.own_page.as_ref().is_some_and(|own_page| !own_page.holds(&url_str))
+          || self.navigation_handler.as_ref().is_some_and(|handler| !handler(&url)))
       {
         return 1;
       }
@@ -279,13 +335,23 @@ wrap_with_args! {
     fn resource_request_handler(
       &self,
       _browser: Option<&mut Browser>,
-      _frame: Option<&mut Frame>,
-      _request: Option<&mut Request>,
-      _is_navigation: ::std::os::raw::c_int,
+      frame: Option<&mut Frame>,
+      request: Option<&mut Request>,
+      is_navigation: ::std::os::raw::c_int,
       _is_download: ::std::os::raw::c_int,
-      _request_initiator: Option<&CefString>,
+      request_initiator: Option<&CefString>,
       _disable_default_handling: Option<&mut ::std::os::raw::c_int>,
     ) -> Option<ResourceRequestHandler> {
+      if let (Some(own_page), Some(request)) = (&self.own_page, request)
+        && own_page.refuses(
+          &CefString::from(&request.url()).to_string(),
+          is_navigation != 0 && frame.is_some_and(|frame| frame.is_main() == 1),
+          &request_initiator.map(ToString::to_string).unwrap_or_default(),
+        )
+      {
+        return Some(RefusedRequestHandler::new());
+      }
+
       // The handler only intercepts the drag-drop bridge requests; when the
       // bridge is disabled it would pass every request straight through, so skip
       // building (and cloning the context + state into) a handler that CEF calls
@@ -532,42 +598,13 @@ wrap_scheme_handler_factory! {
       _scheme_name: Option<&CefString>,
       _request: Option<&mut Request>,
     ) -> Option<ResourceHandler> {
-      let (webview_label, handler, initialization_scripts) = match browser {
-        Some(browser) => {
-          let id = browser.identifier();
-
-          // get handler from our regsitry based on browser ID and scheme
-          self
-            .registry
-            .lock()
-            .unwrap()
-            .get(&(id, self.scheme.clone()))
-            .cloned()?
-        }
-        // `browser`/`frame` are null for requests that do not originate from a
-        // browser: service worker (main script and update) fetches and
-        // CefURLRequest. Returning `None` here would fall through to the
-        // network service, where `{scheme}.localhost` resolves to loopback and
-        // the connection is refused — which is exactly how service worker
-        // registration on a custom-protocol origin used to fail with "An
-        // unknown error occurred when fetching the script.".
-        //
-        // Every registry entry for a given scheme wraps the same app-level
-        // `UriSchemeProtocolHandler`, so any live entry can serve the request;
-        // only the webview label differs, and asset serving does not depend on
-        // it. Initialization scripts are per-document injections, meaningless
-        // without a browser, so they are not applied on this path.
-        None => {
-          let (webview_label, handler, _) = self
-            .registry
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|((_, scheme), _)| *scheme == self.scheme)
-            .map(|(_, entry)| entry.clone())?;
-          (webview_label, handler, Arc::new(Vec::new()))
-        }
-      };
+      let id = browser?.identifier();
+      let (webview_label, handler, initialization_scripts) = self
+        .registry
+        .lock()
+        .unwrap()
+        .get(&(id, self.scheme.clone()))
+        .cloned()?;
 
       // A subframe navigation is the only case we can positively identify here, so anything
       // else (a null frame included) keeps the main frame behavior of injecting everything.
@@ -716,6 +753,52 @@ mod header_tests {
     assert_eq!(uri.host(), Some("localhost"));
     assert!(uri.path().starts_with("/a%20b%22c%3Cd%3E"), "{uri}");
     assert_eq!(request_uri("http://ipc.localhost/plugin%3Ax?y=1").path(), "/plugin%3Ax");
+  }
+}
+
+#[cfg(test)]
+mod own_page_tests {
+  use super::*;
+
+  #[test]
+  fn an_own_protocol_answers_the_page_of_its_window_and_no_frame_of_another_origin() {
+    let schemes = ["tauri", "ipc", "asset"].map(String::from);
+    let page = OwnPage::new("http://tauri.localhost/index.html", schemes.iter());
+    assert!(!page.refuses("http://tauri.localhost/", true, ""));
+    assert!(page.refuses("http://asset.localhost/x", true, "https://example.com"));
+    assert!(page.refuses("http://asset.localhost/x", true, ""));
+    for scheme in &schemes {
+      let address = format!("http://{scheme}.localhost/x?y=1");
+      assert!(!page.refuses(&address, false, "http://tauri.localhost"));
+      for other in [
+        "",
+        "null",
+        "file://",
+        "https://example.com",
+        "https://tauri.localhost",
+        "http://asset.localhost",
+        "http://tauri.localhost.example.com",
+        "chrome-extension://dbjlfjaacppnhejbdmdjclmlnfbnammi",
+      ] {
+        assert!(page.refuses(&address, false, other), "{other} reaches {address}");
+      }
+    }
+    assert!(!page.refuses("https://example.com/", false, "null"));
+    let printed = OwnPage::new("file:///tmp/a.html", schemes.iter());
+    assert!(printed.refuses("http://asset.localhost/x", true, "null"));
+    assert!(printed.holds("file:///tmp/a.html"));
+    assert!(!printed.holds("https://example.com/"));
+  }
+
+  #[test]
+  fn the_main_frame_of_an_own_window_stays_on_its_own_origin() {
+    let own = |address| OwnPage::new(address, [].iter());
+    let page = own("http://tauri.localhost/");
+    assert!(page.holds("http://tauri.localhost/?channel=beta"));
+    for away in ["https://example.com/", "http://asset.localhost/x.html", "data:text/html,x"] {
+      assert!(!page.holds(away), "{away}");
+    }
+    assert!(own("http://localhost:1420/").holds("http://localhost:1420/quick-add.html"));
   }
 }
 

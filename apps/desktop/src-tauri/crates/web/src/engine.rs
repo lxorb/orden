@@ -12,7 +12,6 @@ pub use orden_web_engine::internal;
 
 const ROOT: &str = orden_web_engine::ROOT;
 const STORE_PROFILE: &str = orden_web_engine::STORE_PROFILE;
-const APP_PROFILE: &str = orden_web_engine::APP_PROFILE;
 pub type Heard = Box<dyn Fn(&str, Option<&str>, &Value) + Send + Sync>;
 pub type Call =
     fn(&Webview, Option<&str>, &str, &Value, std::time::Duration) -> Result<Value, String>;
@@ -131,11 +130,6 @@ pub mod devtools {
 }
 pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = config_dir(app)?.join(ROOT);
-    made(&dir)?;
-    Ok(dir)
-}
-pub fn app_profile(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = root(app)?.join(APP_PROFILE);
     made(&dir)?;
     Ok(dir)
 }

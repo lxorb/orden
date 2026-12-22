@@ -1,11 +1,6 @@
 use serde_json::{json, Value};
 
 pub const WORLD: &str = "orden";
-const MARK: &str = "void 0";
-fn taken_back(last: &str) -> Option<std::ops::RangeInclusive<u32>> {
-    let last = last.trim().parse::<u32>().ok().filter(|one| *one > 0)?;
-    Some(1..=last)
-}
 fn registering(source: &str) -> String {
     json!({ "source": source, "worldName": WORLD }).to_string()
 }
@@ -79,22 +74,15 @@ fn in_frame(scripts: &str) -> [(&'static str, String); 4] {
     ]
 }
 #[derive(Default)]
-pub struct Cleared {
-    swept: bool,
-    counted: Option<usize>,
+pub struct Sent {
     ours: bool,
     frames: bool,
 }
-impl Cleared {
+impl Sent {
     pub fn said(&self) -> String {
-        let swept = match (self.swept, self.counted) {
-            (false, _) => "the runtime's scripts left in".to_string(),
-            (true, Some(count)) => format!("{count} of the runtime's scripts taken back"),
-            (true, None) => "the runtime's scripts taken back".to_string(),
-        };
         let ours = if self.ours { "in Orden's world" } else { "missing" };
         let frames = if self.frames { "" } else { ", not in other sites' frames" };
-        format!("{swept}, Orden's own {ours}{frames}")
+        format!("Orden's own scripts {ours}{frames}")
     }
 }
 pub use engine::{asking, sent, value};
@@ -109,7 +97,7 @@ mod engine {
 
     use super::{
         attached, attaching, bindings, context_of, evaluating, frame_of, in_frame, let_go,
-        registering, taken_back, world_in, Attached, Cleared, IN_THE_PAGE, MARK,
+        registering, world_in, Attached, Sent, IN_THE_PAGE,
     };
 
     const PATIENCE: Duration = Duration::from_secs(10);
@@ -154,28 +142,8 @@ mod engine {
         let params: Value = serde_json::from_str(params).ok()?;
         devtools::call(view, None, method, &params, PATIENCE).ok()
     }
-    pub fn sent(view: &Webview, scripts: &str, go_on: impl FnOnce()) -> Cleared {
+    pub fn sent(view: &Webview, scripts: &str, go_on: impl FnOnce()) -> Sent {
         let enabled = called(view, "Page.enable", "{}").is_some();
-        let taken = called(
-            view,
-            "Page.addScriptToEvaluateOnNewDocument",
-            &json!({ "source": MARK }).to_string(),
-        )
-        .and_then(|said| said.get("identifier")?.as_str().map(str::to_string))
-        .as_deref()
-        .and_then(taken_back)
-        .map(|every| {
-            every
-                .filter(|id| {
-                    called(
-                        view,
-                        "Page.removeScriptToEvaluateOnNewDocument",
-                        &json!({ "identifier": id.to_string() }).to_string(),
-                    )
-                    .is_some()
-                })
-                .count()
-        });
         for (method, params) in bindings() {
             let _ = called(view, method, &params.to_string());
         }
@@ -192,7 +160,7 @@ mod engine {
             );
         }
         go_on();
-        Cleared { swept: taken.is_some(), counted: taken, ours, frames }
+        Sent { ours, frames }
     }
     fn following(view: &Webview, scripts: &str) -> bool {
         let telling = view.clone();
@@ -238,32 +206,15 @@ mod engine {
 mod tests {
     use super::{
         attached, attaching, context_of, evaluating, frame_of, in_frame, let_go, registering,
-        taken_back, world_in, Attached, Cleared, IN_A_FRAME, IN_THE_PAGE, WORLD,
+        world_in, Attached, Sent, IN_A_FRAME, IN_THE_PAGE, WORLD,
     };
 
     #[test]
-    fn the_trace_says_what_was_taken_back_and_what_was_put_in() {
-        let all = Cleared { swept: true, counted: Some(14), ours: true, frames: true };
-        assert_eq!(
-            all.said(),
-            "14 of the runtime's scripts taken back, Orden's own in Orden's world"
-        );
-        let none = Cleared::default();
-        assert_eq!(
-            none.said(),
-            "the runtime's scripts left in, Orden's own missing, not in other sites' frames"
-        );
-    }
-    #[test]
-    fn every_script_up_to_the_marker_is_taken_back() {
-        assert_eq!(taken_back("7"), Some(1..=7));
-        assert_eq!(taken_back("1"), Some(1..=1));
-    }
-    #[test]
-    fn a_numbering_this_does_not_read_takes_nothing_back() {
-        for said in ["", "0", "-3", "{A1B2}", "7a", "4294967296"] {
-            assert_eq!(taken_back(said), None, "{said:?}");
-        }
+    fn the_trace_says_what_was_put_in() {
+        let all = Sent { ours: true, frames: true };
+        assert_eq!(all.said(), "Orden's own scripts in Orden's world");
+        let none = Sent::default();
+        assert_eq!(none.said(), "Orden's own scripts missing, not in other sites' frames");
     }
     #[test]
     fn orden_s_scripts_are_registered_in_orden_s_world_and_never_the_page_s() {
