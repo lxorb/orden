@@ -9,7 +9,7 @@
   import { viewport } from '../../ui-kit/src/api'
   import type { StoreTheme } from '../../theme-looks/src/api'
   import { FRAME, FULL_HEIGHT, miniatureCss, paletteCss, sampleHtml } from '../../theme-looks/src/api'
-  import { PAINT, store } from '../../theme-looks/src/api'
+  import { store } from '../../theme-looks/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
@@ -58,16 +58,6 @@
     void miniatureCss().then((css) => inject(STYLE_ID, css))
   })
   $effect(() => inject(PALETTE_ID, store.open ? paletteCss(store.themes) : ''))
-  $effect(() => {
-    const themes = store.shown
-    if (!store.open || !themes.length) return
-    const frame = requestAnimationFrame(() => {
-      if (!performance.getEntriesByName(`${PAINT}:index`).length) return
-      performance.measure(PAINT, `${PAINT}:index`)
-      performance.clearMarks(`${PAINT}:index`)
-    })
-    return () => cancelAnimationFrame(frame)
-  })
   function schemeOf(one: StoreTheme, wanted?: Scheme | null): Scheme {
     const shows = wanted ?? theme.current
     if (!one.variants.includes(shows)) return one.variants[0] ?? shows

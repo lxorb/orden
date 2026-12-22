@@ -135,9 +135,9 @@ describe('the page a note is read on', () => {
     expect(html).toContain('<abbr title="HyperText">HTML</abbr>')
     expect(html).toContain('<div class="callout callout-note" data-callout="note">')
   })
-  test('says how long it took, under a name a profiler can read', async () => {
-    performance.clearMeasures('orden:reading')
+  test('says how long it took, under a name a profiler can read, and keeps only the last one', async () => {
     await readingHtml(note('# One\n\nWords.\n'), 'light', true)
+    await readingHtml(note('# Two\n\nWords.\n'), 'light', true)
     expect(performance.getEntriesByName('orden:reading')).toHaveLength(1)
   })
 })

@@ -7,7 +7,6 @@ import type { Look } from '@orden/sync-core'
 
 type Order = 'newest' | 'name'
 const FRESH_FOR = 5 * 60 * 1000
-export const PAINT = 'orden:themes'
 export const GIVEN_THEMES = ['mono', 'newsprint', 'rose', 'solar', 'warm-paper'] as const
 export const RETIRED_THEMES = ['github', 'pixyll'] as const
 const GIVEN_KEY = 'orden:themes-given'
@@ -71,8 +70,6 @@ class Store {
       const response = await fetch(indexUrl(), { headers: { accept: 'application/json' } })
       if (!response.ok) throw new Error('could not reach the theme store')
       const body: unknown = await response.json()
-      performance.clearMarks(`${PAINT}:index`)
-      performance.mark(`${PAINT}:index`)
       this.themes = readIndex(body).filter((one) => !isBuiltIn(one.id) && !isRetired(one.id))
       this.fetchedAt = Date.now()
     } catch (error) {

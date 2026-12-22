@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createContext, runInContext } from 'node:vm'
 import { describe, expect, test } from 'vitest'
 import { entryOf, ORDEN_APPS, type OrdenApp } from '../app-build'
 
@@ -258,8 +259,10 @@ sys.modules["playwright.sync_api"] = api
 sys.path.insert(0, sys.argv[1])
 import phone_kit
 asked = json.loads(sys.argv[2])
+phone_kit.adb = lambda *args, check=True: asked["memory"] if args[1] == "dumpsys" else asked["rollups"].get(args[-1], "")
 print(json.dumps({
-  "pss": [phone_kit.pss(asked["memory"], one) for one in asked["pids"]],
+  "pss": [phone_kit.pss(one) for one in asked["pids"]],
+  "private": [phone_kit.private(one) for one in asked["pids"]],
   "ticks": [phone_kit.ticks(one) for one in asked["stats"]],
   "awake": phone_kit.held_awake(asked["power"], "so.orden.Orden", "10192"),
 }))
@@ -274,15 +277,11 @@ sys.modules["playwright.sync_api"] = api
 sys.path.insert(0, sys.argv[1])
 import phone_kit
 calls = []
-said = iter([
-  f"Total PSS by process:\\n {app * 1024:,}K: so.orden.Orden (pid 5619 / activities)\\n"
-  f" {page * 1024:,}K: com.google.android.webview:sandboxed_process0 (pid 5700)\\nTotal PSS by OOM adjustment:\\n"
-  for app, page in [(150, 60), (160, 40), (155, 50)]
-])
+weights = iter([] if sys.argv[2] == "smaps_rollup" else [150, 60, 160, 40, 155, 50])
 def adb(*args, check=True):
     calls.append(" ".join(args))
-    if args[:2] == ("shell", "dumpsys"):
-        return next(said)
+    if args[:2] == ("shell", "cat"):
+        return f"Private_Dirty:  {next(weights, 0) * 1024} kB\\n"
     if args[:2] == ("shell", "pidof"):
         return "5619\\n"
     if args[:2] == ("shell", "ps"):
@@ -300,7 +299,7 @@ phone_kit.harness.say = phone_kit.say = lambda words: None
 phone = phone_kit.Phone.__new__(phone_kit.Phone)
 phone.package, phone.page = "so.orden.Orden", Page()
 try:
-    weighed = phone.weighs()
+    weighed = phone.weighs(phone_kit.private)
     print(json.dumps({"calls": [one for one in calls if not one.startswith("shell pidof") and not one.startswith("shell ps")], "weighed": [round(one) for one in weighed]}))
 except SystemExit as stopped:
     print(json.dumps({"stopped": str(stopped)}))
@@ -326,17 +325,21 @@ phone_kit.say = lambda words: None
 phone = phone_kit.Phone.__new__(phone_kit.Phone)
 phone.gates, phone.notes = {}, {}
 opened, asked = [0], []
-weights = iter([(140.0, 45.0), (144.0, 47.0), (145.0, 48.0)])
-def weighs():
-    asked.append(opened[0])
+weights = iter([(140.0, 45.0), (64.0, 47.0), (65.0, 48.0)])
+def weighs(weight):
+    asked.append([weight.__name__, opened[0]])
     return next(weights)
 phone.weighs = weighs
 phone.memory(lambda: opened.__setitem__(0, opened[0] + 1))
 print(json.dumps({"asked": asked, "gates": phone.gates, "notes": phone.notes}))
 `
-function remembering(): { asked: number[]; gates: Record<string, number>; notes: Record<string, number> } {
+function remembering(): {
+  asked: [string, number][]
+  gates: Record<string, number>
+  notes: Record<string, number>
+} {
   return JSON.parse(execFileSync('python3', ['-c', REMEMBERING, E2E], { encoding: 'utf8' })) as {
-    asked: number[]
+    asked: [string, number][]
     gates: Record<string, number>
     notes: Record<string, number>
   }
@@ -364,24 +367,33 @@ try:
     found = phone.unnamed()
 except RuntimeError:
     found = None
-print(json.dumps({"found": found, "on": sorted(on)}))
+print(json.dumps({"found": found, "on": sorted(on), "feels": phone_kit.FEELS}))
 `
-function naming(refused = ''): { found: string[] | null; on: string[] } {
+function naming(refused = ''): { found: string[] | null; on: string[]; feels: string } {
   return JSON.parse(execFileSync('python3', ['-c', NAMING, E2E, refused], { encoding: 'utf8' })) as {
     found: string[] | null
     on: string[]
+    feels: string
   }
 }
 describe('what a phone drive leaves behind in the page it looks at (lxorb/orden-issues#2346)', () => {
   test('looking for controls without a name leaves the accessibility tree off, also when the page refuses it', () => {
-    expect(naming()).toEqual({ found: ['button'], on: [] })
-    expect(naming('Accessibility.getFullAXTree')).toEqual({ found: null, on: [] })
+    expect(naming()).toMatchObject({ found: ['button'], on: [] })
+    expect(naming('Accessibility.getFullAXTree')).toMatchObject({ found: null, on: [] })
   })
   test('the accessibility tree is asked for in one place, which turns it off again', () => {
     const drives = ['phone_kit', 'notes-phone', 'chat-phone', 'todo-phone', 'track-phone']
     const text = drives.map((one) => readFileSync(join(E2E, `${one}.py`), 'utf8')).join('\n')
     expect(text.match(/"\w+\.enable"/g)).toEqual(['"Accessibility.enable"'])
     expect(text.match(/Accessibility\.getFullAXTree/g)).toHaveLength(1)
+  })
+  test('a hundred touches listen with the same one function', () => {
+    const heard = new Set<unknown>()
+    const page = createContext({ addEventListener: (_kind: string, hear: unknown) => heard.add(hear) })
+    runInContext('var window = globalThis', page)
+    const { feels } = naming()
+    for (let at = 0; at < 100; at++) runInContext(feels, page)
+    expect(heard.size).toBe(1)
   })
 })
 describe('what a phone drive measures at night (#2286)', () => {
@@ -399,6 +411,11 @@ describe('what a phone drive measures at night (#2286)', () => {
       '    204,800K: Foreground',
       '        153,600K: so.orden.Orden (pid 5619 / activities)',
     ].join('\n'),
+    rollups: {
+      '/proc/5619/smaps_rollup':
+        '00400000-7ffd1000 ---p 00000000 00:00 0  [rollup]\nPss:  153600 kB\nPrivate_Clean:  40960 kB\nPrivate_Dirty:  61440 kB\nSwap:  18432 kB\nSwapPss:  1024 kB\n',
+      '/proc/5700/smaps_rollup': 'Pss:  51200 kB\nShared_Dirty:  9216 kB\nPrivate_Dirty:  30720 kB\nSwapPss:  0 kB\n',
+    },
     pids: [['5619', '5700'], ['5619'], ['1']],
     stats: [
       '5619 (so.orden.Orden) S 345 345 0 0 -1 1077952832 1 2 3 4 150 50 0 0 20 0 60 0 100',
@@ -418,16 +435,20 @@ describe('what a phone drive measures at night (#2286)', () => {
     execFileSync('python3', ['-c', NIGHTLY, E2E, JSON.stringify(asked)], { encoding: 'utf8' }),
   ) as {
     pss: number[]
+    private: number[]
     ticks: (number | null)[]
     awake: string[]
   }
   test('the memory an app holds is the total the phone sums up, in megabytes, of the app and its page', () => {
     expect(said.pss).toEqual([200, 150, 0])
   })
+  test('what grows is only the memory no other process shares, so an app that ends elsewhere on the phone adds nothing', () => {
+    expect(said.private).toEqual([91, 61, 0])
+  })
   test('each of its three readings follows a collection of the app and its page, and the middle one is kept', () => {
     const { calls, weighed } = weighing()
     expect(weighed).toEqual([155, 50])
-    const reads = calls.flatMap((one, at) => (one === 'shell dumpsys meminfo' ? [at] : []))
+    const reads = calls.flatMap((one, at) => (one === 'shell cat /proc/5619/smaps_rollup' ? [at] : []))
     expect(reads).toHaveLength(3)
     let from = 0
     for (const read of reads) {
@@ -441,23 +462,29 @@ describe('what a phone drive measures at night (#2286)', () => {
         'sleep 1',
         'sleep 2',
       ])
-      from = read + 1
+      expect(calls[read + 1]).toBe('shell cat /proc/5700/smaps_rollup')
+      from = read + 2
     }
+  })
+  test('a phone that will not say what a process holds stops the drive', () => {
+    expect(weighing('smaps_rollup').stopped).toContain('would not say how much memory the app and its page hold')
   })
   test('a page that will not collect its garbage stops the drive before it is weighed', () => {
     expect(weighing('HeapProfiler.collectGarbage').stopped).toContain(
       'would not collect its garbage before it is weighed',
     )
   })
-  test('growth is counted from after the first opens and closes, which fill caches once, and the total from before them', () => {
+  test('growth is counted once the engine has compiled what the opens and closes run, and the total from before them', () => {
     const { asked, gates, notes } = remembering()
-    expect(asked).toEqual([0, 10, 60])
+    expect(asked).toEqual([
+      ['pss', 0],
+      ['private', 160],
+      ['private', 210],
+    ])
     expect(gates).toEqual({ memoryPss: 185, memoryGrowth: 2 })
     expect(notes).toEqual({
       memoryAppPss: 140,
       memoryPagePss: 45,
-      memoryAppWarming: 4,
-      memoryPageWarming: 2,
       memoryAppGrowth: 1,
       memoryPageGrowth: 1,
     })

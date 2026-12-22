@@ -173,7 +173,6 @@
   "apps/desktop/src/lib/search/src/SearchPanel.svelte": 1,
   "apps/desktop/src/lib/session/src/slot.ts": 1,
   "apps/desktop/src/lib/settings/src/SettingsPanel.svelte": 1,
-  "apps/desktop/src/lib/settings/src/ThemeStore.svelte": 1,
   "apps/desktop/src/lib/share-sheet/src/shown.ts": 1,
   "apps/desktop/src/lib/sharing/src/joining.svelte.ts": 1,
   "apps/desktop/src/lib/sharing/src/protect/unlocking.ts": 1,

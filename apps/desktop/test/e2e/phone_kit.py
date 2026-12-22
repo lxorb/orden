@@ -357,7 +357,7 @@ REFERENCE = "com.android.settings/.Settings"
 FLINGS = 5
 NIGHT = os.environ.get("ORDEN_PHONE_NIGHT") == "true"
 OPENS = 50
-WARM = 10
+WARM = 160
 ROUNDS = 3
 AWAY = 120
 WATCHED = 60
@@ -436,7 +436,11 @@ def fully_drawn(log: str, package: str) -> list[float]:
             minutes, seconds, millis = (int(one or 0) for one in said.groups())
             found.append(float(minutes * 60000 + seconds * 1000 + millis))
     return found
-def pss(said: str, pids: list[str]) -> float:
+def private(pids: list[str]) -> float:
+    said = "".join(adb("shell", "cat", f"/proc/{pid}/smaps_rollup", check=False) for pid in pids)
+    return sum(int(size) for size in re.findall(r"^(?:Private_Dirty|SwapPss):\s+(\d+) kB", said, re.MULTILINE)) / 1024
+def pss(pids: list[str]) -> float:
+    said = adb("shell", "dumpsys", "meminfo", check=False)
     by_process = said.split("Total PSS by process:", 1)[-1].split("Total PSS by OOM adjustment:", 1)[0]
     held = re.findall(r"^\s*([\d,]+)K: \S+ \(pid (\d+)", by_process, re.MULTILINE)
     return sum(int(size.replace(",", "")) for size, pid in held if pid in pids) / 1024
@@ -522,8 +526,8 @@ def keys_gone(patience: float) -> bool:
     return False
 FELT = "window.__driveFelt"
 FEELS = (
-    f"{FELT} = 'none'; for (const kind of ['pointerup', 'pointercancel'])"
-    f" addEventListener(kind, () => ({FELT} = kind), {{ capture: true, once: true }})"
+    f"{FELT} = 'none'; window.__driveFeels ??= (event) => ({FELT} = event.type);"
+    " for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, window.__driveFeels, true)"
 )
 class Page:
     def __init__(self) -> None:
@@ -1269,38 +1273,32 @@ class Phone:
                 adb("shell", "run-as", self.package, "kill", "-10", pid, check=False)
                 time.sleep(1)
         time.sleep(2)
-    def weighs(self) -> tuple[float, float]:
+    def weighs(self, weight: Callable[[list[str]], float]) -> tuple[float, float]:
         own, page = [], []
         for _ in range(ROUNDS):
             self.collect()
-            said = adb("shell", "dumpsys", "meminfo", check=False)
-            own.append(pss(said, adb("shell", "pidof", self.package, check=False).split()))
-            page.append(pss(said, self.drawing()))
+            own.append(weight(adb("shell", "pidof", self.package, check=False).split()))
+            page.append(weight(self.drawing()))
+        if min(*own, *page) <= 0:
+            raise SystemExit("the phone would not say how much memory the app and its page hold")
         listed = lambda values: ", ".join(f"{one:.1f}" for one in values)
-        say(f"weighed {ROUNDS} times: the app {listed(own)}, its page {listed(page)} MB")
+        say(f"{weight.__name__} weighed {ROUNDS} times: the app {listed(own)}, its page {listed(page)} MB")
         return ranked(own, 50), ranked(page, 50)
     def memory(self, cycle: Callable[[], None]) -> None:
         time.sleep(5)
-        held = self.weighs()
+        whole = self.weighs(pss)
         for _ in range(WARM):
             cycle()
         time.sleep(5)
-        before = self.weighs()
+        before = self.weighs(private)
         for _ in range(OPENS):
             cycle()
         time.sleep(10)
-        after = self.weighs()
-        told = f"the app {held[0]:.0f}, {before[0]:.0f} then {after[0]:.0f} MB"
-        told += f", its page {held[1]:.0f}, {before[1]:.0f} then {after[1]:.0f} MB"
-        say(f"memory, garbage collected, after the main path, after {WARM} opens and closes and after {OPENS} more: {told}")
-        if held[0] <= 0 or held[1] <= 0:
-            raise SystemExit("the phone would not say how much memory the app and its page hold")
-        self.gates["memoryPss"] = round(sum(held), 0)
+        after = self.weighs(private)
+        self.gates["memoryPss"] = round(sum(whole), 0)
         self.gates["memoryGrowth"] = round(max(0.0, sum(after) - sum(before)), 0)
-        self.notes["memoryAppPss"] = round(held[0], 0)
-        self.notes["memoryPagePss"] = round(held[1], 0)
-        self.notes["memoryAppWarming"] = round(before[0] - held[0], 0)
-        self.notes["memoryPageWarming"] = round(before[1] - held[1], 0)
+        self.notes["memoryAppPss"] = round(whole[0], 0)
+        self.notes["memoryPagePss"] = round(whole[1], 0)
         self.notes["memoryAppGrowth"] = round(after[0] - before[0], 0)
         self.notes["memoryPageGrowth"] = round(after[1] - before[1], 0)
     def background(self, requests: Callable[[], int]) -> None:

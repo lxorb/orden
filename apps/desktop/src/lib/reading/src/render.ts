@@ -58,6 +58,7 @@ export async function readingHtml(note: Note, scheme: Scheme, trusted: boolean, 
     note,
     drawn,
   )
+  performance.clearMeasures(MEASURE)
   performance.measure(MEASURE, { start: at, detail: { bytes: note.text.length } })
   return html
 }
