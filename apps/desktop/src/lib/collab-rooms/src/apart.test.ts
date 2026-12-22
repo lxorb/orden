@@ -6,14 +6,19 @@ import { apart } from './apart'
 import { record } from '../../sync-mirror/src/api'
 
 const wrote: { command: string; path: string; content: string }[] = []
-const odd = new Set<string>()
+const disk = new Map<string, string | null>()
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args: Record<string, unknown>) => {
-    wrote.push({ command, path: text(args.path), content: text(args.content) })
-    if (command === 'read_note') return Promise.reject(new Error('no such file'))
-    if (command === 'file_there') return Promise.resolve(odd.has(text(args.path)) && 'odd bytes')
-    if (command === 'trash_item') odd.delete(text(args.path))
+    const path = text(args.path)
+    wrote.push({ command, path, content: text(args.content) })
+    const words = disk.get(path) ?? null
+    if (command === 'read_note') return words === null ? Promise.reject(new Error('no words')) : Promise.resolve(words)
+    if (command === 'file_there') return Promise.resolve(disk.has(path))
+    if (command === 'write_note') {
+      if (args.was === 'none' && disk.has(path)) return Promise.resolve('changed')
+      disk.set(path, text(args.content))
+    }
     return Promise.resolve(undefined)
   }),
   joinPath: (...parts: string[]) => parts.join('/'),
@@ -25,7 +30,7 @@ const THEIRS = '# Plan\n\nwhat the room holds\n'
 describe('a device and the room that each wrote while apart', () => {
   beforeEach(() => {
     wrote.length = 0
-    odd.clear()
+    disk.clear()
     record.forgetEverything()
   })
   test("keeps the room's copy beside the note and then offers its own", async () => {
@@ -35,12 +40,11 @@ describe('a device and the room that each wrote while apart', () => {
     ])
     expect(record.clashes).toEqual([])
   })
-  test("writes over a file that will not read under the room's copy's name only as read, which the backend sets aside first (lxorb/orden-issues#2240)", async () => {
-    odd.add(conflictPath(NOTE.path))
-    expect(await apart('both', NOTE, THEIRS)).toBe('offer')
-    expect(wrote.filter((one) => one.command !== 'read_note' && one.command !== 'file_there')).toEqual([
-      { command: 'write_note', path: conflictPath(NOTE.path), content: THEIRS },
-    ])
+  test("keeps each of three rooms' copies on one day, past a file of the same name that will not read (lxorb/orden-issues#2492)", async () => {
+    disk.set(conflictPath(NOTE.path), null)
+    const copies = ['one\n', 'two\n', 'three\n']
+    for (const words of [...copies, 'three\n']) expect(await apart('both', NOTE, words)).toBe('offer')
+    expect([...disk.values()]).toEqual([null, ...copies])
   })
   test('lets the later copy stand for the rule that says so', async () => {
     expect(await apart('newest', NOTE, THEIRS)).toBe('take')

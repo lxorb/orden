@@ -10,7 +10,7 @@ import {
   RootLeft,
 } from '../../platform/src/api'
 import { fileStamp, type Mirror } from './mirror'
-import { writeDown } from './write-down'
+import { keepBeside, writeDown } from './write-down'
 
 export async function present(path: string): Promise<boolean> {
   const read = await invokeArriving<string>('read_note', { path }).then(
@@ -45,8 +45,10 @@ export class Root {
     await writeDown(path, content, was)
     await this.stands()
   }
-  async writeOver(path: string, content: string): Promise<void> {
-    await this.write(path, content, await this.look(path))
+  async keepBeside(path: string, theirs: string): Promise<void> {
+    await this.stands()
+    await keepBeside(path, theirs)
+    await this.stands()
   }
   async remove(token: string, path: string, id: string): Promise<boolean> {
     const absent = absentFrom(this.mirror.rootId, await rootIdentity(this.mirror.root))

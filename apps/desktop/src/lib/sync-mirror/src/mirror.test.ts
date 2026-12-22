@@ -1150,18 +1150,6 @@ describe('words arriving from the account', () => {
     expect(conflicts()).toHaveLength(1)
     expect(fake.disk.get(`${ROOT}/note.md`)).toBe('base\nwritten here\n')
   })
-  test('do not land on a conflict copy from earlier the same day', async () => {
-    const { mirror, id } = await paired('note.md', 'base\n')
-    fake.disk.set(`${ROOT}/note.md`, 'base\nwritten here\n')
-    fake.editRemote(id, 'base\nthe first thing they said\n')
-    await pull(mirror, 'token', NOBODY)
-    fake.editRemote(id, 'base\nthe second thing they said\n')
-    await pull(mirror, 'token', NOBODY)
-    const copy = conflicts()[0] ?? ''
-    expect(conflicts()).toHaveLength(1)
-    expect(fake.disk.get(copy)).toBe('base\nthe second thing they said\n')
-    expect(fake.history.get(copy)).toEqual(['base\nthe first thing they said\n'])
-  })
   test('keep a version when a canvas is merged into the file', async () => {
     const drawn = (mark: string) =>
       `{\n\t"nodes": [],\n\t"edges": [],\n\t"orden": {\n\t\t"version": 1,\n\t\t"ink": [{ "id": "${mark}", "tool": "pen", "color": "1", "size": 6, "points": [0, 0, 0.5, 0, 0, 0, 4, 4, 0.5, 0, 0, 8] }],\n\t\t"at": { "${mark}": 1000 }\n\t}\n}\n`

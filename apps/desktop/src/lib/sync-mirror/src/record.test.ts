@@ -191,15 +191,13 @@ describe('taking the other copy', () => {
   })
 })
 describe('keeping both', () => {
-  test('keeps what was already at the second copy’s name as a version', async () => {
+  test('writes the other copy beside the note as a new file, and nothing else', async () => {
     held([aClash('/Work/Plan.md')])
     await record.settle(record.clashes[0]!, 'both')
-    const copy = conflictPath('/Work/Plan.md')
-    expect(invoked.filter(({ command }) => command !== 'read_note')).toEqual([
-      { command: 'snapshot_note', path: copy },
-      { command: 'write_note', path: copy },
+    expect(invoked).toEqual([
+      { command: 'create_folder', path: '/Work' },
+      { command: 'write_note', path: conflictPath('/Work/Plan.md') },
     ])
-    expect(invoked[0]).toEqual({ command: 'read_note', path: copy })
   })
 })
 describe('a note asked about again', () => {

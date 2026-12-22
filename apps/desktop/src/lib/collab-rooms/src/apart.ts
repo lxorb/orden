@@ -1,4 +1,3 @@
-import { conflictPath } from '@orden/markdown/paths'
 import { type ConflictRule, record, writingDown } from '../../sync-mirror/src/api'
 
 export type Settling = 'offer' | 'take' | 'wait'
@@ -20,7 +19,6 @@ export async function apart(rule: ConflictRule, note: Apart, theirs: string): Pr
     })
     return 'wait'
   }
-  const { writeOver } = await writingDown()
-  await writeOver(conflictPath(note.path), theirs)
+  await (await writingDown()).keepBeside(note.path, theirs)
   return 'offer'
 }

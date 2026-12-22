@@ -99,6 +99,7 @@ test('only this module writes a file by save_asset, write_bytes or write_highlig
 test('a free name is only a first try: no file both picks a name and writes plainly, but those named here, each for its reason (a ratchet: it only narrows)', () => {
   const lib = join(import.meta.dirname, '../..')
   const allowed: Record<string, string> = {
+    'sync-mirror/src/write-down.ts': 'keepBeside writes only where nothing is, and steps on when refused',
     'views/src/running.ts': 'reads the list for a name; writeFile rewrites the template that is there',
     'web-backend/src/web/commands.ts': 'is the browser store, whose claim is the one this rule leans on',
     'web-tab/src/convert.ts': 'writeFile rewrites the note that became a website',
@@ -108,8 +109,9 @@ test('a free name is only a first try: no file both picks a name and writes plai
     'workspace/src/undoing.ts':
       'renames with rename_note, which never replaces; its writes rewrite notes that are there',
   }
-  const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(/
-  const writes = /\bwrite(File|Bytes|InTurn|Taking)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
+  const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\bconflictPath\(/
+  const writes =
+    /\bwrite(File|Bytes|InTurn|Taking|Down)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))

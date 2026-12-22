@@ -1,6 +1,5 @@
 import { isOwnFile as carriedOwn, OWN_FILE as INBOX_PATH, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
-import { conflictPath } from '@orden/markdown/paths'
 import { inForeignCopy, hash32, isEntryId, syncDeletes } from '@orden/sync-core'
 import { api, ApiError, type RemoteNote, type SpaceFile } from '../../accounts/src/api'
 import {
@@ -374,7 +373,7 @@ async function pulled(there: Root, mirror: Mirror, token: string, joined: Joined
             wrote()
             continue
           }
-          if (rule === 'both') await there.writeOver(conflictPath(target), content)
+          if (rule === 'both') await there.keepBeside(target, content)
           wrote()
           continue
         }
@@ -1353,7 +1352,7 @@ async function keepBoth(
       return
     }
   } else {
-    await there.writeOver(conflictPath(here), sent)
+    await there.keepBeside(here, sent)
   }
   const { note } = await api.writeNote(token, tracked.id, place, ours, theirs.version)
   mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }

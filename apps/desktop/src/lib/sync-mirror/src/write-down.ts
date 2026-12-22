@@ -1,4 +1,5 @@
 import { ChangedSince, needPort, wasOf, type Read } from '@orden/contracts'
+import { conflictPath, numbered } from '@orden/markdown/paths'
 import {
   answered,
   invokeArriving,
@@ -33,6 +34,19 @@ export async function writeDown(path: string, content: string, was: Read) {
     throw error instanceof ChangedSince ? error : new NotWritten(path, error)
   })
 }
-export const writeOver = async (path: string, content: string) => writeDown(path, content, await look(path))
+export async function keepBeside(path: string, theirs: string): Promise<void> {
+  const beside = conflictPath(path)
+  for (let counter = 1; ; counter += 1) {
+    const at = numbered(beside, counter)
+    try {
+      await writeDown(at, theirs, { kind: 'gone' })
+      return
+    } catch (error) {
+      if (!(error instanceof ChangedSince)) throw error
+    }
+    const held = await look(at)
+    if (held.kind === 'text' && held.text === theirs) return
+  }
+}
 export const removedAsRead = (path: string, was: Read, to: 'gone' | 'bin', how?: { arrived: true }) =>
   holding(path, () => answered([path], () => removedOver(path, was, to, how)))

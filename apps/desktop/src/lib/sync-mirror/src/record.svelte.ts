@@ -91,18 +91,15 @@ class Record {
     if (elsewhere) {
       log('warn', 'sync: a note waiting to be settled has gone, so its other copy is kept beside')
       if (answer !== 'mine') {
-        const [{ conflictPath }, { writeOver }] = await Promise.all([
-          import('@orden/markdown/paths'),
-          import('./write-down'),
-        ])
-        await writeOver(conflictPath(path), clash.theirs)
+        const { keepBeside } = await import('./write-down')
+        await keepBeside(path, clash.theirs)
       }
       this.forget(clash.path)
       return
     }
     if (answer === 'theirs') {
-      const { writeOver } = await import('./write-down')
-      await writeOver(path, clash.theirs)
+      const { writeDown } = await import('./write-down')
+      await writeDown(path, clash.theirs, await look(path))
       await needPort('sync.workspace').wroteHere(path)
     }
     if (answer === 'both' && isWebTarget(path)) {
@@ -117,11 +114,8 @@ class Record {
         await needPort('sync.workspace').wroteHere(path)
       }
     } else if (answer === 'both') {
-      const [{ conflictPath }, { writeOver }] = await Promise.all([
-        import('@orden/markdown/paths'),
-        import('./write-down'),
-      ])
-      await writeOver(conflictPath(path), clash.theirs)
+      const { keepBeside } = await import('./write-down')
+      await keepBeside(path, clash.theirs)
     }
     this.forget(clash.path)
     if (followed) void notes.moved(recorded, path)
