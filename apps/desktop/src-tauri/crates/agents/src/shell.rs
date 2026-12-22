@@ -334,10 +334,17 @@ fn tray(app: &AppHandle, on: bool, agents: bool, words: &Words) {
         built = built.icon(icon).icon_as_template(true);
     }
     #[cfg(windows)]
-    if let Some(icon) = app.default_window_icon() {
-        built = built.icon(icon.clone());
+    if let Some(icon) = taskbar_mark(app) {
+        built = built.icon(icon);
     }
     let _ = built.build(app);
+}
+#[cfg(windows)]
+fn taskbar_mark(app: &AppHandle) -> Option<tauri::image::Image<'static>> {
+    let scale = app.primary_monitor().ok().flatten().map_or(1.0, |screen| screen.scale_factor());
+    let icon = tauri::LogicalSize::new(16, 16).to_physical::<u32>(scale);
+    let app_icon = tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
+    tauri::image::Image::from_icon_resource(app_icon, icon.width, icon.height).ok()
 }
 #[cfg(any(test, target_os = "macos"))]
 fn menu_bar_mark() -> Option<tauri::image::Image<'static>> {

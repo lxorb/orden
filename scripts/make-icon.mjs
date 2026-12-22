@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { GRID, INK, inSquircle, onBars, png, wash } from './mark.mjs'
+import { GRID, INK, inSquircle, onBars, png, wash, windowsIcon } from './mark.mjs'
 
 const TAURI = 'apps/desktop/src-tauri'
 const ICONS = join(TAURI, 'icons')
@@ -51,8 +51,9 @@ fan(master, desktop)
 fan(join(work, 'mac.png'), mac)
 fan(join(work, 'mobile.json'), mobile)
 for (const file of readdirSync(desktop)) {
-  if (file.endsWith('.png') || file === 'icon.ico') copyFileSync(join(desktop, file), join(ICONS, file))
+  if (file.endsWith('.png')) copyFileSync(join(desktop, file), join(ICONS, file))
 }
+writeFileSync(join(ICONS, 'icon.ico'), windowsIcon())
 copyFileSync(join(mac, 'icon.icns'), join(ICONS, 'icon.icns'))
 for (const platform of ['ios', 'android']) {
   rmSync(join(ICONS, platform), { recursive: true, force: true })

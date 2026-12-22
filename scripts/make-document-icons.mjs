@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { BLUSH, INK, SKY } from './mark.mjs'
+import { BLUSH, ico, INK, SKY } from './mark.mjs'
 
 const OUT = 'apps/desktop/src-tauri/icons/documents'
 const TYPES = {
@@ -110,24 +110,6 @@ function svg({ label: text }, variant) {
     '</svg>',
     '',
   ].join('\n')
-}
-function ico(images) {
-  const head = Buffer.alloc(6 + 16 * images.length)
-  head.writeUInt16LE(0, 0)
-  head.writeUInt16LE(1, 2)
-  head.writeUInt16LE(images.length, 4)
-  let offset = head.length
-  images.forEach(([size, data], i) => {
-    const at = 6 + 16 * i
-    head[at] = size >= 256 ? 0 : size
-    head[at + 1] = size >= 256 ? 0 : size
-    head.writeUInt16LE(1, at + 4)
-    head.writeUInt16LE(32, at + 6)
-    head.writeUInt32LE(data.length, at + 8)
-    head.writeUInt32LE(offset, at + 12)
-    offset += data.length
-  })
-  return Buffer.concat([head, ...images.map(([, data]) => data)])
 }
 function icns(entries) {
   const parts = entries.map(([type, data]) => {

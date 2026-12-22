@@ -8,14 +8,17 @@ const T = 136
 const GAP = 22
 const A = 248
 const B = 776
-const M = B - T
 const R = 34
-const BARS = [
-  [A, A, M - GAP, A + T],
-  [M, A, B, M - GAP],
-  [A + T + GAP, M, B, B],
-  [A, A + T + GAP, A + T, B],
-]
+const barsOf = (a, b, t) => {
+  const m = b - t
+  return [
+    [a, a, m - GAP, a + t],
+    [m, a, b, m - GAP],
+    [a + t + GAP, m, b, b],
+    [a, a + t + GAP, a + t, b],
+  ]
+}
+const BARS = barsOf(A, B, T)
 function inRoundedRect(x, y, [x0, y0, x1, y1]) {
   if (x < x0 || x > x1 || y < y0 || y > y1) return false
   const cx = Math.min(Math.max(x, x0 + R), x1 - R)
@@ -27,6 +30,11 @@ export function onBars(x, y, size = GRID) {
   const gx = GRID / 2 + (x - GRID / 2) * k
   const gy = GRID / 2 + (y - GRID / 2) * k
   return BARS.some((bar) => inRoundedRect(gx, gy, bar))
+}
+function onBarsOfPixels(pixels) {
+  const whole = (v) => (Math.round((v * pixels) / GRID) * GRID) / pixels
+  const bars = barsOf(whole(A), whole(B), whole(T))
+  return (x, y) => bars.some((bar) => inRoundedRect(x, y, bar))
 }
 export function inSquircle(x, y, size = GRID) {
   const a = size / 2
@@ -110,6 +118,24 @@ function indexed(size, rgba) {
     return encode(size, 3, raw, palette, alpha)
   }
 }
+export function ico(images) {
+  const head = Buffer.alloc(6 + 16 * images.length)
+  head.writeUInt16LE(0, 0)
+  head.writeUInt16LE(1, 2)
+  head.writeUInt16LE(images.length, 4)
+  let offset = head.length
+  images.forEach(([size, data], i) => {
+    const at = 6 + 16 * i
+    head[at] = size >= 256 ? 0 : size
+    head[at + 1] = size >= 256 ? 0 : size
+    head.writeUInt16LE(1, at + 4)
+    head.writeUInt16LE(32, at + 6)
+    head.writeUInt32LE(data.length, at + 8)
+    head.writeUInt32LE(offset, at + 12)
+    offset += data.length
+  })
+  return Buffer.concat([head, ...images.map(([, data]) => data)])
+}
 const SS = 4
 export function png(size, at, { grey = false, small = false, opaque = false } = {}) {
   const rgba = Buffer.alloc(size * size * 4)
@@ -148,4 +174,11 @@ export function png(size, at, { grey = false, small = false, opaque = false } = 
     }
   }
   return encode(size, grey ? 4 : opaque ? 2 : 6, raw)
+}
+export function windowsIcon() {
+  const drawn = [32, 16, 20, 24, 28, 40, 48, 64, 256].map((size) => {
+    const bars = onBarsOfPixels(size)
+    return [size, png(size, (x, y) => (inSquircle(x, y) ? (bars(x, y) ? INK : wash(x, y)) : null))]
+  })
+  return ico(drawn)
 }

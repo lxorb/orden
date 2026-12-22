@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
+import { windowsIcon } from '../../../scripts/mark.mjs'
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const TAURI = join(ROOT, 'apps/desktop/src-tauri')
@@ -93,6 +94,12 @@ describe('the desktop icons', () => {
       expect(icon.alpha(0, 0), file).toBe(0)
       expect(icon.alpha(icon.size >> 1, icon.size >> 1), file).toBe(255)
     }
+  })
+  test('the Windows icon is drawn for each size the taskbar shows it at', () => {
+    const bytes = readFileSync(join(ICONS, 'icon.ico'))
+    const sizes = Array.from({ length: bytes.readUInt16LE(4) }, (_, i) => bytes.readUInt8(6 + 16 * i))
+    expect(sizes).toEqual(expect.arrayContaining([16, 20, 24, 28, 32, 40, 48]))
+    expect(bytes.equals(windowsIcon())).toBe(true)
   })
 })
 describe('the document icons', () => {
