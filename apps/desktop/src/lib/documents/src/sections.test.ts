@@ -1,5 +1,6 @@
+import { EditorState, SharedDoc } from '@orden/editor'
 import { describe, expect, test } from 'vitest'
-import { scanHeadings } from './api'
+import { type Heading, scanHeadings } from './api'
 import { moveSection, movesSection, sectionSpan } from './sections'
 
 const NOTE = ['# One', 'first', '', '## Under one', 'nested', '', '# Two', 'second', ''].join('\n')
@@ -45,10 +46,10 @@ describe('which moves are moves at all', () => {
 })
 describe('moving one', () => {
   test('down the list puts it after the section it was dropped on', () => {
-    expect(moved(NOTE, 0, 2)).toBe('# Two\nsecond\n# One\nfirst\n\n## Under one\nnested\n\n')
+    expect(moved(NOTE, 0, 2)).toBe('# Two\nsecond\n\n# One\nfirst\n\n## Under one\nnested\n')
   })
   test('up the list puts it in front of the section it was dropped on', () => {
-    expect(moved(NOTE, 2, 0)).toBe('# Two\nsecond\n# One\nfirst\n\n## Under one\nnested\n\n')
+    expect(moved(NOTE, 2, 0)).toBe('# Two\nsecond\n\n# One\nfirst\n\n## Under one\nnested\n')
   })
   test('takes the whole of it, children and all', () => {
     const out = moved(NOTE, 0, 2) ?? ''
@@ -60,9 +61,14 @@ describe('moving one', () => {
     const out = moved(NOTE, 1, 2) ?? ''
     expect(scanHeadings(out).map((one) => one.text)).toEqual(['One', 'Two', 'Under one'])
   })
-  test('and never leaves a section running into the one below it', () => {
+  test('and leaves the blank lines and the end of the note where they were, whichever way it went', () => {
     const note = '# One\nfirst\n\n# Two\nsecond'
-    expect(moved(note, 1, 0)).toBe('# Two\nsecond\n# One\nfirst\n\n')
+    expect(moved(note, 1, 0)).toBe('# Two\nsecond\n\n# One\nfirst')
+    expect(moved(note, 0, 1)).toBe('# Two\nsecond\n\n# One\nfirst')
+  })
+  test('so an underlined heading is not taken into the words it lands behind', () => {
+    const out = moved('One\n===\nfirst\n\n# Two\nsecond', 0, 1) ?? ''
+    expect(scanHeadings(out).map((one) => one.text)).toEqual(['Two', 'One'])
   })
   test('as two edits, so nothing outside them is rewritten', () => {
     const headings = scanHeadings(NOTE)
@@ -93,6 +99,71 @@ describe('the caret', () => {
     const out = moved(NOTE, 2, 0) ?? ''
     expect(out.slice(made!.caret, made!.caret + 5)).toBe('first')
   })
+})
+const KINDS = ['# line ', '## line ', 'line ', '']
+function* notes(): Generator<string> {
+  for (let length = 2; length <= 5; length++) {
+    for (let nth = 0; nth < KINDS.length ** length; nth++) {
+      yield Array.from({ length }, (_, at) =>
+        (KINDS[Math.floor(nth / KINDS.length ** at) % KINDS.length] ?? '').replace('line', `line${String(at)}`),
+      ).join('\n')
+    }
+  }
+}
+function namesAfter(headings: readonly Heading[], from: number, to: number): string[] {
+  const past = (at: number) => {
+    const next = headings.findIndex((one, index) => index > at && one.level <= headings[at]!.level)
+    return next === -1 ? headings.length : next
+  }
+  const names = headings.map((one) => one.text)
+  const moving = names.splice(from, past(from) - from)
+  names.splice(to < from ? to : past(to) - moving.length, 0, ...moving)
+  return names
+}
+test('every move in every short note keeps lines whole, headings headings and carets on their words, and is one undo', () => {
+  let moves = 0
+  for (const text of notes()) {
+    const headings = scanHeadings(text)
+    const lines = text.split('\n')
+    const starts = lines.map((_, at) => lines.slice(0, at).join('\n').length + Math.min(at, 1))
+    const written = lines.flatMap((line, at) => (line ? [at] : []))
+    for (const from of headings.keys()) {
+      for (const to of headings.keys()) {
+        const made = moveSection(text, headings, from, to)
+        if (!made) continue
+        moves++
+        const note = new SharedDoc(text)
+        const view = { state: EditorState.create({ doc: text }), dispatch: () => undefined }
+        note.join(view)
+        const update = view.state.update({ changes: made.changes })
+        view.state = update.state
+        note.local(update.changes, update.state.selection, view)
+        const out = note.text.toString()
+        const carets = written.map((at) => moveSection(text, headings, from, to, starts[at])!.caret)
+        note.undo(view)
+        expect({
+          text,
+          from,
+          to,
+          lines: out.split('\n').sort(),
+          headings: scanHeadings(out).map((one) => one.text),
+          atCarets: carets.map((caret) => out.slice(caret).split('\n')[0]),
+          undone: note.text.toString(),
+          undoable: note.undoable,
+        }).toEqual({
+          text,
+          from,
+          to,
+          lines: [...lines].sort(),
+          headings: namesAfter(headings, from, to),
+          atCarets: written.map((at) => lines[at]),
+          undone: text,
+          undoable: 0,
+        })
+      }
+    }
+  }
+  expect(moves).toBeGreaterThan(1000)
 })
 test('a section drag keeps code whole the fences of a block holding a shorter one move with it', () => {
   expect(moved('# A\n````md\n```js\n# not\n```\n````\n# B\nb\n', 1, 0)).toBe(
