@@ -75,7 +75,7 @@ async function here(account: ReferenceAccount) {
     foldsCase: true,
     platform: 'other',
   }
-  return { disk, engine: await Engine.start(world, store.open(), { freshens: false }) }
+  return { disk, engine: await Engine.start(world, store.open()) }
 }
 test('a hidden name from another device is never made here, and never takes or removes a hidden folder of this one', async () => {
   const account = new ReferenceAccount(new Clock(), SEEDED)

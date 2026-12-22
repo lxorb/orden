@@ -49,7 +49,7 @@ async function importing(size: number, bytesOf = (at: number) => `bytes ${String
   const landed = async () => (await account.view()).entries.length
   const restarted = async () => {
     device.engine.stop()
-    return await Engine.start(device.engine.core.world, device.store.open(), { freshens: false })
+    return await Engine.start(device.engine.core.world, device.store.open())
   }
   return { device, server, id, root, account, landed, restarted }
 }

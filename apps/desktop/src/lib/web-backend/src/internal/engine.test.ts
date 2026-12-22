@@ -128,7 +128,7 @@ async function device(account: ReferenceAccount, id: string, root: string, disk:
     foldsCase: true,
     platform: 'other',
   }
-  return Engine.start(world, store.open(), { freshens: false })
+  return Engine.start(world, store.open())
 }
 describe('the engine over a space Orden keeps', () => {
   test('moves nothing for a rename another device made: the index alone, the same key', async () => {

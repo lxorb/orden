@@ -87,7 +87,6 @@ export async function testDevice(making: Making): Promise<TestDevice> {
       },
     },
     store.open(),
-    { freshens: false },
   )
   return { root, disk, store, engine, asked, reading: readingOver(reaching) }
 }

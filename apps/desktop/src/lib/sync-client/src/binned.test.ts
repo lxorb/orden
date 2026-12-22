@@ -284,7 +284,7 @@ describe('a folder deleted here after another device moved a folder out of it, u
       let engine = here.engine
       if (restart) {
         engine.stop()
-        engine = await Engine.start(engine.core.world, here.store.open(), { freshens: false })
+        engine = await Engine.start(engine.core.world, here.store.open())
       }
       for (let round = 0; round < 4; round += 1) {
         await engine.pass('sim')

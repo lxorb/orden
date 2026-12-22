@@ -138,7 +138,7 @@ async function device(
         platform: 'other',
         there: () => Promise.resolve(made.there),
       }
-      made.engine = await Engine.start(world, store.open(), { freshens: false })
+      made.engine = await Engine.start(world, store.open())
       return made.engine
     },
   }

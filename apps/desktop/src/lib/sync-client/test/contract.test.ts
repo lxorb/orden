@@ -15,6 +15,7 @@ import {
   markersIn,
   ownUnsent,
   pass,
+  Random,
   ReferenceAccount,
   type Report,
   SEEDED,
@@ -1079,6 +1080,25 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     },
   )
 })
+type Kind = 'file' | 'moved' | 'merge'
+async function holdNote(here: FreshDevice, there: FreshDevice, kind: Kind, base: string, mine: string) {
+  const path = `${here.space().row.root}/Plan.md`
+  const core = here.engine.core
+  let against: Parameters<typeof core.holdChanges>[0]['against']
+  if (kind === 'file') {
+    await here.disk.typed(path, mine)
+    against = { t: 'file', base, local: mine }
+  } else if (kind === 'moved') {
+    await here.disk.typed(path, mine)
+    await here.engine.foreign(path)
+    const theirs = await there.engine.core.doc('n1')
+    against = { t: 'moved', update: theirs?.whole() ?? new Uint8Array(), seq: theirs?.seq ?? 0, at: 1000 }
+  } else {
+    against = { t: 'merge', base, local: mine, from: 'n9' }
+  }
+  const row = { id: 'n1', remote: new Uint8Array(), remote_sv: new Uint8Array(), device: null, at: 1000 }
+  await core.commit(core.holdChanges({ row, against }))
+}
 describe('words written to a note while sync writes it (lxorb/orden-issues#2334)', () => {
   async function apart() {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -1130,28 +1150,11 @@ describe('words written to a note while sync writes it (lxorb/orden-issues#2334)
   test('at a pull’s projection and at any disk read after it, while folds run side by side, stay on the disk and reach the account with the account’s words', async () => {
     expect(await wrongAt((at) => foldMet(at + 1))).toEqual([])
   })
-  type Kind = 'file' | 'moved' | 'merge'
   type Answer = 'mine' | 'theirs'
   async function answerMet(kind: Kind, answer: Answer, at: number) {
     const { here, there, path, first, typed, ended } = await apart()
-    const core = here.engine.core
-    const mine = `${first}\nmk66l here\n`
     await here.engine.pass('sim')
-    const base = (await here.disk.read(path)) ?? ''
-    let against: Parameters<typeof core.holdChanges>[0]['against']
-    if (kind === 'file') {
-      await here.disk.typed(path, mine)
-      against = { t: 'file', base, local: mine }
-    } else if (kind === 'moved') {
-      await here.disk.typed(path, mine)
-      await here.engine.foreign(path)
-      const theirs = await there.engine.core.doc('n1')
-      against = { t: 'moved', update: theirs?.whole() ?? new Uint8Array(), seq: theirs?.seq ?? 0, at: 1000 }
-    } else {
-      against = { t: 'merge', base, local: mine, from: 'n9' }
-    }
-    const row = { id: 'n1', remote: new Uint8Array(), remote_sv: new Uint8Array(), device: null, at: 1000 }
-    await core.commit(core.holdChanges({ row, against }))
+    await holdNote(here, there, kind, (await here.disk.read(path)) ?? '', `${first}\nmk66l here\n`)
     const state = { points: 0, acted: false }
     stopsAt(here.disk, async () => {
       if (state.acted || state.points++ !== at) return
@@ -1274,6 +1277,124 @@ describe('words another program writes to a note right after any look of sync at
   test('to a note the account folds into its own, are not removed with the file that is handed over', async () => {
     expect((await handedMet(-1)).acted).toBe(false)
     expect(await wrongAt(handedMet, 1)).toEqual([])
+  })
+})
+describe('what another device writes while a hold stands and is answered (lxorb/orden-issues#2349)', () => {
+  type Answer = 'mine' | 'theirs' | 'both'
+  interface Write {
+    at: number
+    over: boolean
+  }
+  async function answerMet(kind: Kind, answer: Answer, writes: readonly Write[]) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await freshDevice(account, 'there')
+    const thereAt = `${there.space().row.root}/Plan.md`
+    const writeThere = async (write: (text: string) => string) => {
+      await there.disk.typed(thereAt, write((await there.disk.read(thereAt)) ?? ''))
+      await there.engine.foreign(thereAt)
+      await there.engine.pass('sim')
+    }
+    let points = -1
+    const wrote: { mark: string; over: boolean }[] = []
+    const point = async () => {
+      if (points < 0) return
+      const now = points++
+      for (const { over } of writes.filter((one) => one.at === now)) {
+        const mark = `mk${String(20 + wrote.length)}t`
+        wrote.push({ mark, over })
+        await writeThere((text) => (over ? text.replace('- eggs', `- eggs ${mark}`) : `${mark}\n\n${text}`))
+      }
+    }
+    const here = await freshDevice(account, 'here', {}, async (route, body) => {
+      await point()
+      return askedThrough(account, 'here', route, body)
+    })
+    const path = `${here.space().row.root}/Plan.md`
+    for (const one of [there, here]) {
+      expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+      await one.engine.pass('sim')
+    }
+    const first = (await here.disk.read(path)) ?? ''
+    await writeThere((text) => `${text}\nmk11 there\n`)
+    await holdNote(here, there, kind, first, first.replace('- eggs', '- eggs mk66l'))
+    stopsAt(here.disk, point)
+    points = 0
+    await here.engine.pass('sim')
+    await here.engine.held.answer('n1', answer)
+    for (let round = 0; round < 3; round += 1) await here.engine.pass('sim')
+    points = -1
+    for (let round = 0; round < 8; round += 1) {
+      await here.engine.pass('sim')
+      await there.engine.pass('sim')
+    }
+    const view = await account.view()
+    const words = view.texts.n1 ?? ''
+    const asked = here.engine.core.isHeld('n1')
+    const settled = asked || (await here.disk.read(path)) === words
+    const copied = answer !== 'both' || Object.values(view.texts).some((one) => one.includes('mk66l'))
+    const chosen = { mark: answer === 'mine' ? 'mk66l' : 'mk11 there', over: true }
+    const kept = [...wrote, chosen].every(
+      ({ mark, over }) => words.includes(mark) || (over && (asked || view.versions.some((one) => one.includes(mark)))),
+    )
+    const same = settled && copied && (await there.disk.read(thereAt)) === words
+    return { acted: wrote.length > 0, wrong: !same || !kept }
+  }
+  const KINDS: readonly Kind[] = ['file', 'moved', 'merge']
+  const ANSWERS: readonly Answer[] = ['mine', 'theirs', 'both']
+  test.each(KINDS.flatMap((kind) => ANSWERS.map((answer) => [kind, answer] as const)))(
+    'at any account or disk call of a %s hold answered %s, stays on both devices and on the account',
+    async (kind, answer) => {
+      expect(await wrongAt((at) => answerMet(kind, answer, [{ at, over: false }]))).toEqual([])
+    },
+  )
+  test('in any order, over the words chosen or beside them, stays there, or among the versions where the two overlap', async () => {
+    const wrong: unknown[] = []
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const r = new Random(seed)
+      const kind = r.pick(KINDS) ?? 'moved'
+      const answer = r.pick(ANSWERS) ?? 'mine'
+      const writes = Array.from({ length: r.between(1, 4) }, () => ({ at: r.int(14), over: r.chance(0.4) }))
+      if ((await answerMet(kind, answer, writes)).wrong) wrong.push([seed, kind, answer, writes])
+    }
+    expect(wrong).toEqual([])
+  })
+  test('to a binary file held and answered mine is asked about again, not written over', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const stored = new Map<string, Uint8Array>()
+    const blobs = (device: string) => (disk: MemoryDisk) => ({
+      read: (path: string) => disk.readBytes(path),
+      write: (path: string, bytes: Uint8Array) => disk.writeBytes(path, bytes),
+      hash: (bytes: Uint8Array) => Promise.resolve(`h-${new TextDecoder().decode(bytes)}`),
+      up: (hash: string, bytes: Uint8Array) => Promise.resolve(Boolean(stored.set(hash, bytes))),
+      down: (_space: string, id: string) => Promise.resolve(stored.get(account.fileHashes.get(id) ?? '') ?? null),
+      replace: (_space: string, id: string, hash: string, base: string) =>
+        Promise.resolve(account.replaced(device, id, hash, base)),
+    })
+    const there = await freshDevice(account, 'there', {}, () => undefined, blobs('there'))
+    const here = await freshDevice(account, 'here', {}, () => undefined, blobs('here'))
+    const write = async (one: FreshDevice, bytes: string) => {
+      const path = `${one.space().row.root}/minutes.pdf`
+      await one.disk.writeBytes(path, new TextEncoder().encode(bytes))
+      if (one.space().at('minutes.pdf')) await one.engine.foreign(path)
+      else await one.engine.created(path, false)
+      await one.engine.pass('sim')
+    }
+    for (const one of [there, here]) expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+    await write(there, 'first')
+    await here.engine.pass('sim')
+    const id = here.space().at('minutes.pdf')?.id ?? ''
+    await write(there, 'theirs')
+    await write(here, 'mine')
+    expect(here.engine.core.held.get(id)?.against).toMatchObject({ t: 'blob', theirs: 'h-theirs' })
+    await write(there, 'later')
+    await here.engine.pass('sim')
+    await here.engine.held.answer(id, 'mine')
+    for (let round = 0; round < 3; round += 1) await here.engine.pass('sim')
+    expect(account.fileHashes.get(id)).toBe('h-later')
+    expect(here.engine.core.held.get(id)?.against).toMatchObject({ t: 'blob', theirs: 'h-later' })
+    await here.engine.held.answer(id, 'mine')
+    await here.engine.pass('sim')
+    expect(account.fileHashes.get(id)).toBe('h-mine')
   })
 })
 describe('ports', () => {

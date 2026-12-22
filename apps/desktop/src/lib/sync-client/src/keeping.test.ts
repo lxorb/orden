@@ -98,7 +98,7 @@ async function fresh(
     platform: 'other',
     lazy,
   }
-  made.engine = await Engine.start(world, store.open(), { freshens: false })
+  made.engine = await Engine.start(world, store.open())
   return made
 }
 function letting(disk: MemoryDisk) {
@@ -821,9 +821,7 @@ describe('what a browser knows of the notes it keeps no words of', () => {
     await browser.engine.pass(SPACE)
     expect(browser.disk.files.size).toBe(2)
     expect(browser.engine.awayFiles()).toEqual([])
-    const launched = await Engine.start(browser.engine.core.world, browser.store.open(), {
-      freshens: false,
-    })
+    const launched = await Engine.start(browser.engine.core.world, browser.store.open())
     expect(launched.keepingFew()).toEqual([])
   })
 })

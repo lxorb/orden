@@ -66,7 +66,7 @@ async function device(account: ReferenceAccount, id: string, lazy: boolean) {
   const disk = new MemoryDisk()
   return {
     disk,
-    engine: await Engine.start(worldOf(account, id, lazy, disk), (await seeded(id)).open(), { freshens: false }),
+    engine: await Engine.start(worldOf(account, id, lazy, disk), (await seeded(id)).open()),
   }
 }
 let locks: ReturnType<typeof locksOf>

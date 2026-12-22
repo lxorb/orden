@@ -34,7 +34,7 @@ async function here(listed: () => { path: string; dir: boolean }[] = () => []) {
       replace: () => Promise.resolve(null),
     },
   }
-  const engine = await Engine.start(world, new MemoryStore('here').open(), { freshens: false })
+  const engine = await Engine.start(world, new MemoryStore('here').open())
   const space = localSpaceId(Math.random)
   await engine.core.commit(engine.core.addSpace(space, ROOT, 'owner'))
   const state = engine.core.spaces.get(space)

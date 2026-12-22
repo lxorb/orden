@@ -1,6 +1,6 @@
 import { readCanvas } from '@orden/markdown/canvas'
 import { shownName } from '../../platform/src/api'
-import { diverge, excerpt, pullResponseOf, type EntryKind, type Excerpt } from '@orden/sync-core'
+import { diverge, excerpt, type EntryKind, type Excerpt } from '@orden/sync-core'
 import type { HeldAnswer, Held, HeldNotes, Side } from './asking.svelte'
 import type { Core, Holding } from './core'
 import { made } from './create'
@@ -60,7 +60,6 @@ export type Names = (device: string | null) => Promise<string>
 export class HeldList implements HeldNotes {
   notes: readonly Held[] = []
   changed: ((notes: readonly Held[]) => void) | null = null
-  freshens = true
   constructor(
     private readonly core: Core,
     private readonly names: Names,
@@ -132,15 +131,15 @@ export class HeldList implements HeldNotes {
     const holding = core.held.get(id)
     const space = core.spaceOf(id)
     const entry = space?.entries.get(id)
-    if (holding && space && entry && holding.against.t === 'blob') {
-      const copy = await this.fileAnswered(space, entry, answer)
+    if (!holding || !space || !entry) return undefined
+    const { against } = holding
+    if (against.t === 'blob') {
+      const copy = await this.fileAnswered(space, entry, against.theirs, answer)
       await this.read()
       return copy
     }
     const doc = await core.doc(id)
-    if (!holding || !space || !entry || !doc) return undefined
-    const against = await this.freshest(space, doc, holding)
-    if (against.t === 'blob') return undefined
+    if (!doc) return undefined
     const local = against.t === 'moved' ? doc.text() : against.local
     const remote = remoteOnly(doc, against)
     const changes: Change[] = []
@@ -178,13 +177,18 @@ export class HeldList implements HeldNotes {
     await this.read()
     return copy
   }
-  private async fileAnswered(space: SpaceState, entry: EntryRow, answer: HeldAnswer): Promise<string | undefined> {
+  private async fileAnswered(
+    space: SpaceState,
+    entry: EntryRow,
+    shown: string,
+    answer: HeldAnswer,
+  ): Promise<string | undefined> {
     const core = this.core
     const full = core.world.join(space.row.root, entry.local_path)
     const changes: Change[] = [...core.letGoChanges(entry.id)]
     let copy: string | undefined
     if (answer === 'mine') {
-      entry.written_hash = entry.file_key
+      entry.written_hash = shown
       core.touched.add(entry.id)
     } else if (answer === 'theirs') {
       if (entry.local_path) await core.world.disk.remove(full, await core.world.disk.look(full))
@@ -197,23 +201,6 @@ export class HeldList implements HeldNotes {
     changes.push(put('entries', { ...entry }))
     await core.commit(changes)
     return copy
-  }
-  private async freshest(space: SpaceState, doc: Doc, holding: Holding): Promise<Holding['against']> {
-    const against = holding.against
-    if (against.t !== 'moved' || !this.freshens) return against
-    try {
-      const reply = await this.core.world.account.ask(
-        'pull',
-        { docs: [{ id: doc.id, epoch: doc.epoch, sv: doc.confirmedSv() }], part: true },
-        space.id,
-      )
-      const answer = reply === null ? null : pullResponseOf(reply)
-      const one = answer?.docs.find((each) => each.id === doc.id)
-      if (one && 'update' in one) return { t: 'moved', update: one.update, seq: one.seq, at: against.at }
-    } catch {
-      // Offline or refused: what was held is what there is.
-    }
-    return against
   }
 }
 export async function copyPath(core: Core, space: SpaceState, name: string, folder: string): Promise<string> {

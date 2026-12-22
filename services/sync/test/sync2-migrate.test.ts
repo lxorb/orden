@@ -84,7 +84,7 @@ interface Engine {
     done?: never[],
   ): Promise<boolean>
   Engine: {
-    start(world: unknown, store: unknown, how: { freshens: boolean }): Promise<Device['engine']>
+    start(world: unknown, store: unknown): Promise<Device['engine']>
   }
   mirrorsFrom(core: Core, listings: ReadonlyMap<string, Listing> | null): Promise<Record<string, Mirror>>
 }
@@ -385,7 +385,7 @@ describe('a first pass that does not get through', () => {
     expect(await kit.firstPass(before, state, v1)).toBe(false)
     reachable = true
     device.engine.stop()
-    const again = await kit.Engine.start(before.world, device.store.open(), { freshens: false })
+    const again = await kit.Engine.start(before.world, device.store.open())
     const after = again.core.spaces.get(space)
     if (!after) throw new Error('the space was not kept')
     expect(await kit.firstPass(again.core, after, v1)).toBe(true)

@@ -60,7 +60,7 @@ async function signedOut(
     space: localSpaceId(Math.random),
     engine: null as unknown as Engine,
     async launch() {
-      here.engine = await Engine.start(world, store.open(), { freshens: false })
+      here.engine = await Engine.start(world, store.open())
       return here.engine
     },
   }

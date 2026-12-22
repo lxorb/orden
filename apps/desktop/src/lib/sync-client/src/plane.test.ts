@@ -68,7 +68,7 @@ async function device(on: Canvas) {
     foldsCase: true,
     platform: 'other',
   }
-  return { store, engine: await Engine.start(world, store.open(), { freshens: false }) }
+  return { store, engine: await Engine.start(world, store.open()) }
 }
 function surface(canvas: Canvas): PlaneSurface & { heard: Canvas[] } {
   const made = {

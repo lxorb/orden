@@ -39,7 +39,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export class ReferenceAccount implements AccountAdapter {
   readonly tree: TreeState
   private readonly docs = new Map<string, Document>()
-  private readonly fileHashes = new Map<string, string>()
+  readonly fileHashes = new Map<string, string>()
   private readonly changedAt = new Map<string, number>()
   private readonly changedBy = new Map<string, string>()
   private readonly versions: string[] = []
@@ -105,6 +105,16 @@ export class ReferenceAccount implements AccountAdapter {
       }
     }
   }
+  replaced(device: string, id: string, hash: string, base: string) {
+    const now = this.fileHashes.get(id)
+    if (now === undefined) return { gone: true as const }
+    if (now !== base) return { moved: { hash: now, size: 0, at: this.changedAt.get(id) ?? 0 } }
+    const before = this.tree.cursor
+    this.fileHashes.set(id, hash)
+    const seq = contentChanged(this.tree, id, device)
+    this.stamp(before, device)
+    return { ok: true as const, seq }
+  }
   private hashOf(id: string): string | undefined {
     const text = this.docs.get(id)?.doc.getText(TEXT).toJSON()
     return text ? sha256(text) : this.fileHashes.get(id)
@@ -147,7 +157,7 @@ export class ReferenceAccount implements AccountAdapter {
       seq: entry.seq,
       docSeq: entry.docSeq,
       epoch: 1,
-      hash: '',
+      hash: this.fileHashes.get(entry.id) ?? '',
       size: 0,
       by: this.changedBy.get(entry.id) ?? '',
       at: this.changedAt.get(entry.id) ?? 0,

@@ -42,7 +42,6 @@ import { type World, wordsToKeep } from './world'
 type Listeners = { [T in keyof EngineEvents]: Set<(event: EngineEvents[T]) => void> }
 export interface Starting {
   names?: Names
-  freshens?: boolean
 }
 export interface AwayFile {
   id: string
@@ -98,7 +97,6 @@ export class Engine implements AskedEngine {
   static async start(world: World, store: SyncStore, how: Starting = {}): Promise<Engine> {
     const core = await Core.open(world, store)
     const engine = new Engine(core, how.names ?? ((device) => Promise.resolve(device ?? '')))
-    engine.held.freshens = how.freshens ?? true
     await engine.held.refresh()
     return engine
   }

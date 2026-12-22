@@ -153,7 +153,7 @@ export class EngineDevice implements DeviceAdapter {
     }
   }
   private async launchNow() {
-    this.engine = await Engine.start(this.world(), this.store.open(), { freshens: false })
+    this.engine = await Engine.start(this.world(), this.store.open())
     await this.refreshHeld()
   }
   async engineNow(): Promise<Engine | null> {
@@ -580,7 +580,7 @@ export async function askedThrough(
 }
 export async function restarted(device: FreshDevice, engine: Engine): Promise<Engine> {
   await engine.core.store.close()
-  return Engine.start(engine.core.world, device.store.open(), { freshens: false })
+  return Engine.start(engine.core.world, device.store.open())
 }
 export function feedThrough(
   account: { handle(device: string, route: string, body: Uint8Array): Promise<Uint8Array> },
@@ -632,7 +632,7 @@ export async function freshDevice(
       return Promise.resolve(listed)
     },
   }
-  const engine = await Engine.start(world, store.open(), { freshens: false })
+  const engine = await Engine.start(world, store.open())
   await engine.core.commit(engine.core.addSpace(SPACE, root, 'owner'))
   const space = () => {
     const found = engine.core.spaces.get(SPACE)

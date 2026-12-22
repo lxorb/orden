@@ -113,7 +113,7 @@ async function device(foldsCase = true): Promise<Device> {
         foldsCase,
         platform: 'other',
       }
-      made.engine = await Engine.start(world, store.open(), { freshens: false })
+      made.engine = await Engine.start(world, store.open())
       return made.engine
     },
   }

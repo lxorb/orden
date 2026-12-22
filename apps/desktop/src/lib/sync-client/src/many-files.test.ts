@@ -34,7 +34,7 @@ async function heard(size: number, note: boolean): Promise<number> {
       replace: () => Promise.resolve(null),
     },
   }
-  const engine = await Engine.start(world, new MemoryStore('here').open(), { freshens: false })
+  const engine = await Engine.start(world, new MemoryStore('here').open())
   const id = localSpaceId(Math.random)
   await engine.core.commit(engine.core.addSpace(id, ROOT, 'owner'))
   const space = engine.core.spaces.get(id)
