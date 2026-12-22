@@ -76,6 +76,7 @@ test('the module stands on its own reads the index, the documents, the platform 
     '../../documents/src/api',
     '../../link-index/src/api',
     '../../platform/src/api',
+    './change-text',
     '@orden/markdown/links',
   ])
 })
@@ -102,12 +103,9 @@ test('a free name is only a first try: no file both picks a name and writes plai
     'sync-mirror/src/write-down.ts': 'keepBeside writes only where nothing is, and steps on when refused',
     'views/src/running.ts': 'reads the list for a name; writeFile rewrites the template that is there',
     'web-backend/src/web/commands.ts': 'is the browser store, whose claim is the one this rule leans on',
-    'web-tab/src/convert.ts': 'writeFile rewrites the note that became a website',
     'workspace/src/copying.ts': 'writeInTurn rewrites the links of copied notes that are there',
     'workspace/src/placing.ts': 'writeFile rewrites a same-site shortcut on purpose (over)',
     'workspace/src/saving.svelte.ts': 'the save of a draft writes only where nothing is, and steps on when refused',
-    'workspace/src/undoing.ts':
-      'renames with rename_note, which never replaces; its writes rewrite notes that are there',
   }
   const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\bconflictPath\(/
   const writes =

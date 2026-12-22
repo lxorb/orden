@@ -66,7 +66,7 @@ interface Own {
 }
 class UndoToast {
   notice = $state<string | null>(null)
-  batch = $state<Offered[]>([])
+  batch = $state.raw<Offered[]>([])
   private offered = $state.raw<Own | null>(null)
   private seen = new WeakSet<FileAction>()
   private timer: ReturnType<typeof setTimeout> | undefined

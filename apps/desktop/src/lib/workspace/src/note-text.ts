@@ -1,4 +1,4 @@
-import { absurd, type Entry, type Saved } from '@orden/contracts'
+import type { Entry } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isTagName } from '@orden/markdown/tags'
@@ -6,41 +6,22 @@ import { taskAt } from '@orden/markdown/tasks'
 import type { SpaceTag } from '@orden/editor'
 import { links } from '../../link-index/src/api'
 import { lineStarts } from '@orden/scan/search/lines'
-import {
-  asked,
-  isMarkdownPath,
-  samePath,
-  keepVersion,
-  look,
-  oneWriteAt,
-  readText,
-  writeInTurn,
-} from '../../platform/src/api'
-import {
-  applied,
-  appliedToFile,
-  type Change,
-  changeOf,
-  type Edit,
-  endingsLike,
-  reverse,
-} from '@orden/scan/search/replace'
-import { alreadySays } from './write-at'
+import { asked, isMarkdownPath, samePath, readText } from '../../platform/src/api'
+import { type Change, changeOf } from '@orden/scan/search/replace'
+import { changeText, type HoldsOpen, type Make, unwritten } from '../../file-writes/src/api'
 import type { Space } from './workspace.svelte'
 import type { NoteDoc } from '../../documents/src/api'
 import type { FileAction, FileActions } from '../../file-undo/src/api'
 
-export interface HoldsNotes {
+export interface HoldsNotes extends HoldsOpen {
   readonly activeSpace: Space | null
   readonly notes: Entry[]
   readonly documents: NoteDoc[]
   readonly undone: FileActions
   tags: SpaceTag[]
-  documentAt(path: string): NoteDoc | null
   flush(): void
   loadTree(): Promise<void>
   persist(): unknown
-  saveNow(note: NoteDoc, path: string, first?: () => Promise<unknown>): Promise<Saved>
 }
 export async function loadTags(ws: HoldsNotes): Promise<void> {
   const root = ws.activeSpace?.root
@@ -69,49 +50,23 @@ export async function noteText(ws: HoldsNotes, path: string): Promise<string | n
   if (open) return open.text
   return readText(path)
 }
-export function toggleTaskAt(ws: HoldsNotes, path: string, asked: number, hash?: string): Promise<boolean> {
-  const before = toggling.get(path)
-  const running = (before ? waitedFor(before) : Promise.resolve()).then(() => toggled(ws, path, asked, hash))
-  const done = () => {
-    if (toggling.get(path) === running) toggling.delete(path)
+export async function toggleTaskAt(ws: HoldsNotes, path: string, asked: number, hash?: string): Promise<boolean> {
+  const [{ lineOfTask }, { tick, todayOf }] = await Promise.all([
+    import('@orden/bases'),
+    import('@orden/bases/occurrence'),
+  ])
+  const make: Make = (now) => {
+    const starts = lineStarts(now)
+    const found = hash === undefined ? null : lineOfTask(now, { line: asked, hash })
+    const line = hash === undefined ? asked : starts.lastIndexOf(found?.from ?? -1)
+    const from = starts[line]
+    if (from === undefined || inFence(now, line)) return null
+    const next = starts[line + 1]
+    if (!taskAt(now.slice(from, next === undefined ? now.length : next - 1))) return null
+    const edits = tick(now, line, todayOf())
+    return edits.length ? edits : null
   }
-  toggling.set(path, running)
-  running.then(done, done)
-  return running
-}
-const toggling = new Map<string, Promise<boolean>>()
-const TICK_WAITS = 10_000
-function waitedFor(tick: Promise<boolean>): Promise<void> {
-  return new Promise((go) => {
-    const timer = setTimeout(go, TICK_WAITS)
-    const done = () => {
-      clearTimeout(timer)
-      go()
-    }
-    tick.then(done, done)
-  })
-}
-async function toggled(ws: HoldsNotes, path: string, asked: number, hash?: string): Promise<boolean> {
-  const before = await noteText(ws, path)
-  if (before === null) return false
-  const starts = lineStarts(before)
-  let line = asked
-  if (hash !== undefined) {
-    const { lineOfTask } = await import('@orden/bases')
-    const found = lineOfTask(before, { line, hash })
-    if (!found) return false
-    line = starts.lastIndexOf(found.from)
-  }
-  const from = starts[line]
-  if (from === undefined) return false
-  if (inFence(before, line)) return false
-  const next = starts[line + 1]
-  const task = taskAt(before.slice(from, next === undefined ? before.length : next - 1))
-  if (!task) return false
-  const { tick, todayOf } = await import('@orden/bases/occurrence')
-  const edits = tick(before, line, todayOf())
-  if (!edits.length) return false
-  return (await replaceInNotes(ws, [changeOf(path, before, edits)])) > 0
+  return (await replaceInNotes(ws, [{ path, make }])) > 0
 }
 function inFence(text: string, line: number): boolean {
   const rows = text.split('\n')
@@ -137,13 +92,9 @@ export interface Keeping {
   anyFile?: boolean
   throughLocks?: boolean
 }
-async function keep(path: string, content: string, keeping: Keeping) {
-  if (keeping.snapshot === false) return
-  await keepVersion(path, content)
-}
 export async function replaceInNotes(
   ws: HoldsNotes,
-  changes: readonly Change[],
+  changes: readonly (Change | { path: string; make: Make })[],
   keeping: Keeping = {},
 ): Promise<number> {
   const notes = keeping.anyFile === true ? changes : changes.filter((one) => isMarkdownPath(one.path))
@@ -157,10 +108,14 @@ export async function replaceInNotes(
   )
   if (!writable.length) return 0
   const done: Undone[] = []
-  for (const change of writable) {
-    const open = ws.documentAt(change.path)
-    const wrote = open ? await writeOpen(ws, open, change, keeping) : await writeClosed(ws, change, keeping)
-    if (wrote) done.push(wrote)
+  for (const one of writable) {
+    const { path } = one
+    const make: Make = 'make' in one ? one.make : (_now, past) => past(one.before, one.edits)
+    const wrote = await asked(() => changeText(ws, path, make, { keep: keeping.snapshot !== false }).catch(unwritten))
+    if (!wrote || wrote.kind === 'left' || wrote.kind === 'gone') continue
+    if (wrote.before !== wrote.after || 'make' in one)
+      done.push({ path, content: wrote.before, after: wrote.after, edits: wrote.back })
+    else done.push({ path, content: one.before, after: one.after, edits: one.back })
   }
   if (done.length && keeping.undoable !== false) ws.undone.record({ kind: 'replace', notes: done })
   await ws.loadTree()
@@ -168,74 +123,4 @@ export async function replaceInNotes(
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()
   return done.length
-}
-async function writeOpen(ws: HoldsNotes, open: NoteDoc, change: Change, keeping: Keeping): Promise<Undone | null> {
-  open.flush()
-  const before = open.text
-  const took = open.take(change.edits, change.before)
-  const after = applied(took.flat, took.edits)
-  const saved = await ws.saveNow(open, change.path, () => keep(change.path, before, keeping))
-  switch (saved.kind) {
-    case 'written':
-    case 'deferred':
-    case 'refused':
-      return { path: change.path, content: before, after, edits: reverse(took.flat, took.edits) }
-    case 'gone':
-      return null
-    default:
-      return absurd(saved)
-  }
-}
-async function writeClosed(ws: HoldsNotes, change: Change, keeping: Keeping): Promise<Undone | null> {
-  const wrote = await oneWriteAt(change.path, async (turn) => {
-    const looked = await look(change.path)
-    if (looked.kind !== 'text') return null
-    const read = looked.text
-    if (alreadySays(read, change.after)) {
-      const before = appliedToFile(read, change.back)
-      return { read: before, now: change.before, same: true, edits: change.edits, after: change.after, down: read }
-    }
-    const now = endingsLike(read, change.before)
-    const foreign = now !== read
-    const same = now === change.before
-    const edits = same ? change.edits : carriedPast(change.before, now, change.edits)
-    if (!edits) return null
-    const after = same ? change.after : applied(now, edits)
-    const down = foreign ? appliedToFile(read, edits) : after
-    const landed = await turn.write(() =>
-      asked(async () => {
-        await keep(change.path, read, keeping)
-        await writeInTurn(change.path, down, looked)
-        return true
-      }),
-    )
-    if (landed === null) return null
-    return { read, now, same, edits, after, down }
-  })
-  if (wrote === null) return null
-  const { read, now, same, edits, after, down } = wrote
-  links.noteSaved(change.path, down)
-  const late = ws.documentAt(change.path)
-  if (late?.live.since(now.replace(/\r\n?/g, '\n'))) catchUp(late, edits, now, after)
-  return {
-    path: change.path,
-    content: read,
-    after,
-    edits: same ? change.back : reverse(now, edits),
-  }
-}
-function carriedPast(before: string, now: string, edits: readonly Edit[]): Edit[] | null {
-  const since = oneEdit(before, now)
-  if (!since) return [...edits]
-  const grew = since.insert.length - (since.to - since.from)
-  const carried: Edit[] = []
-  for (const one of edits) {
-    if (one.to <= since.from) carried.push(one)
-    else if (one.from >= since.to) carried.push({ ...one, from: one.from + grew, to: one.to + grew })
-    else return null
-  }
-  return carried
-}
-function catchUp(note: NoteDoc, edits: readonly Edit[], before: string, written: string) {
-  note.take(edits, before, written)
 }

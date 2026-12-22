@@ -2,6 +2,7 @@ import '../src/lib/sync-ports'
 import { providePort } from '@orden/contracts'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { changeOf } from '@orden/scan/search/replace'
 import { writeShortcut } from '@orden/scan/shortcut'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { withLook } from './look'
@@ -254,9 +255,21 @@ describe('a merge that cannot finish puts its note back as it was, and a split l
     }
     await workspace.undoFileAction()
     disk.invoke = write
-    expect(text(NOTE)).toBe(`${TYPED}![p](pics/p.png)\n`)
-    expect(written.filter((one) => one.includes('../pics'))).toEqual([])
+    expect(text(NOTE)).toBe(`${TYPED}![p](../pics/p.png)\n`)
+    expect(written.filter((one) => !one.startsWith(TYPED))).toEqual([])
     await settled(NOTE)
+  })
+  test('an undo of a move whose link was written over since says so and keeps a step for the link', async () => {
+    await workspace.move(NOTE, HOME)
+    await workspace.writesSettled()
+    disk.files.set(`${HOME}/Note.md`, 'no picture now\n')
+    await workspace.undoFileAction()
+    expect(disk.files.get(NOTE)).toBe('no picture now\n')
+    expect(workspace.undone.stack.map((one) => one.kind)).toEqual(['replace'])
+    disk.files.set(NOTE, '![p](pics/p.png)\n')
+    await workspace.undoFileAction()
+    expect(disk.files.get(NOTE)).toBe('![p](../pics/p.png)\n')
+    expect(workspace.undone.stack).toEqual([])
   })
   test('an undo of a merge into a note typed in since is refused, and the note and the step stay', async () => {
     await workspace.open(PLAN)
@@ -319,6 +332,63 @@ describe('in a space shared to be read', () => {
     expect(workspace.undone.stack).toHaveLength(1)
   })
 })
+describe('what somebody else writes into a closed note while it is changed', () => {
+  const ADDED = 'added by another program\n'
+  const adds = (on: string, path: string, words = ADDED) => {
+    meanwhile = { on, path, run: () => void disk.files.set(path, `${disk.files.get(path) ?? ''}${words}`) }
+  }
+  const replaces = (path: string, was: string, words: string) => {
+    const at = (disk.files.get(path) ?? '').indexOf(was)
+    return workspace.replaceInNotes([
+      changeOf(path, disk.files.get(path) ?? '', [{ from: at, to: at + was.length, insert: words }]),
+    ])
+  }
+  const CHANGES: [string, () => Promise<unknown>, string][] = [
+    ['a replacement', () => replaces(PLAN, 'first', '1st'), '1st\n\nsecond\n'],
+    ['a merge into it', () => workspace.mergeInto(IDEA, PLAN), '# Idea'],
+    [
+      'the undo of a replacement',
+      async () => {
+        meanwhile = null
+        await replaces(PLAN, 'first', '1st')
+        adds('write_note', PLAN)
+        await workspace.undoFileAction()
+      },
+      'first\n\nsecond\n',
+    ],
+  ]
+  test.each(CHANGES)('stays through %s', async (_what, change, says) => {
+    adds('snapshot_note', PLAN)
+    await change()
+    await workspace.writesSettled()
+    expect(meanwhile).toBeNull()
+    expect(disk.files.get(PLAN)).toContain(ADDED)
+    expect(disk.files.get(PLAN)).toContain(says)
+  })
+  test('is taken in by the note when it is opened before the write lands', async () => {
+    meanwhile = { on: 'write_note', path: PLAN, run: () => workspace.open(PLAN) }
+    await replaces(PLAN, 'first', '1st')
+    await workspace.writesSettled()
+    expect(text(PLAN)).toBe('1st\n\nsecond\n')
+    await settled(PLAN)
+  })
+  test('where the change was made keeps its undo from touching it, and the step stays', async () => {
+    await replaces(PLAN, 'first', '1st')
+    await replaces(IDEA, 'Idea', 'Thought')
+    workspace.undone.stack = [
+      { kind: 'replace', notes: workspace.undone.stack.flatMap((one) => (one.kind === 'replace' ? one.notes : [])) },
+    ]
+    disk.files.set(PLAN, '2nd\n\nsecond\n')
+    await workspace.undoFileAction()
+    expect(disk.files.get(PLAN)).toBe('2nd\n\nsecond\n')
+    expect(disk.files.get(IDEA)).toBe('# Idea\n')
+    expect(workspace.undone.stack).toHaveLength(1)
+    disk.files.set(PLAN, '1st\n\nsecond\n')
+    await workspace.undoFileAction()
+    expect(disk.files.get(PLAN)).toBe('first\n\nsecond\n')
+    expect(workspace.undone.stack).toEqual([])
+  })
+})
 test('nothing writes an open note’s path behind its document', () => {
   const LIB = join(import.meta.dirname, '../src/lib')
   const sources = (folder: string): string[] =>
@@ -332,5 +402,5 @@ test('nothing writes an open note’s path behind its document', () => {
   const workspaceWriters = all
     .filter((one) => one.at.startsWith('workspace/') && /\bwriteFile\(/.test(one.text))
     .map((one) => one.at)
-  expect(workspaceWriters).toEqual(['workspace/src/placing.ts', 'workspace/src/write-at.ts'])
+  expect(workspaceWriters).toEqual(['workspace/src/placing.ts'])
 })

@@ -11,21 +11,20 @@ import {
   asked,
   readText,
 } from '../../platform/src/api'
-import { type NoteDoc } from '../../documents/src/api'
-import { writeFile, writeNewNote } from '../../file-writes/src/api'
+import { changeText, type HoldsOpen, writeNewNote } from '../../file-writes/src/api'
 import type { Space } from '../../workspace/src/api'
 import type { Protection } from '../../protect/src/api'
 import { keptBody, webTitleOf, webUrlOf } from './note'
 import { sameSite } from '@orden/scan/settle'
 import { readWebFile, writeShortcut } from '@orden/scan/shortcut'
 
-export interface Converts {
+export interface Converts extends HoldsOpen {
   readonly notes: readonly Entry[]
   readonly activeSpace: Space | null
   readonly protection: Pick<Protection, 'copied'>
+  isOpen(path: string): boolean
   rootHolding(path: string | null): string | null
   entryAt(path: string): Entry | null
-  documentAt(path: string): NoteDoc | null
   freeNameOnDisk(dir: string, wanted: string): Promise<string>
   showEntry(entry: Entry): void
   freshEntry(path: string, isFolder: boolean): Entry
@@ -34,7 +33,7 @@ export interface Converts {
   bin(path: string, isFolder: boolean): Promise<{ trashId?: string; back?: string } | null>
 }
 export async function asShortcut(ws: Converts, path: string): Promise<string | null> {
-  if (ws.documentAt(path)) return null
+  if (ws.isOpen(path)) return null
   const text = await readText(path)
   const url = webUrlOf(text)
   if (text === null || url === null) return null
@@ -51,11 +50,13 @@ export async function asShortcut(ws: Converts, path: string): Promise<string | n
   if (target === null) return null
   if (!already) ws.showEntry(ws.freshEntry(target, false))
   ws.protection.copied(path, target, ws.rootHolding(path), ws.rootHolding(target))
-  const kept = keptBody(text)
-  if (kept === null) {
+  if (keptBody(text) === null) {
     const binned = await oldNoteGone(ws, path)
     if (binned) await ws.fileGone(path, 'file', binned.back)
-  } else if ((await asked(() => writeFile(path, kept))) === null) return null
+  } else {
+    const make = (now: string) => (webUrlOf(now) === url ? keptBody(now) : null)
+    if ((await asked(() => changeText(ws, path, make))) === null) return null
+  }
   await ws.loadTree()
   return target
 }

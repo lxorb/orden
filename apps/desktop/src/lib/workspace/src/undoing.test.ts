@@ -544,14 +544,18 @@ describe('a merge and a carve put back', () => {
     expect(written.map((one) => [one.path, one.content])).toContainEqual(['/s/c.md', 'see [[a]] and [[b]]'])
     expect(told.filter((one) => one.startsWith('retargeted'))).toEqual([])
   })
-  test('and points the links back in a relinked note written in since', async () => {
+  test.each([
+    ['beside the link has it put back', 'see [[b]], typed since', 'see [[a]], typed since', false],
+    ['over the link has what is there now pointed back', '[[b|B]]', '[[b|B]]', true],
+  ])('and a relinked note written in since %s', async (_where, now, then, retargeted) => {
     const relinks = [{ path: '/s/c.md', before: 'see [[a]]', after: 'see [[b]]' }]
     disk.set('/s/b.md', MERGE.intoAfter)
-    disk.set('/s/c.md', 'see [[b]], typed since')
+    disk.set('/s/c.md', now)
     const ws = store({ ...MERGE, relinked: ['/s/c.md'], relinks })
     await undoLastFileAction(ws)
-    expect(sent.filter((one) => one.path === '/s/c.md' && one.command === 'write_note')).toEqual([])
-    expect(told).toContain('retargeted /s/b.md -> /s/a.md')
+    const wrote = sent.find((one) => one.path === '/s/c.md' && one.command === 'write_note')
+    expect(wrote?.content ?? now).toBe(then)
+    expect(told.includes('retargeted /s/b.md -> /s/a.md')).toBe(retargeted)
   })
   test('a carve puts back the links it moved to the new note, in one step', async () => {
     const relinks = [{ path: '/s/c.md', before: 'see [[a#b]] and [[a]]', after: 'see [[b#b]] and [[a]]' }]

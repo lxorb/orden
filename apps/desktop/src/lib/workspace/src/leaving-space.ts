@@ -1,11 +1,10 @@
 import type { Entry } from '@orden/contracts'
 import { links } from '../../link-index/src/api'
 import { isMarkdownPath } from '../../platform/src/api'
-import { copyPath } from '../../file-writes/src/api'
+import { changeText, copyPath, type HoldsOpen, turned } from '../../file-writes/src/api'
 import { services } from './services'
-import { landed, writeAt, type WritesAt } from './write-at'
 
-interface Leaves extends WritesAt {
+interface Leaves extends HoldsOpen {
   entryAt(path: string): Entry | null
   noteText(path: string): Promise<string | null>
   fileCame(path: string, kind: 'file' | 'folder'): Promise<void>
@@ -37,9 +36,8 @@ export async function leavingSpace(ws: Leaves, from: string, folder: string, to:
     }
     const wrote: Wrote[] = []
     for (const one of plans.filter((plan) => plan.after !== plan.before)) {
-      const done = await writeAt(ws, one.path, one.before, one.after, { at: one.note })
-      landed(done, one.path)
-      wrote.push({ path: one.path, before: done.before, after: done.after })
+      const done = await changeText(ws, one.path, turned(one.before, one.after), { at: one.note })
+      if (done.kind !== 'left') wrote.push({ path: one.path, before: done.before, after: done.after })
     }
     return wrote.length ? { wrote } : {}
   }

@@ -283,7 +283,6 @@
   "apps/desktop/src/lib/workspace/src/UndoToast.svelte": 1,
   "apps/desktop/src/lib/workspace/src/blank-tabs.svelte.ts": 1,
   "apps/desktop/src/lib/workspace/src/focus.ts": 2,
-  "apps/desktop/src/lib/workspace/src/note-text.ts": 1,
   "apps/desktop/src/lib/workspace/src/notices.svelte.ts": 1,
   "apps/desktop/src/lib/workspace/src/pictures-owed.ts": 1,
   "apps/desktop/src/lib/workspace/src/pull.svelte.ts": 2,

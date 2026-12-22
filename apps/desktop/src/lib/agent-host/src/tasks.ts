@@ -29,11 +29,10 @@ import {
   sharedSource,
   writableAt,
 } from '../../agent-verbs/src/api'
-import { inTurn } from '../../agent-docs/src/api'
 import { noteWords, readerBases, readerTodos, unlocked } from '../../reader-verbs/src/api'
 import { at, made, noteWriting } from './notes'
 import { taken } from './new-files'
-import { fileWritten, judgedNote, noteWritten, writing, type Writing } from './written'
+import { fileChanged, judgedNote, noteWritten, writing, type Writing } from './written'
 import { notes } from './docs'
 
 type Refusing = (error: unknown) => never
@@ -176,24 +175,20 @@ function baseEdited(base: Base, ops: unknown, refused: Refusing): Base {
 }
 export async function editBase(call: Call): Promise<AgentAnswer> {
   const { place, relative, base } = await baseAt(call)
-  const refused: Refusing = (await readerBases()).refused
-  const path = onDisk(place, relative)
+  const { baseOf, ...bases } = await readerBases()
+  const refused: Refusing = bases.refused
   const note = await writing(call, { place, relative })
   baseEdited(base, call.args.ops, refused)
   const question = await asked(call, null, `Edit ${shownPath(nameOf(relative))} in ${place.space.name}`)
   if (question) return question
-  const { written, next } = await inTurn(path, async () => {
-    const { text, base: now } = await baseAt(call)
-    const next = baseEdited(now, call.args.ops, refused)
-    const written = writeBase(next, text)
-    if (written !== text) await fileWritten(note, written)
-    return { written: written !== text, next }
+  let views: string[] = []
+  const wrote = await fileChanged(note, (now) => {
+    const next = baseEdited(baseOf(now, relative), call.args.ops, refused)
+    views = next.views.map((view) => view.name)
+    return writeBase(next, now)
   })
-  if (!written) return done({ path: relative, changed: false })
+  if (wrote.before === wrote.after) return done({ path: relative, changed: false })
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()
-  return done(
-    { path: relative, changed: true, views: next.views.map((view) => view.name) },
-    sharedSource(place, relative),
-  )
+  return done({ path: relative, changed: true, views }, sharedSource(place, relative))
 }

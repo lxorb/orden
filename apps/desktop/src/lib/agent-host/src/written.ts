@@ -1,7 +1,8 @@
-import { type Call, onDisk, type Place, writableAt, writerOf } from '../../agent-verbs/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { type Call, onDisk, type Place, Refused, writableAt, writerOf } from '../../agent-verbs/src/api'
+import { type Changed, changeText, type Make } from '../../file-writes/src/api'
 import { fileThere, type Reached } from '../../platform/src/api'
 import { readable, unlocked } from '../../reader-verbs/src/api'
+import { workspace } from '../../workspace/src/api'
 import { notes } from './docs'
 
 export interface Named {
@@ -42,5 +43,9 @@ export const noteWritten = (call: Call, note: Writing, text: string, ifRev?: str
   notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.deadline)
 export const noteEdited = (call: Call, note: Writing, edits: unknown, ifRev?: string) =>
   notes.editNote(writerOf(call), at(note.judged), edits, ifRev, call.deadline)
-export const fileWritten = (note: Writing, words: string) =>
-  writeFile(onDisk(note.judged.place, note.judged.relative), words)
+export async function fileChanged(note: Writing, make: Make, keep = false): Promise<Changed> {
+  const { place, relative } = note.judged
+  const wrote = await changeText(workspace, onDisk(place, relative), make, { keep })
+  if (wrote.kind === 'left') throw new Refused('no_such_file', `${relative} could not be read`)
+  return wrote
+}

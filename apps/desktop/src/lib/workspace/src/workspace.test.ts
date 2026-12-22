@@ -2127,7 +2127,7 @@ describe('a new tab', () => {
     await Promise.all([workspace.save(first), workspace.save(second)])
     expect(first.path).toBe('/space/Example.url')
     expect(second.path).toBe('/space/Example 2.url')
-    expect(workspace.documentAt('/space/Example.url')).toBe(first.note)
+    expect(workspace.documents.find((one) => one.path === '/space/Example.url')).toBe(first.note)
     expect(written().map((one) => one.path)).toEqual(['/space/Example.url', '/space/Example 2.url'])
   })
   test('a website saved twice from one tab is one file', async () => {

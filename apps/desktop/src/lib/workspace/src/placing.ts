@@ -20,7 +20,7 @@ export interface Places {
   remember(path: string): void
   persist(): void
   spaceOf(note: NoteDoc): string | null
-  documentAt(path: string): NoteDoc | null
+  isOpen(path: string): boolean
 }
 type Claim = (path: string, run: () => Promise<NoteDoc | null>) => Promise<NoteDoc | null>
 export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, file?: string): Promise<string | null> {
@@ -122,7 +122,7 @@ function originOf(url: string): string | null {
   }
 }
 async function sameNoteAt(ws: Places, path: string, url: string): Promise<{ path: string; text: string } | null> {
-  if (ws.documentAt(path)) return null
+  if (ws.isOpen(path)) return null
   const text = await readText(path)
   const said = text === null ? null : readWebFile(path, text)
   if (text === null || !said || !sameSite(said.home ?? said.url, url)) return null

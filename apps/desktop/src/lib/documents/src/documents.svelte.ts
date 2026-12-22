@@ -2,7 +2,7 @@ import { type FoldLines, SharedDoc } from '@orden/editor'
 import type { Camera } from '../../camera/src/api'
 import { identifier, draftName, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
 import { oneEdit } from '@orden/markdown/edits'
-import { applied, appliedToFile, type Edit, flatEdits } from '@orden/scan/search/replace'
+import { applied, type Edit, flatEdits } from '@orden/scan/search/replace'
 import { type TabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 
 export const UNTITLED = 'Untitled'
@@ -12,7 +12,7 @@ export const holdsWords = (kind: TabKind): boolean => TAB_KINDS[kind].words
 export function unixLines(text: string): string {
   return text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text
 }
-function inEditorCount(before: string, edits: readonly Edit[]): { words: string; edits: Edit[] } {
+export function inEditorCount(before: string, edits: readonly Edit[]): { words: string; edits: Edit[] } {
   if (before.includes('\r') || !edits.some((one) => one.insert.includes('\r'))) {
     return flatEdits(before, edits)
   }
@@ -187,21 +187,8 @@ export class NoteDoc {
     const from = text.includes('\r') ? this.asFile() : this.words
     this.applyLive(inEditorCount(from, changes).edits, text, wrote)
   }
-  take(edits: readonly Edit[], before: string, wrote?: string): { text: string; edits: Edit[]; flat: string } {
-    this.flush()
-    const flat = this.words
-    const worked = inEditorCount(before, edits)
-    const file = this.asFile(before)
-    const carried = this.live.carried(worked.edits, worked.words, true) ?? worked.edits
-    const text = file === flat ? applied(flat, carried) : appliedToFile(file, carried)
-    this.applyLive(carried, text, wrote)
-    return { text, edits: carried, flat }
-  }
-  private asFile(read?: string): string {
-    for (const file of [this.before, read]) {
-      if (file?.includes('\r') && unixLines(file) === this.words) return file
-    }
-    return this.words
+  private asFile(): string {
+    return this.before?.includes('\r') && unixLines(this.before) === this.words ? this.before : this.words
   }
   private applyLive(changes: readonly Edit[], text: string, wrote?: string) {
     this.quietly(() => this.live.edit(changes))

@@ -60,8 +60,6 @@ export const changeOf = (path: string, before: string, edits: Edit[]): Change =>
   edits,
   back: reverse(before, edits),
 })
-export const endingsLike = (words: string, like: string): string =>
-  like.includes('\r') || !words.includes('\r') ? words : words.replace(/\r\n?/g, '\n')
 export function flatEdits(words: string, edits: readonly Edit[]): { words: string; edits: Edit[] } {
   if (!words.includes('\r')) return { words, edits: edits.map((one) => ({ ...one })) }
   const dropped: number[] = new Array<number>(words.length + 1)

@@ -4,14 +4,18 @@ import { withLook } from '../../../../test/look'
 const files = new Map<string, string>()
 const cleared: unknown[] = []
 const asked: string[] = []
+let meanwhile = () => undefined as unknown
+let reads = 0
 let rows: { label: string; run: () => void }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     if (command === 'read_note') {
+      reads += 1
       const text = files.get(String(args.path))
       return text === undefined ? Promise.reject(new Error('missing')) : Promise.resolve(text)
     }
+    if (command === 'write_note') files.set(String(args.path), String(args.content))
     if (command === 'web_clear') cleared.push(args.stores)
     return Promise.resolve(undefined)
   }),
@@ -22,18 +26,12 @@ vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
   prompt: {
     confirm: (said: { title: string }) => {
       asked.push(said.title)
+      meanwhile()
       return Promise.resolve(true)
     },
   },
 }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
-vi.mock('../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../file-writes/src/api')>()),
-  writeFile: (path: string, text: string) => {
-    files.set(path, text)
-    return Promise.resolve()
-  },
-}))
 vi.mock('./keep', () => ({ keepNow: () => undefined }))
 vi.mock('./clearing', () => ({ sitesSince: () => [] }))
 vi.mock('./pages.svelte', () => ({ pages: { rehouse: () => Promise.resolve() } }))
@@ -60,19 +58,35 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const { showWebData } = await import('./own-data')
 const SEPARATE = '[InternetShortcut]\r\nURL=https://mail.example/\r\nTitle=Mail\r\nOrden-Data=0123456789abcdef\r\n'
-async function setGlobal(path: string) {
+async function setGlobal(path: string, until = () => expect(files.get(path)).not.toContain('Orden-Data')) {
   await showWebData(path)
   rows.find((one) => one.label === 'Global')!.run()
-  await vi.waitFor(() => expect(files.get(path)).not.toContain('Orden-Data'))
+  await vi.waitFor(until)
   await new Promise((done) => setTimeout(done, 0))
 }
 beforeEach(() => {
   files.clear()
+  reads = 0
   cleared.length = 0
   asked.length = 0
   tabs.length = 0
   listed.length = 0
   copying.clear()
+  meanwhile = () => undefined
+})
+test('a note set back to Global keeps what was written in it while the question was open', async () => {
+  files.set('/s/A.url', SEPARATE)
+  meanwhile = () => files.set('/s/A.url', SEPARATE.replace('Title=Mail', 'Title=Renamed'))
+  await setGlobal('/s/A.url')
+  expect(files.get('/s/A.url')).toContain('Title=Renamed\r\n')
+})
+test('a note given other web data while the question was open keeps that data, and nothing is cleared', async () => {
+  const other = SEPARATE.replace('0123456789abcdef', 'aaaaaaaaaaaaaaaa')
+  files.set('/s/A.url', SEPARATE)
+  meanwhile = () => files.set('/s/A.url', other)
+  await setGlobal('/s/A.url', () => expect(reads).toBe(3))
+  expect(files.get('/s/A.url')).toBe(other)
+  expect(cleared).toEqual([])
 })
 test('a note set back to Global clears the store only it named', async () => {
   files.set('/s/A.url', SEPARATE)

@@ -79,12 +79,6 @@ function space(notes: Record<string, string>, openAt?: string) {
       edits.push(after)
       edited(changes, after, written)
     }
-    const take = note.take.bind(note)
-    note.take = (changes, before, written) => {
-      const took = take(changes, before, written)
-      edits.push(took.text)
-      return took
-    }
   }
   const ws = {
     activeSpace: { id: 's', name: 'Space', root: SPACE },
@@ -498,22 +492,6 @@ describe('a replacement while the reader types', () => {
     expect(disk.get(`${SPACE}/other.md`)).toBe('also #job')
     expect(live()).toBe('- [ ] now call #job')
   })
-  test("A catch-up that carries own edits stays own, with the file's words as its base", async () => {
-    const { ws } = space({ [NOTE]: 'the plan for monday' })
-    const note = openNote(NOTE, 'the plan for monday')
-    const release = hold('write_note')
-    const writing = writeNoteText(ws, NOTE, 'the plan for monday', 'the plan for tuesday')
-    await vi.waitFor(() => expect(sent.some((one) => one.command === 'write_note')).toBe(true))
-    const held = ws as unknown as { documentAt: (at: string) => unknown }
-    held.documentAt = (at: string) => (at === NOTE ? note : null)
-    note.live.edit([{ from: 0, to: 0, insert: 'Re: ' }])
-    release()
-    await writing
-    expect(note.latest).toBe('Re: the plan for tuesday')
-    expect(note.dirty).toBe(true)
-    expect(note.holdsOwn).toBe(true)
-    expect(note.onDisk).toBe('the plan for tuesday')
-  })
 })
 describe('an open file with Windows line endings', () => {
   beforeEach(() => {
@@ -673,6 +651,7 @@ describe('with another window here', () => {
     meetAcross({
       alone: false,
       writing: () => Promise.reject(new Error('refused')),
+      wroteHere: () => Promise.resolve(),
     } as never)
     const change = (path: string, before: string, after: string) => ({
       path,

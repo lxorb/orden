@@ -4,7 +4,7 @@ import type { IconNode } from 'lucide'
 import { menu, prompt } from '../../ui-kit/src/api'
 import { asked, samePath, invoke, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { changeText } from '../../file-writes/src/api'
 import { sitesSince } from './clearing'
 import { keepNow } from './keep'
 import { pages } from './pages.svelte'
@@ -64,10 +64,9 @@ async function choose(path: string, where: Where): Promise<void> {
     if (!sure) return
   }
   const own = where === 'separate' ? freshOwn() : null
-  const content = withOwn(path, text, own)
-  if (content === null) return
-  workspace.documentAt(path)?.replace(content, false)
-  if ((await asked(() => writeFile(path, content))) === null) return
+  const make = (now: string) => ((readWebFile(path, now)?.own ?? null) === was ? withOwn(path, now, own) : null)
+  const wrote = await asked(() => changeText(workspace, path, make))
+  if (!wrote || wrote.kind === 'left') return
   const said = own ? 'This note keeps its own web data now' : 'Back on the shared web data'
   for (const tab of workspace.tabs) {
     if (tab.kind !== 'web') continue

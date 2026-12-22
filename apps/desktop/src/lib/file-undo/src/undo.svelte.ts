@@ -86,11 +86,11 @@ import { shownName, folderOf, nameOf, samePath } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 const KEPT = 20
 export class FileActions {
-  stack = $state<FileAction[]>([])
+  stack = $state.raw<FileAction[]>([])
   get last(): FileAction | undefined {
     return this.stack.at(-1)
   }
-  ahead = $state<FileAction[]>([])
+  ahead = $state.raw<FileAction[]>([])
   get next(): FileAction | undefined {
     return this.ahead.at(-1)
   }

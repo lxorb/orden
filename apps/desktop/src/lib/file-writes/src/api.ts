@@ -11,6 +11,7 @@ import {
 import { wroteHere } from '../../documents/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 
+export { type Changed, changeText, type HoldsOpen, type Make, turned, Unwritten, unwritten } from './change-text'
 export interface Hearing {
   there(path: string): Promise<boolean>
   made(path: string): Promise<void>

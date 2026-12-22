@@ -651,7 +651,10 @@ class Workspace {
   }
   documentAt(path: string): NoteDoc | null {
     const open = this.opened.at(path)
-    return open && (open.waits !== null || !TAB_KINDS[open.kind].fileDocument) ? null : open
+    return open && (open.waits !== null || !holdsWords(open.kind)) ? null : open
+  }
+  isOpen(path: string): boolean {
+    return this.opened.at(path) !== null
   }
   isShown(note: NoteDoc): boolean {
     return this.opened.shown.includes(note)

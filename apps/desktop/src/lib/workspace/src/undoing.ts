@@ -11,32 +11,26 @@ import {
   invoke,
   log,
   look,
-  oneWriteAt,
   quietly,
   readText,
   removeTaking,
-  writeInTurn,
   writeNoteNew,
 } from '../../platform/src/api'
-import { applied, appliedToFile, type Edit, endingsLike } from '@orden/scan/search/replace'
-import { links, type Retargeting } from '../../link-index/src/api'
+import type { Retargeting } from '../../link-index/src/api'
 import type { HoldCheck } from '@orden/sync-core'
 import { keptAway } from '../../away/src/api'
-import { absurd, type Bookmark, type Entry, type Saved } from '@orden/contracts'
+import type { Bookmark, Entry } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
-import type { NoteDoc } from '../../documents/src/api'
-import { writeNewNote } from '../../file-writes/src/api'
+import { unixLines } from '../../documents/src/api'
+import { changeText, type HoldsOpen, Unwritten, writeNewNote } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import type { Binning, FileAction, FileActions, Kept } from '../../file-undo/src/api'
 import { services } from './services'
-import { alreadySays, landed, writeAt } from './write-at'
 
-export interface PutsBack {
+export interface PutsBack extends HoldsOpen {
   readonly undone: FileActions
   readonly archive: Archive
   openEntry(path: string, how?: { activate?: boolean }): Promise<void>
-  documentAt(path: string): NoteDoc | null
-  saveNow(note: NoteDoc, path: string): Promise<Saved>
   entryAt(path: string): Entry | null
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
   fileMoved(from: string, to: string, kind: Kind): Promise<void>
@@ -349,74 +343,65 @@ async function unarchive(ws: PutsBack, action: Extract<FileAction, { kind: 'arch
   await ws.archive.change(action.root, action.restored, action.archived)
   for (const path of action.closed) await ws.openEntry(path)
 }
-export async function putWordsBack(
-  ws: Pick<PutsBack, 'documentAt' | 'saveNow'>,
-  action: Extract<FileAction, { kind: 'replace' }>,
-) {
+export async function putWordsBack(ws: HoldsOpen, action: Extract<FileAction, { kind: 'replace' }>) {
   for (const note of action.notes) {
     if (note.down || ws.documentAt(note.path)) continue
     const now = await readText(note.path)
     if (now === null) throw new Error(`${note.path} will not read, so nothing is written over it`)
   }
+  const { mergedOn } = await import('@orden/sync-core')
+  const met: string[] = []
   for (const note of action.notes) {
     if (note.down) continue
-    const open = ws.documentAt(note.path)
-    if (open) {
-      if (note.taken !== open.key) {
-        open.flush()
-        if (note.taken === undefined) open.take(note.edits, note.after)
-        else await mergeBack(open, note)
-        note.taken = open.key
-      }
-      const saved = await ws.saveNow(open, note.path)
-      switch (saved.kind) {
-        case 'written':
-        case 'deferred':
-          break
-        case 'refused':
-        case 'gone':
-          throw new Error(`${note.path} was not written: ${saved.why}`)
-        default:
-          absurd(saved)
-      }
-      note.down = true
-      continue
-    }
-    const down = await oneWriteAt(note.path, async (turn) => {
-      const read = await look(note.path)
-      if (read.kind !== 'text') throw new Error(`${note.path} will not read, so nothing is written over it`)
-      const file = read.text
-      if (alreadySays(file, note.content)) return file
-      const now = endingsLike(file, note.after)
-      const words = now === note.after ? note.content : carriedPast(note, file, now)
-      await turn.write(() => writeInTurn(note.path, words, read))
-      return words
+    const key = ws.documentAt(note.path)?.key
+    const wrote = await changeText(ws, note.path, (now, past) => {
+      if (note.taken === undefined) return past(note.after, note.edits)
+      return note.taken === key ? now : mergedOn(unixLines(note.after), now, unixLines(note.content))
+    }).catch((error: unknown) => {
+      if (key && error instanceof Unwritten) note.taken = key
+      throw error
     })
-    links.noteSaved(note.path, down)
-    note.down = true
+    if (wrote.kind === 'left') met.push(note.path)
+    else note.down = true
   }
+  if (met.length) throw new Error(`${met.join(', ')} says something else now where it was changed`)
   for (const note of action.notes) {
     delete note.taken
     delete note.down
   }
 }
-async function mergeBack(open: NoteDoc, note: { content: string; after: string }) {
-  const { mergedOn } = await import('@orden/sync-core')
-  const content = note.content.replace(/\r\n?/g, '\n')
-  const merged = mergedOn(note.after.replace(/\r\n?/g, '\n'), open.text, content)
-  const edit = oneEdit(open.text, merged)
-  if (edit) open.edited([edit], merged)
+async function saysAgain(ws: PutsBack, path: string, after: string, before: string): Promise<boolean> {
+  const [was, words] = [unixLines(after), unixLines(before)]
+  return (await changeText(ws, path, (now) => (now === was || now === words ? words : null))).kind !== 'left'
 }
-function carriedPast(note: { after: string; edits: readonly Edit[] }, file: string, now: string): string {
-  const since = oneEdit(note.after, now)
-  if (!since) return applied(now, note.edits)
-  const grew = since.insert.length - (since.to - since.from)
-  const carried = note.edits.flatMap((one) => {
-    if (one.to <= since.from) return [one]
-    if (one.from >= since.to) return [{ ...one, from: one.from + grew, to: one.to + grew }]
-    return []
+type Replaced = Extract<FileAction, { kind: 'replace' }>
+export function undoOf(changes: readonly { path: string; before: string; after: string }[]): Replaced {
+  const notes: { path: string; content: string; after: string }[] = []
+  for (const one of changes) {
+    const held = notes.find((note) => samePath(note.path, one.path))
+    if (held) held.after = one.after
+    else notes.push({ path: one.path, content: one.before, after: one.after })
+  }
+  const edits = notes.flatMap((note) => {
+    const edit = oneEdit(note.after, note.content)
+    return edit ? [{ ...note, edits: [edit] }] : []
   })
-  return file === now ? applied(now, carried) : appliedToFile(file, carried)
+  return { kind: 'replace', notes: edits }
+}
+async function linksBack(ws: PutsBack, changes: readonly { path: string; before: string; after: string }[]) {
+  const left: Replaced = { kind: 'replace', notes: [] }
+  for (const note of undoOf(changes).notes) {
+    await putWordsBack(ws, { kind: 'replace', notes: [note] }).catch((error: unknown) => {
+      log('warn', `undo: the links in ${note.path} are not taken back - ${String(error)}`)
+      left.notes.push(note)
+    })
+  }
+  return left
+}
+async function stays(ws: PutsBack, step: Replaced) {
+  if (!step.notes.length) return
+  ws.undone.record(step)
+  await refused(ws, step)
 }
 async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' | 'rename' }>) {
   if (action.kind === 'move' && action.carries) {
@@ -434,10 +419,11 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
       await ws.fileMoved(action.to, action.from, kind)
     }),
   )
-  for (const one of action.wrote ?? []) {
-    const path = movedTo(one.path, action.to, action.from) ?? one.path
-    landed(await writeAt(ws, path, one.after, one.before, { only: true }), path)
-  }
+  const wrote = (action.wrote ?? []).map((one) => ({
+    ...one,
+    path: movedTo(one.path, action.to, action.from) ?? one.path,
+  }))
+  await stays(ws, await linksBack(ws, wrote))
   if (action.nests) {
     await invoke('remove_empty_folder', { path: folderOf(action.to) }).catch(quietly)
   }
@@ -446,19 +432,21 @@ async function putName(ws: PutsBack, action: Extract<FileAction, { kind: 'move' 
   }
 }
 async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge' }>) {
-  if (!landed(await writeAt(ws, action.into, action.intoAfter, action.intoContent, { only: true }), action.into)) {
+  if (!(await saysAgain(ws, action.into, action.intoAfter, action.intoContent))) {
     throw new Error(`${action.into} has been written in since the merge`)
   }
   const from = await writeNewNote(action.from, action.fromContent)
   if (action.back) await ws.fileCame(from, 'file', undefined, action.back)
   const others = (path: string) => !samePath(path, action.into) && !samePath(path, action.from)
-  const restored = await relinksBack(ws, samePath(from, action.from) ? (action.relinks ?? []) : [], others)
-  const rest = action.relinked?.filter(others).filter((path) => !restored.some((one) => samePath(one, path)))
+  const relinks = samePath(from, action.from) ? (action.relinks ?? []).filter((one) => others(one.path)) : []
+  const left = await linksBack(ws, relinks)
+  const restored = relinks.filter((one) => !left.notes.some((note) => samePath(note.path, one.path)))
+  const rest = action.relinked?.filter(others).filter((path) => !restored.some((one) => samePath(one.path, path)))
   if (!rest || rest.length) await ws.retarget(action.into, from, rest ? { only: rest } : {})
 }
 async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split' | 'extract' }>) {
   const untouched = await stillSays(ws, action.created, action.createdContent)
-  if (!landed(await writeAt(ws, action.from, action.fromAfter, action.fromContent, { only: true }), action.from)) {
+  if (!(await saysAgain(ws, action.from, action.fromAfter, action.fromContent))) {
     throw new Error(`${action.from} has been written in since it was carved`)
   }
   if (untouched) {
@@ -466,17 +454,6 @@ async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split'
     await ws.fileGone(action.created, 'file')
   }
   const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
-  await relinksBack(ws, action.relinks ?? [], others)
-}
-async function relinksBack(
-  ws: PutsBack,
-  relinks: readonly { path: string; before: string; after: string }[],
-  others: (path: string) => boolean,
-): Promise<string[]> {
-  const restored: string[] = []
-  for (const one of relinks.filter((each) => others(each.path))) {
-    if (!landed(await writeAt(ws, one.path, one.after, one.before, { only: true }), one.path)) continue
-    restored.push(one.path)
-  }
-  return restored
+  const relinks = (action.relinks ?? []).filter((one) => others(one.path))
+  await stays(ws, await linksBack(ws, relinks))
 }

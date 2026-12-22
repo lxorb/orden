@@ -38,8 +38,11 @@ export async function baseAt(
   if (!/\.base$/i.test(relative)) throw new Refused('bad_arguments', `${relative} is not a .base file`)
   const text = await noteWords(call, insideSpace(place.space.root, relative), relative)
   if (text === null) throw new Refused('no_such_file', `there is no ${relative} in ${place.space.name}`)
+  return { place, relative, text, base: baseOf(text, relative) }
+}
+export function baseOf(text: string, relative: string): Base {
   try {
-    return { place, relative, text, base: readBase(text) }
+    return readBase(text)
   } catch (error) {
     const at = /line (\d+), column (\d+)/.exec(String(error))
     const where = at ? ` at line ${at[1] ?? ''}, column ${at[2] ?? ''}` : ''

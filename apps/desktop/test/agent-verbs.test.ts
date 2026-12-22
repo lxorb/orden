@@ -1,4 +1,4 @@
-import { withLook } from './look'
+import { tokenOf, withLook } from './look'
 import {
   agentVerbNames,
   type AgentHeard,
@@ -200,6 +200,8 @@ const shell = {
   output: null as { onmessage: (message: unknown) => void } | null,
 }
 const realOf = new Map<string, string>()
+const overOther = (held: string | undefined, was: unknown) =>
+  was !== undefined && was !== 'none' && (was as { token?: string }).token !== tokenOf(held ?? '')
 const unsure = new Set<string>()
 function crate(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   asked.push({ command, args })
@@ -234,6 +236,7 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
     }
     case 'write_note':
       if (typeof args.fresh === 'string' && realOf.has(path)) return Promise.resolve(null)
+      if (overOther(files.get(realOf.get(path) ?? path), args.was)) return Promise.resolve('changed')
       realOf.delete(path)
       files.set(path, String(args.content))
       return Promise.resolve(freshAnswer(args))

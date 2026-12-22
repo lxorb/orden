@@ -14,15 +14,13 @@ describe('the words of a note written by anything but its own editor', () => {
   test('go through the one edit that passes a shut protected note by', () => {
     expect(using(/import \{[^}]*\bwrite(InTurn|Taking)\b[^}]*\} from '|\.saveNow\(/)).toEqual([
       'file-writes/src/api.ts',
+      'file-writes/src/change-text.ts',
       'link-index/src/links.svelte.ts',
       'link-index/src/retarget.ts',
       'scratchpad/src/pad.ts',
       'web-tab/src/keep.ts',
       'workspace/src/copying.ts',
-      'workspace/src/note-text.ts',
-      'workspace/src/undoing.ts',
       'workspace/src/workspace.svelte.ts',
-      'workspace/src/write-at.ts',
     ])
   })
   test('and a shortcut kept or a copy relinked leaves a shut protected note alone', () => {

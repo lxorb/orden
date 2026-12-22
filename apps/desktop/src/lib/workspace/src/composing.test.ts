@@ -111,8 +111,8 @@ describe('a note merged into another', () => {
     expect(sent).toEqual([
       `read_note ${A}`,
       `read_note ${B}`,
-      `snapshot_note ${B}`,
       `read_note ${B}`,
+      `snapshot_note ${B}`,
       `write_note ${B}`,
       `read_note ${B}`,
       `snapshot_note ${A}`,

@@ -2,10 +2,10 @@ import { shownPath } from '@orden/markdown/shown'
 import type { AgentAnswer } from '../../automation/src/api'
 import { readable as guarded, wordsAt } from '../../reader-verbs/src/api'
 import { type Canvas, readCanvas as parse, writeCanvas } from '@orden/markdown/canvas'
-import { merged, stamped } from '@orden/markdown/canvas-merge'
-import { invoke, type Reached } from '../../platform/src/api'
+import { stamped } from '@orden/markdown/canvas-merge'
+import type { Reached } from '../../platform/src/api'
 import { type NoteDoc } from '../../documents/src/api'
-import { fileWritten, judgedNote, writing as writingNote, type Writing } from './written'
+import { fileChanged, judgedNote, writing as writingNote, type Writing } from './written'
 import { workspace } from '../../workspace/src/api'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import {
@@ -28,7 +28,6 @@ import {
   sharedSource,
   tabWithId,
 } from '../../agent-verbs/src/api'
-import { inTurn } from '../../agent-docs/src/api'
 import { applied, readable, withPicture } from './canvas-ops'
 import { givenPicture, kept, nothingCarried, pictureNotes, placeAsked, sidesAsked } from './pictures'
 import { readablePages } from './pages-ops'
@@ -184,28 +183,16 @@ async function edited(target: Target, change: Change): Promise<string[]> {
     drawn.edit(done.canvas)
     return done.made
   }
-  const open = openAs(target)
-  if (open) {
-    open.flush()
-    const before = parse(open.text)
+  let made: string[] = []
+  const make = (now: string) => {
+    const before = parse(now)
     const done = change(before)
-    open.replace(writeCanvas(stamped(before, done.canvas, Date.now())))
-    return done.made
+    made = done.made
+    return writeCanvas(stamped(before, done.canvas, Date.now()))
   }
-  const { path, reached, writing: note } = target
-  if (path === null || reached === null || note === null) {
-    throw new Refused('no_such_file', 'there is no canvas there')
-  }
-  return inTurn(path, async () => {
-    const was = await wordsAt(reached, target.relative)
-    if (was === null) throw new Refused('no_such_file', 'there is no canvas there')
-    const before = parse(was)
-    const done = change(before)
-    const mine = stamped(before, done.canvas, Date.now())
-    const now = (await wordsAt(reached, target.relative)) ?? was
-    const kept = now === was ? mine : merged(mine, parse(now))
-    await invoke('snapshot_note', { path, content: now }).catch(() => undefined)
-    await fileWritten(note, writeCanvas(kept))
-    return done.made
-  })
+  if (target.draft) {
+    target.draft.flush()
+    target.draft.replace(make(target.draft.text))
+  } else if (target.writing) await fileChanged(target.writing, make, true)
+  return made
 }

@@ -17,11 +17,10 @@ import {
   removeTaking,
 } from '../../platform/src/api'
 import { type Tab, UNTITLED, unixLines } from '../../documents/src/api'
-import { writeNewNote } from '../../file-writes/src/api'
+import { changeText, type HoldsOpen, turned, unwritten, writeNewNote } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'
-import { undoOf, writeAt, type WritesAt } from './write-at'
 
-export interface Composes extends WritesAt {
+export interface Composes extends HoldsOpen {
   readonly activeSpace: { root: string } | null
   readonly active: Tab | null
   readonly undone: FileActions
@@ -55,13 +54,12 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const words = (path: string) => ws.documentAt(path)?.text ?? readText(path)
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
-  const joined = merged(intoContent, (await links.rebased(fromContent, from, into)) ?? fromContent)
-  await keepVersion(into, intoContent)
-  const wrote = await writeAt(ws, into, intoContent, joined)
+  const coming = (await links.rebased(fromContent, from, into)) ?? fromContent
+  const wrote = await changeText(ws, into, (now) => merged(now, coming), { keep: true }).catch(unwritten)
   const relinks: { path: string; before: string; after: string }[] = []
   const stop = async (why: string) => {
+    const { putWordsBack, undoOf } = await import('./undoing')
     const step = undoOf([{ path: into, ...wrote }, ...relinks])
-    const { putWordsBack } = await import('./undoing')
     const kept = await putWordsBack(ws, step).then(
       () => null,
       (error: unknown) => String(error),
@@ -74,7 +72,8 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   keptLike(ws, from, into)
   const relinked: string[] = []
   await ws.retarget(from, into, { touched: relinked, wrote: relinks })
-  const intoAfter = ws.documentAt(into)?.text ?? (await invoke<string>('read_note', { path: into }).catch(() => joined))
+  const intoAfter =
+    ws.documentAt(into)?.text ?? (await invoke<string>('read_note', { path: into }).catch(() => wrote.after))
   await keepVersion(from, fromContent)
   ws.flush()
   const seen = ws.documentAt(from) ? undefined : await look(from)
@@ -139,9 +138,8 @@ async function carve(
   const created = await asked(() => writeNewNote(joinPath(folder, file), carved.taken))
   if (created === null) return
   keptLike(ws, path, created)
-  await keepVersion(path, before)
-  const wrote = await writeAt(ws, path, before, carved.kept)
-  if (wrote.kind === 'refused' || wrote.kind === 'gone') {
+  const wrote = await changeText(ws, path, turned(before, carved.kept), { keep: true }).catch(unwritten)
+  if (wrote.kind !== 'written' && wrote.kind !== 'deferred') {
     ws.undone.record({
       kind,
       from: path,

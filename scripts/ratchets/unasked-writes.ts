@@ -40,6 +40,7 @@ const WRAPPERS = [
   'writeTaking',
   'removeTaking',
   'writeNoteNew',
+  'changeText',
   'writeFile',
   'writeIfAbsent',
   'writeBytes',

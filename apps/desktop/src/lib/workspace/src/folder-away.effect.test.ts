@@ -33,6 +33,7 @@ Object.assign(window, {
 })
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('BroadcastChannel', undefined)
+const { UNTOLD_ROOT } = await import('../../platform/src/api')
 let { acrossStarting, outsideHearing, workspace } = await import('./api')
 const ROOT = '/spaces/One'
 const TWO = '/spaces/Two'
@@ -73,7 +74,8 @@ async function start() {
   ;({ acrossStarting, outsideHearing, workspace } = await import('./api'))
   await (await acrossStarting()).startAcross()
 }
-const seen = (path: string) => vi.waitFor(() => expect(workspace.opened.at(path)?.seenIn).toBe(disk.drive))
+const seen = (path: string) =>
+  vi.waitFor(() => expect(workspace.opened.at(path)?.seenIn).toBe(disk.drive || UNTOLD_ROOT))
 async function startAgain(meanwhile: () => unknown = () => undefined) {
   workspace.persist()
   await endLife(workspace)

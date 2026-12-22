@@ -43,7 +43,6 @@ vi.mock('../../link-index/src/api', () => ({
 const { asShortcut, convertWebsites } = await import('./convert')
 type Converts = import('./convert').Converts
 type Entry = import('../../workspace/src/api').Entry
-type NoteDoc = import('../../documents/src/api').NoteDoc
 const SPACE = '/space'
 function urlNote(url: string, title: string, extra = ''): string {
   const front = `---\nurl: ${url}\ntitle: ${title}\n---\n`
@@ -61,7 +60,8 @@ function store(notes: Record<string, string>) {
     protection: { copied: () => undefined },
     rootHolding: () => SPACE,
     entryAt: (path: string) => (disk.has(path) ? ({ path } as Entry) : null),
-    documentAt: (path: string) => (open.has(path) ? ({ path } as unknown as NoteDoc) : null),
+    documentAt: () => null,
+    isOpen: (path: string) => open.has(path),
     freeNameOnDisk: async (dir: string, wanted: string) => {
       let at = 1
       let name = wanted
@@ -200,6 +200,13 @@ describe('a note somebody also wrote in', () => {
     expect(disk.get(NOTE)).toContain('My own notes on it.')
     expect(disk.get(NOTE)).not.toContain('url: https://svelte.dev')
     expect(told).toEqual([`saved ${target}`, `saved ${NOTE}`])
+  })
+  test('keeps what somebody else wrote in it while its shortcut was made', async () => {
+    const { ws } = store({ [NOTE]: urlNote('https://svelte.dev', 'Svelte', '\nMy own notes on it.\n') })
+    const copied = () => void disk.set(NOTE, `${disk.get(NOTE) ?? ''}From the other device.\n`)
+    await asShortcut({ ...ws, protection: { copied } }, NOTE)
+    expect(disk.get(NOTE)).toContain('My own notes on it.\nFrom the other device.\n')
+    expect(disk.get(NOTE)).not.toContain('url: https://svelte.dev')
   })
 })
 describe('a shortcut name already taken', () => {

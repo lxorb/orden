@@ -17,7 +17,7 @@ import { sync } from '../../sync-store/src/api'
 import { type Leadership, leadSync } from '../../sync-client/src/api'
 import { type FileOp, landing } from '../../file-ops/src/api'
 import { workspace } from './workspace.svelte'
-import { holdsWords, unixLines } from '../../documents/src/api'
+import { unixLines } from '../../documents/src/api'
 import { services } from './services'
 
 const NO_ENGINE = 'no-engine'
@@ -30,7 +30,7 @@ const listAgain = whenQuiet(() => void workspace.loadTree(), 100)
 async function lookAt(path: string): Promise<void> {
   await workspace.holdingUnder(path, async () => {
     const note = workspace.documentAt(path)
-    if (!note || !holdsWords(note.kind)) return
+    if (!note) return
     const read = await readText(path)
     if (read === null) return
     const disk = unixLines(read)
