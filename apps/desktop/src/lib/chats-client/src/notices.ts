@@ -78,7 +78,10 @@ chats.watch(() => {
   residency.chats = chats.list.length > 0
   if (!remindersAsked && chats.ready) {
     remindersAsked = true
-    void ringing.then((one) => one.load())
+    void ringing.then(async (one) => {
+      await one.load()
+      if (!one.read) remindersAsked = false
+    })
   }
   for (const entry of chats.list) notices.read(entry.id, entry.readSeq)
 })

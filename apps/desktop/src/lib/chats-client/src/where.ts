@@ -1,10 +1,8 @@
 import { type ChatPlaces, portOf } from '@orden/contracts'
 
-let loading: Promise<ChatPlaces | null> | null = null
-export function places(): Promise<ChatPlaces | null> {
-  if (loading) return loading
+let known: ChatPlaces | null = null
+export async function places(): Promise<ChatPlaces | null> {
   const port = portOf('chats.places')
-  if (!port.ok) return Promise.resolve(null)
-  loading = port.value.load()
-  return loading
+  if (!known && port.ok) known = await port.value.load()
+  return known
 }

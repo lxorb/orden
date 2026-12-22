@@ -90,6 +90,7 @@ class ChatsStore implements Chats {
   private engine: ChatEngine | null = null
   private cache: ChatCache | null = null
   private account: string | null = null
+  private wanted: string | null = null
   private readonly views = new Map<string, { view: View; holds: number }>()
   private places = new Map<string, Place>()
   private readonly gone = new Set<string>()
@@ -113,20 +114,18 @@ class ChatsStore implements Chats {
     return null
   }
   async start(id: string | null): Promise<void> {
+    this.wanted = id
     if (id === this.account) return
     this.stop()
     if (!id) return
-    this.account = id
-    startedFor(id)
+    const native = isNative && account.user ? await import('./native-cache') : null
     const where = await places()
-    if (this.account !== id) return
+    if (this.wanted !== id || this.account !== null) return
+    this.account = id
     this.where = where
-    let cache: ChatCache = new MemoryCache()
-    if (isNative && account.user) {
-      const { nativeCache } = await import('./native-cache')
-      cache = nativeCache(id)
-      this.held.add(id)
-    }
+    startedFor(id)
+    const cache = native?.nativeCache(id) ?? new MemoryCache()
+    if (native) this.held.add(id)
     const engine = new ChatEngine(
       cache,
       remoteFor(id, (listed) => {
@@ -158,14 +157,16 @@ class ChatsStore implements Chats {
     )
     this.drawList()
     engine.flushAll().catch(() => undefined)
-    await engine.refresh()
+    await engine.refresh().catch(() => false)
+    if (this.engine !== engine) return
     this.ready = true
     await this.lookForPointers()
   }
   private readonly held = new Set<string>()
   async forget(accountGone = false): Promise<void> {
     const cache = this.cache
-    if (accountGone && this.account) this.held.delete(this.account)
+    if (accountGone && this.wanted) this.held.delete(this.wanted)
+    this.wanted = null
     this.stop()
     this.forgetFiles(true)
     if (cache) await leave(cache, accountGone).catch(() => undefined)
