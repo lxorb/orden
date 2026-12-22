@@ -4,7 +4,7 @@ import { growth, GROWS_AT_MOST } from '../../../../../../scripts/growth'
 import { openTimeDisk } from './disk'
 import { FakeTimeServer, OLD_SERVER } from './fake-server'
 import { activityOf, type Span } from './records'
-import { placeBlock, removeBlock } from './schedule'
+import { mergeBlocks, moveBlock, placeBlock, removeBlock, resizeBlock, setActivity, splitBlock } from './schedule'
 import { TimeStore } from './store.svelte'
 
 const M = 60_000
@@ -400,6 +400,141 @@ describe('the time a person records', () => {
     const span = one.addSpan({ start: 0, end: M })
     await opening
     await vi.waitFor(() => expect(two.span(span.id)).not.toBeNull())
+  })
+})
+describe('undo in Track', () => {
+  const seeded = (seed: number) => {
+    let state = seed
+    return (below: number) => {
+      state = (state * 48_271) % 2_147_483_647
+      return state % below
+    }
+  }
+  const held = (store: TimeStore) => store.everything().sort((one, other) => one.id.localeCompare(other.id))
+  const SEEDS = Array.from({ length: 60 }, (_, index) => index + 1)
+  function changed(store: TimeStore, any: (below: number) => number, now: number) {
+    const { spans, activities } = store
+    const id = spans[any(spans.length || 1)]?.id ?? ''
+    const other = spans[any(spans.length || 1)]?.id ?? ''
+    const activity = activities[any(activities.length || 1)]?.id ?? ''
+    const at = any(now / M) * M
+    const until = at + (1 + any(30)) * M
+    const all: (() => unknown)[] = [
+      () => store.start(activity, now),
+      () => store.start(activity, now),
+      () => store.stop(now),
+      () => store.removeActivity(activity),
+      () => store.schedule(placeBlock(spans, at, until, activity, now)),
+      () => store.schedule(moveBlock(spans, id, at, now)),
+      () => store.schedule(resizeBlock(spans, id, at, until, now)),
+      () => store.schedule(splitBlock(spans, id, at, now)),
+      () => store.schedule(mergeBlocks(spans, id, other, now)),
+      () => store.schedule(setActivity(spans, id, activity)),
+      () => store.schedule(removeBlock(spans, id)),
+    ]
+    all[any(all.length)]?.()
+  }
+  test('takes back one change after another in any order of changes, brings each again, and never runs two timers', async () => {
+    for (const seed of SEEDS) {
+      const any = seeded(seed)
+      const store = await opened(owner(), null)
+      for (const name of ['A', 'B', 'C', 'D']) store.addActivity(name)
+      const was = [held(store)]
+      let at = 0
+      for (let turn = 1; turn <= 40; turn += 1) {
+        const doing = any(4)
+        if (doing === 0) {
+          expect(store.undoSchedule(), `seed ${seed}`).toBe(at > 0)
+          at = Math.max(0, at - 1)
+        } else if (doing === 1) {
+          expect(store.redoSchedule(), `seed ${seed}`).toBe(at < was.length - 1)
+          at = Math.min(was.length - 1, at + 1)
+        } else {
+          const before = JSON.stringify(held(store))
+          changed(store, any, turn * 10 * M)
+          if (JSON.stringify(held(store)) !== before) {
+            was.splice((at += 1), Infinity, held(store))
+          }
+        }
+        expect(held(store), `seed ${seed}, turn ${turn}`).toEqual(was[at])
+        expect(store.running.length, `seed ${seed}, turn ${turn}`).toBeLessThan(2)
+      }
+      while (store.undoSchedule()) expect(store.running.length).toBeLessThan(2)
+      expect(held(store), `seed ${seed}`).toEqual(was[0])
+    }
+  })
+  async function devices() {
+    const server = new FakeTimeServer()
+    const who = owner()
+    const here = await opened(who, server)
+    const there = new TimeStore((name) => openTimeDisk(name === null ? null : `${name}-elsewhere`))
+    await there.opened({ owner: who, server, device: 'there' })
+    const met = async () => {
+      for (const one of [here, there, here, there]) await one.exchange()
+    }
+    const [uni, sport] = [here.addActivity('Uni'), here.addActivity('Sport')]
+    await met()
+    return { here, there, met, uni, sport }
+  }
+  test('of a change to a running timer keeps the end another device gave it since, and what else that device wrote', async () => {
+    const { here, there, met, uni, sport } = await devices()
+    const timer = here.start(uni.id, 10 * M)
+    if (!timer) throw new Error('the timer did not start')
+    here.schedule(setActivity(here.spans, timer.id, sport.id))
+    here.schedule(resizeBlock(here.spans, timer.id, 5 * M, 0, 30 * M))
+    await met()
+    there.stop(60 * M)
+    there.changeSpan(timer.id, { note: 'there' })
+    await met()
+    expect([here.undoSchedule(), here.undoSchedule(), here.undoSchedule()]).toEqual([true, true, true])
+    expect(here.spans.map((one) => [one.activity, one.start, one.end, one.note])).toEqual([
+      [uni.id, 10 * M, 60 * M, 'there'],
+    ])
+    expect(here.undoSchedule()).toBe(false)
+  })
+  test('of a move leaves a block another device made too short for it where it is', async () => {
+    const { here, there, met, uni } = await devices()
+    here.schedule(placeBlock(here.spans, 30 * M, 40 * M, uni.id, 90 * M))
+    const id = here.spans[0]?.id ?? ''
+    here.schedule(moveBlock(here.spans, id, 10 * M, 90 * M))
+    await met()
+    there.changeSpan(id, { end: 25 * M })
+    await met()
+    here.undoSchedule()
+    expect([here.span(id)?.start, here.span(id)?.end]).toEqual([10 * M, 25 * M])
+  })
+  test('two devices that each started a timer end up with the later one running and the earlier one ended at its start', async () => {
+    const { here, there, met, uni, sport } = await devices()
+    here.start(uni.id, 10 * M)
+    there.start(sport.id, 20 * M)
+    await met()
+    for (const store of [here, there]) {
+      expect(store.spans.map((one) => [one.activity, one.start, one.end])).toEqual([
+        [uni.id, 10 * M, 20 * M],
+        [sport.id, 20 * M, null],
+      ])
+    }
+    there.stop(30 * M)
+    await met()
+    expect(here.running).toEqual([])
+  })
+  test('a change worked out while a timer ran, and made after it stopped, leaves its end', async () => {
+    const store = await opened(owner(), null)
+    const [uni, sport] = [store.addActivity('Uni'), store.addActivity('Sport')]
+    store.start(uni.id, 10 * M)
+    const writes = setActivity(store.spans, store.spans[0]?.id ?? '', sport.id)
+    store.stop(20 * M)
+    store.schedule(writes)
+    expect(store.spans.map((one) => [one.activity, one.end])).toEqual([[sport.id, 20 * M]])
+    store.undoSchedule()
+    expect(store.spans.map((one) => [one.activity, one.end])).toEqual([[uni.id, 20 * M]])
+  })
+  test('reaches no change of the account that was open before', async () => {
+    const store = await opened(owner(), null)
+    store.start(store.addActivity('Uni').id, 10 * M)
+    store.stop(20 * M)
+    await store.opened({ owner: owner(), server: null, device: 'here' })
+    expect([store.undoSchedule(), store.redoSchedule(), store.spans]).toEqual([false, false, []])
   })
 })
 test('a long history of recorded time the recent activities are not looked up again on every read', async () => {

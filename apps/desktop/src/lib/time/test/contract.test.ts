@@ -71,8 +71,9 @@ const block = (
 function applied(spans: readonly Span[], writes: readonly Write[]): Span[] {
   let out = [...spans]
   for (const one of writes) {
-    if (one.kind === 'remove') out = out.filter((span) => span.id !== one.id)
-    else out = [...out.filter((span) => span.id !== one.span.id), one.span]
+    if (one.kind === 'add') out.push(one.span)
+    else if (one.kind === 'remove') out = out.filter((span) => span.id !== one.id)
+    else out = out.map((span) => (span.id === one.id ? { ...span, ...one.change } : span))
   }
   return out.sort((one, other) => one.start - other.start)
 }
@@ -222,9 +223,9 @@ describe('an edit to the schedule that removes or cuts recorded time can be take
   })
   test('a block deleted, cut or split comes back whole, and what the edit added goes', async () => {
     const store = await opened('cut')
-    const removed = store.schedule(removeBlock(store.spans, 'b'))
+    store.schedule(removeBlock(store.spans, 'b'))
     expect(shown(store)).toEqual([['a', 9 * H, 10 * H]])
-    expect(store.undoSchedule(removed)).toBe(true)
+    expect(store.undoSchedule()).toBe(true)
     const placed = placeBlock(store.spans, 11.25 * H, 11.5 * H, null, 16 * H, 'c')
     expect(takesTime(store.spans, placed, 16 * H)).toBe(true)
     store.schedule(placed)

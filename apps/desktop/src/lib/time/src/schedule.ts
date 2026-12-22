@@ -3,7 +3,9 @@ import { daysAfter, MINUTE, piecesIn } from './days'
 import type { Minute } from './minutes'
 import type { Span } from './records'
 
-export type Write = { kind: 'add'; span: Span } | { kind: 'change'; span: Span } | { kind: 'remove'; id: string }
+export type SpanFields = Partial<Omit<Span, 'id'>>
+export type Write =
+  { kind: 'add'; span: Span } | { kind: 'change'; id: string; change: SpanFields } | { kind: 'remove'; id: string }
 const LEAST_UNSET = 15 * MINUTE
 const JOINED = 2 * MINUTE
 const untilOf = (span: Span, now: number): number => span.end ?? Math.max(now, span.start)
@@ -29,11 +31,11 @@ function cleared(spans: readonly Span[], start: number, end: number, now: number
     const right = until > end
     if (left && right) {
       out.push({ kind: 'add', span: { ...span, id: crypto.randomUUID(), end: start } })
-      out.push({ kind: 'change', span: { ...span, start: end } })
+      out.push({ kind: 'change', id: span.id, change: { start: end } })
     } else if (left) {
-      out.push({ kind: 'change', span: { ...span, end: start } })
+      out.push({ kind: 'change', id: span.id, change: { end: start } })
     } else if (right) {
-      out.push({ kind: 'change', span: { ...span, start: end } })
+      out.push({ kind: 'change', id: span.id, change: { start: end } })
     } else {
       out.push({ kind: 'remove', id: span.id })
     }
@@ -42,11 +44,11 @@ function cleared(spans: readonly Span[], start: number, end: number, now: number
 }
 export function takesTime(spans: readonly Span[], writes: readonly Write[], now: number): boolean {
   return writes.some((one) => {
-    const id = one.kind === 'remove' ? one.id : one.span.id
-    const was = spans.find((span) => span.id === id && isOwn(span))
-    if (!was || one.kind === 'add') return false
-    if (one.kind === 'remove') return true
-    return untilOf(one.span, now) - one.span.start < untilOf(was, now) - was.start
+    if (one.kind === 'add') return false
+    const was = ownOf(spans, one.id)
+    if (!was || one.kind === 'remove') return was !== null
+    const next = { ...was, ...one.change }
+    return untilOf(next, now) - next.start < untilOf(was, now) - was.start
   })
 }
 export function splitBlock(spans: readonly Span[], id: string, at: number, now: number): Write[] {
@@ -54,7 +56,7 @@ export function splitBlock(spans: readonly Span[], id: string, at: number, now: 
   if (!span || !(at > span.start && at < untilOf(span, now))) return []
   return [
     { kind: 'add', span: { ...span, id: crypto.randomUUID(), end: at } },
-    { kind: 'change', span: { ...span, start: at } },
+    { kind: 'change', id, change: { start: at } },
   ]
 }
 export function mergeBlocks(spans: readonly Span[], id: string, other: string, now: number): Write[] {
@@ -64,8 +66,7 @@ export function mergeBlocks(spans: readonly Span[], id: string, other: string, n
   const start = Math.min(span.start, next.start)
   const running = span.end === null || next.end === null
   const end = Math.max(untilOf(span, now), untilOf(next, now))
-  const kept = { ...span, start, end: running ? null : end }
-  return [...cleared(spans, start, end, now, id), { kind: 'change', span: kept }]
+  return [...cleared(spans, start, end, now, id), { kind: 'change', id, change: { start, end: running ? null : end } }]
 }
 export function placeBlock(
   spans: readonly Span[],
@@ -85,19 +86,18 @@ export function moveBlock(spans: readonly Span[], id: string, start: number, now
   const was = span?.end ?? null
   if (span === null || was === null) return []
   const end = start + was - span.start
-  return [...cleared(spans, start, end, now, id), { kind: 'change', span: { ...span, start, end } }]
+  return [...cleared(spans, start, end, now, id), { kind: 'change', id, change: { start, end } }]
 }
 export function resizeBlock(spans: readonly Span[], id: string, start: number, end: number, now: number): Write[] {
   const span = ownOf(spans, id)
   if (!span) return []
   const until = span.end === null ? Math.max(now, span.start) : end
   if (!(until > start)) return []
-  const kept = { ...span, start, end: span.end === null ? null : end }
-  return [...cleared(spans, start, until, now, id), { kind: 'change', span: kept }]
+  const change = span.end === null ? { start } : { start, end }
+  return [...cleared(spans, start, until, now, id), { kind: 'change', id, change }]
 }
 export function setActivity(spans: readonly Span[], id: string, activity: string | null): Write[] {
-  const span = ownOf(spans, id)
-  return span ? [{ kind: 'change', span: { ...span, activity } }] : []
+  return ownOf(spans, id) ? [{ kind: 'change', id, change: { activity } }] : []
 }
 export function removeBlock(spans: readonly Span[], id: string): Write[] {
   return ownOf(spans, id) ? [{ kind: 'remove', id }] : []

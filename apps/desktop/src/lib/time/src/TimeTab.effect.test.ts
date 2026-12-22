@@ -133,6 +133,8 @@ describe('the time tracker as a tab', () => {
     flushSync()
     expect(own()).toHaveLength(2)
     expect(undoToast.kind).toBe('deleted')
+    time.start(work.id, at(14))
+    expect(undoToast.kind).toBeNull()
   })
   test('a gap the computer was used in is a Not set row as long as the gap, one pick fills it, and Untracked counts it or leaves it out', async () => {
     const work = time.addActivity('Work')

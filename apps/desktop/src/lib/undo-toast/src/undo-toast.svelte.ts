@@ -62,12 +62,16 @@ interface Undoable {
 interface Own {
   readonly said: Said
   readonly undo: () => unknown
+  readonly stands: () => boolean
 }
 class UndoToast {
   batch = $state<Offered[]>([])
-  own = $state<Own | null>(null)
+  private offered = $state.raw<Own | null>(null)
   private seen = new WeakSet<FileAction>()
   private timer: ReturnType<typeof setTimeout> | undefined
+  get own(): Own | null {
+    return this.offered?.stands() ? this.offered : null
+  }
   get kind(): Told | null {
     if (this.own) return this.own.said
     const first = this.batch[0]
@@ -76,13 +80,13 @@ class UndoToast {
   know(stack: readonly FileAction[]) {
     for (const action of stack) this.seen.add(action)
   }
-  offer(said: Said, undo: () => unknown) {
+  offer(said: Said, undo: () => unknown, stands: () => boolean = () => true) {
     this.batch = []
-    this.own = { said, undo }
+    this.offered = { said, undo, stands }
     this.linger()
   }
   tell(action: FileAction, said: Said, stack: readonly FileAction[]) {
-    this.own = null
+    this.offered = null
     told.set(action, said)
     if (stack.at(-1) !== action) return
     const first = this.batch[0]
@@ -94,7 +98,7 @@ class UndoToast {
     const fresh = stack.filter((action) => !this.seen.has(action))
     this.know(fresh)
     if (this.own && !fresh.length) return
-    if (fresh.length) this.own = null
+    if (fresh.length) this.offered = null
     this.batch = nextBatch(this.batch, fresh, stack)
     if (fresh.length && this.batch.length) this.linger()
     else if (!this.batch.length) this.stop()
@@ -115,7 +119,7 @@ class UndoToast {
   }
   dismiss() {
     this.batch = []
-    this.own = null
+    this.offered = null
     this.stop()
   }
   hold() {

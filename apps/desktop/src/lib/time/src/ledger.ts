@@ -1,10 +1,20 @@
 import type { TimeChange, TimeEntry } from '@orden/sync-core'
+type Value = Record<string, unknown> | null
 export interface Row {
   kind: string
   id: string
-  value: Record<string, unknown> | null
+  value: Value
   dirty: number
   at: number
+}
+export const unlike = (one: Value, other: Value): string[] =>
+  Object.keys({ ...one, ...other }).filter((key) => JSON.stringify(one?.[key]) !== JSON.stringify(other?.[key]))
+export function turned(now: Value, from: Value, to: Value): Value {
+  const since = unlike(now, from)
+  if (!since.length) return to
+  if (!now || !from || !to) return now
+  const back = unlike(from, to).filter((key) => !since.includes(key))
+  return { ...now, ...Object.fromEntries(back.map((key) => [key, to[key]])) }
 }
 export type Heard = Pick<Row, 'kind' | 'id' | 'value' | 'at'>
 const later = (one: Heard, other: Heard): boolean =>
@@ -25,7 +35,7 @@ export class Ledger {
   live(kind: string): Row[] {
     return [...this.rows.values()].filter((row) => row.kind === kind && row.value !== null)
   }
-  write(kind: string, id: string, value: Record<string, unknown> | null, at: number): Row {
+  write(kind: string, id: string, value: Value, at: number): Row {
     this.revision += 1
     const row: Row = { kind, id, value, dirty: this.revision, at }
     this.rows.set(keyOf(kind, id), row)

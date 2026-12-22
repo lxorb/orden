@@ -4,7 +4,7 @@ import { log, whenQuiet } from '../../platform/src/api'
 import { lastUsedOf } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
-import { type Heard, Ledger, type Row } from './ledger'
+import { type Heard, Ledger, type Row, turned, unlike } from './ledger'
 import {
   type Activity,
   activityName,
@@ -28,15 +28,16 @@ import {
 import { MINUTE } from './days'
 import { KEEP_MINUTES, type Minute } from './minutes'
 import { KeptMinutes } from './minutes-kept'
-import type { Write } from './schedule'
+import type { SpanFields, Write } from './schedule'
 import type { TimeRecord } from './written'
 
 const CURSOR = 'cursor'
 const STEPS_KEPT = 50
-export interface Step {
-  readonly before: readonly (readonly [string, Span | null])[]
-  readonly after: readonly (readonly [string, Span | null])[]
+interface Change extends Pick<Row, 'kind' | 'id'> {
+  readonly before: Row['value']
+  readonly after: Row['value']
 }
+export type Step = readonly Change[]
 const SEND_AFTER = 1500
 const TRACKING = 'tracking'
 const REMINDERS = 'reminders'
@@ -46,7 +47,6 @@ export interface Opening {
   server: TimeServer | null
   device: string
 }
-type SpanFields = Partial<Omit<Span, 'id'>>
 const heardOf = (value: unknown): value is Heard => {
   if (typeof value !== 'object' || value === null) return false
   const { kind, id, value: held, at } = value as Record<string, unknown>
@@ -69,8 +69,9 @@ export class TimeStore {
   ready = $state(false)
   kept = $state<boolean | null>(null)
   readonly running = $derived(this.spans.filter((span) => span.end === null))
-  private undos: Step[] = []
+  private undos = $state.raw<Step[]>([])
   private redos: Step[] = []
+  private step: Change[] | null = null
   private recent: {
     activities: readonly Activity[]
     spans: readonly Span[]
@@ -121,6 +122,7 @@ export class TimeStore {
     this.disk = disk
     this.openedFor = owner
     this.ledger = ledger
+    this.undos = this.redos = []
     this.cursor = typeof cursor === 'number' ? cursor : 0
     this.kept = null
     const unheard = this.unheard ?? []
@@ -159,11 +161,12 @@ export class TimeStore {
       .flatMap((row) => (row.value ? [activityOf(row.id, row.value)] : []))
       .filter((one): one is Activity => one !== null)
       .sort(byOrder)
-    this.spans = this.ledger
-      .live('span')
-      .flatMap((row) => (row.value ? [spanOf(row.id, row.value)] : []))
-      .filter((one): one is Span => one !== null)
-      .sort(byStart)
+    this.laid(
+      this.ledger
+        .live('span')
+        .flatMap((row) => (row.value ? [spanOf(row.id, row.value)] : []))
+        .filter((one): one is Span => one !== null),
+    )
     this.rules = this.ledger
       .live('rule')
       .flatMap((row) => (row.value ? [ruleOf(row.id, row.value)] : []))
@@ -203,7 +206,12 @@ export class TimeStore {
       const span = value ? spanOf(id, value) : null
       if (span) spans.push(span)
     }
+    this.laid(spans)
+  }
+  private laid(spans: Span[]): void {
     this.spans = spans.sort(byStart)
+    const newest = this.running.at(-1)
+    if (newest) this.written(this.running.slice(0, -1).map((span) => this.ended(span, newest.start)))
   }
   private written(rows: readonly Row[]): void {
     if (!rows.length) return
@@ -220,8 +228,21 @@ export class TimeStore {
       })
     if (this.server) this.sendSoon()
   }
-  private write(kind: string, id: string, value: Record<string, unknown> | null): Row {
-    return this.ledger.write(kind, id, value, Date.now())
+  private write(kind: string, id: string, after: Row['value']): Row {
+    this.step?.push({ kind, id, before: this.ledger.get(kind, id)?.value ?? null, after })
+    return this.ledger.write(kind, id, after, Date.now())
+  }
+  private did(rows: () => readonly Row[]): Step | null {
+    const step: Change[] = (this.step = [])
+    try {
+      this.written(rows())
+    } finally {
+      this.step = null
+    }
+    if (!step.some(({ before, after }) => unlike(before, after).length)) return null
+    this.undos = [...this.undos, step].slice(-STEPS_KEPT)
+    this.redos = []
+    return step
   }
   activity(id: string | null): Activity | null {
     return this.activities.find((one) => one.id === id) ?? null
@@ -263,22 +284,21 @@ export class TimeStore {
     if (rows.length) this.written(rows)
   }
   removeActivity(id: string): void {
-    const rows = [this.write('activity', id, null)]
-    for (const rule of this.rules) {
-      if (rule.activity === id) rows.push(this.write('rule', rule.id, null))
-    }
-    for (const goal of this.goals) {
-      if (goal.activity === id) rows.push(this.write('goal', goal.id, null))
-    }
-    for (const span of this.spans) {
-      if (span.activity === id) rows.push(this.write('span', span.id, spanValue({ ...span, activity: null })))
-    }
-    this.written(rows)
+    const its = (one: { activity: string | null }) => one.activity === id
+    this.did(() => [
+      this.write('activity', id, null),
+      ...this.rules.filter(its).map((rule) => this.write('rule', rule.id, null)),
+      ...this.goals.filter(its).map((goal) => this.write('goal', goal.id, null)),
+      ...this.spans.filter(its).map((span) => this.writeSpan({ ...span, activity: null })),
+    ])
   }
   span(id: string): Span | null {
     return this.spans.find((one) => one.id === id) ?? null
   }
-  addSpan(fields: SpanFields & { start: number }): Span {
+  private writeSpan(span: Span): Row {
+    return this.write('span', span.id, spanValue(span))
+  }
+  private made(fields: Partial<Span> & { start: number }): Span {
     const span: Span = {
       id: crypto.randomUUID(),
       end: null,
@@ -288,19 +308,28 @@ export class TimeStore {
       source: 'manual',
       place: null,
       label: null,
-      device: this.device || null,
       ...fields,
+      device: fields.device ?? (this.device || null),
     }
     if (span.end !== null && span.end < span.start) span.end = span.start
-    this.written([this.write('span', span.id, spanValue(span))])
+    return span
+  }
+  private changed(id: string, change: SpanFields): Row[] {
+    const value = this.ledger.get('span', id)?.value
+    const next = value && spanOf(id, { ...value, ...change })
+    return next ? [this.writeSpan(next)] : []
+  }
+  private ended(span: Span, at: number): Row {
+    if (at >= span.start && at - span.start < MINUTE) return this.write('span', span.id, null)
+    return this.writeSpan({ ...span, end: Math.max(at, span.start) })
+  }
+  addSpan(fields: SpanFields & { start: number }): Span {
+    const span = this.made(fields)
+    this.written([this.writeSpan(span)])
     return span
   }
   changeSpan(id: string, change: SpanFields): void {
-    const was = this.span(id)
-    if (!was) return
-    const next = { ...was, ...change }
-    if (next.end !== null && next.end < next.start) return
-    this.written([this.write('span', id, spanValue(next))])
+    this.written(this.changed(id, change))
   }
   removeSpan(id: string): void {
     if (this.span(id)) this.written([this.write('span', id, null)])
@@ -308,36 +337,34 @@ export class TimeStore {
   start(activity: string, at = Date.now()): Span | null {
     const found = this.activity(activity)
     if (!found) return null
-    if (found.archived) this.changeActivity(found.id, { archived: false })
-    this.stop(at)
-    return this.addSpan({ start: at, end: null, activity, source: 'timer' })
+    const span = this.made({ start: at, activity, source: 'timer' })
+    this.did(() => [
+      ...(found.archived ? [this.write('activity', found.id, activityValue({ ...found, archived: false }))] : []),
+      ...this.running.map((one) => this.ended(one, at)),
+      this.writeSpan(span),
+    ])
+    return span
+  }
+  stop(at = Date.now()): void {
+    this.did(() => this.running.map((span) => this.ended(span, at)))
   }
   schedule(writes: readonly Write[]): Step | null {
-    if (!writes.length) return null
-    const after: (readonly [string, Span | null])[] = []
-    for (const one of writes) {
-      const entry =
-        one.kind === 'remove'
-          ? ([one.id, null] as const)
-          : ([
-              one.span.id,
-              one.kind === 'add' ? { ...one.span, device: one.span.device ?? (this.device || null) } : one.span,
-            ] as const)
-      const at = after.findIndex(([id]) => id === entry[0])
-      if (at === -1) after.push(entry)
-      else after[at] = entry
-    }
-    const step: Step = { before: after.map(([id]) => [id, this.span(id)] as const), after }
-    this.put(step.after)
-    this.undos = [...this.undos, step].slice(-STEPS_KEPT)
-    this.redos = []
-    return step
+    return this.did(() =>
+      writes.flatMap((one) => {
+        if (one.kind === 'add') return [this.writeSpan(this.made(one.span))]
+        return one.kind === 'change' ? this.changed(one.id, one.change) : [this.write('span', one.id, null)]
+      }),
+    )
   }
-  undoSchedule(step: Step | null = this.undos.at(-1) ?? null): boolean {
-    if (!step || !this.undos.includes(step)) return false
-    this.undos = this.undos.filter((one) => one !== step)
+  isLast(step: Step): boolean {
+    return this.undos.at(-1) === step
+  }
+  undoSchedule(): boolean {
+    const step = this.undos.at(-1)
+    if (!step) return false
+    this.undos = this.undos.slice(0, -1)
     this.redos = [...this.redos, step]
-    this.put(step.before)
+    this.turn([...step].reverse().map(({ before, after, ...of }) => ({ ...of, before: after, after: before })))
     return true
   }
   redoSchedule(): boolean {
@@ -345,19 +372,17 @@ export class TimeStore {
     if (!step) return false
     this.redos = this.redos.slice(0, -1)
     this.undos = [...this.undos, step]
-    this.put(step.after)
+    this.turn(step)
     return true
   }
-  private put(spans: readonly (readonly [string, Span | null])[]): void {
-    this.written(spans.map(([id, span]) => this.write('span', id, span ? spanValue(span) : null)))
-  }
-  stop(at = Date.now()): void {
-    const rows = this.running.map((span) =>
-      at >= span.start && at - span.start < MINUTE
-        ? this.write('span', span.id, null)
-        : this.write('span', span.id, spanValue({ ...span, end: Math.max(at, span.start) })),
+  private turn(step: Step): void {
+    this.written(
+      step.flatMap(({ kind, id, before, after }) => {
+        const now = this.ledger.get(kind, id)?.value ?? null
+        const next = turned(now, before, after)
+        return next === now || (kind === 'span' && next && !spanOf(id, next)) ? [] : [this.write(kind, id, next)]
+      }),
     )
-    this.written(rows)
   }
   record(on: boolean): void {
     this.written([this.write('pref', TRACKING, { on })])

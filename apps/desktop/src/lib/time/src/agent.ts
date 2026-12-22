@@ -141,7 +141,7 @@ async function written(call: Call, writes: readonly Write[], said: string, delet
   const question = await asked(call, deleting ? 'deleting' : null, said)
   if (question) return question
   time.schedule(writes)
-  const touched = writes.flatMap((one) => (one.kind === 'remove' ? [] : [one.span.id]))
+  const touched = writes.flatMap((one) => (one.kind === 'remove' ? [] : [one.kind === 'add' ? one.span.id : one.id]))
   return done({
     changed: touched.flatMap((id) => {
       const span = time.span(id)
@@ -213,19 +213,19 @@ async function blocks(call: Call): Promise<AgentAnswer> {
       const start = momentOf(call, 'start') ?? span.start
       const end = momentOf(call, 'end') ?? span.end
       if (start !== span.start || end !== span.end) writes = resizeBlock(spans, span.id, start, end ?? now, now)
-      const kept = writes.find((one) => one.kind === 'change' && one.span.id === span.id)
-      const base = kept?.kind === 'change' ? kept.span : span
       const activity = activityOrNone(call)
       const note = text(call, 'note')
       const tags = tagsOf(call)
-      const next = {
-        ...base,
+      const change = {
         ...(activity === undefined ? {} : { activity }),
         ...(note === null ? {} : { note }),
         ...(tags === null ? {} : { tags }),
       }
-      const rest = writes.filter((one) => one !== kept)
-      return written(call, [...rest, { kind: 'change', span: next }], `Change the block at ${iso(span.start)}`)
+      return written(
+        call,
+        [...writes, { kind: 'change', id: span.id, change }],
+        `Change the block at ${iso(span.start)}`,
+      )
     }
     case 'move': {
       const span = blockNamed(call)

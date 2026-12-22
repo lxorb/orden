@@ -100,6 +100,39 @@ def device(page: Page, scheme: str) -> None:
         say(f"{scheme}: CPU and memory show the mean alone")
     card.scroll_into_view_if_needed()
     DRIVE.shot(page, f"tab-{scheme}")
+STARTED = """async () => {
+  const time = await window.ordenApp.time()
+  const work = time.activities.find((one) => one.name === 'Work')
+  window.timed = time.start(work.id, Date.now() - 1800000).id
+}"""
+TIMED = """async () => {
+  const time = await window.ordenApp.time()
+  const span = time.span(window.timed)
+  return [span && time.activity(span.activity).name, span && span.end, time.running.length]
+}"""
+def timer(page: Page, scheme: str) -> None:
+    page.evaluate(STARTED)
+    now = page.locator("[data-time-tab] [data-time-now]")
+    chip = page.locator("[data-time-tab] [data-time-block]", has=page.locator("[data-time-chip]", has_text="Work")).last
+    chip.locator("[data-time-chip]").click()
+    page.locator("[data-time-activities] [role=option]", has_text="Rest").click()
+    now.locator("[data-time-pick]", has_text="Rest").wait_for()
+    now.locator("[aria-label='Stop timer']").click()
+    now.locator("[data-time-pick]", has_text="Start").wait_for()
+    _, end, _ = page.evaluate(TIMED)
+    for key, name, stopped in (
+        ("Control+z", "Rest", False),
+        ("Control+z", "Work", False),
+        ("Control+Shift+z", "Rest", False),
+        ("Control+Shift+z", "Rest", True),
+    ):
+        now.locator("[data-time-pick]").press(key)
+        want = [name, end if stopped else None, 0 if stopped else 1]
+        got = page.evaluate(TIMED)
+        if end is None or got != want:
+            wrong(f"{scheme}: {key} left the stopped timer as {got}, not {want}")
+        else:
+            say(f"{scheme}: {key} leaves the timer on {name}, {'stopped at its end' if stopped else 'the only one running'}")
 def drive(browser: Browser) -> None:
     for scheme in ("light", "dark"):
         page = opened(browser, scheme)
@@ -107,5 +140,6 @@ def drive(browser: Browser) -> None:
         start_mark(page, scheme)
         device(page, scheme)
         panel(page, scheme)
+        timer(page, scheme)
         page.context.close()
 raise SystemExit(DRIVE.run(drive, "the time tracker's controls read and answer a click"))
