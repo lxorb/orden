@@ -9,6 +9,10 @@ DESKTOP_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)"
     " Chrome/140.0.0.0 Safari/537.36"
 )
+PHONE_AGENT = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15"
+    " (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+)
 SEED = """
 async () => {
   const ws = window.ordenApp.workspace
@@ -60,7 +64,7 @@ NEW_TAB = """
   return {
     newTab: !!tab && ws.isNewTab(tab),
     address: at?.getAttribute('aria-label') === 'Address',
-    picked: !!here?.querySelector('.hub.picked'),
+    picked: !!here?.querySelector('.quarter.open, .option.picked'),
     quarters: here
       ? [...here.querySelectorAll('[data-slot]')].map((one) =>
           [...one.querySelectorAll('[data-kind]')].map((option) => option.getAttribute('aria-label')),
@@ -85,7 +89,7 @@ HERE = """
   return {
     kinds: here ? [...here.querySelectorAll('[data-kind]')].map((one) => one.getAttribute('aria-label')) : [],
     keys: !!at?.matches('[data-new-here]'),
-    middle: !!here?.querySelector('.hub.picked'),
+    middle: !!here?.querySelector('.sun button'),
     told: document.getElementById(here?.getAttribute('aria-activedescendant'))?.getAttribute('aria-label') ?? null,
     open: here?.querySelector('.quarter.open')?.getAttribute('data-quarter') ?? null,
     picked: here?.querySelector('.option.picked')?.getAttribute('aria-label') ?? null,
@@ -346,13 +350,18 @@ def nothing_open(page) -> None:
         wrong(f"the empty pane does not offer the kinds: {here['kinds']}")
     else:
         say(f"the kinds              -> {here['kinds']}")
-    if not here["keys"] or here["middle"] or here["open"] or here["told"]:
+    if not here["keys"] or here["open"] or here["told"]:
         wrong(f"the sun did not take the keyboard with nothing picked: {here}")
     else:
         say("the keyboard           -> on the sun, nothing picked")
+    if here["middle"]:
+        wrong("the sun still has a button in its middle (lxorb/orden-issues#2379)")
+    else:
+        say("the middle             -> no button")
     if not all(here["marks"]):
         wrong(f"an option wears no mark at all: {here['marks']}")
     page.screenshot(path=str(SHOTS / "nothing-open.png"))
+    tab_stop(page, "header .overview", "tab-stop")
     overview(page)
     glow(page)
     page.keyboard.press("ArrowUp")
@@ -380,20 +389,15 @@ def nothing_open(page) -> None:
     held_over_the_buttons(page)
 OVERVIEW = "() => !!document.querySelector('[role=dialog][aria-label=Tabs]')"
 def overview(page) -> None:
-    for name, keys, lit in (("Enter", (), False), ("Space, then Enter", ("Space",), True)):
-        for key in keys:
-            page.keyboard.press(key)
-        if page.evaluate(HERE)["middle"] != lit:
-            wrong(f"{name}: the middle is lit wrongly before Enter: {page.evaluate(HERE)}")
-        page.keyboard.press("Enter")
-        if not settles(page, OVERVIEW):
-            wrong(f"{name} did not open the overview")
-        page.wait_for_timeout(600)
-        page.keyboard.press("Escape")
-        if not settles(page, f"() => !({OVERVIEW})() && ({HERE})().keys"):
-            wrong(f"Escape did not leave the overview for the sun: {page.evaluate(HERE)}")
-        else:
-            say(f"{name:<23}-> the overview, and Escape back")
+    page.keyboard.press("Enter")
+    if not settles(page, OVERVIEW):
+        wrong("Enter did not open the overview")
+    page.wait_for_timeout(600)
+    page.keyboard.press("Escape")
+    if not settles(page, f"() => !({OVERVIEW})() && ({HERE})().keys"):
+        wrong(f"Escape did not leave the overview for the sun: {page.evaluate(HERE)}")
+    else:
+        say("Enter                  -> the overview, and Escape back")
 GLOWS = """() => {
   window.glows = { moved: null, lit: null }
   const sun = document.querySelector('[data-new-here] .sun')
@@ -490,8 +494,76 @@ def small(page) -> None:
         wrong(f"a large window again does not name every option: {fits}")
     else:
         say("a large window again   -> every option named")
+RING = """() => {
+  const room = document.querySelector('[data-new-here] .room')
+  const ring = getComputedStyle(room, '::after')
+  if (ring.outlineStyle === 'none') return null
+  const box = room.getBoundingClientRect()
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  const edges = [...room.querySelectorAll('.quarter .shape')].flatMap((one) => {
+    const at = one.getBoundingClientRect()
+    return [x - at.left, at.right - x, y - at.top, at.bottom - y]
+  })
+  return { line: ring.outlineStyle, ring: parseFloat(ring.width) / 2, wheel: Math.max(...edges) }
+}"""
+FOLDING = """() => new Promise((done) => {
+  const from = performance.now()
+  const look = () => {
+    const out = [...document.querySelectorAll('[data-new-here] .option .shape')].some((one) => one.getAttribute('d'))
+    if (out) requestAnimationFrame(look)
+    else done(Math.round(performance.now() - from))
+  }
+  look()
+})"""
+def tab_stop(page, start: str, name: str) -> None:
+    say("--- Tab reaches the wheel ---")
+    if page.evaluate(RING):
+        wrong("the wheel wears the focus ring though nobody pressed Tab")
+    page.evaluate("(start) => document.querySelector(start).focus()", start)
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if page.evaluate(HERE)["keys"]:
+            break
+    ring = page.evaluate(RING)
+    if not page.evaluate(HERE)["keys"] or not ring or ring["line"] != "solid":
+        wrong(f"Tab does not stop at the wheel with the focus ring: {page.evaluate(HERE)} {ring}")
+    elif abs(ring["ring"] - ring["wheel"]) > 3:
+        wrong(f"the focus ring does not lie on the wheel's edge: {ring}")
+    else:
+        say(f"Tab                    -> the wheel, in the focus ring: {ring}")
+    page.screenshot(path=str(SHOTS / f"{name}.png"))
+    page.keyboard.press("ArrowUp")
+    if page.evaluate(HERE)["open"] != "notes" or page.evaluate(RING):
+        wrong(f"ArrowUp does not hand the light to the notes: {page.evaluate(HERE)} {page.evaluate(RING)}")
+    DRIVE.steady(page, f"{name}-open")
+    page.keyboard.press("Escape")
+    page.screenshot(path=str(SHOTS / f"{name}-folding.png"))
+    say(f"Escape                 -> the notes folded away {page.evaluate(FOLDING)} ms after the shot")
+def phone(browser) -> None:
+    say("--- a phone, tabs open and none in front ---")
+    page = DRIVE.page(browser, viewport={"width": 390, "height": 844}, user_agent=PHONE_AGENT, has_touch=True, is_mobile=True, color_scheme="dark")
+    DRIVE.open(page)
+    DRIVE.seed(page, "# Kestrel\n\nA kestrel hangs on the wind.\n")
+    DRIVE.open_note(page, "Kestrel")
+    page.evaluate("() => { const ws = window.ordenApp.workspace; ws.closePanel(); ws.newTab() }")
+    if not DRIVE.waited(page, "() => !!document.querySelector('[data-new-here] .quarter')", "the wheel on a phone"):
+        wrong("a new tab on a phone drew no wheel")
+    DRIVE.steady(page, "phone")
+    if page.evaluate(HERE)["middle"]:
+        wrong("a phone's wheel still has a button in its middle (lxorb/orden-issues#2379)")
+    tab_stop(page, "header [data-phone-back]", "phone-tab-stop")
+    tabs = page.locator("header [data-tabs-button]")
+    if not tabs.count():
+        wrong("a phone's title bar has no way to its tabs from the wheel")
+    else:
+        tabs.tap()
+        page.locator("[data-tab-grid] [data-tab-card]").first.wait_for(state="visible")
+        DRIVE.steady(page, "phone-tabs")
+        say("Tabs tapped            -> the open tabs")
+    page.context.close()
 def drive(browser) -> None:
     SHOTS.mkdir(parents=True, exist_ok=True)
+    phone(browser)
     context = browser.new_context(
         viewport={"width": 1440, "height": 900},
         user_agent=DESKTOP_AGENT,

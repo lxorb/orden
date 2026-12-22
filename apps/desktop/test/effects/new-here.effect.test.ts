@@ -62,9 +62,7 @@ function here(chosenOn?: string) {
   flushSync()
   close = () => void unmount(made, { outro: false })
 }
-const hub = () => target.querySelector<HTMLButtonElement>('.hub')
 const wheel = () => target.querySelector<HTMLElement>('[data-new-here]')
-const lit = () => hub()?.classList.contains('picked')
 const told = () => {
   const id = wheel()?.getAttribute('aria-activedescendant')
   return id ? (document.getElementById(id)?.getAttribute('aria-label') ?? 'nothing with that id') : null
@@ -119,15 +117,26 @@ test('draws no line or dot from the middle to the pointer (#2557)', () => {
   here()
   expect(target.querySelector('.trail, line')).toBeNull()
 })
-test('starts with nothing picked, not even the middle, and holds the keyboard (lxorb/orden-issues#1727)', () => {
+test('starts with nothing picked and holds the keyboard (lxorb/orden-issues#1727)', () => {
   makers()
   here()
-  expect(lit()).toBe(false)
   expect(opened()).toBeNull()
   expect(told()).toBeNull()
   expect(document.activeElement).toBe(wheel())
   expect(wheel()?.getAttribute('aria-label')).toBe('New tab')
-  expect(hub()?.getAttribute('aria-keyshortcuts')).toBe('Space')
+})
+test('has no button in its middle (lxorb/orden-issues#2379)', () => {
+  makers()
+  here()
+  expect(target.querySelector('.sun button')).toBeNull()
+})
+test('is one stop for Tab, the wheel itself (lxorb/orden-issues#2379)', () => {
+  makers()
+  here()
+  const stops = [...target.querySelectorAll<HTMLElement | SVGElement>('button, [tabindex]')].filter(
+    (one) => one.tabIndex >= 0,
+  )
+  expect(stops).toEqual([wheel()])
 })
 test('tells a screen reader what the keys pick (lxorb/orden-issues#1727)', () => {
   makers()
@@ -136,31 +145,12 @@ test('tells a screen reader what the keys pick (lxorb/orden-issues#1727)', () =>
   expect(told()).toBe('Notes')
   press('ArrowRight')
   expect(told()).toBe('New note')
-  press(' ')
-  expect(told()).toBe('Overview')
+  press('ArrowDown')
+  expect(told()).toBeNull()
   press('ArrowRight')
   expect(told()).toBe('Online terminal')
   press('Escape')
   expect(told()).toBeNull()
-})
-test('a Tab to the middle lets go of the quarter, so Enter does what the focus shows (lxorb/orden-issues#1727)', () => {
-  makers()
-  here()
-  press('ArrowUp')
-  hub()?.focus()
-  flushSync()
-  expect(opened()).toBeNull()
-  press('ArrowUp')
-  expect(document.activeElement).toBe(wheel())
-  expect(opened()).toBe('notes')
-})
-test('is one stop for Tab, the middle', () => {
-  makers()
-  here()
-  const stops = [...target.querySelectorAll<HTMLElement | SVGElement>('button, [tabindex]')].filter(
-    (one) => one.tabIndex >= 0,
-  )
-  expect(stops).toEqual([hub()])
 })
 test('opens the quarter an arrow points at, walks its options, and makes the one picked with Enter', async () => {
   const made = makers()
@@ -175,14 +165,14 @@ test('opens the quarter an arrow points at, walks its options, and makes the one
   press('Enter')
   await vi.waitFor(() => expect(made).toEqual(['canvas']), SOON)
 })
-test('goes back to the middle with the arrow pointing home', () => {
+test('closes the quarter with the arrow pointing home', () => {
   makers()
   here()
   press('ArrowLeft')
   expect(opened()).toBe('browser')
   press('ArrowRight')
   expect(opened()).toBeNull()
-  expect(lit()).toBe(true)
+  expect(told()).toBeNull()
 })
 test('makes a lone kind straight from its quarter, with Enter or a click', async () => {
   makers()
@@ -200,7 +190,7 @@ test('and a click on the quarter of a lone kind makes it too', async () => {
   click(quarter('terminals'))
   await vi.waitFor(() => expect(asked).toEqual(['online']), SOON)
 })
-test('lets go of everything with Escape, and Space picks the middle again', () => {
+test('lets go of everything with Escape', () => {
   makers()
   here()
   press('ArrowUp')
@@ -209,12 +199,6 @@ test('lets go of everything with Escape, and Space picks the middle again', () =
   press('Escape')
   expect(opened()).toBeNull()
   expect(picked()).toBeNull()
-  expect(lit()).toBe(false)
-  press('ArrowUp')
-  expect(opened()).toBe('notes')
-  press(' ')
-  expect(opened()).toBeNull()
-  expect(lit()).toBe(true)
   press('ArrowUp')
   expect(opened()).toBe('notes')
 })
@@ -242,7 +226,7 @@ test('but never in a field, nor under a modifier', async () => {
   press('n')
   press('ArrowUp')
   field.remove()
-  hub()?.focus()
+  wheel()?.focus()
   press('n', { ctrlKey: true })
   press('n', { altKey: true })
   press('ArrowUp', { metaKey: true })
@@ -277,7 +261,7 @@ test('in a new tab, takes the keyboard with nothing picked and says which tab th
   vi.spyOn(workspace, 'showing').mockReturnValue({ id: 'new-tab' } as ReturnType<typeof workspace.showing>)
   here('new-tab')
   expect(document.activeElement).toBe(wheel())
-  expect(lit()).toBe(false)
+  expect(opened()).toBeNull()
   press('c')
   await vi.waitFor(() => expect(made).toEqual(['canvas']), SOON)
   expect(chosen).toEqual(['new-tab'])
@@ -413,22 +397,6 @@ test('a finger moving over the wheel lights nothing (lxorb/orden-issues#1803)', 
   expect(opened()).toBeNull()
   expect(picked()).toBeNull()
 })
-test('opens the overview from the middle', () => {
-  makers()
-  here()
-  tabOverview.open = false
-  click(hub())
-  expect(tabOverview.open).toBe(true)
-  click(hub())
-  expect(tabOverview.open).toBe(true)
-  expect(lit()).toBe(false)
-  tabOverview.open = false
-  press(' ')
-  expect(tabOverview.open).toBe(false)
-  press('Enter')
-  expect(tabOverview.open).toBe(true)
-  tabOverview.open = false
-})
 test('opens the overview with Enter while nothing is picked, once, and leaves the overview its keys (lxorb/orden-issues#1727)', () => {
   makers()
   here()
@@ -441,16 +409,15 @@ test('opens the overview with Enter while nothing is picked, once, and leaves th
   expect(opened()).toBeNull()
   tabOverview.open = false
 })
-test('a drag lights the middle only while it is over it (lxorb/orden-issues#1727)', () => {
+test('a drag back over the middle lets go of the quarter (lxorb/orden-issues#1727)', () => {
   makers()
   here()
   pointAt('pointerdown', 100, 0)
   pointAt('pointermove', 120, 0)
   pointAt('pointermove', 120, 0)
   expect(opened()).toBe('notes')
-  expect(lit()).toBe(false)
   pointAt('pointermove', 10, 0)
-  expect(lit()).toBe(true)
+  expect(opened()).toBeNull()
   pointAt('pointerup', 10, 0)
-  expect(lit()).toBe(false)
+  expect(opened()).toBeNull()
 })

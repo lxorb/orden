@@ -104,6 +104,18 @@ test('a saved note on a phone has Share as its one action beside More, and the t
     tablet.done()
   }
 })
+test('a phone with tabs open and none in front has the Tabs button, for there is no More to hold it (lxorb/orden-issues#2379)', () => {
+  viewport.device = 'phone'
+  const { host, done } = bar(true)
+  try {
+    workspace.deselect()
+    flushSync()
+    expect(host.querySelector('header [data-phone-more]')).toBeNull()
+    expect(host.querySelector('header [data-tabs-button]')).not.toBeNull()
+  } finally {
+    done()
+  }
+})
 test.each(['phone', 'tablet'] as const)(
   'a canvas and a notebook carry Share and More in the header bar (%s)',
   (device) => {

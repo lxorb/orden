@@ -6,21 +6,21 @@
   import { kindLines, offeredKinds, type NewKindRow, showOthers } from './new-kinds'
   import { kindOfLetter, letterIsOurs } from './new-kind-keys'
   import { countsOf, slotsOf } from './sun-slots'
-  import { type Aim, escaped, MIDDLE, MIDDLE_KEY, RESTING, walked } from './sun-keys'
-  import { quarterOf } from './sun-shape'
+  import { type Aim, escaped, RESTING, walked } from './sun-keys'
+  import { INNER, quarterOf, REACH } from './sun-shape'
   import { overlays, viewport } from '../../ui-kit/src/api'
   import { isDesktop, stillness } from '../../platform/src/api'
   import { tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
 
   const { paneId, chosenOn }: { paneId: string; chosenOn?: string } = $props()
   const LEFT_BEHIND = 600
+  const UNASKED = { preventScroll: true, focusVisible: false }
   const kinds = $derived(offeredKinds())
   const slots = $derived(slotsOf(kindLines(kinds)))
   const counts = $derived(countsOf(slots))
   const dial = new Dial()
   const id = $props.id()
   const told = $derived.by(() => {
-    if (dial.hub) return `${id}-hub`
     if (dial.open === null) return undefined
     return dial.index === null ? `${id}-${dial.open}` : `${id}-${dial.open}-${dial.index}`
   })
@@ -64,7 +64,7 @@
     const one = slots[slot]?.kinds[index]
     if (!one || launching) return
     launching = true
-    dial.aim = { hub: false, open: slot, index }
+    dial.aim = { open: slot, index }
     let growing: ReturnType<typeof growInto> | null = null
     const here = element
     if (!stillness() && !(isDesktop && one.paintedApart) && here) {
@@ -101,7 +101,7 @@
     const at = document.activeElement
     if (element.contains(at)) return true
     if (at && at !== document.body) return false
-    element.focus({ preventScroll: true })
+    element.focus(UNASKED)
     return document.activeElement === element
   }
   function showingHere(): boolean {
@@ -132,9 +132,6 @@
   }
   function steer(event: KeyboardEvent): boolean {
     if (event.ctrlKey || event.metaKey || event.altKey || !steers()) return false
-    if (event.key === MIDDLE_KEY) {
-      return event.repeat || event.shiftKey || aim(MIDDLE)
-    }
     if (event.key === 'Escape') {
       const next = escaped(dial.aim)
       return next !== null && aim(next)
@@ -178,12 +175,12 @@
   class="here"
   bind:this={element}
   data-new-here={paneId}
-  role="group"
-  tabindex="-1"
+  role="toolbar"
+  tabindex="0"
   aria-label="New tab"
   aria-activedescendant={told}
 >
-  <div class="room">
+  <div class="room" style:--around={`${(1 - INNER / REACH) * 50}%`}>
     <Sun
       {id}
       {slots}
@@ -193,7 +190,6 @@
       locked={launching}
       onpick={pick}
       onready={(one: NewKindRow) => one.ready?.()}
-      oncentre={overview}
     />
   </div>
 </div>
@@ -212,6 +208,16 @@
     container-type: size;
   }
   .room {
+    position: relative;
     width: min(42rem, 100cqw, 100cqh);
+  }
+  :global(:root:not([data-pointing])) .here:focus-visible:not([aria-activedescendant]) .room::after {
+    content: '';
+    position: absolute;
+    inset: var(--around);
+    border-radius: 50%;
+    pointer-events: none;
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
   }
 </style>

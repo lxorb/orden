@@ -3,7 +3,7 @@ from harness import Drive
 
 DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
-OFFERED = """() => [...document.querySelectorAll('.here[role=group] [data-kind]')]
+OFFERED = """() => [...document.querySelectorAll('[data-new-here] [data-kind]')]
   .map((one) => one.getAttribute('data-kind'))"""
 AS_PHONE = """
 () => {
@@ -33,7 +33,7 @@ def new_tab(page: Page, label: str, phone: bool) -> list[str]:
     else:
         page.locator(".cm-content").first.click()
         page.keyboard.press("Control+t")
-    wait_for(page, "document.querySelector('.here[role=group] [data-kind]')", f"[{label}] the new tab's kinds")
+    wait_for(page, "document.querySelector('[data-new-here] [data-kind]')", f"[{label}] the new tab's kinds")
     offered = list(page.evaluate(OFFERED))
     say(f"[{label}] the new tab offers {offered}")
     page.evaluate("() => window.ordenApp.workspace.closeActive()")

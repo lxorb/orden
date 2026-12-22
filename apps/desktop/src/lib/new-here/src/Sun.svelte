@@ -15,7 +15,6 @@
     at as pointAt,
     centreOf,
     HUB,
-    GAP,
     hovered,
     INNER,
     LIFT,
@@ -39,7 +38,6 @@
     letters = true,
     onpick,
     onready,
-    oncentre,
   }: {
     id: string
     slots: Slot<NewKindRow>[]
@@ -50,7 +48,6 @@
     letters?: boolean
     onpick: (slot: number, index: number, how: Picked) => void
     onready: (one: NewKindRow) => void
-    oncentre?: () => void
   } = $props()
 
   const EACH = 64
@@ -141,7 +138,7 @@
       return
     }
     calm()
-    if (dial.open !== open || dial.index !== index || dial.hub) dial.aim = { hub: false, open, index }
+    if (dial.open !== open || dial.index !== index) dial.aim = { open, index }
   }
   function leave(event: PointerEvent) {
     if (touch || event.pointerType === 'touch' || drag?.moved || locked) return
@@ -159,7 +156,7 @@
   }
   function aimAt(x: number, y: number): { slot: number; index: number } | null {
     const found = aimed(x, y, dial.open, counts)
-    dial.aim = { hub: found.open === null, open: found.open, index: found.index }
+    dial.aim = { open: found.open, index: found.index }
     slots.forEach((slot, at) =>
       slot.kinds.forEach((one, index) =>
         motion.pull(at, one.kind).aim(found.open === at && found.index === index ? found.pull : 0),
@@ -229,12 +226,6 @@
       return
     }
     if (locked) return
-    const element = event.target instanceof Element ? event.target : null
-    if (element?.closest('.hub')) {
-      dial.aim = RESTING
-      oncentre?.()
-      return
-    }
     const { slot, index } = pressed(event)
     const found = slot === null ? undefined : slots[slot]
     if (slot === null || !found) return
@@ -246,7 +237,7 @@
       onpick(slot, 0, event.shiftKey ? 'others' : 'click')
       return
     }
-    if (touch || dial.open !== slot) dial.aim = dial.open === slot ? RESTING : { hub: false, open: slot, index: null }
+    if (touch || dial.open !== slot) dial.aim = dial.open === slot ? RESTING : { open: slot, index: null }
   }
   function menu(event: MouseEvent) {
     const { slot, index } = pressed(event)
@@ -405,25 +396,10 @@
       </g>
     {/each}
   </svg>
-  <button
-    type="button"
-    class="hub"
-    class:picked={dial.hub}
-    id={`${id}-hub`}
-    style:--hub={`${((HUB - GAP) * 2 * 100) / (REACH * 2)}%`}
-    aria-label="Overview"
-    aria-keyshortcuts="Space"
-    onfocus={() => {
-      if (!locked) dial.aim = RESTING
-    }}
-  >
-    {#if titled}<kbd>Space</kbd>{/if}
-  </button>
 </div>
 
 <style>
   .sun {
-    position: relative;
     width: 100%;
     aspect-ratio: 1;
     touch-action: none;
@@ -514,43 +490,5 @@
   }
   .option.picked .label {
     fill: var(--text-strong);
-  }
-  .hub {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: var(--hub);
-    height: var(--hub);
-    translate: -50% -50%;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: var(--surface);
-    color: var(--muted);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
-  }
-  .hub:focus-visible,
-  .hub.picked {
-    border-color: var(--line-strong);
-    color: var(--text);
-  }
-  @media (hover: hover) {
-    .hub:hover {
-      background: var(--surface-hover);
-      border-color: var(--line-strong);
-      color: var(--text);
-    }
-  }
-  .hub kbd {
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    line-height: 1;
-    color: inherit;
   }
 </style>

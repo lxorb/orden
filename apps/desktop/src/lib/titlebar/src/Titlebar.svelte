@@ -244,7 +244,7 @@
       {/if}
     </h1>
 
-    {#if touchTabs && tabCount && !phone}
+    {#if touchTabs && tabCount && !(phone && workspace.active)}
       <button
         class="orden-glyph tabs"
         data-tabs-button
