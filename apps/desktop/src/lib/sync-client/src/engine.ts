@@ -547,11 +547,11 @@ export class Engine implements AskedEngine {
   private async settle(space: SpaceState) {
     await settleDisk(this.core, space, !isLocal(space.id))
   }
-  foldWritten(path: string): Promise<void> {
+  foldWritten(id: string): Promise<void> {
     return this.core.use(async () => {
-      const placed = this.placed(path)
-      const entry = this.entryAt(path)
-      if (placed && entry) await this.core.commit(await foldIn(this.core, placed.space, entry))
+      const space = this.core.spaceOf(id)
+      const entry = space?.entries.get(id)
+      if (space && entry) await this.core.commit(await foldIn(this.core, space, entry))
     })
   }
   saved(path: string, text: string): Promise<void> {
@@ -662,6 +662,7 @@ export class Engine implements AskedEngine {
       doc.open()
       const space = this.core.spaceOf(id)
       if (space) await this.core.commit(usedChanges(this.core, space, id))
+      await this.foldWritten(id)
       return doc
     })
   }

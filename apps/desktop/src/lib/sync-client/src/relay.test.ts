@@ -175,6 +175,29 @@ describe('a note open in a window that does not sync', () => {
     expect(one.latest).toBe('abc')
     expect(two.latest).toBe('abc')
   })
+  test('says which words its own were made from, and after a key typed meanwhile, the ones it met with', async () => {
+    const note = Object.assign(noteOf('k1', 'read, typed'), { onDisk: 'read' })
+    const said: unknown[] = []
+    const window = new Mirrors({
+      say: () => undefined,
+      ask: (_what, { mine, base }) => {
+        said.push([base, mine])
+        if (said.length === 1) type(note, note.latest.length, '!')
+        const doc = new Y.Doc()
+        doc.getText(TEXT).insert(0, String(mine))
+        return Promise.resolve({ gen: 1, whole: Y.encodeStateAsUpdate(doc) })
+      },
+      who: () => ({ name: 'Firefox', accent: 'green', id: 'u1', person: 'Emil' }),
+      scheme: () => 'light',
+    })
+    window.follow([{ key: 'k1', path: 'Notes/plan.md', note }], () => ID)
+    await settled()
+    window.clear()
+    expect(said).toEqual([
+      ['read', 'read, typed'],
+      ['read, typed', 'read, typed!'],
+    ])
+  })
   test('shows its caret to the room and the room’s carets to it', async () => {
     const device = new Device('# Plan\n')
     const note = noteOf('k1', '# Plan\n')

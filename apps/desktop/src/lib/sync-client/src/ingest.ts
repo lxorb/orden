@@ -116,7 +116,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow, base?: st
   const changes = keepLosers(core, space, entry.id, judged.lost, file, ours)
   doc.write((live) => turn(doc.shape, live, ours, resolution, MINE))
   doc.flush()
-  changes.push(...core.docChanges(doc))
-  changes.push(...(await project(core, space, entry, doc, file)))
+  changes.push(...core.docChanges(doc), ...(await wrote(core, entry, file)))
+  changes.push(...(await project(core, space, entry, doc)))
   return changes
 }

@@ -98,10 +98,12 @@ export class Mirror {
     }
     const note = this.note
     if (!note) return
+    let base = note.onDisk ?? ''
     for (let round = 0; round < MEETINGS && !this.gone(); round++) {
       const mine = note.latest
-      const met = metOf(await this.line.ask('live-meet', { id: this.id, mine }))
+      const met = metOf(await this.line.ask('live-meet', { id: this.id, mine, base }))
       if (this.gone() || !met) return
+      base = mine
       if (note.latest !== mine) continue
       this.metWith(met)
       const text = this.doc.getText(TEXT)

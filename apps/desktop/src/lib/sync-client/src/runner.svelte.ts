@@ -1508,7 +1508,7 @@ class Runner {
     const id = what.kind === 'wrote' ? engine.entryAt(what.path)?.id : undefined
     if (what.kind === 'wrote' && id !== undefined && this.relay.joined(from, id)) return
     if (what.kind === 'wrote' && id !== undefined && this.bound.has(`${RELAY}${id}`)) {
-      await engine.foldWritten(what.path)
+      await engine.foldWritten(id)
     } else {
       await takeOwed(engine, item, (op) => this.follow(op))
     }
@@ -1641,16 +1641,17 @@ class Runner {
   }
   private async liveMeet(from: string, args: unknown): Promise<unknown> {
     const engine = this.current
-    const { id, mine, plane } = (args ?? {}) as { id?: unknown; mine?: unknown; plane?: unknown }
+    const { id, mine, base, plane } = (args ?? {}) as Record<'id' | 'mine' | 'base' | 'plane', unknown>
     if (!engine || typeof id !== 'string') return null
     const shape = shapeOf(engine.core.entry(id)?.kind ?? '')
     if (shape !== (plane === true ? 'plane' : 'words')) return null
-    if (shape === 'words' && typeof mine !== 'string') return null
+    const words = typeof mine === 'string' && typeof base === 'string' ? { mine, base } : null
+    if (shape === 'words' && !words) return null
     if (this.relay.meeting(from, id)) this.rebind()
     await this.binding
     const doc = engine.core.docs.get(id)
     if (this.current !== engine || !doc?.live || !engine.core.pinned.has(id)) return null
-    if (typeof mine === 'string' && !(await meetWords(engine, id, doc, mine))) return null
+    if (words && !(await meetWords(engine, id, doc, words.mine, words.base))) return null
     this.relay.follow((one) => this.liveOf(engine, one))
     const live = this.liveOf(engine, id)
     const gen = this.relay.genOf(id)

@@ -261,7 +261,7 @@ describe('a note open in the engine’s window', () => {
     joining.attached = () => Promise.reject(new Error('the room would not attach'))
     const { id, note } = await opened()
     const said = heardByOther('sync-said')
-    other.say('sync-ask', { account: 'a', id: 'm1', what: 'live-meet', args: { id, mine: 'words' } })
+    other.say('sync-ask', { account: 'a', id: 'm1', what: 'live-meet', args: { id, mine: 'words', base: 'words' } })
     await vi.waitFor(() => expect(said.map((one) => one.id)).toContain('m1'))
     expect(runner.joinedOf(note)).toBeNull()
   })

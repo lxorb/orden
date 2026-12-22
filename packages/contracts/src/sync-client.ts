@@ -132,6 +132,7 @@ export interface SyncNote {
   readonly kind: string
   readonly shared: string | null
   readonly latest: string
+  onDisk: string | null
   readonly live: object
   readonly arrivals: number
   reads: boolean
