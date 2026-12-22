@@ -38,6 +38,7 @@ const draft = {
   cursor: 0,
   scroll: 0,
   share: 'k1',
+  seenIn: 'disk',
 }
 async function fresh(file: string | null) {
   await workspace.writesSettled()

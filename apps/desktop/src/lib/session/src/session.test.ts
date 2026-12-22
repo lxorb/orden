@@ -328,12 +328,11 @@ describe('writing the session down', () => {
       frame: onePane([draft('/Notes/a.md', '# on disk too'), draft(null, '# nowhere else')]),
     },
   })
-  function tightStorage(refuses: (value: string, tries: number) => boolean): () => Session {
+  function tightStorage(refuses: (value: string) => boolean): () => Session {
     const written: string[] = []
-    let tries = 0
     vi.stubGlobal('localStorage', {
       setItem: (_key: string, value: string) => {
-        if (refuses(value, tries++)) throw new DOMException('full', 'QuotaExceededError')
+        if (refuses(value)) throw new DOMException('full', 'QuotaExceededError')
         written.push(value)
       },
     })
@@ -341,13 +340,13 @@ describe('writing the session down', () => {
   }
   const tabsOf = (saved: Session) => (saved.layout ? panesOf(saved.layout.frame)[0]?.tabs : [])
   test('gives up what was closed before what is open when storage is full', () => {
-    const saved = tightStorage((_, tries) => tries < 1)
+    const saved = tightStorage((value) => value.includes('# closed'))
     expect(writeSession('orden:workspace', session())).toBe(true)
     expect(saved().closed).toEqual([])
     expect(tabsOf(saved())?.[0]).toMatchObject({ path: '/Notes/a.md', doc: '# on disk too' })
   })
   test('gives up the copies of notes that live somewhere else next', () => {
-    const saved = tightStorage((_, tries) => tries < 2)
+    const saved = tightStorage((value) => value.includes('# on disk too'))
     expect(writeSession('orden:workspace', session())).toBe(true)
     expect(tabsOf(saved())).toMatchObject([
       { path: '/Notes/a.md', doc: '', dirty: false },
@@ -365,6 +364,23 @@ describe('writing the session down', () => {
   test('says so when there is nothing left to give up', () => {
     tightStorage(() => true)
     expect(writeSession('orden:workspace', session())).toBe(false)
+  })
+  test('gives up a very long text before the words of any other tab, open, closed or of another space', () => {
+    const saved = tightStorage((value) => value.length > 1_000_000)
+    const long = (path: string) => draft(path, 'x'.repeat(1_000_001))
+    const aside = { layout: { ...both, frame: onePane([long('/s/c.md'), draft('/s/d.md', '# aside')]) } }
+    const full = {
+      ...session(),
+      layout: { ...both, frame: onePane([long('/s/b.md'), draft('/Notes/a.md', '# on disk too')]) },
+      sets: { on: 'one', aside: { two: aside } },
+    }
+    expect(writeSession('k', full)).toBe(true)
+    expect(tabsOf(saved())).toMatchObject([
+      { path: '/s/b.md', doc: '', dirty: false },
+      { path: '/Notes/a.md', doc: '# on disk too' },
+    ])
+    expect(saved().closed).toMatchObject([{ draft: { doc: '# closed' } }])
+    expect(JSON.stringify(saved().sets)).toContain('# aside')
   })
   test('gives up what the words were typed on before the words', () => {
     const saved = tightStorage((value) => value.includes('THE VERSION'))

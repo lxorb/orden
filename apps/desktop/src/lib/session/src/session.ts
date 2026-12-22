@@ -8,6 +8,7 @@ import {
   isRecord,
   isString,
   keepJson,
+  type RootId,
   stringList,
 } from '../../platform/src/api'
 import { roomKind } from '../../collab/src/api'
@@ -18,6 +19,7 @@ import { type Panel, PANELS } from './panels'
 import { builtinName, isTabKind, readViewSpec } from '../../tab-kinds/src/api'
 
 const VERSION = 2
+export const WORDS_KEPT = 1_000_000
 export interface Draft {
   kind: TabKind
   path: string | null
@@ -40,6 +42,7 @@ export interface Draft {
   behind?: string | undefined
   space?: string | undefined
   essential?: string | undefined
+  seenIn?: RootId | undefined
   twin?: Draft | undefined
 }
 export interface PaneDraft {
@@ -143,6 +146,7 @@ export function readDraft(value: unknown): Draft | null {
     ...(path === null && isString(apart) ? { apart } : {}),
     ...(path === null && isString(behind) ? { behind } : {}),
     ...(isString(value.essential) ? { essential: value.essential } : {}),
+    ...(path !== null && isString(value.seenIn) ? { seenIn: value.seenIn } : {}),
     ...twinOf(value.twin),
   }
 }
@@ -347,14 +351,18 @@ const withoutBases = (layout: Layout): Layout | null =>
     ? eachTab(layout, unbased)
     : null
 export function writeSession(key: string, state: Session): boolean {
-  if (put(key, state)) return true
+  if (put(key, state) || put(key, state, withoutLong)) return true
   const shorter: Session = { ...state, closed: [] }
-  if (put(key, shorter)) return true
+  if (put(key, shorter, withoutLong)) return true
   const unmerged = state.layout ? withoutBases(state.layout) : null
-  if (unmerged && put(key, { ...shorter, layout: unmerged })) return true
+  if (unmerged && put(key, { ...shorter, layout: unmerged }, withoutLong)) return true
   const lean = state.layout ? withoutText(state.layout) : undefined
-  return put(key, { ...shorter, ...(lean ? { layout: lean } : {}) })
+  return put(key, { ...shorter, ...(lean ? { layout: lean } : {}) }, withoutLong)
 }
-function put(key: string, state: Session): boolean {
-  return keepJson(key, { version: VERSION, ...state })
+const withoutLong = (_key: string, value: unknown): unknown =>
+  isRecord(value) && isString(value.path) && isString(value.doc) && value.doc.length > WORDS_KEPT
+    ? { ...value, base: undefined, doc: '', dirty: false }
+    : value
+function put(key: string, state: Session, change?: (key: string, value: unknown) => unknown): boolean {
+  return keepJson(key, { version: VERSION, ...state }, change)
 }

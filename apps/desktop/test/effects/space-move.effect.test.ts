@@ -237,6 +237,7 @@ describe('a tab with nowhere to come back to', () => {
   test('closed in another space and deleted since: no switch for nothing', async () => {
     await workspace.showSpace('home')
     await workspace.openEntry(FOOD)
+    await vi.waitFor(() => expect(tabAt(FOOD).note.seenIn).toBe('disk'))
     workspace.close(tabAt(FOOD).id)
     files().delete(FOOD)
     await workspace.showSpace('work')

@@ -25,7 +25,8 @@ export function keep(key: string, value: string, quiet = false): boolean {
     return false
   }
 }
-export const keepJson = (key: string, value: unknown): boolean => keep(key, JSON.stringify(value))
+export const keepJson = (key: string, value: unknown, change?: (key: string, value: unknown) => unknown): boolean =>
+  keep(key, JSON.stringify(value, change))
 let told = false
 function lost() {
   if (told) return

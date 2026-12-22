@@ -33,7 +33,7 @@ export interface Desk {
   livesWith(note: NoteDoc, from: string): boolean
   noteSaved(path: string, text: string, arrived?: boolean): void
   look(path: string): Promise<Read>
-  reachable(path: string): Promise<boolean>
+  gone(note: NoteDoc, path: string): Promise<boolean>
   keepVersion(path: string, text: string): Promise<unknown>
   pause(): Promise<unknown>
 }
@@ -143,9 +143,9 @@ export class Across {
   ): Promise<Written | typeof GONE | null> {
     if (this.elsewhere(note, path)) return null
     if (seen.disk === null && note.onDisk !== null) {
-      const reachable = await this.desk.reachable(path)
+      const gone = await this.desk.gone(note, path)
       if (this.elsewhere(note, path)) return null
-      if (reachable) return GONE
+      if (gone) return GONE
       throw new Error(`${path} is out of reach`)
     }
     if (seen.disk !== null && seen.disk !== note.onDisk) await this.takeIn(note, path, seen.disk, seen.read.text)
@@ -285,7 +285,7 @@ export async function startAcross(): Promise<Across> {
     livesWith: (note, from) => sync.engine?.livesWith(note, from) ?? false,
     noteSaved: (path, text, arrived) => links.noteSaved(path, text, arrived),
     look: (path) => look(path),
-    reachable: (path) => workspace.answersFor(path),
+    gone: (note, path) => workspace.goneFrom(note.seenIn, path),
     keepVersion: (path, text) => invoke('snapshot_note', { path, content: text }),
     pause: () => waited(RENAME_NEWS),
   })

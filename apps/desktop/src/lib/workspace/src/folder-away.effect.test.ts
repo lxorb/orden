@@ -4,7 +4,11 @@ import { fakeLocks } from '../../../../test/fake-locks'
 import { endLife, firstStart } from '../../../../test/window-lives'
 
 const disk = new Disk()
-const held = { silent: null as string | null, meanwhile: null as (() => Promise<unknown>) | null }
+const held = {
+  silent: null as string | null,
+  meanwhile: null as (() => Promise<unknown>) | null,
+  asking: null as Promise<unknown> | null,
+}
 async function invoke(command: string, args?: Record<string, unknown>) {
   const at = Object.values(args ?? {}).filter((one) => typeof one === 'string')
   if (command !== 'file_stamp' && held.silent !== null && at.some((one) => one.startsWith(held.silent!)))
@@ -17,6 +21,8 @@ async function invoke(command: string, args?: Record<string, unknown>) {
     await meanwhile()
     return read
   }
+  if (command === 'root_identity') await held.asking
+  if (command === 'root_identity' && args?.path === '/spaces/Two') return 'two'
   if (command === 'list_spaces')
     return ['One', 'Two'].map((name) => ({ name, path: `/spaces/${name}` })).filter((one) => disk.folders.has(one.path))
   return disk.invoke(command, args)
@@ -43,10 +49,18 @@ const FILES: Record<string, string> = {
 }
 function putBack() {
   held.silent = null
+  disk.drive = 'disk'
   disk.folders.add(ROOT)
   for (const [path, words] of Object.entries(FILES)) disk.files.set(path, words)
 }
+function anotherFolder(...left: string[]) {
+  disk.drive = 'mount point'
+  for (const path of [...disk.files.keys()]) {
+    if (path.startsWith(`${ROOT}/`) && !left.includes(path)) disk.files.delete(path)
+  }
+}
 const AWAY = {
+  'an empty folder is in its place': () => anotherFolder(),
   'its disk refuses every read': () => (held.silent = ROOT),
   'its folder is not there': () => {
     disk.folders.delete(ROOT)
@@ -59,6 +73,7 @@ async function start() {
   ;({ acrossStarting, outsideHearing, workspace } = await import('./api'))
   await (await acrossStarting()).startAcross()
 }
+const seen = (path: string) => vi.waitFor(() => expect(workspace.opened.at(path)?.seenIn).toBe(disk.drive))
 async function startAgain(meanwhile: () => unknown = () => undefined) {
   workspace.persist()
   await endLife(workspace)
@@ -83,6 +98,7 @@ beforeEach(async () => {
 })
 async function startAway(...paths: string[]) {
   for (const path of paths) await workspace.openEntry(path)
+  for (const path of paths) await seen(path)
   await startAgain(() => (held.silent = ROOT))
 }
 async function backAgain() {
@@ -302,6 +318,65 @@ test('a tab closed in another space reopens while its folder does not answer', a
   await workspace.reopenClosed()
   expect(workspace.active).toMatchObject({ path: A, coming: true })
 })
+test('a tab opened where the drive should be does not take the others for deleted', async () => {
+  const MADE = `${ROOT}/made.md`
+  await workspace.open(A)
+  await workspace.open(B)
+  await seen(A)
+  await seen(B)
+  await startAgain(() => anotherFolder())
+  disk.files.set(MADE, 'made\n')
+  await workspace.open(MADE)
+  await seen(MADE)
+  await startAgain()
+  expect(open().map((one) => one.path)).toEqual([A, B, MADE])
+  await startAgain(putBack)
+  disk.files.delete(MADE)
+  await startAgain()
+  expect(open().map((one) => one.path)).toEqual([A, B, MADE])
+  expect(waiting()).toBe(1)
+})
+test('a tab whose file an older copy of the space lacks stays, and goes once deleted from its own folder', async () => {
+  await workspace.open(A)
+  await workspace.open(B)
+  await seen(A)
+  await startAgain(() => anotherFolder(B))
+  expect(open().map((one) => one.path)).toEqual([A, B])
+  expect(waiting()).toBe(1)
+  await startAgain(() => {
+    putBack()
+    disk.files.delete(A)
+  })
+  expect(open().map((one) => one.path)).toEqual([B])
+})
+test('closed tabs, tabs of another space, a split and open folders outlast an empty folder in place of the space', async () => {
+  const INNER = `${ROOT}/Inner`
+  const ESSENTIAL = `${INNER}/d.md`
+  disk.files.set(ESSENTIAL, 'd\n')
+  await workspace.loadTree()
+  workspace.device.expand(INNER)
+  workspace.bookmarks.put(ROOT, [{ kind: 'note', path: 'Inner/d.md', text: '' }])
+  await workspace.open(A)
+  await workspace.open(B)
+  await workspace.open(C)
+  await seen(C)
+  workspace.close(workspace.active!.id)
+  await workspace.open(ESSENTIAL)
+  workspace.active!.essential = ESSENTIAL
+  workspace.split('row')
+  await workspace.open(B)
+  const before = workspace.tabs.map(({ path, paneId, essential }) => ({ path, paneId, essential }))
+  expect(new Set(before.map((one) => one.paneId)).size).toBe(2)
+  await workspace.showSpace('two')
+  await startAgain(() => anotherFolder())
+  await vi.waitFor(() => expect(workspace.tabs).toHaveLength(before.length))
+  await workspace.showSpace('one')
+  expect(workspace.tabs.map(({ path, paneId, essential }) => ({ path, paneId, essential }))).toEqual(before)
+  expect(workspace.device.isExpanded(INNER)).toBe(true)
+  expect(workspace.recent).toContain(C)
+  await workspace.reopenClosed()
+  expect(workspace.active).toMatchObject({ path: C, coming: true })
+})
 test('news that a file went closes its tab only while its folder answers', async () => {
   const { heardChange } = await outsideHearing()
   await workspace.open(A)
@@ -317,8 +392,61 @@ test('news that a file went closes its tab only while its folder answers', async
 test('a tab goes when its folder answers that the file is gone', async () => {
   await workspace.open(A)
   await workspace.open(B)
+  await seen(A)
   await startAgain(() => disk.files.delete(A))
   expect(open().map((one) => one.path)).toEqual([B])
+})
+const NOT_TOLD = {
+  'an empty folder is in place of the space': () => anotherFolder(),
+  'the folder cannot be told from another': (path: string) => disk.files.delete(path),
+}
+test.each(Object.entries(NOT_TOLD).flatMap(([what, goes]) => [A, PLAN].map((path) => [what, path, goes] as const)))(
+  'a text of any length typed while %s outlasts starts (%s)',
+  async (what, path, goes) => {
+    if (what === 'the folder cannot be told from another') disk.drive = ''
+    await workspace.openEntry(path)
+    await seen(path)
+    goes(path)
+    const long = `{"nodes":[{"id":"a","type":"text","text":"${'x'.repeat(1_000_000)}"}],"edges":[]}`
+    workspace.active!.note.replace(long)
+    await workspace.writesSettled()
+    for (let starts = 0; starts < 2; starts += 1) {
+      await startAgain()
+      expect(workspace.active).toMatchObject({ path, dirty: true })
+      expect(workspace.active!.note.latest === long).toBe(true)
+    }
+  },
+)
+test('a note moved or saved into another space is known by the folder it is in now', async () => {
+  await workspace.open(A)
+  await workspace.open(B)
+  await seen(B)
+  await workspace.move(A, TWO)
+  const moved = workspace.opened.at(`${TWO}/a.md`)!
+  await vi.waitFor(() => expect(moved.seenIn).toBe('two'))
+  const tab = workspace.tabs.find((one) => one.path === B)!
+  let answer: (value?: unknown) => void = () => undefined
+  held.asking = new Promise((go) => (answer = go))
+  tab.note.path = B
+  workspace.keepAsDraft(tab.note)
+  answer()
+  held.asking = null
+  await vi.dynamicImportSettled()
+  expect(tab.note.seenIn).toBeNull()
+  await workspace.save(tab, TWO, 'new.md')
+  expect(tab.path).toBe(`${TWO}/new.md`)
+  await vi.waitFor(() => expect(tab.note.seenIn).toBe('two'))
+  expect(await workspace.goneFrom('two', tab.path!)).toBe(false)
+  disk.files.delete(tab.path!)
+  expect(await workspace.goneFrom('disk', tab.path!)).toBe(false)
+  expect(await workspace.goneFrom(tab.note.seenIn, tab.path!)).toBe(true)
+})
+test('a space renamed in another window leaves its notes known by their folder', async () => {
+  await workspace.open(A)
+  await seen(A)
+  const to = '/spaces/New'
+  workspace.opened.follow({ op: 'moved', from: ROOT, to, kind: 'space', root: ROOT, into: to }, () => undefined)
+  expect(workspace.active?.note).toMatchObject({ path: `${to}/a.md`, seenIn: 'disk' })
 })
 test('stepping back to a note whose folder does not answer keeps the way back', async () => {
   await workspace.open(A, { preview: true })
@@ -327,10 +455,12 @@ test('stepping back to a note whose folder does not answer keeps the way back', 
   expect(tab.trail).toEqual([A, B])
   held.silent = ROOT
   await workspace.walk(0)
-  expect(tab.trail).toEqual([A, B])
-  expect(tab).toMatchObject({ path: A, coming: true })
-  await backAgain()
+  expect(tab).toMatchObject({ path: B, coming: false, trail: [A, B], at: 1 })
+  putBack()
+  await workspace.walk(0)
+  expect(tab).toMatchObject({ path: A, trail: [A, B], at: 0 })
   expect(tab.note.latest).toBe(FILES[A])
+  await seen(A)
   disk.files.delete(B)
   await workspace.walk(1)
   expect(tab.trail).toEqual([A])

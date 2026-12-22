@@ -54,6 +54,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       return { id }
     }
     if (command === 'read_tree') return disk.tree
+    if (command === 'root_identity') return 'disk'
     if (command === 'list_trash') return trash.map((one) => ({ id: one.id }))
     if (command === 'purge_trash') {
       const at = trash.findIndex((one) => one.id === args?.id)
@@ -164,6 +165,7 @@ const draft = (path: string, more: Partial<Draft> = {}): Draft => ({
   scroll: 0,
   ...more,
 })
+const seen = (tab: { note: { seenIn: string | null } }) => vi.waitFor(() => expect(tab.note.seenIn).toBe('disk'))
 const laidOut = (tabs: Draft[], active = 0, panel: 'tree' | null = null) => ({
   frame: { kind: 'pane' as const, pane: { id: 'p1', active, linked: false, tabs } },
   focused: 'p1',
@@ -941,7 +943,7 @@ describe('whether the file list has anything to fold', () => {
     workspace.device.expanded = { '/space/work': true, '/space/gone': true, '/other/x': true }
     disk.tree = folder('/space', [note('/space/a.md')])
     await workspace.loadTree()
-    expect(workspace.device.expanded).toEqual({ '/other/x': true })
+    expect(workspace.device.expanded).toEqual({ '/space/gone': true, '/space/work': true, '/other/x': true })
     expect(workspace.unfolded).toBe(false)
   })
   test('and a folder under a shut one is still remembered for when it opens again', async () => {
@@ -1150,6 +1152,7 @@ describe('walking back along a trail', () => {
   test('and drops a note that has gone from the disk out of the trail', async () => {
     const looking = await preview('/space/a.md')
     await preview('/space/b.md')
+    await seen(looking)
     looking.trail = ['/space/gone.md', '/space/b.md']
     await workspace.walk(0, looking.id)
     expect(looking.trail).toEqual(['/space/b.md'])
@@ -1158,6 +1161,7 @@ describe('walking back along a trail', () => {
   test('and stays on the note it shows when the gone one was behind it, so Forward still goes on', async () => {
     const looking = await preview('/space/a.md')
     await preview('/space/b.md')
+    await seen(looking)
     looking.trail = ['/space/a.md', '/space/gone.md', '/space/b.md', '/space/c.md']
     looking.at = 2
     await workspace.walk(1, looking.id)
@@ -1402,7 +1406,7 @@ describe('a window with nothing open', () => {
     inSpace()
   })
   test('is what an arrangement whose notes have all gone leaves behind', async () => {
-    await workspace.applyLayout(laidOut([draft('/space/gone.md')]))
+    await workspace.applyLayout(laidOut([draft('/space/gone.md', { seenIn: 'disk' })]))
     expect(workspace.tabs).toEqual([])
     expect(workspace.active).toBeNull()
   })
@@ -2500,6 +2504,7 @@ describe('reopening the tab that was closed last', () => {
     const [first, second] = workspace.tabs
     if (!first || !second) throw new Error('two notes did not open')
     workspace.close(first.id)
+    await seen(second)
     workspace.close(second.id)
     delete notes['/space/b.md']
     await workspace.reopenClosed()

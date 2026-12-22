@@ -5,10 +5,9 @@ import type { Draft } from './session'
 
 export interface Asks {
   read(path: string): Promise<string | null>
-  exists(path: string): Promise<boolean>
   keepVersion(path: string, text: string): Promise<unknown>
   spaceOf(path: string): string | null
-  reachable(path: string): Promise<boolean>
+  gone(path: string): Promise<boolean>
 }
 export interface Back {
   path: string | null
@@ -35,10 +34,7 @@ export async function cameBack(draft: Draft & { path: string }, asks: Asks): Pro
     home: asks.spaceOf(draft.path),
   })
   const read = await asks.read(draft.path)
-  if (read === null) {
-    const stays = (await asks.exists(draft.path)) || base === null || !(await asks.reachable(draft.path))
-    return stays ? onFile(true, base) : asDraft()
-  }
+  if (read === null) return base !== null && (await asks.gone(draft.path)) ? asDraft() : onFile(true, base)
   const disk = unixLines(read)
   if (disk === words) return onFile(false, disk)
   if (base === null || disk === base) {

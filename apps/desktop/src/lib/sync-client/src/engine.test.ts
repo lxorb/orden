@@ -383,7 +383,7 @@ describe('an open note', () => {
           const text = one.disk.files.get(at)
           return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
         },
-        reachable: () => Promise.resolve(true),
+        gone: () => Promise.resolve(true),
         keepVersion: () => Promise.resolve(),
         pause: () => Promise.resolve(),
       },

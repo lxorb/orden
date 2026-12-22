@@ -1,6 +1,6 @@
 import { type FoldLines, SharedDoc } from '@orden/editor'
 import type { Camera } from '../../camera/src/api'
-import { identifier, draftName, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
+import { identifier, draftName, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
 import { oneEdit } from '@orden/markdown/edits'
 import { applied, appliedToFile, type Edit, flatEdits } from '@orden/scan/search/replace'
 import { type TabKind, TAB_KINDS } from '../../tab-kinds/src/api'
@@ -28,12 +28,22 @@ export interface DocumentStart {
   shared?: string | null
   home?: string | null
   waits?: Waits | null
+  seenIn?: RootId | null | undefined
 }
 export type Waits = 'sync' | 'folder'
 export class NoteDoc {
   readonly key = identifier()
   readonly kind: TabKind
-  path = $state<string | null>(null)
+  private at = $state<string | null>(null)
+  seenIn: RootId | null = null
+  get path(): string | null {
+    return this.at
+  }
+  set path(to: string | null) {
+    this.at = to
+    if (to === null) this.seenIn = null
+    else this.placed(this)
+  }
   name = $state('')
   reads = $state(false)
   readonly shared: string | null
@@ -57,13 +67,18 @@ export class NoteDoc {
   private knownOnDisk: string | null = null
   readonly waits: Waits | null
   readonly wants: TabKind
-  constructor(start: DocumentStart, edited: (doc: NoteDoc) => void) {
+  constructor(
+    start: DocumentStart,
+    edited: (doc: NoteDoc) => void,
+    private readonly placed: (doc: NoteDoc) => void = () => undefined,
+  ) {
     this.waits = start.waits ?? null
     this.wants = start.kind
     this.kind = this.waits === null ? start.kind : 'waiting'
     this.shared = start.shared ?? null
     this.home = start.home ?? null
     this.path = start.path
+    this.seenIn = start.seenIn ?? null
     this.name = start.name
     this.landed = start.dirty ? null : 0
     this.own = start.dirty
@@ -89,6 +104,9 @@ export class NoteDoc {
   }
   unlanded() {
     this.landed = null
+  }
+  get stranded(): boolean {
+    return this.landed === null
   }
   letGo() {
     this.landedAt(this.revision)
@@ -231,6 +249,7 @@ export class NoteDoc {
     if (!samePath(this.path, path)) return
     this.name = name
     this.landedAt(revision)
+    if (this.seenIn === null) this.placed(this)
   }
 }
 export class Tab {

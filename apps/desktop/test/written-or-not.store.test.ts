@@ -55,6 +55,7 @@ beforeEach(async () => {
 })
 const AFTER = 'see [[Idea]] soon\n'
 const note = () => workspace.documentAt(PLAN)
+const seen = () => vi.waitFor(() => expect(note()?.seenIn).toBe('disk'))
 test('a change whose write meets a full disk is kept, can be undone, and lands with the saver', async () => {
   await workspace.open(PLAN)
   refusing.times = 1
@@ -106,6 +107,7 @@ test('the person’s change refused after an arrival is still theirs, and its un
 })
 test('a replace in an open note whose file went is not made, and leaves nothing to undo', async () => {
   await workspace.open(PLAN)
+  await seen()
   disk.files.delete(PLAN)
   expect(await workspace.writeNoteText(PLAN, WORDS, AFTER)).toBe(false)
   expect(workspace.undone.stack).toEqual([])
@@ -178,6 +180,7 @@ test('a note whose file went is not written there, and is not said to be on its 
   await workspace.open(PLAN)
   const open = note()
   if (!open) throw new Error('Plan.md did not open')
+  await seen()
   disk.files.delete(PLAN)
   open.edited([{ from: 0, to: 0, insert: 'more ' }], `more ${WORDS}`)
   const got = await workspace.saveNow(open, PLAN)

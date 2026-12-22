@@ -15,21 +15,20 @@ const draft = (fields: Partial<Draft> & { path?: string } = {}): Draft & { path:
   base: BASE,
   ...fields,
 })
-function disk(says: string | null, exists = says !== null) {
+function disk(says: string | null, gone = says === null) {
   const keepVersion = vi.fn(() => Promise.resolve())
   return {
     keepVersion,
     desk: {
       read: () => Promise.resolve(says),
-      exists: () => Promise.resolve(exists),
       keepVersion,
       spaceOf: () => 'space-1',
-      reachable: () => Promise.resolve(true),
+      gone: () => Promise.resolve(gone),
     },
   }
 }
-const back = (says: string | null, fields: Parameters<typeof draft>[0] = {}, exists?: boolean) =>
-  cameBack(draft(fields), disk(says, exists).desk)
+const back = (says: string | null, fields: Parameters<typeof draft>[0] = {}, gone?: boolean) =>
+  cameBack(draft(fields), disk(says, gone).desk)
 describe('a tab with unwritten words', () => {
   test('where the file has not moved: as it was, and owed', async () => {
     expect(await back(BASE)).toEqual({
@@ -80,7 +79,7 @@ describe('a tab with unwritten words', () => {
     })
   })
   test('where the file will not read: the words stay on it, owed, and nothing is merged', async () => {
-    expect(await back(null, {}, true)).toMatchObject({
+    expect(await back(null, {}, false)).toMatchObject({
       path: '/s/Both.md',
       text: OLD,
       dirty: true,
@@ -158,9 +157,7 @@ describe('over a file that has gone on', () => {
 })
 describe('a share not answering at the launch', () => {
   test('is no file gone: the words wait on the file, owed', async () => {
-    const { desk } = disk(null)
-    const came = await cameBack(draft(), { ...desk, reachable: () => Promise.resolve(false) })
-    expect(came).toMatchObject({ path: '/s/Both.md', dirty: true, onDisk: BASE })
+    expect(await back(null, {}, false)).toMatchObject({ path: '/s/Both.md', dirty: true, onDisk: BASE })
   })
 })
 describe('a file back at the version the words were typed on', () => {

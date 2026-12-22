@@ -86,7 +86,7 @@ export async function reopening(draft: Draft): Promise<Draft | null> {
     archivedRefused()
     return null
   }
-  if (draft.path !== null && !draft.dirty && (await ws.lookAt(draft.path)).kind === 'gone') return null
+  if (draft.path !== null && !draft.dirty && (await ws.lookAt(draft.path, draft.seenIn)).kind === 'gone') return null
   await ws.showSpace(owner)
   return draft
 }

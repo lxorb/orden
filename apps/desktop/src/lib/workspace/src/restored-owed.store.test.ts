@@ -26,6 +26,7 @@ const tab = (fields: object) => ({
   cursor: 0,
   scroll: 0,
   share: 'k1',
+  seenIn: 'disk',
   ...fields,
 })
 const split = (one: object, other: object) => ({

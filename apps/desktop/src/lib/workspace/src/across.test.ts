@@ -100,7 +100,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
       if (read !== null) return { kind: 'text', text: read }
       return disk.has(path) || failing ? { kind: 'unread' } : { kind: 'gone' }
     },
-    reachable: async () => reachable,
+    gone: async () => reachable,
     pause: async () => {
       moved?.()
     },

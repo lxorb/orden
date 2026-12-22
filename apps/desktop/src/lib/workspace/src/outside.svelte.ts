@@ -58,7 +58,7 @@ function vanished(path: string, dir: boolean) {
   void links.follow(op)
 }
 async function gone(path: string, dir: boolean) {
-  if ((await fileThere(path)) || !(await workspace.answersFor(path))) return
+  if ((await fileThere(path)) || !(await fileThere(workspace.rootHolding(path) ?? path))) return
   vanished(path, dir)
   windows.say('vanished', { path, dir })
   listAgain()

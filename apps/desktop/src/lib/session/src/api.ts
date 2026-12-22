@@ -13,6 +13,7 @@ export {
   readLayout,
   readSession,
   type Session,
+  WORDS_KEPT,
   writeSession,
 } from './session'
 export { ClosedTabs } from './closed.svelte'

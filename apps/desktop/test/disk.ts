@@ -14,6 +14,7 @@ export class Disk {
   readonly folders = new Set<string>()
   readonly unreadable = new Set<string>()
   readonly sent: string[] = []
+  drive = 'disk'
   private readonly trash = new Map<string, { path: string; text: string }>()
   constructor(public folds = false) {}
   spelled(path: string): string | null {
@@ -36,6 +37,7 @@ export class Disk {
     this.unreadable.clear()
     this.trash.clear()
     this.sent.length = 0
+    this.drive = 'disk'
   }
   invoke = withLook((command: string, args: Record<string, unknown> = {}): Promise<unknown> => {
     const path = text(args.path)
@@ -165,7 +167,7 @@ export class Disk {
       case 'file_there':
         return this.spelled(path) !== null || this.holdsUnder(path)
       case 'root_identity':
-        return 'disk'
+        return this.holdsUnder(path) ? this.drive : null
       default:
         return undefined
     }

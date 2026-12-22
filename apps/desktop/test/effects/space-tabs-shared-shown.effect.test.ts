@@ -1,6 +1,6 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
-import { firstStart } from '../window-lives'
+import { endLife, firstStart } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
@@ -45,6 +45,7 @@ test('the shared set on screen becomes the space on screen’s own', async () =>
     await workspace.showSpace('home')
     await workspace.openEntry(FOOD)
     workspace.persist()
+    await endLife(workspace)
   }
   const session = JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as {
     sets: { on: string }
