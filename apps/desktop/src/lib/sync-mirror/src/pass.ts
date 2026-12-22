@@ -2,8 +2,13 @@ import { isOwnFile as carriedOwn, OWN_FILE as INBOX_PATH, withBlocksOf as withTa
 import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/markdown/links'
 import { conflictPath } from '@orden/markdown/paths'
 import { inForeignCopy, hash32, isEntryId, syncDeletes } from '@orden/sync-core'
-import { api, ApiError, fromServer, type RemoteNote, type SpaceFile } from '../../accounts/src/api'
+import { api, ApiError, type RemoteNote, type SpaceFile } from '../../accounts/src/api'
 import {
+  absentFrom,
+  judgeMissing,
+  lookedAt,
+  rootIdentity,
+  RootLeft,
   sha256,
   log,
   without,
@@ -27,9 +32,10 @@ import { settleShortcuts } from '@orden/scan/settle'
 import { baseOf, behind, unixLines } from './ancestry'
 import { type Clash, type ConflictRule, DEFAULT_RULE } from './conflicts'
 import { ASIDE, ASIDES, isAside } from './former-aside'
-import { fileStamp, type Mirror, type Moving, type Tracked, type TrackedFile } from './mirror'
+import { fileStamp, heldBy, type Mirror, type Moving, removedHere, type Tracked, type TrackedFile } from './mirror'
+import { isGone, letGoOf, present, Root } from './standing'
 import { type Folded, foldWebCopies } from './web-copies'
-import { NotWritten, removedAsRead, renaming, writeOver, writeDown } from './write-down'
+import { NotWritten, removedAsRead, renaming } from './write-down'
 import { absurd, askSheet, ChangedSince, type Entry, isUntouchedWelcome, needPort } from '@orden/contracts'
 
 function ordered<T extends { path: string }>(
@@ -122,11 +128,80 @@ export interface Waiting {
   asked?: ReadonlySet<string>
   kept?: (path: string) => boolean
 }
+interface Listed {
+  all: Entry[]
+  unread: string[]
+  names: ReadonlySet<string>
+}
+async function listedIn(mirror: Mirror): Promise<{ now: string; seen: Listed } | null> {
+  const { root } = mirror
+  const missing = heldBy(mirror).filter(([, one]) => one.removed ?? one.away)
+  const look = await lookedAt(
+    () => rootIdentity(root),
+    async () => {
+      const tree = await invokeArriving<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null)
+      if (!tree || tree.unlisted) return null
+      const all = [...flatten(tree), ...(await ownNotes(root, tree))]
+      const unread = unlistedIn(tree).map((one) => `${relativeTo(root, one.path)}/`)
+      return { seen: { all, unread, names: new Set(all.map((one) => relativeTo(root, one.path))) } }
+    },
+  )
+  for (const [path, one] of missing) {
+    if (!look?.seen.names.has(path)) continue
+    delete one.removed
+    delete one.away
+  }
+  return look
+}
+async function rootOf(mirror: Mirror): Promise<Root | null> {
+  const { root } = mirror
+  const known = await rootIdentity(root)
+  if (known !== null && absentFrom(mirror.rootId, known)) return new Root(mirror, known)
+  const look = await listedIn(mirror)
+  const names = look?.seen.names ?? new Set<string>()
+  const held = heldBy(mirror).filter(([, one]) => !one.away)
+  const tracked = held.filter(([, one]) => !one.removed)
+  const found = tracked.filter(([path]) => names.has(path))
+  if (held.length && !tracked.length) return null
+  const verdict = judgeMissing(root, mirror.rootId, look?.now ?? null, tracked.length, found.length)
+  if (!look || verdict === 'waits') return null
+  if (verdict === 'adopts') await adopted(mirror, names, look.now)
+  return new Root(mirror, look.now)
+}
+async function adopted(mirror: Mirror, names: ReadonlySet<string>, now: string) {
+  const { root } = mirror
+  for (const [path, { id }] of Object.entries(mirror.notes)) {
+    const to = mirror.untold?.[id]?.to
+    if (names.has(path) || (to !== undefined && names.has(to))) continue
+    if (await (await iCloud()).evictedHere(joinPath(root, path))) continue
+    if ((isAside(path) && (await present(joinPath(root, path)))) || (await asideFound(root, path, id)) !== null)
+      continue
+    if (mirror.notes[path]?.id !== id || mirror.notes[path].removed) continue
+    mirror.notes = without(mirror.notes, path)
+    mirror.offered = without(mirror.offered, path)
+    mirror.cursor = 0
+  }
+  for (const [path, one] of Object.entries(mirror.files)) if (!names.has(path)) one.away = true
+  mirror.rootId = now
+}
+async function whileThere(mirror: Mirror, run: () => Promise<boolean>): Promise<boolean> {
+  try {
+    return await run()
+  } catch (error) {
+    if (!(error instanceof RootLeft)) throw error
+    log('warn', `sync: ${mirror.root} left while it was read, so this pass ends`)
+    return true
+  }
+}
 export async function pull(mirror: Mirror, token: string, joined: Joined, waiting?: Waiting): Promise<boolean> {
+  const there = await rootOf(mirror)
+  return there !== null && (await whileThere(mirror, () => pulled(there, mirror, token, joined, waiting)))
+}
+async function pulled(there: Root, mirror: Mirror, token: string, joined: Joined, waiting?: Waiting): Promise<boolean> {
   const root = mirror.root
   let moved = false
   await journalled(mirror)
-  if (await toldAgain(mirror, token, waiting?.asked, waiting?.clashed)) moved = true
+  if (await toldAgain(there, mirror, token, waiting?.asked, waiting?.clashed)) moved = true
   let since = mirror.cursor
   let holding = false
   const unsettledHere = new Set<string>()
@@ -148,7 +223,7 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
       const target = joinPath(root, remote.path)
       const here = known.get(remote.id) ?? remote.path
       const kept = waiting?.kept?.(target) === true
-      await deletedThere(mirror, remote, here, joined, kept, named, waiting)
+      await deletedThere(there, mirror, remote, here, joined, kept, named, waiting)
     }
     const places = new Map(Object.entries(mirror.notes).map(([path, one]) => [one.id, path]))
     const moves = notes.flatMap((remote) => {
@@ -157,7 +232,7 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
         ? [{ remote, was }]
         : []
     })
-    const halfDone = new Set(moves.length ? await movedThere(mirror, moves, waiting) : [])
+    const halfDone = new Set(moves.length ? await movedThere(there, mirror, moves, waiting) : [])
     const held = notes.filter(untold).map((one) => one.id)
     const waits = new Set([...halfDone, ...held])
     for (const id of waits) unsettledHere.add(id)
@@ -187,7 +262,7 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
           keep()
           waiting?.wrote?.(target)
         }
-        const seen = await look(target)
+        const seen = await there.look(target)
         const local = seen.kind === 'text' ? seen.text : null
         if (local === null && tracked !== undefined) continue
         if (seen.kind === 'unread') {
@@ -221,18 +296,18 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
         if (diverged && local !== content) {
           const together = await settled(remote.path, local, content, () => theirsIsNewer(target, remote.updatedAt))
           if (together !== null) {
-            await writeDown(target, together, seen)
+            await there.write(target, together, seen)
             wrote()
             continue
           }
           const merged = tracked ? await mergedOver(token, target, remote.id, tracked.hash, local, content) : null
           if (merged !== null) {
-            await writeDown(target, merged, seen)
+            await there.write(target, merged, seen)
             wrote()
             continue
           }
           if (carriedOwn(remote.path)) {
-            await writeDown(target, withTasksOf(local, content), seen)
+            await there.write(target, withTasksOf(local, content), seen)
             wrote()
             continue
           }
@@ -249,15 +324,15 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
             continue
           }
           if (rule === 'newest' && (await theirsIsNewer(target, remote.updatedAt))) {
-            await writeDown(target, content, seen)
+            await there.write(target, content, seen)
             wrote()
             continue
           }
-          if (rule === 'both') await writeOver(conflictPath(target), content)
+          if (rule === 'both') await there.writeOver(conflictPath(target), content)
           wrote()
           continue
         }
-        await writeDown(target, content, seen)
+        await there.write(target, content, seen)
         wrote()
       } catch (error) {
         if (error instanceof ChangedSince) {
@@ -280,6 +355,7 @@ export async function pull(mirror: Mirror, token: string, joined: Joined, waitin
   return moved
 }
 async function movedThere(
+  there: Root,
   mirror: Mirror,
   moves: readonly { remote: RemoteNote; was: string }[],
   waiting?: Waiting,
@@ -293,7 +369,7 @@ async function movedThere(
     if (aside !== null) {
       rekey(mirror, was, aside)
       at = aside
-    } else if (await present(full(was))) {
+    } else if (await there.present(full(was))) {
       at = was
     }
     pending.push({ id: remote.id, was, at, now: remote.path })
@@ -311,6 +387,7 @@ async function movedThere(
           return false
         },
       )
+      await there.stands()
       if (done) {
         rekey(mirror, from, to)
         one.at = to
@@ -399,13 +476,6 @@ async function asideFound(root: string, path: string, id: string): Promise<strin
   }
   return null
 }
-async function present(path: string): Promise<boolean> {
-  const read = await invokeArriving<string>('read_note', { path }).then(
-    () => true,
-    () => false,
-  )
-  return read || (await fileStamp(path)) !== null
-}
 async function shownAgain(
   mirror: Pick<Mirror, 'root' | 'notes' | 'offered'>,
   aside: string,
@@ -486,6 +556,7 @@ async function mergedOver(
   return mergedCleanly(ancestor, unixLines(local), remote)
 }
 async function deletedThere(
+  there: Root,
   mirror: Mirror,
   remote: RemoteNote,
   here: string,
@@ -499,10 +570,10 @@ async function deletedThere(
   mirror.offered = without(mirror.offered, remote.path)
   if (!tracked) return
   const path = isAside(here) ? await shownAgain(mirror, here, remote.id, named, waiting) : here
+  const target = joinPath(mirror.root, path)
+  const seen = await there.look(target)
   mirror.offered = without(mirror.offered, path)
   mirror.notes = without(mirror.notes, path)
-  const target = joinPath(mirror.root, path)
-  const seen = await look(target)
   if (seen.kind === 'gone') return
   const local = seen.kind === 'text' ? seen.text : null
   if (local === null || !(joined.has(remote.id) || (await holdsSameWords(local, tracked.hash)))) {
@@ -532,7 +603,8 @@ export async function movedHere(
 ): Promise<boolean> {
   const was = within(mirror.root, from)
   const now = within(mirror.root, to)
-  if (!was || !now) return false
+  if (!was) return false
+  if (!now) return now === null && removedHere(mirror, from)
   const under = `${was}/`
   const moving = Object.entries(mirror.notes)
     .filter(([path, one]) => {
@@ -556,6 +628,7 @@ export async function movedHere(
   return done
 }
 async function toldAgain(
+  there: Root,
   mirror: Mirror,
   token: string,
   asked: ReadonlySet<string> = new Set(),
@@ -569,8 +642,8 @@ async function toldAgain(
       continue
     }
     const at = joinPath(mirror.root, one.from)
-    if (!(await present(joinPath(mirror.root, one.to)))) {
-      const seen = await look(at)
+    if (!(await there.present(joinPath(mirror.root, one.to)))) {
+      const seen = await there.look(at)
       const words = seen.kind === 'text' ? seen.text : null
       if (seen.kind === 'gone') {
         told(mirror, id)
@@ -581,12 +654,10 @@ async function toldAgain(
         continue
       }
       if (words === null || asked.has(id)) continue
-      const refused = await api.deleteNote(token, id).then(
-        () => null,
-        (error: unknown) => error,
-      )
-      if (refused !== null && !isGone(refused)) {
-        untoldBy(mirror, id, one.from, one.to, refused)
+      try {
+        if (!(await there.remove(token, one.from, id))) continue
+      } catch (error) {
+        untoldBy(mirror, id, one.from, one.to, error)
         continue
       }
       mirror.notes = without(mirror.notes, one.from)
@@ -598,16 +669,16 @@ async function toldAgain(
       letGo(mirror, id, one.from, one.to, 'its new name is another note')
       continue
     }
-    const there = await api.readNote(token, id).catch((error: unknown) => error)
-    if (!isRecord(there) || !isRecord(there.note)) {
-      untoldBy(mirror, id, one.from, one.to, there)
+    const said = await api.readNote(token, id).catch((error: unknown) => error)
+    if (!isRecord(said) || !isRecord(said.note)) {
+      untoldBy(mirror, id, one.from, one.to, said)
       continue
     }
-    if (there.note.deleted === true) {
+    if (said.note.deleted === true) {
       letGo(mirror, id, one.from, one.to, 'the account has deleted it')
       continue
     }
-    if (there.note.path !== one.from && there.note.path !== one.to) {
+    if (said.note.path !== one.from && said.note.path !== one.to) {
       log('warn', `sync: ${one.to} was renamed on another device too, and takes that name`)
       rekey(mirror, one.from, one.to)
       told(mirror, id)
@@ -669,7 +740,9 @@ async function movedOne(
   if (!tracked) return false
   if (inForeignCopy(now) && !inForeignCopy(was)) return false
   const content = await readText(joinPath(mirror.root, now))
-  if (content === null) return false
+  if (content === null || mirror.notes[was]?.id !== tracked.id) return false
+  const { id } = tracked
+  mirror.untold = { ...mirror.untold, [id]: { tries: 0, ...mirror.untold?.[id], from: was, to: now } }
   try {
     if (held.has(tracked.id)) {
       const moved = await heldMovedUpThere(token, tracked, now)
@@ -808,25 +881,46 @@ function noteRefused(
   sending.refused?.(path)
 }
 export async function push(mirror: Mirror, token: string, joined: Joined, sending: Sending = {}): Promise<boolean> {
+  const there = await rootOf(mirror)
+  if (!there) return removedAway(mirror, token, sending)
+  return whileThere(mirror, () => pushed(there, mirror, token, joined, sending))
+}
+async function removedAway(mirror: Mirror, token: string, sending: Sending): Promise<boolean> {
+  let moved = false
+  for (const [path, { id }] of Object.entries(mirror.notes)) {
+    const now = mirror.notes[path]
+    if (now?.id !== id || !now.removed) continue
+    if (!(await deletedOnAccount(id, () => letGoOf(mirror, token, path, id, 'person')))) continue
+    mirror.notes = without(mirror.notes, path)
+    mirror.offered = without(mirror.offered, path)
+    moved = true
+  }
+  const left = Object.entries(mirror.files).filter(([, one]) => !one.removed)
+  if (left.length === Object.keys(mirror.files).length) return moved
+  const manifest = left.map(([path, { hash }]) => ({ path, hash }))
+  if (sending.papers !== false) await api.saveSpaceFiles(token, mirror.spaceId, manifest)
+  mirror.files = Object.fromEntries(left)
+  return true
+}
+async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined, sending: Sending): Promise<boolean> {
   const held = sending.held ?? new Set<string>()
   const root = mirror.root
-  const tree = await invokeArriving<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null)
-  if (!tree || tree.unlisted) return false
+  const look = await listedIn(mirror)
+  if (look?.now !== there.id) return false
+  const { all, unread } = look.seen
   const waits = unsettled.get(mirror) ?? new Set<string>()
-  const unread = unlistedIn(tree).map((one) => `${relativeTo(root, one.path)}/`)
-  const all = [...flatten(tree), ...(await ownNotes(root, tree))]
   const everything = all.filter((one) => !inForeignCopy(relativeTo(root, one.path)))
   if (everything.length < all.length) void askSheet('sync-mark')
   const folded = await foldWebCopies(everything)
   for (const one of folded) sending.folded?.(one)
   const listed = everything.filter((one) => !folded.some((fold) => fold.gone === one.path))
-  const seen = new Set<string>()
   let moved = folded.length > 0
   const untold = mirror.untold ?? {}
   const renamed = new Set(Object.values(untold).map((one) => one.to))
   let full: ApiError | null = null
+  const names = new Set(listed.map((one) => relativeTo(root, one.path)))
   try {
-    if (sending.papers !== false && (await pushFiles(mirror, root, listed, token, unread, sending))) moved = true
+    if (sending.papers !== false && (await pushFiles(there, mirror, listed, token, unread, sending))) moved = true
   } catch (error) {
     if (!isFull(error)) throw error
     full = error
@@ -835,7 +929,6 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
   const unplaced: Unplaced[] = []
   for (const file of listed.filter((one) => !isPdfTarget(one.name))) {
     const path = relativeTo(root, file.path)
-    seen.add(path)
     if (held.has(file.path)) continue
     if (!NOTE_PATH.test(path)) {
       if (!refused.notes.has(path)) {
@@ -857,6 +950,7 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
       if (!tracked) unplaced.push({ path: file.path, hash })
       continue
     }
+    if (tracked?.hash !== hash) await there.stands()
     if (!tracked) {
       if (isUntouchedWelcome(path, content)) continue
       if (full) {
@@ -864,7 +958,7 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
         continue
       }
       try {
-        if (await create(mirror, token, path, content, sending)) moved = true
+        if (await create(there, mirror, token, path, content, sending)) moved = true
       } catch (error) {
         if (!isFull(error)) throw error
         full = error
@@ -901,7 +995,7 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
       if (!(error instanceof ApiError) || error.status !== 409) throw error
       if (joined.has(tracked.id) && caughtUpWith(mirror, path, error.body)) continue
       try {
-        await keepBoth(mirror, path, tracked, error.body, token, tracked.hash, sending)
+        await keepBoth(there, mirror, path, tracked, error.body, token, tracked.hash, sending)
       } catch (again) {
         if (again instanceof NotWritten || again instanceof ChangedSince) continue
         if (refusesIt(again)) {
@@ -920,15 +1014,15 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
   }
   for (const [path, tracked] of Object.entries(mirror.notes)) {
     if (
-      seen.has(path) ||
+      names.has(path) ||
       inForeignCopy(path) ||
       waits.has(tracked.id) ||
       sending.asked?.has(tracked.id) ||
-      untold[tracked.id] ||
+      mirror.untold?.[tracked.id] ||
       underUnread(path, unread)
     )
       continue
-    if (isAside(path) && (await present(joinPath(root, path)))) continue
+    if (await there.present(joinPath(root, path))) continue
     if (await (await iCloud()).evictedHere(joinPath(root, path))) continue
     const aside = await asideFound(root, path, tracked.id)
     if (aside !== null) {
@@ -936,7 +1030,7 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
       continue
     }
     if (await wordsWaitIn(token, tracked.id, tracked.hash, unplaced)) continue
-    if (!(await deletedOnAccount(token, tracked.id))) continue
+    if (!(await deletedOnAccount(tracked.id, () => there.remove(token, path, tracked.id)))) continue
     mirror.notes = without(mirror.notes, path)
     mirror.offered = without(mirror.offered, path)
     moved = true
@@ -944,32 +1038,31 @@ export async function push(mirror: Mirror, token: string, joined: Joined, sendin
   if (full) throw full
   return moved
 }
-async function deletedOnAccount(token: string, id: string): Promise<boolean> {
+async function deletedOnAccount(id: string, run: () => Promise<boolean>): Promise<boolean> {
   try {
-    await api.deleteNote(token, id)
-    return true
+    return await run()
   } catch (error) {
-    if (isGone(error)) return true
     log('warn', `sync: delete of ${id} not taken - ${String(error)}`)
     return false
   }
 }
-function isGone(error: unknown): boolean {
-  return fromServer(error) && (error.status === 403 || error.status === 404)
-}
 async function pushFiles(
+  there: Root,
   mirror: Mirror,
-  root: string,
   listed: readonly Entry[],
   token: string,
   unread: readonly string[],
   sending: Sending,
 ): Promise<boolean> {
+  const root = mirror.root
   const refused = refusedOf(mirror)
   const held: Record<string, TrackedFile> = {}
   const manifest: SpaceFile[] = []
+  const names = new Set(listed.map((one) => relativeTo(root, one.path)))
   for (const [path, tracked] of Object.entries(mirror.files)) {
-    if (!underUnread(path, unread)) continue
+    if (names.has(path) || tracked.removed) continue
+    const kept = tracked.away === true || there.id === '' || underUnread(path, unread)
+    if (!kept && !(await there.present(joinPath(root, path)))) continue
     held[path] = tracked
     manifest.push({ path, hash: tracked.hash })
   }
@@ -985,15 +1078,22 @@ async function pushFiles(
       continue
     }
     const hash = tracked?.modified === file.modified ? tracked.hash : await hashFile(file.path)
-    if (hash === null) continue
+    if (hash === null) {
+      if (tracked) {
+        held[path] = tracked
+        manifest.push({ path, hash: tracked.hash })
+      }
+      continue
+    }
     held[path] = { hash, modified: file.modified }
     manifest.push({ path, hash })
   }
   if (same(mirror.files, held)) return false
   const said = JSON.stringify(manifest)
   if (refused.list === said) return false
-  const saved = () =>
-    api.saveSpaceFiles(token, mirror.spaceId, manifest).catch((error: unknown) => {
+  const saved = async () => {
+    await there.stands()
+    return await api.saveSpaceFiles(token, mirror.spaceId, manifest).catch((error: unknown) => {
       if (!refusesIt(error)) throw error
       log('warn', `sync: the files of ${mirror.spaceId} not taken - ${String(error)}`)
       refused.list = said
@@ -1002,6 +1102,7 @@ async function pushFiles(
       }
       return null
     })
+  }
   const first = await saved()
   if (!first) return false
   const { missing } = first
@@ -1018,6 +1119,7 @@ async function pushFiles(
           await api.putBlob(token, file.hash, contentTypeOf(file.path), bytes)
         } catch (error) {
           if (!refusesIt(error)) throw error
+          await there.stands()
           log('warn', `sync: ${file.path} not taken - ${String(error)}`)
           refused.papers.set(file.path, held[file.path]?.modified ?? 0)
           sending.refused?.(file.path)
@@ -1054,6 +1156,7 @@ function same(was: Record<string, TrackedFile>, now: Record<string, TrackedFile>
   return paths.length === Object.keys(was).length && paths.every((path) => was[path]?.hash === now[path]?.hash)
 }
 async function create(
+  there: Root,
   mirror: Mirror,
   token: string,
   path: string,
@@ -1098,7 +1201,7 @@ async function create(
     }
     mirror.notes[path] = tracked
     try {
-      await keepBoth(mirror, path, tracked, held, token, null, sending)
+      await keepBoth(there, mirror, path, tracked, held, token, null, sending)
     } catch (again) {
       if (refusesIt(again)) {
         noteRefused(mirror, path, offered, again, earlier, sending)
@@ -1135,6 +1238,7 @@ function caughtUpWith(mirror: Mirror, path: string, refusal: unknown): boolean {
   return true
 }
 async function keepBoth(
+  there: Root,
   mirror: Mirror,
   path: string,
   tracked: Tracked,
@@ -1148,27 +1252,27 @@ async function keepBoth(
   if (typeof theirs?.version !== 'number') return
   const here = joinPath(mirror.root, path)
   const sent = isString(server.content) ? server.content : ''
-  const seen = await look(here)
+  const seen = await there.look(here)
   if (seen.kind !== 'text') throw new ChangedSince(here)
   const ours = seen.text
   const place = theirs.id === tracked.id && isString(theirs.path) ? theirs.path : path
   const together = await settled(path, ours, sent, () => Promise.resolve(false))
   if (together !== null) {
-    await writeDown(here, together, seen)
+    await there.write(here, together, seen)
     const { note } = await api.writeNote(token, tracked.id, place, together, theirs.version)
     mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
     return
   }
   const merged = base === null ? null : await mergedOver(token, here, tracked.id, base, ours, sent)
   if (merged !== null) {
-    await writeDown(here, merged, seen)
+    await there.write(here, merged, seen)
     const { note } = await api.writeNote(token, tracked.id, place, merged, theirs.version)
     mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
     return
   }
   if (carriedOwn(path)) {
     const both = withTasksOf(ours, sent)
-    await writeDown(here, both, seen)
+    await there.write(here, both, seen)
     const { note } = await api.writeNote(token, tracked.id, place, both, theirs.version)
     mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
     return
@@ -1193,12 +1297,12 @@ async function keepBoth(
   }
   if (rule === 'newest') {
     if (isNumber(theirs.updatedAt) && (await theirsIsNewer(here, theirs.updatedAt))) {
-      await writeDown(here, sent, seen)
+      await there.write(here, sent, seen)
       mirror.notes[path] = theirsHeld
       return
     }
   } else {
-    await writeOver(conflictPath(here), sent)
+    await there.writeOver(conflictPath(here), sent)
   }
   const { note } = await api.writeNote(token, tracked.id, place, ours, theirs.version)
   mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }

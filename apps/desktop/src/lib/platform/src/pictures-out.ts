@@ -2,7 +2,7 @@ import { pictureBytes } from './images'
 import { folderOf } from './space-paths'
 import { joinPath } from './tauri'
 import { invokeArriving } from './writes'
-import { fileThere } from './file-there'
+import { fileThere } from './root-there'
 
 const BASE: string = import.meta.env.VITE_ORDEN_API ?? 'https://orden.so'
 const HOSTS = ['orden.so', 'www.orden.so', 'api.orden.so', 'nibeditor.com', 'www.nibeditor.com', 'api.nibeditor.com']

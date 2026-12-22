@@ -55,7 +55,6 @@ export {
   shownName,
   TITLE_CHARS,
 } from '@orden/markdown/note-name'
-export { fileThere } from './file-there'
 export { isVault, onDisk, VAULT_MARK, vaultTemplates } from './on-disk'
 export { filledIn, meet, readSpaces, spacesOf, withOrWithout, without } from './records'
 export { Kept, merged } from './kept.svelte'
@@ -210,4 +209,14 @@ export { keyboardAway, keyboardBack, keyboardHere } from './keyboard'
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')
 export { forReader, type Reached, reachedAt, staysInItsSpace } from './reached'
+export {
+  type Absent,
+  absentFrom,
+  fileThere,
+  judgeMissing,
+  lookedAt,
+  type RootId,
+  rootIdentity,
+  RootLeft,
+} from './root-there'
 export { invoke, invokeArriving, WRITES } from './writes'

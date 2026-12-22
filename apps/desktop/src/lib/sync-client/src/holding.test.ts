@@ -24,9 +24,19 @@ function engine() {
     const words = disk.get(path)
     return words === undefined ? null : new TextEncoder().encode(words)
   }
+  const space = {
+    row: { role: 'owner' },
+    disk: {
+      look: (path: string) => {
+        const text = disk.get(path)
+        return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
+      },
+      readBytes: (path: string) => Promise.resolve(bytes(path)),
+    },
+  }
   return {
     entryAt: (path: string) => entries.get(path) ?? null,
-    placed: (path: string) => (path.startsWith('/Notes/') ? { space: { row: { role: 'owner' } } } : null),
+    placed: (path: string) => (path.startsWith('/Notes/') ? { space } : null),
     awayAt: () => null,
     quit: () => Promise.resolve(),
     stop: () => undefined,
@@ -36,15 +46,8 @@ function engine() {
       hasPending: (id: string) => pending.has(id),
       touched,
       world: {
-        disk: {
-          look: (path: string) => {
-            const text = disk.get(path)
-            return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
-          },
-        },
         digest: (text: string) => sha256(text),
         blobs: {
-          read: (path: string) => Promise.resolve(bytes(path)),
           hash: (one: Uint8Array) => sha256(one),
         },
       },

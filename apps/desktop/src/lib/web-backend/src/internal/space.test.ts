@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { readsAsText, webInvoke } from '../web/commands'
-import { mountRows } from '../web/store'
+import { meta, mountRows } from '../web/store'
 import { InternalFolder } from './folder'
 import { MemoryBytes } from './memory'
 import { mountRoot } from './roots'
@@ -114,6 +114,29 @@ interface Entry {
   children: Entry[]
 }
 const names = (entry: Entry): unknown => (entry.is_dir ? { [entry.name]: entry.children.map(names) } : entry.name)
+describe('a root this browser or Orden keeps', () => {
+  test('is the same one after a restart, and another once its index is a new one', async () => {
+    const { bytes, folder } = await mounted()
+    const known = await folder.identity()
+    expect(known).toBeTypeOf('string')
+    const open = (from: MemoryBytes) =>
+      InternalFolder.open('one', from, { now: () => 1, key: () => crypto.randomUUID(), foldsCase: true })
+    const again = await open(bytes)
+    expect(await again.identity()).toBe(known)
+    await again.write('Plan.md', 'ship it')
+    expect(await (await open(bytes)).identity()).toBe(known)
+    expect(await (await open(new MemoryBytes())).identity()).not.toBe(known)
+  })
+  test('in the browser store is the same one until that store is a new one', async () => {
+    const ask = () => webInvoke<string | null>('root_identity', { path: '/Notes' })
+    const [known, too] = await Promise.all([ask(), ask()])
+    expect(known).toBeTypeOf('string')
+    expect(too).toBe(known)
+    expect(await ask()).toBe(known)
+    await meta.remove('identity')
+    expect(await ask()).not.toBe(known)
+  })
+})
 describe('a space Orden keeps, through the file commands', () => {
   test('lists what is written, folders and empty ones too, from its index', async () => {
     const { folder } = await mounted()
@@ -242,7 +265,10 @@ describe('the call to the crate, on a desktop', () => {
     expect(await internalInvoke('file_there', { path: `${root}\\Work` }, all())).toBe(true)
     expect(await internalInvoke('file_there', { path: root }, all())).toBe(true)
     expect(await internalInvoke('root_there', { path: root }, all())).toBe(true)
-    expect(await internalInvoke('root_mounted', { path: root }, all())).toBe(false)
+    const known = await internalInvoke('root_identity', { path: root }, all())
+    expect(known).toBeTypeOf('string')
+    expect(await internalInvoke('root_identity', { path: root }, all())).toBe(known)
+    expect(await internalInvoke('root_identity', { path: `${root}\\Work` }, all())).toBeNull()
     expect(await internalInvoke('root_there', { path: `${root}\\Work\\Plan.md` }, all())).toBe(false)
     expect(await internalInvoke('file_there', { path: `${root}\\Gone.md` }, all())).toBe(false)
     const plan = `${root}\\Work\\Plan.md`

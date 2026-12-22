@@ -3396,6 +3396,7 @@ dependencies = [
  "file-id",
  "libc",
  "notify",
+ "objc2",
  "objc2-foundation",
  "orden-base",
  "serde",

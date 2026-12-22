@@ -61,6 +61,8 @@ const world = vi.hoisted(() => {
         return answer(undefined)
       case 'read_file':
         return answer(new TextEncoder().encode(here.disk.get(path) ?? '').buffer)
+      case 'root_identity':
+        return answer('disk')
       case 'read_tree': {
         const root = text(args.root)
         return answer({

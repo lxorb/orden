@@ -5,6 +5,7 @@ import { project, readFine, readRefused, saidUnsynced, wrote } from './project'
 import { againstBytes } from './records'
 import { keepLosers } from './rejoin'
 import type { SpaceState } from './places'
+import { LEFT } from './root-disk'
 import { get, type Change, type EntryRow } from './store'
 
 export async function writtenOf(core: Core, id: string): Promise<string | null> {
@@ -18,12 +19,12 @@ export async function hashWritten(core: Core, entries: readonly EntryRow[]): Pro
     if (text !== null) entry.written_hash = await core.world.digest(text)
   }
 }
-async function unsynced(core: Core, entry: EntryRow, full: string, read: string): Promise<void> {
+async function unsynced(core: Core, space: SpaceState, entry: EntryRow, full: string, read: string): Promise<void> {
   if (!read.trim()) return
   const kept = `${entry.id}:${await core.world.digest(read)}`
   if (!core.unsyncedKept.has(kept)) {
     core.unsyncedKept.add(kept)
-    await core.world.disk.keep(full, read)
+    await space.disk.keep(full, read)
   }
   saidUnsynced(core, entry)
 }
@@ -62,8 +63,9 @@ export function foldIn(core: Core, space: SpaceState, entry: EntryRow, base?: st
 async function folding(core: Core, space: SpaceState, entry: EntryRow, base?: string): Promise<Change[]> {
   if (!entry.local_path || core.isHeld(entry.id)) return []
   const full = core.world.join(space.row.root, entry.local_path)
-  const seen = await core.world.disk.look(full)
-  if (seen.kind === 'unread') readRefused(core, entry)
+  const seen = await space.disk.look(full)
+  if (seen === LEFT) core.unfolded.add(entry.id)
+  else if (seen.kind === 'unread') readRefused(core, entry)
   else core.unreadFor.delete(entry.id)
   if (seen.kind !== 'text') return []
   const read = seen.text
@@ -73,7 +75,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow, base?: st
   const ours = doc.text()
   const ancestor = base ?? (await writtenOf(core, entry.id)) ?? ours
   if (file !== ancestor && file !== ours && !readable(doc.shape, file)) {
-    await unsynced(core, entry, full, read)
+    await unsynced(core, space, entry, full, read)
     return []
   }
   readFine(core, entry.id)

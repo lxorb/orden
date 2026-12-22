@@ -1,6 +1,8 @@
 import { nameKey } from '@orden/sync-core'
 import { busy } from '../../../ui-kit/src/api'
 import {
+  absentFrom,
+  rootIdentity,
   locksHere,
   locksWork,
   log,
@@ -175,6 +177,10 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
   if (!space || mountOf(space.root)) return false
   const from = space.root
   if ((await keptFrom()).includes(from)) return false
+  if ((await contents(from).catch(() => null))?.every((one) => one.dir)) {
+    log('warn', `${space.name} stays a folder: it shows no file, as a drive that is not connected does`)
+    return false
+  }
   const home = joinPath(await crate<string>('spaces_root'), KEPT_HOME)
   const found = await begun(home, from)
   const taken = [...found.taken, ...ws.spaces.filter((one) => one !== space).map((one) => one.name)]
@@ -206,7 +212,9 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     into = await opened(folder)
   }
   try {
+    const before = await rootIdentity(from)
     const stamps = await copied(from, into, null, told)
+    const known = stamps.size ? before : null
     const done = { converted: false }
     await ws.holdingUnder(from, async () => {
       const now = await contents(from)
@@ -224,7 +232,11 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
           there.add(at)
         }
       }
-      for (const { path } of await into.list()) if (!there.has(path)) await into.remove(path)
+      const lost = (await into.list()).filter((one) => !there.has(one.path))
+      if ((lost.length || !stamps.size) && !absentFrom(known, await rootIdentity(from))) {
+        throw new Error(`${from} no longer shows what was read from it`)
+      }
+      for (const { path } of lost) await into.remove(path)
       await copied(from, into, changed)
       into.close()
       const root = await mountKept(folder, name, from)

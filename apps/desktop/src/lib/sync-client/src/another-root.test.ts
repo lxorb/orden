@@ -1,0 +1,326 @@
+import '../../sync-ports'
+import { describe, expect, test, vi } from 'vitest'
+import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
+import { providePort } from '@orden/contracts'
+import { rootIdentity } from '../../platform/src/api'
+import { firstPass, freshDevice, mirrorsFrom, restarted, type V1Space } from '../test/sim-device'
+import { watchFolders } from './api'
+
+interface Drive {
+  id: string | null
+  files: Map<string, string>
+  folders: Set<string>
+}
+const at = vi.hoisted(() => ({
+  id: null as string | null,
+  list: (): unknown[] => [],
+  listing: null as (() => void) | null,
+  heard: (_news: unknown): void => undefined,
+}))
+providePort('backend.web', {
+  invoke: <T>(command: string) =>
+    command === 'root_identity' ? Promise.resolve(at.id as T) : Promise.reject(new Error(`${command} is not here`)),
+})
+const listedNow = () => {
+  const listed = at.list()
+  const during = at.listing
+  at.listing = null
+  during?.()
+  return listed
+}
+vi.mock('../../crate/src/api', async (original) => ({
+  ...(await original<typeof import('../../crate/src/api')>()),
+  scanSpace: () => Promise.resolve(listedNow()),
+  watchSpaces: (_roots: string[], heard: (news: unknown) => void) => {
+    at.heard = heard
+    return Promise.resolve()
+  },
+}))
+const words = (name: string) => `words of ${name}\n`
+const nameOf = (at: number) => `Note ${String(at).padStart(2, '0')}.md`
+const NAMES = Array.from({ length: 14 }, (_, at) => nameOf(at))
+async function space(names: readonly string[]) {
+  const seeded = names.map((name, at) => ({ id: `n${String(at)}`, name, text: words(name) }))
+  const account = new ReferenceAccount(new Clock(), seeded)
+  const here = await freshDevice(account, 'here')
+  const { engine, disk } = here
+  const { core } = engine
+  const { root } = here.space().row
+  const driveOf = (id: string | null, held: readonly string[] = [], folders: readonly string[] = []): Drive => ({
+    id,
+    files: new Map(held.map((name) => [`${root}/${name}`, words(name)])),
+    folders: new Set(folders.map((name) => `${root}/${name}`)),
+  })
+  let drive = driveOf('drive')
+  const keep = () => {
+    drive.files = new Map(disk.files)
+    drive.folders = new Set(disk.folders)
+  }
+  const mount = (next: Drive) => {
+    keep()
+    drive = next
+    disk.files.clear()
+    disk.folders.clear()
+    disk.folders.add(root)
+    for (const [path, text] of next.files) disk.files.set(path, text)
+    for (const path of next.folders) disk.folders.add(path)
+    at.id = next.id
+  }
+  at.id = 'drive'
+  at.listing = null
+  at.list = () => [
+    ...[...disk.folders]
+      .filter((path) => path !== root)
+      .map((path) => ({ path, dir: true, size: 0, mtime: 0, id: null })),
+    ...[...disk.files.keys()].map((path) => ({ path, dir: false, size: 0, mtime: 0, id: null })),
+  ]
+  here.world.drives = true
+  here.world.rootIdentity = rootIdentity
+  let scannedOnce: () => void = () => undefined
+  await watchFolders({ engine, ready: () => true, changed: () => scannedOnce() })
+  const { heard } = at
+  const scan = () =>
+    new Promise<void>((done) => {
+      scannedOnce = done
+      heard({ root, changes: [], scan: true, gone: false })
+    })
+  const pass = async () => {
+    await scan()
+    for (let round = 0; round < 3; round += 1) await engine.pass('sim')
+  }
+  const live = async () =>
+    (await account.view()).entries
+      .filter((one) => one.kind !== 'folder')
+      .map((one) => one.name)
+      .sort()
+  return { here, engine, core, disk, root, driveOf, mount, pass, names: live, first: () => drive }
+}
+async function started(names: readonly string[]) {
+  const made = await space(names)
+  expect(await firstPass(made.core, made.here.space(), null)).toBe(true)
+  await made.pass()
+  expect([...made.disk.files.keys()].sort()).toEqual(names.map((name) => `${made.root}/${name}`))
+  return { ...made, drive: made.first() }
+}
+describe('a root that is not the one its files were last seen in', () => {
+  test('that is empty, holds only empty folders, a stranger’s files or nothing at all has nothing deleted or written', async () => {
+    const { here, disk, driveOf, mount, pass, names, drive, root } = await started(NAMES)
+    for (const other of [
+      driveOf('mount point'),
+      driveOf('mount point', [], ['Work']),
+      driveOf('another drive', ['Their.md']),
+      driveOf(null),
+    ]) {
+      mount(other)
+      const held = [...disk.files.keys()]
+      await pass()
+      await pass()
+      expect(await names()).toEqual(NAMES)
+      expect([...disk.files.keys()]).toEqual(held)
+      expect(here.space().rootId).toBe('drive')
+    }
+    mount(drive)
+    await disk.remove(`${root}/${nameOf(3)}`)
+    await pass()
+    expect(await names()).toEqual(NAMES.filter((name) => name !== nameOf(3)))
+    expect(disk.files.size).toBe(NAMES.length - 1)
+  })
+  test('that holds one of them gets the others back, and has its deletes sent from then on, all of them too', async () => {
+    const { disk, driveOf, mount, pass, names, root } = await started(NAMES)
+    mount(driveOf('copy', [nameOf(1)]))
+    await pass()
+    expect(await names()).toEqual(NAMES)
+    expect([...disk.files.keys()].sort()).toEqual(NAMES.map((name) => `${root}/${name}`))
+    await disk.remove(`${root}/${nameOf(1)}`)
+    await pass()
+    expect(await names()).toHaveLength(NAMES.length - 1)
+    disk.files.clear()
+    await pass()
+    expect(await names()).toEqual([])
+  })
+  test('that cannot be told from another gives back what was deleted outside, and sends what a person deleted', async () => {
+    const { here, engine, disk, driveOf, mount, pass, names, drive, root } = await started(NAMES)
+    mount(driveOf('', NAMES.slice(1)))
+    await pass()
+    expect(here.space().rootId, 'a failed question is no new identity').toBe('drive')
+    mount(drive)
+    here.space().rootId = null
+    mount(driveOf('', NAMES.slice(1)))
+    await pass()
+    await pass()
+    expect(await names()).toEqual(NAMES)
+    expect(disk.files.size).toBe(NAMES.length)
+    const path = `${root}/${nameOf(2)}`
+    await engine.removing(path, () => disk.remove(path))
+    await pass()
+    await pass()
+    expect(await names()).toEqual(NAMES.filter((name) => name !== nameOf(2)))
+    expect(disk.files.has(path)).toBe(false)
+  })
+  test('that came while the space was listed ends the scan', async () => {
+    const { disk, driveOf, mount, pass, names, drive, root } = await started(NAMES)
+    await disk.remove(`${root}/${nameOf(0)}`)
+    at.listing = () => mount(driveOf('mount point'))
+    await pass()
+    expect(await names()).toEqual(NAMES)
+    mount(drive)
+    await pass()
+    expect(await names()).toHaveLength(NAMES.length - 1)
+  })
+  test('is any root where none is known yet, as after an update: what is missing comes back once', async () => {
+    const { here, disk, driveOf, mount, pass, names, drive, root } = await started(NAMES.slice(0, 8))
+    here.space().rootId = null
+    for (const held of [[], ['Their.md']]) {
+      mount(driveOf('mount point', held, ['Work']))
+      await pass()
+      expect(disk.files.size).toBe(held.length)
+      expect(here.space().rootId).toBe(null)
+    }
+    mount(drive)
+    for (const name of NAMES.slice(1, 8)) await disk.remove(`${root}/${name}`)
+    await pass()
+    expect(await names()).toEqual(NAMES.slice(0, 8))
+    expect(disk.files.size).toBe(8)
+  })
+})
+test('a space that was empty at its first pass has the deletes of what came later sent', async () => {
+  const { here, disk, engine, pass, names, root } = await started([])
+  expect(here.space().rootId).toBe('drive')
+  await disk.typed(`${root}/New.md`, 'new\n')
+  await engine.created(`${root}/New.md`, false, 'new\n')
+  await pass()
+  expect(await names()).toEqual(['New.md'])
+  disk.files.clear()
+  await pass()
+  expect(await names()).toEqual([])
+})
+describe('a first pass over what v1 knew', () => {
+  async function moving(names: readonly string[], v1: Partial<V1Space> = {}) {
+    const made = await space(names)
+    const { core } = made
+    const notes: Record<string, V1Space['notes'][string]> = {}
+    for (const [index, name] of names.entries()) {
+      notes[name] = { id: `n${String(index)}`, version: 1, hash: await core.world.digest(words(name)) }
+    }
+    const run = () => firstPass(core, made.here.space(), { cursor: 100, notes, ...v1 })
+    return { ...made, notes, run }
+  }
+  test('reads no feed while the root is not the one v1 saw, empty or with a folder in it', async () => {
+    for (const rootId of ['drive', undefined]) {
+      const { here, driveOf, mount, run, names, pass } = await moving(NAMES, rootId ? { rootId } : {})
+      for (const other of [driveOf('mount point'), driveOf('mount point', ['Their.md'], ['Work']), driveOf('')]) {
+        mount(other)
+        here.routes.length = 0
+        expect(await run()).toBe(false)
+        expect(here.routes).toEqual([])
+        expect(here.space().rootId).toBe(null)
+      }
+      mount(driveOf('drive', NAMES.slice(1)))
+      expect(await run()).toBe(true)
+      await pass()
+      expect(await names(), String(rootId)).toEqual(rootId ? NAMES.slice(1) : NAMES)
+      expect(here.space().rootId).toBe('drive')
+    }
+  })
+  test('sends what a person deleted under v1 or before the pass, and nothing else that is missing', async () => {
+    const all = ['A.md', 'B.md', 'Kept.md', 'Stays.md']
+    const { engine, driveOf, mount, run, names, pass, notes, root, disk } = await moving(all)
+    mount(driveOf('copy', ['B.md', 'Kept.md', 'Other.md']))
+    const { 'A.md': first } = notes
+    if (first) notes['A.md'] = { ...first, removed: true }
+    await engine.removing(`${root}/B.md`, () => disk.remove(`${root}/B.md`))
+    expect(await run()).toBe(true)
+    await pass()
+    expect(await names()).toEqual(['Kept.md', 'Other.md', 'Stays.md'])
+  })
+})
+test('the root seen at the first pass is still known after a restart, and to v1 when it goes back to that', async () => {
+  const { here, engine, core, root } = await space(NAMES)
+  expect(await firstPass(core, here.space(), null)).toBe(true)
+  expect((await mirrorsFrom(core, null))[root]?.rootId).toBe('drive')
+  const again = await restarted(here, engine)
+  expect([...again.core.spaces.values()].map((one) => one.rootId)).toEqual(['drive'])
+})
+test('a folder a person deleted before the first pass goes with its notes, whatever else the root holds', async () => {
+  const account = new ReferenceAccount(new Clock(), [])
+  const other = await freshDevice(account, 'other')
+  expect(await firstPass(other.engine.core, other.space(), null)).toBe(true)
+  const { root: theirs } = other.space().row
+  for (const name of ['Trip/A.md', 'Trip/B.md', 'Stays.md']) {
+    await other.disk.typed(`${theirs}/${name}`, words(name))
+    await other.engine.created(`${theirs}/${name}`, false, words(name))
+  }
+  for (let round = 0; round < 3; round += 1) await other.engine.pass('sim')
+  const here = await freshDevice(account, 'here', { 'Other.md': words('Other.md') })
+  const { root } = here.space().row
+  await here.engine.removing(`${root}/Trip`, () => Promise.resolve())
+  const notes: Record<string, V1Space['notes'][string]> = {}
+  for (const { id, kind, name } of (await account.view()).entries) {
+    if (kind === 'folder' || name === 'Stays.md') continue
+    const hash = await here.engine.core.world.digest(words(`Trip/${name}`))
+    notes[`Trip/${name}`] = { id, version: 1, hash }
+  }
+  expect(await firstPass(here.engine.core, here.space(), { cursor: 100, notes })).toBe(true)
+  for (let round = 0; round < 3; round += 1) await here.engine.pass('sim')
+  expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Other.md', 'Stays.md'])
+})
+describe('whatever happens to the root', () => {
+  const chance = (seed: number) => {
+    let state = seed
+    return (below: number) => {
+      state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff
+      return (state >> 8) % below
+    }
+  }
+  test.each(Array.from({ length: 24 }, (_, seed) => seed + 1))(
+    'no note goes that nobody deleted, and one deleted in the known root does (run %i)',
+    async (seed) => {
+      const pick = chance(seed)
+      const all = NAMES.slice(0, 1 + pick(14))
+      const { here, engine, disk, driveOf, mount, pass, names, drive, root } = await started(all)
+      const expected = new Set(all)
+      let made = 0
+      const roots: (() => Drive)[] = [
+        () => drive,
+        () => drive,
+        () => driveOf('mount point'),
+        () => driveOf('mount point', [], ['Work']),
+        () => driveOf('another drive', ['Their.md']),
+        () => driveOf(`copy ${String(made++)}`, [...expected].slice(0, pick(expected.size + 1))),
+        () => driveOf(''),
+        () => driveOf(null),
+      ]
+      for (let step = 0; step < 14; step += 1) {
+        const next = roots[pick(roots.length)]?.() ?? drive
+        const path = [...disk.files.keys()].find((one) => !one.endsWith('Their.md'))
+        const name = path?.slice(root.length + 1) ?? ''
+        const known = at.id !== null && at.id !== '' && here.space().rootId === at.id && !!here.space().at(name)
+        switch (pick(4)) {
+          case 0:
+            mount(next)
+            break
+          case 1:
+            at.listing = () => mount(next)
+            break
+          case 2:
+            if (!path) break
+            await disk.remove(path)
+            if (known) {
+              await pass()
+              expected.delete(name)
+              expect(await names()).not.toContain(name)
+            }
+            break
+          default:
+            if (!path || !known) break
+            await engine.removing(path, () => disk.remove(path))
+            expected.delete(name)
+            await pass()
+            expect(await names()).not.toContain(name)
+        }
+        await pass()
+        expect(await names()).toEqual(expect.arrayContaining([...expected]))
+      }
+    },
+  )
+})

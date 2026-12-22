@@ -115,12 +115,16 @@ describe('a device that has never synced', () => {
       const account = new ReferenceAccount(new Clock(), SEEDED)
       const here = await freshDevice(account, 'here', { 'Ideas.md': SEEDED[1]?.text ?? '' })
       const { core } = here.engine
-      core.world.list = list
+      here.world.list = list
       const known = SEEDED.map(async (one) => [
         one.name,
         { id: one.id, version: 1, hash: await core.world.digest(one.text) },
       ])
-      const v1 = { cursor: 100, notes: Object.fromEntries(await Promise.all(known)) as V1Space['notes'] }
+      const v1 = {
+        cursor: 100,
+        rootId: 'disk',
+        notes: Object.fromEntries(await Promise.all(known)) as V1Space['notes'],
+      }
       const done = await firstPass(core, here.space(), v1).catch(() => false)
       if (!done) expect(here.space().outbox).toEqual([])
       for (let round = 0; round < 4; round += 1) await here.engine.pass('sim')

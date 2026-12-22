@@ -121,6 +121,7 @@ const fake = vi.hoisted(() => {
       if (left !== undefined) readsLeft.set(path, left - 1)
       return Promise.resolve(new TextEncoder().encode(held).buffer as T)
     }
+    if (command === 'root_identity') return Promise.resolve('disk' as T)
     if (command === 'read_tree') {
       const root = text(args.root)
       const children = [...disk.keys()]
@@ -1823,7 +1824,7 @@ describe('another sync tool’s copy', () => {
   async function tracking() {
     const id = fake.addRemote(CLASH, 'theirs\n')
     fake.disk.set(`${ROOT}/${CLASH}`, 'theirs\n')
-    const mirror = newMirror('s-one', ROOT)
+    const mirror = { ...newMirror('s-one', ROOT), rootId: 'disk' }
     mirror.notes[CLASH] = { id, version: 1, hash: await sha(CLASH, 'theirs\n') }
     return { mirror, id }
   }

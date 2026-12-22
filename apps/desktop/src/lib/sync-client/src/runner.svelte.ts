@@ -102,23 +102,14 @@ function v1Spaces(accountId: string): Map<string, V1Space> {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once by the first pass; nothing renders from it
   const out = new Map<string, V1Space>()
   for (const mirror of Object.values(mirrorsFor(stored(MIRRORS_KEY), accountId))) {
-    out.set(mirror.spaceId, {
-      cursor: mirror.cursor,
-      notes: mirror.notes,
-      ...(mirror.moving ? { moving: mirror.moving } : {}),
-      ...(mirror.untold ? { untold: mirror.untold } : {}),
-    })
+    out.set(mirror.spaceId, mirror)
   }
   return out
 }
 async function wholeV1(root: string, v1: V1Space | null): Promise<V1Space | null> {
   if (!v1 || (!v1.moving && !Object.keys(v1.notes).some(isAside))) return v1
   const { asidesBack } = await notePass()
-  return {
-    cursor: v1.cursor,
-    notes: await asidesBack(root, v1.notes, v1.moving),
-    ...(v1.untold ? { untold: v1.untold } : {}),
-  }
+  return { ...v1, notes: await asidesBack(root, v1.notes, v1.moving) }
 }
 class Runner {
   status = $state<Light>('off')
@@ -969,7 +960,6 @@ class Runner {
   }
   private readonly telling: Telling = {
     holdingWrites: (from, run, stalled) => workspace().holdingWrites(from, run, stalled),
-    spaceOf: (path) => (isDesktop() ? (this.current?.placed(path)?.space ?? null) : null),
     moved: async (from, to, kind) => {
       this.own.add(`moved:${from}`)
       try {
@@ -1124,12 +1114,13 @@ class Runner {
     const done = (async () => {
       if (op.op === 'created') {
         const document = op.key ? workspace().documents.find((one) => one.key === op.key) : undefined
+        const disk = engine.placed(op.path)?.space.disk
         const kept =
           op.kind === 'folder' || !holdsDocument(kindOfName(op.path))
             ? {}
             : document
               ? { text: document.latest }
-              : await wordsToKeep(engine.core.world.disk, op.path)
+              : disk && (await wordsToKeep(disk, op.path))
         const mergeable = this.mergeables.delete(op.path) ? '' : undefined
         const back = op.back ? await engine.restored(op.path, op.back) : false
         if (!back && kept) await engine.created(op.path, op.kind === 'folder', kept.text, mergeable)
@@ -1227,21 +1218,22 @@ class Runner {
     const engine = this.engine
     if (keptAway.at(path)) return true
     const entry = engine?.entryAt(path)
-    if (!engine || entry?.seq == null || entry.deleted || !entry.written_hash) {
+    const disk = engine?.placed(path)?.space.disk
+    if (!engine || !disk || entry?.seq == null || entry.deleted || !entry.written_hash) {
       return false
     }
     const core = engine.core
     if (core.isHeld(entry.id)) return false
     if (holdsDocument(entry.kind)) {
       if (core.hasPending(entry.id)) return false
-      const seen = await core.world.disk.look(path)
+      const seen = await disk.look(path)
       if (seen.kind !== 'text' || !spend(how, seen.text.length)) return false
       return (await core.world.digest(unixLines(seen.text))) === entry.written_hash
     }
     if (core.touched.has(entry.id) || entry.file_key !== entry.written_hash) return false
     const blobs = core.world.blobs
     if (!blobs || (how.budget && (entry.size ?? Infinity) > how.budget.left)) return false
-    const bytes = await blobs.read(path)
+    const bytes = await disk.readBytes(path)
     if (!bytes || !spend(how, bytes.byteLength)) return false
     return (await blobs.hash(bytes)) === entry.written_hash
   }

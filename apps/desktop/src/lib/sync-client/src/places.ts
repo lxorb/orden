@@ -24,6 +24,7 @@ export const hiddenPath = (path: string) => path.split(/[\\/]/).some(hiddenName)
 import { emptyKeeping } from './keeping'
 import { emptyOrdering, type Gone, type Keeping, type Ordering, type Outgoing } from './records'
 import type { EntryRow, OutboxRow, SpaceRow } from './store'
+import { type Bare, RootDisk } from './root-disk'
 import { type Disk, type FileKind, UNREAD, type World } from './world'
 export interface Outboxed {
   row: OutboxRow
@@ -118,23 +119,8 @@ class Entries extends Map<string, EntryRow> {
     watched.get(row)?.maps.delete(this)
   }
 }
-export interface Unknown {
-  all: boolean
-  ids: Set<string>
-}
-interface Unknowing {
-  unknown: Unknown | null
-}
-export function isUnknown(space: Unknowing, id: string): boolean {
-  return !!space.unknown && (space.unknown.all || space.unknown.ids.has(id))
-}
-export function cameBack(space: Unknowing): void {
-  space.unknown = { all: true, ids: space.unknown?.ids ?? new Set() }
-}
-export function arrived(space: Unknowing, id: string): boolean {
-  return !!space.unknown?.ids.delete(id)
-}
 export class SpaceState {
+  readonly disk: RootDisk
   readonly entries: Map<string, EntryRow>
   outbox: Outboxed[]
   ordering: Ordering
@@ -143,8 +129,7 @@ export class SpaceState {
   lostCheckedAt = -Infinity
   readonly emptied = new Set<string>()
   readonly unsure = new Set<string>()
-  unknown: Unknown | null = null
-  mounted = false
+  rootId: string | null = null
   readonly settling = new Set<string>()
   private shownCache: TreeState | null = null
   private pathsCache: Map<string, string> | null = null
@@ -160,10 +145,11 @@ export class SpaceState {
     entries: readonly EntryRow[],
     outbox: readonly Outboxed[],
     private readonly device: string,
-    private readonly world: Pick<World, 'platform' | 'foldsCase' | 'lazy'>,
+    private readonly world: Pick<World, 'platform' | 'foldsCase' | 'lazy'> & Bare,
     ordering: Ordering = emptyOrdering(),
     private readonly lastByMe: (id: string) => boolean = () => false,
   ) {
+    this.disk = new RootDisk(world, this)
     this.entries = new Entries((row, from, to) => {
       this.unhold(row.id, from)
       this.hold(row.id, to)
@@ -437,9 +423,6 @@ export class SpaceState {
     const path = this.paths().get(id) ?? this.entries.get(id)?.local_path ?? ''
     return inForeignCopy(path)
   }
-  leftAlone(id: string): boolean {
-    return this.foreign(id) || isUnknown(this, id)
-  }
   isLive(id: string): boolean {
     const entry = this.shown().entries.get(id)
     return entry !== undefined && !entry.deleted
@@ -574,7 +557,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     unplaced += 1
   }
   const inHand = how.busy ?? (() => false)
-  const busy = (id: string) => inHand(id) || space.settling.has(id) || isUnknown(space, id)
+  const busy = (id: string) => inHand(id) || space.settling.has(id)
   const lostFrom = async (entry: EntryRow, from: string) => {
     if (await how.disk.exists(full(from))) return
     if (entry.local_path === from && !busy(entry.id)) lost(entry)
@@ -745,7 +728,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
           continue
         }
         const orphan = [...space.emptied].find((one) => space.key(one) === space.key(want))
-        if (orphan !== undefined && entry.kind === 'folder') {
+        if (orphan !== undefined && entry.kind === 'folder' && (await how.disk.holds?.(full(want)))) {
           space.emptied.delete(orphan)
           space.emptied.add(entry.local_path)
           entry.local_path = want

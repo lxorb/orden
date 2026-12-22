@@ -1,11 +1,15 @@
-import { isNumber, isRecord, isString, invokeArriving } from '../../platform/src/api'
+import { isNumber, isRecord, isString, invokeArriving, within } from '../../platform/src/api'
 
-export interface Tracked {
+interface Marks {
+  removed?: true
+  away?: true
+}
+export interface Tracked extends Marks {
   id: string
   version: number
   hash: string
 }
-export interface TrackedFile {
+export interface TrackedFile extends Marks {
   hash: string
   modified: number
 }
@@ -20,6 +24,7 @@ export interface Mirror {
   shared: boolean
   moving?: Moving
   untold?: Record<string, Untold>
+  rootId?: string
 }
 export interface Moving {
   id: string
@@ -85,7 +90,30 @@ export function readMirror(root: string, value: unknown): Mirror | null {
       ? { moving: { id: value.moving.id, from: value.moving.from, to: value.moving.to } }
       : {}),
     ...readUntold(value.untold),
+    ...(isString(value.rootId) ? { rootId: value.rootId } : {}),
   }
+}
+const readMarks = (one: Record<string, unknown>): Marks => ({
+  ...(one.removed === true ? { removed: true } : {}),
+  ...(one.away === true ? { away: true } : {}),
+})
+export const heldBy = (mirror: Mirror): [string, Tracked | TrackedFile][] => [
+  ...Object.entries(mirror.notes),
+  ...Object.entries(mirror.files),
+]
+function heldUnder(mirror: Mirror, path: string): (Tracked | TrackedFile)[] {
+  const top = within(mirror.root, path)
+  return top ? heldBy(mirror).flatMap(([at, one]) => (within(top, at) === null ? [] : [one])) : []
+}
+export function removedHere(mirror: Mirror, path: string): boolean {
+  const marked = heldUnder(mirror, path)
+  for (const one of marked) one.removed = true
+  return marked.length > 0
+}
+export function backHere(mirror: Mirror, path: string): boolean {
+  const marked = heldUnder(mirror, path).filter((one) => one.removed)
+  for (const one of marked) delete one.removed
+  return marked.length > 0
 }
 function readUntold(value: unknown): { untold?: Record<string, Untold> } {
   if (!isRecord(value)) return {}
@@ -105,7 +133,7 @@ function readTrackedFiles(value: unknown): Record<string, TrackedFile> {
   const out: Record<string, TrackedFile> = {}
   for (const [path, one] of Object.entries(value)) {
     if (!isRecord(one) || !isString(one.hash) || !isNumber(one.modified)) continue
-    out[path] = { hash: one.hash, modified: one.modified }
+    out[path] = { hash: one.hash, modified: one.modified, ...readMarks(one) }
   }
   return out
 }
@@ -123,7 +151,7 @@ function readTracked(value: unknown): Record<string, Tracked> {
   for (const [path, one] of Object.entries(value)) {
     if (!isRecord(one) || !isString(one.id) || !isString(one.hash)) continue
     if (typeof one.version !== 'number') continue
-    out[path] = { id: one.id, version: one.version, hash: one.hash }
+    out[path] = { id: one.id, version: one.version, hash: one.hash, ...readMarks(one) }
   }
   return out
 }

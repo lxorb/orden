@@ -1,6 +1,6 @@
 import type { Bookmark } from '@orden/contracts'
 import { ApiError, BASE, request } from './client'
-import { isRecord, isString, parsed } from '../../platform/src/api'
+import { type Absent, isRecord, isString, parsed } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
 import { readSettings, saveSettings } from './settings'
@@ -578,7 +578,8 @@ export const routes = {
     request<{ said: string[] }>('/v1/notes/said', { token, body: { notes } }),
   saidAs: (token: string, id: string, hash: string) =>
     request<{ content: string }>(`/v1/notes/${id}/said/${hash}`, { token }),
-  deleteNote: (token: string, id: string) => request<{ ok: true }>(`/v1/notes/${id}`, { method: 'DELETE', token }),
+  deleteNote: (token: string, id: string, _by: 'person' | Absent) =>
+    request<{ ok: true }>(`/v1/notes/${id}`, { method: 'DELETE', token }),
   trash: (token: string, after?: string) =>
     request<TrashListing>(`/v1/trash${after ? `?after=${encodeURIComponent(after)}` : ''}`, { token }),
   restoreNote: (token: string, id: string) =>

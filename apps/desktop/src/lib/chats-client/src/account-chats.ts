@@ -49,7 +49,7 @@ export async function rename(entry: ChatEntry, named: string): Promise<boolean> 
 export async function remove(entry: ChatEntry): Promise<boolean> {
   const token = account.token
   if (!token || !entry.file) return false
-  const done = await api.deleteNote(token, entry.file).then(
+  const done = await api.deleteNote(token, entry.file, 'person').then(
     () => true,
     () => false,
   )

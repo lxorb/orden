@@ -49,6 +49,7 @@ const fake = vi.hoisted(() => {
       const held = disk.get(path)
       return Promise.resolve((held === undefined ? null : { modified: 0, len: held.length }) as T)
     }
+    if (command === 'root_identity') return Promise.resolve('disk' as T)
     if (command === 'read_tree') {
       const root = text(args.root)
       const children = [...disk.keys()]

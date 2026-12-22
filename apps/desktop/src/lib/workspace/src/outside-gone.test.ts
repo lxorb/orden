@@ -58,6 +58,24 @@ test('a delete another window tells of is told here once and not said back', asy
   expect(bus.ops).toEqual([{ ...removed, heard: true }])
   expect(said.mock.calls.filter(([kind]) => kind === 'file-op')).toEqual([])
 })
+test('a move the watch saw is said to every window as one seen outside, and here as one this window watched', async () => {
+  await opened()
+  d.files.delete(PATH)
+  d.files.set('/s/Moved.md', 'diary\n')
+  const ops: FileOp[] = []
+  const stop = workspace.fileOps.follow((op) => void ops.push(op))
+  const said = vi.spyOn(windows, 'say')
+  await heardNews({
+    root: ROOT,
+    scan: false,
+    gone: false,
+    changes: [{ kind: 'renamed', from: PATH, path: '/s/Moved.md', size: 1, mtime: 1, id: 'a', dir: false }],
+  })
+  stop()
+  const seen = { op: 'moved', from: PATH, to: '/s/Moved.md', kind: 'file', root: ROOT, into: ROOT, outside: true }
+  expect(said.mock.calls.filter(([kind]) => kind === 'file-op')).toEqual([['file-op', { op: seen }]])
+  expect(ops).toEqual([{ ...seen, heard: true, watched: true }])
+})
 test('a delete the watch cannot be sure of, the disk not answering, tells nothing', async () => {
   await opened()
   const asked = d.invoke.bind(d)

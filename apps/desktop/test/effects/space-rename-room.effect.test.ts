@@ -78,7 +78,7 @@ async function begun(at: string) {
       },
     }),
   )
-  sync.reread()
+  sync.start()
 }
 afterEach(() => {
   stop?.()

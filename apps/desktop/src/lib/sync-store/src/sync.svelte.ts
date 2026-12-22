@@ -32,6 +32,8 @@ import {
   newMirror,
   notePass,
   record,
+  backHere,
+  removedHere,
   savedRecord,
   type Tracked,
   type Waiting,
@@ -258,11 +260,25 @@ class Sync {
   follow(op: FileOp): Promise<void> | undefined {
     if (this.v2) return this.v2.follow(op)
     if (this.local) return this.local.follow(op)
+    this.marked(op)
     if (op.op !== 'moved') return undefined
     if (this.pulling.has(`${op.from}\n${op.to}`)) return undefined
     if (op.kind !== 'space') return this.moved(op.from, op.to)
     const name = workspace().spaces.find((one) => samePath(one.root, op.to))?.name
     return name === undefined ? undefined : this.renamed(op.from, op.to, name)
+  }
+  marked(op: FileOp) {
+    if (this.v2 || this.local) return
+    const from = op.op === 'removed' ? op.path : op.op === 'moved' ? op.from : null
+    const to = op.op === 'created' ? op.path : op.op === 'moved' ? op.to : null
+    let marked = false
+    for (const mirror of Object.values(this.mirrors)) {
+      if (this.reads(mirror.spaceId)) continue
+      const stays = to !== null && within(mirror.root, to) !== null
+      if (from !== null && !stays && !op.outside && removedHere(mirror, from)) marked = true
+      if (to !== null && backHere(mirror, to)) marked = true
+    }
+    if (marked) this.save()
   }
   async renamed(from: string, to: string, name: string) {
     const key = this.keyAt(from)
@@ -638,36 +654,6 @@ class Sync {
     if (saved.whose !== null && saved.whose !== accountId) return { mirrors: {}, seen: false }
     return { mirrors: saved.mirrors, seen: saved.seen }
   }
-  reread() {
-    const held = this.load(this.owner)
-    let grew = !this.seen && held.seen
-    this.seen = this.seen || held.seen
-    for (const [root, stored] of Object.entries(held.mirrors)) {
-      const mine = this.mirrorAt(root)
-      if (!mine) {
-        this.mirrors[root] = stored
-        grew = true
-        continue
-      }
-      const ids = new Set(Object.values(mine.notes).map((one) => one.id))
-      for (const [path, tracked] of Object.entries(stored.notes)) {
-        if (mine.notes[path] || ids.has(tracked.id)) continue
-        mine.notes[path] = tracked
-        grew = true
-      }
-      for (const [path, file] of Object.entries(stored.files)) {
-        if (mine.files[path]) continue
-        mine.files[path] = file
-        grew = true
-      }
-      for (const [path, hash] of Object.entries(stored.offered)) {
-        if (mine.offered[path]) continue
-        mine.offered[path] = hash
-        grew = true
-      }
-    }
-    if (grew) this.save()
-  }
   private save() {
     this.mirrors = { ...this.mirrors }
     if (this.write(this.mirrors)) return
@@ -726,6 +712,6 @@ providePort('sync.store', {
   entryPathOf: (root, id) => sync.entryPathOf(root, id),
 })
 whenPortProvided('workspace.view', (view) => {
-  view.follow((op) => (op.heard ? undefined : sync.follow(op)))
+  view.follow((op) => (op.heard ? sync.marked(op) : sync.follow(op)))
   view.follow((op) => (op.heard ? undefined : record.follow(op)))
 })

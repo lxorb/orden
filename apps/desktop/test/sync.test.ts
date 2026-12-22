@@ -103,6 +103,8 @@ const fake = vi.hoisted(() => {
         disk.delete(path)
         for (const key of [...disk.keys()]) if (key.startsWith(`${path}/`)) disk.delete(key)
         return { id: `trash-${path}` } as T
+      case 'root_identity':
+        return 'disk' as T
       case 'read_tree':
         return tree(text(args.root)) as T
       case 'read_note': {
@@ -856,114 +858,6 @@ describe('the mirrors this machine remembers', () => {
       stopped()
     }
   })
-  describe('are read again when the rest of the storage lands', () => {
-    function landed(notes: Record<string, { id: string; version: number; hash: string }>) {
-      localStorage.setItem(
-        'orden:mirrors',
-        JSON.stringify({
-          account: 'u1',
-          seen: true,
-          mirrors: {
-            '/Notes': { spaceId: 's-Notes', root: '/Notes', cursor: 40, notes, files: {} },
-          },
-        }),
-      )
-    }
-    test('fills in the entries the first read had no room for', async () => {
-      await started()
-      try {
-        expect(sync.tracked('/Notes/one.md')).toBeNull()
-        landed({ 'one.md': { id: 'n1', version: 3, hash: 'aaa' } })
-        sync.reread()
-        expect(sync.tracked('/Notes/one.md')).toEqual({ id: 'n1', version: 3, hash: 'aaa' })
-        expect(sync.remoteIdFor('/Notes')).toBe('s-Notes')
-      } finally {
-        stopped()
-      }
-    })
-    test('does not undo what a pass has already settled', async () => {
-      fake.disk.set('/Notes/.keep', '')
-      fake.remote.spaces.push({ id: 's-Notes', name: 'Notes' })
-      fake.addRemoteNote('s-Notes', 'two.md', '# two')
-      workspace.spaces = [{ id: 'local', name: 'Notes', root: '/Notes' }]
-      await started()
-      try {
-        await sync.pass()
-        expect(sync.tracked('/Notes/two.md')).not.toBeNull()
-        landed({ 'one.md': { id: 'n1', version: 3, hash: 'aaa' } })
-        sync.reread()
-        expect(sync.tracked('/Notes/two.md')).not.toBeNull()
-        expect(sync.tracked('/Notes/one.md')).toEqual({ id: 'n1', version: 3, hash: 'aaa' })
-      } finally {
-        stopped()
-      }
-    })
-    test('adds to the mirror it holds rather than swapping it for another', async () => {
-      await started()
-      try {
-        landed({ 'one.md': { id: 'n1', version: 3, hash: 'aaa' } })
-        sync.reread()
-        landed({ 'two.md': { id: 'n2', version: 4, hash: 'bbb' } })
-        sync.reread()
-        expect(sync.tracked('/Notes/one.md')).toEqual({ id: 'n1', version: 3, hash: 'aaa' })
-        expect(sync.tracked('/Notes/two.md')).toEqual({ id: 'n2', version: 4, hash: 'bbb' })
-      } finally {
-        stopped()
-      }
-    })
-    test('a launch that starts with nothing ends with every note back', async () => {
-      const many = Object.fromEntries(
-        Array.from({ length: 20 }, (_one, at) => [
-          `note ${String(at)}.md`,
-          { id: `n${String(at)}`, version: at + 1, hash: 'f'.repeat(64) },
-        ]),
-      )
-      localStorage.removeItem('orden:mirrors')
-      await started()
-      try {
-        expect(sync.tracked('/Notes/note 0.md')).toBeNull()
-        landed(many)
-        sync.reread()
-        for (let at = 0; at < 20; at++) {
-          expect(sync.tracked(`/Notes/note ${String(at)}.md`), `note ${String(at)}`).toEqual({
-            id: `n${String(at)}`,
-            version: at + 1,
-            hash: 'f'.repeat(64),
-          })
-        }
-      } finally {
-        stopped()
-      }
-    })
-    test('says nothing at all when storage held nothing new', async () => {
-      await started()
-      try {
-        landed({ 'one.md': { id: 'n1', version: 3, hash: 'aaa' } })
-        sync.reread()
-        const written = localStorage.getItem('orden:mirrors')
-        sync.reread()
-        expect(localStorage.getItem('orden:mirrors')).toBe(written)
-      } finally {
-        stopped()
-      }
-    })
-    test('leaves another account’s mirrors where they are', async () => {
-      await started()
-      try {
-        localStorage.setItem(
-          'orden:mirrors',
-          JSON.stringify({
-            account: 'somebody-else',
-            mirrors: { '/Theirs': { spaceId: 's-Theirs', root: '/Theirs' } },
-          }),
-        )
-        sync.reread()
-        expect(sync.remoteIdFor('/Theirs')).toBeNull()
-      } finally {
-        stopped()
-      }
-    })
-  })
 })
 describe('a storage with no room left for the note caches', () => {
   function cramped(most: number): Storage {
@@ -1681,6 +1575,32 @@ describe('what the account holds of a file', () => {
     await mirrored({}, { 'a.md': '# a' })
     await workspace.remove('/Notes/a.md', false)
     expect(fake.remote.local).toContain('delete_note /Notes/a.md')
+  })
+  test('only what a person deletes or takes out of the space is marked as deleted, here or in another window, until it is back', async () => {
+    const names = ['a.md', 'b.md', 'Work/c.md']
+    for (const name of names) fake.disk.set(`/Notes/${name}`, '# a')
+    await mirrored({}, Object.fromEntries(names.map((name) => [name, '# a'])))
+    const about = { kind: 'file', root: '/Notes' } as const
+    const removed = { op: 'removed', path: '/Notes/a.md', ...about } as const
+    const out = { op: 'moved', from: '/Notes/Work', to: '/Other/Work', kind: 'folder', root: '/Notes' } as const
+    const marked = () => {
+      const { mirrors } = JSON.parse(localStorage.getItem('orden:mirrors') ?? '{}') as {
+        mirrors: Record<string, { notes: Record<string, { removed?: true }> }>
+      }
+      const notes = Object.entries(mirrors['/Notes']?.notes ?? {})
+      return notes.filter(([, one]) => one.removed).map(([path]) => path)
+    }
+    sync.marked({ ...removed, heard: true, outside: true })
+    sync.marked({ ...out, heard: true, outside: true })
+    sync.marked({ op: 'moved', from: '/Notes/b.md', to: '/Notes/Work/b.md', ...about })
+    expect(marked()).toEqual([])
+    sync.marked({ ...removed, heard: true })
+    sync.marked({ ...out, heard: true })
+    expect(marked()).toEqual(['a.md', 'Work/c.md'])
+    sync.marked({ op: 'created', path: '/Notes/a.md', ...about, outside: true })
+    expect(marked()).toEqual(['Work/c.md'])
+    sync.marked({ op: 'moved', from: '/Other/Work', to: '/Notes/Work', kind: 'folder', root: '/Other' })
+    expect(marked()).toEqual([])
   })
   test('a paper as it was pushed is held, and still goes to the trash', async () => {
     fake.disk.set('/Notes/paper.pdf', '%PDF')

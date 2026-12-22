@@ -113,7 +113,7 @@ async function lettingGo(
 ): Promise<boolean> {
   if (!mayLetGo(core, space, entry)) return false
   if (core.world.join(space.row.root, entry.local_path) !== full) return false
-  const seen = await core.world.disk.look(full)
+  const seen = await space.disk.look(full)
   if (seen.kind === 'unread') return false
   const text = seen.kind === 'text' ? seen.text : null
   if (text !== null && (await core.world.digest(unixLines(text))) !== entry.written_hash) return false

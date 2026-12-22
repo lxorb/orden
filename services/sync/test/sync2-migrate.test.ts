@@ -162,7 +162,8 @@ async function migrated(
   await core.commit(core.addSpace(space, device.root, 'owner'))
   const state = core.spaces.get(space)
   if (!state) throw new Error('the space was not added')
-  const first = await kit.firstPass(core, state, { cursor, notes, ...(untold ? { untold } : {}) }, carried)
+  const v1 = { cursor, notes, rootId: 'disk', ...(untold ? { untold } : {}) }
+  const first = await kit.firstPass(core, state, v1, carried)
   expect(first).toBe(true)
   const asked = [...device.asked]
   await rooms.settle()
@@ -343,17 +344,19 @@ describe('a device moving to v2', () => {
   test('a note v1 tracked whose file is gone is deleted, unless written in elsewhere', async () => {
     const gone = await v1Note('Gone.md', 'Delete me.\n')
     const kept = await v1Note('Kept.md', 'Keep me.\n')
+    const stands = await v1Note('Stands.md', 'Here.\n')
     const seen = await v1Cursor()
     await v1Write(kept.id, 'Kept.md', 'Keep me, I was written in.\n', kept.version)
     const { file } = await migrated(
-      {},
+      { 'Stands.md': 'Here.\n' },
       {
+        'Stands.md': { ...stands, hash: await sha256('Here.\n') },
         'Gone.md': { ...gone, hash: await sha256('Delete me.\n') },
         'Kept.md': { ...kept, hash: await sha256('Keep me.\n') },
       },
       seen,
     )
-    expect(await liveNames()).toEqual(['Kept.md'])
+    expect(await liveNames()).toEqual(['Kept.md', 'Stands.md'])
     expect(file('Kept.md')).toBe('Keep me, I was written in.\n')
   })
 })
@@ -504,12 +507,16 @@ describe('a first pass over what v1 left unsaid', () => {
   })
   test('words two files share name neither: both are new notes, nothing guessed', async () => {
     const note = await v1Note('Old.md', 'Same.\n')
+    const stands = await v1Note('Stands.md', 'Here.\n')
     await migrated(
-      { 'A.md': 'Same.\n', 'B.md': 'Same.\n' },
-      { 'Old.md': { ...note, hash: await sha256('Same.\n') } },
+      { 'A.md': 'Same.\n', 'B.md': 'Same.\n', 'Stands.md': 'Here.\n' },
+      {
+        'Old.md': { ...note, hash: await sha256('Same.\n') },
+        'Stands.md': { ...stands, hash: await sha256('Here.\n') },
+      },
       await v1Cursor(),
     )
-    expect(await liveNames()).toEqual(['A.md', 'B.md'])
+    expect(await liveNames()).toEqual(['A.md', 'B.md', 'Stands.md'])
     expect([idAt('A.md'), idAt('B.md')]).not.toContain(note.id)
   })
   test('a note deleted elsewhere that v1 never heard of stays deleted', async () => {

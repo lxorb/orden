@@ -10,19 +10,19 @@ import {
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
 import { inForeignCopy } from '@orden/sync-core'
-import { isPictureCopy, keptShaped, log, samePath } from '../../platform/src/api'
-import type { Engine } from './engine'
-import { arrived as arrivedIn, cameBack, isUnknown, type SpaceState } from './places'
-import { rootMounted, spaceThere } from './root-there'
+import { isPictureCopy, keptShaped, samePath } from '../../platform/src/api'
+import type { Engine as WholeEngine } from './engine'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
+import type { SpaceState } from './places'
+import type { EntryRow } from './store'
 import { madeTwice } from './twins'
 import { workspace } from './ports'
 import { wordsToKeep } from './world'
 
 const BATCH = 100
-const MANY_GONE = 10
+type Engine = Omit<WholeEngine, 'removed' | 'removing'>
 function hidden(path: string): boolean {
   const parts = path.replace(/\\/g, '/').split('/')
   const name = parts.at(-1) ?? ''
@@ -92,15 +92,13 @@ export async function watchFolders(how: Watching): Promise<Watched> {
   const heard = (news: SpaceNews) => {
     if (news.unwatched === 'limit') void limitReached()
     if (news.gone) return
-    const back = news.back ? spaceAt(how.engine, news.root) : undefined
-    if (back) cameBack(back)
     if (news.scan) {
       const again = started.has(news.root)
       started.add(news.root)
       queue.push({
         run: () => {
           if (again) behind(spaceAt(how.engine, news.root)?.id)
-          return scanned(how, news.root, news.back === true)
+          return scanned(how, news.root)
         },
         tree: true,
       })
@@ -114,7 +112,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
           behind(how.engine.placed(change.path)?.space.id)
           return changed(how, change)
         },
-        tree: change.kind !== 'modified' || !how.engine.entryAt(change.path) || arriving(how.engine, change.path),
+        tree: change.kind !== 'modified' || !how.engine.entryAt(change.path),
       })
     }
     void drain()
@@ -169,32 +167,20 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     },
   }
 }
-function arriving(engine: Engine, path: string): boolean {
-  const entry = engine.entryAt(path)
-  const space = engine.placed(path)?.space
-  return !!entry && !!space && isUnknown(space, entry.id)
-}
-async function arrive(engine: Engine, path: string, stamp?: { mtime: number; size: number }): Promise<void> {
-  await engine.foreign(path)
-  if (stamp) await engine.stamped(path, stamp.mtime, stamp.size)
-}
 async function changed(how: Watching, change: SpaceChange): Promise<void> {
   const engine = how.engine
-  const placed = engine.placed(change.path)
-  if (placed && !how.ready(placed.space.id)) return
-  const entry = engine.entryAt(change.path)
-  if (change.kind !== 'removed' && placed && entry && arrivedIn(placed.space, entry.id) && !change.dir) {
-    await arrive(engine, change.path)
-    if (change.kind !== 'renamed') return
-  }
-  const disk = engine.core.world.disk
+  const from = change.kind === 'renamed' ? engine.placed(change.from)?.space : undefined
+  const into = engine.placed(change.path)?.space
+  const space = into ?? from
+  if (!space || !how.ready(space.id) || !(await space.disk.here())) return
+  const { disk } = space
   if (change.kind === 'renamed') {
     if (!kept(engine, change.path, change.dir)) {
       if (!kept(engine, change.from, change.dir)) return
       lockedAlike(change.from, change.path)
       return gone(engine, change.from)
     }
-    if (engine.placed(change.from)?.space !== placed?.space) {
+    if (from !== into) {
       lockedAlike(change.from, change.path)
       await gone(engine, change.from)
       return came(engine, change.path, change.dir)
@@ -230,23 +216,16 @@ function lockedAlike(from: string, to: string): void {
   const desk = workspace()
   desk.copied(from, to, desk.rootHolding(from), desk.rootHolding(to))
 }
-async function goneFromItsSpace(
-  engine: Engine,
-  space: Pick<SpaceState, 'row' | 'mounted'> | undefined,
-  path: string,
-): Promise<boolean> {
-  if (space === undefined || (await engine.core.world.disk.exists(path))) return false
-  return await spaceThere(space)
-}
 async function gone(engine: Engine, path: string): Promise<void> {
-  if (engine.ownWork(path) || !engine.entryAt(path)) return
-  if (!(await goneFromItsSpace(engine, engine.placed(path)?.space, path))) return
-  await engine.removed(path)
+  const space = engine.placed(path)?.space
+  if (!space || engine.ownWork(path) || !engine.entryAt(path)) return
+  const absent = await space.disk.absent(path)
+  if (absent) await engine.missing(path, absent)
 }
 async function came(engine: Engine, path: string, dir: boolean): Promise<void> {
-  if (engine.ownWork(path) || engine.entryAt(path)) return
-  if (!(await engine.core.world.disk.exists(path))) return
-  await made(engine, path, dir)
+  const space = engine.placed(path)?.space
+  if (!space || engine.ownWork(path) || engine.entryAt(path) || !(await space.disk.exists(path))) return
+  await made(engine, space, path, dir)
 }
 function wantedFolder(engine: Engine, path: string): boolean {
   const placed = engine.placed(path)
@@ -254,65 +233,56 @@ function wantedFolder(engine: Engine, path: string): boolean {
   const { space } = placed
   return space.wantedAt(placed.path).some((id) => space.entries.get(id)?.kind === 'folder')
 }
-async function made(engine: Engine, path: string, dir: boolean) {
+async function made(engine: Engine, space: SpaceState, path: string, dir: boolean) {
   if (dir && wantedFolder(engine, path)) return
   if (dir || !holdsDocument(kindOfName(path))) {
     await engine.created(path, dir)
     return
   }
-  const kept = await wordsToKeep(engine.core.world.disk, path)
+  const kept = await wordsToKeep(space.disk, path)
   if (kept) await engine.created(path, dir, kept.text)
 }
-export async function scanned(how: Watching, root: string, back = false): Promise<void> {
+export async function scanned(how: Watching, root: string): Promise<void> {
   const engine = how.engine
   const space = spaceAt(engine, root)
-  if (back && space) cameBack(space)
-  if (!space || !how.ready(space.id)) return
-  const held = space.unknown
-  const inside = await (await keptMounts()).listInternal(root)
-  const listed = inside ?? (keptShaped(root) ? null : await scanSpace(root))
-  if (!listed) return
-  const holding = space.unknown !== null
+  if (!space || !how.ready(space.id) || !(await engine.rooted(space))) return
+  const mounts = await keptMounts()
+  const look = await space.disk.lookedAt(
+    async () => (await mounts.listInternal(root)) ?? (keptShaped(root) ? null : await scanSpace(root)),
+  )
+  if (look?.now !== space.rootId) return
+  const listed = look.seen.flatMap((one) => {
+    const inside = relative(root, one.path, engine.core.world.foldsCase)
+    return inside === null ? [] : [{ one, inside }]
+  })
+  const seen = new Set(listed.map(({ inside }) => space.key(inside)))
+  const unread = listed.filter(({ one }) => one.unlisted).map(({ inside }) => `${space.key(inside)}/`)
   const known = [...space.entries.values()].filter(
     (entry) => entry.local_path && !entry.deleted && !hidden(entry.local_path) && !inForeignCopy(entry.local_path),
   )
-  const seen = new Set<string>()
-  const unread: string[] = []
-  for (const one of listed) {
-    const inside = relative(root, one.path, engine.core.world.foldsCase)
-    if (inside === null) continue
-    if (one.unlisted) unread.push(`${space.key(inside)}/`)
-    seen.add(space.key(inside))
+  const unlisted = (entry: EntryRow): string | null => {
+    const at = space.key(entry.local_path)
+    if (!entry.local_path || entry.deleted || seen.has(at) || unread.some((folder) => at.startsWith(folder)))
+      return null
+    const full = engine.core.world.join(root, entry.local_path)
+    return engine.ownWork(full) ? null : full
+  }
+  for (const { one, inside } of listed) {
     if (!kept(engine, inside, one.dir)) continue
     const entry = space.at(inside)
     if (!entry) {
-      if (!engine.ownWork(one.path)) await made(engine, one.path, one.dir)
-    } else if ((arrivedIn(space, entry.id) || entry.mtime !== one.mtime || entry.size !== one.size) && !one.dir) {
-      await arrive(engine, one.path, one)
+      if (!engine.ownWork(one.path)) await made(engine, space, one.path, one.dir)
+    } else if ((entry.mtime !== one.mtime || entry.size !== one.size) && !one.dir) {
+      await engine.foreign(one.path)
+      await engine.stamped(one.path, one.mtime, one.size)
     }
   }
-  const mounted = await rootMounted(root)
-  const missed = known.filter((entry) => !seen.has(space.key(entry.local_path))).length
-  const most = missed * 2 < known.length
-  if (mounted === true || (mounted === false && most && !holding)) await engine.core.mountSeen(space, mounted)
-  if (!most && missed >= MANY_GONE) {
-    log('warn', `${root}: ${String(missed)} of ${String(known.length)} were not found, so none is deleted`)
-    space.unknown ??= { all: false, ids: new Set() }
+  const { disk } = space
+  for (const entry of known) {
+    const full = unlisted(entry)
+    const absent = full && (await disk.absent(full))
+    if (absent) await engine.missing(full, absent)
   }
-  if (space.unknown) {
-    for (const entry of known) if (!seen.has(space.key(entry.local_path))) space.unknown.ids.add(entry.id)
-    if (space.unknown === held) space.unknown.all = false
-    return
-  }
-  for (const entry of [...space.entries.values()]) {
-    if (!entry.local_path || entry.deleted || seen.has(space.key(entry.local_path))) continue
-    if (hidden(entry.local_path) || inForeignCopy(entry.local_path)) continue
-    if (unread.some((folder) => space.key(entry.local_path).startsWith(folder))) continue
-    const full = engine.core.world.join(root, entry.local_path)
-    if (engine.ownWork(full) || !(await goneFromItsSpace(engine, space, full))) continue
-    await engine.removed(full)
-  }
-  const disk = engine.core.world.disk
   for (const twin of madeTwice(space)) {
     const from = engine.core.world.join(root, twin.from)
     const to = engine.core.world.join(root, twin.to)

@@ -28,15 +28,43 @@ function fixture(bytes: string, role = 'owner') {
   const encoded = new TextEncoder().encode(bytes)
   void disk.writeBytes(`${ROOT}/App.application`, encoded)
   const entry = row('a', 'App.application', '', `hash:${bytes}`)
-  const space = new SpaceState({ space_id: 's', root: ROOT, cursor: 9, role, store: null }, [entry], [], 'd', {
-    platform: 'linux',
-    foldsCase: false,
-  } as never)
   const committed: Change[] = []
   const said: string[] = []
   const downs: string[] = []
   const sent: string[] = []
   const answers: { replaced: unknown } = { replaced: { ok: true, seq: 2 } }
+  const world = {
+    disk,
+    platform: 'linux',
+    foldsCase: false,
+    now: () => 1000,
+    random: () => 0,
+    join: (root: string, path: string) => `${root}/${path}`,
+    blobs: {
+      read: (path: string) => disk.readBytes(path),
+      write: (path: string, one: Uint8Array) => disk.writeBytes(path, one),
+      hash: (one: Uint8Array) => Promise.resolve(`hash:${new TextDecoder().decode(one)}`),
+      down: (_space: string, id: string) => {
+        downs.push(id)
+        return Promise.resolve(new TextEncoder().encode('from the account'))
+      },
+      up: (hash: string) => {
+        sent.push(`up ${hash}`)
+        return Promise.resolve(true)
+      },
+      replace: (_space: string, id: string, hash: string) => {
+        sent.push(`replace ${id} ${hash}`)
+        return Promise.resolve(answers.replaced)
+      },
+    },
+  }
+  const space = new SpaceState(
+    { space_id: 's', root: ROOT, cursor: 9, role, store: null },
+    [entry],
+    [],
+    'd',
+    world as never,
+  )
   const held = new Set<string>()
   const core = {
     touched: new Set<string>(),
@@ -59,29 +87,7 @@ function fixture(bytes: string, role = 'owner') {
       committed.push(...changes)
       return Promise.resolve()
     },
-    world: {
-      disk,
-      now: () => 1000,
-      random: () => 0,
-      join: (root: string, path: string) => `${root}/${path}`,
-      blobs: {
-        read: (path: string) => disk.readBytes(path),
-        write: (path: string, one: Uint8Array) => disk.writeBytes(path, one),
-        hash: (one: Uint8Array) => Promise.resolve(`hash:${new TextDecoder().decode(one)}`),
-        down: (_space: string, id: string) => {
-          downs.push(id)
-          return Promise.resolve(new TextEncoder().encode('from the account'))
-        },
-        up: (hash: string) => {
-          sent.push(`up ${hash}`)
-          return Promise.resolve(true)
-        },
-        replace: (_space: string, id: string, hash: string) => {
-          sent.push(`replace ${id} ${hash}`)
-          return Promise.resolve(answers.replaced)
-        },
-      },
-    },
+    world,
   }
   return { disk, entry, space, core, downs, held, sent, answers, committed, said }
 }
@@ -148,12 +154,13 @@ describe('a file changed on another device, in a space whose folder is not there
     entry.written_hash = 'hash:old'
     entry.file_key = 'hash:new'
     const on = { there: false }
-    const world = Object.assign(core.world, { there: () => Promise.resolve(on.there) })
+    space.rootId = 'disk'
+    Object.assign(core.world, { drives: true, rootIdentity: () => Promise.resolve(on.there ? 'disk' : null) })
     const room = { full: false, unanswered: new Map() }
-    expect(await settleFiles({ ...core, world } as never, space, () => true, room)).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, room)).toBe(true)
     expect(downs).toEqual([])
     on.there = true
-    expect(await settleFiles({ ...core, world } as never, space, () => true, room)).toBe(true)
+    expect(await settleFiles(core as never, space, () => true, room)).toBe(true)
     expect(downs).toEqual(['a'])
     const written = await disk.readBytes(`${ROOT}/App.application`)
     expect(new TextDecoder().decode(written ?? new Uint8Array())).toBe('from the account')
@@ -167,18 +174,19 @@ describe('a look for files the account lost, in a space whose folder is not ther
     entry.written_hash = entry.file_key
     const asked: string[][] = []
     const on = { there: false }
-    const blobs = Object.assign(core.world.blobs, {
+    space.rootId = 'disk'
+    Object.assign(core.world.blobs, {
       have: (_space: string, hashes: string[]) => {
         asked.push(hashes)
         return Promise.resolve(new Set(hashes))
       },
     })
-    const world = Object.assign(core.world, { blobs, there: () => Promise.resolve(on.there) })
+    Object.assign(core.world, { drives: true, rootIdentity: () => Promise.resolve(on.there ? 'disk' : null) })
     const room = { full: false, unanswered: new Map() }
-    expect(await recoverLost({ ...core, world } as never, space, () => true, room)).toBe(true)
+    expect(await recoverLost(core as never, space, () => true, room)).toBe(true)
     expect(asked).toEqual([])
     on.there = true
-    expect(await recoverLost({ ...core, world } as never, space, () => true, room)).toBe(true)
+    expect(await recoverLost(core as never, space, () => true, room)).toBe(true)
     expect(asked).toEqual([['hash:{"v":1}']])
   })
 })
@@ -283,10 +291,7 @@ describe('a file that comes down into a folder not yet where the app shows it (l
       [folder, entry],
       [],
       'd',
-      {
-        platform: 'linux',
-        foldsCase: false,
-      } as never,
+      core.world as never,
     )
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(entry.local_path).toBe('Work/App.application')

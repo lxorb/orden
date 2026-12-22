@@ -1,10 +1,11 @@
 import { shownPath } from '@orden/markdown/shown'
-import { rowName, shownName } from '../../platform/src/api'
+import { RootLeft, rowName, shownName } from '../../platform/src/api'
 import type { Core } from './core'
 import { ChangedSince, UNREAD } from './world'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
-import { isUnknown, type SpaceState } from './places'
+import type { SpaceState } from './places'
+import { LEFT } from './root-disk'
 import { put, type Change, type EntryRow } from './store'
 
 export async function wrote(core: Core, entry: EntryRow, text: string): Promise<Change[]> {
@@ -53,10 +54,6 @@ export async function project(
   read?: string,
 ): Promise<Change[]> {
   if (core.pinned.has(entry.id) || space.foreign(entry.id)) return []
-  if (isUnknown(space, entry.id)) {
-    wantAgain(core, space, entry, doc)
-    return []
-  }
   const path = entry.local_path || space.placeOf(entry.id)
   if (!path) return []
   const holder = space.at(path)
@@ -65,8 +62,9 @@ export async function project(
   const { local_path: local, written_hash: written } = entry
   const known = read === undefined ? written : await core.world.digest(unixLines(read))
   const full = core.world.join(space.row.root, path)
-  const seen = await core.world.disk.look(full)
-  if ((entry.local_path || space.placeOf(entry.id)) !== path) return []
+  const seen = await space.disk.look(full)
+  if (seen === LEFT) wantAgain(core, space, entry, doc)
+  if (seen === LEFT || (entry.local_path || space.placeOf(entry.id)) !== path) return []
   const was = seen.kind === 'text' ? seen.text : null
   const same = was !== null && unixLines(was) === unixLines(text)
   if (!local && !same && was !== null) return []
@@ -90,14 +88,14 @@ export async function project(
     }
   }
   try {
-    if (was?.trim()) await core.world.disk.keep(full, was)
-    await core.world.disk.write(full, text, seen)
+    if (was?.trim()) await space.disk.keep(full, was)
+    await space.disk.write(full, text, seen)
   } catch (error) {
     if (error instanceof ChangedSince) {
       core.unfolded.add(entry.id)
       return []
     }
-    if (core.world.there && !(await core.world.there(space))) wantAgain(core, space, entry, doc)
+    if (error instanceof RootLeft) wantAgain(core, space, entry, doc)
     else notWritten(core, space, entry, doc, error)
     return []
   }
@@ -112,7 +110,7 @@ export async function setAside(
   text: string,
   theirs: string,
 ): Promise<void> {
-  const disk = core.world.disk
+  const disk = space.disk
   const full = core.world.join(space.row.root, path)
   try {
     const seen = await disk.look(full)

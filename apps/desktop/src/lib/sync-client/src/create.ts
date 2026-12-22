@@ -10,6 +10,7 @@ import { foldIn } from './ingest'
 import { project, wrote } from './project'
 import { wordsToKeep } from './world'
 import { GONE_KEPT, goneRow, outgoingBytes } from './records'
+import type { Absent } from '../../platform/src/api'
 import { put, remove, type Change, type EntryRow } from './store'
 
 export { kindOfName }
@@ -22,10 +23,15 @@ function freshId(core: Core): string {
   }
   return out
 }
-function queue(core: Core, space: SpaceState, op: Op): Change[] {
+type Kept = Exclude<Op, { t: 'delete' }>
+function queueAny(core: Core, space: SpaceState, op: Op): Change[] {
   const { one, change } = core.outgoing(space, { t: 'op', op }, op.seen)
   space.queue(one)
   return [change, core.counterRow()]
+}
+const queue: (core: Core, space: SpaceState, op: Kept) => Change[] = queueAny
+export function deleted(core: Core, space: SpaceState, id: string, seen: number, _by: 'person' | Absent): Change[] {
+  return queueAny(core, space, { op: core.nextId('o'), t: 'delete', id, seen })
 }
 function folderFor(core: Core, space: SpaceState, path: string, changes: Change[]): string | null {
   const known = space.folderAt(path)
@@ -80,7 +86,8 @@ export interface Made {
   kind?: EntryKind
 }
 export async function made(core: Core, space: SpaceState, what: Made): Promise<{ id: string; changes: Change[] }> {
-  if (inForeignCopy(what.path) || hiddenPath(what.path)) return { id: freshId(core), changes: [] }
+  if (inForeignCopy(what.path) || hiddenPath(what.path) || !(await space.disk.here()))
+    return { id: freshId(core), changes: [] }
   const changes: Change[] = []
   const parent = folderFor(core, space, folderOf(what.path), changes)
   const name = nameOf(what.path)
@@ -91,7 +98,7 @@ export async function made(core: Core, space: SpaceState, what: Made): Promise<{
   if (kind === 'file' && !bytes) return { id, changes }
   space.entries.set(id, entry)
   const seen = space.row.cursor
-  const op: Op = what.folder
+  const op: Kept = what.folder
     ? {
         op: core.nextId('o'),
         t: 'mkdir',
@@ -194,7 +201,7 @@ function placing(core: Core, space: SpaceState, entry: EntryRow, parent: string 
     if (shown.name === name) return []
     return queue(core, space, { op: core.nextId('o'), t: 'rename', id: entry.id, name, seen })
   }
-  const op: Op = { op: core.nextId('o'), t: 'move', id: entry.id, parent, seen }
+  const op: Kept = { op: core.nextId('o'), t: 'move', id: entry.id, parent, seen }
   if (shown?.name !== name) op.name = name
   return queue(core, space, op)
 }
@@ -241,8 +248,7 @@ export function unsynced(core: Core, space: SpaceState, entry: EntryRow): Change
   }
   changes.push(...core.letGoChanges(entry.id))
   if (entry.kind !== 'folder') changes.push(...core.forgetChanges(entry.id))
-  const seen = space.row.cursor
-  changes.push(...queue(core, space, { op: core.nextId('o'), t: 'delete', id: entry.id, seen }))
+  changes.push(...deleted(core, space, entry.id, space.row.cursor, 'person'))
   space.changed()
   return changes
 }
@@ -254,7 +260,7 @@ function inside(space: SpaceState, folder: string): EntryRow[] {
   }
   return [...space.entries.values()].filter((one) => !one.deleted && one.id !== folder && holds(one.parent))
 }
-export function removed(core: Core, space: SpaceState, path: string, back?: string): Change[] {
+export function removed(core: Core, space: SpaceState, path: string, by: 'person' | Absent, back?: string): Change[] {
   const entry = space.at(path)
   if (!entry) return []
   const changes: Change[] = []
@@ -303,7 +309,7 @@ export function removed(core: Core, space: SpaceState, path: string, back?: stri
     const binned = core.binned.has(id) && ![...space.gone.values()].some((went) => went.paths.has(id))
     if (binned) changes.push(...core.forgetChanges(id))
   }
-  changes.push(...queue(core, space, { op: core.nextId('o'), t: 'delete', id: entry.id, seen }))
+  changes.push(...deleted(core, space, entry.id, seen, by))
   changes.push(...dropUnmade(core, space, pruned))
   space.changed()
   return changes
@@ -342,7 +348,7 @@ function itself(space: SpaceState, id: string, changes: Change[]): void {
 }
 export async function restored(core: Core, space: SpaceState, key: string, asked: string): Promise<Change[] | null> {
   const went = space.gone.get(key)
-  if (!went) return null
+  if (!went || !(await space.disk.here())) return null
   const { id, paths: was, hashes } = went
   const top = space.entries.get(id)
   if (!top) return null
@@ -397,28 +403,26 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     }
     let at = homeOf(copy)
     if (at !== copy && !carried.some((folder) => space.key(at).startsWith(space.key(`${folder}${SEP}`)))) {
-      if (!(await core.world.disk.exists(full(copy)))) continue
-      if (space.at(at) || (await core.world.disk.exists(full(at)))) {
+      if (!(await space.disk.exists(full(copy)))) continue
+      if (space.at(at) || (await space.disk.exists(full(at)))) {
         if (entry.kind === 'folder') continue
-        at = await spare(space, full, at, (one) => core.world.disk.exists(one))
+        at = await spare(space, full, at, (one) => space.disk.exists(one))
       }
       try {
-        await core.world.disk.mkdir(full(folderOf(at)))
-        await core.world.disk.move(full(copy), full(at), entry.kind === 'folder' ? 'folder' : 'file')
+        await space.disk.mkdir(full(folderOf(at)))
+        await space.disk.move(full(copy), full(at), entry.kind === 'folder' ? 'folder' : 'file')
       } catch {
         continue
       }
       if (entry.kind === 'folder') carried.push(at)
-      await leftBehind(space, core.world.disk, full, folderOf(copy))
+      await leftBehind(space, space.disk, full, folderOf(copy))
     }
-    if (space.at(at) || !(await core.world.disk.exists(full(at)))) {
+    if (space.at(at) || !(await space.disk.exists(full(at)))) {
       if (entry === top) return null
       continue
     }
     if (entry.seq === null && !making(space, entry.id)) {
-      const kept = holdsDocument(entry.kind)
-        ? await wordsToKeep(core.world.disk, core.world.join(space.row.root, at))
-        : {}
+      const kept = holdsDocument(entry.kind) ? await wordsToKeep(space.disk, core.world.join(space.row.root, at)) : {}
       if (kept === null) continue
       const text = kept.text
       const again = await made(core, space, {
@@ -441,7 +445,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     } else if (holdsDocument(entry.kind)) {
       const doc = await core.doc(entry.id)
       if (!doc) core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })
-      const seen = await core.world.disk.look(core.world.join(space.row.root, at))
+      const seen = await space.disk.look(core.world.join(space.row.root, at))
       if (seen.kind === 'text') changes.push(...(await wrote(core, entry, seen.text)))
       if (doc) changes.push(...(await project(core, space, entry, doc)))
     }
@@ -450,7 +454,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
       if (folded) itself(space, entry.id, changes)
       const shape = shapeOf(entry.kind)
       if (shape && !core.hasDoc(entry.id)) {
-        const text = (await wordsToKeep(core.world.disk, core.world.join(space.row.root, at)))?.text ?? ''
+        const text = (await wordsToKeep(space.disk, core.world.join(space.row.root, at)))?.text ?? ''
         const doc = core.made(entry.id, shape, 1)
         if (text) doc.write((live) => turn(shape, live, '', text, MINE))
         doc.flush()
@@ -464,10 +468,10 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
   }
   for (const copy of copies) {
     if (homeOf(copy.at) !== copy.at) continue
-    const seen = await core.world.disk.look(full(copy.at))
+    const seen = await space.disk.look(full(copy.at))
     if (seen.kind === 'gone') continue
-    await core.world.disk.remove(full(copy.at), copy.kind === 'folder' ? copy.kind : seen).catch(() => undefined)
-    await leftBehind(space, core.world.disk, full, folderOf(copy.at))
+    await space.disk.remove(full(copy.at), copy.kind === 'folder' ? copy.kind : seen).catch(() => undefined)
+    await leftBehind(space, space.disk, full, folderOf(copy.at))
   }
   const now = space.shown().entries.get(id)
   const name = nameOf(path)
@@ -506,7 +510,7 @@ async function movedOn(
   doc: Doc,
   went: string | undefined,
 ): Promise<Change[] | null> {
-  const seen = await core.world.disk.look(core.world.join(space.row.root, entry.local_path))
+  const seen = await space.disk.look(core.world.join(space.row.root, entry.local_path))
   if (went === undefined || seen.kind !== 'text') return null
   const text = seen.text
   if (went === entry.written_hash && (await core.world.digest(unixLines(text))) !== went) return null
@@ -516,14 +520,14 @@ async function ownPlace(core: Core, space: SpaceState, id: string, asked: string
   const want = space.placeOf(id)
   if (want === undefined || space.key(want) === space.key(asked) || space.at(want)) return asked
   const full = (at: string) => core.world.join(space.row.root, at)
-  if (await core.world.disk.exists(full(want))) return asked
-  if (folderOf(want) && !(await core.world.disk.exists(full(folderOf(want))))) return asked
+  if (await space.disk.exists(full(want))) return asked
+  if (folderOf(want) && !(await space.disk.exists(full(folderOf(want))))) return asked
   try {
-    await core.world.disk.move(full(asked), full(want), space.entries.get(id)?.kind === 'folder' ? 'folder' : 'file')
+    await space.disk.move(full(asked), full(want), space.entries.get(id)?.kind === 'folder' ? 'folder' : 'file')
   } catch {
     return asked
   }
-  await leftBehind(space, core.world.disk, full, folderOf(asked))
+  await leftBehind(space, space.disk, full, folderOf(asked))
   return want
 }
 function naming(space: SpaceState, id: string): boolean {

@@ -21,6 +21,7 @@ function setUp(rows: EntryRow[], files: Record<string, string>) {
   const space = new SpaceState({ space_id: 's', root: ROOT, cursor: 9, role: 'owner', store: null }, rows, [], 'd', {
     platform: 'linux',
     foldsCase: false,
+    disk,
   } as never)
   const texts = new Map(rows.map((one) => [one.id, `# ${one.name}\n`]))
   const core = {

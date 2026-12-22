@@ -821,7 +821,7 @@ describe('what a browser knows of the notes it keeps no words of', () => {
     await browser.engine.pass(SPACE)
     expect(browser.disk.files.size).toBe(2)
     expect(browser.engine.awayFiles()).toEqual([])
-    const launched = await Engine.start(browser.engine.core.world, browser.store.open())
+    const launched = await Engine.start(browser.engine.core.world as World, browser.store.open())
     expect(launched.keepingFew()).toEqual([])
   })
 })

@@ -63,7 +63,7 @@ async function trackedPlan(name: string, typed: string) {
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
   await workspace.open(PATH)
-  const mirror = newMirror('S', ROOT)
+  const mirror = { ...newMirror('S', ROOT), rootId: 'disk' }
   mirror.notes[name] = { id: 'n1', version: 1, hash: await sha256('plan\n') }
   typing = async () => {
     workspace.active!.note.replace(typed)

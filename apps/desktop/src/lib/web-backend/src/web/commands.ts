@@ -978,7 +978,12 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
       ? { root: spaceOf(normalise(path)), written: spaceOf(normalise(path)), path }
       : null,
   root_there: there,
-  root_mounted: () => false,
+  async root_identity() {
+    const known = await meta.get('identity')
+    if (known !== undefined) return known
+    await meta.change('identity', (was) => was ?? crypto.randomUUID())
+    return (await meta.get('identity')) ?? null
+  },
   async let_go_note({ path }) {
     await files.remove(normalise(path))
   },

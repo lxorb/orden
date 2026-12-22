@@ -26,7 +26,8 @@ import { Refused } from '../src/transport'
 import { folderOf, joined, nameOf, type SpaceState } from '../src/places'
 import { firstKey, numbersRow, wantedRow } from '../src/records'
 import { put, type Change } from '../src/store'
-import type { World } from '../src/world'
+import type { World } from '../src/api'
+export { firstPass, mirrorsFrom, type V1Space } from '../src/migrate'
 
 const SPACE = 'sim'
 function spot(text: string, fraction: number): number {
@@ -565,6 +566,7 @@ export class EngineDevice implements DeviceAdapter {
 }
 export interface FreshDevice {
   engine: Engine
+  world: World
   disk: MemoryDisk
   store: MemoryStore
   routes: string[]
@@ -580,7 +582,7 @@ export async function askedThrough(
 }
 export async function restarted(device: FreshDevice, engine: Engine): Promise<Engine> {
   await engine.core.store.close()
-  return Engine.start(engine.core.world, device.store.open())
+  return Engine.start(device.world, device.store.open())
 }
 export function feedThrough(
   account: { handle(device: string, route: string, body: Uint8Array): Promise<Uint8Array> },
@@ -621,6 +623,7 @@ export async function freshDevice(
     foldsCase: true,
     platform: 'other',
     ...(blobs ? { blobs: blobs(disk) } : {}),
+    rootIdentity: () => Promise.resolve('disk'),
     list: (at) => {
       const listed: { path: string; dir: boolean }[] = []
       for (const folder of disk.folders) {
@@ -639,5 +642,5 @@ export async function freshDevice(
     if (!found) throw new Error('the space is gone')
     return found
   }
-  return { engine, disk, store, routes, space }
+  return { engine, world, disk, store, routes, space }
 }

@@ -56,7 +56,7 @@ export const FILE_COMMANDS = new Set([
   'set_file_times',
   'file_there',
   'root_there',
-  'root_mounted',
+  'root_identity',
   'held_at',
 ])
 const TRASH_COMMANDS = new Set(['list_trash', 'restore_trash', 'purge_trash', 'purge_trash_older_than'])

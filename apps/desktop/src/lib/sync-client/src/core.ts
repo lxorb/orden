@@ -10,8 +10,8 @@ import {
   emptiedOf,
   unsureKey,
   unsureOf,
-  mountKey,
-  mountOf,
+  rootKey,
+  rootOf,
   keepingOf,
   keepKey,
   numbersKey,
@@ -51,6 +51,7 @@ import {
   type Early,
 } from './records'
 import { clear, get, put, remove, scan, type Change, type EntryRow, type HeldRow, type SyncStore } from './store'
+import type { Diskless } from './root-disk'
 import type { World } from './world'
 
 const CLIENTS = 'clients'
@@ -117,9 +118,12 @@ export class Core {
   private counter = 0
   private lastMade = 0
   private constructor(
-    readonly world: World,
+    private readonly whole: World,
     readonly store: SyncStore,
   ) {}
+  get world(): Diskless {
+    return this.whole
+  }
   get device(): string {
     return this.store.opened.device
   }
@@ -138,7 +142,7 @@ export class Core {
     const unsures = new Map<string, string[]>()
     const keepings = new Map<string, Keeping>()
     const useds = new Map<string, [string, Used][]>()
-    const mounteds = new Set<string>()
+    const rootIds = new Map<string, string>()
     for (const row of meta) {
       const keeping = keepingOf(row)
       if (keeping) keepings.set(keeping.space, keeping.keeping)
@@ -150,8 +154,8 @@ export class Core {
       if (emptied) emptieds.set(emptied.space, emptied.paths)
       const unsure = unsureOf(row)
       if (unsure) unsures.set(unsure.space, unsure.ids)
-      const mounted = mountOf(row)
-      if (mounted !== null) mounteds.add(mounted)
+      const rootId = rootOf(row)
+      if (rootId) rootIds.set(...rootId)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
       const binned = binnedOf(row)
@@ -205,7 +209,7 @@ export class Core {
       state.gone = gones.get(space.space_id) ?? state.gone
       for (const path of emptieds.get(space.space_id) ?? []) state.emptied.add(path)
       for (const id of unsures.get(space.space_id) ?? []) state.unsure.add(id)
-      state.mounted = mounteds.has(space.space_id)
+      state.rootId = rootIds.get(space.space_id) ?? null
       state.keeping = keepings.get(space.space_id) ?? state.keeping
       for (const [id, one] of useds.get(space.space_id) ?? []) state.keeping.used.took(id, one)
       core.spaces.set(space.space_id, state)
@@ -264,7 +268,7 @@ export class Core {
   }
   addSpace(spaceId: string, root: string, role: string | null): Change[] {
     const row = { space_id: spaceId, root, cursor: 0, role, store: null }
-    const space = new SpaceState(row, [], [], this.device, this.world, undefined, this.lastByMe)
+    const space = new SpaceState(row, [], [], this.device, this.whole, undefined, this.lastByMe)
     this.spaces.set(spaceId, space)
     return [put('spaces', row)]
   }
@@ -294,7 +298,7 @@ export class Core {
       remove('meta', goneKey(spaceId)),
       remove('meta', unsureKey(spaceId)),
       remove('meta', keepKey(spaceId)),
-      remove('meta', mountKey(spaceId)),
+      remove('meta', rootKey(spaceId)),
     )
     return changes
   }
@@ -309,12 +313,9 @@ export class Core {
     this.early.set(spaceId, known.set(path, early))
     return [put('meta', earlyRow(spaceId, known))]
   }
-  mountSeen(space: SpaceState, mounted: boolean): Promise<void> {
-    if (space.mounted === mounted) return Promise.resolve()
-    space.mounted = mounted
-    return this.commit([
-      mounted ? put('meta', { key: mountKey(space.id), value: 1 }) : remove('meta', mountKey(space.id)),
-    ])
+  rootSeen(space: SpaceState, rootId: string): Change[] {
+    space.rootId = rootId
+    return [put('meta', { key: rootKey(space.id), value: rootId })]
   }
   rootMoved(spaceId: string, root: string): Change[] {
     const space = this.spaces.get(spaceId)

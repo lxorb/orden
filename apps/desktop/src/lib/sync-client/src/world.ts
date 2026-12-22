@@ -1,6 +1,7 @@
 import { absurd, type Read } from '@orden/contracts'
 export { ChangedSince } from '@orden/contracts'
 import type { Framed } from '@orden/sync-core'
+import type { RootId } from '../../platform/src/api'
 import type { Classify } from './classify'
 import type { Blobs } from './files'
 
@@ -37,9 +38,10 @@ export interface World {
   classify?: Classify
   blobs?: Blobs
   lazy?: boolean
-  there?(space: { row: { root: string }; mounted: boolean }): Promise<boolean>
+  drives?: boolean
+  rootIdentity?(root: string): Promise<RootId | null>
 }
-export async function wordsToKeep(disk: Disk, path: string): Promise<{ text?: string } | null> {
+export async function wordsToKeep(disk: Pick<Disk, 'look'>, path: string): Promise<{ text?: string } | null> {
   const seen = await disk.look(path)
   switch (seen.kind) {
     case 'text':

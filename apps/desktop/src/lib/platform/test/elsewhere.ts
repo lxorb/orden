@@ -252,7 +252,7 @@ export const ELSEWHERE: readonly string[] = [
   'remote_shell',
   'remove_theme',
   'rename_space',
-  'root_mounted',
+  'root_identity',
   'root_there',
   'same_pdf',
   'sandbox_allow',

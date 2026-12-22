@@ -17,9 +17,12 @@ providePort('sync.workspace', {
 } as unknown as SyncWorkspacePort)
 const { account } = await import('../../accounts/src/api')
 const { sync } = await import('./api')
+const listening = { addEventListener: () => undefined, removeEventListener: () => undefined }
+vi.stubGlobal('document', { ...listening, hidden: false })
+vi.stubGlobal('window', listening)
 test('a pass fetches the file of a tab that waits for its words first', async () => {
   account.token = 'session'
-  sync.reread()
+  sync.start()
   await sync.run()
   expect(pull).toHaveBeenCalledOnce()
   expect(pull.mock.calls[0]?.[3]).toMatchObject({ wanted: new Set(['waiting.md']) })

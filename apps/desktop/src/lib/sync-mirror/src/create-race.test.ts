@@ -36,6 +36,8 @@ const world = vi.hoisted(() => {
       }
       case 'file_there':
         return answer(here.disk.has(path))
+      case 'root_identity':
+        return answer('disk')
       case 'write_note':
         if (here.refusedCopies && path.includes('from another device')) {
           return Promise.reject(new Error(`refused ${path}`))

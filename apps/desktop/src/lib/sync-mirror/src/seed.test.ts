@@ -39,6 +39,7 @@ const fake = vi.hoisted(() => {
       return Promise.resolve(undefined as T)
     }
     if (command === 'create_folder') return Promise.resolve(undefined as T)
+    if (command === 'root_identity') return Promise.resolve('disk' as T)
     if (command === 'read_tree') {
       const root = text(args.root)
       const children = [...disk.keys()]

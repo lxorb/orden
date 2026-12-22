@@ -284,7 +284,7 @@ describe('a folder deleted here after another device moved a folder out of it, u
       let engine = here.engine
       if (restart) {
         engine.stop()
-        engine = await Engine.start(engine.core.world, here.store.open())
+        engine = await Engine.start(here.world, here.store.open())
       }
       for (let round = 0; round < 4; round += 1) {
         await engine.pass('sim')
@@ -436,7 +436,8 @@ describe('a note made on two devices with the same words, renamed or moved here 
 function away(device: FreshDevice) {
   const root = device.space().row.root
   const there = { yes: true }
-  Object.assign(device.engine.core.world, { there: () => Promise.resolve(there.yes) })
+  device.world.drives = true
+  device.world.rootIdentity = () => Promise.resolve(there.yes ? 'disk' : null)
   return async () => {
     there.yes = false
     for (const path of [...device.disk.files.keys()]) if (path.startsWith(`${root}/`)) await device.disk.remove(path)

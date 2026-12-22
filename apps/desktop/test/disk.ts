@@ -164,6 +164,8 @@ export class Disk {
         return this.spelled(path) === null ? null : { modified: 1, len: 1 }
       case 'file_there':
         return this.spelled(path) !== null || this.holdsUnder(path)
+      case 'root_identity':
+        return 'disk'
       default:
         return undefined
     }

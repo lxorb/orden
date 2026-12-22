@@ -1,0 +1,696 @@
+import '../../no-workspace-ports'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { type Entry, providePort } from '@orden/contracts'
+import { sha256 } from '../../platform/src/api'
+import { withLook } from '../../../../test/look'
+import { call, signIn, testEnv, worker } from '../test/service'
+import { type Mirror, newMirror, backHere, notePass, readMirror, removedHere } from './api'
+
+const world = (() => {
+  interface Drive {
+    id: string | null
+    files: Map<string, string>
+    folders: Set<string>
+  }
+  const at = {
+    drive: null as unknown as Drive,
+    other: null as unknown as Drive,
+    listing: null as (() => void) | null,
+    due: [] as { after: number; run: () => unknown }[],
+  }
+  const step = async () => {
+    const [next] = at.due
+    if (!next) return
+    next.after -= 1
+    if (next.after > 0) return
+    at.due.shift()
+    await next.run()
+  }
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  const entry = (path: string, is_dir: boolean): Entry => ({
+    name: path.split('/').pop() ?? path,
+    path,
+    is_dir,
+    modified: 0,
+    created: 0,
+    children: [],
+  })
+  async function invoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+    await step()
+    const path = text(args.path)
+    const { files, folders, id } = (path || text(args.root)).startsWith('/Other') ? at.other : at.drive
+    const held = files.get(path)
+    const answer = (value: unknown) => Promise.resolve(value as T)
+    switch (command) {
+      case 'root_identity':
+        return answer(id)
+      case 'read_note':
+        return held === undefined ? Promise.reject(new Error(`no ${path}`)) : answer(held)
+      case 'file_there':
+        return answer(held !== undefined)
+      case 'write_note':
+        files.set(path, text(args.content))
+        return answer(undefined)
+      case 'rename_note': {
+        const from = files.get(text(args.from))
+        if (from === undefined || files.has(text(args.to))) return Promise.reject(new Error('not renamed'))
+        files.delete(text(args.from))
+        files.set(text(args.to), from)
+        return answer(undefined)
+      }
+      case 'create_folder':
+      case 'snapshot_note':
+        return answer(undefined)
+      case 'list_snapshots':
+        return answer([])
+      case 'file_stamp':
+        return answer(held === undefined ? null : { modified: 7, len: held.length })
+      case 'trash_item':
+      case 'delete_note':
+        files.delete(path)
+        return answer(undefined)
+      case 'read_file':
+        return answer(new TextEncoder().encode(held ?? '').buffer)
+      case 'read_tree': {
+        const root = text(args.root)
+        const children = [
+          ...[...folders].map((one) => entry(one, true)),
+          ...[...files.keys()].map((one) => entry(one, false)),
+        ]
+        const during = at.listing
+        at.listing = null
+        during?.()
+        return id === null ? Promise.reject(new Error('gone')) : answer({ ...entry(root, true), children })
+      }
+    }
+    throw new Error(`no such command: ${command}`)
+  }
+  return { at, invoke, step }
+})()
+providePort('backend.web', { invoke: withLook(world.invoke) })
+const { pull, push, movedHere } = await notePass()
+type Drive = typeof world.at.drive
+const ROOT = '/Plans'
+const NOBODY = new Set<string>()
+const full = (name: string) => `${ROOT}/${name}`
+const words = (name: string) => `words of ${name}\n`
+const driveOf = (id: string | null, names: readonly string[] = []): Drive => ({
+  id,
+  files: new Map(names.map((name) => [full(name), words(name)])),
+  folders: new Set(),
+})
+let env: ReturnType<typeof testEnv>
+let manifest: string[] = []
+let refusing = false
+beforeEach(() => {
+  env = testEnv()
+  manifest = []
+  refusing = false
+  world.at.listing = null
+  world.at.due = []
+  world.at.other = driveOf('other')
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    await world.step()
+    const asked = new Request(url, init)
+    if (refusing && asked.method === 'DELETE') return new Response('{"error":"away"}', { status: 503 })
+    if (asked.method === 'PUT' && asked.url.endsWith('/files')) {
+      const { files } = (await asked.clone().json()) as { files: { path: string }[] }
+      manifest = files.map((one) => one.path).sort()
+    }
+    return await worker.fetch(asked, env)
+  })
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  env.close()
+})
+async function synced(names: readonly string[], id = 'drive') {
+  const token = await signIn(env, 'm@example.com')
+  const made = await call<{ space: { id: string } }>(env, '/v1/spaces', { token, body: { name: 'Plans' } })
+  const spaceId = made.json.space.id
+  const drive = driveOf(id, names)
+  world.at.drive = drive
+  const mirror: Mirror = newMirror(spaceId, ROOT)
+  const pass = async (which = mirror) => {
+    await pull(which, token, NOBODY)
+    await push(which, token, NOBODY)
+  }
+  const live = async (which = spaceId) => {
+    const page = await call<{ notes: { id: string; path: string; deleted: boolean }[] }>(
+      env,
+      `/v1/spaces/${which}/changes?since=0`,
+      { token },
+    )
+    return page.json.notes.filter((one) => !one.deleted)
+  }
+  const paths = async () => (await live()).map((one) => one.path).sort()
+  const elsewhere = (path: string) =>
+    call(env, `/v1/spaces/${spaceId}/notes`, { token, body: { path, content: words(path) } })
+  await pass()
+  return { token, spaceId, drive, mirror, pass, live, paths, elsewhere }
+}
+const STEPS = Array.from({ length: 40 }, (_, at) => at + 1)
+const NAMES = ['one.md', 'three.md', 'two.md']
+const MANY = Array.from({ length: 24 }, (_, at) => `note ${String(at).padStart(2, '0')}.md`)
+describe('a root that is not the one its notes were last seen in', () => {
+  test('that is empty, or holds only empty folders, or a stranger’s files, has nothing deleted and nothing written', async () => {
+    const { drive, mirror, pass, paths, elsewhere } = await synced(NAMES)
+    await elsewhere('new.md')
+    const bare = driveOf('mount point')
+    const folders = { ...driveOf('mount point'), folders: new Set([full('Work')]) }
+    const stranger = driveOf('another drive', ['their.md'])
+    for (const root of [bare, folders, stranger, driveOf(null)]) {
+      const held = [...root.files.keys()]
+      world.at.drive = root
+      for (let round = 0; round < 3; round += 1) await pass()
+      expect([...root.files.keys()]).toEqual(held)
+      expect(await paths()).toEqual(['new.md', ...NAMES])
+      expect(mirror.rootId).toBe('drive')
+    }
+    world.at.drive = drive
+    drive.files.delete(full('two.md'))
+    await pass()
+    expect(drive.files.get(full('new.md'))).toBe(words('new.md'))
+    expect(await paths()).toEqual(['new.md', 'one.md', 'three.md'])
+  })
+  test('that holds one of its notes takes the others from the account, and deletes from then on', async () => {
+    for (const names of [NAMES, MANY]) {
+      const { mirror, pass, paths } = await synced(names)
+      const copy = driveOf('copy', names.slice(0, 1))
+      world.at.drive = copy
+      await pass()
+      expect(mirror.rootId).toBe('copy')
+      await pass()
+      expect(await paths()).toEqual(names)
+      expect([...copy.files.keys()].sort()).toEqual(names.map(full))
+      copy.files.delete(full(names[1] ?? ''))
+      await pass()
+      expect(await paths()).toEqual(names.filter((_, at) => at !== 1))
+    }
+  })
+  test('is told from it when nothing was known of the root, as after an update', async () => {
+    const { drive, mirror, pass, paths } = await synced(NAMES)
+    delete mirror.rootId
+    for (const held of [[], ['their.md']]) {
+      world.at.drive = { ...driveOf('mount point', held), folders: new Set([full('Work')]) }
+      await pass()
+      await pass()
+      expect(world.at.drive.files.size).toBe(held.length)
+      expect(mirror.rootId).toBeUndefined()
+      expect(await paths()).toEqual(NAMES)
+    }
+    world.at.drive = drive
+    drive.files.delete(full('one.md'))
+    await pass()
+    await pass()
+    expect(await paths(), 'it comes back once').toEqual(NAMES)
+    expect(drive.files.has(full('one.md'))).toBe(true)
+    drive.files.delete(full('one.md'))
+    await pass()
+    expect(await paths()).toEqual(['three.md', 'two.md'])
+  })
+  test('that cannot be told from another never has a note deleted for being missing', async () => {
+    const { drive, mirror, pass, paths } = await synced(NAMES, '')
+    drive.files.delete(full('one.md'))
+    await pass()
+    await pass()
+    expect(await paths()).toEqual(NAMES)
+    expect(drive.files.size).toBe(3)
+    removedHere(mirror, full('one.md'))
+    drive.files.delete(full('one.md'))
+    await pass()
+    await pass()
+    expect(await paths()).toEqual(['three.md', 'two.md'])
+    expect(drive.files.size).toBe(2)
+  })
+  test('that cannot be told from another keeps its PDFs on the list until a person deletes them in Orden', async () => {
+    const { drive, mirror, pass } = await synced([...NAMES, 'paper.pdf', 'two.pdf'], '')
+    drive.files.delete(full('paper.pdf'))
+    await pass()
+    await pass()
+    expect(manifest).toEqual(['paper.pdf', 'two.pdf'])
+    drive.files.set(full('paper.pdf'), 'put back\n')
+    await pass()
+    for (const after of STEPS) {
+      world.at.due = [{ after, run: () => (world.at.drive = driveOf('')) }]
+      await pass()
+      world.at.due = []
+      expect(manifest, `at ${String(after)}`).toEqual(['paper.pdf', 'two.pdf'])
+      world.at.drive = drive
+      await pass()
+    }
+    drive.files.delete(full('paper.pdf'))
+    removedHere(mirror, full('paper.pdf'))
+    await pass()
+    expect(manifest).toEqual(['two.pdf'])
+  })
+  test('that cannot be told from another keeps a note whose new name is missing and whose old one has other words', async () => {
+    const { drive, mirror, token, live } = await synced(NAMES, '')
+    const id = mirror.notes['one.md']?.id ?? ''
+    mirror.untold = { [id]: { from: 'one.md', to: 'New.md', tries: 1 } }
+    drive.files.set(full('one.md'), 'another note\n')
+    await pull(mirror, token, NOBODY)
+    expect((await live()).map((one) => one.id)).toContain(id)
+  })
+  test('is not taken for a new one when the question fails for once', async () => {
+    const { drive, mirror, pass, paths } = await synced(NAMES)
+    drive.id = ''
+    drive.files.delete(full('one.md'))
+    await pass()
+    expect(mirror.rootId).toBe('drive')
+    expect(await paths()).toEqual(NAMES)
+    drive.id = 'drive'
+    await pass()
+    expect(await paths()).toEqual(['three.md', 'two.md'])
+  })
+  test('that came while the space was listed ends the pass', async () => {
+    const { drive, pass, paths } = await synced(NAMES)
+    const half = driveOf('drive', ['one.md'])
+    world.at.drive = half
+    world.at.listing = () => (world.at.drive = driveOf('mount point'))
+    await pass()
+    expect(await paths()).toEqual(NAMES)
+    world.at.drive = drive
+    await pass()
+    expect(await paths()).toEqual(NAMES)
+  })
+  test('keeps its PDFs on the list of the account, also once they are the only ones missing', async () => {
+    const { drive, pass } = await synced([...NAMES, 'paper.pdf'])
+    expect(manifest).toEqual(['paper.pdf'])
+    const copy = driveOf('copy', ['one.md', 'other.pdf'])
+    world.at.drive = copy
+    for (let round = 0; round < 3; round += 1) await pass()
+    expect(manifest).toEqual(['other.pdf', 'paper.pdf'])
+    copy.files.set(full('paper.pdf'), 'put back\n')
+    await pass()
+    copy.files.delete(full('paper.pdf'))
+    await pass()
+    expect(manifest).toEqual(['other.pdf'])
+    world.at.drive = drive
+  })
+})
+describe('a drive that goes', () => {
+  test.each(STEPS)(
+    'at step %i of a pass leaves nothing recorded that is not on it, and nothing deleted',
+    async (after) => {
+      for (const held of [[], ['new.md']]) {
+        const { token, drive, mirror, pass, live, elsewhere } = await synced(NAMES)
+        const id = mirror.notes['three.md']?.id ?? ''
+        const body = { path: 'four.md', content: words('three.md'), baseVersion: 1 }
+        await call(env, `/v1/notes/${id}`, { token, method: 'PUT', body })
+        await elsewhere('new.md')
+        world.at.due = [{ after, run: () => (world.at.drive = driveOf('another drive', held)) }]
+        await pass()
+        for (const path of Object.keys(mirror.notes)) {
+          const at = path === mirror.moving?.from && !drive.files.has(full(path)) ? mirror.moving.to : path
+          expect([...drive.files.keys()]).toContain(full(at))
+        }
+        world.at.due = []
+        world.at.drive = drive
+        await pass()
+        await pass()
+        const names = ['four.md', 'new.md', 'one.md', 'two.md']
+        const now = await live()
+        expect(now.map((one) => one.path).sort()).toEqual(names)
+        expect(now.find((one) => one.path === 'four.md')?.id).toBe(id)
+        const [four, ...others] = [words('three.md'), ...names.slice(1).map(words)]
+        expect([...drive.files].sort()).toEqual([four, ...others].map((text, at) => [full(names[at] ?? ''), text]))
+      }
+    },
+  )
+  test('while a push reads it has no words of another drive sent', async () => {
+    const { token, drive, mirror } = await synced(NAMES)
+    const known = structuredClone(mirror.notes)
+    const other = driveOf('another drive')
+    for (const name of NAMES) other.files.set(full(name), 'words of a stranger\n')
+    for (const after of STEPS.slice(1, 24)) {
+      world.at.due = [{ after, run: () => (world.at.drive = other) }]
+      await push(mirror, token, NOBODY)
+      world.at.due = []
+      world.at.drive = drive
+    }
+    expect(mirror.notes, 'no note was written again').toEqual(known)
+  })
+  test('with only PDFs on it leaves the list of the account as it was', async () => {
+    const { mirror, pass } = await synced(['paper.pdf', 'two.pdf'])
+    delete mirror.rootId
+    world.at.drive = driveOf('mount point')
+    await pass()
+    await pass()
+    expect(manifest).toEqual(['paper.pdf', 'two.pdf'])
+    expect(mirror.rootId).toBeUndefined()
+  })
+  test('while a new PDF is read has the one of another drive listed under no name of its own', async () => {
+    const { drive, mirror, pass } = await synced(['one.md'])
+    for (let after = 1; after < 24; after += 1) {
+      const name = `new ${String(after)}.pdf`
+      drive.files.set(full(name), words(name))
+      const other = driveOf('another drive')
+      other.files.set(full(name), 'another paper\n')
+      world.at.due = [{ after, run: () => (world.at.drive = other) }]
+      await pass()
+      world.at.due = []
+      world.at.drive = drive
+      await pass()
+      expect(mirror.files[name]?.hash, `step ${String(after)}`).toBe(await sha256(words(name)))
+    }
+  })
+  test('while a PDF is being listed takes none off the list', async () => {
+    const { drive, pass } = await synced(['paper.pdf', 'two.pdf'])
+    for (let after = 1; after < 24; after += 1) {
+      world.at.due = [
+        { after, run: () => (world.at.drive = driveOf('mount point')) },
+        { after: 1, run: () => (world.at.drive = drive) },
+      ]
+      await pass()
+      expect(manifest, `step ${after}`).toEqual(['paper.pdf', 'two.pdf'])
+    }
+  })
+})
+test('a space that may only be read is still brought up to date once its root was never written down', async () => {
+  const { token, drive, mirror, elsewhere } = await synced(NAMES)
+  delete mirror.rootId
+  await elsewhere('new.md')
+  await pull(mirror, token, NOBODY)
+  expect(drive.files.get(full('new.md'))).toBe(words('new.md'))
+  expect(mirror.rootId).toBe('drive')
+})
+test.each(STEPS)('a note renamed in Orden at step %i of a push keeps its note', async (after) => {
+  for (const text of [words('one.md'), 'written in since\n']) {
+    const { token, drive, mirror, pass, live } = await synced(NAMES)
+    const id = mirror.notes['one.md']?.id ?? ''
+    drive.files.set(full('one.md'), text)
+    drive.files.set(full('zz.md'), 'new one\n')
+    const renaming = { done: null as Promise<unknown> | null }
+    world.at.due = [
+      {
+        after,
+        run: () => {
+          drive.files.delete(full('one.md'))
+          drive.files.set(full('Renamed.md'), text)
+          renaming.done = movedHere(mirror, token, full('one.md'), full('Renamed.md'))
+        },
+      },
+    ]
+    await push(mirror, token, NOBODY)
+    world.at.due = []
+    await renaming.done
+    if (!renaming.done) return
+    await pass()
+    await pass()
+    const now = await live()
+    expect(now.map((one) => one.path).sort()).toEqual(['Renamed.md', 'three.md', 'two.md', 'zz.md'])
+    expect(now.find((one) => one.path === 'Renamed.md')?.id).toBe(id)
+    const read = await call<{ content: string }>(env, `/v1/notes/${id}`, { token })
+    expect(read.json.content).toBe(text)
+    expect([...drive.files.keys()].sort()).toEqual(now.map((one) => full(one.path)).sort())
+  }
+})
+test('a note whose rename the account has not answered yet is not deleted by a push', async () => {
+  const { token, drive, mirror, pass, live } = await synced(NAMES)
+  const id = mirror.notes['one.md']?.id
+  drive.files.delete(full('one.md'))
+  drive.files.set(full('Renamed.md'), words('one.md'))
+  const answered = globalThis.fetch
+  let pushed: Promise<boolean> | null = null
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT' && !pushed) await (pushed = push(mirror, token, NOBODY))
+    return await answered(url, init)
+  })
+  await movedHere(mirror, token, full('one.md'), full('Renamed.md'))
+  expect(pushed).not.toBeNull()
+  await pass()
+  const now = await live()
+  expect(now.map((one) => one.path).sort()).toEqual(['Renamed.md', 'three.md', 'two.md'])
+  expect(now.find((one) => one.path === 'Renamed.md')?.id).toBe(id)
+})
+test('a note recorded under a second name too is not deleted when that name is missing or was deleted', async () => {
+  const { mirror, pass, paths } = await synced(NAMES)
+  const { 'one.md': one } = mirror.notes
+  if (!one) throw new Error('one.md is not recorded')
+  for (const removed of [{}, { removed: true as const }]) {
+    mirror.notes['once.md'] = { ...one, ...removed }
+    await pass()
+    expect(await paths()).toEqual(NAMES)
+    expect(Object.keys(mirror.notes).sort()).toEqual(NAMES)
+  }
+})
+test('a note moved to another space in Orden leaves the first one, also where the root cannot be told from another', async () => {
+  const { token, drive, mirror, pass, paths } = await synced(NAMES, '')
+  drive.files.delete(full('one.md'))
+  expect(await movedHere(mirror, token, full('one.md'), '/Other/one.md')).toBe(true)
+  await pass()
+  await pass()
+  expect(await paths()).toEqual(['three.md', 'two.md'])
+  expect(drive.files.has(full('one.md'))).toBe(false)
+})
+describe('the root its notes were last seen in', () => {
+  test('sends every note deleted in it outside Orden, one or all of them', async () => {
+    for (const names of [NAMES, MANY]) {
+      const { drive, pass, paths } = await synced(names)
+      drive.files.delete(full(names[0] ?? ''))
+      await pass()
+      expect(await paths()).toEqual(names.slice(1))
+      drive.files.clear()
+      await pass()
+      expect(await paths()).toEqual([])
+    }
+  })
+  test('is known from the first pass on, though it was empty then', async () => {
+    const { drive, mirror, pass, paths, elsewhere } = await synced([])
+    expect(mirror.rootId).toBe('drive')
+    await elsewhere('first.md')
+    await pass()
+    drive.files.clear()
+    await pass()
+    expect(await paths()).toEqual([])
+  })
+  test('emptied while the account would not take the deletes, and gone since, has none sent', async () => {
+    const { drive, pass, paths } = await synced(NAMES)
+    refusing = true
+    world.at.drive = driveOf('mount point')
+    await pass()
+    refusing = false
+    await pass()
+    expect(await paths()).toEqual(NAMES)
+    world.at.drive = drive
+    await pass()
+    expect(await paths()).toEqual(NAMES)
+  })
+})
+describe('a note a person deleted in Orden', () => {
+  test('is deleted in the account whatever the root is, also the last one, and after a restart', async () => {
+    for (const known of [true, false]) {
+      const { drive, mirror, pass, paths } = await synced([...NAMES, 'Old/kept.md'])
+      expect(removedHere(mirror, full('Old'))).toBe(true)
+      for (const name of NAMES) expect(removedHere(mirror, full(name))).toBe(true)
+      drive.files.clear()
+      const kept = readMirror(ROOT, JSON.parse(JSON.stringify(mirror)))
+      if (!kept) throw new Error('the mirror was not read back')
+      if (!known) delete kept.rootId
+      await pass(kept)
+      expect(await paths()).toEqual([])
+    }
+  })
+  test('is not deleted once that is undone, though the drive goes', async () => {
+    const { mirror, pass, paths } = await synced(['one.md'])
+    removedHere(mirror, full('one.md'))
+    expect(backHere(mirror, full('one.md'))).toBe(true)
+    world.at.drive = driveOf('mount point')
+    await pass()
+    expect(await paths()).toEqual(['one.md'])
+  })
+  test('is still a deleted one when it is all the space held and the drive is another', async () => {
+    const { mirror, token, elsewhere, pass, paths } = await synced(['one.md'])
+    removedHere(mirror, full('one.md'))
+    await elsewhere('new.md')
+    world.at.drive = driveOf('mount point')
+    await pull(mirror, token, NOBODY)
+    expect(world.at.drive.files.size).toBe(0)
+    expect(mirror.rootId).toBe('drive')
+    await pass()
+    expect(await paths()).toEqual(['new.md'])
+  })
+  test('and a PDF too, after a restart and with the drive gone', async () => {
+    const { mirror, pass } = await synced(['one.md', 'paper.pdf', 'two.pdf'])
+    removedHere(mirror, full('paper.pdf'))
+    const kept = readMirror(ROOT, JSON.parse(JSON.stringify(mirror)))
+    if (!kept) throw new Error('the mirror was not read back')
+    world.at.drive = driveOf('mount point')
+    await pass(kept)
+    expect(manifest).toEqual(['two.pdf'])
+  })
+  test('that is back is not deleted when the drive goes', async () => {
+    const { mirror, pass, paths } = await synced(NAMES)
+    removedHere(mirror, full('one.md'))
+    await pass()
+    world.at.drive = driveOf('copy', ['two.md'])
+    await pass()
+    expect(await paths()).toEqual(NAMES)
+  })
+})
+test('a drive whose notes an earlier version deleted in the account sends them up again, changed words too', async () => {
+  const { token, drive, mirror, pass, live, paths } = await synced(NAMES)
+  for (const { id } of await live()) await call(env, `/v1/notes/${id}`, { token, method: 'DELETE' })
+  mirror.notes = {}
+  drive.files.set(full('two.md'), 'written while the space was away\n')
+  await pass()
+  await pass()
+  expect(await paths()).toEqual(NAMES)
+  expect(Object.fromEntries(drive.files)).toEqual({
+    [full('one.md')]: words('one.md'),
+    [full('three.md')]: words('three.md'),
+    [full('two.md')]: 'written while the space was away\n',
+  })
+})
+const chance = (seed: number) => {
+  let at = seed
+  return (below: number) => {
+    at = (Math.imul(at, 1103515245) + 12345) & 0x7fffffff
+    return (at >> 8) % below
+  }
+}
+test.each(STEPS.slice(0, 24))(
+  'whatever a person does while the drive comes and goes, every word they did not delete stays (run %i)',
+  async (seed) => {
+    const pick = chance(seed)
+    const reads = seed % 4 === 0
+    const names = MANY.slice(0, 2 + pick(5))
+    const { token, drive, mirror, live, elsewhere } = await synced(
+      [...names, 'paper.pdf'],
+      seed % 5 === 0 ? '' : 'drive',
+    )
+    const made = await call<{ space: { id: string } }>(env, '/v1/spaces', { token, body: { name: 'Other' } })
+    const second = newMirror(made.json.space.id, '/Other')
+    if (reads) delete mirror.rootId
+    const pass = async (which: Mirror) => {
+      await pull(which, token, NOBODY)
+      if (!reads) await push(which, token, NOBODY)
+    }
+    const said = async () => {
+      const notes = [...(await live()), ...(await live(second.spaceId))]
+      return await Promise.all(
+        notes.map(async ({ id }) => (await call<{ content: string }>(env, `/v1/notes/${id}`, { token })).json.content),
+      )
+    }
+    const stays = new Set(names.map(words))
+    const deleted = new Set<string>()
+    const doing: Promise<unknown>[] = []
+    const acts: ((path: string, text: string, step: number) => void)[] = [
+      (path, text, step) => {
+        const to = full(`renamed ${String(step)}.md`)
+        drive.files.delete(path)
+        drive.files.set(to, text)
+        doing.push(movedHere(mirror, token, path, to))
+      },
+      (path, text) => {
+        const to = `/Other/${path.slice(ROOT.length + 1)}`
+        drive.files.delete(path)
+        world.at.other.files.set(to, text)
+        doing.push(movedHere(mirror, token, path, to))
+      },
+      (path) => {
+        removedHere(mirror, path)
+        backHere(mirror, path)
+      },
+    ]
+    for (let step = 0; step < 10; step += 1) {
+      const act = acts[pick(acts.length)]
+      const which = pick(50)
+      const acting = {
+        after: 1 + pick(30),
+        run: () => {
+          const files = [...drive.files].filter(([path]) => path.endsWith('.md'))
+          const [path, text] = files[which % Math.max(1, files.length)] ?? []
+          if (path && text !== undefined && world.at.drive === drive) act?.(path, text, step)
+        },
+      }
+      const going = { after: 1 + pick(30), run: () => (world.at.drive = driveOf('mount point')) }
+      const back = { after: 1 + pick(30), run: () => (world.at.drive = drive) }
+      world.at.due = [...(reads ? [] : [acting]), ...(pick(2) ? [going, ...(pick(2) ? [back] : [])] : [])]
+      if (reads || !pick(3)) {
+        await elsewhere(`far ${String(step)}.md`)
+        stays.add(words(`far ${String(step)}.md`))
+      }
+      for (const one of [mirror, second, mirror]) await pass(one)
+      world.at.due = []
+      await Promise.all(doing.splice(0))
+      for (const one of [second, mirror]) await pass(one)
+      const now = await said()
+      for (const text of stays) expect(now, `step ${String(step)}`).toContain(text)
+      expect(manifest).toEqual(['paper.pdf'])
+      world.at.drive = pick(3) ? drive : world.at.drive
+      const [path, text] = [...world.at.drive.files].find(([one]) => one.endsWith('.md')) ?? []
+      if (!reads && path && text && !pick(4) && removedHere(mirror, path)) {
+        drive.files.delete(path)
+        stays.delete(text)
+        deleted.add(text)
+      }
+    }
+    world.at.drive = drive
+    for (let round = 0; round < 3; round += 1) for (const one of [second, mirror]) await pass(one)
+    const now = await said()
+    expect([...stays].filter((text) => !now.includes(text))).toEqual([])
+    expect(now.filter((text) => deleted.has(text))).toEqual([])
+    const here = [...drive.files, ...world.at.other.files].filter(([path]) => path.endsWith('.md'))
+    expect(here.map(([, text]) => text).sort()).toEqual(now.sort())
+  },
+)
+describe('whatever happens to the root', () => {
+  test.each(Array.from({ length: 24 }, (_, seed) => seed + 1))(
+    'no note goes that nobody deleted, and one deleted in the known root does (run %i)',
+    async (seed) => {
+      const pick = chance(seed)
+      const names = MANY.slice(0, 1 + pick(14))
+      const { drive, mirror, pass, paths } = await synced(names)
+      const expected = new Set(names)
+      let made = 0
+      const roots: (() => Drive)[] = [
+        () => drive,
+        () => drive,
+        () => driveOf('mount point'),
+        () => ({ ...driveOf('mount point'), folders: new Set([full('Work')]) }),
+        () => driveOf('another drive', ['their.md']),
+        () => driveOf(`copy ${String(made++)}`, [...expected].slice(0, pick(expected.size + 1))),
+        () => driveOf(''),
+        () => driveOf(null),
+      ]
+      for (let step = 0; step < 16; step += 1) {
+        const here = world.at.drive
+        const [first] = [...here.files.keys()].filter((path) => path !== full('their.md'))
+        const next = roots[pick(roots.length)]?.() ?? drive
+        switch (pick(4)) {
+          case 0:
+            world.at.drive = next
+            break
+          case 1:
+            world.at.listing = () => (world.at.drive = next)
+            break
+          case 2: {
+            const name = first?.slice(ROOT.length + 1)
+            if (!first || !name || !mirror.notes[name]) break
+            here.files.delete(first)
+            if (here.id && mirror.rootId === here.id) {
+              await pass()
+              expected.delete(name)
+              expect(await paths()).not.toContain(name)
+            }
+            break
+          }
+          default: {
+            const name = first?.slice(ROOT.length + 1)
+            if (!first || !name || !removedHere(mirror, first)) break
+            here.files.delete(first)
+            expected.delete(name)
+            if (here.id && mirror.rootId === here.id) {
+              await pass()
+              expect(await paths()).not.toContain(name)
+            }
+          }
+        }
+        await pass()
+        expect(await paths()).toEqual(expect.arrayContaining([...expected]))
+      }
+    },
+  )
+})

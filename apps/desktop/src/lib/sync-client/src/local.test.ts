@@ -102,7 +102,7 @@ describe('a space used signed out', () => {
   test('whose folder could not be listed is not done with its first pass, and nothing is kept of it', async () => {
     const here = await signedOut()
     const { core } = here.engine
-    core.world.list = () => Promise.resolve(null)
+    Object.assign(core.world, { list: () => Promise.resolve(null) })
     const commit = vi.spyOn(core, 'commit')
     expect(await localFirst(core, spaceOf(here))).toBe(false)
     expect(commit).not.toHaveBeenCalled()

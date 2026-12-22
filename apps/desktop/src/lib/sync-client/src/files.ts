@@ -37,9 +37,9 @@ async function readBytes(
   const blobs = core.world.blobs
   if (!blobs || !entry.local_path) return null
   const full = core.world.join(space.row.root, entry.local_path)
-  if (((await blobs.size?.(full)) ?? 0) > LARGEST) return 'large'
-  const bytes = await blobs.read(full)
-  if (!bytes) return (await core.world.disk.exists(full)) ? 'unread' : null
+  if (((await space.disk.sizeOf(full)) ?? 0) > LARGEST) return 'large'
+  const bytes = await space.disk.readBytes(full)
+  if (!bytes) return (await space.disk.exists(full)) ? 'unread' : null
   if (bytes.byteLength > LARGEST) return 'large'
   return { bytes, hash: await blobs.hash(bytes) }
 }
@@ -139,7 +139,7 @@ export async function holdUnread(core: Core, space: SpaceState, making: Making):
     making.looked.add(op.id)
     const entry = space.entries.get(op.id)
     if (!entry?.local_path || (await core.doc(op.id))?.text()) continue
-    if ((await core.world.disk.look(core.world.join(space.row.root, entry.local_path))).kind !== 'unread') continue
+    if ((await space.disk.look(core.world.join(space.row.root, entry.local_path))).kind !== 'unread') continue
     making.held.add(op.id)
     readRefused(core, entry)
   }
@@ -206,7 +206,7 @@ export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[
   for (const op of ops) {
     const path = space.entries.get(op.id)?.local_path
     if (op.t !== 'create' || op.kind !== 'file' || !op.hash || !path) continue
-    if (await core.world.disk.exists(core.world.join(space.row.root, path))) lost.set(op.id, op.hash)
+    if (await space.disk.exists(core.world.join(space.row.root, path))) lost.set(op.id, op.hash)
   }
   const kept = await keptOf(core, space, lost.values())
   for (const [id, hash] of lost) if (kept?.has(hash)) lost.delete(id)
@@ -214,12 +214,12 @@ export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[
 }
 export async function settleFiles(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
   const blobs = core.world.blobs
-  if (!blobs || (core.world.there && !(await core.world.there(space)))) return true
+  if (!blobs || !(await space.disk.here())) return true
   for (const entry of [...space.entries.values()]) {
     if (entry.kind !== 'file' || entry.seq === null) continue
     const heardGone = entry.deleted && entry.local_path !== '' && core.touched.has(entry.id)
     if (entry.deleted && !heardGone) continue
-    if (core.isHeld(entry.id) || (!heardGone && !space.isLive(entry.id)) || space.leftAlone(entry.id)) continue
+    if (core.isHeld(entry.id) || (!heardGone && !space.isLive(entry.id)) || space.foreign(entry.id)) continue
     if (waitingCreate(space, entry.id)) continue
     const path = entry.local_path || space.placeOf(entry.id)
     if (!path) continue
@@ -284,7 +284,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       if (!entry.local_path) {
         const holder = space.at(path)
         if (holder && holder !== entry) continue
-        if (await core.world.disk.exists(full)) {
+        if (await space.disk.exists(full)) {
           await claimed(core, space, entry, path)
           continue
         }
@@ -309,13 +309,13 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
           await core.commit(holdFile(core, entry, meanwhile.hash))
           continue
         }
-      } else if (await core.world.disk.exists(full)) {
+      } else if (await space.disk.exists(full)) {
         await claimed(core, space, entry, path)
         continue
       }
       try {
-        await core.world.disk.mkdir(core.world.join(space.row.root, folderPath(path)))
-        await blobs.write(full, bytes)
+        await space.disk.mkdir(core.world.join(space.row.root, folderPath(path)))
+        await space.disk.writeBytes(full, bytes)
       } catch {
         continue
       }
@@ -330,7 +330,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
 export async function recoverLost(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
   const blobs = core.world.blobs
   if (!blobs?.have || core.world.now() - space.lostCheckedAt < LOST_EVERY) return true
-  if (core.world.there && !(await core.world.there(space))) return true
+  if (!(await space.disk.here())) return true
   space.lostCheckedAt = core.world.now()
   const inStep = [...space.entries.values()].filter(
     (entry) =>
@@ -341,7 +341,7 @@ export async function recoverLost(core: Core, space: SpaceState, alive: () => bo
       entry.file_key !== null &&
       entry.file_key === entry.written_hash &&
       space.isLive(entry.id) &&
-      !space.leftAlone(entry.id) &&
+      !space.foreign(entry.id) &&
       !core.isHeld(entry.id),
   )
   for (let from = 0; from < inStep.length; from += ASKED_AT_ONCE) {
@@ -443,7 +443,7 @@ async function readOnlyHere(core: Core, space: SpaceState, entry: EntryRow): Pro
   const path = entry.local_path
   try {
     const full = core.world.join(space.row.root, path)
-    await core.world.disk.remove(full, await core.world.disk.look(full))
+    await space.disk.remove(full, await space.disk.look(full))
   } catch {
     core.touched.add(entry.id)
     return false

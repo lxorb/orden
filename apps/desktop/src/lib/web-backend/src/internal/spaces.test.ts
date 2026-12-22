@@ -104,6 +104,8 @@ const disk = vi.hoisted(() => {
       case 'rehome_snapshots':
         rehomed.push(`${String(args.from)} -> ${String(args.to)}`)
         return 1
+      case 'root_identity':
+        return dirs.has(path) ? 'disk' : null
       case 'path_taken':
       case 'file_there':
         return files.has(path) || dirs.has(path)
@@ -467,6 +469,45 @@ describe('a space that is a folder', () => {
     const ws = await twinned((_, twin) => put(`${twin}/Later.md`, 'read the letter'))
     expect(ws.deleted).toEqual([])
     expect(ws.spaces).toHaveLength(2)
+  })
+  test('stays a folder when it shows nothing any more at the second look, as a drive that went does', async () => {
+    disk.dirs.add('/spaces/Notes')
+    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
+    const { ws, said } = workspace('/spaces/Notes')
+    const whole = disk.crate
+    ws.during = () => {
+      disk.files.delete('/spaces/Notes/Plan.md')
+      disk.crate = (command, args) => (command === 'root_identity' ? 'mount point' : whole(command, args))
+    }
+    try {
+      await convertAll(ws)
+      expect(said).toEqual([])
+      expect(ws.spaces[0]?.root).toBe('/spaces/Notes')
+      ws.during = () => undefined
+      disk.dirs.add('/spaces/Notes/Work')
+      const asked: string[] = []
+      disk.crate = (command, args) => {
+        asked.push(command)
+        return whole(command, args)
+      }
+      await convertAll(ws)
+      expect(asked, 'nothing is made for a folder that shows no file').not.toContain('copy_path')
+      expect(ws.spaces[0]?.root).toBe('/spaces/Notes')
+    } finally {
+      disk.crate = whole
+    }
+  })
+  test('has a note deleted from it between the two looks left out of the copy', async () => {
+    disk.dirs.add('/spaces/Notes')
+    disk.files.set('/spaces/Notes/Plan.md', 'ship it')
+    disk.files.set('/spaces/Notes/Old.md', 'old')
+    const { ws } = workspace('/spaces/Notes')
+    ws.during = () => disk.files.delete('/spaces/Notes/Old.md')
+    await convertAll(ws)
+    const root = '/spaces/.orden/Notes/Notes'
+    expect(ws.spaces[0]?.root).toBe(root)
+    expect(await call('path_exists', { path: `${root}/Plan.md` })).toBe(true)
+    expect(await call('path_exists', { path: `${root}/Old.md` })).toBe(false)
   })
   test('is copied whole, checked, and moved to its new root; the folder stays as it was', async () => {
     const { convertAll } = await import('./convert')

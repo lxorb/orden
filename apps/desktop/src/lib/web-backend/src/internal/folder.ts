@@ -59,6 +59,7 @@ export interface InternalWorld {
 }
 interface Written {
   index: 1
+  id?: string
   gen: number
   paths: Record<string, InternalEntry>
   trash: InternalTrashed[]
@@ -118,11 +119,12 @@ function readIndex(bytes: Uint8Array | null): Written | 'torn' | 'foreign' | nul
       })
     }
   }
-  return { index: 1, gen: said.gen, paths, trash }
+  return { index: 1, ...(typeof said.id === 'string' ? { id: said.id } : {}), gen: said.gen, paths, trash }
 }
 export class InternalFolder {
   private paths = new Map<string, Named>()
   private trashed: InternalTrashed[] = []
+  private id: string | undefined
   private gen = 0
   private holding: 0 | 1 = 1
   private stale = true
@@ -178,6 +180,7 @@ export class InternalFolder {
     const newest = a && (!b || a.gen >= b.gen) ? a : b
     this.paths.clear()
     this.trashed = []
+    this.id = newest?.id
     this.gen = newest?.gen ?? 0
     this.holding = newest === a && a ? 0 : 1
     for (const [path, entry] of Object.entries(newest?.paths ?? {})) {
@@ -215,6 +218,7 @@ export class InternalFolder {
       await this.fresh()
       const paths = new Map(this.paths)
       const trashed = [...this.trashed]
+      const { id } = this
       const changes = await change()
       if (changes === null) return
       try {
@@ -222,6 +226,7 @@ export class InternalFolder {
       } catch (error) {
         this.paths = paths
         this.trashed = trashed
+        this.id = id
         throw error
       }
       this.channel?.post({ gen: this.gen, changes })
@@ -232,6 +237,7 @@ export class InternalFolder {
   private async persist(turn: Writes) {
     const written: Written = {
       index: 1,
+      ...(this.id === undefined ? {} : { id: this.id }),
       gen: this.gen + 1,
       paths: Object.fromEntries([...this.paths.values()].map(({ path, entry }) => [path, entry])),
       trash: this.trashed,
@@ -263,6 +269,17 @@ export class InternalFolder {
     this.channel?.close()
     this.listeners.clear()
     this.readers.clear()
+  }
+  async identity(): Promise<string | null> {
+    await this.fresh()
+    if (this.id === undefined) {
+      await this.change(() => {
+        if (this.id !== undefined) return null
+        this.id = this.world.key()
+        return []
+      })
+    }
+    return this.id ?? null
   }
   async at(path: string): Promise<InternalEntry | null> {
     await this.fresh()

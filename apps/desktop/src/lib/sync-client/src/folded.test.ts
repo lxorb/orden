@@ -32,6 +32,7 @@ async function settled(disk: MemoryDisk, rows: EntryRow[]) {
   const space = new SpaceState({ space_id: 's', root: ROOT, cursor: 9, role: 'owner', store: null }, rows, [], 'd', {
     platform: 'linux',
     foldsCase: false,
+    disk,
   } as never)
   foldedInto(space, 'm', 't')
   const core = {

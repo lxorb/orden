@@ -44,7 +44,8 @@ async function lookAt(path: string): Promise<void> {
     windows.say('words', { path, text: disk })
   })
 }
-async function told(op: FileOp) {
+async function told(seen: FileOp) {
+  const op: FileOp = { ...seen, outside: true }
   windows.say('file-op', { op })
   await workspace.fileOps.tell({ ...op, heard: true, watched: true })
 }

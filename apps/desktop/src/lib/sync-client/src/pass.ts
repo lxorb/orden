@@ -438,7 +438,7 @@ export async function madeAnew(core: Core, space: SpaceState, id: string): Promi
   if (!entry?.local_path || entry.seq !== null) return []
   const path = entry.local_path
   const full = core.world.join(space.row.root, path)
-  const seen = holdsDocument(entry.kind) ? await core.world.disk.look(full) : null
+  const seen = holdsDocument(entry.kind) ? await space.disk.look(full) : null
   if (seen && seen.kind !== 'text') return []
   const text = seen?.text
   space.entries.delete(id)
@@ -456,7 +456,7 @@ async function remade(core: Core, space: SpaceState, id: string): Promise<Change
   const entry = space.entries.get(id)
   if (!entry?.local_path) return []
   const full = core.world.join(space.row.root, entry.local_path)
-  const seen = holdsDocument(entry.kind) ? await core.world.disk.look(full) : null
+  const seen = holdsDocument(entry.kind) ? await space.disk.look(full) : null
   if (seen && seen.kind !== 'text') return []
   const text = seen?.text
   const path = entry.local_path
@@ -573,11 +573,11 @@ function sure(space: SpaceState): EntryRow[] {
   return back
 }
 export async function settleDisk(core: Core, space: SpaceState, sending = false) {
-  if (core.world.there && !(await core.world.there(space))) return
+  if (!(await space.disk.here())) return
   const forgets: Change[] = []
   const emptied = [...space.emptied].join('\n')
   const moved = await settle(space, {
-    disk: core.world.disk,
+    disk: space.disk,
     join: (folder, path) => core.world.join(folder, path),
     keeps: (id) =>
       core.hasPending(id) ||
@@ -595,7 +595,8 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
   }
   await core.commit([...core.entryChanges(moved), ...forgets, ...placed])
   if (moved.length) core.events.placed?.({ moved: moved.length })
-  if (space.emptied.size) await emptiedGone(space, core.world.disk, (root, path) => core.world.join(root, path))
+  if (space.emptied.size && (await space.disk.here()))
+    await emptiedGone(space, space.disk, (root, path) => core.world.join(root, path))
   if ([...space.emptied].join('\n') !== emptied) await core.commit([put('meta', emptiedRow(space.id, space.emptied))])
 }
 function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
@@ -645,7 +646,7 @@ async function pullDocs(
   alive: () => boolean,
   only?: ReadonlySet<string>,
 ): Promise<number | null> {
-  if (core.world.there && !(await core.world.there(space))) return 0
+  if (!(await space.disk.here())) return 0
   await core.commit([...(await cameBackUnsent(core, space)), ...(await unfiled(core, space))])
   const due = [...space.entries.values()].filter(
     (entry) => (!only || only.has(entry.id)) && pullable(core, space, entry),
@@ -806,12 +807,12 @@ async function handedOver(core: Core, space: SpaceState, mine: string): Promise<
   const path = space.entries.get(mine)?.local_path
   if (path) {
     const full = core.world.join(space.row.root, path)
-    const seen = await core.world.disk.look(full)
+    const seen = await space.disk.look(full)
     if (seen.kind === 'unread') return null
     if (seen.kind === 'text') {
       if ((await core.world.digest(unixLines(seen.text))) !== space.entries.get(mine)?.written_hash) return null
       try {
-        await core.world.disk.remove(full, seen)
+        await space.disk.remove(full, seen)
       } catch (error) {
         if (error instanceof ChangedSince) return null
         throw error

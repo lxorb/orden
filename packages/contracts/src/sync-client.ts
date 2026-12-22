@@ -96,6 +96,7 @@ export type SyncFileOp = (
 ) & {
   heard?: true
   watched?: true
+  outside?: true
 }
 export type SyncFileDoer = (op: SyncFileOp, run: () => Promise<unknown>) => Promise<void>
 export interface SyncPositioned {

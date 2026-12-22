@@ -155,7 +155,7 @@ export class HeldList implements HeldNotes {
       changes.push(...keepLosers(core, space, id, { local: false, remote: true }, local, remote))
     } else {
       if (entry.local_path) {
-        await core.world.disk.keep(core.world.join(space.row.root, entry.local_path), local)
+        await space.disk.keep(core.world.join(space.row.root, entry.local_path), local)
       }
       changes.push(...keepLosers(core, space, id, { local: true, remote: false }, local, remote))
       if (against.t === 'moved') {
@@ -191,10 +191,10 @@ export class HeldList implements HeldNotes {
       entry.written_hash = shown
       core.touched.add(entry.id)
     } else if (answer === 'theirs') {
-      if (entry.local_path) await core.world.disk.remove(full, await core.world.disk.look(full))
+      if (entry.local_path) await space.disk.remove(full, await space.disk.look(full))
     } else {
       const path = await copyPath(core, space, entry.name, folderOf(entry.local_path))
-      await core.world.disk.move(full, core.world.join(space.row.root, path), 'file')
+      await space.disk.move(full, core.world.join(space.row.root, path), 'file')
       changes.push(...(await made(core, space, { path, folder: false, kind: entry.kind as EntryKind })).changes)
       copy = core.world.join(space.row.root, path)
     }
@@ -212,7 +212,7 @@ export async function copyPath(core: Core, space: SpaceState, name: string, fold
     const suffix = counter === 1 ? '' : ` ${String(counter)}`
     const path = joined(folder, `${stem} (${device})${suffix}${extension}`)
     if (space.at(path)) continue
-    if ((await core.world.disk.look(core.world.join(space.row.root, path))).kind === 'gone') return path
+    if ((await space.disk.look(core.world.join(space.row.root, path))).kind === 'gone') return path
   }
 }
 export async function writeCopy(
@@ -225,7 +225,7 @@ export async function writeCopy(
   for (let tries = 1; ; tries += 1) {
     const path = await copyPath(core, space, name, folder)
     try {
-      await core.world.disk.write(core.world.join(space.row.root, path), text, { kind: 'gone' })
+      await space.disk.write(core.world.join(space.row.root, path), text, { kind: 'gone' })
       return path
     } catch (error) {
       if (!(error instanceof ChangedSince) || tries === 2) throw error

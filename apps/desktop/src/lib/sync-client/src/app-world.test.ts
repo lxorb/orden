@@ -11,7 +11,7 @@ const asked: { command: string; raw: boolean | undefined }[] = []
 const trees = new Map<string, unknown>()
 const deleted: string[] = []
 const saved: unknown[][] = []
-const rootIs: { there: boolean; mounted: boolean | null } = { there: true, mounted: false }
+const rootIs: { id: string | null; leaves?: boolean } = { id: 'disk' }
 const host = { native: false, desktop: false, unsure: false, full: false }
 const made: string[] = []
 vi.mock('../../platform/src/tauri', () => ({
@@ -36,6 +36,7 @@ vi.mock('../../platform/src/tauri', () => ({
       if (!held) return Promise.resolve('changed')
     }
     if (command === 'create_folder') return Promise.resolve(void made.push(path))
+    if (rootIs.leaves && (command === 'write_note' || command === 'write_bytes')) rootIs.id = 'mount point'
     if (command === 'write_note') {
       notes.set(path, (args as { content: string }).content)
       return Promise.resolve()
@@ -73,10 +74,7 @@ vi.mock('../../platform/src/tauri', () => ({
       if (path.endsWith('.pdf') && (args as { alone?: boolean }).alone !== true) notes.delete(`${path}.highlights.json`)
       return Promise.resolve({ id: `trash:${path}` })
     }
-    if (command === 'root_there') return Promise.resolve(path === '/s' && rootIs.there)
-    if (command === 'root_mounted') {
-      return rootIs.mounted === null ? Promise.reject(new Error('no device')) : Promise.resolve(rootIs.mounted)
-    }
+    if (command === 'root_identity') return Promise.resolve(path === '/s' ? rootIs.id : null)
     if (command === 'file_stamp') return Promise.resolve(null)
     if (command === 'read_tree') {
       const root = (args as { root?: string }).root ?? ''
@@ -106,12 +104,12 @@ vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   scanSpace: () => Promise.reject(new Error('could not put back /s/.Plan.md.7-0.orden.aside')),
 }))
-const { appWorld } = await import('./app-world')
+const { appWorld } = await import('./api')
+const { RootDisk } = await import('./root-disk')
 const GONE = { kind: 'gone' } as const
 const { invoke, look, oneWriteAt } = await import('../../platform/src/api')
 beforeEach(() => {
-  rootIs.there = true
-  rootIs.mounted = false
+  rootIs.id = 'disk'
   notes.clear()
   notes.set('/s/Plan.md', '# Plan\n')
   renames.length = 0
@@ -403,35 +401,42 @@ describe('a note removed for good', () => {
   })
 })
 describe('a space whose folder is not there', () => {
-  const into = (mounted: boolean) =>
-    appWorld(() => null, {
+  const into = (rootId: string | null) => {
+    const world = appWorld(() => null, {
       written: () => undefined,
       holdingWrites: (_from: string, run: () => Promise<void>) => run(),
       moved: () => Promise.resolve(),
       gone: () => Promise.resolve(),
-      spaceOf: (path: string) => (path.startsWith('/s/') ? { row: { root: '/s' }, mounted } : null),
-    } as unknown as Parameters<typeof appWorld>[1])
+    })
+    return new RootDisk({ ...world, drives: true }, { row: { root: '/s' }, rootId })
+  }
   test('has nothing written, made, moved or removed in it, until it is there', async () => {
-    rootIs.there = false
-    const { disk, blobs } = into(false)
+    rootIs.id = null
+    const disk = into('disk')
     const refused = '/s is not there'
     await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow(refused)
     await expect(disk.mkdir('/s/Trip')).rejects.toThrow(refused)
     await expect(disk.move('/s/Plan.md', '/s/Moved.md', 'file')).rejects.toThrow(refused)
     await expect(disk.remove('/s/Plan.md', await disk.look('/s/Plan.md'))).rejects.toThrow(refused)
-    await expect(blobs?.write('/s/cat.png', new Uint8Array([1])) ?? Promise.resolve()).rejects.toThrow(refused)
+    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]))).rejects.toThrow(refused)
     expect([...notes.keys()]).toEqual(['/s/Plan.md'])
-    rootIs.there = true
+    rootIs.id = 'disk'
     await disk.write('/s/New.md', 'words', GONE)
     expect(notes.get('/s/New.md')).toBe('words')
   })
-  test('that was a mount point is there only while it is one', async () => {
-    const { disk } = into(true)
-    rootIs.mounted = false
+  test('that goes as it is written to has nothing written down as in it', async () => {
+    const disk = into('disk')
+    rootIs.leaves = true
     await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow('/s is not there')
-    rootIs.mounted = null
+    rootIs.id = 'disk'
+    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]))).rejects.toThrow('/s is not there')
+    rootIs.leaves = false
+  })
+  test('is not there while another folder is at its path, or before a look at it', async () => {
+    const disk = into('drive')
     await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow('/s is not there')
-    rootIs.mounted = true
+    await expect(into(null).write('/s/New.md', 'words', GONE)).rejects.toThrow('/s is not there')
+    rootIs.id = 'drive'
     await disk.write('/s/New.md', 'words', GONE)
     expect(notes.get('/s/New.md')).toBe('words')
   })

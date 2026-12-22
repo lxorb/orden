@@ -64,6 +64,7 @@ export async function testDevice(making: Making): Promise<TestDevice> {
       foldsCase: true,
       platform: 'other',
       ...(making.lazy ? { lazy: true } : {}),
+      rootIdentity: () => Promise.resolve('disk'),
       list: (at) => {
         const listed: { path: string; dir: boolean }[] = []
         for (const folder of disk.folders) {

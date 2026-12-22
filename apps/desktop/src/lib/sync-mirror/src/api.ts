@@ -1,12 +1,14 @@
 import { account } from '../../accounts/src/api'
 export { type Answer, type Clash, type ConflictRule, conflictRule, DEFAULT_RULE } from './conflicts'
 export {
+  backHere,
   type Mirror,
   MIRRORS_KEY,
   mirrorsFor,
   type Moving,
   newMirror,
   readMirror,
+  removedHere,
   savedRecord,
   type Tracked,
   type Untold,

@@ -116,7 +116,7 @@ macro_rules! commands {
             orden_notes::space_watch::working_scan,
             orden_notes::space_watch::file_identity,
             orden_notes::space_watch::root_there,
-            orden_notes::space_watch::root_mounted,
+            orden_notes::space_watch::root_identity,
             $($desktop)*
         ]
     };
@@ -1685,7 +1685,7 @@ mod space_locks {
         "working_watch",
         "working_unwatch",
         "root_there",
-        "root_mounted",
+        "root_identity",
         "file_identity",
         "spaces_root",
         "list_spaces",

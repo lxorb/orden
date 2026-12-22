@@ -31,11 +31,12 @@ import { claimed, restNoLonger, waitsForBytes } from './files'
 import { foldIn, hashWritten } from './ingest'
 import { away, awayUnder, keepingChange, type LettingGo, trim, used, usedChanges } from './keeping'
 import { isLocal, localPass } from './local'
-import { type SpaceState, windowsPath } from './places'
+import { hiddenPath, type SpaceState, windowsPath } from './places'
 import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
 import { project, wrote } from './project'
 import { keepLosers, rejoin } from './rejoin'
 import { againstBytes } from './records'
+import { type Absent, judgeMissing } from '../../platform/src/api'
 import { type Change, type EntryRow, type SyncStore } from './store'
 import { type World, wordsToKeep } from './world'
 
@@ -116,7 +117,10 @@ export class Engine implements AskedEngine {
     const space = this.core.spaces.get(spaceId)
     if (!space) return null
     try {
-      return await this.core.use(() => (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space)))
+      return await this.core.use(async () => {
+        await this.takenUp(space)
+        return await (isLocal(space.id) ? localPass(this.core, space) : pass(this.core, space))
+      })
     } finally {
       if (this.core.held.size || this.held.notes.length) await this.held.refresh()
     }
@@ -302,7 +306,7 @@ export class Engine implements AskedEngine {
     const { world } = this.core
     for (const one of left) {
       const rest = one.local_path.slice(was.path.length)
-      await world.disk.move(
+      await now.space.disk.move(
         world.join(was.space.row.root, one.local_path),
         world.join(now.space.row.root, `${now.path}${rest}`),
         'file',
@@ -342,6 +346,7 @@ export class Engine implements AskedEngine {
   private async make(path: string, folder: boolean, text?: string, mergeable?: string): Promise<string | null> {
     const placed = this.placed(path)
     if (!placed) return null
+    if (placed.space.rootId === null) await this.takenUp(placed.space)
     const there = placed.space.at(placed.path)
     if (there) {
       if (mergeable !== undefined) await this.core.commit(mergeableAfter(placed.space, there, mergeable))
@@ -368,22 +373,23 @@ export class Engine implements AskedEngine {
     const was = this.placed(from)
     const now = this.placed(to)
     if (!was || !now) return
+    if (now.space.rootId === null) await this.takenUp(now.space)
     if (await this.heldPaper(to)) {
-      await this.remove(from)
+      await this.remove(from, 'person')
       return
     }
     if (was.space !== now.space) {
       if (!(await this.carryAway(was, now))) {
         const kind = was.space.at(was.path)?.kind === 'folder' ? 'folder' : 'file'
-        await this.core.world.disk.move(to, from, kind)
+        await was.space.disk.move(to, from, kind)
         return
       }
       const inside = atOrUnder(was.space, was.path)
         .map((entry) => ({ kind: entry.kind, rest: entry.local_path.slice(was.path.length) }))
         .sort((a, b) => a.rest.split('/').length - b.rest.split('/').length)
-      await this.remove(from)
+      await this.remove(from, 'person')
       if (!inside.length) {
-        const seen = await this.core.world.disk.look(to)
+        const seen = await now.space.disk.look(to)
         switch (seen.kind) {
           case 'text':
             await this.make(to, false, seen.text)
@@ -391,7 +397,7 @@ export class Engine implements AskedEngine {
           case 'gone':
             break
           case 'unread':
-            await this.make(to, await this.folderAt(to))
+            await this.make(to, await now.space.disk.folder(to).catch(() => false))
             break
           default:
             absurd(seen)
@@ -402,13 +408,17 @@ export class Engine implements AskedEngine {
         if (one.kind === 'folder') await this.make(path, true)
         else if (!holdsDocument(one.kind)) await this.make(path, false)
         else {
-          const kept = await wordsToKeep(this.core.world.disk, path)
+          const kept = await wordsToKeep(now.space.disk, path)
           if (kept) await this.make(path, false, kept.text)
         }
       }
       return
     }
-    await this.core.commit(moved(this.core, was.space, was.path, now.path))
+    const entry = was.space.at(was.path)
+    const here = !entry || (await was.space.disk.here())
+    await this.core.commit(
+      here ? moved(this.core, was.space, was.path, now.path) : intended(this.core, was.space, entry, now.path),
+    )
     await this.settle(was.space)
   }
   async moving(from: string, to: string, run: () => Promise<void>): Promise<void> {
@@ -434,7 +444,9 @@ export class Engine implements AskedEngine {
         await this.core.use(() => this.core.commit(intended(this.core, space, entry, was.path, name)))
         throw error
       }
-      await this.core.use(() => this.core.commit(carried(space, was.path, now.path)))
+      await this.core.use(async () => {
+        if (await space.disk.here()) await this.core.commit(carried(space, was.path, now.path))
+      })
     } finally {
       release()
     }
@@ -455,9 +467,9 @@ export class Engine implements AskedEngine {
     const placed = this.placed(path)
     const release = this.handle(placed ? atOrUnder(placed.space, placed.path) : [], [path])
     try {
-      const hash = placed && !this.core.firsts.has(placed.space.id) ? await this.hashAt(path) : ''
+      const hash = placed && !this.core.firsts.has(placed.space.id) ? await this.hashAt(placed.space, path) : ''
       const back = await run()
-      await this.core.use(() => this.remove(path, typeof back === 'string' ? back : undefined, hash))
+      await this.core.use(() => this.remove(path, 'person', typeof back === 'string' ? back : undefined, hash))
     } finally {
       release()
     }
@@ -501,15 +513,62 @@ export class Engine implements AskedEngine {
     }
     return false
   }
-  private async folderAt(path: string): Promise<boolean> {
-    return (await this.core.world.disk.folder?.(path).catch(() => false)) ?? false
-  }
   private async heldPaper(path: string): Promise<boolean> {
     const holder = holderOf(path)
-    return holder !== null && (await this.core.world.disk.look(holder)).kind === 'text'
+    return holder !== null && (await this.placed(path)?.space.disk.look(holder))?.kind === 'text'
   }
   removed(path: string, back?: string): Promise<void> {
-    return this.core.use(() => this.remove(path, back))
+    return this.core.use(() => this.remove(path, 'person', back))
+  }
+  missing(path: string, by: Absent): Promise<void> {
+    return this.core.use(() => this.remove(path, by))
+  }
+  rooted(space: SpaceState): Promise<boolean> {
+    return this.core.use(() => this.takenUp(space, true))
+  }
+  private async takenUp(space: SpaceState, scanning = false): Promise<boolean> {
+    const again = scanning && space.rootId === ''
+    if (!again && (await space.disk.here())) return true
+    if (!this.core.firsts.has(space.id)) return false
+    const { root } = space.row
+    if (!scanning && space.rootId !== null) {
+      const now = await space.disk.lookedAt(() => Promise.resolve(true))
+      judgeMissing(root, space.rootId, now?.now ?? null, 1, 0)
+      return false
+    }
+    const full = (entry: EntryRow) => this.core.world.join(root, entry.local_path)
+    const known = [...space.entries.values()].filter(
+      (entry) => entry.local_path && !entry.deleted && !hiddenPath(entry.local_path) && !space.foreign(entry.id),
+    )
+    const files = known.filter((entry) => entry.kind !== 'folder')
+    const look = await space.disk.lookedAt(async (disk) => {
+      const listed = await disk.holds(root)
+      const names =
+        listed && new Set(listed.map((path) => space.key(relative(root, path, this.core.world.foldsCase) ?? '')))
+      const found = new Set<EntryRow>()
+      for (const entry of files) {
+        const there = names
+          ? names.has(space.key(entry.local_path))
+          : entry.kind === 'file'
+            ? (await disk.sizeOf(full(entry))) !== null
+            : (await disk.look(full(entry))).kind === 'text'
+        if (there) found.add(entry)
+      }
+      const missing: EntryRow[] = []
+      if (!found.size && !again) return { found, missing }
+      for (const entry of known) {
+        if (found.has(entry) || this.ownWork(full(entry)) || (await disk.exists(full(entry)))) continue
+        missing.push(entry)
+      }
+      return { found, missing }
+    })
+    const verdict = judgeMissing(root, space.rootId, look?.now ?? null, files.length, look?.seen.found.size ?? 0)
+    if (!look || verdict === 'waits') return false
+    if (verdict !== 'adopts') return true
+    for (const entry of look.seen.missing) entry.local_path = ''
+    space.changed()
+    await this.core.commit([...this.core.entryChanges(look.seen.missing), ...this.core.rootSeen(space, look.now)])
+    return true
   }
   restored(path: string, back: string): Promise<boolean> {
     return this.core.use(async () => {
@@ -522,23 +581,23 @@ export class Engine implements AskedEngine {
       return true
     })
   }
-  private async hashAt(path: string): Promise<string> {
+  private async hashAt({ disk }: SpaceState, path: string): Promise<string> {
     const world = this.core.world
     if (!holdsDocument(kindOfName(path))) {
-      const bytes = world.blobs ? await world.blobs.read(path) : null
+      const bytes = await disk.readBytes(path)
       return bytes && world.blobs ? world.blobs.hash(bytes) : ''
     }
-    const seen = await world.disk.look(path)
+    const seen = await disk.look(path)
     return seen.kind === 'text' ? world.digest(unixLines(seen.text)) : ''
   }
-  private async remove(path: string, back?: string, hash = ''): Promise<void> {
+  private async remove(path: string, by: 'person' | Absent, back?: string, hash = ''): Promise<void> {
     const placed = this.placed(path)
     if (!placed) return
-    if (await this.core.world.disk.evicted(path)) return
+    if (await placed.space.disk.evicted(path)) return
     await hashWritten(this.core, atOrUnder(placed.space, placed.path))
     const { space } = placed
     const early = this.core.removedEarly(space.id, placed.path, { hash, id: space.at(placed.path)?.id ?? null })
-    await this.core.commit([...early, ...removed(this.core, space, placed.path, back)])
+    await this.core.commit([...early, ...removed(this.core, space, placed.path, by, back)])
     await this.settle(placed.space)
     await this.held.refresh()
   }
@@ -621,7 +680,7 @@ export class Engine implements AskedEngine {
     return this.core.use(async () => {
       const placed = this.placed(path)
       const entry = placed?.space.at(placed.path)
-      if (!entry) return
+      if (!placed || !entry || !(await placed.space.disk.here())) return
       if (entry.kind === 'file' && this.core.touched.has(entry.id)) {
         this.core.stampWaiting.set(entry.id, { mtime, size })
         return

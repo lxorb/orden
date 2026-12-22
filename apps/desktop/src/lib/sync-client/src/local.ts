@@ -29,9 +29,10 @@ export async function localFirst(
   carried: ReadonlyMap<string, string> = new Map(),
 ): Promise<boolean> {
   const life = core.life
-  const world = core.world
-  const everything = world.list ? await world.list(space.row.root) : []
-  if (everything === null) return false
+  const look = await space.disk.lookedAt((disk) => disk.list())
+  if (!look) return false
+  const seenRoot = core.rootSeen(space, look.now)
+  const everything = look.seen
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))
   const listing = everything
     .filter((one) => {
@@ -42,11 +43,11 @@ export async function localFirst(
   const changes: Change[] = []
   for (const one of listing) {
     if (core.life !== life) return false
-    const full = world.join(space.row.root, one.path)
+    const full = core.world.join(space.row.root, one.path)
     await core.oneAt(full, async () => {
       if (space.at(one.path)) return
       const document = !one.dir && holdsDocument(kindOfName(one.path))
-      const kept = document ? await wordsToKeep(world.disk, full) : {}
+      const kept = document ? await wordsToKeep(space.disk, full) : {}
       if (kept === null) return
       const text = kept.text
       const id = carried.get(space.key(one.path))
@@ -59,7 +60,8 @@ export async function localFirst(
       changes.push(...madeHere.changes)
     })
   }
-  await core.commit(changes)
+  if (!(await space.disk.here())) return false
+  await core.commit([...changes, ...seenRoot])
   return core.life === life
 }
 export async function localPass(core: Core, space: SpaceState): Promise<Passed> {

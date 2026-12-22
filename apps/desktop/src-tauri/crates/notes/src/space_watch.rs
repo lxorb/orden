@@ -235,8 +235,8 @@ pub fn root_there(app: AppHandle, path: String) -> Result<bool, String> {
     Ok(walk::folder_there(&openable(&app, &path)?))
 }
 #[tauri::command(async)]
-pub fn root_mounted(app: AppHandle, path: String) -> Result<Option<bool>, String> {
-    Ok(walk::mount_point(&openable(&app, &path)?))
+pub fn root_identity(app: AppHandle, path: String) -> Result<Option<String>, String> {
+    Ok(identity::root_identity(&openable(&app, &path)?))
 }
 #[tauri::command(async)]
 pub fn file_identity(app: AppHandle, path: String) -> Result<Option<String>, String> {

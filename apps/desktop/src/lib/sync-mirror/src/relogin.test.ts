@@ -55,6 +55,8 @@ const world = vi.hoisted(() => {
       case 'trash_item':
         here.disk.delete(path)
         return answer(undefined)
+      case 'root_identity':
+        return answer('disk')
       case 'read_tree': {
         const root = text(args.root)
         const children = [...here.disk.keys()]

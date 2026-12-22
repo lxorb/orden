@@ -39,7 +39,7 @@ function fromMirrors(): Synced {
 }
 async function deleted(token: string, id: string) {
   try {
-    await api.deleteNote(token, id)
+    await api.deleteNote(token, id, 'person')
   } catch (error) {
     if (fromServer(error) && (error.status === 403 || error.status === 404)) return
     log('warn', `sync: a conflict copy ${id} stayed on the account - ${String(error)}`)

@@ -83,14 +83,4 @@ describe('the first sync engine', () => {
     sync.start()
     expect(sync.tracked('/spaces/work/Plan.md')?.id).toBe('n1')
   })
-  test('rereading what was kept does not bring back the old place of a note that moved', () => {
-    const note = { id: 'n1', version: 2, hash: 'h' }
-    held.set('orden:mirrors', JSON.stringify(mirrorOf({ 'Later.md': note })))
-    sync.start()
-    held.set('orden:mirrors', JSON.stringify(mirrorOf({ 'Plan.md': note, 'Other.md': { ...note, id: 'n2' } })))
-    sync.reread()
-    expect(sync.tracked('/spaces/Work/Later.md')?.id).toBe('n1')
-    expect(sync.tracked('/spaces/Work/Plan.md')).toBeNull()
-    expect(sync.tracked('/spaces/Work/Other.md')?.id).toBe('n2')
-  })
 })

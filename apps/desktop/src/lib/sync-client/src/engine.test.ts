@@ -24,7 +24,7 @@ import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import { put, scan, StoreError, type Change } from './store'
-import { GONE_KEPT, numbersRow, wantedRow } from './records'
+import { GONE_KEPT, numbersRow, rootKey, wantedRow } from './records'
 import type { World } from './world'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 import * as Y from 'yjs'
@@ -71,6 +71,7 @@ async function device(
       store: null,
     }),
     put('meta', wantedRow(SPACE, new Map())),
+    put('meta', { key: rootKey(SPACE), value: 'disk' }),
   ]
   seeded.forEach((note, index) => {
     const confirmed = seedUpdate(note.id, 1, note.text)
@@ -136,7 +137,8 @@ async function device(
         join: (root, path) => `${root}/${path}`,
         foldsCase: true,
         platform: 'other',
-        there: () => Promise.resolve(made.there),
+        drives: true,
+        rootIdentity: () => Promise.resolve(made.there ? 'disk' : null),
       }
       made.engine = await Engine.start(world, store.open())
       return made.engine
@@ -921,7 +923,7 @@ describe('a held note', () => {
     await there.engine.pass(SPACE)
     await rewrite(here, 'Let us hold the whole release until every reviewer has signed off ')
     await here.engine.pass(SPACE)
-    const disk = here.engine.core.world.disk
+    const { disk } = here
     const write = disk.write.bind(disk)
     disk.write = async (path, text, was) => {
       if (path === `${ROOT}/Plan (d0)`) await here.disk.typed(path, 'made meanwhile\n')
@@ -1374,6 +1376,7 @@ describe('a move to another space', () => {
     await writing.write([
       put('spaces', { space_id: WORK, root: WORK_ROOT, cursor: 0, role: 'owner', store: null }),
       put('meta', wantedRow(WORK, new Map())),
+      put('meta', { key: rootKey(WORK), value: 'disk' }),
     ])
     await writing.cleanExit(true)
     await here.launch()
@@ -1938,6 +1941,7 @@ describe('two spaces whose folders differ only in case', () => {
     await core.commit(core.addSpace('shared', '/s/Notes', 'write'))
     await core.commit(core.addSpace('private', '/s/notes', 'owner'))
     const [shared, kept] = [core.spaces.get('shared'), core.spaces.get('private')]
+    for (const space of core.spaces.values()) await core.commit(core.rootSeen(space, 'disk'))
     await one.disk.typed('/s/notes/secret.md', 'private words')
     await one.engine.created('/s/notes/secret.md', false, 'private words')
     expect(one.engine.placed('/s/notes/secret.md')?.space.id).toBe('private')
@@ -2305,7 +2309,7 @@ describe('a note the account has started again on a new epoch', () => {
     expect(one.disk.files.get(`${ROOT}/Plan.md`)).toBe(await textOn(one.account, PLAN))
   })
 })
-describe("a space's folder that was a mount point", () => {
+describe('the root a space was last seen in', () => {
   test('is remembered on this device until a look says otherwise, and goes with the space', async () => {
     const made = await device()
     const space = () => {
@@ -2313,19 +2317,17 @@ describe("a space's folder that was a mount point", () => {
       if (!one) throw new Error('no space')
       return one
     }
-    expect(space().mounted).toBe(false)
-    await made.engine.core.mountSeen(space(), true)
-    made.engine.stop()
-    await made.launch()
-    expect(space().mounted).toBe(true)
-    await made.engine.core.mountSeen(space(), false)
-    made.engine.stop()
-    await made.launch()
-    expect(space().mounted).toBe(false)
-    await made.engine.core.mountSeen(space(), true)
+    made.engine.core.addSpace('later', '/device/later', 'owner')
+    expect(made.engine.core.spaces.get('later')?.rootId, 'not looked at yet').toBeNull()
+    for (const rootId of ['drive', '']) {
+      await made.engine.core.commit(made.engine.core.rootSeen(space(), rootId))
+      made.engine.stop()
+      await made.launch()
+      expect(space().rootId).toBe(rootId)
+    }
     await made.engine.core.commit(made.engine.core.forgetSpace(SPACE))
     const [meta] = await made.engine.store.read([scan('meta')])
-    expect(meta.map((row) => row.key)).not.toContain(`mount:${SPACE}`)
+    expect(meta.map((row) => row.key)).not.toContain(`root:${SPACE}`)
   })
 })
 describe('changes from another device to a space whose folder is not there', () => {
@@ -2361,46 +2363,6 @@ describe('changes from another device to a space whose folder is not there', () 
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(`From there. ${SEEDED[0]?.text ?? ''}`)
     expect(here.disk.files.get(`${ROOT}/Ideas.md`)).toBe(`From there. ${SEEDED[1]?.text ?? ''}`)
   }
-  test('are not written into a note whose file a folder that came back does not hold yet, and are once it does', async () => {
-    const account = new ReferenceAccount(new Clock(), SEEDED)
-    const here = await device(account, 'd0')
-    await changedThere(account)
-    const space = here.engine.core.spaces.get(SPACE)
-    if (space) space.unknown = { all: false, ids: new Set([PLAN, 'n2']) }
-    await here.engine.pass(SPACE)
-    expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
-    if (space) space.unknown = { all: false, ids: new Set() }
-    await here.engine.pass(SPACE)
-    landed(here)
-  })
-  test('a note moved out of a folder deleted there, whose file a folder that came back does not hold yet, waits for its file', async () => {
-    const account = new ReferenceAccount(new Clock(), SEEDED)
-    const here = await device(account, 'd0')
-    const there = await device(account, 'd1')
-    await there.disk.mkdir(`${ROOT}/Box`)
-    await there.engine.created(`${ROOT}/Box`, true)
-    await there.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Box/Plan.md`)
-    await there.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/Box/Plan.md`)
-    await there.engine.pass(SPACE)
-    await here.engine.pass(SPACE)
-    const space = here.engine.core.spaces.get(SPACE)
-    expect(space?.entries.get(PLAN)?.local_path).toBe('Box/Plan.md')
-    await there.disk.move(`${ROOT}/Box/Plan.md`, `${ROOT}/Plan.md`)
-    await there.engine.moved(`${ROOT}/Box/Plan.md`, `${ROOT}/Plan.md`)
-    await there.disk.remove(`${ROOT}/Box`)
-    await there.engine.removed(`${ROOT}/Box`)
-    await there.engine.pass(SPACE)
-    const text = here.disk.files.get(`${ROOT}/Box/Plan.md`) ?? ''
-    await here.disk.remove(`${ROOT}/Box/Plan.md`)
-    if (space) space.unknown = { all: false, ids: new Set([PLAN]) }
-    await here.engine.pass(SPACE)
-    expect(space?.entries.get(PLAN)?.local_path).toBe('Box/Plan.md')
-    await here.disk.typed(`${ROOT}/Box/Plan.md`, text)
-    if (space) space.unknown = { all: false, ids: new Set() }
-    await here.engine.pass(SPACE)
-    expect(space?.entries.get(PLAN)?.local_path).toBe('Plan.md')
-    expect(here.disk.files.has(`${ROOT}/Plan.md`)).toBe(true)
-  })
   test('are not pulled while it is away, and land once it is back', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')

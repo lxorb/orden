@@ -166,7 +166,7 @@ describe('the engine kept signed out', () => {
   })
   test('keeps a space whose folder is away, its ids, what it knows of its notes and its mount, has it back as itself, and forgets it only when the person removes it (lxorb/orden-issues#2203)', async () => {
     said.length = 0
-    const mountKey = (space: string) => `mount:${space}`
+    const mountKey = (space: string) => `root:${space}`
     const local = new MemoryStore('local')
     stores.set('local', local)
     const id = '4e'.repeat(16)
@@ -186,7 +186,8 @@ describe('the engine kept signed out', () => {
         seq: 1,
         deleted: false,
       }),
-      put('meta', { key: mountKey('local-4'), value: 1 }),
+      put('meta', { key: mountKey('local-4'), value: 'drive' }),
+      put('meta', { key: 'first:local-4', value: 1 }),
     ])
     const { workspace } = await import('../../workspace/src/api')
     workspace.spaces = []
@@ -200,10 +201,10 @@ describe('the engine kept signed out', () => {
     try {
       await runner.startLocal()
       await runner.passNow()
-      expect(await kept()).toEqual({ space: '/Drive/Notes', entry: id, mount: 1 })
+      expect(await kept()).toEqual({ space: '/Drive/Notes', entry: id, mount: 'drive' })
       workspace.spaces = [{ id: 'w4', name: 'Notes', root: '/Drive/Notes' }]
       await runner.passNow()
-      expect(await kept()).toEqual({ space: '/Drive/Notes', entry: id, mount: 1 })
+      expect(await kept()).toEqual({ space: '/Drive/Notes', entry: id, mount: 'drive' })
       await runner.forget('/Drive/Notes')
       expect(await kept()).toEqual({ space: undefined, entry: undefined, mount: undefined })
     } finally {
