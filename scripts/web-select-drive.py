@@ -26,9 +26,10 @@ PAGE = (
     "pick.addEventListener('change', () => { said({ kind: 'change', index: pick.selectedIndex }); requestAnimationFrame(() => { pick.selectedIndex = 0 }) });"
     "document.getElementById('trap').addEventListener('pointerdown', () => said({ kind: 'trap' }));"
     "addEventListener('blur', () => said({ kind: 'blur' }));"
+    "const size = () => said({ kind: 'size', at: performance.now(), width: innerWidth }); addEventListener('resize', size); size();"
     "let was = false; const look = () => { let now = false; try { now = pick.matches(':open') } catch {}"
     " if (now !== was) { was = now; said({ kind: now ? 'open' : 'shut' }) } requestAnimationFrame(look) }; requestAnimationFrame(look);"
-    "const b = pick.getBoundingClientRect(); said({ kind: 'ready', box: { x: b.x, y: b.y, width: b.width, height: b.height } })</script>"
+    "const b = pick.getBoundingClientRect(); said({ kind: 'ready', waited: document.visibilityState, box: { x: b.x, y: b.y, width: b.width, height: b.height } })</script>"
 ).encode()
 HEARD: list[dict[str, Any]] = []
 LOCK = threading.Lock()
@@ -56,7 +57,7 @@ WATCH = (
     " if (node instanceof Element && (node.matches('[role=listbox]') || node.querySelector('[role=listbox]'))) seen.push(node.className || node.tagName) })"
     ".observe(document.body, { childList: true, subtree: true }) } return true"
 )
-PANE = "const one = orden.pages.each().find(([id, one]) => id === %s && one.shown && one.sent && one.sent.visible && !one.sent.away); return one ? one[1].sent.pane : null"
+PANE = "const one = orden.pages.each().find(([id, one]) => id === %s && one.shown && one.sent && one.sent.visible && !one.sent.away && one.sent.pane.x + one.sent.pane.width <= innerWidth + 1); return one ? one[1].sent.pane : null"
 SPLIT = (
     "const ws = orden.workspace; const web = %s; const left = ws.panes.focusedId;"
     " ws.openBlank('Note', '# Note' + String.fromCharCode(10, 10) + 'Words beside the page');"
@@ -74,9 +75,14 @@ def screen(inner: dict[str, float], pane: dict[str, float], x: float, y: float) 
 def chosen(app: App, pid: int, hand: Any, web: str, box: dict[str, float], scene: str) -> list[str]:
     forward(app, pid)
     inner = app.eval(INNER)
-    pane = app.until(PANE % json.dumps(web), 20, 0.05)
+    def filled() -> dict[str, float] | None:
+        pane = app.eval(PANE % json.dumps(web))
+        with LOCK:
+            width = max((one["at"], one["width"]) for one in [{"kind": "size", "at": 0, "width": 0}, *HEARD] if one.get("kind") == "size")[1]
+        return pane if isinstance(pane, dict) and "width" in pane and abs(pane["width"] - width) <= 1 else None
+    pane = waited(filled, 20, 0.05)
     if not isinstance(inner, dict) or not isinstance(pane, dict):
-        return [f"{scene}: the page has no place: {inner} {pane}"]
+        return [f"{scene}: the page never filled its pane: {inner} {pane}"]
     with LOCK:
         since = len(HEARD)
     hand.move(*screen(inner, pane, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2))
@@ -127,6 +133,8 @@ def main() -> int:
         ready = heard("ready", 0, 30)
         if not ready:
             raise SystemExit("the page never said where its select is")
+        if ready["waited"] != "visible":
+            wrong.append(f"alone: the page was {ready['waited']} while it waited out of the way for its first paint, so it was put in the pane unpainted and drops the first press")
         hand = Hand()
         wrong += chosen(app, process.pid, hand, web, ready["box"], "alone")
         with LOCK:
@@ -136,9 +144,10 @@ def main() -> int:
         print(f"alone: the page {'lost' if lost else 'kept'} the keyboard while Orden asked its hidden page for the extensions, which are {listed}", flush=True)
         if lost or not all(isinstance(one, int) for one in listed):
             wrong.append(f"alone: a hidden page of Orden's own took the keyboard from the page, or never answered: {lost} {listed}")
+        whole = app.eval(PANE % json.dumps(web))
         if not isinstance(app.eval(SPLIT % json.dumps(web)), str):
             raise SystemExit("no note beside the page")
-        moved = waited(lambda: (lambda pane: pane if isinstance(pane, dict) and pane["x"] > 100 else None)(app.eval(PANE % json.dumps(web))), 20)
+        moved = waited(lambda: (lambda pane: pane if isinstance(pane, dict) and pane["x"] > whole["x"] + 1 else None)(app.eval(PANE % json.dumps(web))), 20)
         if not isinstance(moved, dict):
             raise SystemExit("the page beside the note was never shown")
         wrong += chosen(app, process.pid, hand, web, ready["box"], "beside a note")

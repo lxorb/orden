@@ -3,6 +3,10 @@ pub const ENGINE_SWIPE: (&str, &str, &str) =
     ("TouchpadOverscrollHistoryNavigation", "overscroll-history-navigation", "0");
 pub const POINTER_HIDING: &str = "HideCursorWhileTyping";
 #[must_use]
+pub fn draws_out_of_the_way() -> Option<Switch> {
+    cfg!(target_os = "linux").then(|| ("--disable-backgrounding-occluded-windows".to_owned(), None))
+}
+#[must_use]
 pub fn overlay_scrollbars() -> Option<&'static str> {
     (cfg!(target_os = "linux") || cfg!(windows)).then_some("OverlayScrollbar:mode/overlay")
 }

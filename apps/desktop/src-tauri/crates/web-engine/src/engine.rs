@@ -48,7 +48,9 @@ impl Default for EngineSettings {
         Self {
             sandbox: SandboxPolicy::Auto,
             remote_debugging: None,
-            switches: vec![(swipe_switch.to_owned(), Some(swipe_off.to_owned()))],
+            switches: std::iter::once((swipe_switch.to_owned(), Some(swipe_off.to_owned())))
+                .chain(crate::switches::draws_out_of_the_way())
+                .collect(),
             disabled_features: [swipe_feature, crate::switches::POINTER_HIDING]
                 .map(str::to_owned)
                 .to_vec(),
