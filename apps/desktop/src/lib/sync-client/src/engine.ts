@@ -35,7 +35,6 @@ import { hiddenPath, type SpaceState, windowsPath } from './places'
 import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
 import { project, wrote } from './project'
 import { keepLosers, rejoin } from './rejoin'
-import { againstBytes } from './records'
 import { type Absent, judgeMissing } from '../../platform/src/api'
 import { type Change, type EntryRow, type SyncStore } from './store'
 import { type World, wordsToKeep } from './world'
@@ -635,20 +634,8 @@ export class Engine implements AskedEngine {
       await this.core.commit(keepLosers(this.core, space, id, lost, local, remote))
     })
   }
-  holdFile(id: string, base: string, local: string): Promise<void> {
-    const against = { t: 'file', base, local } as const
-    return this.core.commit(
-      this.core.holdChanges({
-        row: {
-          id,
-          remote: againstBytes(against),
-          remote_sv: new Uint8Array(),
-          device: null,
-          at: this.core.world.now(),
-        },
-        against,
-      }),
-    )
+  holdFile(doc: Doc, base: string, local: string): Promise<void> {
+    return this.core.commit(this.core.holdChanges(doc, { t: 'file', base, local }, null))
   }
   pause(): Promise<void> {
     return this.core.use(() => this.paused())

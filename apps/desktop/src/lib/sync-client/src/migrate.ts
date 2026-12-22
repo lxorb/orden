@@ -7,7 +7,7 @@ import { copyPath, writeCopy } from './held'
 import { readFeed } from './pass'
 import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
-import { againstBytes, type Early } from './records'
+import type { Early } from './records'
 import { keepLosers } from './rejoin'
 import { judgeMissing } from '../../platform/src/api'
 import { project, wrote } from './project'
@@ -399,7 +399,7 @@ async function reconcile(
       const times = { local: core.world.now(), remote: 0 }
       const judged = judge(shape, ancestor, local, remote, times)
       if (judged.resolution === null) {
-        changes.push(...hold(core, one.entry.id, ancestor, local))
+        changes.push(...core.holdChanges(doc, { t: 'file', base: ancestor, local }, null))
       } else {
         changes.push(...keepLosers(core, space, one.entry.id, judged.lost, local, remote))
         take(judged.resolution)
@@ -410,25 +410,12 @@ async function reconcile(
       const path = await writeCopy(core, space, one.entry.name, folderOf(one.entry.local_path), local)
       changes.push(...(await made(core, space, { path, folder: false, text: local })).changes)
     } else if (!remote.includes(local)) {
-      changes.push(...hold(core, one.entry.id, remote, local))
+      changes.push(...core.holdChanges(doc, { t: 'file', base: remote, local }, null))
     }
   }
   changes.push(...core.docChanges(doc), ...(await wrote(core, one.entry, local)))
   if (!core.isHeld(one.entry.id)) changes.push(...(await project(core, space, one.entry, doc)))
   return changes
-}
-function hold(core: Core, id: string, base: string, local: string): Change[] {
-  const against = { t: 'file', base, local } as const
-  return core.holdChanges({
-    row: {
-      id,
-      remote: againstBytes(against),
-      remote_sv: new Uint8Array(),
-      device: null,
-      at: core.world.now(),
-    },
-    against,
-  })
 }
 interface V1Note {
   id: string

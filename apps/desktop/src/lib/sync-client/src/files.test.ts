@@ -79,8 +79,8 @@ function fixture(bytes: string, role = 'owner') {
     inHand: new Set<string>(),
     forgetChanges: () => [],
     entryChanges: () => [],
-    holdChanges: (holding: { row: { id: string } }) => {
-      held.add(holding.row.id)
+    holdBlobChanges: (id: string) => {
+      held.add(id)
       return []
     },
     commit: (changes: Change[]) => {

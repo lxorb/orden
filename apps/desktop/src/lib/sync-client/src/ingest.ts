@@ -1,8 +1,7 @@
-import type { Core, Holding } from './core'
+import type { Core } from './core'
 import { MINE } from './docs'
 import { judge, readable, turn, unixLines } from './kinds'
 import { project, readFine, readRefused, saidUnsynced, wrote } from './project'
-import { againstBytes } from './records'
 import { keepLosers } from './rejoin'
 import type { SpaceState } from './places'
 import { LEFT } from './root-disk'
@@ -101,18 +100,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow, base?: st
     })
   }
   if (judged.resolution === null) {
-    const against = { t: 'file', base: ancestor, local: file } as const
-    const holding: Holding = {
-      row: {
-        id: entry.id,
-        remote: againstBytes(against),
-        remote_sv: new Uint8Array(),
-        device: null,
-        at: core.world.now(),
-      },
-      against,
-    }
-    return core.holdChanges(holding)
+    return core.holdChanges(doc, { t: 'file', base: ancestor, local: file }, null)
   }
   const resolution = judged.resolution
   const changes = keepLosers(core, space, entry.id, judged.lost, file, ours)

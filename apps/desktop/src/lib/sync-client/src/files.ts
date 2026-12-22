@@ -1,9 +1,9 @@
 import { OPS_BATCH, type CreateOp, type Op } from '@orden/sync-core'
-import type { Core, Holding, Refusal } from './core'
+import type { Core, Refusal } from './core'
 import { shownName } from '../../platform/src/api'
 import { readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
 import { shapeOf } from './kinds'
-import { againstBytes, outgoingBytes } from './records'
+import { outgoingBytes } from './records'
 import type { Outboxed, SpaceState } from './places'
 import { put, type Change, type EntryRow } from './store'
 
@@ -454,16 +454,6 @@ async function readOnlyHere(core: Core, space: SpaceState, entry: EntryRow): Pro
   return true
 }
 function holdFile(core: Core, entry: EntryRow, mine: string, at = core.world.now()): Change[] {
-  const against = { t: 'blob', mine, theirs: entry.file_key ?? '', at } as const
-  const holding: Holding = {
-    row: {
-      id: entry.id,
-      remote: againstBytes(against),
-      remote_sv: new Uint8Array(),
-      device: core.by.get(entry.id) ?? null,
-      at: core.world.now(),
-    },
-    against,
-  }
-  return [...core.holdChanges(holding), put('entries', { ...entry })]
+  const conflict = { t: 'blob', mine, theirs: entry.file_key ?? '', at } as const
+  return [...core.holdBlobChanges(entry.id, conflict), put('entries', { ...entry })]
 }

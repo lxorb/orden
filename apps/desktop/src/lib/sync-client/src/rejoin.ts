@@ -1,8 +1,7 @@
-import type { Core, Holding } from './core'
+import type { Core } from './core'
 import { type Doc, MINE } from './docs'
 import { inline } from './classify'
 import { fileOfUpdates, judge, turn } from './kinds'
-import { againstBytes } from './records'
 import type { SpaceState } from './places'
 import type { Change } from './store'
 
@@ -35,17 +34,7 @@ export async function rejoin(
     core.classified.push({ id: doc.id, base, local, remote, times, merged, held })
   }
   if (judged.resolution === null) {
-    const holding: Holding = {
-      row: {
-        id: doc.id,
-        remote: againstBytes({ t: 'moved', update, seq, at }),
-        remote_sv: new Uint8Array(),
-        device: by,
-        at: core.world.now(),
-      },
-      against: { t: 'moved', update, seq, at },
-    }
-    return { changes: core.holdChanges(holding), held: true }
+    return { changes: core.holdChanges(doc, { t: 'moved', update, seq, at }, by), held: true }
   }
   const changes: Change[] = []
   doc.took(update, seq)

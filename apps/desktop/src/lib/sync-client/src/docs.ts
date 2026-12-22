@@ -1,6 +1,6 @@
 import * as Y from 'yjs'
 import { fileOf, fileOfUpdates, type Shape } from './kinds'
-import { type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
+import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
 import type { DocRow } from './store'
 
 export const HERE = 'here'
@@ -123,6 +123,14 @@ export class Doc {
   }
   confirmedSv(): Uint8Array {
     return Y.encodeStateVectorFromUpdateV2(this.confirmedNow())
+  }
+  asked(against: Conflict): Asked {
+    if (against.t !== 'moved') return { whole: this.text(), mine: against.local, theirs: this.text() }
+    return {
+      whole: fileOfUpdates(this.shape, this.whole(), against.update),
+      mine: this.text(),
+      theirs: fileOfUpdates(this.shape, this.confirmedNow(), against.update),
+    }
   }
   whole(): Uint8Array {
     return merged([this.confirmedNow(), ...this.pending, ...this.unsaved])

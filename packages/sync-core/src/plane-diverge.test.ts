@@ -53,6 +53,15 @@ describe('divergePlane', () => {
     expect(result.verdict).toBe('minor')
     expect(textOf(result.resolution, 'a')).toBe('The first line, edited.\n\nThe second line, edited.')
   })
+  test('a card new on both sides keeps the words only one of them has', () => {
+    const result = divergePlane(
+      plane(),
+      plane(card('a', 'The plan')),
+      plane(card('a', 'The plan, longer')),
+      LOCAL_NEWER,
+    )
+    expect(textOf(result.resolution, 'a')).toBe('The plan, longer')
+  })
   test("both rewrote a card's sentence: it asks", () => {
     const base = plane(card('a', 'We should ship the release on Monday after the review.'))
     const local = plane(card('a', 'Let us hold the release until every reviewer has signed off.'))

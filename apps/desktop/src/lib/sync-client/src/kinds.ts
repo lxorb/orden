@@ -1,7 +1,17 @@
 import { holdsCanvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { TEXT } from '@orden/rooms'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
-import { diverge, divergePlane, seedPlane, seedUpdate, textops, type Times, type Verdict } from '@orden/sync-core'
+import {
+  diverge,
+  divergePlane,
+  mergedOn,
+  mergedPlane,
+  seedPlane,
+  seedUpdate,
+  textops,
+  type Times,
+  type Verdict,
+} from '@orden/sync-core'
 import * as Y from 'yjs'
 import { settleShortcuts } from '@orden/scan/settle'
 
@@ -50,20 +60,17 @@ export function readable(shape: Shape, text: string): boolean {
 }
 export function turn(shape: Shape, doc: Y.Doc, from: string, to: string, origin: unknown): void {
   if (from === to) return
+  const now = fileOf(shape, doc)
   if (shape === 'plane') {
+    const [was, next, live] = [readCanvas(from), readCanvas(to), readCanvas(now)]
+    const meant = writeCanvas(was) === writeCanvas(live) ? next : mergedPlane(was, next, live)
     doc.transact(() => {
-      pushPlane(doc, readCanvas(from), readCanvas(to))
+      pushPlane(doc, live, meant)
     }, origin)
     return
   }
-  const text = doc.getText(TEXT)
-  textops(text, wordsOf(text, from), unixLines(to), origin)
-}
-function wordsOf(text: Y.Text, from: string): string {
-  const said = unixLines(from)
-  if (text.length === said.length) return said
-  if (text.length === from.length) return from
-  return text.toJSON()
+  const [was, next, live] = [unixLines(from), unixLines(to), unixLines(now)]
+  textops(doc.getText(TEXT), now, was === live || shape === 'link' ? next : mergedOn(was, next, live), origin)
 }
 export function mergedOf(base: string, local: string, remote: string): string {
   const seed = new Y.Doc()

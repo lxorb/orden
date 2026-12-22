@@ -23,6 +23,7 @@ import {
   type Step,
 } from '@orden/sync-core/sim'
 import { MemoryDisk, MemoryStore, type World } from '../src/api'
+import * as Y from 'yjs'
 import { firstPass, type V1Space } from '../src/migrate'
 import { madeTwice } from '../src/twins'
 import { SpaceState } from '../src/places'
@@ -1088,7 +1089,7 @@ type Kind = 'file' | 'moved' | 'merge'
 async function holdNote(here: FreshDevice, there: FreshDevice, kind: Kind, base: string, mine: string) {
   const path = `${here.space().row.root}/Plan.md`
   const core = here.engine.core
-  let against: Parameters<typeof core.holdChanges>[0]['against']
+  let against: Parameters<typeof core.holdChanges>[1]
   if (kind === 'file') {
     await here.disk.typed(path, mine)
     against = { t: 'file', base, local: mine }
@@ -1100,8 +1101,10 @@ async function holdNote(here: FreshDevice, there: FreshDevice, kind: Kind, base:
   } else {
     against = { t: 'merge', base, local: mine, from: 'n9' }
   }
-  const row = { id: 'n1', remote: new Uint8Array(), remote_sv: new Uint8Array(), device: null, at: 1000 }
-  await core.commit(core.holdChanges({ row, against }))
+  await core.use(async () => {
+    const doc = await core.doc('n1')
+    if (doc) await core.commit(core.holdChanges(doc, against, null))
+  })
 }
 describe('words written to a note while sync writes it (lxorb/orden-issues#2334)', () => {
   async function apart() {
@@ -1400,6 +1403,55 @@ describe('what another device writes while a hold stands and is answered (lxorb/
     await here.engine.pass('sim')
     expect(account.fileHashes.get(id)).toBe('h-mine')
   })
+})
+describe('what a live session brings and an editor types while a hold stands (lxorb/orden-issues#2446)', () => {
+  const KINDS: readonly Kind[] = ['file', 'moved', 'merge']
+  const ANSWERS = ['mine', 'theirs', 'both'] as const
+  const ENDINGS = ['open', 'started again'] as const
+  test.each(KINDS.flatMap((kind) => ANSWERS.flatMap((answer) => ENDINGS.map((ending) => [kind, answer, ending]))))(
+    'to a %s hold answered %s, %s, stays beside the words chosen, here and on the account',
+    async (kind, answer, ending) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const there = await freshDevice(account, 'there')
+      const here = await freshDevice(account, 'here')
+      const path = `${here.space().row.root}/Plan.md`
+      const thereAt = `${there.space().row.root}/Plan.md`
+      for (const one of [there, here]) {
+        expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+        await one.engine.pass('sim')
+      }
+      const writeThere = async (write: (text: string) => string) => {
+        await there.disk.typed(thereAt, write((await there.disk.read(thereAt)) ?? ''))
+        await there.engine.foreign(thereAt)
+        await there.engine.pass('sim')
+      }
+      const first = (await here.disk.read(path)) ?? ''
+      await writeThere((text) => `${text}\nmk11 there\n`)
+      await holdNote(here, there, kind as Kind, first, first.replace('- eggs', '- eggs mk66l'))
+      const open = await here.engine.hold('n1')
+      await writeThere((text) => `mk20t\n\n${text}`)
+      const session = (await there.engine.core.doc('n1'))?.whole() ?? new Uint8Array()
+      open?.write((live) => {
+        Y.applyUpdateV2(live, session, 'room')
+        live.transact(() => live.getText('note').insert(live.getText('note').length, '\nmk21h\n'), 'here')
+      })
+      await here.engine.letGo('n1')
+      const engine = ending === 'open' ? here.engine : await restarted(here, here.engine)
+      const doc = await engine.hold('n1')
+      await engine.held.answer('n1', answer as 'mine')
+      const words = doc?.text() ?? ''
+      expect(['mk20t', 'mk21h', 'mk66l'].map((mark) => words.split(mark).length - 1)).toEqual([
+        1,
+        1,
+        answer === 'mine' ? 1 : 0,
+      ])
+      await here.disk.typed(path, words)
+      await engine.saved(path, words)
+      await engine.letGo('n1')
+      for (let round = 0; round < 3; round += 1) await engine.pass('sim')
+      expect((await account.view()).texts.n1).toBe(words)
+    },
+  )
 })
 describe('ports', () => {
   test('a port bound by the shell is what the module reads', () => {

@@ -40,7 +40,7 @@ import {
   type PushDoc,
 } from '@orden/sync-core'
 import * as Y from 'yjs'
-import { Core, type Holding } from './core'
+import { Core } from './core'
 import type { Doc } from './docs'
 import { MINE } from './docs'
 import { foldedLate, foldIn, readAgain } from './ingest'
@@ -49,16 +49,7 @@ import { dropUnmade, made, unstackedNames } from './create'
 import { type Outboxed, settle, type SpaceState } from './places'
 import { keepingChange, keptHere } from './keeping'
 import { notWritten, project, setAside, trouble } from './project'
-import {
-  againstBytes,
-  emptiedRow,
-  unsureRow,
-  type Merging,
-  type OpRecord,
-  type Outgoing,
-  outgoingBytes,
-  withBase,
-} from './records'
+import { emptiedRow, unsureRow, type Merging, type OpRecord, type Outgoing, outgoingBytes, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { keepLosers, rejoin } from './rejoin'
 import { put, remove, type Change, type EntryRow } from './store'
@@ -777,18 +768,8 @@ async function mergeDays(core: Core, space: SpaceState) {
         ...(judged.merged === undefined ? {} : { merged: judged.merged }),
       })
       if (judged.resolution === null) {
-        const against = { t: 'merge', base, local: words, from: mine } as const
-        const holding: Holding = {
-          row: {
-            id: into,
-            remote: againstBytes(against),
-            remote_sv: new Uint8Array(),
-            device: core.by.get(into) ?? null,
-            at: core.world.now(),
-          },
-          against,
-        }
-        changes.push(...core.holdChanges(holding))
+        const conflict = { t: 'merge', base, local: words, from: mine } as const
+        changes.push(...core.holdChanges(theirs, conflict, core.by.get(into) ?? null))
       } else {
         const resolution = judged.resolution
         changes.push(...keepLosers(core, space, into, judged.lost, words, remote))
@@ -982,17 +963,7 @@ async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc
     ...(judged.merged === undefined ? {} : { merged: judged.merged }),
   })
   if (judged.resolution === null) {
-    const against = { t: 'file', base, local } as const
-    return core.holdChanges({
-      row: {
-        id: doc.id,
-        remote: againstBytes(against),
-        remote_sv: new Uint8Array(),
-        device: core.by.get(doc.id) ?? null,
-        at: core.world.now(),
-      },
-      against,
-    })
+    return core.holdChanges(doc, { t: 'file', base, local }, core.by.get(doc.id) ?? null)
   }
   const resolution = judged.resolution
   const changes = keepLosers(core, space, doc.id, judged.lost, local, remote)

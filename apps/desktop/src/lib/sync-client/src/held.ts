@@ -5,34 +5,23 @@ import type { HeldAnswer, Held, HeldNotes, Side } from './asking.svelte'
 import type { Core, Holding } from './core'
 import { made } from './create'
 import { type Doc, MINE } from './docs'
-import { fileOfUpdates, turn } from './kinds'
+import { turn } from './kinds'
 import { folderOf, joined, type SpaceState } from './places'
 import { foldIn } from './ingest'
 import { project } from './project'
 import { keepLosers } from './rejoin'
 import { ChangedSince } from './world'
+import type { AgainstText } from './records'
 import { put, type Change, type EntryRow } from './store'
-import * as Y from 'yjs'
 
 interface Sides {
   base: string
   local: string
   remote: string
 }
-function sidesOf(doc: Doc, against: Holding['against']): Sides {
-  if (against.t === 'moved') {
-    return {
-      base: doc.confirmedText(),
-      local: doc.text(),
-      remote: fileOfUpdates(doc.shape, doc.whole(), against.update),
-    }
-  }
-  if (against.t === 'blob') return { base: '', local: '', remote: '' }
-  return { base: against.base, local: against.local, remote: doc.text() }
-}
-function remoteOnly(doc: Doc, against: Holding['against']): string {
-  if (against.t !== 'moved') return doc.text()
-  return fileOfUpdates(doc.shape, doc.row().confirmed, against.update)
+function sidesOf(doc: Doc, against: AgainstText): Sides {
+  const { whole, mine } = doc.asked(against)
+  return { base: against.t === 'moved' ? doc.confirmedText() : against.base, local: mine, remote: whole }
 }
 function planeOf(text: string): string | undefined {
   try {
@@ -77,14 +66,19 @@ export class HeldList implements HeldNotes {
         continue
       }
       const doc = await this.core.doc(id)
-      if (!space || !entry || !doc) continue
-      out.push(await this.heldOf(space, entry, doc, holding))
+      if (!space || !entry || !doc || holding.against.t === 'blob') continue
+      out.push(await this.heldOf(space, entry, doc, holding, holding.against))
     }
     this.notes = out
     this.changed?.(out)
   }
-  private async heldOf(space: SpaceState, entry: EntryRow, doc: Doc, holding: Holding): Promise<Held> {
-    const against = holding.against
+  private async heldOf(
+    space: SpaceState,
+    entry: EntryRow,
+    doc: Doc,
+    holding: Holding,
+    against: AgainstText,
+  ): Promise<Held> {
     const sides = sidesOf(doc, against)
     const theirsAt = against.t === 'moved' ? against.at : holding.row.at
     const times = { local: doc.pendingAt || holding.row.at, remote: theirsAt }
@@ -140,28 +134,18 @@ export class HeldList implements HeldNotes {
     }
     const doc = await core.doc(id)
     if (!doc) return undefined
-    const local = against.t === 'moved' ? doc.text() : against.local
-    const remote = remoteOnly(doc, against)
-    const changes: Change[] = []
+    const { mine: local, theirs: remote } = doc.asked(against)
+    const { asked = doc.asked(against) } = against
+    const mine = answer === 'mine'
     const copied =
       answer === 'both' ? await writeCopy(core, space, entry.name, folderOf(entry.local_path), local) : undefined
-    if (answer === 'mine') {
-      if (against.t === 'moved') {
-        doc.took(against.update, against.seq)
-      }
-      const now = doc.text()
-      doc.write((live) => turn(doc.shape, live, now, local, MINE))
-      doc.flush()
-      changes.push(...keepLosers(core, space, id, { local: false, remote: true }, local, remote))
-    } else {
-      if (entry.local_path) {
-        await space.disk.keep(core.world.join(space.row.root, entry.local_path), local)
-      }
-      changes.push(...keepLosers(core, space, id, { local: true, remote: false }, local, remote))
-      if (against.t === 'moved') {
-        doc.restart(fileBytes(doc, against.update), against.seq, doc.epoch, core.freshClient())
-      }
+    if (!mine && entry.local_path) {
+      await space.disk.keep(core.world.join(space.row.root, entry.local_path), local)
     }
+    const changes = keepLosers(core, space, id, { local: !mine, remote: mine }, local, remote)
+    if (against.t === 'moved') doc.took(against.update, against.seq)
+    doc.write((live) => turn(doc.shape, live, asked.whole, mine ? asked.mine : asked.theirs, MINE))
+    doc.flush()
     changes.push(...core.letGoChanges(id))
     changes.push(...core.docChanges(doc))
     if (against.t === 'file') changes.push(...(await chosen(core, space, entry, doc, against.local)))
@@ -231,7 +215,4 @@ export async function writeCopy(
       if (!(error instanceof ChangedSince) || tries === 2) throw error
     }
   }
-}
-function fileBytes(doc: Doc, update: Uint8Array): Uint8Array {
-  return Y.mergeUpdatesV2([doc.row().confirmed, update])
 }

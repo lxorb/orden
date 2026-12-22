@@ -3,7 +3,7 @@ import { writeShortcut } from '@orden/scan/shortcut'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import { MINE } from './docs'
-import { joinsAs, judge, readable, turn } from './kinds'
+import { fileOf, joinsAs, judge, readable, turn } from './kinds'
 
 describe('a web page changed on two devices', () => {
   const when = new Date('2026-10-01T10:00:00Z')
@@ -41,6 +41,54 @@ describe('a note seeded with Windows line ends', () => {
     const doc = seeded('# Plan\r\n\r\nline one\r\n')
     turn('words', doc, '# Plan\n\nline one\n', '# Plan\n\nline one\nline two\n', MINE)
     expect(doc.getText(TEXT).toJSON()).toBe('# Plan\n\nline one\nline two\n')
+  })
+})
+describe('an edit worked out against words the document no longer holds (lxorb/orden-issues#2446)', () => {
+  test('takes away only what it saw, and leaves the words that came since', () => {
+    const doc = new Y.Doc()
+    doc.getText(TEXT).insert(0, 'New first.\n\nThe cat sat.\n\nOutro!\n')
+    turn('words', doc, 'The cat sat.\n\nOutro.\n', 'The dog sat.\n\n', MINE)
+    expect(doc.getText(TEXT).toJSON()).toContain('New first.\n\nThe dog sat.\n')
+    expect(doc.getText(TEXT).toJSON()).toContain('!')
+  })
+  const card = (id: string, text: string, x = 0) => ({ id, type: 'text', text, x, y: 0, width: 100, height: 50 })
+  const board = (...nodes: unknown[]) => JSON.stringify({ nodes, edges: [] })
+  test.each([
+    ['a card both sides have made', [], 'shared words', 'shared words and later'],
+    ['a card both sides wrote over', [card('a', 'one')], 'mine is another sentence', 'one, grown by a long tail'],
+  ])('on a canvas keeps both words of %s', (_, was, mine, since) => {
+    const doc = new Y.Doc()
+    turn('plane', doc, board(), board(card('a', since)), MINE)
+    turn('plane', doc, board(...was), board(card('a', mine)), MINE)
+    const { nodes } = JSON.parse(fileOf('plane', doc)) as { nodes: { text: string }[] }
+    expect(nodes).toHaveLength(1)
+    expect(nodes[0]?.text).toContain(mine)
+    expect(nodes[0]?.text).toContain(since.slice(since.lastIndexOf(' ')))
+  })
+  test('on a link leaves the one address it was turned to', () => {
+    const doc = new Y.Doc()
+    doc.getText(TEXT).insert(0, 'https://b.example/since')
+    turn('link', doc, 'https://a.example/', 'https://c.example/mine', MINE)
+    expect(doc.getText(TEXT).toJSON()).toBe('https://c.example/mine')
+  })
+  test('on a canvas keeps a card written, made or moved since', () => {
+    const doc = new Y.Doc()
+    turn(
+      'plane',
+      doc,
+      board(),
+      board(card('a', 'one more'), card('b', 'two!'), card('c', 'three', 9), card('d', 'new')),
+      MINE,
+    )
+    const was = board(card('a', 'one'), card('b', 'two'), card('c', 'three'), card('e', 'gone'))
+    turn('plane', doc, was, board(card('a', 'my one'), card('c', 'tree')), MINE)
+    const { nodes } = JSON.parse(fileOf('plane', doc)) as { nodes: { id: string; text: string; x: number }[] }
+    expect(nodes.map(({ id, text, x }) => [id, text, x]).sort()).toEqual([
+      ['a', 'my one more', 0],
+      ['b', 'two!', 0],
+      ['c', 'tree', 9],
+      ['d', 'new', 0],
+    ])
   })
 })
 describe('an open tab joining its document', () => {

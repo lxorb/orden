@@ -4,6 +4,7 @@ import { Doc } from './docs'
 import { holdsDocument, shapeOf, type Shape } from './kinds'
 import { SpaceState, type Outboxed } from './places'
 import {
+  againstBytes,
   againstOf,
   goneKey,
   goneOf,
@@ -36,6 +37,8 @@ import {
   type Wants,
   type Used,
   type Against,
+  type BlobConflict,
+  type Conflict,
   type DocNumbers,
   type Gone,
   type Keeping,
@@ -510,10 +513,17 @@ export class Core {
     const one: Outboxed = { row, record }
     return { one, change: put('outbox', row) }
   }
-  holdChanges(holding: Holding): Change[] {
-    this.held.set(holding.row.id, holding)
+  holdChanges(doc: Doc, conflict: Conflict, by: string | null): Change[] {
+    return this.holding(doc.id, { ...conflict, asked: doc.asked(conflict) }, by)
+  }
+  holdBlobChanges(id: string, against: BlobConflict): Change[] {
+    return this.holding(id, against, this.by.get(id) ?? null)
+  }
+  private holding(id: string, against: Against, device: string | null): Change[] {
+    const row = { id, remote: againstBytes(against), remote_sv: new Uint8Array(), device, at: this.world.now() }
+    this.held.set(id, { row, against })
     this.events.held?.()
-    return [put('held', holding.row)]
+    return [put('held', row)]
   }
   letGoChanges(id: string): Change[] {
     if (!this.held.delete(id)) return []

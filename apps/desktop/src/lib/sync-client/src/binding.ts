@@ -36,7 +36,7 @@ async function agree(engine: Engine, id: string, note: Meeting, doc: Doc, base: 
   const merged = mergedOf(base, mine, theirs)
   const judged = judge('words', base, mine, theirs, { local: Date.now(), remote: doc.pendingAt }, merged)
   if (judged.resolution === null) {
-    await engine.holdFile(id, base, mine)
+    await engine.holdFile(doc, base, mine)
     return mine
   }
   const resolution = judged.resolution

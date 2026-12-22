@@ -2,7 +2,7 @@ import { holdsExtras, mergedExtras } from '@orden/markdown/canvas-extras'
 import type { Canvas, Thing } from '@orden/markdown/canvas'
 import { diverge, REWRITTEN, type Times, type Verdict } from './diverge'
 import { edits } from './diff'
-import type { Whose } from './merge3'
+import { mergedOn, type Whose } from './merge3'
 
 export interface PlaneOverlap {
   id: string
@@ -39,7 +39,15 @@ interface Outcome {
   thing: Thing | null
   overlaps: PlaneOverlap[]
 }
-function mergedObject(id: string, base: Thing, local: Thing, remote: Thing, times: Times, newer: Whose): Outcome {
+function mergedObject(
+  id: string,
+  base: Thing | undefined,
+  local: Thing,
+  remote: Thing,
+  times: Times,
+  newer: Whose,
+  both: boolean,
+): Outcome {
   const [b, l, r] = [fieldsOf(base), fieldsOf(local), fieldsOf(remote)]
   const winner = newer === 'local' ? local : remote
   const overlaps: PlaneOverlap[] = []
@@ -59,7 +67,12 @@ function mergedObject(id: string, base: Thing, local: Thing, remote: Thing, time
     if (same(l[key], r[key])) continue
     const [was, ours, other] = [b[key], l[key], r[key]]
     if (WORDS.includes(key) && typeof ours === 'string' && typeof other === 'string') {
-      const text = diverge(typeof was === 'string' ? was : '', ours, other, times)
+      const before = typeof was === 'string' ? was : ''
+      if (both) {
+        taken[key] = mergedOn(before, ours, other)
+        continue
+      }
+      const text = diverge(before, ours, other, times)
       overlaps.push({ id, field: key, newer, asks: text.verdict === 'diverged' })
       if (text.resolution !== null) taken[key] = text.resolution
       continue
@@ -84,15 +97,20 @@ function deletedOnOneSide(id: string, base: Thing, kept: Thing, keptBy: Whose, n
     overlaps: [{ id, field: 'deleted', newer, asks }],
   }
 }
-export function divergePlane(base: Canvas, local: Canvas, remote: Canvas, times: Times): PlaneDivergence {
+export function mergedPlane(base: Canvas, local: Canvas, remote: Canvas): Canvas {
+  return divergePlane(base, local, remote, { local: 1, remote: 0 }, true).resolution ?? remote
+}
+export function divergePlane(base: Canvas, local: Canvas, remote: Canvas, times: Times, both = false): PlaneDivergence {
   const newer: Whose = times.local > times.remote ? 'local' : 'remote'
   const [b, l, r] = [thingsOf(base), thingsOf(local), thingsOf(remote)]
   const overlaps: PlaneOverlap[] = []
   const settled = new Map<string, Thing | null>()
   const outcomeOf = (id: string): Outcome => {
     const [was, mine, theirs] = [b.get(id), l.get(id), r.get(id)]
-    if (!was) return { thing: mine ?? theirs ?? null, overlaps: [] }
-    if (mine && theirs) return mergedObject(id, was, mine, theirs, times, newer)
+    if (mine && theirs) return mergedObject(id, was, mine, theirs, times, newer, both)
+    const kept = mine ?? theirs
+    if (!was) return { thing: kept ?? null, overlaps: [] }
+    if (both && kept) return { thing: same(was, kept) ? null : kept, overlaps: [] }
     if (mine) return deletedOnOneSide(id, was, mine, 'local', newer)
     if (theirs) return deletedOnOneSide(id, was, theirs, 'remote', newer)
     return { thing: null, overlaps: [] }

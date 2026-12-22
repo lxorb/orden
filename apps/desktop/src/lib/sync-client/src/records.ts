@@ -343,13 +343,32 @@ export function unsureOf(row: MetaRow): { space: string; ids: string[] } | null 
 export function unsureRow(space: string, unsure: ReadonlySet<string>): MetaRow {
   return { key: unsureKey(space), value: JSON.stringify([...unsure]) }
 }
-export type Against =
+export interface Asked {
+  whole: string
+  mine: string
+  theirs: string
+}
+export type Conflict =
   | { t: 'moved'; update: Uint8Array; seq: number; at: number }
   | { t: 'file'; base: string; local: string }
   | { t: 'merge'; base: string; local: string; from: string }
-  | { t: 'blob'; mine: string; theirs: string; at: number }
+export type AgainstText = Conflict & { asked?: Asked }
+export interface BlobConflict {
+  t: 'blob'
+  mine: string
+  theirs: string
+  at: number
+}
+export type Against = AgainstText | BlobConflict
 export function againstBytes(against: Against): Uint8Array {
-  return frame(against)
+  if (!('local' in against) || !against.asked) return frame(against)
+  return frame({ ...against, asked: { whole: against.asked.whole } })
+}
+function askedIn(value: unknown, local?: string): { asked?: Asked } {
+  if (!isRecord(value)) return {}
+  const { whole, mine = local, theirs = whole } = value
+  if (typeof whole !== 'string' || typeof mine !== 'string' || typeof theirs !== 'string') return {}
+  return { asked: { whole, mine, theirs } }
 }
 export function againstOf(bytes: Uint8Array): Against | null {
   const value = unframe(bytes)
@@ -358,12 +377,12 @@ export function againstOf(bytes: Uint8Array): Against | null {
   if (t === 'moved') {
     const { update, seq, at } = value
     if (!(update instanceof Uint8Array) || !Number.isSafeInteger(seq)) return null
-    return { t, update, seq: Number(seq), at: typeof at === 'number' ? at : 0 }
+    return { t, update, seq: Number(seq), at: typeof at === 'number' ? at : 0, ...askedIn(value.asked) }
   }
   if (t === 'file') {
     const { base, local } = value
     if (typeof base !== 'string' || typeof local !== 'string') return null
-    return { t, base, local }
+    return { t, base, local, ...askedIn(value.asked, local) }
   }
   if (t === 'blob') {
     const { mine, theirs, at } = value
@@ -375,7 +394,7 @@ export function againstOf(bytes: Uint8Array): Against | null {
     if (typeof base !== 'string' || typeof local !== 'string' || typeof from !== 'string') {
       return null
     }
-    return { t, base, local, from }
+    return { t, base, local, from, ...askedIn(value.asked, local) }
   }
   return null
 }
