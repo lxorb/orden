@@ -546,7 +546,6 @@ pub async fn web_open(
     };
     drop(claim);
     made?;
-    crate::keyboard::built(&label_of(&tab));
     listening(&app, &tab, store, onward);
     Ok(crate::web_cut::layering(&label_of(&tab)))
 }

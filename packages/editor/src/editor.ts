@@ -122,6 +122,7 @@ export function editorState(options: StateOptions): EditorState {
           },
         }),
       ),
+      EditorView.domEventObservers({ 'orden-keyboard-home': (_event, view) => view.focus() }),
       refuseControlCharacters(),
       sharing(),
       listsNumbered,

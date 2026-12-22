@@ -1,4 +1,4 @@
-import { invoke } from '../../platform/src/api'
+import { invoke, keyboardBack } from '../../platform/src/api'
 import type { Page } from './pages.svelte'
 
 export type Sought = 'find' | 'next' | 'previous'
@@ -15,7 +15,7 @@ export function seek(tab: string, page: Page, query: string, look: 'fresh' | 'ne
 export function shut(tab: string, page: Page) {
   page.find.open = false
   void invoke('web_find_stop', { tab }).catch(() => undefined)
-  void invoke('keyboard_back', { tab }).catch(() => undefined)
+  void keyboardBack(tab)
 }
 export function sought(tab: string, page: Page, look: Sought) {
   if (look === 'find' || !page.find.open) {

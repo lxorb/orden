@@ -5,6 +5,7 @@ import { settle } from '../../../../test/effects/settle'
 
 const crate = vi.hoisted(() => ({
   inPage: true,
+  owed: false,
   hold: null as Promise<void> | null,
   heard: new Map<string, () => void>(),
   said: [] as string[],
@@ -13,6 +14,7 @@ vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: async (command: string) => {
     crate.said.push(command)
+    if (command === 'keyboard_back') return crate.owed
     if (command !== 'keyboard_went') return undefined
     if (crate.hold) await crate.hold
     return crate.inPage
@@ -26,6 +28,7 @@ vi.mock('../../windows/src/api', async (importOriginal) => ({
   },
 }))
 const { IN_PAGE } = await import('./keyboard-home')
+const { keyboardBack } = await import('../../platform/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
 const { IN_A_PAGE, POINTING } = await import('./trap')
 async function pageTookIt() {
@@ -57,6 +60,7 @@ function control(html: string): HTMLElement {
 beforeEach(() => {
   crate.said.length = 0
   crate.inPage = true
+  crate.owed = false
   crate.hold = null
   blurs = 0
   focused = true
@@ -289,6 +293,55 @@ describe('a layer that takes the keyboard before it says it is open', () => {
     opened.remove()
     off()
     await vi.waitFor(() => expect(document.activeElement).toBe(field))
+  })
+})
+describe('a page owed the keyboard', () => {
+  test('is owed it no more after the first key typed in the app, and no later key says so again', () => {
+    const typing = (keys: number) => Array.from({ length: keys }, () => key('a'))
+    control('<input aria-label="Title">').focus()
+    crate.said.length = 0
+    typing(10)
+    expect(crate.said).toEqual([])
+    void keyboardBack('a1')
+    typing(10)
+    expect(crate.said).toEqual(['keyboard_back', 'keyboard_here'])
+  })
+  async function overAPageOutOfSight(): Promise<HTMLElement> {
+    crate.owed = true
+    const field = control('<input aria-label="Title">')
+    field.focus()
+    const opened = control('<div class="orden-screen"><input aria-label="Find"></div>')
+    opened.querySelector('input')?.focus()
+    const off = overlays.show(
+      () => undefined,
+      () => [opened],
+    )
+    await settle()
+    opened.remove()
+    off()
+    await vi.waitFor(() => expect(crate.said).toContain('keyboard_back'))
+    await settle()
+    expect(document.activeElement).toBe(document.body)
+    return field
+  }
+  test('and never shown leaves it to the next key, which goes where the keyboard was', async () => {
+    const field = await overAPageOutOfSight()
+    crate.said.length = 0
+    key('a')
+    expect(document.activeElement).toBe(field)
+    expect(crate.said).toEqual(['keyboard_here'])
+  })
+  test('and shown first keeps it', async () => {
+    await overAPageOutOfSight()
+    await pageTookIt()
+    key('a')
+    expect(document.activeElement).toBe(document.body)
+  })
+  test('is given up by a press, after which a key stays where the press left it', async () => {
+    await overAPageOutOfSight()
+    window.dispatchEvent(new Event('pointerdown'))
+    key('a')
+    expect(document.activeElement).toBe(document.body)
   })
 })
 test('the crate and the page name the word the same', () => {

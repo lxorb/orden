@@ -1,16 +1,14 @@
 use orden_base::Held as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
-use std::time::Instant;
 
 use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
 
-const OWED_MS: u64 = 1_000;
 #[derive(Debug, Default)]
 struct Homes {
     typing: HashMap<String, String>,
     shown: HashSet<String>,
-    owed: Option<(String, u64)>,
+    owed: Option<String>,
 }
 #[derive(Debug, PartialEq, Eq)]
 enum Back {
@@ -22,45 +20,40 @@ impl Homes {
     fn page_took(&mut self, window: &str, page: &str) {
         if crate::web_tabs::is_page(page) {
             self.typing.insert(window.to_string(), page.to_string());
+            self.owed = None;
         }
-        self.owed = None;
     }
     fn own_took(&mut self, window: &str) {
         self.typing.remove(window);
         self.owed = None;
     }
-    fn placed(&mut self, page: &str, visible: bool, now: u64) -> bool {
+    fn pressed(&mut self) {
+        self.owed = None;
+    }
+    fn placed(&mut self, page: &str, visible: bool) -> bool {
         if !visible {
             self.shown.remove(page);
             return false;
         }
         self.shown.insert(page.to_string());
-        match self.owed.take() {
-            Some((owed, until)) if owed == page => now <= until,
-            other => {
-                self.owed = other;
-                false
-            }
-        }
+        self.owed.take_if(|owed| owed == page).is_some()
     }
     fn closed(&mut self, page: &str) {
         self.typing.retain(|_, one| one != page);
         self.shown.remove(page);
-        if self.owed.as_ref().is_some_and(|(owed, _)| owed == page) {
-            self.owed = None;
-        }
+        self.owed.take_if(|owed| owed == page);
     }
     fn home(&self, window: &str) -> Option<&str> {
         self.typing.get(window).filter(|page| self.shown.contains(*page)).map(String::as_str)
     }
-    fn back(&mut self, window: &str, now: u64) -> Back {
+    fn back(&mut self, window: &str) -> Back {
         let Some(page) = self.typing.get(window) else {
             return Back::Own;
         };
         if self.shown.contains(page) {
             return Back::Page(page.clone());
         }
-        self.owed = Some((page.clone(), now.saturating_add(OWED_MS)));
+        self.owed = Some(page.clone());
         Back::Later
     }
 }
@@ -128,10 +121,6 @@ fn overlaps(page: [i32; 4], window: [i32; 4]) -> bool {
     let [from_x, from_y, to_x, to_y] = window;
     left < right && top < bottom && left < to_x && right > from_x && top < to_y && bottom > from_y
 }
-fn now() -> u64 {
-    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
-    u64::try_from(START.elapsed().as_millis()).unwrap_or(u64::MAX)
-}
 const IN_PAGE: &str = "orden://keyboard-in-page";
 fn page_took(app: &AppHandle, window: &str, page: &str) {
     homes(|all| all.page_took(window, page));
@@ -143,16 +132,13 @@ pub fn page_pressed(window: &str, page: &str) {
         native::hand_over(page);
     }
 }
-pub fn built(page: &str) {
-    homes(|all| all.placed(page, true, now()));
-}
 pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
     let page = view.label();
     let window = view.window();
     if !visible {
         presses(|all| all.closed(page));
     }
-    if homes(|all| all.placed(page, visible, now())) && native::in_front(&window) {
+    if homes(|all| all.placed(page, visible)) && native::in_front(&window) {
         give(app, window.label(), page);
     }
 }
@@ -276,6 +262,7 @@ pub fn keyboard_pressed(webview: Webview) {
         return;
     }
     presses(|all| all.pressed(&window));
+    homes(Homes::pressed);
     if cfg!(windows) && native::holding(&window).is_none() {
         return;
     }
@@ -339,7 +326,7 @@ pub fn keyboard_back(webview: Webview, tab: Option<String>) -> bool {
     if orden_placement::placement::away().is_some() || !native::in_front(&window) {
         return false;
     }
-    match homes(|all| all.back(window.label(), now())) {
+    match homes(|all| all.back(window.label())) {
         Back::Page(page) => {
             native::seen(&page) && give(webview.app_handle(), window.label(), &page)
         }
@@ -477,7 +464,7 @@ pub use native::x11_took;
 
 #[cfg(test)]
 mod tests {
-    use super::{Back, Engine, Homes, Presses, OWED_MS};
+    use super::{Back, Engine, Homes, Presses};
     use crate::web_tabs::{label_of, own_page};
 
     #[test]
@@ -485,11 +472,11 @@ mod tests {
         for kind in ["extension-popup", "extensions-control"] {
             let mut homes = Homes::default();
             homes.page_took("main", &own_page(kind));
-            assert_eq!(homes.back("main", 0), Back::Own, "{kind}");
+            assert_eq!(homes.back("main"), Back::Own, "{kind}");
             let tab = label_of("a1");
             let mut homes = typing_in("main", &tab);
             homes.page_took("main", &own_page(kind));
-            assert_eq!(homes.back("main", 0), Back::Page(tab), "{kind}");
+            assert_eq!(homes.back("main"), Back::Page(tab), "{kind}");
         }
     }
     #[test]
@@ -508,7 +495,7 @@ mod tests {
 
     fn typing_in(window: &str, page: &str) -> Homes {
         let mut homes = Homes::default();
-        homes.placed(page, true, 0);
+        homes.placed(page, true);
         homes.page_took(window, page);
         homes
     }
@@ -621,7 +608,7 @@ mod tests {
     fn a_window_nobody_typed_in_a_page_of_is_typing_in_its_own() {
         let mut homes = Homes::default();
         assert_eq!(homes.home("main"), None);
-        assert_eq!(homes.back("main", 0), Back::Own);
+        assert_eq!(homes.back("main"), Back::Own);
     }
     #[test]
     fn the_page_that_took_the_keyboard_is_where_it_goes_back() {
@@ -638,16 +625,16 @@ mod tests {
     #[test]
     fn the_last_page_to_take_it_wins() {
         let mut homes = typing_in("main", "web-a");
-        homes.placed("web-b", true, 0);
+        homes.placed("web-b", true);
         homes.page_took("main", "web-b");
         assert_eq!(homes.home("main"), Some("web-b"));
     }
     #[test]
     fn a_page_out_of_sight_is_never_handed_it_as_the_window_comes_back() {
         let mut homes = typing_in("main", "web-a");
-        homes.placed("web-a", false, 0);
+        homes.placed("web-a", false);
         assert_eq!(homes.home("main"), None);
-        homes.placed("web-a", true, 0);
+        homes.placed("web-a", true);
         assert_eq!(homes.home("main"), Some("web-a"));
     }
     #[test]
@@ -655,43 +642,72 @@ mod tests {
         let mut homes = typing_in("main", "web-a");
         homes.closed("web-a");
         assert_eq!(homes.home("main"), None);
-        assert_eq!(homes.back("main", 0), Back::Own);
+        assert_eq!(homes.back("main"), Back::Own);
         homes.page_took("main", "web-a");
         assert_eq!(homes.home("main"), None);
     }
     #[test]
     fn a_layer_closing_hands_a_page_on_screen_the_keyboard_now() {
         let mut homes = typing_in("main", "web-a");
-        assert_eq!(homes.back("main", 5), Back::Page("web-a".into()));
+        assert_eq!(homes.back("main"), Back::Page("web-a".into()));
+    }
+    fn owing(page: &str) -> Homes {
+        let mut homes = Homes::default();
+        homes.page_took("main", page);
+        assert_eq!(homes.back("main"), Back::Later);
+        homes
     }
     #[test]
-    fn a_page_still_under_the_layer_takes_it_as_it_is_shown_again() {
+    fn a_page_owed_the_keyboard_is_given_it_as_it_is_shown_however_late() {
+        let mut homes = owing("web-a");
+        for _ in 0..1_000 {
+            assert!(!homes.placed("web-b", true));
+            assert!(!homes.placed("web-a", false));
+            homes.closed("web-c");
+            homes.page_took("main", "own-extensions-control-0");
+        }
+        assert!(homes.placed("web-a", true));
+        assert!(!homes.placed("web-a", true));
         let mut homes = typing_in("main", "web-a");
-        homes.placed("web-a", false, 0);
-        assert_eq!(homes.back("main", 100), Back::Later);
-        assert!(!homes.placed("web-b", true, 200));
-        assert!(homes.placed("web-a", true, 300));
-        assert!(!homes.placed("web-a", true, 400));
+        homes.placed("web-a", false);
+        assert_eq!(homes.back("main"), Back::Later);
+        assert!(homes.placed("web-a", true));
     }
     #[test]
-    fn a_debt_runs_out() {
-        let mut homes = typing_in("main", "web-a");
-        homes.placed("web-a", false, 0);
-        assert_eq!(homes.back("main", 100), Back::Later);
-        assert!(!homes.placed("web-a", true, 101 + OWED_MS));
-    }
-    #[test]
-    fn the_keyboard_going_anywhere_else_first_clears_the_debt() {
-        let mut homes = typing_in("main", "web-a");
-        homes.placed("web-a", false, 0);
-        assert_eq!(homes.back("main", 0), Back::Later);
+    fn a_debt_ends_as_the_person_gives_the_keyboard_to_anything_else() {
+        let mut homes = owing("web-a");
         homes.own_took("main");
-        assert!(!homes.placed("web-a", true, 10));
-        let mut homes = typing_in("main", "web-a");
-        homes.placed("web-a", false, 0);
-        assert_eq!(homes.back("main", 0), Back::Later);
+        assert!(!homes.placed("web-a", true));
+        let mut homes = owing("web-a");
+        homes.pressed();
+        assert!(!homes.placed("web-a", true));
+        let mut homes = owing("web-a");
+        homes.page_took("main", "web-b");
+        assert!(!homes.placed("web-a", true));
+        let source = include_str!("keyboard.rs");
+        let pressed = &source[source.find("pub fn keyboard_pressed(").expect("keyboard_pressed")..];
+        let pressed = &pressed[..pressed.find("\n}\n").expect("its end")];
+        assert!(pressed.contains("homes(Homes::pressed)"));
+    }
+    #[test]
+    fn a_debt_ends_as_its_page_closes() {
+        let mut homes = owing("web-a");
+        homes.closed("web-b");
+        assert_eq!(homes.owed.as_deref(), Some("web-a"));
         homes.closed("web-a");
-        assert!(!homes.placed("web-a", true, 10));
+        assert!(!homes.placed("web-a", true));
+    }
+    #[test]
+    fn a_page_is_shown_only_as_it_is_placed_on_screen_never_as_it_is_built() {
+        let source = include_str!("keyboard.rs");
+        assert_eq!(source.matches(&["all.placed(", "page"].concat()).count(), 1);
+        assert_eq!(source.matches(&["shown.", "insert("].concat()).count(), 1);
+        let tabs = include_str!("web_tabs.rs");
+        let placing = "crate::keyboard::placed(&app, &view, visible && !covered);";
+        assert_eq!(tabs.matches("keyboard::placed(").count(), 1);
+        assert!(tabs[tabs.find("pub fn web_place(").expect("web_place")..].contains(placing));
+        assert!(tabs.contains("let covered = cut.is_some() || !seen;"));
+        assert!(!source.contains(&["Inst", "ant"].concat()));
     }
     #[test]
     fn chromium_on_linux_gives_the_keyboard_back_as_its_window_comes_back() {

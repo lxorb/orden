@@ -14,7 +14,7 @@
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { middleOpens } from '../../workspace/src/api'
   import { longPress, overlays } from '../../ui-kit/src/api'
-  import { dur, scale, invoke, isDesktop } from '../../platform/src/api'
+  import { dur, scale, isDesktop, keyboardBack } from '../../platform/src/api'
   import { shortcuts, showTab } from '../../shortcuts/src/api'
   import AddressField from './AddressField.svelte'
   import PrivateMark from './PrivateMark.svelte'
@@ -94,7 +94,7 @@
     const was = page.keyboard
     page.keyboard = null
     if (focused && (was === 'address' || (blank && !page.seen))) take()
-    else if (focused && !blank && isDesktop) void invoke('keyboard_back', { tab }).catch(() => undefined)
+    else if (focused && !blank && isDesktop) void keyboardBack(tab)
     page.seen = true
   }
   function leave() {

@@ -102,6 +102,20 @@ test('a layer closing gives the keyboard back to the note it was in', async () =
     expect(document.activeElement).toBe(editor.contentDOM)
   })
 })
+test('at the caret the note has, before a key can land anywhere else in it', async () => {
+  editor.focus()
+  editor.dispatch({ selection: { anchor: 3 } })
+  let caret = -1
+  const landed = () => {
+    const at = getSelection()
+    if (at?.anchorNode) caret = editor.posAtDOM(at.anchorNode, at.anchorOffset)
+  }
+  const close = layer()
+  editor.contentDOM.addEventListener('orden-keyboard-home', landed)
+  getSelection()?.collapse(editor.contentDOM, 0)
+  close()
+  await vi.waitFor(() => expect(caret).toBe(3))
+})
 test('or to the site that had it, which the crate hands it to', async () => {
   terminal.focus()
   pageTakesIt = true
@@ -111,16 +125,15 @@ test('or to the site that had it, which the crate hands it to', async () => {
   await settle()
   expect(document.activeElement).toBe(document.body)
 })
-test('a site never shown again leaves the keyboard with the page after a moment', async () => {
+test('a site still out of sight keeps the keyboard owed to it however long it takes to be shown', async () => {
   terminal.focus()
   pageTakesIt = true
   const close = layer()
   close()
   await vi.waitFor(() => expect(asked).toContain('keyboard_back'))
-  await settle()
-  expect(document.activeElement).toBe(document.body)
   const having = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
-  await vi.waitFor(() => expect(document.activeElement).toBe(terminal), { timeout: 5000 })
+  await idle(1500)
+  expect(document.activeElement).toBe(document.body)
   having.mockRestore()
 })
 test('a layer that put the keyboard somewhere on its way out leaves it there', async () => {

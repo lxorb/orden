@@ -206,6 +206,7 @@ export const takeKeyboard = (): Promise<void> => invoke<undefined>('take_keyboar
 export function keyboardOutOfPages(): void {
   if (isDesktop && !document.hasFocus()) void invoke('keyboard_own').catch(() => undefined)
 }
+export { keyboardAway, keyboardBack, keyboardHere } from './keyboard'
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')
 export { forReader, type Reached, reachedAt, staysInItsSpace } from './reached'

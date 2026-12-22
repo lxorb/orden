@@ -1,7 +1,7 @@
 import { tick } from 'svelte'
 import { askSheet, unawaited, webPages } from '@orden/contracts'
 import { focusEditor } from './focus'
-import { identifier, log, without, forget, isRecord, stored, invoke, isDesktop } from '../../platform/src/api'
+import { identifier, log, without, forget, isRecord, stored, isDesktop, keyboardBack } from '../../platform/src/api'
 import { IN_A_PAGE } from '../../ui-controls/src/api'
 import type { Tab } from '../../documents/src/api'
 import { archivedRefused, workspace } from './workspace.svelte'
@@ -124,7 +124,7 @@ class Sets {
     await tick()
     const front = workspace.active
     if (coming?.inPage && front?.kind === 'web') {
-      unawaited(invoke('keyboard_back', { tab: front.id }).catch(() => undefined))
+      unawaited(keyboardBack(front.id))
     } else if (coming && typeof document !== 'undefined' && front?.kind === 'note') {
       focusEditor()
     }

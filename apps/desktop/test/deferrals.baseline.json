@@ -234,7 +234,7 @@
   "apps/desktop/src/lib/tree/src/arranged.svelte.ts": 1,
   "apps/desktop/src/lib/ui-controls/src/Wheel.svelte": 1,
   "apps/desktop/src/lib/ui-controls/src/copied.svelte.ts": 1,
-  "apps/desktop/src/lib/ui-controls/src/keyboard-home.ts": 5,
+  "apps/desktop/src/lib/ui-controls/src/keyboard-home.ts": 4,
   "apps/desktop/src/lib/ui-controls/src/minute.ts": 1,
   "apps/desktop/src/lib/ui-controls/src/sheet-pull.ts": 1,
   "apps/desktop/src/lib/ui-controls/src/spent-click.ts": 1,

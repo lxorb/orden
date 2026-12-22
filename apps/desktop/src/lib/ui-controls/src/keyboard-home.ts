@@ -1,11 +1,10 @@
 import { overlays } from '../../ui-kit/src/api'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, keyboardAway, keyboardBack, keyboardHere } from '../../platform/src/api'
 import { adrift, pressedThrough } from './adrift'
 import { IN_A_PAGE, POINTING } from './trap'
 
 export const IN_PAGE = 'orden://keyboard-in-page'
 const LEAVING = 300
-const OWED = 1000
 const DRAGGED = new Set(['insertFromDrop', 'deleteByDrag'])
 const LAYERS = '.orden-screen, .orden-layer, .orden-bubble'
 function strayed(event: InputEvent): void {
@@ -20,7 +19,7 @@ class KeyboardHome {
   private here: HTMLElement | null = null
   private last: Element | null = null
   private lastInLayer = false
-  private told = false
+  private astray = false
   private pressing = false
   private regaining = false
   private settling = 0
@@ -48,6 +47,7 @@ class KeyboardHome {
   private pressed() {
     document.documentElement.setAttribute(POINTING, '')
     this.moves += 1
+    this.astray = false
     this.pressing = true
     setTimeout(() => (this.pressing = false))
   }
@@ -68,18 +68,18 @@ class KeyboardHome {
     if (['Alt', 'Control', 'Shift', 'Meta', 'AltGraph'].includes(event.key)) return
     if (event.key !== 'Escape') document.documentElement.removeAttribute(POINTING)
     if (overlays.depth > 0) return
+    if (this.astray) this.orHome()
     this.say()
   }
   private say() {
     document.documentElement.removeAttribute(IN_A_PAGE)
-    if (this.told || !isDesktop) return
-    this.told = true
-    void invoke('keyboard_here').catch(() => undefined)
+    this.astray = false
+    keyboardHere()
   }
   private window(event: Event, coming: boolean) {
     if (event.target instanceof Node || this.playing) return
     if (!coming) {
-      this.told = false
+      keyboardAway()
       if (isDesktop) void this.went()
       return
     }
@@ -96,7 +96,7 @@ class KeyboardHome {
   }
   private release() {
     document.documentElement.setAttribute(IN_A_PAGE, '')
-    this.told = false
+    keyboardAway()
     this.here = null
     if (document.hasFocus() && this.played !== this.moves) {
       this.played = this.moves
@@ -134,18 +134,16 @@ class KeyboardHome {
     look(true)
   }
   private async back() {
-    const paged = isDesktop && (await invoke<boolean>('keyboard_back').catch(() => false))
-    if (paged) {
-      setTimeout(() => {
-        if (document.hasFocus()) this.orHome()
-      }, OWED)
-    } else this.orHome()
+    this.astray = true
+    if (!(isDesktop && (await keyboardBack()))) this.orHome()
   }
   private orHome() {
     if (overlays.depth === 0 && adrift(document.activeElement)) this.home()
   }
   private home() {
-    if (this.here?.isConnected) this.here.focus({ preventScroll: true })
+    if (!this.here?.isConnected) return
+    this.here.focus({ preventScroll: true })
+    this.here.dispatchEvent(new Event('orden-keyboard-home'))
   }
 }
 new KeyboardHome()

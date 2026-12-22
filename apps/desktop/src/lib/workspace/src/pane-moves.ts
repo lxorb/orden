@@ -1,6 +1,6 @@
 import { tabOverview, workspace } from './workspace.svelte'
 import { shownIn } from './focus'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { isDesktop, keyboardBack } from '../../platform/src/api'
 import { IN_A_PAGE } from '../../ui-controls/src/api'
 import type { Toward } from '../../panes/src/api'
 
@@ -11,7 +11,7 @@ export function movePane(toward: Toward): void {
 export function keyboardInto(paneId: string): void {
   const tab = workspace.showing(paneId)
   if (tab?.kind === 'web' && isDesktop) {
-    void invoke('keyboard_back', { tab: tab.id }).catch(() => undefined)
+    void keyboardBack(tab.id)
     return
   }
   const box = document.querySelector<HTMLElement>(`[data-pane="${CSS.escape(paneId)}"]`)
