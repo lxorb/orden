@@ -314,7 +314,7 @@ export class CanvasStore implements PlaneSurface {
     }
     this.at = this.note.revision
   }
-  private keepPicked() {
+  keepPicked() {
     if (!this.picked.length && this.editing === null) return
     const held = this.holds()
     const kept = this.picked.filter(held)

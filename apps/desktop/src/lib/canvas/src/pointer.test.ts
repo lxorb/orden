@@ -352,7 +352,6 @@ describe('a pointer the system takes back', () => {
 describe('palm rejection', () => {
   test('a finger is ignored while a pen is on the glass', () => {
     const pen = play([down({ id: 1, pointer: 'pen' })], context({ tool: 'draw' }))
-    expect(pen.machine.penDown).toBe(true)
     const palm = step(pen.machine, down({ id: 2, pointer: 'touch' }), context({ tool: 'draw' }))
     expect(palm.machine.gesture).toBe(pen.machine.gesture)
     expect(palm.effects).toEqual([])
@@ -379,13 +378,11 @@ describe('palm rejection', () => {
     const pen = step(palm.machine, down({ id: 2, pointer: 'pen' }), where)
     expect(pen.machine.gesture?.kind).toBe('draw')
     expect(pen.machine.driver?.id).toBe(2)
-    expect(pen.machine.penDown).toBe(true)
     const dragged = step(pen.machine, move(HERE, { screen: { x: 90, y: 0 } }), where)
     expect(dragged.effects).toEqual([])
   })
   test('the glass answers a finger again once the pen is off it', () => {
     const pen = play([down({ id: 1, pointer: 'pen' }), up(HERE)], context({ tool: 'draw' }))
-    expect(pen.machine.penDown).toBe(false)
     const finger = step(pen.machine, down({ id: 2, pointer: 'touch' }), context())
     expect(finger.machine.gesture?.kind).toBe('pan')
   })
@@ -849,7 +846,6 @@ describe('what a gesture leaves behind', () => {
   test('a cancelled pointer leaves nothing half done', () => {
     const { machine } = play([down({ pointer: 'pen' }), { kind: 'cancel', id: 1 }], context({ tool: 'draw' }))
     expect(machine.gesture).toBeNull()
-    expect(machine.penDown).toBe(false)
   })
   test('a stroke of the pen that is broken off is kept as far as it was seen, a finger’s is not', () => {
     const far = { ...HERE, x: 40, y: 30, pressure: 0.5, tiltX: 0, tiltY: 0, t: 16 }
@@ -1008,7 +1004,7 @@ describe('a contact that turns out to be a pen', () => {
     const { machine } = play([down({ pointer: 'touch' }), penned], context({ tool: 'draw', penSeen: true }))
     expect(machine.gesture).toMatchObject({ kind: 'draw' })
     expect(machine.gesture?.kind === 'draw' && machine.gesture.stroke.points).toEqual([nib])
-    expect(machine.penDown).toBe(true)
+    expect(machine.driver?.kind).toBe('pen')
   })
   test('rubs out when the button was late', () => {
     const { machine, effects } = play(

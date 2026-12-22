@@ -41,7 +41,7 @@ afterEach(() => {
   host.remove()
   vi.useRealTimers()
 })
-function pointer(type: string, kind: string, buttons = 0) {
+function pointer(type: string, kind: string, buttons = 0, after = 0) {
   const event = new MouseEvent(type, {
     bubbles: type !== 'pointerleave',
     clientX: 200,
@@ -50,6 +50,7 @@ function pointer(type: string, kind: string, buttons = 0) {
     buttons,
   })
   Object.defineProperties(event, {
+    timeStamp: { value: Date.now() + after },
     pointerType: { value: kind },
     pointerId: { value: kind === 'touch' ? 3 : 2 },
     pressure: { value: buttons ? 0.5 : 0 },
@@ -84,9 +85,12 @@ test('a mouse at rest keeps its marks', () => {
   flushSync()
   expect(marks()).toBe(4)
 })
-test('a lifted finger leaves none behind', () => {
+test('a lifted finger leaves none behind, and a palm under the hovering pen takes none away', () => {
   pointer('pointermove', 'pen')
   pointer('pointerdown', 'touch', 1)
   pointer('pointerup', 'touch')
+  expect(marks()).toBe(4)
+  pointer('pointerdown', 'touch', 1, 1000)
+  pointer('pointerup', 'touch', 0, 1000)
   expect(marks()).toBe(0)
 })

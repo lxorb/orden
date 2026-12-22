@@ -57,6 +57,7 @@
     Stylus,
     leadPoint,
     samplesOf,
+    withoutPalms,
     penFelt,
     transformed,
     inkColour,
@@ -130,6 +131,7 @@
   const ROOM = 72
   const CARD_MARGIN = 24
   let host = $state<HTMLElement>()
+  let paper = $state<HTMLElement>()
   let width = $state(0)
   let height = $state(0)
   let machine = $state.raw<Machine>(start())
@@ -752,6 +754,21 @@
     }
   }
   const contacts = new Contacts()
+  $effect(() => {
+    if (!host || !paper) return
+    return withoutPalms({
+      host,
+      paper,
+      view: () => ({ camera: store.camera, picked: store.picked, caught: machine.caught }),
+      back: (to) => {
+        store.camera = to.camera
+        store.picked = to.picked
+        store.keepPicked()
+        machine = { ...machine, caught: to.caught }
+      },
+      drop: () => menu.hide(),
+    })
+  })
   const stylus = new Stylus({
     agent: typeof navigator === 'undefined' ? '' : navigator.userAgent,
     touch: typeof navigator === 'undefined' ? false : navigator.maxTouchPoints > 0,
@@ -861,7 +878,7 @@
       sample: sampleOf(event, began),
       hit: hitFor(point, coarse),
     })
-    if (coarse && !machine.penDown && !spare) waitForHold(point)
+    if (coarse && !spare) waitForHold(point)
     if (drives(machine, event.pointerId)) rubAt = machine.gesture?.kind === 'erase' ? point : null
   }
   function repairPen(event: PointerEvent, point: Point) {
@@ -1349,6 +1366,7 @@
 >
   <div
     class="turned"
+    bind:this={paper}
     style:left={turn ? `${(width - spanX) / 2}px` : undefined}
     style:top={turn ? `${(height - spanY) / 2}px` : undefined}
     style:width={turn ? `${spanX}px` : undefined}

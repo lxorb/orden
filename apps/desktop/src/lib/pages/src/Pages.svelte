@@ -100,6 +100,7 @@
     strokesInLasso,
     Stylus,
     tidied,
+    withoutPalms,
     withText,
   } from '../../plane/src/api'
   import { freshId, type InkPoint, type InkStroke, type Pattern, type Spacing } from '@orden/markdown/canvas'
@@ -145,6 +146,7 @@
   const GRACE = 160
   const follows = (_value: unknown) => undefined
   let host = $state<HTMLElement>()
+  let paper = $state<HTMLElement>()
   let width = $state(0)
   let height = $state(0)
   let palette = $state<Record<string, string>>({})
@@ -488,6 +490,24 @@
   $effect(() => {
     if (!store.picked.length) sprung = false
   })
+  $effect(() => {
+    if (!host || !paper) return
+    return withoutPalms({
+      host,
+      paper,
+      view: () => ({ camera, picked: store.picked, sprung }),
+      back: (to) => {
+        store.camera = to.camera
+        store.picked = to.picked
+        store.keepPicked()
+        sprung = to.sprung
+      },
+      drop: () => {
+        if (chosenIn(host)) getSelection()?.removeAllRanges()
+        menu.hide()
+      },
+    })
+  })
   let pointing = $state.raw<Point | null>(null)
   let driver = $state.raw<{ id: number; touch: boolean; screen: Point; since: number } | null>(null)
   const live = $derived.by(() => {
@@ -605,7 +625,6 @@
     contacts.came(event.pointerId, { pen, asks })
     stylus.saw(event)
     if (pen) hand.sawPen()
-    if (kind === 'touch' && contacts.penned) return
     if (pen && driver?.touch) dropTouch()
     const screen = screenAt(event)
     const one = gesture
@@ -1336,6 +1355,7 @@
 >
   <div
     class="column"
+    bind:this={paper}
     style:transform="translate({width / 2 - camera.x * camera.scale}px, {height / 2 - camera.y * camera.scale}px) scale({camera.scale})"
   >
     {#each near as page, at (page.id)}

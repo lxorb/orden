@@ -14,6 +14,7 @@ const NOT_LAYERS: Record<string, string> = {
   'lib/ui-kit/src/select-all.ts': 'a press inside a name field leaves its second take of the words alone',
   'lib/panes/src/panes.svelte.ts': 'a press ends a drag whose row went away, no layer up',
   'lib/tasks-views/src/rows.svelte.ts': 'a press past the todos lets their picks go and still does what it pressed',
+  'lib/plane/src/palm.ts': 'a hand resting beside the pen is kept from the page under it, no layer up',
   'lib/canvas/src/actions.ts': 'the next press ends the hold a tap put on the caret of the card it opened',
 }
 const NOT_YET = new Set(['lib/web-tab/src/WebExtensionPopup.svelte'])

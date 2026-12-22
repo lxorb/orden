@@ -182,7 +182,6 @@ export interface Machine {
   gesture: Gesture | null
   driver: Driver | null
   spacing: boolean
-  penDown: boolean
   spare: { id: number; screen: Point }[]
   hovered: string | null
   caught: boolean
@@ -191,7 +190,6 @@ export const start = (): Machine => ({
   gesture: null,
   driver: null,
   spacing: false,
-  penDown: false,
   spare: [],
   hovered: null,
   caught: false,
@@ -287,7 +285,7 @@ function onPenned(machine: Machine, input: Penned, context: Context): Step {
   const driver = machine.driver
   if (driver?.id !== input.id) return { machine, effects: [] }
   const pen: Driver = { ...driver, kind: 'pen' }
-  const now: Machine = { ...machine, penDown: true, driver: pen }
+  const now: Machine = { ...machine, driver: pen }
   const drawing = machine.gesture?.kind === 'draw'
   if (!(input.asks && drawing) && machine.gesture && begun(machine.gesture)) {
     return { machine: now, effects: [] }
@@ -381,7 +379,7 @@ function onCancel(machine: Machine, id: number, context: Context): Step {
     }
   }
   return {
-    machine: { ...machine, gesture: null, spare: [], penDown: false, driver: null },
+    machine: { ...machine, gesture: null, spare: [], driver: null },
     effects: brokenOff(machine, context),
   }
 }
@@ -390,9 +388,7 @@ function onDown(machine: Machine, input: Down, context: Context): Step {
   return input.pointer === 'pen' ? { ...next, effects: [...brokenOff(machine, context), ...next.effects] } : next
 }
 function landing(machine: Machine, input: Down, context: Context): Step {
-  if (input.pointer === 'touch' && machine.penDown) return { machine, effects: [] }
   const now: Machine = input.pointer === 'pen' ? { ...machine, gesture: null, spare: [], driver: null } : machine
-  const penDown = now.penDown || input.pointer === 'pen'
   const tool = toolFor(input, context)
   if (input.pointer === 'touch' && now.gesture && now.driver) {
     const first = now.driver
@@ -400,7 +396,6 @@ function landing(machine: Machine, input: Down, context: Context): Step {
       return {
         machine: {
           ...now,
-          penDown,
           driver: { id: input.id, kind: 'touch', screen: input.screen, since: input.time },
           gesture: {
             kind: 'pinch',
@@ -418,16 +413,14 @@ function landing(machine: Machine, input: Down, context: Context): Step {
     return {
       machine: {
         ...now,
-        penDown,
         spare: [...now.spare, { id: input.id, screen: input.screen }],
       },
       effects: [],
     }
   }
-  if (now.gesture) return { machine: { ...now, penDown }, effects: [] }
+  if (now.gesture) return { machine: now, effects: [] }
   const held: Machine = {
     ...now,
-    penDown,
     driver: { id: input.id, kind: input.pointer, screen: input.screen, since: input.time },
   }
   if (input.asks === 'erase') return rubbingOut(held, input, context)
@@ -794,7 +787,7 @@ function inkEffect(one: Extract<Gesture, { kind: 'ink' }>, at: Point): Effect {
 function onUp(machine: Machine, input: Extract<Input, { kind: 'up' }>, context: Context): Step {
   const one = machine.gesture
   const spare = machine.spare.filter((held) => held.id !== input.id)
-  if (!one) return { machine: { ...machine, spare, penDown: false, driver: null }, effects: [] }
+  if (!one) return { machine: { ...machine, spare, driver: null }, effects: [] }
   if (one.kind === 'pinch' && one.ids.includes(input.id)) {
     const left = one.ids[0] === input.id ? 1 : 0
     return {
@@ -815,7 +808,7 @@ function onUp(machine: Machine, input: Extract<Input, { kind: 'up' }>, context: 
   if (machine.driver !== null && machine.driver.id !== input.id) {
     return { machine: { ...machine, spare }, effects: [] }
   }
-  const rest: Machine = { ...machine, gesture: null, spare, penDown: false, driver: null }
+  const rest: Machine = { ...machine, gesture: null, spare, driver: null }
   switch (one.kind) {
     case 'pan':
       return { machine: rest, effects: one.moved ? [] : [{ do: 'clear' }] }
