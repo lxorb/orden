@@ -20,6 +20,7 @@ export interface About {
   group?: string
   pinned?: boolean
   last?: number
+  command?: string
 }
 export interface Kept {
   own: Own[]
@@ -41,6 +42,7 @@ export interface Host {
   colour: Colour | null
   pinned: boolean
   last: number | null
+  command: string | null
 }
 function detailOf(user: string | null, hostname: string | null, port: number | null, name: string) {
   const address = hostname ?? (user || port ? name : null)
@@ -66,6 +68,7 @@ export function hostsOf(config: readonly ConfigHost[], kept: Kept): Host[] {
       colour: known.colour ?? null,
       pinned: known.pinned ?? false,
       last: known.last ?? null,
+      command: known.command ?? null,
     }
   }
   const all: Host[] = [

@@ -35,6 +35,8 @@ pub struct About {
     pub pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Kept {
@@ -181,10 +183,11 @@ pub struct Hosts {
 pub fn host_id(shell: &str) -> Option<&str> {
     shell.strip_prefix(PREFIX).filter(|one| !one.is_empty())
 }
+fn one_line(text: &str) -> bool {
+    !text.trim().is_empty() && !text.chars().any(char::is_control)
+}
 fn plain(word: &str) -> bool {
-    !word.trim().is_empty()
-        && word.chars().count() <= MOST_WORDS
-        && !word.chars().any(char::is_control)
+    one_line(word) && word.chars().count() <= MOST_WORDS
 }
 pub fn is_address(address: &str) -> bool {
     !address.is_empty()
@@ -230,7 +233,8 @@ pub fn checked(kept: Kept) -> Result<Kept, String> {
                 .colour
                 .as_deref()
                 .is_none_or(|one| matches!(one, "1" | "2" | "3" | "4" | "5" | "6"))
-            && about.group.as_deref().is_none_or(plain);
+            && about.group.as_deref().is_none_or(plain)
+            && about.command.as_deref().is_none_or(one_line);
         if !fits {
             return Err(format!("{id:?} is not a host"));
         }
@@ -379,6 +383,12 @@ fn ending_command(key: &str) -> String {
         .map(|word| format!("'{word}'"))
         .join(" ")
 }
+fn running(args: Vec<String>, line: Option<String>) -> Vec<String> {
+    match line {
+        Some(line) => [vec!["-t".to_owned()], args, vec![line]].concat(),
+        None => args,
+    }
+}
 pub fn connect(
     webview: &Webview,
     id: &str,
@@ -388,17 +398,16 @@ pub fn connect(
 ) -> Result<Fresh, String> {
     let places = places(webview)?;
     let config = ssh_config::hosts(&places.config, &places.home, &ssh_config::Disk);
-    let args = {
+    let (args, command) = {
         let kept = read_kept(webview, &places);
         let target = target(id, &config, &kept).ok_or_else(|| format!("no host {id} here"))?;
-        arguments(&target, places.elsewhere.then_some(places.config.as_path()))
+        let args = arguments(&target, places.elsewhere.then_some(places.config.as_path()));
+        (args, kept.about.get(id).and_then(|about| about.command.clone()))
     };
     let program = ssh_program().ok_or_else(|| "no ssh on this machine".to_owned())?;
-    let mut args = bounded(&program, args, !plain);
-    if !plain {
-        args.insert(0, "-t".to_owned());
-        args.push(held_command(key));
-    }
+    let held = !plain && command.is_none();
+    let line = if held { Some(held_command(key)) } else { command };
+    let args = running(bounded(&program, args, held), line);
     let _ = HOSTS.update(&places.kept, |Checked(kept)| {
         kept.about.entry(id.to_owned()).or_default().last = Some(orden_base::clock::now());
         Ok(())
@@ -413,7 +422,7 @@ pub fn connect(
                 ("COLORTERM".to_owned(), "truecolor".to_owned()),
             ],
         },
-        farewell: if plain { Vec::new() } else { FAREWELL.as_bytes().to_vec() },
+        farewell: if held { FAREWELL.as_bytes().to_vec() } else { Vec::new() },
         label,
     })
 }
@@ -562,9 +571,53 @@ mod tests {
                 group: Some("Home".to_owned()),
                 pinned: true,
                 last: Some(1),
+                command: Some("tmux new -A -s dira".to_owned()),
             },
         );
         assert!(checked(fine).is_ok());
+    }
+    #[test]
+    fn a_host_command_is_one_line() {
+        let with = |command: &str| {
+            let mut kept = Kept::default();
+            let about = About { command: Some(command.to_owned()), ..About::default() };
+            kept.about.insert("pi".to_owned(), about);
+            checked(kept)
+        };
+        for bad in ["", "  ", "uptime\nreboot", "uptime\r", "a\0b"] {
+            assert!(with(bad).is_err(), "{bad:?} was a command");
+        }
+        for good in ["tmux new -A -s dira", "-v", "cd \"my app\" && exec $SHELL -l"] {
+            let kept = with(good).unwrap();
+            assert_eq!(kept.about["pi"].command.as_deref(), Some(good));
+        }
+    }
+    #[test]
+    fn a_command_is_the_one_last_word_given_to_ssh() {
+        for command in ["tmux new -A -s dira", "-oUser=evil", "echo \"a  b\" 'c' \\; $HOME"] {
+            assert_eq!(
+                running(arguments(&Target::Config("pi"), None), Some(command.to_owned())),
+                ["-t", "--", "pi", command]
+            );
+        }
+        assert_eq!(running(arguments(&Target::Config("pi"), None), None), ["--", "pi"]);
+    }
+    #[test]
+    fn the_system_ssh_reads_no_command_as_an_option() {
+        let Some(program) = ssh_program() else {
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        fs::write(&config, "Host pi\n    User emil\n").unwrap();
+        let args = running(
+            arguments(&Target::Config("pi"), Some(&config)),
+            Some("-oHostName=evil".to_owned()),
+        );
+        let done = std::process::Command::new(program).arg("-G").args(args).output().unwrap();
+        let resolved = String::from_utf8_lossy(&done.stdout).into_owned();
+        assert!(resolved.lines().any(|line| line.trim() == "user emil"), "{done:?}");
+        assert!(resolved.lines().any(|line| line.trim() == "hostname pi"), "{done:?}");
     }
     #[test]
     fn the_destination_goes_after_the_options_end() {

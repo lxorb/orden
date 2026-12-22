@@ -54,6 +54,7 @@ export class FakeHolder {
   calls: Call[] = []
   strays: Call[] = []
   histories = new Map<string, unknown>()
+  hosts: unknown = null
   private shells = new Map<string, Shell>()
   private routes = new Map<string, Route>()
   private starts = new Map<string, number>()
@@ -94,6 +95,7 @@ export class FakeHolder {
     this.calls = []
     this.strays = []
     this.histories = new Map()
+    this.hosts = null
     this.shells = new Map()
     this.routes = new Map()
     this.starts = new Map()
@@ -286,6 +288,8 @@ export class FakeHolder {
         return null
       case 'terminal_shells':
         return []
+      case 'remote_hosts':
+        return this.hosts
       default:
         return null
     }

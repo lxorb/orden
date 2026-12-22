@@ -97,7 +97,7 @@
     <span class="name">Address</span>
     {#if host.own}
       <input
-        class="orden-field is-value address"
+        class="orden-field is-value mono"
         value={host.hostname ? said({ user: host.user, hostname: host.hostname, port: host.port }) : ''}
         aria-label="Address"
         spellcheck="false"
@@ -107,6 +107,20 @@
     {:else}
       <span class="value">{host.detail ?? host.name}</span>
     {/if}
+  </label>
+
+  <label class="orden-setting">
+    <span class="name">Command</span>
+    <input
+      class="orden-field is-value mono"
+      value={host.command ?? ''}
+      placeholder="tmux new -A -s dira"
+      aria-label="Command"
+      spellcheck="false"
+      autocomplete="off"
+      autocapitalize="off"
+      onchange={(event) => about({ command: event.currentTarget.value.trim() || undefined })}
+    />
   </label>
 
   <div class="orden-setting">
@@ -180,7 +194,7 @@
   input.title {
     margin-inline-start: calc(-1px - var(--space-2));
   }
-  .address {
+  .mono {
     font-family: var(--font-mono);
   }
   .value {

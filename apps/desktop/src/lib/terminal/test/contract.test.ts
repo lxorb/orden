@@ -471,6 +471,30 @@ describe('a shell that ends is told to its tab', () => {
     expect(page.desk.tabs).toContain(tab)
   })
 })
+describe('a host with a command of its own runs that command as its session', () => {
+  test('each connection runs it without the session Orden would keep there, and a dropped one waits for Reconnect', async () => {
+    const page = await pageOf('main')
+    const about = { pi: { command: 'tmux new -A -s dira' } }
+    holder.hosts = { config: [{ id: 'pi', also: [] }], kept: { own: [], about, order: [], groups: [] }, file: null }
+    const tab = tabIn(page, 'command-1')
+    tab.note.replace(page.api.writeSpec({ shell: 'ssh:pi', folder: null, key: 'command-1', name: null }))
+    const place = document.createElement('div')
+    document.body.append(place)
+    await page.act(() => page.sessions.sessionOf(tab).attach(place, true))
+    for (const [before, code] of [1, 255].entries()) {
+      await vi.waitFor(() => expect(session(page, tab).status).toEqual({ press: 'Reconnect' }))
+      expect(holder.started('command-1')).toBe(before)
+      page.act(() => session(page, tab).retry())
+      await vi.waitFor(() => expect(holder.runs('command-1')).toBe(true))
+      expect(holder.asked('pty_spawn').at(-1)).toMatchObject({ shell: 'ssh:pi', plain: true })
+      expect(session(page, tab).detachable).toBe(false)
+      holder.exit('command-1', code)
+    }
+    await vi.waitFor(() => expect(session(page, tab).status).toEqual({ press: 'Reconnect' }))
+    close(page, tab)
+    expect(holder.asked('remote_end')).toHaveLength(0)
+  })
+})
 describe('today: one shell can be shown in two windows, and the newer one types', () => {
   test('today: a terminal opened in a second window shows the same shell, takes the typing, and the first window types nothing', async () => {
     const first = await pageOf('first')

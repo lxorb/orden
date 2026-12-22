@@ -94,6 +94,9 @@ function held(key: string): Promise<boolean> {
     () => false,
   )
 }
+function holds(host: string): boolean {
+  return !isPlain(host) && !remote.byId(host)?.command
+}
 function windowsPty(): { backend: 'conpty'; buildNumber: number } | undefined {
   if (platform() !== 'windows') return undefined
   const os = (window as { __TAURI_OS_PLUGIN_INTERNALS__?: { version?: string } }).__TAURI_OS_PLUGIN_INTERNALS__
@@ -725,7 +728,7 @@ class Session {
   private endHeld() {
     const spec = this.spec()
     const host = hostIdOf(spec.shell)
-    if (host === null || !this.offline || isPlain(host) || spec.via || !spec.key) return
+    if (host === null || !this.offline || !holds(host) || spec.via || !spec.key) return
     void invoke('remote_end', { host, key: spec.key }).catch(() => undefined)
   }
   remember() {
@@ -798,6 +801,7 @@ class Session {
     this.front = new Front(spec.shell.startsWith('wsl:'))
     this.atPrompt = false
     this.named()
+    if (hostIdOf(spec.shell) !== null) await remote.refresh()
     const source = this.online
       ? (await import('./online/source')).onlineSource(
           () => this.tab.path,
@@ -808,7 +812,7 @@ class Session {
             offer: (url) => this.offer(url),
           },
         )
-      : this.ptySource(id, spec)
+      : this.ptySource(id, this.spec())
     if (this.pty !== id) {
       source.end()
       return
@@ -829,8 +833,8 @@ class Session {
   }
   private ptySource(id: string, spec: Spec): PtySource {
     const host = hostIdOf(spec.shell)
-    const plain = host !== null && isPlain(host)
-    this.heldHost = host !== null && !plain ? host : null
+    this.heldHost = host !== null && holds(host) ? host : null
+    const plain = host !== null && this.heldHost === null
     return new PtySource(id, spec.shell, spec.folder, this.remote, spec.key || id, plain, spec.name)
   }
   private async failed(spec: Spec) {
