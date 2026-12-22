@@ -84,7 +84,7 @@ export interface StateOptions {
   writeLink?: (target: LinkWrite) => string
   carriedNotes?: (transfer: DataTransfer | null) => readonly string[]
   folds?: readonly FoldLines[]
-  onFind?: (ask: FindAsk | null) => void
+  onFind?: (ask: FindAsk) => void
   onFindSlow?: (view: EditorView) => void
   trustedMarkup?: boolean
   place?: string

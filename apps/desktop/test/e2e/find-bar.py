@@ -272,6 +272,20 @@ def drive(browser: Browser, label: str, scheme: str) -> None:
             page.evaluate("() => document.querySelectorAll('.cm-searchMatch').length") == 0,
             f"[{label}] and the matches go with it",
         )
+        page.keyboard.press("Control+f")
+        page.wait_for_selector(".findbar", state="visible", timeout=8000)
+        page.locator(".findbar input").first.fill("gale")
+        page.wait_for_selector(".cm-searchMatch", state="attached", timeout=8000)
+        first = page.evaluate("() => window.ordenApp.workspace.activeTabId")
+        page.evaluate("() => { window.ordenApp.workspace.openBlank('Elsewhere', 'No wind here.') }")
+        page.wait_for_selector(".findbar", state="detached", timeout=8000)
+        page.evaluate("(id) => { window.ordenApp.workspace.activate(id) }", first)
+        page.wait_for_selector(".editor .cm-content:has-text('gale')", state="visible", timeout=8000)
+        left = page.evaluate("() => document.querySelectorAll('.cm-searchMatch').length")
+        check(
+            page.evaluate(BAR) is None and left == 0,
+            f"[{label}] a tab left with the bar up comes back without the bar and without marks ({left})",
+        )
         page.evaluate("() => window.ordenApp.workspace.toggleReading?.()")
         page.wait_for_timeout(200)
         reading = page.evaluate(

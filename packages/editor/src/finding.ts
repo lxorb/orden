@@ -24,7 +24,7 @@ import {
   type Text,
 } from '@codemirror/state'
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
-import { type FindSpec, type FindTally, findShown, MOST_COUNTED, NO_TALLY, SLOW_TALLY } from './find'
+import { type FindSpec, type FindTally, marksMatches, MOST_COUNTED, NO_TALLY, remark, SLOW_TALLY } from './find'
 import { TRIAL_MS, trialCost } from './find-trial'
 
 interface Vetting {
@@ -162,7 +162,7 @@ export function tally(state: EditorState): FindTally {
 const findMarks = Decoration.mark({ class: 'cm-searchMatch' })
 const findHere = Decoration.mark({ class: 'cm-searchMatch cm-searchMatch-selected' })
 function marksIn(view: EditorView): DecorationSet {
-  if (!view.state.field(findShown, false)) return Decoration.none
+  if (!marksMatches(view)) return Decoration.none
   const query = getSearchQuery(view.state)
   if (!query.valid || !cleared(view.state)) return Decoration.none
   const built = new RangeSetBuilder<Decoration>()
@@ -193,12 +193,10 @@ const findHighlighter = ViewPlugin.fromClass(
         void clear(update.view)
         return
       }
-      const was = update.startState.field(findShown, false)
-      const now = update.state.field(findShown, false)
       const query = getSearchQuery(update.state)
       const before = getSearchQuery(update.startState)
       if (
-        was !== now ||
+        update.transactions.some((one) => one.effects.some((effect) => effect.is(remark))) ||
         update.docChanged ||
         update.selectionSet ||
         update.viewportChanged ||

@@ -1,7 +1,7 @@
 import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { describe, expect, test } from 'vitest'
-import { findExtensions, findShown, findTally, NO_TALLY, termAt } from './find'
+import { findExtensions, findTally, NO_TALLY, termAt } from './find'
 import { ordenBindings, standardBindings } from './keymap'
 
 function pressed(run: (view: EditorView) => boolean, doc = 'the wind, and the wind') {
@@ -24,9 +24,6 @@ function pressed(run: (view: EditorView) => boolean, doc = 'the wind, and the wi
   return {
     answered,
     sent,
-    get state() {
-      return state
-    },
   }
 }
 const asks = (sent: TransactionSpec[]): number =>
@@ -36,10 +33,9 @@ describe('the find keys before the engine is here', () => {
     expect(findTally(EditorState.create({ doc: 'the wind' }))).toEqual(NO_TALLY)
     const find = [...ordenBindings, ...standardBindings].find((one) => one.id === 'edit.find')
     expect(find?.key).toBe('Mod-f')
-    const { answered, sent, state } = pressed((view) => find?.run(view) ?? false)
+    const { answered, sent } = pressed((view) => find?.run(view) ?? false)
     expect(answered).toBe(true)
     expect(asks(sent)).toBe(1)
-    expect(state.field(findShown)).toBe(true)
   })
   test('and opens it on the word the caret was on, which needs no engine', () => {
     const state = EditorState.create({
@@ -69,15 +65,13 @@ describe('the find keys before the engine is here', () => {
     expect(find?.run(view)).toBe(true)
     expect(find?.run(view)).toBe(true)
     expect(count).toBe(3)
-    expect(state.field(findShown)).toBe(true)
   })
   test('and a step with nothing to step through opens the bar rather than a panel', () => {
     const step = [...ordenBindings, ...standardBindings].find((one) => one.id === 'edit.find-next')
     expect(step?.key).toBe('Mod-g')
-    const { answered, sent, state } = pressed((view) => step?.run(view) ?? false)
+    const { answered, sent } = pressed((view) => step?.run(view) ?? false)
     expect(answered).toBe(true)
     expect(asks(sent)).toBe(1)
-    expect(state.field(findShown)).toBe(true)
   })
   test('and goto-line spends the press', () => {
     const goto = [...ordenBindings, ...standardBindings].find((one) => one.id === 'edit.goto-line')

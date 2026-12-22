@@ -1,11 +1,4 @@
-import {
-  Compartment,
-  type EditorState,
-  type Extension,
-  StateEffect,
-  StateField,
-  type StateCommand,
-} from '@codemirror/state'
+import { Compartment, type EditorState, type Extension, StateEffect, type StateCommand } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
 import { door } from '@orden/markdown/door'
 import { enrolled, openViews } from './open-views'
@@ -29,14 +22,18 @@ export interface FindAsk {
   seed: string
   pattern: string
 }
-const findAsked = StateEffect.define<FindAsk | null>()
-export const findShown = StateField.define<boolean>({
-  create: () => false,
-  update(up, transaction) {
-    for (const effect of transaction.effects) if (effect.is(findAsked)) return effect.value !== null
-    return up
-  },
-})
+const findAsked = StateEffect.define<FindAsk>()
+export const remark = StateEffect.define()
+const marked = new WeakSet<EditorView>()
+export const marksMatches = (view: EditorView): boolean => marked.has(view)
+export function markMatches(view: EditorView): () => void {
+  marked.add(view)
+  view.dispatch({ effects: remark.of(null) })
+  return () => {
+    marked.delete(view)
+    view.dispatch({ effects: remark.of(null) })
+  }
+}
 const PATTERN_SYNTAX = /[\\^$.*+?()[\]{}|]/g
 function asTyped(selected: string): string {
   return selected.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')
@@ -68,9 +65,8 @@ export const loadFind: () => Promise<typeof import('./finding')> = door(() =>
     return module
   }),
 )
-export function findExtensions(onFind?: (ask: FindAsk | null) => void, onSlow?: (view: EditorView) => void): Extension {
+export function findExtensions(onFind?: (ask: FindAsk) => void, onSlow?: (view: EditorView) => void): Extension {
   return [
-    findShown,
     engine.of(loaded ? loaded.searching() : []),
     enrolled,
     ...(onFind
@@ -105,9 +101,6 @@ const asks =
   }
 export const openFind = asks(false)
 export const openReplace = asks(true)
-export function closeFind(view: EditorView) {
-  if (view.state.field(findShown, false)) view.dispatch({ effects: findAsked.of(null) })
-}
 export async function setFind(view: EditorView, spec: FindSpec): Promise<void> {
   const found = loaded ?? (await loadFind())
   await found.setQuery(view, spec)

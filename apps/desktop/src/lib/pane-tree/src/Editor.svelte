@@ -64,7 +64,7 @@
     notes?: (tab: Tab) => NoteIndex
     opennote?: (jump: NoteJump, press: LinkPress | undefined, from: string | null) => void
     nameblock?: (path: string, line: number, from: Tab) => Promise<string | null>
-    onfind?: (ask: FindAsk | null) => void
+    onfind?: (ask: FindAsk) => void
     onfindslow?: (view: EditorView) => void
     focused: boolean
     shown?: boolean

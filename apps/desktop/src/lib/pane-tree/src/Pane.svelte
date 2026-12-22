@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    closeFind,
     type EditorView,
     type FindAsk,
     type FindSpec,
@@ -9,6 +8,7 @@
     type FindTally,
     findNext as findNextMatch,
     findPrevious as findPreviousMatch,
+    markMatches,
     NO_FIND,
     NO_TALLY,
     replaceEverywhere,
@@ -163,7 +163,9 @@
     workspace.activate(id)
   }
   type FindFlags = Pick<FindSpec, 'caseSensitive' | 'regexp' | 'wholeWord'>
-  let finding = $state(false)
+  const place = $derived(writing && view && tab ? { view, note: tab.note, arrivals: tab.note.arrivals } : null)
+  let findingIn = $state.raw<object | null>(null)
+  const finding = $derived(place !== null && findingIn === place)
   let replacing = $state(false)
   let spec = $state<FindSpec>(NO_FIND)
   let tally = $state<FindTally>(NO_TALLY)
@@ -181,14 +183,17 @@
   function openFinding(ask: FindAsk) {
     replacing = ask.replace
     void look(ask.seed ? { ...spec, query: spec.regexp ? ask.pattern : ask.seed } : spec)
-    finding = true
+    findingIn = place
   }
   function shutFinding() {
-    finding = false
-    replacing = false
-    if (view) closeFind(view)
-    view?.focus()
+    findingIn = null
   }
+  let hadBar = false
+  $effect(() => {
+    if (!finding && hadBar) view?.focus()
+    hadBar = finding
+    return finding && view ? markMatches(view) : undefined
+  })
   async function ready(): Promise<EditorView | null> {
     const asked = view
     if (!asked || !(await findReady(asked)) || asked !== view) {
@@ -220,13 +225,6 @@
     replaceEverywhere(asked)
     tally = findTally(asked.state)
   }
-  let searchedIn: string | null = null
-  $effect(() => {
-    const here = tab?.id ?? null
-    if (here === searchedIn) return
-    searchedIn = here
-    if (untrack(() => finding)) shutFinding()
-  })
   $effect(() => {
     const current = view
     if (!current) return
@@ -352,7 +350,7 @@
   {/if}
 
   <div class="card">
-    <Door open={finding && writing} load={() => findBar()} loud>
+    <Door open={finding} load={() => findBar()} loud>
       {#snippet children(FindBar)}
         <FindBar
           query={spec.query}
@@ -551,7 +549,7 @@
     notes={(which: Tab) => links.index(which.path, sharedFromVault(which.note) ? 'vault' : which.note.shared !== null)}
     opennote={followNote}
     nameblock={nameBlock}
-    onfind={(ask: FindAsk | null) => (ask ? openFinding(ask) : shutFinding())}
+    onfind={openFinding}
     onfindslow={tallySlow}
     onselection={(current: EditorView) => {
       views.moved(current)

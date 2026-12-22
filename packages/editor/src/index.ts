@@ -40,7 +40,6 @@ export {
   toggleWrap,
 } from './commands'
 export {
-  closeFind,
   type FindAsk,
   findNext,
   findPrevious,
@@ -49,6 +48,7 @@ export {
   findTally,
   type FindTally,
   loadFind,
+  markMatches,
   NO_FIND,
   NO_TALLY,
   openFind,
