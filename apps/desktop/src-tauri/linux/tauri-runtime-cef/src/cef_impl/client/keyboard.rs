@@ -31,7 +31,7 @@ wrap_keyboard_handler! {
       }
       if let (Some(label), Some(event), Some(browser)) = (self.label.as_deref(), event, browser)
         && browser.is_popup() == 0
-        && crate::keys::pressed(label, event)
+        && crate::keys::pressed(label, event, false)
       {
         return 1;
       }
@@ -108,6 +108,18 @@ wrap_keyboard_handler! {
       }
 
       0
+    }
+
+    fn on_key_event(
+      &self,
+      browser: Option<&mut Browser>,
+      event: Option<&KeyEvent>,
+      _os_event: CefOsEvent<'_>,
+    ) -> ::std::os::raw::c_int {
+      let (Some(label), Some(event), Some(browser)) = (self.label.as_deref(), event, browser) else {
+        return 0;
+      };
+      (browser.is_popup() == 0 && crate::keys::pressed(label, event, true)).into()
     }
   }
 }

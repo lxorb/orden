@@ -21,9 +21,6 @@ impl Pressed {
     fn keeps_page(&self) -> bool {
         self.code == "F11"
     }
-    pub const fn with_ctrl(key: &'static str, code: &'static str, shift: bool) -> Self {
-        Self { key, code, held: Held { ctrl: true, shift, alt: false }, repeat: false, down: true }
-    }
 }
 pub fn meaning(vk: u32, held: Held, down: bool, repeat: bool) -> Option<Pressed> {
     let pressed = |key, code| Pressed { key, code, held, repeat, down };
@@ -225,6 +222,8 @@ pub struct AppKey {
     held: Holds,
     #[serde(default)]
     meta: bool,
+    #[serde(default)]
+    yields: bool,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 struct Holds {
@@ -334,13 +333,13 @@ fn hand_keys(window: &str, keys: Vec<AppKey>) {
     all.retain(|(one, _)| one != window);
     all.push((window.to_owned(), keys));
 }
-pub fn app_key(window: &str, press: Press) -> Option<Played> {
+pub fn app_key(window: &str, press: Press, unused: bool) -> Option<Played> {
     if press.altgr {
         return None;
     }
     let all = APP_KEYS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (_, keys) = all.iter().find(|(one, _)| one == window)?;
-    let (_, one) = keys.iter().find(|(vk, one)| one.heard(*vk, press))?;
+    let (_, one) = keys.iter().find(|(vk, one)| one.yields == unused && one.heard(*vk, press))?;
     Some(Played {
         key: one.key.clone(),
         code: one.code.clone(),
@@ -1068,18 +1067,6 @@ mod tests {
         assert_eq!(meaning(0x44, ALT, true, false), None);
     }
     #[test]
-    fn a_chord_let_go_by_is_said_as_one_of_these() {
-        let said =
-            serde_json::to_value(super::Pressed::with_ctrl("d", "KeyD", false)).expect("a key");
-        assert_eq!(said["key"], "d");
-        assert_eq!(said["code"], "KeyD");
-        assert_eq!(said["ctrl"], true);
-        assert_eq!(said["shift"], false);
-        assert_eq!(said["alt"], false);
-        assert_eq!(said["repeat"], false);
-        assert_eq!(said["down"], true);
-    }
-    #[test]
     fn reloading_is_f5_and_ctrl_r_with_shift_for_the_hard_one() {
         use super::reloading;
         let key = |vk, held| reloading(vk, held).map(|one| (one.key, one.code, one.held.shift));
@@ -1177,10 +1164,24 @@ mod tests {
     }
     fn app_key_of(key: &str, code: &str, held: Held, meta: bool) -> AppKey {
         let Held { ctrl, shift, alt } = held;
-        AppKey { key: key.into(), code: code.into(), held: super::Holds { ctrl, shift, alt }, meta }
+        let held = super::Holds { ctrl, shift, alt };
+        AppKey { key: key.into(), code: code.into(), held, meta, yields: false }
     }
     fn press(vk: u32, held: Held, meta: bool) -> Press {
-        Press { vk, held, meta, altgr: false, repeat: false }
+        Press { vk, held, meta, ..Press::default() }
+    }
+    #[test]
+    fn a_key_the_app_shares_with_pages_is_taken_only_once_the_page_left_it_unused() {
+        let shared: AppKey =
+            serde_json::from_str(r#"{"key":"b","code":"KeyB","ctrl":true,"yields":true}"#)
+                .expect("a key");
+        hand_keys("shared-window", vec![shared, app_key_of("o", "KeyO", CTRL, false)]);
+        for (vk, unused, taken) in
+            [(0x42, false, false), (0x42, true, true), (0x4F, false, true), (0x4F, true, false)]
+        {
+            let said = app_key("shared-window", press(vk, CTRL, false), unused);
+            assert_eq!(said.is_some(), taken, "{vk:#x} {unused}");
+        }
     }
     #[test]
     fn every_key_of_the_app_s_table_is_taken_from_a_page_and_said_as_the_app_names_it() {
@@ -1200,7 +1201,7 @@ mod tests {
             ],
         );
         let heard = |vk, held, meta| {
-            app_key("keys-window", press(vk, held, meta)).map(|one| (one.key, one.code))
+            app_key("keys-window", press(vk, held, meta), false).map(|one| (one.key, one.code))
         };
         let named = |key: &str, code: &str| Some((key.to_string(), code.to_string()));
         assert_eq!(heard(0x4F, CTRL, false), named("o", "KeyO"));
@@ -1215,15 +1216,15 @@ mod tests {
         assert_eq!(heard(0xBC, held(true, true, false), false), named(",", "Comma"));
         assert_eq!(heard(0x45, none, false), None);
         assert_eq!(heard(0x46, CTRL, false), None);
-        assert_eq!(app_key("another-window", press(0x4F, CTRL, false)), None);
+        assert_eq!(app_key("another-window", press(0x4F, CTRL, false), false), None);
         let altgr = Press { altgr: true, ..press(0x4F, CTRL, false) };
-        assert_eq!(app_key("keys-window", altgr), None);
+        assert_eq!(app_key("keys-window", altgr, false), None);
         let again = Press { repeat: true, ..press(0x4F, CTRL, false) };
-        assert!(app_key("keys-window", again).is_some_and(|one| one.repeat && one.down));
-        let full = app_key("keys-window", press(0x7A, SHIFT, false));
+        assert!(app_key("keys-window", again, false).is_some_and(|one| one.repeat && one.down));
+        let full = app_key("keys-window", press(0x7A, SHIFT, false), false);
         assert!(full.is_some_and(|one| one.keeps_page() && one.held.shift));
-        let said =
-            serde_json::to_value(app_key("keys-window", press(0x31, none, true))).expect("a key");
+        let said = serde_json::to_value(app_key("keys-window", press(0x31, none, true), false))
+            .expect("a key");
         assert_eq!(said["meta"], true);
         assert_eq!(said["ctrl"], false);
         let asked: AppKey =

@@ -88,13 +88,20 @@ describe('the keys a page hands the app', () => {
     expect(named('F11', { shift: true })).toBe(true)
     expect(named('KeyL', { ctrl: true, shift: true })).toBe(true)
     expect(named('F5')).toBe(true)
+    for (const code of ['KeyD', 'Space']) {
+      expect(named(code, { ctrl: true })).toBe(true)
+      expect(named(code, { ctrl: true, shift: true })).toBe(true)
+    }
+    expect(named('KeyH', { ctrl: true })).toBe(true)
+    expect(named('Delete', { ctrl: true, shift: true })).toBe(true)
   })
-  test('but for the two it shares with bold and link, which a page may hold too', () => {
-    const { named } = tableOn('win')
-    expect(named('KeyB', { ctrl: true })).toBe(false)
-    expect(named('KeyK', { ctrl: true })).toBe(false)
-    expect(named('Period', { ctrl: true })).toBe(true)
-  })
+  test.each(['win', 'linux', 'mac'] as const)(
+    'and only the two it shares with bold and link wait for the page to leave them unused (%s)',
+    (platform) => {
+      const yielding = tableOn(platform).keys.filter((one) => one.yields)
+      expect(yielding.map((one) => one.code).sort()).toEqual(['KeyB', 'KeyK'])
+    },
+  )
   test('with Cmd for Mod on a Mac', () => {
     const { named } = tableOn('mac')
     expect(named('KeyO', { meta: true })).toBe(true)
@@ -112,7 +119,6 @@ describe('the keys a page hands the app', () => {
   })
   test('and leave the page its typing, its editing and the double taps', () => {
     const { keys, named } = tableOn('win')
-    expect(named('KeyB', { ctrl: true })).toBe(false)
     expect(named('KeyC', { ctrl: true })).toBe(false)
     expect(named('KeyV', { ctrl: true })).toBe(false)
     expect(named('Escape')).toBe(false)

@@ -72,17 +72,17 @@ export function appKeys<T extends Listed>(
   keyFor: (id: string) => string | null,
   offered: (entry: T) => boolean,
   platform: Platform,
-): AppKey[] {
+): (AppKey & { yields: boolean })[] {
   const seen = new Set<string>()
   return entries.flatMap((entry) => {
     if (!takenByTheApp(entry) || !offered(entry)) return []
     const key = keyFor(entry.id)
     const one = appKeyOf(key, platform)
-    if (!one || (entry.shares && keyFor(entry.shares) === key)) return []
+    if (!one) return []
     const named = `${one.code}:${one.ctrl}:${one.shift}:${one.alt}:${one.meta}`
     if (seen.has(named)) return []
     seen.add(named)
-    return [one]
+    return [{ ...one, yields: entry.shares !== undefined && keyFor(entry.shares) === key }]
   })
 }
 export function readLeft(value: unknown): { tab: string; next: boolean } | null {

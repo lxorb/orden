@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::web_keys::{Held, Pressed, PRESSED};
+use crate::web_keys::Held;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asked {
@@ -13,13 +13,6 @@ const FIND: &str = "orden-find";
 const FIND_NEXT: &str = "orden-find-next";
 const FIND_PREVIOUS: &str = "orden-find-previous";
 const ADDRESS: &str = "orden-address";
-const CTRL_D: &str = "orden-ctrl-d";
-const CTRL_SHIFT_D: &str = "orden-ctrl-shift-d";
-const CTRL_SPACE: &str = "orden-ctrl-space";
-const CTRL_SHIFT_SPACE: &str = "orden-ctrl-shift-space";
-const CTRL_H: &str = "orden-ctrl-h";
-const CTRL_K: &str = "orden-ctrl-k";
-const CTRL_SHIFT_DELETE: &str = "orden-ctrl-shift-delete";
 const ACTUAL: &str = "orden-actual-size";
 const INSTALL: &str = "orden-install-extension";
 const ESCAPE: &str = "orden-escape";
@@ -56,9 +49,6 @@ struct Ask {
 fn passed(app: &tauri::AppHandle, window: &str, tab: &str, key: Passed) {
     let ask = Ask { tab: tab.to_string(), key };
     told(app, window, PASSED, ask);
-}
-fn played(app: &tauri::AppHandle, window: &str, key: Pressed) {
-    told(app, window, PRESSED, key);
 }
 fn told<S: Serialize + Clone>(app: &tauri::AppHandle, window: &str, event: &str, said: S) {
     use tauri::{Emitter, Manager};
@@ -363,11 +353,6 @@ pub const SCRIPT: &str = r"(function () {
     else if (mod && code === 70 && !back) name = 'orden-find'
     else if (mod && code === 76 && !back) name = 'orden-address'
     else if (mod && (code === 48 || code === 96) && !back) name = 'orden-actual-size'
-    else if (ctrl && code === 68) name = back ? 'orden-ctrl-shift-d' : 'orden-ctrl-d'
-    else if (ctrl && code === 32) name = back ? 'orden-ctrl-shift-space' : 'orden-ctrl-space'
-    else if (ctrl && code === 72 && !back) name = 'orden-ctrl-h'
-    else if (!mac && ctrl && code === 75 && !back) name = 'orden-ctrl-k'
-    else if (ctrl && code === 46 && back) name = 'orden-ctrl-shift-delete'
     else if (mod && code === 71) name = back ? 'orden-find-previous' : 'orden-find-next'
     else if (!ctrl && !mod && code === 114) name = back ? 'orden-find-previous' : 'orden-find-next'
     if (!name || (stopped && /^orden-(find|actual)/.test(name))) return
@@ -442,18 +427,6 @@ pub const SCRIPT: &str = r"(function () {
     }, true)
   }
 })()";
-pub fn chord(name: &str) -> Option<Pressed> {
-    match name {
-        CTRL_D => Some(Pressed::with_ctrl("d", "KeyD", false)),
-        CTRL_SHIFT_D => Some(Pressed::with_ctrl("D", "KeyD", true)),
-        CTRL_SPACE => Some(Pressed::with_ctrl(" ", "Space", false)),
-        CTRL_SHIFT_SPACE => Some(Pressed::with_ctrl(" ", "Space", true)),
-        CTRL_H => Some(Pressed::with_ctrl("h", "KeyH", false)),
-        CTRL_K => Some(Pressed::with_ctrl("k", "KeyK", false)),
-        CTRL_SHIFT_DELETE => Some(Pressed::with_ctrl("Delete", "Delete", true)),
-        _ => None,
-    }
-}
 pub fn sought(name: &str) -> Option<Passed> {
     match name {
         FIND => Some(Passed::Find),
@@ -518,10 +491,6 @@ pub fn heard_on_chromium(app: &tauri::AppHandle, window: &str, tab: &str, payloa
         }
         return;
     }
-    if let Some(key) = chord(&name) {
-        played(app, window, key);
-        return;
-    }
     if actual(&name) {
         crate::web_page::actual_size(app, window, tab);
         return;
@@ -543,7 +512,7 @@ pub fn heard_on_chromium(app: &tauri::AppHandle, window: &str, tab: &str, payloa
 }
 #[cfg(test)]
 mod tests {
-    use super::{actual, chord, placed, sought, Ask, Asked, Held, Passed, SCRIPT};
+    use super::{actual, placed, sought, Ask, Asked, Held, Passed, SCRIPT};
 
     const NONE: Held = Held { ctrl: false, shift: false, alt: false };
     const CTRL: Held = Held { ctrl: true, ..NONE };
@@ -625,72 +594,6 @@ mod tests {
         }
     }
     #[test]
-    fn ctrl_d_let_go_by_goes_back_as_the_key_it_was() {
-        let key = chord("orden-ctrl-d").map(|one| serde_json::to_value(one).expect("a key"));
-        let key = key.expect("Ctrl+D");
-        assert_eq!(key["key"], "d");
-        assert_eq!(key["code"], "KeyD");
-        assert_eq!(key["ctrl"], true);
-        assert_eq!(key["down"], true);
-        for name in
-            ["", "orden-find", "orden-address", "ORDEN-CTRL-D", "orden-ctrl-d ", "orden-ctrl-f"]
-        {
-            assert!(chord(name).is_none(), "{name:?}");
-        }
-        assert_eq!(sought("orden-ctrl-d"), None);
-    }
-    #[test]
-    fn ctrl_shift_d_let_go_by_goes_back_with_its_shift() {
-        let key = chord("orden-ctrl-shift-d").map(|one| serde_json::to_value(one).expect("a key"));
-        let key = key.expect("Ctrl+Shift+D");
-        assert_eq!(key["key"], "D");
-        assert_eq!(key["code"], "KeyD");
-        assert_eq!(key["ctrl"], true);
-        assert_eq!(key["shift"], true);
-        assert_eq!(key["down"], true);
-        assert_eq!(sought("orden-ctrl-shift-d"), None);
-        assert!(chord("orden-ctrl-shift-d ").is_none());
-        assert!(SCRIPT.contains("name = back ? 'orden-ctrl-shift-d' : 'orden-ctrl-d'"));
-    }
-    #[test]
-    fn ctrl_h_and_ctrl_shift_delete_let_go_by_go_back_as_the_keys_they_were() {
-        let history = chord("orden-ctrl-h").map(|one| serde_json::to_value(one).expect("a key"));
-        let history = history.expect("Ctrl+H");
-        assert_eq!(history["key"], "h");
-        assert_eq!(history["code"], "KeyH");
-        assert_eq!(history["ctrl"], true);
-        assert_eq!(history["shift"], false);
-        let clear =
-            chord("orden-ctrl-shift-delete").map(|one| serde_json::to_value(one).expect("a key"));
-        let clear = clear.expect("Ctrl+Shift+Delete");
-        assert_eq!(clear["key"], "Delete");
-        assert_eq!(clear["code"], "Delete");
-        assert_eq!(clear["ctrl"], true);
-        assert_eq!(clear["shift"], true);
-        assert_eq!(sought("orden-ctrl-h"), None);
-        assert!(chord("orden-ctrl-delete").is_none());
-        assert!(SCRIPT
-            .contains("else if (ctrl && code === 46 && back) name = 'orden-ctrl-shift-delete'"));
-    }
-    #[test]
-    fn ctrl_space_let_go_by_goes_back_as_the_space_switcher() {
-        for (name, shift) in [("orden-ctrl-space", false), ("orden-ctrl-shift-space", true)] {
-            let key = chord(name).map(|one| serde_json::to_value(one).expect("a key"));
-            let key = key.expect(name);
-            assert_eq!(key["key"], " ");
-            assert_eq!(key["code"], "Space");
-            assert_eq!(key["ctrl"], true);
-            assert_eq!(key["shift"], shift);
-            assert_eq!(key["alt"], false);
-            assert_eq!(key["down"], true);
-            assert_eq!(sought(name), None);
-        }
-        assert!(chord("orden-alt-space").is_none());
-        assert!(SCRIPT.contains(
-            "else if (ctrl && code === 32) name = back ? 'orden-ctrl-shift-space' : 'orden-ctrl-space'"
-        ));
-    }
-    #[test]
     fn the_script_asks_by_the_names_read_here() {
         for name in [
             "'orden-find'",
@@ -701,14 +604,7 @@ mod tests {
             "'orden-twice-shift'",
             "'orden-twice-ctrl'",
             "'orden-twice-alt'",
-            "'orden-ctrl-d'",
-            "'orden-ctrl-shift-d'",
             "'orden-install-extension'",
-            "'orden-ctrl-space'",
-            "'orden-ctrl-shift-space'",
-            "'orden-ctrl-h'",
-            "'orden-ctrl-k'",
-            "'orden-ctrl-shift-delete'",
         ] {
             assert!(SCRIPT.contains(name), "{name}");
         }

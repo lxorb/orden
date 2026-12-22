@@ -142,7 +142,7 @@ pub(crate) fn hear_keys() {
     tauri_runtime_cef::hear_keys(pressed, orden_web::keyboard::left);
     tauri_runtime_cef::hear_focus_taken(orden_web::keyboard::took);
 }
-fn pressed(label: &str, event: &cef::KeyEvent) -> bool {
+fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
     use cef::sys::{cef_event_flags_t as Flag, cef_key_event_type_t as Kind};
     let kind = |one: Kind| event.type_ == cef::KeyEventType::from(one);
     let held = |flag: Flag| i64::from(event.modifiers) & i64::from(flag.0) != 0;
@@ -163,6 +163,7 @@ fn pressed(label: &str, event: &cef::KeyEvent) -> bool {
             altgr: held(Flag::EVENTFLAG_ALTGR_DOWN),
             repeat: held(Flag::EVENTFLAG_IS_REPEAT),
         },
+        unused,
     )
 }
 pub(crate) fn menus(

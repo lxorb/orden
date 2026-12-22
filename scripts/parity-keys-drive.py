@@ -46,6 +46,7 @@ html,body{margin:0;background:#ff00ff;height:100%;overflow:hidden;font:14px sans
 <button id=notify class=go style="left:190px;top:308px">notify</button>
 <a id=save class=go href="/saved.txt" download style="left:24px;top:364px">save</a>
 <a id=away class=go href="/elsewhere" style="left:190px;top:364px">away</a>
+<div id=rich class=go contenteditable style="left:24px;top:420px;background:#fff">rich</div>
 <script>
 const field = document.getElementById('field')
 const said = { who: location.search.slice(1) || 'main', log: [], answers: {}, asked: {} }
@@ -55,6 +56,7 @@ const tell = () => {
   said.focus = document.hasFocus()
   said.active = document.activeElement ? document.activeElement.id : ''
   said.value = field.value
+  said.bold = document.queryCommandState('bold')
   said.n = ++sent
   fetch('/heard', { method: 'POST', body: JSON.stringify(said) }).catch(() => {})
 }
@@ -605,13 +607,13 @@ return true
             if self.js(f"{IN_NOTE}({json.dumps(word)})") is True:
                 return True
         return False
-    def focus_page(self, who: str = "main") -> bool:
+    def focus_page(self, who: str = "main", spot: tuple[float, float] = (150, 46), active: str = "field") -> bool:
         said: dict[str, Any] = {}
         for _ in range(4):
             asked = time.monotonic()
-            self.keys.click(*self.in_page(150, 46))
+            self.keys.click(*self.in_page(*spot))
             said = page_said(who, asked + 0.3)
-            if said.get("focus") is True and said.get("active") == "field":
+            if said.get("focus") is True and said.get("active") == active:
                 return True
             time.sleep(0.6)
         app = self.js(f"({{ app: document.hasFocus(), active: {DESCRIBE}(document.activeElement), pages: orden.pages.each().map(([id, one]) => [id, one.live, one.sent && one.sent.visible, one.sent && one.sent.away, one.keyboard]) }})")
@@ -667,6 +669,23 @@ return true
                 worked = changed(before, after)
                 said[side] = ({"keys": combo, "worked": worked, "before": before, "after": after}, worked)
             self.judged(4, f"app shortcut while focused: {name}", said["web"], said["note"], unsure)
+        self.reset()
+    def page_first(self) -> None:
+        for name, spot, active, ours in (
+            ("where the page has no use for it, it turns the left sidebar over", (150, 46), "field", True),
+            ("where the page makes text bold with it, the page keeps it", (100, 440), "rich", False),
+        ):
+            check = f"Mod-b in a page: {name}"
+            self.reset()
+            self.show(self.ids["web"])
+            if not self.focus_page("main", spot, active):
+                self.row(4, check, None, None, None, "the page could not be given the keyboard by a click")
+                continue
+            before = self.js("!!orden.workspace.panel")
+            self.keys.chord("Mod-b")
+            turned = self.app.until(f"!!orden.workspace.panel !== {json.dumps(before)} || null", 3) is not None
+            bold = page_said("main").get("bold") is True
+            self.row(4, check, {"the sidebar turned": turned, "bold in the page": bold}, "no note counterpart: in a note it is bold", turned is ours and bold is not ours)
         self.reset()
     def spare(self, side: str) -> bool:
         self.reset()
@@ -1658,6 +1677,7 @@ def main() -> int:
         forward(app, process.pid)
         drive.reader()
         drive.shortcuts()
+        drive.page_first()
         drive.focus_moves()
         drive.web_return()
         drive.bar_popups()

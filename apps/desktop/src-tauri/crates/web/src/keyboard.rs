@@ -207,11 +207,11 @@ pub fn took(label: &str) {
     let (telling, page) = (app.clone(), label.to_string());
     let _ = app.run_on_main_thread(move || page_took(&telling, &window, &page));
 }
-pub fn pressed(label: &str, press: crate::web_keys::Press) -> bool {
+pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool {
     let Some((app, window)) = page_of(label) else {
         return false;
     };
-    let Some(said) = crate::web_keys::app_key(&window, press) else {
+    let Some(said) = crate::web_keys::app_key(&window, press, unused) else {
         return false;
     };
     let telling = app.clone();
@@ -724,7 +724,10 @@ mod tests {
     fn a_page_hands_the_app_its_keys_and_the_keyboard_at_its_ends_through_the_engine() {
         let runtime = "../../../linux/tauri-runtime-cef/src/cef_impl/client";
         let keys = include_str!("../../../linux/tauri-runtime-cef/src/cef_impl/client/keyboard.rs");
-        assert!(keys.contains("crate::keys::pressed(label, event)"), "{runtime}/keyboard.rs");
+        let (first, after) =
+            keys.split_once("fn on_key_event(").expect("the keys a page left unused");
+        assert!(first.contains("crate::keys::pressed(label, event, false)"), "{runtime}");
+        assert!(after.contains("crate::keys::pressed(label, event, true)"), "{runtime}");
         let focus = include_str!("../../../linux/tauri-runtime-cef/src/cef_impl/client/focus.rs");
         assert!(focus.contains("crate::keys::left(label, next != 0)"), "{runtime}/focus.rs");
         let client = include_str!("../../../linux/tauri-runtime-cef/src/cef_impl/client/mod.rs");

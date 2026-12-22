@@ -43,18 +43,6 @@ async function shiftTwice(listening: Listening) {
   await settled()
   return asked
 }
-describe('Ctrl+Space in a page', () => {
-  test('asks when nothing in the page heard it', async () => {
-    expect(await pressedWithCtrl('bare', 32)).toEqual(['orden-ctrl-space'])
-  })
-  test('asks when a field keeps it from the page and leaves its default', async () => {
-    expect(await pressedWithCtrl('stops', 32)).toEqual(['orden-ctrl-space'])
-    expect(await pressedWithCtrl('stops', 32, true)).toEqual(['orden-ctrl-shift-space'])
-  })
-  test("is the page's when it takes it", async () => {
-    expect(await pressedWithCtrl('takes', 32)).toEqual([])
-  })
-})
 async function pressedFor(
   mac: boolean,
   keyCode: number,
@@ -79,10 +67,6 @@ describe('the find, address and size keys in a page', () => {
   test('answer Ctrl and leave Cmd alone elsewhere', async () => {
     expect(await pressedFor(false, 70, { ctrlKey: true })).toEqual(['orden-find'])
     expect(await pressedFor(false, 70, { metaKey: true })).toEqual([])
-  })
-  test('keep Ctrl+Space on Ctrl on a Mac', async () => {
-    expect(await pressedFor(true, 32, { ctrlKey: true })).toEqual(['orden-ctrl-space'])
-    expect(await pressedFor(true, 32, { metaKey: true })).toEqual([])
   })
 })
 describe('Shift twice in a page', () => {
@@ -141,24 +125,16 @@ describe('the same keys on the engine with no answer of its own', () => {
     expect(asked).toEqual([name])
   })
 })
-describe('the other chords, which only a preventDefault keeps', () => {
-  test('Ctrl+K stays with a field on a Mac, where it deletes to the end of the line', () => {
-    const dom = new JSDOM('', { runScripts: 'outside-only' })
-    const inside = dom.window as unknown as Window & typeof globalThis
-    Object.defineProperty(inside.navigator, 'platform', { value: 'MacIntel' })
-    inside.eval(script.replaceAll('!event.isTrusted', 'false'))
-    const init = { key: 'k', keyCode: 75, ctrlKey: true, bubbles: true, cancelable: true }
-    expect(inside.document.body.dispatchEvent(new inside.KeyboardEvent('keydown', init))).toBe(true)
+describe('the address key, which only a preventDefault keeps', () => {
+  test('asks where a field kept it from the page, and not where it took it', async () => {
+    expect(await pressedWithCtrl('stops', 76)).toEqual(['orden-address'])
+    expect(await pressedWithCtrl('takes', 76)).toEqual([])
   })
-  test.each([
-    [68, false, 'orden-ctrl-d'],
-    [68, true, 'orden-ctrl-shift-d'],
-    [72, false, 'orden-ctrl-h'],
-    [75, false, 'orden-ctrl-k'],
-    [76, false, 'orden-address'],
-  ])('key %i with Shift %s asks %s', async (code, shift, name) => {
-    expect(await pressedWithCtrl('stops', code, shift)).toEqual([name])
-    expect(await pressedWithCtrl('takes', code, shift)).toEqual([])
+  test("leaves the app's own keys to the table every page hands over", async () => {
+    for (const code of [66, 68, 72, 75, 32, 46]) {
+      expect(await pressedWithCtrl('bare', code)).toEqual([])
+      expect(await pressedWithCtrl('bare', code, true)).toEqual([])
+    }
   })
 })
 describe('a tab a page asks to open in front', () => {
