@@ -8,7 +8,7 @@ use sha2::{Digest as _, Sha256};
 use tauri::AppHandle;
 
 use crate::verbs::Category;
-use orden_base::paths::{config_dir, made, write_privately};
+use orden_base::paths::{config_dir, free_spot, made, write_privately};
 
 const TOKEN_BYTES: usize = 32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -288,6 +288,8 @@ struct File {
     carried: u32,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     threads: Threads,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovered: Option<String>,
 }
 pub type Threads = BTreeMap<String, Vec<String>>;
 pub fn kind_shaped(kind: &str) -> bool {
@@ -352,6 +354,7 @@ const BUSY: &str = "the agents cannot be read just now";
 struct Held {
     agents: Vec<Kept>,
     threads: Threads,
+    recovered: Option<String>,
 }
 #[derive(Default)]
 pub struct Grants(Mutex<Option<Held>>, Mutex<()>, AtomicBool);
@@ -382,18 +385,19 @@ impl Grants {
         with: impl FnOnce(&mut Held) -> T,
     ) -> Result<T, String> {
         let loaded = self.0.lock().map_err(|_| BUSY.to_string())?.is_some();
-        let fresh = if loaded {
-            None
-        } else {
-            let (read, trouble) = self.told_once(read_carried(path), say)?;
+        let fresh = (!loaded).then(|| read_carried(path));
+        let mut held = self.0.lock().map_err(|_| BUSY.to_string())?;
+        if held.is_none() {
+            let read = match fresh.ok_or(BUSY)? {
+                Ok(read) => Ok(read),
+                Err(Unread::Broken(bytes, why)) => recovered(path, &bytes, &why),
+                Err(Unread::Refused(why)) => Err(why),
+            };
+            let (read, trouble) = self.told_once(read, say)?;
             if let Some(trouble) = trouble {
                 say(&trouble);
             }
-            Some(read)
-        };
-        let mut held = self.0.lock().map_err(|_| BUSY.to_string())?;
-        if held.is_none() {
-            *held = fresh;
+            *held = Some(read);
         }
         Ok(with(held.as_mut().ok_or(BUSY)?))
     }
@@ -406,7 +410,7 @@ impl Grants {
         let writing = self.1.lock().map_err(|_| BUSY.to_string())?;
         let mut next = self.with_at(path, say, |held| held.clone())?;
         let made = change(&mut next)?;
-        write(path, &next.agents, &next.threads)?;
+        write(path, &next)?;
         self.with_at(path, say, |held| *held = next)?;
         drop(writing);
         Ok(made)
@@ -482,11 +486,23 @@ impl Grants {
         client: &str,
         make: impl FnOnce(String, &str) -> Grant,
     ) -> Result<(Grant, String), String> {
+        self.mint_at(&file(app)?, &|said| told(app, said), client, make)
+    }
+    fn mint_at(
+        &self,
+        path: &Path,
+        say: &dyn Fn(&str),
+        client: &str,
+        make: impl FnOnce(String, &str) -> Grant,
+    ) -> Result<(Grant, String), String> {
         let token = fresh_token()?;
-        self.changed(app, |held| {
+        self.changed_at(path, say, |held| {
             let kept = &mut held.agents;
             let ids: Vec<&str> = kept.iter().map(|one| one.grant.id.as_str()).collect();
-            let grant = make(free_id(client, &ids), client);
+            let mut grant = make(free_id(client, &ids), client);
+            if held.recovered.is_some() && grant.built_in {
+                grant.mode = Mode::Confirm;
+            }
             kept.push(Kept { grant: grant.clone(), token: hashed(&token) });
             Ok((grant, token))
         })
@@ -569,18 +585,39 @@ fn known_scopes<'de, D: serde::Deserializer<'de>>(said: D) -> Result<Vec<Scope>,
 fn read(path: &std::path::Path) -> Vec<Kept> {
     read_carried(path).map(|(held, _)| held.agents).unwrap_or_default()
 }
-fn read_file(path: &std::path::Path) -> Result<Option<(String, File)>, String> {
-    let unread =
-        |error: String| format!("the agents cannot be read, so nothing is written: {error}");
-    match std::fs::read_to_string(path) {
+#[derive(Debug, PartialEq)]
+enum Unread {
+    Broken(Vec<u8>, String),
+    Refused(String),
+}
+fn refused(error: impl std::fmt::Display) -> String {
+    format!("the agents cannot be read, so nothing is written: {error}")
+}
+fn read_file(path: &std::path::Path) -> Result<Option<(Vec<u8>, File)>, Unread> {
+    match std::fs::read(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(unread(error.to_string())),
-        Ok(text) => serde_json::from_str::<File>(&text)
-            .map(|file| Some((text, file)))
-            .map_err(|error| unread(error.to_string())),
+        Err(error) => Err(Unread::Refused(refused(error))),
+        Ok(bytes) => match serde_json::from_slice::<File>(&bytes) {
+            Ok(file) => Ok(Some((bytes, file))),
+            Err(error) if error.is_data() => Err(Unread::Refused(refused(error))),
+            Err(error) => Err(Unread::Broken(bytes, error.to_string())),
+        },
     }
 }
-fn read_carried(path: &std::path::Path) -> Result<(Held, Option<String>), String> {
+fn recovered(path: &Path, broken: &[u8], why: &str) -> Result<(Held, Option<String>), String> {
+    let aside = free_spot(&path.with_extension("unread.json"), true);
+    let held = Held { recovered: Some(aside.display().to_string()), ..Held::default() };
+    write_privately(&aside, broken).and_then(|()| write(path, &held)).map_err(|error| {
+        let _ = std::fs::remove_file(&aside);
+        refused(error)
+    })?;
+    let said = format!(
+        "the agents cannot be read, so they are kept in {} and no agent is paired: {why}",
+        aside.display()
+    );
+    Ok((held, Some(said)))
+}
+fn read_carried(path: &std::path::Path) -> Result<(Held, Option<String>), Unread> {
     let Some((text, file)) = read_file(path)? else {
         return Ok((Held::default(), None));
     };
@@ -598,47 +635,45 @@ fn read_carried(path: &std::path::Path) -> Result<(Held, Option<String>), String
     for one in &mut agents {
         undotted(&mut one.grant);
     }
-    if file.carried >= CARRIED {
-        return Ok((Held { agents, threads: file.threads }, None));
+    let carried = file.carried >= CARRIED;
+    let mut held = Held { agents, threads: file.threads, recovered: file.recovered };
+    if carried {
+        return Ok((held, None));
     }
-    let mut grants: Vec<&mut Grant> = agents.iter_mut().map(|one| &mut one.grant).collect();
+    let mut grants: Vec<&mut Grant> = held.agents.iter_mut().map(|one| &mut one.grant).collect();
     crate::former_grants::carried(&mut grants, file.orden);
-    let trouble = kept_carried(path, &text, &agents, &file.threads).err();
-    Ok((Held { agents, threads: file.threads }, trouble))
+    let trouble = kept_carried(path, &text, &held).err();
+    Ok((held, trouble))
 }
-fn kept_carried(
-    path: &std::path::Path,
-    before: &str,
-    agents: &[Kept],
-    threads: &Threads,
-) -> Result<(), String> {
-    write(path, agents, threads)
+fn kept_carried(path: &std::path::Path, before: &[u8], held: &Held) -> Result<(), String> {
+    write(path, held)
         .map_err(|error| format!("the agents stay under their former ids on disk: {error}"))?;
     let said = |kept: &[Kept]| serde_json::to_value(kept).ok();
     let back = std::fs::read_to_string(path)
         .ok()
         .and_then(|text| serde_json::from_str::<File>(&text).ok())
-        .is_some_and(|file| file.carried >= CARRIED && said(&file.agents) == said(agents));
+        .is_some_and(|file| file.carried >= CARRIED && said(&file.agents) == said(&held.agents));
     if back {
         return Ok(());
     }
-    let restored = write_privately(path, before.as_bytes());
+    let restored = write_privately(path, before);
     Err(match restored {
         Ok(()) => "the agents did not read back as carried, so the file is as it was".to_owned(),
         Err(error) => format!("the agents did not read back as carried: {error}"),
     })
 }
-fn write(path: &std::path::Path, kept: &[Kept], threads: &Threads) -> Result<(), String> {
+fn write(path: &std::path::Path, held: &Held) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         made(dir)?;
     }
     let text = serde_json::to_string_pretty(&File {
-        agents: kept.to_vec(),
+        agents: held.agents.clone(),
         chats: true,
         helpers: true,
         orden: true,
         carried: CARRIED,
-        threads: threads.clone(),
+        threads: held.threads.clone(),
+        recovered: held.recovered.clone(),
     })
     .map_err(|error| format!("could not write the agents: {error}"))?;
     write_privately(path, text.as_bytes())
@@ -732,7 +767,7 @@ pub struct Minted {
 impl Grants {
     fn from(kept: Vec<Kept>) -> Self {
         Grants(
-            Mutex::new(Some(Held { agents: kept, threads: Threads::new() })),
+            Mutex::new(Some(Held { agents: kept, ..Held::default() })),
             Mutex::default(),
             AtomicBool::default(),
         )
@@ -744,6 +779,9 @@ mod tests {
 
     fn kept(id: &str, token: &str) -> Kept {
         Kept { grant: Grant::own(id.into(), id), token: hashed(token) }
+    }
+    fn held_of(agents: &[Kept], threads: &Threads) -> Held {
+        Held { agents: agents.to_vec(), threads: threads.clone(), recovered: None }
     }
     fn written(text: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("dir");
@@ -760,7 +798,7 @@ mod tests {
         kept_kind(&mut threads, "t1", "edit_note".into());
         kept_kind(&mut threads, "t1", "edit_note".into());
         kept_kind(&mut threads, "t1", "browser_click@shop.example".into());
-        write(&path, &agents, &threads).expect("written");
+        write(&path, &held_of(&agents, &threads)).expect("written");
         let threads_in = |path| read_carried(path).map(|(held, _)| held.threads);
         assert_eq!(threads_in(&path), Ok(threads.clone()));
         assert_eq!(
@@ -769,7 +807,7 @@ mod tests {
         );
         assert_eq!(super::read(&path).len(), 1);
         threads.remove("t1");
-        write(&path, &agents, &threads).expect("written again");
+        write(&path, &held_of(&agents, &threads)).expect("written again");
         assert_eq!(threads_in(&path), Ok(Threads::new()));
     }
     #[test]
@@ -802,31 +840,111 @@ mod tests {
             assert!(kind_shaped(&kind), "{kind}");
         }
     }
+    const BROKEN: [&[u8]; 4] = [b"not json", &[0xff, 0xfe, 0x00], b"", br#"{"agents": [{"grant""#];
+    fn foreign() -> [Vec<u8>; 3] {
+        let mut later = serde_json::to_value(kept("a", "t")).expect("json");
+        later["mode"] = "a_mode_from_a_later_version".into();
+        let later = serde_json::json!({ "agents": [later] }).to_string().into_bytes();
+        [b"null".to_vec(), br#"{"agents": 3}"#.to_vec(), later]
+    }
     #[test]
     fn a_file_that_cannot_be_read_is_told_apart_from_one_not_there_yet() {
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("agents.json");
         assert_eq!(read_carried(&path), Ok((Held::default(), None)));
-        for unread in [&b"not json"[..], &[0xff, 0xfe, 0x00][..]] {
-            std::fs::write(&path, unread).expect("written");
-            assert!(read_carried(&path).expect_err("unread").contains("nothing is written"));
+        std::fs::write(&path, r#"{"agents": [], "carried": 9, "from_later": 1}"#).expect("w");
+        assert_eq!(read_carried(&path), Ok((Held::default(), None)));
+        for broken in BROKEN {
+            std::fs::write(&path, broken).expect("written");
+            assert!(matches!(read_carried(&path), Err(Unread::Broken(..))), "{broken:?}");
         }
+        for foreign in foreign() {
+            std::fs::write(&path, &foreign).expect("written");
+            assert!(matches!(read_carried(&path), Err(Unread::Refused(_))));
+        }
+        std::fs::remove_file(&path).expect("removed");
+        std::fs::create_dir(&path).expect("a folder in its place");
+        assert!(matches!(read_carried(&path), Err(Unread::Refused(_))));
     }
     #[test]
-    fn a_file_that_cannot_be_read_is_never_written_over_and_is_told_once() {
-        for unread in [&b"not json"[..], &[0xff, 0xfe, 0x00][..]] {
+    fn a_file_that_cannot_be_reached_or_is_not_this_version_s_is_never_moved_or_written_over() {
+        for bytes in std::iter::once(None).chain(foreign().into_iter().map(Some)) {
             let dir = tempfile::tempdir().expect("a folder");
             let path = dir.path().join("agents.json");
-            std::fs::write(&path, unread).expect("written");
+            if let Some(bytes) = bytes {
+                std::fs::write(&path, bytes).expect("written");
+            } else {
+                std::fs::create_dir(&path).expect("a folder in its place");
+                std::fs::write(path.join("kept"), "kept").expect("written");
+            }
+            let before = std::fs::read(&path).ok();
             let store = Grants::default();
             let said = std::cell::Cell::new(0);
             let say = |_: &str| said.set(said.get() + 1);
+            assert!(store.with_at(&path, &say, |held| held.agents.len()).is_err());
             assert!(store.changed_at(&path, &say, |_| Ok(())).is_err());
             assert!(store.keep_kind_at(&path, &say, "t1", "edit_note".into()).is_err());
             assert!(store.forget_thread_at(&path, &say, "t1").is_err());
-            assert_eq!(std::fs::read(&path).expect("the file"), unread);
+            assert!(store.mint_at(&path, &say, "Orden Claude", built_in).is_err());
+            assert_eq!(std::fs::read(&path).ok(), before);
+            assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
             assert_eq!(said.get(), 1);
         }
+    }
+    fn built_in(id: String, client: &str) -> Grant {
+        Grant { built_in: true, ..Grant::own(id, client) }
+    }
+    #[test]
+    fn a_built_in_agent_made_anew_where_no_file_was_broken_starts_as_it_always_did() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("agents.json");
+        let store = Grants::default();
+        let said = |_: &str| {};
+        let (grant, _) = store.mint_at(&path, &said, "Orden Claude", built_in).expect("made");
+        assert_eq!(grant.mode, Mode::Unsupervised);
+        assert!(!std::fs::read_to_string(&path).expect("the file").contains("recovered"));
+    }
+    #[test]
+    fn a_file_that_cannot_be_parsed_is_kept_aside_once_and_no_agent_is_paired_until_one_pairs() {
+        for broken in BROKEN {
+            let dir = tempfile::tempdir().expect("a folder");
+            let path = dir.path().join("agents.json");
+            let earlier = dir.path().join("agents.unread.json");
+            std::fs::write(&earlier, "an earlier one").expect("written");
+            std::fs::write(&path, broken).expect("written");
+            let store = Grants::default();
+            let said = std::cell::RefCell::new(Vec::new());
+            let say = |one: &str| said.borrow_mut().push(one.to_owned());
+            let moved = dir.path().join("agents.unread 2.json");
+            let name = Some(moved.display().to_string());
+            let recovered = Held { recovered: name, ..Held::default() };
+            assert_eq!(store.with_at(&path, &say, |held| held.clone()), Ok(recovered.clone()));
+            assert_eq!(std::fs::read(&moved).expect("kept aside"), broken);
+            assert_eq!(read_carried(&path), Ok((recovered, None)));
+            let (sidebar, _) = store.mint_at(&path, &say, "Orden Claude", built_in).expect("made");
+            assert_eq!(sidebar.mode, Mode::Confirm);
+            let (paired, _) = store.mint_at(&path, &say, "Codex", Grant::own).expect("paired");
+            assert_eq!(paired.mode, Mode::Unsupervised);
+            let after = Grants::default();
+            let (later, _) = after.mint_at(&path, &say, "Orden Codex", built_in).expect("made");
+            assert_eq!(later.mode, Mode::Confirm);
+            let ids: Vec<String> = super::read(&path).into_iter().map(|one| one.grant.id).collect();
+            assert_eq!(ids, [sidebar.id, paired.id, later.id]);
+            assert_eq!(std::fs::read(&moved).expect("still aside"), broken);
+            assert_eq!(std::fs::read_to_string(&earlier).expect("earlier"), "an earlier one");
+            let said = said.borrow();
+            assert_eq!(said.len(), 1, "{broken:?}");
+            assert!(said[0].contains(&moved.display().to_string()), "{}", said[0]);
+        }
+    }
+    #[test]
+    fn a_recovery_that_cannot_be_written_is_refused_and_leaves_no_copy() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("agents.json");
+        std::fs::create_dir(&path).expect("nothing is written over a folder");
+        std::fs::write(path.join("kept"), "kept").expect("written");
+        assert!(recovered(&path, b"not json", "why").is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
     }
     #[test]
     fn a_change_that_cannot_be_written_is_not_held_either() {
@@ -858,6 +976,7 @@ mod tests {
             orden: true,
             carried: CARRIED,
             threads: Threads::new(),
+            recovered: None,
         })
         .expect("json");
         let back: File = serde_json::from_str(&text).expect("read");
@@ -880,6 +999,7 @@ mod tests {
             orden: true,
             carried: CARRIED,
             threads: Threads::new(),
+            recovered: None,
         })
         .expect("json");
         let scopes = value["agents"][0]["scopes"].as_array_mut().expect("scopes");
@@ -935,7 +1055,7 @@ mod tests {
         named[2].grant.id = "nib-mine".into();
         named[2].grant.client = "Orden mine".into();
         named[2].grant.name = "nib \u{b7} mine".into();
-        write(&path, &named, &Threads::new()).expect("write again");
+        write(&path, &held_of(&named, &Threads::new())).expect("write again");
         let again = super::read(&path);
         assert_eq!(again[2].grant.id, "nib-mine");
         assert_eq!(again[2].grant.name, "nib \u{b7} mine");
@@ -947,7 +1067,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("the file"), "not json");
         let agents = [kept("orden-anthropic", "t")];
         let behind_a_file = path.join("agents.json");
-        let trouble = kept_carried(&behind_a_file, "before", &agents, &Threads::new())
+        let trouble = kept_carried(&behind_a_file, b"before", &held_of(&agents, &Threads::new()))
             .expect_err("no folder");
         assert!(trouble.contains("former ids"), "{trouble}");
         assert_eq!(std::fs::read_to_string(&path).expect("the file"), "not json");
@@ -1005,7 +1125,7 @@ mod tests {
         assert!(!read[1].grant.holds(Scope::ChatsRead));
         let mut taken = read.clone();
         taken[0].grant.scopes.retain(|one| *one != Scope::ChatsRead);
-        write(&path, &taken, &Threads::new()).expect("write again");
+        write(&path, &held_of(&taken, &Threads::new())).expect("write again");
         assert!(!super::read(&path)[0].grant.holds(Scope::ChatsRead));
     }
     #[test]
