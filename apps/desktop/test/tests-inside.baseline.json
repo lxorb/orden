@@ -1735,6 +1735,7 @@
   "apps/desktop/test/general-pane.test.ts": 4,
   "apps/desktop/test/held-database.test.ts": 3,
   "apps/desktop/test/ink.test.ts": 1,
+  "apps/desktop/test/invariants.ts": 1,
   "apps/desktop/test/layout-asks.store.test.ts": 3,
   "apps/desktop/test/left-out.notes.test.ts": 5,
   "apps/desktop/test/left-out.todo.test.ts": 1,

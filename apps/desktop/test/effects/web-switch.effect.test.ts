@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Cut } from '../../src/lib/web-tab/src/covers'
+import { brokeAsMeant } from '../invariants'
 import { elapseAnswered, settle as turns } from './settle'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
@@ -735,6 +736,7 @@ test('a web page shows again when the layer over it hides itself in place, and a
   expect(() => resized(target.querySelector('.hole') ?? target)).toThrow(
     'invariant broken: a layer is hidden only by itself or by leaving',
   )
+  brokeAsMeant('a layer is hidden only by itself or by leaving')
   holder.remove()
   await frames()
 })
@@ -776,6 +778,7 @@ test('a layer over a web page is cut round even while something unmarked is over
     interval: 0,
   })
   expect(placedWhole()).toBe(false)
+  brokeAsMeant('everything over a web page that shows is a layer')
 })
 test('something over a web page that is no layer is said as a broken rule, and leaves the page as it was (lxorb/orden-issues#2193)', async () => {
   await launched()
@@ -795,6 +798,7 @@ test('something over a web page that is no layer is said as a broken rule, and l
   expect(() => resized(target.querySelector('.hole') ?? target)).toThrow(
     'invariant broken: everything over a web page that shows is a layer',
   )
+  brokeAsMeant('everything over a web page that shows is a layer')
   over = null
   expect(asked.filter((one) => one.command === 'web_place')).toHaveLength(placings)
   expect(placedWhole()).toBe(true)

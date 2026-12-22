@@ -2,6 +2,7 @@ import { providePort } from '@orden/contracts'
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/disk'
+import { brokeAsMeant } from '../../../../../test/invariants'
 import { withLook } from '../../../../../test/look'
 
 const disk = vi.hoisted(() => {
@@ -784,6 +785,7 @@ describe('a kept space whose index cannot be read', () => {
     })
     untouched([...passing, ...broken])
     for (const name of broken) await refused(name, 'invariant broken')
+    brokeAsMeant('a kept space has an index this build can read')
     untouched(broken)
     for (const name of passing) {
       await put(`${root(name)}/C.md`, 'c')

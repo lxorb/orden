@@ -64,6 +64,7 @@ import { afterQuiet, LATE } from '../src/timing'
 import { ELSEWHERE } from './elsewhere'
 import { needPort, providePort, type WriteGate, WriteRefused } from '@orden/contracts'
 
+vi.unmock('../src/invariant')
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
   test('nothing under src reaches past it by path but the crate and parting, and the backends come through ports', () => {
@@ -378,8 +379,8 @@ describe('an invariant, stated by its name alone', () => {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
   })
-  async function released(os: string | null, invoke: Invoke) {
-    vi.stubEnv('DEV', false)
+  async function released(os: string | null, invoke: Invoke, dev = false) {
+    vi.stubEnv('DEV', dev)
     vi.stubGlobal(
       'window',
       os === null ? {} : { __TAURI_INTERNALS__: { invoke }, __TAURI_OS_PLUGIN_INTERNALS__: { platform: os } },
@@ -411,6 +412,21 @@ describe('an invariant, stated by its name alone', () => {
   })
   test('a broken one throws with its name under test and in development', () => {
     expect(() => stands(false, 'a pane holds its tab')).toThrow('a pane holds its tab')
+  })
+  test('a broken one in development is reported before it throws, so a catch around it does not hide it', async () => {
+    for (const os of [null, 'linux']) {
+      const invoke = vi.fn<Invoke>(() => Promise.resolve())
+      const app = await released(os, invoke, true)
+      expect(() => app.stands(false, 'a pane holds its tab')).toThrow('a pane holds its tab')
+      await Promise.resolve()
+        .then(() => app.stands(false, 'a tab has one owner'))
+        .catch(() => undefined)
+      const said = () =>
+        os === null
+          ? logged(app.recentLog()).map((line) => line.split('invariant broken: ')[1])
+          : reported(invoke).map((args) => args?.name)
+      await vi.waitFor(() => expect(said()).toEqual(['a pane holds its tab', 'a tab has one owner']))
+    }
   })
   test('a broken one in a desktop release answers false and is reported by its name, once per name and run', async () => {
     const invoke = vi.fn<Invoke>(() => Promise.resolve())

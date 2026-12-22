@@ -1,5 +1,6 @@
 import { providePort, WriteRefused } from '@orden/contracts'
 import { beforeEach, expect, test } from 'vitest'
+import { brokeAsMeant } from '../../../../test/invariants'
 import { asked, quietly, SHARED_TO_READ } from './api'
 
 const said: string[] = []
@@ -19,6 +20,7 @@ test('a write that does not name its place plainly is reported as a broken invar
   await expect(asked(() => Promise.reject(new WriteRefused('/a/../b.md', 'unclear')))).rejects.toThrow(
     'invariant broken',
   )
+  brokeAsMeant('a write names its place plainly')
   expect(said).toEqual([])
 })
 test('a write that goes through gives its answer and tells nothing', async () => {
@@ -33,5 +35,6 @@ test('a background write caught quietly tells nothing, and an unplain path still
   quietly(new WriteRefused('/Theirs/a.md', 'read'))
   quietly(new Error('the disk is full'))
   expect(() => quietly(new WriteRefused('/a/../b.md', 'unclear'))).toThrow('invariant broken')
+  brokeAsMeant('a write names its place plainly')
   expect(said).toEqual([])
 })
