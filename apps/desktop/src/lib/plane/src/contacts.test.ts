@@ -152,6 +152,15 @@ describe('the same nib arriving twice', () => {
     held.came(1, { pen: false, asks: null })
     expect(held.echo({ pointerType: 'mouse', button: 0, buttons: 1 })).toBe(false)
   })
+  test('is a mouse once the pen has left, though an older lift never arrived', () => {
+    const held = new Contacts()
+    held.came(1, { pen: true, asks: null })
+    held.came(2, { pen: false, asks: null })
+    held.came(3, { pen: true, asks: null })
+    held.went(3)
+    expect(held.echo({ pointerType: 'mouse', button: 0, buttons: 1 })).toBe(false)
+    expect(held.has(2)).toBe(true)
+  })
   test('is never a second pen, or a second finger', () => {
     const held = new Contacts()
     held.came(1, { pen: true, asks: null })

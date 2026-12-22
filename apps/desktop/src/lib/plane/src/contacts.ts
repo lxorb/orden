@@ -44,6 +44,7 @@ export interface Turned {
 export class Contacts {
   private readonly held = new Map<number, Contact>()
   came(id: number, one: Contact) {
+    if (one.pen) for (const [old, was] of this.held) if (was.pen) this.held.delete(old)
     this.held.set(id, one)
   }
   went(id: number) {

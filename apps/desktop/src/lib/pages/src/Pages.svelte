@@ -625,7 +625,7 @@
     contacts.came(event.pointerId, { pen, asks })
     stylus.saw(event)
     if (pen) hand.sawPen()
-    if (pen && driver?.touch) dropTouch()
+    if (pen) brokenOff()
     const screen = screenAt(event)
     const one = gesture
     if (one && driver?.touch && kind === 'touch' && driver.id !== event.pointerId) {
@@ -1080,20 +1080,9 @@
     const one = gesture
     const mine = one?.kind === 'pinch' ? one.ids.includes(event.pointerId) : one?.id === event.pointerId
     if (!mine) return
-    const by = driver
-    if (one?.kind === 'draw' && !by?.touch) {
-      gesture = { ...one, leaves: true }
-      finish()
-      return
-    }
-    if (one?.kind === 'erase') {
-      if (by?.touch) unrub()
-      else rubOut(one.run)
-    }
-    gesture = null
-    driver = null
-    predicted = []
-    if ((one?.kind === 'choose' || by?.touch) && chosenIn(host)) showMenu(placed(event))
+    const chose = one?.kind === 'choose' || driver?.touch
+    brokenOff()
+    if (chose && chosenIn(host)) showMenu(placed(event))
   }
   function placed(event: PointerEvent): MouseEvent {
     if (event.clientX || event.clientY) return event
@@ -1102,9 +1091,17 @@
   }
   const sameView = (one: Camera, other: Camera): boolean =>
     one.x === other.x && one.y === other.y && one.scale === other.scale
-  function dropTouch() {
+  function brokenOff() {
     const one = gesture
-    if (one?.kind === 'erase') unrub()
+    if (one?.kind === 'draw' && !driver?.touch) {
+      gesture = { ...one, leaves: true }
+      finish()
+      return
+    }
+    if (one?.kind === 'erase') {
+      if (driver?.touch) unrub()
+      else rubOut(one.run)
+    }
     gesture = null
     driver = null
     predicted = []
