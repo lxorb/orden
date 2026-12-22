@@ -1,4 +1,4 @@
-import { WriteRefused } from '@orden/contracts'
+import { BUSY, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
@@ -6,6 +6,7 @@ const sent: { command: string; path: string; content: string }[] = []
 let holding: Promise<void> | null = null
 let holdingVersion: Promise<void> | null = null
 const refusing = new Map<string, number>()
+let refusal = 'the disk is full'
 vi.mock('../../platform/src/tauri', () => ({
   invoke: async (command: string, args?: Record<string, unknown>) => {
     sent.push({
@@ -19,7 +20,7 @@ vi.mock('../../platform/src/tauri', () => ({
     const left = refusing.get(path) ?? 0
     if (command === 'write_note' && left > 0) {
       refusing.set(path, left - 1)
-      throw new Error(`could not write ${path}: the disk is full`)
+      throw Object.assign(new Error(refusal), { name: '' })
     }
     if (command === 'read_note' || command === 'read_asset') throw new Error('nothing there')
     return ''
@@ -148,6 +149,7 @@ beforeEach(() => {
   sent.length = 0
   holding = null
   refusing.clear()
+  refusal = 'the disk is full'
   light.status = 'off'
   light.lastError = null
   vi.useRealTimers()
@@ -401,12 +403,19 @@ describe('a write the disk refuses', () => {
     }
   })
   const B = `${SPACE}/b.md`
-  test('told on the light, and the light goes back when the write lands', async () => {
+  test.each([
+    ['at the third refusal', 'the disk is full', [400, 2000, 4000]],
+    ['at the fifth where the space is only busy', BUSY, [400, 2000, 4000, 8000, 16_000]],
+  ])('told on the light %s, and the light goes back when the write lands', async (_, why, waits) => {
     vi.useFakeTimers()
     const { note, saving } = open(A)
-    refusing.set(A, 3)
+    refusing.set(A, waits.length)
+    refusal = why
     note.replace('# a\n\nrefused')
-    await vi.advanceTimersByTimeAsync(400 + 2000 + 4000)
+    for (const wait of waits) {
+      expect(light.status).toBe('off')
+      await vi.advanceTimersByTimeAsync(wait)
+    }
     expect(light.status).toBe('error')
     await vi.advanceTimersByTimeAsync(60_000)
     await saving.settled()

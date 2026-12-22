@@ -5,6 +5,7 @@ export type WroteOver = null | 'changed'
 export function absurd(never: never): never {
   throw new Error(`no such case: ${JSON.stringify(never)}`)
 }
+export const BUSY = 'another change to this space has not come back yet, so this one was not made: try again'
 export class ChangedSince extends Error {
   override name = 'ChangedSince'
   constructor(path: string) {

@@ -1,14 +1,24 @@
-use crate::paths::{path_key, space_root, spaces_dir};
+use crate::lane::off_the_runtime;
+use crate::paths::{path_key, space_root, spaces_dir, write_atomically};
 use crate::Held;
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::{Arc, Mutex, TryLockError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::AppHandle;
+use tokio::sync::{Mutex as Gate, OwnedMutexGuard};
 
-static TREES: Mutex<BTreeMap<String, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
+pub const BUSY: &str =
+    "another change to this space has not come back yet, so this one was not made: try again";
+const WAIT: Duration = Duration::from_secs(14);
+static TREES: Mutex<BTreeMap<String, Arc<Gate<()>>>> = Mutex::new(BTreeMap::new());
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trees(Vec<String>);
+#[must_use]
+pub struct Taken {
+    _gates: Vec<OwnedMutexGuard<()>>,
+}
 pub fn trees_of(app: &AppHandle, paths: &[impl AsRef<Path>]) -> Trees {
     trees_in(spaces_dir(app).ok().as_deref(), paths)
 }
@@ -19,11 +29,33 @@ pub fn trees_in(spaces: Option<&Path>, paths: &[impl AsRef<Path>]) -> Trees {
     Trees(keys)
 }
 impl Trees {
-    pub async fn held_off<T: Send + 'static>(self, work: impl FnOnce() -> T + Send + 'static) -> T {
-        crate::lane::off_the_runtime(move || self.hold(work)).await
+    pub async fn held_off<T: Send + 'static>(
+        self,
+        work: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let taken = self.taken().await?;
+        off_the_runtime(move || {
+            let _taken = taken;
+            work()
+        })
+        .await
     }
-    pub fn hold<T>(&self, work: impl FnOnce() -> T) -> T {
-        held(self.0.clone(), |_| {}, work)
+    pub async fn write(self, target: PathBuf, bytes: Vec<u8>) -> Result<(), String> {
+        self.held_off(move || write_atomically(&target, &bytes)).await
+    }
+    pub async fn taken(&self) -> Result<Taken, String> {
+        self.taken_within(WAIT).await
+    }
+    async fn taken_within(&self, wait: Duration) -> Result<Taken, String> {
+        let gates = gates_of(&self.0);
+        let all = async {
+            let mut taken = Vec::with_capacity(gates.len());
+            for gate in gates {
+                taken.push(gate.lock_owned().await);
+            }
+            Taken { _gates: taken }
+        };
+        tokio::time::timeout(wait, all).await.map_err(|_| BUSY.to_owned())
     }
     #[must_use]
     pub fn inside_spaces(self) -> Self {
@@ -36,149 +68,167 @@ fn tree_key(spaces: Option<&Path>, path: &Path) -> String {
         .map(|root| path_key(&root))
         .unwrap_or_default()
 }
-fn gates_of(keys: &[String]) -> Vec<Arc<Mutex<()>>> {
+fn gates_of(keys: &[String]) -> Vec<Arc<Gate<()>>> {
     let mut trees = TREES.held();
     keys.iter().map(|key| Arc::clone(trees.entry(key.clone()).or_default())).collect()
 }
-fn held<T>(mut keys: Vec<String>, waiting: impl Fn(&str), work: impl FnOnce() -> T) -> T {
-    keys.sort();
-    keys.dedup();
-    let gates = gates_of(&keys);
-    let _taken: Vec<_> = keys
-        .iter()
-        .zip(&gates)
-        .map(|(key, gate)| match gate.try_lock() {
-            Ok(taken) => taken,
-            Err(TryLockError::Poisoned(taken)) => taken.into_inner(),
-            Err(TryLockError::WouldBlock) => {
-                waiting(key);
-                gate.held()
-            }
-        })
-        .collect();
-    work()
-}
 #[cfg(test)]
 mod tests {
-    use super::{held, tree_key, trees_in};
+    use super::{trees_in, Trees, BUSY};
+    use crate::lane::off_the_runtime;
     use std::path::{Path, PathBuf};
-    use std::sync::mpsc::{channel, Receiver, Sender};
-    use std::thread::{self, JoinHandle};
+    use std::pin::pin;
+    use std::sync::mpsc::{channel, Sender};
+    use std::time::Duration;
+    use tauri::async_runtime::{block_on, spawn, JoinHandle};
+    use tokio::time::timeout;
+
+    const NOW: Duration = Duration::ZERO;
+    const SOON: Duration = Duration::from_secs(5);
 
     fn spaces(test: &str) -> PathBuf {
         std::env::temp_dir().join("orden-trees").join(test)
     }
-    fn key(spaces: &Path, rest: &[&str]) -> String {
-        tree_key(
-            Some(spaces),
-            &rest.iter().fold(spaces.to_path_buf(), |path, part| path.join(part)),
-        )
+    fn at(spaces: &Path, inside: &[&str]) -> Trees {
+        let paths: Vec<_> = inside.iter().map(|path| spaces.join(path)).collect();
+        trees_in(Some(spaces), &paths)
     }
-    fn holding(key: String, said: &Sender<String>) -> (JoinHandle<()>, Sender<()>) {
+    fn free(trees: &Trees) -> bool {
+        block_on(trees.taken_within(NOW)).is_ok()
+    }
+    fn hung(trees: Trees, wrote: &Sender<&'static str>) -> (JoinHandle<()>, Sender<()>) {
         let (go, wait) = channel::<()>();
-        let said = said.clone();
-        let holder = thread::spawn(move || {
-            held(
-                vec![key],
-                |_| {},
-                || {
-                    said.send("holding".into()).unwrap();
-                    let _ = wait.recv();
-                    said.send("let go".into()).unwrap();
-                },
-            );
+        let (inside, entered) = channel();
+        let wrote = wrote.clone();
+        let hung = spawn(async move {
+            let done = trees.held_off(move || {
+                inside.send(()).unwrap();
+                let _ = wait.recv();
+                wrote.send("hung").unwrap();
+                Ok(())
+            });
+            assert_eq!(done.await, Ok(()));
         });
-        (holder, go)
+        entered.recv().unwrap();
+        (hung, go)
     }
-    fn after(keys: Vec<String>, said: &Sender<String>, done: &'static str) -> JoinHandle<()> {
-        let (waits, did) = (said.clone(), said.clone());
-        thread::spawn(move || {
-            held(
-                keys,
-                |key| waits.send(format!("waiting {key}")).unwrap(),
-                || {
-                    did.send(done.into()).unwrap();
-                },
-            );
-        })
+    #[test]
+    fn a_hung_write_holds_one_thread_however_often_the_page_asks_again() {
+        let spaces = spaces("hung");
+        let note = at(&spaces, &["Alpha/note.md"]);
+        let (wrote, landed) = channel();
+        let (hung, go) = hung(note.clone(), &wrote);
+        block_on(async {
+            let mut asked: Vec<_> = (0..1_000)
+                .map(|_| {
+                    let wrote = wrote.clone();
+                    Box::pin(note.clone().held_off(move || {
+                        wrote.send("late").unwrap();
+                        Ok(())
+                    }))
+                })
+                .collect();
+            for one in &mut asked {
+                assert!(timeout(NOW, one).await.is_err(), "went in beside the hung write");
+            }
+            let read = timeout(SOON, off_the_runtime(|| "words")).await;
+            assert_eq!(read, Ok("words"), "a read found no thread");
+            let other = at(&spaces, &["Beta/note.md"]).held_off(|| Ok("written"));
+            assert_eq!(timeout(SOON, other).await, Ok(Ok("written")), "another space waited");
+        });
+        go.send(()).unwrap();
+        block_on(hung).unwrap();
+        drop(wrote);
+        assert_eq!(landed.iter().collect::<Vec<_>>(), ["hung"]);
     }
-    fn never_waits(keys: Vec<String>) {
-        held(keys, |key| panic!("waited on {key}, which another space holds"), || {});
+    #[test]
+    fn a_write_told_busy_is_never_made() {
+        let note = at(&spaces("busy"), &["Alpha/note.md"]);
+        let (wrote, landed) = channel();
+        let (hung, go) = hung(note.clone(), &wrote);
+        let late = wrote.clone();
+        let asked = note.clone().held_off(move || {
+            late.send("late").unwrap();
+            Ok(())
+        });
+        assert_eq!(block_on(asked), Err(BUSY.to_owned()));
+        go.send(()).unwrap();
+        block_on(hung).unwrap();
+        let next = note.held_off(move || {
+            wrote.send("next").unwrap();
+            Ok(())
+        });
+        assert_eq!(block_on(next), Ok(()));
+        assert_eq!(landed.iter().collect::<Vec<_>>(), ["hung", "next"]);
     }
-    fn heard(hear: &Receiver<String>) -> String {
-        hear.recv().unwrap()
+    #[test]
+    fn a_write_whose_caller_went_keeps_its_space_until_it_comes_back() {
+        let note = at(&spaces("went"), &["Alpha/note.md"]);
+        let (go, wait) = channel::<()>();
+        let (inside, entered) = channel();
+        let asked = note.clone().held_off(move || {
+            inside.send(()).unwrap();
+            let _ = wait.recv();
+            Ok(())
+        });
+        block_on(async {
+            let mut asked = pin!(asked);
+            assert!(timeout(NOW, &mut asked).await.is_err());
+        });
+        entered.recv().unwrap();
+        assert!(!free(&note));
+        go.send(()).unwrap();
+        assert!(block_on(note.taken_within(SOON)).is_ok());
+    }
+    #[test]
+    fn a_write_that_panics_lets_its_space_go() {
+        let note = at(&spaces("panic"), &["Alpha/note.md"]);
+        let broke = note.clone().held_off(|| -> Result<(), String> { panic!("the write broke") });
+        assert!(block_on(spawn(broke)).is_err());
+        assert!(block_on(note.taken_within(SOON)).is_ok());
     }
     #[test]
     fn a_folder_move_waits_for_a_write_inside_its_space() {
         let spaces = spaces("move");
-        let key = |rest: &[&str]| key(&spaces, rest);
-        let (said, hear) = channel();
-        let (writer, go) = holding(key(&["Alpha", "Folder", "note.md"]), &said);
-        assert_eq!(heard(&hear), "holding");
-        let space = key(&["Alpha"]);
-        let mover =
-            after(vec![key(&["Alpha", "Folder"]), key(&["Alpha", "Moved"])], &said, "moved");
-        assert_eq!(heard(&hear), format!("waiting {space}"));
-        go.send(()).unwrap();
-        writer.join().unwrap();
-        mover.join().unwrap();
-        assert_eq!(hear.try_iter().collect::<Vec<_>>(), ["let go", "moved"]);
+        let writer = block_on(at(&spaces, &["Alpha/Folder/note.md"]).taken_within(NOW));
+        let mover = at(&spaces, &["Alpha/Folder", "Alpha/Moved"]);
+        assert!(!free(&mover));
+        drop(writer);
+        assert!(free(&mover));
     }
     #[test]
     fn a_held_space_holds_up_no_other_space() {
         let spaces = spaces("other");
-        let key = |rest: &[&str]| key(&spaces, rest);
-        let (said, hear) = channel();
-        let (writer, go) = holding(key(&["Alpha", "note.md"]), &said);
-        assert_eq!(heard(&hear), "holding");
-        never_waits(vec![key(&["Beta", "note.md"])]);
-        go.send(()).unwrap();
-        writer.join().unwrap();
+        let _writer = block_on(at(&spaces, &["Alpha/note.md"]).taken_within(NOW)).unwrap();
+        assert!(free(&at(&spaces, &["Beta/note.md"])));
     }
     #[test]
     fn a_move_between_two_spaces_takes_them_in_one_order() {
         let spaces = spaces("order");
-        let key = |rest: &[&str]| key(&spaces, rest);
-        let (said, hear) = channel();
-        let (first, second) = (key(&["Alpha"]), key(&["Beta"]));
-        assert!(first < second);
-        let (writer, go) = holding(key(&["Alpha", "note.md"]), &said);
-        assert_eq!(heard(&hear), "holding");
-        let mover = after(vec![key(&["Beta", "a.md"]), key(&["Alpha", "a.md"])], &said, "moved");
-        assert_eq!(heard(&hear), format!("waiting {first}"));
-        never_waits(vec![key(&["Beta", "b.md"])]);
-        go.send(()).unwrap();
-        writer.join().unwrap();
-        mover.join().unwrap();
-        assert_eq!(hear.try_iter().collect::<Vec<_>>(), ["let go", "moved"]);
+        let mover = at(&spaces, &["Beta/a.md", "Alpha/a.md"]);
+        assert_eq!(mover, at(&spaces, &["Alpha/a.md", "Beta/a.md"]));
+        let writer = block_on(at(&spaces, &["Alpha/note.md"]).taken_within(NOW));
+        block_on(async {
+            let mut moving = pin!(mover.taken_within(SOON));
+            assert!(timeout(NOW, &mut moving).await.is_err());
+            assert!(at(&spaces, &["Beta/b.md"]).taken_within(NOW).await.is_ok());
+            drop(writer);
+            assert!(moving.await.is_ok());
+        });
     }
     #[test]
     fn paths_outside_every_space_share_one_lock() {
-        let (said, hear) = channel();
         let spaces = spaces("outside");
-        let outside = |name: &str| tree_key(Some(&spaces), &std::env::temp_dir().join(name));
-        let (writer, go) = holding(outside("one.md"), &said);
-        assert_eq!(heard(&hear), "holding");
-        let other = after(vec![outside("two.md")], &said, "written");
-        assert_eq!(heard(&hear), "waiting ");
-        assert_eq!(outside("one.md"), tree_key(None, &spaces.join("Alpha")));
-        go.send(()).unwrap();
-        writer.join().unwrap();
-        other.join().unwrap();
-        assert_eq!(hear.try_iter().collect::<Vec<_>>(), ["let go", "written"]);
+        let outside = |name: &str| trees_in(Some(&spaces), &[std::env::temp_dir().join(name)]);
+        assert_eq!(outside("one.md"), outside("two.md"));
+        assert_eq!(outside("one.md"), trees_in(None, &[spaces.join("Alpha")]));
+        assert_ne!(outside("one.md"), at(&spaces, &["Alpha"]));
     }
     #[test]
     fn inside_spaces_never_waits_for_paths_outside_every_space() {
-        let (said, hear) = channel();
         let spaces = spaces("inside");
         let outside = std::env::temp_dir().join("one.md");
-        let (writer, go) = holding(tree_key(Some(&spaces), &outside), &said);
-        assert_eq!(heard(&hear), "holding");
-        let note = spaces.join("Alpha").join("a.md");
-        let trees = trees_in(Some(&spaces), &[outside, note]).inside_spaces();
-        assert_eq!(trees.0, [key(&spaces, &["Alpha"])]);
-        never_waits(trees.0);
-        go.send(()).unwrap();
-        writer.join().unwrap();
+        let both = trees_in(Some(&spaces), &[outside, spaces.join("Alpha").join("a.md")]);
+        assert_eq!(both.inside_spaces(), at(&spaces, &["Alpha/a.md"]));
     }
 }

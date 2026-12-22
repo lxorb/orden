@@ -1,4 +1,4 @@
-import { flushHeldEdits, type Saved } from '@orden/contracts'
+import { BUSY, flushHeldEdits, type Saved } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { freePath } from '@orden/markdown/paths'
 import {
@@ -22,6 +22,7 @@ import type { FileOp } from '../../file-ops/src/api'
 import type { Status } from '../../sync-store/src/api'
 
 const REFUSALS_TOLD = 3
+const BUSY_TOLD = 5
 const DEFERRED: Saved = { kind: 'deferred' }
 interface Writing {
   owed: boolean
@@ -184,11 +185,12 @@ export class Saving {
     if (!first) return true
     this.failures += 1
     this.retry()
-    if (this.failures === REFUSALS_TOLD) await this.tell(first)
+    if (this.failures >= (String(first.error) === BUSY ? BUSY_TOLD : REFUSALS_TOLD)) await this.tell(first)
     return false
   }
   private async tell({ note, error }: Failed) {
     const { sync } = await import('../../sync-store/src/api')
+    if (this.said) return
     const said =
       error instanceof Error && error.name === 'WillNotRead'
         ? `${note.shown} could not be written: its file can’t be read. It may be over 64 MB or not UTF-8 text.`

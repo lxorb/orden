@@ -1,4 +1,6 @@
+use orden_base::trees::trees_in;
 use orden_notes::{aside, notes, trash};
+use tauri::async_runtime::{block_on, spawn};
 
 fn fresh(target: &std::path::Path, top: &std::path::Path, bytes: &[u8]) -> Result<String, String> {
     notes::fresh_written(target, top, bytes, notes::Taken::Next)?
@@ -463,7 +465,7 @@ fn crashed(mut taker: std::process::Child) {
     taker.wait().expect("gone");
 }
 fn restored(root: &std::path::Path) -> Result<(), String> {
-    aside::restored_in(root, &orden_base::trees::trees_in(None, &[root]))
+    block_on(aside::restored_in(root.to_path_buf(), trees_in(None, &[root])))
 }
 fn names(dir: &std::path::Path) -> Vec<String> {
     let all = std::fs::read_dir(dir).expect("a folder").filter_map(Result::ok);
@@ -553,24 +555,23 @@ fn a_take_in_flight_in_this_process_is_waited_for_and_never_put_back() {
     let (said, heard) = std::sync::mpsc::channel();
     let (go, waiting) = std::sync::mpsc::channel::<()>();
     let taking = {
-        let (root, note) = (root.clone(), note.clone());
-        std::thread::spawn(move || {
-            orden_base::trees::trees_in(None, &[&root]).hold(|| {
-                let aside = aside::aside_of(&note).expect("a hidden name");
-                std::fs::rename(&note, &aside).expect("taken");
-                said.send(()).expect("said");
-                waiting.recv().expect("looked");
-                std::fs::remove_file(&aside).expect("removed");
-            });
-        })
+        let note = note.clone();
+        spawn(trees_in(None, &[&root]).held_off(move || {
+            let aside = aside::aside_of(&note)?;
+            std::fs::rename(&note, &aside).expect("taken");
+            said.send(()).expect("said");
+            waiting.recv().expect("looked");
+            std::fs::remove_file(&aside).expect("removed");
+            Ok(())
+        }))
     };
     heard.recv().expect("taken");
     let left = aside::left_in(&root);
     assert_eq!(left.len(), 1, "the look sees the take in flight");
     go.send(()).expect("go on");
-    let trees = orden_base::trees::trees_in(None, &[&root]);
-    assert_eq!(aside::restored_from(&left, &trees), Ok(()));
-    taking.join().expect("the take");
+    let trees = trees_in(None, &[&root]);
+    assert_eq!(block_on(aside::restored_from(left, trees)), Ok(()));
+    assert_eq!(block_on(taking).expect("the take"), Ok(()));
     assert!(names(&root).is_empty(), "{:?}", names(&root));
 }
 #[test]

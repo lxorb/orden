@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use orden_base::carry::rename_new;
+use orden_base::lane::off_the_runtime;
 use orden_base::paths::{cannot, first_spot, MAX_DEPTH};
 use orden_base::trees::Trees;
 
@@ -63,25 +64,27 @@ pub fn put_back(aside: &Path, target: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-pub fn restored_in(root: &Path, trees: &Trees) -> Result<(), String> {
-    restored_from(&left_in(root), trees)
+pub async fn restored_in(root: PathBuf, trees: Trees) -> Result<(), String> {
+    restored_from(off_the_runtime(move || left_in(&root)).await, trees).await
 }
 pub fn left_in(root: &Path) -> Vec<PathBuf> {
     let (mut left, mut entries) = (Vec::new(), MAX_ENTRIES);
     asides_in(root, 0, &mut entries, &mut left);
     left
 }
-pub fn restored_from(left: &[PathBuf], trees: &Trees) -> Result<(), String> {
+pub async fn restored_from(left: Vec<PathBuf>, trees: Trees) -> Result<(), String> {
     if left.is_empty() {
         return Ok(());
     }
-    trees.hold(|| {
-        let mut all = Ok(());
-        for aside in left {
-            all = all.and(restored(aside));
-        }
-        all
-    })
+    trees
+        .held_off(move || {
+            let mut all = Ok(());
+            for aside in &left {
+                all = all.and(restored(aside));
+            }
+            all
+        })
+        .await
 }
 fn asides_in(dir: &Path, depth: usize, entries: &mut usize, left: &mut Vec<PathBuf>) {
     let Ok(listed) = fs::read_dir(dir) else {

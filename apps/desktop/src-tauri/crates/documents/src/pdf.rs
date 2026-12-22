@@ -1,3 +1,4 @@
+use base64::Engine as _;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -72,31 +73,20 @@ pub async fn print_pdf(app: AppHandle, request: tauri::ipc::Request<'_>) -> Resu
         orden_base::sent::raw_sent::<Writing>(request.headers(), request.body())?;
     let html = String::from_utf8(bytes.into_owned())
         .map_err(|_| "the page to write is not text".to_owned())?;
-    let output = chosen(&app, &output)?.to_string_lossy().into_owned();
+    let output = chosen(&app, &output)?;
     let trees = orden_base::trees::trees_of(&app, &[&output]);
-    in_hidden_window(&app, html, PATIENCE, move |webview, done| {
-        printer::print(webview, &output, &page, &trees, done)
-    })
-    .await
-    .map_err(
-        |error| {
-            if error == TOO_LONG {
-                "the PDF took too long to write".into()
-            } else {
-                error
-            }
-        },
-    )
+    let bytes =
+        in_hidden_window(&app, html, PATIENCE, move |webview| printed(webview, &page)).await?;
+    trees.write(output, bytes).await
 }
-const TOO_LONG: &str = "the print took too long";
 async fn in_hidden_window<F>(
     app: &AppHandle,
     html: String,
     patience: Duration,
     print: F,
-) -> Result<(), String>
+) -> Result<Vec<u8>, String>
 where
-    F: FnOnce(&Printable, mpsc::Sender<Result<(), String>>) -> Result<(), String> + Send + 'static,
+    F: FnOnce(&Printable) -> Result<Vec<u8>, String> + Send + 'static,
 {
     let job = format!(
         "{}-{}-{}",
@@ -110,7 +100,7 @@ where
         let _ = std::fs::remove_file(&path);
         return Err(format!("could not address {}", path.display()));
     };
-    let (done, waited) = mpsc::channel::<Result<(), String>>();
+    let (done, waited) = mpsc::channel::<Result<Vec<u8>, String>>();
     let print = Arc::new(Mutex::new(Some(print)));
     let building =
         WebviewWindowBuilder::new(app, format!("{PRINT}{job}"), WebviewUrl::External(url));
@@ -133,10 +123,7 @@ where
             let done = done.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(SETTLE);
-                let failed = done.clone();
-                if let Err(error) = print(&window, done) {
-                    let _ = failed.send(Err(error));
-                }
+                let _ = done.send(print(&window));
             });
         })
         .build();
@@ -152,7 +139,7 @@ where
     let _ = std::fs::remove_file(&path);
     waiting
         .map_err(|error| format!("the print was interrupted: {error}"))?
-        .unwrap_or_else(|_| Err(TOO_LONG.into()))
+        .unwrap_or_else(|_| Err("the PDF took too long to write".into()))
 }
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
      img-src data: http: https:; font-src data:; media-src data:";
@@ -228,32 +215,16 @@ fn written_alone(path: &std::path::Path, html: &str) -> std::io::Result<()> {
     std::os::unix::fs::OpenOptionsExt::mode(&mut opening, 0o600);
     opening.open(path)?.write_all(html.as_bytes())
 }
-mod printer {
-    use super::{printing, PdfPage, Printable, Value, ENGINE, PATIENCE};
-    use base64::Engine as _;
-    use orden_base::trees::Trees;
-    use std::path::Path;
-    use std::sync::mpsc::Sender;
-
-    pub fn print(
-        window: &Printable,
-        output: &str,
-        page: &PdfPage,
-        trees: &Trees,
-        done: Sender<Result<(), String>>,
-    ) -> Result<(), String> {
-        let call = ENGINE.get().ok_or("the engine that prints was never handed over")?.call;
-        let printed = call(window.as_ref(), None, "Page.printToPDF", &printing(page), PATIENCE)?;
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(printed.get("data").and_then(Value::as_str).unwrap_or_default())
-            .map_err(|error| format!("the engine printed something unreadable: {error}"))?;
-        if bytes.is_empty() {
-            return Err("the engine printed nothing".into());
-        }
-        trees.hold(|| orden_base::paths::write_atomically(Path::new(output), &bytes))?;
-        let _ = done.send(Ok(()));
-        Ok(())
+fn printed(window: &Printable, page: &PdfPage) -> Result<Vec<u8>, String> {
+    let call = ENGINE.get().ok_or("the engine that prints was never handed over")?.call;
+    let printed = call(window.as_ref(), None, "Page.printToPDF", &printing(page), PATIENCE)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(printed.get("data").and_then(Value::as_str).unwrap_or_default())
+        .map_err(|error| format!("the engine printed something unreadable: {error}"))?;
+    if bytes.is_empty() {
+        return Err("the engine printed nothing".into());
     }
+    Ok(bytes)
 }
 #[cfg(test)]
 mod tests {

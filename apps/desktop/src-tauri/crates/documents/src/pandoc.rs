@@ -256,7 +256,8 @@ pub async fn run_pandoc(
     format: String,
     note: Option<String>,
 ) -> Result<Vec<String>, String> {
-    orden_base::lane::off_the_runtime(move || -> Result<Vec<String>, String> {
+    let trees = trees_of(&app, &[&output]);
+    let converted = orden_base::lane::off_the_runtime(move || -> Result<_, String> {
         if !is_format(&format) {
             return Err(format!("{format} is not a format pandoc writes"));
         }
@@ -272,28 +273,17 @@ pub async fn run_pandoc(
             None => None,
         };
         let place = place.as_ref().map(|(folder, space)| Place { folder, space });
-        let trees = trees_of(&app, &[&output]);
-        let beside = trees.hold(|| beside(&target))?;
-        let converted = convert(&source, &beside, &format, place.as_ref());
-        trees.hold(|| {
-            let missing = converted?;
-            beside
-                .persist(&target)
-                .map(|()| missing)
-                .map_err(|error| cannot("write", &target, &error.error))
-        })
-    })
-    .await
-}
-fn beside(target: &Path) -> Result<tempfile::TempPath, String> {
-    let folder = target.parent().ok_or_else(|| format!("{} has no folder", target.display()))?;
-    let ending = target.extension().map(|one| format!(".{}", one.to_string_lossy()));
-    tempfile::Builder::new()
-        .prefix(".orden-converting-")
-        .suffix(ending.as_deref().unwrap_or_default())
-        .tempfile_in(folder)
-        .map(tempfile::NamedTempFile::into_temp_path)
-        .map_err(|error| cannot("write", target, &error))
+        let name = target.file_name().ok_or_else(|| format!("{} has no name", target.display()))?;
+        let folder = tempfile::tempdir()
+            .map_err(|error| format!("there was no folder to convert in: {error}"))?;
+        let made = folder.path().join(name);
+        let missing = convert(&source, &made, &format, place.as_ref())?;
+        let bytes = fs::read(&made).map_err(|error| cannot("read", &made, &error))?;
+        Ok((target, bytes, missing))
+    });
+    let (target, bytes, missing) = converted.await?;
+    trees.write(target, bytes).await?;
+    Ok(missing)
 }
 struct Place<'a> {
     folder: &'a Path,

@@ -262,14 +262,13 @@ async fn saved(
         ".{}.orden-part",
         path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     ));
-    let mut file = trees
-        .hold(|| {
-            if let Some(folder) = path.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            std::fs::File::create(&part)
-        })
+    let held = trees.taken().await.map_err(failing)?;
+    let mut file = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::File::create(&part))
         .map_err(|why| failing(why.to_string()))?;
+    drop(held);
     let mut size = 0_u64;
     let written = loop {
         let chunk = match response.chunk().await {
@@ -290,17 +289,15 @@ async fn saved(
     };
     let written = written.and_then(|()| file.sync_all().map_err(|why| failing(why.to_string())));
     drop(file);
-    trees
-        .hold(|| {
-            let written = written.and_then(|()| {
-                std::fs::rename(&part, path).map_err(|why| failing(why.to_string()))
-            });
-            if written.is_err() {
-                let _ = std::fs::remove_file(&part);
-            }
-            written
-        })
-        .map(|()| size)
+    let held = trees.taken().await;
+    let written = written.and_then(|()| match &held {
+        Ok(_) => std::fs::rename(&part, path).map_err(|why| failing(why.to_string())),
+        Err(busy) => Err(failing(busy.clone())),
+    });
+    if written.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    written.map(|()| size)
 }
 fn headers_of(headers: &HeaderMap) -> BTreeMap<String, String> {
     let mut all: BTreeMap<String, String> = BTreeMap::new();

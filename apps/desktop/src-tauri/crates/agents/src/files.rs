@@ -30,7 +30,8 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
         Caller::Agent(_) => fences(app),
     };
     let trees = trees_of(app, &touched(asked.op, &path, to.as_deref())).inside_spaces();
-    match trees.hold(|| done(asked, &path, to.as_deref(), &fenced)) {
+    let taken = tauri::async_runtime::block_on(trees.taken());
+    match taken.and_then(|_held| done(asked, &path, to.as_deref(), &fenced)) {
         Ok(result) => Answer::Ok {
             untrusted: reads(asked.op).then(|| path.display().to_string()),
             result: serde_json::to_value(result).unwrap_or_default(),

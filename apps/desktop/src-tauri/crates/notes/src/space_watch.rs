@@ -7,7 +7,7 @@ pub(crate) use walk::ignored;
 pub use walk::{mark_of, says_gone, space_files, Found, SpaceFiles};
 
 use orden_base::lane::off_the_runtime;
-use orden_base::trees::trees_of;
+use orden_base::trees::{trees_of, Trees};
 use orden_base::Held as _;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -175,12 +175,8 @@ pub async fn space_scan(
     root: String,
     listing: Channel<Listing>,
 ) -> Result<(), String> {
-    off_the_runtime(move || {
-        let root = judged_root(&app, &root)?;
-        restored_in(&root.real, &trees_of(&app, &[&root.given]))?;
-        scanned(&root, &listing)
-    })
-    .await
+    let trees = trees_of(&app, &[&root]);
+    put_back_and_scanned(move || judged_root(&app, &root), trees, listing).await
 }
 #[tauri::command(async)]
 pub fn working_watch(app: AppHandle, root: String, news: Channel<News>) -> Result<(), String> {
@@ -209,12 +205,17 @@ pub async fn working_scan(
     root: String,
     listing: Channel<Listing>,
 ) -> Result<(), String> {
-    off_the_runtime(move || {
-        let root = judged_working(&app, &root)?;
-        restored_in(&root.real, &trees_of(&app, &[&root.given]))?;
-        scanned(&root, &listing)
-    })
-    .await
+    let trees = trees_of(&app, &[&root]);
+    put_back_and_scanned(move || judged_working(&app, &root), trees, listing).await
+}
+async fn put_back_and_scanned(
+    judged: impl FnOnce() -> Result<Root, String> + Send + 'static,
+    trees: Trees,
+    listing: Channel<Listing>,
+) -> Result<(), String> {
+    let root = off_the_runtime(judged).await?;
+    restored_in(root.real.clone(), trees).await?;
+    off_the_runtime(move || scanned(&root, &listing)).await
 }
 fn scanned(root: &Root, listing: &Channel<Listing>) -> Result<(), String> {
     let mut chunk = Vec::with_capacity(MOST_CHANGES);

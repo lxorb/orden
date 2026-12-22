@@ -740,16 +740,15 @@ mod tests {
         let trees = orden_base::trees::trees_in(Some(dir.path()), &[&shown]);
         let (holding, held) = std::sync::mpsc::channel::<()>();
         let (go, wait) = std::sync::mpsc::channel::<()>();
-        let holder = std::thread::spawn(move || {
-            trees.hold(|| {
-                holding.send(()).expect("told");
-                let _ = wait.recv();
-            });
-        });
+        let holder = tauri::async_runtime::spawn(trees.held_off(move || {
+            holding.send(()).expect("told");
+            let _ = wait.recv();
+            Ok(())
+        }));
         held.recv().expect("held");
         assert_eq!(super::words_of(&note), Ok("words".to_string()));
         go.send(()).expect("let go");
-        holder.join().expect("the holder");
+        assert_eq!(tauri::async_runtime::block_on(holder).expect("the holder"), Ok(()));
     }
     fn read_as(path: &Path, identity: super::Identity) -> super::Was {
         match super::looked_as(path, identity) {

@@ -3,12 +3,13 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR_STR};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::AppHandle;
 
 use orden_base::carry::move_whole;
 use orden_base::clock;
 use orden_base::kept::Kept;
+use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
     folded, free_spot, in_spaces, inside, is_reserved, made, move_held, move_paper,
     rejoins_highlights, restore_held, spaces_dir, stays_in_space, write_atomically, HIGHLIGHTS,
@@ -231,44 +232,31 @@ pub fn list_trash(app: AppHandle) -> Result<Vec<TrashEntry>, String> {
 }
 #[tauri::command]
 pub async fn restore_trash(app: AppHandle, id: String) -> Result<String, String> {
-    orden_base::lane::off_the_runtime(move || -> Result<String, String> {
-        let base = spaces_dir(&app)?;
-        let dir = {
-            let _guard = MANIFEST_LOCK.held();
-            trash_dir(&app)?
-        };
-        restored_held(&base, &dir, &id, |back| trees_of(&app, &[back]), |_| {})
-    })
-    .await
+    let base = spaces_dir(&app)?;
+    restored_held(base, id, move |back| trees_of(&app, &[back])).await
 }
-fn restored_held(
-    base: &Path,
-    dir: &Path,
-    id: &str,
-    trees: impl Fn(&str) -> Trees,
-    seen: impl Fn(Option<&Trees>),
+async fn restored_held(
+    base: PathBuf,
+    id: String,
+    trees: impl Fn(&str) -> Trees + Send + Sync + 'static,
 ) -> Result<String, String> {
-    let mut looked = {
+    let step = Arc::new(move |held: Option<&Trees>| -> Result<Result<String, Trees>, String> {
         let _guard = MANIFEST_LOCK.held();
-        trees(&place_of(base, dir, id))
-    };
-    seen(None);
-    for _ in 0..2 {
-        let outcome = looked.hold(|| {
-            let _guard = MANIFEST_LOCK.held();
-            let now = trees(&place_of(base, dir, id));
-            if now != looked {
-                return Err(now);
-            }
-            seen(Some(&looked));
-            Ok(restored(base, dir, id))
-        });
-        match outcome {
-            Ok(done) => return done,
-            Err(now) => looked = now,
+        let dir = trash_in(&base)?;
+        let now = trees(&place_of(&base, &dir, &id));
+        if held != Some(&now) {
+            return Ok(Err(now));
         }
+        restored(&base, &dir, &id).map(Ok)
+    });
+    let look = Arc::clone(&step);
+    let mut found = off_the_runtime(move || look(None)).await?;
+    for _ in 0..2 {
+        let Err(now) = found else { break };
+        let (step, held) = (Arc::clone(&step), now.clone());
+        found = now.held_off(move || step(Some(&held))).await?;
     }
-    Err("the trash changed while it was being restored, so try again".into())
+    found.map_err(|_| "the trash changed while it was being restored, so try again".into())
 }
 fn place_of(base: &Path, dir: &Path, id: &str) -> String {
     let entries = ENTRIES.read(dir).unwrap_or_default();
@@ -791,20 +779,25 @@ mod tests {
         let (from, name) = manifest_place(base, &source).expect("a place");
         let trash = base.join(".trash");
         let id = trashed(&trash, &source, from, name, "note".into(), false, false).expect("in").id;
-        let held = std::sync::Mutex::new(Vec::new());
-        let trees = |back: &str| trees_in(Some(base), &[back]);
-        let back = restored_held(base, &trash, &id, trees, |step| match step {
-            None => {
-                std::fs::rename(base.join("Alpha"), base.join("Beta")).expect("renamed");
+        let (alpha, beta) = (base.join("Alpha"), base.join("Beta"));
+        let looks = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (spaces, renamed, looked) = (base.to_path_buf(), beta.clone(), looks.clone());
+        let trees = move |back: &str| {
+            let trees = trees_in(Some(&spaces), &[back]);
+            let mut looked = looked.lock().unwrap();
+            if looked.is_empty() {
+                std::fs::rename(&alpha, &renamed).expect("renamed");
                 follows(&trash, "Alpha", "Beta").expect("the trash follows");
             }
-            Some(trees) => held.lock().unwrap().push(trees.clone()),
-        });
-        let beta = base.join("Beta").join("note.md");
-        assert_eq!(back, Ok(beta.to_string_lossy().into_owned()));
-        assert_eq!(std::fs::read_to_string(&beta).expect("back"), "words");
-        let beta = beta.to_string_lossy().into_owned();
-        assert_eq!(held.into_inner().unwrap(), [trees_in(Some(base), &[&beta])]);
+            looked.push(trees.clone());
+            trees
+        };
+        let back = tauri::async_runtime::block_on(restored_held(base.to_path_buf(), id, trees));
+        let note = beta.join("note.md");
+        assert_eq!(back, Ok(note.to_string_lossy().into_owned()));
+        assert_eq!(std::fs::read_to_string(&note).expect("back"), "words");
+        let [alpha, beta] = ["Alpha", "Beta"].map(|name| trees_in(Some(base), &[base.join(name)]));
+        assert_eq!(*looks.lock().unwrap(), [alpha, beta.clone(), beta]);
     }
     fn a_space() -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("a temp folder");

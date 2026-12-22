@@ -1706,9 +1706,9 @@ mod space_locks {
     const MAKE_A_SPACE: [&str; 2] = ["create_space", "take_in_outside"];
     const WRITE_A_SPACE_BEYOND_COMMANDS: [(&str, &str, &str, usize); 4] = [
         ("crates/agents/src/files.rs", "answer", "trees_of(", 1),
-        ("crates/agents/src/files.rs", "answer", ".hold(", 1),
+        ("crates/agents/src/files.rs", "answer", ".taken(", 1),
         ("crates/agents/src/http.rs", "request", "trees_of(", 1),
-        ("crates/agents/src/http.rs", "saved", ".hold(", 2),
+        ("crates/agents/src/http.rs", "saved", ".taken(", 2),
     ];
     const INTO_A_SPACE: [&str; 8] = [
         "in_spaces(",

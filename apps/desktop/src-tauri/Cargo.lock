@@ -3224,6 +3224,7 @@ dependencies = [
  "tauri",
  "tauri-plugin-opener",
  "tempfile",
+ "tokio",
  "windows 0.58.0",
 ]
 
