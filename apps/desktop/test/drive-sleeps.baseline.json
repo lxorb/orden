@@ -455,7 +455,7 @@
   "scripts/explorer-keys-drive.py": 8,
   "scripts/extensions-drive.py": 22,
   "scripts/extensions-signin-drive.py": 10,
-  "scripts/extensions-store-drive.py": 25,
+  "scripts/extensions-store-drive.py": 24,
   "scripts/extensions-web-data-drive.py": 12,
   "scripts/fake-ai-cli.mjs": 3,
   "scripts/flash-drive.py": 5,

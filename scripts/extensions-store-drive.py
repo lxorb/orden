@@ -18,7 +18,7 @@ import urllib.request
 from typing import Any
 from devtools import Session, targets
 from fresh_app import ended, fresh
-from native_app import INNER, App, config_of, endpoint, forward
+from native_app import INNER, App, config_of, endpoint, forward, press
 
 ID = "ghmbeldphafepmbegfdlkpapadhbakde"
 NAME = "Proton Pass"
@@ -79,17 +79,8 @@ ADD = """(() => {
   const all = [...document.querySelectorAll('button')]
   const add = all.find((one) => /add to chrome/i.test(one.innerText || one.getAttribute('aria-label') || ''))
   if (!add) return { text: (document.body?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 400), buttons: all.map((one) => one.innerText.trim()).filter(Boolean).slice(0, 16) }
-  add.scrollIntoView({ block: 'center' })
-  const box = add.getBoundingClientRect()
-  const steps = [0.5, 0.25, 0.75, 0.1, 0.9]
-  const points = steps.flatMap((down) => steps.map((across) => [box.left + box.width * across, box.top + box.height * down]))
-  const on = (x, y) => {
-    const at = document.elementFromPoint(x, y)
-    return !!at && (at === add || add.contains(at))
-  }
-  const open = points.find(([x, y]) => [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].every(([a, b]) => on(x + a, y + b)))
-  const [x, y] = open ?? points[0]
-  return { x, y, disabled: add.disabled, hit: !!open, words: add.innerText.trim() }
+  add.focus()
+  return document.activeElement === add ? 'held' : { disabled: add.disabled, focused: document.activeElement?.outerHTML.slice(0, 200) }
 })()"""
 MARKS = """(() => {
   const found = new Set()
@@ -275,31 +266,32 @@ def store_page(drive: Drive) -> Session:
         drive.fail(f"the store page never opened in a web tab: {[each.get('url') for each in drive.pages()]}")
     assert page is not None
     return page
-def store_button(drive: Drive) -> dict[str, Any] | None:
+def bar_button(drive: Drive) -> None:
+    store_page(drive).close()
+    drive.step("Add in Orden's own web bar is pressed over the store page")
+    assert drive.app is not None
+    listed = f"return (await window.__TAURI_INTERNALS__.invoke('extensions_list')).some((one) => one.id === {json.dumps(ID)})"
+    press(drive.app, 'button[title="Add extension"]', listed, 120)
+def store_button(drive: Drive) -> None:
     page = store_page(drive)
+    drive.step("Add to Chrome holds the focus on the store page and Enter presses it")
     found: Any = None
     until = time.monotonic() + 60
-    while time.monotonic() < until:
+    while time.monotonic() < until and found != "held":
         drive.alive()
         found = page.value(ADD)
-        if isinstance(found, dict) and found.get("hit") and not found.get("disabled"):
-            break
-        time.sleep(1)
+        if found == "held":
+            for kind in ("keyDown", "keyUp"):
+                page.call("Input.dispatchKeyEvent", {"type": kind, "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r" if kind == "keyDown" else ""})
+        else:
+            time.sleep(1)
     drive.shot("store-page")
-    if not (isinstance(found, dict) and found.get("hit")):
+    if found != "held":
         location = page.value("location.href")
         page.close()
         if str(location).startswith("chrome-error://"):
             drive.fail(f"the store page did not load in the web tab, the store is unreachable from it: {location}")
-        if sys.platform == "darwin":
-            print(f"::warning::the store page on macOS shows no Add to Chrome button to press: {found}", flush=True)
-            return None
-        drive.fail(f"the store page shows no Add to Chrome button that can be pressed: {found}")
-    print(f"Add to Chrome at {found['x']:.0f},{found['y']:.0f}: {found.get('words')!r}", flush=True)
-    drive.step("Add to Chrome is pressed on the store page")
-    for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
-        page.call("Input.dispatchMouseEvent", {"type": kind, "x": found["x"], "y": found["y"], "button": "left", "buttons": 1 if kind == "mousePressed" else 0, "clickCount": 1})
-        time.sleep(0.1)
+        drive.fail(f"the store page has no Add to Chrome button that takes the focus: {found}")
     page.close()
     drive.step("Add to Chrome was pressed: Orden installs it, Chrome's own dialog never shows")
     deadline = time.monotonic() + 8
@@ -310,10 +302,9 @@ def store_button(drive: Drive) -> dict[str, Any] | None:
             drive.shot("chrome-dialog")
             drive.fail(f"Chrome's own install dialog showed ({shown}); its Add extension crashes a CEF tab")
         time.sleep(1)
-    one = installed(drive, "pressing Add to Chrome on the store page")
+    installed(drive, "pressing Add to Chrome on the store page")
     print(f"the store tab's bubble: {drive.eval(BUBBLE)!r}", flush=True)
     drive.shot("store-installed")
-    return one
 def chrome_dialog(drive: Drive) -> str | None:
     if sys.platform == "win32":
         import comtypes.client
@@ -766,7 +757,8 @@ def main() -> int:
         drive.step("a web tab is opened")
         drive.opened(f"{base}/start")
         old_one(drive)
-        if store_button(drive) is not None:
+        for road in (store_button, bar_button):
+            road(drive)
             removed(drive)
             drive.opened(f"{base}/start")
         one = pasted(drive)
