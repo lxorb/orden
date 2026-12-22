@@ -7,10 +7,15 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 SYSTEM = sys.platform
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+if sys.platform == "win32":
+    tempfile.tempdir = str(pathlib.Path(tempfile.gettempdir()).resolve())
+def spaces_folder(name: str) -> pathlib.Path:
+    return pathlib.Path(tempfile.mkdtemp(prefix=f"orden-{name}-spaces-"))
 def places(identifier: str) -> dict[str, pathlib.Path]:
     home = pathlib.Path.home()
     if SYSTEM == "darwin":

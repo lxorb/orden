@@ -5,13 +5,13 @@ import os
 import pathlib
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Any
+from fresh_app import spaces_folder
 
 PROBE_VERSION = "99.0.0"
 WM_CLOSE = 0x0010
@@ -42,8 +42,6 @@ TH32CS_SNAPPROCESS = 0x00000002
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 PROCESS_TERMINATE = 0x0001
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
-if sys.platform == "win32":
-    tempfile.tempdir = str(pathlib.Path(tempfile.gettempdir()).resolve())
 user32 = ctypes.WinDLL("user32", use_last_error=True) if sys.platform == "win32" else None
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True) if sys.platform == "win32" else None
 if user32 is not None and kernel32 is not None:
@@ -467,5 +465,3 @@ def sized(hwnd: int, width: int, height: int) -> tuple[int, int]:
         hwnd, None, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE
     )
     return width, height
-def spaces_folder(name: str) -> pathlib.Path:
-    return pathlib.Path(tempfile.mkdtemp(prefix=f"orden-{name}-spaces-"))
