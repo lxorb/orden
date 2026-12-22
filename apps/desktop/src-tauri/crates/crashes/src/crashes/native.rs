@@ -182,7 +182,6 @@ mod here {
     const ENDING: [c_int; 3] = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP];
     static TOLD: AtomicI32 = AtomicI32::new(-1);
     static WITHIN: AtomicU32 = AtomicU32::new(0);
-    static HEARD: AtomicU32 = AtomicU32::new(0);
     pub fn asked_to_end(within: NonZeroU32, quit: impl FnOnce() + Send + 'static) -> Vec<c_int> {
         use std::io::Read as _;
         use std::os::fd::IntoRawFd as _;
@@ -196,9 +195,9 @@ mod here {
             return Vec::new();
         }
         WITHIN.store(within.get(), Ordering::SeqCst);
-        HEARD.store(heard.iter().fold(0, |mask, signal| mask | (1 << signal)), Ordering::SeqCst);
         let waiting = std::thread::Builder::new().name("asked-to-end".into()).spawn(move || {
             if reading.read_exact(&mut [0u8]).is_ok() {
+                crate::crashes::exit::leaving();
                 quit();
             }
         });
@@ -211,9 +210,6 @@ mod here {
                 action.sa_sigaction = asked as extern "C" fn(c_int) as usize;
                 action.sa_flags = libc::SA_RESTART;
                 libc::sigemptyset(&raw mut action.sa_mask);
-                for one in ENDING {
-                    libc::sigaddset(&raw mut action.sa_mask, one);
-                }
                 libc::sigaction(*signal, &raw const action, std::ptr::null_mut());
             }
         }
@@ -240,17 +236,15 @@ mod here {
         unsafe { libc::__error() }
     }
     extern "C" fn asked(_signal: c_int) {
+        let within = WITHIN.swap(0, Ordering::SeqCst);
+        if within == 0 {
+            return;
+        }
         unsafe {
             let errno = errno();
             let was = *errno;
-            let heard = HEARD.load(Ordering::SeqCst);
-            for one in ENDING {
-                if heard & (1 << one) != 0 {
-                    libc::signal(one, libc::SIG_DFL);
-                }
-            }
             libc::signal(libc::SIGALRM, libc::SIG_DFL);
-            libc::alarm(WITHIN.load(Ordering::SeqCst));
+            libc::alarm(within);
             libc::write(TOLD.load(Ordering::SeqCst), std::ptr::from_ref(&0u8).cast(), 1);
             *errno = was;
         }

@@ -10,13 +10,14 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from typing import Any
 from fresh_app import ended, fresh
 from native_app import App, config_of, endpoint, quit_as_a_person, waited
 said = importlib.import_module("said-invariants")
 ASKED = ["nl-NL"]
-WITHIN = 5
+WITHIN = 10
 SAID = "lifecycle: asked to end by the system, quitting"
 AGAIN = 20
 class Stop(Exception):
@@ -29,14 +30,15 @@ class Drive:
         self.process: subprocess.Popen[bytes] | None = None
         self.log: pathlib.Path | None = None
         self.since = 0
-    def start(self) -> App:
+    def start(self, under: list[str] | None = None) -> App:
+        self.stop()
         fresh(self.config)
         shutil.rmtree(self.reports, ignore_errors=True)
         self.reports.mkdir(parents=True, exist_ok=True)
         secret = secrets.token_hex(32)
         (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
         self.process = subprocess.Popen(
-            [str(self.exe)],
+            [*(under or []), str(self.exe)],
             env={**os.environ, "ORDEN_SPACES_DIR": str(self.spaces)},
             start_new_session=sys.platform != "win32",
         )
@@ -86,7 +88,7 @@ def dictionaries(config: pathlib.Path) -> list[Any]:
             continue
         found.append(kept.get("spellcheck", {}).get("dictionaries"))
     return found
-def ended_by(it: Drive, how: str, sig: signal.Signals | None) -> list[str]:
+def ended_by(it: Drive, how: str, sig: signal.Signals | None, then: signal.Signals | None = None) -> list[str]:
     app = it.start()
     changed = app.eval(f"await window.__TAURI_INTERNALS__.invoke('spell_languages', {{ languages: {json.dumps(ASKED)} }}); return true", 30)
     if changed is not True:
@@ -100,6 +102,8 @@ def ended_by(it: Drive, how: str, sig: signal.Signals | None) -> list[str]:
     else:
         if how.startswith("the group"):
             os.killpg(pid, sig)
+            if then is not None:
+                os.killpg(pid, then)
         else:
             it.process.send_signal(sig)
         code = it.end(WITHIN + 25)
@@ -139,6 +143,63 @@ def killed(it: Drive) -> list[str]:
         return [f"a kill of the app alone: of its {len(before)} processes these stayed 15 s: {stayed}"]
     print(f"a kill of the app alone: its {len(before)} processes all ended", flush=True)
     return []
+def scoped(it: Drive) -> list[str]:
+    how = "a session scope stopped with SendSIGHUP"
+    unit = f"orden-asked-to-end-{secrets.token_hex(4)}"
+    under = ["sudo", "-E", "systemd-run", "--scope", "--quiet", f"--unit={unit}", "-p", "SendSIGHUP=yes", f"--uid={os.getuid()}", f"--gid={os.getgid()}", "--"]
+    app = it.start(under)
+    changed = app.eval(f"await window.__TAURI_INTERNALS__.invoke('spell_languages', {{ languages: {json.dumps(ASKED)} }}); return true", 30)
+    if changed is not True:
+        return [f"{how}: the engine was not asked for other dictionaries: {changed}"]
+    at = time.monotonic()
+    stopped = subprocess.run(["sudo", "systemctl", "stop", f"{unit}.scope"], capture_output=True, text=True, check=False, timeout=60)
+    code = it.end(WITHIN + 25)
+    took = time.monotonic() - at
+    it.stop()
+    wrong = [] if code == 0 and stopped.returncode == 0 else [f"{how}: the stop said {stopped.returncode} {stopped.stderr.strip()[:200]} and the app ended with {code}"]
+    if ASKED not in dictionaries(it.config):
+        wrong.append(f"{how}: the dictionaries the engine was given just before the end are not in its preferences: {dictionaries(it.config)}")
+    if SAID not in it.logged():
+        wrong.append(f"{how}: the log does not say the app took the quit's road")
+    if not wrong:
+        print(f"{how}: ended with 0 after {took:.2f} s and the engine kept its change", flush=True)
+    return wrong
+def helpers(pgid: int) -> list[int]:
+    return [int(line.split()[0]) for line in group(pgid) if "--type=" in line]
+def ticks(pid: int) -> int:
+    try:
+        fields = pathlib.Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()
+    except (OSError, IndexError):
+        return 0
+    return int(fields[11]) + int(fields[12])
+def hung(it: Drive) -> list[str]:
+    how = "a quit whose page hangs"
+    app = it.start()
+    assert it.process is not None
+    pid = it.process.pid
+    before = {one: ticks(one) for one in helpers(pid)}
+    threading.Thread(target=lambda: app.eval("const until = Date.now() + 120000; while (Date.now() < until); return true", 150), daemon=True).start()
+    if not waited(lambda: True if any(ticks(one) - was >= 100 for one, was in before.items()) else None, 20):
+        return [f"{how}: no engine process of the app spun a second"]
+    at = time.monotonic()
+    os.killpg(pid, signal.SIGTERM)
+    os.killpg(pid, signal.SIGHUP)
+    code = it.end(WITHIN + 25)
+    took = time.monotonic() - at
+    it.stop()
+    wrong = [] if code == -signal.SIGALRM and WITHIN - 0.5 <= took <= WITHIN + 3 else [f"{how}: ended with {code} after {took:.2f} s, not by the alarm after {WITHIN} s"]
+    marker = it.reports / "running.json"
+    try:
+        leaving = json.loads(marker.read_text(encoding="utf-8")).get("leaving")
+    except (OSError, ValueError):
+        leaving = None
+    if leaving is not True:
+        wrong.append(f"{how}: the marker the alarm left says leaving {leaving}, not true")
+    if stayed := left(pid, 15):
+        wrong.append(f"{how}: processes of the app stayed 15 s after its end: {stayed}")
+    if not wrong:
+        print(f"{how}: the alarm ended the app after {took:.2f} s and it had marked itself leaving", flush=True)
+    return wrong
 def again(it: Drive) -> list[str]:
     for one in range(AGAIN):
         try:
@@ -177,10 +238,14 @@ def main() -> int:
             ending = (signal.SIGTERM,) if sys.platform == "darwin" else (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
             for sig in ending:
                 wrong += ended_by(it, f"the group by {sig.name}", sig)
+            if sys.platform.startswith("linux"):
+                wrong += ended_by(it, "the group by SIGTERM and SIGHUP at once", signal.SIGTERM, signal.SIGHUP)
             wrong += ended_by(it, "the app alone by SIGTERM", signal.SIGTERM)
             wrong += ended_by(it, "a person", None)
             wrong += killed(it)
             if sys.platform.startswith("linux"):
+                wrong += scoped(it)
+                wrong += hung(it)
                 wrong += again(it)
     except Stop as stop:
         wrong.append(str(stop))
