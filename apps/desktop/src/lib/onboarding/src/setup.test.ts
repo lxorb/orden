@@ -128,6 +128,20 @@ describe('the first-launch setup', () => {
     again.begin(false)
     expect(again.showing).toBe(false)
   })
+  test('shows around once, and only finishes where the account has seen the tour', async () => {
+    const first = await fresh()
+    const [{ gate }, { modes }] = await Promise.all([import('./api'), import('../../modes/src/api')])
+    first.begin(true)
+    first.showAround()
+    expect(gate.guiding).toBe(true)
+    expect(modes.tourSeen).toBe(true)
+    gate.guiding = false
+    localStorage.removeItem(KEY)
+    first.begin(true)
+    first.showAround()
+    expect(gate.guiding).toBe(false)
+    expect(localStorage.getItem(KEY)).toBe(JSON.stringify('done'))
+  })
   test('lists each import problem once, in the order they came', async () => {
     const setup = await fresh()
     setup.tell('2 notes from Notion could not be imported')

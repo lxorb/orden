@@ -1029,15 +1029,8 @@
     "spacing": 5
   },
   "apps/desktop/src/lib/onboarding/src/Guide.svelte": {
-    "colour": 2,
-    "font": 4,
-    "hand-made": 1,
-    "kit-name": 3,
-    "motion": 3,
-    "new-style": 1,
-    "radius": 3,
-    "shadow": 2,
-    "spacing": 6
+    "kit-name": 2,
+    "new-style": 1
   },
   "apps/desktop/src/lib/onboarding/src/HeardStep.svelte": {
     "colour": 1,

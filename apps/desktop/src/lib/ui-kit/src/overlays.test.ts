@@ -225,6 +225,7 @@ describe('what hides a web page', () => {
     'lib/history/src/History.svelte',
     'lib/sharing/src/JoinSheet.svelte',
     'lib/icon-picker/src/IconPicker.svelte',
+    'lib/onboarding/src/Guide.svelte',
     'lib/palette/src/Palette.svelte',
     'lib/surfaces/src/PromptSheet.svelte',
     'lib/ai-sidebar/src/QuickQuestion.svelte',

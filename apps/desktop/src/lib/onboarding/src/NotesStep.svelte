@@ -51,10 +51,9 @@
         .finally(() => (bringing = false))
       if (!outcome.picked) return
       setup.tell(outcome.trouble)
-      setup.got('notes')
     }
     setup.answer({ notes: app })
-    await settleMarkdown(app)
+    settleMarkdown(app)
     setup.next('notes')
   }
 </script>

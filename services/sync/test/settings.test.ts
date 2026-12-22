@@ -237,6 +237,10 @@ describe('the glasses settings an older app still sends', () => {
     expect((await call(env, '/v1/settings', { token })).json.settings.mobileSeen).toBe(true)
     expect((await patch({ mobileSeen: 'yes' })).status).toBe(400)
   })
+  test('remember that the tour has been seen', async () => {
+    expect((await patch({ tourSeen: true })).json.settings.tourSeen).toBe(true)
+    expect((await patch({ tourSeen: 'yes' })).status).toBe(400)
+  })
   test('never carried the key, and the settings say only whether there is one', async () => {
     expect((await patch({ glassesKey: 'sk-proj-AbC123-_xyz' })).status).toBe(400)
     const read = await call(env, '/v1/settings', { token })

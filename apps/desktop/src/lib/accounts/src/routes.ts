@@ -263,6 +263,7 @@ export interface AccountSettings {
   confirmDelete?: boolean
   confirmArchive?: boolean
   confirmRestore?: boolean
+  tourSeen?: boolean
 }
 export interface KeyState {
   set: boolean

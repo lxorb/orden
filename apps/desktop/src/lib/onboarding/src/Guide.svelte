@@ -1,198 +1,238 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
+  import { onMount, tick } from 'svelte'
   import { dur, fade } from '../../platform/src/api'
-  import { isDesktop } from '../../platform/src/api'
-  import { trap } from '../../ui-controls/src/api'
-  import { BROWSERS, NOTES_APPS } from './catalog'
+  import { overlays } from '../../ui-kit/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { gate } from './gate.svelte'
-  import { type Box, guideCards, placeCard, shownBox, targetOf } from './guide'
-  import { setup } from './setup-state.svelte'
+  import { allBut, type Box, EDGE, placeCard, placePointer, shownBox, STOPS, type Stop, stopAfter } from './guide'
 
-  const WAIT = 600
-  const SWAP = 180
-  const notesApp = NOTES_APPS.find((one) => one.id === setup.answers.notes) ?? null
-  const cards = guideCards({
-    notes: setup.brought.notes && notesApp ? { id: notesApp.id, name: notesApp.name } : null,
-    browser: setup.brought.browser ? (BROWSERS.find((one) => one.id === setup.answers.browser)?.name ?? null) : null,
-    ai: setup.brought.ai,
-    code: setup.answers.code,
-    terminals: isDesktop,
-  })
+  const PAD = 4
+  const RADIUS = 10
+  const POINTER = 28
+  const GAP = 8
+  const TURNS = { below: 0, left: 90, above: 180, right: 270, within: 0 }
+  const FOCUSES = 'button, [tabindex="0"], [contenteditable="true"]'
+  const UNRINGED = { preventScroll: true, focusVisible: false }
+  const EDITS = new Set(['a', 'c', 'v', 'x', 'y', 'z'])
   let at = $state(0)
-  let ready = $state(false)
-  let swapping = $state(false)
+  let room = $state.raw({ width: innerWidth, height: innerHeight })
+  let target = $state.raw<Box | null>(null)
+  let marked = $state.raw<Box | null>(null)
+  let written = $state(false)
   let width = $state(0)
   let height = $state(0)
-  let room = $state({ width: innerWidth, height: innerHeight })
-  let spot = $state<Box | null>(null)
-  let left = $state(0)
-  let top = $state(0)
-  const card = $derived(cards[at] ?? cards[0])
-  const last = $derived(at === cards.length - 1)
-  function placing(size: { width: number; height: number }, shown: (typeof cards)[number]) {
-    room = { width: innerWidth, height: innerHeight }
-    const placed = placeCard(shownBox(targetOf(shown.at), room), size, room)
-    spot = placed.spot
-    left = placed.left
-    top = placed.top
+  let card = $state<HTMLElement>()
+  const stop = $derived(STOPS[at] ?? STOPS[0])
+  const last = $derived(at === STOPS.length - 1)
+  const pointing = $derived(stop.does === 'press' && target !== null)
+  const spot = $derived(padded(marked ?? target))
+  const placed = $derived(placeCard(target && spot, { width, height }, room, pointing ? POINTER + 2 * GAP : EDGE))
+  const pointer = $derived(placePointer(spot, placed.side, POINTER, GAP))
+
+  function padded(box: Box | null): Box {
+    if (!box) return { x: room.width / 2, y: room.height / 2, width: 0, height: 0 }
+    const x = Math.max(0, box.x - PAD)
+    const y = Math.max(0, box.y - PAD)
+    return {
+      x,
+      y,
+      width: Math.min(room.width, box.x + box.width + PAD) - x,
+      height: Math.min(room.height, box.y + box.height + PAD) - y,
+    }
   }
-  function place() {
-    if (card) placing({ width, height }, card)
-  }
-  $effect(() => {
-    const size = { width, height }
-    const shown = card
-    if (ready && shown) untrack(() => placing(size, shown))
-  })
-  function go(to: number) {
-    swapping = true
-    setTimeout(() => {
-      at = to
-      swapping = false
-    }, dur(SWAP))
+  const parts = (at?: string) => (at ? [...document.querySelectorAll<HTMLElement>(at)] : [])
+  const same = (one: Box | null, other: Box | null) => JSON.stringify(one) === JSON.stringify(other)
+  const shows = (one: Stop) => !one.at || shownBox(parts(one.at), room) !== null
+  async function go(to: number) {
+    if (to >= STOPS.length) {
+      end()
+      return
+    }
+    at = to
+    await tick()
+    if (stop.does === 'read') reachable().at(-1)?.focus()
+    else reachable()[0]?.focus(UNRINGED)
   }
   function next() {
-    if (last) end()
-    else go(at + 1)
+    if (stop.does === 'write' && workspace.active) void workspace.save(workspace.active)
+    void go(stopAfter(at, shows))
   }
-  function end() {
-    gate.guiding = false
+  const end = () => (gate.guiding = false)
+  function look() {
+    const seen = { width: innerWidth, height: innerHeight }
+    if (seen.width !== room.width || seen.height !== room.height) room = seen
+    const following = STOPS[at + 1]
+    if (stop.does === 'press' && following && shows(following)) void go(at + 1)
+    const box = shownBox(parts(stop.at), room)
+    if (!same(box, target)) target = box
+    const mark = shownBox(parts(stop.marks), room)
+    if (!same(mark, marked)) marked = mark
+    written = workspace.active?.note.blank === false
+  }
+  function reachable(): HTMLElement[] {
+    const acted = stop.does === 'read' ? [] : parts(stop.at).slice(0, 1)
+    const within = acted.map((one) => one.querySelector<HTMLElement>(FOCUSES) ?? one.closest<HTMLElement>(FOCUSES))
+    return [...within, ...(card?.querySelectorAll<HTMLElement>('button:enabled') ?? [])].filter((one) => one !== null)
   }
   function pressed(event: KeyboardEvent) {
-    if (event.key !== 'Escape') return
+    if (event.isComposing) return
+    const kept = (event.metaKey || event.ctrlKey) && !EDITS.has(event.key.toLowerCase())
+    const [part] = pointing && !card?.contains(document.activeElement) ? parts(stop.marks ?? stop.at) : []
+    const letter = part?.closest('[aria-keyshortcuts]')?.getAttribute('aria-keyshortcuts')
+    const presses = part && (event.key === 'Enter' || event.key.toUpperCase() === letter)
+    if (event.key !== 'Escape' && event.key !== 'Tab' && !presses && !kept) return
     event.preventDefault()
-    end()
+    event.stopImmediatePropagation()
+    if (event.key === 'Escape') end()
+    if (presses && !event.repeat) part.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    if (event.key !== 'Tab') return
+    const all = reachable()
+    const from = all.findIndex((one) => one.contains(document.activeElement))
+    all.at(event.shiftKey ? (from < 0 ? -1 : from - 1) : (from + 1) % all.length)?.focus()
   }
   onMount(() => {
-    const showing = setTimeout(() => (ready = true), WAIT)
-    return () => clearTimeout(showing)
+    workspace.closePanel()
+    workspace.closeRight()
+    const before = workspace.active
+    workspace.newTab()
+    if (before?.path) workspace.close(before.id)
+    const uncover = overlays.show(end, undefined, null)
+    void go(0)
+    let frame = requestAnimationFrame(function again() {
+      look()
+      frame = requestAnimationFrame(again)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      uncover()
+    }
   })
 </script>
 
-<svelte:window onresize={place} onkeydown={pressed} />
+<svelte:window onkeydowncapture={pressed} />
 
-{#if ready && card}
-  <div class="guide" data-covers="all" transition:fade={{ duration: dur(300) }}>
-    <div
-      class="spot"
-      class:none={spot === null}
-      style:left="{spot?.x ?? room.width / 2}px"
-      style:top="{spot?.y ?? room.height * 0.4}px"
-      style:width="{spot?.width ?? 0}px"
-      style:height="{spot?.height ?? 0}px"
-    ></div>
-    <div
-      class="card"
-      class:swapping
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="guide-title"
-      bind:offsetWidth={width}
-      bind:offsetHeight={height}
-      style:left="{left}px"
-      style:top="{top}px"
-      use:trap
+<div class="guide" data-covers="all" transition:fade={{ duration: dur(210) }}>
+  <div class="orden-scrim shade" data-theme="dark" style:clip-path={allBut(padded(target), RADIUS, room)}></div>
+  <div
+    class="spot"
+    hidden={!target}
+    style:left="{spot.x}px"
+    style:top="{spot.y}px"
+    style:width="{spot.width}px"
+    style:height="{spot.height}px"
+    style:border-radius="{RADIUS}px"
+  ></div>
+  {#if pointing && placed.side !== 'within'}
+    <svg
+      class="pointer"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      width={POINTER}
+      height={POINTER}
+      style:left="{pointer.left}px"
+      style:top="{pointer.top}px"
+      style:rotate="{TURNS[placed.side]}deg"
     >
-      <div class="title" id="guide-title" aria-live="polite">{card.title}</div>
-      <div class="text">{card.text}</div>
-      <div class="foot">
-        <span class="dots" aria-hidden="true">
-          {#each cards as one, index (one.title)}
-            <i class:on={index === at}></i>
-          {/each}
-        </span>
-        {#if !last}
-          <button class="orden-button is-quiet small" type="button" onclick={end}> Skip </button>
-        {/if}
-        <button class="orden-button small" type="button" data-lands onclick={next}>
-          {last ? 'Done' : 'Next'}
+      {#each ArrowUp as [tag, attrs], index (index)}
+        <svelte:element this={tag} {...attrs} />
+      {/each}
+    </svg>
+  {/if}
+  <div
+    class="card orden-layer"
+    role="dialog"
+    aria-labelledby="guide-text"
+    bind:this={card}
+    bind:offsetWidth={width}
+    bind:offsetHeight={height}
+    style:left="{placed.left}px"
+    style:top="{placed.top}px"
+  >
+    <div class="text" id="guide-text" aria-live="polite">
+      {#each stop.text as line (line)}
+        <p>{line}</p>
+      {/each}
+    </div>
+    <div class="foot">
+      {#if !last}
+        <button class="orden-button is-quiet skip" type="button" onclick={end}>Skip</button>
+      {/if}
+      {#if !pointing}
+        <button class="orden-button next" type="button" disabled={stop.does === 'write' && !written} onclick={next}>
+          {last || stop.does === 'write' ? 'Done' : 'Next'}
         </button>
-      </div>
+      {/if}
     </div>
   </div>
-{/if}
+</div>
 
 <style>
   .guide {
+    --scrim-z: var(--z-raised);
     position: fixed;
     inset: 0;
     z-index: var(--z-stage);
-  }
-  .spot {
-    position: absolute;
-    border-radius: 12px;
-    box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.32);
     pointer-events: none;
-    transition:
-      left 0.55s var(--ease-out),
-      top 0.55s var(--ease-out),
-      width 0.55s var(--ease-out),
-      height 0.55s var(--ease-out);
   }
+  .shade,
+  .card {
+    pointer-events: auto;
+  }
+  .shade {
+    transition: clip-path var(--dur-slow) var(--ease-settle);
+  }
+  .spot,
+  .pointer,
   .card {
     position: absolute;
-    width: min(320px, calc(100% - 32px));
-    padding: 18px 18px 14px;
-    border-radius: 16px;
-    background: var(--bg);
-    color: var(--text);
-    box-shadow:
-      0 18px 50px rgb(0 0 0 / 0.22),
-      0 0 0 1px var(--line);
-    transition:
-      left 0.55s var(--ease-out),
-      top 0.55s var(--ease-out),
-      opacity 0.3s;
+    transition: all var(--dur-slow) var(--ease-settle);
   }
-  .card.swapping {
-    opacity: 0;
+  .spot {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+    transition-property: left, top, width, height;
   }
-  .title {
-    margin-bottom: 6px;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text-strong);
+  .pointer {
+    box-sizing: border-box;
+    padding: var(--space-1);
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .card {
+    width: min(20rem, calc(100% - 2 * var(--space-4)));
+    padding: var(--space-4);
+    transition-property: left, top;
   }
   .text {
-    font-size: 14px;
+    display: grid;
+    gap: var(--space-2);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: var(--text-base);
     line-height: 1.5;
-    color: var(--muted);
+  }
+  p {
+    margin: 0;
+  }
+  p:first-child:not(:last-child) {
+    color: var(--text-strong);
+    font-weight: var(--weight-strong);
   }
   .foot {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 16px;
+    margin-top: var(--space-4);
   }
-  .small {
-    min-height: 34px;
-    padding: 0 16px;
-    font-size: 14px;
+  .skip {
+    margin-inline-start: calc(-1 * var(--space-4));
   }
-  .dots {
-    display: flex;
-    gap: 5px;
-    margin-inline-end: auto;
-  }
-  .dots i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--line);
-    transition:
-      background 0.3s,
-      width 0.3s;
-  }
-  .dots i.on {
-    width: 16px;
-    border-radius: 3px;
-    background: var(--accent);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spot,
-    .card,
-    .dots i {
-      transition: none;
-    }
+  .next {
+    margin-inline-start: auto;
   }
 </style>

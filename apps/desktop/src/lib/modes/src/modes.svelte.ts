@@ -206,6 +206,7 @@ const SETTINGS = {
   confirmDelete: toggle(true, { account: true }),
   confirmArchive: toggle(true, { account: true }),
   confirmRestore: toggle(true, { account: true }),
+  tourSeen: toggle(false, { account: true }),
 }
 type Name = keyof typeof SETTINGS
 type Settings = { readonly [K in Name]: (typeof SETTINGS)[K]['start'] }

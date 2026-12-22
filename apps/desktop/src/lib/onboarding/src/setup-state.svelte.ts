@@ -5,6 +5,7 @@ import { type Answers, firstStep, markdownStyleFor, onLinux, type Reach, shows, 
 import { gate } from './gate.svelte'
 import { heardBefore, keepProgress, readProgress, waitForAccount } from './kept'
 import { account } from '../../accounts/src/api'
+import { modes } from '../../modes/src/api'
 import { isMobile, isNative, platform } from '../../platform/src/api'
 import { visitorOf } from '../../showcase/src/api'
 import { stepped } from '../../usage/src/api'
@@ -14,11 +15,6 @@ export interface Issue {
   text: string
 }
 const blank = (): Answers => ({ browser: null, notes: null, code: null })
-export interface Brought {
-  notes: boolean
-  browser: boolean
-  ai: boolean
-}
 class Setup {
   step = $state<Step>('account')
   answers = $state<Answers>(blank())
@@ -32,7 +28,6 @@ class Setup {
   connected = $state(false)
   mcp = $state.raw<readonly unknown[]>([])
   mcpFound = $state(false)
-  brought = $state<Brought>({ notes: false, browser: false, ai: false })
   get showing(): boolean {
     return gate.showing
   }
@@ -162,9 +157,6 @@ class Setup {
   tell(text: string | null) {
     if (text) this.issues = [...this.issues, { id: ++this.told, text }]
   }
-  got(what: keyof Brought) {
-    this.brought = { ...this.brought, [what]: true }
-  }
   finish() {
     this.showing = false
     keepProgress('done')
@@ -172,6 +164,8 @@ class Setup {
   }
   showAround() {
     this.finish()
+    if (modes.tourSeen) return
+    modes.set('tourSeen', true)
     gate.guiding = true
     stepped('setup-guide')
   }
@@ -213,14 +207,12 @@ export async function currentSettings(): Promise<Record<PresetSetting, boolean>>
     swipe: swipeChoice.on,
   }
 }
-export async function settleMarkdown(app: string | null): Promise<void> {
+export function settleMarkdown(app: string | null) {
   const style = markdownStyleFor(app)
-  if (!style) return
-  const { modes } = await import('../../modes/src/api')
-  modes.set('quietMarks', style === 'clean')
+  if (style) modes.set('quietMarks', style === 'clean')
 }
 export async function settleCoding(writes: boolean, first: boolean): Promise<void> {
-  const [{ modes }, { setCoding }] = await Promise.all([import('../../modes/src/api'), import('../../gates/src/api')])
+  const { setCoding } = await import('../../gates/src/api')
   if (first) modes.set('quietMarks', !writes)
   setCoding(writes)
 }

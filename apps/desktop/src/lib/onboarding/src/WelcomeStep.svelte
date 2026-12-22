@@ -1,6 +1,7 @@
 <script lang="ts">
   import { feedback } from '../../feedback/src/api'
   import { Mascot } from '../../mascot/src/api'
+  import { modes } from '../../modes/src/api'
   import { LogoTile } from '../../sign-in/src/api'
   import Screen from './Screen.svelte'
   import { setup } from './setup-state.svelte'
@@ -27,11 +28,7 @@
   <div class="rise"><Mascot mood="waving" size={40} /></div>
 {/snippet}
 
-<Screen
-  {head}
-  primary={{ label: 'Show me around', onclick: () => setup.showAround() }}
-  quiet={{ label: 'Skip', onclick: () => setup.finish() }}
->
+<Screen {head} primary={{ label: modes.tourSeen ? 'Continue' : 'Show me around', onclick: () => setup.showAround() }}>
   {#if setup.issues.length}
     <div class="o-list issues rise">
       {#each setup.issues as issue (issue.id)}

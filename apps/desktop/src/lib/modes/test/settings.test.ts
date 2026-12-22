@@ -103,6 +103,7 @@ const EVERY: Record<keyof Settings, Tried> = {
   confirmDelete: { to: false, account: true },
   confirmArchive: { to: false, account: true },
   confirmRestore: { to: false, account: true },
+  tourSeen: { to: true, account: true },
 }
 beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())

@@ -65,6 +65,7 @@ const KNOWN: Record<string, Check> = {
   confirmDelete: switched('confirmDelete'),
   confirmArchive: switched('confirmArchive'),
   confirmRestore: switched('confirmRestore'),
+  tourSeen: switched('tourSeen'),
   developer: switched('developer'),
   look: lookWrong,
   opencode: openCodeConfig,

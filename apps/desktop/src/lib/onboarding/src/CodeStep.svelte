@@ -11,7 +11,7 @@
   async function done() {
     if (picked === null) return
     await settleCoding(picked === 'yes', setup.answers.code === null)
-    await settleMarkdown(setup.answers.notes)
+    settleMarkdown(setup.answers.notes)
     setup.answer({ code: picked })
     setup.next('code')
   }

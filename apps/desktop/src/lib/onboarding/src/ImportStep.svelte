@@ -14,7 +14,6 @@
     if (!importer || stage !== 'asking') return
     stage = 'importing'
     for (const trouble of await bringing().browser(importer)) setup.tell(trouble)
-    setup.got('browser')
     stage = 'done'
     setTimeout(() => setup.next('import'), 700)
   }
