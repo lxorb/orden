@@ -18,10 +18,5 @@
     "orden/floating-command": {
       "count": 2
     }
-  },
-  "apps/desktop/src/lib/web-tab/src/pages.svelte.ts": {
-    "orden/floating-command": {
-      "count": 1
-    }
   }
 }

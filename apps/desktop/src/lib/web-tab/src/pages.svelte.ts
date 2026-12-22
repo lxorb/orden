@@ -182,7 +182,7 @@ export class Page {
   framing = $state<Framing>('card')
   live = $state(false)
   opening = false
-  wanted: Wanted | null = null
+  meant: Wanted | null = null
   placing: Latest<Placement> | null = null
   sent: Placement | null = null
   upgrade: Upgrade | null = null
@@ -207,7 +207,6 @@ export class Page {
   stowed = false
   stowing: ReturnType<typeof setTimeout> | undefined
   blank = false
-  afterBlank: Wanted | null = null
   blanking: ReturnType<typeof setTimeout> | undefined
   committed = false
   shown = false
@@ -319,7 +318,7 @@ class Pages {
       return
     }
     if (page.opening) {
-      page.wanted = { pane, visible, covering: !visible, over }
+      page.meant = { pane, visible, covering: !visible, over }
       return
     }
     await this.build(tabId, page, pane, visible, over)
@@ -348,15 +347,14 @@ class Pages {
     const goingTo = this.goingTo.get(page)
     this.goingTo.delete(page)
     if (goingTo && handed) unawaited(this.go(tabId, goingTo, page.upgrade))
-    const wanted = page.wanted
-    page.wanted = null
-    if (!wanted) return
-    if (handed) await this.place(tabId, wanted.pane, wanted.visible, wanted.covering, wanted.over)
-    else await this.build(tabId, page, wanted.pane, wanted.visible, wanted.over)
+    const meant = page.meant
+    if (!meant) return
+    if (handed) await this.place(tabId, meant.pane, meant.visible, meant.covering, meant.over)
+    else await this.build(tabId, page, meant.pane, meant.visible, meant.over)
   }
   async build(tabId: string, page: Page, pane: Rect, visible: boolean, over: Over = NOTHING): Promise<void> {
     page.opening = true
-    if (!visible) page.wanted = { pane, visible, covering: true, over }
+    page.meant = { pane, visible, covering: !visible, over }
     const kept = placeOf(page.path)
     const here = kept?.url === page.url ? kept : null
     const place = here ? { x: here.x, y: here.y } : null
@@ -387,16 +385,14 @@ class Pages {
       page.rebuilding = false
       page.store = store
       page.shown = false
-      if (stillBlank(page)) {
-        page.afterBlank = visible ? { pane, visible, covering: false, over } : null
-        page.blanking ??= setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
-      } else if (visible) page.wanted ??= { pane, visible, covering: false, over }
+      if (stillBlank(page)) page.blanking ??= setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
       void this.bound()
     } catch (error) {
       if (error === NOT_ANSWERING) {
         setTimeout(() => {
-          const asking = this.held.get(tabId) === page && !page.live && !page.opening
-          if (asking && page.onScreen) void this.build(tabId, page, page.pane ?? pane, visible, over)
+          const asking = this.held.get(tabId) === page && !page.live && !page.opening && page.onScreen
+          const { meant } = page
+          if (asking && meant) void this.build(tabId, page, meant.pane, meant.visible, meant.over)
         }, ASK_AGAIN)
         return
       }
@@ -411,15 +407,14 @@ class Pages {
     const goingTo = this.goingTo.get(page)
     this.goingTo.delete(page)
     if (goingTo) page.url = goingTo
-    const wanted = page.wanted
-    page.wanted = null
+    const meant = page.meant
     if (page.live && page.crashed) {
       await this.ended(tabId)
       return
     }
     if (!page.live) {
       const moved = page.url !== tried && page.openable && this.held.get(tabId) === page
-      if (moved && wanted) await this.build(tabId, page, wanted.pane, wanted.visible, wanted.over)
+      if (moved) await this.build(tabId, page, meant.pane, meant.visible, meant.over)
       return
     }
     if (this.held.get(tabId) !== page) {
@@ -427,28 +422,22 @@ class Pages {
       await shut(tabId, false)
       return
     }
-    if (page.own !== forOwn && !page.inPrivate) void this.rehouse(tabId, page.own)
+    if (page.own !== forOwn && !page.inPrivate) return this.reopen(tabId, page)
     if (goingTo && goingTo !== tried) unawaited(this.go(tabId, goingTo, page.upgrade))
-    if (!wanted) return
-    if (wanted.visible) await this.place(tabId, wanted.pane, true, false, wanted.over)
-    else if (wanted.covering)
-      await this.place(tabId, wanted.pane, false, cutsOut(page.layering, wanted.over.cut), wanted.over)
-    else this.hide(tabId, wanted.pane)
+    if (meant.visible) await this.place(tabId, meant.pane, true, false, meant.over)
+    else if (meant.covering)
+      await this.place(tabId, meant.pane, false, cutsOut(page.layering, meant.over.cut), meant.over)
+    else this.hide(tabId, meant.pane)
   }
   async place(tabId: string, pane: Rect, visible: boolean, covering = false, over: Over = NOTHING): Promise<void> {
     const page = this.held.get(tabId)
     if (!isDesktop || !page) return
-    if (page.opening) {
-      page.wanted = { pane, visible, covering, over }
-      return
-    }
+    page.meant = { pane, visible, covering, over }
+    if (page.opening) return
     if (!page.live && visible) return
     const turn = ++page.placings
     clearTimeout(page.stowing)
-    if (page.blank && page.live) {
-      page.afterBlank = { pane, visible, covering, over }
-      return
-    }
+    if (page.blank && page.live) return
     if (covering && page.live && cutsOut(page.layering, over.cut)) {
       await this.cover(tabId, page, pane, over)
       const open = !over.cut?.all
@@ -489,10 +478,9 @@ class Pages {
     clearTimeout(page.blanking)
     page.blanking = undefined
     if (page.opening) return
-    const after = page.afterBlank
-    page.afterBlank = null
-    if (after && this.held.get(tabId) === page) {
-      void this.place(tabId, after.pane, after.visible, after.covering, after.over)
+    const meant = page.meant
+    if (meant && this.held.get(tabId) === page) {
+      void this.place(tabId, meant.pane, meant.visible, meant.covering, meant.over)
     }
   }
   private async stow(tabId: string, page: Page, pane: Rect, turn: number): Promise<void> {
@@ -795,20 +783,20 @@ class Pages {
   private async moved(tabId: string, page: Page, said: string | null): Promise<void> {
     if (this.held.get(tabId) !== page || page.inPrivate) return
     const store = await (await stores()).store(page.own)
-    if (!page.live || store === page.store) return
-    const shown = page.shown ? page.pane : null
+    if (!page.live || page.opening || store === page.store) return
+    await this.reopen(tabId, page)
+    page.notice = said
+  }
+  private async reopen(tabId: string, page: Page): Promise<void> {
     page.opening = true
     try {
       await this.park(tabId)
     } finally {
       page.opening = false
     }
-    const wanted = page.wanted
-    page.wanted = null
-    const pane = wanted?.pane ?? shown
-    if (pane && page.url && this.held.get(tabId) === page)
-      await this.build(tabId, page, pane, wanted?.visible ?? true, wanted?.over)
-    page.notice = said
+    const meant = page.meant
+    if (meant && (page.onScreen || page.lent) && page.url && this.held.get(tabId) === page)
+      await this.build(tabId, page, meant.pane, meant.visible, meant.over)
   }
   private anyPrivate(): boolean {
     return [...this.held.values()].some((page) => page.inPrivate)

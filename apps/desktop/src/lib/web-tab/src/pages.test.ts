@@ -9,6 +9,7 @@ interface Call {
 const calls: Call[] = []
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('window', {})
+const turn = (): Promise<void> => new Promise((go) => setTimeout(go, 0))
 vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))
 vi.stubGlobal(
   'Image',
@@ -30,11 +31,20 @@ let photo: string | null = null
 let cuts: boolean | 'hollows' = false
 let paints = true
 const cutsOf = new Map<string, boolean | 'hollows'>()
+let holdingPlaces = false
+const heldPlaces: (() => void)[] = []
+const lateBy = new Map<string, number>()
+const onSent = new Map<string, () => void>()
+let opensAtOnce = false
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
   invoke: async (command: string, args?: Record<string, unknown>) => {
     calls.push({ command, args: args ?? {} })
+    onSent.get(command)?.()
+    onSent.delete(command)
+    for (let left = lateBy.get(command) ?? 0; left > 0; left -= 1) await turn()
+    if (command === 'web_place' && holdingPlaces) await new Promise<void>((go) => heldPlaces.push(go))
     if (command === 'web_pause' && pausing) await pausing
     if (command === 'web_shot' && photographing) await photographing
     if (command === 'web_shot') return photo
@@ -46,7 +56,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     }
     if (command === 'web_place') return cutsOf.get(String(args?.tab)) ?? cuts
     if (command !== 'web_open') return undefined
-    await new Promise<void>((go) => (building = go))
+    if (!opensAtOnce) await new Promise<void>((go) => (building = go))
     if (refuse) throw new Error('no webview to be had here')
     if (paints) heard.get('orden://web-painted')?.({ payload: { tab: args?.tab, url: args?.url } })
     return cutsOf.get(String(args?.tab)) ?? cuts
@@ -108,7 +118,7 @@ async function hearing(name: string): Promise<(event: { payload: unknown }) => v
   )
 }
 async function settle(): Promise<void> {
-  for (let turns = 0; turns < 5; turns += 1) await new Promise<void>((go) => setTimeout(go, 0))
+  for (let turns = 0; turns < 5; turns += 1) await turn()
 }
 function commands(): string[] {
   return calls.map((one) => one.command)
@@ -119,6 +129,11 @@ function last(command: string): Record<string, unknown> | undefined {
 beforeEach(async () => {
   holdingLooks = false
   for (const held of heldLooks.splice(0)) held()
+  holdingPlaces = false
+  for (const held of heldPlaces.splice(0)) held()
+  lateBy.clear()
+  onSent.clear()
+  opensAtOnce = false
   pausing = null
   photographing = null
   refusing = false
@@ -144,7 +159,7 @@ describe('while a page is being built', () => {
     const refusing = await asked()
     void pages.go('a', SITE)
     void pages.show('a', SITE, PANE)
-    await vi.waitFor(() => expect(pages.of('a').wanted).not.toBeNull(), PATIENCE)
+    await settle()
     building = null
     refusing()
     const second = await asked()
@@ -705,18 +720,56 @@ describe('where a page keeps what the site stores', () => {
     expect(last('web_open')).toMatchObject({ profile: { store: 'note_3f9a0c17e2b4d685' } })
     expect(pages.of('a').live).toBe(true)
   })
-  test('a note turned apart while its page is on its way is moved once it arrives', async () => {
+  test('a note turned apart while its page is on its way is moved once it arrives, its placement answered late', async () => {
+    holdingPlaces = true
     const shown = pages.show('a', SITE, PANE)
     const first = await asked()
     building = null
     void pages.rehouse('a', '3f9a0c17e2b4d685', 'kept apart')
     first()
-    await shown
+    await vi.waitFor(() => expect(commands()).toContain('web_close'), PATIENCE)
+    holdingPlaces = false
+    for (const go of heldPlaces.splice(0)) go()
     ;(await asked())()
+    await shown
     await settle()
     const opened = calls.filter((one) => one.command === 'web_open')
     expect(opened.map((one) => (one.args.profile as { store: unknown }).store)).toEqual([null, 'note_3f9a0c17e2b4d685'])
     expect(pages.of('a').live).toBe(true)
+    expect(last('web_place')).toMatchObject({ pane: PANE, visible: true })
+  })
+  test('a note turned apart again while its page moves is moved once', async () => {
+    holdingLooks = true
+    const shown = pages.show('a', SITE, PANE)
+    const first = await asked()
+    building = null
+    pages.keepsOwn('a', '3f9a0c17e2b4d685', null)
+    first()
+    const looking = () => vi.waitFor(() => expect(heldLooks).not.toEqual([]), PATIENCE)
+    await looking()
+    const look = heldLooks.splice(0)
+    const again = pages.rehouse('a', '3f9a0c17e2b4d685')
+    await Promise.race([again, looking()])
+    for (const go of [...look, ...heldLooks.splice(0)]) go()
+    ;(await asked())()
+    await Promise.all([shown, again])
+    await settle()
+    expect(commands().filter((one) => one === 'web_open' || one === 'web_close')).toEqual([
+      'web_open',
+      'web_close',
+      'web_open',
+    ])
+    expect(pages.of('a').live).toBe(true)
+  })
+  test('a page the crate will not build in its new store leaves the pane its card', async () => {
+    await built()
+    refuse = true
+    building = null
+    const moving = pages.rehouse('a', '3f9a0c17e2b4d685')
+    ;(await asked())()
+    await moving
+    expect(pages.of('a').live).toBe(false)
+    expect(pages.of('a').openable).toBe(false)
   })
   test('a rehouse that leaves a page in the store it was built in loads nothing again', async () => {
     await built()
@@ -1500,8 +1553,8 @@ describe('a note that keeps its own web data', () => {
     pages.keepsOwn('own0', 'n1', null)
     building = null
     opening()
-    await shown
     ;(await asked())()
+    await shown
     await vi.waitFor(() => expect(stored()).toEqual([null, 'note_n1']), PATIENCE)
     await vi.waitFor(() => expect(pages.of('own0').store).toBe('note_n1'), PATIENCE)
   })
@@ -1519,4 +1572,61 @@ describe('a note that keeps its own web data', () => {
     await vi.waitFor(() => expect(pages.of('own2').store).toBe('note_n3'), PATIENCE)
     expect(stored()).toEqual([null, 'note_n3'])
   })
+})
+describe('each command answering late', () => {
+  const APART = 'note_3f9a0c17e2b4d685'
+  const turnApart = () => void pages.rehouse('a', '3f9a0c17e2b4d685')
+  async function quiet(): Promise<void> {
+    let seen
+    do {
+      seen = calls.length
+      for (let turns = 0; turns < 20; turns += 1) await turn()
+    } while (seen !== calls.length)
+  }
+  async function opened(): Promise<void> {
+    await pages.show('a', SITE, PANE)
+    await quiet()
+  }
+  const flows: [string, () => Promise<void>, { pane: typeof PANE | null; store: string | null } | null][] = [
+    ['opened', opened, { pane: PANE, store: null }],
+    ['moved', () => opened().then(() => pages.show('a', SITE, MOVED)), { pane: MOVED, store: null }],
+    ['closed', () => opened().then(() => pages.forget('a')), null],
+    [
+      'put to rest and opened again',
+      () =>
+        opened()
+          .then(() => pages.park('a'))
+          .then(opened),
+      { pane: PANE, store: null },
+    ],
+    ['turned apart once open', () => opened().then(turnApart), { pane: PANE, store: APART }],
+    ['turned apart while it opens', () => (onSent.set('web_open', turnApart), opened()), { pane: PANE, store: APART }],
+    [
+      'turned apart while it is placed',
+      () => (onSent.set('web_place', turnApart), opened()),
+      { pane: PANE, store: APART },
+    ],
+    ['turned apart before it paints', () => ((paints = false), opened().then(turnApart)), { pane: null, store: APART }],
+  ]
+  for (const late of [null, 'web_open', 'web_place', 'web_look', 'web_close'])
+    for (const [flow, run, ends] of flows)
+      test(`a page ${flow}, ${late ?? 'no command'} answering late, ends with one page or none as asked`, async () => {
+        opensAtOnce = true
+        if (late) lateBy.set(late, 3)
+        await run()
+        await quiet()
+        const mine = calls.filter((one) => one.args.tab === 'a')
+        const views = mine.map((one) => one.command).filter((one) => one === 'web_open' || one === 'web_close')
+        expect(views.filter((one, at) => one === (at % 2 ? 'web_close' : 'web_open'))).toEqual(views)
+        expect(views.length % 2).toBe(ends ? 1 : 0)
+        if (!ends) {
+          expect(pages.peek('a')).toBeUndefined()
+          return
+        }
+        expect(pages.of('a').live).toBe(true)
+        expect(pages.of('a').store).toBe(ends.store)
+        const said = mine.map((one) => one.command)
+        if (ends.pane) expect(said.lastIndexOf('web_place')).toBeGreaterThan(said.lastIndexOf('web_open'))
+        if (ends.pane) expect(last('web_place')).toMatchObject({ pane: ends.pane, visible: true })
+      })
 })
