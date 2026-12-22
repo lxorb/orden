@@ -61,11 +61,11 @@ describe('a whole item line copied in Orden and pasted at the start of another i
     await pasted(view, copied)
     expect(view.state.doc.toString()).toBe('- [ ] eggs\n- [ ] milk\n- [ ] eggs\n\nend')
   })
-  test('a numbered item lands as its own item above', async () => {
+  test('a numbered item lands as its own item above, counted in', async () => {
     const view = viewOf('1. milk\n2. eggs\n\nend')
     const copied = copiedLine(view, '2. eggs')
     clickedBefore(view, 'milk')
     await pasted(view, copied)
-    expect(view.state.doc.line(2).text).toBe('1. milk')
+    expect(view.state.doc.toString()).toBe('1. eggs\n2. milk\n3. eggs\n\nend')
   })
 })

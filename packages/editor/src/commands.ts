@@ -4,9 +4,10 @@ import { insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
 import {
   ChangeSet,
   type ChangeSpec,
-  type EditorState,
+  EditorState,
   EditorSelection,
   type Line,
+  MapMode,
   type SelectionRange,
   type StateCommand,
   type Text,
@@ -16,7 +17,9 @@ import {
 import { type Callout, calloutOf } from '@orden/markdown/callouts'
 import { blockIdOf } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
+import { writtenLine } from './block/span'
 import { inCode, inVerbatimBlock } from './code'
+import { isExternal } from './external'
 import { marksAcross } from './line-door'
 import { headingLevel } from './headings'
 import { enclosing, enclosingNamed, linkAddress } from './nodes'
@@ -461,14 +464,6 @@ function leadShifts(parents: Parent[], line: Quoted): number[] {
   for (const parent of parents) if (encloses(parent.levels, probe, false)) shifts[parent.depth] = parent.shift
   return shifts
 }
-function siblingAbove(state: EditorState, number: number, levels: number[]): boolean {
-  for (let above = number - 1; above >= 1; above--) {
-    const line = quotedLine(state.doc.line(above))
-    if (!line.text.trim()) continue
-    return line.levels.join(',') === levels.join(',') && MARKER.test(line.text)
-  }
-  return false
-}
 function itemContent(state: EditorState, line: Quoted): number | null {
   const tree = ensureSyntaxTree(state, line.start + line.text.length, 50) ?? syntaxTree(state)
   const at = line.from + line.space.length
@@ -495,12 +490,6 @@ function inBlock(state: EditorState, line: Quoted): boolean {
   if (!SINGLE_LINE_FREE.has(block.name)) return true
   return state.doc.lineAt(block.from).number !== state.doc.lineAt(block.to).number
 }
-interface Restart {
-  levels: number[]
-  count: number
-  delimiter: string
-  active: boolean
-}
 function toggleList(own: RegExp, markerFor: (count: number) => string, boxed = false): StateCommand {
   return ({ state, dispatch }) => {
     const chosen = selectedLines(state)
@@ -517,11 +506,10 @@ function toggleList(own: RegExp, markerFor: (count: number) => string, boxed = f
     const picked = new Set(lines.map((line) => line.start))
     const last = chosen.at(-1)?.number ?? 0
     const counts = new Map<string, { levels: number[]; count: number }>()
-    const restarts = new Map<string, Restart>()
     const parents: Parent[] = []
     const changes: ChangeSpec[] = []
-    const drop = (held: Map<string, { levels: number[] }>, line: Quoted, orSibling: boolean) => {
-      for (const [key, one] of held) if (!encloses(one.levels, line.levels, orSibling)) held.delete(key)
+    const drop = (line: Quoted, orSibling: boolean) => {
+      for (const [key, one] of counts) if (!encloses(one.levels, line.levels, orSibling)) counts.delete(key)
     }
     const first = chosen[0]?.number ?? 1
     for (let number = first; number <= state.doc.lines; number++) {
@@ -536,38 +524,17 @@ function toggleList(own: RegExp, markerFor: (count: number) => string, boxed = f
       }
       const key = line.levels.join(',')
       if (!chose) {
-        const held = inBlock(state, line)
-        drop(counts, line, false)
-        drop(restarts, line, true)
-        for (const one of restarts.values()) if (encloses(one.levels, line.levels, false)) one.active = true
-        const restart = restarts.get(key)
-        const numbered = restart && !held ? NUMBERED.exec(line.text) : null
-        const renumbered = restart && numbered && restart.active && numbered[0].trim().endsWith(restart.delimiter)
-        if (restart && !renumbered) restarts.delete(key)
+        drop(line, false)
         const shifts = shiftsOf(parents, line)
-        if (!parents.length && number > last && !renumbered) break
-        if (!held && own.test(line.text)) counts.set(key, { levels: line.levels, count: 1 })
-        let widened = 0
-        let marker = ''
-        let to = line.from + line.space.length
-        if (renumbered) {
-          restart.count++
-          marker = `${restart.count}${restart.delimiter} `
-          widened = marker.length - (numbered[0].length - line.space.length)
-          to = line.from + numbered[0].length
-        }
-        parents.push({
-          depth: line.depth,
-          levels: line.levels,
-          shift: (shifts[line.depth] ?? 0) + widened,
-        })
-        if (shifts.some(Boolean) || marker) {
-          changes.push({ from: line.start, to, insert: prefixOf(line, shifts) + marker })
+        if (!parents.length && number > last) break
+        if (own.test(line.text) && !inBlock(state, line)) counts.set(key, { levels: line.levels, count: 1 })
+        parents.push({ depth: line.depth, levels: line.levels, shift: shifts[line.depth] ?? 0 })
+        if (shifts.some(Boolean)) {
+          changes.push({ from: line.start, to: line.from + line.space.length, insert: prefixOf(line, shifts) })
         }
         continue
       }
-      drop(counts, line, true)
-      drop(restarts, line, true)
+      drop(line, true)
       const count = (counts.get(key)?.count ?? 0) + 1
       counts.set(key, { levels: line.levels, count })
       const shifts = shiftsOf(parents, line)
@@ -580,15 +547,6 @@ function toggleList(own: RegExp, markerFor: (count: number) => string, boxed = f
         : 0
       const shift = (shifts[line.depth] ?? 0) + widened
       parents.push({ depth: line.depth, levels: line.levels, shift })
-      const numbered_here = off ? NUMBERED.exec(line.text) : null
-      if (numbered_here) {
-        restarts.set(key, {
-          levels: line.levels,
-          count: 0,
-          delimiter: numbered_here[0].trim().slice(-1),
-          active: !siblingAbove(state, number, line.levels),
-        })
-      }
       const to = line.from + Math.max(matched, line.space.length)
       changes.push({ from: line.start, to, insert: prefixOf(line, shifts) + marker })
     }
@@ -1102,3 +1060,156 @@ const continueListsAt: StateCommand = ({ state, dispatch }) => {
     },
   })
 }
+
+const PARSE_BUDGET = 200
+const ORDINAL = /^((?:[ \t]*>)*)[ \t]*\d{1,9}(?=[.)](?:[ \t]|$))/
+const LEAD = /^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$))*(?:\[[ xX]\] )?/
+const BOX = /\[[xX]\] $/
+const OPENS = /^(?:#|```|~~~|\$\$|[<|:]|\[[^\]]*\]:|[-*_=][-*_= \t]*$)|-->/
+const BY_HAND = ['input.type', 'delete.backward', 'delete.forward']
+interface Item {
+  dot: number
+  to: number
+}
+interface Run {
+  next: number
+  size: number
+  to: number
+}
+const digitsAt = (doc: Text, dot: number): string => /\d*$/.exec(doc.sliceString(Math.max(0, dot - 9), dot))?.[0] ?? ''
+const wordsAt = (doc: Text, dot: number): string => doc.sliceString(dot, doc.lineAt(dot).to)
+function shapesIn(doc: Text, from: number, to: number): string {
+  const lines = doc.sliceString(doc.lineAt(from).from, doc.lineAt(to).to).split('\n')
+  const shapes = lines.map((line) => {
+    const lead = LEAD.exec(line)?.[0] ?? ''
+    const words = line.slice(lead.length).trim()
+    return lead.replace(BOX, '[ ] ') + (OPENS.test(words) ? words : words && 'x')
+  })
+  return shapes.join('\n')
+}
+function treePast(state: EditorState, at: number): Tree | null {
+  for (let to = at; ; to = Math.min(2 * to + 1000, state.doc.length)) {
+    const tree = ensureSyntaxTree(state, to, PARSE_BUDGET)
+    if (!tree || to >= state.doc.length || (tree.topNode.lastChild?.from ?? 0) > at) return tree
+  }
+}
+function orderedIn(tree: Tree, from: number, to: number): Item[][] {
+  const found: Item[][] = []
+  tree.iterate({
+    from,
+    to,
+    enter: ({ name, node }) => {
+      if (name === 'Paragraph' || name === 'Task') return false
+      if (name !== 'OrderedList') return true
+      const marked = node.getChildren('ListItem').map((item) => ({ mark: item.getChild('ListMark'), to: item.to }))
+      found.push(marked.flatMap(({ mark, to }) => (mark ? [{ dot: mark.to - 1, to }] : [])))
+      return true
+    },
+  })
+  return found
+}
+function shifted(doc: Text, item: Item, column: number, by: number): ChangeSpec[] {
+  const changes: ChangeSpec[] = []
+  for (let number = doc.lineAt(item.dot).number + 1; number <= doc.lineAt(item.to).number; number++) {
+    const line = doc.line(number)
+    const [pad = '', spaces = ''] = /^( *)[ \t]*(?=[^ \t])/.exec(line.text.slice(column)) ?? []
+    const from = line.from + column
+    if (by > 0 && pad) changes.push({ from: from + pad.length, insert: ' '.repeat(by) })
+    if (by < 0 && spaces) changes.push({ from, to: from + Math.min(-by, spaces.length) })
+  }
+  return changes
+}
+function counted(made: Transaction): ChangeSpec[] {
+  const { startState, newDoc: doc, changes: edit } = made
+  const old = startState.doc
+  let [first, last, from, to] = [old.length, 0, doc.length, 0]
+  let [was, is] = ['', '']
+  const touched = new Set<number>()
+  edit.iterChangedRanges((fromA, toA, fromB, toB) => {
+    ;[first, last] = [Math.min(first, fromA), Math.max(last, toA)]
+    ;[from, to] = [Math.min(from, fromB), Math.max(to, toB)]
+    ;[was, is] = [`${was}${shapesIn(old, fromA, toA)}\n`, `${is}${shapesIn(doc, fromB, toB)}\n`]
+    for (let number = doc.lineAt(fromB).number; number <= doc.lineAt(toB).number; number++) touched.add(number)
+  })
+  if (was === is) return []
+
+  const start = Math.max(1, doc.lineAt(from).number - 1)
+  const top = writtenLine(startState, old.lineAt(first).number - 1, -1)?.from ?? 0
+  const bottom = writtenLine(startState, old.lineAt(last).number + 1, 1)?.to ?? old.length
+  const stayed = new Map<number, Run>()
+  const moved = new Map<string, Run>()
+  const before = treePast(startState, bottom)
+  for (const items of before ? orderedIn(before, top, bottom) : []) {
+    const run = { next: Number(digitsAt(old, items[0]?.dot ?? 0)), size: items.length, to: 0 }
+    for (const item of items) {
+      moved.set(wordsAt(old, item.dot), run)
+      const at = edit.mapPos(item.dot, 1, MapMode.TrackAfter)
+      if (at !== null) stayed.set(at, run)
+      ;[from, to] = [Math.min(from, edit.mapPos(item.dot, -1)), Math.max(to, edit.mapPos(item.to, 1))]
+    }
+  }
+  if (!moved.size) return []
+
+  const runOf = (dot: number) => stayed.get(dot) ?? moved.get(wordsAt(doc, dot))
+  const said = (dot: number, insert: string) => ({ from: dot - digitsAt(doc, dot).length, to: dot, insert })
+  const firsts = new Map<number, ChangeSpec[]>()
+  const open = new Set<Run>()
+  let above = false
+  for (let number = start; number <= doc.lineAt(to).number; number++) {
+    const line = doc.line(number)
+    if (touched.has(number)) open.clear()
+    const [ordinal = '', holder = ''] = ORDINAL.exec(line.text) ?? []
+    const dot = line.from + ordinal.length
+    const run = ordinal ? runOf(dot) : undefined
+    if (run && !open.has(run)) {
+      const apart = !above && !doc.sliceString(dot + 1, line.to).trim()
+      firsts.set(dot, apart ? [{ from: line.from, insert: `${holder}\n` }] : [])
+      if (!touched.has(number)) open.add(run)
+    }
+    above = run !== undefined
+  }
+  const now = ensureSyntaxTree(made.state, doc.lineAt([...firsts.keys()].at(-1) ?? 0).to, PARSE_BUDGET)
+  if (!now) return []
+  const lost = new Map([...firsts].filter(([dot]) => now.resolveInner(dot, 1).name !== 'ListMark'))
+  const begun = [...lost].flatMap(([dot, apart]) => [...apart, said(dot, '1')])
+  const opened = made.state.changes(begun)
+  const { state } = lost.size ? startState.update({ changes: edit.compose(opened), filter: false }) : made
+  const end = opened.mapPos(to, 1)
+  const after = treePast(state, end)
+  if (!after) return []
+
+  const back = opened.invertedDesc
+  const changes: ChangeSpec[] = []
+  for (const list of orderedIn(after, opened.mapPos(from, -1), end)) {
+    const items = list.map((item) => ({ dot: back.mapPos(item.dot), to: back.mapPos(item.to) }))
+    const opening = items[0]?.dot ?? 0
+    const run =
+      items.map(({ dot }) => stayed.get(dot)).find(Boolean) ?? items.map(({ dot }) => runOf(dot)).find(Boolean)
+    const same = items.length === run?.size && items.every(({ dot }) => stayed.get(dot) === run)
+    if (!run || (same && !lost.has(opening))) continue
+    if (lost.has(opening) || digitsAt(doc, opening) === '1' || opening < run.to) run.next = 1
+    for (const item of items) {
+      const digits = digitsAt(doc, item.dot)
+      const number = String(run.next++)
+      const column = item.dot - digits.length - doc.lineAt(item.dot).from
+      changes.push(...(lost.get(item.dot) ?? []))
+      if (number !== digits) changes.push(said(item.dot, number))
+      if (number.length !== digits.length) changes.push(...shifted(doc, item, column, number.length - digits.length))
+      run.to = item.to
+    }
+  }
+  return changes
+}
+function byHand(made: Transaction): boolean {
+  const { doc } = made.startState
+  let within = BY_HAND.some((event) => made.isUserEvent(event))
+  made.changes.iterChanges((from, to, _fromB, _toB, inserted) => {
+    if (inserted.lines > 1 || doc.lineAt(from).to < to) within = false
+  })
+  return within
+}
+export const listsNumbered = EditorState.transactionFilter.of((made) => {
+  if (!made.docChanged || isExternal(made) || byHand(made)) return made
+  const changes = counted(made)
+  return changes.length ? [made, { changes, sequential: true }] : made
+})

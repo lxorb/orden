@@ -14,17 +14,14 @@ import { inCode } from './code'
 import { selectedLines } from './commands'
 import { enclosingNamed } from './nodes'
 
-const AN_ITEM = /^((?:[ \t]*>)+[ \t]?|)([ \t]*)(?:(\d+)([.)])|([-*+]))( +)/u
+const AN_ITEM = /^((?:[ \t]*>)+[ \t]?|)([ \t]*)(?:\d+[.)]|[-*+]) +/u
 const TAB_STOP = 4
 const QUOTE_MARK = /^[ \t]*>[ \t]?/u
 interface Item {
   quote: number
   indent: number
-  lead: number
   tabs: boolean
   column: number
-  number: number | null
-  digits: number
 }
 function columnsOf(lead: string): number {
   let columns = 0
@@ -40,11 +37,8 @@ function itemOf(text: string): Item | null {
   return {
     quote,
     indent,
-    lead: lead.length,
     tabs: lead.includes('\t'),
     column: indent + found[0].length - quote - lead.length,
-    number: found[3] === undefined ? null : Number(found[3]),
-    digits: found[3]?.length ?? 0,
   }
 }
 function quoteOf(text: string, marks = Infinity): number | null {
@@ -115,7 +109,6 @@ function placeLines(
   other: (line: Line, step: number) => ChangeSpec[],
 ): ChangeSpec[] {
   const changes: ChangeSpec[] = []
-  const counted = new Map<number, number>()
   const done = new Set<number>()
   let step = state.facet(indentUnit).length
   for (const line of selectedLines(state)) {
@@ -128,22 +121,9 @@ function placeLines(
     const landing = to(line, item)
     step = Math.abs(landing - item.indent)
     changes.push(...shifted(line, landing - item.indent, Infinity, item.tabs))
-    let wider = 0
-    if (item.number !== null && landing !== item.indent) {
-      const above = itemAbove(state, line.number, landing)
-      const number =
-        counted.get(landing) ?? (above?.indent === landing && above.number !== null ? above.number : above ? 0 : null)
-      if (number !== null || counted.has(landing)) {
-        const next = String((number ?? 0) + 1)
-        counted.set(landing, Number(next))
-        wider = next.length - item.digits
-        const from = line.from + item.quote + item.lead
-        changes.push({ from, to: from + item.digits, insert: next })
-      }
-    }
     for (const held of hanging(state, line, item)) {
       done.add(held.number)
-      changes.push(...shifted(held, landing - item.indent + wider, marksOf(item, line), item.tabs))
+      changes.push(...shifted(held, landing - item.indent, marksOf(item, line), item.tabs))
     }
   }
   return changes

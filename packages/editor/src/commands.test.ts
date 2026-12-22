@@ -26,6 +26,7 @@ import {
   toggleTaskList,
   toggleWrap,
   tickTaskAtCaret,
+  listsNumbered,
 } from './commands'
 import { selectWord } from './keymap'
 import { indentItems, moveLineOver, outdentItems } from './list-keys'
@@ -45,7 +46,7 @@ function apply(
     EditorState.create({
       doc,
       selection: EditorSelection.range(from, to),
-      extensions: [markdown({ base: markdownLanguage, extensions })],
+      extensions: [markdown({ base: markdownLanguage, extensions }), listsNumbered],
     }),
   )
   let next = state
@@ -294,7 +295,7 @@ describe('line prefixes', () => {
   })
   test('numbers the items again after a middle item whose children move out with it', () => {
     expect(at(toggleOrderedList, '1. a\n2. b\n\n   more\n3. c', 5)).toBe('1. a\nb\n\nmore\n1. c')
-    expect(at(toggleOrderedList, '1. a\n2. b\n3. c', 5)).toBe('1. a\nb\n3. c')
+    expect(at(toggleOrderedList, '1. a\n2. b\n3. c', 5)).toBe('1. a\nb\n2. c')
   })
   test('keeps the other kind of numbers apart when it numbers again', () => {
     expect(at(toggleOrderedList, '1) a\n2) b\n1. x\n2. y', 0)).toBe('a\n1) b\n1. x\n2. y')
@@ -774,7 +775,7 @@ describe('clear formatting over what only looks like a mark', () => {
 })
 describe('Tab on a list item', () => {
   test('under a number goes as far as the words above it', () => {
-    expect(at(indentItems, '1. x\n2. y\n3. z', 6)).toBe('1. x\n   1. y\n3. z')
+    expect(at(indentItems, '1. x\n2. y\n3. z', 6)).toBe('1. x\n   1. y\n2. z')
     expect(at(indentItems, '10. x\n11. y', 7)).toBe('10. x\n    1. y')
     expect(at(indentItems, '1. x\n- y', 6)).toBe('1. x\n   - y')
   })

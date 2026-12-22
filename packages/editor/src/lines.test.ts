@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { parsed } from '../test/parsed'
 import { ordenMarkdownExtensions } from './markdown/extensions'
 import { deleteLine, insertLineAbove, joinLines, reverseLines, sortLines } from './lines'
+import { listsNumbered } from './commands'
 
 function run(command: StateCommand, marked: string): { took: boolean; note: string } {
   const caret = marked.indexOf('|')
@@ -15,7 +16,7 @@ function run(command: StateCommand, marked: string): { took: boolean; note: stri
     EditorState.create({
       doc,
       selection,
-      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions })],
+      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), listsNumbered],
     }),
   )
   const took = command({ state, dispatch: (transaction) => (state = transaction.state) })

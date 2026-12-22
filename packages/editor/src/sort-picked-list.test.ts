@@ -3,6 +3,7 @@ import { EditorSelection, EditorState, type StateCommand } from '@codemirror/sta
 import { describe, expect, test } from 'vitest'
 import { parsed } from '../test/parsed'
 import { ordenMarkdownExtensions } from './markdown/extensions'
+import { listsNumbered } from './commands'
 import { reverseLines, sortLines } from './lines'
 
 function after(command: StateCommand, doc: string, from: number, to: number): string {
@@ -10,7 +11,7 @@ function after(command: StateCommand, doc: string, from: number, to: number): st
     EditorState.create({
       doc,
       selection: EditorSelection.range(from, to),
-      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions })],
+      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), listsNumbered],
     }),
   )
   command({ state, dispatch: (transaction) => (state = transaction.state) })

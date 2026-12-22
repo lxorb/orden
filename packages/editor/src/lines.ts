@@ -20,7 +20,6 @@ function firstOfBody(state: EditorState, number: number): number {
 const blank = (line: Line) => line.text.trim() === ''
 interface Run extends Lines {
   items?: readonly Lines[]
-  ordered?: boolean
 }
 const LISTS = new Set(['BulletList', 'OrderedList'])
 function listAround(state: EditorState, line: Line): Run | null {
@@ -34,7 +33,7 @@ function listAround(state: EditorState, line: Line): Run | null {
     }))
     const first = items[0]?.first ?? line.number
     const last = items.at(-1)?.last ?? line.number
-    return { first, last, items, ordered: list.name === 'OrderedList' }
+    return { first, last, items }
   }
   return null
 }
@@ -137,7 +136,7 @@ function itemsIn(state: EditorState, lines: Lines): Run {
   const items = list.items.filter((item) => item.last >= lines.first && item.first <= lines.last)
   const [top, bottom] = [items[0], items.at(-1)]
   if (!top || !bottom || items.length < 2) return lines
-  return { first: top.first, last: bottom.last, items, ordered: list.ordered ?? false }
+  return { first: top.first, last: bottom.last, items }
 }
 function blocksOf(state: EditorState, around: boolean): Run[] {
   const found: Run[] = state.selection.ranges
@@ -165,26 +164,6 @@ function compare(one: string, other: string): number {
   collator ??= new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
   return collator.compare(one.replace(LEAD, ''), other.replace(LEAD, ''))
 }
-const ORDINAL = /^([ \t]*(?:>[ \t]?)*[ \t]*)(\d+)(?=[.)])/
-const UNDER = /^(?:[ \t]*>[ \t]?)*[ \t]*/
-function shiftedUnder(line: string, past: number, shift: number): string {
-  const prefix = UNDER.exec(line)?.[0] ?? ''
-  if (prefix.length <= past || prefix.length === line.length) return line
-  if (shift > 0) return prefix + ' '.repeat(shift) + line.slice(prefix.length)
-  const spaces = / *$/.exec(prefix)?.[0].length ?? 0
-  return prefix.slice(0, prefix.length - Math.min(spaces, -shift)) + line.slice(prefix.length)
-}
-function renumbered(items: readonly string[], start: number): string[] {
-  return items.map((item, i) => {
-    const found = ORDINAL.exec(item)
-    if (!found) return item
-    const [written, lead = '', digits = ''] = found
-    const number = String(start + i)
-    const shift = number.length - digits.length
-    const [head = '', ...under] = (lead + number + item.slice(written.length)).split('\n')
-    return [head, ...under.map((line) => shiftedUnder(line, lead.length, shift))].join('\n')
-  })
-}
 function entriesOf(run: Run): readonly Lines[] {
   if (run.items) return run.items
   return Array.from({ length: run.last - run.first + 1 }, (_, i) => ({
@@ -204,14 +183,12 @@ function reordered(reorder: (lines: string[]) => string[]): StateCommand {
     const ranges = blocks.map(({ run, entries }) => {
       const from = doc.line(run.first).from
       const to = doc.line(run.last).to
-      const items = entries.map(({ first, last }) => text(first, last))
+      const order = reorder(entries.map(({ first, last }) => text(first, last)))
       const gapBefore = (i: number) => {
         const before = entries[i - 1]
         const entry = entries[i]
         return before && entry ? state.sliceDoc(doc.line(before.last).to, doc.line(entry.first).from) : ''
       }
-      const start = Number(ORDINAL.exec(items[0] ?? '')?.[2] ?? 1)
-      const order = run.ordered ? renumbered(reorder(items), start) : reorder(items)
       changes.push({ from, to, insert: order.map((item, i) => gapBefore(i) + item).join('') })
       return EditorSelection.range(from, to)
     })

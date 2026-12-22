@@ -66,11 +66,11 @@ describe('cutting a selection that covers whole list items', () => {
     expect(cut(view)).toBe('- [ ] milk\n- [x] eggs')
     expect(view.state.doc.toString()).toBe('intro\n\n- [ ] tea\n\nend')
   })
-  test('numbered items go with their numbers', () => {
+  test('numbered items go with their numbers, and the rest counts from where the list began', () => {
     const doc = 'intro\n\n1. milk\n2. eggs\n3. tea\n\nend'
     const view = picked(doc, doc.indexOf('milk'), after(doc, 'eggs'))
     expect(cut(view)).toBe('1. milk\n2. eggs')
-    expect(view.state.doc.toString()).toBe('intro\n\n3. tea\n\nend')
+    expect(view.state.doc.toString()).toBe('intro\n\n1. tea\n\nend')
   })
   test('a nested item keeps its indent on the clipboard', () => {
     const doc = 'intro\n\n- milk\n  - eggs\n- tea\n\nend'

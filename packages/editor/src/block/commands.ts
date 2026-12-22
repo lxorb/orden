@@ -1,7 +1,6 @@
 import type { ChangeSpec, EditorState, Line, StateCommand } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
 import type { Command, EditorView } from '@codemirror/view'
-import type { SyntaxNode } from '@lezer/common'
 import {
   blockIdOf,
   freeBlockId,
@@ -250,52 +249,10 @@ export function turnBlocksInto(view: EditorView, pos: number, shape: BlockShape)
       changes.push({ from: line.from, to: line.to, insert: text })
     }
   }
-  if (!LISTED.has(shape)) changes.push(...restartedAfter(view.state, spans))
   if (!changes.length) return false
   view.dispatch({ changes, userEvent: 'input', annotations: landInWords.of(true) })
   view.focus()
   return true
-}
-function itemAt(state: EditorState, from: number): SyntaxNode | null {
-  const line = state.doc.lineAt(from)
-  for (const node of enclosing(
-    syntaxTree(state).resolveInner(line.from + (LINE_LEAD.exec(line.text)?.[0].length ?? 0), 1),
-  )) {
-    if (node.name === 'ListItem' && state.doc.lineAt(node.from).from === line.from) return node
-  }
-  return null
-}
-function siblingItem(node: SyntaxNode, side: -1 | 1): SyntaxNode | null {
-  for (let next = side < 0 ? node.prevSibling : node.nextSibling; next;) {
-    if (next.name === 'ListItem') return next
-    next = side < 0 ? next.prevSibling : next.nextSibling
-  }
-  return null
-}
-function restartedAfter(state: EditorState, spans: readonly BlockSpan[]): ChangeSpec[] {
-  const picked = new Set(spans.map((span) => span.from))
-  const starts = (node: SyntaxNode) => state.doc.lineAt(node.from).from
-  const changes: ChangeSpec[] = []
-  const done = new Set<number>()
-  for (const span of spans) {
-    if (span.kind !== 'list' && span.kind !== 'paragraph') continue
-    const item = itemAt(state, span.from)
-    if (item?.parent?.name !== 'OrderedList' || done.has(item.parent.from)) continue
-    const above = siblingItem(item, -1)
-    if (above && !picked.has(starts(above))) continue
-    done.add(item.parent.from)
-    let count = 0
-    for (let next = siblingItem(item, 1); next; next = siblingItem(next, 1)) {
-      if (count === 0 && picked.has(starts(next))) continue
-      const mark = next.getChild('ListMark')
-      if (!mark) break
-      count++
-      const written = state.sliceDoc(mark.from, mark.to)
-      const said = `${count}${written.slice(-1)}`
-      if (said !== written) changes.push({ from: mark.from, to: mark.to, insert: said })
-    }
-  }
-  return changes
 }
 function overBlocks(view: EditorView, pos: number, command: StateCommand): boolean {
   const spans = blocksFor(view, pos)

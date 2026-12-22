@@ -7,8 +7,9 @@ import { parsed } from '../../test/parsed'
 import { turnBlocksInto } from './commands'
 import type { BlockShape } from './shape'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
+import { listsNumbered } from '../commands'
 
-const extensions = [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions })]
+const extensions = [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), listsNumbered]
 function turned(doc: string, words: string, shape: BlockShape): EditorState {
   const at = doc.indexOf(words) + 1
   let state = parsed(EditorState.create({ doc, selection: EditorSelection.cursor(at), extensions }))

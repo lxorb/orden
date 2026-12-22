@@ -49,7 +49,7 @@ import {
 } from './wikilink/notes'
 import { codeHighlighting } from './code-theme'
 import { type FindAsk, findExtensions } from './find'
-import { closeFence, continueInCode, continueLists, leaveQuote } from './commands'
+import { closeFence, continueInCode, continueLists, leaveQuote, listsNumbered } from './commands'
 import { refuseControlCharacters } from './control'
 import { ordenBindings, standardBindings, unclaimedKeymap } from './keymap'
 import { richCopy } from './copy'
@@ -124,6 +124,7 @@ export function editorState(options: StateOptions): EditorState {
       ),
       refuseControlCharacters(),
       sharing(),
+      listsNumbered,
       folding(),
       blockHandles(),
       landing(),

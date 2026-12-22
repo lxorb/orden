@@ -23,6 +23,7 @@ import {
   toggleTaskList,
   toggleWrap,
   tickTaskAtCaret,
+  listsNumbered,
 } from './commands'
 import { selectWord } from './keymap'
 import { indentItems, moveLineOver, outdentItems } from './list-keys'
@@ -34,7 +35,7 @@ import { parsed } from '../test/parsed'
 const PLAIN = markdown({ base: markdownLanguage })
 const NOTE = markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions })
 const stateOf = (doc: string, from: number, to = from, language: Extension = PLAIN) =>
-  parsed(EditorState.create({ doc, selection: EditorSelection.range(from, to), extensions: [language] }))
+  parsed(EditorState.create({ doc, selection: EditorSelection.range(from, to), extensions: [language, listsNumbered] }))
 function apply(command: StateCommand, doc: string, from: number, to = from, language = PLAIN) {
   const state = stateOf(doc, from, to, language)
   let next = state
@@ -248,7 +249,7 @@ ats(setCalloutSign('-'), [
 ])
 ats(setHeading(2), [['- [ ] item', 8, '## item']])
 ats(indentItems, [
-  ['1. x\n2. y\n3. z', 6, '1. x\n   1. y\n3. z'],
+  ['1. x\n2. y\n3. z', 6, '1. x\n   1. y\n2. z'],
   ['10. x\n11. y', 7, '10. x\n    1. y'],
   ['1. x\n- y', 6, '1. x\n   - y'],
   ['- x\n- y', 5, '- x\n  - y'],

@@ -8,6 +8,7 @@ import { moveBlockDown, moveBlocks, moveBlockUp } from './commands'
 import { landing, moveBlock } from './move'
 import { blockAt } from './span'
 import { ordenMarkdownExtensions } from '../markdown/extensions'
+import { listsNumbered } from '../commands'
 import { parsed } from '../../test/parsed'
 
 function viewOf(doc: string, caret: number) {
@@ -15,7 +16,7 @@ function viewOf(doc: string, caret: number) {
     EditorState.create({
       doc,
       selection: EditorSelection.cursor(caret),
-      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), history()],
+      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), listsNumbered, history()],
     }),
   )
   const view = {
@@ -107,8 +108,8 @@ describe('a numbered list', () => {
     expect(read(once)).toEqual(['OrderedList 1', 'Paragraph', 'OrderedList 1'])
     expect(up(once, 'Bravo')).toBe('Bravo words.\n\n1. one\n2. two\n')
   })
-  test('an item moved inside it keeps its own number and the list tight', () => {
-    expect(up('1. one\n2. two\n3. three\n', 'three')).toBe('1. one\n3. three\n2. two\n')
+  test('an item moved inside it is counted in its new place and keeps the list tight', () => {
+    expect(up('1. one\n2. two\n3. three\n', 'three')).toBe('1. one\n2. three\n3. two\n')
   })
   test('a bullet moved in does not take the next numbered item as its own words', () => {
     const into = down('- bullet\n\n1. one\n2. two\n', 'bullet')
