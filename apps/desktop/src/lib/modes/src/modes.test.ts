@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
-import { renderMarkdown } from '@orden/markdown'
 import { familyName } from './modes.svelte'
 import { memoryStorage } from '../../../../test/disk'
 
@@ -116,54 +115,49 @@ beforeEach(async () => {
   told.views = []
   modes = await restarted()
 })
-test.each([
-  ['punctuation', false, () => modes.togglePunctuation(), true],
-  ['vim', false, () => modes.toggleVim(), true],
-  ['quietMarks', false, () => modes.toggleQuietMarks(), true],
-  ['conflicts', 'both', () => modes.setConflicts('newest'), 'newest'],
-] as const)('%s starts as %j and keeps a change across a restart', async (key, start, change, to) => {
-  expect(modes[key]).toBe(start)
-  change()
-  expect(modes[key]).toBe(to)
-  expect((await restarted())[key]).toBe(to)
-})
-describe('the glasses, which are gone (#2358)', () => {
-  const GLASSES = [
-    'glassesScroll',
-    'glassesBreak',
-    'glassesLineNumbers',
-    'glassesVoice',
-    'glassesCompaction',
-    'glassesMarks',
-    'glassesWords',
-    'glassesSeen',
-  ]
-  const kept = () => Object.keys(JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>)
-  test('leave nothing behind, and what older builds wrote down for them is dropped quietly with the rest kept', async () => {
-    localStorage.setItem(
-      'orden:modes',
-      JSON.stringify({
-        glassesScroll: 'native',
-        glassesBreak: 3,
-        glassesLineNumbers: false,
-        glassesVoice: true,
-        glassesCompaction: 'collapse',
-        glassesMarks: { heading: false },
-        glassesWords: { next: 'onwards' },
-        glassesSeen: true,
-        vim: true,
-      }),
-    )
+describe('what this version does not know', () => {
+  const kept = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>
+  test('a setting another version wrote is no setting here, and is still there after a change', async () => {
+    const other = { glassesBreak: 3, ligatures: 'all', somethingNew: { deep: [1] } }
+    localStorage.setItem('orden:modes', JSON.stringify({ ...other, numbers: true }))
     const back = await restarted()
-    expect(back.vim).toBe(true)
-    for (const key of GLASSES) expect(key in back, key).toBe(false)
-    expect(kept().filter((key) => GLASSES.includes(key))).toEqual([])
+    expect(back.numbers).toBe(true)
+    for (const name of Object.keys(other)) expect(name in back, name).toBe(false)
+    back.set('vim', true)
+    expect(kept()).toMatchObject({ ...other, numbers: true, vim: true })
   })
-  test('and are not taken from an account that still holds them', async () => {
-    Object.assign(api, { settings: async () => ({ settings: { glassesBreak: 5, glassesSeen: true, vim: true } }) })
+  test('a value another version wrote reads as the default, and only a change of that setting replaces it', async () => {
+    localStorage.setItem('orden:modes', JSON.stringify({ keepVersions: 90, frame: 'system' }))
+    const back = await restarted()
+    expect(back.keepVersions).toBe(30)
+    back.set('vim', true)
+    expect(kept()).toMatchObject({ keepVersions: 90, frame: 'system' })
+    back.set('keepVersions', 365)
+    expect(kept()).toMatchObject({ keepVersions: 365, frame: 'system' })
+  })
+  test('is not taken from the account', async () => {
+    Object.assign(api, { settings: async () => ({ settings: { silent: true, glassesBreak: 5, vim: true } }) })
     await modes.adopt('token')
     expect(modes.vim).toBe(true)
-    expect(kept().filter((key) => GLASSES.includes(key))).toEqual([])
+    expect(kept()).not.toHaveProperty('silent')
+    expect(kept()).not.toHaveProperty('glassesBreak')
+  })
+})
+describe('a setting that does not change', () => {
+  test('is not written, nor said to the account', async () => {
+    const sent = sending()
+    const wrote = vi.spyOn(localStorage, 'setItem')
+    Object.assign(api, { settings: async () => ({ settings: { opencode: { model: 'one' } } }) })
+    modes.set('zoom', 1)
+    modes.set('conflicts', 'both')
+    expect(wrote).not.toHaveBeenCalled()
+    await modes.adopt('token')
+    expect(sent).toEqual([])
+    const writes = () => wrote.mock.calls.filter(([key]) => key === 'orden:modes').length
+    expect(writes()).toBe(1)
+    await modes.adopt('token')
+    expect(writes()).toBe(1)
+    wrote.mockRestore()
   })
 })
 describe('smart punctuation', () => {
@@ -176,94 +170,28 @@ describe('smart punctuation', () => {
     expect((await restarted()).punctuation).toBe(true)
   })
 })
-describe('focus and typewriter mode, which are gone (lxorb/orden-issues#1859, lxorb/orden-issues#1860)', () => {
-  test('leave nothing behind, and what older builds wrote down is dropped quietly with the rest kept', async () => {
-    for (const on of [true, false, 'on']) {
-      localStorage.setItem('orden:modes', JSON.stringify({ focus: on, typewriter: on, vim: true }))
-      const back = await restarted()
-      expect(back.vim).toBe(true)
-      expect('focus' in back).toBe(false)
-      expect('typewriter' in back).toBe(false)
-      expect(localStorage.getItem('orden:modes')).not.toMatch(/"focus"|"typewriter"/)
-    }
-  })
-})
-describe('ligatures, which are gone (#2454)', () => {
-  test('leave nothing behind, and what older builds wrote down is dropped quietly with the rest kept', async () => {
-    for (const ligatures of [true, false, 'code', 'all', 'off', 'sometimes']) {
-      localStorage.setItem('orden:modes', JSON.stringify({ ligatures, vim: true }))
-      const back = await restarted()
-      expect(back.vim).toBe(true)
-      expect('ligatures' in back).toBe(false)
-      expect(localStorage.getItem('orden:modes')).not.toContain('ligatures')
-    }
-  })
-  test('and are not taken from an account that still holds them', async () => {
-    Object.assign(api, { settings: async () => ({ settings: { ligatures: 'all', vim: true } }) })
-    await modes.adopt('token')
-    expect(modes.vim).toBe(true)
-    expect('ligatures' in modes).toBe(false)
-    expect(localStorage.getItem('orden:modes')).not.toContain('ligatures')
-  })
-})
-describe('Silent mode, which is gone', () => {
-  test('leaves nothing behind, and what older builds wrote down is dropped quietly with the rest kept', async () => {
-    localStorage.setItem('orden:modes', JSON.stringify({ silent: true, vim: true }))
-    const back = await restarted()
-    expect(back.vim).toBe(true)
-    expect('silent' in back).toBe(false)
-    expect(localStorage.getItem('orden:modes')).not.toContain('silent')
-  })
-  test('and is not taken from an account that still holds it', async () => {
-    Object.assign(api, { settings: async () => ({ settings: { silent: true, vim: true } }) })
-    await modes.adopt('token')
-    expect(modes.vim).toBe(true)
-    expect('silent' in modes).toBe(false)
-    expect(localStorage.getItem('orden:modes')).not.toContain('silent')
-  })
-})
-describe('the switch for whether a single newline breaks the line, which is gone (lxorb/orden-issues#1960)', () => {
-  test('leaves a newline breaking the line for a device that had it off, and drops what older builds wrote down', async () => {
-    for (const hardBreaks of [false, true]) {
-      localStorage.setItem('orden:modes', JSON.stringify({ hardBreaks, vim: true }))
-      const back = await restarted()
-      expect(back.vim).toBe(true)
-      expect('hardBreaks' in back).toBe(false)
-      expect(localStorage.getItem('orden:modes')).not.toContain('hardBreaks')
-      expect(renderMarkdown('one\ntwo\n')).toContain('one<br>two')
-    }
-  })
-  test('and is not taken from an account that still holds it off', async () => {
-    Object.assign(api, { settings: async () => ({ settings: { hardBreaks: false, vim: true } }) })
-    await modes.adopt('token')
-    expect(modes.vim).toBe(true)
-    expect('hardBreaks' in modes).toBe(false)
-    expect(localStorage.getItem('orden:modes')).not.toContain('hardBreaks')
-    expect(renderMarkdown('one\ntwo\n')).toContain('one<br>two')
-  })
-})
 describe('modal editing', () => {
   test('reaches every editor on the page, not only the one it was toggled at', () => {
     modes.apply(surface())
     told.calls = []
-    modes.toggleVim(surface())
+    modes.toggle('vim', surface())
     expect(told.calls.filter((one) => one.mode === 'vim')).toEqual([
       { mode: 'vim', on: true },
       { mode: 'vim', on: true },
     ])
   })
   test('is put back on a view built later', () => {
-    modes.toggleVim()
+    modes.toggle('vim')
     told.calls = []
     modes.apply(surface())
     expect(told.calls).toContainEqual({ mode: 'vim', on: true })
   })
   test('is said outright rather than flipped', () => {
-    modes.setVimKeys(true)
-    modes.setVimKeys(true)
+    modes.set('vim', true)
+    modes.set('vim', true)
     expect(modes.vim).toBe(true)
     told.calls = []
-    modes.setVimKeys(true)
+    modes.set('vim', true)
     expect(told.calls).toEqual([])
   })
   test('has no mode to show while it is off', () => {
@@ -290,10 +218,10 @@ describe('modal editing', () => {
       expect(store.vim).toBe(false)
     })
     test('through a restart after every other mode was turned on', async () => {
-      modes.togglePunctuation()
-      modes.toggleNumbers()
-      modes.toggleOpensInSource()
-      modes.setConflicts('newest')
+      modes.toggle('punctuation')
+      modes.toggle('numbers')
+      modes.toggle('source')
+      modes.set('conflicts', 'newest')
       const store = await restarted()
       expect(store.vim).toBe(false)
     })
@@ -309,43 +237,15 @@ describe('modal editing', () => {
     expect(Object.values(VIM_WORDS)).toEqual(['NORMAL', 'INSERT', 'VISUAL', 'REPLACE'])
   })
 })
-describe('turning a canvas with two fingers and its snap to right angles', () => {
-  test('are no settings any more: what older builds wrote down is dropped quietly (lxorb/orden-issues#1861)', async () => {
-    localStorage.setItem(
-      'orden:modes',
-      JSON.stringify({ canvasTurns: false, turnsCanvas: false, canvasTurnSnaps: false, vim: true }),
-    )
-    const back = await restarted()
-    expect(back.vim).toBe(true)
-    expect('canvasTurns' in back).toBe(false)
-    expect('canvasTurnSnaps' in back).toBe(false)
-    expect(localStorage.getItem('orden:modes')).not.toMatch(/canvasTurns|turnsCanvas|canvasTurnSnaps/)
-  })
-})
-describe('the tasks with no start date in Today', () => {
-  test('are no setting any more: what older builds wrote down is dropped quietly (#2162)', async () => {
-    for (const old of [
-      { undatedInToday: false, vim: true },
-      { undatedToday: true, vim: true },
-      { undatedToday: 'yes', vim: true },
-    ]) {
-      localStorage.setItem('orden:modes', JSON.stringify(old))
-      const back = await restarted()
-      expect(back.vim).toBe(true)
-      expect('undatedInToday' in back).toBe(false)
-      expect(localStorage.getItem('orden:modes')).not.toContain('undated')
-    }
-  })
-})
 describe('the pointing hand', () => {
   test('starts off and is said on the root for the stylesheet', async () => {
     expect(modes.hand).toBe(false)
     expect(root.dataset.pointer).toBeUndefined()
-    modes.toggleHand()
+    modes.toggle('hand')
     expect(root.dataset.pointer).toBe('hand')
     expect((await restarted()).hand).toBe(true)
     modes = await restarted()
-    modes.toggleHand()
+    modes.toggle('hand')
     expect(root.dataset.pointer).toBeUndefined()
   })
 })
@@ -379,8 +279,8 @@ describe('source mode, per tab', () => {
     const one = tab()
     modes.toggleSource(showing(one))
     expect(one.written).toBe(1)
-    expect(modes.opensInSource).toBe(false)
-    expect((await restarted()).opensInSource).toBe(false)
+    expect(modes.source).toBe(false)
+    expect((await restarted()).source).toBe(false)
   })
   test('does nothing where there is no editor to turn', () => {
     modes.toggleSource()
@@ -400,17 +300,17 @@ describe('source mode, per tab', () => {
     const { Tab, opening } = await import('../../documents/src/api')
     const note = { kind: 'note' } as unknown as ConstructorParameters<typeof Tab>[0]
     expect(new Tab(note, 'p1').source).toBe(false)
-    modes.toggleOpensInSource()
+    modes.toggle('source')
     expect(opening.source).toBe(true)
     expect(new Tab(note, 'p1').source).toBe(true)
     const restored = await restarted()
     const fresh = await import('../../documents/src/api')
-    expect(restored.opensInSource).toBe(true)
+    expect(restored.source).toBe(true)
     expect(new fresh.Tab(note, 'p1').source).toBe(true)
   })
   test('opens where the one switch for the window was left by an older build', async () => {
     localStorage.setItem('orden:modes', JSON.stringify({ source: true }))
-    expect((await restarted()).opensInSource).toBe(true)
+    expect((await restarted()).source).toBe(true)
   })
 })
 describe('taking over what the account holds', () => {
@@ -428,7 +328,7 @@ describe('taking over what the account holds', () => {
   test('a change the account was not told of before a restart is sent first, not undone', async () => {
     const sent = sending()
     api.settings = async () => ({ settings: { quietMarks: false } })
-    modes.toggleQuietMarks()
+    modes.toggle('quietMarks')
     expect(modes.quietMarks).toBe(true)
     modes = await restarted()
     await modes.adopt('token')
@@ -439,7 +339,7 @@ describe('taking over what the account holds', () => {
     let server: Held = { conflicts: 'newest' }
     const accounts = await import('../../accounts/src/api')
     accounts.account.token = 'token'
-    modes.setConflicts('ask')
+    modes.set('conflicts', 'ask')
     const store = await restarted()
     ;(await import('../../accounts/src/api')).account.token = 'token'
     api.saveSettings = async (_token: string, patch: Held) => {
@@ -467,11 +367,11 @@ describe('taking over what the account holds', () => {
     api.saveSettings = async () => {
       throw new Error('offline')
     }
-    modes.setVimKeys(true)
+    modes.set('vim', true)
     await new Promise((resolve) => setTimeout(resolve, 0))
     const store = await restarted()
     await signedIn(null)
-    store.setConflicts('ask')
+    store.set('conflicts', 'ask')
     await signedIn('u1')
     api.saveSettings = async (_token: string, patch: Held) => {
       sent.push(patch)
@@ -491,7 +391,7 @@ describe('taking over what the account holds', () => {
     const sent: Held[] = []
     const { account } = await import('../../accounts/src/api')
     await account.restore()
-    modes.setConflicts('ask')
+    modes.set('conflicts', 'ask')
     const store = await restarted()
     api.saveSettings = async (_token: string, patch: Held) => {
       sent.push(patch)
@@ -513,7 +413,7 @@ describe('taking over what the account holds', () => {
     api.settings = async () => ({ settings: server })
     const { account } = await import('../../accounts/src/api')
     account.token = 'token'
-    modes.setConflicts('ask')
+    modes.set('conflicts', 'ask')
     await modes.adopt('token')
     account.token = null
     server = { ...server, vim: true }
@@ -569,7 +469,7 @@ describe('taking over what the account holds', () => {
     const { release, settingsCall } = heldAnswer({ conflicts: 'newest' })
     api.settings = settingsCall
     const adopted = modes.adopt('token')
-    modes.setConflicts('ask')
+    modes.set('conflicts', 'ask')
     release()
     await adopted
     expect(modes.conflicts).toBe('ask')
@@ -577,7 +477,7 @@ describe('taking over what the account holds', () => {
   test('carries up what was decided before the session came back', async () => {
     const patches = sending()
     api.settings = async () => ({ settings: {} })
-    modes.toggleQuietMarks()
+    modes.toggle('quietMarks')
     expect(modes.quietMarks).toBe(true)
     expect(patches).toEqual([])
     await modes.adopt('token')
@@ -592,7 +492,7 @@ describe('taking over what the account holds', () => {
     api.settings = async () => {
       throw new Error('offline')
     }
-    modes.toggleQuietMarks()
+    modes.toggle('quietMarks')
     expect(await modes.adopt('token')).toBeNull()
     expect(patches).toEqual([{ quietMarks: true }])
     api.saveSettings = async (_token: string, patch: Held) => {
@@ -612,7 +512,7 @@ describe('taking over what the account holds', () => {
     api.settings = async () => {
       throw new Error('offline')
     }
-    modes.toggleQuietMarks()
+    modes.toggle('quietMarks')
     expect(await modes.adopt('first')).toBeNull()
     const { account } = await import('../../accounts/src/account.svelte')
     await account.signOut()
@@ -644,13 +544,13 @@ describe('taking over what the account holds', () => {
       return { settings: {} }
     }
     api.settings = async () => ({ settings: {} })
-    modes.setHighlightTone(2)
-    modes.toggleQuietMarks()
+    modes.set('highlightTone', 2)
+    modes.toggle('quietMarks')
     await modes.adopt('token')
     expect(patches.at(-1)).toEqual({ quietMarks: modes.quietMarks })
     expect(modes.highlightTone).toBe(2)
     patches.length = 0
-    modes.setVimKeys(true)
+    modes.set('vim', true)
     await modes.adopt('token')
     expect(patches).toEqual([{ vim: true }])
   })
@@ -673,26 +573,15 @@ describe('taking over what the account holds', () => {
     })
   })
 })
-describe('what a picture or file pasted into a note was once set to', () => {
-  test('is read from an older version and let go of: there is no such setting', async () => {
-    localStorage.setItem('orden:modes', JSON.stringify({ attachments: 'note', vim: true }))
-    const store = await restarted()
-    expect('attachments' in store).toBe(false)
-    expect(store.vim).toBe(true)
-    api.settings = async () => ({ settings: { attachments: 'named' } })
-    await store.adopt('token')
-    expect('attachments' in store).toBe(false)
-  })
-})
 describe('the paper new notebooks start on', () => {
   test('is A4 until somebody says otherwise', () => {
     expect(modes.pagesPaper).toBe('a4')
   })
   test('is whichever of the three they chose, and is remembered', async () => {
-    modes.setPagesPaper('letter')
+    modes.set('pagesPaper', 'letter')
     expect(modes.pagesPaper).toBe('letter')
     expect((await restarted()).pagesPaper).toBe('letter')
-    modes.setPagesPaper('long')
+    modes.set('pagesPaper', 'long')
     expect((await restarted()).pagesPaper).toBe('long')
   })
   test('and a word nobody wrote is A4 again', async () => {
@@ -713,36 +602,6 @@ describe('the window’s own frame, away from a Linux desktop', () => {
     const again = await restarted()
     expect(again.frame).toBe('orden')
     expect(root.dataset.frame).toBe('orden')
-  })
-})
-describe('translucency, a switch older builds kept', () => {
-  test('is dropped quietly whichever way it was, and the theme stays as it was (#2162)', async () => {
-    for (const translucent of [true, false]) {
-      localStorage.setItem('orden:modes', JSON.stringify({ translucent, vim: true }))
-      const back = await restarted()
-      expect(back.vim).toBe(true)
-      expect('translucent' in back).toBe(false)
-      expect(localStorage.getItem('orden:modes')).not.toContain('translucent')
-      expect(localStorage.getItem('orden:theme')).not.toBe('glass')
-    }
-  })
-})
-describe('the front matter', () => {
-  const saved = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>
-  test('is no setting at all: what older builds wrote down about it is dropped', async () => {
-    for (const old of [
-      { frontMatterDrawn: 'hidden', vim: true },
-      { frontMatter: 'source', vim: true },
-      { properties: 'properties', vim: true },
-    ]) {
-      localStorage.setItem('orden:modes', JSON.stringify(old))
-      const back = await restarted()
-      expect(back.vim).toBe(true)
-      expect('properties' in back).toBe(false)
-      for (const key of ['frontMatterDrawn', 'frontMatter', 'properties']) {
-        expect(saved()).not.toHaveProperty(key)
-      }
-    }
   })
 })
 describe('the faces to read in', () => {
@@ -789,42 +648,42 @@ describe('the interface zoom', () => {
 })
 describe('a step from wherever a slider left it', () => {
   test('goes the way it was asked, to the next step that way', () => {
-    modes.setWidth(55)
-    modes.stepWidth(1)
+    modes.set('width', 55)
+    modes.step('width', 1)
     expect(modes.width).toBe(60)
-    modes.setWidth(55)
-    modes.stepWidth(-1)
+    modes.set('width', 55)
+    modes.step('width', -1)
     expect(modes.width).toBe(50)
-    modes.setLineSpacing(1.9)
-    modes.stepLineHeight(1)
+    modes.set('lineHeight', 1.9)
+    modes.step('lineHeight', 1)
     expect(modes.lineHeight).toBe(2)
-    modes.setLineSpacing(1.9)
-    modes.stepLineHeight(-1)
+    modes.set('lineHeight', 1.9)
+    modes.step('lineHeight', -1)
     expect(modes.lineHeight).toBe(1.85)
   })
   test('and stays put past the last step rather than coming back', () => {
-    modes.setWidth(30)
-    modes.stepWidth(-1)
+    modes.set('width', 30)
+    modes.step('width', -1)
     expect(modes.width).toBe(30)
-    modes.setLineSpacing(2.2)
-    modes.stepLineHeight(1)
+    modes.set('lineHeight', 2.2)
+    modes.step('lineHeight', 1)
     expect(modes.lineHeight).toBe(2.2)
   })
   test('and from a step itself, is the next one as before', () => {
-    modes.setWidth(42)
-    modes.stepWidth(1)
+    modes.set('width', 42)
+    modes.step('width', 1)
     expect(modes.width).toBe(48)
-    modes.stepWidth(1)
-    modes.stepWidth(1)
-    modes.stepWidth(1)
+    modes.step('width', 1)
+    modes.step('width', 1)
+    modes.step('width', 1)
     expect(modes.width).toBe(80)
-    modes.resetZoom()
-    modes.stepZoom(1)
+    modes.set('zoom', 1)
+    modes.step('zoom', 1)
     expect(modes.zoom).toBe(1.1)
-    modes.stepZoom(-1)
-    modes.stepZoom(-1)
+    modes.step('zoom', -1)
+    modes.step('zoom', -1)
     expect(modes.zoom).toBe(0.9)
-    modes.resetZoom()
+    modes.set('zoom', 1)
   })
 })
 describe('another account in the same window (#2344)', () => {
@@ -861,8 +720,8 @@ describe('another account in the same window (#2344)', () => {
     const saved = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>
     modes.apply(surface())
     await signedIn('alice')
-    modes.setVimKeys(true)
-    modes.setConflicts('newest')
+    modes.set('vim', true)
+    modes.set('conflicts', 'newest')
     await modes.adopt('alice')
     expect(server.alice).toMatchObject({ vim: true, conflicts: 'newest' })
     told.calls = []
@@ -872,7 +731,7 @@ describe('another account in the same window (#2344)', () => {
     expect(modes.quietMarks).toBe(true)
     expect(told.calls).toContainEqual({ mode: 'vim', on: false })
     expect(saved()).toMatchObject({ vim: false, conflicts: 'both', quietMarks: true })
-    modes.setVimKeys(true)
+    modes.set('vim', true)
     await modes.adopt('bob')
     line.offline = true
     await signedIn('bob')
@@ -890,14 +749,14 @@ describe('another account in the same window (#2344)', () => {
     const { line, signedIn, done } = await accounts(server)
     await signedIn('alice')
     line.offline = true
-    modes.setHighlightTone(2)
-    modes.toggleQuietMarks()
+    modes.set('highlightTone', 2)
+    modes.toggle('quietMarks')
     await new Promise((resolve) => setTimeout(resolve, 0))
     line.offline = false
     await signedIn('bob')
     expect(modes.highlightTone).toBeNull()
     expect(modes.quietMarks).toBe(false)
-    modes.setRemindBefore(15)
+    modes.set('remindBefore', 15)
     await modes.adopt('bob')
     expect(server.bob).toMatchObject({ remindBefore: 15 })
     line.offline = true
@@ -915,7 +774,7 @@ describe('another account in the same window (#2344)', () => {
     const server: Record<string, Record<string, unknown>> = {}
     const { signedIn, done } = await accounts(server)
     await signedIn('alice')
-    modes.setConfirm('confirmMove', false)
+    modes.set('confirmMove', false)
     await modes.adopt('alice')
     expect(server.alice).toEqual({ confirmMove: false })
     await signedIn('bob')
@@ -923,7 +782,7 @@ describe('another account in the same window (#2344)', () => {
     await signedIn('alice')
     expect(modes.confirmMove).toBe(false)
     expect(modes.confirmDelete).toBe(true)
-    modes.setConfirm('confirmMove', true)
+    modes.set('confirmMove', true)
     await modes.adopt('alice')
     expect(server.alice).toEqual({ confirmMove: true })
     done()

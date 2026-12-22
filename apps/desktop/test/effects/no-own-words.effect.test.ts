@@ -21,7 +21,7 @@ function labels(): string[] {
   return menu.items.flatMap((one) => (one && 'label' in one ? [one.label] : []))
 }
 test('the menu over a misspelled word offers no dictionary to add it to', () => {
-  if (!modes.spellcheck) modes.toggleSpellcheck()
+  modes.set('spellcheck', true)
   const view = new EditorView({
     state: EditorState.create({ doc: 'orden and Zug' }),
     parent: document.body,

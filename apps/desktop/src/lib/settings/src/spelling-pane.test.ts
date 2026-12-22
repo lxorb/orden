@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
-const told = vi.hoisted(() => ({ lists: [] as string[][] }))
 vi.mock('../../spelling/src/api', async (original) => ({
   ...(await original<typeof import('../../spelling/src/api')>()),
   choosable: true,
-  tellEngine: (languages: string[]) => void told.lists.push([...languages]),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { modes } = await import('../../modes/src/api')
@@ -19,8 +17,7 @@ const row = (name: string) => {
   return found
 }
 beforeEach(() => {
-  modes.spellLanguages = []
-  told.lists = []
+  modes.set('spellLanguages', [])
 })
 describe('the dictionaries on Orden’s own Chromium', () => {
   test('are a switch apiece, the reader’s own language on to begin with', () => {
@@ -28,14 +25,13 @@ describe('the dictionaries on Orden’s own Chromium', () => {
     expect(row('Français').get()).toBe(false)
     expect(inForceNow(modes.spellLanguages)).toHaveLength(1)
   })
-  test('are on several at once, and the engine is told every one that is', () => {
+  test('are on several at once', () => {
     const first = inForceNow(modes.spellLanguages)[0] ?? ''
     row('Deutsch').set(true)
     row('Français').set(true)
     expect(inForceNow(modes.spellLanguages)).toEqual(
       ['de-DE', 'fr-FR', first].filter((one, at, all) => all.indexOf(one) === at).sort(),
     )
-    expect(told.lists.at(-1)?.sort()).toEqual(inForceNow(modes.spellLanguages).slice().sort())
   })
   test('keep the last one on, since a checker with no language is the switch above', () => {
     row('Deutsch').set(true)

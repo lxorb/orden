@@ -446,7 +446,7 @@ LAST_LINE = """() => {
 }"""
 def drive_lone_mark(browser: Browser) -> None:
     page = fresh(browser, "lone mark")
-    page.evaluate("() => { if (!window.ordenApp.modes.quietMarks) window.ordenApp.modes.toggleQuietMarks(window.orden) }")
+    page.evaluate("() => window.ordenApp.modes.set('quietMarks', true)")
     page.evaluate(
         "() => { const view = window.orden; const end = view.state.doc.length;"
         " view.dispatch({ selection: { anchor: end } }); view.focus() }"
@@ -473,7 +473,7 @@ def drive_lone_mark(browser: Browser) -> None:
             " view.dispatch({ changes: { from: line.from, to: line.to }, selection: { anchor: line.from } }) }"
         )
         page.wait_for_timeout(200)
-    page.evaluate("() => { if (window.ordenApp.modes.quietMarks) window.ordenApp.modes.toggleQuietMarks(window.orden) }")
+    page.evaluate("() => window.ordenApp.modes.set('quietMarks', false)")
     page.context.close()
 SWEEP = """# A note to sweep
 

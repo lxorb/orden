@@ -70,7 +70,7 @@ test('flips a switch where it stands, and stays up to show it', () => {
   expect(modes.closeBrackets).toBe(!before)
   expect(field()).not.toBeNull()
   expect(rows()[0]?.querySelector('.orden-switch')?.classList.contains('on')).toBe(!before)
-  if (modes.closeBrackets !== before) modes.toggleCloseBrackets(undefined)
+  modes.set('closeBrackets', before)
 })
 test('tries a mode on while the arrows are on it, and takes it off on the way out', () => {
   const was = theme.scheme

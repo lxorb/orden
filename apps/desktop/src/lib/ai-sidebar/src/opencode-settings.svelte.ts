@@ -191,7 +191,7 @@ class Settings {
     this.save(next)
   }
   private save(next: OpenCodeConfig): void {
-    modes.setOpenCode(next)
+    modes.set('opencode', next)
     void reconfigureOpenCode(modes.opencode).catch(() => undefined)
   }
   private field(path: string, schema: Schema): SettingField | null {

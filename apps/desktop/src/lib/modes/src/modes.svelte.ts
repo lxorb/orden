@@ -26,6 +26,7 @@ import { AccountOwed, api, type AccountSettings } from '../../accounts/src/api'
 import { isPaper, type Paper } from '@orden/markdown/papers'
 import { type ConflictRule, conflictRule, DEFAULT_RULE } from '../../sync-mirror/src/api'
 import {
+  isBoolean,
   isNumber,
   isRecord,
   isString,
@@ -41,148 +42,36 @@ import {
 import { opening } from '../../documents/src/api'
 
 const STORAGE_KEY = 'orden:modes'
-const STALE = [
-  'ligatures',
-  'spellLanguage',
-  'spellWords',
-  'overviewBlur',
-  'flushBottom',
-  'glassesScroll',
-  'glassesBreak',
-  'glassesLineNumbers',
-  'glassesVoice',
-  'glassesCompaction',
-  'glassesMarks',
-  'glassesWords',
-  'glassesSeen',
-  'translucent',
-  'properties',
-  'frontMatter',
-  'frontMatterDrawn',
-  'canvasTurns',
-  'turnsCanvas',
-  'canvasTurnSnaps',
-  'undatedToday',
-  'undatedInToday',
-  'silent',
-  'strict',
-  'focus',
-  'typewriter',
-  'hardBreaks',
-  'mobileSeen',
-]
 const OWED_KEY = 'orden:modes-owed'
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]
 export const INTERFACE_ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 export const KEEP_MONTH = 30
 export const KEEP_YEAR = 365
-export const KEEP_VERSIONS: readonly number[] = [KEEP_MONTH, KEEP_YEAR]
+const KEEP_VERSIONS: readonly number[] = [KEEP_MONTH, KEEP_YEAR]
 export const REMIND_BEFORE: readonly number[] = [0, 5, 15, 30, 60, -1]
 export const WIDTHS = [32, 38, 42, 48, 50, 60, 80] as const
 const FORMER_WIDTH = 42
 export const LINE_HEIGHTS = [1.5, 1.62, 1.72, 1.85, 2] as const
-export const FRAMES = ['orden', 'system'] as const
-export type Frame = (typeof FRAMES)[number]
-export function frameChoice(value: unknown): Frame | null {
-  return FRAMES.find((one) => one === value) ?? null
+const STEPS: Record<'zoom' | 'width' | 'lineHeight', readonly number[]> = {
+  zoom: ZOOM_STEPS,
+  width: WIDTHS,
+  lineHeight: LINE_HEIGHTS,
 }
+const FRAMES = ['orden', 'system'] as const
+type Frame = (typeof FRAMES)[number]
 export const choosesFrame = (): boolean => isDesktop && platform() === 'linux'
-export type Confirming = 'confirmMove' | 'confirmCopy' | 'confirmDelete' | 'confirmArchive' | 'confirmRestore'
-interface Saved extends Record<Confirming, boolean> {
-  source: boolean
-  quietMarks: boolean
-  punctuation: boolean
-  numbers: boolean
-  lineNumbers: boolean
-  rtl: boolean
-  equationNumbers: boolean
-  zoom: number
-  width: number
-  lineHeight: number
-  spellcheck: boolean
-  spellLanguages: string[]
-  alwaysOnTop: boolean
-  frame: Frame
-  hand: boolean
-  headingColours: boolean
-  fonts: Record<FontPlace, string>
-  closeBrackets: boolean
-  vim: boolean
-  pagesPaper: string
-  conflicts: string
-  keepVersions: number
-  remindBefore: number
-  opencode: OpenCodeConfig
-  highlightTone: number | null
-}
 export const VIM_WORDS: Record<VimMode, string> = {
   normal: 'NORMAL',
   insert: 'INSERT',
   visual: 'VISUAL',
   replace: 'REPLACE',
 }
-function clamp(value: number, steps: readonly number[]): number {
-  return steps.reduce((best, one) => (Math.abs(one - value) < Math.abs(best - value) ? one : best))
-}
-function step(steps: readonly number[], current: number, direction: number, fallback: number) {
-  if (!Number.isFinite(current)) return fallback
-  if (direction > 0) return steps.find((one) => one > current) ?? current
-  if (direction < 0) return [...steps].reverse().find((one) => one < current) ?? current
-  return current
-}
 export type FontPlace = 'ui' | 'content' | 'mono'
-export const FONT_PLACES: readonly FontPlace[] = ['ui', 'content', 'mono']
+type Fonts = Record<FontPlace, string>
 export function familyName(value: unknown): string {
   if (!isString(value)) return ''
   const name = value.trim().replace(/\s+/g, ' ')
   return /^[\p{L}\p{N}][\p{L}\p{N} ._&+-]{0,63}$/u.test(name) ? name : ''
-}
-function measure(value: unknown, fallback: number): number {
-  return isNumber(value) && value !== 0 ? value : fallback
-}
-export const DEFAULTS = {
-  opensInSource: false,
-  quietMarks: false,
-  punctuation: false,
-  numbers: false,
-  lineNumbers: false,
-  rtl: false,
-  equationNumbers: false,
-  zoom: 1,
-  width: 48,
-  lineHeight: 1.72,
-  spellcheck: true,
-  spellLanguages: [] as string[],
-  alwaysOnTop: false,
-  frame: 'orden' as Frame,
-  hand: false,
-  headingColours: false,
-  fonts: { ui: '', content: '', mono: '' } as Record<FontPlace, string>,
-  closeBrackets: true,
-  vim: false,
-  pagesPaper: 'a4' as Paper,
-  conflicts: DEFAULT_RULE,
-  keepVersions: KEEP_MONTH,
-  remindBefore: 0,
-  opencode: {} as OpenCodeConfig,
-  highlightTone: null as number | null,
-  confirmMove: true,
-  confirmCopy: true,
-  confirmDelete: true,
-  confirmArchive: true,
-  confirmRestore: true,
-}
-function on(value: unknown, fallback: boolean): boolean {
-  return typeof value === 'boolean' ? value : fallback
-}
-function keepingOf(value: unknown): number | undefined {
-  return isNumber(value) && KEEP_VERSIONS.includes(value) ? value : undefined
-}
-function remindingOf(value: unknown): number | undefined {
-  return isNumber(value) && REMIND_BEFORE.includes(value) ? value : undefined
-}
-function toneOf(value: unknown): number | null | undefined {
-  return isNumber(value) || value === null ? highlightTone(value).tone : undefined
 }
 export type OpenCodeConfig = Readonly<Record<string, unknown>>
 const OPENCODE_BYTES = 8 * 1024
@@ -192,145 +81,224 @@ function holdsSecret(value: unknown): boolean {
   if (!isRecord(value)) return false
   return Object.entries(value).some(([name, one]) => SECRET_KEYS.has(name) || holdsSecret(one))
 }
-export function openCodeOf(value: unknown): OpenCodeConfig | undefined {
+function openCodeOf(value: unknown): OpenCodeConfig | undefined {
   if (!isRecord(value) || holdsSecret(value)) return undefined
   const text = JSON.stringify(value)
   return new TextEncoder().encode(text).length <= OPENCODE_BYTES ? (JSON.parse(text) as OpenCodeConfig) : undefined
 }
-function flag(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined
-}
-interface Follow<T> {
-  read(value: unknown): T | undefined
+const sizeIn = (parts: number) => (value: unknown) =>
+  isNumber(value) && value !== 0 ? Math.round(value * parts) / parts : undefined
+const oneOf = (choices: readonly number[]) => (value: unknown) =>
+  isNumber(value) && choices.includes(value) ? value : undefined
+
+interface Setting<T> {
   start: T
-  then?(value: T): void
+  read(value: unknown): T | undefined
+  account?: true
+  root?(value: T, was: T): void
+  editor?(view: EditorView, value: T): void
 }
-type Synced = { [K in keyof Modes]?: Follow<Modes[K]> }
+const setting = <T>(row: Setting<T>): Setting<T> => row
+const toggle = (start: boolean, row: Omit<Setting<boolean>, 'start' | 'read'> = {}): Setting<boolean> => ({
+  start,
+  read: (value) => (isBoolean(value) ? value : undefined),
+  ...row,
+})
+const SETTINGS = {
+  source: toggle(false, {
+    root: (on) => {
+      opening.source = on
+    },
+  }),
+  quietMarks: toggle(false, { account: true, editor: setQuietMarks }),
+  punctuation: toggle(false, { editor: setSmartPunctuation }),
+  numbers: toggle(false, { editor: setHeadingNumbers }),
+  lineNumbers: toggle(false, { editor: setCodeLineNumbers }),
+  rtl: toggle(false, { editor: setRightToLeft }),
+  equationNumbers: toggle(false, { editor: setEquationNumbers }),
+  zoom: setting<number>({
+    start: 1,
+    read: sizeIn(100),
+    root: (zoom) => {
+      document.documentElement.style.setProperty('--zoom', String(zoom))
+    },
+    editor: remeasure,
+  }),
+  width: setting<number>({ start: 48, read: sizeIn(1), editor: setMeasure }),
+  lineHeight: setting<number>({ start: 1.72, read: sizeIn(100), editor: setLineHeight }),
+  spellcheck: toggle(true, {
+    editor: (view, on) => {
+      setSpellcheck(view, on, modes.dictionary)
+    },
+  }),
+  spellLanguages: setting<string[]>({
+    start: [],
+    read: (value) => stringList(value) ?? undefined,
+    root: (chosen) => {
+      if (isDesktop) void import('../../spelling/src/api').then((one) => one.tellEngine(one.inForceNow(chosen)))
+    },
+    editor: (view) => {
+      setSpellcheck(view, modes.spellcheck, modes.dictionary)
+    },
+  }),
+  alwaysOnTop: toggle(false, {
+    root: (on, was) => {
+      if (on === was) return
+      void currentWindow()
+        .then((window) => window.setAlwaysOnTop(on))
+        .catch(() => undefined)
+    },
+  }),
+  closeBrackets: toggle(true, { editor: setCloseBrackets }),
+  vim: toggle(false, { account: true, editor: setVim }),
+  pagesPaper: setting<Paper>({ start: 'a4', read: (value) => (isPaper(value) ? value : undefined) }),
+  frame: setting<Frame>({
+    start: 'orden',
+    read: (value) => (choosesFrame() ? FRAMES.find((one) => one === value) : undefined),
+    root: (frame) => {
+      modes.askFrame(frame)
+    },
+  }),
+  hand: toggle(false, {
+    root: (on) => {
+      if (on) document.documentElement.dataset.pointer = 'hand'
+      else delete document.documentElement.dataset.pointer
+    },
+  }),
+  headingColours: toggle(false, {
+    root: (on) => {
+      document.documentElement.toggleAttribute('data-heading-colours', on)
+    },
+  }),
+  fonts: setting<Fonts>({
+    start: { ui: '', content: '', mono: '' },
+    read: (value) =>
+      isRecord(value)
+        ? { ui: familyName(value.ui), content: familyName(value.content), mono: familyName(value.mono) }
+        : undefined,
+    root: (fonts) => {
+      for (const [place, family] of Object.entries(fonts)) {
+        document.documentElement.style.setProperty(`--font-${place}-chosen`, family ? `"${family}",` : '')
+      }
+    },
+    editor: (view) => {
+      view.requestMeasure()
+    },
+  }),
+  conflicts: setting<ConflictRule>({
+    start: DEFAULT_RULE,
+    read: (value) => conflictRule(value) ?? undefined,
+    account: true,
+  }),
+  keepVersions: setting<number>({ start: KEEP_MONTH, read: oneOf(KEEP_VERSIONS), account: true }),
+  remindBefore: setting<number>({ start: 0, read: oneOf(REMIND_BEFORE), account: true }),
+  opencode: setting<OpenCodeConfig>({ start: {}, read: openCodeOf, account: true }),
+  highlightTone: setting<number | null>({
+    start: null,
+    read: (value) => (isNumber(value) || value === null ? highlightTone(value).tone : undefined),
+    account: true,
+    root: (tone) => {
+      setHighlightColour(highlightTone(tone))
+    },
+  }),
+  confirmMove: toggle(true, { account: true }),
+  confirmCopy: toggle(true, { account: true }),
+  confirmDelete: toggle(true, { account: true }),
+  confirmArchive: toggle(true, { account: true }),
+  confirmRestore: toggle(true, { account: true }),
+}
+type Name = keyof typeof SETTINGS
+type Settings = { readonly [K in Name]: (typeof SETTINGS)[K]['start'] }
+type Toggle = { [K in Name]: Settings[K] extends boolean ? K : never }[Name]
+type Said<T> = T extends string ? string : T
+export type Confirming = Extract<Name, `confirm${string}`>
+const ROWS: Record<Name, Setting<unknown>> = SETTINGS
+const NAMES = Object.keys(SETTINGS) as Name[]
+const CARRIED = NAMES.filter((name) => ROWS[name].account)
+export const DEFAULTS = Object.fromEntries(NAMES.map((name) => [name, ROWS[name].start])) as Settings
+const same = (one: unknown, other: unknown): boolean => JSON.stringify(one) === JSON.stringify(other)
+const fromOlder = (saved: Record<string, unknown>): Record<string, unknown> => ({
+  spellLanguages: isString(saved.spellLanguage) && saved.spellLanguage !== 'system' ? [saved.spellLanguage] : [],
+  ...saved,
+  ...(saved.width === FORMER_WIDTH ? { width: DEFAULTS.width } : {}),
+})
+
 interface Shown {
   tab: { source: boolean }
   kept: () => void
 }
-class Modes {
-  opensInSource = $state(DEFAULTS.opensInSource)
-  quietMarks = $state(DEFAULTS.quietMarks)
-  punctuation = $state(DEFAULTS.punctuation)
-  numbers = $state(DEFAULTS.numbers)
-  lineNumbers = $state(DEFAULTS.lineNumbers)
-  rtl = $state(DEFAULTS.rtl)
-  equationNumbers = $state(DEFAULTS.equationNumbers)
-  zoom = $state(DEFAULTS.zoom)
+const values = new SvelteMap<string, unknown>(Object.entries(DEFAULTS))
+class Modes extends (Object as unknown as new () => Settings) {
   interfaceZoom = $state(1)
-  width = $state(DEFAULTS.width)
-  lineHeight = $state(DEFAULTS.lineHeight)
-  spellcheck = $state(DEFAULTS.spellcheck)
-  spellLanguages = $state<string[]>([])
-  alwaysOnTop = $state(DEFAULTS.alwaysOnTop)
-  frame = $state<Frame>(DEFAULTS.frame)
   worn = $state<Frame>(DEFAULTS.frame)
-  hand = $state(DEFAULTS.hand)
-  headingColours = $state(DEFAULTS.headingColours)
-  fonts = $state<Record<FontPlace, string>>({ ...DEFAULTS.fonts })
-  closeBrackets = $state(DEFAULTS.closeBrackets)
-  vim = $state(DEFAULTS.vim)
   readonly vimModes = new SvelteMap<EditorView, VimMode>()
-  pagesPaper = $state<Paper>(DEFAULTS.pagesPaper)
-  conflicts = $state<ConflictRule>(DEFAULTS.conflicts)
-  keepVersions = $state<number>(DEFAULTS.keepVersions)
-  remindBefore = $state<number>(DEFAULTS.remindBefore)
-  opencode = $state.raw<OpenCodeConfig>(DEFAULTS.opencode)
-  highlightTone = $state<number | null>(DEFAULTS.highlightTone)
-  confirmMove = $state(DEFAULTS.confirmMove)
-  confirmCopy = $state(DEFAULTS.confirmCopy)
-  confirmDelete = $state(DEFAULTS.confirmDelete)
-  confirmArchive = $state(DEFAULTS.confirmArchive)
-  confirmRestore = $state(DEFAULTS.confirmRestore)
+  private restarts = Promise.resolve(false)
+  private readonly views = new Set<EditorView>()
+  private readonly shown = new WeakMap<EditorView, Shown>()
+  private readonly owed = new AccountOwed(OWED_KEY, undefined, (owed) => this.backToDefaults(owed))
   constructor() {
+    super()
+    for (const name of NAMES) Object.defineProperty(this, name, { get: () => values.get(name) })
     onVimMode((view, mode) => {
       if (mode) this.vimModes.set(view, mode)
       else this.vimModes.delete(view)
     })
-    heardElsewhere([STORAGE_KEY], () => {
-      this.restore()
-      this.applyAlwaysOnTop()
-    })
+    heardElsewhere([STORAGE_KEY], () => this.restore())
   }
   restore() {
     const saved = stored(STORAGE_KEY)
-    const stale = isRecord(saved) && STALE.some((name) => name in saved)
-    if (isRecord(saved)) {
-      this.opensInSource = on(saved.source, DEFAULTS.opensInSource)
-      opening.source = this.opensInSource
-      for (const [name, start] of Object.entries(DEFAULTS)) {
-        if (typeof start === 'boolean' && name !== 'opensInSource') {
-          Object.assign(this, { [name]: on(saved[name], start) })
-        }
-      }
-      this.zoom = measure(saved.zoom, DEFAULTS.zoom)
-      this.width = saved.width === FORMER_WIDTH ? DEFAULTS.width : measure(saved.width, DEFAULTS.width)
-      this.lineHeight = measure(saved.lineHeight, DEFAULTS.lineHeight)
-      this.spellLanguages =
-        stringList(saved.spellLanguages) ??
-        (isString(saved.spellLanguage) && saved.spellLanguage !== 'system' ? [saved.spellLanguage] : [])
-      this.conflicts = conflictRule(saved.conflicts) ?? DEFAULTS.conflicts
-      this.keepVersions = keepingOf(saved.keepVersions) ?? DEFAULTS.keepVersions
-      this.remindBefore = remindingOf(saved.remindBefore) ?? this.remindBefore
-      this.frame = (choosesFrame() ? frameChoice(saved.frame) : null) ?? DEFAULTS.frame
-      this.opencode = openCodeOf(saved.opencode) ?? DEFAULTS.opencode
-      if (isPaper(saved.pagesPaper)) this.pagesPaper = saved.pagesPaper
-      const tone = toneOf(saved.highlightTone)
-      if (tone !== undefined) this.highlightTone = tone
-      const fonts = isRecord(saved.fonts) ? saved.fonts : {}
-      this.fonts = {
-        ui: familyName(fonts.ui),
-        content: familyName(fonts.content),
-        mono: familyName(fonts.mono),
-      }
+    const kept = isRecord(saved) ? fromOlder(saved) : Object.fromEntries(values)
+    for (const name of NAMES) {
+      const row = ROWS[name]
+      if (!this.hold(name, row.read(kept[name]) ?? row.start)) row.root?.(this[name], this[name])
     }
-    setHighlightColour(this.highlight)
-    this.applyZoom()
-    if (this.alwaysOnTop) this.applyAlwaysOnTop()
-    void this.applyFrame()
-    this.applyHand()
-    this.applyHeadingColours()
-    this.applyFonts()
-    if (isDesktop) {
-      const chosen = this.spellLanguages
-      void import('../../spelling/src/api').then((one) => one.tellEngine(one.inForceNow(chosen)))
-    }
-    this.written = isRecord(saved) ? saved : fieldsOf(this.state())
-    if (stale) this.persist()
-    for (const view of this.views) this.apply(view)
   }
-  private written: Record<string, unknown> | null = null
-  toggleAlwaysOnTop() {
-    this.alwaysOnTop = !this.alwaysOnTop
-    this.applyAlwaysOnTop()
-    this.persist()
+  set<K extends Name>(name: K, value: Said<Settings[K]>, view?: EditorView) {
+    if (this.change(name, value, view) && ROWS[name].account) this.owed.send({ [name]: this[name] })
   }
-  async askInterfaceZoom() {
-    this.interfaceZoom = await invoke<number>('interface_zoom_chosen')
+  toggle(name: Toggle, view?: EditorView) {
+    this.set(name, !this[name], view)
   }
-  async setInterfaceZoom(factor: number) {
-    await invoke('interface_zoom_choose', { factor })
-      .then(() => {
-        this.interfaceZoom = factor
-      })
-      .catch(() => undefined)
+  step(name: keyof typeof STEPS, direction: number, view?: EditorView) {
+    const now = this[name]
+    const steps = direction > 0 ? STEPS[name] : [...STEPS[name]].reverse()
+    this.set(name, steps.find((one) => (direction > 0 ? one > now : one < now)) ?? now, view)
+  }
+  setZoom(value: number) {
+    const nearest = ZOOM_STEPS.reduce((best, one) => (Math.abs(one - value) < Math.abs(best - value) ? one : best))
+    if (nearest === this.zoom && value !== nearest) this.step('zoom', value > nearest ? 1 : -1)
+    else this.set('zoom', nearest)
+  }
+  setFont(place: FontPlace, family: string) {
+    this.set('fonts', { ...this.fonts, [place]: family })
   }
   setFrame(value: string): Promise<boolean> {
-    const wanted = frameChoice(value)
-    if (!wanted || wanted === this.frame || !choosesFrame()) return Promise.resolve(false)
-    this.frame = wanted
-    this.persist()
-    return this.applyFrame()
+    const was = this.frame
+    this.set('frame', value)
+    return this.frame === was ? Promise.resolve(false) : this.restarts
   }
-  private applyFrame(): Promise<boolean> {
-    const wanted = this.frame
+  private change(name: Name, said: unknown, view?: EditorView): boolean {
+    const value = ROWS[name].read(said)
+    if (value === undefined || !this.hold(name, value, view)) return false
+    const now = stored(STORAGE_KEY)
+    keepJson(STORAGE_KEY, { ...Object.fromEntries(values), ...(isRecord(now) ? now : {}), [name]: value })
+    return true
+  }
+  private hold(name: Name, value: unknown, view?: EditorView): boolean {
+    const was = this[name]
+    if (same(value, was)) return false
+    values.set(name, value)
+    const row = ROWS[name]
+    row.root?.(value, was)
+    for (const one of new Set(view ? [view, ...this.views] : this.views)) row.editor?.(one, value)
+    return true
+  }
+  askFrame(wanted: Frame) {
     if (!choosesFrame()) {
       this.wear(wanted)
-      return Promise.resolve(false)
+      return
     }
-    return invoke<boolean>('set_frame', { system: wanted === 'system' }).then(
+    this.restarts = invoke<boolean>('set_frame', { system: wanted === 'system' }).then(
       (system) => {
         if (this.frame === wanted) this.wear(system ? 'system' : 'orden')
         return this.worn !== this.frame
@@ -342,13 +310,16 @@ class Modes {
     this.worn = frame
     document.documentElement.dataset.frame = frame
   }
-  private applyAlwaysOnTop() {
-    void currentWindow()
-      .then((window) => window.setAlwaysOnTop(this.alwaysOnTop))
+  async askInterfaceZoom() {
+    this.interfaceZoom = await invoke<number>('interface_zoom_chosen')
+  }
+  async setInterfaceZoom(factor: number) {
+    await invoke('interface_zoom_choose', { factor })
+      .then(() => {
+        this.interfaceZoom = factor
+      })
       .catch(() => undefined)
   }
-  private readonly views = new Set<EditorView>()
-  private readonly shown = new WeakMap<EditorView, Shown>()
   shows(view: EditorView, tab: Shown['tab'], kept: () => void) {
     this.shown.set(view, { tab, kept })
   }
@@ -356,13 +327,9 @@ class Modes {
     const tab = view ? this.shown.get(view)?.tab : undefined
     return !!tab?.source
   }
-  private each(view: EditorView | undefined, apply: (one: EditorView) => void) {
-    if (view) apply(view)
-    for (const one of this.views) if (one !== view) apply(one)
-  }
   get settings(): ModeSettings {
     return {
-      source: this.opensInSource,
+      source: this.source,
       readOnly: false,
       quietMarks: this.quietMarks,
       punctuation: this.punctuation,
@@ -401,105 +368,14 @@ class Modes {
     shown.kept()
     setSourceMode(view, on)
   }
-  toggleOpensInSource() {
-    this.opensInSource = !this.opensInSource
-    opening.source = this.opensInSource
-    this.persist()
-  }
-  toggleQuietMarks(view?: EditorView) {
-    this.quietMarks = !this.quietMarks
-    this.each(view, (one) => setQuietMarks(one, this.quietMarks))
-    this.persist()
-    this.share({ quietMarks: this.quietMarks })
-  }
-  toggleHand() {
-    this.hand = !this.hand
-    this.applyHand()
-    this.persist()
-  }
-  setFont(place: FontPlace, family: string) {
-    this.fonts = { ...this.fonts, [place]: familyName(family) }
-    this.applyFonts()
-    this.each(undefined, (one) => one.requestMeasure())
-    this.persist()
-  }
-  private applyFonts() {
-    const root = document.documentElement.style
-    for (const place of FONT_PLACES) {
-      const family = this.fonts[place]
-      root.setProperty(`--font-${place}-chosen`, family ? `"${family}",` : '')
-    }
-  }
-  setOpenCode(next: OpenCodeConfig) {
-    this.take('opencode', openCodeOf(next), true)
-  }
-  toggleHeadingColours() {
-    this.headingColours = !this.headingColours
-    this.applyHeadingColours()
-    this.persist()
-  }
-  private applyHeadingColours() {
-    document.documentElement.toggleAttribute('data-heading-colours', this.headingColours)
-  }
-  private applyHand() {
-    if (this.hand) document.documentElement.dataset.pointer = 'hand'
-    else delete document.documentElement.dataset.pointer
-  }
-  togglePunctuation(view?: EditorView) {
-    this.flip('punctuation', setSmartPunctuation, view)
-  }
-  toggleNumbers(view?: EditorView) {
-    this.flip('numbers', setHeadingNumbers, view)
-  }
-  toggleLineNumbers(view?: EditorView) {
-    this.flip('lineNumbers', setCodeLineNumbers, view)
-  }
-  toggleSpellcheck(view?: EditorView) {
-    this.flip('spellcheck', (one, on) => setSpellcheck(one, on, this.dictionary), view)
-  }
-  private get dictionary(): string | undefined {
+  get dictionary(): string | undefined {
     return this.spellLanguages.length === 1 ? this.spellLanguages[0] : undefined
-  }
-  setSpellLanguages(chosen: string[], view?: EditorView) {
-    this.spellLanguages = chosen
-    this.each(view, (one) => setSpellcheck(one, this.spellcheck, this.dictionary))
-    this.persist()
-  }
-  setHighlightTone(tone: number | null) {
-    this.take('highlightTone', highlightTone(tone).tone, true, () => setHighlightColour(this.highlight))
   }
   get highlight(): HighlightColour {
     return highlightTone(this.highlightTone)
   }
-  toggleVim(view?: EditorView) {
-    this.setVimKeys(!this.vim, view)
-  }
-  setVimKeys(on: boolean, view?: EditorView) {
-    this.take('vim', on, true, () => this.each(view, (one) => setVim(one, on)))
-  }
   vimModeOf(view: EditorView | undefined): VimMode | null {
     return (view && this.vimModes.get(view)) ?? null
-  }
-  setPagesPaper(value: string) {
-    if (!isPaper(value)) return
-    this.pagesPaper = value
-    this.persist()
-  }
-  setConflicts(value: string) {
-    const rule = conflictRule(value)
-    if (!rule) return
-    this.conflicts = rule
-    this.persist()
-    this.share({ conflicts: rule })
-  }
-  setKeepVersions(days: number) {
-    this.take('keepVersions', keepingOf(days))
-  }
-  setRemindBefore(minutes: number) {
-    this.take('remindBefore', remindingOf(minutes))
-  }
-  setConfirm(kind: Confirming, on: boolean) {
-    this.take(kind, on)
   }
   async adopt(token: string): Promise<AccountSettings | null> {
     const asked = this.owed.sends
@@ -516,181 +392,14 @@ class Modes {
       return null
     }
     if (this.owed.sends === asked && !this.owed.standing) {
-      for (const key of Object.keys(this.synced) as (keyof Modes)[]) {
-        this.follow(key, this.synced[key], (remote as Record<string, unknown>)[key])
-      }
+      const said = remote as Record<string, unknown>
+      for (const name of CARRIED) this.change(name, said[name])
     }
     return remote
   }
-  private readonly synced: Synced = {
-    vim: { read: flag, start: DEFAULTS.vim, then: (on) => this.each(undefined, (one) => setVim(one, on)) },
-    conflicts: { read: (value) => conflictRule(value) ?? undefined, start: DEFAULTS.conflicts },
-    keepVersions: { read: keepingOf, start: DEFAULTS.keepVersions },
-    remindBefore: { read: remindingOf, start: DEFAULTS.remindBefore },
-    opencode: { read: openCodeOf, start: DEFAULTS.opencode },
-    highlightTone: {
-      read: toneOf,
-      start: DEFAULTS.highlightTone,
-      then: () => setHighlightColour(this.highlight),
-    },
-    quietMarks: {
-      read: flag,
-      start: DEFAULTS.quietMarks,
-      then: (on) => this.each(undefined, (one) => setQuietMarks(one, on)),
-    },
-    confirmMove: { read: flag, start: DEFAULTS.confirmMove },
-    confirmCopy: { read: flag, start: DEFAULTS.confirmCopy },
-    confirmDelete: { read: flag, start: DEFAULTS.confirmDelete },
-    confirmArchive: { read: flag, start: DEFAULTS.confirmArchive },
-    confirmRestore: { read: flag, start: DEFAULTS.confirmRestore },
-  }
-  private follow<K extends keyof Modes>(key: K, synced: Follow<Modes[K]> | undefined, value: unknown) {
-    if (synced) this.take(key, synced.read(value), false, (one) => synced.then?.(one))
-  }
-  private startOver<K extends keyof Modes>(key: K, synced: Follow<Modes[K]> | undefined, owed: unknown) {
-    if (!synced) return
-    const value = synced.read(owed) ?? synced.start
-    Object.assign(this, { [key]: value })
-    synced.then?.(value)
-  }
   private backToDefaults(owed: AccountSettings) {
     const said = owed as Record<string, unknown>
-    for (const key of Object.keys(this.synced) as (keyof Modes)[]) this.startOver(key, this.synced[key], said[key])
-    this.persist()
+    for (const name of CARRIED) this.change(name, ROWS[name].read(said[name]) ?? ROWS[name].start)
   }
-  private readonly owed = new AccountOwed(OWED_KEY, undefined, (owed) => this.backToDefaults(owed))
-  private share(patch: AccountSettings) {
-    this.owed.send(patch)
-  }
-  private take<K extends keyof Modes>(
-    key: K,
-    value: Modes[K] | undefined,
-    shared = true,
-    then?: (one: Modes[K]) => void,
-  ) {
-    if (value === undefined || value === this[key]) return
-    Object.assign(this, { [key]: value })
-    then?.(value)
-    this.persist()
-    if (shared) this.share({ [key]: value })
-  }
-  private flip(
-    key: 'punctuation' | 'numbers' | 'lineNumbers' | 'spellcheck' | 'closeBrackets' | 'equationNumbers' | 'rtl',
-    set: (view: EditorView, on: boolean) => void,
-    view?: EditorView,
-  ) {
-    this[key] = !this[key]
-    this.each(view, (one) => set(one, this[key]))
-    this.persist()
-  }
-  toggleCloseBrackets(view?: EditorView) {
-    this.flip('closeBrackets', setCloseBrackets, view)
-  }
-  toggleEquationNumbers(view?: EditorView) {
-    this.flip('equationNumbers', setEquationNumbers, view)
-  }
-  toggleRightToLeft(view?: EditorView) {
-    this.flip('rtl', setRightToLeft, view)
-  }
-  setZoom(value: number) {
-    const nearest = clamp(value, ZOOM_STEPS)
-    this.zoom =
-      nearest === this.zoom && value !== nearest
-        ? step(ZOOM_STEPS, nearest, value > nearest ? 1 : -1, DEFAULTS.zoom)
-        : nearest
-    this.applyZoom()
-    this.persist()
-  }
-  setWidth(value: number, view?: EditorView) {
-    this.width = Math.round(value)
-    this.each(view, (one) => setMeasure(one, this.width))
-    this.persist()
-  }
-  setLineSpacing(value: number, view?: EditorView) {
-    this.lineHeight = Math.round(value * 100) / 100
-    this.each(view, (one) => setLineHeight(one, this.lineHeight))
-    this.persist()
-  }
-  stepWidth(direction: number, view?: EditorView) {
-    this.width = step(WIDTHS, this.width, direction, DEFAULTS.width)
-    this.each(view, (one) => setMeasure(one, this.width))
-    this.persist()
-  }
-  stepLineHeight(direction: number, view?: EditorView) {
-    this.lineHeight = step(LINE_HEIGHTS, this.lineHeight, direction, DEFAULTS.lineHeight)
-    this.each(view, (one) => setLineHeight(one, this.lineHeight))
-    this.persist()
-  }
-  stepZoom(direction: number) {
-    this.zoom = step(ZOOM_STEPS, this.zoom, direction, DEFAULTS.zoom)
-    this.applyZoom()
-    this.persist()
-  }
-  resetZoom() {
-    this.zoom = 1
-    this.applyZoom()
-    this.persist()
-  }
-  private applyZoom() {
-    document.documentElement.style.setProperty('--zoom', String(this.zoom))
-    for (const one of this.views) remeasure(one)
-  }
-  private persist() {
-    const fields = fieldsOf(this.state())
-    const seen = this.written
-    this.written = fields
-    const now = stored(STORAGE_KEY)
-    if (!seen || !isRecord(now)) {
-      keepJson(STORAGE_KEY, fields)
-      return
-    }
-    const merged = Object.fromEntries(
-      Object.entries(fields).map(([name, value]) => [
-        name,
-        JSON.stringify(value) === JSON.stringify(seen[name]) && name in now ? now[name] : value,
-      ]),
-    )
-    for (const [name, value] of Object.entries(now)) {
-      if (!(name in fields) && !(name in seen)) merged[name] = value
-    }
-    keepJson(STORAGE_KEY, merged)
-  }
-  private state(): Saved {
-    return {
-      source: this.opensInSource,
-      quietMarks: this.quietMarks,
-      punctuation: this.punctuation,
-      numbers: this.numbers,
-      lineNumbers: this.lineNumbers,
-      rtl: this.rtl,
-      equationNumbers: this.equationNumbers,
-      zoom: this.zoom,
-      width: this.width,
-      lineHeight: this.lineHeight,
-      spellcheck: this.spellcheck,
-      spellLanguages: this.spellLanguages,
-      alwaysOnTop: this.alwaysOnTop,
-      closeBrackets: this.closeBrackets,
-      vim: this.vim,
-      pagesPaper: this.pagesPaper,
-      frame: this.frame,
-      hand: this.hand,
-      headingColours: this.headingColours,
-      fonts: this.fonts,
-      conflicts: this.conflicts,
-      keepVersions: this.keepVersions,
-      remindBefore: this.remindBefore,
-      opencode: this.opencode,
-      highlightTone: this.highlightTone,
-      confirmMove: this.confirmMove,
-      confirmCopy: this.confirmCopy,
-      confirmDelete: this.confirmDelete,
-      confirmArchive: this.confirmArchive,
-      confirmRestore: this.confirmRestore,
-    }
-  }
-}
-function fieldsOf(state: Saved): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(state)) as Record<string, unknown>
 }
 export const modes = new Modes()

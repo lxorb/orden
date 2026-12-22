@@ -175,7 +175,7 @@ def drive(browser: Browser) -> None:
     DRIVE.settled(page)
     click_round(page, "07-text-larger", near[:2])
     scrolled_round(page, "08-text-larger-scrolled")
-    page.evaluate("() => window.ordenApp.modes.resetZoom()")
+    page.evaluate("() => window.ordenApp.modes.set('zoom', 1)")
     page.set_viewport_size({"width": 560, "height": 1000})
     DRIVE.settled(page)
     say(f"the band, narrow: {band(page)} pixels")

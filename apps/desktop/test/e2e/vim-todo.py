@@ -37,7 +37,7 @@ def drive(browser: Browser) -> None:
     DRIVE.open(page)
     DRIVE.seed(page, NOTE)
     DRIVE.open_note(page, "Chores")
-    page.evaluate("() => window.ordenApp.modes.setVimKeys(true)")
+    page.evaluate("() => window.ordenApp.modes.set('vim', true)")
     wait_for(page, "document.querySelector('.cm-editor.orden-vim')", "modal editing")
     caret_to(page, "Wash up")
     normal(page)

@@ -363,7 +363,7 @@ describe('a room the service threw away and will build again', () => {
   })
   test('takes its own words back from the new room as its own, never as a copy', async () => {
     const { modes } = await import('../../modes/src/api')
-    modes.conflicts = 'ask'
+    modes.set('conflicts', 'ask')
     try {
       const note = documentOn('/Notes/a.md', '# A\n')
       const server = new Server('# A\n')
@@ -385,13 +385,13 @@ describe('a room the service threw away and will build again', () => {
       expect(rebuilt.file).toBe('# A\ntyped in the room\nand after it went\n')
       expect(words(note)).toBe('# A\ntyped in the room\nand after it went\n')
     } finally {
-      modes.conflicts = 'both'
+      modes.set('conflicts', 'both')
       record.forgetEverything()
     }
   })
   test('takes the new room’s words when nothing was typed here since', async () => {
     const { modes } = await import('../../modes/src/api')
-    modes.conflicts = 'ask'
+    modes.set('conflicts', 'ask')
     try {
       const note = documentOn('/Notes/a.md', '# A\n')
       const server = new Server('# A\n')
@@ -408,13 +408,13 @@ describe('a room the service threw away and will build again', () => {
       expect(record.clashes).toEqual([])
       expect(words(note)).toBe('# A\nfrom the phone\n')
     } finally {
-      modes.conflicts = 'both'
+      modes.set('conflicts', 'both')
       record.forgetEverything()
     }
   })
   test('stays out of its room while a reader is being asked, and rejoins after', async () => {
     const { modes } = await import('../../modes/src/api')
-    modes.conflicts = 'ask'
+    modes.set('conflicts', 'ask')
     try {
       const note = documentOn('/Notes/a.md', '# A\n')
       const server = new Server('# A\n')
@@ -444,7 +444,7 @@ describe('a room the service threw away and will build again', () => {
       ])
       expect(sockets.opened.length).toBe(opened + 1)
     } finally {
-      modes.conflicts = 'both'
+      modes.set('conflicts', 'both')
       record.forgetEverything()
     }
   })

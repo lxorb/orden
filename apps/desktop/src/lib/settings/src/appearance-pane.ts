@@ -230,7 +230,7 @@ export function appearancePane(): Pane {
             words: ['cursor', 'mouse', 'hand', 'click'],
             initial: DEFAULTS.hand,
             get: () => modes.hand,
-            set: () => modes.toggleHand(),
+            set: (on) => modes.set('hand', on),
           },
           {
             kind: 'switch',

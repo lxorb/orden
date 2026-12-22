@@ -726,7 +726,7 @@ def check_papers(page: Page, label: str) -> None:
     made = page.evaluate(
         """async (paper) => {
           const app = window.ordenApp
-          app.modes.setPagesPaper(paper)
+          app.modes.set('pagesPaper', paper)
           await app.workspace.createPages(undefined, 'On Letter.pages')
           await new Promise((resolve) => setTimeout(resolve, 700))
           const store = app.pages.current?.store
@@ -745,7 +745,7 @@ def check_papers(page: Page, label: str) -> None:
         else:
             say(f"[{label}] a new notebook on the chosen paper: {made}")
     shot(page, f"{label}-new-on-letter")
-    page.evaluate("() => window.ordenApp.modes.setPagesPaper('a4')")
+    page.evaluate("() => window.ordenApp.modes.set('pagesPaper', 'a4')")
 def paper_menu(page: Page, at: int, disabled: bool = False) -> list[str]:
     page.evaluate("() => { window.ordenApp.workspace.panel = 'outline' }")
     page.wait_for_timeout(500)

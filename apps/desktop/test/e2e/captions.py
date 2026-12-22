@@ -142,7 +142,7 @@ def drive_editor(browser: Browser) -> None:
     if back[0]["text"] != "src/main.ts":
         wrong(f"the caption did not come back: {back[0]['text']!r}")
     shot(page, "03-caret-away-again")
-    page.evaluate("() => window.ordenApp.modes.toggleLineNumbers(window.orden)")
+    page.evaluate("() => window.ordenApp.modes.toggle('lineNumbers')")
     page.wait_for_timeout(500)
     numbered = page.evaluate(CAPTIONS)
     say(f"[desktop] with line numbers: {json.dumps(numbered, ensure_ascii=False)}")
@@ -150,7 +150,7 @@ def drive_editor(browser: Browser) -> None:
     for one in numbered[:2]:
         if one["inset"] not in (0, 1, -1):
             wrong(f"a caption is not level with the numbered code: {one['inset']}px off")
-    page.evaluate("() => window.ordenApp.modes.toggleLineNumbers(window.orden)")
+    page.evaluate("() => window.ordenApp.modes.toggle('lineNumbers')")
     page.wait_for_timeout(300)
     page.locator(".orden-fence-language").first.click()
     page.wait_for_timeout(300)

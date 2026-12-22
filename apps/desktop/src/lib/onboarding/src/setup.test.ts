@@ -180,7 +180,7 @@ describe('the setup on Linux', () => {
       import('../../gates/src/api'),
     ])
     hiddenKinds.hidden = ['terminal', 'remote', 'online']
-    if (!modes.quietMarks) modes.toggleQuietMarks()
+    modes.set('quietMarks', true)
     setup.linux = linux
     setup.begin(true)
     const walked = [setup.step]

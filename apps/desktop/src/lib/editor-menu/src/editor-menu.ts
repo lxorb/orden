@@ -355,7 +355,7 @@ function editorMenu(
             dot: `var(--canvas-${colour.tone ?? 3})`,
             checked: colour.tone === modes.highlightTone,
             run: () => {
-              modes.setHighlightTone(colour.tone)
+              modes.set('highlightTone', colour.tone)
               runCommand(view, toggleHighlight(colour))
             },
           })),

@@ -1,17 +1,8 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`what an older build wrote > a canvas turning switch from before it was on 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
 exports[`what an older build wrote > a lone frame 1`] = `
 {
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"system","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
   "written": {
     "orden:modes": "{"frame":"system"}",
   },
@@ -27,38 +18,11 @@ exports[`what an older build wrote > a tone that is no colour 1`] = `
 }
 `;
 
-exports[`what an older build wrote > every stale key at once 1`] = `
+exports[`what an older build wrote > names this version does not hold 1`] = `
 {
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"reading":true,"properties":"source","translucent":false}",
   "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > focus and typewriter mode, both gone 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > front matter beside properties 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > front matter hidden before the strip 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+    "orden:modes": "{"reading":true,"properties":"source","translucent":false}",
   },
 }
 `;
@@ -81,94 +45,31 @@ exports[`what an older build wrote > not an object at all 1`] = `
 }
 `;
 
-exports[`what an older build wrote > spelling words past what is kept 1`] = `
+exports[`what an older build wrote > one spelling language, from before several were possible 1`] = `
 {
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":["de-DE"],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"spellLanguage":"de-DE"}",
   "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > the Strict CommonMark switch, which is gone 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > the phone mark from before the Mobile section went (#2581) 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":true,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":true,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > the properties row said as anything else 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > the properties row shown 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > the reading switch, read as the lock 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"reading":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > the translucency switch 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  },
-}
-`;
-
-exports[`what an older build wrote > translucency turned off 1`] = `
-{
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
-  "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+    "orden:modes": "{"spellLanguage":"de-DE"}",
   },
 }
 `;
 
 exports[`what an older build wrote > values no version wrote 1`] = `
 {
-  "holds": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":"yes","quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":"big","width":0,"lineHeight":null,"spellcheck":"no","spellLanguages":[],"alwaysOnTop":false,"closeBrackets":0,"vim":false,"pagesPaper":"a9","frame":"mine","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"coin","keepVersions":7,"remindBefore":3,"opencode":{},"highlightTone":"red","confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"spellLanguage":7,"spellWords":["Orden",3],"attachments":"desk","undatedInToday":"on","canvasTurns":"on"}",
   "written": {
-    "orden:modes": "{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+    "orden:modes": "{"source":"yes","width":0,"zoom":"big","lineHeight":null,"spellcheck":"no","spellLanguage":7,"spellWords":["Orden",3],"closeBrackets":0,"attachments":"desk","pagesPaper":"a9","frame":"mine","conflicts":"coin","keepVersions":7,"remindBefore":3,"undatedInToday":"on","canvasTurns":"on","highlightTone":"red"}",
   },
 }
 `;
 
-exports[`what orden:modes holds > an entry with every field away from its default comes back as it was 1`] = `"{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"orden","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"both","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}"`;
+exports[`what orden:modes holds > an entry with every field away from its default comes back as it was 1`] = `"{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"system","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":3,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"readOnly":true,"attachments":"note"}"`;
 
 exports[`what orden:modes holds > the entry a store that was never changed writes, byte for byte 1`] = `"{"source":false,"quietMarks":false,"punctuation":false,"numbers":false,"lineNumbers":false,"rtl":false,"equationNumbers":false,"zoom":1,"width":48,"lineHeight":1.72,"spellcheck":true,"spellLanguages":[],"alwaysOnTop":false,"closeBrackets":true,"vim":false,"pagesPaper":"a4","frame":"orden","hand":false,"headingColours":false,"fonts":{"ui":"","content":"","mono":""},"conflicts":"both","keepVersions":30,"remindBefore":0,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}"`;
 
 exports[`what the account holds > a properties mode said as anything else 1`] = `
 {
-  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"orden","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"both","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"system","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":3,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"readOnly":true,"attachments":"note"}",
   "written": {
     "orden:modes": "{"source":true,"readOnly":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"attachments":"note","pagesPaper":"letter","frame":"system","hand":true,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"highlightTone":3}",
   },
@@ -184,7 +85,7 @@ exports[`what the account holds > a properties mode said as anything else, over 
 
 exports[`what the account holds > a tone that is no colour 1`] = `
 {
-  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"orden","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"both","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"system","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":3,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"readOnly":true,"attachments":"note"}",
   "written": {
     "orden:modes": "{"source":true,"readOnly":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"attachments":"note","pagesPaper":"letter","frame":"system","hand":true,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"highlightTone":3}",
   },
@@ -200,9 +101,9 @@ exports[`what the account holds > a tone that is no colour, over a machine that 
 
 exports[`what the account holds > every setting the account carries, away from its default 1`] = `
 {
-  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"orden","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"both","keepVersions":365,"remindBefore":60,"opencode":{},"highlightTone":2,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"system","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":60,"opencode":{},"highlightTone":2,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"readOnly":true,"attachments":"note"}",
   "written": {
-    "orden:modes": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"orden","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"both","keepVersions":365,"remindBefore":60,"opencode":{},"highlightTone":2,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+    "orden:modes": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"system","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":60,"opencode":{},"highlightTone":2,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"readOnly":true,"attachments":"note"}",
   },
 }
 `;
@@ -218,7 +119,7 @@ exports[`what the account holds > every setting the account carries, away from i
 
 exports[`what the account holds > nothing at all 1`] = `
 {
-  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"orden","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"both","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"system","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":3,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"readOnly":true,"attachments":"note"}",
   "written": {
     "orden:modes": "{"source":true,"readOnly":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"attachments":"note","pagesPaper":"letter","frame":"system","hand":true,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"highlightTone":3}",
   },
@@ -234,7 +135,7 @@ exports[`what the account holds > nothing at all, over a machine that never chos
 
 exports[`what the account holds > values no version wrote 1`] = `
 {
-  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"orden","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"both","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":null,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true}",
+  "holds": "{"source":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"pagesPaper":"letter","frame":"system","hand":true,"headingColours":false,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"opencode":{},"highlightTone":3,"confirmMove":true,"confirmCopy":true,"confirmDelete":true,"confirmArchive":true,"confirmRestore":true,"readOnly":true,"attachments":"note"}",
   "written": {
     "orden:modes": "{"source":true,"readOnly":true,"quietMarks":true,"punctuation":true,"numbers":true,"lineNumbers":true,"rtl":true,"equationNumbers":true,"zoom":1.25,"width":60,"lineHeight":2,"spellcheck":false,"spellLanguages":["de-DE","fr-FR"],"alwaysOnTop":true,"closeBrackets":false,"vim":true,"attachments":"note","pagesPaper":"letter","frame":"system","hand":true,"fonts":{"ui":"Inter","content":"Literata","mono":"JetBrains Mono"},"conflicts":"theirs","keepVersions":365,"remindBefore":15,"highlightTone":3}",
   },

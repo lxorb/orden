@@ -20,7 +20,7 @@ export function watchTextSize(): () => void {
       return
     }
     event.preventDefault()
-    modes.stepZoom(step)
+    modes.step('zoom', step)
   }
   window.addEventListener('wheel', onWheel, { passive: false })
   return () => window.removeEventListener('wheel', onWheel)

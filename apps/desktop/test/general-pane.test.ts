@@ -42,7 +42,7 @@ describe('the rows that ask before several files change', () => {
       .flatMap((pane) => pane.groups.flatMap((group) => group.fields))
       .find((field) => field.key === 'general.confirmDelete')
     if (row?.kind !== 'switch') throw new Error('no row')
-    modes.setConfirm('confirmDelete', false)
+    modes.set('confirmDelete', false)
     expect(row.get()).toBe(false)
     row.set(true)
     expect(modes.confirmDelete).toBe(true)

@@ -42,7 +42,7 @@ def main() -> int:
         DRIVE.open(page)
         page.clock.install(time=ms(START) / 1000)
         page.clock.resume()
-        page.evaluate("window.ordenApp.modes.setRemindBefore(0)")
+        page.evaluate("window.ordenApp.modes.set('remindBefore', 0)")
         for title, day in (("Water the plants", DAY), ("Call the bank", DAY + datetime.timedelta(days=1))):
             if not page.evaluate(ADD, [title, day.isoformat()]):
                 wrong(f"the todo {title} was not added")
@@ -56,7 +56,7 @@ def main() -> int:
             wrong(f"at nine the todo due today rang {rung(page)}, not once")
         else:
             say("the todo due today rang at nine, the one due tomorrow did not")
-        page.evaluate("window.ordenApp.modes.setRemindBefore(15)")
+        page.evaluate("window.ordenApp.modes.set('remindBefore', 15)")
         page.wait_for_timeout(1500)
         to(page, datetime.datetime(2026, 12, 5, 8, 44, 50))
         if rung(page) != ["Water the plants"]:

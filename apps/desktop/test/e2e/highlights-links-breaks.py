@@ -235,7 +235,7 @@ def the_bar(page: Page) -> None:
     page.wait_for_timeout(400)
     text = page.evaluate("() => window.orden.state.doc.toString()")
     is_true("==\U0001F534 A plain==" in text, "the button writes the colour that stuck")
-    page.evaluate("() => window.ordenApp.modes.setHighlightTone(null)")
+    page.evaluate("() => window.ordenApp.modes.set('highlightTone', null)")
     select(page, at(page, "A closing"), at(page, "A closing", 9))
     page.wait_for_timeout(300)
     page.locator(".orden-bar-at button.swatch").first.focus()
@@ -266,7 +266,7 @@ def the_bar(page: Page) -> None:
     page.wait_for_timeout(500)
     text = page.evaluate("() => window.orden.state.doc.toString()")
     is_true("==\U0001F534 A closing==" in text, "and Enter on a colour highlights in it")
-    page.evaluate("() => window.ordenApp.modes.setHighlightTone(null)")
+    page.evaluate("() => window.ordenApp.modes.set('highlightTone', null)")
     page.wait_for_timeout(200)
     is_true(
         page.evaluate("() => window.ordenApp.modes.highlightTone") is None,

@@ -63,7 +63,7 @@ beforeEach(async () => {
   answers({ ticked: false })
 })
 afterEach(() => {
-  for (const kind of KINDS) modes.setConfirm(kind, true)
+  for (const kind of KINDS) modes.set(kind, true)
 })
 describe('changing several files at once', () => {
   test('is asked once, from where to where, and done when it is confirmed', async () => {
@@ -86,7 +86,7 @@ describe('changing several files at once', () => {
         shared.answer = false
       },
       'leaving the shared space is refused, with no question about moving': () => {
-        modes.setConfirm('confirmMove', false)
+        modes.set('confirmMove', false)
         shared.answer = false
       },
     }
@@ -99,7 +99,7 @@ describe('changing several files at once', () => {
         { id: 'away', name: 'Away', root: '/away' },
       ]
       answers({ ticked: false })
-      modes.setConfirm('confirmMove', true)
+      modes.set('confirmMove', true)
       shared.answer = null
       shared.readOnly = []
       refuse()
@@ -177,7 +177,7 @@ describe('changing several files at once', () => {
     expect(asked).toEqual(['Move 2 files from Notes to Box?'])
     await workspace.removeMany([A, B])
     expect(asked).toHaveLength(2)
-    modes.setConfirm('confirmMove', true)
+    modes.set('confirmMove', true)
     await workspace.undoFileAction()
     await workspace.moveMany([A, B], BOX)
     expect(asked).toHaveLength(3)

@@ -1,15 +1,7 @@
 import type { EditorView } from '@orden/editor'
 import { systemLocale } from '../../platform/src/api'
 import { DEFAULTS, modes } from '../../modes/src/api'
-import {
-  choosable,
-  DICTIONARIES,
-  dictionaryFor,
-  inForceNow,
-  machineLanguages,
-  tellEngine,
-  toggled,
-} from '../../spelling/src/api'
+import { choosable, DICTIONARIES, dictionaryFor, inForceNow, machineLanguages, toggled } from '../../spelling/src/api'
 import type { Field, Group } from './fields'
 
 function dictionaryGroups(view: EditorView | undefined): Group[] {
@@ -32,9 +24,7 @@ function dictionaryGroups(view: EditorView | undefined): Group[] {
         get: () => inForceNow(modes.spellLanguages).includes(one.id),
         set: (on) => {
           const next = toggled(modes.spellLanguages, one.id, on)
-          if (!next) return
-          modes.setSpellLanguages(next, view)
-          tellEngine(next)
+          if (next) modes.set('spellLanguages', next, view)
         },
       })),
     },
@@ -52,7 +42,7 @@ export function spellingGroups(view: EditorView | undefined): Group[] {
           words: ['spellcheck', 'spell check', 'typos'],
           initial: DEFAULTS.spellcheck,
           get: () => modes.spellcheck,
-          set: () => modes.toggleSpellcheck(view),
+          set: (on) => modes.set('spellcheck', on, view),
         },
       ],
     },

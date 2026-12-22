@@ -60,7 +60,7 @@ export async function mayChange(verb: Verb, rows: readonly Row[], places: Places
     lands: true,
     tick: "Don't ask again",
   })
-  if (answer?.ticked) modes.setConfirm(kind, false)
+  if (answer?.ticked) modes.set(kind, false)
   return answer !== null
 }
 export function mayChangePaths(verb: Verb, paths: readonly string[], to?: string): Promise<boolean> {

@@ -52,7 +52,7 @@ function twiceGroup(): Group[] {
             { value: 'ask', label: 'Ask me each time' },
           ],
           get: () => modes.conflicts,
-          set: (value) => modes.setConflicts(value),
+          set: (value) => modes.set('conflicts', value),
         },
       ],
     },
@@ -74,7 +74,7 @@ function versionsGroup(): Group {
         ],
         initial: String(DEFAULTS.keepVersions),
         get: () => String(modes.keepVersions),
-        set: (value) => modes.setKeepVersions(Number(value)),
+        set: (value) => modes.set('keepVersions', Number(value)),
       },
     ],
   }

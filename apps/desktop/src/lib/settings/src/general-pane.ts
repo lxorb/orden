@@ -76,7 +76,7 @@ function confirmFields(): Field[] {
     words: ['confirm', 'confirmation', 'ask', 'several', 'many', 'multiple', 'files', 'modal'],
     initial: DEFAULTS[kind],
     get: () => modes[kind],
-    set: (on) => modes.setConfirm(kind, on),
+    set: (on) => modes.set(kind, on),
   }))
 }
 function reminderFields(): Field[] {
@@ -95,7 +95,7 @@ function reminderFields(): Field[] {
       })),
       initial: String(DEFAULTS.remindBefore),
       get: () => String(modes.remindBefore),
-      set: (value) => modes.setRemindBefore(Number(value)),
+      set: (value) => modes.set('remindBefore', Number(value)),
     },
     ...(hasTray
       ? ([

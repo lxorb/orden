@@ -251,7 +251,7 @@ export function appMenu(context: Context): MenuGroup[] {
             label: colour.name,
             checked: colour.tone === modes.highlightTone,
             run: () => {
-              modes.setHighlightTone(colour.tone)
+              modes.set('highlightTone', colour.tone)
               run(view, toggleHighlight(colour))
             },
           })),
@@ -296,7 +296,7 @@ export function appMenu(context: Context): MenuGroup[] {
               {
                 label: 'Always on top',
                 checked: modes.alwaysOnTop,
-                run: () => modes.toggleAlwaysOnTop(),
+                run: () => modes.toggle('alwaysOnTop'),
               },
             ]
           : []),

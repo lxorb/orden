@@ -36,7 +36,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             step: 0.02,
             initial: DEFAULTS.lineHeight,
             get: () => modes.lineHeight,
-            set: (value) => modes.setLineSpacing(value, view),
+            set: (value) => modes.set('lineHeight', value, view),
           },
           {
             kind: 'slider',
@@ -49,7 +49,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             unit: 'rem',
             initial: DEFAULTS.width,
             get: () => modes.width,
-            set: (value) => modes.setWidth(value, view),
+            set: (value) => modes.set('width', value, view),
           },
           {
             kind: 'switch',
@@ -59,7 +59,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             words: ['heading', 'colour', 'color', 'level', 'title'],
             initial: DEFAULTS.headingColours,
             get: () => modes.headingColours,
-            set: () => modes.toggleHeadingColours(),
+            set: (on) => modes.set('headingColours', on),
           },
           {
             kind: 'switch',
@@ -68,7 +68,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             words: ['gutter', 'code'],
             initial: DEFAULTS.lineNumbers,
             get: () => modes.lineNumbers,
-            set: () => modes.toggleLineNumbers(view),
+            set: (on) => modes.set('lineNumbers', on, view),
           },
         ],
       },
@@ -82,7 +82,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             words: ['auto pair', 'autoclose'],
             initial: DEFAULTS.closeBrackets,
             get: () => modes.closeBrackets,
-            set: () => modes.toggleCloseBrackets(view),
+            set: (on) => modes.set('closeBrackets', on, view),
           },
         ],
       },
@@ -101,7 +101,7 @@ export function editorPane(view: EditorView | undefined): Pane {
             ],
             initial: DEFAULTS.pagesPaper,
             get: () => modes.pagesPaper,
-            set: (value) => modes.setPagesPaper(value),
+            set: (value) => modes.set('pagesPaper', value),
           },
           {
             kind: 'select',

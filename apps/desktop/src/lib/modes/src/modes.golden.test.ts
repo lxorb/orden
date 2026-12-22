@@ -37,8 +37,8 @@ function everything(): Record<string, string> {
   return out
 }
 function held(store: Awaited<ReturnType<typeof restarted>>): string | null {
-  store.toggleQuietMarks()
-  store.toggleQuietMarks()
+  store.toggle('quietMarks')
+  store.toggle('quietMarks')
   return localStorage.getItem(KEY)
 }
 const AWAY = {
@@ -90,21 +90,7 @@ describe('what orden:modes holds', () => {
 })
 describe('what an older build wrote', () => {
   const OLD: Record<string, Record<string, unknown>> = {
-    'the reading switch, read as the lock': { reading: true },
-    'the properties row shown': { properties: 'source' },
-    'the properties row said as anything else': { properties: 'rows' },
-    'front matter beside properties': { frontMatter: 'source', properties: 'hidden' },
-    'front matter hidden before the strip': { frontMatter: 'hidden' },
-    'the translucency switch': { translucent: true },
-    'translucency turned off': { translucent: false },
-    'a canvas turning switch from before it was on': { canvasTurns: false },
-    'the Strict CommonMark switch, which is gone': { strict: true },
-    'focus and typewriter mode, both gone': { focus: true, typewriter: true },
-    'every stale key at once': {
-      reading: true,
-      properties: 'source',
-      translucent: true,
-    },
+    'names this version does not hold': { reading: true, properties: 'source', translucent: false },
     'values no version wrote': {
       source: 'yes',
       width: 0,
@@ -124,12 +110,9 @@ describe('what an older build wrote', () => {
       canvasTurns: 'on',
       highlightTone: 'red',
     },
-    'spelling words past what is kept': {
-      spellWords: [...Array.from({ length: 1200 }, (_, at) => `word${at}`), 'not a word!'],
-    },
     'a tone that is no colour': { highlightTone: null },
     'a lone frame': { frame: 'system' },
-    'the phone mark from before the Mobile section went (#2581)': { mobileSeen: true, vim: true },
+    'one spelling language, from before several were possible': { spellLanguage: 'de-DE' },
     'not an object at all': [1, 2] as unknown as Record<string, unknown>,
   }
   for (const [name, entry] of Object.entries(OLD)) {

@@ -96,7 +96,7 @@
     bar?.querySelector<HTMLElement>('button.swatch')?.focus()
   }
   function pick(colour: HighlightColour) {
-    modes.setHighlightTone(colour.tone)
+    modes.set('highlightTone', colour.tone)
     colouring = false
     run(toggleHighlight(colour))
   }

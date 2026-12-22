@@ -217,10 +217,10 @@ export async function settleMarkdown(app: string | null): Promise<void> {
   const style = markdownStyleFor(app)
   if (!style) return
   const { modes } = await import('../../modes/src/api')
-  if ((style === 'clean') !== modes.quietMarks) modes.toggleQuietMarks()
+  modes.set('quietMarks', style === 'clean')
 }
 export async function settleCoding(writes: boolean, first: boolean): Promise<void> {
   const [{ modes }, { setCoding }] = await Promise.all([import('../../modes/src/api'), import('../../gates/src/api')])
-  if (first && modes.quietMarks === writes) modes.toggleQuietMarks()
+  if (first) modes.set('quietMarks', !writes)
   setCoding(writes)
 }

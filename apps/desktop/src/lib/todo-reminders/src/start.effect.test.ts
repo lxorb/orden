@@ -53,23 +53,23 @@ const lastSet = () => {
   const set = world.calls.filter((one) => one.command === 'reminders_set').at(-1)
   return set ? (set.args?.reminders as { at: number; title: string; path: string }[]) : undefined
 }
-afterAll(() => modes.setRemindBefore(0))
+afterAll(() => modes.set('remindBefore', 0))
 describe('desktop todo reminders', () => {
   test('hand the system each todo reminder, and again on every change', async () => {
-    modes.setRemindBefore(0)
+    modes.set('remindBefore', 0)
     startTodoReminders()
     const made = await todos.add({ title: 'Water the plants', deadline: DAY })
     if (!made.ok) throw new Error(made.error.message)
     await vi.waitFor(() =>
       expect(lastSet()?.map((one) => [one.title, one.at])).toEqual([['Water the plants', nineMinus(0)]]),
     )
-    modes.setRemindBefore(15)
+    modes.set('remindBefore', 15)
     await vi.waitFor(() => expect(lastSet()?.map((one) => one.at)).toEqual([nineMinus(15)]))
     await todos.update(made.value.id, { title: 'Water the ferns' })
     await vi.waitFor(() => expect(lastSet()?.map((one) => one.title)).toEqual(['Water the ferns']))
-    modes.setRemindBefore(-1)
+    modes.set('remindBefore', -1)
     await vi.waitFor(() => expect(lastSet()).toEqual([]))
-    modes.setRemindBefore(0)
+    modes.set('remindBefore', 0)
     await vi.waitFor(() => expect(lastSet()).toHaveLength(1))
     await todos.remove(made.value.id)
     await vi.waitFor(() => expect(lastSet()).toEqual([]))

@@ -210,7 +210,7 @@ def run_case(browser: Browser, token: str, space_id: str, rule: str, away: str, 
     for which in SIDES:
         page = signed_in(browser, token, f"{label}/{which}")
         if not V2:
-            page.evaluate("(rule) => window.ordenApp.modes.setConflicts(rule)", rule)
+            page.evaluate("(rule) => window.ordenApp.modes.set('conflicts', rule)", rule)
         elif page.evaluate("() => window.ordenApp.sync.version") != 2:
             failed(f"[{label}/{which}] the account is on v2 and this machine started v1")
         wait_for(

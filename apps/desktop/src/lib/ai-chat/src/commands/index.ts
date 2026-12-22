@@ -189,7 +189,7 @@ const RUNS: Record<string, Run> = {
   theme: async () => (await import('../../../theme-looks/src/api')).pickTheme(),
   vim: async () => {
     const { modes } = await import('../../../modes/src/api')
-    modes.setVimKeys(!modes.vim)
+    modes.toggle('vim')
   },
   voice: ({ args, panel }) => panel.voice?.(onOff(args)),
 }

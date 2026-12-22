@@ -13,7 +13,7 @@ export function vimField(): Field {
     label: 'Vim keys',
     initial: false,
     get: () => modes.vim,
-    set: (on) => modes.setVimKeys(on),
+    set: (on) => modes.set('vim', on),
   }
 }
 export function shortcutField(one: Shortcut): Field {

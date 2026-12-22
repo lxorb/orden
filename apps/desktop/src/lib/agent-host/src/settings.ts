@@ -76,17 +76,17 @@ const SETTINGS: Record<string, Setting> = {
   },
   spellcheck: toggled(
     () => modes.spellcheck,
-    () => modes.toggleSpellcheck(),
+    () => modes.toggle('spellcheck'),
     'whether spelling is checked',
   ),
   line_numbers: toggled(
     () => modes.lineNumbers,
-    () => modes.toggleLineNumbers(),
+    () => modes.toggle('lineNumbers'),
     'line numbers in code blocks',
   ),
   close_brackets: toggled(
     () => modes.closeBrackets,
-    () => modes.toggleCloseBrackets(),
+    () => modes.toggle('closeBrackets'),
     'whether a bracket typed is closed',
   ),
   vim: {
@@ -94,7 +94,7 @@ const SETTINGS: Record<string, Setting> = {
     read: () => modes.vim,
     write: (value) => {
       const on = isOn(value, 'vim')
-      return () => modes.setVimKeys(on)
+      return () => modes.set('vim', on)
     },
   },
   width: {
@@ -102,7 +102,7 @@ const SETTINGS: Record<string, Setting> = {
     read: () => modes.width,
     write: (value) => {
       const width = numberIn(value, WIDTHS, 'width')
-      return () => modes.setWidth(width)
+      return () => modes.set('width', width)
     },
   },
   line_height: {
@@ -110,7 +110,7 @@ const SETTINGS: Record<string, Setting> = {
     read: () => modes.lineHeight,
     write: (value) => {
       const height = numberIn(value, LINE_HEIGHTS, 'line_height')
-      return () => modes.setLineSpacing(height)
+      return () => modes.set('lineHeight', height)
     },
   },
 }

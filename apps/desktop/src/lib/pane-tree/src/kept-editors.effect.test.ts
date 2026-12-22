@@ -394,11 +394,11 @@ test('a note shown keeps its editor while settings it was dressed with change an
   const first = await drawn(paneId)
   const { modes } = await import('../../modes/src/api')
   const was = modes.width
-  modes.width = was + 4
+  modes.set('width', was + 4)
   flushSync()
   await workspace.loadTree()
   flushSync()
-  modes.width = was
+  modes.set('width', was)
   flushSync()
   expect(views.of(paneId)).toBe(first)
   expect(first.dom.isConnected).toBe(true)

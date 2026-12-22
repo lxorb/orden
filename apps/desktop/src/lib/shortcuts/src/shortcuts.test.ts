@@ -375,23 +375,23 @@ describe('choosing a keyboard', () => {
   test('can be turned on over another keyboard without replacing it', async () => {
     const modes = await currentModes()
     shortcuts.choose(keyboard('notion'))
-    modes.setVimKeys(true)
+    modes.set('vim', true)
     expect(modes.vim).toBe(true)
     expect(shortcuts.preset).toBe('notion')
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
-    modes.setVimKeys(false)
+    modes.set('vim', false)
   })
   describe('and modal editing, which only the Vim keys switch holds', () => {
     test('stays as it is when another keyboard is chosen or every key is put back', async () => {
       const modes = await currentModes()
-      modes.setVimKeys(true)
+      modes.set('vim', true)
       for (const id of ['default', 'notion', 'obsidian', 'vscode']) {
         shortcuts.choose(keyboard(id))
         expect(modes.vim, id).toBe(true)
       }
       shortcuts.resetAll()
       expect(modes.vim).toBe(true)
-      modes.setVimKeys(false)
+      modes.set('vim', false)
       shortcuts.choose(keyboard('notion'))
       expect(modes.vim).toBe(false)
     })
@@ -413,11 +413,11 @@ describe('choosing a keyboard', () => {
     })
     test('survives rebinding a key by hand, which makes the map custom', async () => {
       const modes = await currentModes()
-      modes.setVimKeys(true)
+      modes.set('vim', true)
       shortcuts.set('format.bold', 'Alt-b')
       expect(shortcuts.preset).toBe('custom')
       expect(modes.vim).toBe(true)
-      modes.setVimKeys(false)
+      modes.set('vim', false)
     })
   })
   test('is remembered across a restart', async () => {

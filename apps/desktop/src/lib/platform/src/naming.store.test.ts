@@ -228,7 +228,7 @@ const { nameFault } = await import('./naming')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 const { modes } = await import('../../modes/src/api')
-modes.confirmCopy = false
+modes.set('confirmCopy', false)
 await import('../../workspace-ports')
 const { sync } = await import('../../sync-store/src/api')
 const { gateNote, unread } = await import('../../workspace/src/notices.svelte')

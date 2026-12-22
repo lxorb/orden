@@ -88,7 +88,7 @@ def shoot(browser: Browser, scheme: str) -> None:
         if scheme != "light":
             return
         say(f"[{scheme}] wrote {page.evaluate(TYPED)}")
-        page.evaluate("() => window.ordenApp.modes.punctuation || window.ordenApp.modes.togglePunctuation()")
+        page.evaluate("() => window.ordenApp.modes.set('punctuation', true)")
         content = page.locator(".cm-content")
         content.click()
         page.keyboard.press("Control+End")

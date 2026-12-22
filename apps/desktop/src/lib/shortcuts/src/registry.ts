@@ -491,9 +491,9 @@ const APP_ENTRIES: Shortcut[] = [
     () => void import('../../tab-fill/src/api').then((one) => one.toggleFill()),
     { mac: 'Mod-Ctrl-Shift-f' },
   ),
-  app('view', 'app.zoom-in', 'Zoom in', 'Mod-=', () => workspace.zoomPage('in') || modes.stepZoom(1)),
-  app('view', 'app.zoom-out', 'Zoom out', 'Mod--', () => workspace.zoomPage('out') || modes.stepZoom(-1)),
-  app('view', 'app.zoom-reset', 'Actual size', 'Mod-0', () => workspace.zoomPage('reset') || modes.resetZoom()),
+  app('view', 'app.zoom-in', 'Zoom in', 'Mod-=', () => workspace.zoomPage('in') || modes.step('zoom', 1)),
+  app('view', 'app.zoom-out', 'Zoom out', 'Mod--', () => workspace.zoomPage('out') || modes.step('zoom', -1)),
+  app('view', 'app.zoom-reset', 'Actual size', 'Mod-0', () => workspace.zoomPage('reset') || modes.set('zoom', 1)),
 ]
 const LAST = 8
 const noteAt = (index: number) => `Note ${index + 1}`

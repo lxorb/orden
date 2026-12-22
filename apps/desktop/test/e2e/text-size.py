@@ -59,7 +59,7 @@ def drive(browser) -> None:
     DRIVE.open(page)
     say(f"the space holds {page.evaluate(SEED)} files")
     page.wait_for_timeout(600)
-    page.evaluate("() => window.ordenApp.modes.resetZoom()")
+    page.evaluate("() => window.ordenApp.modes.set('zoom', 1)")
     page.wait_for_timeout(400)
     say(f"at rest: {page.evaluate(SIZE)}")
     say("--- Ctrl and the wheel over the note ---")
@@ -95,7 +95,7 @@ def drive(browser) -> None:
         page.keyboard.press(key)
         page.wait_for_timeout(260)
     focus()
-    page.evaluate("() => window.ordenApp.modes.resetZoom()")
+    page.evaluate("() => window.ordenApp.modes.set('zoom', 1)")
     page.wait_for_timeout(300)
     page.evaluate(
         """() => {
