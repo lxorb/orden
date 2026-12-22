@@ -1102,18 +1102,6 @@ pub fn real(path: &Path) -> PathBuf {
     }
 }
 #[cfg(unix)]
-pub fn linked(_from: &Path, target: &Path, to: &Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(target, to)
-}
-#[cfg(windows)]
-pub fn linked(from: &Path, target: &Path, to: &Path) -> std::io::Result<()> {
-    if fs::metadata(from).is_ok_and(|meta| meta.is_dir()) {
-        std::os::windows::fs::symlink_dir(target, to)
-    } else {
-        std::os::windows::fs::symlink_file(target, to)
-    }
-}
-#[cfg(unix)]
 pub fn same_entry(one: &Path, other: &Path) -> bool {
     use std::os::unix::fs::MetadataExt as _;
 

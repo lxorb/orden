@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
+use orden_base::carry::entries_of;
 use orden_base::clock;
 use orden_base::paths::{
     cannot, config_dir, folded, inside, kept_folder, made, write_atomically, ORIGIN,
@@ -147,10 +148,10 @@ fn rehome_in(root: &Path, from: &str, to: &str) -> usize {
     moved
 }
 fn joined(note: &Path, there: &Path) -> bool {
-    let Ok(versions) = fs::read_dir(note) else {
+    let Ok(versions) = entries_of(note) else {
         return false;
     };
-    for version in versions.flatten().map(|entry| entry.path()) {
+    for version in versions.iter().map(fs::DirEntry::path) {
         let Some(name) = version.file_name() else {
             continue;
         };
@@ -159,10 +160,9 @@ fn joined(note: &Path, there: &Path) -> bool {
         }
         let _ = orden_base::carry::rename_new(&version, &there.join(name));
     }
-    let left = fs::read_dir(note).map_or(0, |entries| {
-        entries.flatten().filter(|entry| entry.file_name() != OsStr::new(ORIGIN)).count()
-    });
-    left == 0 && fs::remove_dir_all(note).is_ok()
+    let emptied = entries_of(note)
+        .is_ok_and(|left| left.iter().all(|entry| entry.file_name() == OsStr::new(ORIGIN)));
+    emptied && fs::remove_dir_all(note).is_ok()
 }
 fn moment(file: &Path) -> Option<u64> {
     file.file_stem().and_then(OsStr::to_str).and_then(|stem| stem.parse::<u64>().ok())

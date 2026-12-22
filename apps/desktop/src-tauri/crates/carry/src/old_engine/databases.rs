@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use orden_base::carry::entries_of;
 use rusqlite::types::Value as Column;
 use serde_json::{json, Map, Value};
 
@@ -15,7 +16,7 @@ const EIGHT_BIT: u32 = 0x8000_0000;
 pub(super) fn carry_chromium(old: &Path, profile: &Path) -> Result<bool, String> {
     let to = profile.join("IndexedDB");
     let mut carried = false;
-    for entry in fs::read_dir(old).map_err(|error| error.to_string())?.flatten() {
+    for entry in entries_of(old).map_err(|error| error.to_string())? {
         let name = entry.file_name();
         if !name.to_string_lossy().starts_with(CHROMIUM_PREFIX) || !entry.path().is_dir() {
             continue;
@@ -36,7 +37,7 @@ pub(super) fn carry_chromium(old: &Path, profile: &Path) -> Result<bool, String>
 }
 fn copied(from: &Path, to: &Path) -> std::io::Result<()> {
     fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from)?.flatten() {
+    for entry in entries_of(from)? {
         let path = entry.path();
         let name = entry.file_name();
         if entry.file_type()?.is_dir() {

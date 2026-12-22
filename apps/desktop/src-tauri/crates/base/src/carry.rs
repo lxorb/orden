@@ -10,7 +10,17 @@ enum Links {
     Kept,
 }
 pub fn copy_whole(source: &Path, target: &Path) -> Result<(), String> {
-    copy_or_nothing(source, target, Links::Followed)
+    copy_or_nothing(source, target, Links::Followed, &mut plainly)
+}
+pub fn copy_kept(source: &Path, target: &Path) -> Result<(), String> {
+    copy_kept_by(source, target, &mut plainly)
+}
+pub fn copy_kept_by<E: From<String>>(
+    source: &Path,
+    target: &Path,
+    each: &mut impl FnMut(&Path, &Path, &fs::Metadata, &mut bool) -> Result<(), E>,
+) -> Result<(), E> {
+    copy_or_nothing(source, target, Links::Kept, each)
 }
 pub fn move_whole(source: &Path, target: &Path, verb: &str) -> Result<(), String> {
     moved_by(source, target, verb, rename_new, taken_away)
@@ -128,7 +138,7 @@ fn moved_by(
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {}
         Err(error) => return Err(cannot(verb, source, &error)),
     }
-    copy_or_nothing(source, target, Links::Kept)?;
+    copy_kept(source, target)?;
     if let Err(error) = take_away(source) {
         if put_back(target, source).is_ok() {
             let _ = taken_away(target);
@@ -155,19 +165,36 @@ pub fn into_itself(source: &Path, target: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-fn copy_or_nothing(source: &Path, target: &Path, links: Links) -> Result<(), String> {
+pub fn entries_of(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
+    every(fs::read_dir(folder)?)
+}
+fn every<T>(listing: impl Iterator<Item = io::Result<T>>) -> io::Result<Vec<T>> {
+    listing.collect()
+}
+fn copy_or_nothing<E: From<String>>(
+    source: &Path,
+    target: &Path,
+    links: Links,
+    each: &mut impl FnMut(&Path, &Path, &fs::Metadata, &mut bool) -> Result<(), E>,
+) -> Result<(), E> {
     if fs::symlink_metadata(target).is_ok() {
-        return Err("something already lives there".into());
+        return Err("something already lives there".to_owned().into());
     }
     into_itself(source, target)?;
     let mut made = false;
-    copy_all(source, target, links, &mut made).inspect_err(|_| {
+    copy_all(source, target, links, &mut made, each).inspect_err(|_| {
         if made {
             let _ = taken_away(target);
         }
     })
 }
-fn copy_all(source: &Path, target: &Path, links: Links, made: &mut bool) -> Result<(), String> {
+fn copy_all<E: From<String>>(
+    source: &Path,
+    target: &Path,
+    links: Links,
+    made: &mut bool,
+    each: &mut impl FnMut(&Path, &Path, &fs::Metadata, &mut bool) -> Result<(), E>,
+) -> Result<(), E> {
     let kind = fs::symlink_metadata(source).map_err(|error| cannot("read", source, &error))?;
     if kind.is_symlink() {
         let points = match links {
@@ -186,11 +213,20 @@ fn copy_all(source: &Path, target: &Path, links: Links, made: &mut bool) -> Resu
     if kind.is_dir() {
         fs::create_dir(target).map_err(|error| cannot("create", target, &error))?;
         *made = true;
-        let entries = fs::read_dir(source).map_err(|error| cannot("read", source, &error))?;
+        let entries = entries_of(source).map_err(|error| cannot("read", source, &error))?;
         for entry in entries {
-            let entry = entry.map_err(|error| cannot("read", source, &error))?;
-            copy_all(&entry.path(), &target.join(entry.file_name()), links, &mut true)?;
+            copy_all(&entry.path(), &target.join(entry.file_name()), links, &mut true, each)?;
         }
+    }
+    each(source, target, &kind, made)
+}
+fn plainly(
+    source: &Path,
+    target: &Path,
+    kind: &fs::Metadata,
+    made: &mut bool,
+) -> Result<(), String> {
+    if kind.is_dir() {
         return Ok(());
     }
     let copied = fs::copy(source, target);
@@ -219,9 +255,7 @@ fn put_back(copy: &Path, source: &Path) -> Result<(), String> {
     let kind = fs::symlink_metadata(copy).map_err(|error| cannot("read", copy, &error))?;
     if kind.is_dir() {
         made(source)?;
-        let entries = fs::read_dir(copy).map_err(|error| cannot("read", copy, &error))?;
-        for entry in entries {
-            let entry = entry.map_err(|error| cannot("read", copy, &error))?;
+        for entry in entries_of(copy).map_err(|error| cannot("read", copy, &error))? {
             put_back(&entry.path(), &source.join(entry.file_name()))?;
         }
         return Ok(());
@@ -229,7 +263,7 @@ fn put_back(copy: &Path, source: &Path) -> Result<(), String> {
     if fs::symlink_metadata(source).is_ok() {
         return Ok(());
     }
-    copy_all(copy, source, Links::Kept, &mut false)
+    copy_all(copy, source, Links::Kept, &mut false, &mut plainly)
 }
 fn taken_away(path: &Path) -> io::Result<()> {
     let kind = fs::symlink_metadata(path)?;
@@ -272,7 +306,8 @@ impl Drop for Unreadable {
 #[cfg(test)]
 mod tests {
     use super::{
-        copy_whole, into_itself, move_whole, moved_by, rename_new, taken_away, unreadable,
+        copy_all, copy_whole, every, into_itself, move_whole, moved_by, plainly, rename_new,
+        taken_away, unreadable, Links,
     };
     use crate::paths::link_to;
     use std::fs;
@@ -295,6 +330,22 @@ mod tests {
             fs::read_to_string(at.join("assets").join("map.png")).expect("the picture"),
             "map"
         );
+    }
+    #[test]
+    fn a_folder_that_lists_only_in_part_is_not_listed() {
+        let halted = || io::Error::from(io::ErrorKind::PermissionDenied);
+        assert!(every([Ok(1), Err(halted()), Ok(2)].into_iter()).is_err());
+        assert_eq!(every([Ok(1), Ok(2)].into_iter()).expect("all"), [1, 2]);
+    }
+    #[test]
+    fn a_copy_that_finds_a_folder_in_its_place_says_it_made_nothing() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let source = trip(dir.path());
+        let theirs = dir.path().join("Theirs");
+        fs::create_dir(&theirs).expect("their folder");
+        let mut made = false;
+        assert!(copy_all(&source, &theirs, Links::Kept, &mut made, &mut plainly).is_err());
+        assert!(!made, "their folder was taken for the copy's own");
     }
     #[test]
     fn a_move_on_one_disk_is_a_rename() {

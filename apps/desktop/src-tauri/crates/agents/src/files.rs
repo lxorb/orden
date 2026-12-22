@@ -10,7 +10,7 @@ use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Mode, Scope};
 use crate::verbs::{Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp};
 use crate::Caller;
-use orden_base::paths::{linked, own_folders, placed, unnamed, Place, Rooted};
+use orden_base::paths::{own_folders, placed, unnamed, Place, Rooted};
 use orden_base::trees::trees_of;
 
 const MOST_READ: usize = 1_000_000;
@@ -455,41 +455,18 @@ fn list(path: &Path, out: &mut FilesDone) -> Result<(), String> {
     Ok(())
 }
 fn moved(from: &Path, to: &Path) -> Result<(), String> {
-    if fs::symlink_metadata(to).is_ok() {
-        return Err(format!("{} is there already", to.display()));
-    }
-    if let Some(folder) = to.parent() {
-        fs::create_dir_all(folder).map_err(|why| why.to_string())?;
-    }
-    if orden_base::carry::rename_new(from, to).is_ok() {
-        return Ok(());
-    }
-    copied(from, to)?;
-    deleted(from)
+    room_at(to)?;
+    orden_base::carry::move_whole(from, to, "move")
 }
 fn copied(from: &Path, to: &Path) -> Result<(), String> {
+    room_at(to)?;
+    orden_base::carry::copy_kept(from, to)
+}
+fn room_at(to: &Path) -> Result<(), String> {
     if fs::symlink_metadata(to).is_ok() {
         return Err(format!("{} is there already", to.display()));
     }
-    let meta = fs::symlink_metadata(from).map_err(|why| format!("{}: {why}", from.display()))?;
-    if meta.file_type().is_symlink() {
-        if let Some(folder) = to.parent() {
-            fs::create_dir_all(folder).map_err(|why| why.to_string())?;
-        }
-        let target = fs::read_link(from).map_err(|why| format!("{}: {why}", from.display()))?;
-        return linked(from, &target, to).map_err(|why| format!("{}: {why}", to.display()));
-    }
-    if !meta.is_dir() {
-        if let Some(folder) = to.parent() {
-            fs::create_dir_all(folder).map_err(|why| why.to_string())?;
-        }
-        return fs::copy(from, to).map(|_| ()).map_err(|why| why.to_string());
-    }
-    fs::create_dir_all(to).map_err(|why| why.to_string())?;
-    for one in fs::read_dir(from).map_err(|why| why.to_string())?.flatten() {
-        copied(&one.path(), &to.join(one.file_name()))?;
-    }
-    Ok(())
+    to.parent().map_or(Ok(()), orden_base::paths::made)
 }
 fn deleted(path: &Path) -> Result<(), String> {
     let meta = fs::symlink_metadata(path).map_err(|why| format!("{}: {why}", path.display()))?;
