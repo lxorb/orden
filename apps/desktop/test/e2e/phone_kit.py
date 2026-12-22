@@ -577,6 +577,12 @@ class Page:
             if "error" in answer:
                 raise RuntimeError(json.dumps(answer["error"])[:600])
             return answer.get("result", {})
+    def tree(self) -> list[dict[str, Any]]:
+        self.send("Accessibility.enable")
+        try:
+            return list(self.send("Accessibility.getFullAXTree").get("nodes", []))
+        finally:
+            self.send("Accessibility.disable")
     def evaluate(self, expression: str) -> Any:
         result = self.send(
             "Runtime.evaluate", {"expression": expression, "awaitPromise": True, "returnByValue": True}
@@ -762,10 +768,8 @@ class Phone:
                 self.wrong(what)
     def unnamed(self) -> list[str]:
         page = self.page
-        page.send("Accessibility.enable")
-        nodes = page.send("Accessibility.getFullAXTree").get("nodes", [])
         found = []
-        for node in nodes:
+        for node in page.tree():
             role = node.get("role", {}).get("value", "")
             if node.get("ignored") or role not in CONTROLS or node.get("name", {}).get("value", "").strip():
                 continue

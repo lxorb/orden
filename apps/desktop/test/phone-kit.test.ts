@@ -341,6 +341,49 @@ function remembering(): { asked: number[]; gates: Record<string, number>; notes:
     notes: Record<string, number>
   }
 }
+const NAMING = `
+import json, sys, types
+
+api = types.ModuleType("playwright.sync_api")
+api.Page = type("Page", (), {"on": lambda self, event, handler: None})
+sys.modules["playwright"] = types.ModuleType("playwright")
+sys.modules["playwright.sync_api"] = api
+sys.path.insert(0, sys.argv[1])
+import phone_kit
+on = set()
+class Page(phone_kit.Page):
+    def send(self, method, params=None):
+        domain, asked = method.split(".")
+        (on.discard if asked == "disable" else on.add)(domain)
+        if method == sys.argv[2]:
+            raise RuntimeError("refused")
+        return {"nodes": [{"role": {"value": "button"}}, {"role": {"value": "button"}, "name": {"value": "Close"}}]}
+phone = phone_kit.Phone.__new__(phone_kit.Phone)
+phone.page = Page()
+try:
+    found = phone.unnamed()
+except RuntimeError:
+    found = None
+print(json.dumps({"found": found, "on": sorted(on)}))
+`
+function naming(refused = ''): { found: string[] | null; on: string[] } {
+  return JSON.parse(execFileSync('python3', ['-c', NAMING, E2E, refused], { encoding: 'utf8' })) as {
+    found: string[] | null
+    on: string[]
+  }
+}
+describe('what a phone drive leaves behind in the page it looks at (lxorb/orden-issues#2346)', () => {
+  test('looking for controls without a name leaves the accessibility tree off, also when the page refuses it', () => {
+    expect(naming()).toEqual({ found: ['button'], on: [] })
+    expect(naming('Accessibility.getFullAXTree')).toEqual({ found: null, on: [] })
+  })
+  test('the accessibility tree is asked for in one place, which turns it off again', () => {
+    const drives = ['phone_kit', 'notes-phone', 'chat-phone', 'todo-phone', 'track-phone']
+    const text = drives.map((one) => readFileSync(join(E2E, `${one}.py`), 'utf8')).join('\n')
+    expect(text.match(/"\w+\.enable"/g)).toEqual(['"Accessibility.enable"'])
+    expect(text.match(/Accessibility\.getFullAXTree/g)).toHaveLength(1)
+  })
+})
 describe('what a phone drive measures at night (#2286)', () => {
   const asked = {
     memory: [
