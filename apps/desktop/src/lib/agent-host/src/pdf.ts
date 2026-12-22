@@ -1,5 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
 import { isPdfTarget } from '@orden/markdown/links'
+import type { Reached } from '../../platform/src/api'
 import { readable } from '../../reader-verbs/src/api'
 import type { AgentAnswer } from '../../automation/src/api'
 import {
@@ -31,7 +32,7 @@ import {
 import { pagesAsked, quadsOver, quoteIn, type Run, runsOf } from './pdf-text'
 
 const MOST_CHARACTERS = 200_000
-async function pdfOf(call: Call): Promise<{ place: Place; relative: string; path: string }> {
+async function pdfOf(call: Call): Promise<{ place: Place; relative: string; path: Reached }> {
   if (maybe(call, 'tab') !== null) {
     const { place, relative } = namedTab(call, ['pdf'], 'a PDF')
     if (relative === null) throw new Refused('by_hand', 'that PDF is outside every space')
@@ -45,7 +46,7 @@ async function pdfOf(call: Call): Promise<{ place: Place; relative: string; path
   if (!isPdfTarget(relative)) throw new Refused('bad_arguments', `${relative} is not a PDF`)
   return { place, relative, path: await readable(call, onDisk(place, relative), relative) }
 }
-async function opened(path: string) {
+async function opened(path: Reached) {
   return openDocument(path).catch(() => {
     throw new Refused('failed', 'that PDF could not be read')
   })
@@ -127,7 +128,7 @@ function colourOf(said: unknown): number {
   const at = Math.floor(Number(said))
   return Number.isInteger(at) && at >= 0 && at < COLOURS.length ? at : 0
 }
-async function markOf(call: Call, path: string): Promise<Highlight> {
+async function markOf(call: Call, path: Reached): Promise<Highlight> {
   const quote = need(call, 'quote')
   const asked = Number(call.args.page)
   const colour = colourOf(call.args.colour)

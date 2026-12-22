@@ -28,31 +28,35 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return held.desktop
   },
 }))
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
-  svgToPng: async (svg: string, _width: number, _height: number, under: (() => unknown) | null = null) => {
-    held.drawn.push(svg)
-    held.under.push(under ? await under() : null)
-    return new Uint8Array([1])
-  },
-  cssColour: (colour: string) => colour,
-  sharpness: (_width: number, _height: number, wanted: number) => wanted,
-  paperIsLocked: () => Promise.resolve(held.locked),
-  paperBytesOf: (at: unknown) => {
-    held.at.push(at)
-    return Promise.resolve(held.bytes)
-  },
-  paperPicture: (at: unknown, number: number) => {
-    held.asked.push(number)
-    held.at.push(at)
-    return Promise.resolve(number <= 2 ? PIXEL : null)
-  },
-  paperUnder: (at: unknown, number: number) => {
-    held.asked.push(number)
-    held.at.push(at)
-    return Promise.resolve(number <= 2 ? { width: 1, page: number } : null)
-  },
-}))
+vi.mock('../../pdf/src/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../pdf/src/api')>()
+  return {
+    ...real,
+    svgToPng: async (svg: string, _width: number, _height: number, under: (() => unknown) | null = null) => {
+      held.drawn.push(svg)
+      held.under.push(under ? await under() : null)
+      return new Uint8Array([1])
+    },
+    cssColour: (colour: string) => colour,
+    sharpness: (_width: number, _height: number, wanted: number) => wanted,
+    paperIsLocked: () => Promise.resolve(held.locked),
+    paperBytesOf: async (...[at, reach]: Parameters<typeof real.paperBytesOf>) => {
+      if (!(await real.paperInReach(at, reach))) return null
+      held.at.push(at)
+      return held.bytes
+    },
+    paperPicture: (at: unknown, number: number) => {
+      held.asked.push(number)
+      held.at.push(at)
+      return Promise.resolve(number <= 2 ? PIXEL : null)
+    },
+    paperUnder: (at: unknown, number: number) => {
+      held.asked.push(number)
+      held.at.push(at)
+      return Promise.resolve(number <= 2 ? { width: 1, page: number } : null)
+    },
+  }
+})
 const offered = vi.hoisted(() => [] as string[])
 vi.mock('@tauri-apps/plugin-dialog', () => ({
   save: (asked: { defaultPath: string }) => {

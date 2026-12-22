@@ -10,11 +10,14 @@ interface Held {
 const heldAt = (path: string) => invoke<Held | null>('held_at', { path }).catch(() => null)
 const inItsSpace = (held: Held | null): held is Held =>
   typeof held?.path === 'string' && samePath(held.written ?? null, held.root ?? null)
-export async function reachedAt(reach: Reach, path: string): Promise<string | null> {
-  if (reach === EVERYWHERE) return path
+declare const made: unique symbol
+export type Reached = string & { readonly [made]: true }
+export const forReader = (path: string) => path as Reached
+export async function reachedAt(reach: Reach, path: string): Promise<Reached | null> {
+  if (reach === EVERYWHERE) return forReader(path)
   if (!reach(path)) return null
   const held = await heldAt(path)
-  return inItsSpace(held) && reach(held.path) ? held.path : null
+  return inItsSpace(held) && reach(held.path) ? (held.path as Reached) : null
 }
 export async function staysInItsSpace(path: string): Promise<boolean> {
   return !isNative || inItsSpace(await heldAt(path))

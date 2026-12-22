@@ -34,17 +34,17 @@ import {
 } from '../../agent-verbs/src/api'
 import { heldIndex, indexOf } from './links'
 import { openFile } from './reader-view'
-import { createFile, fileKindOf } from './new-files'
+import { createFile, fileKindOf, taken } from './new-files'
 import { readable, seen } from '../../reader-verbs/src/api'
-import { at, judgedNote, type Named, noteEdited, noteWritten, writing, type Writing } from './written'
+import { at, type Judged, judgedNote, type Named, noteEdited, noteWritten, writing, type Writing } from './written'
 import { notes } from './docs'
 import { pictureWritten } from '@orden/markdown/pictures-written'
 import { carryPictures, type Carried, givenPicture, moved, pictured, pictureNotes } from './pictures'
 
-export async function noteOf(call: Call): Promise<Named> {
+export async function noteOf(call: Call): Promise<Judged> {
   const named = noteNamed(call, false)
-  if (named.tab === undefined) await readable(call, onDisk(named.place, named.relative), named.relative)
-  return named
+  if (named.tab !== undefined) return { ...named, reached: null }
+  return { ...named, reached: await readable(call, onDisk(named.place, named.relative), named.relative) }
 }
 export function noteWriting(call: Call): Promise<Writing> {
   return writing(call, noteNamed(call, true))
@@ -96,9 +96,9 @@ function namedOnce(call: Call, relative: string | null): void {
 function notePathOf(named: Named): string | null {
   return named.tab === undefined || named.relative ? onDisk(named.place, named.relative) : null
 }
-async function picturesFor(named: Named, texts: string[]): Promise<Carried> {
+async function picturesFor(named: Judged, texts: string[]): Promise<Carried> {
   if (!pictured(texts)) return { moved: new Map(), waiting: [] }
-  const read = await notes.readNote(at(named), ['text']).catch(() => null)
+  const read = await notes.readNote(at(named), named.reached, ['text']).catch(() => null)
   return carryPictures(named.place, notePathOf(named), texts, read?.text ?? '')
 }
 const PICTURED = ['replace', 'insert_before', 'insert_after'] as const
@@ -134,7 +134,7 @@ function wordsSent(call: Call): string | null {
 export async function readNote(call: Call): Promise<AgentAnswer> {
   const named = await noteOf(call)
   const { place, relative } = named
-  const read: NoteRead = await notes.readNote(at(named), call.args.include)
+  const read: NoteRead = await notes.readNote(at(named), named.reached, call.args.include)
   if (!place.open && (read.links !== undefined || read.backlinks !== undefined)) {
     const index = await indexOf(place)
     const path = onDisk(place, relative)
@@ -271,7 +271,7 @@ export async function setProperty(call: Call): Promise<AgentAnswer> {
     return done({ path: relative, key: own, value: kept, changed: true })
   }
   for (let tries = 0; ; tries++) {
-    const read = await notes.readNote(at(named), ['text'])
+    const read = await notes.readNote(at(named), named.reached, ['text'])
     const words = read.text ?? ''
     const edit = frontMatterEdit(words, key, value)
     if (!edit) return done({ path: relative, key, value, changed: false, rev: read.rev })
@@ -290,7 +290,7 @@ export async function setTask(call: Call): Promise<AgentAnswer> {
   const { relative } = note
   if (typeof call.args.done !== 'boolean') throw new Refused('bad_arguments', 'set_task takes done as true or false')
   const wanted = flag(call, 'done')
-  const read = await notes.readNote(at(note), ['text', 'tasks'])
+  const read = await notes.readNote(at(note), note.reached, ['text', 'tasks'])
   const row = taskIn(read.tasks ?? [], call.args.at)
   if (row.done === wanted) return done({ path: relative, rev: read.rev, changed: false })
   const line = (read.text ?? '').split('\n')[row.line] ?? ''
@@ -307,7 +307,7 @@ export async function createNote(call: Call): Promise<AgentAnswer> {
   const kind = fileKindOf(call)
   if (kind !== 'note') return createFile(call, placeOf(call), kind, made)
   const { place, relative } = judgedNote(await notePathWriting(call))
-  if ((await workspace.noteText(onDisk(place, relative))) !== null) {
+  if (await taken(onDisk(place, relative))) {
     throw new Refused('exists', `${relative} is already there, and nothing is written over`)
   }
   const question = await asked(call, null, `Make ${shownPath(relative)} in ${place.space.name}`)
@@ -335,12 +335,12 @@ export function madeOrChanged<Made, Changed>(
     late,
     (go) => inTurnAt(path, go),
     async () => {
-      const there = (await workspace.noteText(path)) !== null
+      const there = await taken(path)
       inTime()
       if (there) return change()
       return make().catch(async (error: unknown) => {
         const came = error instanceof Refused && error.code === 'exists'
-        if (!came || (await workspace.noteText(path)) === null) throw error
+        if (!came || !(await taken(path))) throw error
         inTime()
         return change()
       })
@@ -374,4 +374,4 @@ export async function made(place: Place, relative: string, sent: string, open: C
   sync.nudge()
   return { path: relative, created: true }
 }
-export { at, type Named } from './written'
+export { at } from './written'

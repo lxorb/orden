@@ -11,8 +11,7 @@ import {
   writeBase,
 } from '@orden/bases/agent'
 import type { AgentAnswer } from '../../automation/src/api'
-import { onDisk as there, folderOf, nameOf } from '../../platform/src/api'
-import { workspace } from '../../workspace/src/api'
+import { folderOf, nameOf } from '../../platform/src/api'
 import { DocError } from '../../agent-docs/src/api'
 import {
   asked,
@@ -33,6 +32,7 @@ import {
 import { inTurn } from '../../agent-docs/src/api'
 import { noteWords, readerBases, readerTodos, unlocked } from '../../reader-verbs/src/api'
 import { at, made, noteWriting } from './notes'
+import { taken } from './new-files'
 import { fileWritten, judgedNote, noteWritten, writing, type Writing } from './written'
 import { notes } from './docs'
 
@@ -71,7 +71,8 @@ function writableNote(call: Call, path: string) {
 }
 async function rewritten<T>(call: Call, note: Writing, work: (text: string) => { text: string; said: T }): Promise<T> {
   for (let tries = 0; ; tries++) {
-    const read = await notes.readNote(at(judgedNote(note)), ['text'])
+    const judged = judgedNote(note)
+    const read = await notes.readNote(at(judged), judged.reached, ['text'])
     const { text, said } = work(read.text ?? '')
     if (text === read.text) return said
     try {
@@ -92,7 +93,7 @@ async function freePath(place: Place, folder: string, name: string): Promise<str
     const file = counter === 1 ? `${name}.md` : `${name} ${counter}.md`
     const relative = folder ? `${folder}/${file}` : file
     const path = onDisk(place, relative)
-    if ((await workspace.noteText(path)) === null && !(await there(path))) return relative
+    if (!(await taken(path))) return relative
   }
   throw new Refused('exists', `${name} is taken a hundred times over in ${folder || 'the space'}`)
 }

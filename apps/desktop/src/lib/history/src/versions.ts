@@ -1,5 +1,5 @@
 import { account, api } from '../../accounts/src/api'
-import { sha256, invoke } from '../../platform/src/api'
+import { sha256, invoke, type Reached } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 
 interface Snapshot {
@@ -56,7 +56,7 @@ export async function versionsOf(path: string): Promise<Version[]> {
     .map((one) => ({ at: one.at, size: one.size, path: null, by: one.by }))
   return [...here, ...fromAccount].sort((one, other) => other.at - one.at)
 }
-export async function versionText(version: Version, notePath: string): Promise<string> {
+export async function versionText(version: Version, notePath: Reached): Promise<string> {
   if (version.path !== null) {
     return await invoke<string>('read_snapshot', { path: version.path, notePath })
   }

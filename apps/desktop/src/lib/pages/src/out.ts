@@ -284,7 +284,7 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
   const papers = new Set(pages.map((page) => page.file).filter((one): one is string => !!one))
   const source = papers.size === 1 ? [...papers][0] : null
   const at = source ? { file: source, note: out.path, root: out.root, shared: out.shared ?? null } : null
-  const bytes = at && (await paperInReach(at, out.reach)) ? await paperBytesOf(at) : null
+  const bytes = at && (await paperBytesOf(at, out.reach))
   const opened = bytes ? await PDFDocument.load(bytes, { ignoreEncryption: true }) : null
   if (opened?.isEncrypted) {
     saidLocked()

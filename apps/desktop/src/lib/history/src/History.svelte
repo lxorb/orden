@@ -3,7 +3,7 @@
   import { closeOnBack, Cross, overlays, scrollbar } from '../../ui-kit/src/api'
   import { recovery } from './recovery.svelte'
   import { pageLock } from '../../page-lock/src/api'
-  import { fade, LAYER } from '../../platform/src/api'
+  import { fade, forReader, LAYER } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
   import type { Tab } from '../../documents/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -88,7 +88,7 @@
       return
     }
     let current = true
-    const path = tab?.path ?? ''
+    const path = forReader(tab?.path ?? '')
     void Promise.all([versionText(standsAt, path), prior ? versionText(prior, path).catch(() => null) : null])
       .then(([text, was]) => {
         if (current) shown = { text, blocks: marked(was, text), of: tab ?? null }

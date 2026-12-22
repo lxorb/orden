@@ -106,7 +106,7 @@
   import { freshId, type InkPoint, type InkStroke, type Pattern, type Spacing } from '@orden/markdown/canvas'
   import { copyText, tick } from '../../ui-controls/src/api'
   import { pageAt, reshaped } from '@orden/markdown/pages'
-  import { samePath } from '../../platform/src/api'
+  import { forReader, samePath } from '../../platform/src/api'
   import {
     type Highlight,
     loadHighlights,
@@ -398,7 +398,7 @@
     if (!path) return
     follows(marksFromOutside(path))
     let mine = true
-    void loadHighlights(path).then((sheet) => {
+    void loadHighlights(forReader(path)).then((sheet) => {
       if (mine) store.marks = sheet.highlights
     })
     return () => {

@@ -1,8 +1,8 @@
-import { log, invoke } from '../../platform/src/api'
+import { log, invoke, type Reached } from '../../platform/src/api'
 import { writeHighlights } from '../../file-writes/src/api'
 import { frozen, type Held, leftAlone, readSheet, type Sheet, writeSheet } from './highlights'
 
-export async function loadHighlights(path: string): Promise<Sheet> {
+export async function loadHighlights(path: Reached): Promise<Sheet> {
   const text = await invoke<string>('read_highlights', { path }).catch((error: unknown) => {
     log('warn', `highlights: ${path} - ${String(error)}`)
     return null
@@ -10,7 +10,7 @@ export async function loadHighlights(path: string): Promise<Sheet> {
   return text === null ? leftAlone('unreadable') : readSheet(text)
 }
 const turns = new Map<string, Promise<unknown>>()
-export function editHighlights(path: string, change: (sheet: Sheet) => Sheet): Promise<Sheet | Held> {
+export function editHighlights(path: Reached, change: (sheet: Sheet) => Sheet): Promise<Sheet | Held> {
   const turn = (turns.get(path) ?? Promise.resolve())
     .catch(() => undefined)
     .then(async () => {

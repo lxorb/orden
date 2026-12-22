@@ -1,6 +1,6 @@
 import { isPagesTarget, isPdfTarget } from '@orden/markdown/links'
 import { holderOf } from '@orden/markdown/pages'
-import { pathKey, invoke, breathe, mark } from '../../platform/src/api'
+import { forReader, pathKey, invoke, breathe, mark } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import type { Entry } from '@orden/contracts'
 import { openDocument, textOf } from './document'
@@ -49,7 +49,7 @@ export async function readPapers(root: string, files: readonly Entry[], tree: En
   if (reading !== root || sparing()) return
   for (const paper of papers) {
     if (reading !== root) return
-    if (await paperText(paper.path, paper.modified)) continue
+    if (await paperText(forReader(paper.path), paper.modified)) continue
     await readOne(paper)
     await writePapers()
     await breathe()
@@ -71,7 +71,7 @@ export async function heldPapers(root: string, files: readonly Entry[]): Promise
   return out
 }
 async function readOne(paper: Entry): Promise<void> {
-  const held = await openDocument(paper.path).catch(() => null)
+  const held = await openDocument(forReader(paper.path)).catch(() => null)
   if (!held) return
   try {
     paperOpened(paper.path, held.hash, paper.modified)

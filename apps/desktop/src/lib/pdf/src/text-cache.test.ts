@@ -23,9 +23,10 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 const { forgetPaperText, keepAtMost, keepPaperText, paperFiles, paperText, paperTextOf, textWork } =
   await import('./text-cache')
+const { forReader } = await import('../../platform/src/api')
 const A_PAPER = 100
 const ALL_PAPERS = 400
-const PAPER = '/space/papers/Ink.pdf'
+const PAPER = forReader('/space/papers/Ink.pdf')
 function pages(count: number, each = 20): [number, string][] {
   return Array.from({ length: count }, (_unused, index) => [index + 1, 'ink '.repeat(each / 4)])
 }

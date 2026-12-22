@@ -1,3 +1,4 @@
+import { EVERYWHERE } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
@@ -89,8 +90,17 @@ class Sheet {
 }
 const gpu = vi.hoisted(() => ({ now: 0 }))
 vi.mock('../../repaints/src/api', () => ({ repaints: gpu }))
-const { closeUpOf, densityFor, forgetPaper, holdPaper, PapersHeld, paperEdition, paperOf, paperRewritten } =
-  await import('./paper')
+const {
+  closeUpOf,
+  densityFor,
+  forgetPaper,
+  holdPaper,
+  PapersHeld,
+  paperBytesOf,
+  paperEdition,
+  paperOf,
+  paperRewritten,
+} = await import('./paper')
 const AT = { file: 'Thick.pages.pdf', note: '/s/Thick.pages', root: '/s' }
 async function drawNext() {
   await settle()
@@ -107,6 +117,15 @@ afterEach(async () => {
   forgetPaper(AT)
   while (held.release.length) await drawNext()
   vi.unstubAllGlobals()
+})
+test('the bytes of a paper are given only where the reach holds it', async () => {
+  held.bytes = Promise.resolve(new Uint8Array([1]))
+  try {
+    expect(await paperBytesOf(AT, () => false)).toBeNull()
+    expect(await paperBytesOf(AT, EVERYWHERE)).toEqual(new Uint8Array([1]))
+  } finally {
+    held.bytes = null
+  }
 })
 describe('the pages of a paper', () => {
   test('are drawn again once the GPU was lost, as the pictures kept of them are blank', async () => {

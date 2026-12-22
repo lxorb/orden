@@ -119,7 +119,7 @@ const workspace = {
 vi.mock('../src/lib/workspace/src/api', () => ({ workspace, agentMarks: { on: {} } }))
 let answer: Record<string, unknown> = { status: 'ok', result: {} }
 const asked: { command: string; args: Record<string, unknown> }[] = []
-const others = new Set(['/s/Work/Report.pages.pdf'])
+const others = new Set(['/s/Work/Report.pages.pdf', '/s/Work/Plan.md'])
 vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
@@ -682,9 +682,9 @@ describe('a file of every kind', () => {
 describe('a note and a canvas, by their tab', () => {
   test('a file tab is read as its path; a draft by the tab', async () => {
     await call('read_note', { tab: 'n1' })
-    expect(docs.readNote).toHaveBeenLastCalledWith({ path: 'Plan.md', space: 'work' }, undefined)
+    expect(docs.readNote).toHaveBeenLastCalledWith({ path: 'Plan.md', space: 'work' }, '/s/Work/Plan.md', undefined)
     await call('read_note', { tab: 'd1' })
-    expect(docs.readNote).toHaveBeenLastCalledWith({ path: '', space: 'work', tab: 'd1' }, undefined)
+    expect(docs.readNote).toHaveBeenLastCalledWith({ path: '', space: 'work', tab: 'd1' }, null, undefined)
     expect(await call('read_note', { tab: 'c1' })).toMatchObject({ code: 'bad_arguments' })
     expect(await call('read_note', { tab: 'nope' })).toMatchObject({ code: 'no_such_tab' })
   })
@@ -692,6 +692,7 @@ describe('a note and a canvas, by their tab', () => {
     await call('read_note', { tab: 'scratchpad' })
     expect(docs.readNote).toHaveBeenLastCalledWith(
       { path: 'Scratchpad.md', space: 'work', tab: 'scratchpad' },
+      null,
       undefined,
     )
     await call('write_note', { tab: 'scratchpad', content: 'jotted' })
@@ -714,9 +715,9 @@ describe('a note and a canvas, by their tab', () => {
     }
     expect(docs.readNote).not.toHaveBeenCalled()
     await call('read_note', { path: 'Plan.md', tab: 'n1' })
-    expect(docs.readNote).toHaveBeenLastCalledWith({ path: 'Plan.md', space: 'work' }, undefined)
+    expect(docs.readNote).toHaveBeenLastCalledWith({ path: 'Plan.md', space: 'work' }, '/s/Work/Plan.md', undefined)
     await call('read_note', { path: 'Plan', tab: 'n1' })
-    expect(docs.readNote).toHaveBeenLastCalledWith({ path: 'Plan.md', space: 'work' }, undefined)
+    expect(docs.readNote).toHaveBeenLastCalledWith({ path: 'Plan.md', space: 'work' }, '/s/Work/Plan.md', undefined)
   })
   test('a canvas drawn and never saved is read and edited by its tab, on the surface', async () => {
     expect(await call('read_canvas', { tab: 'c1' })).toMatchObject({

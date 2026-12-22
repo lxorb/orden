@@ -207,5 +207,5 @@ export function keyboardOutOfPages(): void {
 }
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')
-export { reachedAt, staysInItsSpace } from './reached'
+export { forReader, type Reached, reachedAt, staysInItsSpace } from './reached'
 export { invoke, invokeArriving, WRITES } from './writes'

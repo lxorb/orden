@@ -24,7 +24,7 @@ import {
   writableAt,
 } from '../../agent-verbs/src/api'
 import { indexOf } from './links'
-import { readable, unlocked, unlockedAll } from '../../reader-verbs/src/api'
+import { readable, unlocked, unlockedAll, wordsAt } from '../../reader-verbs/src/api'
 import { inFlight as moving } from '../../file-ops/src/api'
 import { readersView } from './reader-view'
 
@@ -135,8 +135,8 @@ export async function trashFile(call: Call): Promise<AgentAnswer> {
   unlockedAll(path, relative)
   const rev = maybe(call, 'if_rev')
   if (rev !== null && !entry.is_dir) {
-    await readable(call, path, relative)
-    const words = await workspace.noteText(path)
+    const reached = await readable(call, path, relative)
+    const words = workspace.documentAt(path)?.text ?? (await wordsAt(reached, relative))
     if (words === null || revOf(words.replace(/\r\n?/g, '\n')) !== rev) {
       throw new Refused('rev_changed', `${relative} has changed since it was read`)
     }

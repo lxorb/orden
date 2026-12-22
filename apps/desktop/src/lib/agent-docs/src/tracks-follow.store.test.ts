@@ -14,6 +14,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 const docs = await import('./index')
+const { forReader } = await import('../../platform/src/api')
 async function fresh(files: Record<string, string>) {
   await workspace.writesSettled()
   d.reset()
@@ -24,6 +25,11 @@ async function fresh(files: Record<string, string>) {
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
 }
+test('a note is read only by the path the gate answered, and not at all where it answered none', async () => {
+  await fresh({ '/s/n.md': 'words\n' })
+  await expect(docs.notes.readNote({ path: 'n.md' }, null)).rejects.toMatchObject({ code: 'no_such_note' })
+  expect(await docs.notes.readNote({ path: 'n.md' }, forReader('/s/n.md'), ['text'])).toMatchObject({ text: 'words\n' })
+})
 describe('a draft an agent wrote in, given its place', () => {
   test('its edits go on under the file, and can be taken back', async () => {
     await fresh({})

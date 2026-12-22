@@ -549,14 +549,17 @@ vi.mock('../src/lib/history/src/api', async (importOriginal) => ({
 vi.mock('../src/lib/sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 const openDocument = vi.hoisted(() => vi.fn((_path: string) => Promise.reject(new Error('no PDF here'))))
 const papersRead = vi.hoisted(() => [] as string[])
-vi.mock('../src/lib/pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/pdf/src/api')>()),
-  openDocument,
-  paperBytesOf: (at: { file: string }) => {
-    papersRead.push(at.file)
-    return Promise.resolve(null)
-  },
-}))
+vi.mock('../src/lib/pdf/src/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/lib/pdf/src/api')>()
+  return {
+    ...real,
+    openDocument,
+    paperBytesOf: async (...[at, reach]: Parameters<typeof real.paperBytesOf>) => {
+      if (await real.paperInReach(at, reach)) papersRead.push(at.file)
+      return null
+    },
+  }
+})
 vi.mock('../src/lib/terminal/src/shells.svelte', () => ({
   shells: { ask: () => Promise.resolve([]), chosen: { id: 'pwsh', name: 'PowerShell' } },
 }))

@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import workerUrl from './pdf-worker?worker&url'
 import { door } from '@orden/markdown/door'
-import { fileBytes, mark, sha256, whenQuiet } from '../../platform/src/api'
+import { fileBytes, forReader, mark, type Reached, sha256, whenQuiet } from '../../platform/src/api'
 import { PDF_TO_CSS } from './pages'
 import { decodesImages } from './engine'
 
@@ -81,7 +81,7 @@ export function lentMoved(from: string, to: string) {
   clearTimeout(held.timer)
   lend(to, held.opened)
 }
-export async function openDocument(path: string): Promise<OpenPdf> {
+export async function openDocument(path: Reached): Promise<OpenPdf> {
   const held = lent.get(path)
   if (held) {
     lent.delete(path)
@@ -111,7 +111,7 @@ export async function pageSizes(from: string | Uint8Array): Promise<{ width: num
       await opened.close().catch(() => undefined)
     }
   }
-  const opened = await openDocument(from)
+  const opened = await openDocument(forReader(from))
   try {
     const sizes = await sizesOf(opened.doc)
     lend(from, opened)

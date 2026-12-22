@@ -5,7 +5,6 @@ export {
   bytesAt,
   noteWords,
   pathInReach,
-  type Reached,
   readable,
   seen,
   unlocked,

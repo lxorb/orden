@@ -1,6 +1,14 @@
 import { absurd, EVERYWHERE, type Reach } from '@orden/contracts'
 import { holds } from '../../automation/src/api'
-import { fileBytes, foldedPath, invoke, lookThrough, reachedAt, spaceHolding } from '../../platform/src/api'
+import {
+  fileBytes,
+  foldedPath,
+  invoke,
+  lookThrough,
+  type Reached,
+  reachedAt,
+  spaceHolding,
+} from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Reaching, reachesSpace } from './places'
@@ -28,13 +36,11 @@ export const agentReach =
   (call: Reaching): Reach =>
   (path) =>
     foldedPath(path) === path && pathInReach(call, path) && seen(path)
-declare const made: unique symbol
-export type Reached = string & { readonly [made]: true }
 export async function readable(call: Reaching, path: string, shown: string): Promise<Reached> {
   unlocked(path, shown)
   const real = await reachedAt(call.caller.agent === null ? EVERYWHERE : agentReach(call), path)
   if (real === null) throw new Refused('not_found', `there is no ${shown}`)
-  return real as Reached
+  return real
 }
 export async function wordsAt(path: Reached, shown: string): Promise<string | null> {
   const read = await lookThrough(invoke, path)

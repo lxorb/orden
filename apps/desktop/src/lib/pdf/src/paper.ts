@@ -11,6 +11,7 @@ import {
   fileBytes,
   fileThere,
   foldedPath,
+  forReader,
   pathKey,
   placesOf,
   reachedAt,
@@ -262,7 +263,7 @@ async function opened(at: PaperAt): Promise<{ pdf: OpenPdf; path: string | null;
   let last: unknown = new Error(`${at.file} is nowhere this space can read`)
   for (const path of places) {
     try {
-      return { pdf: await openDocument(path), path }
+      return { pdf: await openDocument(forReader(path)), path }
     } catch (error) {
       last = error
     }
@@ -274,7 +275,8 @@ async function opened(at: PaperAt): Promise<{ pdf: OpenPdf; path: string | null;
   }
   throw last instanceof Error ? last : new Error(String(last))
 }
-export async function paperBytesOf(at: PaperAt): Promise<Uint8Array | null> {
+export async function paperBytesOf(at: PaperAt, reach: Reach): Promise<Uint8Array | null> {
+  if (!(await paperInReach(at, reach))) return null
   for (const path of paperPlaces(at.file, at.note, at.root)) {
     const bytes = await fileBytes(path).catch(() => null)
     if (bytes) return bytes

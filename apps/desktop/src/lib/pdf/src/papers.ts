@@ -4,7 +4,7 @@ import { type Hit, Matcher } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
 import type { PapersHeld } from '@orden/scan/search/warmth'
 import { unawaited } from '@orden/contracts'
-import { folderOf, pathKey, pathKeys, afterQuiet } from '../../platform/src/api'
+import { folderOf, forReader, pathKey, pathKeys, afterQuiet } from '../../platform/src/api'
 import { forgetPaperText, keepPaperText, paperFiles, paperText, paperTextOf } from './text-cache'
 
 interface Paper {
@@ -130,7 +130,7 @@ export async function papersFor(root: string): Promise<void> {
           unawaited(forgetPaperText(file.path))
           continue
         }
-        const record = await paperText(file.path)
+        const record = await paperText(forReader(file.path))
         if (!record) continue
         const stamp = listedAt(root, file.path)
         if (stamp !== undefined && record.modified !== stamp) continue
@@ -190,7 +190,7 @@ export function paperMoved(from: string, to: string): void {
 async function moveStored(from: string, to: string, moved: ReadonlySet<string>): Promise<void> {
   for (const file of await paperFiles()) {
     if (moved.has(file.path) || !under(file.path, from)) continue
-    const record = await paperText(file.path)
+    const record = await paperText(forReader(file.path))
     const there = to + file.path.slice(from.length)
     if (record && !held.has(there)) await keepPaperText({ ...record, path: there })
     await forgetPaperText(file.path)

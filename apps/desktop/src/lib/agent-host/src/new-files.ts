@@ -55,6 +55,8 @@ async function firstWords(call: Call, kind: Exclude<FileKind, 'note'>, name: str
     }
   }
 }
+export const taken = async (path: string): Promise<boolean> =>
+  workspace.documentAt(path) !== null || (await exists(path))
 export async function createFile(
   call: Call,
   place: Place,
@@ -66,7 +68,7 @@ export async function createFile(
   if (!canWriteAt(path)) {
     throw new Refused('read_only', `${place.space.name} is shared with you to read`)
   }
-  if ((await workspace.noteText(path)) !== null) {
+  if (await taken(path)) {
     throw new Refused('exists', `${relative} is already there, and nothing is written over`)
   }
   const paper = pairOf(path)

@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
+import type { Reach } from '@orden/contracts'
 import { expect, expectTypeOf, test } from 'vitest'
 import type { Writing } from '../src/lib/agent-host/src/api'
-import type { Reached } from '../src/lib/reader-verbs/src/api'
+import type { Reached } from '../src/lib/platform/src/api'
 import { code, SOURCE, walk } from './files'
 
 const READS =
-  /\b(?:read_note|read_file|read_asset|fileBytes)\b|\bimport\s*\{[^}]*\b(?:readText|look|lookThrough)\b[^}]*\}\s*from\s*['"](?:\.\.\/)+platform\/src\/api['"]|\bimport\s*\*\s*as\s+\w+\s+from\s*['"](?:\.\.\/)+platform\/src\/api['"]|from\s*['"](?:\.\.\/)+platform\/src\/note-files['"]/
+  /\b(?:read_note|read_file|read_asset|read_snapshot|read_highlights|read_paper_text|fileBytes|workspace\.noteText|forReader|EVERYWHERE)\b|\bimport\s*\{[^}]*\b(?:readText|look|lookThrough)\b[^}]*\}\s*from\s*['"](?:\.\.\/)+platform\/src\/api['"]|\bimport\s*\*\s*as\s+\w+\s+from\s*['"](?:\.\.\/)+platform\/src\/api['"]|from\s*['"](?:\.\.\/)+platform\/src\/note-files['"]/
 const GATE = 'lib/reader-verbs/src/guarded.ts'
 const KEPT = [
   {
@@ -18,6 +19,11 @@ const KEPT = [
     file: 'lib/agent-host/src/verbs.ts',
     line: '  read_note: readNote,',
     why: 'the name of the agent verb in the table, not the command',
+  },
+  {
+    file: 'lib/chats-client/src/view/host-here.ts',
+    line: '  noteText: (path) => workspace.noteText(path),',
+    why: 'the card of a note linked in a chat is drawn for the person',
   },
   {
     file: 'lib/terminal/src/images.ts',
@@ -127,10 +133,57 @@ test('an agent verb reads a file only through the gate that asks where the file 
     `import { readText } from '../../platform/src/api'`,
     `import * as platform from '../../platform/src/api'`,
     `import { look } from '../../platform/src/note-files'`,
+    'const words = await workspace.noteText(path)',
+    'const held = await openDocument(forReader(path))',
+    'const real = await reachedAt(EVERYWHERE, path)',
   ]) {
     const looked = (path: string) => (path === host ? `${brought}\n${source(path)}` : source(path))
     expect(readsPastTheGate(looked)).toEqual([host])
   }
+})
+const REGISTERED = /registerAgentVerbs\(/g
+const REGISTERED_FROM = /registerAgentVerbs\([^\n]*?import\(\s*'(\.{1,2}\/[^']+)'\s*\)/g
+function registered(source: (path: string) => string): { modules: string[]; unnamed: string[] } {
+  const modules: string[] = []
+  const unnamed: string[] = []
+  for (const file of walk(join(SOURCE, 'lib'), code, ['node_modules'])) {
+    const path = relative(SOURCE, file)
+    const text = source(path)
+    const named = [...text.matchAll(REGISTERED_FROM)].map((one) => moduleOf(join(dirname(path), one[1] ?? '')))
+    if ([...text.matchAll(REGISTERED)].length !== named.length) unnamed.push(path)
+    modules.push(...named)
+  }
+  return { modules: [...new Set(modules)].sort(), unnamed }
+}
+test('every module whose agent verbs are registered is in the gates’ scan', () => {
+  const source = (path: string) => readFileSync(join(SOURCE, path), 'utf8')
+  const missed = (read: (path: string) => string) => {
+    const scanned = new Set(agentCode(read).map(moduleOf))
+    return registered(source).modules.filter((one) => !scanned.has(one))
+  }
+  expect(registered(source).modules).toContain(moduleOf(WRITE_GATE))
+  expect(registered(source).unnamed).toEqual([])
+  expect(missed(source)).toEqual([])
+  const verbs = 'lib/time/src/agent.ts'
+  const hidden = (path: string) =>
+    path === verbs ? source(path).replace(/'(?:\.\.\/)+agent-verbs\/src\/api'/, "'./verbs-elsewhere'") : source(path)
+  expect(missed(hidden)).toEqual([moduleOf(verbs)])
+  const features = 'lib/features.ts'
+  const passed = (path: string) =>
+    path === features ? `${source(path)}\nregisterAgentVerbs(loadedElsewhere)` : source(path)
+  expect(registered(passed).unnamed).toEqual([features])
+})
+test('a read of a person’s file refuses a plain path', () => {
+  type Pdf = typeof import('../src/lib/pdf/src/api')
+  type History = typeof import('../src/lib/history/src/api')
+  type Docs = Awaited<ReturnType<(typeof import('../src/lib/agent-docs/src/api'))['agentDocs']>>['notes']
+  expectTypeOf<Parameters<Docs['readNote']>[1]>().toEqualTypeOf<Reached | null>()
+  expectTypeOf<Parameters<Pdf['openDocument']>[0]>().toEqualTypeOf<Reached>()
+  expectTypeOf<Parameters<Pdf['loadHighlights']>[0]>().toEqualTypeOf<Reached>()
+  expectTypeOf<Parameters<Pdf['editHighlights']>[0]>().toEqualTypeOf<Reached>()
+  expectTypeOf<Parameters<Pdf['paperText']>[0]>().toEqualTypeOf<Reached>()
+  expectTypeOf<Parameters<History['versionText']>[1]>().toEqualTypeOf<Reached>()
+  expectTypeOf<Parameters<Pdf['paperBytesOf']>[1]>().toEqualTypeOf<Reach>()
 })
 test('an agent verb writes over a file only through the gate that asks where the file really lies', () => {
   const source = (path: string) => readFileSync(join(SOURCE, path), 'utf8')

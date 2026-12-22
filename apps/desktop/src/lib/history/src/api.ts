@@ -1,4 +1,5 @@
 import { settingsWindow } from '@orden/contracts'
+import type { Reached } from '../../platform/src/api'
 import type { Version } from './versions'
 
 export { recovery, STORAGE_KEY as RECOVERY_KEY } from './recovery.svelte'
@@ -29,7 +30,7 @@ export interface Update {
 }
 export const loadHistory = () => import('./History.svelte')
 export const versionsOf = async (path: string): Promise<Version[]> => (await import('./versions')).versionsOf(path)
-export const versionText = async (version: Version, notePath: string): Promise<string> =>
+export const versionText = async (version: Version, notePath: Reached): Promise<string> =>
   (await import('./versions')).versionText(version, notePath)
 export const updatesOf = async (path: string): Promise<Update[]> => (await import('./updates')).updatesOf(path)
 export function importantOf(all: readonly Update[]): Update[] {

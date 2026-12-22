@@ -1,7 +1,7 @@
 import { portOf } from '@orden/contracts'
 import type { FileDrawing } from '@orden/editor'
 import { decodeTarget } from '@orden/markdown/links'
-import { nameOf, invoke, joinPath } from '../../platform/src/api'
+import { forReader, nameOf, invoke, joinPath } from '../../platform/src/api'
 
 export interface Drawn extends FileDrawing {
   root: string
@@ -81,7 +81,7 @@ function into(card: HTMLElement): HTMLElement {
 }
 async function paperPage(file: Drawn, width: number): Promise<HTMLCanvasElement | null> {
   const { openDocument, sheetFor } = await import('../../pdf/src/api')
-  const held = await openDocument(joinPath(file.root, file.path))
+  const held = await openDocument(forReader(joinPath(file.root, file.path)))
   try {
     const number = file.page ?? FIRST_PAGE
     if (number > held.doc.numPages) return null

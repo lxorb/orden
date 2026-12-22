@@ -1,7 +1,7 @@
 import { type Call, onDisk, type Place, writableAt, writerOf } from '../../agent-verbs/src/api'
 import { writeFile } from '../../file-writes/src/api'
-import { fileThere } from '../../platform/src/api'
-import { readable, type Reached, unlocked } from '../../reader-verbs/src/api'
+import { fileThere, type Reached } from '../../platform/src/api'
+import { readable, unlocked } from '../../reader-verbs/src/api'
 import { notes } from './docs'
 
 export interface Named {
@@ -9,7 +9,7 @@ export interface Named {
   relative: string
   tab?: string
 }
-interface Judged extends Named {
+export interface Judged extends Named {
   reached: Reached | null
 }
 export function at({ place, relative, tab }: Named) {

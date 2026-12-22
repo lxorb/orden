@@ -1,4 +1,4 @@
-import { isNumber, isRecord, isString, invoke } from '../../platform/src/api'
+import { isNumber, isRecord, isString, invoke, type Reached } from '../../platform/src/api'
 
 const A_PAPER = 2_000_000
 const ALL_PAPERS = 16_000_000
@@ -61,7 +61,7 @@ export async function paperFiles(): Promise<PaperFile[]> {
   if (!Array.isArray(found)) return []
   return found.filter(isPaperFile).sort((one, other) => one.size - other.size)
 }
-export async function paperText(path: string, modified?: number, hash?: string): Promise<PaperText | null> {
+export async function paperText(path: Reached, modified?: number, hash?: string): Promise<PaperText | null> {
   work.read += 1
   const text = await invoke<unknown>('read_paper_text', { path }).catch(() => '')
   if (!isString(text) || !text) return null

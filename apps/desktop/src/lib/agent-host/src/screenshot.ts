@@ -105,7 +105,7 @@ async function planeShot(call: Call): Promise<AgentAnswer> {
 async function noteShot(call: Call): Promise<AgentAnswer> {
   const look = lookAsked(call)
   const named = await noteOf(call)
-  const read = await notes.readNote(at(named), ['text'])
+  const read = await notes.readNote(at(named), named.reached, ['text'])
   const path = named.relative ? onDisk(named.place, named.relative) : null
   const pictures = portOf('export.notePicture')
   const note = { source: read.text ?? '', name: named.relative || 'Untitled.md', path }

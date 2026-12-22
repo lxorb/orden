@@ -9,7 +9,7 @@ vi.mock('../../workspace/src/api', () => ({
     spaces: [spaceA, spaceB],
     activeSpace: spaceA,
     tabs: [],
-    noteText: async () => null,
+    documentAt: () => null,
     loadTree: async () => undefined,
     spaceOf: () => 'a',
     webAddressOf: () => null,

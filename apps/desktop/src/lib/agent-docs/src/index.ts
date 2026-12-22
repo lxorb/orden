@@ -2,7 +2,7 @@ import { documentOf } from '@orden/editor'
 import { links } from '../../link-index/src/api'
 import { protection } from '../../protect/src/api'
 import { isScratchpad, pad } from '../../scratchpad/src/api'
-import { withinSpace, keepVersion, readText } from '../../platform/src/api'
+import { withinSpace, keepVersion, type Reached, readText } from '../../platform/src/api'
 import { theme } from '../../theme/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -21,6 +21,7 @@ import {
   writeNote,
 } from './edit'
 import type { Agent } from './presence'
+import { DocError } from './problem'
 import { type NoteRead, readNote } from './read'
 
 export type { Agent } from './presence'
@@ -35,7 +36,7 @@ workspace.fileOps.follow((op) => {
   return tracksCame(op.path, (path) => readText(path), op.putBack === true)
 })
 export interface NoteDocs {
-  readNote(at: NoteAt, include?: unknown): Promise<NoteRead>
+  readNote(at: NoteAt, reached: Reached | null, include?: unknown): Promise<NoteRead>
   editNote(agent: Agent, at: NoteAt, edits: unknown, ifRev?: string, deadline?: AbortSignal): Promise<NoteEdited>
   writeNote(agent: Agent, at: NoteAt, text: string, ifRev?: string, deadline?: AbortSignal): Promise<NoteEdited>
   undoAgent(agent: Agent, at: NoteAt): Promise<{ undone: number }>
@@ -74,7 +75,12 @@ async function padded(at: NoteAt): Promise<NoteAt> {
   return at.tab === SCRATCHPAD_TAB ? { ...at, pad: await (await pad()).where() } : at
 }
 export const notes: NoteDocs = {
-  readNote: async (at, include) => readNote(desk, await padded(at), include),
+  readNote: async (at, reached, include) => {
+    if (at.tab === undefined && reached === null) {
+      throw new DocError('no_such_note', at.path, `there is no note at ${at.path}`)
+    }
+    return readNote(desk, await padded(at), include)
+  },
   editNote: async (agent, at, edits, ifRev, deadline) =>
     editNote(desk, agent, await padded(at), edits, ifRev, deadline),
   writeNote: async (agent, at, text, ifRev, deadline) =>
