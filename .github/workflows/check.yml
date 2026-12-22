@@ -496,10 +496,12 @@ jobs:
         run: bash scripts/prune-caches.sh "$GITHUB_REF"
 
   report:
-    needs: [unstable, plan, test, lint, walks, smoke, rust, windows-probe, android-check, mobile-clippy, prune]
-    if: ${{ failure() && github.event_name == 'schedule' }}
+    needs: [unstable, plan, test, lint, walks, smoke, rust, windows-probe, android-check, mobile-clippy, prune, deploy]
+    if: ${{ failure() }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/nightly-report.yml
+    with:
+      issue: ${{ github.ref == 'refs/heads/main' && 1451 || 1528 }}
     secrets: inherit

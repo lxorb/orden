@@ -403,7 +403,7 @@ jobs:
 
   report:
     needs: [which, drives, native, pair, suites, web-tab, layouts, layers]
-    if: ${{ failure() && needs.which.outputs.go == 'true' && (needs.which.outputs.nightly == 'true' || inputs.report) }}
+    if: ${{ failure() && (github.event_name == 'schedule' || needs.which.outputs.nightly == 'true' || inputs.report) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

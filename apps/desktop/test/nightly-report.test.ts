@@ -9,17 +9,25 @@ const REPORTS = /uses: \.\/\.github\/workflows\/nightly-report\.yml|bash scripts
 const workflows = readdirSync(WORKFLOWS)
   .filter((name) => name.endsWith('.yml'))
   .map((name) => ({ name, text: readFileSync(join(WORKFLOWS, name), 'utf8') }))
-test('every nightly workflow says a failed night on lxorb/orden-issues#1528', () => {
-  const nightly = workflows.filter(({ text }) => /^on:[\s\S]*?^ {2}schedule:/m.test(text))
-  expect(nightly.map(({ name }) => name)).toContain('agents.yml')
-  expect(nightly.filter(({ text }) => !REPORTS.test(text)).map(({ name }) => name)).toEqual([])
+const reporting = workflows.filter(({ name, text }) => name !== 'nightly-report.yml' && REPORTS.test(text))
+const STARTED_ALONE = /^ {2}schedule:|^ {2}push:\n {4}(?:tags:|branches: .*\b(?:main|unstable)\b)/m
+test('the workflows that say a failed run are those a clock, a push to main, unstable or a tag, or another workflow starts (lxorb/orden-issues#2454)', () => {
+  const started = new Set(
+    workflows.flatMap(({ text }) =>
+      [...text.matchAll(/(?:gh workflow run|for workflow in|gh api -X POST) .*/g)].flatMap(
+        ([line]) => line.match(/[\w-]+\.yml/g) ?? [],
+      ),
+    ),
+  )
+  const alone = workflows.filter(
+    ({ name, text }) => started.has(name) || STARTED_ALONE.test(text.slice(0, text.indexOf('\njobs:\n'))),
+  )
+  expect(reporting.map(({ name }) => name)).toEqual(alone.map(({ name }) => name))
 })
-const UNSEEN_AT_NIGHT: Record<string, Record<string, string>> = {
-  'agents.yml': {
-    watch:
-      "${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}",
-  },
-  'check.yml': { deploy: "github.event_name == 'push' && github.ref == 'refs/heads/main'" },
+const WHEN: Record<string, string> = {
+  'drives.yml':
+    "${{ failure() && (github.event_name == 'schedule' || needs.which.outputs.nightly == 'true' || inputs.report) }}",
+  'phone.yml': "${{ failure() && github.event_name == 'push' }}",
 }
 const jobsOf = (text: string) => {
   const section = text.slice(text.indexOf('\njobs:\n') + 7)
@@ -30,9 +38,7 @@ const jobsOf = (text: string) => {
     }),
   )
 }
-test('the job that says a failed run waits for every job that can fail in it (lxorb/orden-issues#2299)', () => {
-  const reporting = workflows.filter(({ name, text }) => name !== 'nightly-report.yml' && REPORTS.test(text))
-  expect(reporting.map(({ name }) => name)).toContain('publish-mobile.yml')
+test('the job that says a failed run waits for every other job in it, and runs whenever one failed (lxorb/orden-issues#2299)', () => {
   for (const { name, text } of reporting) {
     const jobs = jobsOf(text)
     const reports = [...jobs].filter(([, job]) => REPORTS.test(job.text)).map(([job]) => job)
@@ -44,15 +50,21 @@ test('the job that says a failed run waits for every job that can fail in it (lx
       if (!waited.has(job)) next.push(...(jobs.get(job)?.needs ?? []))
       waited.add(job)
     }
-    const unseen = [...jobs.keys()].filter((job) => job !== reports[0] && !waited.has(job))
-    const never = UNSEEN_AT_NIGHT[name] ?? {}
-    expect(unseen, name).toEqual(Object.keys(never))
-    for (const [job, when] of Object.entries(never)) expect(jobs.get(job)!.when, `${name} ${job}`).toBe(when)
+    expect(
+      [...jobs.keys()].filter((job) => job !== reports[0] && !waited.has(job)),
+      name,
+    ).toEqual([])
+    expect(jobs.get(reports[0]!)!.when, name).toBe(WHEN[name] ?? '${{ failure() }}')
   }
-  const mobile = jobsOf(workflows.find(({ name }) => name === 'publish-mobile.yml')!.text)
-  const night = /^\$\{\{ (.*) \}\}$/.exec(mobile.get('gates')!.when)?.[1]
-  expect(night).toContain("github.event_name == 'workflow_dispatch'")
-  expect(mobile.get('told')!.when).toBe(`\${{ failure() && ${night} }}`)
+})
+test('a failed run on unstable, main or a tag is said, and a release says it on lxorb/orden-issues#1451 (lxorb/orden-issues#2454)', () => {
+  const textOf = (file: string) => workflows.find(({ name }) => name === file)!.text
+  expect(jobsOf(textOf('nightly-report.yml')).get('report')!.when).toBe(
+    "${{ github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}",
+  )
+  expect(textOf('publish-mobile.yml')).toContain("issue: ${{ startsWith(github.ref, 'refs/tags/') && 1451 || 1528 }}\n")
+  for (const file of ['release.yml', 'publish.yml', 'packaging-bump.yml'])
+    expect(textOf(file), file).toContain('issue: 1451\n')
 })
 test('no workflow writes to the issues of lxorb/orden, which has none since they moved to lxorb/orden-issues', () => {
   expect(

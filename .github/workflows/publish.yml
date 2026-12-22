@@ -286,3 +286,14 @@ jobs:
             }
           }
           exit 0
+
+  failed:
+    needs: [gate, winget, apt, rpm, scoop, homebrew, chocolatey]
+    if: ${{ failure() }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    with:
+      issue: 1451
+    secrets: inherit

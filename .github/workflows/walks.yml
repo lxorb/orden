@@ -49,9 +49,11 @@ jobs:
 
   report:
     needs: [walks, crowds]
-    if: ${{ failure() && github.event_name == 'schedule' }}
+    if: ${{ failure() }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/nightly-report.yml
+    with:
+      issue: 1528
     secrets: inherit

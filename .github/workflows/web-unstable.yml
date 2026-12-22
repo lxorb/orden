@@ -151,3 +151,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MAIN: ${{ steps.live.outputs.main }}
+
+  report:
+    needs: deploy
+    if: ${{ failure() }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    with:
+      issue: 1451
+    secrets: inherit

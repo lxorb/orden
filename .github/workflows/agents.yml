@@ -92,10 +92,12 @@ jobs:
           if-no-files-found: ignore
 
   report:
-    needs: scenarios
-    if: ${{ failure() && github.event_name == 'schedule' }}
+    needs: [watch, scenarios]
+    if: ${{ failure() }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/nightly-report.yml
+    with:
+      issue: 1528
     secrets: inherit

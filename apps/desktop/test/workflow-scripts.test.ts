@@ -177,17 +177,10 @@ test('every Rust cache is shared by its key and kept only from a build that pass
   expect(after.length).toBeGreaterThan(0)
   expect(after.filter((step) => !need.test(step))).toEqual([])
 })
-test('every night check.yml runs each of its jobs on unstable, and a red night is reported through report-failed-run (lxorb/orden-issues#2316)', () => {
+test('every night check.yml runs each of its jobs on unstable (lxorb/orden-issues#2316)', () => {
   const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')
   expect(check).toMatch(/\n {2}schedule:\n {4}- cron: '[\d *]+'\n/)
   expect(check).toContain('echo "nothing to compare against; running every job"\n            jobs=$ALL\n')
-  const jobs = [...check.slice(check.indexOf('\njobs:\n')).matchAll(/^ {2}([\w-]+):$/gm)].map(([, job]) => job)
-  const report = check.slice(check.indexOf('\n  report:\n'))
-  expect(report).toContain("if: ${{ failure() && github.event_name == 'schedule' }}\n")
-  expect(report).toContain('uses: ./.github/workflows/nightly-report.yml\n')
-  expect((/needs: \[([^\]]*)\]/.exec(report)?.[1] ?? '').split(', ').sort()).toEqual(
-    jobs.filter((job) => job !== 'report' && job !== 'deploy').sort(),
-  )
 })
 test('check.yml takes the jobs asked as words, so one shaped like an option of echo is refused and none asked fails (lxorb/orden-issues#2174)', () => {
   const check = readFileSync(join(WORKFLOWS, 'check.yml'), 'utf8')

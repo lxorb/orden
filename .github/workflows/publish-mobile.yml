@@ -221,6 +221,7 @@ jobs:
     if: ${{ github.ref == 'refs/heads/unstable' && github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' && inputs.apps == 'all' }}
     permissions:
       contents: read
+      actions: read
     uses: ./.github/workflows/phone.yml
     with:
       app: all
@@ -501,9 +502,11 @@ jobs:
 
   told:
     needs: [version, android, gates, ios, publish, publish-ios]
-    if: ${{ failure() && github.ref == 'refs/heads/unstable' && github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' && inputs.apps == 'all' }}
+    if: ${{ failure() }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/nightly-report.yml
+    with:
+      issue: ${{ startsWith(github.ref, 'refs/tags/') && 1451 || 1528 }}
     secrets: inherit

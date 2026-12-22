@@ -139,3 +139,14 @@ jobs:
     uses: ./.github/workflows/nix.yml
     with:
       flake: github:${{ github.repository }}/${{ needs.land.outputs.sha }}?dir=packaging/nix
+
+  failed:
+    needs: [rewrite, check, land, after]
+    if: ${{ failure() }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    with:
+      issue: 1451
+    secrets: inherit

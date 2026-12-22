@@ -187,3 +187,14 @@ jobs:
         with:
           name: ${{ matrix.app }}-phone
           path: apps/desktop/test/e2e/shots/${{ matrix.app }}-phone/
+
+  report:
+    needs: [apps, android]
+    if: ${{ failure() && github.event_name == 'push' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    with:
+      issue: 1528
+    secrets: inherit

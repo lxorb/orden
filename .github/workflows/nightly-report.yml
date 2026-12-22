@@ -2,12 +2,18 @@ name: nightly-report
 
 on:
   workflow_call:
+    inputs:
+      issue:
+        description: 'The issue of lxorb/orden-issues that collects these failures: 1451 for releases and deploys, 1528 for nights and pushes'
+        type: number
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   report:
+    if: ${{ github.ref == 'refs/heads/unstable' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -18,9 +24,11 @@ jobs:
         with:
           sparse-checkout: scripts
 
-      - name: Say so on the issue that collects failed nights
+      - name: Say so on the issue that collects these failures
         env:
           GH_TOKEN: ${{ github.token }}
           ISSUES_TOKEN: ${{ secrets.NIGHTLY_ISSUES_TOKEN }}
-          ISSUE: 1528
-        run: bash scripts/report-failed-run.sh
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          edge=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/edge" --jq '"\(.name): \(.body)"' 2>/dev/null || echo "no edge release")
+          DETAIL="Edge is now $edge" bash scripts/report-failed-run.sh
