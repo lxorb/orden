@@ -20,7 +20,7 @@ use serde_json::Value;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, Webview};
 
-use crate::ai_agent::{Builtin, Chat};
+use crate::ai_agent::{Builtin, Chat, Loan};
 pub use args::Tool;
 use args::{Effort, Mode, Shape};
 use codex_app::Host;
@@ -64,6 +64,7 @@ struct Session {
     owner: String,
     opening: u64,
     on: Arc<On>,
+    _loan: Option<Loan>,
 }
 enum On {
     Claude(Claude),
@@ -86,6 +87,30 @@ impl On {
     }
 }
 impl Asks {
+    fn ended(&self, id: &str, opening: u64) {
+        let gone = {
+            let mut sessions = self.sessions.held();
+            let mine = sessions.get(id).is_some_and(|one| one.opening == opening);
+            if mine {
+                sessions.remove(id)
+            } else {
+                None
+            }
+        };
+        drop(gone);
+    }
+    fn closed(&self, owner: &str, id: &str) {
+        let session = {
+            let mut sessions = self.sessions.held();
+            if sessions.get(id).is_none_or(|one| one.owner != owner) {
+                return;
+            }
+            sessions.remove(id)
+        };
+        if let Some(session) = session {
+            session.on.end(id);
+        }
+    }
     fn load_of(&self, owner: &str) -> u64 {
         self.loads.held().get(owner).copied().unwrap_or(0)
     }
@@ -379,10 +404,7 @@ fn session_output(
             let id = id.clone();
             std::thread::spawn(move || {
                 if let Some(asks) = app.try_state::<Asks>() {
-                    let mut sessions = asks.sessions.held();
-                    if sessions.get(&id).is_some_and(|one| one.opening == opening) {
-                        sessions.remove(&id);
-                    }
+                    asks.ended(&id, opening);
                 }
             });
         }
@@ -448,18 +470,14 @@ pub async fn ai_cli_open(
         let folder = workroom(&app)?;
         let model = opening.model.as_deref().filter(|one| !one.trim().is_empty());
         let model = args::checked_model(model)?;
-        let token =
+        let lent =
             chat.map(|chat| crate::ai_agent::lend(&app, &opening.agent, chat)).transpose()?;
+        let token = lent.as_ref().map(Loan::token);
         let home = home_for(&app, tool, opening.account.as_deref())?;
         let claude = match tool {
-            Tool::ClaudeCode => Some(claude_command(
-                &program,
-                &folder,
-                &opening,
-                model,
-                token.as_deref(),
-                home.as_ref(),
-            )?),
+            Tool::ClaudeCode => {
+                Some(claude_command(&program, &folder, &opening, model, token, home.as_ref())?)
+            }
             Tool::Codex | Tool::Gemini => None,
         };
         let asks = webview.state::<Asks>();
@@ -486,7 +504,7 @@ pub async fn ai_cli_open(
                 let host = host_for(&asks, key, load, &program, &folder)?;
                 let from = codex_app::From {
                     fork_of: opening.fork_of.as_deref(),
-                    token: token.as_deref(),
+                    token,
                     without: &opening.without,
                 };
                 host.open(&id, output, opening.mode, model, opening.effort, from)?;
@@ -508,7 +526,7 @@ pub async fn ai_cli_open(
                     }),
                     folder,
                     caps,
-                    token,
+                    token: token.map(str::to_owned),
                     mode: opening.mode,
                     without: opening.without.clone(),
                 };
@@ -516,7 +534,7 @@ pub async fn ai_cli_open(
                 On::Gemini(Box::new(gemini))
             }
         };
-        let session = Session { owner, opening: number, on: Arc::new(on) };
+        let session = Session { owner, opening: number, on: Arc::new(on), _loan: lent };
         kept(&asks, id, session, load, &ended)
     })
     .await
@@ -540,9 +558,9 @@ fn kept(
         return Err(format!("{id} is already open"));
     }
     sessions.insert(id.clone(), session);
-    if ended.load(Ordering::SeqCst) {
-        sessions.remove(&id);
-    }
+    let gone = if ended.load(Ordering::SeqCst) { sessions.remove(&id) } else { None };
+    drop(sessions);
+    drop(gone);
     Ok(())
 }
 fn claude_command(
@@ -623,17 +641,7 @@ pub fn ai_cli_say(webview: Webview, id: String, say: Value) -> Result<(), String
 #[tauri::command(async)]
 pub fn ai_cli_close(webview: Webview, id: String) -> Result<(), String> {
     let owner = owner(&webview)?;
-    let asks = webview.state::<Asks>();
-    let session = {
-        let mut sessions = asks.sessions.held();
-        if sessions.get(&id).is_none_or(|one| one.owner != owner) {
-            return Ok(());
-        }
-        sessions.remove(&id)
-    };
-    if let Some(session) = session {
-        session.on.end(&id);
-    }
+    webview.state::<Asks>().closed(&owner, &id);
     Ok(())
 }
 #[derive(Clone, Copy)]
@@ -1224,6 +1232,80 @@ exec node '{}' {name} \"$@\"
         let end = until(&heard, TELLING, |one| matches!(one, Message::End(_)));
         assert!(matches!(end.last(), Some(Message::End(ended)) if ended.err.contains("token")));
         host.stop();
+    }
+    struct Lending {
+        host: Arc<Host>,
+        asks: Asks,
+        _dir: tempfile::TempDir,
+    }
+    impl Lending {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().expect("a folder");
+            let host = Arc::new(codex_host("answer", dir.path()));
+            Lending { host, asks: Asks::default(), _dir: dir }
+        }
+        fn open(&self, id: &str, chat: Chat, load: u64) -> (String, Result<(), String>) {
+            let lent =
+                crate::ai_agent::lent_as("orden-sessions".into(), chat, false).expect("lent");
+            let token = lent.token().to_owned();
+            let on = Arc::new(On::Codex(Arc::clone(&self.host)));
+            let opening = next_opening();
+            let session = Session { owner: "main".into(), opening, on, _loan: Some(lent) };
+            (token, kept(&self.asks, id.into(), session, load, &AtomicBool::new(false)))
+        }
+    }
+    impl Drop for Lending {
+        fn drop(&mut self) {
+            self.host.stop();
+        }
+    }
+    fn in_thread(thread: &str) -> Chat {
+        Chat { thread: Some(thread.into()), ..Chat::of(crate::ai_agent::Mode::Auto) }
+    }
+    fn lent(token: &str) -> bool {
+        crate::ai_agent::found(token).is_some()
+    }
+    #[test]
+    fn a_closed_session_s_token_is_refused_and_a_new_mode_or_space_gets_its_own() {
+        needs_node!();
+        let lending = Lending::new();
+        let (closing, _) = lending.open("s-close", in_thread("close-a"), 0);
+        let (other, _) = lending.open("s-other", in_thread("close-b"), 0);
+        lending.asks.closed("other-window", "s-close");
+        assert!(lent(&closing));
+        lending.asks.closed("main", "s-close");
+        assert!(!lent(&closing) && lent(&other));
+        let full = Chat { mode: crate::ai_agent::Mode::Full, ..in_thread("close-a") };
+        let (moded, _) = lending.open("s-mode", full, 0);
+        let spaced = Chat { space: Some("Work".into()), ..in_thread("close-a") };
+        let (spaced, _) = lending.open("s-space", spaced, 0);
+        assert!(moded != closing && spaced != closing && moded != spaced);
+        assert!(lent(&moded) && lent(&spaced));
+    }
+    #[test]
+    fn a_chat_s_token_is_refused_once_its_session_ends_of_itself() {
+        needs_node!();
+        let lending = Lending::new();
+        let (ending, _) = lending.open("s-end", in_thread("end-a"), 0);
+        let (other, _) = lending.open("s-other", in_thread("end-b"), 0);
+        let opening = lending.asks.sessions.held().get("s-end").map(|one| one.opening);
+        let opening = opening.expect("open");
+        lending.asks.ended("s-end", opening + 1);
+        assert!(lent(&ending));
+        lending.asks.ended("s-end", opening);
+        assert!(!lent(&ending) && lent(&other));
+    }
+    #[test]
+    fn a_chat_s_token_is_refused_once_its_page_is_gone() {
+        needs_node!();
+        let lending = Lending::new();
+        let (leaving, _) = lending.open("s-leave", in_thread("gone-a"), 0);
+        lending.asks.page_started("elsewhere");
+        assert!(lent(&leaving));
+        lending.asks.page_started("main");
+        assert!(!lent(&leaving));
+        let (late, held) = lending.open("s-late", in_thread("gone-b"), 0);
+        assert!(held.is_err() && !lent(&late));
     }
     #[test]
     fn nothing_on_the_command_line_comes_from_the_window_but_what_it_names() {

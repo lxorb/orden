@@ -278,6 +278,9 @@ pub fn dispatch(
     if let Err(why) = caller.sign(&mut asked) {
         return (500, refused(&why));
     }
+    if caller.withdrawn() {
+        return (401, refused("that token is withdrawn"));
+    }
     let verb = asked.get("verb").and_then(|one| one.as_str()).map(str::to_owned);
     let Some(verb) = verb else {
         return (400, refused("say which verb"));
@@ -612,12 +615,16 @@ mod tests {
         TERMINAL_STARTING,
     };
     #[test]
-    fn a_call_is_signed_with_its_token_s_caller_before_a_word_of_it_is_read() {
+    fn a_call_is_signed_and_a_withdrawn_token_refused_before_a_word_of_it_is_read() {
         let source = include_str!("endpoint.rs");
         let dispatch = source.split("pub fn dispatch(").nth(1).expect("dispatch");
         let body = &dispatch[dispatch.find(") -> (u16, String) {").expect("its body")..];
         let first = body.lines().nth(1).map(str::trim);
         assert_eq!(first, Some("if let Err(why) = caller.sign(&mut asked) {"));
+        let second = body.lines().nth(4).map(str::trim);
+        assert_eq!(second, Some("if caller.withdrawn() {"));
+        let withdrawn = body.lines().nth(5).map(str::trim);
+        assert_eq!(withdrawn, Some("return (401, refused(\"that token is withdrawn\"));"));
     }
     use crate::grants::hex;
     use std::sync::atomic::{AtomicUsize, Ordering};

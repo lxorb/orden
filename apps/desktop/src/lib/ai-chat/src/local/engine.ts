@@ -17,7 +17,6 @@ import {
   type Engine,
   type EngineEvent,
   type GoalState,
-  type Mode,
   type ModelInfo,
   type Part,
   type Stop,
@@ -64,7 +63,7 @@ export interface LocalSetup {
 const STOPPING = 10_000
 interface Live {
   session: Session
-  mode: Mode
+  reach: string
   standing: string
   model: string
   effort: Effort
@@ -127,6 +126,9 @@ function seeded(thread: Thread, instructions: string, message: string, window: n
   const kept = said.slice(from)
   return { text: promptFor([...rules, ...head, ...(from ? [note(from)] : []), ...kept, asked]), left: from }
 }
+function reachOf(thread: Thread): string {
+  return JSON.stringify([thread.mode, thread.space, thread.without ?? [], thread.only ?? null])
+}
 export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
   const sessions = new Map<string, Live>()
   const running = new Map<string, Running>()
@@ -150,7 +152,8 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
   }
   async function liveFor(thread: Thread, provider: Provider): Promise<[Live, boolean]> {
     const held = sessions.get(thread.id)
-    const fits = held?.mode === thread.mode && held.account === provider.id && held.standing === instructionsKept.text
+    const fits =
+      held?.reach === reachOf(thread) && held.account === provider.id && held.standing === instructionsKept.text
     if (held && !held.session.ended && fits) return [held, false]
     if (held) await held.session.close()
     let session: Session
@@ -182,7 +185,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     }
     const live: Live = {
       session,
-      mode: thread.mode,
+      reach: reachOf(thread),
       standing: instructionsKept.text,
       model: thread.model,
       effort: thread.effort,

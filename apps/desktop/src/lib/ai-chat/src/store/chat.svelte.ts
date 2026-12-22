@@ -1251,6 +1251,7 @@ class Chat implements Panel {
     const thread = this.open
     if (!thread) return
     const changed = thread.provider !== provider
+    if (changed) this.closeSession(thread)
     thread.provider = provider
     thread.model = model
     rememberModel(provider, model)
@@ -1459,6 +1460,8 @@ class Chat implements Panel {
     void import('../helpers/helpers.svelte').then(({ helpers }) => helpers.stopUnder(id))
     if (tell && how !== 'delete') sayStopped(id)
     if (how === 'stop') return
+    const thread = this.threadOf(id)
+    if (thread) this.closeSession(thread)
     this.unwait(id)
     this.forgetEdit(id)
     if (how === 'archive') return

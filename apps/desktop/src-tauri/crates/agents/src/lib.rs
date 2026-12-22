@@ -31,6 +31,7 @@ pub struct Host {
     pub answer: fn(&AppHandle, &Caller, &str, Verb, Value) -> Answer,
     pub lent: fn(&AppHandle, &str) -> Option<Grant>,
     pub close_tabs: fn(&AppHandle),
+    pub left: fn(&str),
     pub page_up: fn(&AppHandle, &str) -> bool,
     pub hold_stop: fn(&AppHandle, Option<String>) -> Option<String>,
     pub quit: fn(&AppHandle),
@@ -104,6 +105,15 @@ impl Caller {
             Caller::Agent(grant) => grant.thread.as_deref(),
         }
     }
+    pub fn lease(&self) -> Option<&grants::Lease> {
+        match self {
+            Caller::Reader => None,
+            Caller::Agent(grant) => grant.lease.as_ref(),
+        }
+    }
+    pub fn withdrawn(&self) -> bool {
+        self.lease().is_some_and(grants::Lease::ended)
+    }
     pub fn limits(&self) -> grants::Limits {
         match self {
             Caller::Reader => grants::Limits::default(),
@@ -148,7 +158,7 @@ pub fn logged(
 ) {
     if let Caller::Agent(grant) = caller {
         if verb != "agent_bye" {
-            shell::heard(app, &grant.id, session);
+            shell::heard(app, &grant.id, session, grant.lease.as_ref());
         }
     }
     let code = match answered {

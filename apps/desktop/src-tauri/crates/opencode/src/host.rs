@@ -23,6 +23,7 @@ pub struct Running {
     family: Family,
     pub(crate) line: Line,
     pub launch: Launch,
+    loan: Option<ai_agent::Loan>,
 }
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Line {
@@ -59,11 +60,6 @@ impl Line {
         }
         text
     }
-    fn unlent(&self) {
-        if let Some(token) = &self.token {
-            ai_agent::unlend(token);
-        }
-    }
     fn healthy(&self) -> bool {
         let asked = ("GET", "/global/health");
         http::request(self.port, asked, None, Some(&self.password), ANSWERS_WITHIN)
@@ -91,10 +87,11 @@ impl Running {
         shell::prepare(&launch.dirs, &real, launch.wrapper.as_deref())
             .map_err(|why| format!("OpenCode's folders: {why}"))?;
         let (port, password) = (free_port()?, orden_agents::grants::fresh_token()?);
-        let token = match &launch.orden {
+        let loan = match &launch.orden {
             Some(orden) => Some(ai_agent::lend_engine(orden.grant.clone(), orden.preset.mode())?),
             None => None,
         };
+        let token = loan.as_ref().map(|one| one.token().to_owned());
         let line = Line { port, password, token, keys: keys::secrets_in(launch.auth.as_ref()) };
         let mut command = orden_base::outside::command(&launch.binary);
         command
@@ -108,11 +105,9 @@ impl Running {
         if let Some(token) = &line.token {
             command.env(MCP_TOKEN_VAR, token);
         }
-        let (child, family) = family::spawn(&mut command).map_err(|why| {
-            line.unlent();
-            format!("OpenCode would not start: {why}")
-        })?;
-        let mut running = Running { child, family, line, launch };
+        let (child, family) = family::spawn(&mut command)
+            .map_err(|why| format!("OpenCode would not start: {why}"))?;
+        let mut running = Running { child, family, line, launch, loan };
         match running.ready() {
             Ok(()) => Ok(running),
             Err(why) => {
@@ -140,8 +135,8 @@ impl Running {
     pub fn busy(&self) -> bool {
         self.line.busy()
     }
-    pub fn stop(self) {
-        self.line.unlent();
+    pub fn stop(mut self) {
+        drop(self.loan.take());
         self.family.end();
         let mut child = self.child;
         let _ = child.kill();
@@ -347,7 +342,7 @@ mod tests {
                 orden: None,
                 wrapper: None,
             };
-            let running = Some(Running { child, family, line, launch });
+            let running = Some(Running { child, family, line, launch, loan: None });
             Engine { running, waiting: None, starting: false, used: None }
         };
         let mut dead = engine_of("0");

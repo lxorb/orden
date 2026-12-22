@@ -567,9 +567,27 @@ mod tests {
             "sandbox_mode='read-only'",
             "approval_policy='never'",
             "project_doc_max_bytes=0",
+            "history.persistence='none'",
         ] {
             assert!(args.contains(&setting.to_owned()), "{setting}");
         }
+    }
+    #[test]
+    fn the_bridge_says_nothing_codex_keeps_in_its_log() {
+        let bridge = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join("mcp");
+        let mut read = 0;
+        for file in std::fs::read_dir(&bridge).expect("the bridge").flatten() {
+            let path = file.path();
+            if path.extension().is_none_or(|one| one != "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("a source");
+            for said in ["eprint", "io::stderr", "notifications/message"] {
+                assert!(!source.contains(said), "{} has {said}", path.display());
+            }
+            read += 1;
+        }
+        assert!(read > 5);
     }
     #[test]
     fn a_codex_thread_adds_orden_alone_with_its_mode_s_tools() {

@@ -10,7 +10,7 @@ use tauri::AppHandle;
 use crate::mcp::host;
 use orden_agents::approvals::{self, Asking};
 use orden_agents::grants::{
-    fresh_token, hashed, same, Grant, Mode as GrantMode, Scope, BUILT_IN, SIDEBAR,
+    fresh_token, hashed, same, Grant, Lease, Mode as GrantMode, Scope, BUILT_IN, SIDEBAR,
 };
 use orden_agents::verbs::{Answer, Category, Code};
 use orden_agents::{state, Caller};
@@ -116,9 +116,23 @@ pub fn grant_for(app: &AppHandle, builtin: &Builtin) -> Result<Grant, String> {
 struct Lent {
     grant: String,
     chat: Chat,
-    token: String,
     hash: String,
     hard_only: bool,
+    lease: Lease,
+}
+pub struct Loan {
+    token: String,
+    hash: String,
+}
+impl Loan {
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+}
+impl Drop for Loan {
+    fn drop(&mut self) {
+        unlend(&self.hash);
+    }
 }
 pub const ENGINE_KEPT_OUT: [&str; 3] = ["run_agent", "agent_result", "ask_reader"];
 const ENGINE_LEAVES: [Category; 11] = [
@@ -138,29 +152,44 @@ static LENT: Mutex<Vec<Lent>> = Mutex::new(Vec::new());
 fn lent_now() -> std::sync::MutexGuard<'static, Vec<Lent>> {
     LENT.held()
 }
-pub fn lend(app: &AppHandle, builtin: &Builtin, chat: Chat) -> Result<String, String> {
-    let grant = grant_for(app, builtin)?.id;
-    token_for(&mut lent_now(), grant, chat)
+pub fn lend(app: &AppHandle, builtin: &Builtin, chat: Chat) -> Result<Loan, String> {
+    lent_as(grant_for(app, builtin)?.id, chat, false)
 }
-fn token_for(all: &mut Vec<Lent>, grant: String, chat: Chat) -> Result<String, String> {
-    if let Some(one) = all.iter().find(|one| one.grant == grant && one.chat == chat) {
-        return Ok(one.token.clone());
-    }
-    let token = fresh_token()?;
-    all.push(Lent { grant, chat, hash: hashed(&token), token: token.clone(), hard_only: false });
-    Ok(token)
-}
-pub fn lend_engine(grant: String, mode: Mode) -> Result<String, String> {
+pub fn lend_engine(grant: String, mode: Mode) -> Result<Loan, String> {
     let hard_only = mode == Mode::Approve;
     let mode = if hard_only { Mode::Auto } else { mode };
     let chat = Chat { without: ENGINE_KEPT_OUT.map(str::to_owned).to_vec(), ..Chat::of(mode) };
-    let token = fresh_token()?;
-    lent_now().push(Lent { grant, chat, hash: hashed(&token), token: token.clone(), hard_only });
-    Ok(token)
+    lent_as(grant, chat, hard_only)
 }
-pub fn unlend(token: &str) {
+pub(crate) fn lent_as(grant: String, chat: Chat, hard_only: bool) -> Result<Loan, String> {
+    let token = fresh_token()?;
+    let hash = hashed(&token);
+    lent_now().push(Lent { grant, chat, hash: hash.clone(), hard_only, lease: Lease::default() });
+    Ok(Loan { token, hash })
+}
+fn unlend(hash: &str) {
+    let (gone, last) = {
+        let mut all = lent_now();
+        let Some(at) = all.iter().position(|one| same(hash, &one.hash)) else { return };
+        let gone = all.remove(at);
+        let last = all.iter().all(|one| one.grant != gone.grant);
+        (gone, last)
+    };
+    gone.lease.end();
+    if last {
+        orden_agents::shell::gone(&gone.grant);
+    }
+}
+pub(crate) fn found(token: &str) -> Option<(String, Chat, bool, Lease)> {
     let said = hashed(token);
-    lent_now().retain(|one| !same(&said, &one.hash));
+    let all = lent_now();
+    let mut found = None;
+    for one in all.iter() {
+        if same(&said, &one.hash) && found.is_none() {
+            found = Some((one.grant.clone(), one.chat.clone(), one.hard_only, one.lease.clone()));
+        }
+    }
+    found
 }
 fn hard_only(mut grant: Grant) -> Grant {
     for category in ENGINE_LEAVES {
@@ -169,18 +198,9 @@ fn hard_only(mut grant: Grant) -> Grant {
     grant
 }
 pub fn lent(app: &AppHandle, token: &str) -> Option<Grant> {
-    let said = hashed(token);
-    let (grant, chat, only_hard) = {
-        let all = lent_now();
-        let mut found = None;
-        for one in all.iter() {
-            if same(&said, &one.hash) && found.is_none() {
-                found = Some((one.grant.clone(), one.chat.clone(), one.hard_only));
-            }
-        }
-        found?
-    };
-    let grant = state(app).grants.by_id(app, &grant).map(|grant| supervised(grant, &chat))?;
+    let (grant, chat, only_hard, lease) = found(token)?;
+    let mut grant = state(app).grants.by_id(app, &grant).map(|grant| supervised(grant, &chat))?;
+    grant.lease = Some(lease);
     Some(if only_hard { hard_only(grant) } else { grant })
 }
 pub fn in_mode(mode: Mode, name: &str, reads_only: bool) -> bool {
@@ -545,22 +565,20 @@ mod tests {
     ];
     #[test]
     fn a_token_lent_to_a_thread_is_judged_in_it_whatever_thread_its_calls_name() {
-        let mut all = Vec::new();
-        let mut lend = |thread: Option<&str>| {
+        let lend = |thread: Option<&str>| {
             let chat = Chat { thread: thread.map(str::to_owned), ..Chat::of(Mode::Auto) };
-            token_for(&mut all, "orden-anthropic".into(), chat).expect("token")
+            lent_as("orden-anthropic".into(), chat, false).expect("token")
         };
-        let (a, b, bare) = (lend(Some("lent-a")), lend(Some("lent-b")), lend(None));
+        let loans = [lend(Some("lent-a")), lend(Some("lent-b")), lend(None)];
+        let [a, b, bare] = loans.each_ref().map(Loan::token);
         assert!(a != b && b != bare && a != bare);
-        assert_eq!(lend(Some("lent-a")), a);
         let as_of = |token: &str| {
-            let said = hashed(token);
-            let found = all.iter().find(|one| same(&said, &one.hash)).expect("lent");
-            supervised(grant(), &found.chat)
+            let (_, chat, _, _) = found(token).expect("lent");
+            supervised(grant(), &chat)
         };
-        let (in_a, in_b) = (as_of(&a), as_of(&b));
+        let (in_a, in_b) = (as_of(a), as_of(b));
         assert_eq!(in_a.thread.as_deref(), Some("lent-a"));
-        assert!(as_of(&bare).thread.is_none());
+        assert!(as_of(bare).thread.is_none());
         let odd = Chat { thread: Some("../x".into()), ..Chat::of(Mode::Auto) };
         assert!(supervised(grant(), &odd).thread.is_none());
         let mut said = json!({ "verb": "edit_note", "thread": "lent-b", "args": {} });
@@ -683,23 +701,21 @@ mod tests {
     ) {
         let first = lend_engine("built-in:engine-test".into(), Mode::Approve).expect("token");
         let second = lend_engine("built-in:engine-test".into(), Mode::Approve).expect("token");
-        assert_ne!(first, second);
-        let found = |token: &str| {
-            let said = hashed(token);
-            lent_now()
-                .iter()
-                .find(|one| same(&said, &one.hash))
-                .map(|one| (one.chat.clone(), one.hard_only))
-        };
-        let (chat, only_hard) = found(&first).expect("lent");
+        assert_ne!(first.token(), second.token());
+        let seen = |token: &str| found(token).map(|(_, chat, hard, _)| (chat, hard));
+        let (chat, only_hard) = seen(first.token()).expect("lent");
         assert!(only_hard);
         assert_eq!(chat.mode, Mode::Auto);
         assert_eq!(chat.without, ENGINE_KEPT_OUT.map(str::to_owned).to_vec());
         let full = lend_engine("built-in:engine-test".into(), Mode::Full).expect("token");
-        assert_eq!(found(&full).map(|(chat, hard)| (chat.mode, hard)), Some((Mode::Full, false)));
-        for token in [&first, &second, &full] {
-            unlend(token);
-            assert!(found(token).is_none());
+        assert_eq!(
+            seen(full.token()).map(|(chat, hard)| (chat.mode, hard)),
+            Some((Mode::Full, false))
+        );
+        for loan in [first, second, full] {
+            let token = loan.token().to_owned();
+            drop(loan);
+            assert!(seen(&token).is_none());
         }
         let laid = hard_only(supervised(grant(), &Chat::of(Mode::Auto)));
         for category in ASKED {
@@ -785,21 +801,27 @@ mod tests {
         assert!(plain.get("chat").is_none());
     }
     #[test]
-    fn a_chat_that_keeps_other_tools_out_is_lent_its_own_token() {
-        let mut all = Vec::new();
-        let plain = Chat::of(Mode::Auto);
-        let kept = Chat { without: vec!["edit_note".into()], ..Chat::of(Mode::Auto) };
-        let narrow = Chat { only: Some(vec!["read_note".into()]), ..Chat::of(Mode::Auto) };
-        let first = token_for(&mut all, "orden-a".into(), plain.clone()).expect("token");
-        assert_eq!(token_for(&mut all, "orden-a".into(), plain.clone()).expect("token"), first);
-        let other = token_for(&mut all, "orden-a".into(), kept.clone()).expect("token");
-        let third = token_for(&mut all, "orden-a".into(), narrow).expect("token");
-        let spaced =
-            token_for(&mut all, "orden-a".into(), Chat { space: Some("Work".into()), ..plain })
-                .expect("token");
-        assert!(first != other && other != third && third != spaced && first != spaced);
-        assert_eq!(token_for(&mut all, "orden-a".into(), kept).expect("token"), other);
-        assert_eq!(all.len(), 4);
+    fn each_loan_is_a_token_of_its_own_that_ends_with_it_and_with_nothing_else() {
+        let lend = |chat: &Chat| lent_as("orden-a".into(), chat.clone(), false).expect("token");
+        let thread = |name: &str| Chat { thread: Some(name.into()), ..Chat::of(Mode::Auto) };
+        let ended = lend(&thread("loan-a"));
+        let other = lend(&thread("loan-b"));
+        let again = lend(&thread("loan-a"));
+        let full = lend(&Chat { mode: Mode::Full, ..thread("loan-a") });
+        let spaced = lend(&Chat { space: Some("Work".into()), ..thread("loan-a") });
+        let kept = lend(&Chat { without: vec!["edit_note".into()], ..thread("loan-a") });
+        let all = [&ended, &other, &again, &full, &spaced, &kept].map(Loan::token);
+        let distinct: BTreeSet<&str> = all.iter().copied().collect();
+        assert_eq!(distinct.len(), all.len());
+        let (token, lease) = (ended.token().to_owned(), found(ended.token()).expect("lent").3);
+        drop(ended);
+        assert!(found(&token).is_none() && lease.ended());
+        for one in [&other, &again, &full, &spaced, &kept] {
+            let (_, _, _, lease) = found(one.token()).expect("still lent");
+            assert!(!lease.ended());
+        }
+        assert_eq!(found(full.token()).map(|one| one.1.mode), Some(Mode::Full));
+        assert_eq!(found(spaced.token()).and_then(|one| one.1.space).as_deref(), Some("Work"));
     }
     #[test]
     fn a_lent_grant_carries_the_tools_its_chat_keeps_out_to_the_endpoint() {

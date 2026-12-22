@@ -132,6 +132,7 @@ const engine = vi.hoisted(() => ({
   models: listedNone,
   send: vi.fn(limited),
   steer: vi.fn((_thread: Thread, _text: string) => Promise.resolve(false)),
+  release: vi.fn((_thread: Thread) => undefined),
 }))
 vi.mock('./setup', () => ({ engineOf: () => Promise.resolve(engine) }))
 const edits = vi.hoisted(() => [] as string[])
@@ -1904,6 +1905,16 @@ describe('switching a chat to another model', () => {
     thread.usage = { ...thread.usage, input: 50_000, output: 1_000 }
     return { chat, thread }
   }
+  test('lets the old provider’s session go at once on another provider, and keeps it on another model', async () => {
+    const chat = await opened()
+    const thread = chat.ensure()
+    engine.release.mockClear()
+    await chat.chooseModel('p', 'other')
+    expect(engine.release).not.toHaveBeenCalled()
+    await chat.chooseModel('q', 'theirs')
+    await waitFor(() => expect(engine.release.mock.calls.map(([one]) => one.id)).toEqual([thread.id]))
+    expect(thread.provider).toBe('q')
+  })
   test('asks first on a long chat, and switches on yes', async () => {
     const { chat, thread } = await long()
     await chat.chooseModel('p', 'other')
@@ -2358,11 +2369,15 @@ describe('a running chat', () => {
       if ('refused' in started) throw new Error(started.refused)
       stoppedCalls.length = 0
       goneCalls.length = 0
+      engine.release.mockClear()
       if (how === 'stop') chat.stop()
       if (how === 'archive') chat.archive(id)
       if (how === 'delete') await chat.remove(id)
       await waitFor(() => expect([...stoppedCalls].sort()).toEqual([id, started.id].sort()))
       expect(goneCalls).toEqual(how === 'delete' ? [id] : [])
+      const released = () => engine.release.mock.calls.map(([one]) => one.id)
+      if (how === 'stop') expect(released()).not.toContain(id)
+      else await waitFor(() => expect(released()).toContain(id))
     },
   )
 })

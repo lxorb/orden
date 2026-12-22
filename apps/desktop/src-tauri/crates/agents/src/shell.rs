@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter as _, Listener as _, Manager as _};
 
+use crate::grants::Lease;
 use crate::verbs::{Category, Event, EVENT};
 
 const CONNECTED_FOR: Duration = Duration::from_secs(10 * 60);
@@ -74,18 +75,33 @@ pub fn start(app: &AppHandle) {
         });
     });
 }
-pub fn heard(app: &AppHandle, agent: &str, session: &str) {
+pub fn heard(app: &AppHandle, agent: &str, session: &str, lease: Option<&Lease>) {
     start(app);
-    let fresh = with(|shell| heard_in(shell, agent, session, Instant::now()));
+    let fresh = with(|shell| heard_in(shell, agent, session, lease, Instant::now()));
     if fresh {
         changed(app);
     }
 }
-fn heard_in(shell: &mut Shell, agent: &str, session: &str, now: Instant) -> bool {
+fn heard_in(
+    shell: &mut Shell,
+    agent: &str,
+    session: &str,
+    lease: Option<&Lease>,
+    now: Instant,
+) -> bool {
+    if lease.is_some_and(Lease::ended) {
+        return false;
+    }
     shell.last.retain(|_, at| now.saturating_duration_since(*at) < CONNECTED_FOR);
     let before = connected_in(shell, now);
     shell.last.insert((agent.to_owned(), session.to_owned()), now);
     connected_in(shell, now) != before
+}
+pub fn gone(agent: &str) {
+    with(|shell| shell.last.retain(|(one, _), _| one != agent));
+    if let Some(host) = crate::host() {
+        (host.left)(agent);
+    }
 }
 pub fn bye(app: &AppHandle, agent: &str, session: &str) -> bool {
     let last = with(|shell| left_in(shell, agent, session, Instant::now()));
@@ -397,12 +413,12 @@ mod tests {
     fn an_agent_is_connected_for_ten_minutes_after_its_last_call() {
         let now = Instant::now();
         let mut shell = Shell::default();
-        assert!(heard_in(&mut shell, "claude", "s1", now));
-        assert!(heard_in(&mut shell, "codex", "s1", now));
-        assert!(!heard_in(&mut shell, "claude", "s2", now));
+        assert!(heard_in(&mut shell, "claude", "s1", None, now));
+        assert!(heard_in(&mut shell, "codex", "s1", None, now));
+        assert!(!heard_in(&mut shell, "claude", "s2", None, now));
         assert_eq!(connected_in(&shell, now), ["claude", "codex"]);
         let later = now + CONNECTED_FOR;
-        assert!(heard_in(&mut shell, "codex", "s1", later));
+        assert!(heard_in(&mut shell, "codex", "s1", None, later));
         assert_eq!(connected_in(&shell, later), ["codex"]);
         assert_eq!(shell.last.len(), 1, "the sessions gone quiet are let go");
     }
@@ -410,13 +426,30 @@ mod tests {
     fn a_session_that_leaves_leaves_the_others_of_its_agent_connected() {
         let now = Instant::now();
         let mut shell = Shell::default();
-        heard_in(&mut shell, "claude", "s1", now);
-        heard_in(&mut shell, "claude", "s2", now);
-        heard_in(&mut shell, "codex", "s1", now);
+        heard_in(&mut shell, "claude", "s1", None, now);
+        heard_in(&mut shell, "claude", "s2", None, now);
+        heard_in(&mut shell, "codex", "s1", None, now);
         assert!(!left_in(&mut shell, "claude", "s2", now));
         assert_eq!(connected_in(&shell, now), ["claude", "codex"]);
         assert!(left_in(&mut shell, "claude", "s1", now));
         assert_eq!(connected_in(&shell, now), ["codex"]);
+    }
+    #[test]
+    fn an_agent_that_is_gone_leaves_with_all_its_sessions_and_no_withdrawn_call_brings_it_back() {
+        let now = Instant::now();
+        let lease = Lease::default();
+        let here = |agent: &str| connected().iter().any(|one| one == agent);
+        with(|shell| {
+            heard_in(shell, "leaving", "s1", Some(&lease), now);
+            heard_in(shell, "leaving", "s2", Some(&lease), now);
+            heard_in(shell, "staying", "s1", None, now);
+        });
+        assert!(here("leaving") && here("staying"));
+        lease.end();
+        gone("leaving");
+        assert!(!here("leaving") && here("staying"));
+        assert!(!with(|shell| heard_in(shell, "leaving", "s1", Some(&lease), now)));
+        assert!(!here("leaving"));
     }
     #[test]
     fn the_words_are_english_until_the_window_says() {

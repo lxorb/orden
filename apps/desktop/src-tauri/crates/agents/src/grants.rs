@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -164,6 +164,8 @@ pub struct Grant {
     pub thread: Option<String>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub chat: Option<Chat>,
+    #[serde(skip)]
+    pub lease: Option<Lease>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Chat {
@@ -176,6 +178,22 @@ pub struct Chat {
     pub space: Option<String>,
     #[serde(skip)]
     pub kept_out: BTreeSet<String>,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Lease(Arc<AtomicBool>);
+impl Lease {
+    pub fn ended(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+    pub fn end(&self) {
+        self.0.store(true, Ordering::SeqCst);
+        crate::process::end_lease(self);
+    }
+}
+impl PartialEq for Lease {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 impl Grant {
     pub fn own(id: String, client: &str) -> Self {
@@ -201,6 +219,7 @@ impl Grant {
             built_in: false,
             thread: None,
             chat: None,
+            lease: None,
         }
     }
     pub fn third_party(id: String, client: &str) -> Self {

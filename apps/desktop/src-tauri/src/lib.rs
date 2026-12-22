@@ -775,6 +775,7 @@ fn first_of_all(handle: &tauri::AppHandle) {
         answer: orden_agent_web::answer,
         lent: orden_ai::ai_agent::lent,
         close_tabs: |app| orden_agent_web::tabs::close_all(app, None),
+        left: orden_agent_web::tabs::bye,
         page_up: launch::page_up,
         hold_stop: |app, key| hotkeys::hold(app, hotkeys::Which::StopAgents, key),
         quit: lifecycle::quit,

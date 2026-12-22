@@ -9,6 +9,7 @@ use crate::cdp;
 use crate::engines::{self, View};
 use crate::quiet::{self, Owner};
 use orden_agents::verbs::{AgentTab, Answer, Code, Event, Store, EVENT};
+use orden_agents::Caller;
 
 pub const LABEL: &str = "agent-";
 pub const WIDTH: u32 = 1280;
@@ -245,8 +246,11 @@ pub fn bye(agent: &str) {
     gone.retain(|(one, _)| one != agent);
     gone.push((agent.to_string(), Instant::now()));
 }
-pub fn back(agent: &str) {
-    GONE.held().retain(|(one, _)| one != agent);
+pub fn back(caller: &Caller) {
+    let mut gone = GONE.held();
+    if !caller.withdrawn() {
+        gone.retain(|(one, _)| one != caller.id());
+    }
 }
 pub fn said(app: &AppHandle, tab: &Tab) {
     let _ = app.emit(
@@ -364,8 +368,26 @@ fn tick(app: &AppHandle) {
 }
 #[cfg(test)]
 mod tests {
-    use super::web_address;
+    use super::{back, bye, web_address, GONE};
+    use orden_agents::grants::{Grant, Lease};
+    use orden_agents::Caller;
+    use orden_base::Held as _;
 
+    #[test]
+    fn a_call_of_a_withdrawn_token_keeps_no_tab_of_an_agent_that_left() {
+        let lease = Lease::default();
+        let mut grant = Grant::own("leaving".into(), "Leaving");
+        grant.lease = Some(lease.clone());
+        let caller = Caller::Agent(Box::new(grant));
+        let leaving = || GONE.held().iter().any(|(one, _)| one == "leaving");
+        bye("leaving");
+        back(&caller);
+        assert!(!leaving());
+        lease.end();
+        bye("leaving");
+        back(&caller);
+        assert!(leaving());
+    }
     #[test]
     fn an_agent_tab_goes_to_the_web_and_nowhere_else() {
         assert!(web_address("https://example.com/").is_ok());

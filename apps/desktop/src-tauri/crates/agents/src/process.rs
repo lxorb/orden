@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager as _};
 
 use crate::approvals::{self, Asking};
 use crate::family::{self, Family};
-use crate::grants::{Grant, Mode, Scope, Spaces};
+use crate::grants::{Grant, Lease, Mode, Scope, Spaces};
 use crate::stop::{self, Since};
 use crate::verbs::{Answer, Category, Code, Ended, Process, ProcessDone, ProcessEntry, ProcessOp};
 use crate::Caller;
@@ -33,6 +33,7 @@ struct Started {
     id: String,
     agent: String,
     thread: Option<String>,
+    lease: Option<Lease>,
     session: String,
     program: String,
     args: Vec<String>,
@@ -279,7 +280,7 @@ fn begin(app: &AppHandle, caller: &Caller, session: &str, asked: &Process, since
         );
     }
     let kept = asked.op == ProcessOp::Start;
-    let one = match spawned(caller.id(), caller.thread(), session, &found, asked, &cwd, kept) {
+    let one = match spawned(caller, session, &found, asked, &cwd, kept) {
         Ok(one) => one,
         Err(why) => return Answer::error(Code::Failed, why),
     };
@@ -499,8 +500,7 @@ fn located(program: &str, home: Option<&Path>, path: &std::ffi::OsStr) -> Result
     .ok_or_else(|| format!("there is no program called {program} on this computer's PATH"))
 }
 fn spawned(
-    agent: &str,
-    thread: Option<&str>,
+    caller: &Caller,
     session: &str,
     program: &Path,
     asked: &Process,
@@ -523,8 +523,9 @@ fn spawned(
     let err = child.stderr.take();
     let one = Arc::new(Started {
         id: format!("p{}", NEXT.fetch_add(1, Ordering::Relaxed)),
-        agent: agent.to_owned(),
-        thread: thread.map(str::to_owned),
+        agent: caller.id().to_owned(),
+        thread: caller.thread().map(str::to_owned),
+        lease: caller.lease().cloned(),
         session: session.to_owned(),
         program: program.display().to_string(),
         args: asked.args.clone(),
@@ -542,8 +543,14 @@ fn spawned(
     });
     let closing = {
         let mut all = started();
-        let closing = CLOSING.load(Ordering::SeqCst);
-        if !closing {
+        let closing = if CLOSING.load(Ordering::SeqCst) {
+            Some("Orden is quitting")
+        } else if one.lease.as_ref().is_some_and(Lease::ended) {
+            Some("the token this call came with is withdrawn")
+        } else {
+            None
+        };
+        if closing.is_none() {
             all.push(Arc::clone(&one));
         }
         closing
@@ -568,9 +575,9 @@ fn spawned(
     }
     let waiting = Arc::clone(&one);
     std::thread::spawn(move || reap(&waiting));
-    if closing {
+    if let Some(why) = closing {
         one.end();
-        return Err("Orden is quitting".to_owned());
+        return Err(why.to_owned());
     }
     Ok(one)
 }
@@ -636,6 +643,9 @@ pub fn end_all(agent: Option<&str>) {
 }
 pub fn end_thread(thread: &str) {
     end_where(|one| one.thread.as_deref() == Some(thread));
+}
+pub(crate) fn end_lease(lease: &Lease) {
+    end_where(|one| one.lease.as_ref() == Some(lease));
 }
 pub fn end_session(caller: &Caller, session: &str) {
     end_where(|one| one.of(caller) && one.session == session);
@@ -836,7 +846,7 @@ mod tests {
         let mut run = process(ProcessOp::Run, "sh");
         run.args = vec!["-c".into(), "read x; echo out $x; echo err >&2; exit 3".into()];
         run.stdin = Some("hi\n".into());
-        let one = spawned("tester", None, "s1", &found, &run, &cwd, false).expect("ran");
+        let one = spawned(&by("tester", None), "s1", &found, &run, &cwd, false).expect("ran");
         assert!(!one.wait(Duration::from_secs(10), None, |said| said.ended));
         let said = one.said();
         assert!(said.ended);
@@ -846,9 +856,9 @@ mod tests {
         drop(said);
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "while read x; do echo got $x; done".into()];
-        let kept = spawned("tester", None, "s1", &found, &start, &cwd, true).expect("started");
+        let kept = spawned(&by("tester", None), "s1", &found, &start, &cwd, true).expect("started");
         let other =
-            spawned("someone-else", None, "s1", &found, &start, &cwd, true).expect("started");
+            spawned(&by("someone-else", None), "s1", &found, &start, &cwd, true).expect("started");
         let mut write = process(ProcessOp::Write, "sh");
         write.stdin = Some("one\n".into());
         assert_eq!(written(&kept, &write).status(), "ok");
@@ -870,11 +880,12 @@ mod tests {
         let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
-        let mine = spawned("threads", Some("thread-x"), "s1", &found, &start, &cwd, true)
+        let mine = spawned(&by("threads", Some("thread-x")), "s1", &found, &start, &cwd, true)
             .expect("started");
-        let other = spawned("threads", Some("thread-y"), "s1", &found, &start, &cwd, true)
+        let other = spawned(&by("threads", Some("thread-y")), "s1", &found, &start, &cwd, true)
             .expect("started");
-        let bare = spawned("threads", None, "s1", &found, &start, &cwd, true).expect("started");
+        let bare =
+            spawned(&by("threads", None), "s1", &found, &start, &cwd, true).expect("started");
         stop::ended("thread-x");
         assert!(!mine.wait(Duration::from_secs(10), None, |said| said.ended));
         assert!(mine.killed.load(Ordering::SeqCst));
@@ -883,13 +894,46 @@ mod tests {
         end_all(Some("threads"));
     }
     #[cfg(unix)]
+    fn by(agent: &str, thread: Option<&str>) -> Caller {
+        let mut grant = Grant::own(agent.into(), agent);
+        grant.set_thread(thread.map(str::to_owned));
+        Caller::Agent(Box::new(grant))
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_withdrawn_token_ends_the_programs_its_calls_started_and_starts_none() {
+        let cwd = std::env::temp_dir();
+        let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
+        let mut start = process(ProcessOp::Start, "sh");
+        start.args = vec!["-c".into(), "sleep 30".into()];
+        let lent = |lease: &Lease| {
+            let mut grant = Grant::own("leasing".into(), "Leasing");
+            grant.set_thread(Some("lease-t".into()));
+            grant.lease = Some(lease.clone());
+            Caller::Agent(Box::new(grant))
+        };
+        let (ending, staying) = (Lease::default(), Lease::default());
+        let mine = spawned(&lent(&ending), "s1", &found, &start, &cwd, true).expect("started");
+        let other = spawned(&lent(&staying), "s1", &found, &start, &cwd, true).expect("started");
+        let bare = spawned(&by("leasing", Some("lease-t")), "s1", &found, &start, &cwd, true)
+            .expect("started");
+        ending.end();
+        assert!(!mine.wait(Duration::from_secs(10), None, |said| said.ended));
+        assert!(mine.killed.load(Ordering::SeqCst));
+        assert!(!other.killed.load(Ordering::SeqCst) && !bare.killed.load(Ordering::SeqCst));
+        let late = spawned(&lent(&ending), "s1", &found, &start, &cwd, true);
+        assert!(late.is_err_and(|why| why.contains("withdrawn")));
+        assert_eq!(started().iter().filter(|one| one.agent == "leasing").count(), 2);
+        end_all(Some("leasing"));
+    }
+    #[cfg(unix)]
     #[test]
     fn a_thread_reaches_only_the_programs_its_own_calls_started() {
         let cwd = std::env::temp_dir();
         let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
-        let theirs = spawned("reaching", Some("reach-b"), "s1", &found, &start, &cwd, true)
+        let theirs = spawned(&by("reaching", Some("reach-b")), "s1", &found, &start, &cwd, true)
             .expect("started");
         let caller = |thread: Option<&str>| {
             let mut grant = Grant::own("reaching".into(), "Reaching");
@@ -918,8 +962,10 @@ mod tests {
         let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
-        let first = spawned("leaving", None, "s1", &found, &start, &cwd, true).expect("started");
-        let second = spawned("leaving", None, "s2", &found, &start, &cwd, true).expect("started");
+        let first =
+            spawned(&by("leaving", None), "s1", &found, &start, &cwd, true).expect("started");
+        let second =
+            spawned(&by("leaving", None), "s2", &found, &start, &cwd, true).expect("started");
         let leaving = Caller::Agent(Box::new(Grant::own("leaving".into(), "Leaving")));
         end_session(&leaving, "s2");
         assert!(!second.wait(Duration::from_secs(10), None, |said| said.ended));
@@ -955,11 +1001,12 @@ mod tests {
         let found = located("sh", None, std::ffi::OsStr::new("/bin:/usr/bin")).expect("sh");
         let mut start = process(ProcessOp::Start, "sh");
         start.args = vec!["-c".into(), "sleep 30".into()];
-        let kept = spawned("quitting", None, "s1", &found, &start, &cwd, true).expect("started");
+        let kept =
+            spawned(&by("quitting", None), "s1", &found, &start, &cwd, true).expect("started");
         end_for_good();
         assert!(!kept.wait(Duration::from_secs(10), None, |said| said.ended));
         assert!(kept.killed.load(Ordering::SeqCst));
-        assert!(spawned("quitting", None, "s1", &found, &start, &cwd, true).is_err());
+        assert!(spawned(&by("quitting", None), "s1", &found, &start, &cwd, true).is_err());
         assert!(started().is_empty());
     }
     #[cfg(unix)]
@@ -977,7 +1024,8 @@ mod tests {
                 .into(),
             gate.to_string_lossy().into_owned(),
         ];
-        let kept = spawned("not-reading", None, "s1", &found, &start, &cwd, true).expect("started");
+        let kept =
+            spawned(&by("not-reading", None), "s1", &found, &start, &cwd, true).expect("started");
         let mut write = process(ProcessOp::Write, "sh");
         write.stdin = Some("x".repeat(512 << 10));
         assert_eq!(written(&kept, &write).status(), "ok");

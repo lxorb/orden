@@ -404,6 +404,24 @@ describe('a Claude Code thread', () => {
       ].join('\n\n'),
     )
   })
+  test.each([
+    ['space', (on: Thread) => (on.space = 'Garden')],
+    ['set of tools kept out', (on: Thread) => (on.without = ['edit_note'])],
+    ['set of tools let in', (on: Thread) => (on.only = ['read_note'])],
+  ])('a new %s is a new session, the old one closed with its token', async (_, change) => {
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE)
+    await send(CLAUDE, on, 'one', built)
+    change(on)
+    await send(CLAUDE, on, 'two', built)
+    expect(opened).toHaveLength(2)
+    expect(opened[0]?.closed).toBe(true)
+    expect(opened[1]?.opening).toMatchObject({
+      ...(on.space ? { space: on.space } : {}),
+      ...(on.without ? { without: on.without } : {}),
+      ...(on.only ? { only: on.only } : {}),
+    })
+  })
   test('a chat cut back for Ask again opens a new session seeded with only what is left', async () => {
     const built = engine(CLAUDE)
     const on = thread(CLAUDE)

@@ -34,7 +34,7 @@ pub fn answer(app: &AppHandle, caller: &Caller, session: &str, verb: Verb, args:
     answered
 }
 fn run(app: &AppHandle, caller: &Caller, session: &str, verb: Verb) -> Answer {
-    tabs::back(caller.id());
+    tabs::back(caller);
     match verb {
         Verb::Status(_) => status(caller),
         Verb::ApprovalStatus(asked) => {
