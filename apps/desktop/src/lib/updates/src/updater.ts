@@ -1,3 +1,4 @@
+import { door } from '@orden/markdown/door'
 import { log, isNumber, isRecord, isString, invoke, isDesktop, isNative, waited } from '../../platform/src/api'
 import { GIVE_UP, settleUp, written } from '../../parting/src/api'
 
@@ -19,14 +20,8 @@ let staged: { version: string; install(): Promise<void>; close(): Promise<void> 
 let installed = false
 export const ready = () => staged !== null
 export const stagedVersion = () => staged?.version ?? null
-let keeper: Promise<string | null> | null = null
-export function managedBy(): Promise<string | null> {
-  keeper ??= invoke<string | null>('install_manager').then(
-    (name) => name ?? null,
-    () => null,
-  )
-  return keeper
-}
+const keeper = door(async () => (await invoke<string | null>('install_manager')) ?? null)
+export const managedBy = (): Promise<string | null> => keeper().catch(() => null)
 const SYSTEM = new Set(['apt', 'dnf'])
 export const updatedBySystem = (manager: string | null) => manager !== null && SYSTEM.has(manager)
 let announced: string | null = null

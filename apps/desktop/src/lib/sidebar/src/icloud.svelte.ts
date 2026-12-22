@@ -1,3 +1,4 @@
+import { door } from '@orden/markdown/door'
 import { SvelteSet } from 'svelte/reactivity'
 import { isDesktop } from '../../platform/src/api'
 
@@ -8,13 +9,11 @@ interface Fetching {
 const EVENT = 'orden://icloud'
 class ICloud {
   readonly coming = new SvelteSet<string>()
-  private listening = false
+  private readonly hearing = door(() =>
+    import('@tauri-apps/api/event').then(({ listen }) => listen<Fetching>(EVENT, (event) => this.heard(event.payload))),
+  )
   listen() {
-    if (this.listening || !isDesktop) return
-    this.listening = true
-    void import('@tauri-apps/api/event').then(({ listen }) =>
-      listen<Fetching>(EVENT, (event) => this.heard(event.payload)),
-    )
+    if (isDesktop) void this.hearing().catch(() => undefined)
   }
   heard(one: Fetching) {
     if (!one.done) {

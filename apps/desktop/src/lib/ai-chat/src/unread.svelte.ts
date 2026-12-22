@@ -1,4 +1,6 @@
 import type { SidebarTool } from '@orden/contracts'
+import { door } from '@orden/markdown/door'
+
 export const chatsUnread = $state({ any: false })
 let kept = false
 function keeps(): boolean {
@@ -7,20 +9,18 @@ function keeps(): boolean {
 export function panelKeepsUnread(): void {
   kept = true
 }
+const threads = door(() => import('./chat/threads'))
 export async function lookAtLaunch(spaces: readonly string[]): Promise<void> {
   if (kept || !spaces.length) return
-  const { listEveryThread, unreadOf } = await import('./chat/threads')
+  const { listEveryThread, unreadOf } = await threads()
   const heads = await listEveryThread(spaces).catch(() => [])
   if (!keeps()) chatsUnread.any = unreadOf(heads).size > 0
 }
 type Store = typeof import('./store/chat.svelte')
 let store = $state.raw<Store | null>(null)
-let asked = false
+const fetched = door(() => import('./store/chat.svelte').then((one) => (store = one)))
 function held(): Store | null {
-  if (!store && !asked) {
-    asked = true
-    void import('./store/chat.svelte').then((one) => (store = one))
-  }
+  if (!store) void fetched().catch(() => undefined)
   return store
 }
 export const archiveTool: SidebarTool = {

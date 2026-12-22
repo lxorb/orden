@@ -1,3 +1,4 @@
+import { door } from '@orden/markdown/door'
 import { keepJson, stored, invoke, isDesktop, isRecord } from '../../platform/src/api'
 import { ASK_AGAIN, NOT_ANSWERING } from './answering'
 
@@ -118,19 +119,20 @@ class Extensions {
   shownIn = $state<string | null>(null)
   asking = $state<Asking | null>(null)
   popped = $state<Popped | null>(null)
-  private listening = false
   private asked = 0
   private moves = 0
   private moving: Promise<unknown> = Promise.resolve()
   private readonly problems = new Set<string>()
-  async start(): Promise<void> {
-    if (!isDesktop || this.listening) return
-    this.listening = true
+  private readonly hearing = door(async () => {
     const { listen } = await import('@tauri-apps/api/event')
     await listen('orden://extensions', () => void this.load())
+  })
+  readonly start = door(async () => {
+    if (!isDesktop) return
+    await this.hearing()
     await this.load()
     this.lookForUpdates()
-  }
+  })
   async load(): Promise<void> {
     const mine = ++this.asked
     let said: unknown[]

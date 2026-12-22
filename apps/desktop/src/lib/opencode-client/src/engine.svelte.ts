@@ -1,3 +1,4 @@
+import { door } from '@orden/markdown/door'
 import { Channel } from '../../crate/src/api'
 import { invoke } from '../../platform/src/api'
 
@@ -42,13 +43,12 @@ class Engine {
   get going(): boolean {
     return this.received !== null && this.trouble === null
   }
-  private listening = false
+  private readonly hearing = door(async () => {
+    const { listen } = await import('@tauri-apps/api/event')
+    await listen<Heard>('opencode-engine', (event) => this.heard(event.payload))
+  })
   async look(): Promise<void> {
-    if (!this.listening) {
-      this.listening = true
-      const { listen } = await import('@tauri-apps/api/event')
-      await listen<Heard>('opencode-engine', (event) => this.heard(event.payload))
-    }
+    await this.hearing()
     this.status = await invoke<EngineStatus>('opencode_engine')
     if (this.status.downloading && this.received === null) this.received = 0
   }

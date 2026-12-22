@@ -138,7 +138,7 @@
   "apps/desktop/src/lib/ai-chat/src/store/setup.test.ts": 4,
   "apps/desktop/src/lib/ai-chat/src/store/snapshot.test.ts": 2,
   "apps/desktop/src/lib/ai-chat/src/switch-cost.test.ts": 2,
-  "apps/desktop/src/lib/ai-chat/src/unread.test.ts": 5,
+  "apps/desktop/src/lib/ai-chat/src/unread.test.ts": 3,
   "apps/desktop/src/lib/ai-chat/test/contract.test.ts": 28,
   "apps/desktop/src/lib/ai-providers/src/accounts.test.ts": 4,
   "apps/desktop/src/lib/ai-providers/src/add-paths.test.ts": 2,

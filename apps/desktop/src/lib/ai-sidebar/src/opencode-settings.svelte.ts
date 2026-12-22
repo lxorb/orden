@@ -135,9 +135,13 @@ class Settings {
   wrong = $state<string | null>(null)
   private asked = false
   look(): void {
+    if (!this.schema)
+      void configSchema().then(
+        (one) => (this.schema = one.default as Schema),
+        () => undefined,
+      )
     if (this.asked) return
     this.asked = true
-    void configSchema().then((one) => (this.schema = one.default as Schema))
     void this.lookKeys()
     void engine.look().catch(() => undefined)
     void this.listen()

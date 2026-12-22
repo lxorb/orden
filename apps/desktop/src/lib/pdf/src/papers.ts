@@ -149,6 +149,9 @@ export async function papersFor(root: string): Promise<void> {
     }
   })()
   hydrated = { root, at, done }
+  done.catch(() => {
+    if (hydrated?.done === done) hydrated = null
+  })
   return done
 }
 export function paperGone(path: string): void {

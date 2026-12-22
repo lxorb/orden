@@ -45,7 +45,10 @@ class Places {
     if (!this.#asked || again)
       this.#asked = listPlaces().then(
         (found) => (this.list = found),
-        () => this.list,
+        () => {
+          this.#asked = null
+          return this.list
+        },
       )
     return this.#asked
   }

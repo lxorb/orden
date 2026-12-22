@@ -19,9 +19,12 @@ export function deviceCan(): Promise<boolean> {
   can ??= (async () => {
     const phone = isMobile ? method('ownerCan') : undefined
     if (phone) return phone(await frameWord())
-    return (await invoke<unknown>('owner_can').catch(() => false)) === true
+    return (await invoke<unknown>('owner_can')) === true
   })()
-  return can
+  return can.catch(() => {
+    can = null
+    return false
+  })
 }
 export async function deviceSays(reason: string): Promise<boolean> {
   if (!(await deviceCan())) return false

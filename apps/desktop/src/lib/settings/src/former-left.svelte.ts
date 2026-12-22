@@ -1,19 +1,18 @@
+import { door } from '@orden/markdown/door'
 import { formerLeftDoor } from '../../launch/src/api'
 
 type Said = Awaited<ReturnType<typeof formerLeftDoor>>['formerLeft']['said']
 class Left {
   left = $state<readonly string[]>([])
   said = $state<Said | null>(null)
-  private asked: Promise<void> | null = null
+  private readonly look = door(async () => {
+    const { formerLeft } = await formerLeftDoor()
+    await formerLeft.look()
+    this.left = formerLeft.left
+    this.said = formerLeft.said
+  })
   ask(): Promise<void> {
-    this.asked ??= formerLeftDoor()
-      .then(async ({ formerLeft }) => {
-        await formerLeft.look()
-        this.left = formerLeft.left
-        this.said = formerLeft.said
-      })
-      .catch(() => undefined)
-    return this.asked
+    return this.look().catch(() => undefined)
   }
 }
 export const leftBehind = new Left()

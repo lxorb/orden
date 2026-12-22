@@ -86,7 +86,9 @@ export function viewHtml(markdown: string, options: RenderOptions = {}, how: Vie
         for (const [language, parser] of found) parsers.set(language, parser)
         if (found.size) bump()
       })
-      .catch(() => undefined)
+      .catch(() => {
+        for (const language of wanted) asked.delete(language)
+      })
       .then(() => {
         for (const language of wanted) coming.delete(language)
       })

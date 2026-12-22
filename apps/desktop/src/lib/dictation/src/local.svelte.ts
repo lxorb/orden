@@ -1,3 +1,4 @@
+import { door } from '@orden/markdown/door'
 import { message } from '../../ui-kit/src/api'
 import { forget, keep, storedText, invoke, isDesktop } from '../../platform/src/api'
 
@@ -22,16 +23,11 @@ class Local {
   fetching = $state.raw<Fetched | null>(null)
   trouble = $state('')
   pace = $state<number | null>(keptPace())
-  private asked: Promise<void> | null = null
+  private readonly read = door(async () => {
+    this.machine = await invoke<Machine>('dictation_local')
+  })
   ask(): Promise<void> {
-    if (!isDesktop) return Promise.resolve()
-    this.asked ??= invoke<Machine>('dictation_local').then(
-      (machine) => {
-        this.machine = machine
-      },
-      () => undefined,
-    )
-    return this.asked
+    return isDesktop ? this.read().catch(() => undefined) : Promise.resolve()
   }
   get fits(): boolean {
     void this.ask()

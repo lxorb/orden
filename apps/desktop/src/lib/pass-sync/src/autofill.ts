@@ -1,3 +1,4 @@
+import { door } from '@orden/markdown/door'
 import { blank } from '@orden/pass/envelope'
 import { DEFAULT_RANDOM, randomPassword } from '@orden/pass/generate'
 import { isLoginItem, type LoginItem } from '@orden/pass/monitor'
@@ -79,8 +80,12 @@ export class Autofill {
   private readonly flows = new Map<string, Flow>()
   private readonly typed = new Map<string, Typed>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
-  private listening: Promise<void> | null = null
-  private opened: Promise<void> | null = null
+  private readonly hearing = [
+    door(() => onForms((said) => void (passOn() && this.heardForms(said)))),
+    door(() => onMark((said) => void (passOn() && this.heardMark(said)))),
+    door(() => onSubmitted((said) => void (passOn() && this.heardSubmitted(said)))),
+  ]
+  private readonly opened = door(() => this.store.start())
   private readonly store: PassStore
   private readonly now: () => number
   private readonly pause: number
@@ -89,9 +94,8 @@ export class Autofill {
     this.now = now
     this.pause = pause
   }
-  start(): Promise<void> {
-    this.listening ??= this.listen()
-    return this.listening
+  async start(): Promise<void> {
+    await Promise.all(this.hearing.map((hear) => hear()))
   }
   async choose(tab: string, id: string): Promise<void> {
     const offer = this.offers.get(tab)
@@ -251,21 +255,8 @@ export class Autofill {
       update: update !== null,
     })
   }
-  private async listen(): Promise<void> {
-    const on =
-      <T>(run: (said: T) => Promise<void>) =>
-      (said: T) =>
-        void (passOn() && run(said))
-    await Promise.all([
-      onForms(on((said) => this.heardForms(said))),
-      onMark(on((said) => this.heardMark(said))),
-      onSubmitted(on((said) => this.heardSubmitted(said))),
-    ])
-  }
   private ready(): Promise<void> {
-    if (this.store.state !== 'loading') return Promise.resolve()
-    this.opened ??= this.store.start()
-    return this.opened
+    return this.store.state === 'loading' ? this.opened() : Promise.resolve()
   }
   private paused(origin: string, pause: Pause): boolean {
     const all = this.store.settings.paused

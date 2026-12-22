@@ -13,6 +13,8 @@ const heard = vi.hoisted(() => ({
   filled: [] as { target: unknown; values: Record<string, string>; submit: boolean }[],
   fills: true,
   aliasFor: [] as (string | undefined)[],
+  added: [] as string[],
+  refusals: 0,
 }))
 vi.mock('./new-alias', () => ({
   newAlias: (_prefix: string | undefined, hostname: string | undefined) => {
@@ -26,14 +28,18 @@ vi.mock('./new-alias', () => ({
 vi.mock('./channel', () => ({
   onForms: (then: (said: unknown) => void) => {
     heard.forms = then
+    heard.added.push('forms')
     return Promise.resolve(() => undefined)
   },
   onMark: (then: (said: unknown) => void) => {
+    if (heard.refusals-- > 0) return Promise.reject(new Error('refused'))
     heard.mark = then
+    heard.added.push('mark')
     return Promise.resolve(() => undefined)
   },
   onSubmitted: (then: (said: unknown) => void) => {
     heard.submitted = then
+    heard.added.push('submitted')
     return Promise.resolve(() => undefined)
   },
   fill: (target: unknown, values: Record<string, string>, submit: boolean) => {
@@ -150,6 +156,16 @@ beforeEach(async () => {
 })
 afterEach(() => {
   passBubbles.clear(TAB)
+})
+test('a listener that could not be added is added by the next start, and no other one twice', async () => {
+  heard.added = []
+  heard.refusals = 2
+  const autofill = new Autofill(store)
+  await expect(autofill.start()).rejects.toThrow('refused')
+  expect(heard.added).toEqual(['forms', 'submitted'])
+  await autofill.start()
+  await autofill.start()
+  expect(heard.added).toEqual(['forms', 'submitted', 'mark'])
 })
 describe('where Pass fills', () => {
   test('a page that is not https, nor on this machine, is offered nothing', async () => {

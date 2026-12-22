@@ -113,9 +113,13 @@ function zipName(bytes: Uint8Array | readonly unknown[]): string {
   }
   return Array.from(said, (one) => (one < 0x80 ? String.fromCharCode(one) : (CP437[one - 0x80] ?? ''))).join('')
 }
-function lazily(path: string, read: () => Promise<Uint8Array>): Source {
+export function lazily(path: string, read: () => Promise<Uint8Array>): Source {
   let held: Promise<Uint8Array> | null = null
-  const once = () => (held ??= read())
+  const once = () =>
+    (held ??= read().catch((error: unknown) => {
+      held = null
+      throw error
+    }))
   return {
     path,
     text: async () => decoded(await once()),

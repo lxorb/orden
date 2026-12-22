@@ -1,3 +1,4 @@
+import { door } from '@orden/markdown/door'
 import './licences'
 export type {
   Agent,
@@ -32,4 +33,4 @@ export type { EngineStatus, Trouble } from './engine.svelte'
 export { engine, stoppedLine } from './engine.svelte'
 export type { Priced } from './data-policy.svelte'
 export { keeping, keepsOf, policySource } from './data-policy.svelte'
-export const configSchema = () => import('./config-schema.json')
+export const configSchema = /* @__PURE__ */ door(() => import('./config-schema.json'))

@@ -1,3 +1,4 @@
+import { door } from '@orden/markdown/door'
 import { invoke, isDesktop } from '../../platform/src/api'
 
 export interface GlobalKeys {
@@ -42,16 +43,14 @@ export function noteFor(keys: GlobalKeys | null, id: string, shown: string | nul
 }
 class Global {
   keys = $state<GlobalKeys | null>(null)
-  #asked = false
-  follow() {
-    if (this.#asked || !isDesktop) return
-    this.#asked = true
-    void invoke<GlobalKeys>('global_keys')
-      .then((keys) => (this.keys = keys))
-      .catch(() => undefined)
-    void import('@tauri-apps/api/event').then(({ listen }) =>
+  readonly #read = door(() => invoke<GlobalKeys>('global_keys').then((keys) => (this.keys = keys)))
+  readonly #heard = door(() =>
+    import('@tauri-apps/api/event').then(({ listen }) =>
       listen<GlobalKeys>('orden://global-keys', (event) => (this.keys = event.payload)),
-    )
+    ),
+  )
+  follow() {
+    if (isDesktop) for (const ask of [this.#read, this.#heard]) void ask().catch(() => undefined)
   }
   change() {
     void invoke('global_keys_change').catch(() => undefined)

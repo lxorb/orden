@@ -464,7 +464,11 @@ class Session {
     if (!this.opened) {
       this.opened = true
       this.coming ??= this.lastScreen()
-      const [history] = await Promise.all([this.coming, typeReady()])
+      const [history] = await Promise.all([this.coming, typeReady()]).catch((error: unknown) => {
+        this.opened = false
+        this.coming = null
+        throw error
+      })
       if (!this.host.isConnected) {
         this.opened = false
         return

@@ -73,7 +73,12 @@ class Elsewhere {
     if (known || this.asked.has(key)) return known ?? null
     const asked = { path }
     this.asked.set(key, asked)
-    queueMicrotask(() => void this.read(asked, key))
+    queueMicrotask(
+      () =>
+        void this.read(asked, key).catch(() => {
+          if (this.asked.get(key) === asked) this.asked.delete(key)
+        }),
+    )
     return null
   }
   private async read(asked: { path: string }, key: string) {

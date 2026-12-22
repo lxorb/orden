@@ -1,4 +1,5 @@
 import { providePort, unawaited } from '@orden/contracts'
+import { door } from '@orden/markdown/door'
 import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
 import { isNumber, isRecord, isString, stored, storedText, invoke, isDesktop } from '../../platform/src/api'
@@ -32,6 +33,18 @@ function still(): Promise<typeof import('./still')> {
 function sleeping() {
   return import('./sleeping')
 }
+const listeners = door(() =>
+  Promise.all([
+    import('../../windows/src/api'),
+    still(),
+    import('./asked.svelte'),
+    import('./pointed'),
+    import('./keys'),
+    import('./downloads.svelte'),
+    import('./heard'),
+    import('@tauri-apps/api/window'),
+  ]),
+)
 export const OUT_OF_THE_WAY = 20_000
 const SHOT_KEEPS = 400
 const LOOK_WAITS = 500
@@ -842,10 +855,11 @@ class Pages {
     const { closeItself } = await import('./self-close')
     await closeItself(tabId, opener)
   }
-  private listen(): Promise<void> {
-    if (!isDesktop || typeof window === 'undefined') return Promise.resolve()
+  private async listen(): Promise<void> {
+    if (!isDesktop || typeof window === 'undefined') return
+    const [windows, stills, asks, pointed, keys, loads, news] = await listeners()
     this.listening ??= (async () => {
-      const { hearHere: listen } = await import('../../windows/src/api')
+      const { hearHere: listen } = windows
       await listen('orden://web-open', (event) => {
         const said = readOpening(event.payload)
         if (said && this.held.has(said.tab)) void this.openAsked(said)
@@ -870,26 +884,23 @@ class Pages {
         const page = tab === null ? undefined : this.held.get(tab)
         if (tab !== null && page) this.painted(tab, page)
       })
-      ;(await still()).watchGround()
-      const { hearAsks } = await import('./asked.svelte')
-      await hearAsks(listen)
-      const { pointerMoved, watchOver } = await import('./pointed')
-      watchOver()
+      stills.watchGround()
+      await asks.hearAsks(listen)
+      pointed.watchOver()
       await listen('orden://web-pointer', (event) => {
-        pointerMoved(event.payload, (tab) => {
+        pointed.pointerMoved(event.payload, (tab) => {
           const page = this.held.get(tab)
           if (page) page.stirred = true
           return page?.shown ? page.pane : null
         })
       })
-      const { readPressed } = await import('./keys')
       await listen('orden://web-key', (event) => {
-        const one = readPressed(event.payload)
+        const one = keys.readPressed(event.payload)
         if (!one) return
         for (const [, page] of this.held) if (page.shown) page.stirred = true
         replay(one)
       })
-      const { downloads, readDownload } = await import('./downloads.svelte')
+      const { downloads, readDownload } = loads
       await listen('orden://web-download', (event) => {
         const said = readDownload(event.payload)
         if (said && downloads.heard(said)) void this.downloaded(said.tab)
@@ -915,9 +926,7 @@ class Pages {
           )
         }
       })
-      await (
-        await import('./heard')
-      ).listening(
+      await news.listening(
         listen,
         (tab) => this.held.get(tab),
         (tab, url) => void this.go(tab, url),
