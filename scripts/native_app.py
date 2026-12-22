@@ -233,6 +233,21 @@ def _refuse_always() -> None:
             time.sleep(0.5)
     _refusing.append(threading.Thread(target=run, daemon=True))
     _refusing[0].start()
+def pulled_until(start: tuple[float, float], look: Callable[[], Any], seconds: float = 3) -> Any:
+    import Quartz
+    at = start
+    def post(kind: int) -> None:
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, Quartz.CGEventCreateMouseEvent(None, kind, at, Quartz.kCGMouseButtonLeft))
+    def pull() -> Any:
+        nonlocal at
+        at = (at[0] + 2, at[1] + 2)
+        post(Quartz.kCGEventLeftMouseDragged)
+        return look()
+    post(Quartz.kCGEventMouseMoved)
+    post(Quartz.kCGEventLeftMouseDown)
+    said = waited(pull, seconds, 0.05)
+    post(Quartz.kCGEventLeftMouseUp)
+    return said
 def in_front() -> str:
     import Quartz
     listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID) or []

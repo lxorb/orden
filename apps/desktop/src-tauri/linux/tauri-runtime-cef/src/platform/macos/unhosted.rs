@@ -107,7 +107,7 @@ fn activated(asked: u8) {
   }
 }
 
-unsafe fn replaced(class: &AnyClass, name: Sel, imp: Imp) -> Option<Imp> {
+pub(super) unsafe fn replaced(class: &AnyClass, name: Sel, imp: Imp) -> Option<Imp> {
   unsafe {
     let method = ffi::class_getInstanceMethod(class, name);
     if method.is_null() {

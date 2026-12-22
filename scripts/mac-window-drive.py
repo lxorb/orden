@@ -11,11 +11,25 @@ from typing import Any
 import Quartz
 from AppKit import NSScreen
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint
+from native_app import App, config_of, endpoint, keyed, pulled_until
 
 Frame = tuple[int, int, int, int]
 NORMAL = (1180, 760)
 DO = "const i = window.__TAURI_INTERNALS__;"
+BAR = 19
+DOCK_SETTLES = 8
+SPOTS = f"""
+const first = (wanted) => {{
+  for (let x = 90; x < innerWidth - 20; x += 4) {{
+    const one = document.elementFromPoint(x, {BAR})
+    if (one && wanted(one)) return x
+  }}
+}}
+return {{
+  button: first((one) => one.closest('button')),
+  empty: first((one) => one.getAttribute('data-tauri-drag-region') === ''),
+}}
+"""
 def screen_now() -> dict[str, Any]:
     screen = NSScreen.screens()[0]
     full, work = screen.frame(), screen.visibleFrame()
@@ -122,6 +136,13 @@ class Drive:
     def zoomed(self) -> Frame:
         print(f"  zoom {self.asked('plugin:window|toggle_maximize', '{ label: `main` }')}", flush=True)
         return self.settled()
+    def moves(self, what: str) -> bool:
+        frame = self.settled()
+        spots = self.app.eval(SPOTS)
+        moved = lambda: next(iter(windows(self.process.pid).values()), frame)[:2] != frame[:2]
+        said = pulled_until((frame[0] + spots[what], frame[1] + BAR), moved) is True
+        print(f"  {what} of {spots} pulled from {frame}, moved the window: {said}", flush=True)
+        return said
     def quit(self) -> None:
         subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of (first process whose unix id is {self.process.pid}) to true', "-e", 'tell application "System Events" to keystroke "q" using command down'], check=False, timeout=30)
         try:
@@ -197,6 +218,20 @@ def driven(drive: Drive) -> None:
     drive.quit()
     wear(large)
     drive.same("zoomed", drive.start("zoomed and a larger screen"), work())
+    drive.case = "the screen changes under an open window"
+    for size in [small, large]:
+        wear(size)
+        frame, area = drive.settled(), work()
+        print(f"  on {size}: {frame}, wanted {area}", flush=True)
+        if frame[:3] != area[:3] or abs(frame[3] - area[3]) > DOCK_SETTLES:
+            drive.wrong(f"on {size} the window is {frame} and does not fill {area}")
+    drive.case = "pulled by the tab bar"
+    keyed(drive.process.pid, drive.app)
+    drive.zoomed()
+    if drive.moves("button"):
+        drive.wrong("a button in the tab bar moves the window")
+    if not drive.moves("empty"):
+        drive.wrong("the empty tab bar does not move the window")
     drive.quit()
     for side in ["left", "right"]:
         dock(side)

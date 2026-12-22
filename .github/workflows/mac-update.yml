@@ -22,6 +22,7 @@ on:
       - scripts/mac-sidebar-keys-drive.py
       - scripts/stop-app.sh
       - apps/desktop/src-tauri/crates/placement/**
+      - apps/desktop/src-tauri/linux/tauri-runtime-cef/src/platform/macos/**
 
 concurrency:
   group: mac-update-${{ github.ref }}

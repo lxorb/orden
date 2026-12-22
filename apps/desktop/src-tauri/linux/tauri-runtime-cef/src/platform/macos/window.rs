@@ -7,7 +7,7 @@ use std::{cell::Cell, ffi::c_void};
 use objc2::{
   DefinedClass, MainThreadOnly, define_class,
   rc::Retained,
-  runtime::{NSObject, NSObjectProtocol},
+  runtime::{Imp, NSObject, NSObjectProtocol, Sel},
   sel,
 };
 use objc2_app_kit::{
@@ -19,15 +19,15 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{
   MainThreadMarker, NSNotification, NSNotificationCenter, NSObjectNSDelayedPerforming, NSPoint,
+  NSRect,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tauri_runtime::dpi::Position;
 use tauri_utils::{TitleBarStyle, config::Color};
-use winit::platform::macos::WindowExtMacOS;
 
 use crate::window::AppWindow;
 
-use super::utils;
+use super::{unhosted::replaced, utils};
 
 /// The content view winit created for `window`.
 fn nsview(window: &dyn winit::window::Window) -> Retained<NSView> {
@@ -156,7 +156,6 @@ impl AppWindow {
     let mut mask = nswindow.styleMask();
     mask.set(NSWindowStyleMask::FullSizeContentView, overlay);
     nswindow.setStyleMask(mask);
-    self.apply_movability();
   }
 
   /// Zoom a window built maximized before it is shown.
@@ -177,17 +176,18 @@ impl AppWindow {
     }
   }
 
-  pub(crate) fn apply_movability(&self) {
-    let nsview = self.nsview();
-    let Some(nswindow) = nsview.window() else {
-      return;
+  pub(crate) fn claim_titlebar(&self) {
+    type Claim = extern "C-unwind" fn(&NSView, Sel) -> NSRect;
+    let claimed = unsafe {
+      replaced(
+        self.nsview().class(),
+        sel!(_opaqueRectForWindowMoveWhenInTitlebar),
+        std::mem::transmute::<Claim, Imp>(whole),
+      )
     };
-
-    let overlay = nswindow.titlebarAppearsTransparent()
-      && nswindow
-        .styleMask()
-        .contains(NSWindowStyleMask::FullSizeContentView);
-    nswindow.setMovable(!overlay && !self.window.simple_fullscreen());
+    if claimed.is_none() {
+      log::warn!("AppKit asks no view which part of the titlebar moves the window");
+    }
   }
 
   pub(crate) fn set_visible_on_all_workspaces(&self, visible: bool) {
@@ -213,6 +213,10 @@ impl AppWindow {
     nswindow.setOpaque(color.map(|color| color.3 == u8::MAX).unwrap_or(true));
     nswindow.setBackgroundColor(Some(&nscolor));
   }
+}
+
+extern "C-unwind" fn whole(view: &NSView, _: Sel) -> NSRect {
+  view.bounds()
 }
 
 fn inset_traffic_lights(nswindow: &NSWindow, x: f64, y: f64) {
