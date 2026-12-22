@@ -127,6 +127,11 @@ export const ANSWER = 'answer'
 const RUNS = ['input.type', 'delete.backward', 'delete.forward', 'delete.group']
 export const undoSteps: Extension = [
   history(),
+  EditorState.transactionFilter.of((made) => {
+    if (!made.docChanged || isExternal(made) || !made.newDoc.eq(made.startState.doc)) return made
+    const { newSelection: selection, effects, scrollIntoView } = made
+    return { selection, effects, scrollIntoView }
+  }),
   EditorState.transactionExtender.of((made) =>
     !made.docChanged ||
     made.annotation(Transaction.addToHistory) === false ||

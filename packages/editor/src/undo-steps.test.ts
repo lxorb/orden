@@ -100,6 +100,20 @@ describe.each(Object.keys(NOTE_KINDS) as (keyof typeof NOTE_KINDS)[])('One undo 
       }
     expect(changing.size).toBeGreaterThan(45)
   })
+  test.each(['edit.sort-lines', 'edit.reverse-lines'])('is not one for %s on lines that stay as they are', (id) => {
+    const command = COMMANDS.find(([name]) => name === id)?.[1]
+    expect(command).toBeDefined()
+    const selected: Step = (one) =>
+      one.dispatch({ selection: EditorSelection.range(0, one.state.doc.length), userEvent: 'select' })
+    const writes: Step = (one) => {
+      const { doc } = one.state
+      command?.(one)
+      expect(one.state.doc).toBe(doc)
+    }
+    const doc = '- two\n- two'
+    const { undone } = stepsOf(kind, doc, [selected, writes])
+    expect(undone).toEqual([doc])
+  })
 })
 test('One undo takes back an answer that came in pieces, and not the words typed elsewhere meanwhile', async () => {
   const doc = 'two\n\n```ai\nask\n```'
