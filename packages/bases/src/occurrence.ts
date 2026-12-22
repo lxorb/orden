@@ -8,7 +8,10 @@ export interface OccurrenceOptions {
   skipPast?: boolean
   created?: boolean
 }
-const referenceOf = (task: TaskFields): string | undefined => task.due ?? task.scheduled ?? task.start ?? task.deadline
+function referenceOf(task: TaskFields, rule: Rule): string | undefined {
+  const dates = [task.due, task.scheduled, task.deadline, task.start].filter((one) => one !== undefined)
+  return dates.find((one) => nextDate(rule, one, addDays(one, -1)) === one) ?? dates[0]
+}
 const later = (a: string, b: string) => (a > b ? a : b)
 function pinned(rule: Rule, reference: string): Rule | null {
   if (rule.whenDone || (rule.unit !== 'month' && rule.unit !== 'year')) return null
@@ -23,7 +26,7 @@ export function nextOccurrence(task: TaskFields, today: string, options: Occurre
   const rule = parseRule(task.recurrence)
   if (!rule) return null
   if (rule.count !== undefined && rule.count <= 1) return null
-  const reference = referenceOf(task)
+  const reference = referenceOf(task, rule)
   const next: TaskFields = { ...task, status: ' ', done: false, cancelled: false }
   const pin = reference ? pinned(rule, reference) : null
   if (pin) {

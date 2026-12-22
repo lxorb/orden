@@ -256,6 +256,72 @@ describe('a repeating todo done', () => {
     expect(at('now and then', '2026-11-19', null, '2026-11-19')).toBeNull()
   })
 })
+describe('a repeating todo with a start and a deadline', () => {
+  const at = (repeat: string, start: string, deadline: string, today: string) => {
+    const next = nextRepeat({ repeat, start, deadline }, today)
+    return [next?.start, next?.deadline]
+  }
+  test('is next due on the day its rule names, and starts as long before it', () => {
+    expect(at('every friday', '2026-12-23', '2026-12-25', '2026-12-25')).toEqual(['2026-12-30', '2027-01-01'])
+    expect(at('every month on the 1st', '2026-12-29', '2027-01-01', '2026-12-30')).toEqual(['2027-01-29', '2027-02-01'])
+    expect(at('every friday when done', '2026-12-23', '2026-12-25', '2026-12-27')).toEqual(['2026-12-30', '2027-01-01'])
+    expect(at('every month', '2027-01-28', '2027-01-31', '2027-01-31')).toEqual(['2027-02-25', '2027-02-28'])
+  })
+  test('moves the same way as a task in a note, ticked or skipped', () => {
+    const line = '- [ ] Pay [repeat:: every friday] [start:: 2026-12-23] [deadline:: 2026-12-25]'
+    const next = '- [ ] Pay [repeat:: every friday] [start:: 2026-12-30] [deadline:: 2027-01-01]'
+    expect(ticked(line, 0, '2026-12-25').split('\n')[0]).toBe(next)
+    expect(appliedEdits(line, skip(line, '2026-12-25'))).toBe(next)
+  })
+  test('starts on the day its rule names when that is the day it started', () => {
+    expect(at('every monday', '2026-12-21', '2026-12-23', '2026-12-22')).toEqual(['2026-12-28', '2026-12-30'])
+  })
+  test('is counted from its deadline when the rule names neither day or both', () => {
+    expect(at('every friday', '2026-12-21', '2026-12-23', '2026-12-23')).toEqual(['2026-12-23', '2026-12-25'])
+    expect(at('every 10 days when done', '2026-12-21', '2026-12-23', '2026-12-23')).toEqual([
+      '2026-12-31',
+      '2027-01-02',
+    ])
+  })
+  const DAY = 86_400_000
+  const weekday = (day: Date) => day.getUTCDay()
+  const month = (day: Date) => day.getUTCMonth() + 1
+  const last = (day: Date) => new Date(Date.UTC(day.getUTCFullYear(), month(day), 0)).getUTCDate()
+  const RULES: [string, (day: Date) => boolean][] = [
+    ['every friday', (day) => weekday(day) === 5],
+    ['every friday when done', (day) => weekday(day) === 5],
+    ['every 2 weeks on tuesday', (day) => weekday(day) === 2],
+    ['every weekday', (day) => weekday(day) % 6 !== 0],
+    ['every month on the 1st', (day) => day.getUTCDate() === 1],
+    ['every month on the 1st and 15th', (day) => day.getUTCDate() % 14 === 1 && day.getUTCDate() < 16],
+    ['every month on the 31st', (day) => day.getUTCDate() === last(day)],
+    ['every 3 months on the last when done', (day) => day.getUTCDate() === last(day)],
+    ['every month on the 2nd tuesday', (day) => weekday(day) === 2 && Math.ceil(day.getUTCDate() / 7) === 2],
+    ['every february on the 29th', (day) => month(day) === 2 && day.getUTCDate() === last(day)],
+  ]
+  const isoAt = (day: number) => new Date(day * DAY).toISOString().slice(0, 10)
+  test.each(RULES)(
+    '%s: the next day it is counted from is one of the rule, and the other keeps its distance',
+    (repeat, on) => {
+      const named = (iso: string | null | undefined) => iso != null && on(new Date(`${iso}T00:00:00Z`))
+      const wrong: string[] = []
+      const first = Date.UTC(2027, 0, 1) / DAY
+      for (let due = first; due < first + 800; due++) {
+        for (const [index, before] of [-3, 0, 1, 2, 6, 10, 40].entries()) {
+          const [start, deadline] = [isoAt(due - before), isoAt(due)]
+          const today = isoAt(due + ([-4, 0, 5, 40][(due + index) % 4] ?? 0))
+          const next = nextRepeat({ repeat, start, deadline }, today)
+          const fromStart = named(start) && !named(deadline)
+          const counted = fromStart ? next?.start : next?.deadline
+          const apart = (Date.parse(next?.deadline ?? '') - Date.parse(next?.start ?? '')) / DAY
+          if (!named(counted) || (counted ?? '') <= today || apart !== before)
+            wrong.push(`${start} to ${deadline}, ticked ${today}: ${next?.start} to ${next?.deadline}`)
+        }
+      }
+      expect(wrong).toEqual([])
+    },
+  )
+})
 describe('a monthly or yearly repeat keeps its day across short months', () => {
   const done = (repeat: string, start: string, times: number) => {
     let todo: { repeat: string; start: string | null; deadline: string | null } = { repeat, start, deadline: null }
