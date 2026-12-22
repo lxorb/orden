@@ -272,7 +272,7 @@
   "apps/desktop/test/e2e/pass-web.py": 4,
   "apps/desktop/test/e2e/pass.py": 1,
   "apps/desktop/test/e2e/pdf-contents.py": 2,
-  "apps/desktop/test/e2e/pdf-links.py": 6,
+  "apps/desktop/test/e2e/pdf-links.py": 5,
   "apps/desktop/test/e2e/pdf-outline.py": 3,
   "apps/desktop/test/e2e/pen-bar.py": 17,
   "apps/desktop/test/e2e/pen-button.py": 9,

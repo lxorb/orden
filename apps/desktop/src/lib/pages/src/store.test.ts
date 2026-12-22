@@ -360,6 +360,81 @@ describe('a scroll that comes to rest', () => {
     expect(store.snapToPage()).toBe(false)
   })
 })
+function played() {
+  const waiting = new Map<number, FrameRequestCallback>()
+  let next = 0
+  let now = 0
+  vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
+    next += 1
+    waiting.set(next, run)
+    return next
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => void waiting.delete(id))
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  return {
+    waiting,
+    frame() {
+      now += 1000 / 60
+      const due = [...waiting.values()]
+      waiting.clear()
+      for (const run of due) run(now)
+    },
+  }
+}
+function unplayed() {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.stubGlobal('localStorage', memoryStorage())
+}
+describe('a step of a mouse wheel', () => {
+  function gliding() {
+    const clock = played()
+    const { store } = ofPages(6)
+    store.turnTo(2)
+    const frames = (count: number) => {
+      for (let one = 0; one < count; one++) clock.frame()
+    }
+    return { store, top: store.top, step: 120 / store.camera.scale, frames }
+  }
+  afterEach(unplayed)
+  test('glides, most of the way at once, and is there soon', () => {
+    const { store, top, step, frames } = gliding()
+    store.scrollBy({ x: 0, y: 120 }, true)
+    frames(3)
+    expect(store.top).toBeGreaterThan(top + step / 2)
+    expect(store.top).toBeLessThan(top + step)
+    frames(6)
+    expect(store.top).toBeCloseTo(top + step, 6)
+  })
+  test('adds to the steps before it that still glide', () => {
+    const { store, top, step, frames } = gliding()
+    for (let turn = 0; turn < 5; turn++) {
+      store.scrollBy({ x: 0, y: 120 }, true)
+      frames(2)
+    }
+    frames(12)
+    expect(store.top).toBeCloseTo(top + 5 * step, 6)
+  })
+  test('goes on from where the page stands when it cuts off a turn to a page', () => {
+    const { store, step, frames } = gliding()
+    store.glideTo(6)
+    frames(6)
+    const { top } = store
+    store.scrollBy({ x: 0, y: 120 }, true)
+    frames(12)
+    expect(store.top).toBeCloseTo(top + step, 6)
+  })
+  test('that ends near the top of a page settles on it, even when the look comes before the glide is over', () => {
+    const { store, top, frames } = gliding()
+    store.scrollBy({ x: 0, y: -170 }, false)
+    store.scrollBy({ x: 0, y: 200 }, true)
+    frames(2)
+    expect(store.snapToPage()).toBe(true)
+    frames(24)
+    expect(store.top).toBeCloseTo(top, 6)
+  })
+})
 describe('a glide to a page that is still going', () => {
   function frames() {
     const waiting = new Map<number, FrameRequestCallback>()
@@ -402,32 +477,7 @@ describe('a glide to a page that is still going', () => {
   })
 })
 describe('a notebook zooms smoothly', () => {
-  function played() {
-    const waiting = new Map<number, FrameRequestCallback>()
-    let next = 0
-    let now = 0
-    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
-      next += 1
-      waiting.set(next, run)
-      return next
-    })
-    vi.stubGlobal('cancelAnimationFrame', (id: number) => void waiting.delete(id))
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    return {
-      waiting,
-      frame() {
-        now += 1000 / 60
-        const due = [...waiting.values()]
-        waiting.clear()
-        for (const run of due) run(now)
-      },
-    }
-  }
-  afterEach(() => {
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', memoryStorage())
-  })
+  afterEach(unplayed)
   const under = (store: InstanceType<typeof PagesStore>, at: { x: number; y: number }) =>
     store.camera.y + (at.y - store.pane.height / 2) / store.camera.scale
   test.each([

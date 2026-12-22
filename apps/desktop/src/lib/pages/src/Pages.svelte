@@ -1224,14 +1224,15 @@
   function onwheel(event: WheelEvent) {
     event.preventDefault()
     coast.stop()
-    store.halt()
     if (event.ctrlKey || event.metaKey) {
+      store.halt()
       stopSnapping()
       if (!pinching()) store.glideAt(screenAt(event), ctrlWheelZoom(event), wheelEase(event))
       return
     }
+    const notched = freeScroll.notched(event)
     const by = freeScroll.wheel(event)
-    store.camera = store.held({ ...camera, x: camera.x + by.x / camera.scale, y: camera.y + by.y / camera.scale })
+    store.scrollBy(by, notched)
     scrolledBy(by)
   }
   const typing = (target: EventTarget | null): boolean =>

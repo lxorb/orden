@@ -130,7 +130,7 @@ def snapping(page: Page, tab: str) -> None:
     if abs(rested - aligned) * scale > 1:
         wrong(f"a scroll that rests {(moved - aligned) * scale:.0f}px past a page's top should settle on it, it rests {(rested - aligned) * scale:.1f}px away")
     page.mouse.wheel(0, 300)
-    page.wait_for_timeout(100)
+    wait_for(page, f"Math.abs((({TOP})() - {aligned}) * {scale} - 300) < 1", "the wheel to scroll as far as it was turned", 5)
     far = page.evaluate(TOP)
     page.wait_for_timeout(800)
     still = page.evaluate(TOP)

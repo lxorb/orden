@@ -155,10 +155,20 @@ test('a scroll that comes to rest a little past the top of a page settles on it'
 })
 test('a scroll that comes to rest far from a page edge stays there', async () => {
   store().turnTo(2)
+  const { top, camera } = store()
   wheel(0, 240)
-  const rested = store().top
+  expect(store().top).toBe(top)
   await idle(700)
-  expect(store().top).toBe(rested)
+  expect(store().top).toBeCloseTo(top + 240 / camera.scale, 3)
+})
+test('a trackpad moves the page with the fingers, and takes up at once what a step of a wheel still owed', () => {
+  store().turnTo(2)
+  const { top, camera } = store()
+  wheel(0, 240)
+  wheel(0, 7)
+  expect(store().top).toBeCloseTo(top + 247 / camera.scale, 3)
+  wheel(0, 7)
+  expect(store().top).toBeCloseTo(top + 254 / camera.scale, 3)
 })
 test('a sideways scroll leaves the page where it is, up and down', async () => {
   store().turnTo(2)

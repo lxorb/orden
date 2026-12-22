@@ -26,6 +26,7 @@ export const MOST_OF_A_PAGE = 0.6
 export const PEEK = 88
 const SETTLE = 420
 const SNAP_SETTLE = 200
+const WHEEL_SETTLE = 120
 export class PagesStore extends CanvasStore {
   constructor(tab: Tab) {
     super(tab)
@@ -247,14 +248,26 @@ export class PagesStore extends CanvasStore {
   snapToPage(): boolean {
     const scale = this.camera.scale
     if (!this.pane.height || !scale) return false
+    const rest = this.goal ?? this.camera.y
     const by = snapBy(
       this.pages.map((page) => page.y),
-      this.top + MARGIN / scale,
+      this.top + rest - this.camera.y + MARGIN / scale,
       scale,
     )
     if (!by) return false
-    this.glideDown(this.camera.y + by, SNAP_SETTLE)
+    this.glideDown(rest + by, SNAP_SETTLE)
     return true
+  }
+  scrollBy(by: { x: number; y: number }, glides: boolean) {
+    const { x, y, scale } = this.camera
+    const to = this.held({ ...this.camera, x: x + by.x / scale, y: (this.goal ?? y) + by.y / scale })
+    this.halt()
+    if (!glides) {
+      this.camera = to
+      return
+    }
+    this.glideDown(to.y, WHEEL_SETTLE)
+    if (this.gliding) this.goal = to.y
   }
   private glideDown(y: number, settle: number) {
     const wanted = this.held({ ...this.camera, y })
@@ -270,7 +283,8 @@ export class PagesStore extends CanvasStore {
       const part = Math.min(1, (Date.now() - began) / settle)
       const eased = 1 - (1 - part) ** 3
       this.camera = this.held({ ...this.camera, y: from + (wanted.y - from) * eased })
-      this.gliding = part < 1 ? requestAnimationFrame(step) : 0
+      if (part < 1) this.gliding = requestAnimationFrame(step)
+      else this.halt()
     }
     this.gliding = requestAnimationFrame(step)
   }
@@ -278,8 +292,10 @@ export class PagesStore extends CanvasStore {
     if (!this.gliding) return
     if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.gliding)
     this.gliding = 0
+    this.goal = null
   }
   private gliding = 0
+  private goal: number | null = null
   override edit(next: Canvas, run?: string) {
     super.edit(next === this.canvas ? next : grown(settled(next), lowestOf(next, strokeBox)), run)
   }
