@@ -32,8 +32,12 @@ static CHANGING: Mutex<()> = Mutex::new(());
 static PROBLEMS: Mutex<BTreeMap<(String, WebData), String>> = Mutex::new(BTreeMap::new());
 const PREINSTALLED: &str = "ublock-origin-lite";
 const DECIDED: &str = ".preinstalled";
+const FOLDER: &str = "extensions";
+pub fn before_the_engine(engine: &Path) {
+    library::settle(&engine.with_file_name(FOLDER));
+}
 pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = orden_base::paths::config_dir(app)?.join("extensions");
+    let dir = orden_base::paths::config_dir(app)?.join(FOLDER);
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     Ok(dir)
 }
@@ -45,7 +49,7 @@ fn tidied(app: &AppHandle) {
     if let (Ok(root), Ok(engine)) = (root(app), orden_web::engine::root(app)) {
         TIDIED.call_once(|| {
             let recorded = chromium::recorded(&engine);
-            let settled = library::LIBRARY.update(&root, |_| Ok(()));
+            let settled = library::change(&root, |_| Ok(()));
             if let Err(why) = settled {
                 orden_base::logs::say(app, "warn", &format!("extensions: {why}"));
             }
@@ -81,7 +85,7 @@ fn merged(installed: Vec<(Kept, PathBuf)>, pins: &[Kept], root: &Path) -> Vec<(K
         })
         .collect();
     for one in pins.iter().filter(|one| library::ours(root, one)) {
-        let folder = library::folder_of(root, &one.id, &one.version);
+        let folder = one.folder(root);
         match list.iter().position(|(there, _)| there.id == one.id) {
             Some(at) => list[at] = (one.clone(), folder),
             None => list.push((one.clone(), folder)),
@@ -132,8 +136,7 @@ fn picture(folder: &Path, path: &str) -> Option<String> {
 }
 fn wanted(root: &Path) -> Result<Vec<chromium::Wanted>, String> {
     let wanted = |one: Kept| {
-        let folder =
-            library::ours(root, &one).then(|| library::folder_of(root, &one.id, &one.version));
+        let folder = library::ours(root, &one).then(|| one.folder(root));
         let runs = folder.as_deref().is_none_or(|at| manifest::fault(at).is_none());
         chromium::Wanted { on: one.enabled && runs, id: one.id, folder }
     };
@@ -303,8 +306,8 @@ async fn from_amo(app: AppHandle, slug: &str, anyway: bool) -> Result<Done, Stri
     tauri::async_runtime::spawn_blocking(move || {
         let root = root(&app)?;
         let (version, gaps) = library::unpack_firefox(&root, &id, &bytes, &listing.guid)?;
-        let folder = library::folder_of(&root, &id, &version);
         if !anyway && !gaps.is_empty() && !kept(&app)?.iter().any(|one| one.id == id) {
+            let folder = root.join(&id).join(&version);
             let name = manifest::read(&folder).map(|about| about.name).unwrap_or_default();
             library::prune(&root, &id, "");
             return Ok(Done::Asks { name, asks: gaps });
@@ -323,7 +326,7 @@ fn listed_as(
     version: String,
     addon: Option<String>,
 ) -> Result<Shown, String> {
-    let one = library::LIBRARY.update(root, |list| {
+    let one = library::change(root, |list| {
         Ok(if let Some(there) = list.iter_mut().find(|one| one.id == id) {
             there.version.clone_from(&version);
             there.store = store;
@@ -338,7 +341,7 @@ fn listed_as(
             fresh
         })
     })?;
-    let folder = library::folder_of(root, &one.id, &one.version);
+    let folder = one.folder(root);
     let _ = align_everywhere(app, &one.id);
     let _ = listed(app);
     changed(app);
@@ -352,34 +355,44 @@ pub async fn extensions_set(
     pinned: Option<bool>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let root = root(&app)?;
-        let unlisted = if kept(&app)?.iter().any(|one| one.id == id) {
-            None
-        } else {
-            listed(&app).into_iter().map(|(one, _)| one).find(|one| one.id == id)
-        };
-        library::LIBRARY.update(&root, |list| {
-            if !list.iter().any(|one| one.id == id) {
-                list.push(unlisted.ok_or("that extension is not installed")?);
-            }
-            for one in list.iter_mut().filter(|one| one.id == id) {
-                one.enabled = enabled.unwrap_or(one.enabled);
-                one.pinned = pinned.unwrap_or(one.pinned);
-            }
-            Ok(())
-        })?;
-        let done = if enabled.is_some() { align_everywhere(&app, &id) } else { Ok(()) };
+        let done = set(&app, &id, enabled, pinned);
         changed(&app);
         done
     })
     .await
     .map_err(|error| error.to_string())?
 }
+fn set(
+    app: &AppHandle,
+    id: &str,
+    enabled: Option<bool>,
+    pinned: Option<bool>,
+) -> Result<(), String> {
+    let unlisted = if kept(app)?.iter().any(|one| one.id == id) {
+        None
+    } else {
+        listed(app).into_iter().map(|(one, _)| one).find(|one| one.id == id)
+    };
+    library::change(&root(app)?, |list| {
+        if !list.iter().any(|one| one.id == id) {
+            list.push(unlisted.ok_or("that extension is not installed")?);
+        }
+        for one in list.iter_mut().filter(|one| one.id == id) {
+            one.enabled = enabled.unwrap_or(one.enabled);
+            one.pinned = pinned.unwrap_or(one.pinned);
+        }
+        Ok(())
+    })?;
+    enabled.map_or(Ok(()), |_| align_everywhere(app, id))
+}
 #[tauri::command]
 pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = root(&app)?;
-        library::LIBRARY.update(&root, |list| {
+        if kept(&app)?.iter().any(|one| one.id == id && !one.enabled) {
+            let _ = set(&app, &id, Some(true), None);
+        }
+        library::change(&root, |list| {
             list.retain(|one| one.id != id);
             Ok(())
         })?;
@@ -588,7 +601,14 @@ mod tests {
         assert_eq!(list[0], (pass.clone(), folder.clone()));
         assert_eq!(list[1].0, Kept { pinned: false, ..other });
         let off = Kept { enabled: false, ..pass };
-        assert_eq!(merged(Vec::new(), std::slice::from_ref(&off), root), [(off, folder)]);
+        library::change(root, |list| {
+            *list = vec![off.clone()];
+            Ok(())
+        })
+        .expect("turned off");
+        let aside = off.folder(root);
+        assert!(aside != folder && !folder.exists());
+        assert_eq!(merged(Vec::new(), std::slice::from_ref(&off), root), [(off, aside)]);
         let pin = Kept { id: "c".repeat(32), ..kept() };
         assert!(merged(Vec::new(), &[pin], root).is_empty());
     }
@@ -634,7 +654,7 @@ mod tests {
     fn what_chromium_did_not_do_for_an_extension_is_told_of_that_extension() {
         let root = Path::new("/library");
         let one = kept();
-        let folder = library::folder_of(root, &one.id, &one.version);
+        let folder = one.folder(root);
         let one = chromium::Wanted { id: one.id, folder: Some(folder.clone()), on: true };
         let refused = || Err("refused".to_owned());
         let turned = vec![(chromium::Step::Turn(one.id.clone(), false), refused())];
@@ -720,8 +740,7 @@ mod tests {
             body.split("\n}\n").next().unwrap_or_default().to_owned()
         };
         let body = body_of("\nfn tidied(");
-        let healed =
-            body.find("library::LIBRARY.update(&root").expect("a broken library made again");
+        let healed = body.find("library::change(&root").expect("a broken library made again");
         let tidied = body.find("library::tidy_keeping(").expect("folders tidied");
         assert!(healed < tidied, "{body}");
         let body = body_of("\nfn aligned_at_opening(");
@@ -750,12 +769,12 @@ mod tests {
             body.split("\n}\n").next().unwrap_or_default().to_owned()
         };
         for (name, change) in [
-            ("pub async fn extensions_set(", "align_everywhere(&app, &id)"),
+            ("\nfn set(", "align_everywhere(app, id)"),
             ("fn listed_as(", "align_everywhere(app, &one.id)"),
             ("pub async fn extensions_remove(", "chromium::remove(&app, data, &id)"),
         ] {
             let body = body_of(name);
-            let kept = body.find("library::LIBRARY.update(").expect("the change kept");
+            let kept = body.find("library::change(").expect("the change kept");
             let after = body.find(change).expect("the web data changed");
             assert!(kept < after, "{name}: {body}");
         }

@@ -2,7 +2,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use orden_extensions::extensions::library::{folder_of, forget, read, unpack, Kept, LIBRARY};
+use orden_extensions::extensions::library::{change, forget, read, unpack, Kept};
 use orden_extensions::extensions::link::Store;
 use orden_extensions::extensions::{own_pages_open, shown, Done, Gaps};
 use serde_json::{json, Value};
@@ -19,13 +19,13 @@ fn kept(id: &str, store: Store, enabled: bool) -> Kept {
     }
 }
 fn write(root: &Path, list: &[Kept]) -> Result<(), String> {
-    LIBRARY.update(root, |kept| {
+    change(root, |kept| {
         *kept = list.to_vec();
         Ok(())
     })
 }
 fn unpacked(root: &Path, one: &Kept) -> PathBuf {
-    let folder = folder_of(root, &one.id, &one.version);
+    let folder = one.folder(root);
     fs::create_dir_all(&folder).expect("a folder");
     fs::write(
         folder.join("manifest.json"),

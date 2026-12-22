@@ -457,6 +457,9 @@ pub fn run() {
         if matches!(claim, one_app::Claim::Ours(_)) {
             orden_carry::old_home::carry_home(identifier);
             orden_carry::old_engine::carry_storage(identifier);
+            if let Some(engine) = engine::cef_root() {
+                orden_extensions::extensions::before_the_engine(&engine);
+            }
             trace::follow(identifier);
         }
         run_on(tauri::Builder::default().runtime(engine::cef_runtime()), claim);
@@ -994,7 +997,8 @@ mod tests {
         let at = |word: &str| run.find(word).unwrap_or_else(|| panic!("run() calls {word}"));
         assert!(at("claimed(") < at("carry_home("));
         assert!(at("carry_home(") < at("carry_storage("));
-        assert!(at("carry_storage(") < at("engine::cef_runtime()"));
+        assert!(at("carry_storage(") < at("before_the_engine("));
+        assert!(at("before_the_engine(") < at("engine::cef_runtime()"));
         assert!(at("claimed(") < at("trace::follow("));
     }
     #[test]

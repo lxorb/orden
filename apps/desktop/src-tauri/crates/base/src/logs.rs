@@ -40,7 +40,7 @@ pub fn say_and_wait(app: &AppHandle, level: &str, message: &str, within: Duratio
         let _ = written.recv_timeout(within);
     }
 }
-pub(crate) fn note(level: &str, message: &str) {
+pub fn note(level: &str, message: &str) {
     now(None, level, message, None);
 }
 fn now(path: Option<PathBuf>, level: &str, message: &str, told: Option<Sender<()>>) {

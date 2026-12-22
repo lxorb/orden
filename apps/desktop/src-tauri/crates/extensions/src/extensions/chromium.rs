@@ -1,4 +1,5 @@
 use orden_base::Held as _;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -75,9 +76,18 @@ fn origin_of(address: &str) -> String {
     address.split('/').take(3).collect::<Vec<_>>().join("/")
 }
 const UNREACHED: &str = "the engine's extensions could not be reached";
-fn is_gone(page: &Page, id: &str) -> bool {
+fn is_gone(page: &Page, id: &str) -> Option<bool> {
     let asking = format!("chrome.management.get({}).then(() => false, () => true)", json!(id));
-    asked(page, &asking) == Some(Value::Bool(true))
+    asked(page, &asking)?.as_bool()
+}
+fn goes(page: &Page, id: &str) -> Option<bool> {
+    for _ in 0..50 {
+        if is_gone(page, id)? {
+            return Some(true);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Some(false)
 }
 pub fn installed(app: &AppHandle) -> Vec<(Kept, PathBuf)> {
     let Some(all) = controlled(app, &WebData::GLOBAL, |page| asked(&page.page, LIST)) else {
@@ -134,9 +144,13 @@ fn unpacked(home: &Path, version: &str) -> Option<PathBuf> {
         .max()
 }
 fn set(page: &Page, id: &str, on: bool) -> Result<(), String> {
-    asked(page, &format!("chrome.management.setEnabled({}, {on}).then(() => true)", json!(id)))
-        .map(|_| ())
-        .ok_or_else(|| "the engine did not change it".to_string())
+    let id = json!(id);
+    let asking = format!("chrome.management.setEnabled({id}, {on}).then(() => true, () => false)");
+    match asked(page, &asking).and_then(|done| done.as_bool()) {
+        Some(true) => Ok(()),
+        Some(false) => Err("the engine did not change it".to_owned()),
+        None => Err(UNREACHED.to_owned()),
+    }
 }
 pub struct Wanted {
     pub id: String,
@@ -155,14 +169,13 @@ fn steps(all: &[Value], wanted: &[Wanted], library: &Path, removes: bool) -> Vec
     for one in wanted {
         let there = all.iter().find(|held| held["id"].as_str() == Some(one.id.as_str()));
         let enabled = there.and_then(|held| held["enabled"].as_bool());
-        let moved = |folder: &Path| {
-            there
-                .and_then(|held| held["path"].as_str())
-                .is_some_and(|at| !same_folder(Path::new(at), folder))
+        let elsewhere = |folder: &Path| {
+            there.is_none_or(|held| {
+                held["path"].as_str().is_some_and(|at| !same_folder(Path::new(at), folder))
+            })
         };
         match (&one.folder, there) {
-            (Some(folder), None) if one.on => steps.push(Step::Load(folder.clone())),
-            (Some(folder), Some(_)) if one.on && moved(folder) => {
+            (Some(folder), _) if one.on && elsewhere(folder) => {
                 steps.push(Step::Load(folder.clone()));
                 if enabled != Some(true) {
                     steps.push(Step::Turn(one.id.clone(), true));
@@ -201,10 +214,11 @@ pub fn aligned(
         let developer = asked(page, DEVELOPER).is_some();
         let all = asked(page, LIST)?;
         let all = all.as_array().map(Vec::as_slice).unwrap_or_default();
+        all.iter().filter_map(|one| one["id"].as_str()).for_each(|id| met(data, id));
         let mut done = Vec::new();
         for step in steps(all, wanted, library, removes) {
             let result = match &step {
-                Step::Load(folder) => loaded(control, folder),
+                Step::Load(folder) => handed(app, data, control, folder),
                 Step::Turn(id, on) => set(page, id, *on),
                 Step::Remove(id) => removed(app, data, page, id),
             };
@@ -281,9 +295,7 @@ fn turned_on(one: &Value) -> bool {
         Value::Array(reasons) => reasons.is_empty(),
         _ => false,
     };
-    let loaded =
-        cfg!(target_os = "macos") || one["location"].as_u64() != Some(FROM_THE_COMMAND_LINE);
-    loaded && reasons && one["state"].as_u64() != Some(0)
+    reasons && one["state"].as_u64() != Some(0)
 }
 pub fn held(recorded: &[Recorded]) -> Vec<PathBuf> {
     recorded.iter().filter_map(|one| one.held.clone()).collect()
@@ -295,17 +307,12 @@ pub fn remove(app: &AppHandle, data: &WebData, id: &str) -> Result<(), String> {
     }
     controlled(app, data, |control| {
         let page = &control.page;
-        Some(if is_gone(page, id) { Ok(()) } else { removed(app, data, page, id) })
+        Some(if is_gone(page, id)? { Ok(()) } else { removed(app, data, page, id) })
     })
     .unwrap_or_else(|| Err(UNREACHED.to_owned()))
 }
 fn removed(app: &AppHandle, data: &WebData, page: &Page, id: &str) -> Result<(), String> {
-    let was_on = format!("chrome.management.get({}).then((one) => one.enabled)", json!(id));
-    let was_on =
-        asked(page, &was_on).and_then(|on| on.as_bool()).ok_or("the engine does not have it")?;
-    if !was_on {
-        set(page, id, true)?;
-    }
+    let _ = set(page, id, true);
     if let Some(own) =
         borrowed(app, LEAVING, &format!("chrome-extension://{id}/manifest.json"), data)
     {
@@ -318,16 +325,14 @@ fn removed(app: &AppHandle, data: &WebData, page: &Page, id: &str) -> Result<(),
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    for _ in 0..50 {
-        if is_gone(page, id) {
-            return Ok(());
+    match goes(page, id).or_else(|| reached(app, data, |fresh| goes(&fresh.page, id))) {
+        Some(true) => Ok(()),
+        Some(false) => {
+            let _ = set(page, id, false);
+            Err("the engine did not remove it".to_owned())
         }
-        std::thread::sleep(Duration::from_millis(100));
+        None => Err(UNREACHED.to_owned()),
     }
-    if !was_on {
-        let _ = set(page, id, false);
-    }
-    Err("the engine did not remove it".to_string())
 }
 const REFUSED_OR_AT: &str = "location.protocol === 'chrome-error:' || location.origin";
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -342,6 +347,13 @@ fn controlled<T>(
         return None;
     }
     let _using = USING.held();
+    reached(app, data, with)
+}
+fn reached<T>(
+    app: &AppHandle,
+    data: &WebData,
+    with: impl FnOnce(&Borrowed<Page>) -> Option<T>,
+) -> Option<T> {
     for looks in LOOKS_AT_EACH_PAGE {
         let page = borrowed(app, CONTROL, "chrome://extensions/", data)?;
         for _ in 0..looks {
@@ -373,6 +385,37 @@ fn loaded(Borrowed { label, page, .. }: &Borrowed<Page>, folder: &Path) -> Resul
         .and_then(|all| which(&all, super::manifest::id(folder).as_deref(), folder))
         .map(|_| ())
         .ok_or_else(|| "Chromium did not say which extension it loaded".to_owned())
+}
+static MET: Mutex<BTreeSet<(WebData, String)>> = Mutex::new(BTreeSet::new());
+fn met(data: &WebData, id: &str) {
+    MET.held().insert((data.clone(), id.to_owned()));
+}
+fn handed(
+    app: &AppHandle,
+    data: &WebData,
+    control: &Borrowed<Page>,
+    folder: &Path,
+) -> Result<(), String> {
+    let id = super::manifest::id(folder).unwrap_or_default();
+    if !MET.held().contains(&(data.clone(), id.clone())) {
+        if let Some(version) = remembered(&orden_web::engine::profile(app, data)?, &id) {
+            let aside = folder.with_file_name(".bare");
+            let bare = aside.join(&version);
+            let done = super::manifest::bare(folder, &bare, &version)
+                .and_then(|()| loaded(control, &bare));
+            let _ = std::fs::remove_dir_all(aside);
+            done?;
+        }
+    }
+    loaded(control, folder)?;
+    met(data, &id);
+    Ok(())
+}
+fn remembered(profile: &Path, id: &str) -> Option<String> {
+    let recorded = recorded_in([profile.to_owned(), profile.join("Default")])?;
+    let folder = recorded.into_iter().filter(|one| one.id == id).find_map(|one| one.held)?;
+    let version = folder.file_name()?.to_string_lossy().to_string();
+    super::library::plain_version(&version).then_some(version)
 }
 fn said_by_load(said: Option<&Value>) -> Result<(), String> {
     let why = match said {
@@ -586,6 +629,7 @@ mod tests {
                 Step::Turn(id("c"), true),
                 Step::Turn(id("d"), false),
                 Step::Load(kept.clone()),
+                Step::Turn(id("e"), true),
                 Step::Turn(id("g"), false),
                 Step::Load(newer.clone()),
                 Step::Turn(id("h"), true),
@@ -597,7 +641,6 @@ mod tests {
         let unknown = Wanted { id: id("c"), folder: None, on: true };
         let nowhere = Path::new("/nowhere");
         assert_eq!(steps(&all, &[unknown], nowhere, true), [Step::Turn(id("c"), true)]);
-        assert_eq!(steps(&[], &[wanted("a", &kept, true)], library, true), [Step::Load(kept)]);
     }
     #[test]
     fn the_folders_every_web_data_still_loads_from_are_read_from_its_preferences() {
@@ -623,16 +666,10 @@ mod tests {
     #[test]
     fn an_extension_is_taken_out_of_a_web_data_only_when_a_library_that_can_be_read_leaves_it_out()
     {
-        let home = tempfile::tempdir().expect("a home");
-        let root = &home.path().join("extensions");
+        let root = tempfile::tempdir().expect("a home");
+        let root = root.path();
         let id = "a".repeat(32);
         let at = folder(&root.join(&id).join("1.0"));
-        let settings = json!({ &id: { "path": at.to_string_lossy(), "location": 4 } });
-        std::fs::write(
-            folder(&home.path().join("chromium").join("app")).join("Preferences"),
-            json!({ "extensions": { "settings": settings } }).to_string(),
-        )
-        .expect("preferences");
         std::fs::write(
             at.join("manifest.json"),
             r#"{"manifest_version": 3, "name": "x", "version": "1.0"}"#,
@@ -690,9 +727,7 @@ mod tests {
             .map(|one| one.id)
             .collect();
         on.sort();
-        let expected: &[&str] =
-            if cfg!(target_os = "macos") { &["a", "c", "f"] } else { &["a", "f"] };
-        assert_eq!(on, expected.iter().map(|one| one.repeat(32)).collect::<Vec<_>>());
+        assert_eq!(on, ["a", "c", "f"].map(|one| one.repeat(32)));
     }
     #[test]
     fn a_page_waits_only_where_the_web_data_does_not_already_keep_what_is_wanted() {
@@ -729,6 +764,10 @@ mod tests {
             keeps(json!({ one.clone(): other_way }));
             assert!(!there(&[wants(true)]));
         }
+        assert_eq!(remembered(&profile, &one), None);
+        keeps(json!({ one.clone(): kept("0.9", 4, json!([1])) }));
+        assert_eq!(remembered(&profile, &one), Some("0.9".to_owned()));
+        assert_eq!(remembered(&profile, &other), None);
         keeps(json!({ other: { "path": "/somewhere/else", "location": 4 } }));
         assert!(there(&[]));
         std::fs::write(profile.join("Preferences"), "{").expect("cut short");

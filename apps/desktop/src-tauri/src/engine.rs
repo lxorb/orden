@@ -71,7 +71,7 @@ fn debug_port_allowed(debug: bool, identifier: &str) -> bool {
 fn from_run(name: &str) -> Option<String> {
     orden_web_engine::from_run(cfg!(debug_assertions), name)
 }
-fn cef_root() -> Option<PathBuf> {
+pub(crate) fn cef_root() -> Option<PathBuf> {
     let config: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.conf.json")).ok()?;
     let identifier = option_env!("TAURI_CONFIG")

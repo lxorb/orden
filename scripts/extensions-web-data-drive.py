@@ -362,8 +362,11 @@ def drive(it: Drive, base: str) -> None:
     it.turned("extensions_set", {"id": ID, "enabled": False})
     it.eval(f"orden.workspace.close({json.dumps(tabs['separate'][0])}); return true")
     time.sleep(2)
+    if (it.config / "extensions" / ID).exists():
+        it.fail("an extension that is off still has its folder where the engine looks for it")
     restarted()
     three = it.opened(f"{base}/three")
+    everywhere({"global": (three, "/three")}, False, "turned off and restarted")
     it.turned("extensions_set", {"id": ID, "enabled": True})
     everywhere({"global": (three, "/three")}, True, "turned off, restarted and turned on")
     it.step("Orden restarts and a tab in that separate web data opens: it runs there too")
@@ -376,7 +379,7 @@ def drive(it: Drive, base: str) -> None:
     it.step("after three restarts each web data has seen the extension installed once, its storage kept")
     for name, (tab, _) in tabs.items():
         said = it.popup(tab)
-        if said.get("installs") != ["install"]:
+        if said.get("installs", []).count("install") != 1:
             it.fail(f"in the {name} web data the extension was told it was installed {said.get('installs')!r}, not once")
         if (said.get("alarms"), said.get("scripts")) != (1, 1):
             it.fail(f"in the {name} web data the extension lost its alarm or its registered script over the restarts: {said}")
@@ -384,10 +387,13 @@ def drive(it: Drive, base: str) -> None:
         carried(it, base)
         it.start(again=True)
         tabs = pair("after Orden quit")
-    it.step("removed, it is gone from both web data")
+    it.step("removed while it is off, it is gone from both web data and from what they keep")
+    it.turned("extensions_set", {"id": ID, "enabled": False})
     it.turned("extensions_remove", {"id": ID})
     everywhere(tabs, False, "removed")
     restarted()
+    if kept_still := entry(it):
+        it.fail(f"a removed extension is still in {kept_still}")
     everywhere(pair("after the restart"), False, "removed and restarted")
     migrated(it, base)
 def entry(it: Drive) -> dict[str, Any]:

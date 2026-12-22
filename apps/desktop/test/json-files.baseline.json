@@ -9,7 +9,7 @@
   "apps/desktop/src-tauri/crates/crashes/src/stall.rs": 1,
   "apps/desktop/src-tauri/crates/extensions/src/extensions/firefox.rs": 3,
   "apps/desktop/src-tauri/crates/extensions/src/extensions/library.rs": 1,
-  "apps/desktop/src-tauri/crates/extensions/src/extensions/manifest.rs": 5,
+  "apps/desktop/src-tauri/crates/extensions/src/extensions/manifest.rs": 3,
   "apps/desktop/src-tauri/crates/notes/src/ahead.rs": 1,
   "apps/desktop/src-tauri/crates/opencode/src/drive/mod.rs": 3,
   "apps/desktop/src-tauri/crates/opencode/src/engine.rs": 2,

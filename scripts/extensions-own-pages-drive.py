@@ -212,12 +212,20 @@ def hostile(it: Drive, base: str, wrong: list[str]) -> None:
                     held += 1
                     it.asked("extensions_set", id=ID, enabled=True)
             print(f"{how}: turned off {held} of 4 times", flush=True)
+            it.asked("extensions_set", id=ID, enabled=False)
+            it.stop()
+            it.start()
+            if it.runs_in(f"{base}/fake-off-restarted"):
+                wrong.append(f"{how}: an extension that was turned off runs again after a restart")
+            it.asked("extensions_set", id=ID, enabled=True)
+            if not it.runs_in(f"{base}/fake-on-again"):
+                wrong.append(f"{how}: an extension turned on after a restart does not run")
         elif how == "block":
             said = it.asked("extensions_remove", id=ID)
             runs = it.runs_in(f"{base}/block-removed")
             print(f"{how}: removed, Orden said {said!r} and it runs: {runs}", flush=True)
-            if runs and said == "done":
-                wrong.append(f"{how}: an extension runs on after Orden said it was removed")
+            if said == "done" if runs else "did not remove" in said:
+                wrong.append(f"{how}: Orden said {said!r} of a removal after which the extension runs: {runs}")
             it.stop()
             it.start()
             if it.runs_in(f"{base}/block-restarted"):
