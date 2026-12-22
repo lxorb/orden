@@ -517,6 +517,40 @@ describe('the AppImage where AppArmor restricts user namespaces', () => {
     expect(repo('.github', 'workflows', 'release.yml')).not.toContain('apparmor_restrict_unprivileged_userns')
   })
 })
+describe('a Mac app the build script makes', () => {
+  const built = (car: string, plist: string, ...asked: string[]) => {
+    const root = mkdtempSync(join(tmpdir(), 'orden-mac-'))
+    const tauri = join(root, 'apps', 'desktop', 'src-tauri')
+    for (const at of [join(root, 'scripts'), join(root, 'bin'), join(tauri, 'linux'), join(tauri, 'target')]) {
+      mkdirSync(at, { recursive: true })
+    }
+    cpSync(join(HERE, 'scripts', 'linux-cef.sh'), join(root, 'scripts', 'linux-cef.sh'))
+    for (const at of [tauri, join(tauri, 'linux')]) {
+      writeFileSync(join(at, 'Cargo.toml'), 'tauri = { version = "=3.0.0" }\n')
+      writeFileSync(join(at, 'Cargo.lock'), '')
+    }
+    const fake = (name: string, body: string) => {
+      writeFileSync(join(root, 'bin', name), `#!/bin/sh\n${body}\n`)
+      chmodSync(join(root, 'bin', name), 0o755)
+    }
+    fake('uname', 'echo Darwin')
+    fake(
+      'npx',
+      `app=src-tauri/target/release/bundle/macos/Orden.app/Contents; mkdir -p $app/Resources; printf '${car}' >$app/Resources/Assets.car; echo '${plist}' >$app/Info.plist`,
+    )
+    return spawnSync('bash', [join(root, 'scripts', 'linux-cef.sh'), 'tauri', 'build', ...asked], {
+      encoding: 'utf8',
+      timeout: 20_000,
+      env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH ?? ''}` },
+    }).status
+  }
+  test('fails when the icon with the dark look did not get into it', () => {
+    expect(built('car', '<key>CFBundleIconName</key>')).toBe(0)
+    expect(built('', '<key>CFBundleIconName</key>')).toBe(1)
+    expect(built('car', '<key>CFBundleIconFile</key>')).toBe(1)
+    expect(built('', '', '--no-bundle')).toBe(0)
+  })
+})
 describe('the phones, linted before a push to unstable finds them', () => {
   const clippies = (text: string) => [...text.matchAll(/cargo clippy(?:[^\n]*\\\n)*[^\n]*/g)].map((one) => one[0])
   const published = clippies(repo('.github', 'workflows', 'publish-mobile.yml'))

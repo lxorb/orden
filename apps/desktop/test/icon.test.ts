@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -69,11 +70,18 @@ function icns1024(): Picture {
   throw new Error('icon.icns has no 1024 entry')
 }
 describe('the desktop icons', () => {
-  test('every icon tauri.conf.json bundles exists', () => {
-    const conf = JSON.parse(readFileSync(join(TAURI, 'tauri.conf.json'), 'utf8')) as {
+  test.each(['tauri.conf.json', 'tauri.macos.conf.json'])('every icon %s bundles exists', (file) => {
+    const conf = JSON.parse(readFileSync(join(TAURI, file), 'utf8')) as {
       bundle: { icon: string[] }
     }
     for (const icon of conf.bundle.icon) expect(existsSync(join(TAURI, icon)), icon).toBe(true)
+  })
+  test('the Mac icon with the dark look was compiled by scripts/mac-icon.sh from the source beside it', () => {
+    const source = createHash('sha256')
+    for (const file of ['icon.json', 'Assets/mark.svg', 'Assets/wash.svg']) {
+      source.update(readFileSync(join(ICONS, 'Orden.icon', file)))
+    }
+    expect(readFileSync(join(ICONS, 'Assets.car.source'), 'utf8').trim()).toBe(source.digest('hex'))
   })
   test('the master is a 1024 squircle with clear corners', () => {
     const master = picture(TAURI, 'icon-source.png')

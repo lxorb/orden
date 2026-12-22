@@ -108,6 +108,14 @@ case "${1:-use}" in
         ;;
     esac
     cd "$here/apps/desktop"
+    if [[ "$(uname -s):${1:-}" == Darwin:bu* && " $* " != *" --no-bundle "* ]]; then
+      started=$(mktemp)
+      npx --yes "@tauri-apps/cli@$pin" "$@"
+      built=$(find "$app/target" -path '*/bundle/macos/*.app' -prune -newer "$started")
+      [ -s "$built/Contents/Resources/Assets.car" ] && grep -q CFBundleIconName "$built/Contents/Info.plist" ||
+        { echo "the app '$built' lacks icons/Assets.car or its CFBundleIconName, so its dark icon would be the one macOS makes up" >&2; exit 1; }
+      exit
+    fi
     if [ "$(uname -s)" != Linux ] || { [ "${1:-}" != build ] && [ "${1:-}" != bundle ]; } || ! appimage_asked "$@"; then
       exec npx --yes "@tauri-apps/cli@$pin" "$@"
     fi
