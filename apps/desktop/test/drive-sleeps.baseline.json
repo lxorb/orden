@@ -138,7 +138,7 @@
   "apps/desktop/test/e2e/export-breaks-tones.py": 2,
   "apps/desktop/test/e2e/export-picker.py": 5,
   "apps/desktop/test/e2e/faces-never-broken.py": 3,
-  "apps/desktop/test/e2e/feedback.py": 4,
+  "apps/desktop/test/e2e/feedback.py": 3,
   "apps/desktop/test/e2e/find-bar.py": 6,
   "apps/desktop/test/e2e/first-paint.py": 3,
   "apps/desktop/test/e2e/first-screen.py": 2,

@@ -12,6 +12,16 @@ describe('the sheet', () => {
     expect(html).not.toContain('type="file"')
     expect(html).not.toContain('Report received')
   })
+  test('promises a personal answer, and tells what a report includes only behind the info mark', () => {
+    feedback.show()
+    const html = render(FeedbackSheet).body
+    const told =
+      'This report includes your description, Orden’s version, your platform and the recent app log, with file paths removed.'
+    expect(html).toContain('We will answer every single request personally')
+    expect(html).toContain('Emil and David (Orden founders)')
+    expect(html).toContain(`aria-label="${told}"`)
+    expect(html.split(told)).toHaveLength(2)
+  })
   test('confirms a received report and links its page', () => {
     feedback.show()
     feedback.received = { url: 'https://orden.so/v1/feedback/r1/key' }

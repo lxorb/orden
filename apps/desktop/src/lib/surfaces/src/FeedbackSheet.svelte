@@ -6,7 +6,7 @@
   import { fade, LAYER, scale } from '../../platform/src/api'
   import { followHref } from '../../workspace/src/api'
   import { trap } from '../../ui-controls/src/api'
-  import { chooseFiles } from '../../ui-controls/src/api'
+  import { chooseFiles, Hint } from '../../ui-controls/src/api'
 
   let text = $state('')
   let pictures = $state<Picture[]>([])
@@ -196,9 +196,14 @@
           <p class="error" role="alert">{pictureError}</p>
         {/if}
 
-        <p class="detail">
-          This report includes your description, Orden’s version, your platform and the recent app log, with file paths
-          removed.
+        <p class="detail promise">
+          <span
+            >We will answer every single request personally<Hint
+              text="This report includes your description, Orden’s version, your platform and the recent app log, with file paths removed."
+              snug
+            /></span
+          >
+          <span>Emil and David (Orden founders)</span>
         </p>
 
         {#if error}
@@ -265,6 +270,11 @@
   }
   .error {
     color: var(--danger);
+  }
+  .promise {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
   }
   .received {
     display: flex;

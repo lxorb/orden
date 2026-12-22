@@ -116,10 +116,7 @@ def drive(browser: Browser, worker: harness.Worker) -> None:
         page.locator(f"{SHEET} button", has_text="Cancel").click()
         wait_for(page, f"!document.querySelector({SHEET!r})", "the sheet put away again")
         page.locator("body").click(position={"x": 700, "y": 400})
-        for _ in range(2):
-            page.keyboard.down("Shift")
-            page.keyboard.up("Shift")
-            page.wait_for_timeout(60)
+        page.keyboard.press("Control+k")
         wait_for(page, "!!document.querySelector('.palette input')", "the palette")
         page.keyboard.type("feedback")
         page.wait_for_timeout(400)
