@@ -65,6 +65,38 @@ tester.run('private-reach', privateReach as Rule.RuleModule, {
       'kept',
     ),
     caught('a constructor parameter property', `const given = (held as unknown as { given: number }).given`, 'given'),
+    caught('a single cast', `const kept = (held as { kept: number }).kept`, 'kept'),
+    caught(
+      'a single cast of a widened value',
+      `const loose: object = held\nconst open = loose as { kept: number }`,
+      'kept',
+    ),
+    caught(
+      'a single angle cast of a widened value',
+      `const loose: object = held\n;(<{ guarded: number }>loose).guarded = 1`,
+      'guarded',
+    ),
+    caught(
+      'a default fed by a later assignment',
+      `let latest: object | null = null\nfunction settled(one = latest) {\n  return (one as { kept: number }).kept\n}\nlatest = held\nsettled()`,
+      'kept',
+    ),
+    caught(
+      'a parameter its callers feed',
+      `const keptOf = (one: object) => (one as { kept: number }).kept\nkeptOf({})\nkeptOf(held)`,
+      'kept',
+    ),
+    caught(
+      'a declared function its callers feed',
+      `function peek(one: unknown) {\n  return (one as { hide(): number }).hide()\n}\npeek(held)`,
+      'hide',
+    ),
+    caught(
+      'a widened value cast to any, read later',
+      `const loose: object = held\nconst open = loose as any\nopen.hide()`,
+      'hide',
+    ),
+    caught('a spy on a widened value', `const loose: object = held\nvi.spyOn(loose as never, 'hide')`, 'hide'),
   ],
   valid: [
     free('a fake made in place', `const locks = { request: () => undefined } as unknown as LockManager`),
@@ -81,6 +113,32 @@ tester.run('private-reach', privateReach as Rule.RuleModule, {
     ),
     free('a key held in a plain string', `const key: string = 'kept'\nReflect.get(held, key)`),
     free('a generic helper', `const as = <T,>(one: unknown) => one as T\nconst kept = as<{ kept: number }>(held).kept`),
+    free('a cast of unknown', `const value: unknown = JSON.parse('{}')\nconst kept = (value as { kept: number }).kept`),
+    free('a cast of JSON', `const kept = (JSON.parse('{"kept":1}') as { kept: number }).kept`),
+    free(
+      'a cast of a call a mock saw',
+      `const spy = vi.fn()\nconst kept = (spy.mock.calls[0]?.[0] as { kept: number }).kept`,
+    ),
+    free(
+      'a single cast to public members',
+      `const loose: object = held\nconst shown = (loose as { shown: number }).shown`,
+    ),
+    free(
+      'a parameter its callers feed plain shapes',
+      `const keptOf = (one: object) => (one as { kept: number }).kept\nkeptOf({ kept: 1 })`,
+    ),
+    free(
+      'a widened value fed plain shapes only',
+      `let latest: object = {}\nlatest = { kept: 2 }\nconst kept = (latest as { kept: number }).kept`,
+    ),
+    free(
+      'a public part taken out of the instance',
+      `const { shown }: { shown: unknown } = held\nconst kept = (shown as { kept: number }).kept`,
+    ),
+    free(
+      'a widened value of a class the test owns',
+      `class Own {\n  private x = 1\n}\nconst loose: object = new Own()\nconst x = (loose as { x: number }).x`,
+    ),
   ],
 })
 

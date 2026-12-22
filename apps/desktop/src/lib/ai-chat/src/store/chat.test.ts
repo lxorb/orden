@@ -169,18 +169,15 @@ vi.mock('../../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
-let latest: object | null = null
 async function launched() {
   vi.resetModules()
   const { chat } = await import('./chat.svelte')
-  latest = chat
   return chat
 }
-function settled(chat = latest): Promise<void> {
-  const inner = chat as { closing: Map<string, unknown>; reading: Map<string, unknown> }
+function settled(): Promise<void> {
   return waitFor(async () => {
     await vi.dynamicImportSettled()
-    expect([inner.closing.size, inner.reading.size, disk.busy.size]).toEqual([0, 0, 0])
+    expect(disk.busy.size).toBe(0)
   })
 }
 async function opened(spaces = ['work'], here = 'work') {
@@ -2446,7 +2443,6 @@ test('a message sent shows as waiting until the chat shows it, never as neither'
 })
 describe('a chat not written yet', () => {
   const nothing = { front: null, selection: '', picked: null }
-  const liveOf = (chat: object) => (chat as { live: Map<string, Thread> }).live
   const says = (thread: Thread | null | undefined) => JSON.stringify(thread?.turns ?? [])
   const answers = (text: string) =>
     engine.send.mockImplementation((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
@@ -2485,7 +2481,7 @@ describe('a chat not written yet', () => {
     expect(says(await latestThread('work', thread.id))).toContain('Herons fish.')
     go()
     await ended
-    await waitFor(() => expect([...liveOf(chat).keys()]).not.toContain(thread.id))
+    await waitFor(() => expect(chat.threadOf(thread.id)).toBeNull())
     expect(kept.get('work')?.get(thread.id)?.body).toContain('"title":"Herons"')
     await chat.openThread(thread.id)
     expect(says(chat.thread)).toContain('Herons fish.')
@@ -2512,7 +2508,7 @@ describe('a chat not written yet', () => {
     await Promise.all([removing, ended])
     expect(kept.get('work')?.has(thread.id)).toBe(false)
     expect(chat.heads.map((one) => one.id)).not.toContain(thread.id)
-    expect([...liveOf(chat).keys()]).not.toContain(thread.id)
+    expect(chat.threadOf(thread.id)).toBeNull()
   })
   test('stays while the disk refuses it, and is written and let go of when the disk takes it', async () => {
     const { chat, thread, ended } = await quickly()
@@ -2524,14 +2520,14 @@ describe('a chat not written yet', () => {
     chat.newThread()
     chat.showThreads()
     await waitFor(() => expect(chat.heads.map((one) => one.id)).toContain(thread.id))
-    expect([...liveOf(chat).keys()]).toContain(thread.id)
+    expect(chat.threadOf(thread.id)).not.toBeNull()
     expect(kept.get('work')?.get(thread.id)?.body ?? '').not.toContain('Herons fish.')
     refusing.write = false
     const { writeOwed, written } = await import('../../../parting/src/api')
     writeOwed()
     await written()
     expect(kept.get('work')?.get(thread.id)?.body).toContain('Herons fish.')
-    expect([...liveOf(chat).keys()]).not.toContain(thread.id)
+    expect(chat.threadOf(thread.id)).toBeNull()
   })
   test('is written again by itself after the disk refused it', async () => {
     vi.resetModules()
@@ -2640,7 +2636,7 @@ describe('a chat not written yet', () => {
     slow.list = null
     await chat.rename('Herons', id)
     chat.newThread()
-    await waitFor(() => expect([...liveOf(chat).keys()]).not.toContain(id))
+    await waitFor(() => expect(chat.threadOf(id)).toBeNull())
     go()
     await settled()
     expect(chat.heads.find((one) => one.id === id)?.title).toBe('Herons')

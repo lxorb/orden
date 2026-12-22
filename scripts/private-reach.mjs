@@ -55,6 +55,27 @@ export const privateReach = {
       }
       return out
     }
+    const givenTo = ({ defs, references }) => {
+      const given = references
+        .filter((one) => one.writeExpr && one.writeExpr.parent === one.identifier.parent)
+        .map((one) => one.writeExpr)
+      for (const { type, name, node } of defs) {
+        if (type !== 'Parameter' || !(node.id || node.parent.init === node)) continue
+        const at = node.params.findIndex((one) => one === name || one.left === name)
+        const [called] = context.sourceCode.getDeclaredVariables(node.id ? node : node.parent)
+        for (const { identifier } of called.references)
+          if (identifier.parent.callee === identifier) given.push(identifier.parent.arguments[at])
+      }
+      return given.filter(Boolean)
+    }
+    const held = (node, seen = new Set()) => {
+      const own = privates(typeOf(node))
+      if (own.size > 0 || node.type !== 'Identifier') return own
+      const variable = context.sourceCode.getScope(node).references.find((one) => one.identifier === node)?.resolved
+      if (!variable || seen.has(variable)) return own
+      seen.add(variable)
+      return new Map(givenTo(variable).flatMap((one) => [...held(strip(one), seen)]))
+    }
     const keys = (node) => {
       const type = typeOf(node)
       return (type.isUnion() ? type.types : [type]).filter((one) => one.isStringLiteral()).map((one) => one.value)
@@ -88,7 +109,7 @@ export const privateReach = {
     }
     const cast = (node) => {
       if (CASTS.has(node.parent.type)) return
-      const onto = privates(typeOf(strip(node)))
+      const onto = held(strip(node))
       if (onto.size === 0) return
       const target = typeOf(node)
       const wanted = target.flags & LOOSE ? checker.getContextualType(tsOf(node)) : target
@@ -113,7 +134,7 @@ export const privateReach = {
         const callee = said(node.callee, context.sourceCode)
         const [target, key, ...rest] = node.arguments
         if (!target || !key || target.type === 'SpreadElement' || told.has(target)) return
-        const onto = () => privates(typeOf(strip(target)))
+        const onto = () => held(strip(target))
         if (SPIES.test(callee) || KEYED.test(callee)) return report(node, keys(key), onto())
         if (callee !== 'Object.assign') return
         for (const one of [key, ...rest]) {
