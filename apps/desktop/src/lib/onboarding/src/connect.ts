@@ -77,17 +77,23 @@ export async function signInWith(plan: Plan): Promise<Connecting> {
 }
 async function keyed(account: Account, typed: string, made: boolean): Promise<string | null> {
   const { ai, forgetKey, readSecret, writeKey } = await import('../../ai-providers/src/api')
-  const before = made ? null : await readSecret(account.id).catch(() => null)
+  let before: string | null = null
   try {
-    await writeKey(account.id, typed.trim())
+    if (!made) before = await readSecret(account.id)
+  } catch (error) {
+    return message(error, 'That key could not be saved.')
+  }
+  try {
+    await writeKey(account.id, typed.trim(), true)
     await withModel(account)
+    await writeKey(account.id, typed.trim())
     return null
   } catch (error) {
     if (made) {
       await forgetKey(account.id, true).catch(() => undefined)
       ai.remove(account.id)
     } else if (before) await writeKey(account.id, before).catch(() => undefined)
-    else await forgetKey(account.id).catch(() => undefined)
+    else await forgetKey(account.id, true).catch(() => undefined)
     return message(error, 'That key could not be saved.')
   }
 }

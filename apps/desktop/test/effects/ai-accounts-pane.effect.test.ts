@@ -62,7 +62,6 @@ vi.mock('../../src/lib/ai-providers/src/keys', async (original) => ({
     world.keys.delete(id)
     return Promise.resolve()
   },
-  writeSecret: () => Promise.resolve(),
   readSecret: () => Promise.resolve(null),
 }))
 vi.mock('../../src/lib/ai-providers/src/complete', () => ({
@@ -102,14 +101,18 @@ const buttonIn = (root: ParentNode, words: string) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find((one) => one.textContent.trim() === words)
 const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]')
 function start(...kinds: Parameters<typeof added>[1][]) {
-  ai.adopt(kinds.reduce((state, kind) => added(state, kind).state, NONE))
+  const accounts = kinds.reduce((state, kind) => added(state, kind).state, NONE)
+  void ai.change(({ tables, ...shelf }) => ({
+    ...shelf,
+    tables: Object.fromEntries(Object.entries(tables).map(([id, table]) => [id, { ...table, accounts }])),
+  }))
 }
 beforeEach(() => {
   world.asked = []
   world.keys = new Map()
   world.chatgpt = null
   for (const one of ai.accounts) usage.forget(one.id)
-  ai.adopt(NONE)
+  start()
   host = document.createElement('div')
   document.body.append(host)
 })

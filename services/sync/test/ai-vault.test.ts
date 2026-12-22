@@ -45,6 +45,13 @@ describe('the AI accounts of an account', () => {
     expect(row?.sealed).not.toContain('sk-ant-secret')
     expect(atob(row?.sealed.split('.')[2] ?? '')).not.toContain('sk-ant-secret')
   })
+  test('that cannot be opened are an error, not none', async () => {
+    await write(0, CONTENTS)
+    env.OPENAI_KEY_SECRET = 'another secret'
+    const said = await read()
+    expect(said.status).toBe(500)
+    expect(said.json).not.toHaveProperty('contents')
+  })
   test('take a write only over what it read', async () => {
     await write(0, CONTENTS)
     expect((await write(0, CONTENTS)).status).toBe(409)

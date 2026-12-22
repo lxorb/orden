@@ -20,6 +20,7 @@ vi.mock('./store.svelte', () => ({
       { id: 'anthropic', kind: 'anthropic' },
       { id: 'local', kind: 'claude-code' },
     ],
+    names: { anthropic: 'anthropic' },
   },
 }))
 beforeEach(() => {

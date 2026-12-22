@@ -1,7 +1,7 @@
-import { log, keep, stored, storedText } from '../../platform/src/api'
-import { type Account, type Accounts, accountsIn, accountsOf, accountsText } from './accounts'
+import { forget, isNative, isRecord, log, keep, parsed, stored, storedText } from '../../platform/src/api'
+import { type Account, type Accounts, accountsOf } from './accounts'
 import { activated, activeOf, actives, added, defaulted, defaultOf, including } from './accounts'
-import { isActive, merged, migrated, NONE, removed, resolve, updated, used } from './accounts'
+import { isActive, migrated, NONE, removed, resolve, updated, used } from './accounts'
 import { type Vendor, vendors } from './accounts'
 import { accountName, vendorName } from './account-words'
 import { COPY, hearChanges, readKept, STALE, writeKept } from './accounts-file'
@@ -9,10 +9,13 @@ import { transcribersAre } from './hears'
 import { accountsAre } from './switching'
 import { type Provider, type ProviderKind, transcribes, usable } from './providers'
 import { stuck } from './stuck'
+import { ordered } from './vault/merge'
+import { noted } from './vault/removed'
+import { at, baseKey, type Change, earlier, type Edit, joined, SERVED } from './vault/shelf'
+import { settled, type Shelf, shelfIn, shelfText, tableOf } from './vault/shelf'
 
 const EARLIER = 'orden:ai'
 const MOVED = 'orden:ai-moved'
-const TRIES = 3
 export type Feature = 'ask' | 'block' | 'rewrite'
 export const FEATURES: readonly { id: Feature; label: string }[] = [
   { id: 'ask', label: 'Ask' },
@@ -22,16 +25,13 @@ export const FEATURES: readonly { id: Feature; label: string }[] = [
 function isStale(error: unknown): boolean {
   return error === STALE || (error instanceof Error && error.message === STALE)
 }
-function parsedText(text: string | null): Accounts | null {
-  if (text === null) return null
-  try {
-    return accountsIn(JSON.parse(text) as unknown)
-  } catch {
-    return null
-  }
+function parsedText(text: string | null): Shelf | null {
+  const kept = parsed(text)
+  return isRecord(kept) && Array.isArray(kept.accounts) ? shelfIn(kept) : null
 }
+const unread = (error: unknown) => log('warn', `ai accounts: could not read the kept accounts: ${String(error)}`)
 class Ai {
-  state = $state<Accounts>(NONE)
+  state = $state.raw<Accounts>(NONE)
   readonly accounts = $derived<Account[]>(this.state.accounts)
   readonly providers = $derived<Provider[]>(actives(this.state))
   readonly vendors = $derived<Vendor[]>(vendors(this.state))
@@ -41,6 +41,11 @@ class Ai {
   readonly chosen = $derived(this.firstThat(usable))
   readonly ready = $derived(this.chosen !== null)
   readonly transcriber = $derived(this.firstThat(transcribes))
+  private kept: Shelf = earlier(NONE)
+  private shelf: Shelf = this.kept
+  private shown = ''
+  private pending: readonly Change[] = []
+  private onDisk: string | null = null
   private stamp = ''
   private synced: Promise<void> | null = null
   private writing: Promise<void> = Promise.resolve()
@@ -53,8 +58,11 @@ class Ai {
     this.local.add(listener)
     return () => this.local.delete(listener)
   }
-  adopt(state: Accounts): void {
-    this.changed(() => state, true)
+  get owner(): string {
+    return this.shelf.owner
+  }
+  get names(): Record<string, string> {
+    return tableOf(this.shelf).names
   }
   provider(id: string): Provider | null {
     return resolve(this.state, id)
@@ -71,87 +79,138 @@ class Ai {
     return found && usable(found) ? found : this.chosen
   }
   restore() {
-    const copy = parsedText(storedText(COPY))
-    this.state = copy ?? migrated(stored(EARLIER))
+    this.kept = parsedText(storedText(COPY)) ?? earlier(migrated(stored(EARLIER)))
+    this.show()
     this.synced ??= this.sync()
   }
   private async sync(): Promise<void> {
     try {
-      await this.reread(true)
-      void hearChanges(() => void this.reread(false)).catch((error: unknown) =>
-        log('warn', `ai accounts: could not hear changes to the kept accounts: ${String(error)}`),
-      )
+      const served = storedText(SERVED)
+      const known = await this.reread()
+      const brought = known && storedText(MOVED) === null ? earlier(migrated(stored(EARLIER))) : null
+      await this.write((shelf) => (brought ? at(shelf, shelf.owner, (one) => joined(one, tableOf(brought))) : shelf))
+      keep(MOVED, '1')
+      if (served !== null) for (const key of [baseKey(served), SERVED]) forget(key)
     } catch (error) {
-      log('warn', `ai accounts: could not read the kept accounts: ${String(error)}`)
+      unread(error)
     }
+    this.took()
+    void hearChanges(() => void this.fresh().catch(unread)).catch((error: unknown) =>
+      log('warn', `ai accounts: could not hear changes to the kept accounts: ${String(error)}`),
+    )
   }
-  private async reread(first: boolean): Promise<void> {
-    const kept = await readKept()
-    this.stamp = kept.stamp
-    const read = parsedText(kept.text)
-    if (read) this.took(read)
-    if (!first) return
-    const earlier = storedText(MOVED) === null ? migrated(stored(EARLIER)) : NONE
-    const brought = read ? merged(read, earlier) : this.state
-    if (!read || brought !== read) await this.change((state) => merged(state, brought))
-    keep(MOVED, '1')
+  private async reread(): Promise<boolean> {
+    const { text, stamp } = await readKept()
+    this.stamp = stamp
+    this.onDisk = text
+    const read = parsedText(text)
+    if (read) this.kept = read
+    return read !== null
   }
-  private took(state: Accounts) {
-    this.state = state
-    keep(COPY, accountsText(state))
-    if (state.accounts.some(stuck)) {
-      void import('./mend').then(({ mend }) => mend(this, state))
-    }
+  private show() {
+    this.shelf = this.pending.reduce((shelf, make) => make(shelf), this.kept)
+    const { accounts, names } = tableOf(this.shelf)
+    const shown = ordered([accounts, names])
+    if (shown === this.shown) return
+    this.shown = shown
+    this.state = accounts
+    if (accounts.accounts.some(stuck)) void import('./mend').then(({ mend }) => mend(this, this.state))
   }
-  private async change(make: (state: Accounts) => Accounts): Promise<void> {
-    this.took(make(this.state))
-    for (let tries = 0; tries < TRIES; tries++) {
+  private took() {
+    this.show()
+    if (isNative) keep(COPY, shelfText(this.kept))
+  }
+  private async write(make: Change): Promise<Shelf> {
+    for (;;) {
+      const next = settled(this.kept, make(this.kept))
+      const text = shelfText(next)
       try {
-        this.stamp = await writeKept(accountsText(this.state), this.stamp)
-        return
+        if (text !== this.onDisk) this.stamp = await writeKept(text, this.stamp)
+        this.onDisk = text
+        this.kept = next
+        return next
       } catch (error) {
-        if (!isStale(error)) {
-          log('warn', `ai accounts: could not keep the accounts: ${String(error)}`)
-          return
-        }
-        const kept = await readKept()
-        this.stamp = kept.stamp
-        this.took(make(parsedText(kept.text) ?? this.state))
+        if (!isStale(error)) throw error
+        await this.reread()
       }
     }
   }
-  private changed(make: (state: Accounts) => Accounts, quiet = false) {
-    this.state = make(this.state)
+  change(make: Change): Promise<Shelf> {
+    this.pending = [...this.pending, make]
+    this.show()
     const before = this.writing
-    this.writing = (async () => {
+    const done = (async () => {
       await this.synced
       await before
-      await this.change(make)
+      try {
+        return await this.write(make)
+      } finally {
+        this.pending = this.pending.slice(1)
+        this.took()
+      }
     })()
-    if (!quiet) for (const one of this.local) one()
+    this.writing = done.then(
+      () => undefined,
+      () => undefined,
+    )
+    return done
+  }
+  private changed(make: Edit) {
+    const { owner } = this
+    const change: Change = (shelf) => at(shelf, owner, make)
+    void this.change(change).catch((error: unknown) => {
+      log('warn', `ai accounts: could not keep the accounts: ${String(error)}`)
+      this.kept = change(this.kept)
+      this.took()
+    })
+    for (const one of this.local) one()
+  }
+  private edited(id: string, make: (state: Accounts, id: string) => Accounts) {
+    this.changed((table, now) => ({ ...table, accounts: make(table.accounts, now(id)) }))
   }
   async written(): Promise<void> {
     await this.writing
   }
+  async fresh(): Promise<Shelf> {
+    await this.synced
+    const read = this.writing.then(async () => {
+      await this.reread()
+      this.took()
+    })
+    this.writing = read.then(
+      () => undefined,
+      () => undefined,
+    )
+    await read
+    return this.kept
+  }
   use(feature: Feature, id: string) {
-    this.changed((state) => used(state, feature, id))
+    this.edited(id, (state, its) => used(state, feature, its))
   }
   add(kind: ProviderKind): Account {
-    const { account } = added(this.state, kind)
-    this.changed((state) => including(state, account))
+    const { account } = added(this.state, kind, crypto.randomUUID().slice(0, 13))
+    this.changed((table) => ({
+      ...table,
+      accounts: including(table.accounts, account),
+      removed: noted(table, 'accounts', account.id, false),
+    }))
     return account
   }
   update(id: string, change: Partial<Omit<Account, 'id' | 'kind' | 'own'>>) {
-    this.changed((state) => updated(state, id, change))
+    this.edited(id, (state, its) => updated(state, its, change))
   }
   remove(id: string) {
-    this.changed((state) => removed(state, id))
+    this.changed((table, now) => ({
+      ...table,
+      accounts: removed(table.accounts, now(id)),
+      removed: noted(table, 'accounts', now(id), true),
+    }))
   }
   activate(id: string) {
-    this.changed((state) => activated(state, id))
+    this.edited(id, activated)
   }
   setDefault(id: string) {
-    this.changed((state) => defaulted(state, id))
+    this.edited(id, defaulted)
   }
 }
 export const ai = new Ai()

@@ -1,6 +1,9 @@
 import type { Accounts } from '../accounts'
 import { fingerprint } from './crypto'
-import { agrees, type Base, baseOf, type Contents, contentsIn, merged, type Side } from './merge'
+import { agrees, baseOf, type Contents, contentsIn, contentsText } from './merge'
+import { heldBack, merged, type Side, without } from './merge'
+import { after, type Removed } from './removed'
+import type { Table } from './shelf'
 
 const PATH = '/v2/ai/accounts'
 const TRIES = 3
@@ -9,26 +12,24 @@ interface Read {
   rev: number
   contents: string | null
 }
+interface Local extends Contents {
+  unread: readonly string[]
+  table: Table
+}
+type Marks = (now: Table, out: readonly string[]) => Partial<Table>
 export interface VaultWorld {
-  account(): string | null
+  account(): string | null | undefined
   call<T>(path: string, method?: string, body?: unknown): Promise<T>
-  local(): Promise<Contents>
-  apply(contents: Contents, before: Contents, moved: Record<string, string>): Promise<void>
-  loadBase(account: string): Base | null
-  keepBase(account: string, base: Base | null): void
-  served(): string | null
-  serve(account: string | null): void
-  drop(gone: Accounts['accounts']): Promise<void>
+  alone<T>(work: () => Promise<T>): Promise<T>
+  sweep(): Promise<void>
+  enter(who: string): Promise<void>
+  leave(who: string | null, keep: boolean): Promise<void>
+  local(who: string): Promise<Local>
+  take(who: string, to: Contents, before: Local, moves: Record<string, string>, marks: Marks): Promise<void>
+  sent(who: string, write: string, gone: Removed): Promise<void>
 }
 function isConflict(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { status?: unknown }).status === 409
-}
-function parsedIn(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
 }
 async function printsOf(keys: Record<string, string>): Promise<Record<string, string>> {
   const entries = await Promise.all(
@@ -43,84 +44,107 @@ export class Vault {
   standing = $state<Standing>('off')
   seen = $state.raw<Record<string, string>>({})
   owed = false
-  private running: Promise<void> | null = null
-  private again = false
+  private line: Promise<unknown> = Promise.resolve()
+  private next: Promise<void> | null = null
+  private keep = false
+  private hangUp: () => void = () => undefined
   constructor(private readonly world: VaultWorld) {}
-  refresh(): Promise<void> {
-    if (this.running) {
-      this.again = true
-      return this.running
-    }
-    this.running = (async () => {
-      do {
-        this.again = false
-        this.owed = await this.once().then(
-          () => false,
-          () => true,
-        )
-      } while (this.asked())
-    })().finally(() => {
-      this.running = null
-    })
-    return this.running
+  private inLine(work: () => Promise<void>): Promise<void> {
+    const done = this.line.then(() => this.world.alone(work))
+    this.line = done.catch(() => undefined)
+    return done
   }
-  private asked(): boolean {
-    return this.again
+  refresh(): Promise<void> {
+    this.next ??= this.inLine(() => {
+      this.next = null
+      return this.once()
+    }).then(
+      () => {
+        this.owed = false
+      },
+      () => {
+        this.owed = true
+      },
+    )
+    return this.next
+  }
+  left(who: string | null, keep = false): Promise<void> {
+    this.keep = keep
+    this.signedOut()
+    return this.inLine(async () => {
+      this.signedOut()
+      await this.world.leave(who, keep)
+    })
+  }
+  signedOut(): void {
+    this.hangUp()
+    this.standing = 'off'
+    this.seen = {}
   }
   private async once(): Promise<void> {
+    await this.world.sweep()
     const account = this.world.account()
     if (!account) {
       this.signedOut()
+      if (account === null) await this.world.leave(null, this.keep)
       return
     }
-    const was = this.world.served()
-    if (was !== account) {
-      if (was) await this.left()
-      this.world.serve(account)
-    }
+    await this.world.enter(account)
     if (this.standing === 'off') this.standing = 'opening'
-    for (let tries = 0; tries < TRIES; tries++) {
-      if (await this.met(account, await this.world.call<Read>(PATH))) return
-    }
+    for (let tries = 0; tries < TRIES; tries++) if (await this.met(account)) return
+    throw new Error('other devices kept writing the AI accounts meanwhile')
   }
-  private async met(account: string, read: Read): Promise<boolean> {
-    const local = await this.world.local()
-    const here = await sideOf({ ...local, seen: { ...this.seen, ...local.seen } })
-    const remote = read.contents === null ? null : await sideOf(contentsIn(parsedIn(read.contents)))
-    const base = this.world.loadBase(account)
-    const { contents, moved } = remote ? merged(base, here, remote) : { contents: here.contents, moved: {} }
-    const prints = await printsOf(contents.keys)
-    if (this.world.account() !== account) return true
+  private still(account: string): void {
+    if (this.world.account() !== account) throw new Error('the account of this round has left')
+  }
+  private async ask<T>(account: string, method?: string, body?: unknown): Promise<T> {
+    this.still(account)
+    const left = new Promise<never>((_, end) => {
+      this.hangUp = () => {
+        end(new Error('signed out before the server answered'))
+      }
+    })
+    return Promise.race([this.world.call<T>(PATH, method, body), left])
+  }
+  private async met(account: string): Promise<boolean> {
+    const read = await this.ask<Read>(account)
+    if (read.contents === null && read.rev) throw new Error('the server cannot open the AI accounts of the account')
+    const kept = read.contents === null ? null : contentsIn(read.contents)
+    const remote = kept && (await sideOf(kept))
+    const local = await this.world.local(account)
+    const { accounts, keys, seen, unread, table } = local
+    const here = await sideOf({ accounts, keys, seen: { ...this.seen, ...seen } })
+    const { sent, removed: gone } = table
+    const base = sent && kept?.writes.includes(sent.write) ? sent.base : table.base
+    const { contents, moved } = remote
+      ? await merged(base, here, remote, gone, unread)
+      : { contents: here.contents, moved: {} }
+    const side = { contents, prints: await printsOf(contents.keys) }
+    const agreed = !!remote && agrees(baseOf(remote.contents, remote.prints), contents, side.prints)
+    const write = agreed ? null : crypto.randomUUID()
+    this.still(account)
     this.seen = contents.seen
-    if (!agrees(baseOf(here.contents, here.prints), contents, prints)) {
-      await this.world.apply(contents, local, moved)
+    const basis = ({ contents: { accounts: to, ...rest }, prints }: Side, out: readonly string[]) => {
+      const was = Object.entries(base?.keys ?? {}).filter(([id]) => out.includes(id))
+      const held: Accounts = heldBack(to, accounts, base?.accounts ?? null, out)
+      return baseOf({ ...rest, accounts: held }, { ...without(prints, out), ...Object.fromEntries(was) })
     }
+    await this.world.take(account, contents, local, moved, (now, out) => ({
+      base: remote ? basis(remote, out) : base,
+      sent: write ? { write, base: basis(side, out) } : null,
+      removed: write ? now.removed : after(now.removed, gone),
+    }))
+    this.still(account)
     this.standing = 'open'
-    if (remote && agrees(baseOf(remote.contents, remote.prints), contents, prints)) {
-      this.world.keepBase(account, baseOf(contents, prints))
-      return true
-    }
-    if (this.world.account() !== account) return true
+    if (!write) return true
     try {
-      await this.world.call(PATH, 'PUT', { rev: read.rev, contents: JSON.stringify(contents) })
+      const text = contentsText(contents, [...(kept?.writes ?? []), write])
+      await this.ask(account, 'PUT', { rev: read.rev, contents: text })
     } catch (error) {
       if (isConflict(error)) return false
       throw error
     }
-    this.world.keepBase(account, baseOf(contents, prints))
+    await this.world.sent(account, write, gone)
     return true
-  }
-  async left(kept = false): Promise<void> {
-    const was = this.world.served()
-    this.signedOut()
-    if (!was) return
-    const base = this.world.loadBase(was)
-    this.world.keepBase(was, null)
-    this.world.serve(null)
-    if (base && !kept) await this.world.drop(base.accounts.accounts)
-  }
-  signedOut(): void {
-    this.standing = 'off'
-    this.seen = {}
   }
 }

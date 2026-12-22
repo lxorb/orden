@@ -104,6 +104,10 @@ class Session {
   get noAccountForSure(): boolean {
     return this.sessionLookedFor && !this.user && (!this.token || !!this.guest)
   }
+  whoIsIn(): string | null | undefined {
+    if (storedText(STORAGE_KEY) !== this.token) return undefined
+    return this.user?.id ?? (this.noAccountForSure ? null : undefined)
+  }
   readonly signedIn = $derived(!!this.token && (!!this.user || !!this.guest))
   readonly accountToken = $derived(this.user ? this.token : null)
   readonly unreached = $derived(!!this.token && !this.user && !this.guest)

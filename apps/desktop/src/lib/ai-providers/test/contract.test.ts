@@ -6,7 +6,7 @@ import { noMoreThan, offeredKinds, signOut, sseJson, sseLines, talkable, type Th
 import { listModels, providerFetch, type Provider, wasStopped } from '../src/api'
 import type { Engine, ToolOutput } from '../src/api'
 
-const kept = vi.hoisted(() => {
+vi.hoisted(() => {
   const held = new Map<string, string>()
   const storage = {
     getItem: (key: string) => held.get(key) ?? null,
@@ -19,10 +19,10 @@ const kept = vi.hoisted(() => {
     clear: () => held.clear(),
   }
   Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
-  return held
 })
 const road = vi.hoisted(() => ({
   desktop: false,
+  ring: Object.fromEntries<string>([]),
   asked: [] as { command: string; args: Record<string, unknown> }[],
   answer: (_args: Record<string, unknown>): Promise<unknown> => Promise.resolve(null),
 }))
@@ -44,8 +44,12 @@ vi.mock('../../platform/src/tauri', async (original) => {
       return road.desktop
     },
     invoke: (command: string, args: Record<string, unknown> = {}) => {
-      if (command === 'secret_read') return Promise.resolve(null)
-      if (!command.startsWith('ai_fetch')) return real.invoke(command, args)
+      const name = String(args.name)
+      if (command === 'secret_read') return Promise.resolve(road.ring[name] ?? null)
+      if (command === 'secret_write') road.ring[name] = String(args.secret)
+      if (command === 'secret_forget') Reflect.deleteProperty(road.ring, name)
+      if (/^secret_(write|forget)/.test(command)) return Promise.resolve(null)
+      if (!/^ai_fetch|^secret_copies/.test(command)) return real.invoke(command, args)
       road.asked.push({ command, args })
       return command === 'ai_fetch' ? road.answer(args) : Promise.resolve(null)
     },
@@ -114,18 +118,53 @@ describe('an engine', () => {
   })
 })
 describe('an Orden account leaving the device', () => {
-  test('takes the AI accounts of its vault and their keys with it, and leaves the ones only ever here', async () => {
+  test('takes the AI accounts of its vault with it, and keeps for it the ones its vault does not have', async () => {
     const theirs = ai.add('anthropic')
-    const mine = ai.add('openai')
-    await ai.written()
-    const accounts = { accounts: [theirs], active: {}, defaultVendor: '', uses: {} }
-    kept.set('orden:ai-vault-account', 'u1')
-    kept.set('orden:ai-accounts-base:u1', JSON.stringify({ accounts, keys: {}, seen: {} }))
+    const unsent = ai.add('openai')
+    const accounts = { accounts: [theirs], active: {}, defaultVendor: '' as const, uses: {} }
+    await ai.change(({ tables, ...shelf }) => ({
+      ...shelf,
+      owner: 'u1',
+      tables: Object.fromEntries(
+        Object.values(tables).map((table) => ['u1', { ...table, base: { accounts, keys: {}, seen: {} } }]),
+      ),
+    }))
     vault.seen = { [theirs.id]: 'a@example.com' }
+    road.desktop = true
     await signOut()
-    await vi.waitFor(() => expect(ai.accounts.map((one) => one.id)).toEqual([mine.id]))
+    await vi.waitFor(() => expect(road.asked.map((one) => one.command)).toContain('secret_copies_forget'))
+    road.desktop = false
+    expect(ai.owner).toBe('')
+    expect(ai.accounts).toEqual([])
+    const { u1 } = (await ai.fresh()).tables
+    expect(u1?.accounts.accounts.map((one) => one.id)).toEqual([unsent.id])
     expect(vault.seen).toEqual({})
-    expect(kept.has('orden:ai-accounts-base:u1')).toBe(false)
+  })
+})
+describe('two tabs of the web app', () => {
+  test('both keep what they do: a key typed in one is there after the other, which has not looked since, names its account', async () => {
+    const tab = async () => {
+      vi.resetModules()
+      const opened = await import('../src/api')
+      await opened.ai.written()
+      return opened
+    }
+    const first = await tab()
+    const { id } = first.ai.add('openai')
+    await first.writeKey(id, 'sk-1')
+    const second = await tab()
+    expect(await second.readSecret(id)).toBe('sk-1')
+    await first.writeKey(id, 'sk-2')
+    second.ai.update(id, { name: 'Named' })
+    await second.ai.written()
+    const again = await tab()
+    expect(await again.readSecret(id)).toBe('sk-2')
+    expect(again.ai.provider(id)?.name).toBe('Named')
+    await first.ai.fresh()
+    second.ai.update(id, { name: 'Named again' })
+    await second.ai.written()
+    await first.ai.fresh()
+    expect(first.ai.provider(id)?.name).toBe('Named again')
   })
 })
 describe('a request to a provider', () => {

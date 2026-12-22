@@ -1,21 +1,19 @@
 import { untrack } from 'svelte'
 import { account, request } from '../../../accounts/src/api'
-import { everyInFront, whenQuiet, forget, keep, keepJson, log } from '../../../platform/src/api'
-import { parsed, storedText, isNative, NoWord, wordSaid } from '../../../platform/src/api'
-import { removed } from '../accounts'
-import { isLocal, type ProviderKind } from '../providers'
-import { forgetKey, keysMoved, readSecret, writeKey } from '../keys'
+import { everyInFront, whenQuiet, inTurn, log } from '../../../platform/src/api'
+import { isNative, wordSaid } from '../../../platform/src/api'
+import { isLocal } from '../providers'
+import { forgetCopies, keysMoved, placed, readNamed, sweep } from '../keys'
 import { keepMoves } from '../moves'
-import { fingerprint } from './crypto'
+import { fingerprint, printIn } from './crypto'
 import { ai } from '../store.svelte'
-import type { Base, Contents } from './merge'
+import { type Contents, heldBack, only } from './merge'
+import { after } from './removed'
+import { at, clashes, DEVICE, entered, left, renamedIn, tableOf, taken } from './shelf'
 import { Vault, type VaultWorld } from './vault.svelte'
 
 const SETTLE = 800
 const EVERY = 5 * 60_000
-const keyed = (kind: ProviderKind) => !isLocal(kind) && kind !== 'chatgpt'
-const baseKey = (id: string) => `orden:ai-accounts-base:${id}`
-const SERVED_KEY = 'orden:ai-vault-account'
 async function signIns(): Promise<Record<string, string>> {
   const { plans } = await import('../local/status.svelte')
   const seen: Record<string, string> = {}
@@ -40,58 +38,81 @@ async function whoStayed(after: Contents, moved: Record<string, string>): Promis
   return who
 }
 export const world: VaultWorld = {
-  account: () => (account.user && account.token && isNative ? account.user.id : null),
+  account: () => (isNative ? account.whoIsIn() : undefined),
   call: (path, method, body) =>
     request(path, {
       ...(method ? { method } : {}),
       ...(body === undefined ? {} : { body }),
       ...(account.token ? { token: account.token } : {}),
     }),
-  async local(): Promise<Contents> {
+  alone: (work) => inTurn(() => 'orden:ai-vault', work, EVERY),
+  sweep,
+  async enter(who) {
+    const { owner } = await ai.fresh()
+    if (owner !== who && owner !== DEVICE) await world.leave(owner, false)
+    if (owner === who) return
+    const moves = await clashes(await ai.fresh(), who)
+    keepMoves(moves)
+    await ai.change((shelf) => entered(shelf, who, moves))
+  },
+  async leave(who, keep) {
+    const shelf = await ai.fresh()
+    const user = who ?? shelf.owner
+    if (user === DEVICE || !(user in shelf.tables)) return
+    await ai.change((now) => left(now, user, keep))
+    await sweep()
+    if (keep) return
+    await forgetCopies().catch((error: unknown) => {
+      log('warn', `ai vault: could not forget the copies of a damaged keyring file: ${String(error)}`)
+    })
+  },
+  async local(who) {
+    const shelf = await ai.fresh()
+    if (shelf.owner !== who) throw new Error('the AI accounts shown here are not those of the account')
+    const table = tableOf(shelf)
     const keys: Record<string, string> = {}
-    for (const one of ai.accounts) {
-      if (!keyed(one.kind)) continue
-      const key = await readSecret(one.id).catch((error: unknown) => {
-        if (error instanceof NoWord) throw error
-        return null
+    const unread: string[] = []
+    for (const [id, name] of Object.entries(table.names)) {
+      const key = await readNamed(name).catch((error: unknown) => {
+        unread.push(id)
+        log('warn', `ai vault: could not read the key of ${id}, so it is left as it is: ${String(error)}`)
       })
-      if (key) keys[one.id] = key
+      if (key) keys[id] = key
     }
-    return { accounts: ai.state, keys, seen: await signIns() }
+    return { accounts: table.accounts, keys, seen: await signIns(), unread, table }
   },
-  async apply(contents, before, moved) {
-    for (const [id, key] of Object.entries(contents.keys)) {
-      if (before.keys[id] !== key) await writeKey(id, key, true)
+  async take(who, to, before, moves, marks) {
+    const was = renamedIn(before.table, moves)
+    const had = Object.fromEntries(Object.entries(before.keys).map(([id, key]) => [moves[id] ?? id, key]))
+    const stays = (id: string, key: string) => had[id] === key && !!printIn(was.names[id] ?? '')
+    const fresh = only(to.keys, (id, key) => !stays(id, key) && !before.unread.includes(id))
+    keepMoves(moves, Date.now(), await whoStayed(to, moves))
+    const { missed } = await placed(fresh, (shelf, names, missed) => {
+      if (shelf.owner !== who) return shelf
+      const out = [...before.unread, ...missed]
+      const held = heldBack(to.accounts, was.accounts, was.accounts, out)
+      const stay = only(was.names, (id) => id in to.keys || out.includes(id))
+      return at(shelf, who, (now) => ({
+        ...taken(now, before.table, held, { ...stay, ...names }, moves),
+        ...marks(now, out),
+      }))
+    })
+    for (const [id, error] of Object.entries(missed)) {
+      log('warn', `ai vault: could not keep the key of ${id}: ${String(error)}`)
     }
-    for (const id of Object.keys(before.keys)) {
-      if (!(id in contents.keys)) await forgetKey(id, true)
-    }
-    const who = await whoStayed(contents, moved)
-    keepMoves(moved, Date.now(), who)
-    ai.adopt(contents.accounts)
   },
-  loadBase: (id) => (parsed(storedText(baseKey(id))) as Base | null) ?? null,
-  keepBase: (id, base) => {
-    if (base) keepJson(baseKey(id), base)
-    else forget(baseKey(id))
-  },
-  served: () => storedText(SERVED_KEY),
-  serve: (id) => {
-    if (id) keep(SERVED_KEY, id)
-    else forget(SERVED_KEY)
-  },
-  async drop(gone) {
-    ai.adopt(gone.reduce((state, one) => removed(state, one.id), ai.state))
-    for (const one of gone) {
-      if (!keyed(one.kind)) continue
-      await forgetKey(one.id, true).catch((error: unknown) =>
-        log('warn', `ai vault: could not forget the key of ${one.id}: ${String(error)}`),
-      )
-    }
+  async sent(who, write, gone) {
+    await ai.change((shelf) =>
+      at(shelf, who, (now) =>
+        now.sent?.write === write
+          ? { ...now, base: now.sent.base, sent: null, removed: after(now.removed, gone) }
+          : now,
+      ),
+    )
   },
 }
 export const vault = new Vault(world)
-account.forgetWithSession((kept) => void vault.left(kept))
+account.forgetWithSession((kept, _, user) => void vault.left(user, kept))
 let started = false
 export function startVault(): void {
   if (started) return

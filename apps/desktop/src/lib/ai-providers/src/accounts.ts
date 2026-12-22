@@ -8,15 +8,24 @@ export const GEMINI: Vendor = 'gemini'
 export interface Account extends Provider {
   own?: true
 }
+export interface Entry {
+  id: string
+  kind?: unknown
+  baseUrl?: unknown
+}
 export interface Accounts {
   accounts: Account[]
   active: Record<Vendor, string>
   defaultVendor: Vendor
   uses: Record<string, Vendor>
+  strange?: readonly Entry[] | undefined
 }
 export const NONE: Accounts = { accounts: [], active: {}, defaultVendor: '', uses: {} }
 export function repeatable(kind: ProviderKind): boolean {
   return kind !== 'chatgpt'
+}
+export function keyed({ kind }: Pick<Entry, 'kind'>): boolean {
+  return kind !== 'chatgpt' && !isLocal(kind as ProviderKind)
 }
 export function vendorOf(account: Pick<Provider, 'id' | 'kind'>): Vendor {
   switch (account.kind) {
@@ -41,11 +50,12 @@ function isKind(value: unknown): value is ProviderKind {
 function isId(value: unknown): value is string {
   return isString(value) && /^[A-Za-z0-9_-]{1,64}$/.test(value)
 }
-function accountIn(value: unknown): Account | null {
-  if (!isRecord(value)) return null
-  const { id, kind, name, baseUrl, model, own } = value
-  if (!isId(id) || !isKind(kind) || !isString(name)) return null
+const isEntry = (value: unknown): value is Entry => isRecord(value) && isId(value.id)
+function accountIn(value: Entry): Account | null {
+  const { id, kind, name, baseUrl, model, own, ...rest } = value as Entry & Record<string, unknown>
+  if (!isKind(kind) || !isString(name)) return null
   return {
+    ...rest,
     id,
     kind,
     name,
@@ -60,23 +70,31 @@ function namesIn(value: unknown): Record<string, string> {
 }
 export function accountsIn(value: unknown): Accounts {
   if (!isRecord(value)) return NONE
-  const seen = new Set<string>()
-  const accounts = (Array.isArray(value.accounts) ? value.accounts : [])
-    .map(accountIn)
-    .filter((one): one is Account => {
-      if (!one || seen.has(one.id)) return false
-      seen.add(one.id)
-      return true
-    })
+  const accounts = new Map<string, Account>()
+  const strange = new Map<string, Entry>()
+  for (const one of (Array.isArray(value.accounts) ? value.accounts : []).filter(isEntry)) {
+    if (accounts.has(one.id) || strange.has(one.id)) continue
+    const account = accountIn(one)
+    if (account) accounts.set(one.id, account)
+    else strange.set(one.id, one)
+  }
   return tidied({
-    accounts,
+    accounts: [...accounts.values()],
     active: namesIn(value.active),
     defaultVendor: isString(value.defaultVendor) ? value.defaultVendor : '',
     uses: namesIn(value.uses),
+    strange: [...strange.values()],
   })
 }
-export function accountsText({ accounts, active, defaultVendor, uses }: Accounts): string {
-  return JSON.stringify({ version: 1, accounts, active, defaultVendor, uses })
+export function entries(state: Accounts): Entry[] {
+  return [...state.accounts, ...(state.strange ?? [])]
+}
+export function written(state: Accounts) {
+  const { active, defaultVendor, uses } = state
+  return { accounts: entries(state), active, defaultVendor, uses }
+}
+export function accountsText(state: Accounts): string {
+  return JSON.stringify({ version: 1, ...written(state) })
 }
 export function vendors(state: Accounts): Vendor[] {
   const all = [...new Set(state.accounts.map(vendorOf))]
@@ -111,7 +129,7 @@ export function isActive(state: Accounts, id: string): boolean {
   const account = state.accounts.find((one) => one.id === id)
   return !!account && activeOf(state, vendorOf(account))?.id === id
 }
-export function freshId(kind: ProviderKind, taken: (id: string) => boolean): string {
+function freshId(kind: ProviderKind, taken: (id: string) => boolean): string {
   if (kind !== 'compatible' && !taken(kind)) return kind
   for (let number = kind === 'compatible' ? 1 : 2; ; number++) {
     const id = `${kind}-${number}`
@@ -132,12 +150,14 @@ function tidied(state: Accounts): Accounts {
     active,
     defaultVendor: there.includes(state.defaultVendor) ? state.defaultVendor : (there[0] ?? ''),
     uses: Object.fromEntries(Object.entries(state.uses).filter(([, one]) => there.includes(one))),
+    ...(state.strange?.length ? { strange: state.strange } : {}),
   }
 }
-export function added(state: Accounts, kind: ProviderKind): { state: Accounts; account: Account } {
+export function added(state: Accounts, kind: ProviderKind, unique = ''): { state: Accounts; account: Account } {
   const held = repeatable(kind) ? undefined : state.accounts.find((one) => one.kind === kind)
   if (held) return { state, account: held }
-  const id = freshId(kind, (one) => state.accounts.some((there) => there.id === one))
+  const taken = new Set(entries(state).map((one) => one.id))
+  const id = unique && keyed({ kind }) ? `${kind}-${unique}` : freshId(kind, (one) => taken.has(one))
   const account: Account = {
     id,
     kind,
@@ -164,6 +184,7 @@ export function renamed(state: Accounts, from: string, to: string): Accounts {
   const moved = { ...account, id: to }
   const vendor = (one: Vendor) => (one === vendorOf(account) ? vendorOf(moved) : one)
   return {
+    ...state,
     accounts: state.accounts.map((one) => (one === account ? moved : one)),
     active: Object.fromEntries(Object.entries(state.active).map(([one, id]) => [vendor(one), id === from ? to : id])),
     defaultVendor: vendor(state.defaultVendor),
@@ -171,7 +192,8 @@ export function renamed(state: Accounts, from: string, to: string): Accounts {
   }
 }
 export function removed(state: Accounts, id: string): Accounts {
-  return tidied({ ...state, accounts: state.accounts.filter((one) => one.id !== id) })
+  const others = <T extends Entry>(list: readonly T[]) => list.filter((one) => one.id !== id)
+  return tidied({ ...state, accounts: others(state.accounts), strange: others(state.strange ?? []) })
 }
 export function activated(state: Accounts, id: string): Accounts {
   const account = state.accounts.find((one) => one.id === id)
@@ -204,11 +226,11 @@ export function migrated(old: unknown): Accounts {
   return tidied({ accounts, active, defaultVendor: named(defaultId) ?? '', uses })
 }
 export function merged(kept: Accounts, brought: Accounts): Accounts {
-  const fresh = brought.accounts.filter((one) => !kept.accounts.some((there) => there.id === one.id))
+  const fresh = entries(brought).filter((one) => !entries(kept).some((there) => there.id === one.id))
   if (!fresh.length) return kept
-  return tidied({
+  return accountsIn({
     ...kept,
-    accounts: [...kept.accounts, ...fresh],
+    accounts: [...entries(kept), ...fresh],
     defaultVendor: kept.defaultVendor || brought.defaultVendor,
   })
 }

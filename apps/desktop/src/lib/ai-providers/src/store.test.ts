@@ -3,11 +3,16 @@ import { settle as settled } from '../../../../test/effects/settle'
 
 const file = { text: null as string | null, stamp: 0 }
 let heard: (() => void)[] = []
+let behind = 0
 vi.mock('./accounts-file', () => ({
   COPY: 'orden:ai-accounts',
   STALE: 'stale',
   readKept: () => Promise.resolve({ text: file.text, stamp: String(file.stamp) }),
   writeKept: (text: string, stamp: string) => {
+    if (behind) {
+      behind -= 1
+      file.stamp += 1
+    }
     if (stamp !== String(file.stamp)) return Promise.reject(new Error('stale'))
     file.text = text
     file.stamp += 1
@@ -118,21 +123,42 @@ describe('two windows at once', () => {
     await settled()
     heard = []
     first.update('anthropic', { name: 'Work' })
-    second.add('openai')
+    const { id } = second.add('openai')
     await settled()
     const kept = JSON.parse(file.text ?? '{}') as { accounts: { id: string; name: string }[] }
-    expect(kept.accounts.map((one) => one.id)).toEqual(['claude-code', 'anthropic', 'openai'])
+    expect(kept.accounts.map((one) => one.id)).toEqual(['claude-code', 'anthropic', id])
     expect(kept.accounts[1]?.name).toBe('Work')
+  })
+  test('a change lands however often another writes first', async () => {
+    const first = await windowOn(storage({ 'orden:ai': EARLIER }))
+    await settled()
+    behind = 150
+    first.update('anthropic', { name: 'Work' })
+    await first.written()
+    expect(file.text).toContain('"name":"Work"')
+  })
+  test.each(['{"acc', '{}', '[]'])('a list damaged to "%s" is no empty list', async (damaged) => {
+    const first = await windowOn(storage({ 'orden:ai': EARLIER }))
+    await settled()
+    file.text = damaged
+    file.stamp += 1
+    first.update('anthropic', { name: 'Work' })
+    await settled()
+    const kept = JSON.parse(file.text) as { accounts: { id: string; name: string }[] }
+    expect(kept.accounts.map((one) => [one.id, one.name])).toEqual([
+      ['claude-code', ''],
+      ['anthropic', 'Work'],
+    ])
   })
 })
 test('a change made after the kept accounts were damaged keeps every account the window has', async () => {
   const ai = await windowOn(storage({ 'orden:ai': EARLIER }))
   await settled()
   Object.assign(file, { text: null, stamp: file.stamp + 1 })
-  ai.add('openai')
+  const { id } = ai.add('openai')
   await settled()
   const kept = JSON.parse(file.text ?? '{}') as { accounts: { id: string }[] }
-  expect(kept.accounts.map((one) => one.id)).toEqual(['claude-code', 'anthropic', 'openai'])
+  expect(kept.accounts.map((one) => one.id)).toEqual(['claude-code', 'anthropic', id])
 })
 describe('an account kept on a model nobody can talk to', () => {
   const KEPT = (model: string) =>
@@ -160,7 +186,7 @@ describe('an account kept on a model nobody can talk to', () => {
   })
   test('a list that cannot be read leaves it, to be tried again', async () => {
     listModels.mockClear()
-    listModels.mockImplementationOnce(() => Promise.reject(new Error('offline')))
+    listModels.mockImplementation(() => Promise.reject(new Error('offline')))
     const ai = await windowOn(storage({ 'orden:ai': KEPT('davinci-002') }))
     await vi.waitFor(() => {
       expect(listModels).toHaveBeenCalled()

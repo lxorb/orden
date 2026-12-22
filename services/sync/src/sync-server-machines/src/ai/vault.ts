@@ -17,6 +17,7 @@ aiVault.get('/accounts', async (context) => {
     .bind(user)
     .first<Row>()
   const contents = row ? await opened(secret, user, row.sealed, SALT) : null
+  if (row && contents === null) return context.json({ error: 'the AI accounts kept here cannot be opened' }, 500)
   return context.json({ rev: row?.rev ?? 0, contents })
 })
 aiVault.put('/accounts', async (context) => {

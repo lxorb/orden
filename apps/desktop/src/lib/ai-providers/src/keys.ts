@@ -1,11 +1,17 @@
-import { invoke, isDesktop, secrets } from '../../platform/src/api'
+import { invoke, inTurn, isDesktop, log, secrets } from '../../platform/src/api'
 import type { Provider } from './providers'
+import { ai } from './store.svelte'
+import { freshName } from './vault/crypto'
+import { without } from './vault/merge'
+import { noted } from './vault/removed'
+import { at, named, type Shelf } from './vault/shelf'
 
+const PATIENCE = 5 * 60_000
 export async function readKey(provider: Provider): Promise<string> {
-  return (await read(provider.id)) ?? ''
+  return (await readSecret(provider.id)) ?? ''
 }
 export async function hasKey(id: string): Promise<boolean> {
-  return !!(await read(id))
+  return !!(await readSecret(id))
 }
 const moved = new Set<() => void>()
 export function keysMoved(listener: () => void): () => void {
@@ -15,20 +21,78 @@ export function keysMoved(listener: () => void): () => void {
 export async function writeKey(id: string, secret: string, quiet = false): Promise<void> {
   const trimmed = secret.trim()
   if (!trimmed) return forgetKey(id, quiet)
-  await writeSecret(id, trimmed)
+  const { owner } = ai
+  const { missed, unused } = await placed({ [id]: trimmed }, (shelf, names) =>
+    at(shelf, owner, (table, now) => ({
+      ...table,
+      names: { ...table.names, ...(names[id] ? { [now(id)]: names[id] } : {}) },
+      removed: quiet ? table.removed : noted(table, 'keys', now(id), false),
+    })),
+  )
+  if (id in missed) throw missed[id] as Error
+  if (unused.length) throw new Error('that key could not be saved')
   if (!quiet) for (const one of moved) one()
 }
 export async function forgetKey(id: string, quiet = false): Promise<void> {
-  await (await secrets()).forgetSecret(id)
+  const { owner } = ai
+  await placed({}, (shelf) =>
+    at(shelf, owner, (table, now) => ({
+      ...table,
+      names: without(table.names, [now(id)]),
+      removed: quiet ? table.removed : noted(table, 'keys', now(id), true),
+    })),
+  )
   if (!quiet) for (const one of moved) one()
 }
 export async function forgetCopies(): Promise<void> {
   if (isDesktop) await invoke('secret_copies_forget')
 }
-export async function writeSecret(id: string, secret: string): Promise<void> {
-  await (await secrets()).writeSecret(id, secret)
-}
 export async function readSecret(id: string): Promise<string | null> {
-  return (await secrets()).readSecret(id)
+  const name = ai.names[id]
+  return name === undefined ? null : readNamed(name)
 }
-const read = readSecret
+export async function readNamed(name: string): Promise<string | null> {
+  return (await secrets()).readSecret(name)
+}
+const alone = <T>(work: () => Promise<T>) => inTurn(() => 'orden:ai-keys', work, PATIENCE)
+export function placed(
+  keys: Record<string, string>,
+  make: (shelf: Shelf, names: Record<string, string>, missed: readonly string[]) => Shelf,
+): Promise<{ missed: Record<string, unknown>; unused: readonly string[] }> {
+  return alone(async () => {
+    const names: Record<string, string> = {}
+    for (const [id, key] of Object.entries(keys)) names[id] = await freshName(key)
+    const missed: Record<string, unknown> = {}
+    await ai.change((shelf) => ({ ...shelf, loose: [...shelf.loose, ...Object.values(names)] }))
+    for (const [id, name] of Object.entries(names)) {
+      await (await secrets()).writeSecret(name, keys[id] ?? '').catch((error: unknown) => {
+        missed[id] = error
+      })
+    }
+    const used = named(
+      await ai.change((shelf) => {
+        const out = Object.keys(names).filter((id) => id in missed || !shelf.loose.includes(names[id] ?? ''))
+        return make(shelf, without(names, out), out)
+      }),
+    )
+    await swept()
+    return { missed, unused: Object.keys(names).filter((id) => !used.includes(names[id] ?? '')) }
+  })
+}
+export const sweep = () => alone(swept)
+async function swept(): Promise<void> {
+  try {
+    const gone: string[] = []
+    for (const name of (await ai.fresh()).loose) {
+      await (await secrets()).forgetSecret(name).then(
+        () => gone.push(name),
+        (error: unknown) => {
+          log('warn', `ai keys: could not forget a key no account has, so it is tried again: ${String(error)}`)
+        },
+      )
+    }
+    await ai.change((shelf) => ({ ...shelf, loose: shelf.loose.filter((name) => !gone.includes(name)) }))
+  } catch (error) {
+    log('warn', `ai keys: could not look for keys no account has: ${String(error)}`)
+  }
+}

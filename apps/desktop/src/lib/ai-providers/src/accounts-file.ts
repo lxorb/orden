@@ -8,7 +8,7 @@ export interface Kept {
 }
 export const STALE = 'stale'
 export async function readKept(): Promise<Kept> {
-  if (!isNative) return { text: storedText(COPY), stamp: '' }
+  if (!isNative) return { text: storedText(COPY), stamp: storedText(COPY) ?? '' }
   const said: unknown = await invoke<unknown>('ai_accounts_read')
   if (typeof said !== 'object' || said === null) return { text: null, stamp: '' }
   const { text, stamp } = said as { text?: unknown; stamp?: unknown }
@@ -19,8 +19,9 @@ export async function readKept(): Promise<Kept> {
 }
 export async function writeKept(text: string, stamp: string): Promise<string> {
   if (!isNative) {
+    if ((storedText(COPY) ?? '') !== stamp) throw new Error(STALE)
     keep(COPY, text)
-    return ''
+    return text
   }
   const said: unknown = await invoke<unknown>('ai_accounts_write', { text, stamp })
   return typeof said === 'string' ? said : ''

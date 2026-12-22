@@ -138,6 +138,8 @@ describe('kept and read back', () => {
       defaultVendor: 'nobody',
     })
     expect(ids(read)).toBe('anthropic openai')
+    expect(read.strange?.map((one) => one.id)).toEqual(['x', 'y', 'z'])
+    expect(accountsIn(JSON.parse(accountsText(read)))).toEqual(read)
     expect(read.accounts[1]?.own).toBeUndefined()
     expect(read.active).toEqual({ [CLAUDE]: 'anthropic', [OPENAI]: 'openai' })
     expect(read.defaultVendor).toBe(CLAUDE)
