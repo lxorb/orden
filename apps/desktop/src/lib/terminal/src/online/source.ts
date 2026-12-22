@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { termOf } from '@orden/online/term'
 import { IMAGE_PART, type ImageKind, inputChunks, MOST_INPUT, INPUT_RATE, type ServerFrame } from '@orden/online/wire'
 import { account, ApiError, BASE } from '../../../accounts/src/api'
@@ -35,7 +36,7 @@ async function sessionOf(id: string, path: string, until: number): Promise<strin
       const text = wordsFor(words, await termSession(id, namedSession(words)))
       if (text !== null) {
         await writeFile(path, text, 'there')
-        void runner.wrote(path, text)
+        unawaited(runner.wrote(path))
       }
       return null
     } catch (error) {

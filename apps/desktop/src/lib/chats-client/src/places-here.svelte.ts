@@ -23,7 +23,7 @@ async function make(folder: string, name: string): Promise<ChatPlace | null> {
   const path = await asked(() => writeNewNote(at, text))
   if (path === null) return null
   await workspace.fileCame(path, 'file')
-  sync.wrote(path, text)
+  sync.wrote(path)
   unawaited(sync.pass().catch(() => false))
   return { root: space.root, path }
 }

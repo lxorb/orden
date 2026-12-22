@@ -40,6 +40,7 @@ async function here(listed: () => { path: string; dir: boolean }[] = () => []) {
   const state = engine.core.spaces.get(space)
   if (!state) throw new Error('no space')
   expect(await localFirst(engine.core, state, new Map())).toBe(true)
+  await engine.core.commit(engine.core.firstDone(space))
   return { disk, engine, state }
 }
 describe('a file made once and heard twice', () => {

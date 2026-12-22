@@ -2,10 +2,7 @@ import type { SyncFileOp } from '@orden/contracts'
 
 export interface Owing {
   id: string
-  what:
-    | { kind: 'wrote'; path: string; text: string }
-    | { kind: 'changed'; path: string }
-    | { kind: 'op'; op: SyncFileOp; entry?: string }
+  what: { kind: 'wrote' | 'changed'; path: string } | { kind: 'op'; op: SyncFileOp; entry?: string }
 }
 const MOST_OWED = 1_000
 export async function takeOwed(
@@ -14,14 +11,9 @@ export async function takeOwed(
     entryAt(path: string): { id: string } | null | undefined
   },
   item: Owing,
-  landed: (path: string, text: string) => Promise<void>,
   follow: (op: SyncFileOp) => unknown,
 ): Promise<void> {
-  if (item.what.kind === 'wrote') {
-    await landed(item.what.path, item.what.text)
-    return
-  }
-  if (item.what.kind === 'changed') {
+  if (item.what.kind !== 'op') {
     await engine.foreign(item.what.path)
     return
   }

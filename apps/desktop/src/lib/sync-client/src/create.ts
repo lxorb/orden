@@ -6,7 +6,7 @@ import type { Core } from './core'
 import { type Doc, MINE } from './docs'
 import { holdsDocument, shapeOf, turn, unixLines } from './kinds'
 import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
-import { foldIn } from './ingest'
+import { foldedOut } from './ingest'
 import { project, wrote } from './project'
 import { wordsToKeep } from './world'
 import { GONE_KEPT, goneRow, outgoingBytes } from './records'
@@ -444,7 +444,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     const kept = await core.unbinned(entry.id)
     if (kept) {
       const since = await movedOn(core, space, entry, kept.doc, hashes.get(entry.id))
-      changes.push(...kept.changes, ...(since ?? (await foldIn(core, space, entry))))
+      changes.push(...kept.changes, ...(since ?? (await foldedOut(core, space, entry))))
     } else if (holdsDocument(entry.kind)) {
       const doc = await core.doc(entry.id)
       if (!doc) core.wanted(space.id).set(entry.id, { docSeq: 0, epoch: core.epochs.get(entry.id) ?? 1 })

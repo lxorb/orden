@@ -44,7 +44,7 @@ import * as Y from 'yjs'
 import { Core } from './core'
 import type { Doc } from './docs'
 import { MINE } from './docs'
-import { foldedLate, foldIn, readAgain } from './ingest'
+import { foldedLate, foldedOut, foldIn, readAgain } from './ingest'
 import { fileOfUpdates, holdsDocument, judge, shapeOf, turn, unixLines } from './kinds'
 import { dropUnmade, made, unstackedNames } from './create'
 import { type Outboxed, settle, type SpaceState } from './places'
@@ -580,7 +580,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
       const same = heard && !holdsDocument(entry.kind) ? await still(core, space, entry, entry.written_hash) : 'large'
       if (same !== 'large') return same
       const was = await space.disk.look(core.world.join(space.row.root, entry.local_path))
-      if (heard && was.kind === 'text') await core.commit(await foldIn(core, space, entry))
+      if (heard && was.kind === 'text') await core.commit(await foldedOut(core, space, entry))
       return was
     },
     forget: (id) => forgets.push(...core.forgetChanges(id)),

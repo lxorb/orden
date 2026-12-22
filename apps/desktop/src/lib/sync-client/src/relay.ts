@@ -24,7 +24,6 @@ function isBytes(value: unknown): value is Uint8Array {
 }
 export class LiveRelay {
   private readonly wants = new Map<string, Set<string>>()
-  private readonly joins = new Map<string, Set<string>>()
   private readonly clients = new Map<string, Map<string, number>>()
   private readonly lives = new Map<string, Hooked<Y.Doc>>()
   private readonly heard = new Map<string, Hooked<Awareness>>()
@@ -37,8 +36,11 @@ export class LiveRelay {
     for (const ids of this.wants.values()) for (const id of ids) all.add(id)
     return all
   }
-  joined(from: string, id: string): boolean {
-    return this.joins.get(from)?.has(id) === true
+  fileHolds(id: string, file: string) {
+    if (this.ids().has(id)) this.say('live-down', { id, file })
+  }
+  hears(from: string, id: string, gen: unknown): boolean {
+    return this.wants.get(from)?.has(id) === true && this.genOf(id) === gen
   }
   genOf(id: string): number | null {
     return this.lives.get(id)?.gen ?? null
@@ -49,8 +51,6 @@ export class LiveRelay {
     for (const id of had) if (!now.has(id)) this.forgetClient(from, id)
     if (now.size) this.wants.set(from, now)
     else this.wants.delete(from)
-    if (ids.length) this.joins.set(from, new Set(ids))
-    else this.joins.delete(from)
     return had.size !== now.size || [...now].some((id) => !had.has(id))
   }
   meeting(from: string, id: string): boolean {
@@ -64,7 +64,6 @@ export class LiveRelay {
     if (!had) return false
     for (const id of had) this.forgetClient(from, id)
     this.wants.delete(from)
-    this.joins.delete(from)
     this.clients.delete(from)
     return true
   }
@@ -122,7 +121,6 @@ export class LiveRelay {
     this.heard.clear()
     this.rooms.clear()
     this.wants.clear()
-    this.joins.clear()
     this.clients.clear()
   }
   private forgetClient(from: string, id: string) {

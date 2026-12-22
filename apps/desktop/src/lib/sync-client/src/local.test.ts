@@ -69,6 +69,7 @@ async function signedOut(
   const space = engine.core.spaces.get(here.space)
   if (!space) throw new Error('no space')
   expect(await localFirst(engine.core, space, carried)).toBe(true)
+  await engine.core.commit(engine.core.firstDone(here.space))
   return here
 }
 function spaceOf(here: Here) {
@@ -138,7 +139,7 @@ describe('a space used signed out', () => {
     await here.engine.pass(here.space)
     const id = spaceOf(here).at('Plan.md')?.id ?? ''
     await here.disk.typed(`${ROOT}/Plan.md`, 'ship it today')
-    await here.engine.saved(`${ROOT}/Plan.md`, 'ship it today')
+    await here.engine.foreign(`${ROOT}/Plan.md`)
     expect(here.engine.waiting(here.space)).toBe(true)
     await here.engine.pass(here.space)
     expect(here.engine.core.hasPending(id)).toBe(false)

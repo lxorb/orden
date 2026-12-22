@@ -14,11 +14,6 @@
       "count": 1
     }
   },
-  "apps/desktop/src/lib/terminal/src/online/source.ts": {
-    "orden/floating-command": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/lib/terminal/src/rename.ts": {
     "orden/floating-command": {
       "count": 1

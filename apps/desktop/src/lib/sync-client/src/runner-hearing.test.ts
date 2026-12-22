@@ -46,7 +46,6 @@ async function engineHearing() {
     told.push(`created ${path} ${String(folder)} ${String(text)}`)
     return Promise.resolve('id')
   })
-  vi.spyOn(engine, 'saved').mockImplementation((path, text) => Promise.resolve(void told.push(`saved ${path} ${text}`)))
   vi.spyOn(engine, 'foreign').mockImplementation((path) => Promise.resolve(void told.push(`foreign ${path}`)))
   const came: string[] = []
   vi.spyOn(workspace, 'fileCame').mockImplementation((path, kind) => Promise.resolve(void came.push(`${kind} ${path}`)))

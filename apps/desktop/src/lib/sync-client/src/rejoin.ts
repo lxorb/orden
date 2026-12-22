@@ -1,4 +1,4 @@
-import type { Core } from './core'
+import type { Answer, Core } from './core'
 import { type Doc, MINE } from './docs'
 import { inline } from './classify'
 import { fileOfUpdates, judge, turn } from './kinds'
@@ -44,6 +44,23 @@ export async function rejoin(
   changes.push(...keepLosers(core, space, doc.id, judged.lost, local, remote))
   changes.push(...core.docChanges(doc))
   return { changes, held: false }
+}
+export function typedSince(
+  core: Core,
+  space: SpaceState,
+  doc: Doc,
+  { chosen }: Answer,
+  base: string,
+  words: string,
+): Change[] {
+  const now = doc.text()
+  const times = { local: 0, remote: 1 }
+  const typed = judge(doc.shape, base, words, chosen, times)
+  const met = judge(doc.shape, chosen, typed.resolution ?? chosen, now, times)
+  const local = [typed, met].some((one) => one.resolution === null || one.lost.local)
+  doc.write((live) => turn(doc.shape, live, now, met.resolution ?? now, MINE))
+  doc.flush()
+  return [...keepLosers(core, space, doc.id, { local, remote: false }, words, now), ...core.docChanges(doc)]
 }
 export function keepLosers(
   core: Core,

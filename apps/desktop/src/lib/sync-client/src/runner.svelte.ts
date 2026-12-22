@@ -54,12 +54,20 @@ import { rooms } from '../../collab/src/api'
 import { theme } from '../../theme/src/api'
 import * as Y from 'yjs'
 import { asking, type Held, type HeldAnswer, unsyncedToast } from './asking.svelte'
-import { attach, attachPlane, type Attached, meetWords, type PlaneJoin } from './binding'
+import {
+  attach,
+  attachPlane,
+  type Attached,
+  type Base,
+  handed,
+  type Handed,
+  meetWords,
+  type PlaneJoin,
+} from './binding'
 import { carry, uncarry, whoHere } from './carry'
-import { Mirrors } from './mirrors'
+import { type Apart, type Joined, Mirrors } from './mirrors'
 import { LiveRelay } from './relay'
 import { kindOfName } from './create'
-import { MINE } from './docs'
 import { Engine, type AwayFile } from './engine'
 import type { Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
@@ -70,7 +78,7 @@ import { DeviceNames } from './device-names'
 import { placesOf } from './placing'
 import { manages } from './manages'
 import type { Carried } from './papers-carried'
-import { holdsDocument, joinsAs, shapeOf, turn, unixLines } from './kinds'
+import { holdsDocument, joinsAs, shapeOf, unixLines } from './kinds'
 import { wordsToKeep } from './world'
 import { hub } from './hub.svelte'
 import { firstPass, mirrorsAsSent, mirrorsFrom, type V1Listing, type V1Space } from './migrate'
@@ -149,6 +157,7 @@ class Runner {
       part: () => void
       plane: PlaneJoin | null
       bound: () => boolean
+      waits: () => boolean
     }
   >()
   private binding = Promise.resolve()
@@ -1155,23 +1164,16 @@ class Runner {
     if (!this.engine && this.accountId) this.say('sync-mergeable', { path })
     this.mergeables.add(path)
   }
-  async wrote(path: string, text: string): Promise<void> {
+  async wrote(path: string): Promise<void> {
     const engine = this.current
     if (!engine) {
-      if (this.owedTo) this.owed.add({ kind: 'wrote', path, text })
+      if (this.owedTo) this.owed.add({ kind: 'wrote', path })
       return
     }
-    await this.landed(engine, path, text).catch((error: unknown) => {
+    await engine.foreign(path).catch((error: unknown) => {
       log('error', `sync: saved ${path} - ${String(error)}`)
     })
     this.nudge()
-  }
-  private landed(engine: Engine, path: string, text: string): Promise<void> {
-    const id = engine.entryAt(path)?.id
-    const attached = [...this.bound].some(
-      ([key, one]) => one.id === id && key !== `${RELAY}${id}` && stands(engine, one),
-    )
-    return attached ? engine.saved(path, text) : engine.foreign(path)
   }
   private async named(spaceId: string, root: string) {
     const token = account().token
@@ -1341,7 +1343,7 @@ class Runner {
     const hearing = {
       there: (path: string) => onDisk(path),
       made: (path: string) => workspace().fileCame(path, 'file'),
-      wrote: (path: string, content: string) => void this.wrote(path, content),
+      wrote: (path: string) => void this.wrote(path),
       changed: (path: string) => this.changed(path),
     }
     return workspace().hearWrites(hearing)
@@ -1385,6 +1387,9 @@ class Runner {
       }),
       this.hear('live-down', (said) => {
         if (!this.engine) this.mirrors.heard(said)
+      }),
+      this.hear('live-free', (said) => {
+        if (!this.engine && typeof said.id === 'string') this.mirrors.free(said.id)
       }),
       this.hear('live-again', (said) => {
         if (!this.engine && typeof said.id === 'string') this.mirrors.again(said.id)
@@ -1444,14 +1449,20 @@ class Runner {
       this.hear('live-up', (said) => {
         if (typeof said.from === 'string') this.relay.up(said.from, said)
       }),
+      this.hear('live-saves', (said) => engine.saves(String(said.id))),
       windows.hear('bye', (said) => {
         if (typeof said.from === 'string' && this.relay.gone(said.from)) this.rebind()
       }),
       () => this.relay.stop(),
+      engine.on('file', ({ id, text }) => this.relay.fileHolds(id, text)),
+      engine.on('free', ({ id }) => {
+        this.mirrors.free(id)
+        this.say('live-free', { id })
+      }),
       this.hear('sync-owed', (said) => {
         const item = said.item as Owing
         this.inTurn(async () => {
-          await this.took(engine, item, typeof said.from === 'string' ? said.from : '')
+          await this.took(engine, item)
           this.say('sync-took', { id: item.id, to: said.from })
         })
       }),
@@ -1496,7 +1507,7 @@ class Runner {
         clearInterval(beat)
       }
     }
-    if (said.what === 'search-away') void answer()
+    if (['search-away', 'live-file', 'live-hand'].includes(String(said.what))) void answer()
     else this.inTurn(answer)
   }
   private inTurn(run: () => Promise<void>) {
@@ -1504,17 +1515,9 @@ class Runner {
       log('error', `sync: another window's - ${String(error)}`)
     })
   }
-  private async took(engine: Engine, item: Owing, from = ''): Promise<void> {
-    const what = item.what
-    const id = what.kind === 'wrote' ? engine.entryAt(what.path)?.id : undefined
-    if (what.kind === 'wrote' && id !== undefined && this.relay.joined(from, id)) return
-    await takeOwed(
-      engine,
-      item,
-      (path, text) => this.landed(engine, path, text),
-      (op) => this.follow(op),
-    )
-    if (what.kind === 'wrote') this.nudge()
+  private async took(engine: Engine, item: Owing): Promise<void> {
+    await takeOwed(engine, item, (op) => this.follow(op))
+    if (item.what.kind === 'wrote') this.nudge()
     else this.push()
   }
   private async answering(said: Said): Promise<unknown> {
@@ -1540,6 +1543,17 @@ class Runner {
       return await searchedAway(said.args, (found) => {
         this.say('sync-part', { id: said.id, to: said.from, value: found })
       })
+    }
+    if (said.what === 'live-file' && typeof said.from === 'string') {
+      const { id, gen, disk, words } = said.args as Record<string, unknown>
+      if (!this.current || typeof id !== 'string' || !this.relay.hears(said.from, id, gen)) return null
+      return await this.current.landing(id, textOr(disk), textOr(words))
+    }
+    if (said.what === 'live-hand') {
+      const engine = this.current
+      const { id } = said.args as Record<string, unknown>
+      const words = wordsIn(said.args)
+      return engine && words && typeof id === 'string' ? await this.handed(engine, id, words.mine, words.base) : null
     }
     if (said.what === 'live-meet' && typeof said.from === 'string') {
       return await this.liveMeet(said.from, said.args)
@@ -1600,17 +1614,24 @@ class Runner {
     }
     this.say('sync-rows', { rows })
   }
-  joinedOf(note: LiveNote): { text(): string; put(to: string): void } | null {
+  joinedOf(note: LiveNote): Joined | Apart | null {
     const engine = this.engine
-    const entry = note.path === null ? null : engine?.entryAt(note.path)
-    if (!engine || !entry || engine.core.isHeld(entry.id)) return null
-    if (![...this.bound.values()].some((one) => one.id === entry.id && one.bound())) return null
-    const doc = engine.core.docs.get(entry.id)
-    if (!doc?.live || !engine.core.pinned.has(entry.id)) return null
-    return {
-      text: () => doc.text(),
-      put: (to) => doc.write((live) => turn('words', live, doc.text(), to, MINE)),
+    if (!engine) {
+      const seen = note.path !== null && this.leaderId ? this.seenAt.get(pathKey(note.path)) : undefined
+      return this.mirrors.joined(note) ?? (seen ? this.mirrors.away(seen.id, note) : null)
     }
+    const id = note.path === null ? undefined : engine.entryAt(note.path)?.id
+    if (id === undefined) return null
+    const known = this.bound.get(note.key)
+    const bound = known?.id === id ? known : undefined
+    if (bound?.bound()) return { free: this.mirrors.freed(id), landing: (...file) => engine.landing(id, ...file) }
+    if (bound?.waits()) return this.mirrors.waiting(id, note, () => engine.saves(id))
+    if (!engine.joins(id)) return null
+    return this.mirrors.apart(id, note, engine, (mine, base) => this.handed(engine, id, mine, base))
+  }
+  private async handed(engine: Engine, id: string, mine: string, base: Base): Promise<Handed> {
+    await this.binding
+    return this.current === engine ? handed(engine, id, mine, base) : 'none'
   }
   private followOpen(): () => void {
     return $effect.root(() => {
@@ -1632,28 +1653,23 @@ class Runner {
       })
     })
   }
-  livesWith(note: LiveNote, from: string): boolean {
-    const engine = this.engine
-    if (!engine) return this.mirrors.joins(note.key)
-    const id = note.path === null ? null : engine.entryAt(note.path)?.id
-    return !!id && this.relay.joined(from, id)
-  }
   private liveOf(engine: Engine, id: string): Y.Doc | null {
     return engine.core.pinned.has(id) ? (engine.core.docs.get(id)?.live ?? null) : null
   }
   private async liveMeet(from: string, args: unknown): Promise<unknown> {
     const engine = this.current
-    const { id, mine, base, plane } = (args ?? {}) as Record<'id' | 'mine' | 'base' | 'plane', unknown>
+    const { id, plane } = (args ?? {}) as Record<string, unknown>
     if (!engine || typeof id !== 'string') return null
     const shape = shapeOf(engine.core.entry(id)?.kind ?? '')
     if (shape !== (plane === true ? 'plane' : 'words')) return null
-    const words = typeof mine === 'string' && typeof base === 'string' ? { mine, base } : null
+    const words = wordsIn(args)
     if (shape === 'words' && !words) return null
     if (this.relay.meeting(from, id)) this.rebind()
     await this.binding
     const doc = engine.core.docs.get(id)
-    if (this.current !== engine || !doc?.live || !engine.core.pinned.has(id)) return null
-    if (words && !(await meetWords(engine, id, doc, words.mine, words.base))) return null
+    if (this.current !== engine || !doc?.live || !engine.core.pinned.has(id) || !engine.joins(id)) return null
+    const met = words ? await meetWords(engine, id, doc, words.mine, words.base) : 'joined'
+    if (met !== 'joined') return met
     this.relay.follow((one) => this.liveOf(engine, one))
     const live = this.liveOf(engine, id)
     const gen = this.relay.genOf(id)
@@ -1690,7 +1706,7 @@ class Runner {
       const joins = entry && joinsAs(note.kind, entry.kind)
       if (entry && engine.core.hasDoc(entry.id) && joins === null) this.mismatched(one.key, one.path)
       const on: On | null = joins === 'views' ? { note } : joins === 'surface' && surface ? { surface } : null
-      if (on && entry && engine.core.hasDoc(entry.id))
+      if (on && entry && engine.joins(entry.id))
         wanted.set(one.key, { id: entry.id, on, arrivals: () => note.arrivals })
       else
         this.outside(
@@ -1700,14 +1716,14 @@ class Runner {
             ? 'no synced space holds it'
             : !entry
               ? 'the space holds no entry there'
-              : !engine.core.hasDoc(entry.id)
+              : !engine.joins(entry.id)
                 ? 'its words are not here yet'
                 : 'it opens as another kind',
         )
     }
     const own = new Set([...wanted.values()].map((one) => one.id))
     for (const id of this.relay.ids()) {
-      if (!own.has(id) && engine.core.hasDoc(id) && relayable(engine.core.entry(id)?.kind))
+      if (!own.has(id) && engine.joins(id) && relayable(engine.core.entry(id)?.kind))
         wanted.set(`${RELAY}${id}`, { id, on: { relay: true }, arrivals: () => 0 })
     }
     for (const [key, one] of this.bound) {
@@ -1734,7 +1750,10 @@ class Runner {
         'relay' in one.on
           ? this.relayHold(engine, one.id, holds, again)
           : 'note' in one.on
-            ? attach(engine, one.id, one.on.note, holds, again, () => rooms.carried.get(key)?.shown?.())
+            ? attach(engine, one.id, one.on.note, holds, again, () => {
+                rooms.carried.get(key)?.shown?.()
+                this.mirrors.free(one.id)
+              })
             : attachPlane(engine, one.id, one.on.surface, holds, again)
       const joined = await attaching.catch((error: unknown) => {
         this.outside(key, engine.core.entry(one.id)?.local_path ?? one.id, `it did not attach: ${String(error)}`)
@@ -1753,6 +1772,7 @@ class Runner {
         part,
         plane: typeof joined === 'function' ? null : joined,
         bound: 'bound' in joined ? joined.bound : () => !('surface' in on) || rooms.planes.get(key) === on.surface,
+        waits: 'waits' in joined ? joined.waits : () => false,
       })
       this.enter(engine, key, one.id, one.on)
     }
@@ -1853,6 +1873,7 @@ function spaceRooted<T extends { row: { root: string } }>(
   for (const space of spaces) if (samePath(space.row.root, root)) return space
   return undefined
 }
+const textOr = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 function idsIn(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
 }
@@ -1867,6 +1888,11 @@ function signedIn(): boolean {
 }
 type On = { note: LiveNote } | { surface: PlaneSurface } | { relay: true }
 const RELAY = 'relay:'
+function wordsIn(args: unknown): { mine: string; base: Base } | null {
+  const { mine, base, asked } = (args ?? {}) as Record<string, unknown>
+  if (typeof mine !== 'string' || typeof base !== 'string') return null
+  return { mine, base: { base, asked: typeof asked === 'string' ? asked : null } }
+}
 function stands(engine: Engine, one: { id: string; bound: () => boolean }): boolean {
   return one.bound() || engine.core.isHeld(one.id)
 }

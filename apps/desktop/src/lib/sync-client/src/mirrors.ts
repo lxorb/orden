@@ -19,11 +19,14 @@ import {
 import type { InkStroke } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
 import type { Scheme } from '../../theme/src/api'
+import { askedLast, type Base, baseOf, givenLast, type Handed } from './binding'
+import { MINE } from './docs'
+import type { Landing } from './ingest'
+import { turn } from './kinds'
 import type { LiveNote } from './ports'
 
 const LEADER = 'leader'
 const JOINED = 'joined'
-const MEETINGS = 8
 export interface Line {
   say(kind: string, what: Record<string, unknown>): void
   ask(what: string, args: Record<string, unknown>): Promise<unknown>
@@ -34,6 +37,7 @@ interface Down {
   gen?: number
   update?: Uint8Array
   aware?: Uint8Array
+  file?: string
 }
 interface AwarenessChange {
   added: number[]
@@ -50,7 +54,16 @@ function downOf(said: Record<string, unknown>): Down {
     ...(typeof said.gen === 'number' ? { gen: said.gen } : {}),
     ...(said.update instanceof Uint8Array ? { update: said.update } : {}),
     ...(said.aware instanceof Uint8Array ? { aware: said.aware } : {}),
+    ...(typeof said.file === 'string' ? { file: said.file } : {}),
   }
+}
+export interface Joined {
+  readonly free: Promise<void>
+  landing(disk: string | null, words: string | null): Promise<Landing>
+}
+export interface Apart {
+  readonly free: Promise<void>
+  hands(words: string): Promise<Handed>
 }
 type Shown = { note: LiveNote; surface?: never } | { surface: PlaneSurface; note?: never }
 export class Mirror {
@@ -87,6 +100,13 @@ export class Mirror {
   get joined(): boolean {
     return this.unbind !== null
   }
+  waits = false
+  landing(disk: string | null, words: string | null): Promise<Landing> {
+    return this.line.ask('live-file', { id: this.id, gen: this.gen, disk, words }).then((said) => {
+      if (said === 'go' || said === 'again' || said === 'asked' || said === 'unread') return said
+      throw new Error('the syncing window did not answer')
+    })
+  }
   get pending(): boolean {
     return this.asking && !this.joined
   }
@@ -111,21 +131,21 @@ export class Mirror {
     }
     const note = this.note
     if (!note) return
-    let base = note.onDisk ?? ''
-    for (let round = 0; round < MEETINGS && !this.gone(); round++) {
-      const mine = note.latest
-      const met = metOf(await this.line.ask('live-meet', { id: this.id, mine, base }))
-      if (this.gone() || !met) return
-      base = mine
-      if (note.latest !== mine) continue
-      this.metWith(met)
-      const text = this.doc.getText(TEXT)
-      const change = fold(mine, text.toJSON())
-      if (change) note.live.arrived([change])
-      this.unbind = bind(note.live, text, () => !this.left)
-      this.present()
-      return
-    }
+    const mine = note.latest
+    const disk = note.onDisk
+    const said = await this.line.ask('live-meet', { id: this.id, mine, ...baseOf(note) })
+    const met = metOf(said)
+    this.waits = said === 'asked' || said === 'waits'
+    if (said === 'asked') askedLast.set(note, { disk, words: mine })
+    if (this.gone() || !met) return
+    askedLast.delete(note)
+    this.metWith(met)
+    turn('words', this.doc, mine, note.latest, MINE)
+    const text = this.doc.getText(TEXT)
+    const change = fold(note.latest, text.toJSON())
+    if (change) note.live.arrived([change])
+    this.unbind = bind(note.live, text, () => !this.left)
+    this.present()
   }
   private async meetPlane(surface: PlaneSurface): Promise<void> {
     const met = metOf(await this.line.ask('live-meet', { id: this.id, plane: true }))
@@ -201,6 +221,7 @@ export class Mirror {
     if (down.gen !== undefined && down.gen !== this.gen) return
     if (down.update) Y.applyUpdate(this.doc, down.update, LEADER)
     if (down.aware) applyAwarenessUpdate(this.awareness, down.aware, LEADER)
+    if (down.file !== undefined && this.note) this.note.onDisk = down.file
   }
   private readonly sendUpdate = (update: Uint8Array, origin: unknown) => {
     if (origin === LEADER || this.gen === null) return
@@ -252,6 +273,8 @@ export class Mirrors {
     for (const [key, mirror] of this.held) {
       const still = wanted.get(key)
       if (still?.id === mirror.id && mirror.holds(still.shown)) continue
+      const { id, joined, note } = mirror
+      if (joined && note) givenLast.set(note, { to: this.leader, id, words: note.latest })
       mirror.leave()
       this.held.delete(key)
     }
@@ -272,8 +295,52 @@ export class Mirrors {
   unjoined() {
     for (const mirror of this.held.values()) void mirror.meet()
   }
-  joins(key: string): boolean {
-    return this.held.get(key)?.joined === true
+  joined(note: LiveNote): Joined | null {
+    const mirror = this.held.get(note.key)
+    if (mirror?.waits) return this.waiting(mirror.id, note)
+    return mirror?.joined ? { free: this.freed(mirror.id), landing: (...file) => mirror.landing(...file) } : null
+  }
+  waiting(id: string, note: LiveNote, saves = () => this.line.say('live-saves', { id })): Joined {
+    return {
+      free: this.freed(id),
+      landing: (disk) => {
+        if (disk !== note.onDisk) return Promise.resolve('asked')
+        saves()
+        return Promise.resolve('go')
+      },
+    }
+  }
+  apart(id: string, note: LiveNote, to: object, hand: (mine: string, base: Base) => Promise<Handed>): Apart {
+    return {
+      free: this.freed(id),
+      hands: async (mine) => {
+        const said = await hand(mine, baseOf(note, to, id))
+        if (said === 'taken') givenLast.set(note, { to, id, words: mine })
+        return said
+      },
+    }
+  }
+  away(id: string, note: LiveNote): Apart {
+    return this.apart(id, note, this.leader, async (mine, base) => {
+      const said = await this.line.ask('live-hand', { id, mine, ...base })
+      if (said === 'taken' || said === 'waits' || said === 'none') return said
+      throw new Error('the syncing window did not answer')
+    })
+  }
+  private leader = {}
+  private readonly questions = new Map<string, { freed: Promise<void>; free: () => void }>()
+  freed(id: string): Promise<void> {
+    const known = this.questions.get(id)
+    if (known) return known.freed
+    let free: () => void = () => undefined
+    const freed = new Promise<void>((go) => (free = go))
+    this.questions.set(id, { freed, free })
+    return freed
+  }
+  free(id: string) {
+    this.questions.get(id)?.free()
+    this.questions.delete(id)
+    for (const mirror of this.held.values()) if (mirror.id === id) void mirror.meet()
   }
   heard(said: Record<string, unknown>) {
     for (const mirror of this.held.values()) if (mirror.id === said.id) mirror.heard(said)
@@ -282,6 +349,7 @@ export class Mirrors {
     for (const mirror of this.held.values()) if (mirror.id === id) mirror.hello()
   }
   restart() {
+    this.leader = {}
     for (const [key, mirror] of this.held) {
       mirror.leave()
       this.join(key, mirror.id, mirror.shown)
@@ -290,12 +358,17 @@ export class Mirrors {
     this.tell()
   }
   clear() {
+    this.leader = {}
     for (const mirror of this.held.values()) mirror.leave()
     this.held.clear()
+    for (const id of [...this.questions.keys()]) this.free(id)
     this.said = ''
   }
   private join(key: string, id: string, shown: Shown) {
-    const mirror = new Mirror(key, id, shown, this.line, () => this.tell(true))
+    const mirror = new Mirror(key, id, shown, this.line, () => {
+      if (mirror.joined) this.free(id)
+      this.tell(true)
+    })
     this.held.set(key, mirror)
     void mirror.meet()
   }

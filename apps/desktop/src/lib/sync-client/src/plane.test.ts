@@ -116,7 +116,7 @@ describe('a canvas under v2', () => {
     const doc = engine.core.docs.get(ID)
     expect(ids(readPlane(doc?.live ?? new Y.Doc()))).toEqual(['a', 'c'])
     expect(store.writes).toBe(writes)
-    await engine.saved(`${ROOT}/Board.canvas`, writeCanvas(after))
+    await engine.landing(ID, null, writeCanvas(after))
     expect(store.writes).toBe(writes + 1)
   })
   test('another device’s card reaches the plane on screen', async () => {

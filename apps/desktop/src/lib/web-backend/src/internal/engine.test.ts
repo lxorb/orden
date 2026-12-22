@@ -6,7 +6,7 @@ import * as Y from 'yjs'
 import { Engine } from '../../../sync-client/src/engine'
 import { MemoryDisk } from '../../../sync-client/src/memory-disk'
 import { MemoryStore } from '../../../sync-client/src/memory-store'
-import { numbersRow, wantedRow } from '../../../sync-client/src/records'
+import { firstKey, numbersRow, wantedRow } from '../../../sync-client/src/records'
 import { put, type Change } from '../../../sync-client/src/store'
 import type { Disk, World } from '../../../sync-client/src/world'
 import { readsAsText, webInvoke } from '../web/commands'
@@ -81,6 +81,7 @@ async function device(account: ReferenceAccount, id: string, root: string, disk:
   const changes: Change[] = [
     put('spaces', { space_id: SPACE, root, cursor: SEEDED.length, role: 'owner', store: null }),
     put('meta', wantedRow(SPACE, new Map())),
+    put('meta', { key: firstKey(SPACE), value: 1 }),
   ]
   for (const [index, note] of SEEDED.entries()) {
     const confirmed = seedUpdate(note.id, 1, note.text)

@@ -51,7 +51,7 @@ interface Device {
     waiting(space: string): boolean
     moved(from: string, to: string): Promise<void>
     removed(path: string): Promise<void>
-    saved(path: string, text: string): Promise<void>
+    foreign(path: string): Promise<void>
   }
   asked: string[]
 }
@@ -581,10 +581,10 @@ describe('the way back to v1', () => {
     await device.disk.remove(at('Doomed.md'))
     await engine.removed(at('Doomed.md'))
     await device.disk.typed(at('Plan.md'), 'Plan.\n\nEdited under v2.\n')
-    await engine.saved(at('Plan.md'), 'Plan.\n\nEdited under v2.\n')
+    await engine.foreign(at('Plan.md'))
     await sentAll(device)
     await device.disk.typed(at('Notes/Ideas.md'), 'Ideas.\n\nTyped and never sent.\n')
-    await engine.saved(at('Notes/Ideas.md'), 'Ideas.\n\nTyped and never sent.\n')
+    await engine.foreign(at('Notes/Ideas.md'))
     const now = noteRow(theirs.id)
     await v1Write(theirs.id, 'Theirs.md', 'Theirs, written on a v1 device.\n', now.version)
     const mirror = (await kit.mirrorsFrom(engine.core, new Map([[space, await v1Listing()]])))[device.root]
@@ -611,7 +611,7 @@ describe('the way back to v1', () => {
       { 'Plan.md': { ...note, hash: await sha256('Plan.\n') } },
     )
     await device.disk.typed(`${device.root}/Plan.md`, 'Plan.\n\nUnsent.\n')
-    await device.engine.saved(`${device.root}/Plan.md`, 'Plan.\n\nUnsent.\n')
+    await device.engine.foreign(`${device.root}/Plan.md`)
     const mirror = (await kit.mirrorsFrom(device.engine.core, null))[device.root]
     expect(mirror?.cursor).toBe(0)
     expect(mirror?.notes['Plan.md']).toEqual({

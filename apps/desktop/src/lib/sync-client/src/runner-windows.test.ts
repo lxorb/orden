@@ -1,6 +1,6 @@
 import '../../sync-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { emptyCanvas } from '@orden/markdown/canvas'
+import { emptyCanvas, readCanvas } from '@orden/markdown/canvas'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Said } from '../../platform/src/api'
@@ -11,8 +11,9 @@ import { locksOf } from '../test/window-pair'
 
 vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
-  const [mine, theirs] = (await import('../test/window-pair')).linePair()
-  return { ...real, windows: new real.Windows(() => mine), other: new real.Windows(() => theirs) }
+  const end = (await import('../test/window-pair')).lineHub()
+  const [windows, other, third] = [end(), end(), end()].map((line) => new real.Windows(() => line))
+  return { ...real, windows, other, third }
 })
 const opening = vi.hoisted(() => ({
   open: (_account: string): Promise<unknown> => Promise.reject(new Error('the store refused')),
@@ -36,26 +37,37 @@ vi.mock('./left', async (importOriginal) => ({
     return Promise.resolve(false)
   },
 }))
-const joining = vi.hoisted(() => ({ attached: (): Promise<void> => Promise.resolve(), bound: (): boolean => true }))
-vi.mock('./binding', async (original) => ({
-  ...(await original<object>()),
-  attach: async (engine: { hold(id: string): Promise<unknown>; letGo(id: string): Promise<void> }, id: string) => {
-    await engine.hold(id)
-    await joining.attached()
-    return Object.assign(() => void engine.letGo(id), { bound: joining.bound })
-  },
+const joining = vi.hoisted(() => ({
+  real: false,
+  attached: (): Promise<void> => Promise.resolve(),
+  bound: (): boolean => true,
 }))
+vi.mock('./binding', async (original) => {
+  interface Holder {
+    hold(id: string): Promise<unknown>
+    letGo(id: string): Promise<void>
+  }
+  const real = await original<{ attach: (engine: Holder, id: string, ...rest: unknown[]) => unknown }>()
+  return {
+    ...real,
+    attach: async (engine: Holder, id: string, ...rest: unknown[]) => {
+      if (joining.real) return real.attach(engine, id, ...rest)
+      await engine.hold(id)
+      await joining.attached()
+      return Object.assign(() => void engine.letGo(id), { bound: joining.bound })
+    },
+  }
+})
 vi.stubGlobal('localStorage', memoryStorage())
 const channel = await import('../../platform/src/windows')
-const { windows, Windows } = channel
-const documents = await import('../../documents/src/api')
-const { other } = channel as unknown as { other: typeof windows }
-const { MemoryDisk, MemoryStore, put, runner } = await import('./api')
+const { windows } = channel
+const { other, third } = channel as unknown as Record<'other' | 'third', typeof windows>
+const { MemoryDisk, MemoryStore, runner } = await import('./api')
 const { account } = await import('../../accounts/src/api')
-const { acrossStarting, workspace } = await import('../../workspace/src/api')
-const { Across } = await acrossStarting()
+const { workspace } = await import('../../workspace/src/api')
 const { rooms } = await import('../../collab/src/api')
 const { Mirrors } = await import('./mirrors')
+const { pagesAndTheEngine } = await import('../test/pages')
 const flush = async () => {
   for (let at = 0; at < 30; at += 1) await Promise.resolve()
 }
@@ -128,7 +140,7 @@ describe('a window with no engine and nobody who has one', () => {
     await flush()
     expect(answer).toBe(false)
     const owed = heardByOther('sync-owed')
-    await runner.wrote('/s/a.md', 'words')
+    await runner.wrote('/s/a.md')
     expect(owed).toEqual([])
   })
   test('while its own engine is starting, too', async () => {
@@ -157,9 +169,9 @@ describe('what a window owes', () => {
       await vi.waitFor(() => expect(owed.length).toBeGreaterThan(0))
       return owed.length
     }
-    for (let at = 0; at < 5; at += 1) await runner.wrote('/s/one.md', `words ${String(at)}`)
+    for (let at = 0; at < 5; at += 1) await runner.wrote('/s/one.md')
     expect(await owedToALeader()).toBe(1)
-    for (let at = 0; at < 5_000; at += 1) await runner.wrote(`/s/${String(at)}.md`, 'x')
+    for (let at = 0; at < 5_000; at += 1) await runner.wrote(`/s/${String(at)}.md`)
     const owed = await owedToALeader()
     expect(owed).toBeGreaterThan(1)
     expect(owed).toBeLessThanOrEqual(1_000)
@@ -170,7 +182,7 @@ describe('what a window owes', () => {
     locks.busy('orden-sync:b')
     void runner.start()
     await flush()
-    await runner.wrote('/s/secret.md', 'words of A')
+    await runner.wrote('/s/secret.md')
     await runner.stop()
     signedInAs('b')
     void runner.start()
@@ -189,9 +201,9 @@ describe('the engine’s window', () => {
     const { engine } = await leading('b')
     const read = vi.spyOn(engine, 'foreign').mockResolvedValue()
     const took = heardByOther('sync-took')
-    const item = (id: string, text: string) => ({ id, what: { kind: 'wrote', path: '/s/a.md', text } })
-    other.say('sync-owed', { account: 'a', item: item('1', 'words of A') })
-    other.say('sync-owed', { account: 'b', item: item('2', 'words of B') })
+    const item = (id: string) => ({ id, what: { kind: 'wrote', path: '/s/a.md' } })
+    other.say('sync-owed', { account: 'a', item: item('1') })
+    other.say('sync-owed', { account: 'b', item: item('2') })
     await vi.waitFor(() => expect(took.map((one) => one.id)).toEqual(['2']))
     expect(read.mock.calls).toEqual([['/s/a.md']])
   })
@@ -257,6 +269,7 @@ describe('a note open in the engine’s window', () => {
     other.say('live-want', { account: 'a', ids: [id] })
     return { id, note, engine, open, disk }
   }
+  const isJoined = (note: NoteDoc) => 'landing' in (runner.joinedOf(note) ?? {})
   const failing = (fails: number) => {
     const tried = { times: 0 }
     joining.attached = () =>
@@ -275,9 +288,9 @@ describe('a note open in the engine’s window', () => {
     joining.attached = () => new Promise((done) => (attach = done))
     const { id, note, engine } = await opened()
     await vi.waitFor(() => expect(engine.core.pinned.has(id)).toBe(true))
-    expect(runner.joinedOf(note)).toBeNull()
+    expect(isJoined(note)).toBe(false)
     attach()
-    await vi.waitFor(() => expect(runner.joinedOf(note)?.text()).toBe('words'))
+    await vi.waitFor(() => expect(isJoined(note)).toBe(true))
   })
   test('stays not joined when its live session fails to attach', async () => {
     const tried = failing(Infinity)
@@ -286,7 +299,7 @@ describe('a note open in the engine’s window', () => {
     const said = heardByOther('sync-said')
     other.say('sync-ask', { account: 'a', id: 'm1', what: 'live-meet', args: { id, mine: 'words', base: 'words' } })
     await vi.waitFor(() => expect(said.map((one) => one.id)).toContain('m1'))
-    expect(runner.joinedOf(note)).toBeNull()
+    expect(isJoined(note)).toBe(false)
     expect(engine.core.pinned.has(id)).toBe(false)
   })
   test('is attached again with each pass until it is joined, and not after', async () => {
@@ -295,7 +308,7 @@ describe('a note open in the engine’s window', () => {
     await tries(tried, 3)
     const last = failing(0)
     await tries(last, 1)
-    await vi.waitFor(() => expect(runner.joinedOf(note)?.text()).toBe('words'))
+    await vi.waitFor(() => expect(isJoined(note)).toBe(true))
     await runner.passNow()
     await runner.passNow()
     expect(last.times).toBe(1)
@@ -325,8 +338,8 @@ describe('a note open in the engine’s window', () => {
       { key: 'l', path: '/s/b.md', note: second },
     ])
     await runner.passNow()
-    await vi.waitFor(() => expect(runner.joinedOf(second)).not.toBeNull())
-    expect(runner.joinedOf(note)).not.toBeNull()
+    await vi.waitFor(() => expect(isJoined(second)).toBe(true))
+    expect(isJoined(note)).toBe(true)
   })
   test('is attached again when its text was read anew while the first attach ran', async () => {
     const { bound } = joining
@@ -336,11 +349,11 @@ describe('a note open in the engine’s window', () => {
     const { id, note, engine } = await opened()
     await vi.waitFor(() => expect(engine.core.pinned.has(id)).toBe(true))
     await runner.passNow()
-    expect(runner.joinedOf(note)).toBeNull()
+    expect(isJoined(note)).toBe(false)
     expect(tried.times).toBeGreaterThan(0)
     joining.bound = bound
     await runner.passNow()
-    await vi.waitFor(() => expect(runner.joinedOf(note)?.text()).toBe('words'))
+    await vi.waitFor(() => expect(isJoined(note)).toBe(true))
   })
   test('is not attached again with each pass while it waits for an answer', async () => {
     const { bound } = joining
@@ -357,7 +370,7 @@ describe('a note open in the engine’s window', () => {
   })
   test('whose room did not open is entered again with the next pass', async () => {
     const { id, note, engine } = await opened()
-    await vi.waitFor(() => expect(runner.joinedOf(note)).not.toBeNull())
+    await vi.waitFor(() => expect(isJoined(note)).toBe(true))
     const entry = engine.core.entry(id)
     if (!entry) throw new Error('no entry')
     entry.seq = 1
@@ -400,55 +413,8 @@ describe('a note open in the engine’s window', () => {
     const { engine } = await leading('a', first, worlds.made())
     release()
     await runner.passNow()
-    await vi.waitFor(() => expect(runner.joinedOf(note)?.text()).toBe('words'))
+    await vi.waitFor(() => expect(isJoined(note)).toBe(true))
     expect(runner.engine).toBe(engine)
-  })
-  test.each([
-    ['the end of its line', 'editor', 'words', ' X', ' Y', ''],
-    ['the end of its line', 'engine', 'words', ' X', ' Y', ''],
-    ['the line beside', 'editor', 'one\n\ntwo\n', 'X\n', 'Y\n', '\nthree\n'],
-    ['the line beside', 'engine', 'one\n\ntwo\n', 'X\n', 'Y\n', '\nthree\n'],
-  ])('takes in once what a window not joined to it typed at %s, the %s first', async (...typed) => {
-    const [, first, above, here, there, below] = typed
-    const { id, note, engine, disk } = await opened(undefined, above + below)
-    await vi.waitFor(() => expect(runner.joinedOf(note)).not.toBeNull())
-    other.say('live-want', { account: 'a', ids: [] })
-    const shown = new documents.NoteDoc(
-      { kind: 'note', path: '/s/a.md', name: 'a.md', text: above + below, dirty: false },
-      () => undefined,
-    )
-    const across = new Across(
-      {
-        documents: [shown],
-        tell: () => Promise.resolve(),
-        follow: () => undefined,
-        loadTree: () => Promise.resolve(),
-        loadSpaces: () => Promise.resolve(),
-        owed: () => undefined,
-        draftOf: () => undefined,
-        joined: () => runner.joinedOf(shown),
-        livesWith: (one, from) => runner.livesWith(one, from),
-        noteSaved: () => undefined,
-        look: (path) => disk.look(path),
-        gone: () => Promise.resolve(false),
-        keepVersion: () => Promise.resolve(),
-        pause: () => Promise.resolve(),
-      },
-      new Windows(() => null),
-    )
-    await across.heardSoFar()
-    runner.joinedOf(note)?.put(above + here + below)
-    const text = above + there + below
-    await disk.typed('/s/a.md', text)
-    const took = heardByOther('sync-took')
-    const engineHears = async () => {
-      other.say('sync-owed', { account: 'a', item: { id: 'o', what: { kind: 'wrote', path: '/s/a.md', text } } })
-      await vi.waitFor(() => expect(took).toHaveLength(1))
-    }
-    if (first === 'engine') await engineHears()
-    await across.wroteHere('/s/a.md')
-    if (first === 'editor') await engineHears()
-    expect(engine.core.docs.get(id)?.text()).toBe(above + here + there + below)
   })
   const heldMeanwhile = async (save: () => unknown, begin: (id: string) => void) => {
     const { id, engine, disk, open } = await opened()
@@ -483,7 +449,7 @@ describe('a note open in the engine’s window', () => {
     expect(disk.files.get('/s/a.md')).toBe('words typed')
   }
   test('gets the words another window saved while its relay was being held', async () => {
-    const what = { kind: 'wrote', path: '/s/a.md', text: 'words typed' }
+    const what = { kind: 'wrote', path: '/s/a.md' }
     await reaches(
       await heldMeanwhile(
         () => other.say('sync-owed', { account: 'a', item: { id: 'o', what } }),
@@ -493,7 +459,7 @@ describe('a note open in the engine’s window', () => {
   })
   test.each([0, 1])('gets the words saved here while its attach ran, which then failed %s times', async (fails) => {
     const held = await heldMeanwhile(
-      () => runner.wrote('/s/a.md', 'words typed'),
+      () => runner.wrote('/s/a.md'),
       () => {
         failing(fails)
         const note = { key: 'k', path: '/s/a.md', kind: 'note', arrivals: 0 } as unknown as NoteDoc
@@ -506,7 +472,7 @@ describe('a note open in the engine’s window', () => {
   })
   test('a canvas drawn anew takes the live session over from the drawing that went', async () => {
     const { engine, disk } = await leading('a')
-    await engine.core.commit(engine.core.addSpace('s1', '/s', 'owner'))
+    await engine.core.commit([...engine.core.addSpace('s1', '/s', 'owner'), ...engine.core.firstDone('s1')])
     const empty = '{"nodes":[],"edges":[]}'
     await disk.typed('/s/b.canvas', empty)
     await engine.created('/s/b.canvas', false, empty)
@@ -516,10 +482,12 @@ describe('a note open in the engine’s window', () => {
       open.mockRestore()
       rooms.drawing('c', null)
     })
-    const drawn = (): PlaneSurface => ({
+    const drawn = (): { -readonly [Part in keyof PlaneSurface]: PlaneSurface[Part] } => ({
       canvas: emptyCanvas(),
       shared: null,
-      arrived: () => undefined,
+      arrived(canvas) {
+        this.canvas = canvas
+      },
       handsAre: () => undefined,
       historyIs: () => undefined,
     })
@@ -530,6 +498,13 @@ describe('a note open in the engine’s window', () => {
     rooms.drawing('c', second)
     await vi.waitFor(() => expect(second.shared).not.toBeNull())
     expect(first.shared).toBeNull()
+    const card = (id: string) => ({ id, type: 'text', x: 0, y: 0, width: 9, height: 9, text: id })
+    second.canvas = readCanvas(JSON.stringify({ nodes: [card('here')], edges: [] }))
+    second.shared?.push(emptyCanvas(), second.canvas)
+    await disk.typed('/s/b.canvas', JSON.stringify({ nodes: [card('there')], edges: [] }))
+    await runner.wrote('/s/b.canvas')
+    await runner.wrote('/s/b.canvas')
+    expect(second.canvas.nodes.map((one) => one.id).sort()).toEqual(['here', 'there'])
   })
 })
 describe('signing out in a window with no engine', () => {
@@ -608,7 +583,7 @@ describe('the engine’s window reconciling with the folder of a space away', ()
     const before = here.engine
     const root = here.space().row.root
     await before.pass('sim')
-    await before.core.commit([put('meta', { key: 'first:sim', value: 1 })])
+    await before.core.commit(before.core.firstDone('sim'))
     expect(await here.disk.read(`${root}/Plan.md`)).not.toBeNull()
     network.on = false
     const at = `${root}/Plan.md`
@@ -649,6 +624,34 @@ describe('the engine’s window reconciling with the folder of a space away', ()
       Object.assign(account, { token: null, spaces: [] })
     }
   })
+})
+describe('pages of two and three windows on the real engine', () => {
+  const follower = (line: typeof windows) => {
+    const mirrors = new Mirrors({
+      say: (kind, what) => line.say(kind, { ...what, account: 'a' }),
+      ask: (what, args) =>
+        new Promise((done) => {
+          const id = String(Math.random())
+          line.hear('sync-said', (said) => said.id === id && done(said.value))
+          line.say('sync-ask', { account: 'a', id, what, args })
+        }),
+      who: () => ({ name: 'Firefox', accent: 'green', id: 'u1', person: 'Emil' }),
+      scheme: () => 'light',
+    })
+    line.hear('live-down', (said) => mirrors.heard(said))
+    line.hear('live-free', (said) => mirrors.free(String(said.id)))
+    let seen: string | null = null
+    return {
+      joined: (note: NoteDoc) => mirrors.joined(note) ?? (seen ? mirrors.away(seen, note) : null),
+      follow: (shown: { key: string; path: string; note: NoteDoc }[], idAt: () => string) => {
+        seen = idAt()
+        mirrors.follow(shown, idAt)
+      },
+      unjoined: mirrors.unjoined.bind(mirrors),
+      clear: mirrors.clear.bind(mirrors),
+    }
+  }
+  pagesAndTheEngine({ others: [other, third], follower, opening, worlds, joining })
 })
 describe('the locks these windows share', () => {
   test('a request that gives up after it was granted keeps its lock, and the next in line still gets it', async () => {

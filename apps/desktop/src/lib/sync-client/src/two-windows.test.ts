@@ -9,16 +9,11 @@ class TwoWindows extends EngineDevice {
   private readonly owed = new Owed((item) => this.unheard.push(item))
   private async hear(engine: Engine) {
     for (const item of this.unheard.splice(0)) {
-      await takeOwed(
-        engine,
-        item,
-        (path) => engine.foreign(path),
-        async (op) => {
-          if (op.op === 'created') {
-            await engine.created(op.path, false, (await this.disk.read(op.path)) ?? '')
-          }
-        },
-      )
+      await takeOwed(engine, item, async (op) => {
+        if (op.op === 'created') {
+          await engine.created(op.path, false, (await this.disk.read(op.path)) ?? '')
+        }
+      })
       this.owed.done(item.id)
     }
   }
@@ -29,7 +24,7 @@ class TwoWindows extends EngineDevice {
       const path = `${this.root}/${name}`
       const text = `${(await this.disk.read(path)) ?? ''}\n${action.words}`
       await this.disk.typed(path, text)
-      this.owed.add({ kind: 'wrote', path, text })
+      this.owed.add({ kind: 'wrote', path })
       if (engine && !action.words.startsWith('B-unheard')) await this.hear(engine)
       return
     }
@@ -136,13 +131,13 @@ describe('what a window with no engine owes', () => {
   test('is kept until answered, said again to the next, and run where the engine lands', () => {
     const said: string[] = []
     const owed = new Owed((item) => said.push(item.id))
-    owed.add({ kind: 'wrote', path: '/a', text: 'one' })
-    owed.add({ kind: 'wrote', path: '/b', text: 'two' })
+    owed.add({ kind: 'wrote', path: '/a' })
+    owed.add({ kind: 'wrote', path: '/b' })
     expect(said).toEqual(['0', '1'])
     owed.done('0')
     owed.resend()
     expect(said).toEqual(['0', '1', '1'])
-    expect(owed.drain().map((one) => one.what)).toEqual([{ kind: 'wrote', path: '/b', text: 'two' }])
+    expect(owed.drain().map((one) => one.what)).toEqual([{ kind: 'wrote', path: '/b' }])
     expect(owed.size).toBe(0)
   })
 })
@@ -161,15 +156,15 @@ describe('a thing said again', () => {
   })
   test('takes away the note it was said of, and not a new one at that path', async () => {
     const follow = vi.fn()
-    await takeOwed(engine('new'), removed('old'), vi.fn(), follow)
+    await takeOwed(engine('new'), removed('old'), follow)
     expect(follow).not.toHaveBeenCalled()
-    await takeOwed(engine('old'), removed('old'), vi.fn(), follow)
+    await takeOwed(engine('old'), removed('old'), follow)
     expect(follow).toHaveBeenCalledTimes(1)
   })
   test('a file written by its bytes in a window without the engine is read again by the window that has it', async () => {
     const told: string[] = []
     const one = { ...engine(null), foreign: (path: string) => Promise.resolve(void told.push(`foreign ${path}`)) }
-    await takeOwed(one, { id: '1', what: { kind: 'changed', path: '/s/assets/minutes.pdf' } }, vi.fn(), vi.fn())
+    await takeOwed(one, { id: '1', what: { kind: 'changed', path: '/s/assets/minutes.pdf' } }, vi.fn())
     expect(told).toEqual(['foreign /s/assets/minutes.pdf'])
   })
 })

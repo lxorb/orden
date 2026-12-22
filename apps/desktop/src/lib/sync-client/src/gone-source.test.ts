@@ -32,6 +32,7 @@ function setUp(rows: EntryRow[], files: Record<string, string>) {
     touched: new Set<string>(),
     inHand: new Map<string, number>(),
     forgetChanges: () => [],
+    landed: () => [],
     entryChanges: () => [],
     doc: (id: string) => Promise.resolve(texts.has(id) ? { text: () => texts.get(id) } : null),
     commit: () => Promise.resolve(),

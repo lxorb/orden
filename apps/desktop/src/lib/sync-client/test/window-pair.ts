@@ -2,9 +2,9 @@ interface Line {
   onmessage: ((event: MessageEvent<unknown>) => void) | null
   postMessage(message: unknown): void
 }
-export function linePair(): [Line, Line] {
+export function lineHub(): () => Line {
   const ends: Line[] = []
-  const end = () => {
+  return () => {
     const line: Line = {
       onmessage: null,
       postMessage: (message) => {
@@ -16,6 +16,9 @@ export function linePair(): [Line, Line] {
     ends.push(line)
     return line
   }
+}
+export function linePair(): [Line, Line] {
+  const end = lineHub()
   return [end(), end()]
 }
 export function locksOf() {

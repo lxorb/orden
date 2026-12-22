@@ -41,6 +41,7 @@ export interface EngineEvents {
   unsynced: Unsynced
   said: { words: string }
   file: { id: string; text: string }
+  free: { id: string }
   placed: { moved: number }
 }
 export interface ForeignCopies {

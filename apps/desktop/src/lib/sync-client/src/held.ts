@@ -37,14 +37,14 @@ function passagesOf(sides: Sides, times: { local: number; remote: number }) {
   return excerpt(sides.base, sides.local, sides.remote, overlaps)
 }
 const TRIES = 3
-async function chosen(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, local: string): Promise<Change[]> {
-  for (let tries = 1; !core.pinned.has(entry.id); tries += 1) {
-    const folded = await foldIn(core, space, entry, local)
-    if (folded.length || core.isHeld(entry.id)) return folded
-    const projected = await project(core, space, entry, doc, local)
-    if (projected.length || !core.unfolded.has(entry.id) || tries === TRIES) return projected
+async function chosen(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
+  for (let tries = 1; tries <= TRIES; tries += 1) {
+    core.unfolded.delete(entry.id)
+    await core.commit(await foldIn(core, space, entry))
+    if (core.isHeld(entry.id)) return
+    await core.commit(await project(core, space, entry, doc))
+    if (!core.unfolded.has(entry.id)) return
   }
-  return []
 }
 export type Names = (device: string | null) => Promise<string>
 export class HeldList implements HeldNotes {
@@ -147,18 +147,20 @@ export class HeldList implements HeldNotes {
     if (against.t === 'moved') doc.took(against.update, against.seq)
     doc.write((live) => turn(doc.shape, live, asked.whole, mine ? asked.mine : asked.theirs, MINE))
     doc.flush()
-    changes.push(...core.letGoChanges(id))
-    changes.push(...core.docChanges(doc))
-    if (against.t === 'file') changes.push(...(await chosen(core, space, entry, doc, against.local)))
-    else changes.push(...(await project(core, space, entry, doc)))
+    if (against.t === 'file') {
+      core.answers.set(id, { asked: against.local, chosen: mine ? asked.mine : asked.theirs, landed: false })
+    }
+    if (against.t === 'merge') changes.push(...core.forgetChanges(against.from))
+    await core.commit([...changes, ...core.letGoChanges(id), ...core.docChanges(doc)])
+    await chosen(core, space, entry, doc)
+    const answered = core.answers.get(id)
+    if (answered && !holding.saved) answered.landed = true
     let copy: string | undefined
     if (copied !== undefined) {
       const made_ = await made(core, space, { path: copied, folder: false, text: local, kind: entry.kind as EntryKind })
-      changes.push(...made_.changes)
+      await core.commit(made_.changes)
       copy = core.world.join(space.row.root, copied)
     }
-    if (against.t === 'merge') changes.push(...core.forgetChanges(against.from))
-    await core.commit(changes)
     await this.read()
     return copy
   }

@@ -57,6 +57,22 @@ export function numbersOf(row: MetaRow, prefix = DOC): { id: string; numbers: Do
 export function numbersRow(id: string, numbers: DocNumbers): MetaRow {
   return { key: numbersKey(id), value: JSON.stringify(numbers) }
 }
+const SENT = 'sent:'
+export const sentKey = (id: string) => `${SENT}${id}`
+export const sentRow = (id: string, sent: readonly string[]): MetaRow => ({
+  key: sentKey(id),
+  value: JSON.stringify(sent),
+})
+export function sentOf(row: MetaRow): { id: string; sent: string[] } | null {
+  if (!row.key.startsWith(SENT) || typeof row.value !== 'string') return null
+  try {
+    const value: unknown = JSON.parse(row.value)
+    if (!Array.isArray(value)) return null
+    return { id: row.key.slice(SENT.length), sent: value.filter((one): one is string => typeof one === 'string') }
+  } catch {
+    return null
+  }
+}
 export function pendingBytes(chunks: readonly Uint8Array[]): Uint8Array | null {
   return chunks.length ? frame({ chunks: [...chunks] }) : null
 }

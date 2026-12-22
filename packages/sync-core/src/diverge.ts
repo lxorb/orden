@@ -131,7 +131,7 @@ function brokenBy(local: string, remote: string, merges: readonly string[]): Bro
   }
   return null
 }
-function distance(one: string, other: string): number {
+export function distance(one: string, other: string): number {
   return edits(one, other, 'operations').reduce((sum, edit) => sum + (edit.to - edit.from) + edit.insert.length, 0)
 }
 function resolved(base: string, analysis: Analysis, settle: (meeting: Meeting) => Settle, merged: string): string {
@@ -434,6 +434,17 @@ export function diverge(base: string, local: string, remote: string, times: Time
     ...turned,
     overlaps: turned.overlaps.map((one) => ({ ...one, local: one.remote, remote: one.local, newer: other(one.newer) })),
   }
+}
+export function bothRewrote(base: string, one: string, other: string): boolean {
+  const keeps = (text: string) => {
+    let at = 0
+    return base.split('\n').every((line) => {
+      const found = text.indexOf(line, at)
+      at = found + line.length
+      return found >= 0
+    })
+  }
+  return !keeps(one) && !keeps(other) && diverge(base, one, other, { local: 1, remote: 0 }).verdict === 'diverged'
 }
 function settledOf(base: string, local: string, remote: string, times: Times, merged?: string): Divergence {
   const first = divergeOnce(base, local, remote, times, merged)

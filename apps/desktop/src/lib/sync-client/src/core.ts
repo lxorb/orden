@@ -23,6 +23,9 @@ import {
   orderKey,
   outgoingBytes,
   outgoingOf,
+  sentKey,
+  sentOf,
+  sentRow,
   wantKey,
   wantedOf,
   wantOneKey,
@@ -59,6 +62,7 @@ import type { Diskless } from './root-disk'
 import type { World } from './world'
 
 const CLIENTS = 'clients'
+const SENT_KEPT = 8
 export interface Classification {
   id: string
   base: string
@@ -75,8 +79,14 @@ export interface Refusal {
   times: number
   wait: number
 }
+export interface Answer {
+  asked: string
+  chosen: string
+  landed: boolean
+}
 export interface Holding {
   row: HeldRow
+  saved?: boolean
   against: Against
 }
 export interface CoreEvents {
@@ -85,6 +95,7 @@ export interface CoreEvents {
   unsynced: (event: { id: string; name: string }) => void
   said: (words: string) => void
   file: (event: { id: string; text: string }) => void
+  free: (event: { id: string }) => void
   placed: (event: { moved: number }) => void
 }
 export class Core {
@@ -96,6 +107,9 @@ export class Core {
   readonly binned = new Map<string, DocNumbers>()
   readonly pinned = new Set<string>()
   readonly held = new Map<string, Holding>()
+  readonly answers = new Map<string, Answer>()
+  readonly writtenNow = new Map<string, string>()
+  private readonly sent = new Map<string, readonly string[]>()
   readonly wants = new Map<string, Wants>()
   readonly firsts = new Set<string>()
   readonly early = new Map<string, Map<string, Early>>()
@@ -162,6 +176,8 @@ export class Core {
       if (root) roots.set(...root)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
+      const sent = sentOf(row)
+      if (sent) core.sent.set(sent.id, sent.sent)
       const binned = binnedOf(row)
       if (binned) core.binned.set(binned.id, binned.numbers)
       const first = firstOf(row)
@@ -241,6 +257,11 @@ export class Core {
       } catch (error) {
         this.refused = batch
         throw error
+      }
+      for (const one of batch) {
+        if (one.t === 'delete' && one.table === 'held' && !this.held.has(one.key)) this.events.free?.({ id: one.key })
+        if (one.t !== 'put' || one.table !== 'written') continue
+        if (this.writtenNow.get(one.row.id) === one.row.text) this.writtenNow.delete(one.row.id)
       }
     })
     this.writing = next.catch(() => undefined)
@@ -428,8 +449,30 @@ export class Core {
     for (const doc of this.docs.values()) if (doc.dirty) out.push(...this.docChanges(doc))
     return out
   }
+  sentTo(id: string): readonly string[] {
+    return this.sent.get(id) ?? []
+  }
+  sends(id: string, words: string): Change[] {
+    const sent = this.sentTo(id)
+    if (sent.at(-1) === words) return []
+    return this.sentChanges(id, [...sent.filter((one) => one !== words), words].slice(-SENT_KEPT))
+  }
+  landed(id: string, words: string): Change[] {
+    this.writtenNow.set(id, words)
+    const answer = this.answers.get(id)
+    if (answer && words !== answer.asked) answer.landed = true
+    const sent = this.sentTo(id)
+    const at = sent.indexOf(words)
+    return this.sentChanges(id, at < 0 ? [] : sent.slice(at + 1))
+  }
+  private sentChanges(id: string, sent: readonly string[]): Change[] {
+    if (!sent.length) return this.sent.delete(id) ? [remove('meta', sentKey(id))] : []
+    this.sent.set(id, sent)
+    return [put('meta', sentRow(id, sent))]
+  }
   forgetChanges(id: string): Change[] {
-    const changes = [remove('docs', id), remove('written', id), ...this.closedChanges(id)]
+    this.writtenNow.delete(id)
+    const changes = [remove('docs', id), remove('written', id), ...this.sentChanges(id, []), ...this.closedChanges(id)]
     if (this.binned.delete(id)) changes.push(remove('meta', binnedKey(id)))
     return changes
   }
@@ -515,7 +558,8 @@ export class Core {
     return { one, change: put('outbox', row) }
   }
   holdChanges(doc: Doc, conflict: Conflict, by: string | null): Change[] {
-    return this.holding(doc.id, { ...conflict, asked: doc.asked(conflict) }, by)
+    const kept = doc.flush() ? this.docChanges(doc) : []
+    return [...kept, ...this.holding(doc.id, { ...conflict, asked: doc.asked(conflict) }, by)]
   }
   holdBlobChanges(id: string, against: BlobConflict): Change[] {
     return this.holding(id, against, this.by.get(id) ?? null)
@@ -523,6 +567,7 @@ export class Core {
   private holding(id: string, against: Against, device: string | null): Change[] {
     const row = { id, remote: againstBytes(against), remote_sv: new Uint8Array(), device, at: this.world.now() }
     this.held.set(id, { row, against })
+    this.answers.delete(id)
     this.events.held?.()
     return [put('held', row)]
   }

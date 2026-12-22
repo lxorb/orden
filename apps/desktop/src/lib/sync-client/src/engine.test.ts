@@ -25,8 +25,9 @@ import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import { put, scan, StoreError, type Change } from './store'
-import { GONE_KEPT, numbersRow, rootKey, wantedRow } from './records'
+import { firstKey, GONE_KEPT, numbersRow, rootKey, wantedRow } from './records'
 import type { World } from './world'
+import { pageSaves } from '../test/page-saves'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 import * as Y from 'yjs'
 
@@ -73,6 +74,7 @@ async function device(
     }),
     put('meta', wantedRow(SPACE, new Map())),
     put('meta', { key: rootKey(SPACE), value: 'disk' }),
+    put('meta', { key: firstKey(SPACE), value: 1 }),
   ]
   seeded.forEach((note, index) => {
     const confirmed = seedUpdate(note.id, 1, note.text)
@@ -165,8 +167,8 @@ describe('a keystroke', () => {
     expect(one.store.writes).toBe(writes)
     expect(one.disk.files).toEqual(files)
     expect(one.routes).toEqual([])
-    await one.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
-    expect(one.store.writes).toBe(writes + 1)
+    await pageSaves(one, `${ROOT}/Plan.md`, doc?.text() ?? '')
+    expect(one.store.writes).toBeGreaterThan(writes)
   })
 })
 describe('what a space still wants pulled', () => {
@@ -269,7 +271,7 @@ describe('a clean exit said too early', () => {
     const before = doc?.client
     await say(one.engine)
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'after '), HERE)
-    await one.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
+    await pageSaves(one, `${ROOT}/Plan.md`, doc?.text() ?? '')
     one.engine.stop()
     const again = await one.launch()
     return { before, after: (await again.hold(PLAN))?.client }
@@ -302,7 +304,7 @@ describe('a crash', () => {
     const before = doc?.client
     doc?.live?.transact(() => doc?.live?.getText(TEXT).insert(0, 'saved '), HERE)
     one.disk.files.set(`${ROOT}/Plan.md`, doc?.text() ?? '')
-    await one.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
+    await pageSaves(one, `${ROOT}/Plan.md`, doc?.text() ?? '')
     doc?.live?.transact(() => doc?.live?.getText(TEXT).insert(0, 'lost '), HERE)
     one.engine.stop()
     const again = await one.launch()
@@ -334,7 +336,7 @@ describe('a full store (road 7)', () => {
     store.write = (changes) => (full ? Promise.reject(new StoreError('disk full')) : write(changes))
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'kept '), HERE)
     one.disk.files.set(`${ROOT}/Plan.md`, doc?.text() ?? '')
-    await expect(one.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')).rejects.toThrow('disk full')
+    await expect(pageSaves(one, `${ROOT}/Plan.md`, doc?.text() ?? '')).rejects.toThrow('disk full')
     full = false
     await one.engine.quit()
     one.engine.stop()
@@ -343,7 +345,7 @@ describe('a full store (road 7)', () => {
   })
 })
 describe('an open note', () => {
-  test('another window\u2019s write is news it has yet to take in, not words it knows', async () => {
+  test('another window\u2019s write reaches it through its document', async () => {
     const one = await device()
     const path = `${ROOT}/Plan.md`
     const before = one.disk.files.get(path) ?? ''
@@ -351,8 +353,9 @@ describe('an open note', () => {
     const part = await attach(one.engine, PLAN, note, () => true)
     const theirs = `${before}\nFROM THE OTHER WINDOW\n`
     one.disk.files.set(path, theirs)
-    await one.engine.saved(path, theirs)
-    expect(note.onDisk).toBe(before)
+    await one.engine.foreign(path)
+    expect(note.latest).toBe(theirs)
+    expect(note.onDisk).toBe(theirs)
     part?.()
   })
   test('a foreign edit it took in is not merged in again by the note\u2019s next write', async () => {
@@ -378,14 +381,13 @@ describe('an open note', () => {
         owed: () => undefined,
         draftOf: () => undefined,
         joined: () => null,
-        livesWith: () => false,
         noteSaved: () => undefined,
         look: (at) => {
           const text = one.disk.files.get(at)
           return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
         },
         gone: () => Promise.resolve(true),
-        keepVersion: () => Promise.resolve(),
+        keepVersion: () => Promise.resolve(true),
         pause: () => Promise.resolve(),
       },
       new Windows(() => null),
@@ -441,13 +443,14 @@ describe('an open note', () => {
     const path = `${ROOT}/Plan.md`
     one.disk.files.set(path, `${read}From there.\n`)
     const doc = await one.engine.hold(PLAN)
-    expect(await meetWords(one.engine, PLAN, doc!, read, read)).toBe(true)
+    const meets = (mine: string, base: string) => meetWords(one.engine, PLAN, doc!, mine, { base, asked: null })
+    expect(await meets(read, read)).toBe('joined')
     expect(doc?.text()).toBe(`${read}From there.\n`)
-    expect(await meetWords(one.engine, PLAN, doc!, `Typed. ${read}`, read)).toBe(true)
+    expect(await meets(`Typed. ${read}`, read)).toBe('joined')
     expect(doc?.text()).toBe(`Typed. ${read}From there.\n`)
     const outside = `${read}From there.\nBy another program.\n`
     one.disk.files.set(path, outside)
-    expect(await meetWords(one.engine, PLAN, doc!, outside, outside)).toBe(true)
+    expect(await meets(outside, outside)).toBe('joined')
     expect(doc?.text()).toBe(`Typed. ${outside}`)
   })
   test('an outside edit met with typing not yet saved goes in once, however often the file is looked at', async () => {
@@ -550,7 +553,7 @@ describe('an open note', () => {
     const doc = await there.engine.hold(PLAN)
     const live = doc?.live
     live?.transact(() => live.getText(TEXT).insert(live.getText(TEXT).length, 'From there.'), HERE)
-    await there.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
+    await pageSaves(there, `${ROOT}/Plan.md`, doc?.text() ?? '')
     await there.engine.pass(SPACE)
     await here.engine.pass(SPACE)
     expect(note.text.toString()).toBe(`${SEEDED[0]?.text ?? ''}From there.`)
@@ -661,7 +664,7 @@ describe('a key typed while a note and its document are brought together', () =>
     const note = new SharedDoc(mine)
     const keepLost = one.engine.keepLost.bind(one.engine)
     one.engine.keepLost = async (...args) => {
-      note.arrived([{ from: 0, to: 0, insert: 'X' }])
+      note.edit([{ from: 0, to: 0, insert: 'X' }])
       await keepLost(...args)
     }
     const part = await attach(
@@ -732,7 +735,7 @@ describe('words that reach the document while a note and its document are brough
       const doc = one.engine.core.docs.get(PLAN)
       if (arriving) {
         doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'PULLED '))
-        note.arrived([{ from: note.text.length, to: note.text.length, insert: 'KEY' }])
+        note.edit([{ from: note.text.length, to: note.text.length, insert: 'KEY' }])
       }
       arriving = false
       await keepLost(...args)
@@ -811,7 +814,7 @@ describe('a meeting classified off this thread', () => {
         const text = live.getText(TEXT)
         text.insert(at === 'start' ? 0 : text.length, words)
       }, HERE)
-      await one.engine.saved(`${ROOT}/Plan.md`, live?.getText(TEXT).toJSON() ?? '')
+      await pageSaves(one, `${ROOT}/Plan.md`, live?.getText(TEXT).toJSON() ?? '')
     }
     await type(there, ' From there.', 'end')
     await there.engine.pass(SPACE)
@@ -842,7 +845,7 @@ describe('a held note', () => {
         doc.live?.getText(TEXT).delete(0, 36)
         doc.live?.getText(TEXT).insert(0, words)
       }, HERE)
-      await one.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
+      await pageSaves(one, `${ROOT}/Plan.md`, doc?.text() ?? '')
     }
     await rewrite(there, 'The release goes out on Friday morning whatever the review says ')
     await there.engine.pass(SPACE)
@@ -852,7 +855,7 @@ describe('a held note', () => {
     expect(here.engine.held.notes.map((one) => one.name)).toEqual(['Plan'])
     const mine = (await here.engine.core.doc(PLAN))?.text()
     here.routes.length = 0
-    await there.engine.saved(`${ROOT}/Plan.md`, 'ignored')
+    await there.engine.foreign(`${ROOT}/Plan.md`)
     await here.engine.pass(SPACE)
     expect(here.routes).not.toContain('push')
     expect((await here.engine.core.doc(PLAN))?.text()).toBe(mine)
@@ -872,7 +875,7 @@ describe('a held note', () => {
         doc.live?.getText(TEXT).delete(0, 36)
         doc.live?.getText(TEXT).insert(0, words)
       }, HERE)
-      await one.engine.saved(`${ROOT}/Plan`, doc?.text() ?? '')
+      await pageSaves(one, `${ROOT}/Plan`, doc?.text() ?? '')
     }
     await rewrite(there, 'The release goes out on Friday morning whatever the review says ')
     await there.engine.pass(SPACE)
@@ -896,7 +899,7 @@ describe('a held note', () => {
         doc.live?.getText(TEXT).delete(0, 36)
         doc.live?.getText(TEXT).insert(0, words)
       }, HERE)
-      await one.engine.saved(`${ROOT}/Plan`, doc?.text() ?? '')
+      await pageSaves(one, `${ROOT}/Plan`, doc?.text() ?? '')
     }
     await rewrite(there, 'The release goes out on Friday morning whatever the review says ')
     await there.engine.pass(SPACE)
@@ -918,7 +921,7 @@ describe('a held note', () => {
         doc.live?.getText(TEXT).delete(0, 36)
         doc.live?.getText(TEXT).insert(0, words)
       }, HERE)
-      await one.engine.saved(`${ROOT}/Plan`, doc?.text() ?? '')
+      await pageSaves(one, `${ROOT}/Plan`, doc?.text() ?? '')
     }
     await rewrite(there, 'The release goes out on Friday morning whatever the review says ')
     await there.engine.pass(SPACE)
@@ -951,7 +954,7 @@ describe('a push the account refuses', () => {
     }
     const doc = await one.engine.hold(PLAN)
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'kept '), HERE)
-    await one.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
+    await pageSaves(one, `${ROOT}/Plan.md`, doc?.text() ?? '')
     const pushes = () => one.routes.filter((route) => route === 'push').length
     const told: string[] = []
     one.engine.on('said', (event) => told.push(event.words))
@@ -1001,7 +1004,7 @@ describe('a push the account refuses', () => {
     expect(reader.engine.core.hasPending(PLAN)).toBe(false)
     const doc = await owner.engine.hold(PLAN)
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'From the owner. '), HERE)
-    await owner.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
+    await pageSaves(owner, `${ROOT}/Plan.md`, doc?.text() ?? '')
     await owner.engine.pass(SPACE)
     await reader.engine.pass(SPACE)
     expect(reader.disk.files.get(file)).toBe(await textOn(account, PLAN))
@@ -1826,7 +1829,6 @@ describe('another sync tool’s copy', () => {
     const here = await device(account, 'd0', WITH_CLASH)
     here.disk.files.set(`${ROOT}/${CLASH}`, 'theirs, edited\n')
     await here.engine.foreign(`${ROOT}/${CLASH}`)
-    await here.engine.saved(`${ROOT}/${CLASH}`, 'theirs, edited\n')
     await here.engine.pass(SPACE)
     expect(await textOn(account, 'n9')).toBe('theirs\n')
   })
@@ -2057,7 +2059,7 @@ describe('notes pushed together that are larger than one request may carry', () 
     for (const note of seeded) {
       const text = `${note.text}${'w'.repeat(sizes[note.id] ?? 10)}\n`
       one.disk.files.set(`${ROOT}/${note.name}`, text)
-      await one.engine.saved(`${ROOT}/${note.name}`, text)
+      await one.engine.foreign(`${ROOT}/${note.name}`)
     }
     await one.engine.pass(SPACE)
     return { account, one }
@@ -2120,7 +2122,7 @@ describe('a note made here that the account already has', () => {
     expect(here.disk.files.get(`${ROOT}/.Inbox.md`)).toBe('- [ ] eggs\n')
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(11, '- [ ] bread\n'), HERE)
     await here.disk.typed(`${ROOT}/.Inbox.md`, doc?.text() ?? '')
-    await here.engine.saved(`${ROOT}/.Inbox.md`, doc?.text() ?? '')
+    await pageSaves(here, `${ROOT}/.Inbox.md`, doc?.text() ?? '')
     if (mine) await here.engine.letGo(mine.id)
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
@@ -2201,7 +2203,7 @@ describe('a note made here with the words of the account’s, whose answer was l
       const path = `${ROOT}/Copy.md`
       const text = `${one.disk.files.get(path) ?? ''}${words}\n`
       await one.disk.typed(path, text)
-      await one.engine.saved(path, text)
+      await one.engine.foreign(path)
     }
     await type(here, 'mk611z')
     await type(there, 'mk612z')
@@ -2362,7 +2364,7 @@ describe('changes from another device to a space whose folder is not there', () 
       const doc = await there.engine.hold(id)
       const live = doc?.live
       live?.transact(() => live.getText(TEXT).insert(0, 'From there. '), HERE)
-      await there.engine.saved(`${ROOT}/${name}`, doc?.text() ?? '')
+      await pageSaves(there, `${ROOT}/${name}`, doc?.text() ?? '')
     }
     await there.engine.pass(SPACE)
   }

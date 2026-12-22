@@ -1155,7 +1155,7 @@ describe('words written to a note while sync writes it (lxorb/orden-issues#2334)
     return { acted, wrong: ![...marks, 'mk11 there'].every((mark) => met.kept(mark)) }
   }
   test('at a pull’s projection and at any disk read after it, while folds run side by side, stay on the disk and reach the account with the account’s words', async () => {
-    expect(await wrongAt((at) => foldMet(at + 1))).toEqual([])
+    expect(await wrongAt((at) => foldMet(at + 1), 2)).toEqual([])
   })
   type Answer = 'mine' | 'theirs'
   async function answerMet(kind: Kind, answer: Answer, at: number) {
@@ -1237,6 +1237,33 @@ describe('words another program writes to a note right after any look of sync at
   test('over a note sync writes what another device changed, stay on the disk and reach the account beside those words', async () => {
     expect(await wrongAt(overMet, 1)).toEqual([])
   })
+  async function restoredMet(at: number, sent: boolean) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await freshDevice(account, 'here')
+    const path = `${here.space().row.root}/Plan.md`
+    expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
+    await here.engine.pass('sim')
+    const first = (await here.disk.read(path)) ?? ''
+    await here.engine.removing(path, async () => {
+      await here.disk.remove(path)
+      return 'Plan.md'
+    })
+    if (sent) for (let round = 0; round < 4; round += 1) await here.engine.pass('sim')
+    await here.disk.typed(path, first)
+    const met = meddled(here.disk, path, at, 'mk3 program')
+    expect(await here.engine.restored(path, 'Plan.md')).toBe(true)
+    met.over = true
+    await settled(here, path)
+    const disk = (await here.disk.read(path)) ?? ''
+    const words = Object.values((await account.view()).texts)
+    return { acted: met.acted, wrong: !disk.includes('mk3 program') || !words.includes(disk) }
+  }
+  test.each([true, false])(
+    'to a note put back from Recently deleted, its delete sent: %s, stay on the disk and reach the account (lxorb/orden-issues#2345)',
+    async (sent) => {
+      expect(await wrongAt((at) => restoredMet(at, sent), 1)).toEqual([])
+    },
+  )
   async function newMet(at: number) {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const there = await freshDevice(account, 'there')
@@ -1446,7 +1473,7 @@ describe('what a live session brings and an editor types while a hold stands (lx
         answer === 'mine' ? 1 : 0,
       ])
       await here.disk.typed(path, words)
-      await engine.saved(path, words)
+      await engine.foreign(path)
       await engine.letGo('n1')
       for (let round = 0; round < 3; round += 1) await engine.pass('sim')
       expect((await account.view()).texts.n1).toBe(words)

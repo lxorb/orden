@@ -7,7 +7,7 @@ import { Engine } from './engine'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import { put, scan } from './store'
-import { wantedRow } from './records'
+import { firstKey, wantedRow } from './records'
 import { indexed } from '@orden/scan/indexed'
 import { Matcher } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
@@ -17,6 +17,7 @@ import { Indexing } from './indexing'
 import type { Leaving } from './keeping'
 import type { Reading } from './transport'
 import type { World } from './world'
+import { pageSaves } from '../test/page-saves'
 
 const ROOT = '/browser/space'
 const SPACE = 'sim'
@@ -52,6 +53,7 @@ async function fresh(
   await seeding.write([
     put('spaces', { space_id: SPACE, root: ROOT, cursor: 0, role: 'owner', store: null }),
     put('meta', wantedRow(SPACE, new Map())),
+    put('meta', { key: firstKey(SPACE), value: 1 }),
     ...(work
       ? [
           put('spaces', { space_id: WORK, root: WORK_ROOT, cursor: 0, role: 'owner', store: null }),
@@ -226,7 +228,7 @@ describe('a browser that keeps only the words it uses', () => {
       doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'Later. '), HERE)
       const name = id === PLAN ? 'Plan.md' : 'Ideas.md'
       await other.disk.typed(`${ROOT}/${name}`, doc?.text() ?? '')
-      await other.engine.saved(`${ROOT}/${name}`, doc?.text() ?? '')
+      await pageSaves(other, `${ROOT}/${name}`, doc?.text() ?? '')
       await other.engine.letGo(id)
     }
     await other.engine.pass(SPACE)
@@ -369,7 +371,7 @@ describe('a browser that keeps only the words it uses', () => {
     const plan = await browser.engine.hold(PLAN)
     plan?.live?.transact(() => plan.live?.getText(TEXT).insert(0, 'Mine. '), HERE)
     await browser.disk.typed(`${ROOT}/Plan.md`, plan?.text() ?? '')
-    await browser.engine.saved(`${ROOT}/Plan.md`, plan?.text() ?? '')
+    await pageSaves(browser, `${ROOT}/Plan.md`, plan?.text() ?? '')
     await browser.engine.letGo(PLAN)
     await browser.engine.hold(IDEAS)
     const { how } = letting(browser.disk)
@@ -483,7 +485,7 @@ describe('a browser that keeps only the words it uses', () => {
       const doc = await other.engine.hold(id)
       doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, words), HERE)
       await other.disk.typed(`${ROOT}/${name}`, doc?.text() ?? '')
-      await other.engine.saved(`${ROOT}/${name}`, doc?.text() ?? '')
+      await pageSaves(other, `${ROOT}/${name}`, doc?.text() ?? '')
       await other.engine.letGo(id)
       await other.engine.pass(SPACE)
       await other.engine.pass(SPACE)
@@ -596,7 +598,7 @@ describe('a browser that keeps only the words it uses', () => {
     const doc = await other.engine.hold(PLAN)
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'Now. '), HERE)
     await other.disk.typed(`${ROOT}/Plan.md`, doc?.text() ?? '')
-    await other.engine.saved(`${ROOT}/Plan.md`, doc?.text() ?? '')
+    await pageSaves(other, `${ROOT}/Plan.md`, doc?.text() ?? '')
     await other.engine.pass(SPACE)
     await browser.engine.pass(SPACE)
     await browser.engine.pass(SPACE)
@@ -769,7 +771,7 @@ describe('what a browser knows of the notes it keeps no words of', () => {
     const doc = await other.engine.hold(IDEAS)
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, '# New\n'), HERE)
     await other.disk.typed(`${ROOT}/Ideas.md`, doc?.text() ?? '')
-    await other.engine.saved(`${ROOT}/Ideas.md`, doc?.text() ?? '')
+    await pageSaves(other, `${ROOT}/Ideas.md`, doc?.text() ?? '')
     await other.engine.letGo(IDEAS)
     await other.engine.pass(SPACE)
     await other.engine.pass(SPACE)

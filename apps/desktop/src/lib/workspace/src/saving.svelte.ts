@@ -397,6 +397,6 @@ export class Saving {
     }
     this.ws.persist()
     const { sync } = await import('../../sync-store/src/api')
-    sync.wrote(path, content)
+    sync.wrote(path)
   }
 }

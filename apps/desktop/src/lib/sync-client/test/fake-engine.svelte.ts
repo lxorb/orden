@@ -32,6 +32,7 @@ class FakeEngine implements Engine {
     unsynced: [],
     said: [],
     file: [],
+    free: [],
     placed: [],
   }
   readonly store = {

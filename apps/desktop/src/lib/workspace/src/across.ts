@@ -1,6 +1,6 @@
 import { fold } from '@orden/rooms/fold'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
-import { mergedOn } from '@orden/sync-core'
+import { bothRewrote, mergedOn } from '@orden/sync-core'
 import { ChangedSince, type Read, type Was, wasOf } from '@orden/contracts'
 import {
   log,
@@ -18,8 +18,12 @@ import { meetAcross, type NoteDoc, unixLines } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 
 interface Joined {
-  text(): string
-  put(to: string): void
+  readonly free: Promise<void>
+  landing(disk: string | null, words: string | null): Promise<'go' | 'again' | 'asked' | 'unread'>
+}
+interface Apart {
+  readonly free: Promise<void>
+  hands(words: string): Promise<'taken' | 'waits' | 'none'>
 }
 export interface Desk {
   readonly documents: readonly NoteDoc[]
@@ -29,12 +33,11 @@ export interface Desk {
   loadSpaces(): Promise<unknown>
   owed(note: NoteDoc): void
   draftOf(note: NoteDoc): void
-  joined(note: NoteDoc): Joined | null
-  livesWith(note: NoteDoc, from: string): boolean
+  joined(note: NoteDoc): Joined | Apart | null
   noteSaved(path: string, text: string, arrived?: boolean): void
   look(path: string): Promise<Read>
   gone(note: NoteDoc, path: string): Promise<boolean>
-  keepVersion(path: string, text: string): Promise<unknown>
+  keepVersion(path: string, text: string): Promise<boolean>
   pause(): Promise<unknown>
 }
 export interface Written {
@@ -73,9 +76,10 @@ export class Across {
     windows.hear('list-again', () => this.listAgain())
     windows.hear('spaces-again', () => this.inTurn(() => this.desk.loadSpaces()))
     windows.hear('file-op', ({ op }) => this.inTurn(() => this.heardOp(op as FileOp)))
-    windows.hear('words', ({ path, text, from }) =>
-      this.inTurn(() => this.heardWords(String(path), String(text), String(from))),
-    )
+    windows.hear('words', ({ path, text }) => {
+      this.desk.noteSaved(String(path), String(text), true)
+      void this.wroteHere(String(path))
+    })
     this.inTurn(() => this.caughtUp())
   }
   private async caughtUp() {
@@ -103,24 +107,48 @@ export class Across {
     return this.hearing
   }
   async writing(note: NoteDoc, path: string, write: Down): Promise<Written | null> {
-    const first = await oneWriteAt(path, (turn) => this.attempt(note, path, write, turn))
+    const first = await this.turned(note, path, write)
     if (first !== GONE) return first
     await this.desk.pause()
     await this.hearing
     if (this.elsewhere(note, path)) return null
-    const second = await oneWriteAt(path, (turn) => this.attempt(note, path, write, turn))
+    const second = await this.turned(note, path, write)
     if (second !== GONE) return second
     this.desk.draftOf(note)
     return null
   }
-  private async attempt(note: NoteDoc, path: string, write: Down, turn: Turn): Promise<Written | typeof GONE | null> {
+  private async turned(note: NoteDoc, path: string, write: Down): Promise<Written | typeof GONE | null> {
+    let alone = false
+    for (let tries = 1; ; tries += 1) {
+      const said = await oneWriteAt(path, (turn) => this.attempt(note, path, write, turn, alone))
+      if (said === null || said === GONE || !('hands' in said)) return said
+      const { latest: words, revision } = note
+      const handed = await said.hands(unixLines(words))
+      if (this.elsewhere(note, path)) return null
+      if (handed === 'waits') {
+        void said.free.then(() => this.desk.owed(note))
+        return null
+      }
+      const now = this.desk.joined(note)
+      if (handed === 'taken' && !(now && 'landing' in now)) return { words, revision }
+      if (tries === TRIES) throw new Error(`${path} is on its way into sync`)
+      alone = handed === 'none'
+    }
+  }
+  private async attempt(
+    note: NoteDoc,
+    path: string,
+    write: Down,
+    turn: Turn,
+    alone: boolean,
+  ): Promise<Written | Apart | typeof GONE | null> {
     for (let tries = 1; ; tries += 1) {
       if (this.letGo(note, path)) return null
       try {
         return await this.steady(
           note,
           () => this.onTheDisk(path),
-          (seen) => this.met(note, path, write, turn, seen),
+          (seen) => this.met(note, path, write, turn, seen, alone),
         )
       } catch (error) {
         if (!(error instanceof ChangedSince) || tries === TRIES) throw error
@@ -141,7 +169,8 @@ export class Across {
     write: Down,
     turn: Turn,
     seen: Seen,
-  ): Promise<Written | typeof GONE | null> {
+    alone: boolean,
+  ): Promise<Written | Apart | typeof GONE | null> {
     if (this.elsewhere(note, path)) return null
     if (seen.disk === null && note.onDisk !== null) {
       const gone = await this.desk.gone(note, path)
@@ -150,11 +179,28 @@ export class Across {
       throw new Error(`${path} is out of reach`)
     }
     const mine = seen.disk !== null && this.isSent(note, seen.disk)
-    if (seen.disk !== null && seen.disk !== note.onDisk) await this.takeIn(note, path, seen.disk, seen.read.text)
+    const by = this.desk.joined(note)
+    if (by && 'hands' in by && !alone) return by
+    const joined = by && 'landing' in by ? by : null
+    if (!joined && seen.disk !== null && seen.disk !== note.onDisk) {
+      await this.takeIn(note, path, seen.disk, seen.read.text)
+    }
     if (this.letGo(note, path)) return null
     const words = note.latest
     const revision = note.revision
     const now = unixLines(words)
+    const said = await joined?.landing(seen.disk, now)
+    if (said === 'again') return this.met(note, path, write, turn, seen, alone)
+    if (said === 'asked') {
+      void joined?.free.then(() => this.desk.owed(note))
+      return null
+    }
+    if (said === 'unread') {
+      if (asText(note)) throw new Error(`${path} is not read by sync yet`)
+      await this.takeIn(note, path, seen.disk ?? '', seen.read.kind === 'text' ? seen.read.text : '')
+      await joined?.landing(null, now)
+    }
+    if (this.elsewhere(note, path)) return null
     if (!mine || seen.disk !== now) {
       await turn.write(() => this.send(note, now, seen.disk, () => write(words, wasOf(seen.read))))
     }
@@ -204,20 +250,18 @@ export class Across {
   }
   private async takeIn(note: NoteDoc, path: string, disk: string, raw: string) {
     if (this.sentBefore(note, disk)) return
-    const base = note.onDisk
-    if (base === null || !asText(note)) {
-      await this.desk.keepVersion(path, raw).catch(() => undefined)
+    if (note.onDisk === null || !asText(note)) {
+      await this.desk.keepVersion(path, raw)
       if (!samePath(note.path, path)) return
       note.onDisk = disk
       return
     }
-    const joined = this.desk.joined(note)
-    const mine = unixLines(joined ? joined.text() : note.latest)
-    const words = mine === base ? disk : mergedOn(base, mine, disk)
-    if (words !== mine) {
-      if (joined) joined.put(words)
-      else this.into(note, mine, words)
-    }
+    const base = unixLines(note.onDisk)
+    const kept = bothRewrote(base, unixLines(note.latest), disk) && (await this.desk.keepVersion(path, raw))
+    if (!samePath(note.path, path)) return
+    const mine = unixLines(note.latest)
+    const words = mine === base ? disk : kept ? mine : mergedOn(base, mine, disk)
+    if (words !== mine) this.into(note, mine, words)
     note.onDisk = disk
   }
   private into(note: NoteDoc, mine: string, words: string) {
@@ -227,16 +271,6 @@ export class Across {
       log('error', `across: ${note.path ?? 'a draft'} took the whole words - ${String(error)}`)
       note.tookWhole(words)
     }
-  }
-  private async heardWords(path: string, text: string, from: string) {
-    this.desk.noteSaved(path, text, true)
-    const note = this.desk.documents.find((one) => samePath(one.path, path))
-    if (!note) return
-    if (asText(note) && this.desk.livesWith(note, from)) {
-      note.onDisk = unixLines(text)
-      return
-    }
-    await this.fromDisk(note, path)
   }
   private async fromDisk(note: NoteDoc, path: string) {
     await oneWriteAt(path, async (turn) => {
@@ -250,7 +284,7 @@ export class Across {
         note,
         () => this.onTheDisk(path).catch(() => null),
         async (seen) => {
-          if (seen && seen.disk !== null && seen.disk !== note.onDisk) {
+          if (seen && seen.disk !== null && (seen.disk !== note.onDisk || this.desk.joined(note))) {
             const { disk, read } = seen
             await turn.write(() => this.tookFromDisk(note, path, disk, read.text))
           }
@@ -259,18 +293,26 @@ export class Across {
     })
   }
   private async tookFromDisk(note: NoteDoc, path: string, disk: string, raw: string) {
-    if (!note.dirty && (note.onDisk === null || !asText(note)) && !this.isSent(note, disk)) {
+    const by = this.desk.joined(note)
+    if (by && 'hands' in by && unixLines(note.latest) !== note.onDisk) return
+    const joined = by && 'landing' in by ? by : null
+    if (!joined && !note.dirty && (note.onDisk === null || !asText(note)) && !this.isSent(note, disk)) {
       note.readFromDisk(disk)
       return
     }
     try {
-      await this.takeIn(note, path, disk, raw)
+      if (joined) {
+        const said = await joined.landing(disk, null)
+        if (!samePath(note.path, path)) return
+        if (said === 'go' || said === 'again') note.onDisk = disk
+      } else await this.takeIn(note, path, disk, raw)
     } catch (error) {
       if (note.dirty) this.desk.owed(note)
       throw error
     }
     if (holdingBack(note)) note.unlanded()
     else if (note.latest === disk) note.landedAt(note.revision)
+    else if (joined && asText(note)) note.unlanded()
     if (note.dirty) this.desk.owed(note)
   }
   private async heardOp(op: FileOp) {
@@ -309,7 +351,6 @@ export async function startAcross(): Promise<Across> {
     owed: (note) => workspace.owedWords(note),
     draftOf: (note) => workspace.fileWentFrom(note),
     joined: (note) => sync.engine?.joinedOf(note) ?? null,
-    livesWith: (note, from) => sync.engine?.livesWith(note, from) ?? false,
     noteSaved: (path, text, arrived) => links.noteSaved(path, text, arrived),
     look: (path) => look(path),
     gone: (note, path) => workspace.goneFrom(note.seenIn, path),

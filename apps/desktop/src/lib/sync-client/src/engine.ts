@@ -8,7 +8,7 @@ import {
   type TreeEntry,
 } from '@orden/sync-core'
 import type { EngineEvents, Engine as AskedEngine } from './asking.svelte'
-import { Core } from './core'
+import { type Answer, Core } from './core'
 import {
   atOrUnder,
   carried,
@@ -29,13 +29,13 @@ import { HeldList, type Names } from './held'
 import { holdsDocument, unixLines } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
 import { claimed, restNoLonger, waitsForBytes } from './files'
-import { foldIn, hashWritten } from './ingest'
+import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
 import { away, awayUnder, keepingChange, type LettingGo, trim, used, usedChanges } from './keeping'
 import { isLocal, localPass } from './local'
 import { hiddenPath, type SpaceState, windowsPath } from './places'
 import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
-import { project, wrote } from './project'
-import { keepLosers, rejoin } from './rejoin'
+import { project } from './project'
+import { keepLosers, rejoin, typedSince } from './rejoin'
 import { type Absent, judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
 import { type Change, type EntryRow, type SyncStore } from './store'
 import { type World, wordsToKeep } from './world'
@@ -64,6 +64,7 @@ export class Engine implements AskedEngine {
     unsynced: new Set(),
     said: new Set(),
     file: new Set(),
+    free: new Set(),
     placed: new Set(),
   }
   private constructor(
@@ -76,24 +77,8 @@ export class Engine implements AskedEngine {
     core.events.said = (words) => this.emit('said', { words })
     core.events.file = (event) => this.emit('file', event)
     core.events.placed = (event) => this.emit('placed', event)
-    core.events.held = () => {
-      void this.held.refresh()
-      for (const [id, told] of [...this.unheld]) {
-        if (core.isHeld(id)) continue
-        this.unheld.delete(id)
-        for (const one of told) one()
-      }
-    }
-  }
-  private readonly unheld = new Map<string, Set<() => void>>()
-  whenLetGo(id: string, then: () => void): () => void {
-    const told = this.unheld.get(id) ?? new Set()
-    told.add(then)
-    this.unheld.set(id, told)
-    return () => {
-      told.delete(then)
-      if (!told.size) this.unheld.delete(id)
-    }
+    core.events.free = (event) => this.emit('free', event)
+    core.events.held = () => void this.held.refresh()
   }
   static async start(world: World, store: SyncStore, how: Starting = {}): Promise<Engine> {
     const core = await Core.open(world, store)
@@ -617,28 +602,37 @@ export class Engine implements AskedEngine {
       if (space && entry) await this.core.commit(await foldIn(this.core, space, entry))
     })
   }
-  saved(path: string, text: string): Promise<void> {
-    return this.core.use(() => this.wroteDown(path, text))
-  }
-  private async wroteDown(path: string, text: string): Promise<void> {
-    const placed = this.placed(path)
-    const entry = this.entryAt(path)
-    if (!placed || !entry) return
-    const doc = this.core.docs.get(entry.id)
-    if (doc?.live) {
-      const changes: Change[] = usedChanges(this.core, placed.space, entry.id, text.length)
-      if (doc.flush()) changes.push(...this.core.docChanges(doc))
-      changes.push(...(await wrote(this.core, entry, text)))
-      await this.core.commit(changes)
-      return
-    }
-    await this.core.commit(await foldIn(this.core, placed.space, entry))
+  landing(id: string, disk: string | null, words: string | null): Promise<Landing> {
+    return this.core.use(async () => {
+      const space = this.core.spaceOf(id)
+      const entry = space?.entries.get(id)
+      return space && entry ? landing(this.core, space, entry, disk, words) : 'unread'
+    })
   }
   keepLost(id: string, lost: { local: boolean; remote: boolean }, local: string, remote: string): Promise<void> {
     return this.core.use(async () => {
       const space = this.core.spaceOf(id)
       if (!space) return
       await this.core.commit(keepLosers(this.core, space, id, lost, local, remote))
+    })
+  }
+  async typedSince(doc: Doc, answer: Answer, base: string, words: string): Promise<void> {
+    const space = this.core.spaceOf(doc.id)
+    if (space) await this.core.commit(typedSince(this.core, space, doc, answer, base, words))
+  }
+  saves(id: string): void {
+    const holding = this.core.held.get(id)
+    if (holding) holding.saved = true
+  }
+  written(doc: Doc): Promise<void> {
+    return this.core.use(async () => {
+      const space = this.core.spaceOf(doc.id)
+      const entry = space?.entries.get(doc.id)
+      doc.flush()
+      await this.core.commit(this.core.docChanges(doc))
+      if (space && entry && !this.core.isHeld(doc.id)) {
+        await this.core.commit(await project(this.core, space, entry, doc))
+      }
     })
   }
   holdFile(doc: Doc, base: string, local: string): Promise<void> {
@@ -667,7 +661,7 @@ export class Engine implements AskedEngine {
         this.core.touched.add(entry.id)
         return
       }
-      await this.core.commit(await foldIn(this.core, placed.space, entry))
+      await this.core.commit(await foldedOut(this.core, placed.space, entry))
     })
   }
   stamped(path: string, mtime: number, size: number): Promise<void> {
@@ -704,6 +698,12 @@ export class Engine implements AskedEngine {
       doc.acked(seq, sv)
       await this.core.commit(this.core.docChanges(doc))
     })
+  }
+  joins(id: string): boolean {
+    const space = this.core.spaceOf(id)
+    const entry = space?.entries.get(id)
+    if (!space || !entry?.local_path || entry.written_hash === UNPROVEN) return false
+    return this.core.hasDoc(id) && this.core.firsts.has(space.id)
   }
   hold(id: string): Promise<Doc | null> {
     return this.core.use(async () => {

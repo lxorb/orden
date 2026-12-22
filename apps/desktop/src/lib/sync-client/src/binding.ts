@@ -7,7 +7,7 @@ import { type PlaneSurface, type Point } from '@orden/markdown/plane'
 import { bind, PlaneBinding } from '../../collab-rooms/src/api'
 import { MINE, type Doc } from './docs'
 import type { Engine } from './engine'
-import { judge, mergedOf, turn } from './kinds'
+import { judge, turn } from './kinds'
 
 interface Meeting {
   readonly live: Pick<SharedDoc, 'arrived'>
@@ -21,39 +21,76 @@ function arrive(note: Meeting, from: string, to: string) {
   const change = fold(from, to)
   if (change) note.live.arrived([change])
 }
-async function agree(engine: Engine, id: string, note: Meeting, doc: Doc, base: string): Promise<string> {
+const NOTHING = () => Promise.resolve()
+export interface Base {
+  base: string
+  asked: string | null
+}
+export const askedLast = new WeakMap<object, { disk: string | null; words: string }>()
+export const givenLast = new WeakMap<object, { to: object; id: string; words: string }>()
+export function baseOf(note: { readonly onDisk: string | null }, to?: object, id?: string): Base {
+  const asked = askedLast.get(note)
+  const given = givenLast.get(note)
+  return {
+    base: given && given.to === to && given.id === id ? given.words : (note.onDisk ?? ''),
+    asked: asked?.disk === (note.onDisk ?? null) ? asked.words : null,
+  }
+}
+function agree(engine: Engine, id: string, note: Meeting, doc: Doc, { base, asked }: Base): () => Promise<void> {
+  const { shape } = doc
   const mine = note.latest
   const theirs = doc.text()
-  if (mine === theirs) return theirs
+  if (mine === theirs) return NOTHING
+  const answer = engine.core.answers.get(id)
+  if (answer?.asked === asked) {
+    const kept = engine.typedSince(doc, answer, asked, mine)
+    arrive(note, mine, doc.text())
+    return () => kept
+  }
   if (theirs === base) {
-    doc.write((live) => turn('words', live, theirs, mine, MINE))
-    return doc.text()
+    doc.write((live) => turn(shape, live, theirs, mine, MINE))
+    return NOTHING
   }
   if (mine === base) {
     arrive(note, mine, theirs)
-    return theirs
+    return NOTHING
   }
-  const merged = mergedOf(base, mine, theirs)
-  const judged = judge('words', base, mine, theirs, { local: Date.now(), remote: doc.pendingAt }, merged)
+  const judged = judge(shape, base, mine, theirs, { local: Date.now(), remote: doc.pendingAt })
   if (judged.resolution === null) {
-    await engine.holdFile(doc, base, mine)
-    return mine
+    const asking = engine.holdFile(doc, base, mine)
+    return () => asking
   }
   const resolution = judged.resolution
-  doc.write((live) => turn('words', live, theirs, resolution, MINE))
+  doc.write((live) => turn(shape, live, theirs, resolution, MINE))
   arrive(note, mine, resolution)
-  const shared = doc.text()
-  await engine.keepLost(id, judged.lost, mine, theirs)
-  return shared
+  return () => engine.keepLost(id, judged.lost, mine, theirs)
 }
-const AGREEING = 8
-export type Attached = (() => void) & { bound: () => boolean }
+export type Attached = (() => void) & { bound: () => boolean; waits: () => boolean }
 const ELSEWHERE = { arrived: () => undefined }
-export async function meetWords(engine: Engine, id: string, doc: Doc, mine: string, base: string): Promise<boolean> {
+function askedAbout(engine: Engine, id: string, mine: string): boolean {
+  const against = engine.core.held.get(id)?.against
+  return against?.t === 'file' && against.local === mine
+}
+export async function meetWords(
+  engine: Engine,
+  id: string,
+  doc: Doc,
+  mine: string,
+  base: Base,
+): Promise<'joined' | 'asked' | 'waits'> {
   await engine.foldWritten(id)
-  if (mine === doc.text()) return true
-  if (!engine.core.isHeld(id)) await agree(engine, id, { live: ELSEWHERE, latest: mine }, doc, base)
-  return !engine.core.isHeld(id)
+  if (mine === doc.text()) return 'joined'
+  if (!engine.core.isHeld(id)) await agree(engine, id, { live: ELSEWHERE, latest: mine }, doc, base)()
+  if (!engine.core.isHeld(id)) return 'joined'
+  return askedAbout(engine, id, mine) ? 'asked' : 'waits'
+}
+export type Handed = 'taken' | 'waits' | 'none'
+export async function handed(engine: Engine, id: string, mine: string, base: Base): Promise<Handed> {
+  const doc = engine.joins(id) ? await engine.core.doc(id) : null
+  if (!doc) return 'none'
+  if ((await meetWords(engine, id, doc, mine, base)) === 'waits') return 'waits'
+  await engine.written(doc)
+  return 'taken'
 }
 export async function attach(
   engine: Engine,
@@ -67,34 +104,31 @@ export async function attach(
   if (!doc?.live || !holds()) return null
   let text: Y.Text = doc.live.getText(TEXT)
   let unbind: (() => void) | null = null
-  let waiting: (() => void) | null = null
   let parted = false
   const gone = () => parted || !holds()
   const join = () => {
     unbind = bind(note.live, text, holds)
+    askedLast.delete(note)
+    givenLast.delete(note)
   }
-  let base = note.onDisk ?? ''
   const together = async (): Promise<void> => {
-    for (let round = 0; round < AGREEING && !gone() && note.latest !== doc.text(); round++) {
-      if (engine.core.isHeld(id)) {
-        waiting = engine.whenLetGo(id, () => {
-          waiting = null
-          void together().then(() => {
-            if (unbind) joined?.()
-          })
-        })
-        return
-      }
-      base = await agree(engine, id, note, doc, base)
-    }
-    if (!gone()) join()
+    const [base, disk] = [baseOf(note, engine, id), note.onDisk]
+    await engine.foldWritten(id)
+    if (gone() || unbind || !engine.joins(id)) return
+    const mine = note.latest
+    const kept = engine.core.isHeld(id) ? NOTHING : agree(engine, id, note, doc, base)
+    if (!engine.core.isHeld(id) || mine === doc.text()) join()
+    else if (askedAbout(engine, id, mine)) askedLast.set(note, { disk, words: mine })
+    await kept()
   }
-  await together()
-  const unheard = engine.on('file', (event) => {
-    if (event.id === id && unbind && !gone() && note.latest === event.text) {
-      note.onDisk = event.text
-    }
-  })
+  const hearing = [
+    engine.on('file', (event) => {
+      if (event.id === id && unbind && !gone()) note.onDisk = event.text
+    }),
+    engine.on('free', (event) => {
+      if (event.id === id && !unbind) void together().then(() => unbind && joined?.())
+    }),
+  ]
   doc.replaced = (fresh) => {
     text = fresh.getText(TEXT)
     if (!unbind) return
@@ -105,14 +139,18 @@ export async function attach(
     again?.()
   }
   const part = () => {
+    if (unbind && !gone()) givenLast.set(note, { to: engine, id, words: note.latest })
     parted = true
-    unheard()
+    for (const stop of hearing) stop()
     unbind?.()
-    waiting?.()
     doc.replaced = null
     void engine.letGo(id)
   }
-  return Object.assign(part, { bound: () => unbind !== null && !gone() })
+  await together().catch((error: unknown) => {
+    part()
+    throw error
+  })
+  return Object.assign(part, { bound: () => !!unbind && !gone(), waits: () => !unbind && !gone() })
 }
 export interface PlaneJoin {
   part: () => void

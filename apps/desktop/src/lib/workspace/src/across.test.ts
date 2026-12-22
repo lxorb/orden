@@ -82,8 +82,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
       note.onDisk = null
       note.unlanded()
     },
-    joined: () => null,
-    livesWith: () => live,
+    joined: () => (live ? { free: Promise.resolve(), landing: async () => 'go' as const } : null),
     noteSaved: () => undefined,
     look: async (path) => {
       await Promise.resolve()
@@ -104,7 +103,7 @@ function aWindow(line: ReturnType<ReturnType<typeof channel>['end']>, disk: Map<
     pause: async () => {
       moved?.()
     },
-    keepVersion: async (_path, text) => void versions.push(text),
+    keepVersion: async (_path, text) => versions.push(text) > 0,
   }
   const windows = new Windows(() => line)
   const across = new Across(desk, windows)

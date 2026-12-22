@@ -363,9 +363,9 @@ class Sync {
       .catch(() => false)
     workspace().bookmarksSaid(root, landed, list)
   }
-  wrote(path: string, content: string): void {
-    if (this.v2) void this.v2.wrote(path, content)
-    else if (this.local) void this.local.wrote(path, content)
+  wrote(path: string): void {
+    if (this.v2) void this.v2.wrote(path)
+    else if (this.local) void this.local.wrote(path)
     else this.nudge()
   }
   mergeable(path: string): void {
