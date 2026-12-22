@@ -35,7 +35,7 @@
   <TodoField
     bind:this={field}
     bind:input
-    labels={shown.labels}
+    {shown}
     placeholder="Call the dentist tomorrow"
     aria-label="Add a todo"
     data-todos-add

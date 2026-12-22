@@ -13,7 +13,7 @@
   } from '../../tasks-model/src/api'
   import { cubicOut } from 'svelte/easing'
   import { tick, untrack } from 'svelte'
-  import { dur, fly, slide } from '../../platform/src/api'
+  import { dur, fly, onceHidden, slide } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { addTodo, doWithAi, patchTodo, removeTodo, typedPatch, type Typing } from './acts'
   import { Carrying, columnPreview } from './carrying.svelte'
@@ -40,6 +40,7 @@
       shellWorld(() => todos.todos),
       'board',
     )
+  onceHidden(() => shown.travel(null))
   let field = $state<Typing>()
   let openId = $state<string | null>(null)
   let adding = $state<string | null>(null)
@@ -116,13 +117,7 @@
           void field?.add((read) => addTodo(shown, read))
         }}
       >
-        <TodoField
-          bind:this={field}
-          labels={shown.labels}
-          placeholder="Add a todo"
-          aria-label="Add a todo"
-          data-todos-add
-        >
+        <TodoField bind:this={field} {shown} placeholder="Add a todo" aria-label="Add a todo" data-todos-add>
           <svg class="orden-field-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
         </TodoField>
       </form>
@@ -181,7 +176,7 @@
               <TodoField
                 bind:this={columnField}
                 bind:input={columnInput}
-                labels={shown.labels}
+                {shown}
                 placeholder="Add a todo"
                 aria-label={`Add a todo to ${column.name}`}
                 data-todos-column-field

@@ -271,12 +271,17 @@ def board(page: Page, tag: str) -> None:
     kept = page.evaluate(BOARD_HELD)
     if kept["grouping"] != "priority":
         wrong(f"the grouping is not kept in the board: {kept}")
-    patch(page, "Fix the bike", {"start": day(30)})
+    patch(page, "Fix the bike", {"start": day(3)})
     wait_for(page, f"![...document.querySelectorAll('{BOARD} [data-todo] .title')].some((one) => one.textContent.trim() === 'Fix the bike')", "a todo that starts later hidden")
-    page.locator(f"{BOARD} [data-todos-any-start]").click()
-    wait_for(page, f"[...document.querySelectorAll('{BOARD} [data-todo] .title')].some((one) => one.textContent.trim() === 'Fix the bike')", "Ignore start date showing it")
-    if not page.evaluate(BOARD_HELD)["anyStart"]:
-        wrong("Ignore start date is not kept in the board")
+    page.locator(f"{BOARD} [data-todos-travel] [aria-haspopup=dialog]").click()
+    page.locator("[role=dialog][aria-label='Travel in time']").wait_for(state="visible")
+    DRIVE.shot(page, f"{tag}09-board-travel-pick")
+    page.locator(f"[role=dialog][aria-label='Travel in time'] [data-day='{day(3)}']").click()
+    wait_for(page, f"[...document.querySelectorAll('{BOARD} [data-todo] .title')].some((one) => one.textContent.trim() === 'Fix the bike')", "Travel in time showing what has started by then")
+    settle(page)
+    DRIVE.shot(page, f"{tag}09-board-travelled")
+    page.locator(f"{BOARD} [data-todos-back-to-today]").click()
+    wait_for(page, f"![...document.querySelectorAll('{BOARD} [data-todo] .title')].some((one) => one.textContent.trim() === 'Fix the bike')", "Back to today hiding it again")
     page.locator(f"{BOARD} [data-todos-show-done]").click()
     wait_for(page, f"document.querySelector('{BOARD} [data-todo].done')", "Show done on the board")
     DRIVE.shot(page, f"{tag}09-board-priority-done")
@@ -288,7 +293,7 @@ def board(page: Page, tag: str) -> None:
     card(page, BOARD, "Water the plants").hover()
     if not page.locator(f"{BOARD} [data-todo-ai]").first.is_visible():
         wrong("no Do with AI on a card")
-    say("the board: drags change label, priority and deadline, columns move and are kept, + adds into a column, groupings, Ignore start date, Show done")
+    say("the board: drags change label, priority and deadline, columns move and are kept, + adds into a column, groupings, Travel in time, Show done")
 def desk(browser: Browser, dark: bool) -> None:
     tag = "dark-" if dark else ""
     context = DRIVE.context(browser, viewport={"width": 1280, "height": 820}, color_scheme="dark" if dark else "light")

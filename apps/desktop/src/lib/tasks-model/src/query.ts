@@ -10,7 +10,6 @@ export interface Filter {
   readonly label: string | null
   readonly now: string
   readonly done?: boolean
-  readonly anyStart?: boolean
   readonly keep?: readonly string[]
 }
 export const ALL_LABELS = null
@@ -25,12 +24,7 @@ const hasLabel = (todo: Todo, label: string | null): boolean => label === ALL_LA
 const stillShown = (todo: Todo, filter: Pick<Filter, 'done' | 'keep'>): boolean =>
   !todo.done || filter.done === true || (filter.keep?.includes(todo.id) ?? false)
 export const shownTodos = (todos: readonly Todo[], filter: Filter): Todo[] =>
-  todos.filter(
-    (todo) =>
-      stillShown(todo, filter) &&
-      (filter.anyStart === true || hasBegun(todo, filter.now)) &&
-      hasLabel(todo, filter.label),
-  )
+  todos.filter((todo) => stillShown(todo, filter) && hasBegun(todo, filter.now) && hasLabel(todo, filter.label))
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' })
 export function labelsOf(todos: readonly Todo[], filter: Pick<Filter, 'done' | 'keep'>): string[] {
   const seen = new Set<string>()

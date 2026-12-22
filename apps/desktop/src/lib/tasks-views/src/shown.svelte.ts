@@ -68,6 +68,7 @@ export class Shown {
   label = $state<string | null>(ALL_LABELS)
   sort = $state<Sort>('deadline')
   lingering = $state<readonly string[]>([])
+  private day = $state<string | null>(null)
   private panelDone = $state(false)
   group = $state<Grouping | null>(null)
   folded = $state<readonly string[]>([])
@@ -95,11 +96,18 @@ export class Shown {
       this.remember({ done: value })
     }
   }
-  get anyStart(): boolean {
-    return this.where === 'board' && this.world.board().anyStart
+  get now(): string {
+    const now = this.world.now()
+    return this.day !== null && this.day > dayIn(now) ? now.replace(dayIn(now), this.day) : now
   }
-  setAnyStart(value: boolean): void {
-    this.world.arrange({ anyStart: value })
+  get today(): string {
+    return dayIn(this.now)
+  }
+  get travelled(): string | null {
+    return this.today === dayIn(this.world.now()) ? null : this.today
+  }
+  travel(day: string | null): void {
+    this.day = day
   }
   get grouping(): Grouping {
     return this.world.board().grouping
@@ -113,7 +121,7 @@ export class Shown {
   }
   get columns(): Column[] {
     const grouping = this.grouping
-    return orderedColumns(columnsOf(this.todos, grouping, this.world.now()), this.world.board().columns[grouping])
+    return orderedColumns(columnsOf(this.todos, grouping, this.now), this.world.board().columns[grouping])
   }
   async moveColumn(key: string, to: number): Promise<void> {
     const board = this.world.board()
@@ -136,7 +144,7 @@ export class Shown {
     this.remember({ folded: this.folded })
   }
   get groups(): Column[] {
-    return this.group === null ? [] : columnsOf(this.todos, this.group, this.world.now())
+    return this.group === null ? [] : columnsOf(this.todos, this.group, this.now)
   }
   setLabel(value: string | null): void {
     this.label = value
@@ -149,21 +157,16 @@ export class Shown {
     const label = this.label
     return {
       label: label !== null && this.labels.includes(label) ? label : ALL_LABELS,
-      now: this.world.now(),
+      now: this.now,
       done: this.showDone,
-      anyStart: this.anyStart,
       keep: this.lingering,
     }
-  }
-  get today(): string {
-    return dayIn(this.world.now())
   }
   get labels(): string[] {
     const shown = shownTodos(this.world.todos(), {
       label: ALL_LABELS,
-      now: this.world.now(),
+      now: this.now,
       done: this.showDone,
-      anyStart: this.anyStart,
       keep: this.lingering,
     })
     return labelsOf(shown, { done: true })

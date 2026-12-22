@@ -21,7 +21,6 @@ export interface Column {
 export interface Board {
   readonly grouping: Grouping
   readonly done: boolean
-  readonly anyStart: boolean
   readonly columns: Readonly<Record<Grouping, readonly string[]>>
 }
 export type BoardChange = Partial<Omit<Board, 'columns'>> & {
@@ -33,7 +32,6 @@ const NONE = ''
 const plainBoard = (): Board => ({
   grouping: 'label',
   done: false,
-  anyStart: false,
   columns: { label: [], deadline: [], priority: [] },
 })
 export function boardOf(fields: InboxFields | null): Board {
@@ -46,7 +44,6 @@ export function boardOf(fields: InboxFields | null): Board {
   return {
     grouping: isGrouping(fields.grouping) ? fields.grouping : plain.grouping,
     done: fields.done === true,
-    anyStart: fields.anyStart === true,
     columns: { label: keys('label'), deadline: keys('deadline'), priority: keys('priority') },
   }
 }

@@ -103,7 +103,7 @@
       void field?.add((read) => addTodo(shown, read))
     }}
   >
-    <TodoField bind:this={field} labels={shown.labels} placeholder="Add a todo" aria-label="Add a todo" data-todos-add>
+    <TodoField bind:this={field} {shown} placeholder="Add a todo" aria-label="Add a todo" data-todos-add>
       <svg class="orden-field-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
     </TodoField>
   </form>

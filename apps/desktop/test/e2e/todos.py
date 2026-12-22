@@ -351,7 +351,7 @@ def main() -> int:
         desk.locator("[role=listbox] [role=option]", has_text="Priority").click()
         desk.wait_for_function("() => document.querySelector('[data-todos-board] [data-todos-sort]').textContent.includes('Priority')")
         shot(desk, "03-board")
-        one_row(desk, "[data-todos-board]", "data-todos-show-done", "data-todos-any-start", "data-todos-label", "data-todos-group", "data-todos-sort")
+        one_row(desk, "[data-todos-board]", "data-todos-show-done", "aria-haspopup=dialog","data-todos-label", "data-todos-group", "data-todos-sort")
         desk.locator("[data-todos-board] [data-todo] .tick").first.check()
         desk.wait_for_function("() => document.querySelector('[data-todos-board] [data-todo].done')")
         say("a todo ticked on the board is done")

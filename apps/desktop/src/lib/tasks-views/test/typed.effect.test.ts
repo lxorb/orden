@@ -70,7 +70,7 @@ describe('a todo typed in Todoist style', () => {
     expect(made).toMatchObject({ title: 'Buy milk', priority: 3, start: dayAfter(today(), 1) })
     expect(made?.labels).toContain('home')
     if (today() <= november()) expect(made?.deadline).toBe(november())
-    expect(field?.value).toBe('')
+    await vi.waitFor(() => expect(field?.value).toBe(''))
   })
   test('in the panel a rule typed after the title makes it repeat', async () => {
     const target = shown(TodosPanel)

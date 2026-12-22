@@ -130,3 +130,24 @@ test('a date with no time closes its picker on the day picked, and has no Done',
     ['2026-12-07', ''],
   ])
 })
+test('as a chip it names its day, and its picker opens from it and gives the focus back', () => {
+  shown = mount(DateField, {
+    target: document.body,
+    props: {
+      chip: true,
+      label: 'Deadline',
+      value: '2026-12-08',
+      onchange: (iso: string, at: string) => told.push([iso, at]),
+    },
+  })
+  flushSync()
+  const button = document.querySelector<HTMLButtonElement>('button.orden-chip')!
+  expect(button.textContent.replace(/\s+/g, ' ').trim()).toBe('Deadline Tomorrow')
+  expect(document.querySelector('input')).toBeNull()
+  click(button)
+  expect(button.getAttribute('aria-expanded')).toBe('true')
+  click(day('2026-12-10'))
+  expect(button.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(button)
+  expect(told).toEqual([['2026-12-10', '']])
+})

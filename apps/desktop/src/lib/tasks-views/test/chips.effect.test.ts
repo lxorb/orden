@@ -30,7 +30,7 @@ const VIEWS = [
   [
     'board',
     TodosBoard,
-    ['data-todos-show-done', 'data-todos-any-start', 'data-todos-label', 'data-todos-group', 'data-todos-sort'],
+    ['data-todos-show-done', 'aria-haspopup="dialog"', 'data-todos-label', 'data-todos-group', 'data-todos-sort'],
   ],
 ] as const
 function shown(View: (typeof VIEWS)[number][1]) {

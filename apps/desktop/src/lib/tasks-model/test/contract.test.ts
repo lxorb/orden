@@ -698,7 +698,7 @@ describe('tasks-model contract', () => {
     ]
     expect(sortedTodos(all, 'deadline').map((t) => t.id)).toEqual(['early', 'late', 'day', 'next'])
   })
-  test('a done todo stays out unless done ones are asked for or it is kept a moment, and a start date can be ignored', () => {
+  test('a done todo stays out unless done ones are asked for or it is kept a moment', () => {
     const all = [
       todo({ id: 'today', done: true, doneAt: NOON }),
       todo({ id: 'yesterday', done: true, doneAt: NOON - 86_400_000 }),
@@ -709,7 +709,6 @@ describe('tasks-model contract', () => {
     expect(shownTodos(all, filter).map((t) => t.id)).toEqual(['open'])
     expect(shownTodos(all, { ...filter, keep: ['today'] }).map((t) => t.id)).toEqual(['today', 'open'])
     expect(shownTodos(all, { ...filter, done: true }).map((t) => t.id)).toEqual(['today', 'yesterday', 'open'])
-    expect(shownTodos(all, { ...filter, anyStart: true }).map((t) => t.id)).toEqual(['open', 'later'])
   })
   test('sorting is exactly deadline, priority, recently added, title and manual, done todos last unless kept where they stood', () => {
     expect([...SORTS]).toEqual(['deadline', 'priority', 'added', 'title', 'manual'])
@@ -855,7 +854,7 @@ describe('tasks-model contract', () => {
     await two.opened({ owner: 'u', server: paged, device: 'two' })
     await one.arrange({ grouping: 'priority' })
     await one.exchange()
-    await two.arrange({ anyStart: true })
+    await two.arrange({ columns: { deadline: ['later'] } })
     paging = true
     const pulling = two.exchange()
     await vi.waitFor(() => expect(pages).toBe(2))
@@ -867,10 +866,10 @@ describe('tasks-model contract', () => {
     await pulling
     await two.exchange()
     await one.exchange()
-    expect(sent).toEqual([['anyStart'], ['done', 'label']])
+    expect(sent).toEqual([['deadline'], ['done', 'label']])
     for (const board of [one.board, two.board]) {
-      expect(board).toMatchObject({ grouping: 'priority', anyStart: true, done: true })
-      expect(board.columns.label).toEqual(['x', ''])
+      expect(board).toMatchObject({ grouping: 'priority', done: true })
+      expect(board.columns).toEqual({ label: ['x', ''], deadline: ['later'], priority: [] })
     }
   })
   test('an edit of the labels or subtasks reads the todo as it is held when written, so it never undoes one added on another device or just before', async () => {

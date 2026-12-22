@@ -4,15 +4,16 @@
   import { region } from '../../platform/src/api'
   import { ChipInput, Refusal, type Spot, type Token } from '../../ui-controls/src/api'
   import type { Adds } from './acts'
+  import type { Shown } from './shown.svelte'
 
   /* eslint-disable prefer-const -- input is bindable, and a $props() pattern cannot be split */
   let {
-    labels,
+    shown,
     input = $bindable(),
     children,
     ...rest
   }: {
-    labels: readonly string[]
+    shown: Shown
     input?: HTMLInputElement | undefined
     children?: Snippet
     placeholder?: string
@@ -24,10 +25,10 @@
   /* eslint-enable prefer-const */
   let text = $state('')
   let kept = $state<Spot[]>([])
-  const readOf = (words: string) => parseTodo(words, [region()], new Date(), { keep: kept })
+  const readOf = (words: string) => parseTodo(words, [region()], new Date(shown.now), { keep: kept })
   const read = $derived(readOf(text))
   const offers = (token: Token) =>
-    labels
+    shown.labels
       .filter((one) => one.toLowerCase().startsWith(token.query.toLowerCase()))
       .map((one) => ({ value: one, label: one, kind: 'tag' }))
   let refusal = $state<{ text: string; why: string } | null>(null)

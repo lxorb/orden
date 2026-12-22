@@ -2,6 +2,7 @@
   import { GROUPING_NAMES, GROUPINGS, SORTS } from '../../tasks-model/src/api'
   import { type Shown, SORT_NAMES } from '../../tasks-views/src/api'
   import { PhonePage } from '../../phone-kit/src/api'
+  import { DateField } from '../../ui-controls/src/api'
 
   const { shown, board, onback }: { shown: Shown; board: boolean; onback: () => void } = $props()
   const label = $derived(shown.filter.label)
@@ -46,20 +47,15 @@
         <span>Done todos</span>
         <span class="orden-switch" class:on={shown.showDone} aria-hidden="true"></span>
       </button>
-      {#if board}
-        <button
-          type="button"
-          role="switch"
-          class="orden-row line"
-          aria-checked={shown.anyStart}
-          data-todo-any-start
-          onclick={() => shown.setAnyStart(!shown.anyStart)}
-        >
-          <span>Todos that start later</span>
-          <span class="orden-switch" class:on={shown.anyStart} aria-hidden="true"></span>
-        </button>
-      {/if}
     </div>
+    <h2 class="orden-section">Travel in time</h2>
+    <DateField
+      label="Travel in time"
+      value={shown.travelled ?? ''}
+      placeholder="Today"
+      fromToday
+      onchange={(day: string) => shown.travel(day)}
+    />
     <h2 class="orden-section" id="todo-label">Label</h2>
     <div class="card" role="radiogroup" aria-labelledby="todo-label">
       {@render pick('All labels', label === null, () => shown.setLabel(null), { 'data-todo-label': '' })}

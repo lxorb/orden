@@ -74,11 +74,10 @@ describe('the board', () => {
       ['0', ['c']],
     ])
   })
-  test('a board kept grouped by space opens grouped by label, and its space order is left out', () => {
+  test('a board kept by an older version, grouped by space or ignoring start dates, opens grouped by label without either', () => {
     expect([...GROUPINGS]).toEqual(['label', 'deadline', 'priority'])
-    const old = boardOf({ kind: 'todo-board', grouping: 'space', space: ['home'], label: ['work'] })
-    expect(old.grouping).toBe('label')
-    expect(old.columns).toEqual({ label: ['work'], deadline: [], priority: [] })
+    const old = boardOf({ kind: 'todo-board', grouping: 'space', anyStart: true, space: ['home'], label: ['work'] })
+    expect(old).toEqual({ grouping: 'label', done: false, columns: { label: ['work'], deadline: [], priority: [] } })
   })
   test('a column + gives a new todo the value of its column', () => {
     expect(columnPatch('label', 'work', TODAY)).toEqual({ labels: ['work'] })
@@ -143,12 +142,12 @@ describe('the board', () => {
     const two = store()
     await one.opened({ owner: 'u', server: server.forUser('u'), device: 'one' })
     await two.opened({ owner: 'u', server: server.forUser('u'), device: 'two' })
-    const board = { ...boardOf(null), grouping: 'priority' as const, anyStart: true }
+    const board = { ...boardOf(null), grouping: 'priority' as const, done: true }
     await one.arrange({ ...board, columns: { ...board.columns, priority: ['0', '3'] } })
     await one.exchange()
     await two.exchange()
     expect(two.board.grouping).toBe('priority')
-    expect(two.board.anyStart).toBe(true)
+    expect(two.board.done).toBe(true)
     expect(two.board.columns.priority).toEqual(['0', '3'])
     expect(two.todos).toEqual([])
   })

@@ -44,7 +44,6 @@ const todo = (over: Partial<Fake>): Fake => ({
 const plain = (): ReturnType<ShownWorld['board']> => ({
   grouping: 'label',
   done: false,
-  anyStart: false,
   columns: { label: [], deadline: [], priority: [] },
 })
 function world(list: Fake[], active: string | null = 'home') {
@@ -279,11 +278,73 @@ describe('tasks-views contract', () => {
     })
     vi.useRealTimers()
   })
-  test('the board keeps its grouping, Show done, Ignore start date and column order in the synced board', () => {
+  test('at any day travelled to, every view shows what it would show if it were opened on that day', () => {
+    let seed = 1809
+    const upTo = (most: number) => (seed = (seed * 48271) % 2147483647) % most
+    const pick = <T>(all: readonly T[]) => all[upTo(all.length)] as T
+    const dayAt = (ahead: number) => new Date(Date.UTC(2026, 10, 14 + ahead)).toISOString().slice(0, 10)
+    const moment = () => (upTo(3) ? { day: dayAt(upTo(60) - 10), time: pick([null, '09:00', '18:30']) } : null)
+    const seen = (shown: Shown) => ({
+      now: shown.now,
+      today: shown.today,
+      filter: shown.filter,
+      labels: shown.labels,
+      todos: shown.todos.map((one) => one.id),
+      columns: shown.columns.map((one) => [one.key, one.todos.map((two) => two.id)]),
+      groups: shown.groups.map((one) => [one.key, one.todos.map((two) => two.id)]),
+    })
+    for (let round = 0; round < 60; round += 1) {
+      const list = Array.from({ length: 12 }, (_, at) => {
+        const [start, deadline] = [moment(), moment()]
+        return todo({
+          id: `t${String(at)}`,
+          labels: pick([[], ['x'], ['x', 'y']]),
+          start: start?.day ?? null,
+          startTime: start?.time ?? null,
+          deadline: deadline?.day ?? null,
+          deadlineTime: deadline?.time ?? null,
+          priority: pick([0, 1, 2, 3] as const),
+          done: upTo(4) === 0,
+          repeat: pick([null, 'every week']),
+          order: at,
+        })
+      })
+      const clock = pick(['00:00', '12:00', '23:59'])
+      const { world: here } = world(list)
+      here.now = () => `${TODAY}T${clock}`
+      here.arrange({ grouping: pick(['label', 'deadline', 'priority'] as const), done: upTo(2) === 0 })
+      for (const where of ['panel', 'board'] as const) {
+        const travelling = new Shown(here, where)
+        travelling.setGroup(pick(['label', 'deadline', 'priority'] as const))
+        travelling.setSort(pick(['deadline', 'priority', 'manual'] as const))
+        travelling.setLabel(pick([null, 'x', 'y']))
+        for (const day of [dayAt(1), dayAt(upTo(60) + 1)]) {
+          travelling.travel(day)
+          expect(travelling.travelled).toBe(day)
+          expect(seen(travelling)).toEqual(seen(new Shown({ ...here, now: () => `${day}T${clock}` }, where)))
+        }
+        travelling.travel(null)
+        expect(seen(travelling)).toEqual(seen(new Shown(here, where)))
+      }
+    }
+  })
+  test('a day travelled to is kept nowhere, and is over once it is today', () => {
+    const { world: w, read, board } = world([todo({ id: 'a', start: '2026-11-20' })])
+    const before = board()
+    const shown = new Shown(w, 'board')
+    shown.travel('2026-11-20')
+    expect(shown.todos.map((t) => t.id)).toEqual(['a'])
+    expect([read(), board(), new Shown(w, 'board').travelled]).toEqual([undefined, before, null])
+    w.now = () => '2026-11-20T08:00'
+    expect([shown.travelled, shown.now]).toEqual([null, '2026-11-20T08:00'])
+    w.now = () => '2026-11-21T08:00'
+    expect([shown.travelled, shown.now]).toEqual([null, '2026-11-21T08:00'])
+  })
+  test('the board keeps its grouping, Show done and column order in the synced board', () => {
     const list = [
       todo({ id: 'a', labels: ['x'] }),
       todo({ id: 'b', labels: ['y'] }),
-      todo({ id: 'c', start: '2026-12-01', priority: 3 }),
+      todo({ id: 'c', start: TODAY, priority: 3 }),
     ]
     const { world: w, board } = world(list)
     const shown = new Shown(w, 'board')
@@ -291,10 +352,6 @@ describe('tasks-views contract', () => {
     void shown.moveColumn('y', 0)
     expect(board().columns.label).toEqual(['y', 'x', ''])
     expect(shown.columns.map((one) => one.key)).toEqual(['y', 'x', ''])
-    expect(shown.todos.map((t) => t.id)).not.toContain('c')
-    shown.setAnyStart(true)
-    expect(board().anyStart).toBe(true)
-    expect(shown.todos.map((t) => t.id)).toContain('c')
     shown.setGrouping('priority')
     expect(board().grouping).toBe('priority')
     expect(shown.columns.map((one) => [one.name, one.todos.map((t) => t.id)])).toEqual([
@@ -305,9 +362,7 @@ describe('tasks-views contract', () => {
     ])
     shown.setShowDone(true)
     expect(board().done).toBe(true)
-    const panel = new Shown(w)
-    expect(panel.anyStart).toBe(false)
-    expect(panel.showDone).toBe(false)
+    expect(new Shown(w).showDone).toBe(false)
   })
   test('moving a column changes only its own place, every other column of the grouping keeps its place, shown or not', async () => {
     const late = todo({ id: 'late', deadline: '2026-11-01' })

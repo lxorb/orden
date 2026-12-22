@@ -3,7 +3,7 @@
   import { closeOnBack, hang, overlays, viewport } from '../../ui-kit/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
   import Calendar from './Calendar.svelte'
-  import { momentShown, readDate, readMoment, todayIso } from './calendar'
+  import { dayWords, momentShown, readDate, readMoment, todayIso } from './calendar'
   import TimeField from './TimeField.svelte'
 
   const {
@@ -16,6 +16,7 @@
     disabled = false,
     autofocus = false,
     bare = false,
+    chip = false,
     fromToday = false,
   }: {
     value: string
@@ -27,6 +28,7 @@
     disabled?: boolean
     autofocus?: boolean
     bare?: boolean
+    chip?: boolean
     fromToday?: boolean
   } = $props()
   let open = $state(false)
@@ -43,7 +45,7 @@
   function close(refocus = false) {
     open = false
     draft = null
-    if (refocus) field?.focus()
+    if (refocus) (field ?? opener)?.focus()
   }
   function keep(iso: string, clock: string) {
     wrong = null
@@ -90,6 +92,14 @@
     event.stopPropagation()
     close(true)
   }
+  const opens = $derived({
+    type: 'button',
+    'aria-haspopup': 'dialog',
+    'aria-expanded': open,
+    'aria-controls': open ? popId : undefined,
+    disabled,
+    onclick: () => (open ? close() : (open = true)),
+  } as const)
   function focusOnMount(node: HTMLElement) {
     if (autofocus) node.focus()
   }
@@ -128,42 +138,39 @@
   </div>
 {/snippet}
 
-<div class="date" bind:this={host}>
-  <div class={bare ? 'bare' : 'box orden-field is-value'} class:open>
-    <span class="fit">
-      <span class="room" aria-hidden="true">{shown || placeholder || ' '}</span>
-      <input
-        bind:this={field}
-        type="text"
-        autocomplete="off"
-        spellcheck="false"
-        aria-label={label}
-        {placeholder}
-        {disabled}
-        value={shown}
-        aria-invalid={wrong ? 'true' : undefined}
-        use:focusOnMount
-        oninput={() => (wrong = null)}
-        onchange={(event) => settle(event.currentTarget)}
-        onkeydown={onFieldKey}
-      />
-    </span>
-    <button
-      bind:this={opener}
-      type="button"
-      class="orden-glyph"
-      aria-label="Choose a date"
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      aria-controls={open ? popId : undefined}
-      {disabled}
-      onclick={() => (open ? close() : (open = true))}
-    >
-      <svg viewBox="0 0 16 16" aria-hidden="true"
-        ><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg
-      >
+<div class="date" class:is-chip={chip} bind:this={host}>
+  {#if chip}
+    <button bind:this={opener} class="orden-chip" class:is-on={value} {...opens}>
+      {label}
+      {#if value}<span class="day">{dayWords(value)}</span>{/if}
     </button>
-  </div>
+  {:else}
+    <div class={bare ? 'bare' : 'box orden-field is-value'} class:open>
+      <span class="fit">
+        <span class="room" aria-hidden="true">{shown || placeholder || ' '}</span>
+        <input
+          bind:this={field}
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label={label}
+          {placeholder}
+          {disabled}
+          value={shown}
+          aria-invalid={wrong ? 'true' : undefined}
+          use:focusOnMount
+          oninput={() => (wrong = null)}
+          onchange={(event) => settle(event.currentTarget)}
+          onkeydown={onFieldKey}
+        />
+      </span>
+      <button bind:this={opener} class="orden-glyph" aria-label="Choose a date" {...opens}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"
+          ><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg
+        >
+      </button>
+    </div>
+  {/if}
   {#if wrong === 'passed'}<p class="passed" role="alert">Choose today or later</p>{/if}
 
   {#if open && viewport.touch}
@@ -205,6 +212,12 @@
     position: relative;
     display: block;
     width: 100%;
+  }
+  .is-chip {
+    width: auto;
+  }
+  .day {
+    font-weight: var(--weight-strong);
   }
   .fit {
     position: relative;

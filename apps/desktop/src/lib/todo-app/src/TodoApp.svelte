@@ -3,8 +3,8 @@
   import { account } from '../../accounts/src/api'
   import { PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
   import { loadSignIn } from '../../sign-in/src/api'
-  import { startTodos, tickTask, type Todo, todos, type TodoChange } from '../../tasks-model/src/api'
-  import { patchTodo, removeTodo, shellWorld, Shown, TodoEditor, TodosBoard } from '../../tasks-views/src/api'
+  import { dayIn, startTodos, tickTask, type Todo, todos, type TodoChange } from '../../tasks-model/src/api'
+  import { patchTodo, removeTodo, shellWorld, Shown, TodoEditor, TodosBoard, Travel } from '../../tasks-views/src/api'
   import { BottomSheet, SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { closeOnBack, TASKS_MARK, Unloaded } from '../../ui-kit/src/api'
   import { OwnUndo } from '../../undo-toast/src/api'
@@ -26,19 +26,17 @@
   const SORT_MARK = 'M2 3.5h9M3.5 6.5h6M5 9.5h3'
   startTodos()
   const world = shellWorld(() => todos.todos)
-  const shown = new Shown(world)
-  const laid = new Shown(world, 'board')
+  const shown = $derived(new Shown(world, nav.screen === 'board' ? 'board' : 'panel'))
   const reminders = new Reminders()
   const GREETED = 2500
   let wide = $state(0)
-  const today = $derived(shown.today)
+  const today = $derived(dayIn(world.now()))
   const beside = $derived(wide >= WIDE)
   const signed = $derived(account.token !== null && account.guest === null)
   let asking = $state(account.token === null || account.guest !== null)
   const open = $derived(nav.open === null ? null : todos.todo(nav.open))
   const page = $derived(pageOf(nav, beside))
-  const here = $derived(nav.screen === 'board' ? laid : shown)
-  const filtered = $derived(here.filter.label !== null || here.showDone || here.anyStart)
+  const filtered = $derived(shown.filter.label !== null || shown.showDone || shown.travelled !== null)
   let held = $state<Todo | null>(null)
   $effect.pre(() => {
     if (open) held = open
@@ -114,9 +112,12 @@
             </button>
           {/snippet}
         </PhoneHeader>
+        {#if shown.travelled !== null}
+          <div class="travel"><Travel {shown} /></div>
+        {/if}
         <div class="panes">
           {#if nav.screen === 'board'}
-            <div class="board"><TodosBoard shown={laid} bare onopen={(id: string) => nav.openTodo(id)} /></div>
+            <div class="board"><TodosBoard {shown} bare onopen={(id: string) => nav.openTodo(id)} /></div>
           {:else}
             <TodoList {nav} {shown} />
             {#if beside}
@@ -151,7 +152,7 @@
         {#if at === 'you'}
           <Settings {nav} {reminders} onrefresh={() => todos.exchange()} onclose={back} />
         {:else if at === 'sorting'}
-          <Sorting shown={here} board={nav.screen === 'board'} onback={back} />
+          <Sorting {shown} board={nav.screen === 'board'} onback={back} />
         {:else if held}
           <TodoPage todo={held} labels={shown.labels} onback={back} />
         {/if}
@@ -180,6 +181,10 @@
   }
   .beside {
     --float-end: 50%;
+  }
+  .travel {
+    flex: none;
+    padding: 0 var(--space-4) var(--space-2);
   }
   .panes {
     flex: 1;

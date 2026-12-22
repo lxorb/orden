@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChipPick from './ChipPick.svelte'
   import type { Shown } from './shown.svelte'
+  import Travel from './Travel.svelte'
 
   const { shown }: { shown: Shown } = $props()
 </script>
@@ -15,14 +16,7 @@
     onclick={() => shown.setShowDone(!shown.showDone)}>Show done</button
   >
   {#if shown.where === 'board'}
-    <button
-      type="button"
-      class="orden-chip"
-      class:is-on={shown.anyStart}
-      aria-pressed={shown.anyStart}
-      data-todos-any-start
-      onclick={() => shown.setAnyStart(!shown.anyStart)}>Ignore start date</button
-    >
+    <Travel {shown} />
   {/if}
   <ChipPick
     label="Label"

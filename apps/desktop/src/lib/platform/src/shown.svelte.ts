@@ -7,6 +7,10 @@ export function giveTabShown(shown: () => boolean): void {
 function tabShown(): () => boolean {
   return getContext<(() => boolean) | undefined>(SHOWN) ?? (() => true)
 }
+export function onceHidden(run: () => void): void {
+  const shown = tabShown()
+  $effect(() => (shown() ? run : undefined))
+}
 export function whileShown(every: number | (() => number), run: () => void): void {
   const shown = tabShown()
   $effect(() => {

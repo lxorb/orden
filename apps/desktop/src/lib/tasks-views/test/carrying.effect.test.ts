@@ -24,7 +24,6 @@ function shownOf(mine: string, where: 'panel' | 'board' = 'board', group?: (id: 
   let board: Board = {
     grouping: 'label',
     done: false,
-    anyStart: false,
     columns: { label: [], deadline: [], priority: [] },
   }
   const world: ShownWorld = {
