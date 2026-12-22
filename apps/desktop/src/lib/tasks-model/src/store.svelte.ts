@@ -1,5 +1,6 @@
 import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
-import { err, failure, ok, type Result } from '@orden/contracts'
+import { err, failure, ok, type Result, turned, unlike } from '@orden/contracts'
+import type { InboxFields } from '@orden/sync-core'
 import { type Kept, TodoRecords, type TodoDisk, type TodoServer } from './records'
 import { dayOf, nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
@@ -43,8 +44,10 @@ const stale = (what: string) => err(failure('tasks-model', 'conflict', what))
 const DAYLESS = { startTime: 'startTime needs a start', deadlineTime: 'deadlineTime needs a deadline' } as const
 const RULE = 'repeat is a rule like "every 3 days" or "every! 10 days"'
 interface Moved {
+  readonly was: Todo
   readonly copy: string
-  readonly was: Pick<Todo, 'start' | 'deadline' | 'repeat' | 'subtasks'>
+  readonly before: InboxFields | null
+  readonly after: InboxFields
 }
 const tools = () => Promise.all([import('@orden/bases'), import('@orden/bases/occurrence')])
 type Tools = Awaited<ReturnType<typeof tools>>
@@ -64,7 +67,7 @@ export class TodoStore {
   answers = $state<boolean | null>(null)
   openedFor = $state<string | null | undefined>(undefined)
   private records: TodoRecords | null = null
-  private moved: readonly (Moved & { readonly id: string })[] = []
+  private moved: readonly Moved[] = []
   private disk: OpenedDisk | null = null
   private owner: string | null | undefined = undefined
   private server: TodoServer | null = null
@@ -219,7 +222,7 @@ export class TodoStore {
     const read = checked(typeof change === 'function' ? change(was) : change, loaded, was)
     if (!read.ok) return read
     const patch = read.value
-    const back = this.moved.find((one) => one.id === id)
+    const back = this.moved.find((one) => one.was.id === id)
     if (patch.done === false && !was.done && back) return this.moveBack(records, was, back)
     if (patch.done === true && !was.done && was.repeat !== null) {
       const day = occurrenceOf(was)
@@ -268,31 +271,34 @@ export class TodoStore {
       repeat: next.repeat,
       subtasks: subtasks.map((one) => ({ ...one, done: false })),
     })
+    const before = records.fieldsOf(was.id)
     await records.change([
       { id: next.copy, fields: { ...kept, kind: KIND, created: now, doneAt: now, gone: false } },
       { id: was.id, fields },
     ])
     this.moved = [
-      ...this.moved.filter((one) => one.id !== was.id),
-      { id: was.id, copy: next.copy, was: { start, deadline, repeat: was.repeat, subtasks } },
+      ...this.moved.filter((one) => one.was.id !== was.id),
+      { was, copy: next.copy, before, after: { ...before, ...fields } },
     ]
     this.wrote()
     const moved = this.todo(was.id)
     return moved ? ok(moved) : missing(`no todo ${was.id}`)
   }
   private async moveBack(records: TodoRecords, was: Todo, back: Moved): Promise<Result<Todo>> {
+    const now = records.fieldsOf(was.id)
     const subtasks = was.subtasks.map((one) => ({
       ...one,
-      done: back.was.subtasks.find((old) => old.id === one.id)?.done ?? one.done,
+      done: one.done || back.was.subtasks.some((old) => old.id === one.id && old.done),
     }))
+    const next: InboxFields = { ...turned(now, back.after, back.before), ...fieldsOf({ subtasks }) }
     await records.change([
-      { id: was.id, fields: fieldsOf({ ...back.was, subtasks }) },
+      { id: was.id, fields: Object.fromEntries(unlike(now, next).map((key) => [key, next[key] ?? null])) },
       { id: back.copy, fields: { gone: true } },
     ])
-    this.moved = this.moved.filter((one) => one.id !== was.id)
+    this.moved = this.moved.filter((one) => one !== back)
     this.wrote()
-    const now = this.todo(was.id)
-    return now ? ok(now) : missing(`no todo ${was.id}`)
+    const shown = this.todo(was.id)
+    return shown ? ok(shown) : missing(`no todo ${was.id}`)
   }
   async remove(id: string): Promise<Result<void>> {
     const records = await this.openRecords()

@@ -7,15 +7,6 @@ export interface Row {
   dirty: number
   at: number
 }
-export const unlike = (one: Value, other: Value): string[] =>
-  Object.keys({ ...one, ...other }).filter((key) => JSON.stringify(one?.[key]) !== JSON.stringify(other?.[key]))
-export function turned(now: Value, from: Value, to: Value): Value {
-  const since = unlike(now, from)
-  if (!since.length) return to
-  if (!now || !from || !to) return now
-  const back = unlike(from, to).filter((key) => !since.includes(key))
-  return { ...now, ...Object.fromEntries(back.map((key) => [key, to[key]])) }
-}
 export type Heard = Pick<Row, 'kind' | 'id' | 'value' | 'at'>
 const later = (one: Heard, other: Heard): boolean =>
   one.at !== other.at ? one.at > other.at : JSON.stringify(one.value) > JSON.stringify(other.value)

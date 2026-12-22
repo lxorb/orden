@@ -266,6 +266,47 @@ describe('a repeating todo', () => {
     ])
     expect(copies()).toHaveLength(0)
   })
+  test('undone after more was changed, it keeps what was changed since and gets back the rest', async () => {
+    const server = new MemoryTodoServer()
+    const [here, there] = [world(server), world(server)]
+    await here.open('u')
+    await there.open('u')
+    const made = await here.store.add({
+      title: 'Pay rent',
+      repeat: 'every week for 3 times',
+      start: '2026-11-02',
+      deadline: '2026-11-04',
+      subtasks: ['s', 't'].map((id) => ({ id, title: id, done: id === 's' })),
+    })
+    if (!made.ok) throw new Error(made.error.message)
+    const { id, repeat } = made.value
+    const met = async () => {
+      for (const { store } of [here, there, here]) await store.exchange()
+    }
+    await here.store.update(id, { done: true })
+    await met()
+    await there.store.update(id, { deadline: '2026-12-24', title: 'Pay the rent' })
+    await met()
+    await here.store.update(id, ({ subtasks }) => ({
+      subtasks: subtasks.map((one) => ({ ...one, done: one.id === 't' })),
+    }))
+    await there.store.update(id, { deadline: '2026-12-31' })
+    await here.store.update(id, { done: false })
+    await met()
+    for (const { store } of [here, there]) {
+      expect(store.todos).toHaveLength(1)
+      expect(store.todo(id)).toMatchObject({
+        title: 'Pay the rent',
+        start: '2026-11-02',
+        deadline: '2026-12-31',
+        repeat,
+        subtasks: [
+          { id: 's', title: 's', done: true },
+          { id: 't', title: 't', done: true },
+        ],
+      })
+    }
+  })
   test('changed through an edit, it keeps every rule a patch keeps', async () => {
     const { store, add, copies } = await opened()
     const id = await add('every month on the 1st', null, '2026-11-01')

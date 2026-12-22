@@ -14,3 +14,13 @@ export class ChangedSince extends Error {
 export const wasOf = (read: Read): Was => (read.kind === 'gone' ? 'none' : read)
 export const sentWas = (was: Was): 'none' | { token: string | undefined } =>
   was === 'none' ? was : { token: was.token }
+type Fields = Record<string, unknown>
+export const unlike = (one: Fields | null, other: Fields | null): string[] =>
+  Object.keys({ ...one, ...other }).filter((key) => JSON.stringify(one?.[key]) !== JSON.stringify(other?.[key]))
+export function turned<Value extends Fields>(now: Value | null, from: Value | null, to: Value | null): Value | null {
+  const since = unlike(now, from)
+  if (!since.length) return to
+  if (!now || !from || !to) return now
+  const back = unlike(from, to).filter((key) => !since.includes(key))
+  return { ...now, ...Object.fromEntries(back.map((key) => [key, to[key]])) }
+}

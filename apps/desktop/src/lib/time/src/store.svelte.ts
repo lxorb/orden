@@ -1,10 +1,10 @@
 import { ACCENTS } from '../../theme/src/api'
-import { unawaited } from '@orden/contracts'
+import { turned, unawaited, unlike } from '@orden/contracts'
 import { log, whenQuiet } from '../../platform/src/api'
 import { lastUsedOf } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
-import { type Heard, Ledger, type Row, turned, unlike } from './ledger'
+import { type Heard, Ledger, type Row } from './ledger'
 import {
   type Activity,
   activityName,
@@ -380,7 +380,8 @@ export class TimeStore {
       step.flatMap(({ kind, id, before, after }) => {
         const now = this.ledger.get(kind, id)?.value ?? null
         const next = turned(now, before, after)
-        return next === now || (kind === 'span' && next && !spanOf(id, next)) ? [] : [this.write(kind, id, next)]
+        const stays = !unlike(next, now).length || (kind === 'span' && next && !spanOf(id, next))
+        return stays ? [] : [this.write(kind, id, next)]
       }),
     )
   }

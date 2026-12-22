@@ -70,7 +70,9 @@ import {
   TAB_KINDS,
   tabKindLoaded,
   tabKindParts,
+  turned,
   unixLines,
+  unlike,
   unwrapOr,
   userId,
   webPages,
@@ -721,6 +723,19 @@ describe('loads', () => {
     expect(workspaceNotes().activeRoot).toBe('/space')
     unbind()
     expect(workspaceNotes().activeRoot).toBeNull()
+  })
+  it('turns a step back field by field, but not what changed since or what is gone or back since', () => {
+    const [from, to] = [
+      { a: 2, b: [2], c: 3 },
+      { a: 1, b: [1], c: 3 },
+    ]
+    expect(turned({ c: 3, b: [2], a: 2 }, from, to)).toBe(to)
+    expect(turned({ a: 9, b: [2], c: 9 }, from, to)).toEqual({ a: 9, b: [1], c: 9 })
+    expect(turned(null, from, to)).toBeNull()
+    expect(turned(null, null, to)).toBe(to)
+    expect(turned(from, from, null)).toBeNull()
+    expect(turned(to, from, null)).toBe(to)
+    expect(unlike({ a: 1, b: [1] }, { b: [1], c: 1 })).toEqual(['a', 'c'])
   })
   it('answers the shown spaces and tabs with nothing until the workspace binds them', async () => {
     const view = workspaceView()
