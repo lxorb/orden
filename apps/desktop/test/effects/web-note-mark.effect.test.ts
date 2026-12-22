@@ -45,7 +45,7 @@ async function marks(tab: string, icon: string) {
   flushSync()
 }
 test('the row of an open web page follows its tab’s mark, and keeps the last once it closes', async () => {
-  workspace.spaces = [{ id: 'away', name: 'Away', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'away', name: 'Away', root: ROOT }])
   file.text = writeShortcut(CHANNEL, 'Slack', new Date(0), CHANNEL, WRITTEN)
   const target = document.createElement('div')
   document.body.append(target)
@@ -78,7 +78,7 @@ test('the row of an open web page follows its tab’s mark, and keeps the last o
   void unmount(row, { outro: false })
 })
 test('a mark too large for the cache is still the row’s while its tab is open', async () => {
-  workspace.spaces = [{ id: 'away', name: 'Away', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'away', name: 'Away', root: ROOT }])
   file.text = writeShortcut(WHATSAPP, 'WhatsApp', new Date(0), CHANNEL, WRITTEN)
   const target = document.createElement('div')
   document.body.append(target)

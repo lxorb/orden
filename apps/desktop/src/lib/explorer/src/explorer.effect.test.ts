@@ -163,7 +163,7 @@ describe('a file explorer', () => {
   })
   test('opens plain text in a space in Orden, as it does a note', async () => {
     const taken = vi.spyOn(workspace, 'openEntry').mockResolvedValue(undefined)
-    workspace.spaces = [{ id: 'me', name: 'Me', root: '/home/me' }]
+    workspace.changeSpaces(() => [{ id: 'me', name: 'Me', root: '/home/me' }])
     try {
       await explorer()
       const row = [...target.querySelectorAll<HTMLElement>('.entry')].find((one) =>
@@ -174,7 +174,7 @@ describe('a file explorer', () => {
       expect(taken).toHaveBeenCalledWith('/home/me/notes.txt')
       expect(opened).toEqual([])
     } finally {
-      workspace.spaces = []
+      workspace.changeSpaces(() => [])
       taken.mockRestore()
     }
   })

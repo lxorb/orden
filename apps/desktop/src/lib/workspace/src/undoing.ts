@@ -42,7 +42,7 @@ export interface PutsBack extends HoldsOpen {
   holdingUnder(path: string, run: () => Promise<void>): Promise<void>
   loadTree(): Promise<void>
   persist(): void
-  readonly bookmarks: { put(root: string, list: Bookmark[]): void }
+  readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   bin(path: string, isFolder: boolean, how?: Binning): Promise<Kept | null>
   takesWritesAt(...paths: string[]): Promise<boolean>
 }
@@ -140,7 +140,7 @@ async function undoOne(ws: PutsBack, action: FileAction): Promise<FileAction | n
         return (await undoSteps(ws, action.steps)).length ? action : null
       case 'keep': {
         const { moving } = await import('./list-landing.svelte')
-        moving(() => ws.bookmarks.put(action.root, action.before))
+        moving(() => ws.bookmarks.turn(action.root, action.after, action.before))
         break
       }
       case 'merge':

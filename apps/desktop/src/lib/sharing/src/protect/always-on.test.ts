@@ -11,7 +11,7 @@ const PLANS = `${ROOT}/Plans.md`
 const LOCK = { root: ROOT, key: 'Diary.md', way: 'password' as const }
 const ids = (path: string) => protectEntries(path).map((one) => one.id)
 beforeEach(() => {
-  workspace.spaces = [{ id: 's', name: 'Space', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: ROOT }])
   hiddenKinds.hidden = []
 })
 afterEach(() => {

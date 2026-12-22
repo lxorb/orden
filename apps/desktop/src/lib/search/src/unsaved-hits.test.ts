@@ -6,7 +6,7 @@ import { unsavedHits } from './unsaved-hits'
 test('a search of the space finds the words of a note with no file, by its tab', () => {
   workspace.collapsePanes()
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.openBlank()
   const tab = workspace.active

@@ -13,7 +13,7 @@ afterEach(() => {
 })
 function strip(): string[] {
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   for (let at = 0; at < 3; at++) workspace.openBlank(`Note ${at}`, '# note')
   const paneId = workspace.tabs[0]?.paneId ?? ''

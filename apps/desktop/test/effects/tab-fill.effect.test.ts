@@ -47,7 +47,7 @@ await import('../../src/lib/tab-fill/src/fill')
 await import('../../src/lib/tab-fill/src/FillBar.svelte')
 await warmWindow(
   () => {
-    workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
     workspace.activeSpaceId = 's'
     workspace.openBlank('Left', '# Left')
     workspace.split('row')
@@ -73,7 +73,7 @@ beforeEach(() => {
   workspace.panes.fills = null
   workspace.panes.collapse()
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.panel = 'tree'
   workspace.right = [...STARTS_RIGHT]

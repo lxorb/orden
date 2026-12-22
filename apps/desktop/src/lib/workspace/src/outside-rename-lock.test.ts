@@ -21,7 +21,7 @@ test('a locked note renamed outside Orden keeps its lock', async () => {
   d.reset()
   d.folders.add('/s')
   d.files.set('/s/Secret.md', 'diary words\n')
-  workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
   protection.set('/s', '/s/Secret.md', 'device')

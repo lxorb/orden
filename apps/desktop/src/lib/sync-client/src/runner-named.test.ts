@@ -48,7 +48,7 @@ async function renamed(role: string, shown = true, admin = false) {
   account.token = 'session'
   account.user = { id: 'u1' } as never
   account.spaces = [{ id: 's1', name: 'Work', role, ...(admin ? { admin } : {}) }] as never
-  workspace.spaces = shown ? [{ id: 'local', name: 'Job', root: '/spaces/Job' }] : []
+  workspace.changeSpaces(() => (shown ? [{ id: 'local', name: 'Job', root: '/spaces/Job' }] : []))
   runner.runs(engineWith('/spaces/Work'))
   await runner.follow({
     op: 'moved',

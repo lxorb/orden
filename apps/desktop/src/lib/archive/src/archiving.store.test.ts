@@ -20,7 +20,7 @@ const { archive, unarchive } = await import('./archiving')
 test('archiving and taking back more than one file is asked about, one file is not', async () => {
   hard.folders.add('/space/Full')
   for (const path of ['a.md', 'b.md', 'c.md', 'Full/one.md', 'Full/two.md']) hard.files.set(`/space/${path}`, path)
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   await workspace.loadTree()

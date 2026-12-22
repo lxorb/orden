@@ -45,7 +45,7 @@ async function launch() {
 async function opened() {
   const one = await launch()
   await firstStart(one.workspace)
-  one.workspace.spaces = [{ ...WORK }, { ...HOME }]
+  one.workspace.changeSpaces(() => [{ ...WORK }, { ...HOME }])
   await one.workspace.showSpace(WORK.id)
   await (await import('./sets.svelte')).sets.wake()
   await one.workspace.open(PLAN)

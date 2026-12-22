@@ -328,16 +328,18 @@ export function archivedRefused(): void {
 }
 class Workspace {
   private readonly pdfPageNotes = new Map<string, Promise<string | null>>()
-  private readonly sharedSpaces = new KeptValue<Space[]>(SPACES_KEY, spacesFrom, () => void this.spacesMoved())
+  private readonly sharedSpaces = new KeptValue<Space[]>(SPACES_KEY, spacesFrom, () => {
+    if (this.activeSpaceId !== null) void spaces.showHeld(this)
+  })
   get spaces(): Space[] {
     return this.sharedSpaces.value
   }
-  set spaces(next: Space[]) {
+  changeSpaces(make: (all: Space[]) => Space[]): void {
     this.sharedSpaces.reread()
-    const left = this.sharedSpaces.value.filter((one) => !next.some((kept) => kept.id === one.id))
+    const before = this.spaces
+    this.sharedSpaces.change(make)
+    const left = before.filter((one) => !this.spaces.some((kept) => kept.id === one.id))
     if (left.length) keepJson(GONE_KEY, [...left, ...spacesFrom(stored(GONE_KEY))].slice(0, 64))
-    this.sharedSpaces.value = next
-    this.sharedSpaces.write()
   }
   formerId(root: string): string | null {
     const was = spacesFrom(stored(GONE_KEY)).find((one) => samePath(one.root, root))
@@ -346,12 +348,6 @@ class Workspace {
   async spaceCameBack(from: string, at: string): Promise<void> {
     if (!samePath(from, at)) (await changes()).cameBack(this.spaces, from, at)
     await this.loadSpaces()
-  }
-  private async spacesMoved(): Promise<void> {
-    const open = this.activeSpace
-    if (this.activeSpaceId === null) return
-    if (!open) await this.loadSpaces()
-    else if (this.tree && !samePath(this.tree.path, open.root)) await this.loadTree()
   }
   private spaceOn = $state<string | null>(null)
   private peeking = $state<string | null>(null)
@@ -849,7 +845,7 @@ class Workspace {
       unawaited(this.takeWhatWasLeft(slot))
       return
     }
-    if (!shared.length) this.spaces = state.spaces
+    this.changeSpaces((all) => (all.length ? all : state.spaces))
     this.positions = new Positions(state.positions ?? {})
     this.closed.restore(state.closed ?? [])
     this.setsRead = state.sets

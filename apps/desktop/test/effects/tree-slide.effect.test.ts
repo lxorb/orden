@@ -30,7 +30,7 @@ test('a folder opened while another still slides shut shows the rows as they are
   HTMLElement.prototype.scrollIntoView = () => undefined
   const one = disk.current!
   for (const path of [`${A}/a1.md`, `${A}/a2.md`, `${B}/b1.md`]) one.files.set(path, '# Note\n')
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   if (!workspace.isExpanded(A)) workspace.toggleFolder(A)
   if (workspace.isExpanded(B)) workspace.toggleFolder(B)

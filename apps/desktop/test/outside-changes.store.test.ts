@@ -30,7 +30,7 @@ async function fresh(files: Record<string, string>) {
   for (const [path, words] of Object.entries(files)) d.files.set(path, words)
   workspace.tabs = []
   workspace.closed.stack = []
-  workspace.spaces = [{ id: 'S', name: 's', root: SPACE }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: SPACE }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
   versions.length = 0

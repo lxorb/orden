@@ -1,4 +1,4 @@
-import { keepJson, stored, stringList } from '../../platform/src/api'
+import { keepJson, Kept, stored, stringList } from '../../platform/src/api'
 import policy from './data-policy.json'
 
 const SHOWN = 'orden:opencode-keeping-models'
@@ -38,15 +38,16 @@ export function keepsOf(provider: string, model: Priced): string | null {
 }
 class Keeping {
   shown = $state(stored(SHOWN) === true)
-  seen = $state<string[]>(stringList(stored(SEEN)) ?? [])
+  private readonly kept = new Kept(SEEN, (saved) => stringList(saved) ?? [])
+  get seen(): string[] {
+    return this.kept.value
+  }
   show(on: boolean): void {
     this.shown = on
     keepJson(SHOWN, on)
   }
   saw(model: string): void {
-    if (this.seen.includes(model)) return
-    this.seen = [...this.seen, model]
-    keepJson(SEEN, this.seen)
+    this.kept.change((seen) => (seen.includes(model) ? seen : [...seen, model]))
   }
 }
 export const keeping = new Keeping()

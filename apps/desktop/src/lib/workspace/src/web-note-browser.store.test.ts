@@ -30,7 +30,7 @@ beforeEach(() => {
   handed.length = 0
   unread.dismiss()
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
 })
 test('a web page in a browser opens its address in a new tab, not in Orden', async () => {

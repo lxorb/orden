@@ -29,7 +29,7 @@ beforeEach(() => {
   disk.written.length = 0
   disk.assets.length = 0
   busy.clear()
-  workspace.spaces = [{ id: 'local', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'local', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 'local'
 })
 test('a picture dropped on a new canvas saves the canvas first, then lies on it', async () => {

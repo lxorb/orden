@@ -34,10 +34,10 @@ beforeEach(async () => {
   files().set('/A/Plan.md', '# Plan\n')
   files().set('/A/Note.md', 'see [[Plan]]\n')
   files().set('/B/Other.md', '# Other\n')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'a', name: 'A', root: '/A' },
     { id: 'b', name: 'B', root: '/B' },
-  ]
+  ])
   workspace.activeSpaceId = 'a'
   workspace.tabs = []
   workspace.undone.stack = []

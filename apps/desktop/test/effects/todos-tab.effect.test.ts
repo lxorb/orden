@@ -43,7 +43,7 @@ test('the Todos tab draws its board in a pane, with the columns of the todos', a
   done.push(registerSurfaces({ todos: () => Promise.resolve({ default: TodosBoard }) }))
   viewport.device = 'desktop'
   workspace.panes.collapse()
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   await addTask(`Water the plants ${String(Math.random())}`, { typed: false })
   workspace.openView(writeViewSpec({ builtin: 'todos' }), 'Todos', null)

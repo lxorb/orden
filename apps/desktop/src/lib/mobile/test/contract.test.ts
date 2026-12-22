@@ -26,7 +26,9 @@ vi.mock('../../platform/src/api', () => ({
     })[name],
   log: () => undefined,
   joinPath: (root: string, name: string) => `${root}/${name}`,
-  afterQuiet: () => Object.assign(() => undefined, { cancel: () => undefined, flush: () => undefined }),
+  Kept: vi.fn(),
+  KeptBySpace: vi.fn(),
+  SharedBySpace: vi.fn(),
 }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../tasks-model/src/api', () => ({ todos: { todos: [] } }))

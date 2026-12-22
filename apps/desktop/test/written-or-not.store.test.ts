@@ -43,7 +43,7 @@ beforeEach(async () => {
   disk.folders.add(ROOT)
   disk.files.set(PLAN, WORDS)
   disk.files.set(`${ROOT}/Idea.md`, '# Idea\n')
-  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.undone.stack = []

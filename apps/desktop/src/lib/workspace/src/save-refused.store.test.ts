@@ -16,7 +16,7 @@ const PATH = `${ROOT}/a.md`
 test('words a save may not write, once the space became one shared to read, are not tried again and tell no failure', async () => {
   d.folders.add(ROOT)
   d.files.set(PATH, 'mine\n')
-  workspace.spaces = [{ id: 'theirs', name: 'Theirs', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'theirs', name: 'Theirs', root: ROOT }])
   workspace.activeSpaceId = 'theirs'
   await workspace.loadTree()
   await workspace.open(PATH)
@@ -39,7 +39,7 @@ test('words a save may not write, once the space became one shared to read, are 
 test('and the same when a move or a rename settles them first', async () => {
   d.folders.add(ROOT)
   d.files.set(PATH, 'mine\n')
-  workspace.spaces = [{ id: 'theirs', name: 'Theirs', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'theirs', name: 'Theirs', root: ROOT }])
   workspace.activeSpaceId = 'theirs'
   await workspace.loadTree()
   await workspace.open(PATH)

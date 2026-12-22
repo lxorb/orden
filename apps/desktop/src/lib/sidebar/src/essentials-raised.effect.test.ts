@@ -14,7 +14,7 @@ const WIDE = 200
 let target: HTMLElement
 let drawn: ReturnType<typeof mount>
 beforeEach(() => {
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tree = { ...file('/space', true), children: [file('/space/a.md'), file('/space/b.md')] }
   workspace.bookmarks.put('/space', [])

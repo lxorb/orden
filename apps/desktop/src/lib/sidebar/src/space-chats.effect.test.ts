@@ -65,10 +65,10 @@ account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 2
 account.spaces = [remote('s_new', false), remote('s_held', true)]
 account.listed = true
 workspace.tabs = []
-workspace.spaces = [
+workspace.changeSpaces(() => [
   { id: 'new', name: 'New', root: '/new' },
   { id: 'held', name: 'Held', root: '/held' },
-]
+])
 beforeEach(() => {
   turned.length = 0
   told('/new', 0)

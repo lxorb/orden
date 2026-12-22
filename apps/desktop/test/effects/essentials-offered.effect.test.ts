@@ -12,7 +12,7 @@ test.each([
   ['/space/a.md', true],
   ['/space/Work', false],
 ])('%s carried out of the list is offered the empty Essentials: %s', (path, offered) => {
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tree = {
     ...file('/space', true),

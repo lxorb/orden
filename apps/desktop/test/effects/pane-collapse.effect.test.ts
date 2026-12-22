@@ -32,7 +32,7 @@ const { views } = await import('../../src/lib/panes/src/api')
 const App = (await import('../../src/App.svelte')).default
 await warmWindow(
   () => {
-    workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
     workspace.activeSpaceId = 's'
     workspace.openBlank('Left', '# Left')
     workspace.split('row')
@@ -60,7 +60,7 @@ beforeEach(() => {
   workspace.panes.fills = null
   workspace.panes.collapse()
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   thrown.length = 0
   process.on('uncaughtException', heard)

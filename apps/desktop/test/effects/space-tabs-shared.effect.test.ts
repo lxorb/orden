@@ -35,10 +35,10 @@ test('the set every Global space shared becomes the first such space’s own', a
   {
     const { workspace } = await run()
     await firstStart(workspace)
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'work', name: 'Work', root: '/spaces/Work' },
       { id: 'home', name: 'Home', root: '/spaces/Home' },
-    ]
+    ])
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
     await workspace.openEntry(FOOD)

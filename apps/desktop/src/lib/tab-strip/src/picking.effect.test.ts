@@ -21,7 +21,7 @@ const idOf = (name: string) => workspace.tabs.find((one) => one.shown === name)?
 const pickedNames = () => chosen.of(workspace.panes.focusedId).map((one) => one.shown)
 describe('a pick', () => {
   test('stays put down when the tab that left it comes to the front again', async () => {
-    workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
     workspace.activeSpaceId = 's'
     for (const name of ['A', 'B', 'C', 'D']) {
       notes.set(`/space/${name}.md`, `# ${name}`)

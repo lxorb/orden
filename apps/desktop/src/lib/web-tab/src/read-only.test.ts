@@ -83,10 +83,10 @@ beforeEach(async () => {
   files.set('/theirs/Kit.md', OLD)
   files.set('/mine/Kit.md', OLD)
   readOnly.clear()
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'theirs', name: 'Theirs', root: '/theirs' },
     { id: 'mine', name: 'Mine', root: '/mine' },
-  ]
+  ])
   workspace.activeSpaceId = 'theirs'
   workspace.tabs = []
   await workspace.loadTree()

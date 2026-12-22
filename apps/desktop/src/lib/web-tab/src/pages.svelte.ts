@@ -2,7 +2,7 @@ import { providePort, unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
-import { isNumber, isRecord, isString, stored, storedText, invoke, isDesktop } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept, recordOf, storedText, invoke, isDesktop } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
 import { ASK_AGAIN, NOT_ANSWERING } from './answering'
 import type { Cut } from './covers'
@@ -1032,33 +1032,29 @@ providePort('web.pages', {
     return clipNote(page, on)
   },
 })
-export const MARKS = 'orden:favicons'
 export const MARK = 'orden:favicon:'
 const stillBlank = (page: Page): boolean => page.blank
 export function drawable(picture: string): boolean {
   return picture.length <= 22 * 1024 && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+=*$/i.test(picture)
 }
 export type Seen = [picture: string, used: number]
+export interface Marks {
+  pages: Record<string, Seen>
+  sizes: Record<string, number>
+}
+const isSeen = (one: unknown): one is Seen => Array.isArray(one) && isString(one[0]) && isNumber(one[1])
 class Favicons {
   changed = $state(0)
-  readonly sizes = new Map<string, number>()
+  readonly kept = new Kept('orden:favicons', (saved): Marks => {
+    const { pages, sizes } = isRecord(saved) ? saved : {}
+    return { pages: recordOf(pages, isSeen), sizes: recordOf(sizes, isNumber) }
+  })
+  readonly fresh = new Map<string, Seen | null>()
   readonly pictures = new Map<string, string | null>()
   readonly unwritten = new Map<string, string>()
-  private held: Map<string, Seen> | null = null
-  index(): Map<string, Seen> {
-    if (this.held) return this.held
-    this.held = new Map()
-    const saved = stored(MARKS)
-    if (!isRecord(saved) || !isRecord(saved.pages) || !isRecord(saved.sizes)) return this.held
-    for (const [key, one] of Object.entries(saved.pages)) {
-      if (Array.isArray(one) && isString(one[0]) && isNumber(one[1])) {
-        this.held.set(key, [one[0], one[1]])
-      }
-    }
-    for (const [id, size] of Object.entries(saved.sizes)) {
-      if (isNumber(size)) this.sizes.set(id, size)
-    }
-    return this.held
+  seen(key: string): Seen | null {
+    const fresh = this.fresh.get(key)
+    return fresh === undefined ? (this.kept.value.pages[key] ?? null) : fresh
   }
   private picture(id: string): string | null {
     let found = this.pictures.get(id)
@@ -1072,13 +1068,12 @@ class Favicons {
   of(url: string | null | undefined): string | null {
     const keys = this.changed >= 0 ? keysOf(url) : null
     if (!keys) return null
-    const index = this.index()
     for (const key of keys) {
-      const held = index.get(key)
+      const held = this.seen(key)
       const picture = held ? this.picture(held[0]) : null
       if (!held || !picture) continue
       if (Date.now() - held[1] > 86_400_000) {
-        held[1] = Date.now()
+        this.fresh.set(key, [held[0], Date.now()])
         void import('./favicons').then((one) => one.later())
       }
       return picture

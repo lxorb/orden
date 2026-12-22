@@ -17,7 +17,7 @@ const { workspace } = await import('../../workspace/src/api')
 const Tabs = (await import('./Tabs.svelte')).default
 function strip(count: number) {
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   for (let at = 0; at < count; at++) workspace.openBlank(`Note ${at}`, '# note')
   const paneId = workspace.tabs[0]?.paneId ?? ''

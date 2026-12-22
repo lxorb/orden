@@ -57,7 +57,7 @@ beforeEach(() => {
   files.clear()
   files.set('/space/Beta.md', '# Beta')
   share.readOnly = false
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
 })

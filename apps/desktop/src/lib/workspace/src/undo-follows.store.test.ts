@@ -22,7 +22,7 @@ async function fresh(files: Record<string, string>) {
   workspace.undone.stack = []
   workspace.undone.ahead = []
   failed.dismiss()
-  workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
 }

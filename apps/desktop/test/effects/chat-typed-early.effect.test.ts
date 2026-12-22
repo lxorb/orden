@@ -21,7 +21,7 @@ beforeEach(() => {
   const chats = new FixtureChats('user:me')
   chats.add('General', [{ who: 'user:me', role: 'owner' }] as never)
   useStore(chats)
-  workspace.spaces = [{ id: 'team', name: 'Team', root: '/spaces/Team' }]
+  workspace.changeSpaces(() => [{ id: 'team', name: 'Team', root: '/spaces/Team' }])
   workspace.activeSpaceId = 'team'
   target = document.body.appendChild(document.createElement('div'))
   drawn = mount(ChatTab, {

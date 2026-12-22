@@ -23,7 +23,7 @@ async function spaceOf(size: number) {
   for (let at = 1; at <= size / 4; at++) {
     one.files.set(`${ROOT}/${at === 1 ? 'Untitled' : `Untitled ${at}`}.md`, '')
   }
-  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   await workspace.loadTree()

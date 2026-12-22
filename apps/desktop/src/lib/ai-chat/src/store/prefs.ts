@@ -2,9 +2,9 @@ import type { Effort } from '../../../ai-providers/src/api'
 import { isEffort } from '../chat/effort'
 import type { Provider } from '../../../ai-providers/src/api'
 import { FIRST_MODE, lastMove, type Mode, modeIn, movedKeys, movesAfter } from '../../../ai-providers/src/api'
-import { isNumber, isRecord, isString, keepJson, stored } from '../../../platform/src/api'
+import { isNumber, isRecord, isString, Kept } from '../../../platform/src/api'
+import { untrack } from 'svelte'
 
-const STORAGE_KEY = 'orden:ai-sidebar'
 const FIRST_TASK_MODE: Mode = 'auto'
 export type TaskTool = 'browser' | 'notes' | 'edits'
 export const TASK_TOOLS: readonly TaskTool[] = ['browser', 'notes', 'edits']
@@ -21,8 +21,7 @@ interface Prefs {
   models: Record<string, string>
   moved: number
 }
-function read(): Prefs {
-  const saved = stored(STORAGE_KEY)
+function read(saved: unknown): Prefs {
   const out: Prefs = {
     mode: FIRST_MODE,
     task: FIRST_TASK_MODE,
@@ -60,7 +59,7 @@ function read(): Prefs {
   }
   return out
 }
-let prefs: Prefs | null = null
+const kept = new Kept('orden:ai-sidebar', read)
 function caughtUp(prefs: Prefs): Prefs {
   const moves = movesAfter(prefs.moved)
   if (!moves.length) return prefs
@@ -72,11 +71,13 @@ function caughtUp(prefs: Prefs): Prefs {
   }
 }
 function held(): Prefs {
-  prefs = caughtUp(prefs ?? read())
-  return prefs
+  return caughtUp(untrack(() => kept.value))
 }
-function save(): void {
-  keepJson(STORAGE_KEY, held())
+function remember(make: (prefs: Prefs) => Partial<Prefs>): void {
+  kept.change((prefs) => {
+    const now = caughtUp(prefs)
+    return { ...now, ...make(now) }
+  })
 }
 function modelKey(provider: string, model: string): string {
   return `${provider}/${model}`
@@ -85,59 +86,48 @@ export function lastMode(): Mode {
   return held().mode
 }
 export function rememberMode(mode: Mode): void {
-  held().mode = mode
-  save()
+  remember(() => ({ mode }))
 }
 export function taskMode(): Mode {
   return held().task
 }
 export function rememberTaskMode(mode: Mode): void {
-  held().task = mode
-  save()
+  remember(() => ({ task: mode }))
 }
 export function taskAsk(): string {
   return held().taskAsk
 }
 export function rememberTaskAsk(words: string): void {
-  held().taskAsk = words.trim() ? words : ''
-  save()
+  remember(() => ({ taskAsk: words.trim() ? words : '' }))
 }
 export function taskUses(tool: TaskTool): boolean {
   return !held().taskOff.includes(tool)
 }
 export function rememberTaskUses(tool: TaskTool, on: boolean): void {
-  const off = held().taskOff.filter((one) => one !== tool)
-  held().taskOff = on ? off : [...off, tool]
-  save()
+  remember(({ taskOff }) => ({ taskOff: [...taskOff.filter((one) => one !== tool), ...(on ? [] : [tool])] }))
 }
 export function effortFor(provider: string, model: string): Effort {
   return held().efforts[modelKey(provider, model)] ?? 'auto'
 }
 export function rememberEffort(provider: string, model: string, effort: Effort): void {
-  held().efforts[modelKey(provider, model)] = effort
-  save()
+  remember(({ efforts }) => ({ efforts: { ...efforts, [modelKey(provider, model)]: effort } }))
 }
 export function modelFor(provider: Provider): string {
   return held().models[provider.id] ?? provider.model
 }
 export function rememberModel(provider: string, model: string): void {
-  held().models[provider] = model
-  save()
+  remember(({ models }) => ({ models: { ...models, [provider]: model } }))
 }
 export function lastOpen(): { last: string | null; before: readonly string[] } {
   const prefs = held()
   return { last: prefs.last, before: Object.values(prefs.open) }
 }
 export function rememberOpen(id: string | null): void {
-  const prefs = held()
-  prefs.last = id
-  prefs.open = {}
-  save()
+  remember(() => ({ last: id, open: {} }))
 }
 export function railOpen(): boolean {
   return held().rail
 }
 export function rememberRail(open: boolean): void {
-  held().rail = open
-  save()
+  remember(() => ({ rail: open }))
 }

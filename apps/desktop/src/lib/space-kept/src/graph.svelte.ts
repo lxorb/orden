@@ -1,18 +1,4 @@
-import {
-  afterQuiet,
-  isBoolean,
-  isNumber,
-  isRecord,
-  isString,
-  type Folded,
-  type Folding,
-  meet,
-  spacesOf,
-  Kept,
-  type Later,
-  whenQuiet,
-  without,
-} from '../../platform/src/api'
+import { isBoolean, isNumber, isRecord, isString, SharedBySpace } from '../../platform/src/api'
 
 export const STORAGE_KEY = 'orden:graph'
 export const MOST_GROUPS = 6
@@ -102,38 +88,21 @@ export function graphSettingsOf(value: unknown): GraphSettings {
 export function sameGraph(one: GraphSettings, other: GraphSettings): boolean {
   return JSON.stringify(one) === JSON.stringify(other)
 }
-interface Held extends Folded {
-  settings: GraphSettings
-  sent: boolean
-}
-function read(saved: unknown): Record<string, Held> {
-  return spacesOf(saved, (one) => ({
-    settings: graphSettingsOf(one.settings),
-    sent: one.sent !== false,
-  }))
-}
-const SETTINGS: Folding<GraphSettings> = {
-  fold: (theirs, mine) => (sameGraph(theirs, DEFAULT_GRAPH) ? mine : theirs),
-  same: sameGraph,
-}
-const UNSENT: Folding<GraphSettings> = { fold: (_theirs, mine) => mine, same: sameGraph }
-export class SpaceGraphSettings {
-  private keeping = new Kept(STORAGE_KEY, read)
-  private get spaces() {
-    return this.keeping.value
-  }
-  private set spaces(value) {
-    this.keeping.value = value
-  }
-  private saving: Record<string, Later> = {}
-  private pushing: Record<string, Later> = {}
-  private offering: string[] = []
-  constructor(private readonly root: () => string | null) {}
-  reread() {
-    this.keeping.reread()
+export class SpaceGraphSettings extends SharedBySpace<{ settings: GraphSettings }> {
+  constructor(private readonly root: () => string | null) {
+    super(
+      STORAGE_KEY,
+      (one) => ({ settings: graphSettingsOf(one.settings) }),
+      { settings: DEFAULT_GRAPH },
+      {
+        fold: (theirs, mine, unsent) => (unsent || sameGraph(theirs.settings, DEFAULT_GRAPH) ? mine : theirs),
+        same: (one, other) => sameGraph(one.settings, other.settings),
+      },
+      { saving: SETTLING, sending: SETTLING },
+    )
   }
   of(root: string): GraphSettings {
-    return this.spaces[root]?.settings ?? DEFAULT_GRAPH
+    return this.held(root).settings
   }
   get here(): GraphSettings {
     const root = this.root()
@@ -142,9 +111,7 @@ export class SpaceGraphSettings {
   set(change: Partial<GraphSettings>) {
     const root = this.root()
     if (root === null) return
-    const next = graphSettingsOf({ ...this.of(root), ...change })
-    if (sameGraph(next, this.of(root))) return
-    this.put(root, next)
+    this.mine(root, ({ settings }) => ({ settings: graphSettingsOf({ ...settings, ...change }) }))
   }
   take(view: string | undefined) {
     if (!view) return
@@ -154,76 +121,22 @@ export class SpaceGraphSettings {
     } catch {
       return
     }
-    const root = this.root()
-    if (root === null) return
-    const next = graphSettingsOf(parsed)
-    if (sameGraph(next, this.of(root))) return
-    this.put(root, next)
+    this.set(graphSettingsOf(parsed))
   }
   reset() {
-    const root = this.root()
-    if (root === null || sameGraph(this.of(root), DEFAULT_GRAPH)) return
-    this.put(root, { ...DEFAULT_GRAPH })
-  }
-  spaceMoved(from: string, to: string) {
-    const kept = this.spaces[from]
-    if (!kept || from === to) return
-    this.spaces = { ...without(this.spaces, from), [to]: kept }
-    this.write()
-  }
-  forget(root: string) {
-    if (!(root in this.spaces)) return
-    this.spaces = without(this.spaces, root)
-    this.write()
+    this.set(DEFAULT_GRAPH)
   }
   adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
-    const account = graphSettingsOf(theirs)
-    const kept = this.spaces[root]
-    const unsent = kept?.sent === false && kept.account === accountId
-    const met = meet(kept, accountId, kept?.settings ?? DEFAULT_GRAPH, account, unsent ? UNSENT : SETTINGS, readOnly)
-    if (!met) return
-    const sent = !met.tell
-    if (!kept || !sameGraph(kept.settings, met.value) || kept.account !== accountId || kept.sent !== sent) {
-      this.spaces = { ...this.spaces, [root]: { settings: met.value, account: accountId, sent } }
-      this.write()
-    }
-    if (met.tell) this.offer(root)
+    if (this.meets(root, { settings: graphSettingsOf(theirs) }, accountId, readOnly)) void this.offer(root)
   }
-  private offer(root: string) {
-    if (this.offering.includes(root)) return
-    this.offering = [...this.offering, root]
-    void this.push(root).finally(() => {
-      this.offering = this.offering.filter((one) => one !== root)
-    })
-  }
-  private put(root: string, settings: GraphSettings) {
-    this.spaces = {
-      ...this.spaces,
-      [root]: { settings, account: this.spaces[root]?.account ?? null, sent: false },
-    }
-    this.soon(root)
-  }
-  private soon(root: string) {
-    ;(this.saving[root] ??= afterQuiet(() => this.write(), SETTLING))()
-    ;(this.pushing[root] ??= whenQuiet(() => void this.push(root), SETTLING))()
-  }
-  private async push(root: string) {
+  protected async push(root: string) {
     const { push } = await import('./pushing')
     const settings = this.of(root)
     await push(
       root,
       (api, token, spaceId) => api.saveGraphSettings(token, spaceId, settings),
-      (landed) => this.said(root, landed, settings),
+      () => this.landed(root, { settings }),
       (answer) => sameGraph(graphSettingsOf(answer.graph), settings),
     )
-  }
-  private said(root: string, landed: boolean, settings: GraphSettings) {
-    const held = this.spaces[root]
-    if (!held || held.sent === landed || (landed && !sameGraph(held.settings, settings))) return
-    this.spaces = { ...this.spaces, [root]: { ...held, sent: landed } }
-    this.write()
-  }
-  private write() {
-    this.keeping.write()
   }
 }

@@ -5,25 +5,19 @@ type Save<T> = (calls: typeof api, token: string, spaceId: string) => Promise<T>
 export async function push<T>(
   root: string,
   save: Save<T>,
-  heard: (landed: boolean) => void = () => undefined,
+  heard: () => void = () => undefined,
   kept: (answer: T) => boolean = () => true,
 ): Promise<void> {
   const token = account.token
   const spaceId = syncStore()?.remoteIdFor(root) ?? null
   const role = spaceId ? account.spaces.find((one) => one.id === spaceId)?.role : undefined
-  if (role === 'read') {
-    heard(false)
-    return
-  }
-  if (!token || !spaceId) {
-    heard(false)
-    return
-  }
+  if (!token || !spaceId || role === 'read') return
   const landed = await save(api, token, spaceId)
     .then(kept)
     .catch(() => false)
-  heard(landed)
-  if (landed) await account.loadSpaces().catch(() => undefined)
+  if (!landed) return
+  heard()
+  await account.loadSpaces().catch(() => undefined)
 }
 export const keepsAll = (
   answer: Readonly<Record<string, unknown>> | undefined,

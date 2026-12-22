@@ -51,7 +51,7 @@ const { chats } = await import('./store.svelte')
 const { workspace } = await import('../../workspace/src/api')
 const listed = () => chats.list.map((one) => [one.id, one.name])
 beforeEach(async () => {
-  workspace.spaces = [{ id: 'space-1', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'space-1', name: 'Space', root: '/space' }])
   await chats.forget()
   account.chats = [CHAT]
   account.unheard = 0

@@ -1,5 +1,4 @@
 import {
-  afterQuiet,
   forget,
   isBoolean,
   isNumber,
@@ -35,39 +34,26 @@ export class DeviceView {
   private readonly kept = {
     recent: new Kept<string[]>(RECENT_KEY, (saved) => stringList(saved) ?? []),
     expanded: new Kept(EXPANDED_KEY, booleans),
-    listScroll: new Kept(LIST_AT_KEY, (saved) => recordOf(saved, isNumber)),
+    listScroll: new Kept(LIST_AT_KEY, (saved) => recordOf(saved, isNumber), undefined, SETTLING),
     expandedTags: new Kept(TAGS_KEY, booleans),
     icons: new Kept(ICONS_KEY, strings),
     iconTints: new Kept(ICON_TINTS_KEY, strings),
   }
   paneFollowsPointer = $state(true)
-  private readonly writing = afterQuiet(() => this.kept.listScroll.write(), SETTLING, SETTLING)
   constructor() {
     this.reread()
   }
   get recent(): string[] {
     return this.kept.recent.value
   }
-  set recent(next: string[]) {
-    this.kept.recent.value = next
-  }
   get expanded(): Record<string, boolean> {
     return this.kept.expanded.value
-  }
-  set expanded(next: Record<string, boolean>) {
-    this.kept.expanded.value = next
   }
   get listScroll(): Record<string, number> {
     return this.kept.listScroll.value
   }
-  set listScroll(next: Record<string, number>) {
-    this.kept.listScroll.value = next
-  }
   get expandedTags(): Record<string, boolean> {
     return this.kept.expandedTags.value
-  }
-  set expandedTags(next: Record<string, boolean>) {
-    this.kept.expandedTags.value = next
   }
   get icons(): Record<string, string> {
     return this.kept.icons.value
@@ -82,20 +68,19 @@ export class DeviceView {
     this.paneFollowsPointer = storedText(FOLLOWS_KEY) !== 'off'
   }
   remember(path: string) {
-    this.recent = [path, ...this.recent.filter((entry) => !samePath(entry, path))].slice(0, RECENT_LIMIT)
-    this.kept.recent.write()
+    this.kept.recent.change((recent) =>
+      [path, ...recent.filter((entry) => !samePath(entry, path))].slice(0, RECENT_LIMIT),
+    )
     void import('../../matching/src/api').then((one) => one.frecency.use(`note:${path}`))
   }
   unremember(path: string) {
-    this.recent = this.recent.filter((entry) => !samePath(entry, path))
-    this.kept.recent.write()
+    this.kept.recent.change((recent) => recent.filter((entry) => !samePath(entry, path)))
   }
   isExpanded(path: string): boolean {
     return this.expanded[path] === true
   }
   toggleFolder(path: string) {
-    this.expanded = this.isExpanded(path) ? without(this.expanded, path) : { ...this.expanded, [path]: true }
-    this.kept.expanded.write()
+    this.kept.expanded.change((open) => withOrWithout(open, path, open[path] === true ? null : true))
   }
   followPointer(on: boolean) {
     this.paneFollowsPointer = on
@@ -107,8 +92,7 @@ export class DeviceView {
   setListAt(root: string, at: number) {
     const round = Math.max(0, Math.round(at))
     if (this.listScroll[root] === round) return
-    this.listScroll = { ...this.listScroll, [root]: round }
-    this.writing()
+    this.kept.listScroll.change((held) => ({ ...held, [root]: round }))
   }
   follow(op: FileOp) {
     this.forget(op)
@@ -116,57 +100,39 @@ export class DeviceView {
     if (op.kind === 'space') {
       this.moveIcon(op.from, op.to)
       const at = this.listScroll[op.from]
-      if (at !== undefined) {
-        this.listScroll = { ...without(this.listScroll, op.from), [op.to]: at }
-        this.kept.listScroll.write()
-      }
+      if (at !== undefined) this.kept.listScroll.change((held) => ({ ...without(held, op.from), [op.to]: at }))
     }
     const moved = (path: string) => movedTo(path, op.from, op.to) ?? path
-    const recent = this.recent.map(moved)
-    if (recent.some((one, at) => one !== this.recent[at])) {
-      this.recent = recent
-      this.kept.recent.write()
-    }
-    const open = Object.keys(this.expanded)
-    if (open.some((path) => moved(path) !== path)) {
-      this.expanded = Object.fromEntries(open.map((path) => [moved(path), true]))
-      this.kept.expanded.write()
-    }
+    if (this.recent.some((path) => moved(path) !== path)) this.kept.recent.change((recent) => recent.map(moved))
+    this.reopen(moved)
   }
   private forget(op: FileOp) {
-    if (op.op !== 'removed') return
-    const kept = Object.keys(this.expanded).filter((path) => within(op.path, path) === null)
-    if (kept.length === Object.keys(this.expanded).length) return
-    this.expanded = Object.fromEntries(kept.map((path) => [path, true]))
-    this.kept.expanded.write()
+    if (op.op === 'removed') this.reopen((path) => (within(op.path, path) === null ? path : null))
   }
   keepOpen(root: string, spelled: (path: string) => string | null) {
-    const open = Object.keys(this.expanded)
-    const now = open.flatMap((path) => {
-      if (withinSpace(root, path) === null) return [path]
-      const listed = spelled(path)
-      return listed === null ? [] : [listed]
-    })
-    if (now.length === open.length && now.every((path, at) => path === open[at])) return
-    this.expanded = Object.fromEntries(now.map((path) => [path, true]))
-    this.kept.expanded.write()
+    this.reopen((path) => (withinSpace(root, path) === null ? path : spelled(path)))
+  }
+  private reopen(now: (path: string) => string | null) {
+    if (Object.keys(this.expanded).every((path) => now(path) === path)) return
+    this.kept.expanded.change((open) =>
+      Object.fromEntries(
+        Object.keys(open)
+          .map(now)
+          .flatMap((path) => (path === null ? [] : [[path, true]])),
+      ),
+    )
   }
   isTagOpen(path: string): boolean {
     return this.expandedTags[path] === true
   }
   toggleTag(path: string) {
-    this.expandedTags = this.isTagOpen(path) ? without(this.expandedTags, path) : { ...this.expandedTags, [path]: true }
-    this.kept.expandedTags.write()
+    this.kept.expandedTags.change((open) => withOrWithout(open, path, open[path] === true ? null : true))
   }
   expand(path: string) {
-    if (this.isExpanded(path)) return
-    this.toggleFolder(path)
+    if (!this.isExpanded(path)) this.kept.expanded.change((open) => ({ ...open, [path]: true }))
   }
   foldUnder(root: string) {
-    const kept = Object.fromEntries(Object.entries(this.expanded).filter(([path]) => withinSpace(root, path) === null))
-    if (Object.keys(kept).length === Object.keys(this.expanded).length) return
-    this.expanded = kept
-    this.kept.expanded.write()
+    this.keepOpen(root, () => null)
   }
   iconOf(root: string): string | null {
     return this.icons[root] ?? null
@@ -175,8 +141,8 @@ export class DeviceView {
     return this.iconTints[root] ?? null
   }
   setIcon(root: string, name: string | null, tint: string | null = null) {
-    this.writeIcons(withOrWithout(this.icons, root, name))
-    this.writeTints(withOrWithout(this.iconTints, root, name === null ? null : tint))
+    this.kept.icons.change((icons) => withOrWithout(icons, root, name))
+    this.kept.iconTints.change((tints) => withOrWithout(tints, root, name === null ? null : tint))
   }
   applyIcon(root: string, name: string | null, tint?: string | null): string | null {
     const mine = this.tintOf(root)
@@ -189,16 +155,8 @@ export class DeviceView {
   private moveIcon(from: string, to: string) {
     const icon = this.icons[from]
     if (!icon || from === to) return
-    this.writeIcons({ ...without(this.icons, from), [to]: icon })
+    this.kept.icons.change((icons) => ({ ...without(icons, from), [to]: icon }))
     const tint = this.iconTints[from]
-    if (tint) this.writeTints({ ...without(this.iconTints, from), [to]: tint })
-  }
-  private writeIcons(next: Record<string, string>) {
-    this.kept.icons.value = next
-    this.kept.icons.write()
-  }
-  private writeTints(next: Record<string, string>) {
-    this.kept.iconTints.value = next
-    this.kept.iconTints.write()
+    if (tint) this.kept.iconTints.change((tints) => ({ ...without(tints, from), [to]: tint }))
   }
 }

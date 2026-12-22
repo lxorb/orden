@@ -10,10 +10,10 @@ const notes: Record<string, string> = {
 }
 const noteText = workspace.noteText.bind(workspace)
 beforeEach(() => {
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'home', name: 'Home', root: '/home' },
     { id: 'work', name: 'Work', root: '/work' },
-  ]
+  ])
   workspace.activeSpaceId = 'work'
   workspace.noteText = (path: string) => Promise.resolve(notes[path] ?? null)
 })

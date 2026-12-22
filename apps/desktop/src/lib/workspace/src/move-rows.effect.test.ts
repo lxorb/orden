@@ -42,7 +42,7 @@ beforeEach(async () => {
   disk.folders.add(ROOT).add(at('Box'))
   for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) disk.files.set(at(`${name}.md`), `# ${name}\n`)
   disk.files.set(at('Box/Inner.md'), '# Inner\n')
-  workspace.spaces = [{ id: 'work', name: 'Work', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: ROOT }])
   workspace.activeSpaceId = 'work'
   await workspace.loadTree()
   flushSync()

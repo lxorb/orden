@@ -25,7 +25,7 @@ beforeEach(async () => {
   one.reset()
   one.files.set(`${ROOT}/Plan.md`, '# Plan\n')
   one.folders.add(`${ROOT}/Work`)
-  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.undone.stack = []

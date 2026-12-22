@@ -27,6 +27,9 @@ describe('a space dropped for good', () => {
     const uni = { id: 'uni', name: 'Uni', root: 'C:\\Spaces\\Uni' }
     const ws = {
       spaces: [uni],
+      changeSpaces(make: (all: (typeof uni)[]) => (typeof uni)[]) {
+        ws.spaces = make(ws.spaces)
+      },
       activeSpaceId: null,
       tabs: [],
       tree: null,

@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { forgetKeptScrolls, holdScroll, keepsScroll, keptScroll, SCROLL_KEPT, scrollKeyOf } from './kept-scroll'
 import type { TabKind } from '@orden/contracts'
 import { settle } from '../../../../test/effects/settle'
 
+const started = () => import('./kept-scroll')
+const { SCROLL_KEPT, scrollKeyOf } = await started()
+let { holdScroll, keepsScroll, keptScroll } = await started()
+async function restart() {
+  vi.resetModules()
+  ;({ holdScroll, keepsScroll, keptScroll } = await started())
+}
 function scrolling(element: HTMLElement, height = 5000) {
   let top = 0
   Object.defineProperty(element, 'clientHeight', { configurable: true, get: () => 400 })
@@ -26,9 +32,9 @@ function scrollTo(element: HTMLElement, top: number) {
   element.scrollTop = top
   element.dispatchEvent(new Event('scroll'))
 }
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear()
-  forgetKeptScrolls()
+  await restart()
 })
 afterEach(() => {
   document.body.replaceChildren()
@@ -110,7 +116,7 @@ test('a scroll is kept across a restart', async () => {
   keeping.destroy()
   vi.runAllTimers()
   vi.useRealTimers()
-  forgetKeptScrolls()
+  await restart()
   expect(keptScroll('0:time:|section.time:0/div.body:0')).toBe(1500)
   const after = drawn('time')
   const again = keepsScroll(after.root, '0:time:')

@@ -64,11 +64,11 @@ beforeEach(async () => {
   one.folders.add('/spaces/Home')
   histories.length = 0
   vi.spyOn(prompt, 'choose').mockResolvedValue('file')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'home', name: 'Home', root: '/spaces/Home' },
     { id: 'uni', name: 'Uni', root: '/spaces/Uni' },
-  ]
+  ])
   await workspace.showSpace('work')
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')

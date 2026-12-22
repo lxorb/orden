@@ -35,10 +35,10 @@ test('the shared set on screen becomes the space on screen’s own', async () =>
   {
     const { workspace } = await run()
     await firstStart(workspace)
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'work', name: 'Work', root: '/spaces/Work' },
       { id: 'home', name: 'Home', root: '/spaces/Home' },
-    ]
+    ])
     workspace.activeSpaceId = 'work'
     await workspace.loadTree()
     await workspace.openEntry(PLAN)

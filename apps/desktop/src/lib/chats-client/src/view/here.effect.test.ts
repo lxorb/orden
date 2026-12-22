@@ -15,10 +15,10 @@ afterEach(() => {
   chatsView.query = ''
 })
 test('the Chats list holds the chats of the space worked in alone, and its search finds messages there alone (#2364)', async () => {
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'lab', name: 'Lab', root: '/spaces/Lab' },
     { id: 'home', name: 'Home', root: '/spaces/Home' },
-  ]
+  ])
   workspace.activeSpaceId = 'lab'
   const store = new FixtureChats('user:me')
   const me = [{ who: 'user:me' as const, name: 'Me', role: 'owner' as const }]

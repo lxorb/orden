@@ -39,6 +39,7 @@ const at = (path: string, children: unknown[] = []) => ({
 function store() {
   return {
     spaces: [{ id: 'w', name: 'Work', root: '/s/Work' }],
+    changeSpaces: () => undefined,
     activeSpaceId: 'h',
     tabs: [],
     tree: null,

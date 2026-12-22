@@ -28,7 +28,7 @@ const until = async (held: () => boolean) => {
   for (let tries = 0; !held() && tries < 1000; tries++) await later(5)
 }
 beforeEach(() => {
-  workspace.spaces = [{ id: 'a', name: 'A', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'a', name: 'A', root: '/space' }])
   workspace.activeSpaceId = 'a'
 })
 test('showing the archive mid search leaves only the new search writing its hits', async () => {

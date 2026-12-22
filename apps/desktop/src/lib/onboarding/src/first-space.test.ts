@@ -70,7 +70,7 @@ beforeEach(() => {
   notes.clear()
   made.length = 0
   localStorage.clear()
-  workspace.spaces = []
+  workspace.changeSpaces(() => [])
   workspace.activeSpaceId = null
   workspace.tree = null
   workspace.tabs = []

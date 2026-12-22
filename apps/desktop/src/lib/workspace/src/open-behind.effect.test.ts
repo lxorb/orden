@@ -46,7 +46,7 @@ beforeEach(async () => {
       hide: () => undefined,
     },
   })
-  workspace.spaces = [{ id: 'work', name: 'Work', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: ROOT }])
   workspace.activeSpaceId = 'work'
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   await workspace.loadTree()

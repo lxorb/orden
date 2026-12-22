@@ -1,27 +1,16 @@
 import { askSheet } from '@orden/contracts'
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { isBoolean, isRecord, isString, Kept, recordOf } from '../../platform/src/api'
 
-const KEPT = 'orden:export-choice'
-interface Kept {
-  id: string
-  optioned: Record<string, boolean>
-}
-function kept(): Kept {
-  const held = stored(KEPT)
-  if (!isRecord(held) || typeof held.id !== 'string') return { id: '', optioned: {} }
-  const optioned = isRecord(held.optioned) ? held.optioned : {}
-  return {
-    id: held.id,
-    optioned: Object.fromEntries(
-      Object.entries(optioned).filter((one): one is [string, boolean] => typeof one[1] === 'boolean'),
-    ),
-  }
-}
+const kept = new Kept('orden:export-choice', (saved) =>
+  isRecord(saved) && isString(saved.id)
+    ? { id: saved.id, optioned: recordOf(saved.optioned, isBoolean) }
+    : { id: '', optioned: {} },
+)
 class Picker {
   open = $state(false)
-  last = $state<Kept>(kept())
+  last = $state.raw(kept.value)
   show() {
-    this.last = kept()
+    this.last = kept.value
     this.open = true
     void askSheet('export')
   }
@@ -29,8 +18,8 @@ class Picker {
     this.open = false
   }
   keep(id: string, optioned: boolean) {
-    this.last = { id, optioned: { ...this.last.optioned, [id]: optioned } }
-    keepJson(KEPT, this.last)
+    kept.change((last) => ({ id, optioned: { ...last.optioned, [id]: optioned } }))
+    this.last = kept.value
   }
 }
 export const picker = new Picker()

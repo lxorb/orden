@@ -35,10 +35,10 @@ test('a set comes back on the tab it was left on when one before it has gone', a
   {
     const { workspace } = await run()
     await firstStart(workspace)
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'work', name: 'Work', root: '/spaces/Work' },
       { id: 'home', name: 'Home', root: '/spaces/Home' },
-    ]
+    ])
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
     await workspace.showSpace('work')

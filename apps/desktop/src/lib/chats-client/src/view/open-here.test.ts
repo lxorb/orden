@@ -16,7 +16,7 @@ test.each([false, true])(
     const a = { id: `a${archived}`, name: 'A', root: `/notes/A${archived}` }
     const b = { id: `b${archived}`, name: 'B', root: `/notes/B${archived}` }
     const path = `${a.root}/Team.chat`
-    workspace.spaces = [{ ...a }, { ...b }]
+    workspace.changeSpaces(() => [{ ...a }, { ...b }])
     await workspace.showSpace(a.id)
     openChat(path)
     const there = workspace.activeTabId

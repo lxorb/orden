@@ -15,11 +15,11 @@ afterEach(() => {
   for (const one of gone.splice(0)) one()
 })
 function drawn(): HTMLElement {
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'a', name: 'Home', root: '/a' },
     { id: 'b', name: 'Work', root: '/b' },
     { id: 'c', name: 'Club', root: '/c' },
-  ]
+  ])
   workspace.activeSpaceId = 'a'
   const into = document.createElement('div')
   document.body.append(into)
@@ -74,12 +74,12 @@ test('picking a space in the menu shows that space and shuts the menu', async ()
 })
 test('the menu lists your own spaces first, then a line, then the shared ones, each in its own order', async () => {
   const into = drawn()
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'a', name: 'Home', root: '/a' },
     { id: 'b', name: 'Work', root: '/b' },
     { id: 'c', name: 'Club', root: '/c' },
     { id: 'd', name: 'Desk', root: '/d' },
-  ]
+  ])
   workspace.sharedRoot = (root) => root === '/b' || root === '/d'
   gone.push(() => (workspace.sharedRoot = () => false))
   into.querySelector<HTMLButtonElement>('button.name')?.click()

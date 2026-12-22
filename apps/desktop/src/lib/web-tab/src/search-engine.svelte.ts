@@ -1,26 +1,27 @@
-import { heardElsewhere, isRecord, isString, keepJson, stored } from '../../platform/src/api'
+import { isRecord, isString, Kept } from '../../platform/src/api'
 import { SEARCH } from '@orden/scan/typed'
 import { engineById, engineHome, isEngineAddress } from '@orden/scan/engines'
 
-const KEY = 'orden:search-engine'
 export const CUSTOM = 'custom'
 interface Choice {
   id: string
   custom: string
 }
-function read(): Choice {
-  const kept = stored(KEY)
-  if (!isRecord(kept)) return { id: 'google', custom: '' }
+const FIRST: Choice = { id: 'google', custom: '' }
+function read(kept: unknown): Choice | null {
+  if (!isRecord(kept)) return null
   const custom = isString(kept.custom) && isEngineAddress(kept.custom) ? kept.custom.trim() : ''
   const id = isString(kept.id) ? kept.id : 'google'
   if (id === CUSTOM) return custom ? { id, custom } : { id: 'google', custom }
   return { id: engineById(id) ? id : 'google', custom }
 }
 class SearchEngine {
-  private choice = $state<Choice>(read())
-  private made = $state(isRecord(stored(KEY)))
+  private readonly kept = new Kept('orden:search-engine', read)
+  private get choice(): Choice {
+    return this.kept.value ?? FIRST
+  }
   get chosen(): boolean {
-    return this.made
+    return this.kept.value !== null
   }
   get id(): string {
     return this.choice.id
@@ -37,22 +38,12 @@ class SearchEngine {
   }
   choose(id: string) {
     if (id === CUSTOM ? !this.choice.custom : !engineById(id)) return
-    this.write({ ...this.choice, id })
+    this.kept.change((choice) => ({ ...(choice ?? FIRST), id }))
   }
   setCustom(url: string): boolean {
     if (!isEngineAddress(url)) return false
-    this.write({ id: CUSTOM, custom: url.trim() })
+    this.kept.change(() => ({ id: CUSTOM, custom: url.trim() }))
     return true
-  }
-  heard() {
-    this.choice = read()
-    this.made = isRecord(stored(KEY))
-  }
-  private write(next: Choice) {
-    this.choice = next
-    this.made = true
-    keepJson(KEY, next)
   }
 }
 export const searchEngine = new SearchEngine()
-heardElsewhere([KEY], () => searchEngine.heard())

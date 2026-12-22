@@ -34,7 +34,7 @@ async function space(folds: boolean) {
   one.folds = folds
   one.files.set(`${ROOT}/Plan.md`, '# Plan\n')
   answeredCase(ROOT, folds)
-  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.panel = 'tree'

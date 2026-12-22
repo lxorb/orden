@@ -212,6 +212,29 @@ describe('a note asked about again', () => {
     expect(record.clashes.map((one) => [one.path, one.theirs])).toEqual([['/Work/Goals.md', 'and more']])
   })
 })
+describe('two windows at once', () => {
+  const kept = () => (JSON.parse(stored()) as { clashes: Clash[] }).clashes.map((one) => one.path)
+  const mine = { ...aClash('/Work/Mine.md'), id: 'mine' }
+  const theirs = { ...aClash('/Work/Theirs.md'), id: 'theirs' }
+  const theyWrite = (clashes: Clash[]) => localStorage.setItem(KEY, JSON.stringify({ clashes }))
+  test('a note the other window found waiting is kept when this one finds another', () => {
+    theyWrite([theirs])
+    record.clash(mine)
+    expect(kept()).toEqual(['/Work/Theirs.md', '/Work/Mine.md'])
+  })
+  test('and when this one settles its own', () => {
+    held([mine])
+    theyWrite([mine, theirs])
+    record.forget(mine.path)
+    expect(kept()).toEqual(['/Work/Theirs.md'])
+  })
+  test('and one the other window settled does not come back', () => {
+    held([mine, theirs])
+    theyWrite([mine])
+    record.clash({ ...mine, version: 3 })
+    expect(kept()).toEqual(['/Work/Mine.md'])
+  })
+})
 describe('signing out', () => {
   test('takes the other device’s words off this one', () => {
     record.clash(aClash('Plan.md'))

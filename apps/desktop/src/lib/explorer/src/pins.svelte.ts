@@ -1,38 +1,25 @@
-import { heardElsewhere, movedTo, samePath, keepJson, stored, stringList } from '../../platform/src/api'
+import { Kept, movedTo, samePath, stringList } from '../../platform/src/api'
 
-const PINNED = 'orden:explorer-pinned'
-const read = (): string[] => stringList(stored(PINNED)) ?? []
+const once = (list: string[]): string[] =>
+  list.filter((one, at) => list.findIndex((other) => samePath(other, one)) === at)
 class Pins {
-  list = $state<string[]>(read())
-  constructor() {
-    heardElsewhere([PINNED], () => (this.list = read()))
+  private readonly kept = new Kept('orden:explorer-pinned', (saved) => stringList(saved) ?? [])
+  get list(): string[] {
+    return this.kept.value
   }
   has(path: string): boolean {
     return this.list.some((one) => samePath(one, path))
   }
   pin(path: string) {
-    if (this.has(path)) return
-    this.keep([...this.list, path])
+    if (!this.has(path)) this.kept.change((list) => once([...list, path]))
   }
   unpin(path: string) {
-    this.keep(this.list.filter((one) => !samePath(one, path)))
+    this.kept.change((list) => list.filter((one) => !samePath(one, path)))
   }
   moved(from: string, to: string) {
-    const held = read()
-    const now: string[] = []
-    for (const one of held) {
-      const there = movedTo(one, from, to) ?? one
-      if (!now.some((kept) => samePath(kept, there))) now.push(there)
-    }
-    if (now.length === held.length && now.every((one, at) => one === held[at])) {
-      this.list = held
-      return
-    }
-    this.keep(now)
-  }
-  private keep(list: string[]) {
-    this.list = list
-    keepJson(PINNED, list)
+    this.kept.reread()
+    if (this.list.every((one) => movedTo(one, from, to) === null)) return
+    this.kept.change((list) => once(list.map((one) => movedTo(one, from, to) ?? one)))
   }
 }
 export const pins = new Pins()

@@ -24,10 +24,10 @@ function boardInB(nodes: unknown[] = []) {
 }
 beforeEach(() => {
   vi.restoreAllMocks()
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'a', name: 'A', root: '/home/me/A' },
     { id: 'b', name: 'B', root: '/home/me/B' },
-  ]
+  ])
   workspace.activeSpaceId = 'a'
 })
 test('a card turned into a note points at it relative to the canvas space', async () => {

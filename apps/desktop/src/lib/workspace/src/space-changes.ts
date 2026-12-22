@@ -30,13 +30,18 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
   if (!ws.spaces.some((space) => samePath(space.root, created.path))) {
     const asked = name.trim()
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
-    const space: Space = { id: identifier(), name: shown, root: created.path }
-    ws.spaces = [...ws.spaces, space]
+    const space = listedAt(ws, shown, created.path)
     windows.say('spaces-again')
     if (ws.activeSpaceId) ws.persist()
     else await selectSpace(ws, space.id)
   }
   return created.path
+}
+function listedAt(ws: HoldsSpaces, name: string, root: string): Space {
+  const made = { id: identifier(), name, root }
+  const at = (all: readonly Space[]) => all.find((one) => samePath(one.root, root))
+  ws.changeSpaces((all) => (at(all) ? all : [...all, made]))
+  return at(ws.spaces) ?? made
 }
 async function heldByAnother(name: string): Promise<boolean> {
   const who = account.user?.id ?? null
@@ -61,9 +66,7 @@ export async function addSpace(ws: HoldsSpaces, name: string) {
   }).catch(() => null)
   if (!created) return
   forgetHome(created.path)
-  const listed = ws.spaces.find((one) => samePath(one.root, created.path))
-  const space: Space = listed ?? { id: identifier(), name: created.name, root: created.path }
-  if (!listed) ws.spaces = [...ws.spaces, space]
+  const space = listedAt(ws, created.name, created.path)
   windows.say('spaces-again')
   await selectSpace(ws, space.id)
   return space
@@ -80,7 +83,9 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
     }).catch(() => null)
     if (!renamed) return
     const from = space.root
-    ws.spaces = ws.spaces.map((one) => (one.id === id ? { ...one, name: renamed.name, root: renamed.path } : one))
+    ws.changeSpaces((all) =>
+      all.map((one) => (one.id === id ? { ...one, name: renamed.name, root: renamed.path } : one)),
+    )
     if (ws.archivedSpaces.has(from)) {
       ws.archivedSpaces.set(from, false)
       ws.archivedSpaces.set(renamed.path, true)
@@ -133,7 +138,7 @@ export async function dropSpace(ws: HoldsSpaces, id: string) {
 async function spaceGone(ws: HoldsSpaces, space: Space, back?: string) {
   const id = space.id
   await ws.fileGone(space.root, 'space', back)
-  ws.spaces = ws.spaces.filter((entry) => entry.id !== id)
+  ws.changeSpaces((all) => all.filter((entry) => entry.id !== id))
   spaceDeleted(space.root, back)
   ws.archivedSpaces.set(space.root, false)
   const fetched =

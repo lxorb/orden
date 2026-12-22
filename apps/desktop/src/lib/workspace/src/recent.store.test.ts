@@ -10,7 +10,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 test('the recent list is the notes in a space', () => {
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.device.remember('/downloads/Outside.md')
   workspace.device.remember('/space/One.md')
   expect(workspace.recent).toEqual(['/space/One.md'])

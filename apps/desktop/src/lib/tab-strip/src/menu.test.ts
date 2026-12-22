@@ -13,7 +13,7 @@ function labels(one: Tab): string[] {
   return tabMenu(one, workspace.panes.focusedId).flatMap((row) => (row ? [row.label] : []))
 }
 beforeEach(() => {
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
   workspace.activeSpaceId = 's'
 })
 describe('Show in the file list', () => {

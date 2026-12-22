@@ -90,7 +90,6 @@ export interface Tidying {
   readonly every?: number
 }
 export function startAutoTidy({ now = Date.now, every = 60_000 }: Tidying = {}): () => void {
-  seen.read()
   const stopWatching = watch(now)
   const tidy = () => void sweep(now())
   const back = () => {

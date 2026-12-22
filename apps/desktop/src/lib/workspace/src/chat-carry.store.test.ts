@@ -51,11 +51,11 @@ beforeEach(async () => {
   for (const root of [SHARED, OWNERS, MINE]) one.folders.add(root)
   one.files.set(POINTER, chatText({ v: 1, chat: CHAT }))
   one.files.set(`${SHARED}/Plan.md`, '# Plan\n')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'team', name: 'Team', root: SHARED },
     { id: 'lab', name: 'Lab', root: OWNERS },
     { id: 'mine', name: 'Mine', root: MINE },
-  ]
+  ])
   workspace.activeSpaceId = 'team'
   workspace.tabs = []
   workspace.undone.stack = []

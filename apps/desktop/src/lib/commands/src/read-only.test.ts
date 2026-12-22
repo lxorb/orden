@@ -55,10 +55,10 @@ describe('the note in front', () => {
       { id: 'theirs', name: 'Theirs', root: SPACE },
       { id: 'mine', name: 'Mine', root: '/Mine' },
     ])
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'theirs', name: 'Theirs', root: SPACE },
       { id: 'mine', name: 'Mine', root: '/Mine' },
-    ]
+    ])
     const commands = appCommands()
     return {
       renames: commands.some((one) => one.id === 'rename' && one.disabled !== true),

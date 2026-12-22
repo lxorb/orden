@@ -28,10 +28,10 @@ const { serveLinks } = await import('../src/lib/link-index/src/api')
 serveLinks({ search: (await import('../src/lib/search/src/api')).searchSpace })
 beforeEach(() => {
   searched.length = 0
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'a', name: 'A', root: '/A' },
     { id: 'b', name: 'B', root: '/B' },
-  ]
+  ])
   workspace.activeSpaceId = 'b'
 })
 const read = (text: string) => readingHtml({ text, path: '/A/Note.md' }, 'light', true)

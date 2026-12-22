@@ -44,7 +44,7 @@ function labels(entry: Entry): string[] {
 }
 beforeEach(() => {
   hiddenKinds.hidden = []
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
   workspace.activeSpaceId = 's'
   workspace.tree = tree
   workspace.clearSelection()

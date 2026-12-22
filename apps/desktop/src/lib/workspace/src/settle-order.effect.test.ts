@@ -26,9 +26,9 @@ async function opened(mode: string) {
   for (const name of ['Alpha', 'Bravo', 'Charlie', 'Delta']) disk.files.set(at(`${name}.md`), `# ${name}\n`)
   localStorage.clear()
   localStorage.setItem(SORT_KEY, JSON.stringify({ [ROOT]: { mode, account: null, sent: true } }))
-  workspace.sorting.reread()
+  window.dispatchEvent(new StorageEvent('storage', { key: SORT_KEY }))
   workspace.arranged.forget(ROOT)
-  workspace.spaces = [{ id: 'work', name: 'Work', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: ROOT }])
   workspace.activeSpaceId = 'work'
   await workspace.loadTree()
   flushSync()

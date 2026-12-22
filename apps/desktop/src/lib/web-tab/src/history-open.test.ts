@@ -12,7 +12,7 @@ describe('History asked for in one space while another holds it', () => {
   for (const archived of [false, true]) {
     test(`opens here and leaves the other's alone${archived ? ', that space archived' : ''}`, async () => {
       workspace.tabs = []
-      workspace.spaces = [{ ...A }, { ...B }]
+      workspace.changeSpaces(() => [{ ...A }, { ...B }])
       workspace.archivedSpaces.set(A.root, false)
       await workspace.showSpace(A.id)
       workspace.openBlank('In A', '# A')

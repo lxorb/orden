@@ -64,10 +64,10 @@ beforeEach(async () => {
   disk.files.set(IDEA, '# Idea\n')
   disk.files.set(NOTE, '![p](../pics/p.png)\n')
   disk.files.set(`${ROOT}/pics/p.png`, 'png')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 's', name: 'Notes', root: ROOT },
     { id: 'h', name: 'Home', root: HOME },
-  ]
+  ])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.undone.stack = []

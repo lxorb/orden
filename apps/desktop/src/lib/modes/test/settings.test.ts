@@ -45,7 +45,8 @@ vi.mock('../../spelling/src/api', () => ({
 }))
 const KEY = 'orden:modes'
 type Modes = typeof import('../src/api').modes
-let heard: (event: { key: string }) => void = () => undefined
+const hearing: ((event: { key: string }) => void)[] = []
+const heard = (event: { key: string }) => hearing.forEach((one) => one(event))
 const settled = async () => {
   for (let at = 0; at < 3; at++) await vi.dynamicImportSettled()
 }
@@ -123,10 +124,9 @@ beforeEach(() => {
     return new Response(JSON.stringify({ settings: said.account }))
   })
   vi.stubGlobal('window', {
-    addEventListener: (_type: string, listener: typeof heard) => {
-      heard = listener
-    },
+    addEventListener: (_type: string, listener: typeof heard) => void hearing.push(listener),
   })
+  hearing.length = 0
   said.account = {}
   said.sent.length = 0
   said.told.length = 0

@@ -23,8 +23,9 @@ import {
   isString,
   keepJson,
   Kept,
+  type KeptBySpace,
+  type Folded,
   meet,
-  merged,
   mimeOfPath,
   nameFault,
   nameFromContent,
@@ -42,6 +43,7 @@ import {
   secrets,
   sha256,
   Shared,
+  SharedBySpace,
   shownName,
   spaceOf,
   stands,
@@ -54,6 +56,7 @@ import {
   waited,
   within,
   withinSpace,
+  without,
   withOrWithout,
   wordsHash,
   WRITES,
@@ -279,10 +282,9 @@ describe('what this machine keeps', () => {
     const heard = vi.fn()
     const spaces = new Kept('spaces', (saved) => recordOf(saved, isString), heard)
     const list = new Kept('list', (saved) => stringList(saved) ?? [])
-    spaces.value = { a: 'mine', gone: 'soon' }
-    spaces.write()
-    list.value = ['mine']
-    list.write()
+    spaces.change(() => ({ a: 'mine', gone: 'soon' }))
+    list.change(() => ['mine'])
+    expect(heard).not.toHaveBeenCalled()
     elsewhere('spaces', { a: 'mine', gone: 'soon', b: 'theirs' })
     expect(heard).toHaveBeenCalledTimes(1)
     expect(spaces.value).toEqual({ a: 'mine', gone: 'soon', b: 'theirs' })
@@ -290,21 +292,102 @@ describe('what this machine keeps', () => {
     expect(heard).toHaveBeenCalledTimes(1)
     memory.set('spaces', JSON.stringify({ a: 'mine', gone: 'soon', b: 'theirs', c: 'unheard' }))
     memory.set('list', JSON.stringify(['mine', 'theirs']))
-    spaces.value = { a: 'changed', b: 'theirs' }
-    spaces.write()
+    spaces.change((held) => ({ ...without(held, 'gone'), a: 'changed' }))
     expect(stored('spaces')).toEqual({ a: 'changed', b: 'theirs', c: 'unheard' })
-    list.value = [...list.value, 'more']
-    list.write()
+    list.change((held) => [...held, 'more'])
     expect(stored('list')).toEqual(['mine', 'theirs', 'more'])
     expect(list.value).toEqual(['mine', 'theirs', 'more'])
   })
-  test('three ways meet: what changed here wins, what changed there stays', () => {
-    expect(merged({ a: 1 }, { a: 1 }, { a: 2 })).toEqual({ a: 2 })
-    expect(merged<Record<string, number>>({ a: 1, b: 1 }, { a: 1 }, { a: 2, c: 3 })).toEqual({ a: 2, b: 1, c: 3 })
-    expect(merged<Record<string, number>>({}, { a: 1, b: 1 }, { a: 1, b: 2 })).toEqual({})
-    expect(merged(['x', 'y'], ['x'], ['x', 'z'])).toEqual(['x', 'z', 'y'])
-    expect(merged(['y'], ['x', 'y'], ['x', 'y', 'z'])).toEqual(['y', 'z'])
-    expect(merged('mine', 'base', 'theirs')).toBe('mine')
+  test('a change that waits is made again on what storage holds by then, and one refused stays until another window writes', async () => {
+    const settled = new Kept('settled', (saved) => stringList(saved) ?? [], undefined, 1)
+    settled.change((held) => [...held, 'mine'])
+    expect(settled.value).toEqual(['mine'])
+    expect(memory.has('settled')).toBe(false)
+    memory.set('settled', '["theirs"]')
+    await vi.waitFor(() => expect(stored('settled')).toEqual(['theirs', 'mine']))
+    const refused = vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+      throw new Error('full')
+    })
+    const list = new Kept('list', (saved) => stringList(saved) ?? [])
+    list.change((held) => [...held, 'refused'])
+    expect(refused).toHaveBeenCalledTimes(1)
+    expect(memory.has('list')).toBe(false)
+    list.change((held) => [...held, 'taken'])
+    expect(stored('list')).toEqual(['refused', 'taken'])
+    refused.mockImplementationOnce(() => {
+      throw new Error('full')
+    })
+    list.change((held) => [...held, 'lost'])
+    memory.set('list', '["theirs"]')
+    list.change((held) => [...held, 'mine'])
+    expect(stored('list')).toEqual(['theirs', 'mine'])
+  })
+  test('a change is the only way to write one, and a store by space shows no map of them', () => {
+    expectTypeOf<keyof Kept<string[]>>().toEqualTypeOf<'value' | 'reread' | 'change'>()
+    expectTypeOf<Pick<Kept<number>, 'value'>>().toEqualTypeOf<{ readonly value: number }>()
+    expectTypeOf<keyof KeptBySpace<Folded>>().toEqualTypeOf<'spaceMoved' | 'forget'>()
+    expectTypeOf<keyof SharedBySpace<object>>().toEqualTypeOf<'spaceMoved' | 'forget'>()
+  })
+  test('what a write takes up from another window is heard once, and a change inside a change is refused', () => {
+    const heard = vi.fn()
+    const list = new Kept('list', (saved) => stringList(saved) ?? [], heard)
+    memory.set('list', '["theirs"]')
+    list.change((held) => [...held, 'mine'])
+    list.reread()
+    expect(list.value).toEqual(['theirs', 'mine'])
+    expect(heard).toHaveBeenCalledTimes(1)
+    const inside = () =>
+      list.change((held) => {
+        list.change((now) => [...now, 'inner'])
+        return [...held, 'outer']
+      })
+    expect(inside).toThrow('list was changed inside a change of it')
+    expect(stored('list')).toEqual(['theirs', 'mine', 'inner'])
+  })
+  test('a store by space makes each change on the space storage holds, and tells what changed', async () => {
+    const pushed: string[] = []
+    const changed = vi.fn()
+    class Names extends SharedBySpace<{ names: string[] }> {
+      constructor() {
+        super(
+          'names',
+          (one) => ({ names: stringList(one.names) ?? [] }),
+          { names: [] },
+          {
+            fold: (theirs, mine) => ({ names: [...theirs.names, ...mine.names] }),
+            same: (one, other) => one.names.join() === other.names.join(),
+          },
+          { changed },
+        )
+      }
+      of = (root: string) => this.held(root).names
+      add = (root: string, name: string) => this.mine(root, ({ names }) => ({ names: [...new Set([...names, name])] }))
+      adopt = (root: string, names: string[], account: string) => this.meets(root, { names }, account)
+      sent = (root: string, names: string[]) => this.landed(root, { names })
+      protected push(root: string) {
+        pushed.push(root)
+        return Promise.resolve()
+      }
+    }
+    const [here, there] = [new Names(), new Names()]
+    here.add('/a', 'one')
+    there.add('/a', 'two')
+    expect(stored('names')).toEqual({ '/a': { names: ['one', 'two'], account: null, sent: false } })
+    expect([pushed, changed.mock.calls.length]).toEqual([['/a', '/a'], 3])
+    there.add('/a', 'two')
+    expect([pushed.length, changed.mock.calls.length]).toEqual([2, 3])
+    expect(here.adopt('/a', ['three'], 'me')).toBe(true)
+    expect(here.of('/a')).toEqual(['three', 'one', 'two'])
+    here.sent('/a', ['three'])
+    expect(stored('names')).toEqual({ '/a': { names: ['three', 'one', 'two'], account: 'me', sent: false } })
+    here.sent('/a', ['three', 'one', 'two'])
+    expect(there.adopt('/a', ['four'], 'me')).toBe(false)
+    expect(there.of('/a')).toEqual(['four'])
+    here.spaceMoved('/a', '/b')
+    there.add('/b', 'five')
+    expect(stored('names')).toEqual({ '/b': { names: ['four', 'five'], account: 'me', sent: false } })
+    here.forget('/b')
+    expect(stored('names')).toEqual({})
   })
   test('without storage nothing is kept and nothing throws', () => {
     vi.stubGlobal('localStorage', undefined)

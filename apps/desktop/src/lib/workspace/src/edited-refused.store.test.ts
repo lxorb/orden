@@ -36,7 +36,7 @@ async function opened(words: string) {
   d.reset()
   d.folders.add(ROOT)
   d.files.set(PATH, words)
-  workspace.spaces = [{ id: 'one', name: 'One', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   workspace.tabs = []
   await workspace.loadTree()

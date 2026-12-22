@@ -33,7 +33,7 @@ beforeEach(async () => {
   one.files.set(`${ROOT}/Idea.md`, '# Idea\n')
   one.files.set(`${ROOT}/Work/Notes.md`, '# Notes\n')
   one.folders.add(`${ROOT}/Work`)
-  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.panel = 'tree'
@@ -351,10 +351,10 @@ describe('a move into another space', () => {
     const HOME = '/home'
     disk.current?.folders.add(HOME)
     disk.current?.files.set(`${ROOT}/Work/Old.md`, '# Old\n')
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 's', name: 'Notes', root: ROOT },
       { id: 'h', name: 'Home', root: HOME },
-    ]
+    ])
     await workspace.archive.change(ROOT, ['Work/Old.md', 'Idea.md'], [])
     await workspace.move(`${ROOT}/Work`, HOME)
     await workspace.move(`${ROOT}/Idea.md`, HOME)
@@ -368,10 +368,10 @@ describe('a move into another space', () => {
     const HOME = '/home'
     disk.current?.folders.add(HOME)
     disk.current?.folders.add(`${ROOT}/Work/Deep`)
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 's', name: 'Notes', root: ROOT },
       { id: 'h', name: 'Home', root: HOME },
-    ]
+    ])
     for (const root of [ROOT, HOME]) {
       workspace.excluded.forget(root)
       workspace.folderIcons.forget(root)

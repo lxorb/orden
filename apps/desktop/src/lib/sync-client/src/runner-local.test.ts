@@ -103,7 +103,7 @@ describe('the engine kept signed out', () => {
   })
   test('waits five minutes for its next pass only once a space’s folder could be listed', async () => {
     const { workspace } = await import('../../workspace/src/api')
-    workspace.spaces = [{ id: 'w1', name: 'Notes', root: '/Spaces/Notes' }]
+    workspace.changeSpaces(() => [{ id: 'w1', name: 'Notes', root: '/Spaces/Notes' }])
     folder.listed = null
     waits.length = 0
     try {
@@ -117,7 +117,7 @@ describe('the engine kept signed out', () => {
     } finally {
       folder.listed = []
       await runner.stop()
-      workspace.spaces = []
+      workspace.changeSpaces(() => [])
     }
   })
   test('follows a space whose folder moved before the page ran, keeping its ids (#552)', async () => {
@@ -151,7 +151,7 @@ describe('the engine kept signed out', () => {
     const { noteRootsMoved, rootsMoved } = await import('../../workspace/src/roots-moved')
     noteRootsMoved([{ from: '/Vault/Notes', to: '/Spaces/Notes' }])
     const { workspace } = await import('../../workspace/src/api')
-    workspace.spaces = [{ id: 'w9', name: 'Notes', root: '/Spaces/Notes' }]
+    workspace.changeSpaces(() => [{ id: 'w9', name: 'Notes', root: '/Spaces/Notes' }])
     try {
       await runner.startLocal()
       await new Promise((settle) => setTimeout(settle, 50))
@@ -160,7 +160,7 @@ describe('the engine kept signed out', () => {
       expect(rootsMoved()).toEqual([])
     } finally {
       await runner.stop()
-      workspace.spaces = []
+      workspace.changeSpaces(() => [])
       stores.delete('local')
     }
   })
@@ -190,7 +190,7 @@ describe('the engine kept signed out', () => {
       put('meta', { key: 'first:local-4', value: 1 }),
     ])
     const { workspace } = await import('../../workspace/src/api')
-    workspace.spaces = []
+    workspace.changeSpaces(() => [])
     const kept = async () => {
       const store = local.open()
       const [space] = await store.read([get('spaces', 'local-4')])
@@ -202,14 +202,14 @@ describe('the engine kept signed out', () => {
       await runner.startLocal()
       await runner.passNow()
       expect(await kept()).toEqual({ space: '/Drive/Notes', entry: id, mount: 'drive' })
-      workspace.spaces = [{ id: 'w4', name: 'Notes', root: '/Drive/Notes' }]
+      workspace.changeSpaces(() => [{ id: 'w4', name: 'Notes', root: '/Drive/Notes' }])
       await runner.passNow()
       expect(await kept()).toEqual({ space: '/Drive/Notes', entry: id, mount: 'drive' })
       await runner.forget('/Drive/Notes')
       expect(await kept()).toEqual({ space: undefined, entry: undefined, mount: undefined })
     } finally {
       await runner.stop()
-      workspace.spaces = []
+      workspace.changeSpaces(() => [])
       stores.delete('local')
     }
   })
@@ -224,7 +224,7 @@ describe('the engine kept signed out', () => {
         put('spaces', { space_id: 'local-7', root: '/Spaces/Ideas', cursor: 1, role: 'owner', store: null }),
       ])
     const { workspace } = await import('../../workspace/src/api')
-    workspace.spaces = [{ id: 'w7', name: 'Ideas', root: '/Spaces/Ideas' }]
+    workspace.changeSpaces(() => [{ id: 'w7', name: 'Ideas', root: '/Spaces/Ideas' }])
     try {
       await runner.startLocal()
       await runner.passNow()
@@ -236,7 +236,7 @@ describe('the engine kept signed out', () => {
       ])
     } finally {
       await runner.stop()
-      workspace.spaces = []
+      workspace.changeSpaces(() => [])
       stores.delete('local')
     }
   })

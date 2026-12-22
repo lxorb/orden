@@ -37,16 +37,16 @@ beforeEach(() => {
   watching.stops = 0
   account.user = null
   sync.version = 1
-  workspace.spaces = []
+  workspace.changeSpaces(() => [])
 })
 describe('the watch of the spaces', () => {
   test('signed out it runs, once, and follows the spaces', async () => {
     const watch = new TheWatch()
-    workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+    workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
     watch.settle()
     await settle()
     expect(watching.roots).toEqual([['/s']])
-    workspace.spaces = [...workspace.spaces, { id: 'T', name: 't', root: '/t' }]
+    workspace.changeSpaces(() => [...workspace.spaces, { id: 'T', name: 't', root: '/t' }])
     watch.settle()
     await settle()
     expect(watching.roots).toEqual([['/s'], ['/s', '/t']])
@@ -55,10 +55,10 @@ describe('the watch of the spaces', () => {
     expect(watching.roots.length).toBe(2)
   })
   test('the engine has it signed in, and it comes back when the engine lets go', async () => {
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'S', name: 's', root: '/s' },
       { id: 'T', name: 't', root: '/t' },
-    ]
+    ])
     const watch = new TheWatch()
     const stop = onUnwatched(() => watch.letGoOfByEngine())
     account.user = { id: 'u', syncVersion: 2 } as NonNullable<typeof account.user>
@@ -80,7 +80,7 @@ describe('the watch of the spaces', () => {
     stop()
   })
   test('the engine letting go in another window is heard here', async () => {
-    workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+    workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
     const said: Record<string, () => void> = {}
     const line = {
       say: (kind: string) => said[kind]?.(),
@@ -101,10 +101,10 @@ describe('the watch of the spaces', () => {
   })
   test('a space Orden keeps is not handed to the watcher, so the folders beside it are still watched', async () => {
     const watch = new TheWatch()
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'S', name: 's', root: '/s' },
       { id: 'K', name: 'K', root: '/n/.orden/K/K' },
-    ]
+    ])
     watch.settle()
     await settle()
     expect(watching.roots).toEqual([['/s']])
@@ -125,7 +125,7 @@ describe('the link index of a watched space', () => {
     await heardNews({ root: '/t', changes: [], scan: false, gone: false, unwatched: 'folders' })
     focus.dispatchEvent(new Event('focus'))
     expect(caught).toEqual(['/s', '/t'])
-    workspace.spaces = [{ id: 'U', name: 'u', root: '/u' }]
+    workspace.changeSpaces(() => [{ id: 'U', name: 'u', root: '/u' }])
     new TheWatch().settle()
     await settle()
     focus.dispatchEvent(new Event('focus'))

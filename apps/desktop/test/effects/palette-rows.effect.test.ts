@@ -72,7 +72,7 @@ let target: HTMLElement
 beforeEach(() => {
   notes.clear()
   notes.set('/space/One.md', '# One')
-  workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   target = document.createElement('div')

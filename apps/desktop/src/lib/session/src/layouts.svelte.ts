@@ -33,18 +33,15 @@ export class Layouts {
     const clean = name.trim().slice(0, LONGEST_NAME)
     if (!clean) return
     const kept: Saved = { name: clean, layout: withoutText(layout) }
-    const rest = this.all.filter((one) => one.name !== clean)
-    if (rest.length >= MOST) return
-    this.write([...rest, kept].sort((a, b) => a.name.localeCompare(b.name)))
+    this.keeping.change((all) => {
+      const rest = all.filter((one) => one.name !== clean)
+      return rest.length >= MOST ? all : [...rest, kept].sort((a, b) => a.name.localeCompare(b.name))
+    })
   }
   remove(name: string) {
-    this.write(this.all.filter((one) => one.name !== name))
+    this.keeping.change((all) => all.filter((one) => one.name !== name))
   }
   of(name: string): Layout | null {
     return this.all.find((one) => one.name === name)?.layout ?? null
-  }
-  private write(all: Saved[]) {
-    this.keeping.value = all
-    this.keeping.write()
   }
 }

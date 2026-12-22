@@ -6,12 +6,14 @@ import {
   within,
   joinPath,
   isRecord,
+  type Folded,
   spacesOf,
   Kept,
+  KeptBySpace,
   without,
   withOrWithout,
 } from '../../platform/src/api'
-import { carried, type Moving, moving } from '../../file-ops/src/api'
+import { carriedKeys, type Moving, moving, rekeyed } from '../../file-ops/src/api'
 
 export const STORAGE_KEY = 'orden:item-meta'
 const BURIED_KEY = 'orden:item-meta-buried'
@@ -20,7 +22,7 @@ export interface Describing {
   describedIn(root: string): Readonly<Record<string, ItemMeta>> | null
   describe(root: string, patches: Readonly<Record<string, MetaPatch>>): Promise<string[] | null>
 }
-interface Held {
+interface Held extends Folded {
   items: Record<string, ItemMeta>
   unsent: Record<string, MetaPatch>
   adopted: boolean
@@ -81,42 +83,29 @@ function itemsUnder(items: Record<string, ItemMeta>, at: string, root: string) {
   }
   return out
 }
-const EMPTY: Held = { items: {}, unsent: {}, adopted: false, moved: false }
-export class ItemMetaStore {
-  private keeping = new Kept(STORAGE_KEY, read)
+const EMPTY: Held = { items: {}, unsent: {}, adopted: false, moved: false, account: null }
+export class ItemMetaStore extends KeptBySpace<Held> {
   private buried = new Kept(BURIED_KEY, buriedOf)
-  private get spaces() {
-    return this.keeping.value
-  }
-  private set spaces(value) {
-    this.keeping.value = value
-  }
   private describing: Describing | null = null
   private hearing: ((path: string) => void)[] = []
-  constructor(private readonly rootOf: (path: string | null) => string | null) {}
-  reread() {
-    this.keeping.reread()
-  }
-  private kept(root: string): Held {
-    return this.spaces[root] ?? EMPTY
+  constructor(private readonly rootOf: (path: string | null) => string | null) {
+    super(STORAGE_KEY, read, EMPTY)
   }
   itemsOf(root: string): Record<string, ItemMeta> {
-    return this.kept(root).items
+    return this.held(root).items
   }
   of(path: string, root = this.rootOf(path)): ItemMeta | null {
     if (root === null) return null
-    return this.kept(root).items[relativeTo(root, path)] ?? null
+    return this.held(root).items[relativeTo(root, path)] ?? null
   }
-  valueOf(path: string, key: string, root = this.rootOf(path)): string | null {
+  override valueOf(path: string, key: string, root = this.rootOf(path)): string | null {
     return this.of(path, root)?.[key] ?? null
   }
   movedFromText(root: string): boolean {
-    return this.kept(root).moved
+    return this.held(root).moved
   }
   markMoved(root: string) {
-    if (this.kept(root).moved) return
-    this.spaces = { ...this.spaces, [root]: { ...this.kept(root), moved: true } }
-    this.write()
+    this.alter(root, (held) => ({ ...held, moved: true }))
   }
   set(path: string, patch: MetaPatch, root = this.rootOf(path)): void {
     if (root === null) return
@@ -125,22 +114,22 @@ export class ItemMetaStore {
     this.setMany(root, { [at]: patch })
   }
   setMany(root: string, patches: Readonly<Record<string, MetaPatch>>): void {
-    const held = this.kept(root)
-    let items = held.items
-    let unsent = held.unsent
-    const touched: string[] = []
-    for (const [at, patch] of Object.entries(patches)) {
-      const next = patched(items[at], patch)
-      if (sameMeta(next, items[at])) continue
-      touched.push(at)
-      items = withOrWithout(items, at, next ?? null)
-      unsent = { ...unsent, [at]: merged(unsent[at], patch) }
-    }
+    let touched: string[] = []
+    this.alter(root, (held) => {
+      let { items, unsent } = held
+      touched = []
+      for (const [at, patch] of Object.entries(patches)) {
+        const next = patched(items[at], patch)
+        if (sameMeta(next, items[at])) continue
+        touched.push(at)
+        items = withOrWithout(items, at, next ?? null)
+        unsent = { ...unsent, [at]: merged(unsent[at], patch) }
+      }
+      return touched.length ? { ...held, items, unsent } : held
+    })
     if (!touched.length) return
-    this.spaces = { ...this.spaces, [root]: { ...held, items, unsent } }
-    this.write()
     this.told(root, touched)
-    void this.send(root)
+    this.soon(root)
   }
   hear(heard: (path: string) => void): () => void {
     this.hearing = [...this.hearing, heard]
@@ -162,47 +151,42 @@ export class ItemMetaStore {
   }
   async fromEngine(root: string): Promise<void> {
     if (!this.describes(root)) return
-    const held = this.kept(root)
-    if (!held.adopted) {
+    this.alter(root, (held) => {
+      if (held.adopted) return held
       const unsent = { ...held.unsent }
       for (const [at, meta] of Object.entries(held.items)) {
         unsent[at] = merged(whole(meta), unsent[at] ?? {})
       }
-      this.spaces = { ...this.spaces, [root]: { ...held, unsent, adopted: true } }
-      this.write()
-    }
-    await this.send(root)
+      return { ...held, unsent, adopted: true }
+    })
+    await this.push(root)
     const heard = this.describing?.describedIn(root) ?? null
     if (heard === null) return
-    const now = this.kept(root)
-    let items: Record<string, ItemMeta> = { ...heard }
-    for (const [at, patch] of Object.entries(now.unsent)) {
-      items = withOrWithout(items, at, patched(items[at], patch) ?? null)
-    }
-    const changed = [...Object.keys(now.items), ...Object.keys(items)].filter(
-      (at, index, all) => all.indexOf(at) === index && !sameMeta(now.items[at], items[at]),
-    )
-    if (!changed.length) return
-    this.spaces = { ...this.spaces, [root]: { ...now, items } }
-    this.write()
+    let changed: string[] = []
+    this.alter(root, (held) => {
+      let items: Record<string, ItemMeta> = { ...heard }
+      for (const [at, patch] of Object.entries(held.unsent)) {
+        items = withOrWithout(items, at, patched(items[at], patch) ?? null)
+      }
+      changed = Object.keys({ ...held.items, ...items }).filter((at) => !sameMeta(held.items[at], items[at]))
+      return changed.length ? { ...held, items } : held
+    })
     this.told(root, changed)
   }
-  private async send(root: string): Promise<void> {
+  protected async push(root: string): Promise<void> {
     const describing = this.describing
-    const held = this.kept(root)
+    const held = this.held(root)
     const waiting = Object.entries(held.unsent)
     if (!describing || !held.adopted || !waiting.length) return
     const left = await describing.describe(root, Object.fromEntries(waiting))
     if (left === null) return
-    const after = this.kept(root)
-    const sent = waiting.filter(([at]) => !left.includes(at))
-    const unsent = Object.fromEntries(
-      Object.entries(after.unsent).filter(
-        ([at, patch]) => !sent.some(([one, was]) => one === at && JSON.stringify(was) === JSON.stringify(patch)),
+    const sent = Object.fromEntries(waiting.filter(([at]) => !left.includes(at)))
+    this.alter(root, (after) => ({
+      ...after,
+      unsent: Object.fromEntries(
+        Object.entries(after.unsent).filter(([at, patch]) => JSON.stringify(sent[at]) !== JSON.stringify(patch)),
       ),
-    )
-    this.spaces = { ...this.spaces, [root]: { ...after, unsent } }
-    this.write()
+    }))
   }
   moved(from: string, to: string, root = this.rootOf(from), into: string | null = root) {
     if (root === null || from === to) return
@@ -212,28 +196,11 @@ export class ItemMetaStore {
       this.carry(move)
       return
     }
-    const now = move.now ?? ''
-    const landing: string[] = []
-    const rekeyed = <T>(held: Record<string, T>) => {
-      const next: Record<string, T> = {}
-      let touched = false
-      for (const [path, value] of Object.entries(held)) {
-        const landed = movedTo(path, move.was, now, root)
-        next[landed ?? path] = value
-        touched ||= landed !== null
-        if (landed !== null) landing.push(landed)
-      }
-      return touched ? next : null
-    }
-    const held = this.kept(root)
-    const items = rekeyed(held.items)
-    if (!items) return
-    const landed = [...landing]
-    this.spaces = {
-      ...this.spaces,
-      [root]: { ...held, items, unsent: rekeyed(held.unsent) ?? held.unsent },
-    }
-    this.write()
+    let landed: string[] = []
+    this.alter(root, (held) => {
+      landed = Object.keys(carriedKeys(held.items, move).went)
+      return { ...held, items: rekeyed(held.items, move), unsent: rekeyed(held.unsent, move) }
+    })
     this.told(root, landed)
   }
   copied(from: string, to: string): void {
@@ -244,97 +211,60 @@ export class ItemMetaStore {
     const now = relativeTo(there, to)
     if (!was || !now) return
     const patches: Record<string, MetaPatch> = {}
-    for (const [path, meta] of Object.entries(this.kept(root).items)) {
+    for (const [path, meta] of Object.entries(this.itemsOf(root))) {
       const landed = movedTo(path, was, now, root)
       if (landed !== null) patches[landed] = whole(meta)
     }
     this.setMany(there, patches)
   }
   private carry(move: Moving) {
-    const held = this.kept(move.root)
-    const across = <T>(map: Record<string, T>) =>
-      carried(
-        Object.entries(map),
-        move,
-        ([path]) => path,
-        ([, value], path): [string, T] => [path, value],
-      )
-    const items = across(held.items)
-    if (!items.went.length && items.left.length === Object.keys(held.items).length) return
-    const unsent = across(held.unsent)
-    const there = this.kept(move.there)
-    const went: Record<string, MetaPatch> = {
-      ...there.unsent,
-      ...Object.fromEntries(items.went.map(([path, meta]) => [path, whole(meta)])),
-    }
-    this.spaces = {
-      ...this.spaces,
-      [move.root]: {
-        ...held,
-        items: Object.fromEntries(items.left),
-        unsent: Object.fromEntries(unsent.left),
-      },
-      [move.there]: {
-        ...there,
-        items: { ...there.items, ...Object.fromEntries(items.went) },
-        unsent: went,
-      },
-    }
-    this.write()
-    this.told(
-      move.there,
-      items.went.map(([path]) => path),
-    )
-    void this.send(move.there)
+    let went: Record<string, ItemMeta> = {}
+    this.alter(move.root, (held) => {
+      const items = carriedKeys(held.items, move)
+      went = items.went
+      return { ...held, items: items.left, unsent: carriedKeys(held.unsent, move).left }
+    })
+    if (!Object.keys(went).length) return
+    this.alter(move.there, (held) => ({
+      ...held,
+      items: { ...held.items, ...went },
+      unsent: { ...held.unsent, ...went },
+    }))
+    this.told(move.there, Object.keys(went))
+    this.soon(move.there)
   }
   gone(path: string, root = this.rootOf(path), back?: string) {
     if (root === null) return
     const at = relativeTo(root, path)
     if (!at) return
-    const held = this.kept(root)
-    if (back) this.bury(back, itemsUnder(held.items, at, root))
     const kept = <T>(map: Record<string, T>) =>
       Object.fromEntries(Object.entries(map).filter(([one]) => within(at, one, root) === null))
-    const items = kept(held.items)
-    if (Object.keys(items).length === Object.keys(held.items).length) return
-    this.spaces = { ...this.spaces, [root]: { ...held, items, unsent: kept(held.unsent) } }
-    this.write()
+    let under: Record<string, ItemMeta> = {}
+    this.alter(root, (held) => {
+      under = itemsUnder(held.items, at, root)
+      return { ...held, items: kept(held.items), unsent: kept(held.unsent) }
+    })
+    if (back) this.bury(back, under)
   }
   cameBack(path: string, root = this.rootOf(path), back?: string) {
     if (root === null || !back) return
     this.buried.reread()
-    const buried = this.buried.value
-    const items = buried[back]
+    const items = this.buried.value[back]
     if (!items) return
     const at = relativeTo(root, path)
     if (!at) return
     const patches: Record<string, MetaPatch> = {}
     for (const [rest, meta] of Object.entries(items)) {
       const landed = rest ? `${at}/${rest}` : at
-      if (insideItsSpace(landed) && !this.kept(root).items[landed]) patches[landed] = whole(meta)
+      if (insideItsSpace(landed) && !this.itemsOf(root)[landed]) patches[landed] = whole(meta)
     }
-    this.buried.value = without(buried, back)
-    this.buried.write()
+    this.buried.change((buried) => without(buried, back))
     this.setMany(root, patches)
   }
   private bury(back: string, items: Record<string, ItemMeta>) {
     if (!Object.keys(items).length) return
-    const buried = Object.entries({ ...without(this.buried.value, back), [back]: items })
-    this.buried.value = Object.fromEntries(buried.slice(-MOST_BURIED))
-    this.buried.write()
-  }
-  spaceMoved(from: string, to: string) {
-    const held = this.spaces[from]
-    if (!held || from === to) return
-    this.spaces = { ...without(this.spaces, from), [to]: held }
-    this.write()
-  }
-  forget(root: string) {
-    if (!(root in this.spaces)) return
-    this.spaces = without(this.spaces, root)
-    this.write()
-  }
-  private write() {
-    this.keeping.write()
+    this.buried.change((buried) =>
+      Object.fromEntries(Object.entries({ ...without(buried, back), [back]: items }).slice(-MOST_BURIED)),
+    )
   }
 }

@@ -79,7 +79,7 @@ const SPACES = [
 beforeEach(async () => {
   account.space = 'space-1'
   account.heard = true
-  workspace.spaces = [...SPACES]
+  workspace.changeSpaces(() => [...SPACES])
   await chats.forget()
   account.chats = [CHAT]
   disk.pointers = new Map([[POINTER, CHAT]])
@@ -139,7 +139,7 @@ test('a copy undone leaves the chat listed', async () => {
   expect(paths()).toEqual([POINTER])
 })
 test('a copy in a space listed first, scanned again and renamed there, moves nothing', async () => {
-  workspace.spaces = OTHER_FIRST
+  workspace.changeSpaces(() => OTHER_FIRST)
   await came('/other/Plans.chat')
   await rescan()
   expect(paths()).toEqual([POINTER])

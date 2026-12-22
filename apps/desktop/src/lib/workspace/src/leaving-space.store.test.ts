@@ -41,10 +41,10 @@ test('a note moved to another space takes the pictures it shows along, and one u
   d.folders.add('/s').add('/s/Work').add('/s/assets').add('/t')
   d.files.set('/s/Work/Plan.md', PLAN)
   d.files.set('/s/assets/a.png', 'PNG')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'S', name: 's', root: '/s' },
     { id: 'T', name: 't', root: '/t' },
-  ]
+  ])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
   const { links } = await import('../../link-index/src/api')

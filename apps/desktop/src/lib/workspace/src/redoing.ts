@@ -11,7 +11,7 @@ export interface DoesAgain extends Copies {
   remove(path: string, isFolder: boolean): Promise<void>
   redoFileAction(only?: FileAction): Promise<void>
   fileCame(path: string, kind: 'file' | 'folder', key?: string, back?: string): Promise<void>
-  readonly bookmarks: { put(root: string, list: Bookmark[]): void }
+  readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   loadTree(): Promise<void>
   persist(): void
   takesWritesAt(...paths: string[]): Promise<boolean>
@@ -74,7 +74,7 @@ async function again(ws: DoesAgain, action: FileAction): Promise<void> {
       break
     case 'keep': {
       const { moving } = await import('./list-landing.svelte')
-      moving(() => ws.bookmarks.put(action.root, action.after))
+      moving(() => ws.bookmarks.turn(action.root, action.before, action.after))
       ws.undone.record(action)
       break
     }

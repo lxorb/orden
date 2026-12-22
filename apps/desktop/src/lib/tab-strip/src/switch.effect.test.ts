@@ -49,7 +49,7 @@ afterEach(() => {
 })
 test('switching tabs reads no layout, and still scrolls the tab it brings to the front into view', () => {
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   for (let at = 0; at < 30; at++) workspace.openBlank(`Note ${at}`, '# note')
   const paneId = workspace.tabs[0]?.paneId ?? ''
@@ -75,7 +75,7 @@ test('switching tabs reads no layout, and still scrolls the tab it brings to the
 })
 test("a tab's label says its direction once, not again on every switch", () => {
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   for (let at = 0; at < 3; at++) workspace.openBlank(`Note ${at}`, '# note')
   const paneId = workspace.tabs[0]?.paneId ?? ''

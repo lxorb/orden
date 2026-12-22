@@ -15,11 +15,13 @@ const { shortcuts } = await import('../../src/lib/shortcuts/src/api')
 Element.prototype.scrollIntoView = () => undefined
 const FOUR = ['VIS', 'Journal', 'ETH', 'Lab']
 function spaces(names: readonly string[]) {
-  workspace.spaces = names.map((name) => ({
-    id: name.toLowerCase().replace(/\s+/g, '-'),
-    name,
-    root: `/spaces/${name}`,
-  }))
+  workspace.changeSpaces(() =>
+    names.map((name) => ({
+      id: name.toLowerCase().replace(/\s+/g, '-'),
+      name,
+      root: `/spaces/${name}`,
+    })),
+  )
   workspace.activeSpaceId = workspace.spaces[0]?.id ?? null
 }
 let target: HTMLElement

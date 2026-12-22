@@ -1,62 +1,147 @@
-import { heardElsewhere, isRecord, keep, parsed, storedText } from './stored'
+import { untrack } from 'svelte'
+import { type Folded, type Folding, meet, spacesOf, without } from './records'
+import { heardElsewhere, keep, parsed, storedText } from './stored'
+import { afterQuiet, type Later, whenQuiet } from './timing'
 
-const ordered = (_: string, one: unknown) =>
-  isRecord(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => a.localeCompare(b))) : one
-const textOf = (value: unknown): string | undefined => JSON.stringify(value, ordered)
-function joined(mine: unknown[], base: unknown[], theirs: unknown[]) {
-  const ours = mine.map(textOf)
-  const was = base.map(textOf)
-  const held = theirs.map(textOf)
-  return [
-    ...theirs.filter((_, at) => !was.includes(held[at]) || ours.includes(held[at])),
-    ...mine.filter((_, at) => !was.includes(ours[at]) && !held.includes(ours[at])),
-  ]
-}
-export function merged<T>(mine: T, base: T, theirs: T): T {
-  if (textOf(mine) === textOf(base)) return theirs
-  if (isRecord(mine) && isRecord(base) && isRecord(theirs)) {
-    const changed = [...Object.keys(base), ...Object.keys(mine)].filter(
-      (key) => textOf(mine[key]) !== textOf(base[key]),
-    )
-    return Object.fromEntries([
-      ...Object.entries(theirs).filter(([key]) => !changed.includes(key)),
-      ...Object.entries(mine).filter(([key]) => changed.includes(key)),
-    ]) as T
-  }
-  if (Array.isArray(mine) && Array.isArray(base) && Array.isArray(theirs)) return joined(mine, base, theirs) as T
-  return mine
-}
 export class Kept<T> {
-  value = $state.raw<T>(undefined as T)
+  private held = $state.raw<T>(undefined as T)
   private text: string | null
+  private unwritten: ((value: T) => T)[] = []
+  private readonly changed: () => void
   constructor(
-    private key: string,
-    private read: (saved: unknown) => T,
-    heard?: () => void,
+    private readonly key: string,
+    private readonly read: (saved: unknown) => T,
+    private readonly heard?: () => void,
+    settling = 0,
   ) {
     this.text = storedText(key)
-    this.value = read(parsed(this.text))
-    heardElsewhere([key], () => {
-      if (this.reread()) heard?.()
+    this.held = read(parsed(this.text))
+    this.changed = settling ? afterQuiet(() => this.write(), settling) : () => this.write()
+    heardElsewhere([key], () => this.reread())
+  }
+  get value(): T {
+    return this.held
+  }
+  reread(): void {
+    const now = storedText(this.key)
+    if (now === this.text) return
+    this.text = now
+    this.held = this.unwritten.reduce((value, make) => make(value), this.read(parsed(now)))
+    this.heard?.()
+  }
+  change(make: (value: T) => T): void {
+    untrack(() => {
+      const before = this.held
+      const next = make(before)
+      if (this.held !== before) throw new Error(`${this.key} was changed inside a change of it`)
+      this.held = next
+      this.unwritten.push(make)
+      this.changed()
     })
   }
-  reread() {
-    const now = storedText(this.key)
-    if (now === this.text) return false
-    const was = this.value
-    const base = this.read(parsed(this.text))
-    this.value = this.read(merged(was, base, this.read(parsed(now))))
-    this.text = now
-    return textOf(this.value) !== textOf(was)
-  }
-  change(make: (value: T) => T) {
+  private write(): void {
     this.reread()
-    this.value = make(this.value)
-    this.write()
+    this.unwritten = []
+    const text = JSON.stringify(this.held)
+    if (text !== this.text && keep(this.key, text)) this.text = text
   }
-  write() {
-    this.reread()
-    const text = JSON.stringify(this.value)
-    this.text = keep(this.key, text) ? text : storedText(this.key)
+}
+const alike = (one: unknown, other: unknown) => one === other || JSON.stringify(one) === JSON.stringify(other)
+interface Pace {
+  changed?: (() => void) | undefined
+  saving?: number
+  sending?: number
+}
+export abstract class KeptBySpace<T extends Folded> {
+  private readonly keeping: Kept<Record<string, T>>
+  private readonly changed: () => void
+  private readonly sending: number
+  private readonly waiting: Record<string, Later> = {}
+  constructor(
+    key: string,
+    read: (saved: unknown) => Record<string, T>,
+    private readonly empty: T,
+    { changed = () => undefined, saving, sending = 0 }: Pace = {},
+  ) {
+    this.keeping = new Kept(key, read, changed, saving)
+    this.changed = changed
+    this.sending = sending
+  }
+  protected abstract push(root: string): Promise<unknown>
+  spaceMoved(from: string, to: string): void {
+    if (from === to) return
+    this.remake((spaces) => {
+      const held = spaces[from]
+      return held ? { ...without(spaces, from), [to]: held } : spaces
+    })
+  }
+  forget(root: string): void {
+    this.remake((spaces) => (root in spaces ? without(spaces, root) : spaces))
+  }
+  protected held(root: string): T {
+    return this.keeping.value[root] ?? this.empty
+  }
+  protected alter(root: string, make: (held: T) => T): boolean {
+    let altered = false
+    this.remake((spaces) => {
+      const held = spaces[root] ?? this.empty
+      const next = make(held)
+      altered = !alike(held, next)
+      return altered ? { ...spaces, [root]: next } : spaces
+    })
+    return altered
+  }
+  protected soon(root: string): void {
+    const push = () => void untrack(() => this.push(root))
+    if (this.sending) (this.waiting[root] ??= whenQuiet(push, this.sending))()
+    else push()
+  }
+  private remake(make: (spaces: Record<string, T>) => Record<string, T>): void {
+    const before = untrack(() => this.keeping.value)
+    this.keeping.change(make)
+    if (untrack(() => this.keeping.value) !== before) this.changed()
+  }
+}
+type Marked<Own> = Own & Folded & { sent: boolean }
+export abstract class SharedBySpace<Own extends object> extends KeptBySpace<Marked<Own>> {
+  private offering: Record<string, Promise<unknown>> = {}
+  constructor(
+    key: string,
+    own: (one: Record<string, unknown>) => Own,
+    empty: Own,
+    private readonly folding: Folding<Own>,
+    pace?: Pace,
+  ) {
+    super(
+      key,
+      (saved) => spacesOf(saved, (one) => ({ ...own(one), sent: one.sent !== false })),
+      { ...empty, account: null, sent: true },
+      pace,
+    )
+  }
+  protected mine(root: string, make: (held: Own) => Partial<Own>): void {
+    const altered = this.alter(root, (held) => {
+      const next = { ...held, ...make(held) }
+      return alike(held, next) ? held : { ...next, sent: false }
+    })
+    if (altered) this.soon(root)
+  }
+  protected meets(root: string, theirs: Partial<Own>, account: string, readOnly = false): boolean {
+    let tell = false
+    this.alter(root, (held) => {
+      const met = meet(held, account, held, { ...held, ...theirs }, this.folding, readOnly)
+      tell = met?.tell ?? false
+      return { ...held, ...(met?.value ?? theirs), account, sent: !tell }
+    })
+    return tell
+  }
+  protected async offer(root: string): Promise<void> {
+    this.offering[root] ??= untrack(() => this.push(root)).finally(() => {
+      this.offering = without(this.offering, root)
+    })
+    await this.offering[root]
+  }
+  protected landed(root: string, sent: Own): void {
+    this.alter(root, (held) => (this.folding.same(held, sent) ? { ...held, sent: true } : held))
   }
 }

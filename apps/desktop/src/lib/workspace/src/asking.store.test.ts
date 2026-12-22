@@ -51,7 +51,7 @@ beforeEach(async () => {
   hard.folders.add(BOX)
   hard.folders.add(`${ROOT}/Full`)
   for (const path of START) hard.files.set(path, `the words of ${path}`)
-  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.undone.stack = []
@@ -94,10 +94,10 @@ describe('changing several files at once', () => {
     for (const [name, refuse] of Object.entries({ ...refusals, 'it goes': () => undefined })) {
       hard.folders.add('/away')
       for (const path of elsewhere) hard.files.set(path, 'words')
-      workspace.spaces = [
+      workspace.changeSpaces(() => [
         { id: 's', name: 'Notes', root: ROOT },
         { id: 'away', name: 'Away', root: '/away' },
-      ]
+      ])
       answers({ ticked: false })
       modes.set('confirmMove', true)
       shared.answer = null

@@ -15,10 +15,10 @@ describe('what another window writes', () => {
     expect(workspace.device.recent).toEqual(['/notes/Theirs/Plan.md'])
   })
   test('archiving the space open here moves this window off it', async () => {
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'mine', name: 'Mine', root: '/notes/Mine' },
       { id: 'stays', name: 'Stays', root: '/notes/Stays' },
-    ]
+    ])
     await workspace.showSpace('mine')
     elsewhere('orden:archived-spaces', ['/notes/Mine'])
     await vi.waitFor(() => expect(workspace.activeSpaceId).toBe('stays'))

@@ -34,7 +34,7 @@ afterAll(() => {
 beforeEach(() => {
   heard.length = 0
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
 })
 test('a web page another window has open is shown there, not opened here', async () => {

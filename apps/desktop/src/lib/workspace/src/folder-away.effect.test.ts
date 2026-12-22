@@ -97,10 +97,10 @@ beforeEach(async () => {
   disk.folders.add(TWO)
   await start()
   await firstStart(workspace)
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'one', name: 'One', root: ROOT },
     { id: 'two', name: 'Two', root: TWO },
-  ]
+  ])
   workspace.activeSpaceId = 'one'
   await workspace.loadTree()
 })

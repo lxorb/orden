@@ -52,7 +52,7 @@ test.each([true, false])('a tablet shows one way to the list, upright %s', async
   const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
   const { default: Sidebar } = await import('../../src/lib/sidebar/src/Sidebar.svelte')
   const { Titlebar } = await import('../../src/lib/titlebar/src/api')
-  workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   workspace.activeSpaceId = 'work'
   workspace.tabs = []
   viewport.device = 'tablet'
@@ -89,7 +89,7 @@ test('the drawer head on a phone says it and does not show it, and the bar shows
   const { fullscreen } = await import('../../src/lib/ui-kit/src/api')
   const { default: Sidebar } = await import('../../src/lib/sidebar/src/Sidebar.svelte')
   const { Titlebar } = await import('../../src/lib/titlebar/src/api')
-  workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   workspace.activeSpaceId = 'work'
   workspace.tabs = []
   viewport.device = 'phone'

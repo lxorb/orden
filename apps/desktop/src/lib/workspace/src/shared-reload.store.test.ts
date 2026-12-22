@@ -25,7 +25,7 @@ async function launch() {
   const turn = startup.turn.bind(startup)
   startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
   const { workspace } = await import('./workspace.svelte')
-  workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   return workspace
 }
 test('a shared note opened from its link again and again, with reloads between, is one tab', async () => {

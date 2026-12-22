@@ -20,7 +20,7 @@ const MONDAY = `${DIARY}/monday.md`
 const ids = (path: string) => protectEntries(path).map((one) => one.id)
 const keys = () => Object.keys(workspace.protection.ways(ROOT)).sort()
 beforeEach(() => {
-  workspace.spaces = [{ id: 's', name: 'Space', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: ROOT }])
   hiddenKinds.hidden = []
   asked.answer = true
   asked.titles = []

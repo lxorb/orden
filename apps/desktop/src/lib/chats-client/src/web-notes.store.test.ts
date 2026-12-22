@@ -32,7 +32,7 @@ const { workspace } = await import('../../workspace/src/api')
 const { FixtureChats } = await import('./view/fixture.svelte')
 
 test('a web page is never shared into a chat: nothing asks the server, and Share is never offered for it (#2475)', async () => {
-  workspace.spaces = [{ id: 'space-1', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'space-1', name: 'Space', root: '/space' }])
   expect(await chats.shareNote('c1', '/space/Docs.url')).toBe(false)
   expect(await chats.shareNote('c1', '/space/Site.URL')).toBe(false)
   expect(asked.shared).toEqual([])

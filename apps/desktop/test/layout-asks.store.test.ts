@@ -35,7 +35,7 @@ beforeEach(async () => {
   d.files.set('/s/b.md', '# b\n')
   workspace.tabs = []
   workspace.closed.stack = []
-  workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
   asked.tabs.length = 0

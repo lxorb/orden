@@ -1,7 +1,6 @@
-import { afterQuiet, keepJson, stored } from '../../platform/src/api'
+import { isNumber, isString, Kept } from '../../platform/src/api'
 import type { TabKind } from '@orden/contracts'
 
-const STORE = 'orden:kept-scroll'
 export const SCROLL_KEPT: ReadonlySet<TabKind> = new Set<TabKind>([
   'settings',
   'pass',
@@ -22,44 +21,23 @@ export function scrollKeyOf(tab: Showing | null | undefined, slot: number): stri
 const MOST = 400
 const PATIENCE = 90
 const HANDS = ['wheel', 'pointerdown', 'keydown', 'touchstart'] as const
-let kept: Map<string, number> | null = null
-function all(): Map<string, number> {
-  if (kept) return kept
-  const read = new Map<string, number>()
-  const said = stored(STORE)
-  if (Array.isArray(said)) {
-    for (const one of said as unknown[]) {
-      if (!Array.isArray(one)) continue
-      const [place, top] = one as unknown[]
-      if (typeof place === 'string' && typeof top === 'number' && Number.isFinite(top) && top > 0) {
-        read.set(place, top)
-      }
-    }
-  }
-  kept = read
-  return read
-}
-const written = afterQuiet(() => keepJson(STORE, [...all()]), 300)
+type Scroll = [place: string, top: number]
+const isScroll = (one: unknown): one is Scroll =>
+  Array.isArray(one) && isString(one[0]) && isNumber(one[1]) && one[1] > 0
+const kept = new Kept(
+  'orden:kept-scroll',
+  (saved): Scroll[] => (Array.isArray(saved) ? saved.filter(isScroll) : []),
+  undefined,
+  300,
+)
 export function keptScroll(place: string): number | undefined {
-  return all().get(place)
+  return kept.value.find(([one]) => one === place)?.[1]
 }
 function keepScroll(place: string, top: number) {
-  const map = all()
-  const was = map.get(place)
-  const now = Math.round(top)
-  if (was === now || (was === undefined && now <= 0)) return
-  map.delete(place)
-  if (now > 0) map.set(place, now)
-  while (map.size > MOST) {
-    const oldest = map.keys().next().value
-    if (oldest === undefined) break
-    map.delete(oldest)
-  }
-  written()
-}
-export function forgetKeptScrolls() {
-  written.cancel()
-  kept = null
+  const now = Math.max(0, Math.round(top))
+  if ((keptScroll(place) ?? 0) === now) return
+  const fresh: Scroll[] = now > 0 ? [[place, now]] : []
+  kept.change((all) => [...all.filter(([one]) => one !== place), ...fresh].slice(-MOST))
 }
 function named(element: Element): string | undefined {
   return element instanceof HTMLElement ? element.dataset.scrollKey : undefined
@@ -140,7 +118,7 @@ export function keepsScroll(root: HTMLElement, key: string | null) {
     for (const [place, element] of [...placed]) {
       if (!element.isConnected || foundAt(root, place) !== element) placed.delete(place)
     }
-    for (const [whole, top] of [...all()]) {
+    for (const [whole, top] of kept.value) {
       if (!whole.startsWith(prefix)) continue
       const place = whole.slice(prefix.length)
       const element = foundAt(root, place)

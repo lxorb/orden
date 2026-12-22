@@ -1,4 +1,4 @@
-import { forget, keepJson, stored, storedText } from '../../platform/src/api'
+import { forget, keepJson, Kept, stored, storedText } from '../../platform/src/api'
 import type { Box } from './layout'
 import { type Keyed, lastingKeys } from './tab-keys'
 
@@ -29,40 +29,38 @@ export function nextPlace(all: Record<string, Box>, size: { w: number; h: number
   return { x: right + APART, y: top, ...size }
 }
 const scoped = (key: string, slot: number) => (slot === 0 ? key : `${key}:${slot}`)
-function storedFor(key: string, slot: number): unknown {
-  const own = scoped(key, slot)
-  return storedText(own) === null ? stored(key) : stored(own)
-}
+const boxesOf = (key: string, slot: number) =>
+  new Kept(scoped(key, slot), (saved) => readPlaces(saved === null && slot ? stored(key) : saved))
 export function upgradeWindows() {
   if (storedText(WINDOWS_BEFORE) === null) return
   const before = readPlaces(stored(WINDOWS_BEFORE))
   const left = Object.entries(before).filter(([name]) => !name.startsWith('web:~'))
-  keepJson(WINDOWS, Object.fromEntries(left))
+  boxesOf(WINDOWS, 0).change((held) => ({ ...Object.fromEntries(left), ...held }))
   forget(WINDOWS_BEFORE)
 }
 class Places {
   private slot = 0
-  private all = $state.raw<Record<string, Box>>(readPlaces(stored(KEY)))
+  private spaces = $state.raw(boxesOf(KEY, 0))
+  private written = boxesOf(WINDOWS, 0)
   private put = $state.raw<Record<string, Box>>({})
   private hand = storedText(HAND) !== null
   own(slot: number) {
     if (slot === this.slot) return
     this.slot = slot
-    this.all = readPlaces(storedFor(KEY, slot))
+    this.spaces = boxesOf(KEY, slot)
+    this.written = boxesOf(WINDOWS, slot)
     this.put = {}
     this.hand = storedText(scoped(HAND, slot)) !== null
   }
   get byHand(): boolean {
     return this.hand || Object.keys(this.put).length > 0
   }
-  private key(key: string): string {
-    return scoped(key, this.slot)
-  }
   get windows(): Readonly<Record<string, Box>> {
     return this.put
   }
   recall(tabs: readonly Keyed[]) {
-    const written = readPlaces(storedFor(WINDOWS, this.slot))
+    this.written.reread()
+    const written = this.written.value
     const names = lastingKeys(tabs)
     const next = { ...this.put }
     for (const tab of tabs) {
@@ -83,7 +81,7 @@ class Places {
       const name = names.get(id)
       if (name) written[name] = box
     }
-    keepJson(this.key(WINDOWS), written)
+    this.written.change(() => written)
   }
   forgetWindow(id: string, tabs: readonly Keyed[]) {
     this.put = Object.fromEntries(Object.entries(this.put).filter(([one]) => one !== id))
@@ -92,33 +90,29 @@ class Places {
   tidy(arranged: Readonly<Record<string, Box>> = {}) {
     this.put = {}
     this.hand = false
-    forget(this.key(HAND))
-    this.all = { ...arranged }
-    keepJson(this.key(WINDOWS), {})
-    keepJson(this.key(KEY), this.all)
+    forget(scoped(HAND, this.slot))
+    this.spaces.change(() => ({ ...arranged }))
+    this.written.change(() => ({}))
   }
   arrange(more: Readonly<Record<string, Box>>) {
-    if (!Object.keys(more).length) return
-    this.all = { ...this.all, ...more }
-    keepJson(this.key(KEY), this.all)
+    if (Object.keys(more).length) this.spaces.change((held) => ({ ...held, ...more }))
   }
   moved(more: Readonly<Record<string, Box>>) {
     this.arrange(more)
     this.hand = true
-    keepJson(this.key(HAND), true)
+    keepJson(scoped(HAND, this.slot), true)
   }
   every(): Readonly<Record<string, Box>> {
-    return this.all
+    return this.spaces.value
   }
   at(space: string): Box | null {
-    return this.all[space] ?? null
+    return this.spaces.value[space] ?? null
   }
   place(space: string, size: { w: number; h: number }): Box {
-    const known = this.all[space]
+    const known = this.at(space)
     if (known) return known
-    const made = nextPlace(this.all, size)
-    this.all = { ...this.all, [space]: made }
-    keepJson(this.key(KEY), this.all)
+    const made = nextPlace(this.spaces.value, size)
+    this.arrange({ [space]: made })
     return made
   }
 }

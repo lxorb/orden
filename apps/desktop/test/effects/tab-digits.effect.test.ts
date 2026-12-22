@@ -50,7 +50,7 @@ function writing() {
   return editor.contentDOM
 }
 beforeEach(async () => {
-  workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.panes.collapse()

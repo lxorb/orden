@@ -119,7 +119,7 @@ test.each([
 })
 describe('the menu bar, as the tab in front changes between a page and a note', () => {
   test('is never built again: a switch tells its rows after the switch turn, and a row that goes refills its own menu', async () => {
-    workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
     workspace.activeSpaceId = 's'
     workspace.openBlank('A note', '# A\n')
     const note = workspace.active?.id ?? ''

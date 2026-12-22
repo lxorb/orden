@@ -81,7 +81,7 @@ beforeEach(async () => {
   current().files.set(PAPER, '%PDF paper')
   readOnly.clear()
   readOnly.add(ROOT)
-  workspace.spaces = [{ id: 't', name: 'Theirs', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 't', name: 'Theirs', root: ROOT }])
   workspace.activeSpaceId = 't'
   workspace.tabs = []
   workspace.activeTabId = null

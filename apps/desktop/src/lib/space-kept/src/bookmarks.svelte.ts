@@ -1,18 +1,5 @@
 import { BOOKMARK_KINDS, type Bookmark, type BookmarkKind, type SyncStorePort, syncStore } from '@orden/contracts'
-import {
-  movedTo,
-  relativeTo,
-  samePath,
-  within,
-  type Folded,
-  type Folding,
-  meet,
-  spacesOf,
-  Kept,
-  without,
-  isRecord,
-  isString,
-} from '../../platform/src/api'
+import { relativeTo, samePath, within, isRecord, isString, SharedBySpace } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
 
 const STORAGE_KEY = 'orden:bookmarks'
@@ -86,9 +73,6 @@ export function located(
   })
   return found.filter((one, at) => found.findIndex((other) => sameBookmark(one, other)) === at)
 }
-function sameIds(one: readonly Bookmark[], other: readonly Bookmark[]): boolean {
-  return one.length === other.length && one.every((mark, at) => mark.id === other[at]?.id)
-}
 export function isTile(mark: Bookmark): boolean {
   return mark.kind === 'note'
 }
@@ -106,69 +90,63 @@ function sameList(one: readonly Bookmark[], other: readonly Bookmark[]): boolean
     return !!theirs && sameBookmark(mark, theirs)
   })
 }
-export function mergeBookmarks(theirs: Bookmark[], mine: Bookmark[]): Bookmark[] {
-  const extra = mine.filter((one) => !theirs.some((held) => sameBookmark(held, one)))
-  return [...theirs, ...extra].slice(0, MOST_BOOKMARKS)
+const holds = (list: readonly Bookmark[], mark: Bookmark | null): boolean =>
+  !!mark && list.some((one) => sameBookmark(one, mark))
+export function mergeBookmarks(theirs: readonly Bookmark[], mine: readonly Bookmark[]): Bookmark[] {
+  const extra = mine.filter((one, at) => !holds(theirs, one) && !holds(mine.slice(0, at), one))
+  return [...theirs, ...extra].slice(0, Math.max(theirs.length, MOST_BOOKMARKS))
 }
-interface Held extends Folded {
+function turned(now: readonly Bookmark[], from: readonly Bookmark[], to: readonly Bookmark[]): Bookmark[] {
+  return [
+    ...to.filter((one) => holds(now, one) || !holds(from, one)),
+    ...now.filter((one) => !holds(to, one) && !holds(from, one)),
+  ].slice(0, MOST_BOOKMARKS)
+}
+interface List {
   list: Bookmark[]
-  sent: boolean
 }
-function read(saved: unknown): Record<string, Held> {
-  return spacesOf(saved, (one) => ({
-    list: bookmarkList(one.list),
-    sent: one.sent !== false,
-  }))
-}
-const LISTS: Folding<Bookmark[]> = { fold: mergeBookmarks, same: sameList }
-export class Bookmarks {
-  private keeping = new Kept(STORAGE_KEY, read, () => this.changed())
-  private get spaces() {
-    return this.keeping.value
-  }
-  private set spaces(value) {
-    this.keeping.value = value
-  }
+export class Bookmarks extends SharedBySpace<List> {
   private get ids(): SyncStorePort | null {
     return syncStore()
   }
   offered: Promise<unknown> = Promise.resolve()
   constructor(
     private readonly root: () => string | null,
-    private readonly changed: () => void = () => undefined,
-  ) {}
+    changed?: () => void,
+  ) {
+    super(
+      STORAGE_KEY,
+      (one) => ({ list: bookmarkList(one.list) }),
+      { list: [] },
+      {
+        fold: (theirs, mine) => ({ list: mergeBookmarks(theirs.list, mine.list) }),
+        same: (one, other) => sameList(one.list, other.list),
+      },
+      { changed },
+    )
+  }
   get list(): Bookmark[] {
     const root = this.root()
     return root === null ? [] : this.of(root)
   }
   of(root: string): Bookmark[] {
-    return this.spaces[root]?.list ?? []
+    return this.held(root).list
   }
   indexOf(mark: Bookmark | null): number | null {
     const at = mark ? this.list.findIndex((held) => sameBookmark(held, mark)) : -1
     return at < 0 ? null : at
   }
   has(mark: Bookmark | null): boolean {
-    return !!mark && this.list.some((held) => sameBookmark(held, mark))
+    return holds(this.list, mark)
   }
   toggle(mark: Bookmark | null) {
-    const root = this.root()
-    if (!mark || root === null) return
-    const held = this.of(root)
-    const next = this.has(mark)
-      ? held.filter((one) => !sameBookmark(one, mark))
-      : [...held, mark].slice(0, MOST_BOOKMARKS)
-    this.put(root, next)
+    if (mark) this.toggleAll([mark])
   }
   toggleAll(marks: readonly Bookmark[]) {
     const root = this.root()
     if (!marks.length || root === null) return
-    const held = this.of(root)
-    const holds = (mark: Bookmark) => held.some((one) => sameBookmark(one, mark))
-    const next = marks.every(holds)
-      ? held.filter((one) => !marks.some((mark) => sameBookmark(one, mark)))
-      : [...held, ...marks.filter((mark) => !holds(mark))].slice(0, MOST_BOOKMARKS)
-    this.put(root, next)
+    const away = marks.every((mark) => this.has(mark))
+    this.edit(root, (list) => (away ? list.filter((one) => !holds(marks, one)) : mergeBookmarks(list, marks)))
   }
   move(from: number, to: number) {
     const root = this.root()
@@ -180,58 +158,31 @@ export class Bookmarks {
     this.put(root, [...rest.slice(0, to), mark, ...rest.slice(to)])
   }
   remove(mark: Bookmark, root = this.root()) {
-    if (root === null) return
-    this.put(
-      root,
-      this.of(root).filter((one) => !sameBookmark(one, mark)),
-    )
+    if (root !== null) this.edit(root, (list) => list.filter((one) => !sameBookmark(one, mark)))
   }
   moved(from: string, to: string, root = this.root(), into: string | null = root) {
     if (root === null || from === to) return
     const move = moving(from, to, root, into)
-    const { was } = move
-    if (!was) return
-    const held = this.of(root)
-    if (move.across) {
-      const { left, went } = carried(
-        held,
-        move,
-        (one) => (POINTS_AT_A_FILE.has(one.kind) ? fileOf(one) : null),
-        (one, file) => ({
-          ...one,
-          path: file + one.path.slice(fileOf(one).length),
-        }),
-      )
-      if (left.length === held.length) return
-      this.put(root, left)
-      if (!went.length) return
-      const there = this.of(move.there)
-      const fresh = went.filter(
-        (one, at) =>
-          !there.some((other) => sameBookmark(one, other)) &&
-          went.findIndex((other) => sameBookmark(one, other)) === at,
-      )
-      this.put(move.there, [...there, ...fresh].slice(0, Math.max(there.length, MOST_BOOKMARKS)))
+    if (!move.was) return
+    const pathOf = (one: Bookmark) => (POINTS_AT_A_FILE.has(one.kind) ? fileOf(one) : null)
+    const at = (one: Bookmark, file: string) => ({ ...one, path: file + one.path.slice(fileOf(one).length) })
+    if (!move.across) {
+      this.edit(root, (list) => {
+        const next = list.map((one) => carried([one], move, pathOf, at).went[0] ?? one)
+        return sameList(list, next) ? list : mergeBookmarks([], next)
+      })
       return
     }
-    const now = move.now ?? ''
-    const next = held.map((one) => {
-      if (!POINTS_AT_A_FILE.has(one.kind)) return one
-      const file = fileOf(one)
-      const moved = movedTo(file, was, now, root)
-      return moved === null ? one : { ...one, path: moved + one.path.slice(file.length) }
+    let gone: Bookmark[] = []
+    this.edit(root, (list) => {
+      const { left, went } = carried(list, move, pathOf, at)
+      gone = went
+      return left.length < list.length ? left : list
     })
-    if (sameList(held, next)) return
-    this.put(
-      root,
-      next.filter((one, at) => next.findIndex((other) => sameBookmark(one, other)) === at),
-    )
+    if (gone.length) this.edit(move.there, (list) => mergeBookmarks(list, gone))
   }
-  spaceMoved(from: string, to: string) {
-    const kept = this.spaces[from]
-    if (!kept || from === to) return
-    this.spaces = { ...without(this.spaces, from), [to]: kept }
-    this.write()
+  override forget() {
+    return undefined
   }
   forEntry(entry: { path: string; is_dir: boolean }): Bookmark | null {
     const root = this.root()
@@ -263,40 +214,25 @@ export class Bookmarks {
   adopt(root: string, theirs: Bookmark[], accountId: string): Bookmark[] | null {
     const said = bookmarkList(theirs)
     const account = this.ids ? located(root, said, this.ids) : said
-    const held = this.spaces[root]
-    const met = meet(held, accountId, held?.list ?? [], account, LISTS)
-    if (!met) {
-      if (held && !sameIds(held.list, account)) {
-        this.spaces = { ...this.spaces, [root]: { ...held, list: account } }
-        this.write()
-      }
-      return null
-    }
-    const sent = !met.tell
-    const same = held?.account === accountId && held.sent === sent
-    if (!same || JSON.stringify(held.list) !== JSON.stringify(met.value)) {
-      this.spaces = { ...this.spaces, [root]: { list: met.value, account: accountId, sent } }
-      this.write()
-    }
-    return met.tell ? met.value : null
+    return this.meets(root, { list: account }, accountId) ? this.of(root) : null
   }
   said(root: string, landed: boolean, list: readonly Bookmark[]) {
-    const held = this.spaces[root]
-    if (!held || held.sent === landed || (landed && !sameList(held.list, list))) return
-    this.spaces = { ...this.spaces, [root]: { ...held, sent: landed } }
-    this.write()
+    if (landed) this.landed(root, { list: [...list] })
   }
-  put(root: string, given: Bookmark[]) {
-    const list = this.ids ? located(root, given, this.ids, { moves: false }) : given
-    this.spaces = {
-      ...this.spaces,
-      [root]: { list, account: this.spaces[root]?.account ?? null, sent: false },
-    }
-    this.write()
+  put(root: string, given: readonly Bookmark[]) {
+    this.turn(root, this.of(root), given)
+  }
+  turn(root: string, from: readonly Bookmark[], to: readonly Bookmark[]) {
+    this.edit(root, (list) => turned(list, from, to))
+  }
+  private edit(root: string, make: (list: Bookmark[]) => Bookmark[]) {
+    this.mine(root, ({ list }) => {
+      const next = make(list)
+      return next !== list && this.ids ? { list: located(root, next, this.ids, { moves: false }) } : { list: next }
+    })
+  }
+  protected push(root: string) {
     this.offered = syncStore()?.pushBookmarks(root) ?? Promise.resolve()
-  }
-  private write() {
-    this.keeping.write()
-    this.changed()
+    return this.offered
   }
 }

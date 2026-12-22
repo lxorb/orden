@@ -7,7 +7,8 @@ import type { Naming, Space } from './workspace.svelte'
 import type { Tab } from '../../documents/src/api'
 
 export interface HoldsSpaces {
-  spaces: Space[]
+  readonly spaces: readonly Space[]
+  changeSpaces(make: (all: Space[]) => Space[]): void
   activeSpaceId: string | null
   tree: Entry | null
   naming: Naming | null
@@ -58,26 +59,26 @@ export async function loadSpaces(ws: HoldsSpaces) {
     found = found.filter((one) => !leftByAnother(one.path, who))
   }
   const had = new Set(before.map((space) => space.root))
-  const has = new Set(ws.spaces.map((space) => space.root))
-  const listed = new Set(found.map((entry) => entry.path))
-  found = [
-    ...found.filter((entry) => has.has(entry.path) || !had.has(entry.path)),
-    ...ws.spaces
-      .filter((space) => !had.has(space.root) && !listed.has(space.root))
-      .map((space) => ({ name: space.name, path: space.root })),
-  ]
-  const byRoot = new Map(ws.spaces.map((space) => [space.root, space]))
-  const rank = new Map(ws.spaces.map((space, index) => [space.root, index]))
-  const at = (root: string) => rank.get(root) ?? Number.MAX_SAFE_INTEGER
-  ws.spaces = found
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => at(a.entry.path) - at(b.entry.path) || a.index - b.index)
-    .map(({ entry }) => {
-      const name = named(entry)
-      const kept = byRoot.get(entry.path)
-      if (!kept) return { id: ws.formerId(entry.path) ?? identifier(), name, root: entry.path }
-      return kept.name === name ? kept : { ...kept, name }
-    })
+  const listed = new Map<string, Space>()
+  for (const entry of found) {
+    const id = ws.formerId(entry.path) ?? identifier()
+    listed.set(entry.path, { id, name: named(entry), root: entry.path })
+  }
+  ws.changeSpaces((all) => {
+    const held = new Set(all.map((space) => space.root))
+    const kept = all.filter(({ root }) => listed.has(root) || !had.has(root))
+    const made = [...listed.values()].filter(({ root }) => !held.has(root) && !had.has(root))
+    return [
+      ...kept.map((space) => {
+        const name = listed.get(space.root)?.name ?? space.name
+        return name === space.name ? space : { ...space, name }
+      }),
+      ...made,
+    ]
+  })
+  await showHeld(ws)
+}
+export async function showHeld(ws: HoldsSpaces) {
   const gone = ws.activeSpaceId
   const open = ws.spaces.find((space) => space.id === gone)
   if (open) {
@@ -101,33 +102,26 @@ export const ownFirst = <One extends { root: string }>(
   shared: (root: string) => boolean,
 ): One[] => [...list.filter((one) => !shared(one.root)), ...list.filter((one) => shared(one.root))]
 export function moveSpace(ws: HoldsSpaces, id: string, beforeId: string | null): boolean {
-  const moving = ws.spaces.find((space) => space.id === id)
-  if (!moving || id === beforeId) return false
-  const rest = ws.spaces.filter((space) => space.id !== id)
-  const at = beforeId ? rest.findIndex((space) => space.id === beforeId) : rest.length
-  if (at < 0) return false
-  const next = [...rest.slice(0, at), moving, ...rest.slice(at)]
-  if (sameOrder(ws, next)) return false
-  ws.spaces = next
-  ws.persist()
-  return true
+  return reorder(ws, (all) => {
+    const moving = all.filter((space) => space.id === id)
+    const rest = all.filter((space) => space.id !== id)
+    const at = beforeId ? rest.findIndex((space) => space.id === beforeId) : rest.length
+    return at < 0 ? all : [...rest.slice(0, at), ...moving, ...rest.slice(at)]
+  })
 }
-function sameOrder(ws: HoldsSpaces, next: readonly Space[]): boolean {
-  return next.every((space, index) => space.id === ws.spaces[index]?.id)
+function reorder(ws: HoldsSpaces, make: (all: Space[]) => Space[]): boolean {
+  const before = ws.spaces
+  ws.changeSpaces(make)
+  const moved = ws.spaces.some((space, index) => space.id !== before[index]?.id)
+  if (moved) ws.persist()
+  return moved
 }
 export function applySpaceOrder(ws: HoldsSpaces, roots: string[]): boolean {
   const at = (root: string) => {
     const index = roots.findIndex((one) => samePath(one, root))
     return index < 0 ? Number.MAX_SAFE_INTEGER : index
   }
-  const next = ws.spaces
-    .map((space, index) => ({ space, index }))
-    .sort((a, b) => at(a.space.root) - at(b.space.root) || a.index - b.index)
-    .map((entry) => entry.space)
-  if (sameOrder(ws, next)) return false
-  ws.spaces = next
-  ws.persist()
-  return true
+  return reorder(ws, (all) => [...all].sort((a, b) => at(a.root) - at(b.root)))
 }
 export const TABS_KEY = 'orden:space-tabs'
 export const tabSets = { fetched: false }

@@ -14,9 +14,7 @@ export function weekStartOf(value: unknown): WeekStart | null | undefined {
 const kept = /* @__PURE__ */ new Kept<WeekStart | null>('orden:week-start', (saved) => weekStartOf(saved) ?? null)
 export const weekChosen = (): WeekStart | null => kept.value
 export function chooseWeekStart(start: WeekStart | null): void {
-  if (start === kept.value) return
-  kept.value = start
-  kept.write()
+  if (start !== kept.value) kept.change(() => start)
 }
 export function weekStartIn(locale: string): number {
   try {

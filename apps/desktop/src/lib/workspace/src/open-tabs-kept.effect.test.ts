@@ -41,7 +41,7 @@ beforeEach(async () => {
   disk.files.set(A, '# a\n').set(B, '# b\n')
   await start()
   await firstStart(workspace)
-  workspace.spaces = [{ id: 'one', name: 'One', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   workspace.bookmarks.put(ROOT, [{ kind: 'note', path: 'b.md', text: '' }])
   await workspace.loadTree()

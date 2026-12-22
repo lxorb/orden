@@ -56,7 +56,7 @@ vi.spyOn(menu, 'show').mockImplementation((event, rows) => {
   menus.push(rows.flatMap((row) => (row ? [row.label] : [])))
   return menus.length
 })
-workspace.spaces = [{ root: ROOT, name: 'Work' } as never]
+workspace.changeSpaces(() => [{ root: ROOT, name: 'Work' } as never])
 Object.defineProperty(workspace, 'activeSpace', { configurable: true, get: () => ({ root: ROOT }) })
 const settled = () => new Promise((done) => setTimeout(done, 0))
 function press(node: Element | null | undefined, type: 'click' | 'contextmenu', button = type === 'click' ? 0 : 2) {

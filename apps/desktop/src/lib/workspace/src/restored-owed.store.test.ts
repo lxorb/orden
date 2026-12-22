@@ -53,7 +53,7 @@ beforeEach(async () => {
   const one = disk.current!
   one.reset()
   one.folders.add(ROOT)
-  workspace.spaces = [{ id: 'one', name: 'One', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   workspace.tabs = []
   await workspace.loadTree()

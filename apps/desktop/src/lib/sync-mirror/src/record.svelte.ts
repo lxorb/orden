@@ -1,45 +1,35 @@
 import { ChangedSince, needPort, syncStore, workspaceView } from '@orden/contracts'
 import { isWebTarget } from '@orden/markdown/links'
-import {
-  log,
-  insideSpace,
-  withinSpace,
-  forget,
-  isRecord,
-  keepJson,
-  stored,
-  invokeArriving,
-  look,
-} from '../../platform/src/api'
+import { log, insideSpace, withinSpace, forget, isRecord, Kept, invokeArriving, look } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Answer, Clash } from './conflicts'
 
 const STORAGE_KEY = 'orden:sync-log'
-interface Saved {
-  clashes?: unknown
-}
 function isClash(value: unknown): value is Clash {
   if (!value || typeof value !== 'object') return false
   const one = value as Partial<Clash>
   return typeof one.path === 'string' && typeof one.id === 'string' && typeof one.at === 'number'
 }
 class Record {
-  clashes = $state.raw<Clash[]>([])
+  private readonly kept = new Kept(STORAGE_KEY, (saved) => ({
+    clashes: isRecord(saved) && Array.isArray(saved.clashes) ? saved.clashes.filter(isClash) : [],
+  }))
+  get clashes(): Clash[] {
+    return this.kept.value.clashes
+  }
   readonly waiting = $derived(this.clashes.length)
   restore() {
-    const held: unknown = stored(STORAGE_KEY)
-    const saved: Saved = isRecord(held) ? held : {}
-    this.clashes = Array.isArray(saved.clashes) ? saved.clashes.filter(isClash) : []
+    this.kept.reread()
   }
   clash(clash: Clash) {
     const same = (one: Clash) => one.id === clash.id || one.path === clash.path
-    this.clashes = this.clashes.some(same)
-      ? this.clashes.map((one) => (same(one) ? clash : one))
-      : [...this.clashes, clash]
-    this.persist()
+    this.change((clashes) =>
+      clashes.some(same) ? clashes.map((one) => (same(one) ? clash : one)) : [...clashes, clash],
+    )
   }
   follow(op: FileOp) {
     if (op.op === 'created') return
+    this.kept.reread()
     const from = op.op === 'moved' ? op.from : op.path
     const under = (path: string) => {
       const was = from.replace(/\\/g, '/')
@@ -47,14 +37,14 @@ class Record {
       return one === was ? '' : one.startsWith(`${was}/`) ? one.slice(was.length) : null
     }
     if (!this.clashes.some((one) => under(one.path) !== null)) return
-    this.clashes =
+    this.change((clashes) =>
       op.op === 'moved'
-        ? this.clashes.map((one) => {
+        ? clashes.map((one) => {
             const rest = under(one.path)
             return rest === null ? one : { ...one, path: op.to + rest }
           })
-        : this.clashes.filter((one) => under(one.path) === null)
-    this.persist()
+        : clashes.filter((one) => under(one.path) === null),
+    )
   }
   readonly held = $derived(new Set(this.clashes.map((one) => one.path)))
   async settle(clash: Clash, answer: Answer): Promise<void> {
@@ -121,15 +111,14 @@ class Record {
     if (followed) void notes.moved(recorded, path)
   }
   forget(path: string) {
-    this.clashes = this.clashes.filter((one) => one.path !== path)
-    this.persist()
+    this.change((clashes) => clashes.filter((one) => one.path !== path))
   }
   forgetEverything() {
-    this.clashes = []
+    this.change(() => [])
     forget(STORAGE_KEY)
   }
-  private persist() {
-    keepJson(STORAGE_KEY, { clashes: this.clashes })
+  private change(make: (clashes: Clash[]) => Clash[]) {
+    this.kept.change(({ clashes }) => ({ clashes: make(clashes) }))
   }
 }
 export const record = new Record()

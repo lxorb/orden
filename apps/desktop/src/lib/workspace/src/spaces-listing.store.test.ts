@@ -41,7 +41,7 @@ beforeEach(async () => {
   held.disk!.folders.add(ONE.path)
   held.listing = [ONE]
   workspace.tabs = []
-  workspace.spaces = [{ id: 'one', name: 'One', root: ONE.path }]
+  workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ONE.path }])
   workspace.activeSpaceId = 'one'
   await workspace.loadTree()
 })

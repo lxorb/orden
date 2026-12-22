@@ -24,7 +24,7 @@ async function opened(typed?: string): Promise<NoteDoc> {
   d.reset()
   d.folders.add(ROOT)
   d.files.set(PATH, 'diary\n')
-  workspace.spaces = [{ id: 'S', name: 's', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: ROOT }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
   await workspace.open(PATH)

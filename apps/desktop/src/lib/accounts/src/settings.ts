@@ -2,7 +2,34 @@ import { account } from './account.svelte'
 import { heardSettings, SETTINGS_HEARD } from './account-owed'
 import { request } from './client'
 import type { AccountSettings, KeyState } from './routes'
-import { isRecord, keepJson, merged } from '../../platform/src/api'
+import { isRecord, keepJson } from '../../platform/src/api'
+
+const ordered = (_: string, one: unknown) =>
+  isRecord(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => a.localeCompare(b))) : one
+const textOf = (value: unknown): string | undefined => JSON.stringify(value, ordered)
+function joined(mine: unknown[], base: unknown[], theirs: unknown[]) {
+  const ours = mine.map(textOf)
+  const was = base.map(textOf)
+  const held = theirs.map(textOf)
+  return [
+    ...theirs.filter((_, at) => !was.includes(held[at]) || ours.includes(held[at])),
+    ...mine.filter((_, at) => !was.includes(ours[at]) && !held.includes(ours[at])),
+  ]
+}
+function merged(mine: unknown, base: unknown, theirs: unknown): unknown {
+  if (textOf(mine) === textOf(base)) return theirs
+  if (isRecord(mine) && isRecord(base) && isRecord(theirs)) {
+    const changed = [...Object.keys(base), ...Object.keys(mine)].filter(
+      (key) => textOf(mine[key]) !== textOf(base[key]),
+    )
+    return Object.fromEntries([
+      ...Object.entries(theirs).filter(([key]) => !changed.includes(key)),
+      ...Object.entries(mine).filter(([key]) => changed.includes(key)),
+    ])
+  }
+  if (Array.isArray(mine) && Array.isArray(base) && Array.isArray(theirs)) return joined(mine, base, theirs)
+  return mine
+}
 
 function heard(settings: AccountSettings): void {
   const who = account.user?.id

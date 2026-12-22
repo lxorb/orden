@@ -59,7 +59,7 @@ let stop: (() => void) | undefined
 async function begun(at: string) {
   workspace.tabs = []
   flushSync()
-  workspace.spaces = [{ id: 'notes', name: at.slice(1), root: at }]
+  workspace.changeSpaces(() => [{ id: 'notes', name: at.slice(1), root: at }])
   workspace.activeSpaceId = 'notes'
   await workspace.open(`${at}/${NOTE}`)
   localStorage.setItem(

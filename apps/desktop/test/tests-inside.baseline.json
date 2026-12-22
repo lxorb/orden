@@ -1197,7 +1197,7 @@
   "apps/desktop/src/lib/theme/src/ground.effect.test.ts": 1,
   "apps/desktop/src/lib/theme/src/settings.test.ts": 2,
   "apps/desktop/src/lib/theme/src/theme.test.ts": 13,
-  "apps/desktop/src/lib/time/src/PlaceIcon.effect.test.ts": 4,
+  "apps/desktop/src/lib/time/src/PlaceIcon.effect.test.ts": 3,
   "apps/desktop/src/lib/time/src/TimeTab.effect.test.ts": 6,
   "apps/desktop/src/lib/time/src/active.test.ts": 6,
   "apps/desktop/src/lib/time/src/agent.test.ts": 7,

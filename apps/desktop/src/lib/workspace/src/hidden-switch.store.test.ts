@@ -41,10 +41,10 @@ const { sets } = await spaceSets()
 let working: string | null = null
 let eating: string | null = null
 beforeAll(async () => {
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'food', name: 'Food', root: '/spaces/Food' },
-  ]
+  ])
   workspace.activeSpaceId = 'work'
   hiddenTabs.set('run')
   await sets.toSpace('work')

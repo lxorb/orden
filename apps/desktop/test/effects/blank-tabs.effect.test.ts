@@ -27,7 +27,7 @@ beforeEach(() => {
   tabOverview.open = false
   workspace.collapsePanes()
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
 })
 test('goes a turn after another tab is brought in front, and not in the same turn', async () => {

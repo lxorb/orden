@@ -23,7 +23,7 @@ const { canWriteIn } = await import('../../sharing/src/api')
 const { unsavedAmong } = await import('./closing-unsaved')
 const TEXT = '# Licences\n\nThe words of the licences.\n'
 test('a read-only text opens once, in reading view, with nothing to save, and is never kept for the next launch', async () => {
-  workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
   const tab = workspace.openReadOnly('Open source licences', TEXT)
   expect(tab.reading).toBe(true)

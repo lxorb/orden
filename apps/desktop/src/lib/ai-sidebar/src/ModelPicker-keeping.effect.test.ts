@@ -45,8 +45,9 @@ const ModelPicker = (await import('./ModelPicker.svelte')).default
 let target: HTMLElement
 let close: (() => void) | undefined
 beforeEach(() => {
+  localStorage.clear()
+  window.dispatchEvent(new StorageEvent('storage', { key: null }))
   keeping.show(false)
-  keeping.seen = []
   panel.popover = 'model'
   panel.head.model = SONNET.id
   panel.model = SONNET

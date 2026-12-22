@@ -53,8 +53,7 @@ test('every row of the four lists draws the icon its source gives it', async () 
     target.remove()
     const picture = 'data:image/png;base64,iVBORw0KGgo='
     localStorage.setItem(APP_ICONS, JSON.stringify({ Notepad: picture }))
-    const { appIcons } = await import('./app-icons.svelte')
-    appIcons.pictures = { Notepad: picture }
+    window.dispatchEvent(new StorageEvent('storage', { key: APP_ICONS }))
     const app = shown({ lane: 'app', place: 'notepad', name: 'notepad' })
     expect(app.querySelector('img')?.getAttribute('src')).toBe(picture)
     close?.()

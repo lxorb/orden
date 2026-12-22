@@ -19,7 +19,7 @@ const { Titlebar } = await import('../../src/lib/titlebar/src/api')
 const onpalette = vi.fn()
 let shown: ReturnType<typeof mount>[]
 beforeEach(() => {
-  workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   workspace.activeSpaceId = 'work'
   workspace.tabs = []
   workspace.closePanel()

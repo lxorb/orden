@@ -268,7 +268,7 @@ test('a file changed here counts as unsent, so signing out asks first, until the
   const save = (words: string) => disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode(words))
   const pass = () => settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })
   const asked = vi.spyOn(prompt, 'choose').mockResolvedValue('stay')
-  workspace.spaces = [{ id: '1', name: 'r', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: '1', name: 'r', root: ROOT }])
   runner.runs({ core, waiting: () => false, stop: () => undefined } as never)
   const { up } = core.world.blobs
   core.world.blobs.up = async (hash) => {

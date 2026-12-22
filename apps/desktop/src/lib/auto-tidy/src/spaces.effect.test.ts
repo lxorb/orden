@@ -37,7 +37,7 @@ beforeEach(async () => {
   one.folders.add(WORK.root).add(FOOD.root)
   for (const name of ['Plan', 'Old', 'Dirty']) one.files.set(at(name), `# ${name}\n`)
   one.files.set(`${FOOD.root}/Food.md`, '# Food\n')
-  workspace.spaces = [{ ...WORK }, { ...FOOD }]
+  workspace.changeSpaces(() => [{ ...WORK }, { ...FOOD }])
   workspace.activeSpaceId = 'work'
   await spaceSets()
   workspace.restored = true

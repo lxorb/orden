@@ -70,7 +70,7 @@ beforeEach(() => {
   world.answer = null
   world.asked = []
   serve()
-  workspace.spaces = [{ id: 'uni', name: 'Uni', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'uni', name: 'Uni', root: ROOT }])
   account.token = 'session'
   account.user = { id: 'u1', email: 'emil@example.com', name: 'Emil' }
   owner()

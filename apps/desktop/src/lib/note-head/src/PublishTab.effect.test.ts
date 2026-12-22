@@ -39,7 +39,7 @@ beforeEach(() => {
     remoteIdFor: (root) => (root === ROOT ? 'uni' : null),
     idOf: (path) => (path === NOTE ? 'day' : null),
   })
-  workspace.spaces = [{ id: 'uni', name: 'Uni', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'uni', name: 'Uni', root: ROOT }])
   account.token = 'session'
   account.user = { id: 'u1', email: 'emil@example.com', name: 'Emil' }
   account.spaces = [{ id: 'uni', name: 'Uni', role: 'owner', shared: false, sharedItems: [] } as never]

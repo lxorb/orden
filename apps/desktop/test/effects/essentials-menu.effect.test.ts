@@ -9,7 +9,7 @@ const file = (path: string, is_dir = false) => {
   return { name, path, is_dir, modified: 0, created: 0, children: [] }
 }
 test("an Essential's own menu draws no line between its items", () => {
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tree = { ...file('/space', true), children: [file('/space/a.md')] }
   workspace.bookmarks.put('/space', [{ kind: 'note', path: 'a.md', text: '' }])

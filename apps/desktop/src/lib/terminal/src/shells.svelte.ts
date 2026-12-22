@@ -3,8 +3,7 @@ import {
   withOrWithout,
   isRecord,
   keep,
-  keepJson,
-  stored,
+  Kept,
   storedText,
   invoke,
   isDesktop,
@@ -17,7 +16,6 @@ export interface Shell {
 const SHELL_KEY = 'orden:terminal-shell'
 const SIZE_KEY = 'orden:terminal-size'
 const RESTORE_KEY = 'orden:terminal-restore'
-const WAYS_KEY = 'orden:terminal-keys'
 const THEMED_KEY = 'orden:terminal-themed'
 const ASK_KEY = 'orden:terminal-ask-keys'
 export type Way = 'app' | 'shell'
@@ -52,7 +50,10 @@ class Shells {
   size = $state(sizeOf(storedText(SIZE_KEY)))
   restoring = $state(storedText(RESTORE_KEY) !== 'no')
   themed = $state(storedText(THEMED_KEY) !== 'no')
-  ways = $state<Record<string, Way>>(waysOf(stored(WAYS_KEY)))
+  private readonly kept = new Kept('orden:terminal-keys', waysOf)
+  get ways(): Record<string, Way> {
+    return this.kept.value
+  }
   asksFirst = $state(storedText(ASK_KEY) !== 'no')
   private asked: Promise<Shell[]> | null = null
   ask(): Promise<Shell[]> {
@@ -80,12 +81,10 @@ class Shells {
     keep(SIZE_KEY, String(this.size))
   }
   setWay(command: string, way: Way | null) {
-    this.ways = withOrWithout(this.ways, command, way)
-    keepJson(WAYS_KEY, this.ways)
+    this.kept.change((ways) => withOrWithout(ways, command, way))
   }
   forgetWays() {
-    this.ways = {}
-    keepJson(WAYS_KEY, this.ways)
+    this.kept.change(() => ({}))
   }
   setAsksFirst(on: boolean) {
     this.asksFirst = on
@@ -105,9 +104,9 @@ class Shells {
     this.size = sizeOf(storedText(SIZE_KEY))
     this.restoring = storedText(RESTORE_KEY) !== 'no'
     this.themed = storedText(THEMED_KEY) !== 'no'
-    this.ways = waysOf(stored(WAYS_KEY))
+    this.kept.reread()
     this.asksFirst = storedText(ASK_KEY) !== 'no'
   }
 }
 export const shells = new Shells()
-heardElsewhere([SHELL_KEY, SIZE_KEY, RESTORE_KEY, WAYS_KEY, THEMED_KEY, ASK_KEY], () => shells.heard())
+heardElsewhere([SHELL_KEY, SIZE_KEY, RESTORE_KEY, THEMED_KEY, ASK_KEY], () => shells.heard())

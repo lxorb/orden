@@ -102,7 +102,7 @@ beforeEach(async () => {
   world.pages = 2
   world.full = 0
   world.sizes = []
-  workspace.spaces = [{ id: 'local', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'local', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 'local'
 })
 test('a card drawn while the pages render is kept, beside every page', async () => {

@@ -24,8 +24,7 @@ class Folding {
     return this.kept.value.includes(id)
   }
   toggle(id: string): void {
-    this.kept.value = this.has(id) ? this.kept.value.filter((one) => one !== id) : [...this.kept.value, id]
-    this.kept.write()
+    this.kept.change((folded) => (folded.includes(id) ? folded.filter((one) => one !== id) : [...folded, id]))
   }
 }
 export const folding = new Folding()

@@ -26,7 +26,7 @@ async function window(setsRead?: unknown) {
   await vi.dynamicImportSettled()
   vi.resetModules()
   const { workspace } = await import('./workspace.svelte')
-  workspace.spaces = [{ ...WORK }, { ...FOOD }]
+  workspace.changeSpaces(() => [{ ...WORK }, { ...FOOD }])
   workspace.activeSpaceId = 'work'
   workspace.setsRead = setsRead
   workspace.right = ['outline', 'links']

@@ -76,10 +76,10 @@ async function scanned() {
 async function fresh() {
   notes = { ...SPACE }
   asked.length = 0
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 's', name: 'space', root: '/space' },
     { id: 'o', name: 'other', root: '/other' },
-  ]
+  ])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.itemMeta.forget('/space')

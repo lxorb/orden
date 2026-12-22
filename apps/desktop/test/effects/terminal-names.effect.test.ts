@@ -153,7 +153,7 @@ beforeEach(() => {
   asked.length = 0
   workspace.panes.collapse()
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: 'C:\\work' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: 'C:\\work' }])
   workspace.activeSpaceId = 's'
   target = document.createElement('div')
   document.body.append(target)

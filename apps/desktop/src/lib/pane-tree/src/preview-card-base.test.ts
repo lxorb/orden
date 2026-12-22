@@ -71,10 +71,10 @@ beforeEach(async () => {
   }
   workspace.tabs = []
   workspace.closed.stack = []
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'one', name: 'One', root: ROOT },
     { id: 'two', name: 'Two', root: OTHER },
-  ]
+  ])
   workspace.activeSpaceId = 'one'
   await workspace.loadTree()
   await workspace.open(`${ROOT}/a.md`)

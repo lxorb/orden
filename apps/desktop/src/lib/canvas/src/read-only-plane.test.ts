@@ -56,7 +56,7 @@ const pdf = () => new File([new Uint8Array([37])], 'a.pdf', { type: 'application
 beforeEach(() => {
   asked.prompts = 0
   asked.stored = 0
-  workspace.spaces = [{ id: 'local', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'local', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 'local'
 })
 test('a double click on a card does not open it for typing', async () => {

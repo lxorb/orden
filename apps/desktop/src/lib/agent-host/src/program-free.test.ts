@@ -14,7 +14,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 await import('../../terminal-ports')
 const { answerTheCrate } = await import('./crate')
 const { workspace } = await import('../../workspace/src/api')
-workspace.spaces = [{ id: 's', name: 's', root: '/s' }]
+workspace.changeSpaces(() => [{ id: 's', name: 's', root: '/s' }])
 afterEach(() => {
   repository.at = '/s/Work/site'
   repository.whole = true

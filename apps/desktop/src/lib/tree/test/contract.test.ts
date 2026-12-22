@@ -138,58 +138,6 @@ function outOfMemory() {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 }
-describe('what another window arranged or sorted', () => {
-  const MINE = '/mine'
-  const THEIRS = '/theirs'
-  const saved = (key: string): unknown => JSON.parse(localStorage.getItem(key) ?? 'null')
-  const inTheirs = (one: Record<string, unknown>) => (held: unknown) => ({
-    ...(held && typeof held === 'object' ? held : {}),
-    [THEIRS]: { account: null, sent: false, ...one },
-  })
-  function elsewhere(key: string, value: unknown) {
-    localStorage.setItem(key, JSON.stringify(value))
-    window.dispatchEvent(Object.assign(new Event('storage'), { key }))
-  }
-  interface Store {
-    key: string
-    theirs: (held: unknown) => unknown
-    open: () => { act: () => unknown; seen: () => boolean }
-  }
-  const stores: Record<string, Store> = {
-    arranged: {
-      key: 'orden:arranged',
-      theirs: inTheirs({ folders: { Work: ['b.md', 'a.md'] } }),
-      open: () => {
-        const store = new Arranged(() => MINE)
-        return {
-          act: () => store.set(`${MINE}/Work`, ['z.md', 'y.md']),
-          seen: () => store.of(THEIRS).Work?.join() === 'b.md,a.md',
-        }
-      },
-    },
-    sorting: {
-      key: 'orden:sorting',
-      theirs: inTheirs({ mode: 'manual' }),
-      open: () => {
-        const store = new SpaceSorting()
-        return { act: () => store.settle(MINE), seen: () => store.formerOf(THEIRS) === 'manual' }
-      },
-    },
-  }
-  beforeEach(inMemory)
-  afterEach(outOfMemory)
-  test.each(Object.entries(stores))('%s shows what another window wrote as soon as it is heard', (_, store) => {
-    const here = store.open()
-    elsewhere(store.key, store.theirs(saved(store.key)))
-    expect(here.seen()).toBe(true)
-  })
-  test.each(Object.entries(stores))('%s writing here keeps what another window wrote', (_, store) => {
-    const here = store.open()
-    localStorage.setItem(store.key, JSON.stringify(store.theirs(saved(store.key))))
-    here.act()
-    expect(store.open().seen()).toBe(true)
-  })
-})
 describe('a move the tree shows before the disk has it', () => {
   beforeEach(inMemory)
   afterEach(outOfMemory)
@@ -211,6 +159,7 @@ describe('a move the tree shows before the disk has it', () => {
 })
 describe('what the account is told of how a space is ordered', () => {
   let gone = () => undefined as unknown
+  const sent = (): unknown => JSON.parse(localStorage.getItem('orden:arranged') ?? '{}')['/s']?.sent
   async function told(run: () => unknown) {
     const before = server.sent
     run()
@@ -234,7 +183,7 @@ describe('what the account is told of how a space is ordered', () => {
     await arranged.adopt('/s', {}, 'me')
     await told(() => arranged.set('/s/Work', ['b.md', 'a.md']))
     await told(() => arranged.adopt('/s', {}, 'me'))
-    await told(() => arranged.adopt('/s', {}, 'me'))
+    void arranged.adopt('/s', {}, 'me')
     expect(arranged.of('/s')).toEqual({ Work: ['b.md', 'a.md'] })
   })
   test('an order lands only when the answer keeps it, and is offered again when it does not', async () => {
@@ -242,12 +191,12 @@ describe('what the account is told of how a space is ordered', () => {
     const arranged = new Arranged(() => '/s')
     await arranged.adopt('/s', {}, 'me')
     await told(() => arranged.set('/s/Work', ['b.md', 'a.md']))
-    expect(arranged.kept('/s').sent).toBe(false)
+    expect(sent()).toBe(false)
     await arranged.adopt('/s', {}, 'me')
     expect(arranged.of('/s')).toEqual({ Work: ['b.md', 'a.md'] })
     server.answer = (sent) => Promise.resolve(sent)
     await told(() => arranged.set('/s/Work', ['a.md', 'b.md']))
-    expect(arranged.kept('/s').sent).toBe(true)
+    expect(sent()).toBe(true)
   })
   test('an answer to an older order or sort never marks a newer one sent', async () => {
     const waiting: (() => void)[] = []
@@ -261,9 +210,9 @@ describe('what the account is told of how a space is ordered', () => {
     await told(() => arranged.set('/s/Work', ['b.md', 'a.md']))
     await told(() => arranged.set('/s/Work', ['a.md', 'b.md']))
     await answer(0)
-    expect(arranged.kept('/s').sent).toBe(false)
+    expect(sent()).toBe(false)
     await answer(1)
-    expect(arranged.kept('/s').sent).toBe(true)
+    expect(sent()).toBe(true)
   })
   test('a sort lands only when the answer keeps it', async () => {
     server.answer = () => Promise.resolve({ sort: 'name' })

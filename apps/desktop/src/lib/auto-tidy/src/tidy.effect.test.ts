@@ -134,6 +134,7 @@ describe('the wall clock', () => {
     })
     seen.clear()
     localStorage.setItem('orden:auto-tidy-seen', JSON.stringify({ '/space/Back.md': T0, '/space/Front.md': T0 }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'orden:auto-tidy-seen' }))
     vi.setSystemTime(T0 + 25 * HOUR)
     stop = startAutoTidy()
     flushSync()

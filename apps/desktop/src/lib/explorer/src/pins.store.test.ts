@@ -58,7 +58,7 @@ describe('a pinned folder follows a rename or move made in Orden', () => {
     d.folders.add('/s/Trips/Rome')
     d.files.set('/s/Trips/Rome/plan.md', 'go')
     workspace.tabs = []
-    workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+    workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
     workspace.activeSpaceId = 'S'
     await workspace.loadTree()
   })

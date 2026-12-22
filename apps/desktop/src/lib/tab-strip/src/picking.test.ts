@@ -46,7 +46,7 @@ function labels(name: string): string[] {
 beforeEach(async () => {
   notes.clear()
   for (const name of NAMES) notes.set(`/space/${name}.md`, `# ${name}`)
-  workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.closed.stack = []

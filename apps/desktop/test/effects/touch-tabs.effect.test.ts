@@ -40,7 +40,7 @@ beforeEach(() => {
   notes.clear()
   notes.set('/space/One.md', '# One')
   notes.set('/space/Two.md', '# Two')
-  workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.closed.stack = []

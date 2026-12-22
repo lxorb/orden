@@ -50,7 +50,7 @@ function statusOf(error: unknown): number | null {
 }
 class Session {
   token = $state<string | null>(null)
-  private holder = $state<Account | null>(null)
+  private holder = $state.raw<Account | null>(null)
   private lastKnown = $state.raw<Known | null>(null)
   get user(): Account | null {
     return this.holder
@@ -63,9 +63,9 @@ class Session {
       forget(LAST_KNOWN)
     }
   }
-  guest = $state<Guest | null>(null)
+  guest = $state.raw<Guest | null>(null)
   here = $state<Presence>('active')
-  spaces = $state<RemoteSpace[]>([])
+  spaces = $state.raw<RemoteSpace[]>([])
   listed = $state(false)
   deletedSpaces = $state<string[]>([])
   lockedSpaces = $state<string[]>([])
@@ -378,8 +378,8 @@ class Session {
     this.deletedSpaces = listed.deleted
     this.lockedSpaces = listed.locked ?? []
     this.listed = true
-    this.chatsKept.value = this.chatSpaces
-    this.chatsKept.write()
+    const chats = this.chatSpaces
+    this.chatsKept.change(() => chats)
     const sharing = portOf('sharing.spaces')
     if (sharing.ok) await sharing.value.listed(() => this.token === token)
     if (this.token !== token) return
@@ -407,8 +407,8 @@ class Session {
     usage.reset()
     forget(STORAGE_KEY)
     forget(SETTINGS_HEARD)
+    this.chatsKept.change(() => [])
     forget(CHAT_SPACES)
-    this.chatsKept.value = []
     if (this.askingHere) forget(UNSETTLED)
     this.letGoOfSettling()
     this.stopResendTimer()

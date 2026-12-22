@@ -123,7 +123,7 @@ describe('an archived space', () => {
   const ids = () => workspace.shownTabs.map((one) => one.id)
   test('keeps its tabs out of sight: choosing one leaves the window where it is, until it is unarchived', async () => {
     const { sets } = await spaceSets()
-    workspace.spaces = [{ ...WORK }, { ...OLD }]
+    workspace.changeSpaces(() => [{ ...WORK }, { ...OLD }])
     await workspace.showSpace(OLD.id)
     workspace.openBlank('Trip', '# Trip')
     const trip = workspace.activeTabId ?? ''
@@ -150,7 +150,7 @@ describe('the tab here', () => {
   const HOME = { id: 'home', name: 'Home', root: '/notes/Home' }
   const AWAY = { id: 'away', name: 'Away', root: '/notes/Away' }
   test('is one of the space in sight, never one another space holds', async () => {
-    workspace.spaces = [{ ...HOME }, { ...AWAY }]
+    workspace.changeSpaces(() => [{ ...HOME }, { ...AWAY }])
     await workspace.showSpace(AWAY.id)
     workspace.openBlank('Away note', '# Away')
     const away = workspace.activeTabId
@@ -177,7 +177,7 @@ describe('opening a note another space holds', () => {
           : Promise.reject(new Error(`${command} is not here`)),
     })
     try {
-      workspace.spaces = [{ ...ONE }, { ...TWO }]
+      workspace.changeSpaces(() => [{ ...ONE }, { ...TWO }])
       await workspace.showSpace(ONE.id)
       await workspace.open(PATH)
       const first = here()
@@ -215,12 +215,13 @@ describe('a chat', () => {
     children: [],
   })
   test('never reaches a note surface, and showing it opens Chats', () => {
-    workspace.spaces = [{ id: 'talk', name: 'Talk', root: ROOT }]
+    workspace.changeSpaces(() => [{ id: 'talk', name: 'Talk', root: ROOT }])
     workspace.activeSpaceId = 'talk'
     workspace.tree = { ...row(ROOT), name: 'Talk', is_dir: true, children: [row(PLAN), row(TEAM)] }
     expect(workspace.shownFiles.map((one) => one.path)).toEqual([PLAN])
     expect(workspace.shownTree?.children.map((one) => one.path)).toEqual([PLAN])
-    workspace.device.recent = [TEAM, PLAN]
+    workspace.device.remember(PLAN)
+    workspace.device.remember(TEAM)
     expect(workspace.recent).toEqual([PLAN])
     workspace.revealNote(TEAM)
     expect([workspace.panel, workspace.rightPanel]).toContain('chats')
@@ -241,7 +242,7 @@ describe('the folder pictures are kept in', () => {
   const paths = (tree: Entry | null): string[] => tree?.children.flatMap((one) => [one.path, ...paths(one)]) ?? []
   const listed = () => [paths(workspace.tree), paths(workspace.shownTree)]
   test('is in no list of the space, while the space still knows it is there', () => {
-    workspace.spaces = [{ id: 'shots', name: 'Shots', root: ROOT }]
+    workspace.changeSpaces(() => [{ id: 'shots', name: 'Shots', root: ROOT }])
     workspace.activeSpaceId = 'shots'
     workspace.tree = row(ROOT, [row(`${ROOT}/Trip`, [row(KEPT, []), row(`${ROOT}/Trip/Plan.md`)])])
     const seen = [`${ROOT}/Trip`, `${ROOT}/Trip/Plan.md`]
@@ -305,7 +306,7 @@ describe('a chat deleted on any path', () => {
         })
       },
     })
-    workspace.spaces = [{ id: 'ends', name: 'Ends', root: ROOT }]
+    workspace.changeSpaces(() => [{ id: 'ends', name: 'Ends', root: ROOT }])
     workspace.activeSpaceId = 'ends'
     workspace.tree = tree()
     return {
@@ -356,7 +357,7 @@ describe('another window', () => {
     expect(workspace.device.isExpanded('/notes/Theirs/A')).toBe(true)
   })
   test('archiving the space open here moves this window off it', async () => {
-    workspace.spaces = [{ ...MINE }, { ...STAYS }]
+    workspace.changeSpaces(() => [{ ...MINE }, { ...STAYS }])
     await workspace.showSpace(MINE.id)
     workspace.archivedSpaces.set(MINE.root, true)
     await workspace.leaveArchived()
@@ -391,7 +392,7 @@ describe('the files of every space', () => {
       },
     })
     try {
-      workspace.spaces = [{ ...HERE }, { ...THERE }, { ...SHUT }, { ...AWAY }]
+      workspace.changeSpaces(() => [{ ...HERE }, { ...THERE }, { ...SHUT }, { ...AWAY }])
       workspace.activeSpaceId = HERE.id
       workspace.archivedSpaces.set(SHUT.root, true)
       workspace.tree = row(HERE.root, [row(`${HERE.root}/Plan.md`)])
@@ -417,7 +418,7 @@ describe('a tab of another space, opened here', () => {
   const ONE = { id: 'h-one', name: 'One', root: '/here/One' }
   const TWO = { id: 'h-two', name: 'Two', root: '/here/Two' }
   test('opens a view of it in the space in sight, a note and a web page alike, and a tab here is only brought forward', async () => {
-    workspace.spaces = [{ ...ONE }, { ...TWO }]
+    workspace.changeSpaces(() => [{ ...ONE }, { ...TWO }])
     await workspace.showSpace(ONE.id)
     workspace.openBlank('Away', '# Away')
     const note = workspace.active
@@ -515,7 +516,7 @@ describe('an archived space opened to look at', () => {
   const shown = () => workspace.shownSpaces.map((one) => one.id)
   test('is a space like any other while open, stays archived, and is out of sight once left', async () => {
     const { sets } = await spaceSets()
-    workspace.spaces = [{ ...KEPT }, { ...AWAY }, { ...ELSE }]
+    workspace.changeSpaces(() => [{ ...KEPT }, { ...AWAY }, { ...ELSE }])
     await workspace.showSpace(AWAY.id)
     workspace.openBlank('Trip', '')
     const trip = workspace.activeTabId ?? ''
@@ -584,7 +585,7 @@ describe('the spaces every window shares', () => {
     })
   }
   test('a deleted space that a reading still lists is not brought back, and one put back from the trash is', async () => {
-    workspace.spaces = [{ ...NOTES }, { ...FRESH }]
+    workspace.changeSpaces(() => [{ ...NOTES }, { ...FRESH }])
     const listed = [NOTES, FRESH]
     let trash = ['t-fresh']
     const gone = trashing(
@@ -606,7 +607,7 @@ describe('the spaces every window shares', () => {
     }
   })
   test('a reading that began before a delete and ends after it, and every later one, leave the space gone', async () => {
-    workspace.spaces = [{ ...NOTES }, { ...FRESH }]
+    workspace.changeSpaces(() => [{ ...NOTES }, { ...FRESH }])
     const asked: { answer?: (spaces: readonly { name: string; root: string }[]) => void } = {}
     let slow = true
     const gone = trashing(
@@ -634,7 +635,7 @@ describe('the spaces every window shares', () => {
     }
   })
   test('a space another window made has its id here too, and keeps it once that window is gone', async () => {
-    workspace.spaces = [{ ...NOTES }]
+    workspace.changeSpaces(() => [{ ...NOTES }])
     let listed = [NOTES]
     const gone = listing(() => listed)
     try {
@@ -649,7 +650,7 @@ describe('the spaces every window shares', () => {
     }
   })
   test('the order another window set is followed here, and kept for the next launch', async () => {
-    workspace.spaces = [{ ...NOTES }, { ...WORK }, { ...FRESH }]
+    workspace.changeSpaces(() => [{ ...NOTES }, { ...WORK }, { ...FRESH }])
     const gone = listing(() => [NOTES, WORK, FRESH])
     try {
       elsewhere([FRESH, NOTES, WORK])
@@ -661,12 +662,18 @@ describe('the spaces every window shares', () => {
       gone()
     }
   })
+  test('a change here keeps the space another window made, also before that is heard', () => {
+    workspace.changeSpaces(() => [{ ...NOTES }, { ...WORK }])
+    elsewhere([NOTES, WORK, FRESH])
+    workspace.moveSpace(WORK.id, NOTES.id)
+    expect(shared().map((one) => one.id)).toEqual([WORK.id, NOTES.id, FRESH.id])
+  })
   test('a space deleted and put back comes back under the id it had, in every window', async () => {
-    workspace.spaces = [{ ...NOTES }, { ...FRESH }]
+    workspace.changeSpaces(() => [{ ...NOTES }, { ...FRESH }])
     let listed = [NOTES, FRESH]
     const gone = listing(() => listed)
     try {
-      workspace.spaces = [{ ...NOTES }]
+      workspace.changeSpaces(() => [{ ...NOTES }])
       listed = [NOTES]
       await workspace.loadSpaces()
       listed = [NOTES, FRESH]
@@ -680,12 +687,12 @@ describe('the spaces every window shares', () => {
   test('a space put back beside a new one of its old name comes back under its old id, and the new one keeps its own', async () => {
     const AGAIN = { id: 'w-again', name: 'Fresh', root: FRESH.root }
     const BACK = { name: 'Fresh 2', root: '/w/Fresh 2' }
-    workspace.spaces = [{ ...NOTES }, { ...FRESH }]
+    workspace.changeSpaces(() => [{ ...NOTES }, { ...FRESH }])
     let listed: { name: string; root: string }[] = [NOTES, FRESH]
     const gone = listing(() => listed)
     try {
-      workspace.spaces = [{ ...NOTES }]
-      workspace.spaces = [{ ...NOTES }, { ...AGAIN }]
+      workspace.changeSpaces(() => [{ ...NOTES }])
+      workspace.changeSpaces(() => [{ ...NOTES }, { ...AGAIN }])
       listed = [NOTES, AGAIN, BACK]
       await workspace.spaceCameBack(FRESH.root, BACK.root)
       expect(workspace.spaces.map((one) => [one.id, one.root])).toEqual([
@@ -699,7 +706,7 @@ describe('the spaces every window shares', () => {
   })
   test('a space another window renamed keeps its id, its place and the window in it here', async () => {
     const JOB = { ...WORK, name: 'Job', root: '/w/Job' }
-    workspace.spaces = [{ ...NOTES }, { ...WORK }]
+    workspace.changeSpaces(() => [{ ...NOTES }, { ...WORK }])
     workspace.activeSpaceId = WORK.id
     let listed = [NOTES, WORK]
     const gone = listing(() => listed)

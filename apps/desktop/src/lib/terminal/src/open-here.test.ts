@@ -10,7 +10,7 @@ const { held } = await import('./remote/held.svelte')
 const spaces = (archived: boolean, what: string) => {
   const a = { id: `a${what}${archived}`, name: 'A', root: `/notes/A${what}${archived}` }
   const b = { id: `b${what}${archived}`, name: 'B', root: `/notes/B${what}${archived}` }
-  workspace.spaces = [{ ...a }, { ...b }]
+  workspace.changeSpaces(() => [{ ...a }, { ...b }])
   return { a, b }
 }
 test.each([false, true])(

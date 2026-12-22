@@ -34,7 +34,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 function bar(saved = false) {
-  workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   workspace.activeSpaceId = 'work'
   workspace.tabs = []
   if (saved) workspace.openBlank('Wren', '# Wren\n')

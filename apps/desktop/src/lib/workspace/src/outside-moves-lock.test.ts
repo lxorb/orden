@@ -22,7 +22,7 @@ async function setUp() {
   d.folders.add('/s')
   d.folders.add('/s/Old')
   d.files.set('/s/Diary.md', 'secret diary\n')
-  workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
   protection.set('/s', '/s/Diary.md', 'password')
@@ -132,10 +132,10 @@ test('a locked note another program renames over a second note locks the note it
 test('a locked note another program moves into another space keeps its lock there', async () => {
   await setUp()
   d.folders.add('/t')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'S', name: 's', root: '/s' },
     { id: 'T', name: 't', root: '/t' },
-  ]
+  ])
   d.files.delete('/s/Diary.md')
   d.files.set('/t/Diary.md', 'secret diary\n')
   await heardNews({

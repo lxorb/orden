@@ -24,7 +24,8 @@ afterEach(() => {
 test('a tab restored with no page wears the mark its site last showed, in its first frame', async () => {
   const before = await import('../../src/lib/web-tab/src/favicons')
   before.saw(SITE, MARK)
-  before.write()
+  const { settleUp } = await import('../../src/lib/parting/src/api')
+  settleUp()
   vi.resetModules()
   const { flushSync, mount, unmount } = await import('svelte')
   const { NoteDoc, Tab } = await import('../../src/lib/documents/src/api')

@@ -17,7 +17,7 @@ const holding = (...names: string[]) => ({ ...file(ROOT, true), children: names.
 const row = (name: string) => document.querySelector<HTMLElement>(`.row[data-path="${at(name)}"]`)
 let drawn: ReturnType<typeof mount>
 beforeEach(async () => {
-  workspace.spaces = [{ id: 's', name: 'Space', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tree = holding('Alder', 'Birch', 'Cedar')
   workspace.clearSelection()

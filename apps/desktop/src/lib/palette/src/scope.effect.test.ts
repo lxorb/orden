@@ -94,7 +94,7 @@ beforeEach(async () => {
   for (const path of ['/notes/Work/Plan.md', '/notes/Old/Plan.md', '/notes/Old/Trip.md']) disk.files.set(path, '')
   workspace.tabs = []
   flushSync()
-  workspace.spaces = [{ ...WORK }, { ...OLD }]
+  workspace.changeSpaces(() => [{ ...WORK }, { ...OLD }])
   await workspace.showSpace(OLD.id)
   workspace.openBlank('Mountains', '# Mountains')
   await workspace.showSpace(WORK.id)

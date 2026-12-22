@@ -120,7 +120,7 @@ beforeEach(async () => {
     opened.push({ path, name: args[1], pointer: path !== null && files.has(path) })
     return openView(...args)
   })
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   chatsView.naming = null

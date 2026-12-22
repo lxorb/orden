@@ -24,7 +24,7 @@ beforeEach(async () => {
   held.disk!.folders.add('/spaces/Team')
   held.disk!.files.set(PATH, '# Plan\n\nwords\n')
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
-  workspace.spaces = [{ id: 'team', name: 'Team', root: '/spaces/Team' }]
+  workspace.changeSpaces(() => [{ id: 'team', name: 'Team', root: '/spaces/Team' }])
   workspace.activeSpaceId = 'team'
   await workspace.loadTree()
 })

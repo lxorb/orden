@@ -6,7 +6,7 @@ const { appCommands } = await import('./api')
 describe('the palette’s commands', () => {
   test('name each thing once, with a space open as without', () => {
     for (const open of [false, true]) {
-      workspace.spaces = open ? [{ id: 's', name: 'Space', root: '/space' }] : []
+      workspace.changeSpaces(() => (open ? [{ id: 's', name: 'Space', root: '/space' }] : []))
       workspace.activeSpaceId = open ? 's' : null
       const labels = appCommands().map((one) => one.label)
       const twice = labels.filter((one, at) => labels.indexOf(one) !== at)

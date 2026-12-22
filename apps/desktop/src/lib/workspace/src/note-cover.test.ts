@@ -36,7 +36,7 @@ function written(path: string): string | null {
 }
 function fresh() {
   notes = { ...SPACE }
-  workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.itemMeta.forget('/space')
   workspace.tabs = []
   workspace.activeTabId = null

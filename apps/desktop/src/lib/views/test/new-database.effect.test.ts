@@ -30,7 +30,7 @@ test('a new database never writes over a folder of its name that lands after the
   store.set(KINDS_KEY, JSON.stringify([EXPERIMENTAL_WORD, BASES_WORD]))
   hiddenKinds.restore()
   hard.folders.add(ROOT)
-  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   await workspace.loadTree()
   disk.lands = () => {

@@ -30,7 +30,7 @@ function board() {
   return new CanvasStore(new Tab(note, 'pane'))
 }
 test('a card holding an address opens the address, and one holding a path the file', async () => {
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   vi.spyOn(workspace, 'openEntry').mockImplementation((path: string) => {
     opened.paths.push(path)

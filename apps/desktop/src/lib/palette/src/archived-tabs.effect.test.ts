@@ -28,7 +28,7 @@ function offered(target: HTMLElement, words: string): string[] {
 }
 test('a tab of an archived space is not listed, and is again once the space is unarchived', async () => {
   await spaceSets()
-  workspace.spaces = [{ ...WORK }, { ...OLD }]
+  workspace.changeSpaces(() => [{ ...WORK }, { ...OLD }])
   await workspace.showSpace(OLD.id)
   workspace.openBlank('Mountains', '# Mountains')
   await workspace.showSpace(WORK.id)

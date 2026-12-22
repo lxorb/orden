@@ -107,10 +107,10 @@ test('comes at once for a tab the keyboard arrives at', async () => {
 })
 test('says the space a page of another space is from, and nothing for the space on screen', async () => {
   const { workspace } = await import('../../src/lib/workspace/src/api')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'home', name: 'Home', root: '/spaces/Home' },
-  ]
+  ])
   workspace.activeSpaceId = 'work'
   const page = (id: string, path: string | null, home: string | null) =>
     ({

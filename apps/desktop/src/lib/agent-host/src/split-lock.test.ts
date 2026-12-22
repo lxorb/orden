@@ -66,7 +66,7 @@ const reader = () =>
 async function splitCopy() {
   workspace.collapsePanes()
   workspace.tabs = []
-  workspace.spaces = [{ id: 'one', name: 'One', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: '/space' }])
   workspace.activeSpaceId = 'one'
   lent.length = 0
   notes[LOCKED] = writeShortcut(

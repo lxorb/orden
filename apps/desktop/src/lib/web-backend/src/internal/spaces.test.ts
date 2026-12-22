@@ -203,6 +203,9 @@ function workspace(...roots: string[]) {
       name: root.split('/').pop() ?? '',
       root,
     })),
+    changeSpaces(make: (all: { id: string; name: string; root: string }[]) => typeof all) {
+      ws.spaces = make(ws.spaces)
+    },
     held: [] as string[],
     during: null as (() => void) | null,
     fileMoved: (from: string, to: string, kind: 'space') => {

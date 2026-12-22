@@ -45,7 +45,7 @@ beforeEach(async () => {
     for (const change of changes) lines = change.after.split('\n')
     return changes.length
   })
-  workspace.spaces = [{ id: 'a', name: 'A', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'a', name: 'A', root: '/space' }])
   workspace.activeSpaceId = 'a'
   search.clear()
   search.closeReplace()

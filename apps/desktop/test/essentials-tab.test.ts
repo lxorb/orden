@@ -26,7 +26,7 @@ const file = (path: string): Entry => ({
 const note = (path: string) => ({ kind: 'note' as const, path, text: '' })
 const strip = () => workspace.tabsIn(workspace.panes.focusedId).map((one) => one.path)
 beforeEach(() => {
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tree = {
     ...file('/space'),

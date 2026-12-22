@@ -20,7 +20,7 @@ describe('a PDF’s name', () => {
     const one = disk.current!
     one.reset()
     one.files.set(`${ROOT}/Report.pages`, '{}')
-    workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
     workspace.activeSpaceId = 's'
     workspace.tabs = []
     await workspace.loadTree()

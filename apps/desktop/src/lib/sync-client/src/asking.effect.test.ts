@@ -26,7 +26,7 @@ const engine = {
 } as unknown as Engine
 let gone: () => void = () => undefined
 beforeEach(() => {
-  workspace.spaces = [{ id: 'space', name: 'Space', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'space', name: 'Space', root: ROOT }])
   workspace.protection.set(ROOT, NOTE, 'password')
   unlocks.lockAll()
   vi.spyOn(workspace, 'active', 'get').mockReturnValue({

@@ -76,10 +76,10 @@ beforeEach(async () => {
   disk.set('/home/me/A/Only A.md', '# Only A\n')
   disk.set('/home/me/B/Plan.md', '# Plan of B\n')
   disk.set('/home/me/A/pics/photo.png', 'png')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'a', name: 'A', root: '/home/me/A' },
     { id: 'b', name: 'B', root: '/home/me/B' },
-  ]
+  ])
   workspace.activeSpaceId = 'b'
   workspace.tabs = []
   await links.build('/home/me/B')

@@ -23,7 +23,7 @@ const heads = (title: string) => `# ${title}\n\n## One\n\n## Two\n\n## Three\n`
 test('a note switched to rewrites the direction of no outline row it shares with the last one', async () => {
   viewport.device = 'desktop'
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.openBlank('A', heads('Kestrel'))
   workspace.rightPanel = 'outline'
@@ -48,7 +48,7 @@ test('a note switched to rewrites the direction of no outline row it shares with
 test('a heading written with a link, marks, code or escapes is named by its words', async () => {
   viewport.device = 'desktop'
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.openBlank(
     'Gym',
@@ -68,10 +68,10 @@ test('a space switched to moves a panel of the space, and never the scratchpad b
   const { shown: pad } = await import('../../scratchpad/src/api')
   viewport.device = 'desktop'
   workspace.tabs = []
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 's', name: 'Space', root: '/space' },
     { id: 't', name: 'Two', root: '/two' },
-  ]
+  ])
   workspace.activeSpaceId = 's'
   workspace.panel = 'tree'
   pad.on = true
@@ -101,7 +101,7 @@ test('a space switched to moves a panel of the space, and never the scratchpad b
 test('a side keeps each view it opened, hidden, so switching back finds the same view where it was left (#2505)', async () => {
   viewport.device = 'desktop'
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.openBlank('Kept', heads('Kestrel'))
   workspace.rightPanel = 'outline'
@@ -134,7 +134,7 @@ test('a side keeps each view it opened, hidden, so switching back finds the same
 test('the Links panel remembers whether it shows a list or a graph, in a sidebar made anew (#2505)', async () => {
   viewport.device = 'desktop'
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.openBlank('Linked', heads('Kestrel'))
   workspace.rightPanel = 'links'

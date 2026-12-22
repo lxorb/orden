@@ -25,7 +25,7 @@ const { Tab } = await import('../src/lib/documents/src/api')
 beforeEach(() => {
   handed.length = 0
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
 })
 test('a web page on the phone opens in the browser, not in Orden', async () => {

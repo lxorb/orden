@@ -232,7 +232,7 @@ describe('what the account holds', () => {
   })
 })
 describe('typing a filter', () => {
-  test('writes storage once when the typing stops, not once a letter, while another space types on', () => {
+  test('writes storage once when the typing stops, not once a letter, in one space and then another', () => {
     vi.useFakeTimers()
     try {
       let root = ROOT
@@ -248,8 +248,11 @@ describe('typing a filter', () => {
         vi.advanceTimersByTime(200)
         graph.set({ filter })
       }
+      expect(writes - before).toBe(0)
+      settleUp()
       expect(writes - before).toBe(1)
       expect(new SpaceGraphSettings(() => ROOT).here.filter).toBe('tag:work')
+      expect(new SpaceGraphSettings(() => root).here.filter).toBe('one more')
     } finally {
       vi.useRealTimers()
     }

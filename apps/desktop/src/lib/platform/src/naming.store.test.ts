@@ -262,7 +262,7 @@ beforeEach(async () => {
   files.set('/space/Beta.md', '# Beta')
   folders.add('/space/Work')
   files.set('/space/Work/Plan.md', '# Plan')
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.naming = null
@@ -753,10 +753,10 @@ describe('a move that cannot go', () => {
     gateNote.dismiss()
   })
   test('carried from a space not in front, when the person answers no, leaves the whole cut', async () => {
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 's', name: 'Notes', root: '/space' },
       { id: 'o', name: 'Other', root: '/other' },
-    ]
+    ])
     files.set('/other/a.md', 'a')
     files.set('/other/b.md', 'b')
     const { carry } = await import('../../explorer/src/api')

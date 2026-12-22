@@ -27,7 +27,7 @@ beforeEach(async () => {
   for (const one of ['a', 'b', 'c', 'x']) d.files.set(`${ROOT}/${one}.md`, `# ${one}\n`)
   workspace.undone.stack = []
   workspace.undone.ahead = []
-  workspace.spaces = [{ id: 'one', name: 'One', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   await workspace.loadTree()
   await workspace.undone.batch(async () => {

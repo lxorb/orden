@@ -30,7 +30,7 @@ const entry = (path: string, children?: Entry[]): Entry => ({
 beforeEach(() => {
   asked.paths = []
   asked.answer = false
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
   workspace.activeSpaceId = 's'
   workspace.tree = entry('/s', [
     entry('/s/Trip', [entry('/s/Trip/Plans.chat'), entry('/s/Trip/Notes.md')]),

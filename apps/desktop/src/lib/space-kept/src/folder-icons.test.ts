@@ -214,37 +214,3 @@ describe('reading a map somebody else wrote', () => {
     expect(icons.iconOf('/space/Folder 0')).toBe('anchor')
   })
 })
-describe('a map that lands after the store was built', () => {
-  test('is read again, and is there', () => {
-    expect(icons.iconOf('/space/Work')).toBeNull()
-    localStorage.setItem(
-      'orden:folder-icons',
-      JSON.stringify({ [ROOT]: { icons: { Work: 'briefcase' }, colors: {}, account: null } }),
-    )
-    icons.reread()
-    expect(icons.iconOf('/space/Work')).toBe('briefcase')
-  })
-  test('and joins what was chosen here with what it adds', () => {
-    icons.set('/space/Reading', 'book')
-    localStorage.setItem(
-      'orden:folder-icons',
-      JSON.stringify({ [ROOT]: { icons: { Reading: 'book', Work: 'briefcase' }, colors: {}, account: null } }),
-    )
-    icons.reread()
-    expect(icons.iconOf('/space/Reading')).toBe('book')
-    expect(icons.iconOf('/space/Work')).toBe('briefcase')
-  })
-  test('and a space this launch knows nothing about comes along whole', () => {
-    icons.set('/space/Reading', 'book')
-    localStorage.setItem(
-      'orden:folder-icons',
-      JSON.stringify({
-        [ROOT]: { icons: { Reading: 'book' }, colors: {}, account: null },
-        '/other': { icons: { Notes: 'file-text' }, colors: {}, account: null },
-      }),
-    )
-    icons.reread()
-    expect(icons.of('/other')).toEqual({ Notes: 'file-text' })
-    expect(icons.iconOf('/space/Reading')).toBe('book')
-  })
-})

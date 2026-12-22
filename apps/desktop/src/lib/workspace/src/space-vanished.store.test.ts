@@ -31,7 +31,7 @@ describe('the shown space going away in another window', () => {
     one.files.set(`${WORK.root}/Plan.md`, '# Plan\n')
     one.files.set(`${FOOD.root}/Food.md`, '# Food\n')
     const { workspace } = await import('./workspace.svelte')
-    workspace.spaces = [{ ...WORK }, { ...FOOD }]
+    workspace.changeSpaces(() => [{ ...WORK }, { ...FOOD }])
     workspace.activeSpaceId = 'work'
     const { sets } = await import('./sets.svelte')
     await workspace.open(`${WORK.root}/Plan.md`)

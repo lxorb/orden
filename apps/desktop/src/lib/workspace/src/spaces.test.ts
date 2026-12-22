@@ -61,6 +61,9 @@ function store(spaces: Space[]) {
   const told: string[] = []
   const ws = {
     spaces: spaces.map((one) => ({ ...one })),
+    changeSpaces(make: (all: Space[]) => Space[]) {
+      ws.spaces = make(ws.spaces)
+    },
     activeSpaceId: spaces[0]?.id ?? null,
     tree: null,
     naming: { path: '/spaces/Work', appending: false, making: null },
@@ -147,7 +150,7 @@ describe('the spaces folder read while a space comes or goes', () => {
     listed = [{ name: 'Work', path: '/spaces/Work' }]
     filtering = () => {
       listed = [...listed, { name: 'Team', path: TEAM.root }]
-      ws.spaces = [...ws.spaces, { ...TEAM }]
+      ws.changeSpaces((all) => [...all, { ...TEAM }])
     }
     await loadSpaces(ws)
     expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/Work', '/spaces/Team'])
@@ -161,7 +164,7 @@ describe('the spaces folder read while a space comes or goes', () => {
       const name = made.shift()
       if (!name) return
       listed = [...listed, { name, path: `/spaces/${name}` }]
-      ws.spaces = [...ws.spaces, { id: name, name, root: `/spaces/${name}` }]
+      ws.changeSpaces((all) => [...all, { id: name, name, root: `/spaces/${name}` }])
     }
     await loadSpaces(ws)
     expect(ws.spaces.map((one) => one.name)).toEqual(['Work', 'A', 'B', 'C'])
@@ -175,7 +178,7 @@ describe('the spaces folder read while a space comes or goes', () => {
     ]
     filtering = () => {
       listed = listed.filter((one) => one.name !== 'Home')
-      ws.spaces = ws.spaces.filter((one) => one.id !== 'h')
+      ws.changeSpaces((all) => all.filter((one) => one.id !== 'h'))
     }
     await loadSpaces(ws)
     expect(ws.spaces.map((one) => one.id)).toEqual(['w'])
@@ -188,7 +191,9 @@ describe('the spaces folder read while a space comes or goes', () => {
       { name: 'Work', path: '/spaces/Work' },
     ]
     filtering = () => {
-      ws.spaces = ws.spaces.map((one) => (one.id === 't' ? { ...one, name: 'Crew', root: '/spaces/Crew' } : one))
+      ws.changeSpaces((all) =>
+        all.map((one) => (one.id === 't' ? { ...one, name: 'Crew', root: '/spaces/Crew' } : one)),
+      )
     }
     await loadSpaces(ws)
     expect(ws.spaces.map((one) => one.root)).toEqual(['/spaces/Work', '/spaces/Crew'])

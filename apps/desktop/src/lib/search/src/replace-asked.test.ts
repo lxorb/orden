@@ -19,7 +19,7 @@ const { search } = await import('./panel.svelte')
 const { parseQuery } = await import('@orden/scan/search/query')
 const hit = (path: string): Hit => ({ path, name: path, line: 1, text: 'tulip', ranges: [] })
 test('a replace uses the words and replacement it was pressed with, though they change while it loads', async () => {
-  workspace.spaces = [{ id: 'a', name: 'A', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'a', name: 'A', root: '/space' }])
   workspace.activeSpaceId = 'a'
   search.text = 'tulip'
   search.replacement = 'rose'

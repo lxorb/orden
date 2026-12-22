@@ -18,7 +18,7 @@ let was: 'phone' | 'tablet' | 'desktop'
 beforeEach(() => {
   was = viewport.device
   viewport.device = 'desktop'
-  workspace.spaces = SPACES.map((one) => ({ ...one }))
+  workspace.changeSpaces(() => SPACES.map((one) => ({ ...one })))
   workspace.activeSpaceId = 'vis'
   workspace.panel = null
   target = document.createElement('div')

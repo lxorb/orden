@@ -1,5 +1,5 @@
 import { penWidth } from '../../pen-button/src/api'
-import { keepJson, stored, isRecord } from '../../platform/src/api'
+import { Kept, isRecord } from '../../platform/src/api'
 import { clampOpacity, type InkTool, isInkTool } from '@orden/markdown/canvas'
 import { INK_STYLES, DEFAULT_INK } from '../../plane/src/api'
 
@@ -62,38 +62,21 @@ export function nibFor(tool: InkTool, colour = DEFAULT_INK): Nib {
   const style = INK_STYLES[tool]
   return { tool, size: style.size, opacity: style.opacity, colour }
 }
-const fresh = (): Nib[] => [nibFor('pen'), nibFor('pencil'), nibFor('highlighter')]
-function three(held: Nib[]): Nib[] {
-  const row = fresh()
-  return row.map((one, index) => held[index] ?? one)
-}
-interface Kept {
+const three = (held: Nib[]): Nib[] =>
+  [nibFor('pen'), nibFor('pencil'), nibFor('highlighter')].map((one, index) => held[index] ?? one)
+interface Drawing {
   pens: Nib[]
   at: number
   recent: string[]
   dock: Dock
   shut: boolean
-  whole: boolean
+  area: boolean
   rub: number
   strokeRub: number
   straighten: boolean
   box: boolean
   partly: boolean
 }
-const KEY = 'orden:pens'
-const blank = (): Kept => ({
-  pens: fresh(),
-  at: 0,
-  recent: [],
-  dock: 'bottom',
-  shut: false,
-  whole: true,
-  rub: RUB,
-  strokeRub: STROKE_RUB,
-  straighten: true,
-  box: false,
-  partly: false,
-})
 function oneNib(held: unknown): Nib[] {
   if (!isRecord(held) || !isInkTool(held.tool)) return []
   const style = INK_STYLES[held.tool]
@@ -106,19 +89,8 @@ function oneNib(held: unknown): Nib[] {
     },
   ]
 }
-export function readPens(raw: string | null): Kept {
-  if (raw === null) return blank()
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return blank()
-  }
-  return keptFrom(parsed)
-}
-function keptFrom(parsed: unknown): Kept {
-  if (!isRecord(parsed)) return blank()
-  const held = parsed
+export function readPens(saved: unknown): Drawing {
+  const held = isRecord(saved) ? saved : {}
   const pens = three(Array.isArray(held.pens) ? held.pens.flatMap(oneNib) : [])
   return {
     pens,
@@ -128,7 +100,7 @@ function keptFrom(parsed: unknown): Kept {
       : [],
     dock: DOCKS.find((one) => one === held.dock) ?? 'bottom',
     shut: held.shut === true,
-    whole: held.area !== true,
+    area: held.area === true,
     rub: typeof held.rub === 'number' ? clampRub(held.rub) : RUB,
     strokeRub: typeof held.strokeRub === 'number' ? clampRub(held.strokeRub) : STROKE_RUB,
     straighten: held.straighten !== false,
@@ -137,19 +109,39 @@ function keptFrom(parsed: unknown): Kept {
   }
 }
 class Pens {
-  list = $state<Nib[]>([])
-  at = $state(0)
-  recent = $state<string[]>([])
-  dock = $state<Dock>('bottom')
-  shut = $state(false)
-  whole = $state(false)
-  rub = $state(RUB)
-  strokeRub = $state(STROKE_RUB)
-  straighten = $state(true)
-  box = $state(false)
-  partly = $state(false)
-  constructor() {
-    this.restore(keptFrom(stored(KEY)))
+  private readonly kept = new Kept('orden:pens', readPens)
+  get list(): Nib[] {
+    return this.kept.value.pens
+  }
+  get at(): number {
+    return this.kept.value.at
+  }
+  get recent(): string[] {
+    return this.kept.value.recent
+  }
+  get dock(): Dock {
+    return this.kept.value.dock
+  }
+  get shut(): boolean {
+    return this.kept.value.shut
+  }
+  get whole(): boolean {
+    return !this.kept.value.area
+  }
+  get rub(): number {
+    return this.kept.value.rub
+  }
+  get strokeRub(): number {
+    return this.kept.value.strokeRub
+  }
+  get straighten(): boolean {
+    return this.kept.value.straighten
+  }
+  get box(): boolean {
+    return this.kept.value.box
+  }
+  get partly(): boolean {
+    return this.kept.value.partly
   }
   get current(): Nib {
     return this.list[this.at] ?? nibFor('pen')
@@ -159,11 +151,11 @@ class Pens {
   }
   pick(index: number) {
     if (index < 0 || index >= this.list.length || index === this.at) return
-    this.at = index
-    this.keep()
+    this.keep({ at: index })
   }
   set(changed: Partial<Nib>) {
-    const one = this.list[this.at]
+    const { at } = this
+    const one = this.list[at]
     if (!one) return
     const next: Nib = { ...one, ...changed }
     if (
@@ -174,69 +166,34 @@ class Pens {
     ) {
       return
     }
-    this.list = this.list.map((pen, index) => (index === this.at ? next : pen))
-    if (changed.colour !== undefined) this.remember(changed.colour)
-    this.keep()
-  }
-  remember(colour: string) {
-    if (!colour.startsWith('#')) return
-    this.recent = [colour, ...this.recent.filter((one) => one !== colour)].slice(0, MOST_RECENT)
+    const mixed = changed.colour?.startsWith('#') ? [changed.colour] : []
+    this.kept.change((held) => ({
+      ...held,
+      pens: held.pens.map((pen, index) => (index === at ? { ...pen, ...changed } : pen)),
+      recent: [...mixed, ...held.recent.filter((colour) => !mixed.includes(colour))].slice(0, MOST_RECENT),
+    }))
   }
   fold(shut: boolean) {
-    if (this.shut === shut) return
-    this.shut = shut
-    this.keep()
+    if (this.shut !== shut) this.keep({ shut })
   }
   dockTo(dock: Dock) {
-    if (this.dock === dock) return
-    this.dock = dock
-    this.keep()
+    if (this.dock !== dock) this.keep({ dock })
   }
-  rubbing(changed: { whole?: boolean; rub?: number; strokeRub?: number }) {
-    if (changed.whole !== undefined) this.whole = changed.whole
-    if (changed.rub !== undefined) this.rub = clampRub(changed.rub)
-    if (changed.strokeRub !== undefined) this.strokeRub = clampRub(changed.strokeRub)
-    this.keep()
+  rubbing({ whole, rub, strokeRub }: { whole?: boolean; rub?: number; strokeRub?: number }) {
+    this.keep({
+      ...(whole !== undefined && { area: !whole }),
+      ...(rub !== undefined && { rub: clampRub(rub) }),
+      ...(strokeRub !== undefined && { strokeRub: clampRub(strokeRub) }),
+    })
   }
   catching(changed: { box?: boolean; partly?: boolean }) {
-    if (changed.box !== undefined) this.box = changed.box
-    if (changed.partly !== undefined) this.partly = changed.partly
-    this.keep()
+    this.keep(changed)
   }
   straightening(on: boolean) {
-    if (this.straighten === on) return
-    this.straighten = on
-    this.keep()
+    if (this.straighten !== on) this.keep({ straighten: on })
   }
-  restore(held: Kept) {
-    this.list = held.pens
-    this.at = held.at
-    this.recent = held.recent
-    this.dock = held.dock
-    this.shut = held.shut
-    this.whole = held.whole
-    this.rub = held.rub
-    this.strokeRub = held.strokeRub
-    this.straighten = held.straighten
-    this.box = held.box
-    this.partly = held.partly
-  }
-  private keep() {
-    const held: Kept = {
-      pens: this.list,
-      at: this.at,
-      recent: this.recent,
-      dock: this.dock,
-      shut: this.shut,
-      whole: this.whole,
-      rub: this.rub,
-      strokeRub: this.strokeRub,
-      straighten: this.straighten,
-      box: this.box,
-      partly: this.partly,
-    }
-    const { whole, ...rest } = held
-    keepJson(KEY, { ...rest, area: !whole })
+  private keep(changed: Partial<Drawing>) {
+    this.kept.change((held) => ({ ...held, ...changed }))
   }
 }
 export const pens = new Pens()

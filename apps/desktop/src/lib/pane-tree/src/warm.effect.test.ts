@@ -41,7 +41,7 @@ beforeEach(() => {
   hiddenKinds.hidden = [EXPERIMENTAL_WORD, EXPLORER_WORD]
   workspace.panes.collapse()
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   target = document.createElement('div')
   document.body.append(target)

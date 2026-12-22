@@ -11,7 +11,7 @@ test.each([false, true])(
     await spaceSets()
     const a = { id: `a${archived}`, name: 'A', root: `/notes/A${archived}` }
     const b = { id: `b${archived}`, name: 'B', root: `/notes/B${archived}` }
-    workspace.spaces = [{ ...a }, { ...b }]
+    workspace.changeSpaces(() => [{ ...a }, { ...b }])
     await workspace.showSpace(a.id)
     shown.on = false
     const pad = workspace.openUnsaved('note', '', 'Scratchpad')

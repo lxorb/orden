@@ -52,7 +52,7 @@ describe('a picture the account keeps', () => {
 describe('a picture stored beside a note', () => {
   test('is known to the link index at once, so a copy right after keeps it', async () => {
     api.BASE = ''
-    workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
     await links.build('/s')
     const src = await storeImage(
       new File([new Uint8Array([1, 2, 3])], 'shot.png', { type: 'image/png' }),
@@ -65,7 +65,7 @@ describe('a picture stored beside a note', () => {
 describe('a file pasted or dropped into a note', () => {
   test('is kept in the space once, under the start of its hash, whatever it was called', async () => {
     api.BASE = ''
-    workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
     const bytes = new Uint8Array([7, 8, 9])
     const first = await storeAttachment(new File([bytes], 'Quarterly report.pdf'), '/s/Work/Plan.md')
     const again = await storeAttachment(new File([bytes], 'copy of it.PDF'), '/s/Plan.md')
@@ -74,7 +74,7 @@ describe('a file pasted or dropped into a note', () => {
   })
   test('that is edited in place keeps its own name and a file of its own, even when its bytes start out the same', async () => {
     api.BASE = ''
-    workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
     const blank = new TextEncoder().encode('{"nodes":[],"edges":[]}')
     asset.asked.length = 0
     expect(await storeAttachment(new File([blank], 'Board.canvas'), '/s/Work/Plan.md')).toBe('assets/Board.canvas')
@@ -96,7 +96,7 @@ describe('a file stored beside a note', () => {
       made: (path) => Promise.resolve(void made.push(path)),
       wrote: () => undefined,
     })
-    workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
     try {
       await storeImage(new File([new Uint8Array([4, 5])], 'a.png', { type: 'image/png' }), '/s/Work/Plan.md')
       asset.relative = '../assets/b.pdf'
@@ -146,7 +146,7 @@ describe('a file stored beside a note by an import, a chat or a capture', () => 
   const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2])
   test('is the account’s when it is a picture and someone is signed in, and beside the note otherwise', async () => {
     api.BASE = 'https://orden.so'
-    workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
     const store = (name: string, bytes = PNG) => storeBeside(bytes.slice().buffer, '/s/Work/Plan.md', name)
     expect(await store('photo.png')).toMatch(/^assets\/[0-9a-f]{16}\.png$/)
     account.token = 't'

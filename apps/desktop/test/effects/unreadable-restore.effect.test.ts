@@ -25,7 +25,7 @@ test('a canvas that no longer reads is not reopened as a blank plane', async () 
   {
     const { workspace } = await import('../../src/lib/workspace/src/api')
     await firstStart(workspace)
-    workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+    workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
     workspace.activeSpaceId = 'work'
     await workspace.loadTree()
     await workspace.openEntry(PLAN)
@@ -64,7 +64,7 @@ test('a notebook that does not read is not opened as a blank one, nor put back a
   {
     const { workspace } = await import('../../src/lib/workspace/src/api')
     await firstStart(workspace)
-    workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+    workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
     workspace.activeSpaceId = 'work'
     await workspace.loadTree()
     await workspace.openEntry(PLAN)

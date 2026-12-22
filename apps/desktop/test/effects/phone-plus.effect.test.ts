@@ -28,7 +28,7 @@ beforeEach(() => {
   target = document.createElement('div')
   document.body.append(target)
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
 })
 afterEach(() => {

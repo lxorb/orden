@@ -5,7 +5,7 @@ const MOST = 500
 export class ArchivedSpaces {
   private keeping: Kept<readonly string[]>
   constructor(heard?: () => void) {
-    this.keeping = new Kept(KEY, (saved) => stringList(saved)?.slice(0, MOST) ?? [], heard)
+    this.keeping = new Kept<readonly string[]>(KEY, (saved) => stringList(saved)?.slice(0, MOST) ?? [], heard)
   }
   get roots() {
     return this.keeping.value
@@ -15,10 +15,10 @@ export class ArchivedSpaces {
   }
   set(root: string, archived: boolean): boolean {
     if (this.has(root) === archived) return false
-    this.keeping.value = archived
-      ? [...this.roots, root].slice(-MOST)
-      : this.roots.filter((one) => !samePath(one, root))
-    this.keeping.write()
+    this.keeping.change((roots) => {
+      const rest = roots.filter((one) => !samePath(one, root))
+      return archived ? [...rest, root].slice(-MOST) : rest
+    })
     return true
   }
 }

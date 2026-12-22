@@ -1,60 +1,66 @@
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { isRecord, Kept } from '../../platform/src/api'
 import { firstDown, SORT_KEYS, type Sort, type SortKey } from './order'
 
-const KEY = 'orden:explorer'
 type View = 'list' | 'grid' | 'columns'
+interface Prefs {
+  sort: Sort
+  hidden: boolean
+  places: boolean
+  view: View
+  preview: boolean
+}
+function read(saved: unknown): Prefs {
+  const kept = isRecord(saved) ? saved : {}
+  const sort = isRecord(kept.sort) ? kept.sort : {}
+  const key = SORT_KEYS.find((one) => one === sort.key)
+  return {
+    sort: key ? { key, down: sort.down === true } : { key: 'name', down: false },
+    hidden: kept.hidden === true,
+    places: kept.places !== false,
+    view: kept.view === 'grid' || kept.view === 'columns' ? kept.view : 'list',
+    preview: kept.preview === true,
+  }
+}
 class ExplorerPrefs {
-  sort = $state<Sort>({ key: 'name', down: false })
-  hidden = $state(false)
-  places = $state(true)
-  view = $state<View>('list')
-  preview = $state(false)
-  constructor() {
-    const kept = stored(KEY)
-    if (!isRecord(kept)) return
-    if (isRecord(kept.sort) && SORT_KEYS.includes(kept.sort.key as SortKey))
-      this.sort = { key: kept.sort.key as SortKey, down: kept.sort.down === true }
-    this.hidden = kept.hidden === true
-    this.places = kept.places !== false
-    this.view = kept.view === 'grid' || kept.view === 'columns' ? kept.view : 'list'
-    this.preview = kept.preview === true
+  private readonly kept = new Kept('orden:explorer', read)
+  get sort(): Sort {
+    return this.kept.value.sort
+  }
+  get hidden(): boolean {
+    return this.kept.value.hidden
+  }
+  get places(): boolean {
+    return this.kept.value.places
+  }
+  get view(): View {
+    return this.kept.value.view
+  }
+  get preview(): boolean {
+    return this.kept.value.preview
   }
   sortBy(key: SortKey) {
-    this.sort = { key, down: this.sort.key === key ? !this.sort.down : firstDown(key) }
-    this.keep()
+    this.keep(({ sort }) => ({ sort: { key, down: sort.key === key ? !sort.down : firstDown(key) } }))
   }
   sortOn(key: SortKey) {
-    this.sort = { key, down: this.sort.key === key ? this.sort.down : firstDown(key) }
-    this.keep()
+    this.keep(({ sort }) => ({ sort: { key, down: sort.key === key ? sort.down : firstDown(key) } }))
   }
   sortTurned(down: boolean) {
-    this.sort = { key: this.sort.key, down }
-    this.keep()
+    this.keep(({ sort }) => ({ sort: { key: sort.key, down } }))
   }
   toggleHidden() {
-    this.hidden = !this.hidden
-    this.keep()
+    this.keep(({ hidden }) => ({ hidden: !hidden }))
   }
   togglePlaces() {
-    this.places = !this.places
-    this.keep()
+    this.keep(({ places }) => ({ places: !places }))
   }
   togglePreview() {
-    this.preview = !this.preview
-    this.keep()
+    this.keep(({ preview }) => ({ preview: !preview }))
   }
   show(view: View) {
-    this.view = view
-    this.keep()
+    this.keep(() => ({ view }))
   }
-  private keep() {
-    keepJson(KEY, {
-      sort: this.sort,
-      hidden: this.hidden,
-      places: this.places,
-      view: this.view,
-      preview: this.preview,
-    })
+  private keep(make: (held: Prefs) => Partial<Prefs>) {
+    this.kept.change((held) => ({ ...held, ...make(held) }))
   }
 }
 export const explorerPrefs = new ExplorerPrefs()

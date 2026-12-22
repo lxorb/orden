@@ -6,10 +6,7 @@ import {
   isRecord,
   type Folded,
   spacesOf,
-  Kept,
-  type Later,
-  whenQuiet,
-  without,
+  KeptBySpace,
   coveredBy,
 } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
@@ -35,29 +32,14 @@ function under(path: string, key: string, root: string): boolean {
 interface Held extends Folded {
   map: ArchiveMap
 }
-function read(saved: unknown): Record<string, Held> {
-  return spacesOf(saved, (one) => ({ map: archiveMap(one.map) }))
-}
-const EMPTY: ArchiveMap = {}
-export class Archive {
-  private keeping = new Kept(STORAGE_KEY, read)
-  private get spaces() {
-    return this.keeping.value
-  }
-  private set spaces(value) {
-    this.keeping.value = value
-  }
+export class Archive extends KeptBySpace<Held> {
   private live = new WeakMap<ArchiveMap, ReadonlySet<string>>()
-  private pushing: Record<string, Later> = {}
-  constructor(private readonly root: () => string | null) {}
-  reread() {
-    this.keeping.reread()
+  constructor(private readonly root: () => string | null) {
+    const read = (saved: unknown) => spacesOf(saved, (one) => ({ map: archiveMap(one.map) }))
+    super(STORAGE_KEY, read, { map: {}, account: null }, { sending: SETTLING })
   }
   of(root: string): ArchiveMap {
-    return this.spaces[root]?.map ?? EMPTY
-  }
-  account(root: string): string | null {
-    return this.spaces[root]?.account ?? null
+    return this.held(root).map
   }
   keysOf(root: string): ReadonlySet<string> {
     const map = this.of(root)
@@ -105,40 +87,25 @@ export class Archive {
   }
   change(root: string, archive: readonly string[], restore: readonly string[]): Promise<void> {
     return import('./archive-map').then(({ changed }) => {
-      const next = changed(this.of(root), archive, restore, Date.now())
-      if (next) this.put(root, next)
+      const now = Date.now()
+      const altered = this.alter(root, (held) => ({
+        ...held,
+        map: changed(held.map, archive, restore, now) ?? held.map,
+      }))
+      if (altered) this.soon(root)
     })
   }
-  spaceMoved(from: string, to: string) {
-    const kept = this.spaces[from]
-    if (!kept || from === to) return
-    this.spaces = { ...without(this.spaces, from), [to]: kept }
-    this.write()
+  adopt(root: string, theirs: unknown, account: string, readOnly = false): Promise<void> {
+    return import('./archive-map').then(({ merged, sameMap }) => {
+      const map = archiveMap(theirs)
+      const now = Date.now()
+      this.alter(root, (held) => ({ ...held, map: readOnly ? map : merged(map, held.map, now), account }))
+      if (!sameMap(this.of(root), map)) this.soon(root)
+    })
   }
-  forget(root: string) {
-    if (!(root in this.spaces)) return
-    this.spaces = without(this.spaces, root)
-    this.write()
-  }
-  adopt(root: string, theirs: unknown, accountId: string, readOnly = false): Promise<void> {
-    return import('./archive-map').then(({ fold }) => fold(this, root, theirs, accountId, readOnly))
-  }
-  put(root: string, map: ArchiveMap, account: string | null = null) {
-    const held = this.spaces[root]
-    const whose = account ?? held?.account ?? null
-    if (map === held?.map && whose === held.account) return
-    this.spaces = { ...this.spaces, [root]: { map, account: whose } }
-    this.write()
-    if (account === null) this.soon(root)
-  }
-  soon(root: string) {
-    ;(this.pushing[root] ??= whenQuiet(() => void this.send(root), SETTLING))()
-  }
-  private async send(root: string) {
-    const { send } = await import('./archive-map')
-    await send(this, root)
-  }
-  private write() {
-    this.keeping.write()
+  protected async push(root: string) {
+    const { trimmed } = await import('./archive-map')
+    const { push } = await import('./pushing')
+    await push(root, (api, token, spaceId) => api.saveArchived(token, spaceId, trimmed(this.of(root), Date.now())))
   }
 }

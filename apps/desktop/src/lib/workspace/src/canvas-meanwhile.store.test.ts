@@ -37,7 +37,7 @@ async function meanwhile(open: (path: string) => Promise<unknown>, mine: string,
   versions.length = 0
   d.folders.add(ROOT)
   d.files.set(PATH, writeCanvas(START))
-  workspace.spaces = [{ id: 'S', name: 's', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: ROOT }])
   workspace.activeSpaceId = 'S'
   workspace.tabs = []
   await workspace.loadTree()

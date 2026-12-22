@@ -34,10 +34,10 @@ describe('a draft saved into a space that is not on screen', () => {
   beforeEach(async () => {
     files().set('/home/Plan.md', '# Plan\nwords that were here first\n')
     files().set('/away/Other.md', '# Other\n')
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'away', name: 'Away', root: '/away' },
       { id: 'home', name: 'Home', root: '/home' },
-    ]
+    ])
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
   })
@@ -69,10 +69,10 @@ describe('a website kept into a space that is not on screen', () => {
   beforeEach(async () => {
     files().set('/home/Example.url', '[InternetShortcut]\r\nURL=https://other.org/mine\r\n')
     files().set('/away/Other.md', '# Other\n')
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'away', name: 'Away', root: '/away' },
       { id: 'home', name: 'Home', root: '/home' },
-    ]
+    ])
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
   })
@@ -94,10 +94,10 @@ describe('a note made beside a tab from a space that is not on screen', () => {
     files().set('/home/Ideas.md', 'my ideas\n')
     files().set('/home/Plan.md', '# Plan\n')
     files().set('/away/Other.md', '# Other\n')
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'away', name: 'Away', root: '/away' },
       { id: 'home', name: 'Home', root: '/home' },
-    ]
+    ])
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
     await workspace.open('/home/Plan.md')
@@ -121,7 +121,7 @@ describe('a note made beside a tab from a space that is not on screen', () => {
 })
 describe('a file made beside one the list does not show', () => {
   beforeEach(() => {
-    workspace.spaces = [{ id: 'home', name: 'Home', root: '/home' }]
+    workspace.changeSpaces(() => [{ id: 'home', name: 'Home', root: '/home' }])
     workspace.activeSpaceId = 'home'
   })
   test('a note made in a dot folder steps past the hidden note there', async () => {
@@ -169,7 +169,7 @@ describe('a file made beside one the list does not show', () => {
 describe('a delete undone after a note took its name', () => {
   beforeEach(async () => {
     files().set('/space/Plan.md', '# Plan\nthe old words\n')
-    workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
     workspace.activeSpaceId = 's'
     await workspace.loadTree()
     Object.defineProperty(account, 'signedIn', { get: () => true, configurable: true })
@@ -194,7 +194,7 @@ describe('a delete undone after a note took its name', () => {
 describe('a folder deleted signed in, undone after a note took a name in it', () => {
   beforeEach(async () => {
     files().set('/space/Journal/2026-10-19.md', '# Today\nthe old words\n')
-    workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
     workspace.activeSpaceId = 's'
     await workspace.loadTree()
     Object.defineProperty(account, 'signedIn', { get: () => true, configurable: true })
@@ -244,7 +244,7 @@ describe('a block of a note open in another tab, named from a link', () => {
   beforeEach(async () => {
     files().set('/home/A.md', '# A\n')
     files().set('/home/B.md', '# B\n\nfirst para\n\nsecond\n')
-    workspace.spaces = [{ id: 'home', name: 'Home', root: '/home' }]
+    workspace.changeSpaces(() => [{ id: 'home', name: 'Home', root: '/home' }])
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
   })

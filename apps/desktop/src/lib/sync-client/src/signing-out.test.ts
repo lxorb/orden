@@ -27,7 +27,7 @@ const { DeviceNames } = await import('./device-names')
 const { workspace } = await import('../../workspace/src/api')
 beforeEach(() => {
   forgotten.length = 0
-  workspace.spaces = []
+  workspace.changeSpaces(() => [])
 })
 function engineWithOneSpace() {
   let open = true
@@ -93,14 +93,14 @@ describe('a browser signed out of', () => {
     ['file the account has not taken', engineWithSpaces(new Set(), new Set(['Draft']))],
   ])('drops the spaces all of which reached the account and keeps one with an unsent %s', async (_said, engine) => {
     const { leftBy, leftByAnother } = await import('../../left-spaces/src/api')
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: '1', name: 'Notes', root: '/Notes' },
       { id: '2', name: 'Draft', root: '/Draft' },
-    ]
+    ])
     const dropped: string[] = []
     const drop = vi.spyOn(workspace, 'dropSpace').mockImplementation((id) => {
       dropped.push(id)
-      workspace.spaces = workspace.spaces.filter((one) => one.id !== id)
+      workspace.changeSpaces(() => workspace.spaces.filter((one) => one.id !== id))
       return Promise.resolve()
     })
     runner.runs(engine as never)
@@ -113,7 +113,7 @@ describe('a browser signed out of', () => {
   })
   test('keeps every space, as nobody’s, when the account itself was deleted', async () => {
     const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
-    workspace.spaces = [{ id: '1', name: 'Notes', root: '/Notes' }]
+    workspace.changeSpaces(() => [{ id: '1', name: 'Notes', root: '/Notes' }])
     leaveSpaces('u3', ['/Notes'])
     const drop = vi.spyOn(workspace, 'dropSpace')
     runner.runs(engineWithSpaces(new Set()) as never)

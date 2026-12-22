@@ -37,7 +37,7 @@ beforeEach(async () => {
   disk.reset()
   disk.folders.add(ROOT)
   disk.files.set(LINK, writeShortcut('https://example.com/', 'Here', new Date(2026, 0)))
-  workspace.spaces = [{ id: 's', name: 'Notes', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.undone.stack = []
   await workspace.loadTree()

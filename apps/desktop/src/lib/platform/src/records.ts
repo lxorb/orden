@@ -23,7 +23,7 @@ export function spacesOf<T>(saved: unknown, own: (one: Record<string, unknown>) 
   return out
 }
 export interface Folding<T> {
-  fold: (theirs: T, mine: T) => T
+  fold: (theirs: T, mine: T, unsent: boolean) => T
   same: (one: T, other: T) => boolean
 }
 export function meet<T>(
@@ -34,8 +34,9 @@ export function meet<T>(
   { fold, same }: Folding<T>,
   readOnly = false,
 ): { value: T; tell: boolean } | null {
-  const ours = !readOnly && (held?.account !== accountId || held.sent === false)
-  const value = ours ? fold(theirs, mine) : theirs
+  const known = held?.account === accountId
+  const ours = !readOnly && (!known || held.sent === false)
+  const value = ours ? fold(theirs, mine, known) : theirs
   if (held && !ours && same(mine, value)) return null
   return { value, tell: ours && !same(value, theirs) }
 }

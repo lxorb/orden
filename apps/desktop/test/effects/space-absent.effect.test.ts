@@ -16,17 +16,17 @@ disk.current = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../src/lib/workspace/src/api')
 test('a set out of sight stays when its space leaves the list', async () => {
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'food', name: 'Food', root: '/spaces/Food' },
-  ]
+  ])
   workspace.activeSpaceId = 'work'
   await import('../../src/lib/workspace/src/sets.svelte')
   flushSync()
   workspace.openWebsite()
   await workspace.selectSpace('food')
   expect(workspace.tabs).toHaveLength(1)
-  workspace.spaces = workspace.spaces.filter((one) => one.id !== 'work')
+  workspace.changeSpaces(() => workspace.spaces.filter((one) => one.id !== 'work'))
   flushSync()
   expect(workspace.tabs).toHaveLength(1)
 })

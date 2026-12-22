@@ -20,7 +20,7 @@ providePort('search', {
 })
 describe('an action the palette, the menu bar and a key all offer', () => {
   test('does the one thing its key does from each of them', () => {
-    workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
     workspace.activeSpaceId = 's'
     appCommands()
       .find((one) => one.id === 'search-space')

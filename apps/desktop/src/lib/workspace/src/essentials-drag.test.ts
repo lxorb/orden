@@ -36,7 +36,7 @@ const kept = () => workspace.bookmarks.list.filter((one) => one.kind === 'note')
 beforeEach(() => {
   sent.length = 0
   readOnly.clear()
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tree = folder('/space', [
     file('/space/a.md'),

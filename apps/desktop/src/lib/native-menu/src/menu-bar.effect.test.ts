@@ -17,7 +17,7 @@ const context = () => ({
 })
 describe('the menu bar', () => {
   test('follows the right sidebar and the full window, which it shows checked', async () => {
-    workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
     workspace.activeSpaceId = 's'
     workspace.openBlank('A note', '# A\n')
     const seen: Record<string, boolean | undefined>[] = []

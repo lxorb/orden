@@ -72,7 +72,7 @@ async function client(
   localStorage.clear()
   const { workspace } = await import('../../workspace/src/api')
   const { adoptKept } = await import('./kept')
-  workspace.spaces = [{ id: 's', name: 'ETH CodeClash', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'ETH CodeClash', root: ROOT }])
   workspace.activeSpaceId = 's'
   workspace.tree = TREE
   await before(workspace, adoptKept)

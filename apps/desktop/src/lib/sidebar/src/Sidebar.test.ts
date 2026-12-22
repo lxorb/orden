@@ -52,7 +52,7 @@ beforeEach(() => {
 })
 function open(text: string) {
   workspace.tabs = []
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.openBlank('A note', text)
 }
@@ -301,10 +301,10 @@ describe('the button that holds a panel on a note', () => {
 describe('the space in the header', () => {
   function two() {
     open('# Head\n')
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'work', name: 'Work', root: '/work' },
       { id: 'play', name: 'Play', root: '/play' },
-    ]
+    ])
     workspace.applyIcon('/work', '📓')
     workspace.applyIcon('/play', '🚀')
     workspace.activeSpaceId = 'work'
@@ -552,7 +552,7 @@ describe('a bookmarked heading', () => {
       created: 0,
       children,
     })
-    workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
     workspace.activeSpaceId = 's'
     workspace.bookmarks.put('/space', [
       { kind: 'heading', path: 'Gym.md', text: '3a. [Lateral Raise Machine](https://example.com/raise)' },

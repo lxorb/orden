@@ -20,8 +20,14 @@ import { InternalFolder } from './folder'
 import { mountOf } from './roots'
 import { CONVERTING, freeName, keptCameFrom, keptFrom, mountKept } from './spaces'
 
+interface Space {
+  id: string
+  name: string
+  root: string
+}
 interface HoldsSpaces {
-  spaces: { id: string; name: string; root: string }[]
+  readonly spaces: readonly Space[]
+  changeSpaces(make: (all: Space[]) => Space[]): void
   holdingUnder(path: string, run: () => Promise<void>): Promise<void>
   fileMoved(from: string, to: string, kind: 'space'): Promise<void>
   persist(): void
@@ -242,7 +248,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
       into.close()
       const root = await mountKept(folder, name, from)
       await crate('delete_note', { path: marker })
-      ws.spaces = ws.spaces.map((one) => (one.id === space.id ? { ...one, name, root } : one))
+      ws.changeSpaces((all) => all.map((one) => (one.id === space.id ? { ...one, name, root } : one)))
       await ws.fileMoved(from, root, 'space')
       await crate('rehome_snapshots', { from, to: root }).catch(() => 0)
       done.converted = true

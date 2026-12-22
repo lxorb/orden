@@ -32,7 +32,7 @@ beforeEach(async () => {
   one.reset()
   one.files.set(PLAN, '# Plan\n')
   one.files.set(IDEAS, '# Ideas\n')
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')
   workspace.panes.restore(first, first.id)

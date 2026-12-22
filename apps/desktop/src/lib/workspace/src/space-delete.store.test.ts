@@ -34,7 +34,7 @@ async function window(spaces: (typeof WORK)[], active: string | null, setsRead?:
       return Promise.resolve(ending.answer)
     },
   })
-  workspace.spaces = spaces.map((one) => ({ ...one }))
+  workspace.changeSpaces(() => spaces.map((one) => ({ ...one })))
   workspace.activeSpaceId = active
   workspace.setsRead = setsRead
   return workspace
@@ -84,7 +84,7 @@ describe('a space missing from the listing, which may be a drive not mounted', (
     const workspace = await window([WORK, FOOD], 'work')
     await fetched()
     workspace.openWebsite()
-    workspace.spaces = workspace.spaces.filter((one) => one.id !== 'work')
+    workspace.changeSpaces(() => workspace.spaces.filter((one) => one.id !== 'work'))
     await workspace.selectSpace('food')
     expect(names(workspace.tabs)).toEqual(['web'])
     expect(Object.keys((workspace.setsWritten() as { aside: object }).aside)).toEqual(['work'])
@@ -124,7 +124,7 @@ test('the last space deleted leaves its tabs the window’s, for the next space 
   expect(workspace.tabs.every((tab) => workspace.panes.at(tab.paneId))).toBe(true)
   expect(names(workspace.tabs)).toEqual(['web'])
   disk.current?.folders.add(FOOD.root)
-  workspace.spaces = [{ ...FOOD }]
+  workspace.changeSpaces(() => [{ ...FOOD }])
   await workspace.selectSpace('food')
   expect(workspace.tabs.every((tab) => workspace.panes.at(tab.paneId))).toBe(true)
   expect(names(workspace.tabs)).toEqual(['web'])

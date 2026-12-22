@@ -50,7 +50,7 @@ beforeEach(() => {
   notes.set('/space/Two.md', '# Two')
   notes.set('/space/Three.md', '# Three')
   notes.set('/space/Plan.canvas', '{"nodes":[]}')
-  workspace.spaces = [{ id: 's', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
   workspace.previewTabId = null

@@ -23,7 +23,7 @@ const ROOT = '/space'
 const NOTE = `${ROOT}/Diary.md`
 const LOCK = { root: ROOT, key: 'Diary.md', way: 'password' as const }
 beforeEach(() => {
-  workspace.spaces = [{ id: 'space', name: 'Space', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'space', name: 'Space', root: ROOT }])
   workspace.protection.set(ROOT, NOTE, 'password')
   unlocks.lockAll()
   vi.spyOn(workspace, 'active', 'get').mockReturnValue({

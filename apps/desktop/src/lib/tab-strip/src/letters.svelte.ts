@@ -1,24 +1,17 @@
 import { defaultKeyFor } from '@orden/editor'
-import { rowName, insideSpace, isRecord, keepJson, stored } from '../../platform/src/api'
+import { untrack } from 'svelte'
+import { rowName, insideSpace, isString, Kept, recordOf } from '../../platform/src/api'
 import { FIXED_ENTRIES, SHORTCUTS } from '../../shortcuts/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { isTile } from '../../space-kept/src/api'
 import { workspace } from '../../workspace/src/api'
 import { lettersFor, takenUnderAlt } from './letters'
 
-const STORAGE_KEY = 'orden:essential-letters'
-function readKept(): Record<string, string> {
-  const value = stored(STORAGE_KEY)
-  if (!isRecord(value)) return {}
-  return Object.fromEntries(
-    Object.entries(value).filter((pair): pair is [string, string] => typeof pair[1] === 'string'),
-  )
-}
 class EssentialLetters {
-  private kept = readKept()
+  private readonly kept = new Kept('orden:essential-letters', (saved) => recordOf(saved, isString))
   get given(): Record<string, string> {
     const given = this.reckoned
-    this.remember(given)
+    untrack(() => this.remember(given))
     return given
   }
   private readonly reckoned = $derived.by((): Record<string, string> => {
@@ -38,16 +31,19 @@ class EssentialLetters {
       ],
       platform,
     )
-    return lettersFor(essentials, this.kept, taken)
+    return lettersFor(
+      essentials,
+      untrack(() => this.kept.value),
+      taken,
+    )
   })
   pathOf(letter: string): string | null {
     for (const [path, worn] of Object.entries(this.given)) if (worn === letter) return path
     return null
   }
   private remember(given: Record<string, string>) {
-    if (Object.entries(given).every(([path, letter]) => this.kept[path] === letter)) return
-    this.kept = { ...this.kept, ...given }
-    keepJson(STORAGE_KEY, this.kept)
+    if (Object.entries(given).every(([path, letter]) => this.kept.value[path] === letter)) return
+    this.kept.change((kept) => ({ ...kept, ...given }))
   }
 }
 export const essentialLetters = new EssentialLetters()

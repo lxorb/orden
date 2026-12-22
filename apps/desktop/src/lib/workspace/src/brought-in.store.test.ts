@@ -27,7 +27,7 @@ void startup.shown()
 test('files brought in never land in a folder that may only be read: none is named as landed, and the person is told', async () => {
   const { gateNote } = await notices()
   readOnly.add('/notes/Theirs')
-  workspace.spaces = [{ id: 'theirs', name: 'Theirs', root: '/notes/Theirs' }]
+  workspace.changeSpaces(() => [{ id: 'theirs', name: 'Theirs', root: '/notes/Theirs' }])
   const landed = await workspace.bringIn([new File(['a'], 'a.md')], '/notes/Theirs', true, true)
   expect(landed).toEqual([])
   expect(workspace.entryAt('/notes/Theirs/a.md')).toBeNull()
@@ -41,10 +41,10 @@ test('a copy, a move, an undone move or an own copy into a folder that may only 
   disk.folders.add('/notes/Theirs')
   disk.files.set('/notes/Mine/a.md', 'a')
   readOnly.add('/notes/Theirs')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'mine', name: 'Mine', root: '/notes/Mine' },
     { id: 'theirs', name: 'Theirs', root: '/notes/Theirs' },
-  ]
+  ])
   workspace.activeSpaceId = 'mine'
   await workspace.loadTree()
   await workspace.open('/notes/Mine/a.md')
@@ -69,7 +69,7 @@ test('a copy, a move, an undone move or an own copy into a folder that may only 
 })
 test('files brought in land byte for byte: a picture address, a text that is not UTF-8, a byte order mark, a zip', async () => {
   disk.folders.add('/notes/Mine')
-  workspace.spaces = [{ id: 'mine', name: 'Mine', root: '/notes/Mine' }]
+  workspace.changeSpaces(() => [{ id: 'mine', name: 'Mine', root: '/notes/Mine' }])
   workspace.activeSpaceId = 'mine'
   await workspace.loadTree()
   await links.scanned()

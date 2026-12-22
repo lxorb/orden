@@ -37,10 +37,10 @@ test('each space comes back with its own tabs', async () => {
     const { workspace } = await run()
     await firstStart(workspace)
     first = workspace
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 'work', name: 'Work', root: '/spaces/Work' },
       { id: 'home', name: 'Home', root: '/spaces/Home' },
-    ]
+    ])
     workspace.activeSpaceId = 'home'
     await workspace.loadTree()
     await workspace.openEntry(FOOD)

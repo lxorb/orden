@@ -1,5 +1,5 @@
 import { insideItsSpace } from '../../platform/src/api'
-import { type Archive, type ArchiveMap, archiveMap, MOST_ARCHIVED } from './archive.svelte'
+import { type ArchiveMap, archiveMap, MOST_ARCHIVED } from './archive.svelte'
 
 export function stampAfter(held: number | undefined, now: number): number {
   return Math.max(now, Math.abs(held ?? 0) + 1)
@@ -39,17 +39,4 @@ export function merged(theirs: ArchiveMap, mine: ArchiveMap, now: number): Archi
 export function sameMap(one: ArchiveMap, other: ArchiveMap): boolean {
   const keys = Object.keys(one)
   return keys.length === Object.keys(other).length && keys.every((key) => one[key] === other[key])
-}
-export function fold(store: Archive, root: string, theirs: unknown, accountId: string, readOnly = false) {
-  const account = archiveMap(theirs)
-  const mine = store.of(root)
-  const met = readOnly ? account : merged(account, mine, Date.now())
-  if (!sameMap(met, mine) || store.account(root) !== accountId) {
-    store.put(root, sameMap(met, mine) ? mine : met, accountId)
-  }
-  if (!sameMap(met, account)) store.soon(root)
-}
-export async function send(store: Archive, root: string) {
-  const { push } = await import('./pushing')
-  await push(root, (api, token, spaceId) => api.saveArchived(token, spaceId, trimmed(store.of(root), Date.now())))
 }

@@ -1,26 +1,19 @@
 import { push } from '../../space-kept/src/api'
-import { untrack } from 'svelte'
-import { door } from '@orden/markdown/door'
 import {
   insideItsSpace,
-  movedTo,
   nameOf,
   relativeTo,
   samePath,
   within,
   isRecord,
   isString,
-  Kept,
   recordOf,
+  SharedBySpace,
   stored,
-  type Folded,
-  type Folding,
-  meet,
-  spacesOf,
   without,
 } from '../../platform/src/api'
 import { renamedIn, withoutName } from './tree-order'
-import { carried, type Moving, moving } from '../../file-ops/src/api'
+import { carriedKeys, type Moving, moving, rekeyed } from '../../file-ops/src/api'
 
 export const STORAGE_KEY = 'orden:arranged'
 export const MOST_ARRANGED = 200
@@ -59,19 +52,18 @@ export function arrangedMap(value: unknown): Record<string, string[]> {
   }
   return out
 }
-interface Held extends Folded {
-  folders: Record<string, string[]>
-  sent: boolean
-}
-const read = (saved: unknown): Record<string, Held> =>
-  spacesOf(saved, (one) => ({
-    folders: arrangedMap(one.folders),
-    sent: one.sent !== false,
-  }))
-const sameNames = (one: readonly string[], other: readonly string[]): boolean =>
+type Folders = Record<string, string[]>
+const sameNames = (one: readonly string[], other: readonly string[] = []): boolean =>
   one.length === other.length && one.every((name, at) => name === other[at])
+const sameFolders = (one: Folders, other: Folders): boolean =>
+  Object.keys(one).length === Object.keys(other).length &&
+  Object.entries(one).every(([key, names]) => sameNames(names, other[key]))
+function withNames(folders: Folders, at: string, names: readonly string[]): Folders {
+  const kept = namesIn(names)
+  const full = kept.length && !(at in folders) && Object.keys(folders).length >= MOST_ARRANGED
+  return full ? folders : withList(folders, at, kept)
+}
 const SETTLING = 700
-const arranging = door(() => import('./arranging'))
 interface Showing {
   root: string
   folder: string
@@ -86,25 +78,25 @@ export interface Positioned {
     names: readonly string[],
   ): { drawn: readonly string[]; done: Promise<unknown> } | null
 }
-export class Arranged {
-  private keeping = new Kept(STORAGE_KEY, read)
-  private get spaces(): Record<string, Held> {
-    return this.keeping.value
-  }
-  private set spaces(value: Record<string, Held>) {
-    this.keeping.value = value
-  }
+export class Arranged extends SharedBySpace<{ folders: Folders }> {
   private showing = $state.raw<Showing | null>(null)
   private positioned: Positioned | null = null
   private placings = $state(0)
   private placing = $state.raw<Record<string, readonly string[]>>({})
-  private pushing: Record<string, ReturnType<typeof setTimeout>> = {}
-  constructor(private readonly root: () => string | null) {}
-  reread(): void {
-    this.keeping.reread()
+  constructor(private readonly root: () => string | null) {
+    super(
+      STORAGE_KEY,
+      (one) => ({ folders: arrangedMap(one.folders) }),
+      { folders: {} },
+      {
+        fold: (theirs, mine) => ({ folders: { ...theirs.folders, ...mine.folders } }),
+        same: (one, other) => sameFolders(one.folders, other.folders),
+      },
+      { sending: SETTLING },
+    )
   }
-  of(root: string): Record<string, string[]> {
-    return this.spaces[root]?.folders ?? {}
+  of(root: string): Folders {
+    return this.held(root).folders
   }
   placeBy(positioned: Positioned): () => void {
     this.positioned = positioned
@@ -130,7 +122,10 @@ export class Arranged {
     for (const [at, names] of Object.entries(this.of(root))) {
       if (positioned.namesIn(root, at) === null) positioned.arrange(root, at, names)
     }
-    for (const [at, names] of positioned.folders(root)) this.keep(root, at, [...names])
+    const placed = [...positioned.folders(root)]
+    this.mine(root, ({ folders }) => ({
+      folders: placed.reduce((held, [at, names]) => withNames(held, at, names), folders),
+    }))
   }
   listOf(folder: string): readonly string[] {
     const root = this.root()
@@ -185,146 +180,63 @@ export class Arranged {
       }
       placing.done.then(done, done)
     }
-    this.keep(root, at, names)
-  }
-  private keep(root: string, at: string, names: string[]) {
-    const held = this.of(root)
-    const kept = namesIn(names)
-    const there = held[at] ?? []
-    if (sameNames(there, kept)) return
-    if (kept.length && !(at in held) && Object.keys(held).length >= MOST_ARRANGED) return
-    this.put(root, kept.length ? { ...held, [at]: kept } : without(held, at))
+    this.mine(root, ({ folders }) => ({ folders: withNames(folders, at, names) }))
   }
   moved(from: string, to: string, root = this.root(), into: string | null = root) {
     if (root === null || from === to) return
     const move = moving(from, to, root, into)
-    const { was } = move
-    if (!was) return
-    const held = this.of(root)
+    if (!move.was) return
     if (move.across) {
       this.carry(move)
       return
     }
     const now = move.now ?? ''
-    let next = held
-    const rekeyed: Record<string, string[]> = {}
-    let touched = false
-    for (const [folder, names] of Object.entries(held)) {
-      const moved = movedTo(folder, was, now, root)
-      rekeyed[moved ?? folder] = names
-      touched ||= moved !== null
-    }
-    if (touched) next = rekeyed
-    const owner = folderKeyOf(was)
-    const listed = next[owner]
-    if (listed) {
-      const under =
-        folderKeyOf(now) === owner ? renamedIn(listed, nameOf(was), nameOf(now)) : withoutName(listed, nameOf(was))
-      if (under) next = withList(next, owner, under)
-    }
-    if (next !== held) this.put(root, next)
+    this.mine(root, ({ folders }) => ({
+      folders: listing(
+        rekeyed(folders, move),
+        move.was,
+        folderKeyOf(now) === folderKeyOf(move.was) ? nameOf(now) : null,
+      ),
+    }))
   }
   private carry(move: Moving) {
-    const held = this.of(move.root)
-    const { left, went } = carried(
-      Object.entries(held),
-      move,
-      ([folder]) => folder,
-      ([, names], folder): [string, string[]] => [folder, names],
-    )
-    let next = Object.fromEntries(left)
-    const owner = folderKeyOf(move.was)
-    const listed = next[owner]
-    const under = listed && withoutName(listed, nameOf(move.was))
-    if (under) next = withList(next, owner, under)
-    if (left.length !== Object.keys(held).length || under) this.put(move.root, next)
-    if (!went.length) return
-    const there = { ...this.of(move.there) }
-    for (const [folder, names] of went) {
-      if (Object.keys(there).length >= MOST_ARRANGED && !(folder in there)) break
-      there[folder] = names
-    }
-    this.put(move.there, there)
+    let gone: Folders = {}
+    this.mine(move.root, ({ folders }) => {
+      const { left, went } = carriedKeys(folders, move)
+      gone = went
+      return { folders: listing(left, move.was, null) }
+    })
+    this.mine(move.there, ({ folders }) => ({
+      folders: Object.entries(gone).reduce((held, [at, names]) => withNames(held, at, names), folders),
+    }))
   }
   gone(path: string, root = this.root()) {
     if (root === null) return
     const at = relativeTo(root, path)
     if (!at) return
-    const held = this.of(root)
-    let next: Record<string, string[]> = {}
-    let touched = false
-    for (const [folder, names] of Object.entries(held)) {
-      if (within(at, folder, root) !== null) {
-        touched = true
-        continue
-      }
-      next[folder] = names
-    }
-    const owner = folderKeyOf(at)
-    const name = nameOf(at)
-    const listed = next[owner]
-    if (listed?.includes(name)) {
-      next = withList(
-        next,
-        owner,
-        listed.filter((one) => one !== name),
-      )
-      touched = true
-    }
-    if (touched) this.put(root, next)
+    this.mine(root, ({ folders }) => {
+      const left = Object.entries(folders).filter(([folder]) => within(at, folder, root) === null)
+      return { folders: listing(Object.fromEntries(left), at, null) }
+    })
   }
-  spaceMoved(from: string, to: string) {
-    const held = this.spaces[from]
-    if (!held || from === to) return
-    this.spaces = { ...without(this.spaces, from), [to]: held }
-    this.writeAll()
+  async adopt(root: string, theirs: unknown, accountId: string, readOnly = false): Promise<void> {
+    if (this.meets(root, { folders: arrangedMap(theirs) }, accountId, readOnly)) await this.offer(root)
   }
-  forget(root: string) {
-    if (!(root in this.spaces)) return
-    this.spaces = without(this.spaces, root)
-    this.writeAll()
+  protected push(root: string): Promise<void> {
+    const folders = this.of(root)
+    return push(
+      root,
+      (api, token, spaceId) => api.saveArranged(token, spaceId, folders),
+      () => this.landed(root, { folders }),
+      (answer) => isRecord(answer) && sameFolders(folders, arrangedMap(answer.arranged)),
+    )
   }
-  adopt(root: string, theirs: unknown, accountId: string, readOnly = false): Promise<void> {
-    return arranging().then(({ fold }) => fold(this, root, theirs, accountId, readOnly))
-  }
-  kept(root: string): { folders: Record<string, string[]>; account: string | null; sent: boolean } {
-    const held = this.spaces[root]
-    return {
-      folders: held?.folders ?? {},
-      account: held?.account ?? null,
-      sent: held?.sent !== false,
-    }
-  }
-  took(root: string, folders: Record<string, string[]>, account: string, sent: boolean) {
-    this.spaces = { ...this.spaces, [root]: { folders, account, sent } }
-    this.writeAll()
-  }
-  said(root: string, landed: boolean) {
-    const held = this.spaces[root]
-    if (!held || held.sent === landed) return
-    this.spaces = { ...this.spaces, [root]: { ...held, sent: landed } }
-    this.writeAll()
-  }
-  private put(root: string, folders: Record<string, string[]>) {
-    this.spaces = {
-      ...this.spaces,
-      [root]: { folders, account: this.spaces[root]?.account ?? null, sent: false },
-    }
-    this.writeAll()
-    this.soon(root)
-  }
-  private soon(root: string) {
-    const held = this.pushing[root]
-    if (held !== undefined) clearTimeout(held)
-    const waiting = setTimeout(() => {
-      this.pushing = without(this.pushing, root)
-      void arranging().then(({ send }) => send(this, root))
-    }, SETTLING)
-    this.pushing = { ...this.pushing, [root]: waiting }
-  }
-  private writeAll() {
-    this.keeping.write()
-  }
+}
+function listing(folders: Folders, was: string, now: string | null): Folders {
+  const owner = folderKeyOf(was)
+  const listed = folders[owner] ?? []
+  const next = now === null ? withoutName(listed, nameOf(was)) : renamedIn(listed, nameOf(was), now)
+  return next ? withList(folders, owner, next) : folders
 }
 const placingKey = (root: string, at: string): string => `${root}\u0000${at}`
 function folderKeyOf(at: string): string {
@@ -349,90 +261,39 @@ const FIRST_MODE: FormerMode = 'name'
 export const isFormerMode = (value: unknown): value is FormerMode => FORMER_MODES.some((one) => one === value)
 
 const BEFORE = 'orden:list-order'
-interface Sorted extends Folded {
-  mode: FormerMode
-  sent: boolean
-}
-function readSorts(saved: unknown): Record<string, Sorted> {
-  const kept = spacesOf(saved, (one) => ({
-    mode: isFormerMode(one.mode) ? one.mode : FIRST_MODE,
-    sent: one.sent !== false,
-  }))
-  if (Object.keys(kept).length || isRecord(saved)) return kept
-  const before = recordOf(stored(BEFORE), isFormerMode)
-  return Object.fromEntries(Object.entries(before).map(([root, mode]) => [root, { mode, account: null, sent: true }]))
-}
-const ORDER: Folding<FormerMode> = {
-  fold: (theirs, mine) => (theirs === FIRST_MODE ? mine : theirs),
-  same: (one, other) => one === other,
-}
-export class SpaceSorting {
-  private keeping = new Kept(SORT_KEY, readSorts)
-  private get spaces(): Record<string, Sorted> {
-    return this.keeping.value
-  }
-  private set spaces(value: Record<string, Sorted>) {
-    this.keeping.value = value
-  }
+const modeOf = (value: unknown): FormerMode => (isFormerMode(value) ? value : FIRST_MODE)
+export class SpaceSorting extends SharedBySpace<{ mode: FormerMode }> {
   constructor() {
-    if (Object.keys(this.spaces).length && !isRecord(stored(SORT_KEY))) this.write()
-  }
-  reread(): void {
-    this.keeping.reread()
+    super(
+      SORT_KEY,
+      (one) => ({ mode: modeOf(one.mode) }),
+      { mode: FIRST_MODE },
+      {
+        fold: (theirs, mine, unsent) => (unsent || theirs.mode === FIRST_MODE ? mine : theirs),
+        same: (one, other) => one.mode === other.mode,
+      },
+    )
+    if (isRecord(stored(SORT_KEY))) return
+    for (const [root, mode] of Object.entries(recordOf(stored(BEFORE), isFormerMode))) {
+      this.alter(root, (held) => ({ ...held, mode }))
+    }
   }
   formerOf(root: string): FormerMode {
-    return this.spaces[root]?.mode ?? FIRST_MODE
+    return this.held(root).mode
   }
   settle(root: string) {
-    if (this.formerOf(root) === 'manual') return
-    this.keepAs(root, 'manual', this.spaces[root]?.account ?? null, false)
-    void this.push(root)
+    this.mine(root, () => ({ mode: 'manual' }))
   }
   adopt(root: string, theirs: unknown, accountId: string, readOnly = false) {
-    if (theirs === undefined) return
-    untrack(() => {
-      const account = isFormerMode(theirs) ? theirs : FIRST_MODE
-      const kept = this.spaces[root]
-      if (!readOnly && kept?.sent === false && kept.account === accountId) {
-        if (kept.mode === account) this.keepAs(root, account, accountId, true)
-        else void this.push(root)
-        return
-      }
-      const met = meet(kept, accountId, kept?.mode ?? FIRST_MODE, account, ORDER, readOnly)
-      if (!met) return
-      this.keepAs(root, met.value, accountId, !met.tell)
-      if (met.tell) void this.push(root)
-    })
+    if (theirs !== undefined && this.meets(root, { mode: modeOf(theirs) }, accountId, readOnly)) void this.offer(root)
   }
-  spaceMoved(from: string, to: string) {
-    const kept = this.spaces[from]
-    if (!kept || from === to) return
-    this.spaces = { ...without(this.spaces, from), [to]: kept }
-    this.write()
-  }
-  forget(root: string) {
-    if (!(root in this.spaces)) return
-    this.spaces = without(this.spaces, root)
-    this.write()
-  }
-  private keepAs(root: string, mode: FormerMode, account: string | null, sent: boolean) {
-    this.spaces = { ...this.spaces, [root]: { mode, account, sent } }
-    this.write()
-  }
-  private async push(root: string) {
-    const mode = this.spaces[root]?.mode ?? FIRST_MODE
-    await push(
+  protected push(root: string): Promise<void> {
+    const mode = this.formerOf(root)
+    return push(
       root,
       (api, token, spaceId) => api.saveSort(token, spaceId, mode),
-      (landed) => {
-        const kept = this.spaces[root]
-        if (kept && kept.sent !== landed && (!landed || kept.mode === mode))
-          this.keepAs(root, mode, kept.account, landed)
-      },
+      () => this.landed(root, { mode }),
       (answer) => isRecord(answer) && answer.sort === mode,
     )
-  }
-  private write() {
-    this.keeping.write()
   }
 }

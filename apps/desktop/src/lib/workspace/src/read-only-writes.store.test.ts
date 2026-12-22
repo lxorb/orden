@@ -84,10 +84,10 @@ beforeEach(async () => {
   disk.folders.add(`${THEIRS}/F`)
   disk.files.set(NOTE, 'Words')
   workspace.tabs = []
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'mine', name: 'Mine', root: '/notes/Mine' },
     { id: 'theirs', name: 'Theirs', root: THEIRS },
-  ]
+  ])
   workspace.activeSpaceId = 'theirs'
   why = 'read'
   held.checked = true

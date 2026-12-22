@@ -361,7 +361,7 @@ afterEach(() => {
 })
 async function machineWithNotes() {
   fake.disk.set('/Notes/Read me.md', '# Read me')
-  workspace.spaces = [{ id: 'local', name: 'Notes', root: '/Notes' }]
+  workspace.changeSpaces(() => [{ id: 'local', name: 'Notes', root: '/Notes' }])
   workspace.activeSpaceId = 'local'
   await workspace.loadTree()
   await workspace.open('/Notes/Read me.md')
@@ -592,7 +592,7 @@ describe('a mirror whose folder is gone', () => {
     account.settled()
     await sync.pass()
     await fake.invoke('delete_space', { path: '/Account' })
-    workspace.spaces = []
+    workspace.changeSpaces(() => [])
     await sync.run()
     expect(fake.remote.calls).toEqual([])
   })
@@ -609,8 +609,8 @@ describe('a space whose folder was renamed here', () => {
       fake.disk.delete(path)
       fake.disk.set(path.replace('/Account/', '/Journal/'), text)
     }
-    workspace.spaces = workspace.spaces.map((one) =>
-      one.root === '/Account' ? { ...one, name: 'Journal', root: '/Journal' } : one,
+    workspace.changeSpaces(() =>
+      workspace.spaces.map((one) => (one.root === '/Account' ? { ...one, name: 'Journal', root: '/Journal' } : one)),
     )
     await sync.renamed('/Account', '/Journal', 'Journal')
     await sync.run()
@@ -844,7 +844,7 @@ describe('the mirrors this machine remembers', () => {
     fake.disk.set(`${here}/.keep`, '')
     fake.remote.spaces.push({ id: 's-Cafe', name: 'Caf\u00e9' })
     fake.addRemoteNote('s-Cafe', 'two.md', '# two')
-    workspace.spaces = [{ id: 'local', name: 'Caf\u00e9', root: here }]
+    workspace.changeSpaces(() => [{ id: 'local', name: 'Caf\u00e9', root: here }])
     await started()
     try {
       expect(sync.remoteIdFor(here)).toBe('s-Cafe')
@@ -1562,7 +1562,7 @@ describe('what the account holds of a file', () => {
     await signIn()
     account.settled()
     sync.start()
-    workspace.spaces = [{ id: 'local', name: 'Notes', root: '/Notes' }]
+    workspace.changeSpaces(() => [{ id: 'local', name: 'Notes', root: '/Notes' }])
     workspace.activeSpaceId = 'local'
     await workspace.loadTree()
   }

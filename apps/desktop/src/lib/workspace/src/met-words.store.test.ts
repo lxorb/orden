@@ -48,7 +48,7 @@ beforeEach(async () => {
   d.folders.add(ROOT)
   d.files.set(PATH, 'base\n')
   versions.length = 0
-  workspace.spaces = [{ id: 'one', name: 'One', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   workspace.tabs = []
   workspace.closed.stack = []
@@ -100,7 +100,7 @@ describe('unwritten words meeting an open document', () => {
     const THERE = `${OTHER}/a.md`
     d.folders.add(OTHER)
     d.files.set(THERE, 'base\n')
-    workspace.spaces = [...workspace.spaces, { id: 'two', name: 'Two', root: OTHER }]
+    workspace.changeSpaces(() => [...workspace.spaces, { id: 'two', name: 'Two', root: OTHER }])
     await workspace.showSpace('two')
     await workspace.open(THERE)
     const open = workspace.tabs.find((one) => one.path === THERE)!.note

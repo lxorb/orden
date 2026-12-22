@@ -52,11 +52,11 @@ beforeEach(async () => {
   disk.current?.files.set('/spaces/Work/Plan.md', '# Plan\n')
   disk.current?.files.set('/spaces/Work/Pinned.md', '# Pinned\n')
   disk.current?.files.set('/spaces/Home/Food.md', '# Food\n')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'home', name: 'Home', root: '/spaces/Home' },
     { id: 'empty', name: 'Empty', root: '/spaces/Empty' },
-  ]
+  ])
   await workspace.showSpace('empty')
   await workspace.showSpace('work')
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)

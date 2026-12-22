@@ -25,7 +25,7 @@ const agent = callerOf({
 })
 let view: EditorView | null = null
 beforeEach(() => {
-  workspace.spaces = [{ id: 's', name: 'Notes', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
 })
 afterEach(() => {

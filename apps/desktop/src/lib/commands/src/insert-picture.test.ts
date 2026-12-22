@@ -26,7 +26,7 @@ const { insertPicture } = await import('./insert-picture')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()
 test('a picture put in a new note saves the note first, then shows in it, though another tab is in front by then', async () => {
-  workspace.spaces = [{ id: 'local', name: 'space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 'local', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 'local'
   workspace.openBlank()
   const tab = workspace.active!

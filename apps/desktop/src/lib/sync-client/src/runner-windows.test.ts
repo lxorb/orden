@@ -623,7 +623,7 @@ describe('the engine’s window reconciling with the folder of a space away', ()
     for (const path of [...here.disk.files.keys()]) if (path.startsWith(`${root}/`)) await here.disk.remove(path)
     here.disk.folders.delete(root)
     const spaces = workspace.spaces
-    Object.assign(workspace, { spaces: [] })
+    workspace.changeSpaces(() => [])
     Object.assign(account, { token: 'session' })
     const listing = vi.spyOn(account, 'loadSpaces').mockImplementation(() => {
       Object.assign(account, { spaces: [{ id: 'sim', name: 'here', role: 'owner' }] })
@@ -645,7 +645,7 @@ describe('the engine’s window reconciling with the folder of a space away', ()
     } finally {
       listing.mockRestore()
       adopting.mockRestore()
-      Object.assign(workspace, { spaces })
+      workspace.changeSpaces(() => spaces)
       Object.assign(account, { token: null, spaces: [] })
     }
   })

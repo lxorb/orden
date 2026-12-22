@@ -102,7 +102,7 @@ async function deletedUnheard(answer: number) {
 beforeEach(() => {
   localStorage.clear()
   signedIn('u1')
-  workspace.spaces = []
+  Object.assign(workspace, { spaces: [] })
   disk.answer = 204
   disk.files = new Map([['/space/Plans.chat', pointer(PLANS)]])
   disk.locked = new Set()
@@ -171,7 +171,7 @@ describe('a chat deleted here whose ending the account did not hear (lxorb/orden
   test('is let go once its pointer is back here, also before the spaces are known', async () => {
     await deletedUnheard(0)
     disk.files.set('/space/Plans.chat', pointer(PLANS))
-    workspace.spaces = []
+    Object.assign(workspace, { spaces: [] })
     await endOwed([])
     disk.files.clear()
     await endOwed([])

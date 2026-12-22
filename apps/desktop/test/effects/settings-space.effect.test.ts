@@ -35,7 +35,7 @@ function part(title: string, order: number) {
   )
 }
 async function open() {
-  workspace.spaces = [{ id: 's', name: 'Plans', root: '/s/Plans' }] as typeof workspace.spaces
+  workspace.changeSpaces(() => [{ id: 's', name: 'Plans', root: '/s/Plans' }] as typeof workspace.spaces)
   settings.space = '/s/Plans'
   settings.section = 'space'
   settings.listing = false

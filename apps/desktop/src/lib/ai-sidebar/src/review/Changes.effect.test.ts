@@ -20,7 +20,7 @@ const change = {
   removed: 0,
 }
 beforeEach(() => {
-  workspace.spaces = [{ id: 'space', name: 'Space', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'space', name: 'Space', root: ROOT }])
   workspace.protection.set(ROOT, NOTE, 'password')
   unlocks.lockAll()
 })

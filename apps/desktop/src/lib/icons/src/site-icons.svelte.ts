@@ -1,7 +1,6 @@
 import { account, api } from '../../accounts/src/api'
-import { isNumber, isRecord, isString, keepJson, stored } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept } from '../../platform/src/api'
 
-const KEY = 'orden:site-icons'
 const MOST_SITES = 300
 const MOST_TEXT = 1024 * 1024
 const AGAIN_MS = 30_000
@@ -70,7 +69,10 @@ async function draws(picture: string): Promise<boolean> {
   }
 }
 class SiteIcons {
-  list = $state.raw<HeldSite[]>(readList(stored(KEY)))
+  private readonly kept = new Kept('orden:site-icons', readList)
+  get list(): HeldSite[] {
+    return this.kept.value
+  }
   constructor() {
     void this.dropBroken()
   }
@@ -80,7 +82,9 @@ class SiteIcons {
       if (one.picture !== null && !(await draws(one.picture))) broken.push(one.site)
     }
     if (!broken.length) return
-    this.write(this.list.map((one) => (broken.includes(one.site) ? { ...one, hash: null, picture: null } : one)))
+    this.kept.change((list) =>
+      list.map((one) => (broken.includes(one.site) ? { ...one, hash: null, picture: null } : one)),
+    )
   }
   private told = new Map<string, string>()
   private asked = 0
@@ -131,7 +135,7 @@ class SiteIcons {
       next.push({ site: one.site, label: one.label, seen: one.seen, hash: one.hash, picture })
     }
     if (account.accountToken !== token || this.cleared !== clearing) return
-    this.write(next)
+    this.kept.change(() => bounded(next))
     await this.dropBroken()
   }
   async saw(url: string | null | undefined, title: string, icon: string | null) {
@@ -154,10 +158,8 @@ class SiteIcons {
             ? null
             : await api.siteIconPicture(token, row.site).catch(() => null)
       if (account.accountToken !== token || this.cleared !== clearing) return
-      this.write([
-        { site: row.site, label: row.label, seen: row.seen, hash: row.hash, picture },
-        ...this.list.filter((one) => one.site !== row.site),
-      ])
+      const now = { site: row.site, label: row.label, seen: row.seen, hash: row.hash, picture }
+      this.kept.change((list) => bounded([now, ...list.filter((one) => one.site !== row.site)]))
     } catch (error) {
       if (account.accountToken !== token) return
       this.told.delete(site)
@@ -165,7 +167,7 @@ class SiteIcons {
     }
   }
   forgetAccount() {
-    this.write([])
+    this.kept.change(() => [])
     this.told.clear()
     this.asked = 0
     this.asking = null
@@ -174,14 +176,10 @@ class SiteIcons {
   }
   async forgetSince(since: number) {
     this.cleared += 1
-    this.write(this.list.filter((one) => one.seen < since))
+    this.kept.change((list) => list.filter((one) => one.seen < since))
     this.told.clear()
     const token = account.accountToken
     if (token) await api.forgetSites(token, { since }).catch(() => undefined)
-  }
-  private write(list: readonly HeldSite[]) {
-    this.list = bounded(list)
-    keepJson(KEY, this.list)
   }
 }
 export const siteIcons = new SiteIcons()

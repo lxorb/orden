@@ -74,6 +74,15 @@ describe("meeting the account's copy", () => {
   test('and is nothing at all when the two already agree', () => {
     expect(meet({ account: 'acc' }, 'acc', ['a'], ['a'], LETTERS)).toBeNull()
   })
+  test('and tells a fold whether this account is still owed what is here', () => {
+    const fold = vi.fn((theirs: string[]) => theirs)
+    meet({ account: null }, 'acc', ['a'], ['b'], { ...LETTERS, fold })
+    meet({ account: 'acc', sent: false }, 'acc', ['a'], ['b'], { ...LETTERS, fold })
+    expect(fold.mock.calls).toEqual([
+      [['b'], ['a'], false],
+      [['b'], ['a'], true],
+    ])
+  })
   test("takes the account's copy for a member who may only read, folding nothing in and telling nothing (#2556)", () => {
     expect(meet({ account: null }, 'acc', ['a', 'b'], ['a'], LETTERS, true)).toEqual({ value: ['a'], tell: false })
     expect(meet({ account: 'acc', sent: false }, 'acc', ['b'], ['a'], LETTERS, true)).toEqual({

@@ -34,7 +34,7 @@ let undo: (() => void)[] = []
 beforeEach(() => {
   disk.current = new Disk()
   disk.current.files.set(PAD, 'First thought\n')
-  workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   workspace.activeSpaceId = 'work'
   shown.on = false
   shown.calling = false
@@ -203,7 +203,7 @@ const TWO_SPACES = [
   { id: 'home', name: 'Home', root: '/spaces/Home' },
 ]
 test('a right click on the scratchpad’s tab offers nothing, Move to space least of all', async () => {
-  workspace.spaces = TWO_SPACES
+  workspace.changeSpaces(() => TWO_SPACES)
   const made = mount(Sidebar, { target, props: { side: 'right' } })
   flushSync()
   undo.push(() => void unmount(made, { outro: false }))
@@ -217,7 +217,7 @@ test('a right click on the scratchpad’s tab offers nothing, Move to space leas
   for (const row of A_FILES_ROWS) expect(labels(menu.items)).not.toContain(row)
 })
 test("a note in a space keeps the rows the scratchpad's switch leaves out", async () => {
-  workspace.spaces = TWO_SPACES
+  workspace.changeSpaces(() => TWO_SPACES)
   disk.current?.files.set('/spaces/Work/Plan.md', '# Plan\n')
   await workspace.loadTree()
   await workspace.openEntry('/spaces/Work/Plan.md')

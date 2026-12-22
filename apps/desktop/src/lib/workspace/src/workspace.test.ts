@@ -352,14 +352,14 @@ describe('previewing every kind of file', () => {
 })
 describe('picking a space from the switcher', () => {
   test('leaves a closed sidebar closed', async () => {
-    workspace.spaces = [{ id: 'one', name: 'One', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: '/space' }])
     workspace.panel = null
     await workspace.showSpace('one')
     expect(workspace.activeSpaceId).toBe('one')
     expect(workspace.panel).toBeNull()
   })
   test('leaves an open panel as it is', async () => {
-    workspace.spaces = [{ id: 'one', name: 'One', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: '/space' }])
     workspace.panel = 'outline'
     await workspace.showSpace('one')
     expect(workspace.panel).toBe('outline')
@@ -587,6 +587,10 @@ describe('the right side and the scratchpad take turns', () => {
     expect(workspace.holdablePanel).toBeNull()
   })
 })
+function openOnly(...paths: string[]) {
+  for (const path of Object.keys(workspace.device.expanded)) workspace.device.toggleFolder(path)
+  for (const path of paths) workspace.device.expand(path)
+}
 describe('selecting several rows', () => {
   beforeEach(() => {
     workspace.tree = folder('/space', [
@@ -594,7 +598,7 @@ describe('selecting several rows', () => {
       folder('/space/f', [note('/space/f/b.md'), note('/space/f/c.md')]),
       note('/space/d.md'),
     ])
-    workspace.device.expanded = { '/space/f': true }
+    openOnly('/space/f')
     workspace.clearSelection()
     for (const one of [...workspace.bookmarks.list]) workspace.bookmarks.remove(one)
   })
@@ -606,7 +610,7 @@ describe('selecting several rows', () => {
       '/space/a.md',
       '/space/d.md',
     ])
-    workspace.device.expanded = {}
+    openOnly()
     expect(workspace.visibleRows()).toEqual(['/space/f', '/space/a.md', '/space/d.md'])
   })
   test('a plain pick replaces, ctrl toggles', () => {
@@ -713,7 +717,7 @@ describe('selecting several rows', () => {
   })
   test('the selection empties with the space', async () => {
     workspace.select('/space/a.md')
-    workspace.spaces = [{ id: 'one', name: 'One', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: '/space' }])
     await workspace.selectSpace('one')
     expect(workspace.selection).toEqual([])
   })
@@ -722,7 +726,7 @@ describe('nesting a note in a note', () => {
   beforeEach(() => {
     workspace.activeSpaceId = null
     workspace.tree = folder('/space', [note('/space/a.md'), note('/space/d.md')])
-    workspace.device.expanded = {}
+    openOnly()
     workspace.clearSelection()
   })
   test('the note the drop landed on goes into the folder first', async () => {
@@ -735,7 +739,7 @@ describe('nesting a note in a note', () => {
   })
   test('the note is not a row of its own: it is the row', async () => {
     await workspace.moveMany(['/space/d.md'], '/space/a')
-    workspace.device.expanded = { '/space/a': true }
+    openOnly('/space/a')
     expect(workspace.visibleRows()).toEqual(['/space/a', '/space/a/d.md'])
   })
   test('and the row says it holds rows, for the arrows that fold it', async () => {
@@ -800,7 +804,7 @@ describe('a file in the Essentials', () => {
       note('/space/Site.web'),
       folder('/space/f', [note('/space/f/b.md')]),
     ])
-    workspace.device.expanded = { '/space/f': true }
+    openOnly('/space/f')
     workspace.panel = null
     workspace.revealing = null
     for (const one of workspace.bookmarks.list) workspace.bookmarks.toggle(one)
@@ -846,7 +850,7 @@ describe('a file in the Essentials', () => {
 describe('a note found in the file list', () => {
   beforeEach(() => {
     inSpace()
-    workspace.device.expanded = {}
+    openOnly()
     workspace.panel = null
     workspace.revealing = null
   })
@@ -862,7 +866,7 @@ describe('a note found in the file list', () => {
   test('a note its folder is drawn as unfolds only what holds that folder', () => {
     workspace.revealNote('/space/work/plans/plans.md')
     expect(workspace.device.expanded).toEqual({ '/space/work': true })
-    workspace.device.expanded = {}
+    openOnly()
     workspace.revealNote('/space/work/work.md')
     expect(workspace.device.expanded).toEqual({})
   })
@@ -873,7 +877,7 @@ describe('a note found in the file list', () => {
   })
   test('and folding the list shuts the rows of this space only', () => {
     workspace.tree = folder('/space', [folder('/space/work', [note('/space/work/a.md')])])
-    workspace.device.expanded = { '/space/work': true, '/other/x': true }
+    openOnly('/space/work', '/other/x')
     expect(workspace.unfolded).toBe(true)
     workspace.foldList()
     expect(workspace.device.expanded).toEqual({ '/other/x': true })
@@ -887,25 +891,25 @@ describe('whether the file list has anything to fold', () => {
   beforeEach(() => {
     inSpace()
     workspace.tree = work(PLANS, note('/space/work/plan.md'))
-    workspace.device.expanded = { '/space/work': true }
+    openOnly('/space/work')
   })
   afterEach(() => {
     disk.tree = undefined
     workspace.tree = null
-    workspace.device.expanded = {}
+    openOnly()
     workspace.activeSpaceId = null
   })
   test('is something while a row stands open', () => {
     expect(workspace.unfolded).toBe(true)
   })
   test('and nothing once every row is shut by hand', () => {
-    workspace.device.expanded = { '/space/work': true, '/space/work/plans': true }
+    openOnly('/space/work', '/space/work/plans')
     workspace.toggleFolder('/space/work/plans')
     workspace.toggleFolder('/space/work')
     expect(workspace.unfolded).toBe(false)
   })
   test('nor when what is open is under a row that is shut', () => {
-    workspace.device.expanded = { '/space/work/plans': true }
+    openOnly('/space/work/plans')
     expect(workspace.unfolded).toBe(false)
   })
   test('nor when a folder open in it is deleted', async () => {
@@ -940,14 +944,14 @@ describe('whether the file list has anything to fold', () => {
     expect(workspace.device.expanded).toEqual({})
   })
   test('nor when another device deleted the folder and sync brought the news', async () => {
-    workspace.device.expanded = { '/space/work': true, '/space/gone': true, '/other/x': true }
+    openOnly('/space/work', '/space/gone', '/other/x')
     disk.tree = folder('/space', [note('/space/a.md')])
     await workspace.loadTree()
     expect(workspace.device.expanded).toEqual({ '/space/gone': true, '/space/work': true, '/other/x': true })
     expect(workspace.unfolded).toBe(false)
   })
   test('and a folder under a shut one is still remembered for when it opens again', async () => {
-    workspace.device.expanded = { '/space/work/plans': true }
+    openOnly('/space/work/plans')
     disk.tree = work(PLANS)
     await workspace.loadTree()
     expect(workspace.device.expanded).toEqual({ '/space/work/plans': true })
@@ -1117,7 +1121,7 @@ function noTabs() {
   workspace.previewTabId = null
 }
 function inSpace(id = 'one', name = 'One') {
-  workspace.spaces = [{ id, name, root: '/space' }]
+  workspace.changeSpaces(() => [{ id, name, root: '/space' }])
   workspace.activeSpaceId = id
 }
 function onePane() {
@@ -2012,10 +2016,10 @@ describe('a new tab', () => {
     expect(written().map((one) => [one.path, one.content])).toEqual([['/space/Review.md', '# Weekly review\n\nwords']])
   })
   test('saved with nothing said, goes to the root of the space it was opened in', async () => {
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 's', name: 'Notes', root: '/space' },
       { id: 't', name: 'Other', root: '/other' },
-    ]
+    ])
     const tab = blank('# Weekly review')
     workspace.activeSpaceId = 't'
     await workspace.save(tab)
@@ -2325,10 +2329,10 @@ describe('a note writes itself, wherever it is', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     onePane()
-    workspace.spaces = [
+    workspace.changeSpaces(() => [
       { id: 's', name: 'Notes', root: '/space' },
       { id: 'w', name: 'Read me', root: '/Notes' },
-    ]
+    ])
     workspace.activeSpaceId = 's'
     sheet.asked = []
     sheet.answer = 'cancel'
@@ -2612,7 +2616,7 @@ describe('a canvas that comes back after a restart', () => {
 describe('a tab on a file outside every space, after the update', () => {
   beforeEach(() => {
     onePane()
-    workspace.spaces = [{ id: 'one', name: 'One', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: '/space' }])
   })
   test('is left out quietly, and the rest of the sitting comes back', async () => {
     notes['/config/custom.css'] = 'body {}'
@@ -2737,7 +2741,7 @@ describe('what a document is called on screen', () => {
   test('of a locked paper is as locked as the paper', async () => {
     notes['/space/paper.pages'] = BESIDE_PAPER
     const spaces = workspace.spaces
-    workspace.spaces = [{ id: 'one', name: 'One', root: '/space' }]
+    workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: '/space' }])
     workspace.protection.set('/space', '/space/paper.pdf', 'password')
     try {
       await workspace.openPdf('/space/paper.pdf')
@@ -2746,7 +2750,7 @@ describe('what a document is called on screen', () => {
       expect(workspace.protection.agentsMay('/space/paper.pages')).toBe(false)
     } finally {
       delete notes['/space/paper.pages']
-      workspace.spaces = spaces
+      workspace.changeSpaces(() => spaces)
       for (const one of ['/space/paper.pdf', '/space/paper.pages', '/space/paper.pages.pdf']) {
         workspace.protection.set('/space', one, null)
       }
@@ -3479,7 +3483,7 @@ describe('the space a tab belongs to', () => {
   const HOME = { id: 'h', name: 'Home', root: '/space' }
   beforeEach(() => {
     onePane()
-    workspace.spaces = [HOME, WORK]
+    workspace.changeSpaces(() => [HOME, WORK])
     workspace.activeSpaceId = 'w'
   })
   test('is the space a web tab was opened in, kept when another is opened', () => {

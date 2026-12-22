@@ -249,7 +249,6 @@
   "apps/desktop/src/lib/terminal/src/remote/HostPicker.svelte": 1,
   "apps/desktop/src/lib/terminal/src/sessions.svelte.ts": 1,
   "apps/desktop/src/lib/theme-looks/src/glass/follow.svelte.ts": 3,
-  "apps/desktop/src/lib/theme-looks/src/glass/grounds.svelte.ts": 1,
   "apps/desktop/src/lib/theme-looks/src/picker/ThemePicker.svelte": 1,
   "apps/desktop/src/lib/time/src/Blocks.svelte": 1,
   "apps/desktop/src/lib/time/src/Pie.svelte": 1,

@@ -30,7 +30,7 @@ let undo: (() => void)[] = []
 beforeEach(() => {
   disk.current = new Disk()
   disk.current.files.set(PAD, 'See [[Plan]]\n')
-  workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   workspace.activeSpaceId = 'work'
   target = document.createElement('div')
   document.body.append(target)

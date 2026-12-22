@@ -1,45 +1,36 @@
-import { keepJson, recordOf, stored } from '../../platform/src/api'
+import { untrack } from 'svelte'
+import { isNumber, Kept, recordOf } from '../../platform/src/api'
 
-const KEY = 'orden:auto-tidy-seen'
 export const MOST_SEEN = 2000
-const when = (one: unknown): one is number => typeof one === 'number' && Number.isFinite(one)
-const held = () => Object.entries(recordOf(stored(KEY), when))
+const newest = (at: Record<string, number>) =>
+  Object.fromEntries(
+    Object.entries(at)
+      .sort((one, other) => other[1] - one[1])
+      .slice(0, MOST_SEEN),
+  )
 class Seen {
-  private at = new Map(held())
-  read() {
-    this.at = new Map(held())
+  private readonly kept = new Kept('orden:auto-tidy-seen', (saved) => recordOf(saved, isNumber))
+  private get at(): Record<string, number> {
+    return untrack(() => this.kept.value)
   }
   of(path: string): number | undefined {
-    return this.at.get(path)
+    return this.at[path]
   }
   stamp(paths: Iterable<string>, now: number) {
-    let changed = false
-    for (const path of paths) {
-      if (this.at.get(path) === now) continue
-      this.at.delete(path)
-      this.at.set(path, now)
-      changed = true
-    }
-    if (changed) this.write()
+    const fresh = [...paths].filter((path) => this.of(path) !== now)
+    if (!fresh.length) return
+    this.kept.change((at) => newest({ ...at, ...Object.fromEntries(fresh.map((path) => [path, now])) }))
   }
   forget(paths: Iterable<string>) {
-    let changed = false
-    for (const path of paths) changed = this.at.delete(path) || changed
-    if (changed) this.write()
+    const gone = [...paths].filter((path) => path in this.at)
+    if (!gone.length) return
+    this.kept.change((at) => Object.fromEntries(Object.entries(at).filter(([path]) => !gone.includes(path))))
   }
   clear() {
-    this.at.clear()
-    this.write()
+    this.kept.change(() => ({}))
   }
   get size(): number {
-    return this.at.size
-  }
-  private write() {
-    if (this.at.size > MOST_SEEN) {
-      const oldest = [...this.at].sort((one, other) => one[1] - other[1]).slice(0, this.at.size - MOST_SEEN)
-      for (const [path] of oldest) this.at.delete(path)
-    }
-    keepJson(KEY, Object.fromEntries(this.at))
+    return Object.keys(this.at).length
   }
 }
 export const seen = new Seen()

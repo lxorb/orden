@@ -1,6 +1,6 @@
-import { afterQuiet, forget as unkeep, keep, keepJson } from '../../platform/src/api'
+import { afterQuiet, forget as unkeep, keep } from '../../platform/src/api'
 import { keysOf } from '@orden/scan/web-address'
-import { drawable, favicons, MARK, MARKS, type Seen } from './pages.svelte'
+import { drawable, favicons, MARK, type Marks, type Seen } from './pages.svelte'
 
 const MOST_PAGES = 500
 const MOST_TEXT = 512 * 1024
@@ -19,61 +19,58 @@ export function saw(url: string | null | undefined, picture: string) {
   const keys = keysOf(url)
   if (!keys || !drawable(picture)) return
   const id = idOf(picture)
-  const index = favicons.index()
   const now = Date.now()
-  const same = keys.every((key) => index.get(key)?.[0] === id)
-  for (const key of keys) index.set(key, [id, now])
+  const same = keys.every((key) => favicons.seen(key)?.[0] === id)
+  for (const key of keys) favicons.fresh.set(key, [id, now])
   if (same) return
-  if (!favicons.sizes.has(id)) favicons.unwritten.set(id, picture)
+  if (!(id in favicons.kept.value.sizes)) favicons.unwritten.set(id, picture)
   favicons.pictures.set(id, picture)
-  within(index)
   favicons.changed++
   later()
 }
 export function forget(url: string | null | undefined) {
   const keys = keysOf(url)
-  if (!keys) return
-  const index = favicons.index()
-  if (keys.map((key) => index.delete(key)).includes(true)) {
-    favicons.changed++
-    later()
-  }
+  if (!keys?.some((key) => favicons.seen(key))) return
+  for (const key of keys) favicons.fresh.set(key, null)
+  favicons.changed++
+  later()
 }
-function within(index: Map<string, Seen>) {
-  const holders: Record<string, number> = {}
-  for (const [id] of index.values()) holders[id] = (holders[id] ?? 0) + 1
-  const size = (id: string) =>
-    favicons.sizes.get(id) ?? favicons.unwritten.get(id)?.length ?? favicons.pictures.get(id)?.length ?? 0
+function within(pages: [string, Seen][], sizes: Record<string, number>): Marks {
   let text = 0
-  for (const id of Object.keys(holders)) text += size(id)
-  if (index.size <= MOST_PAGES && text <= MOST_TEXT) return
-  const oldest = [...index].sort(([, one], [, other]) => one[1] - other[1])
-  for (const [key, [id]] of oldest) {
-    if (index.size <= MOST_PAGES && text <= MOST_TEXT) return
-    index.delete(key)
-    const left = (holders[id] ?? 1) - 1
-    holders[id] = left
-    if (left === 0) text -= size(id)
+  const holds = new Set<string>()
+  const kept = pages
+    .sort(([, one], [, other]) => other[1] - one[1])
+    .slice(0, MOST_PAGES)
+    .filter(([, [id]]) => {
+      if (!holds.has(id)) text += sizes[id] ?? 0
+      if (text <= MOST_TEXT) holds.add(id)
+      return text <= MOST_TEXT
+    })
+  return {
+    pages: Object.fromEntries(kept),
+    sizes: Object.fromEntries(Object.entries(sizes).filter(([id]) => holds.has(id))),
   }
 }
 export const later = afterQuiet(() => write(), QUIET, QUIET)
-export function write() {
-  later.cancel()
-  const index = favicons.index()
-  const { sizes, pictures, unwritten } = favicons
-  const wanted = new Set([...index.values()].map(([id]) => id))
-  const adding = [...unwritten].filter(([id]) => wanted.has(id))
+function write() {
+  const { kept, pictures, unwritten } = favicons
+  const fresh = [...favicons.fresh]
+  const wanted = new Set(fresh.map(([, one]) => one?.[0]))
+  const added = [...unwritten].filter(([id, picture]) => wanted.has(id) && keep(MARK + id, picture))
+  favicons.fresh.clear()
   unwritten.clear()
-  if (adding.length) put(index, [...sizes, ...adding.map(([id, one]) => [id, one.length] as const)])
-  for (const [id, picture] of adding) if (keep(MARK + id, picture)) sizes.set(id, picture.length)
-  for (const id of sizes.keys()) {
-    if (wanted.has(id)) continue
-    unkeep(MARK + id)
-    sizes.delete(id)
-  }
-  for (const id of pictures.keys()) if (!wanted.has(id)) pictures.delete(id)
-  put(index, sizes)
-}
-function put(index: Map<string, Seen>, sizes: Iterable<readonly [string, number]>) {
-  keepJson(MARKS, { pages: Object.fromEntries(index), sizes: Object.fromEntries(sizes) })
+  let known: string[] = []
+  kept.change((held) => {
+    const pages = new Map<string, Seen | null>([...Object.entries(held.pages), ...fresh])
+    const sizes = { ...held.sizes, ...Object.fromEntries(added.map(([id, picture]) => [id, picture.length])) }
+    known = Object.keys(sizes)
+    return within(
+      [...pages].filter((page): page is [string, Seen] => page[1] !== null),
+      sizes,
+    )
+  })
+  const { pages, sizes } = kept.value
+  for (const id of known) if (!(id in sizes)) unkeep(MARK + id)
+  const shown = new Set(Object.values(pages).map(([id]) => id))
+  for (const id of pictures.keys()) if (!shown.has(id)) pictures.delete(id)
 }

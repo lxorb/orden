@@ -54,7 +54,7 @@ beforeEach(async () => {
   d.files.set('/s/B/two.md', '# two\n')
   d.files.set('/s/top.md', '# top\n')
   workspace.undone.stack = []
-  workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
 })

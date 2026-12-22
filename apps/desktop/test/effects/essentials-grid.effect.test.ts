@@ -10,7 +10,7 @@ const file = (path: string, is_dir = false) => {
 test('an account that chose the list look sees its Essentials as the grid, in their order', () => {
   localStorage.setItem('orden:essentials-look', 'list')
   workspace.device.reread()
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tree = {
     ...file('/space', true),

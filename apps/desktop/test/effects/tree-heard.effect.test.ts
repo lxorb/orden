@@ -36,7 +36,7 @@ beforeEach(async () => {
   const one = disk.current!
   one.reset()
   for (const path of [ALPHA, BETA, GAMMA]) one.files.set(path, '# Note\n')
-  workspace.spaces = [{ id: 's', name: 'Space', root: '/space' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')
   workspace.panes.restore(first, first.id)

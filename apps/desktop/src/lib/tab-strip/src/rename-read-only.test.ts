@@ -18,7 +18,7 @@ function terminalAt(path: string) {
 }
 beforeEach(() => {
   readOnly.clear()
-  workspace.spaces = [{ id: 'theirs', name: 'Theirs', root: '/theirs' }]
+  workspace.changeSpaces(() => [{ id: 'theirs', name: 'Theirs', root: '/theirs' }])
   workspace.activeSpaceId = 'theirs'
 })
 test('an online terminal in a space shared to be read opens no name field', () => {

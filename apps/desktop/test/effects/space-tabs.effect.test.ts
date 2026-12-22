@@ -45,11 +45,11 @@ beforeEach(async () => {
   one.files.set(IDEAS, '# Ideas\n')
   one.files.set(FOOD, '# Food\n')
   one.files.set(NOTES, '# Notes\n')
-  workspace.spaces = [
+  workspace.changeSpaces(() => [
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'home', name: 'Home', root: '/spaces/Home' },
     { id: 'uni', name: 'Uni', root: '/spaces/Uni' },
-  ]
+  ])
   await workspace.showSpace('work')
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')

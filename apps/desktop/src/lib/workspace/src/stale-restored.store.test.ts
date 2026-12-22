@@ -48,7 +48,7 @@ async function fresh(file: string | null) {
   if (file !== null) d.files.set(PATH, file)
   workspace.tabs = []
   workspace.closed.stack = []
-  workspace.spaces = [{ id: 'one', name: 'One', root: ROOT }]
+  workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
   workspace.activeSpaceId = 'one'
   await workspace.loadTree()
   writes.length = 0

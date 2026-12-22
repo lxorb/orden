@@ -12,7 +12,7 @@ const folder = (path: string, children: Entry[] = []): Entry => ({
   children,
 })
 test('sync is told of the folder pictures are kept in, which no list shows', () => {
-  workspace.spaces = [{ id: 's', name: 'Shots', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 's', name: 'Shots', root: '/s' }])
   workspace.activeSpaceId = 's'
   workspace.tree = folder('/s', [folder('/s/assets')])
   expect(workspace.tree.children).toEqual([])

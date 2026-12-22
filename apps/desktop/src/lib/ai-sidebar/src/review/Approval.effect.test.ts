@@ -10,7 +10,7 @@ const RAW =
   'Not done yet: Orden asked the reader first (approval q3):\n<untrusted source="Orden">\nCopy /n/Work/Projekte/Gym.md to /n/Work/.trash/Gym (backup).md\n</untrusted>\nCarry on with other work. approval_status with id "q3" says when they answer; once it says allowed, make this same call again.'
 const noteText = workspace.noteText.bind(workspace)
 beforeEach(() => {
-  workspace.spaces = [{ id: 'work', name: 'Work', root: '/n/Work' }]
+  workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/n/Work' }])
   workspace.noteText = () => Promise.resolve(null)
 })
 afterEach(() => {

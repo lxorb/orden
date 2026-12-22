@@ -53,7 +53,7 @@ beforeEach(async () => {
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   workspace.undone.stack = []
   workspace.undone.ahead = []
-  workspace.spaces = [{ id: 'S', name: 's', root: '/s' }]
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
   workspace.activeSpaceId = 'S'
   await workspace.loadTree()
 })
