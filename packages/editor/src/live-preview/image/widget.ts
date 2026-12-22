@@ -79,6 +79,11 @@ function rewritten(state: EditorState, image: ImageSpan, next: ImageSpec, userEv
     userEvent,
   }
 }
+export function repointed(state: EditorState, image: ImageSpan, src: string): TransactionSpec {
+  const { alt, title, zoom, width } = image
+  const next: ImageSpec = { src, alt, title, zoom, ...(width ? { width, size: `|${width}` } : {}) }
+  return rewritten(state, image, next, 'input.image.crop')
+}
 function rewrite(view: EditorView, image: ImageSpan, next: ImageSpec, userEvent: string) {
   view.dispatch(rewritten(view.state, image, next, userEvent))
 }

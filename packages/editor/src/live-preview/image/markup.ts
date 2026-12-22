@@ -186,7 +186,10 @@ function withZoomStyle(tag: string, zoom: number): string {
 export function retag(tag: string, spec: ImageSpec): string {
   const was = parseHtmlImage(tag)
   let written = tag
-  if (was?.src !== spec.src) written = withAttribute(written, 'src', spec.src)
+  if (was?.src !== spec.src) {
+    written = withAttribute(written, 'src', spec.src)
+    if (spec.width) written = withAttribute(written, 'height', null)
+  }
   if (was?.alt !== spec.alt) {
     written = withAttribute(written, 'alt', spec.alt || (attributeAt(tag, 'alt') ? '' : null))
   }

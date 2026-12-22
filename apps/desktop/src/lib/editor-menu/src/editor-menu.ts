@@ -18,6 +18,7 @@ import Code from 'lucide/dist/esm/icons/code.mjs'
 import Columns2 from 'lucide/dist/esm/icons/columns-2.mjs'
 import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
 import Copy from 'lucide/dist/esm/icons/copy.mjs'
+import Crop from 'lucide/dist/esm/icons/crop.mjs'
 import Eraser from 'lucide/dist/esm/icons/eraser.mjs'
 import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
 import FileCode from 'lucide/dist/esm/icons/file-code.mjs'
@@ -83,6 +84,7 @@ import {
   blockTargets,
   deleteBlocks,
   deletePicture,
+  drawnPicture,
   duplicateBlocks,
   editLink,
   indentBlocks,
@@ -90,6 +92,7 @@ import {
   linkPartsAt,
   moveBlocks,
   outdentBlocks,
+  pictureReplacer,
   pictureUrl,
   pressedPicture,
   removeLink,
@@ -108,6 +111,7 @@ import { openOutside, webHref, workspace } from '../../workspace/src/api'
 import { isMarkdownPath, noteName, relativeTo } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { unlocks } from '../../protect/src/api'
+import { croppable, cropPicture } from '../../picture-crop/src/api'
 
 const TABLE_ICONS: Record<TableIcon, IconNode> = {
   'row-above': ArrowUpToLine,
@@ -474,9 +478,10 @@ function linkOf(jump: NoteJump, state: EditorState): string {
     fragment,
   })
 }
-function pictureEntries(view: EditorView | undefined, event: MouseEvent): MenuEntry[] {
+function pictureEntries(view: EditorView | undefined, event: MouseEvent, path: string | null | undefined): MenuEntry[] {
   const picture = view ? pressedPicture(view, event.target) : null
   if (!view || !picture) return []
+  const drawn = drawnPicture(event.target)
   return [
     {
       label: 'Copy picture',
@@ -487,6 +492,9 @@ function pictureEntries(view: EditorView | undefined, event: MouseEvent): MenuEn
     ...(view.state.readOnly
       ? []
       : [
+          ...(path && croppable(picture.src, drawn)
+            ? [{ label: 'Crop', icon: Crop, run: () => void cropPicture(drawn, path, pictureReplacer(view, picture)) }]
+            : []),
           {
             label: 'Delete picture',
             icon: Trash2,
@@ -510,7 +518,7 @@ export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, 
   menu.show(
     event,
     [
-      ...pictureEntries(view, event),
+      ...pictureEntries(view, event, path),
       ...linkEntries(view, event, path),
       ...editorMenu(view, blockEntries(view, at, path), view ? editableCellAt(view, event.target) : null),
       ...recordingEntries(view, at),

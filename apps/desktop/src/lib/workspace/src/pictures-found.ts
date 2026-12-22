@@ -27,7 +27,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
 function ascii(bytes: Uint8Array, from: number, to: number): string {
   return String.fromCharCode(...bytes.subarray(from, to))
 }
-function pictureType(bytes: Uint8Array): string | null {
+export function pictureType(bytes: Uint8Array): string | null {
   return SNIFFED.find(([, is]) => is(bytes))?.[0] ?? null
 }
 export function pictureFile(bytes: Uint8Array, name: string): File | string {

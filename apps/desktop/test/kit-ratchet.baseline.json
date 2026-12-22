@@ -36,10 +36,8 @@
     "new-style": 1
   },
   "apps/desktop/src/lib/accounts-ui/src/AvatarSheet.svelte": {
-    "colour": 2,
     "icon": 2,
-    "new-style": 1,
-    "shadow": 1
+    "new-style": 1
   },
   "apps/desktop/src/lib/accounts-ui/src/DeleteAccount.svelte": {
     "kit-name": 2,
@@ -2242,6 +2240,10 @@
   },
   "apps/desktop/src/lib/ui-controls/src/Copyable.svelte": {
     "spacing": 1
+  },
+  "apps/desktop/src/lib/ui-controls/src/Cropper.svelte": {
+    "colour": 2,
+    "shadow": 1
   },
   "apps/desktop/src/lib/ui-controls/src/DateField.svelte": {
     "fallback": 1,

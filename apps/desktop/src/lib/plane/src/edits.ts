@@ -300,6 +300,17 @@ export function withText(canvas: Canvas, id: string, text: string): Canvas {
   if (node.type !== 'text' || node.text === text) return canvas
   return replacing(canvas, [{ ...node, text }])
 }
+export function withCropped(
+  canvas: Canvas,
+  { id, file: was }: { id: string; file: string },
+  file: string,
+  size: { width: number; height: number },
+): Canvas {
+  const node = nodeById(canvas, id)
+  if (node?.type !== 'file' || node.file !== was) return canvas
+  const height = Math.max(1, Math.round((node.width * size.height) / size.width))
+  return replacing(canvas, [{ ...node, file, height }])
+}
 export function withLabel(canvas: Canvas, id: string, label: string): Canvas {
   const node = nodeById(canvas, id)
   if (node?.type === 'group') return replacing(canvas, [put(node, 'label', label.trim() || null)])

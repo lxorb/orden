@@ -12,6 +12,7 @@ import ArrowDown from 'lucide/dist/esm/icons/arrow-down.mjs'
 import ArrowUp from 'lucide/dist/esm/icons/arrow-up.mjs'
 import BringToFront from 'lucide/dist/esm/icons/bring-to-front.mjs'
 import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
+import Crop from 'lucide/dist/esm/icons/crop.mjs'
 import Download from 'lucide/dist/esm/icons/download.mjs'
 import Expand from 'lucide/dist/esm/icons/expand.mjs'
 import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
@@ -65,6 +66,7 @@ import {
   strokesInLasso,
   tidied,
   ungrouped,
+  withCropped,
   withEnds,
   withGroup,
   withLabel,
@@ -75,6 +77,7 @@ import {
 import { type Alignment, aligned, distributed, type Order, ordered } from './arrange'
 import {
   type Canvas,
+  type CanvasNode,
   DEFAULT_HEIGHT,
   DEFAULT_WIDTH,
   freshId,
@@ -101,6 +104,7 @@ import {
   spaceRelative,
 } from '../../platform/src/api'
 import { drawScale, loading, PDF_TO_CSS, pdfjs } from '../../pdf/src/api'
+import { croppable, cropPicture } from '../../picture-crop/src/api'
 
 const NUDGE = 1
 export const run = {
@@ -297,11 +301,18 @@ export const run = {
         return null
       })
     if (!stored) return []
-    const root = canvasRoot(store)
-    const relative = accountAddress(stored) ?? (root && notePath ? spaceRelative(root, notePath, stored) : stored)
+    const relative = storedFile(store, notePath, stored)
     if (!relative) return []
     const size = await pictureSize(file)
     return [putFile(store, relative, spotted(where, size.width, size.height))]
+  },
+  crop(store: CanvasStore, card: { id: string; file: string }, drawn: HTMLImageElement, path: string) {
+    return cropPicture(drawn, path, (stored, size) => {
+      const file = storedFile(store, path, stored)
+      const before = store.canvas
+      if (file) store.edit(withCropped(before, card, file, size))
+      return store.canvas !== before
+    })
   },
   async dropPdf(store: CanvasStore, file: File, where: Spot): Promise<string[]> {
     if (store.readOnly) return []
@@ -669,6 +680,10 @@ export interface Putting {
   colour: string
 }
 const canvasRoot = (store: CanvasStore): string | null => workspace.rootHolding(store.path)
+function storedFile(store: CanvasStore, notePath: string | null, stored: string): string | null {
+  const root = canvasRoot(store)
+  return accountAddress(stored) ?? (root && notePath ? spaceRelative(root, notePath, stored) : stored)
+}
 export async function place(store: CanvasStore, tool: PutTool, at: Point, putting: Putting) {
   const size = ownSize(tool)
   await putDown(store, tool, tool === 'words' ? wordsAt(at) : placedAt(at, size.width, size.height), putting)
@@ -738,6 +753,7 @@ export interface MenuView extends KeyView {
   trusted: boolean
   bare: boolean
   again: (rows: MenuEntry[], title: string) => void
+  drawn: (id: string) => HTMLImageElement | null
   locked: string | null
 }
 const sections = (...groups: readonly MenuEntry[][]): MenuEntry[] =>
@@ -749,7 +765,8 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
   const chosen = new Set(store.picked)
   const onEdge = picked && store.canvas.edges.some((edge) => chosen.has(edge.id))
   const cards = picked ? store.canvas.nodes.filter((node) => chosen.has(node.id)) : []
-  const onCard = store.picked.length === 1 && cards[0]?.type === 'text'
+  const alone = several ? undefined : cards[0]
+  const onCard = alone?.type === 'text'
   const onFrame = cards.some((node) => node.type === 'group')
   const onNode = cards.length > 0
   const locked = view.locked
@@ -773,6 +790,7 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
           ...(onCard
             ? [{ label: 'Turn into a note', icon: FileDown, run: () => void run.toNote(store, view.path) }]
             : []),
+          ...cropRows(store, alone, view),
           { label: 'Group', icon: Group, run: () => run.group(store) },
           ...(onFrame ? [{ label: 'Ungroup', icon: Ungroup, run: () => run.ungroup(store) }] : []),
           ...(onNode ? [{ label: 'Lock', icon: Lock, run: () => run.lock(store) }] : []),
@@ -823,6 +841,14 @@ export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuE
       { label: 'Export as PDF', icon: Download, run: () => exportAs(store, view, 'pdf') },
     ],
   )
+}
+function cropRows(store: CanvasStore, card: CanvasNode | undefined, view: MenuView): MenuEntry[] {
+  const { path } = view
+  if (store.readOnly || !path || card?.type !== 'file') return []
+  const drawn = view.drawn(card.id)
+  return croppable(card.file, drawn)
+    ? [{ label: 'Crop', icon: Crop, run: () => void run.crop(store, card, drawn, path) }]
+    : []
 }
 const arrangeRows = (store: CanvasStore, several: boolean, many: boolean): MenuEntry[] =>
   sections(

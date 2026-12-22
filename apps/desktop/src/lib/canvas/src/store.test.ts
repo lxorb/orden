@@ -14,6 +14,15 @@ vi.mock('../../plane/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../plane/src/api')>()),
   exportCanvasPng: () => (exporting.fails ? Promise.reject(new Error('the disk is full')) : Promise.resolve(null)),
 }))
+type CropPicture = typeof import('../../picture-crop/src/api').cropPicture
+const cropping = vi.hoisted(() => ({ asked: [] as unknown as Parameters<CropPicture> }))
+vi.mock('../../picture-crop/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../picture-crop/src/api')>()),
+  cropPicture: (...asked: Parameters<CropPicture>) => {
+    cropping.asked = asked
+    return Promise.resolve()
+  },
+}))
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { CanvasStore } = await import('./store.svelte')
 const { blankCanvas, readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
@@ -627,7 +636,7 @@ describe('something locked in place', () => {
   })
   const view = (locked: string | null) => ({
     ...{ width: 800, height: 600, path: null, name: 'Board', palette: {} as never },
-    ...{ onfind: () => undefined, onnarrow: () => undefined, again: () => undefined },
+    ...{ onfind: () => undefined, onnarrow: () => undefined, again: () => undefined, drawn: () => null },
     ...{ narrowed: false, trusted: false, bare: locked !== null, locked },
   })
   const rows = (store: InstanceType<typeof CanvasStore>, locked: string | null) =>
@@ -649,6 +658,28 @@ describe('something locked in place', () => {
       exporting.fails = false
       busy.clear()
     }
+  })
+  test('is cropped from the menu when it is a picture alone, keeps its width, and is one step back', async () => {
+    const { store } = opened()
+    const photo: CanvasNode = { ...card('p'), type: 'file', file: 'assets/cat.png', width: 300, height: 200 }
+    store.edit({ ...store.canvas, nodes: [photo, card('a', 400)] })
+    const drawn = () => ({ src: 'blob:cat', naturalWidth: 900 }) as HTMLImageElement
+    const offered = (path: string | null = '/space/Board.canvas') =>
+      canvasMenu(store, { x: 10, y: 10 }, { ...view(null), path, drawn }).some((row) => row?.label === 'Crop')
+    store.pick('p')
+    expect([offered(), offered(null)]).toEqual([true, false])
+    store.pickAll(['p', 'a'])
+    expect(offered()).toBe(false)
+    store.pick('a')
+    expect(offered()).toBe(false)
+    const { id, file } = photo
+    await run.crop(store, { id, file }, drawn(), '/space/Board.canvas')
+    const [, , place] = cropping.asked
+    expect(place('assets/cut.png', { width: 100, height: 200 })).toBe(true)
+    expect(store.canvas.nodes[0]).toMatchObject({ file: 'assets/cut.png', x: 0, y: 0, width: 300, height: 600 })
+    expect(place('assets/again.png', { width: 100, height: 200 })).toBe(false)
+    store.undo()
+    expect(store.canvas.nodes[0]).toMatchObject({ file: 'assets/cat.png', width: 300, height: 200 })
   })
   test('is locked from the menu of what is picked, and let go of', () => {
     const { store } = opened()
@@ -820,7 +851,7 @@ test('framing what is picked a picked arrow alone frames the two cards it joins,
 describe('the menu of a canvas with thousands picked', () => {
   const view = {
     ...{ width: 800, height: 600, path: null, name: 'Board', palette: {} as never },
-    ...{ onfind: () => undefined, onnarrow: () => undefined, again: () => undefined },
+    ...{ onfind: () => undefined, onnarrow: () => undefined, again: () => undefined, drawn: () => null },
     ...{ narrowed: false, trusted: false, bare: false, locked: null },
   }
   const stores = new Map<number, InstanceType<typeof CanvasStore>>()

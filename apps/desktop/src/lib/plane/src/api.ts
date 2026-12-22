@@ -29,6 +29,7 @@ export {
   ungrouped,
   withEnds,
   withGroup,
+  withCropped,
   withLabel,
   withNode,
   withShape,

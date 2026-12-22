@@ -1,7 +1,9 @@
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { imageResolver } from '../../images'
+import { type DocView, later } from '../../shared'
 import { imageAt } from './markup'
+import { repointed } from './widget'
 
 export interface Picture {
   from: number
@@ -25,6 +27,18 @@ export const pictureUrl = (state: EditorState, picture: Picture): string =>
   state.facet(imageResolver)(picture.src, picture.wikilink)
 export function showPicture(view: EditorView, picture: Picture) {
   void import('./lightbox').then((one) => one.openLightbox(pictureUrl(view.state, picture), picture.alt, view))
+}
+export const drawnPicture = (target: EventTarget | null): HTMLImageElement | null =>
+  target instanceof Element
+    ? (target.closest('.orden-image-frame')?.querySelector<HTMLImageElement>('img.orden-image') ?? null)
+    : null
+export function pictureReplacer(view: DocView, picture: Picture): (src: string) => boolean {
+  const land = later(view)
+  return (src) =>
+    land((state, placed) => {
+      const image = imageAt(state, placed(picture.from))
+      return state.readOnly || image?.src !== picture.src ? null : repointed(state, image, src)
+    })
 }
 export const deletePicture =
   (picture: Picture): StateCommand =>

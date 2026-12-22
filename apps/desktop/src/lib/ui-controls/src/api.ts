@@ -50,3 +50,6 @@ export { carried, chipEndingAt, chosen, piecesOf, suggestions, tokenAt } from '.
 export type { Marked, Offer, Piece, Spot, Token } from './chip-field'
 export { default as ChipInput } from './ChipInput.svelte'
 export { default as Refusal } from './Refusal.svelte'
+export { default as Cropper } from './Cropper.svelte'
+export { default as Segmented } from './Segmented.svelte'
+export { type CropBox, middleBox, MOST_ZOOM, type PictureSize, zoomedBox, zoomOf } from './crop'
