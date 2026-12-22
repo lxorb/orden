@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import type { InkStroke } from '@orden/markdown/canvas'
-import { type Box, strokeBox } from '../../plane/src/api'
+import { type Box, type Paintable, strokeBox } from '../../plane/src/api'
 
 class CountingPath {
   static traced = 0
@@ -44,14 +44,14 @@ interface Rect {
 }
 type Mark =
   | { kind: 'clear'; rect: Rect }
-  | { kind: 'fill'; rect: Rect; strokes: InkStroke[]; scale: number; x: number; y: number }
+  | { kind: 'fill'; rect: Rect; clip: Rect[]; strokes: InkStroke[]; scale: number; x: number; y: number }
 function context() {
   const marks: Mark[] = []
   const colours: string[] = []
   const copies: { image: unknown; x: number; y: number; scale: number }[] = []
   const transform = { a: 1, e: 0, f: 0 }
-  let outline: Rect | null = null
-  let clip: Rect | null = null
+  let outline: Rect[] = []
+  let clip: Rect[] | null = null
   const self = {} as unknown as HTMLCanvasElement
   const all = { left: -1e9, top: -1e9, right: 1e9, bottom: 1e9 }
   const ctx = {
@@ -73,10 +73,10 @@ function context() {
       clip = null
     },
     beginPath: () => {
-      outline = null
+      outline = []
     },
     rect: (x: number, y: number, wide: number, tall: number) => {
-      outline = { left: x, top: y, right: x + wide, bottom: y + tall }
+      outline.push({ left: x, top: y, right: x + wide, bottom: y + tall })
     },
     clip: () => {
       clip = outline
@@ -86,7 +86,8 @@ function context() {
       if (!filling.strokes.length) return
       marks.push({
         kind: 'fill',
-        rect: clip ?? all,
+        rect: clip?.[0] ?? all,
+        clip: clip ?? [all],
         strokes: filling.strokes,
         scale: transform.a,
         x: transform.e,
@@ -99,7 +100,7 @@ function context() {
       copies.push({ image, x, y, scale: transform.a })
     },
   }
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, marks, colours, copies, self }
+  return { ctx: ctx as unknown as Paintable, marks, colours, copies, self }
 }
 interface Shelved {
   scale: number
@@ -148,16 +149,16 @@ function reaches(stroke: InkStroke, px: number, py: number, scale: number, x: nu
 const inside = (rect: Rect, px: number, py: number) =>
   px >= rect.left && px < rect.right && py >= rect.top && py < rect.bottom
 function shown(marks: readonly Mark[], px: number, py: number): string[] {
-  const out = new Set<string>()
+  const out: string[] = []
   for (let at = marks.length - 1; at >= 0; at--) {
     const mark = marks[at]
-    if (!mark || !inside(mark.rect, px, py)) continue
+    if (!mark || !(mark.kind === 'clear' ? [mark.rect] : mark.clip).some((rect) => inside(rect, px, py))) continue
     if (mark.kind === 'clear') break
     for (const stroke of mark.strokes) {
-      if (reaches(stroke, px, py, mark.scale, mark.x, mark.y)) out.add(stroke.id)
+      if (reaches(stroke, px, py, mark.scale, mark.x, mark.y)) out.push(stroke.id)
     }
   }
-  return [...out].sort()
+  return out.sort()
 }
 function check(
   made: ReturnType<typeof surfaces>['made'],
@@ -355,6 +356,28 @@ describe('a plane seen whole, arriving', () => {
       ticking.mockReturnValue(0)
     }
     check(made, strokes, at)
+  })
+})
+describe('strokes that arrive together on a machine too slow for all of them', () => {
+  test.each([4, 2, 1])('are each painted once, never over themselves, at %i ms a look at the clock', (tick) => {
+    const strokes = plane(200, 20)
+    const { made, make } = surfaces()
+    const tiles = new InkTiles(make)
+    const at = view(1000, 600)
+    settle(() => tiles.paint(strokes, at, palette))
+    let clock = 0
+    const ticking = vi.spyOn(performance, 'now').mockImplementation(() => (clock += tick))
+    try {
+      const more = [...strokes, ...[0, 1, 2, 3, 4].map((one) => drawn(`new${one}`, 800 + one * 45, 600 + one * 30))]
+      let owed = true
+      for (let frame = 0; owed && frame < 100; frame++) {
+        owed = tiles.paint(more, at, palette)
+        check(made, more, at)
+      }
+      expect(owed).toBe(false)
+    } finally {
+      ticking.mockReturnValue(0)
+    }
   })
 })
 describe('moving over a plane already painted', () => {
