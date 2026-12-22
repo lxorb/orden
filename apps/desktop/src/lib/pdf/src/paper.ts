@@ -1,6 +1,7 @@
 import type { PDFPageProxy } from 'pdfjs-dist'
-import { type OpenPdf, openBytes, openDocument, pdfjs } from './document'
+import { type OpenPdf, openBytes, openDocument } from './document'
 import { matrixOf, type Transform } from './highlights'
+import { layLines } from './lines'
 import { type PaperLink, paperOfDest, placed, pointingIn } from './links'
 import { type PdfHeading, readOutline } from './outline'
 import { PDF_TO_CSS } from './pages'
@@ -470,30 +471,14 @@ export async function wordsInto(
   if (!one || gone()) return null
   const opened = await one.open.catch(() => null)
   if (!opened || gone() || number < 1 || number > opened.doc.numPages) return null
-  const read = await Promise.all([pdfjs(), opened.doc.getPage(number)])
-    .then(async ([library, page]) => ({ library, page, content: await page.getTextContent() }))
+  const read = await opened.doc
+    .getPage(number)
+    .then(async (page) => ({ page, content: await page.getTextContent() }))
     .catch(() => null)
   if (!read || gone()) return null
-  const { library, page, content } = read
+  const { page, content } = read
   const view = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width })
-  into.replaceChildren()
-  into.style.setProperty('--total-scale-factor', String(view.scale))
-  const layer = new library.TextLayer({
-    textContentSource: content,
-    container: into,
-    viewport: view,
-  })
-  const stop = () => layer.cancel()
-  signal.addEventListener('abort', stop, { once: true })
-  try {
-    await layer.render()
-  } catch {
-    return null
-  } finally {
-    signal.removeEventListener('abort', stop)
-  }
-  if (gone()) return null
-  return { runs: runsOfItems(content.items), divs: layer.textDivs }
+  return { runs: runsOfItems(content.items), divs: layLines(content, matrixOf(view.transform), view.scale, into) }
 }
 let offscreen: boolean | undefined
 function sheetOf(width: number, height: number): HTMLCanvasElement | OffscreenCanvas | null {

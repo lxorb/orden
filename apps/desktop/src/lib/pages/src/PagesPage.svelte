@@ -396,52 +396,42 @@
   .words {
     position: absolute;
     inset: 0;
-    isolation: isolate;
-    overflow: clip;
+    contain: strict;
+    --unit: initial;
+    color: transparent;
     text-align: initial;
-    line-height: 1;
+    text-rendering: geometricPrecision;
     text-size-adjust: none;
     forced-color-adjust: none;
     transform-origin: 0 0;
-    --min-font-size: 1;
-    --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
-    --min-font-size-inv: calc(1 / var(--min-font-size));
   }
-  .words :global(span),
-  .words :global(br) {
+  .words > :global(*) {
     position: absolute;
-    z-index: var(--z-raised);
-    color: transparent;
+    width: max-content;
     white-space: pre;
+  }
+  .words :global(span) {
+    pointer-events: none;
+    vertical-align: top;
     transform-origin: 0 0;
   }
-  .words > :global(:not(.markedContent)),
-  .words :global(.markedContent span:not(.markedContent)) {
-    --font-height: 0;
-    --scale-x: 1;
-    --rotate: 0deg;
-    font-size: calc(var(--text-scale-factor) * var(--font-height));
-    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
-  }
-  .words :global(.markedContent) {
-    display: contents;
-  }
-  .words.live :global(span) {
+  .words.live > :global(div) {
     pointer-events: auto;
     cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }
-  .words :global(.end) {
-    position: absolute;
-    inset: 100% 0 0;
-    z-index: var(--z-base);
+  .words :global(.end.end) {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-base) - 1);
+    width: auto;
+    pointer-events: none;
     cursor: default;
     user-select: none;
     -webkit-user-select: none;
   }
-  .words.live:global(.selecting) :global(.end) {
-    top: 0;
+  .words.live:global(.selecting) :global(.end.end) {
     pointer-events: auto;
   }
   .words :global(::selection) {

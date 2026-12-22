@@ -66,6 +66,7 @@ describe('the end of the words a mouse chooses', () => {
     const { layer, spans, texts } = layerOf(['Line 1: the field.', 'Line 2: the field.'])
     placed(spans)
     const stop = wordsEnd(layer)
+    layer.querySelector('.end')!.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 1000)
     press(nth(spans, 0), 'mouse')
     choose(nth(texts, 0), 0, nth(texts, 0), 15)
     press(document, 'mouse', 'pointermove', 340, 6)

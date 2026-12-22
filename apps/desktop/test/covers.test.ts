@@ -10,6 +10,7 @@ const SRC = fileURLToPath(new URL('../src/', import.meta.url))
 const RUNG =
   /z-index:[^;]*var\(--z-(?:popover|float|bar|drawer|screen|notice|cover|settings|store|sheet|menu|lightbox|stage|carried)\)/
 const NEVER_OVER_A_PAGE: Record<string, string> = {
+  'lib/pages/src/PagesPage.svelte .end.end': 'fixed to the words of one sheet, whose contain: strict clips it',
   'App.svelte .fab': 'a touch screen only, which builds no native page',
   'lib/phone-kit/src/PhoneBar.svelte .add': 'a phone only, which builds no native page',
   'lib/ui-kit/src/Toast.svelte .toast.ios': 'an iPhone’s toast, a phone only, which builds no native page',
@@ -189,7 +190,7 @@ test('every layer of the window is in the registry of what covers a page, or say
   expect([...new Set(missing)]).toEqual([])
 })
 test('a layer a script makes is registered by the script that makes it', () => {
-  const made = found.filter((one) => one.elements === 0).map((one) => one.key)
+  const made = found.filter((one) => one.elements === 0 && !(one.key in NEVER_OVER_A_PAGE)).map((one) => one.key)
   for (const key of made) expect(MADE_BY, key).toHaveProperty([key])
   for (const [key, script] of Object.entries(MADE_BY)) {
     expect(made).toContain(key)

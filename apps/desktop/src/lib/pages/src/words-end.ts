@@ -10,13 +10,14 @@ function anchorOf(range: Range, start: boolean): Node | null {
 }
 function besideLine(layer: HTMLElement, x: number, y: number): { text: Text; offset: number } | null {
   let best: { text: Text; offset: number; gap: number } | null = null
-  for (const span of layer.querySelectorAll('span')) {
-    const text = span.firstChild
-    if (span.childNodes.length !== 1 || !(text instanceof Text)) continue
-    const box = span.getBoundingClientRect()
+  for (const line of layer.querySelectorAll(':scope > :not(.end)')) {
+    const box = line.getBoundingClientRect()
     if (y < box.top || y > box.bottom) continue
     if (x >= box.left && x <= box.right) return null
     const after = x > box.right
+    const texts = line.ownerDocument.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+    const text = after ? texts.lastChild() : texts.firstChild()
+    if (!(text instanceof Text)) continue
     const gap = after ? x - box.right : box.left - x
     if (!best || gap < best.gap) best = { text, offset: after ? text.length : 0, gap }
   }
@@ -30,12 +31,21 @@ export function wordsEnd(layer: HTMLElement): () => void {
   const leaving = new AbortController()
   const { signal } = leaving
   let down = false
-  let last: Range | null = null
   const reset = () => {
     down = false
-    last = null
     layer.append(end)
     layer.classList.remove('selecting')
+  }
+  const follow = () => {
+    const selection = down ? doc.getSelection() : null
+    if (!selection?.rangeCount) return
+    const range = selection.getRangeAt(0)
+    const { focusNode, focusOffset, isCollapsed } = selection
+    const start = !isCollapsed && focusNode === range.startContainer && focusOffset === range.startOffset
+    const anchor = anchorOf(range, start)
+    const parent = anchor?.parentNode
+    if (!anchor || anchor === end || !parent || !layer.contains(parent)) return
+    parent.insertBefore(end, start ? anchor : anchor.nextSibling)
   }
   layer.addEventListener(
     'pointerdown',
@@ -58,7 +68,9 @@ export function wordsEnd(layer: HTMLElement): () => void {
       const anchor = selection?.anchorNode
       if (!selection?.rangeCount || !anchor || !layer.contains(anchor)) return
       const beside = besideLine(layer, event.clientX, event.clientY)
-      if (beside) selection.extend(beside.text, beside.offset)
+      if (!beside) return
+      selection.extend(beside.text, beside.offset)
+      follow()
     },
     { signal },
   )
@@ -66,25 +78,7 @@ export function wordsEnd(layer: HTMLElement): () => void {
     doc.addEventListener(ending, () => down && reset(), { signal })
   }
   doc.defaultView?.addEventListener('blur', () => down && reset(), { signal })
-  doc.addEventListener(
-    'selectionchange',
-    () => {
-      if (!down) return
-      const selection = doc.getSelection()
-      if (!selection?.rangeCount) return
-      const range = selection.getRangeAt(0)
-      const start =
-        !!last &&
-        (range.compareBoundaryPoints(Range.END_TO_END, last) === 0 ||
-          range.compareBoundaryPoints(Range.START_TO_END, last) === 0)
-      const anchor = anchorOf(range, start)
-      last = range.cloneRange()
-      const parent = anchor?.parentNode
-      if (!anchor || anchor === end || !parent || !layer.contains(parent)) return
-      parent.insertBefore(end, start ? anchor : anchor.nextSibling)
-    },
-    { signal },
-  )
+  doc.addEventListener('selectionchange', follow, { signal })
   return () => {
     leaving.abort()
     end.remove()

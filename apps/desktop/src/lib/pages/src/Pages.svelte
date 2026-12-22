@@ -1353,6 +1353,7 @@
 >
   <div
     class="column"
+    class:moving={!still}
     bind:this={paper}
     style:transform="translate({width / 2 - camera.x * camera.scale}px, {height / 2 - camera.y * camera.scale}px) scale({camera.scale})"
   >
@@ -1508,5 +1509,8 @@
     position: absolute;
     inset: 0;
     transform-origin: 0 0;
+  }
+  .column.moving {
+    will-change: transform;
   }
 </style>

@@ -251,7 +251,6 @@
   "apps/desktop/test/e2e/pages-paper-out.py": 2,
   "apps/desktop/test/e2e/pages-pdf-steady.py": 8,
   "apps/desktop/test/e2e/pages-scroll-ways.py": 15,
-  "apps/desktop/test/e2e/pages-scroll.py": 2,
   "apps/desktop/test/e2e/pages-scrollbar.py": 7,
   "apps/desktop/test/e2e/pages-split.py": 1,
   "apps/desktop/test/e2e/pages-words.py": 19,
