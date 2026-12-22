@@ -84,9 +84,9 @@ const floor: Plugin = {
     order: 'pre',
     handler: () => [{ tag: 'script', attrs: { type: 'module', src: '/src/floor.ts' }, injectTo: 'head-prepend' }],
   },
-  transform(code, id) {
-    if (id === FLOOR || id.endsWith('.html') || !this.getModuleInfo(id)?.isEntry) return null
-    return { code: `import ${JSON.stringify(FLOOR)};\n${code}`, map: null }
+  transform: {
+    filter: { id: /-worker\.ts(?:\?worker_file|$)/ },
+    handler: (code) => ({ code: `import ${JSON.stringify(FLOOR)};\n${code}`, map: null }),
   },
 }
 function releaseChannel(given: string | undefined): 'stable' | 'unstable' | null {
