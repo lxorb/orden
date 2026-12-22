@@ -103,7 +103,7 @@
       ...SHORTCUTS.filter(offeredHere).map((one): Place => ({
         section: 'shortcuts',
         label: one.label(),
-        text: [shortcuts.hint(one.id) ?? '', 'Shortcuts'],
+        text: [shown(shortcuts.keyFor(one.id)) ?? '', 'Shortcuts'],
       })),
     ]
     return all.map((place) => ({ ...place, text: [...place.text, titleOf(place.section)] }))

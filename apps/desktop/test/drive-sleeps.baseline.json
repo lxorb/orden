@@ -133,7 +133,7 @@
   "apps/desktop/test/e2e/essential-web-data.py": 5,
   "apps/desktop/test/e2e/essentials-drag.py": 6,
   "apps/desktop/test/e2e/essentials-tabs.py": 5,
-  "apps/desktop/test/e2e/essentials-tree.py": 9,
+  "apps/desktop/test/e2e/essentials-tree.py": 8,
   "apps/desktop/test/e2e/experimental.py": 2,
   "apps/desktop/test/e2e/export-breaks-tones.py": 2,
   "apps/desktop/test/e2e/export-picker.py": 5,

@@ -112,13 +112,17 @@ function reloadRows(context: MenuBarContext): MenuAction[] {
     stepRow('web.forward', web, () => workspace.goForward()),
   ]
 }
-export function menuKey(command: string): string | null {
-  const key = shortcuts.keyFor(command)
-  const app = SHORTCUTS.some((one) => one.shares === command && !one.alias && shortcuts.keyFor(one.id) === key)
-  return app ? null : key
+export function menuKey(command: string, writing: boolean): string | null {
+  const id = shortcuts.shownAt(command)
+  const others = SHORTCUTS.some(
+    (one) =>
+      one.shares && (writing ? one.id : one.shares) === id && shortcuts.keyFor(one.id) === shortcuts.keyFor(one.shares),
+  )
+  return others ? null : shortcuts.keyFor(id)
 }
 type AppMenu = Awaited<ReturnType<typeof appMenuRows>>
 function describeNow(appMenu: AppMenu, context: MenuBarContext): Described {
+  const writing = !!context.view && !context.view.state.readOnly
   return describeMenuBar({
     groups: appMenu(context),
     file: fileRows(context),
@@ -126,7 +130,7 @@ function describeNow(appMenu: AppMenu, context: MenuBarContext): Described {
     windowRows: [entryRow('app.next-note', context), entryRow('app.previous-note', context)],
     helpRows: [entryRow('app.keys', context)],
     viewRows: reloadRows(context),
-    keyFor: menuKey,
+    keyFor: (command) => menuKey(command, writing),
     isWindowCommand: (command) => BY_ID.get(command)?.scope === 'app' || RELOADING.has(command),
     words: words(),
   })

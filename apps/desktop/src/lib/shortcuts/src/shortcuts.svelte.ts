@@ -86,8 +86,12 @@ class Shortcuts {
   changed(id: string): boolean {
     return id in this.overrides && this.overrides[id] !== this.defaultFor(id)
   }
+  shownAt(id: string): string {
+    const other = BY_ID.get(id)?.shows
+    return other && !this.overrides[id] && this.keyFor(other) ? other : id
+  }
   hint(id: string): string | undefined {
-    const key = this.keyFor(id)
+    const key = this.keyFor(this.shownAt(id))
     return key ? showCombination(key, this.platform) : undefined
   }
   keys(id: string): string | undefined {
@@ -98,7 +102,7 @@ class Shortcuts {
     const said = typeof label === 'string' ? () => label : label
     return (node) => {
       owned.add(node)
-      const keys = id ? parseCombination(this.keyFor(id) ?? '', this.platform) : null
+      const keys = id ? parseCombination(this.keyFor(this.shownAt(id)) ?? '', this.platform) : null
       if (keys) node.setAttribute('aria-keyshortcuts', ariaKeys(keys))
       let off: (() => void) | undefined
       let gone = false

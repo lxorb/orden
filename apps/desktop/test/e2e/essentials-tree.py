@@ -77,10 +77,7 @@ def drive(browser: Browser, scheme: str) -> None:
     if "Loose.md" not in listed or any(name in listed for name in kept):
         wrong(f"[{scheme}] the list holds {listed}: the note never kept, and none kept")
     shot(page, f"{scheme}/02-all-kept")
-    for _ in range(2):
-        page.keyboard.down("Shift")
-        page.keyboard.up("Shift")
-        page.wait_for_timeout(60)
+    page.keyboard.press("Control+k")
     page.wait_for_timeout(400)
     page.keyboard.type("Plan", delay=10)
     page.wait_for_timeout(600)

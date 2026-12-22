@@ -78,6 +78,7 @@ export interface Shortcut {
   contextual?: boolean
   alias?: boolean
   shares?: string
+  shows?: string
   why?: () => string
   run?: (context: AppContext) => void
   desktop?: boolean
@@ -366,7 +367,10 @@ const APP_ENTRIES: Shortcut[] = [
     shown: () => todosOn(),
   }),
   panel('file', 'tasks.quick-add', 'Add task', 'q', { alias: true, shown: () => todosOn() }),
-  app('view', 'app.sidebar', 'Left sidebar', 'Mod-Shift-l', () => workspace.toggleSidebar(), { mac: 'Mod-Ctrl-s' }),
+  app('view', 'app.sidebar', 'Left sidebar', 'Mod-Shift-l', () => workspace.toggleSidebar(), {
+    mac: 'Mod-Ctrl-s',
+    shows: 'app.sidebar.alt',
+  }),
   app('view', 'app.sidebar.alt', 'Left sidebar', 'Mod-b', () => workspace.toggleSidebar(), {
     alias: true,
     shares: 'format.bold',

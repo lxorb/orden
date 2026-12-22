@@ -463,6 +463,41 @@ describe('the keyboard the account carries', () => {
     expect(shortcuts.preset).toBe('obsidian')
   })
 })
+describe('the left sidebar for somebody who updates from 0.23.4', () => {
+  const NOTION = { 'app.sidebar': 'Mod-\\', 'format.clear': null }
+  const OBSIDIAN = { 'pane.split-right': 'Mod-\\', 'format.clear': null }
+  const VSCODE = {
+    'app.sidebar': null,
+    'edit.select-all-occurrences': 'Mod-Shift-l',
+    'pane.split-right': 'Mod-\\',
+    'format.clear': null,
+  }
+  const both = ['app.sidebar.alt', 'format.bold']
+  test.each([
+    ['default', {}, both, ['app.sidebar'], ['format.clear'], 'Ctrl+B'],
+    ['notion', NOTION, both, [], ['app.sidebar'], 'Ctrl+\\'],
+    ['obsidian', OBSIDIAN, both, ['app.sidebar'], ['pane.split-right'], 'Ctrl+B'],
+    ['vscode', VSCODE, both, ['edit.select-all-occurrences'], ['pane.split-right'], 'Ctrl+B'],
+    ['custom', { 'app.sidebar': 'Mod-Alt-j' }, both, [], ['format.clear'], 'Ctrl+Alt+J'],
+    ['custom', { 'app.sidebar': null }, both, [], ['format.clear'], 'Ctrl+B'],
+    ['custom', { 'app.sidebar.alt': 'Mod-Alt-j' }, ['format.bold'], ['app.sidebar'], ['format.clear'], 'Ctrl+Alt+J'],
+    ['custom', { 'app.sidebar.alt': null }, ['format.bold'], ['app.sidebar'], ['format.clear'], 'Ctrl+Shift+L'],
+    ['custom', { 'app.sidebar': null, 'app.sidebar.alt': null }, ['format.bold'], [], ['format.clear'], undefined],
+  ])('%s with %j keeps every key, and shows one that works', async (preset, stored, onB, onL, onSlash, shown) => {
+    localStorage.setItem('orden:preset', preset)
+    localStorage.setItem('orden:shortcuts', JSON.stringify(stored))
+    const { shortcuts, SHORTCUTS } = await restarted()
+    const on = (key: string) =>
+      SHORTCUTS.filter((one) => !one.contextual && shortcuts.keyFor(one.id) === key).map((one) => one.id)
+    expect([on('Mod-b'), on('Mod-Shift-l'), on('Mod-\\')]).toEqual([onB, onL, onSlash])
+    expect(shortcuts.hint('app.sidebar')).toBe(shown)
+  })
+  test('shows Cmd+B on a Mac, where Ctrl+Cmd+S goes on working', async () => {
+    const { shortcuts } = await onMac()
+    expect(shortcuts.hint('app.sidebar')).toBe('⌘B')
+    expect(shortcuts.keyFor('app.sidebar')).toBe('Mod-Ctrl-s')
+  })
+})
 describe('two shortcuts on one key', () => {
   test('is a conflict, and says whose key it is', () => {
     expect(shortcuts.conflicts('app.new', 'Mod-o').map((one) => one.id)).toEqual(['app.palette.open'])

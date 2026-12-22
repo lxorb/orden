@@ -145,8 +145,7 @@ def drive(browser: Browser) -> None:
     if left:
         wrong(f"[bar] still there in the overview: {left}")
     shot(page, "out")
-    page.keyboard.press("Shift")
-    page.keyboard.press("Shift")
+    page.keyboard.press("Control+k")
     wait_for(page, "!!document.querySelector('.palette')", "the palette")
     page.wait_for_timeout(400)
     over = page.evaluate(
