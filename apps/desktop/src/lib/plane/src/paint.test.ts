@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import type { InkStroke } from '@orden/markdown/canvas'
-import type { Paintable } from './paint'
 
 class CountingPath {
   held = 0
@@ -47,7 +46,7 @@ function context() {
         blend: ctx.globalCompositeOperation,
       }),
   }
-  return { ctx: ctx as unknown as Paintable, fills, lines, transforms }
+  return { ctx: ctx as unknown as Parameters<typeof fillInk>[0], fills, lines, transforms }
 }
 beforeAll(() => {
   vi.stubGlobal('Path2D', CountingPath)
