@@ -192,6 +192,24 @@ describe('a whole scan of a space that is there', () => {
       expect(engine.missing).toHaveBeenCalledTimes(count - found)
     }
   })
+  test('hears all but an entry that could not be read, which is neither deleted, made nor read as changed', async () => {
+    const space = spaceOf(notes(3))
+    const within = { ...space.entries.get(`${ROOT}/n0.md`), id: 'in', local_path: 'Shut/in.md' }
+    space.entries.set(`${ROOT}/Shut/in.md`, within as never)
+    space.entries.set(`${ROOT}/n0.md`, { ...space.entries.get(`${ROOT}/n0.md`), mtime: 5 } as never)
+    const engine = engineOf(space, { there: new Set([`${ROOT}/n1.md`, `${ROOT}/New.md`]) })
+    const unread = listed(['n0.md', 'Shut', 'Never seen.pdf'].map((name) => `${ROOT}/${name}`))
+    listing.answer = () =>
+      Promise.resolve([
+        ...unread.map((one) => ({ ...one, unlisted: true })),
+        { ...listed([`${ROOT}/n1.md`])[0], mtime: 7 },
+        ...listed([`${ROOT}/New.md`]),
+      ])
+    await scanned({ engine, ready: () => true } as unknown as Watching, ROOT)
+    expect(engine.missing.mock.calls.map(([path]) => path)).toEqual([`${ROOT}/n2.md`])
+    expect(engine.foreign.mock.calls).toEqual([[`${ROOT}/n1.md`]])
+    expect(engine.created.mock.calls).toEqual([[`${ROOT}/New.md`, false, 'words']])
+  })
 })
 describe('what is heard while a first pass runs', () => {
   const started = async (

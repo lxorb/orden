@@ -1,7 +1,7 @@
 import '../../no-workspace-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Entry, providePort } from '@orden/contracts'
-import { sha256 } from '../../platform/src/api'
+import { rootIdOf, sha256 } from '../../platform/src/api'
 import { withLook } from '../../../../test/look'
 import { call, signIn, testEnv, worker } from '../test/service'
 import { type Mirror, newMirror, backHere, notePass, readMirror, removedHere } from './api'
@@ -17,6 +17,7 @@ const world = (() => {
     other: null as unknown as Drive,
     listing: null as (() => void) | null,
     due: [] as { after: number; run: () => unknown }[],
+    unread: new Set<string>(),
   }
   const step = async () => {
     const [next] = at.due
@@ -39,7 +40,8 @@ const world = (() => {
     await step()
     const path = text(args.path)
     const { files, folders, id } = (path || text(args.root)).startsWith('/Other') ? at.other : at.drive
-    const held = files.get(path)
+    const shut = at.unread.has(path)
+    const held = shut ? undefined : files.get(path)
     const answer = (value: unknown) => Promise.resolve(value as T)
     switch (command) {
       case 'root_identity':
@@ -47,7 +49,7 @@ const world = (() => {
       case 'read_note':
         return held === undefined ? Promise.reject(new Error(`no ${path}`)) : answer(held)
       case 'file_there':
-        return answer(held !== undefined)
+        return answer(shut || held !== undefined)
       case 'write_note':
         files.set(path, text(args.content))
         return answer(undefined)
@@ -75,7 +77,7 @@ const world = (() => {
         const root = text(args.root)
         const children = [
           ...[...folders].map((one) => entry(one, true)),
-          ...[...files.keys()].map((one) => entry(one, false)),
+          ...[...files.keys()].filter((one) => !at.unread.has(one)).map((one) => entry(one, false)),
         ]
         const during = at.listing
         at.listing = null
@@ -92,6 +94,7 @@ const { pull, push, movedHere } = await notePass()
 type Drive = typeof world.at.drive
 const ROOT = '/Plans'
 const NOBODY = new Set<string>()
+const unseen = (mirror: Mirror) => Object.assign(mirror, { rootId: undefined })
 const full = (name: string) => `${ROOT}/${name}`
 const words = (name: string) => `words of ${name}\n`
 const driveOf = (id: string | null, names: readonly string[] = []): Drive => ({
@@ -108,6 +111,7 @@ beforeEach(() => {
   refusing = false
   world.at.listing = null
   world.at.due = []
+  world.at.unread = new Set()
   world.at.other = driveOf('other')
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     await world.step()
@@ -137,7 +141,7 @@ async function synced(names: readonly string[], id = 'drive') {
     await push(which, token, NOBODY)
   }
   const live = async (which = spaceId) => {
-    const page = await call<{ notes: { id: string; path: string; deleted: boolean }[] }>(
+    const page = await call<{ notes: { id: string; path: string; version: number; deleted: boolean }[] }>(
       env,
       `/v1/spaces/${which}/changes?since=0`,
       { token },
@@ -191,7 +195,7 @@ describe('a root that is not the one its notes were last seen in', () => {
   })
   test('is told from it when nothing was known of the root, as after an update', async () => {
     const { drive, mirror, pass, paths } = await synced(NAMES)
-    delete mirror.rootId
+    unseen(mirror)
     for (const held of [[], ['their.md']]) {
       world.at.drive = { ...driveOf('mount point', held), folders: new Set([full('Work')]) }
       await pass()
@@ -289,11 +293,169 @@ describe('a root that is not the one its notes were last seen in', () => {
     expect(manifest).toEqual(['other.pdf'])
     world.at.drive = drive
   })
+  test.each([
+    ['the drive', 'drive'],
+    ['a drive that cannot be told from another', ''],
+  ])('that a space without files took on gives way to %s again, with the notes made meanwhile', async (_, id) => {
+    const { drive, mirror, token, pass, paths } = await synced([], id)
+    world.at.drive = driveOf('mount point')
+    await pass()
+    world.at.drive.files.set(full('new.md'), words('new.md'))
+    await pass()
+    expect(await paths()).toEqual(['new.md'])
+    const again = readMirror(ROOT, JSON.parse(JSON.stringify(mirror))) ?? mirror
+    expect(readMirror(ROOT, { ...mirror, rootId: id })?.rootId, 'as an earlier version wrote it').toBe(rootIdOf(id))
+    world.at.drive = driveOf('another drive')
+    await pass(again)
+    expect(again.rootId).toBe('mount point')
+    world.at.drive = drive
+    await push(again, token, NOBODY)
+    for (let round = 0; round < 2; round += 1) await pass(again)
+    expect(again.rootId).toBe(rootIdOf(id))
+    expect([...drive.files]).toEqual([[full('new.md'), words('new.md')]])
+    expect(await paths()).toEqual(['new.md'])
+    world.at.drive = driveOf('mount point')
+    await pass(again)
+    expect(again.rootId, 'with files it waits for its drive').toBe(rootIdOf(id))
+  })
+  test('is known when the disk spells accented names in its own way, and each note stays one', async () => {
+    class Decomposed extends Map<string, string> {
+      override get(path: string) {
+        return super.get(path.normalize('NFD'))
+      }
+      override has(path: string) {
+        return super.has(path.normalize('NFD'))
+      }
+      override set(path: string, text: string) {
+        return super.set(path.normalize('NFD'), text)
+      }
+      override delete(path: string) {
+        return super.delete(path.normalize('NFD'))
+      }
+    }
+    const accented = ['Café.md', 'Übung.md', 'größer.pdf'].map((name) => name.normalize('NFC'))
+    const { drive, mirror, pass, paths, elsewhere } = await synced(accented)
+    const files = new Decomposed()
+    for (const [path, text] of drive.files) files.set(path, text)
+    world.at.drive = { ...drive, files }
+    unseen(mirror)
+    const [cafe = '', ubung = '', paper = ''] = accented
+    for (let round = 0; round < 2; round += 1) await pass()
+    expect(mirror.rootId).toBe('drive')
+    expect(await paths()).toEqual([cafe, ubung])
+    expect(manifest).toEqual([paper])
+    files.set(full(cafe), 'typed since\n')
+    await elsewhere('Später.md'.normalize('NFC'))
+    for (let round = 0; round < 2; round += 1) await pass()
+    expect(await paths()).toEqual([cafe, 'Später.md'.normalize('NFC'), ubung])
+    expect(files.size).toBe(4)
+    files.delete(full(ubung))
+    files.delete(full(paper))
+    await pass()
+    expect(await paths()).toEqual([cafe, 'Später.md'.normalize('NFC')])
+    expect(manifest).toEqual([])
+  })
+  test('that began empty is not written to once the space had a root with notes, nor taken again after one', async () => {
+    const { mirror, pass, paths } = await synced([], 'mount point')
+    const mount = world.at.drive
+    const drive = driveOf('drive', NAMES)
+    for (const next of [drive, mount]) {
+      world.at.drive = next
+      for (let round = 0; round < 2; round += 1) await pass()
+      expect(mirror.rootId).toBe('drive')
+    }
+    expect(mount.files.size).toBe(0)
+    world.at.drive = driveOf('copy', NAMES)
+    await pass()
+    world.at.drive = driveOf('drive')
+    await pass()
+    expect(mirror.rootId).toBe('copy')
+    expect(world.at.drive.files.size).toBe(0)
+    expect(await paths()).toEqual(NAMES)
+  })
+  test('that the space left and came back from without a note is not taken again once it has one', async () => {
+    const { drive, mirror, pass } = await synced([])
+    const mount = driveOf('mount point')
+    for (const next of [mount, drive]) {
+      world.at.drive = next
+      await pass()
+    }
+    drive.files.set(full('new.md'), words('new.md'))
+    await pass()
+    world.at.drive = mount
+    await pass()
+    expect(mirror.rootId).toBe('drive')
+    expect(mount.files.size).toBe(0)
+  })
+  test.each(Array.from({ length: 30 }, (_, seed) => seed + 1))(
+    'and keeps its files loses no line and doubles no note when the two are swapped at any step (run %i)',
+    { timeout: 60_000 },
+    async (seed) => {
+      let state = seed
+      const pick = (below: number) => {
+        state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff
+        return (state >> 8) % below
+      }
+      const { token, mirror, pass, live } = await synced([])
+      const both = [world.at.drive, driveOf('mount point')] as const
+      const swap = () => (world.at.drive = world.at.drive === both[0] ? both[1] : both[0])
+      const held = async () => {
+        const read = (await live()).map(({ id }) => call<{ content: string }>(env, `/v1/notes/${id}`, { token }))
+        return (await Promise.all(read)).map(({ json }) => json.content)
+      }
+      const names = new Set<string>()
+      const lines = new Set<string>()
+      for (let turn = 0; turn < 14; turn += 1) {
+        env.db.exec('update note_versions set at = at - 3600000')
+        const stood = world.at.drive.id === mirror.rootId
+        const kind = pick(4)
+        if (kind === 0) swap()
+        if (kind === 1) world.at.due = [{ after: 1 + pick(30), run: swap }]
+        if (kind > 1) {
+          const { files } = world.at.drive
+          const path = [...files.keys()][pick(files.size + 1)] ?? full(`note ${String(turn)}.md`)
+          files.set(path, `${files.get(path) ?? ''}line ${String(turn)}.\n`)
+          if (stood) lines.add(`line ${String(turn)}.\n`)
+          if (stood) names.add(path.slice(ROOT.length + 1))
+        }
+        await pass()
+        world.at.due = []
+        await pass()
+        const now = (await held()).join('')
+        for (const line of lines) expect(now, `turn ${String(turn)}`).toContain(line)
+      }
+      expect((await live()).map((one) => one.path).sort()).toEqual([...names].sort())
+    },
+  )
+  test('is not known by a file the disk keeps apart from the note of that name', async () => {
+    const [mine, theirs] = (['NFC', 'NFD'] as const).map((form) => 'Café.md'.normalize(form)) as [string, string]
+    const { token, drive, pass, live } = await synced([mine, 'one.md'])
+    drive.files.delete(full(mine))
+    drive.files.set(full(theirs), 'another note\n')
+    for (let round = 0; round < 2; round += 1) await pass()
+    const [cafe, ...rest] = (await live()).filter((one) => one.path !== 'one.md')
+    expect(rest).toEqual([])
+    const body = { path: cafe?.path, content: 'typed elsewhere\n', version: cafe?.version }
+    expect((await call(env, `/v1/notes/${cafe?.id ?? ''}`, { token, method: 'PUT', body })).status).toBe(200)
+    for (let round = 0; round < 2; round += 1) await pass()
+    expect(Object.fromEntries(drive.files)).toEqual({
+      [full(theirs)]: 'typed elsewhere\n',
+      [full('one.md')]: words('one.md'),
+    })
+  })
+  test('has nothing deleted that nobody could look at', async () => {
+    const { drive, pass, paths } = await synced([...NAMES, 'paper.pdf'])
+    world.at.unread = new Set([full('one.md'), full('paper.pdf')])
+    drive.files.delete(full('two.md'))
+    for (let round = 0; round < 2; round += 1) await pass()
+    expect(await paths()).toEqual(['one.md', 'three.md'])
+    expect(manifest).toEqual(['paper.pdf'])
+  })
 })
 describe('an older copy that took the place of the space', () => {
   const there = (name: string) => `/Other/${name}`
-  async function aged() {
-    const one = await synced([...NAMES, 'four.md'])
+  async function aged(id = 'drive') {
+    const one = await synced([...NAMES, 'four.md'], id)
     const other = newMirror(one.spaceId, '/Other')
     const { files } = world.at.other
     const round = async () => {
@@ -323,8 +485,8 @@ describe('an older copy that took the place of the space', () => {
     expect(elsewhere()).toEqual(now)
     return { ...one, old, now, here, elsewhere, round }
   }
-  test('changes nothing on any device and takes the newer words', async () => {
-    const { old, now, here, elsewhere, round, live } = await aged()
+  test.each(['drive', ''])('changes nothing on any device and takes the newer words, after "%s"', async (id) => {
+    const { old, now, here, elsewhere, round, live } = await aged(id)
     const before = await live()
     world.at.drive = old
     for (let time = 0; time < 3; time += 1) await round()
@@ -482,7 +644,7 @@ describe('a drive that goes', () => {
   })
   test('with only PDFs on it leaves the list of the account as it was', async () => {
     const { mirror, pass } = await synced(['paper.pdf', 'two.pdf'])
-    delete mirror.rootId
+    unseen(mirror)
     world.at.drive = driveOf('mount point')
     await pass()
     await pass()
@@ -518,7 +680,7 @@ describe('a drive that goes', () => {
 })
 test('a space that may only be read is still brought up to date once its root was never written down', async () => {
   const { token, drive, mirror, elsewhere } = await synced(NAMES)
-  delete mirror.rootId
+  unseen(mirror)
   await elsewhere('new.md')
   await pull(mirror, token, NOBODY)
   expect(drive.files.get(full('new.md'))).toBe(words('new.md'))
@@ -636,7 +798,7 @@ describe('a note a person deleted in Orden', () => {
       drive.files.clear()
       const kept = readMirror(ROOT, JSON.parse(JSON.stringify(mirror)))
       if (!kept) throw new Error('the mirror was not read back')
-      if (!known) delete kept.rootId
+      if (!known) unseen(kept)
       await pass(kept)
       expect(await paths()).toEqual([])
     }
@@ -711,7 +873,7 @@ test.each(STEPS.slice(0, 24))(
     )
     const made = await call<{ space: { id: string } }>(env, '/v1/spaces', { token, body: { name: 'Other' } })
     const second = newMirror(made.json.space.id, '/Other')
-    if (reads) delete mirror.rootId
+    if (reads) unseen(mirror)
     const pass = async (which: Mirror) => {
       await pull(which, token, NOBODY)
       if (!reads) await push(which, token, NOBODY)

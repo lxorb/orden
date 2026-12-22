@@ -1,6 +1,6 @@
 import { holderOf } from '@orden/markdown/pages'
 import type { Mirror, Moving, Tracked, Untold } from '../../sync-mirror/src/api'
-import { UNPROVEN } from './arrived'
+import { holdsDocuments, UNPROVEN } from './arrived'
 import type { Core } from './core'
 import { deleted, kindOfName, made, moved, unsent } from './create'
 import { MINE } from './docs'
@@ -10,7 +10,7 @@ import { fileOfUpdates, judge, readable, seedOf, shapeOf, turn, unixLines } from
 import { folderOf, type SpaceState } from './places'
 import type { Early } from './records'
 import { keepLosers } from './rejoin'
-import { judgeMissing } from '../../platform/src/api'
+import { judgeRoot, type SeenRoot } from '../../platform/src/api'
 import { project, wrote } from './project'
 import type { Change, EntryRow } from './store'
 import { pullResponseOf, PULL_BATCH, type FeedItem } from '@orden/sync-core'
@@ -18,12 +18,11 @@ import * as Y from 'yjs'
 import type { RootDisk } from './root-disk'
 import { wordsToKeep } from './world'
 
-export interface V1Space {
+export interface V1Space extends SeenRoot {
   cursor: number
   notes: Readonly<Record<string, Tracked>>
   moving?: Moving
   untold?: Readonly<Record<string, Untold>>
-  rootId?: string
 }
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
 interface Matched {
@@ -67,8 +66,9 @@ export async function firstPass(
     if (!look || !alive()) return null
     const tracked = Object.keys(v1?.notes ?? {}).filter((path) => !byPerson(path))
     const found = tracked.filter((path) => look.seen.shown.has(space.key(path)))
-    const verdict = judgeMissing(space.row.root, v1?.rootId, look.now, tracked.length, found.length)
-    return verdict === 'waits' ? null : { ...look.seen, now: look.now, absent: verdict === 'adopts' ? null : verdict }
+    const holding = holdsDocuments(look.seen.everything.flatMap((one) => (one.dir ? [] : [one.path])))
+    const mark = judgeRoot(space.row.root, v1 ?? {}, look.now, tracked.length, found.length, holding)
+    return mark && { ...look.seen, mark }
   }
   if (!(await lookNow())) return false
   if ((await world.account.ask('prepare', {}, space.id)) === null || !alive()) return false
@@ -77,9 +77,9 @@ export async function firstPass(
   if (!(await readFeed(core, space, alive, (item) => items.set(item.id, item)))) return false
   const look = await lookNow()
   if (!look) return false
-  const { everything, absent } = look
-  const replaced = !!v1?.rootId && !absent
-  const seenRoot = core.rootSeen(space, look.now)
+  const { everything, mark } = look
+  const { absent, replaced } = mark
+  const seenRoot = core.rootSeen(space, mark)
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))
   const mine = everything.filter((one) => {
     const holder = one.dir ? null : holderOf(one.path)
@@ -461,6 +461,7 @@ export async function mirrorsFrom(
       dropped: false,
       shared: space.row.role !== null && space.row.role !== 'owner',
       ...(space.rootId ? { rootId: space.rootId } : {}),
+      ...(space.left ? { left: space.left } : {}),
     }
   }
   return out

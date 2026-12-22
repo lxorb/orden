@@ -10,7 +10,7 @@ import {
   type ItemMeta,
 } from '@orden/sync-core'
 import type { MetaRow } from './store'
-import { isRecord } from '../../platform/src/api'
+import { isRecord, rootIdOf, type SeenRoot } from '../../platform/src/api'
 
 export interface Flight {
   push: string
@@ -334,8 +334,11 @@ export function emptiedRow(space: string, emptied: ReadonlySet<string>): MetaRow
 export const unsureKey = (space: string) => `${UNSURE}${space}`
 const ROOT = 'root:'
 export const rootKey = (space: string) => `${ROOT}${space}`
-export const rootOf = (row: MetaRow): [string, string] | null =>
-  row.key.startsWith(ROOT) ? [row.key.slice(ROOT.length), String(row.value)] : null
+export function rootOf(row: MetaRow): [string, SeenRoot] | null {
+  if (!row.key.startsWith(ROOT)) return null
+  const [rootId = '', left] = String(row.value).split('\n')
+  return [row.key.slice(ROOT.length), { rootId: rootIdOf(rootId), left }]
+}
 export function unsureOf(row: MetaRow): { space: string; ids: string[] } | null {
   const read = listOf(UNSURE, row)
   return read && { space: read.space, ids: read.list }

@@ -21,6 +21,7 @@ use crate::aside::restored_in;
 use crate::tree::MAX_ENTRIES;
 use known::Seen;
 use orden_base::paths::{a_space, cannot, folded, in_spaces, inside, openable, spaces_dir};
+use walk::Walked;
 use watching::{armed, Heard, Root, Said, Watch, MOST_CHANGES};
 
 #[derive(Default)]
@@ -95,6 +96,21 @@ fn listed(root: &Path, one: Found) -> Listed {
         mark: one.mark,
         id: one.id,
         unlisted: one.unlisted,
+    }
+}
+fn walked(root: &Path, one: Walked) -> Option<Listed> {
+    match one {
+        Walked::Entry(one) => Some(listed(root, one)),
+        Walked::Unread(rel) => Some(Listed {
+            path: spelled(root, &rel),
+            dir: false,
+            size: 0,
+            mtime: 0,
+            mark: None,
+            id: None,
+            unlisted: true,
+        }),
+        Walked::Link(_) => None,
     }
 }
 fn spelled(root: &Path, rel: &Path) -> String {
@@ -222,7 +238,7 @@ fn scanned(root: &Root, listing: &Channel<Listing>) -> Result<(), String> {
     let mut left = MAX_ENTRIES;
     let mut sent = Ok(());
     walk::walk(&root.real, Path::new(""), &mut left, &mut |one| {
-        chunk.push(listed(&root.given, one));
+        chunk.extend(walked(&root.given, one));
         if chunk.len() == MOST_CHANGES && sent.is_ok() {
             let full = std::mem::replace(&mut chunk, Vec::with_capacity(MOST_CHANGES));
             sent = listing.send(Listing { listed: full, done: false });
@@ -247,7 +263,7 @@ pub fn file_identity(app: AppHandle, path: String) -> Result<Option<String>, Str
 mod tests {
     use super::{change, working_copy, Change, Listed, KEPT, WORKING};
     use crate::space_watch::known::Seen;
-    use crate::space_watch::walk::Found;
+    use crate::space_watch::walk::{Found, Walked};
     use serde_json::json;
     use std::path::{Path, PathBuf};
 
@@ -271,6 +287,17 @@ mod tests {
         ] {
             assert!(working_copy(spaces, &path.to_string_lossy()).is_err(), "{}", path.display());
         }
+    }
+    #[test]
+    fn an_entry_that_could_not_be_read_is_told_as_unlisted() {
+        let root = Path::new("/spaces/Work");
+        let told = super::walked(root, Walked::Unread("Shut".into())).expect("told");
+        assert_eq!(
+            serde_json::to_value(&told).expect("json"),
+            json!({ "path": root.join("Shut").to_string_lossy(), "dir": false, "size": 0,
+                    "mtime": 0, "id": null, "unlisted": true })
+        );
+        assert_eq!(super::walked(root, Walked::Link("Out".into())), None);
     }
     #[test]
     fn what_the_window_is_told() {

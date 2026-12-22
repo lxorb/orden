@@ -1,12 +1,15 @@
 import { inForeignCopy, kindOfName } from '@orden/sync-core'
 import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
+import { isLocal } from './local'
 import { folderOf, hiddenPath, joined, nameOf, type SpaceState } from './places'
 import { readFine, readRefused, wantAgain, wrote } from './project'
 import type { RootDisk } from './root-disk'
 import type { Change, EntryRow } from './store'
 
 export const UNPROVEN = ''
+export const holdsDocuments = (paths: readonly string[]): boolean =>
+  paths.some((path) => !hiddenPath(path) && holdsDocument(kindOfName(path)))
 interface Standing {
   entry: EntryRow
   path: string
@@ -52,12 +55,12 @@ export async function standingIn(
 }
 export async function arrived(core: Core, space: SpaceState, standing: readonly Standing[]): Promise<Change[]> {
   const asked = standing.flatMap(({ entry, hash, same }) => (same ? [] : [{ id: entry.id, hash }]))
-  const said = asked.length ? ((await core.world.said?.(asked)) ?? null) : null
+  const said = isLocal(space.id) || !asked.length ? new Set<string>() : ((await core.world.said?.(asked)) ?? null)
   const changes: Change[] = []
   for (const { entry, path, text, hash, same } of standing) {
     const older = same || said?.has(entry.id) === true
     const live = space.isLive(entry.id)
-    if (!live && !older) continue
+    if (!live && (!older || isLocal(space.id))) continue
     const moved = entry.local_path !== path
     entry.local_path = path
     entry.written_hash = same ? hash : UNPROVEN

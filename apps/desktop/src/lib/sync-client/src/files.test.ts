@@ -169,7 +169,7 @@ describe('a file changed on another device, in a space whose folder is not there
     entry.written_hash = 'hash:old'
     entry.file_key = 'hash:new'
     const on = { there: false }
-    space.rootId = 'disk'
+    Object.assign(space, { rootId: 'disk' })
     Object.assign(core.world, { drives: true, rootIdentity: () => Promise.resolve(on.there ? 'disk' : null) })
     const room = { full: false, unanswered: new Map() }
     expect(await settleFiles(core as never, space, () => true, room)).toBe(true)
@@ -189,7 +189,7 @@ describe('a look for files the account lost, in a space whose folder is not ther
     entry.written_hash = entry.file_key
     const asked: string[][] = []
     const on = { there: false }
-    space.rootId = 'disk'
+    Object.assign(space, { rootId: 'disk' })
     Object.assign(core.world.blobs, {
       have: (_space: string, hashes: string[]) => {
         asked.push(hashes)

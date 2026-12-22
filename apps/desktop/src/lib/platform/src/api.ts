@@ -216,10 +216,14 @@ export {
   type Absent,
   absentFrom,
   fileThere,
-  judgeMissing,
+  judgeRoot,
   lookedAt,
   type RootId,
   rootIdentity,
+  rootIdOf,
   RootLeft,
+  type RootMark,
+  type SeenRoot,
+  UNTOLD_ROOT,
 } from './root-there'
 export { invoke, invokeArriving, WRITES } from './writes'

@@ -268,7 +268,7 @@ export async function scanned(how: Watching, root: string): Promise<void> {
     return engine.ownWork(full) ? null : full
   }
   for (const { one, inside } of listed) {
-    if (!kept(engine, inside, one.dir)) continue
+    if ((one.unlisted && !one.dir) || !kept(engine, inside, one.dir)) continue
     const entry = space.at(inside)
     if (!entry) {
       if (!engine.ownWork(one.path)) await made(engine, space, one.path, one.dir)

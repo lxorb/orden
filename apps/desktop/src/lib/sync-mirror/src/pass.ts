@@ -4,11 +4,12 @@ import { inForeignCopy, hash32, isEntryId, syncDeletes } from '@orden/sync-core'
 import { api, ApiError, type RemoteNote, type SpaceFile } from '../../accounts/src/api'
 import {
   absentFrom,
-  judgeMissing,
+  judgeRoot,
   lookedAt,
   rootIdentity,
   RootLeft,
   sha256,
+  UNTOLD_ROOT,
   log,
   without,
   isNumber,
@@ -127,10 +128,25 @@ export interface Waiting {
   asked?: ReadonlySet<string>
   kept?: (path: string) => boolean
 }
+interface Placed extends Entry {
+  at: string
+}
 interface Listed {
-  all: Entry[]
+  all: Placed[]
   unread: string[]
   names: ReadonlySet<string>
+}
+async function placedAs(mirror: Mirror, files: readonly Entry[]): Promise<Placed[]> {
+  const { root } = mirror
+  const all = files.map((one) => ({ ...one, at: relativeTo(root, one.path) }))
+  const names = new Set(all.map((one) => one.at))
+  const known = [...heldBy(mirror).map(([path]) => path), ...Object.values(mirror.untold ?? {}).map((one) => one.to)]
+  const byKey = new Map(known.flatMap((path) => (names.has(path) ? [] : [[path.normalize('NFC'), path]])))
+  for (const one of all) {
+    const path = byKey.get(one.at.normalize('NFC'))
+    if (path !== undefined && path !== one.at && (await present(joinPath(root, path)))) one.at = path
+  }
+  return all
 }
 async function listedIn(mirror: Mirror): Promise<{ now: string; seen: Listed } | null> {
   const { root } = mirror
@@ -140,9 +156,9 @@ async function listedIn(mirror: Mirror): Promise<{ now: string; seen: Listed } |
     async () => {
       const tree = await invokeArriving<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null)
       if (!tree || tree.unlisted) return null
-      const all = [...flatten(tree), ...(await ownNotes(root, tree))]
+      const all = await placedAs(mirror, [...flatten(tree), ...(await ownNotes(root, tree))])
       const unread = unlistedIn(tree).map((one) => `${relativeTo(root, one.path)}/`)
-      return { seen: { all, unread, names: new Set(all.map((one) => relativeTo(root, one.path))) } }
+      return { seen: { all, unread, names: new Set(all.map((one) => one.at)) } }
     },
   )
   for (const [path, one] of missing) {
@@ -162,10 +178,11 @@ async function rootOf(mirror: Mirror, pulling: string | null): Promise<Root | nu
   const tracked = held.filter(([, one]) => !one.removed)
   const found = tracked.filter(([path]) => names.has(path))
   if (held.length && !tracked.length) return null
-  const verdict = judgeMissing(root, mirror.rootId, look?.now ?? null, tracked.length, found.length)
-  if (!look || verdict === 'waits') return null
-  if (verdict === 'adopts') {
-    if (!mirror.rootId) await adopted(mirror, names)
+  const holding = [...names].some((path) => NOTE_PATH.test(path))
+  const mark = judgeRoot(root, mirror, look?.now ?? null, tracked.length, found.length, holding)
+  if (!look || !mark) return null
+  if (!mark.absent) {
+    if (!mark.replaced) await adopted(mirror, names)
     else if (pulling === null) return null
     else {
       const proven = await provenIn(new Root(mirror, look.now), mirror, pulling, names)
@@ -176,7 +193,7 @@ async function rootOf(mirror: Mirror, pulling: string | null): Promise<Root | nu
       mirror.cursor = 0
     }
     for (const [path, one] of Object.entries(mirror.files)) if (!names.has(path)) one.away = true
-    mirror.rootId = look.now
+    Object.assign(mirror, { rootId: mark.rootId, left: mark.left })
   }
   return new Root(mirror, look.now)
 }
@@ -954,7 +971,7 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
   if (look?.now !== there.id) return false
   const { all, unread } = look.seen
   const waits = unsettled.get(mirror) ?? new Set<string>()
-  const everything = all.filter((one) => !inForeignCopy(relativeTo(root, one.path)))
+  const everything = all.filter((one) => !inForeignCopy(one.at))
   if (everything.length < all.length) void askSheet('sync-mark')
   const folded = await foldWebCopies(everything)
   for (const one of folded) sending.folded?.(one)
@@ -963,7 +980,7 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
   const untold = mirror.untold ?? {}
   const renamed = new Set(Object.values(untold).map((one) => one.to))
   let full: ApiError | null = null
-  const names = new Set(listed.map((one) => relativeTo(root, one.path)))
+  const names = new Set(listed.map((one) => one.at))
   try {
     if (sending.papers !== false && (await pushFiles(there, mirror, listed, token, unread, sending))) moved = true
   } catch (error) {
@@ -973,8 +990,8 @@ async function pushed(there: Root, mirror: Mirror, token: string, joined: Joined
   const refused = refusedOf(mirror)
   const unplaced: Unplaced[] = []
   for (const file of listed.filter((one) => !isPdfTarget(one.name))) {
-    const path = relativeTo(root, file.path)
-    if (held.has(file.path)) continue
+    const path = file.at
+    if (held.has(file.path) || held.has(joinPath(root, path))) continue
     if (!NOTE_PATH.test(path)) {
       if (!refused.notes.has(path)) {
         noteRefused(mirror, path, '', 'not a kind sync v1 carries', mirror.offered[path], sending)
@@ -1094,7 +1111,7 @@ async function deletedOnAccount(id: string, run: () => Promise<boolean>): Promis
 async function pushFiles(
   there: Root,
   mirror: Mirror,
-  listed: readonly Entry[],
+  listed: readonly Placed[],
   token: string,
   unread: readonly string[],
   sending: Sending,
@@ -1103,16 +1120,16 @@ async function pushFiles(
   const refused = refusedOf(mirror)
   const held: Record<string, TrackedFile> = {}
   const manifest: SpaceFile[] = []
-  const names = new Set(listed.map((one) => relativeTo(root, one.path)))
+  const names = new Set(listed.map((one) => one.at))
   for (const [path, tracked] of Object.entries(mirror.files)) {
     if (names.has(path) || tracked.removed) continue
-    const kept = tracked.away === true || there.id === '' || underUnread(path, unread)
+    const kept = tracked.away === true || there.id === UNTOLD_ROOT || underUnread(path, unread)
     if (!kept && !(await there.present(joinPath(root, path)))) continue
     held[path] = tracked
     manifest.push({ path, hash: tracked.hash })
   }
   for (const file of listed) {
-    const path = relativeTo(root, file.path)
+    const path = file.at
     if (!isPdfTarget(file.name) && !dressesTheSite(path)) continue
     const tracked = mirror.files[path]
     if (refused.papers.get(path) === file.modified) {

@@ -23,7 +23,7 @@ import {
   restored,
   unsynced,
 } from './create'
-import { arrived, standingIn, UNPROVEN } from './arrived'
+import { arrived, holdsDocuments, standingIn, UNPROVEN } from './arrived'
 import type { Doc } from './docs'
 import { HeldList, type Names } from './held'
 import { holdsDocument, unixLines } from './kinds'
@@ -36,7 +36,7 @@ import { hiddenPath, type SpaceState, windowsPath } from './places'
 import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
 import { project, wrote } from './project'
 import { keepLosers, rejoin } from './rejoin'
-import { type Absent, judgeMissing } from '../../platform/src/api'
+import { type Absent, judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
 import { type Change, type EntryRow, type SyncStore } from './store'
 import { type World, wordsToKeep } from './world'
 
@@ -527,22 +527,18 @@ export class Engine implements AskedEngine {
     return this.core.use(() => this.takenUp(space, true))
   }
   private async takenUp(space: SpaceState, scanning = false): Promise<boolean> {
-    const again = scanning && space.rootId === ''
+    const again = scanning && space.rootId === UNTOLD_ROOT
     if (!again && (await space.disk.here())) return true
     if (!this.core.firsts.has(space.id)) return false
     const { root } = space.row
-    if (!scanning && space.rootId !== null) {
-      const now = await space.disk.lookedAt(() => Promise.resolve(true))
-      judgeMissing(root, space.rootId, now?.now ?? null, 1, 0)
-      return false
-    }
     const full = (entry: EntryRow) => this.core.world.join(root, entry.local_path)
     const known = [...space.entries.values()].filter(
       (entry) => entry.local_path && !entry.deleted && !hiddenPath(entry.local_path) && !space.foreign(entry.id),
     )
     const files = known.filter((entry) => entry.kind !== 'folder')
-    const replaced = !!space.rootId && !isLocal(space.id)
-    const look = await space.disk.lookedAt(async (disk) => {
+    const looks = scanning || space.rootId === null
+    const look = await space.disk.lookedAt(async (disk, now) => {
+      if (!looks) return null
       const listed = (await disk.holds(root))?.map((path) => relative(root, path, this.core.world.foldsCase) ?? '')
       const names = listed && new Set(listed.map((path) => space.key(path)))
       const found = new Set<EntryRow>()
@@ -554,27 +550,29 @@ export class Engine implements AskedEngine {
             : (await disk.look(full(entry))).kind === 'text'
         if (there) found.add(entry)
       }
+      const mark = judgeRoot(root, space, now, files.length, found.size, !listed || holdsDocuments(listed))
       const missing = new Set<EntryRow>()
-      if (!found.size && !again) return { found, missing, standing: [] }
+      if (!mark || mark.absent) return { mark, missing, standing: [] }
       for (const entry of known) {
         if (found.has(entry) || this.ownWork(full(entry)) || (await disk.exists(full(entry)))) continue
         missing.add(entry)
       }
       const paths = listed ?? [...found].map((entry) => entry.local_path)
-      return { found, missing, standing: replaced ? await standingIn(this.core, space, disk, paths, missing) : [] }
+      const standing = mark.replaced ? await standingIn(this.core, space, disk, paths, missing) : []
+      return { mark, missing, standing }
     })
-    const verdict = judgeMissing(root, space.rootId, look?.now ?? null, files.length, look?.seen.found.size ?? 0)
-    if (!look || verdict === 'waits') return false
-    if (verdict !== 'adopts') return true
-    const { missing, standing } = look.seen
+    if (!look) judgeRoot(root, space, null, 0, 0, true)
+    if (!look?.seen.mark) return false
+    const { mark, missing, standing } = look.seen
+    if (mark.absent) return true
     for (const entry of missing) entry.local_path = ''
-    const here = replaced ? files.filter((entry) => !missing.has(entry)) : []
+    const here = mark.replaced ? files.filter((entry) => !missing.has(entry)) : []
     for (const entry of here) entry.written_hash = UNPROVEN
     const judged = await arrived(this.core, space, standing)
     const unproven = here.filter((entry) => entry.written_hash === UNPROVEN)
     space.changed()
     const changes = [...this.core.entryChanges([...missing, ...unproven]), ...judged]
-    await this.core.commit([...changes, ...this.core.rootSeen(space, look.now)])
+    await this.core.commit([...changes, ...this.core.rootSeen(space, mark)])
     if (standing.length) await this.settle(space)
     return true
   }

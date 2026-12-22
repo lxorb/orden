@@ -3,6 +3,7 @@ import { api, fromServer } from '../../accounts/src/api'
 import {
   type Absent,
   absentFrom,
+  fileThere,
   invokeArriving,
   look,
   type RootId,
@@ -37,7 +38,7 @@ export class Root {
     return read
   }
   async present(path: string): Promise<boolean> {
-    if (await present(path)) return true
+    if (await fileThere(path)) return true
     await this.stands()
     return false
   }

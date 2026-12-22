@@ -1,9 +1,10 @@
 import { applyOp, type Op } from '@orden/sync-core'
 import { holderOf } from '@orden/markdown/pages'
+import { judgeRoot } from '../../platform/src/api'
 import { Core } from './core'
 import { kindOfName, made } from './create'
 import { holdsDocument, unixLines } from './kinds'
-import { flushAll, madeAnew, refused, settleDisk, type Passed, unpassed } from './pass'
+import { flushAll, madeAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
 import type { SpaceState } from './places'
 import { get, put, remove, scan, type Change, type SyncStore } from './store'
 import { wordsToKeep } from './world'
@@ -30,8 +31,9 @@ export async function localFirst(
 ): Promise<boolean> {
   const life = core.life
   const look = await space.disk.lookedAt((disk) => disk.list())
-  if (!look) return false
-  const seenRoot = core.rootSeen(space, look.now)
+  const mark = look && judgeRoot(space.row.root, {}, look.now, 0, 0, true)
+  if (!mark) return false
+  const seenRoot = core.rootSeen(space, mark)
   const everything = look.seen
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))
   const listing = everything
@@ -70,11 +72,12 @@ export async function localPass(core: Core, space: SpaceState): Promise<Passed> 
   const passed = unpassed()
   await core.commit(flushAll(core))
   if (!alive()) return passed
-  for (let round = 0; round < ROUNDS && space.outbox.length; round += 1) {
+  for (let round = 0; round < ROUNDS && space.outbox.some((one) => !round || one.record.t === 'op'); round += 1) {
     await core.commit(await applied(core, space))
     if (!alive()) return passed
   }
   await settleDisk(core, space)
+  if (await space.disk.here()) await core.commit(await unfiled(core, space))
   if (!alive()) return passed
   passed.pushed = await confirmed(core, space)
   passed.finished = alive()
@@ -87,6 +90,11 @@ async function applied(core: Core, space: SpaceState): Promise<Change[]> {
   const changes: Change[] = []
   const refusals: [Op, string][] = []
   for (const one of [...space.outbox]) {
+    if (one.record.t === 'keep') {
+      const path = space.paths().get(one.record.keep.id)
+      const full = path && core.world.join(space.row.root, path)
+      if (full && (await space.disk.keep(full, one.record.keep.text)) === false) continue
+    }
     space.outbox = space.outbox.filter((other) => other !== one)
     changes.push(remove('outbox', one.row.op_id))
     if (one.record.t !== 'op') continue

@@ -144,7 +144,7 @@ describe('a root that is not the one its files were last seen in', () => {
     await pass()
     expect(here.space().rootId, 'a failed question is no new identity').toBe('drive')
     mount(drive)
-    here.space().rootId = null
+    Object.assign(here.space(), { rootId: null })
     mount(driveOf('', NAMES.slice(1)))
     await pass()
     await pass()
@@ -169,7 +169,7 @@ describe('a root that is not the one its files were last seen in', () => {
   })
   test('is any root where none is known yet, as after an update: what is missing comes back once', async () => {
     const { here, disk, driveOf, mount, pass, names, drive, root } = await started(NAMES.slice(0, 8))
-    here.space().rootId = null
+    Object.assign(here.space(), { rootId: null })
     for (const held of [[], ['Their.md']]) {
       mount(driveOf('mount point', held, ['Work']))
       await pass()

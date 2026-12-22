@@ -4,10 +4,12 @@ import { invokeArriving } from './writes'
 export const fileThere = (path: string): Promise<boolean> =>
   invokeArriving<boolean>('file_there', { path }).catch(() => true)
 export type RootId = string
+export const UNTOLD_ROOT: RootId = '?'
+export const rootIdOf = (said: string): RootId => said || UNTOLD_ROOT
 export class RootLeft extends Error {}
 export const rootIdentity = (root: string): Promise<RootId | null> =>
   invokeArriving<unknown>('root_identity', { path: root }).then(
-    (id) => (typeof id === 'string' ? id : null),
+    (id) => (typeof id === 'string' ? rootIdOf(id) : null),
     () => null,
   )
 const said = new Set<string>()
@@ -31,23 +33,35 @@ export interface Absent {
   readonly [judged]: true
 }
 export function absentFrom(known: RootId | null | undefined, now: RootId | null): Absent | null {
-  return known && known === now ? ({} as Absent) : null
+  return known && known === now && now !== UNTOLD_ROOT ? ({} as Absent) : null
 }
-export function judgeMissing(
+export interface SeenRoot {
+  readonly rootId?: RootId | null
+  readonly left?: RootId | undefined
+}
+export interface RootMark extends SeenRoot {
+  readonly [judged]: true
+  readonly rootId: RootId
+  readonly absent: Absent | null
+  readonly replaced: boolean
+}
+export function judgeRoot(
   root: string,
-  known: RootId | null | undefined,
+  { rootId: known, left }: SeenRoot,
   now: RootId | null,
   tracked: number,
   found: number,
-): Absent | 'adopts' | 'waits' {
-  const absent = absentFrom(known, now)
-  if (absent) return absent
-  if (now === null) {
+  holding: boolean,
+): RootMark | null {
+  const same = known === now
+  const back = now === left
+  const untold = now === UNTOLD_ROOT
+  if (untold) sayOnce(`${root} cannot be told from another folder, so no file missing from it is taken as deleted`)
+  if (now === null || !(same || back || ((!untold || !known) && (!tracked || found)))) {
     sayOnce(awayLine(root))
-    return 'waits'
+    return null
   }
-  if (!now) sayOnce(`${root} cannot be told from another folder, so no file missing from it is taken as deleted`)
-  if (known === now || ((now || !known) && (!tracked || found))) return 'adopts'
-  sayOnce(awayLine(root))
-  return 'waits'
+  const replaced = !!known && !same
+  const leaves = same ? left : replaced && !holding && !back ? known : undefined
+  return { rootId: now, left: leaves, absent: absentFrom(known, now), replaced } as RootMark
 }

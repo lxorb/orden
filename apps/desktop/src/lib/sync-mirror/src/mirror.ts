@@ -1,4 +1,4 @@
-import { isNumber, isRecord, isString, invokeArriving, within } from '../../platform/src/api'
+import { isNumber, isRecord, isString, invokeArriving, rootIdOf, type SeenRoot, within } from '../../platform/src/api'
 
 interface Marks {
   removed?: true
@@ -13,7 +13,7 @@ export interface TrackedFile extends Marks {
   hash: string
   modified: number
 }
-export interface Mirror {
+export interface Mirror extends SeenRoot {
   spaceId: string
   root: string
   cursor: number
@@ -24,7 +24,6 @@ export interface Mirror {
   shared: boolean
   moving?: Moving
   untold?: Record<string, Untold>
-  rootId?: string
 }
 export interface Moving {
   id: string
@@ -90,7 +89,8 @@ export function readMirror(root: string, value: unknown): Mirror | null {
       ? { moving: { id: value.moving.id, from: value.moving.from, to: value.moving.to } }
       : {}),
     ...readUntold(value.untold),
-    ...(isString(value.rootId) ? { rootId: value.rootId } : {}),
+    ...(isString(value.rootId) ? { rootId: rootIdOf(value.rootId) } : {}),
+    ...(isString(value.left) ? { left: value.left } : {}),
   }
 }
 const readMarks = (one: Record<string, unknown>): Marks => ({

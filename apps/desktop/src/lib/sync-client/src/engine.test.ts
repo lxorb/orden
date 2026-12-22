@@ -15,6 +15,7 @@ import {
 import { Clock, ReferenceAccount, SEEDED, type Seeded, sha256 } from '@orden/sync-core/sim'
 import { Across } from '../../workspace/src/across'
 import { NoteDoc } from '../../documents/src/api'
+import { judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
 import { Windows } from '../../platform/src/windows'
 import { attach, meetWords } from './binding'
 import { inline } from './classify'
@@ -1941,7 +1942,7 @@ describe('two spaces whose folders differ only in case', () => {
     await core.commit(core.addSpace('shared', '/s/Notes', 'write'))
     await core.commit(core.addSpace('private', '/s/notes', 'owner'))
     const [shared, kept] = [core.spaces.get('shared'), core.spaces.get('private')]
-    for (const space of core.spaces.values()) await core.commit(core.rootSeen(space, 'disk'))
+    for (const space of core.spaces.values()) Object.assign(space, { rootId: 'disk' })
     await one.disk.typed('/s/notes/secret.md', 'private words')
     await one.engine.created('/s/notes/secret.md', false, 'private words')
     expect(one.engine.placed('/s/notes/secret.md')?.space.id).toBe('private')
@@ -2319,12 +2320,18 @@ describe('the root a space was last seen in', () => {
     }
     made.engine.core.addSpace('later', '/device/later', 'owner')
     expect(made.engine.core.spaces.get('later')?.rootId, 'not looked at yet').toBeNull()
-    for (const rootId of ['drive', '']) {
-      await made.engine.core.commit(made.engine.core.rootSeen(space(), rootId))
+    for (const rootId of ['drive', UNTOLD_ROOT]) {
+      const mark = judgeRoot(ROOT, {}, rootId, 0, 0, true)
+      if (!mark) throw new Error('no mark')
+      await made.engine.core.commit(made.engine.core.rootSeen(space(), mark))
       made.engine.stop()
       await made.launch()
       expect(space().rootId).toBe(rootId)
     }
+    await made.engine.core.commit([put('meta', { key: rootKey(SPACE), value: '' })])
+    made.engine.stop()
+    await made.launch()
+    expect(space().rootId, 'as written by an earlier version').toBe(UNTOLD_ROOT)
     await made.engine.core.commit(made.engine.core.forgetSpace(SPACE))
     const [meta] = await made.engine.store.read([scan('meta')])
     expect(meta.map((row) => row.key)).not.toContain(`root:${SPACE}`)

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use super::walk::{found, found_hidden, ignored_path, present, walk, Found};
+use super::walk::{found, found_hidden, ignored_path, present, walk, Found, Walked};
 use crate::tree::MAX_ENTRIES;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,8 +31,9 @@ impl Space {
     pub fn read(root: &Path) -> Result<Self, String> {
         let mut space = Self::default();
         let mut left = MAX_ENTRIES;
-        walk(root, Path::new(""), &mut left, &mut |one| {
-            space.insert(&one);
+        walk(root, Path::new(""), &mut left, &mut |walked| match walked {
+            Walked::Entry(one) => space.insert(&one),
+            Walked::Link(_) | Walked::Unread(_) => {}
         })?;
         Ok(space)
     }
@@ -192,7 +193,13 @@ impl Space {
         };
         let mut inside = Vec::new();
         let mut left = MAX_ENTRIES.saturating_sub(self.paths.len());
-        folder.unlisted = walk(root, &rel, &mut left, &mut |one| inside.push(one)).is_err();
+        let mut whole = true;
+        let listed = walk(root, &rel, &mut left, &mut |walked| match walked {
+            Walked::Entry(one) => inside.push(one),
+            Walked::Unread(_) => whole = false,
+            Walked::Link(_) => {}
+        });
+        folder.unlisted = listed.is_err() || !whole;
         for one in inside {
             if !self.paths.contains_key(&one.rel) {
                 self.placed(root, one, seen);

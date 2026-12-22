@@ -54,6 +54,7 @@ import {
   type Early,
 } from './records'
 import { clear, get, put, remove, scan, type Change, type EntryRow, type HeldRow, type SyncStore } from './store'
+import type { RootMark, SeenRoot } from '../../platform/src/api'
 import type { Diskless } from './root-disk'
 import type { World } from './world'
 
@@ -145,7 +146,7 @@ export class Core {
     const unsures = new Map<string, string[]>()
     const keepings = new Map<string, Keeping>()
     const useds = new Map<string, [string, Used][]>()
-    const rootIds = new Map<string, string>()
+    const roots = new Map<string, SeenRoot>()
     for (const row of meta) {
       const keeping = keepingOf(row)
       if (keeping) keepings.set(keeping.space, keeping.keeping)
@@ -157,8 +158,8 @@ export class Core {
       if (emptied) emptieds.set(emptied.space, emptied.paths)
       const unsure = unsureOf(row)
       if (unsure) unsures.set(unsure.space, unsure.ids)
-      const rootId = rootOf(row)
-      if (rootId) rootIds.set(...rootId)
+      const root = rootOf(row)
+      if (root) roots.set(...root)
       const read = numbersOf(row)
       if (read) core.numbers.set(read.id, read.numbers)
       const binned = binnedOf(row)
@@ -212,7 +213,7 @@ export class Core {
       state.gone = gones.get(space.space_id) ?? state.gone
       for (const path of emptieds.get(space.space_id) ?? []) state.emptied.add(path)
       for (const id of unsures.get(space.space_id) ?? []) state.unsure.add(id)
-      state.rootId = rootIds.get(space.space_id) ?? null
+      Object.assign(state, roots.get(space.space_id))
       state.keeping = keepings.get(space.space_id) ?? state.keeping
       for (const [id, one] of useds.get(space.space_id) ?? []) state.keeping.used.took(id, one)
       core.spaces.set(space.space_id, state)
@@ -316,9 +317,9 @@ export class Core {
     this.early.set(spaceId, known.set(path, early))
     return [put('meta', earlyRow(spaceId, known))]
   }
-  rootSeen(space: SpaceState, rootId: string): Change[] {
-    space.rootId = rootId
-    return [put('meta', { key: rootKey(space.id), value: rootId })]
+  rootSeen(space: SpaceState, { rootId, left }: RootMark): Change[] {
+    Object.assign(space, { rootId, left })
+    return [put('meta', { key: rootKey(space.id), value: left ? `${rootId}\n${left}` : rootId })]
   }
   rootMoved(spaceId: string, root: string): Change[] {
     const space = this.spaces.get(spaceId)

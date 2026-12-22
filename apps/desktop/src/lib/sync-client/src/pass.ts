@@ -621,7 +621,7 @@ async function cameBackUnsent(core: Core, space: SpaceState): Promise<Change[]> 
   }
   return changes
 }
-async function unfiled(core: Core, space: SpaceState): Promise<Change[]> {
+export async function unfiled(core: Core, space: SpaceState): Promise<Change[]> {
   const changes: Change[] = []
   for (const entry of space.entries.values()) {
     if (entry.local_path || !Core.isDocument(entry) || !core.hasDoc(entry.id)) continue

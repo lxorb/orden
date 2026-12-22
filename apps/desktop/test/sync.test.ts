@@ -105,6 +105,8 @@ const fake = vi.hoisted(() => {
         return { id: `trash-${path}` } as T
       case 'root_identity':
         return 'disk' as T
+      case 'file_there':
+        return disk.has(path) as T
       case 'read_tree':
         return tree(text(args.root)) as T
       case 'read_note': {

@@ -613,6 +613,7 @@ export async function freshDevice(
   files: Record<string, string> = {},
   answers: (route: string, body: unknown) => unknown = () => undefined,
   blobs?: (disk: MemoryDisk) => Blobs,
+  spaceId = SPACE,
 ): Promise<FreshDevice> {
   const root = `/fresh/${id}`
   const disk = new MemoryDisk()
@@ -652,9 +653,9 @@ export async function freshDevice(
     },
   }
   const engine = await Engine.start(world, store.open())
-  await engine.core.commit(engine.core.addSpace(SPACE, root, 'owner'))
+  await engine.core.commit(engine.core.addSpace(spaceId, root, 'owner'))
   const space = () => {
-    const found = engine.core.spaces.get(SPACE)
+    const found = engine.core.spaces.get(spaceId)
     if (!found) throw new Error('the space is gone')
     return found
   }

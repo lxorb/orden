@@ -1,5 +1,5 @@
 import type { Read } from '@orden/contracts'
-import { type Absent, absentFrom, lookedAt, type RootId, RootLeft } from '../../platform/src/api'
+import { type Absent, absentFrom, lookedAt, type RootId, RootLeft, UNTOLD_ROOT } from '../../platform/src/api'
 import type { Blobs } from './files'
 import type { Disk, FileKind, World } from './world'
 
@@ -20,7 +20,7 @@ export class RootDisk implements Required<Disk> {
     return this.only ?? this.space.rootId
   }
   private now(): Promise<RootId | null> {
-    return this.bare.rootIdentity?.(this.space.row.root) ?? Promise.resolve('')
+    return this.bare.rootIdentity?.(this.space.row.root) ?? Promise.resolve(UNTOLD_ROOT)
   }
   async here(id = this.id): Promise<boolean> {
     if (!this.bare.drives && this.only === null) return true
@@ -39,12 +39,14 @@ export class RootDisk implements Required<Disk> {
     await stands()
     await act().finally(stands)
   }
-  lookedAt<T>(look: (disk: RootDisk) => Promise<T | null>): Promise<{ now: RootId; disk: RootDisk; seen: T } | null> {
+  lookedAt<T>(
+    look: (disk: RootDisk, now: RootId) => Promise<T | null>,
+  ): Promise<{ now: RootId; disk: RootDisk; seen: T } | null> {
     return lookedAt(
       () => this.now(),
       async (now) => {
         const disk = new RootDisk(this.bare, this.space, now)
-        const seen = await look(disk)
+        const seen = await look(disk, now)
         return seen === null ? null : { disk, seen }
       },
     )

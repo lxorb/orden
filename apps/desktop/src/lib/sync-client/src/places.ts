@@ -16,7 +16,7 @@ import {
   type TreeEntry,
   type TreeState,
 } from '@orden/sync-core'
-import { isReserved, keptShaped } from '../../platform/src/api'
+import { isReserved, keptShaped, type RootId } from '../../platform/src/api'
 import { holdsDocument } from './kinds'
 
 const hiddenName = (name: string) => name.startsWith('.') && !isOwnFile(name)
@@ -129,7 +129,8 @@ export class SpaceState {
   lostCheckedAt = -Infinity
   readonly emptied = new Set<string>()
   readonly unsure = new Set<string>()
-  rootId: string | null = null
+  readonly rootId: RootId | null = null
+  readonly left: RootId | undefined
   readonly settling = new Set<string>()
   private shownCache: TreeState | null = null
   private pathsCache: Map<string, string> | null = null

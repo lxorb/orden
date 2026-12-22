@@ -119,58 +119,53 @@ pub fn present(root: &Path, rel: &Path) -> bool {
             Err(error) => !says_gone(&error),
         }
 }
-struct Listing {
-    found: Vec<Found>,
-    links: Vec<PathBuf>,
-    whole: bool,
+#[derive(Debug)]
+pub enum Walked {
+    Entry(Found),
+    Link(PathBuf),
+    Unread(PathBuf),
 }
-fn listed_in(root: &Path, rel: &Path) -> std::io::Result<Listing> {
+fn listed_in(root: &Path, rel: &Path) -> std::io::Result<Vec<Walked>> {
     let mut names = Vec::new();
-    let mut links = Vec::new();
     for entry in fs::read_dir(root.join(rel))? {
         let entry = entry?;
         if let Ok(name) = entry.file_name().into_string() {
             if ignored(&name) && !carried(&rel.join(&name)) {
                 continue;
             }
-            if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
-                links.push(rel.join(name));
-            } else {
-                names.push(name);
-            }
+            names.push((name, entry.file_type().is_ok_and(|kind| kind.is_symlink())));
         }
     }
     names.sort_unstable();
-    links.sort_unstable();
-    let mut listing = Listing { found: Vec::with_capacity(names.len()), links, whole: true };
-    for name in names {
-        match looked(root, &rel.join(name)) {
-            Ok(Some(one)) => listing.found.push(one),
-            Ok(None) => {}
-            Err(_) => listing.whole = false,
+    let walked = names.into_iter().filter_map(|(name, link)| {
+        let rel = rel.join(name);
+        if link {
+            return Some(Walked::Link(rel));
         }
-    }
-    Ok(listing)
+        match looked(root, &rel) {
+            Ok(one) => one.map(Walked::Entry),
+            Err(_) => Some(Walked::Unread(rel)),
+        }
+    });
+    Ok(walked.collect())
 }
 pub fn walk(
     root: &Path,
     rel: &Path,
     left: &mut usize,
-    visit: &mut dyn FnMut(Found),
+    visit: &mut dyn FnMut(Walked),
 ) -> Result<(), String> {
     if rel.components().count() >= MAX_DEPTH {
         return Ok(());
     }
-    let listing = listed(root, rel)?;
-    let whole = listing.whole;
-    walk_listing(root, listing, left, &mut |one| visit(identified(root, one)), &mut |_| {})?;
-    if whole {
-        Ok(())
-    } else {
-        Err(format!("{} would not list in full", root.join(rel).display()))
-    }
+    walk_listing(root, listed(root, rel)?, left, &mut |walked| {
+        visit(match walked {
+            Walked::Entry(one) => Walked::Entry(identified(root, one)),
+            other => other,
+        });
+    })
 }
-fn listed(root: &Path, rel: &Path) -> Result<Listing, String> {
+fn listed(root: &Path, rel: &Path) -> Result<Vec<Walked>, String> {
     listed_in(root, rel)
         .map_err(|error| format!("{} would not list: {error}", root.join(rel).display()))
 }
@@ -182,30 +177,24 @@ pub struct SpaceFiles {
 pub fn space_files(root: &Path) -> Result<SpaceFiles, String> {
     let (mut files, mut links) = (Vec::new(), Vec::new());
     let mut left = usize::MAX;
-    walk_listing(
-        root,
-        listed(root, Path::new(""))?,
-        &mut left,
-        &mut |one| {
-            if !one.dir && !carried(&one.rel) {
-                files.push(one);
-            }
-        },
-        &mut |rel| links.push(rel),
-    )?;
+    walk_listing(root, listed(root, Path::new(""))?, &mut left, &mut |walked| match walked {
+        Walked::Entry(one) if !one.dir && !carried(&one.rel) => files.push(one),
+        Walked::Link(rel) => links.push(rel),
+        Walked::Entry(_) | Walked::Unread(_) => {}
+    })?;
     Ok(SpaceFiles { files, links })
 }
 fn walk_listing(
     root: &Path,
-    listing: Listing,
+    listing: Vec<Walked>,
     left: &mut usize,
-    visit: &mut dyn FnMut(Found),
-    linked: &mut dyn FnMut(PathBuf),
+    visit: &mut dyn FnMut(Walked),
 ) -> Result<(), String> {
-    for rel in listing.links {
-        linked(rel);
-    }
-    for mut one in listing.found {
+    for walked in listing {
+        let Walked::Entry(mut one) = walked else {
+            visit(walked);
+            continue;
+        };
         *left = left
             .checked_sub(1)
             .ok_or_else(|| format!("this space holds more than {MAX_ENTRIES} files and folders"))?;
@@ -213,14 +202,12 @@ fn walk_listing(
         let inside =
             (one.dir && child.components().count() < MAX_DEPTH).then(|| listed_in(root, &child));
         one.unlisted = one.dir
-            && match &inside {
-                None => true,
-                Some(Err(error)) => !says_gone(error),
-                Some(Ok(listing)) => !listing.whole,
-            };
-        visit(one);
+            && inside
+                .as_ref()
+                .is_none_or(|read| read.as_ref().is_err_and(|error| !says_gone(error)));
+        visit(Walked::Entry(one));
         if let Some(Ok(listing)) = inside {
-            walk_listing(root, listing, left, visit, linked)?;
+            walk_listing(root, listing, left, visit)?;
         }
     }
     Ok(())
@@ -229,14 +216,18 @@ fn walk_listing(
 pub fn everything(root: &Path) -> Result<Vec<Found>, String> {
     let mut all = Vec::new();
     let mut left = MAX_ENTRIES;
-    walk(root, Path::new(""), &mut left, &mut |one| all.push(one))?;
+    walk(root, Path::new(""), &mut left, &mut |walked| {
+        if let Walked::Entry(one) = walked {
+            all.push(one);
+        }
+    })?;
     Ok(all)
 }
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use super::present;
     use super::{everything, ignored, walk};
+    #[cfg(unix)]
+    use super::{present, Walked};
     use orden_base::paths::link_to;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -455,24 +446,36 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn a_folder_whose_children_will_not_stat_is_unlisted_too() {
+    fn a_name_that_will_not_stat_is_unread_by_itself_and_the_rest_is_listed() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
         let half = root.join("Half");
         fs::create_dir_all(&half).expect("a folder");
         fs::write(half.join("Inside.md"), "words").expect("a note");
+        fs::write(root.join("Open.md"), "words").expect("a note");
         fs::set_permissions(&half, fs::Permissions::from_mode(0o444)).expect("half shut");
         if fs::symlink_metadata(half.join("Inside.md")).is_ok() {
             fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
             return;
         }
-        let all = everything(root).expect("a walk");
+        let walked = walked(root);
         fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
-        let folder =
-            all.iter().find(|one| one.rel == Path::new("Half")).expect("the folder itself");
-        assert!(folder.unlisted);
-        assert!(!all.iter().any(|one| one.rel.ends_with("Inside.md")));
+        let (all, unread) = walked.expect("a walk");
+        assert_eq!(all, [("Half".into(), false), ("Open.md".into(), false)]);
+        assert_eq!(unread, [half.strip_prefix(root).expect("inside").join("Inside.md")]);
+    }
+    #[cfg(unix)]
+    type Names = (Vec<(PathBuf, bool)>, Vec<PathBuf>);
+    #[cfg(unix)]
+    fn walked(root: &Path) -> Result<Names, String> {
+        let (mut all, mut unread) = (Vec::new(), Vec::new());
+        walk(root, Path::new(""), &mut 100, &mut |walked| match walked {
+            Walked::Entry(one) => all.push((one.rel, one.unlisted)),
+            Walked::Unread(rel) => unread.push(rel),
+            Walked::Link(_) => {}
+        })?;
+        Ok((all, unread))
     }
     #[cfg(unix)]
     #[test]
@@ -487,7 +490,7 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn a_space_whose_names_will_not_stat_is_an_error_not_an_empty_space() {
+    fn a_space_whose_names_will_not_stat_has_each_one_unread_and_is_not_an_empty_space() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
@@ -498,9 +501,9 @@ mod tests {
             fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("opened");
             return;
         }
-        let walked = everything(&root);
+        let walked = walked(&root);
         fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("opened");
-        assert!(walked.is_err(), "unread, not empty: {walked:?}");
+        assert_eq!(walked, Ok((Vec::new(), vec!["Plan.md".into(), "Trip".into()])));
     }
     #[test]
     fn a_space_that_is_not_there_is_an_error_not_an_empty_space() {
