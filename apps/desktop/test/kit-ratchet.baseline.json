@@ -399,7 +399,7 @@
     "new-style": 1,
     "radius": 1,
     "shadow": 2,
-    "spacing": 3
+    "spacing": 2
   },
   "apps/desktop/src/lib/canvas/src/CanvasCatch.svelte": {
     "hand-made": 2,

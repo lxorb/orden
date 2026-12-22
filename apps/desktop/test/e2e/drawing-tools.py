@@ -155,6 +155,28 @@ def bar_docks(page: Page, scheme: str) -> None:
         shot(page, f"bar-right-{label}")
         carry_bar(page, (box["x"] + box["width"] / 2, box["y"] + box["height"] - 30))
         docked(page, label, "bottom")
+    clear_of_share(page, scheme)
+SHARE_REACHED = """
+() => {
+  const share = [...document.querySelectorAll('[data-note-head] button')].find((one) => one.textContent.trim() === 'Share')
+  const box = share.getBoundingClientRect()
+  return share.contains(document.elementFromPoint(box.left + 2, box.top + box.height / 2))
+}
+"""
+def clear_of_share(page: Page, scheme: str) -> None:
+    room = page.viewport_size
+    assert room
+    page.set_viewport_size({"width": 560, "height": room["height"]})
+    box = made(page, "createCanvas", f"share-{scheme}")
+    carry_bar(page, (box["x"] + box["width"] / 2, box["y"] + 20))
+    docked(page, f"narrow-{scheme}", "top")
+    shot(page, f"bar-top-narrow-{scheme}")
+    if page.evaluate(SHARE_REACHED):
+        say(f"ok   [{scheme}] a bar on the top edge of a narrow pane leaves Share in reach")
+    else:
+        wrong(f"[{scheme}] the bar on the top edge of a narrow pane covers Share")
+    carry_bar(page, (box["x"] + box["width"] / 2, box["y"] + box["height"] - 30))
+    page.set_viewport_size(room)
 KEPT_PAGES = "async () => { await window.ordenApp.workspace.writeNow(); return JSON.parse(window.ordenApp.workspace.active.note.latest).orden?.pages ?? [] }"
 def templates(page: Page, scheme: str) -> None:
     made(page, "createPages", f"template-{scheme}")

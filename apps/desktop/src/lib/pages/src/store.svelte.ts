@@ -13,7 +13,7 @@ import { untrack } from 'svelte'
 import { type Camera, clampScale, PAPER_CLOSEST, zoomed } from '../../camera/src/api'
 import { type Canvas, canvasRuns, type PageNode, readCanvas, takeParsed } from '@orden/markdown/canvas'
 import { strokeBox } from '../../plane/src/api'
-import { type KeptView, CanvasStore, type Sighted } from '../../canvas/src/api'
+import { type BarRoom, type KeptView, CanvasStore, type Sighted } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
 import { stillness } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
@@ -61,6 +61,13 @@ export class PagesStore extends CanvasStore {
       } else if (resized || scale !== opening) this.open()
     })
   }
+  private bar = $state.raw<BarRoom | null>(null)
+  besideBar(room: BarRoom) {
+    this.bar = room
+    untrack(() => {
+      if (this.framed && this.pane.height) this.camera = this.held(this.camera)
+    })
+  }
   private theirs() {
     this.chose = true
   }
@@ -102,28 +109,30 @@ export class PagesStore extends CanvasStore {
   }
   held(next: Camera): Camera {
     const scale = clampScale(next.scale, PAPER_CLOSEST)
-    const across = this.pane.width / scale
-    const slack = MARGIN / scale
-    const widest = this.widest
-    const sideways = Math.max(0, (widest - across) / 2 + slack)
-    const x = Math.min(Math.max(next.x, -sideways), sideways)
+    const beyond = (this.widest - this.pane.width / scale) / 2
+    const aside = (dock: BarRoom['dock']) => Math.max(0, beyond + this.clear(dock) / scale)
+    const x = Math.min(Math.max(next.x, -aside('left')), aside('right'))
     const { first, last } = this.limits(scale)
-    const y = last < first ? this.tall / 2 : Math.min(Math.max(next.y, first), last)
-    return { x, y, scale }
+    return { x, y: Math.min(Math.max(next.y, first), last), scale }
+  }
+  private clear(dock: BarRoom['dock']): number {
+    return MARGIN + (this.bar?.dock === dock ? this.bar.thick : 0)
   }
   private limits(scale: number): { first: number; last: number } {
-    const down = this.pane.height / scale
-    const slack = MARGIN / scale
-    const below = this.canAdd ? GUTTER + PEEK / scale : slack
-    return { first: -slack + down / 2, last: this.tall + below - down / 2 }
+    const half = this.pane.height / scale / 2
+    const over = this.clear('top') / scale
+    const under = this.clear('bottom') / scale
+    const below = this.canAdd ? GUTTER + Math.max(PEEK / scale, under) : under
+    const first = half - over
+    const last = this.tall + below - half
+    const middle = (this.tall + under - over) / 2
+    return last < first ? { first: middle, last: middle } : { first, last }
   }
   get range(): { first: number; last: number } {
-    const { first, last } = this.limits(this.camera.scale)
-    return last < first ? { first: this.tall / 2, last: this.tall / 2 } : { first, last }
+    return this.limits(this.camera.scale)
   }
   get bottom(): number {
-    const { first, last } = this.limits(this.camera.scale)
-    return last < first ? this.tall / 2 : last
+    return this.range.last
   }
   get viewBottom(): number {
     return this.camera.y + this.pane.height / this.camera.scale / 2

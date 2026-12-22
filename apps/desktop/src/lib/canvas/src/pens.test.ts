@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { penWidth } from '../../pen-button/src/api'
 import { INK_STYLES } from '../../plane/src/api'
 import {
+  carriedMiddle,
   clampRub,
   clampSize,
   DOCKS,
@@ -267,6 +268,25 @@ describe('which edge the bar springs to', () => {
   test('is measured rather than guessed from halves', () => {
     expect(nearestDock({ x: 480, y: 300 }, 1000, 700)).toBe('top')
     expect(nearestDock({ x: 300, y: 480 }, 700, 1000)).toBe('left')
+  })
+  test.each([
+    { size: 'phone', width: 412, height: 844, grip: [23, 815], middle: [206, 815] },
+    { size: 'wide pane', width: 1400, height: 700, grip: [485, 680], middle: [700, 680] },
+  ])('follows a carry by the handle at the end of the bar to every edge of a $size', (one) => {
+    const [gx = 0, gy = 0] = one.grip
+    const [mx = 0, my = 0] = one.middle
+    const to = (x: number, y: number) =>
+      nearestDock(
+        { x: carriedMiddle(x, gx, mx, one.width), y: carriedMiddle(y, gy, my, one.height) },
+        one.width,
+        one.height,
+      )
+    expect(to(gx, 34)).toBe('top')
+    expect(to(12, one.height / 2)).toBe('left')
+    expect(to(one.width - 12, one.height / 2)).toBe('right')
+    expect(to(gx, gy)).toBe('bottom')
+    expect(to(0, one.height / 2)).toBe('left')
+    expect(to(gx, 0)).toBe('top')
   })
   test('says which edges stand the bar on its end', () => {
     expect(upright('left')).toBe(true)

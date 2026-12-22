@@ -21,6 +21,7 @@
   } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
+    type BarRoom,
     CanvasBar,
     CanvasFind,
     CanvasHands,
@@ -1473,6 +1474,7 @@
       onundo={() => store.undo()}
       onredo={() => store.redo()}
       onerase={() => store.edit({ ...canvas, ink: [] })}
+      onroom={(room: BarRoom) => store.besideBar(room)}
       sheet={templated ? { icon: PATTERN_ICONS[templated.pattern], title: 'Page', panel: template } : undefined}
     />
   {/if}

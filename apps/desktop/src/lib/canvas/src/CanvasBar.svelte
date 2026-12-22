@@ -8,7 +8,7 @@
   import CanvasRub from './CanvasRub.svelte'
   import { ABOUT, hinted, MARKS, PEN_ICONS, PEN_NAMES, PLACING, RUBBING, type ToolMark, WORDS } from './glyphs'
   import { DEFAULT_INK, shownInk } from '../../plane/src/api'
-  import { nearestDock, pens, upright } from './pens.svelte'
+  import { type BarRoom, carriedMiddle, type Dock, nearestDock, pens, upright } from './pens.svelte'
   import { fades, frameOf, closeOnBack, holdBottom, overlays, viewport } from '../../ui-kit/src/api'
   import { type Tool } from './pointer'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -23,6 +23,7 @@
     places = true,
     scale,
     onactual,
+    onroom,
     sheet,
   }: {
     canundo: boolean
@@ -33,6 +34,7 @@
     places?: boolean
     scale?: number
     onactual?: () => void
+    onroom?: (room: BarRoom) => void
     sheet?: { icon: IconNode; title: string; panel: Snippet } | undefined
   } = $props()
   const zoomed = $derived(
@@ -100,82 +102,114 @@
     open = null
     tools.pickPen(index)
   }
-  let grabbed = $state(false)
-  let carried = $state.raw<{ x: number; y: number } | null>(null)
-  let from = { x: 0, y: 0 }
-  function onGripDown(event: PointerEvent) {
-    const grip = event.currentTarget
-    if (!(grip instanceof HTMLElement)) return
-    grabbed = true
-    carried = { x: 0, y: 0 }
-    from = { x: event.clientX, y: event.clientY }
-    grip.setPointerCapture(event.pointerId)
+  interface Grab {
+    id: number
+    x: number
+    y: number
+    middle: { x: number; y: number }
+    long: number
+    byGrip: boolean
   }
-  function onGripMove(event: PointerEvent) {
-    if (!grabbed) return
+  let grab = $state.raw<Grab | null>(null)
+  let carried = $state.raw<{ x: number; y: number; landing: Dock } | null>(null)
+  function onDown(event: PointerEvent) {
+    event.stopPropagation()
+    const on = event.target
+    if (grab || !cluster || !bar || !(on instanceof Element) || !bar.contains(on) || on.closest('button')) return
+    const box = bar.getBoundingClientRect()
+    grab = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      middle: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+      long: longOf(bar),
+      byGrip: on.closest('.grip') !== null,
+    }
+    cluster.setPointerCapture(event.pointerId)
+  }
+  function longOf(shown: HTMLElement): number {
+    const row = shown.querySelector('.scroller')
+    if (standing) return shown.offsetHeight + (row ? row.scrollHeight - row.clientHeight : 0)
+    return shown.offsetWidth + (row ? row.scrollWidth - row.clientWidth : 0)
+  }
+  function onMove(event: PointerEvent) {
+    event.stopPropagation()
+    if (grab?.id !== event.pointerId) return
     if (event.buttons === 0) {
-      onGripLost()
-      const grip = event.currentTarget
-      if (grip instanceof HTMLElement && grip.hasPointerCapture(event.pointerId)) {
-        grip.releasePointerCapture(event.pointerId)
-      }
+      if (cluster?.hasPointerCapture(event.pointerId)) cluster.releasePointerCapture(event.pointerId)
+      letGo()
       return
     }
-    carried = { x: event.clientX - from.x, y: event.clientY - from.y }
-  }
-  function onGripUp(event: PointerEvent) {
-    if (!grabbed) return
-    grabbed = false
-    tick()
-    const went = Math.hypot(event.clientX - from.x, event.clientY - from.y)
-    if (went < A_TWITCH) {
-      carried = null
-      pens.fold(true)
-      open = null
-      return
-    }
-    const box = cluster?.getBoundingClientRect()
-    const middle = box
-      ? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
-      : { x: event.clientX, y: event.clientY }
-    const frame = frameOf(cluster)
-    pens.dockTo(nearestDock({ x: middle.x - frame.left, y: middle.y - frame.top }, frame.width, frame.height))
-    carried = null
+    const by = { x: event.clientX - grab.x, y: event.clientY - grab.y }
+    if (!carried && Math.hypot(by.x, by.y) < A_TWITCH) return
     open = null
+    const { left, top, width, height } = frameOf(cluster)
+    const at = {
+      x: carriedMiddle(event.clientX - left, grab.x - left, grab.middle.x - left, width),
+      y: carriedMiddle(event.clientY - top, grab.y - top, grab.middle.y - top, height),
+    }
+    carried = { ...by, landing: nearestDock(at, width, height) }
   }
-  function onGripLost() {
-    grabbed = false
+  function onUp(event: PointerEvent) {
+    event.stopPropagation()
+    if (grab?.id !== event.pointerId) return
+    if (carried) {
+      tick()
+      pens.dockTo(carried.landing)
+    } else if (grab.byGrip) {
+      tick()
+      open = null
+      pens.fold(true)
+    }
+    letGo()
+  }
+  function letGo() {
+    grab = null
     carried = null
   }
   const standing = $derived(upright(pens.dock))
   let bar = $state<HTMLElement>()
   $effect(() => {
     const shown = bar
-    if (!shown || pens.dock !== 'bottom' || typeof ResizeObserver === 'undefined') return
-    const room = holdBottom()
-    const watcher = new ResizeObserver(([seen]) => room.take(seen?.borderBoxSize[0]?.blockSize ?? 0))
+    const { dock } = pens
+    if (typeof ResizeObserver === 'undefined') return
+    if (!shown) {
+      onroom?.({ dock, thick: 0 })
+      return
+    }
+    const bottom = dock === 'bottom' ? holdBottom() : null
+    const watcher = new ResizeObserver(([seen]) => {
+      const size = seen?.borderBoxSize[0]
+      const thick = (upright(dock) ? size?.inlineSize : size?.blockSize) ?? 0
+      bottom?.take(thick)
+      onroom?.({ dock, thick })
+    })
     watcher.observe(shown)
     return () => {
       watcher.disconnect()
-      room.leave()
+      bottom?.leave()
     }
   })
   const swatch = $derived(shownInk(nib.colour))
 </script>
 
+{#if grab && carried}
+  <div class="cluster {carried.landing}" class:standing={upright(carried.landing)} aria-hidden="true">
+    <div class="bar landing" style:--long="{grab.long}px"></div>
+  </div>
+{/if}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="cluster"
-  class:top={pens.dock === 'top'}
-  class:left={pens.dock === 'left'}
-  class:right={pens.dock === 'right'}
+  class="cluster {pens.dock}"
   class:standing
   class:carrying={carried !== null}
   style:translate={carried ? `${carried.x}px ${carried.y}px` : undefined}
   bind:this={cluster}
-  onpointerdown={(event) => event.stopPropagation()}
-  onpointermove={(event) => event.stopPropagation()}
-  onpointerup={(event) => event.stopPropagation()}
+  onpointerdown={onDown}
+  onpointermove={onMove}
+  onpointerup={onUp}
+  onpointercancel={letGo}
   ondblclick={(event) => event.stopPropagation()}
   oncontextmenu={(event) => event.stopPropagation()}
 >
@@ -222,17 +256,7 @@
     {/if}
 
     <div class="bar" bind:this={bar}>
-      <span
-        class="grip"
-        class:grabbed
-        role="separator"
-        aria-label="Move the bar"
-        title="Move the bar"
-        onpointerdown={onGripDown}
-        onpointermove={onGripMove}
-        onpointerup={onGripUp}
-        onpointercancel={onGripLost}
-      >
+      <span class="grip" class:grabbed={grab !== null} role="separator" aria-label="Move the bar" title="Move the bar">
         <Glyph node={MARKS.grip} />
       </span>
 
@@ -406,6 +430,7 @@
   .cluster.top {
     bottom: auto;
     top: 0;
+    inset-inline: var(--space-2) calc(var(--space-2) + var(--head-room));
     flex-direction: column-reverse;
     animation: fall var(--dur-stage) var(--ease-out);
   }
@@ -481,6 +506,26 @@
     max-width: none;
     max-height: 100%;
   }
+  .cluster .bar.landing {
+    width: var(--long);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+    box-shadow: none;
+    pointer-events: none;
+  }
+  .cluster.standing .bar.landing {
+    width: auto;
+    height: var(--long);
+  }
+  .landing::before {
+    content: '';
+    width: 32px;
+    height: 32px;
+  }
+  :global([data-touch]) .landing::before {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
   .cluster.standing .scroller {
     flex-direction: column;
     overflow-x: hidden;
@@ -490,7 +535,7 @@
   .cluster.standing .split {
     width: 20px;
     height: 1px;
-    margin: 5px 0;
+    margin: var(--space-1) 0;
   }
   .cluster.standing .grip {
     width: auto;

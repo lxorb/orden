@@ -11,7 +11,15 @@ export interface Nib {
 }
 export const DOCKS = ['top', 'bottom', 'left', 'right'] as const
 export type Dock = (typeof DOCKS)[number]
+export interface BarRoom {
+  dock: Dock
+  thick: number
+}
 export const upright = (dock: Dock): boolean => dock === 'left' || dock === 'right'
+export function carriedMiddle(at: number, from: number, middle: number, size: number): number {
+  if (at < from) return (at * middle) / from
+  return size - ((size - at) * (size - middle)) / (size - from)
+}
 export function nearestDock(at: { x: number; y: number }, width: number, height: number): Dock {
   const away: [Dock, number][] = [
     ['left', at.x],

@@ -19,6 +19,12 @@
   let open = $state<Open>(null)
   let typed = $state(false)
   let box = $state<HTMLElement | null>(null)
+  let wide = $state(0)
+  $effect(() => {
+    const pane = box?.parentElement
+    pane?.style.setProperty('--head-room', wide ? `calc(${wide}px + 12px + var(--corner-room))` : '0px')
+    return () => pane?.style.removeProperty('--head-room')
+  })
   const phone = $derived(viewport.device === 'phone')
   const root = $derived(spaceHolding(workspaceView().spaces, path)?.root ?? null)
   const ids = $derived(syncedIds(path))
@@ -66,7 +72,7 @@
 <svelte:window onpointerdowncapture={outside} onkeydowncapture={keyed} />
 
 <div class="note-head" bind:this={box} data-note-head>
-  <div class="row">
+  <div class="row" bind:offsetWidth={wide}>
     {#if held}
       <button
         class="chip"

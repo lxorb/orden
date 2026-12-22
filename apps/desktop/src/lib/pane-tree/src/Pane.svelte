@@ -569,6 +569,7 @@
 
 <style>
   .pane {
+    --head-room: 0px;
     position: relative;
     flex: 1;
     min-width: 0;

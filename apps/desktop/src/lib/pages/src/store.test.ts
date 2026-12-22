@@ -257,6 +257,23 @@ describe('a pane that changes', () => {
     store.measured(1180, 722)
     expect(store.camera.x).toBe(0)
   })
+  test.each([0.2, 0.8, 2.5])('no edge of a page is out of reach behind the pen bar, at a zoom of %s', (zoom) => {
+    const { store } = ofPages(2)
+    const thick = 60
+    store.zoomTo(zoom)
+    const gaps = {
+      top: () => (0 - store.top) * zoom,
+      bottom: () => (store.viewBottom - store.tall) * zoom,
+      left: () => (-A4.width / 2 - store.camera.x) * zoom + store.pane.width / 2,
+      right: () => (store.camera.x - A4.width / 2) * zoom + store.pane.width / 2,
+    }
+    const far = { top: { y: -1e6 }, bottom: { y: 1e6 }, left: { x: -1e6 }, right: { x: 1e6 } }
+    for (const dock of ['top', 'bottom', 'left', 'right'] as const) {
+      store.besideBar({ dock, thick })
+      store.camera = store.held({ ...store.camera, ...far[dock] })
+      expect(gaps[dock](), dock).toBeGreaterThanOrEqual(thick)
+    }
+  })
   test('leaves the zoom alone while the keyboard is up, and fits again once it is down', () => {
     const { store } = ofPages(2)
     const was = store.camera.scale

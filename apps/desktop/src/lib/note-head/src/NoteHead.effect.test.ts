@@ -102,6 +102,18 @@ async function press() {
   await settle()
 }
 
+describe('the room the note head takes at the top of its pane', () => {
+  test('is told to the pane while the head stands there, and given back when it goes', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(96)
+    await draw()
+    width.mockRestore()
+    expect(target.style.getPropertyValue('--head-room')).toContain('96px')
+    close?.()
+    close = undefined
+    await settle()
+    expect(target.style.getPropertyValue('--head-room')).toBe('')
+  })
+})
 describe('the Share popover of a folder note in a synced space', () => {
   test('opens, asks the server once and shows who has access, with the note area left standing', async () => {
     await draw()
