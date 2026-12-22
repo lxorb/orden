@@ -3,7 +3,11 @@ import type { InkStroke } from '@orden/markdown/canvas'
 import type { Box } from './geometry'
 import { INK_STYLES, inkOpacity, outlineOf, strokeBox, traceInk } from './ink'
 
-export type Paintable = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
+declare const SMOOTH: unique symbol
+export type Paintable = CanvasRenderingContext2D & { readonly [SMOOTH]: true }
+export function paintable(canvas: HTMLCanvasElement): Paintable | null {
+  return canvas.getContext('2d', { willReadFrequently: true }) as Paintable | null
+}
 const paths = new WeakMap<InkStroke, Path2D>()
 export function pathOf(stroke: InkStroke): Path2D {
   const held = paths.get(stroke)

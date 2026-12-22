@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import type { InkStroke } from '@orden/markdown/canvas'
+import type { Paintable } from './paint'
 
 class CountingPath {
   held = 0
@@ -46,13 +47,18 @@ function context() {
         blend: ctx.globalCompositeOperation,
       }),
   }
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, fills, lines, transforms }
+  return { ctx: ctx as unknown as Paintable, fills, lines, transforms }
 }
 beforeAll(() => {
   vi.stubGlobal('Path2D', CountingPath)
 })
-const { fillInk, firstSeen, origin, outlinePicked, paintLive, PICKED_REACH, paintSketch, strokesFilled } =
+const { fillInk, firstSeen, origin, outlinePicked, paintable, paintLive, PICKED_REACH, paintSketch, strokesFilled } =
   await import('./paint')
+test('ink is drawn by the processor, as a graphics card smooths an edge in only a few steps', () => {
+  const getContext = vi.fn(() => null)
+  paintable({ getContext } as unknown as HTMLCanvasElement)
+  expect(getContext).toHaveBeenCalledWith('2d', { willReadFrequently: true })
+})
 function stroke(id: string, x: number, overrides: Partial<InkStroke> = {}): InkStroke {
   return {
     id,

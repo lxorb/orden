@@ -7,7 +7,7 @@
   import type { IconNode } from 'lucide'
   import { moved, removed, reshaped } from '@orden/markdown/pages'
   import { type Canvas, type PageNode, type Paper, PAPER_NAMES, PATTERNS } from '@orden/markdown/canvas'
-  import { inkOnPaper, isPaper, paintSketch, paperInk, readPalette } from '../../plane/src/api'
+  import { inkOnPaper, isPaper, paintable, paintSketch, paperInk, readPalette } from '../../plane/src/api'
   import {
     carryPage,
     DIVIDER,
@@ -197,7 +197,7 @@
     const { scale, tall, ratio, width: wide, height: high } = thumbSize(page, WIDE, sharp)
     if (element.width !== wide) element.width = wide
     if (element.height !== high) element.height = high
-    const ctx = element.getContext('2d')
+    const ctx = paintable(element)
     if (!ctx) return
     const view = {
       camera: { x: page.x + page.width / 2, y: page.y + page.height / 2, scale },
@@ -220,7 +220,7 @@
       if (inked.width !== element.width) inked.width = element.width
       if (inked.height !== element.height) inked.height = element.height
     }
-    const into = paper ? inked.getContext('2d') : ctx
+    const into = paper ? paintable(inked) : ctx
     if (into) paintSketch(into, sheet.ink, view, palette)
     if (!paper) return
     ctx.setTransform(1, 0, 0, 1, 0, 0)

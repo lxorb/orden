@@ -87,6 +87,7 @@ export {
   inkColour,
   inkKind,
   outlined,
+  paintable,
   type Paintable,
   outlinePicked,
   PICKED_REACH,

@@ -1,3 +1,4 @@
+import { paintable } from '../../plane/src/api'
 import { BLEED, type Shelf, SIDE, type Surface, TILE } from './tiles'
 
 const fresh = (): HTMLCanvasElement | null => {
@@ -30,7 +31,7 @@ export class TileShelf implements Shelf {
   }
   make(): Drawn | null {
     const image = fresh()
-    const context = image?.getContext('2d')
+    const context = image && paintable(image)
     return image && context ? { image, context } : null
   }
   put(surface: Surface, across: number, down: number) {
