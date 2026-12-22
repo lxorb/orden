@@ -149,7 +149,7 @@ test('every move in every short note keeps lines whole, headings headings and ca
           headings: scanHeadings(out).map((one) => one.text),
           atCarets: carets.map((caret) => out.slice(caret).split('\n')[0]),
           undone: note.text.toString(),
-          undoable: note.undoable,
+          undoneAgain: note.undo(view),
         }).toEqual({
           text,
           from,
@@ -158,7 +158,7 @@ test('every move in every short note keeps lines whole, headings headings and ca
           headings: namesAfter(headings, from, to),
           atCarets: written.map((at) => lines[at]),
           undone: text,
-          undoable: 0,
+          undoneAgain: false,
         })
       }
     }

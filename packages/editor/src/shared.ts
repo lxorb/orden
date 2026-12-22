@@ -123,10 +123,22 @@ const wholeCharacters = EditorState.transactionFilter.of((made) => {
   })
   return mended.length ? [made, { changes: mended, sequential: true }] : made
 })
+export const ANSWER = 'answer'
+const RUNS = ['input.type', 'delete.backward', 'delete.forward', 'delete.group']
+export const undoSteps: Extension = [
+  history(),
+  EditorState.transactionExtender.of((made) =>
+    !made.docChanged ||
+    made.annotation(Transaction.addToHistory) === false ||
+    RUNS.some((event) => made.isUserEvent(event))
+      ? null
+      : { annotations: isolateHistory.of('full') },
+  ),
+]
 const documentState = (doc: string | Text): EditorState =>
   EditorState.create({
     doc,
-    extensions: [history(), marksKept, wholeCharacters, EditorState.allowMultipleSelections.of(true)],
+    extensions: [undoSteps, marksKept, wholeCharacters, EditorState.allowMultipleSelections.of(true)],
   })
 export interface Heard {
   changes: ChangeSet
@@ -151,8 +163,6 @@ export class SharedDoc {
   private readonly views = new Set<DocView>()
   onChange: ((doc: Text, arrived?: boolean) => void) | null = null
   onLocal: ((changes: ChangeSet) => void) | null = null
-  private ownUndo = 0
-  private ownRedo = 0
   private taken = 0
   private recent: { before: Text; changes: ChangeSet; by: Made; at: number }[] = []
   private held: ChangeSet | null = null
@@ -161,12 +171,6 @@ export class SharedDoc {
   }
   private readonly listeners = new Set<(heard: Heard) => void>()
   private readonly carets = new Set<(caret: Caret) => void>()
-  get undoable(): number {
-    return this.ownUndo
-  }
-  get redoable(): number {
-    return this.ownRedo
-  }
   constructor(doc: string | Text = '') {
     this.state = documentState(doc)
   }
@@ -186,8 +190,6 @@ export class SharedDoc {
     this.state = documentState(text)
     this.held = null
     this.recent = []
-    this.ownUndo = 0
-    this.ownRedo = 0
     this.onChange?.(this.state.doc)
   }
   get text(): Text {
@@ -254,10 +256,9 @@ export class SharedDoc {
       changes,
       selection,
       filter: false,
-      ...(userEvent ? { userEvent } : {}),
+      ...(userEvent ? { userEvent: userEvent === ANSWER ? 'input.type' : userEvent } : {}),
     })
     this.state = made.state
-    this.did()
     this.carry(changes, from)
     this.made(changes)
     this.took(made, 'reader')
@@ -280,26 +281,20 @@ export class SharedDoc {
     }
     const made = this.state.update({
       changes: change,
-      annotations: recorded ? isolateHistory.of('full') : Transaction.addToHistory.of(false),
+      annotations: Transaction.addToHistory.of(recorded),
     })
     this.state = made.state
-    if (recorded) this.did()
     this.carry(made.changes, null)
     this.made(made.changes)
     this.took(made, 'outside')
   }
-  private did() {
-    this.ownUndo++
-    this.ownRedo = 0
-  }
   edit(changes: readonly Replacement[] | ChangeSet, stepped?: Stepped): ChangeSet {
     const made = this.state.update({
       changes,
-      annotations: [isolateHistory.of('full'), ...(stepped ? [Transaction.userEvent.of(stepped.userEvent)] : [])],
+      ...(stepped ? { userEvent: stepped.userEvent } : {}),
       effects: (stepped?.marks ?? []).map((mark) => marked.of(mark)),
     })
     this.state = made.state
-    this.did()
     this.carry(made.changes, null)
     this.made(made.changes)
     this.took(made, 'outside')
@@ -329,18 +324,10 @@ export class SharedDoc {
       view.dispatch({ effects: [...effects], annotations: external.of(true), filter: false })
   }
   undo(asked: DocView): boolean {
-    if (!this.ownUndo) return false
-    if (!this.step(undo, asked)) return false
-    this.ownUndo--
-    this.ownRedo++
-    return true
+    return this.step(undo, asked)
   }
   redo(asked: DocView): boolean {
-    if (!this.ownRedo) return false
-    if (!this.step(redo, asked)) return false
-    this.ownRedo--
-    this.ownUndo++
-    return true
+    return this.step(redo, asked)
   }
   private step(command: StateCommand, asked: DocView): boolean {
     const made: { transaction: Transaction | null } = { transaction: null }

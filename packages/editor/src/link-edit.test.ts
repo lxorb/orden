@@ -1,10 +1,11 @@
-import { history, undo } from '@codemirror/commands'
+import { undo } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { syntaxTree } from '@codemirror/language'
 import { EditorState, type StateCommand } from '@codemirror/state'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { editLink, linkPartsAt, removeLink } from './link-edit'
 import { ordenMarkdownExtensions } from './markdown/extensions'
+import { undoSteps } from './shared'
 import { parsed } from '../test/parsed'
 
 function state(doc: string, readOnly = false) {
@@ -179,7 +180,7 @@ describe('undoing an edit of a label', () => {
     let current = parsed(
       EditorState.create({
         doc,
-        extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), history()],
+        extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), undoSteps],
       }),
     )
     const dispatch = (transaction: { state: EditorState }) => (current = transaction.state)

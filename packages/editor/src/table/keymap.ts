@@ -1,4 +1,4 @@
-import type { SelectionRange } from '@codemirror/state'
+import type { SelectionRange, Transaction } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
 import type { Command, EditorView } from '@codemirror/view'
 import { insertTable } from '../commands'
@@ -52,21 +52,22 @@ const down = (view: EditorView, range: SelectionRange) => view.moveVertically(ra
 const up = (view: EditorView, range: SelectionRange) => view.moveVertically(range, false)
 const forward = (view: EditorView, range: SelectionRange) => view.moveByChar(range, true)
 const backward = (view: EditorView, range: SelectionRange) => view.moveByChar(range, false)
-function editAt(view: EditorView, from: number, row: number) {
-  const span = tableAt(view.state, from)
-  if (!span) return
-  const line = lineBeside(view.state, span, 'below')
-  view.dispatch({ changes: line.changes, selection: { anchor: line.from } })
+function editAt(view: EditorView, made: Transaction, from: number, row: number) {
+  const span = tableAt(made.state, from)
+  if (!span) {
+    view.dispatch(made)
+    return
+  }
+  const line = lineBeside(made.state, span, 'below')
+  view.dispatch(made, { changes: line.changes, selection: { anchor: line.from }, sequential: true, filter: false })
   const still = stillOn(view)
   withTableView(() => {
     if (still()) tableViewAt(view, span.from)?.focusCell({ row, column: 0 }, 'all')
   })
 }
-export const insertTableToEdit: Command = (view) => {
-  if (!insertTable(2, 3, false)(view)) return false
-  editAt(view, view.state.selection.main.head, -1)
-  return true
-}
+const newTable = insertTable(2, 3, false)
+export const insertTableToEdit: Command = (view) =>
+  newTable({ state: view.state, dispatch: (made) => editAt(view, made, made.newSelection.main.head, -1) })
 const A_ROW = /^\s*\|.*[^\s|].*\|\s*$/
 const beginTable: Command = (view) => {
   const { state } = view
@@ -80,13 +81,13 @@ const beginTable: Command = (view) => {
   if (!model) return false
   const written = serializeTable({ ...model, rows: [model.header.map(() => '')] })
   const under = line.number < state.doc.lines && state.doc.line(line.number + 1).text.trim() ? '\n' : ''
-  view.dispatch({
+  const made = state.update({
     changes: { from: line.from, to: line.to, insert: written + under },
     selection: { anchor: line.from + written.length },
     userEvent: 'input',
     annotations: tableWrite.of(true),
   })
-  editAt(view, line.from + 1, 0)
+  editAt(view, made, line.from + 1, 0)
   return true
 }
 export const tableBindings: BindingSpec[] = [

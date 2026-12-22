@@ -1,4 +1,3 @@
-import { history } from '@codemirror/commands'
 import { deleteMarkupBackward } from '@codemirror/lang-markdown'
 import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
 import { EditorState, type Extension, Prec, type Text, Transaction } from '@codemirror/state'
@@ -60,7 +59,7 @@ import { openTail, openTailDown } from './tail'
 import { aiPlace } from './ai/run'
 import { modeExtensions } from './modes'
 import { parseAhead } from './parse-ahead'
-import { documentOf, fromInput, type SharedDoc, sharing } from './shared'
+import { documentOf, fromInput, type SharedDoc, sharing, undoSteps } from './shared'
 import { boundKeymap, type KeyOverrides, shortcutExtensions } from './shortcuts'
 import { tableBindings } from './table/keymap'
 import { ordenHighlightStyle, ordenEditorTheme } from './theme'
@@ -111,7 +110,7 @@ export function editorState(options: StateOptions): EditorState {
     doc: text,
     ...(selection ? { selection: { anchor: Math.min(Math.max(0, selection.anchor), text.length) } } : {}),
     extensions: [
-      history(),
+      undoSteps,
       Prec.high(
         EditorView.domEventHandlers({
           beforeinput(event, view) {

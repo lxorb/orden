@@ -1,4 +1,3 @@
-import { isolateHistory } from '@codemirror/commands'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
@@ -65,7 +64,6 @@ function writeAddress(state: EditorState, label: string, written: { from: number
     selection: EditorSelection.range(at, at + address.length),
     scrollIntoView: true,
     userEvent: 'input.link',
-    annotations: isolateHistory.of('full'),
   })
 }
 function labelParts(

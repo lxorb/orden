@@ -8,7 +8,7 @@ import {
 } from '@codemirror/state'
 import { fenceCode, fenceLanguage, fenceLead, fenceNear, opensFence } from '../fence'
 import { todayHere } from '../task-days'
-import { documentOf, type SharedDoc } from '../shared'
+import { ANSWER, documentOf, type SharedDoc } from '../shared'
 import { answerParts, answerSpan, isAiLanguage, mentionsNote } from './block'
 
 export interface AiAsk {
@@ -166,6 +166,7 @@ function beginAnswer(view: AiView, id: number, model: string) {
     changes: { from, to: span.to, insert: `${lead}${head}${tail}` },
     effects: beganAnswer.of({ id, body: from + lead.length + head.length }),
     scrollIntoView: true,
+    userEvent: ANSWER,
   })
 }
 function within(text: string, lead: string): string {
@@ -180,6 +181,7 @@ function writeAnswer(view: AiView, id: number, text: string) {
   view.dispatch({
     changes: { from: live.at, insert: written },
     effects: wroteAnswer.of({ id, at: live.at + written.length }),
+    userEvent: ANSWER,
   })
 }
 function trimAnswer(view: AiView, id: number) {
@@ -189,6 +191,6 @@ function trimAnswer(view: AiView, id: number) {
   const text = view.state.doc.sliceString(live.body, live.at)
   const kept = text.replace(/\s+$/, '')
   if (kept.length === text.length) return
-  view.dispatch({ changes: { from: live.body + kept.length, to: live.at, insert: '' } })
+  view.dispatch({ changes: { from: live.body + kept.length, to: live.at, insert: '' }, userEvent: ANSWER })
 }
 export const aiExtension: Extension = [asks]
