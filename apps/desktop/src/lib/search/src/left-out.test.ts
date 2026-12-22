@@ -1,0 +1,119 @@
+import { beforeEach, expect, test, vi } from 'vitest'
+import type { Hit } from '@orden/scan/search/match'
+
+const NOTE = '/space/Garden.md'
+let lines: string[] = []
+const hits = (): Hit[] =>
+  lines.flatMap((text, line) =>
+    text.includes('tulip') ? [{ path: NOTE, name: 'Garden.md', line, text, ranges: [] }] : [],
+  )
+vi.mock('../../web-backend/src/api', async (original) => ({
+  ...(await original<typeof import('../../web-backend/src/api')>()),
+  searchInWorker: async (
+    _root: string,
+    _query: unknown,
+    _terms: unknown,
+    _most: number,
+    found: (batch: { hits: Hit[]; loose: Hit[] }) => void,
+  ) => found({ hits: hits(), loose: [] }),
+}))
+vi.mock('../../pdf/src/api', async (original) => ({
+  ...(await original<typeof import('../../pdf/src/api')>()),
+  papers: async () => ({ papersFor: async () => undefined, searchPapers: () => [] }),
+}))
+vi.mock('../../away/src/api', () => ({ keptAway: { search: async () => true } }))
+vi.mock('../../scratchpad/src/api', async (original) => ({
+  ...(await original<typeof import('../../scratchpad/src/api')>()),
+  scratchpadHits: async () => [],
+}))
+const { workspace } = await import('../../workspace/src/api')
+const { search } = await import('./api')
+vi.spyOn(workspace, 'noteText').mockImplementation(async () => lines.join('\n'))
+const write = vi.spyOn(workspace, 'replaceInNotes')
+const searched = async (text: string) => {
+  search.ask(text)
+  await vi.waitFor(() => expect(search.running).toBe(false))
+}
+const toggle = (line: number) => {
+  const hit = search.found.find((one) => one.line === line)
+  if (!hit) throw new Error(`no row for line ${line}`)
+  search.toggle(hit)
+}
+const ticked = () => search.chosen.map((hit) => hit.line)
+beforeEach(async () => {
+  write.mockImplementation(async (changes) => {
+    for (const change of changes) lines = change.after.split('\n')
+    return changes.length
+  })
+  workspace.spaces = [{ id: 'a', name: 'A', root: '/space' }]
+  workspace.activeSpaceId = 'a'
+  search.clear()
+  search.closeReplace()
+  search.toggleReplace()
+  search.replacement = 'rose'
+  lines = ['tulip one', 'tulip two', 'tulip three']
+  await searched('tulip')
+})
+test('a line left out of a replacement is still left out after it, so a second one changes nothing', async () => {
+  toggle(1)
+  await search.replace()
+  expect(lines).toEqual(['rose one', 'tulip two', 'rose three'])
+  expect(search.found.map((hit) => hit.text)).toEqual(['tulip two'])
+  await search.replace()
+  expect(lines).toEqual(['rose one', 'tulip two', 'rose three'])
+})
+test('of two lines that say the same, only the one left out stays, even when Replace is pressed twice at once', async () => {
+  lines = ['tulip', 'tulip']
+  await searched('tulip')
+  toggle(1)
+  const ends: ((count: number) => void)[] = []
+  const closing = new Promise<number>((done) => ends.push(done))
+  write.mockImplementationOnce((changes) => {
+    for (const change of changes) lines = change.after.split('\n')
+    return closing
+  })
+  const first = search.replace()
+  await vi.waitFor(() => expect(lines).toEqual(['rose', 'tulip']))
+  await search.replace()
+  ends[0]?.(1)
+  await first
+  expect(lines).toEqual(['rose', 'tulip'])
+  expect(ticked()).toEqual([])
+})
+test('a line left out stays left out, and only that one, when the note changes elsewhere and is read again', async () => {
+  toggle(1)
+  lines = ['a new first line', ...lines]
+  await searched('tulip')
+  expect(ticked()).toEqual([1, 3])
+})
+test('lines that say the same are all left out when they moved and one of them was', async () => {
+  lines = ['tulip', 'tulip', 'tulip three']
+  await searched('tulip')
+  toggle(1)
+  lines = ['a new first line', ...lines]
+  await searched('tulip')
+  expect(ticked()).toEqual([3])
+})
+test('a task left out stays left out when it is ticked off', async () => {
+  lines = ['- [ ] tulip one', '- [ ] tulip two']
+  await searched('tulip')
+  toggle(0)
+  lines[0] = '- [x] tulip one'
+  await searched('tulip')
+  expect(ticked()).toEqual([1])
+})
+test('a new question and a tick put back both take the line in again', async () => {
+  toggle(0)
+  toggle(1)
+  toggle(1)
+  expect(ticked()).toEqual([1, 2])
+  await searched('tulip ')
+  expect(ticked()).toEqual([0, 1, 2])
+})
+test('a replacement that fails shows its lines again', async () => {
+  toggle(1)
+  write.mockRejectedValueOnce(new Error('disk full'))
+  await expect(search.replace()).rejects.toThrow('disk full')
+  expect(search.running).toBe(false)
+  expect(ticked()).toEqual([0, 2])
+})

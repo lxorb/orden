@@ -1,6 +1,7 @@
 import { protection } from '../../protect/src/api'
-import { SvelteSet } from 'svelte/reactivity'
+import { SvelteMap } from 'svelte/reactivity'
 import type { EditorView } from '@orden/editor'
+import { taskAt } from '@orden/markdown/tasks'
 import { revealPanel, workspace } from '../../workspace/src/api'
 import { isScratchpad, scratchpadHits } from '../../scratchpad/src/api'
 import type { Hit } from '@orden/scan/search/match'
@@ -14,6 +15,7 @@ const WAIT = 140
 const MOST = 200
 const SHORTEST = 2
 export const hitKey = (hit: Hit) => `${hit.path}:${hit.page ?? ''}:${hit.line}`
+const wordsKey = (hit: Hit) => `${hit.path}\n${hit.text.slice(taskAt(hit.text)?.marker ?? 0)}`
 const SORT_KEY = 'orden:search-sort'
 const AS_ASKED: SearchOrdering = { sort: 'relevance', descending: false }
 const SORTS: readonly SearchSort[] = ['relevance', 'name', 'modified', 'created']
@@ -34,7 +36,8 @@ class Search {
   replacing = $state(false)
   replacement = $state('')
   archived = $state(false)
-  private readonly skipped = new SvelteSet<string>()
+  private readonly skipped = new SvelteMap<string, string>()
+  private anew = false
   private readonly asking = whenQuiet(() => void this.run(), WAIT)
   private round = 0
   private about: string | null = null
@@ -75,21 +78,20 @@ class Search {
       (hit) =>
         this.open(hit) &&
         hit.tab === undefined &&
-        !hit.bare &&
         isMarkdownPath(hit.path) &&
         !isScratchpad(hit.path) &&
-        !this.skipped.has(hitKey(hit)),
+        this.keeps(hit),
     ),
   )
   keeps(hit: Hit): boolean {
-    return !hit.bare && !this.skipped.has(hitKey(hit))
+    return !hit.bare && this.skipped.get(hitKey(hit)) !== wordsKey(hit)
   }
   toggle(hit: Hit) {
-    const key = hitKey(hit)
-    if (this.skipped.has(key)) this.skipped.delete(key)
-    else this.skipped.add(key)
+    if (this.keeps(hit)) this.skipped.set(hitKey(hit), wordsKey(hit))
+    else this.skipped.delete(hitKey(hit))
   }
   ask(text: string) {
+    this.anew ||= text !== this.text
     this.text = text
     this.about = workspace.activeSpace?.root ?? null
     this.asking.cancel()
@@ -136,7 +138,9 @@ class Search {
     }
     this.running = true
     this.empty()
-    this.skipped.clear()
+    if (this.anew) this.skipped.clear()
+    this.anew = false
+    const leftOut = new Set(this.skipped.values())
     const { fuzzyTerms } = await import('@orden/scan/search/fuzzy')
     const terms = this.replacing ? [] : fuzzyTerms(this.query)
     const excluded = this.archived ? workspace.excluded.of(root) : workspace.leftOutOf(root)
@@ -151,6 +155,7 @@ class Search {
       MOST,
       (batch) => {
         if (round !== this.round) return
+        for (const hit of batch.hits) if (leftOut.has(wordsKey(hit))) this.skipped.set(hitKey(hit), wordsKey(hit))
         if (batch.hits.length) this.found = [...this.found, ...batch.hits]
         if (batch.loose.length) this.loose = [...this.loose, ...batch.loose]
       },
@@ -162,10 +167,15 @@ class Search {
     const root = workspace.activeSpace?.root
     const { chosen, query, replacement } = this
     if (!root || !chosen.length) return
-    const { changesFor } = await import('./apply')
-    const changes = await changesFor(query, chosen, replacement, root, (path) => workspace.noteText(path))
-    await workspace.replaceInNotes(changes)
-    await this.run()
+    this.running = true
+    this.found = this.found.filter((hit) => !chosen.includes(hit))
+    try {
+      const { changesFor } = await import('./apply')
+      const changes = await changesFor(query, chosen, replacement, root, (path) => workspace.noteText(path))
+      await workspace.replaceInNotes(changes)
+    } finally {
+      await this.run()
+    }
   }
 }
 export const search = new Search()
