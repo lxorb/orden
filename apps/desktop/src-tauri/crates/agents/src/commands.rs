@@ -1,5 +1,5 @@
 use serde_json::Value;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager as _};
 
 use crate::verbs::{self, Answer, Approval, ApprovalAnswer, Category, Code};
 use crate::{approvals, files, log, state, stop, Caller};
@@ -37,6 +37,19 @@ pub fn agents_resume(
     orden_base::labels::from_the_app(&webview)?;
     stop::resume(&app, agent.as_deref());
     Ok(())
+}
+#[tauri::command(async)]
+pub fn agents_paths(
+    webview: tauri::Webview,
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<String>, String> {
+    orden_base::labels::from_the_app(&webview)?;
+    let home = app.path().home_dir().ok();
+    paths
+        .iter()
+        .map(|one| files::found_here(one, home.as_deref()).map(|path| path.display().to_string()))
+        .collect()
 }
 #[tauri::command]
 pub async fn agents_dialog_path(

@@ -141,13 +141,7 @@ fn rooted(fenced: &[PathBuf]) -> Vec<Rooted> {
     fenced.iter().map(PathBuf::as_path).map(Rooted::of).collect()
 }
 fn met(walls: &[Rooted], path: &Path, whole: bool) -> Result<Option<usize>, Answer> {
-    let asked = Rooted::of(path);
-    if let Err(why) = on_this_computer(&asked.real().to_string_lossy()) {
-        return Err(Answer::error(Code::BadArguments, why));
-    }
-    if let Some(why) = unnamed(asked.real()) {
-        return Err(Answer::error(Code::BadArguments, format!("{} {why}", path.display())));
-    }
+    let asked = here(path).map_err(|why| Answer::error(Code::BadArguments, why))?;
     Ok(walls.iter().position(|wall| {
         asked.within(wall) != Place::Out || (whole && wall.within(&asked) != Place::Out)
     }))
@@ -185,8 +179,21 @@ pub fn on_this_computer(asked: &str) -> Result<(), String> {
     }
     Ok(())
 }
+fn here(path: &Path) -> Result<Rooted, String> {
+    on_this_computer(&path.to_string_lossy())?;
+    let found = Rooted::of(path);
+    on_this_computer(&found.real().to_string_lossy())?;
+    match unnamed(found.real()) {
+        Some(why) => Err(format!("{} {why}", path.display())),
+        None => Ok(found),
+    }
+}
+pub fn found_here(asked: &str, home: Option<&Path>) -> Result<PathBuf, String> {
+    let path = orden_base::real::plain(&under_home(asked, home)?);
+    here(&path).map(|found| found.spelled().to_path_buf())
+}
 pub fn under_home(asked: &str, home: Option<&Path>) -> Result<PathBuf, String> {
-    let asked = asked.trim();
+    let asked = asked.trim_start();
     on_this_computer(asked)?;
     let rest = asked
         .strip_prefix("~/")
@@ -630,6 +637,7 @@ mod tests {
         ] {
             let said = under_home(far, Some(&home)).expect_err(far);
             assert!(said.contains("on another computer"), "{far}: {said}");
+            assert!(here(Path::new(far.trim())).is_err(), "{far}");
         }
         let far_home = PathBuf::from(r"\\attacker.example\home");
         assert!(under_home("~/a.md", Some(&far_home)).is_err());
@@ -642,6 +650,33 @@ mod tests {
             under_home("~/a.md", Some(&home)).expect("home"),
             orden_base::paths::folded(&home.join("a.md"))
         );
+    }
+    #[test]
+    fn a_path_found_here_is_the_file_it_names_without_a_step_aside() {
+        let (_dir, root) = temp();
+        let found = |asked: &str| found_here(asked, Some(&root));
+        assert_eq!(found("~/Downloads/../a.md"), Ok(root.join("a.md")));
+        assert!(found("a.md").is_err());
+        #[cfg(unix)]
+        assert_eq!(found("~/a.md "), Ok(root.join("a.md ")));
+        #[cfg(windows)]
+        assert_eq!(found(r"\\?\C:\Users\a.md"), Ok(PathBuf::from(r"C:\Users\a.md")));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_link_or_a_drive_that_leads_to_a_share_is_no_path_here() {
+        let (_dir, root) = temp();
+        let link = root.join("photos");
+        std::os::windows::fs::symlink_dir(r"\\localhost\C$\Windows", &link).expect("a link");
+        let net = |asked: &[&str]| std::process::Command::new("net").args(asked).output();
+        let mapped = net(&["use", "O:", r"\\localhost\C$"]).expect("net");
+        let said = [link.join("new.md"), PathBuf::from(r"O:\Windows")]
+            .map(|path| found_here(&path.display().to_string(), None));
+        let _ = net(&["use", "O:", "/delete", "/y"]);
+        assert!(mapped.status.success(), "{}", String::from_utf8_lossy(&mapped.stderr));
+        for one in said {
+            assert!(one.as_ref().is_err_and(|why| why.contains("on another computer")), "{one:?}");
+        }
     }
     #[test]
     fn a_glob_reads_as_a_shell_reads_one() {

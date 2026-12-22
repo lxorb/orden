@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager as _};
 
-use orden_base::paths::at_most;
+use orden_base::paths::{at_most, inside};
 
 const WORK_FOLDERS: [&str; 2] = ["opencode", "ai"];
 const PICTURES: [&str; 9] = ["png", "apng", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"];
@@ -38,7 +38,8 @@ pub fn work_picture(roots: &[PathBuf], target: &str) -> Option<PathBuf> {
         } else {
             vec![root.join(asked), root.join("assets").join(name), root.join(name)]
         };
-        for one in candidates {
+        let named_inside = |one: &PathBuf| inside(root, one) || inside(&within, one);
+        for one in candidates.into_iter().filter(named_inside) {
             let Ok(real) = fs::canonicalize(&one) else {
                 continue;
             };
@@ -74,5 +75,17 @@ mod tests {
         assert!(work_picture(&roots, &outside.to_string_lossy()).is_none());
         assert!(work_picture(&roots, "notes.txt").is_none(), "only pictures");
         assert!(work_picture(&roots, "assets/missing.png").is_none());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_picture_named_outside_the_folder_is_never_looked_up() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let work = dir.path().join("opencode");
+        fs::create_dir_all(&work).expect("the agent's folder");
+        fs::write(work.join("plot.png"), [1]).expect("a picture");
+        std::os::unix::fs::symlink(&work, dir.path().join("door")).expect("a way in from outside");
+        let through = dir.path().join("door").join("plot.png");
+        assert!(through.is_file());
+        assert_eq!(work_picture(&[work], &through.to_string_lossy()), None);
     }
 }

@@ -1,6 +1,6 @@
-import type { AgentAnswer } from '@orden/contracts'
+import type { AgentAnswer, Branded } from '@orden/contracts'
 import { message } from '../../ui-kit/src/api'
-import { foldsIn, pathKeyAs, samePath, joinPath } from '../../platform/src/api'
+import { foldsIn, invoke, pathKeyAs, samePath } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Category } from '../../agent-protocol/src/api'
@@ -21,7 +21,7 @@ export async function explorerTabs(call: Call): Promise<AgentAnswer> {
     )
   }
   if (op === 'open') {
-    const folder = await looked(call, await absolute(need(call, 'path')))
+    const folder = await looked(call, need(call, 'path'))
     if (typeof folder !== 'string') return folder
     const { openExplorer } = await import('./open')
     const tab = await openExplorer(folder, false)
@@ -31,10 +31,11 @@ export async function explorerTabs(call: Call): Promise<AgentAnswer> {
   }
   const tab = explorerTab(call)
   const view = viewOf(tab)
+  await here([view.listing?.path ?? view.folder ?? '~'])
   if (!view.listing) await view.appear()
   switch (op) {
     case 'go': {
-      const folder = await looked(call, await absolute(need(call, 'path')))
+      const folder = await looked(call, need(call, 'path'))
       if (typeof folder !== 'string') return folder
       await view.go(folder)
       if (!view.listing || !samePath(view.listing.path, folder)) {
@@ -65,12 +66,12 @@ async function changed(
 ): Promise<AgentAnswer> {
   const { carry, changeable, renamePath, trash } = await import('./changes')
   const { inASpace } = await import('./open')
-  const folder = view.listing?.path
-  if (!folder || !changeable(view)) {
-    throw new Refused('read_only', `${folder ?? 'this tab'} takes no changes`)
+  if (!view.listing || !changeable(view)) {
+    throw new Refused('read_only', `${view.listing?.path ?? 'this tab'} takes no changes`)
   }
+  const [folder] = await here([view.listing.path])
   const paths = op === 'mkdir' ? [] : await pathsOf(call, view)
-  const to = op === 'move' || op === 'copy' ? await absolute(need(call, 'to')) : null
+  const [to] = op === 'move' || op === 'copy' ? await here([need(call, 'to')]) : [null]
   if ([folder, ...paths, ...(to ? [to] : [])].some((one) => inASpace(one))) {
     throw new Refused(
       'not_granted',
@@ -113,7 +114,7 @@ async function changed(
   if (said.length) throw new Refused('failed', said.join('; '))
   return shown(tab, view)
 }
-function summary(op: string, paths: readonly string[], to: string | null, name: string | null): string {
+function summary(op: string, paths: readonly Here[], to: Here | null, name: string | null): string {
   const what = paths.length === 1 ? (paths[0] ?? '') : `${paths.length} files`
   switch (op) {
     case 'trash':
@@ -128,8 +129,17 @@ function summary(op: string, paths: readonly string[], to: string | null, name: 
       return `Make the folder ${name ?? ''}`
   }
 }
-async function looked(call: Call, folder: string): Promise<string | AgentAnswer> {
+type Here = Branded<string, 'Here'>
+async function here<const Paths extends readonly string[]>(paths: Paths): Promise<{ [At in keyof Paths]: Here }> {
+  try {
+    return await invoke('agents_paths', { paths })
+  } catch (error) {
+    throw new Refused('bad_arguments', message(error, 'could not read this folder'))
+  }
+}
+async function looked(call: Call, said: string): Promise<string | AgentAnswer> {
   const [{ inASpace }, { listFolder }] = await Promise.all([import('./open'), import('./commands')])
+  const [folder] = await here([said])
   let listing
   try {
     listing = await listFolder(folder)
@@ -148,25 +158,6 @@ async function looked(call: Call, folder: string): Promise<string | AgentAnswer>
   }
   return listing.path
 }
-function stepsAside(path: string): boolean {
-  return /^\\\\[?.]\\/.test(path) || path.split(/[\\/]/).some((step) => step === '.' || step === '..')
-}
-async function absolute(asked: string): Promise<string> {
-  const said = asked.trim()
-  if (stepsAside(said)) {
-    throw new Refused('bad_arguments', `${asked} steps aside with . or ..: say the path itself`)
-  }
-  if (said === '~' || /^~[\\/]/.test(said)) {
-    const { places } = await import('./places.svelte')
-    const home = await places.home()
-    if (!home) throw new Refused('failed', 'this computer has no home folder')
-    return said === '~' ? home : joinPath(home, said.slice(2).replace(/\\/g, '/'))
-  }
-  if (!/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(said)) {
-    throw new Refused('bad_arguments', `${asked} is not an absolute path: say where it is, or start it with ~/`)
-  }
-  return said
-}
 export function namesAt(
   rows: readonly { name: string }[],
   pathOf: (name: string) => string,
@@ -177,7 +168,7 @@ export function namesAt(
   return rows.filter((one) => wanted.has(pathKeyAs(pathOf(one.name), folds))).map((one) => one.name)
 }
 const MOST_PATHS = 1000
-async function pathsOf(call: Call, view: View): Promise<string[]> {
+async function pathsOf(call: Call, view: View): Promise<Here[]> {
   const raw = call.args.paths ?? (call.args.path === undefined ? undefined : [call.args.path])
   if (!Array.isArray(raw) || !raw.length || !raw.every((one) => typeof one === 'string')) {
     throw new Refused('bad_arguments', 'say which, as paths: absolute, ~/, or names in the tab’s folder')
@@ -185,15 +176,15 @@ async function pathsOf(call: Call, view: View): Promise<string[]> {
   if (raw.length > MOST_PATHS) {
     throw new Refused('bad_arguments', `paths is a list of up to ${MOST_PATHS} paths`)
   }
-  const out: string[] = []
-  for (const one of raw) {
+  const said = raw.map((one) => {
     const named = one.trim()
-    if (/^(~|\/|[A-Za-z]:[\\/]|\\\\)/.test(named)) out.push(await absolute(one))
-    else if (/[\\/]/.test(named) || named === '.' || named === '..') {
+    if (/^(~|\/|[A-Za-z]:[\\/]|\\\\)/.test(named)) return one
+    if (/[\\/]/.test(named) || named === '.' || named === '..') {
       throw new Refused('bad_arguments', `${one} is not a name in the tab’s folder`)
-    } else out.push(view.pathOf(one))
-  }
-  return out
+    }
+    return view.pathOf(one)
+  })
+  return here(said)
 }
 function explorerTab(call: Call): Tab {
   const id = need(call, 'tab')

@@ -199,6 +199,7 @@ export const AGENT_COMMANDS = [
   'agents_answer',
   'agents_keep_always',
   'agents_ask',
+  'agents_paths',
   'agents_dialog_path',
   'agents_state',
   'agents_log',

@@ -143,6 +143,7 @@ macro_rules! desktop_commands {
             orden_agents::commands::agents_answer,
             orden_agents::commands::agents_keep_always,
             orden_agents::commands::agents_ask,
+            orden_agents::commands::agents_paths,
             orden_agents::commands::agents_dialog_path,
             orden_agent_web::commands::agents_state,
             orden_agents::commands::agents_log,
@@ -1802,7 +1803,7 @@ mod space_locks {
 mod inside_answers {
     const INSIDE: &str = concat!("ins", "ide");
     const ASKED: [&str; 2] = ["(", "_as("];
-    const ALLOWS: [(&str, &str); 20] = [
+    const ALLOWS: [(&str, &str); 21] = [
         ("crates/base/src/paths.rs", "inside"),
         ("crates/base/src/paths.rs", "judged_as"),
         ("crates/base/src/paths.rs", "judged_space"),
@@ -1813,6 +1814,7 @@ mod inside_answers {
         ("crates/documents/src/dropped_paths.rs", "same_dropped"),
         ("crates/documents/src/handed_pdfs.rs", "same_handed"),
         ("crates/documents/src/pandoc.rs", "admitted"),
+        ("crates/documents/src/work_pictures.rs", "work_picture"),
         ("crates/explorer/src/explorer/bin.rs", "newest_from"),
         ("crates/explorer/src/explorer/jobs.rs", "same"),
         ("crates/import/src/obsidian_vaults.rs", "file_in"),

@@ -1,4 +1,5 @@
 import { linearly } from '../../../../../../scripts/growth'
+import { posix } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
@@ -76,19 +77,34 @@ vi.mock('./changes', () => ({
   },
   renamePath: () => Promise.resolve(),
 }))
+const reached: string[] = []
 vi.mock('./commands', () => ({
-  listFolder: (path: string) => Promise.resolve({ path, own: path.includes('.config/orden'), entries: [] }),
-  makeIn: (folder: string, name: string) => Promise.resolve(`${folder}/${name}`),
+  listFolder: (path: string) => {
+    reached.push(path)
+    return Promise.resolve({ path, own: path.includes('.config/orden'), entries: [] })
+  },
+  makeIn: (folder: string, name: string) => {
+    reached.push(folder)
+    return Promise.resolve(`${folder}/${name}`)
+  },
 }))
-vi.mock('./places.svelte', () => ({
-  places: { home: () => Promise.resolve('/home/me') },
+vi.mock('./open', () => ({
+  inASpace: (path: string) => path.startsWith('/home/me/Orden/'),
+  openExplorer: (folder: string) => {
+    reached.push(folder)
+    return Promise.resolve(tabs[0])
+  },
 }))
 const asked: { command: string; args: Record<string, unknown> }[] = []
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   platform: () => 'linux',
-  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
+    if (command === 'agents_paths') {
+      const paths = args.paths as string[]
+      if (paths.some((one) => one.includes('nas'))) return Promise.reject(new Error('is on another computer'))
+      return Promise.resolve(paths.map((one) => posix.normalize(one.replace(/^~/, '/home/me'))))
+    }
     asked.push({ command, args })
     return Promise.resolve({ status: 'ok', result: {} })
   },
@@ -108,6 +124,7 @@ const call = (args: Record<string, unknown>, mode = 'confirm') =>
 beforeEach(() => {
   view = fakeView()
   asked.length = 0
+  reached.length = 0
   trashed.length = 0
   carried.length = 0
   recorded.length = 0
@@ -185,16 +202,47 @@ describe("an agent's file explorer", () => {
     expect(recorded).toEqual([{ kind: 'outside', steps: [{ op: 'made', path: '/home/me/Downloads/Scans' }] }])
   })
 })
-test('a path that steps aside with . or .. is never carried, so nothing leaves the spaces by way of a folder outside them', async () => {
-  for (const paths of [
-    ['../Orden/Work/Private/Diary.md'],
-    ['/home/me/Downloads/../Orden/Work/Private/Diary.md'],
-    ['/home/me/Downloads/./a.zip'],
+test('a path that steps aside with .. is never carried, so nothing leaves the spaces by way of a folder outside them', async () => {
+  for (const [path, code] of [
+    ['../Orden/Work/Private/Diary.md', 'bad_arguments'],
+    ['/home/me/Downloads/../Orden/Work/Private/Diary.md', 'not_granted'],
   ]) {
-    const answer = await call({ op: 'copy', tab: 'e1', paths, to: '~/Downloads' }, 'autonomous')
-    expect(answer).toMatchObject({ code: 'bad_arguments' })
+    const answer = await call({ op: 'copy', tab: 'e1', paths: [path], to: '~/Downloads' }, 'autonomous')
+    expect(answer).toMatchObject({ code })
   }
   expect(carried).toEqual([])
+})
+test('no verb lists, asks about or changes a path the crate did not find on this computer', async () => {
+  const far = '//nas/photos'
+  const calls = [
+    { op: 'open', path: far },
+    { op: 'go', path: far },
+    { op: 'select', paths: [`${far}/a.png`] },
+    { op: 'trash', paths: ['a.zip', `${far}/a.png`] },
+    { op: 'rename', paths: [`${far}/a.png`], name: 'b.png' },
+    { op: 'copy', paths: ['a.zip'], to: far },
+    { op: 'move', paths: [`${far}/a.png`], to: '~/Documents' },
+  ]
+  const onANetworkTab = ['go', 'select', 'trash', 'rename', 'copy', 'move', 'mkdir'].map((op) => ({
+    op,
+    path: 'a.zip',
+    to: '~/Documents',
+    name: 'b.zip',
+  }))
+  const refusedAll = async (all: Record<string, unknown>[]) => {
+    for (const one of all) {
+      const answer = await call({ tab: 'e1', ...one }, 'autonomous')
+      expect(answer, String(one.op)).toMatchObject({ code: 'bad_arguments', message: 'is on another computer' })
+    }
+  }
+  const appeared = vi.fn(() => Promise.resolve())
+  await refusedAll(calls)
+  view = { ...fakeView(), appear: appeared, listing: { path: far, own: false } }
+  await refusedAll(onANetworkTab)
+  view = { ...fakeView(), appear: appeared, folder: far, listing: null as never }
+  await refusedAll(onANetworkTab)
+  expect([reached, asked, trashed, carried, view.picked, view.went]).toEqual([[], [], [], [], [], []])
+  expect(appeared).not.toHaveBeenCalled()
 })
 test('an agent’s copy is carried fenced, so a source that is a space by another spelling is refused where it is read', async () => {
   fences.length = 0

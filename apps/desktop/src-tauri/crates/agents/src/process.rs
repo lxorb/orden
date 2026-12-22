@@ -249,7 +249,7 @@ fn begin(app: &AppHandle, caller: &Caller, session: &str, asked: &Process, since
         Err(why) => return Answer::error(Code::BadArguments, why),
     };
     let cwd = match asked.cwd.as_deref() {
-        Some(cwd) => match crate::files::under_home(cwd, home.as_deref())
+        Some(cwd) => match crate::files::found_here(cwd, home.as_deref())
             .and_then(|cwd| crate::working::on_disk(app, &cwd))
         {
             Ok(cwd) if cwd.is_dir() => cwd,
@@ -484,7 +484,7 @@ fn word(line: &mut String, said: &str) {
 }
 fn located(program: &str, home: Option<&Path>, path: &std::ffi::OsStr) -> Result<PathBuf, String> {
     if program.contains(['/', '\\']) || program.starts_with('~') {
-        let file = crate::files::under_home(program, home)?;
+        let file = crate::files::found_here(program, home)?;
         return if file.is_file() {
             Ok(file)
         } else {
