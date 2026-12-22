@@ -38,7 +38,8 @@ export async function carry(
   const code = await import('../../collab-rooms/src/api').catch(() => null)
   const wanted = coming.get(key) === mine
   if (wanted) coming.delete(key)
-  if (!code || !wanted || rooms.carried.has(key) || account().token !== token) return null
+  if (!wanted || rooms.carried.has(key)) return null
+  if (!code || account().token !== token) throw new Error('its room did not open')
   const { CarriedRoom, CarriedPlaneRoom } = code
   const entering = {
     noteId: carried.noteId,

@@ -10,15 +10,15 @@ export interface Owing {
 const MOST_OWED = 1_000
 export async function takeOwed(
   engine: {
-    saved(path: string, text: string): Promise<void>
     foreign(path: string): Promise<void>
     entryAt(path: string): { id: string } | null | undefined
   },
   item: Owing,
+  landed: (path: string, text: string) => Promise<void>,
   follow: (op: SyncFileOp) => unknown,
 ): Promise<void> {
   if (item.what.kind === 'wrote') {
-    await engine.saved(item.what.path, item.what.text)
+    await landed(item.what.path, item.what.text)
     return
   }
   if (item.what.kind === 'changed') {

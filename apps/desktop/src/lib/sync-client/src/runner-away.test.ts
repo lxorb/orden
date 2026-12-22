@@ -209,7 +209,7 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
   test('the window syncing answers a search at once, not after the writes waiting their turn', async () => {
     const engine = await leading('a')
     let written: () => void = () => undefined
-    const saving = vi.spyOn(engine, 'saved').mockImplementation(() => new Promise((done) => (written = done)))
+    const saving = vi.spyOn(engine, 'foreign').mockImplementation(() => new Promise((done) => (written = done)))
     other.say('sync-owed', {
       account: 'a',
       item: { id: '1', what: { kind: 'wrote', path: `${ROOT}/b.md`, text: 'b' } },

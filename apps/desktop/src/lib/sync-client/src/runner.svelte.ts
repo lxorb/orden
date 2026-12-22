@@ -147,9 +147,8 @@ class Runner {
     {
       id: string
       part: () => void
-      plane?: PlaneJoin | null
-      joining?: boolean
-      bound?: () => boolean
+      plane: PlaneJoin | null
+      bound: () => boolean
     }
   >()
   private binding = Promise.resolve()
@@ -859,6 +858,8 @@ class Runner {
       log('error', `sync: ${error instanceof Error ? error.message : String(error)}`)
       this.status = 'error'
       this.lastError = error instanceof Error ? error.message : String(error)
+    } finally {
+      if (!this.local) this.rebind()
     }
   }
   private async describedHeard(root: string) {
@@ -1160,10 +1161,17 @@ class Runner {
       if (this.owedTo) this.owed.add({ kind: 'wrote', path, text })
       return
     }
-    await engine.saved(path, text).catch((error: unknown) => {
+    await this.landed(engine, path, text).catch((error: unknown) => {
       log('error', `sync: saved ${path} - ${String(error)}`)
     })
     this.nudge()
+  }
+  private landed(engine: Engine, path: string, text: string): Promise<void> {
+    const id = engine.entryAt(path)?.id
+    const attached = [...this.bound].some(
+      ([key, one]) => one.id === id && key !== `${RELAY}${id}` && stands(engine, one),
+    )
+    return attached ? engine.saved(path, text) : engine.foreign(path)
   }
   private async named(spaceId: string, root: string) {
     const token = account().token
@@ -1290,6 +1298,7 @@ class Runner {
   }
   private lookedAt() {
     if (!this.engine && this.leaderId && document.visibilityState !== 'hidden') {
+      this.mirrors.unjoined()
       this.say('sync-kick')
     }
   }
@@ -1499,11 +1508,12 @@ class Runner {
     const what = item.what
     const id = what.kind === 'wrote' ? engine.entryAt(what.path)?.id : undefined
     if (what.kind === 'wrote' && id !== undefined && this.relay.joined(from, id)) return
-    if (what.kind === 'wrote' && id !== undefined && this.bound.has(`${RELAY}${id}`)) {
-      await engine.foldWritten(id)
-    } else {
-      await takeOwed(engine, item, (op) => this.follow(op))
-    }
+    await takeOwed(
+      engine,
+      item,
+      (path, text) => this.landed(engine, path, text),
+      (op) => this.follow(op),
+    )
     if (what.kind === 'wrote') this.nudge()
     else this.push()
   }
@@ -1594,7 +1604,7 @@ class Runner {
     const engine = this.engine
     const entry = note.path === null ? null : engine?.entryAt(note.path)
     if (!engine || !entry || engine.core.isHeld(entry.id)) return null
-    if (![...this.bound.values()].some((one) => one.id === entry.id && !one.joining)) return null
+    if (![...this.bound.values()].some((one) => one.id === entry.id && one.bound())) return null
     const doc = engine.core.docs.get(entry.id)
     if (!doc?.live || !engine.core.pinned.has(entry.id)) return null
     return {
@@ -1656,10 +1666,7 @@ class Runner {
     again: () => void,
   ): Promise<(() => void) | null> {
     const doc = await engine.hold(id)
-    if (!doc?.live || !holds()) {
-      if (doc) await engine.letGo(id)
-      return null
-    }
+    if (!doc?.live || !holds()) return null
     const replaced = () => again()
     doc.replaced = replaced
     return () => {
@@ -1704,7 +1711,7 @@ class Runner {
         wanted.set(`${RELAY}${id}`, { id, on: { relay: true }, arrivals: () => 0 })
     }
     for (const [key, one] of this.bound) {
-      if (wanted.get(key)?.id === one.id) continue
+      if (wanted.get(key)?.id === one.id && stands(engine, one)) continue
       uncarry(key)
       this.carried.delete(key)
       one.part()
@@ -1716,31 +1723,36 @@ class Runner {
         continue
       }
       const arrivals = one.arrivals()
-      const holds = () => one.arrivals() === arrivals && this.bound.get(key)?.id === one.id
-      this.bound.set(key, { id: one.id, part: () => undefined, joining: true })
+      const holds = () => one.arrivals() === arrivals && this.current === engine
       const again = () => {
         uncarry(key)
         this.carried.delete(key)
         this.enter(engine, key, one.id, one.on)
         this.relay.follow((id) => this.liveOf(engine, id))
       }
-      const joined =
+      const attaching: Promise<(() => void) | Attached | PlaneJoin | null> =
         'relay' in one.on
-          ? await this.relayHold(engine, one.id, holds, again)
+          ? this.relayHold(engine, one.id, holds, again)
           : 'note' in one.on
-            ? await attach(engine, one.id, one.on.note, holds, again, () => rooms.carried.get(key)?.shown?.())
-            : await attachPlane(engine, one.id, one.on.surface, holds, again)
-      const part = typeof joined === 'function' ? joined : (joined?.part ?? null)
-      if (!part || this.bound.get(key)?.id !== one.id) {
+            ? attach(engine, one.id, one.on.note, holds, again, () => rooms.carried.get(key)?.shown?.())
+            : attachPlane(engine, one.id, one.on.surface, holds, again)
+      const joined = await attaching.catch((error: unknown) => {
+        this.outside(key, engine.core.entry(one.id)?.local_path ?? one.id, `it did not attach: ${String(error)}`)
+        return null
+      })
+      if (!joined) void engine.letGo(one.id).catch(() => undefined)
+      const part = typeof joined === 'function' ? joined : joined?.part
+      if (this.current !== engine) {
         part?.()
-        if (this.bound.get(key)?.id === one.id) this.bound.delete(key)
-        continue
+        return
       }
+      if (!joined || !part) continue
+      const { on } = one
       this.bound.set(key, {
         id: one.id,
         part,
         plane: typeof joined === 'function' ? null : joined,
-        ...(typeof joined === 'function' && 'bound' in joined ? { bound: (joined as Attached).bound } : {}),
+        bound: 'bound' in joined ? joined.bound : () => !('surface' in on) || rooms.planes.get(key) === on.surface,
       })
       this.enter(engine, key, one.id, one.on)
     }
@@ -1786,7 +1798,7 @@ class Runner {
     const room = carry(key, {
       noteId: id,
       on,
-      holds: () => this.bound.get(key)?.bound?.() ?? true,
+      holds: () => this.bound.get(key)?.bound() ?? true,
       gone: () => {
         this.carried.delete(key)
         this.kick(space.id)
@@ -1817,14 +1829,17 @@ class Runner {
         },
       },
     })
-    void room.then((entered) => {
-      const plane = this.bound.get(key)?.plane
-      if (plane && entered?.hand) plane.hand = entered.hand.bind(entered)
-      if (entered?.awareness && this.current === engine) {
-        this.relay.roomCame(id, entered.awareness)
-        this.relay.follow((one) => this.liveOf(engine, one))
-      }
-    })
+    void room.then(
+      (entered) => {
+        const plane = this.bound.get(key)?.plane
+        if (plane && entered?.hand) plane.hand = entered.hand.bind(entered)
+        if (entered?.awareness && this.current === engine) {
+          this.relay.roomCame(id, entered.awareness)
+          this.relay.follow((one) => this.liveOf(engine, one))
+        }
+      },
+      () => this.carried.delete(key),
+    )
   }
 }
 interface Rows {
@@ -1852,6 +1867,9 @@ function signedIn(): boolean {
 }
 type On = { note: LiveNote } | { surface: PlaneSurface } | { relay: true }
 const RELAY = 'relay:'
+function stands(engine: Engine, one: { id: string; bound: () => boolean }): boolean {
+  return one.bound() || engine.core.isHeld(one.id)
+}
 function relayable(kind: string | undefined): boolean {
   const shape = shapeOf(kind ?? '')
   return shape === 'words' || shape === 'plane'

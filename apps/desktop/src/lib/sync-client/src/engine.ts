@@ -618,7 +618,7 @@ export class Engine implements AskedEngine {
     const entry = this.entryAt(path)
     if (!placed || !entry) return
     const doc = this.core.docs.get(entry.id)
-    if (doc?.live && this.core.pinned.has(entry.id)) {
+    if (doc?.live) {
       const changes: Change[] = usedChanges(this.core, placed.space, entry.id, text.length)
       if (doc.flush()) changes.push(...this.core.docChanges(doc))
       changes.push(...(await wrote(this.core, entry, text)))

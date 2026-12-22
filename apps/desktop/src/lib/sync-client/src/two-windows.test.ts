@@ -9,11 +9,16 @@ class TwoWindows extends EngineDevice {
   private readonly owed = new Owed((item) => this.unheard.push(item))
   private async hear(engine: Engine) {
     for (const item of this.unheard.splice(0)) {
-      await takeOwed(engine, item, async (op) => {
-        if (op.op === 'created') {
-          await engine.created(op.path, false, (await this.disk.read(op.path)) ?? '')
-        }
-      })
+      await takeOwed(
+        engine,
+        item,
+        (path) => engine.foreign(path),
+        async (op) => {
+          if (op.op === 'created') {
+            await engine.created(op.path, false, (await this.disk.read(op.path)) ?? '')
+          }
+        },
+      )
       this.owed.done(item.id)
     }
   }
@@ -143,7 +148,6 @@ describe('what a window with no engine owes', () => {
 })
 describe('a thing said again', () => {
   const engine = (id: string | null) => ({
-    saved: () => Promise.resolve(),
     foreign: () => Promise.resolve(),
     entryAt: () => (id === null ? null : { id }),
   })
@@ -157,15 +161,15 @@ describe('a thing said again', () => {
   })
   test('takes away the note it was said of, and not a new one at that path', async () => {
     const follow = vi.fn()
-    await takeOwed(engine('new'), removed('old'), follow)
+    await takeOwed(engine('new'), removed('old'), vi.fn(), follow)
     expect(follow).not.toHaveBeenCalled()
-    await takeOwed(engine('old'), removed('old'), follow)
+    await takeOwed(engine('old'), removed('old'), vi.fn(), follow)
     expect(follow).toHaveBeenCalledTimes(1)
   })
   test('a file written by its bytes in a window without the engine is read again by the window that has it', async () => {
     const told: string[] = []
     const one = { ...engine(null), foreign: (path: string) => Promise.resolve(void told.push(`foreign ${path}`)) }
-    await takeOwed(one, { id: '1', what: { kind: 'changed', path: '/s/assets/minutes.pdf' } }, () => undefined)
+    await takeOwed(one, { id: '1', what: { kind: 'changed', path: '/s/assets/minutes.pdf' } }, vi.fn(), vi.fn())
     expect(told).toEqual(['foreign /s/assets/minutes.pdf'])
   })
 })

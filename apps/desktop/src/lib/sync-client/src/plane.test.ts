@@ -131,4 +131,20 @@ describe('a canvas under v2', () => {
     Y.applyUpdate(live, Y.encodeStateAsUpdate(there, Y.encodeStateVector(live)), 'pulled')
     expect(ids(board.canvas)).toEqual(['a', 'd'])
   })
+  test('a plane whose attach failed hears nothing of the document until it is attached again', async () => {
+    const { engine } = await device(plane(card('a', 'One')))
+    const board = surface(plane(card('a', 'One')))
+    const { arrived } = board
+    board.arrived = () => {
+      throw new Error('the plane could not draw it')
+    }
+    await expect(attachPlane(engine, ID, board, () => true)).rejects.toThrow('the plane could not draw it')
+    board.arrived = arrived
+    const live = engine.core.docs.get(ID)?.live
+    if (!live) throw new Error('no document')
+    pushPlane(live, readPlane(live), plane(card('a', 'One'), card('d', 'From there', 900)))
+    expect(board.heard).toEqual([])
+    await attachPlane(engine, ID, board, () => true)
+    expect(ids(board.canvas)).toEqual(['a', 'd'])
+  })
 })

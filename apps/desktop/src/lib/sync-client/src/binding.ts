@@ -64,10 +64,7 @@ export async function attach(
   joined?: () => void,
 ): Promise<Attached | null> {
   const doc = await engine.hold(id)
-  if (!doc?.live || !holds()) {
-    if (doc) await engine.letGo(id)
-    return null
-  }
+  if (!doc?.live || !holds()) return null
   let text: Y.Text = doc.live.getText(TEXT)
   let unbind: (() => void) | null = null
   let waiting: (() => void) | null = null
@@ -129,14 +126,16 @@ export async function attachPlane(
   again?: () => void,
 ): Promise<PlaneJoin | null> {
   const doc = await engine.hold(id)
-  if (!doc?.live || !holds()) {
-    if (doc) await engine.letGo(id)
-    return null
-  }
+  if (!doc?.live || !holds()) return null
   const join: PlaneJoin = { part: () => undefined, hand: null }
   const joined = (live: Y.Doc) => {
     const binding = new PlaneBinding(live, surface, holds, MINE)
-    binding.together()
+    try {
+      binding.together()
+    } catch (error) {
+      binding.part()
+      throw error
+    }
     surface.shared = {
       push: (before, after, how) => binding.push(before, after, how),
       undo: () => binding.undo(),

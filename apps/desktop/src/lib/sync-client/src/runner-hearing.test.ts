@@ -63,7 +63,7 @@ afterEach(async () => {
   here.files.clear()
 })
 describe('every file the app writes in a space (#2301)', () => {
-  test('reaches the engine: a new file through the workspace as made, and words as saved', async () => {
+  test('reaches the engine: a new file through the workspace as made, and words no editor here shares as changed', async () => {
     const { told, came } = await engineHearing()
     await written('/s/assets/minutes.pdf', null)
     expect(came).toEqual(['file /s/assets/minutes.pdf'])
@@ -71,7 +71,7 @@ describe('every file the app writes in a space (#2301)', () => {
     await written('/s/Plan.md', 'words')
     await runner.follow({ op: 'created', kind: 'file', path: '/s/assets/minutes.pdf', root: '/s' })
     await vi.waitFor(() =>
-      expect(told).toEqual(['saved /s/Plan.md words', 'created /s/assets/minutes.pdf false undefined']),
+      expect(told).toEqual(['foreign /s/Plan.md', 'created /s/assets/minutes.pdf false undefined']),
     )
   })
   test('a note made that does not read is made without words, not with words it does not have', async () => {
