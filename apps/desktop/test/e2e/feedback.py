@@ -63,6 +63,14 @@ def drive(browser: Browser, worker: harness.Worker) -> None:
         if page.locator(f"{SHEET} textarea").get_attribute("placeholder") != "Describe the issue":
             wrong(f"[{label}] the field does not say Describe the issue")
         shot(page, f"{label}-sheet")
+        promise = page.locator(SHEET).get_by_text("We will email you when it is fixed.", exact=True)
+        if promise.count():
+            wrong(f"[{label}] the sheet promises a mail to somebody signed out")
+        DRIVE.sign_in(page)
+        promise.wait_for(state="visible", timeout=5000)
+        shot(page, f"{label}-signed-in")
+        page.evaluate("() => { const { account } = window.ordenApp; account.token = null; account.user = null }")
+        promise.wait_for(state="detached", timeout=5000)
         if page.locator(f"{SHEET} button", has_text="See past requests").count():
             wrong(f"[{label}] the sheet offers past requests before any was sent")
         page.locator(f"{SHEET} button", has_text="Cancel").click()

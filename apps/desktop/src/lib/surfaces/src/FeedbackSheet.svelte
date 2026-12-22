@@ -199,10 +199,11 @@
         <p class="detail promise">
           <span
             >We will answer every single request personally<Hint
-              text="This report includes your description, Orden’s version, your platform and the recent app log, with file paths removed."
+              text="This report includes your description and images, your account if you are signed in, Orden’s version, your platform and the recent app log, with file paths removed."
               snug
             /></span
           >
+          {#if feedback.signedIn}<span>We will email you when it is fixed.</span>{/if}
           <span>Emil and David (Orden founders)</span>
         </p>
 

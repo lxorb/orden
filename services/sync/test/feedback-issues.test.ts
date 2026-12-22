@@ -170,13 +170,14 @@ describe('a report', () => {
       { issue_number: 1, issue_url: `https://github.com/${REPO}/issues/1`, issue_tries: 0 },
     ])
   })
-  test('from somebody signed in says whose it is', async () => {
+  test('from somebody signed in names the account, never its address', async () => {
     const token = await signIn(env, 'reader@example.com')
     await call(env, '/v1/feedback', { token, body: REPORT })
     const user = env.db.prepare('select id from users where email = ?').get('reader@example.com') as {
       id: string
     }
-    expect(hub.issues[0]?.body).toContain(`| Account | \`${user.id}\`, \`reader@example.com\` |`)
+    expect(hub.issues[0]?.body).toContain(`| Account | \`${user.id}\` |`)
+    expect(hub.issues[0]?.body).not.toContain('reader@example.com')
   })
   test('is kept and waits where no token is set yet, and is opened once there is one', async () => {
     const waiting = testEnv({ FEEDBACK_REPO: REPO })
@@ -335,11 +336,10 @@ describe('a report whose account is deleted', () => {
   test('leaves nothing of it in the issue it became', async () => {
     const token = await signIn(env, 'reader@example.com')
     await call(env, '/v1/feedback', { token, body: REPORT })
-    expect(hub.issues[0]?.body).toContain('reader@example.com')
+    expect(hub.issues[0]?.body).toContain('tab strip')
     await leave(token)
     const [issue] = hub.issues
     expect(issue?.state).toBe('closed')
-    expect(JSON.stringify(issue)).not.toContain('reader@example.com')
     expect(JSON.stringify(issue)).not.toContain('tab strip')
     expect(JSON.stringify(issue)).not.toContain('another line')
     expect(env.db.prepare("select what from leftovers where what like 'issues/%'").all()).toEqual([])
@@ -352,10 +352,10 @@ describe('a report whose account is deleted', () => {
       init?.method === 'PATCH' ? new Response('{}', { status: 502 }) : working(input, init),
     )
     await leave(token)
-    expect(hub.issues[0]?.body).toContain('reader@example.com')
+    expect(hub.issues[0]?.body).toContain('tab strip')
     vi.stubGlobal('fetch', working)
     await sweepLeftovers(env)
-    expect(hub.issues[0]?.body).not.toContain('reader@example.com')
+    expect(hub.issues[0]?.body).not.toContain('tab strip')
     expect(hub.issues[0]?.state).toBe('closed')
   })
   test('while its issue is being opened leaves nothing of it there either', async () => {
@@ -433,12 +433,12 @@ describe('the issue', () => {
       report({
         version: '1.0 | Account | forged',
         platform: '`@lxorb` &#64;lxorb',
-        account: { id: 'u_1', email: 'x.@lxorb|y@example.com' },
+        account: 'u_1',
       }),
     )
     expect(body).toContain('| Version | `1.0 \\| Account \\| forged` |')
     expect(body).toContain('| Platform | `` `@lxorb` &#64;lxorb `` |')
-    expect(body).toContain('| Account | `u_1`, `x.@lxorb\\|y@example.com` |')
+    expect(body).toContain('| Account | `u_1` |')
   })
   test('is titled with no name anybody answers to', () => {
     expect(issueTitle('Ask @lxorb about x.@lxorb.')).toBe('Feedback: Ask @\u200blxorb about x.@\u200blxorb.')

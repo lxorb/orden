@@ -98,7 +98,7 @@ import {
 } from './sync-server-machines/src/api'
 import { blobs, publicBlobs, siteIcons } from './sync-server-blobs/src/api'
 import { servePublished } from './sync-server-blog/src/api'
-import { crashes, feedback, openWaitingIssues, sweepCrashes } from './sync-server-feedback/src/api'
+import { crashes, feedback, openWaitingIssues, sweepCrashes, tellReporters } from './sync-server-feedback/src/api'
 import {
   chatDoor,
   chats,
@@ -374,6 +374,7 @@ function scheduled(event: ScheduledEvent, given: Env, context: ExecutionContext)
   context.waitUntil(sweepReports(env, at))
   context.waitUntil(sweepAudit(env, at))
   context.waitUntil(sweepCrashes(env, at))
+  context.waitUntil(tellReporters(env))
   context.waitUntil(forgetExpired(env, at))
   context.waitUntil(sweepLeftovers(env))
   context.waitUntil(sweepLeaving(env, at))

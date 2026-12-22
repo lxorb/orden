@@ -18,7 +18,7 @@ export interface Report {
   platform: string
   log: string
   createdAt: number
-  account: { id: string; email: string } | null
+  account: string | null
   images?: readonly string[]
 }
 export function issueTitle(text: string): string {
@@ -52,7 +52,7 @@ function pictures(images: readonly string[] | undefined): string {
   return `${images.map((url, at) => `![Image ${String(at + 1)}](${url})`).join('\n\n')}\n\n`
 }
 export function issueBody(report: Report): string {
-  const account = report.account ? `\`${report.account.id}\`, ${cell(report.account.email)}` : 'signed out'
+  const account = report.account ? cell(report.account) : 'signed out'
   const head = `${fenced(report.text)}
 
 ${pictures(report.images)}| | |
@@ -145,14 +145,11 @@ interface Row {
   created_at: number
   issue_tries: number
   board_tries: number
-  email: string | null
 }
 async function reportOf(env: Env, id: string): Promise<Row | null> {
   return await env.DB.prepare(
-    `select f.id, f.user_id, f.text, f.version, f.platform, f.log, f.created_at,
-            f.issue_tries, f.board_tries, u.email
-       from feedback f left join users u on u.id = f.user_id
-      where f.id = ?`,
+    `select id, user_id, text, version, platform, log, created_at, issue_tries, board_tries
+       from feedback where id = ?`,
   )
     .bind(id)
     .first<Row>()
@@ -167,18 +164,30 @@ function imageUrl(env: Env, name: string): string {
   return `${env.APP_ORIGIN}/v1/feedback/images/${name}`
 }
 export type IssueState = 'open' | 'done' | 'not planned'
-export async function issueState(env: Env, number: number): Promise<IssueState | null> {
+interface Standing {
+  state?: string
+  state_reason?: string | null
+  closed_at?: string | null
+  node_id?: string
+}
+export async function read<T>(env: Env, path: (to: Github) => string): Promise<T | null> {
   const to = github(env)
   if (!to) return null
   try {
-    const response = await asked(to, `/repos/${to.repo}/issues/${String(number)}`)
-    if (!response.ok) return null
-    const issue = await response.json<{ state?: string; state_reason?: string | null }>()
-    if (issue.state === 'open') return 'open'
-    return issue.state_reason === 'not_planned' ? 'not planned' : 'done'
+    const response = await asked(to, path(to))
+    return response.ok ? await response.json<T>() : null
   } catch {
     return null
   }
+}
+export function issueOf(env: Env, number: number): Promise<Standing | null> {
+  return read(env, (to) => `/repos/${to.repo}/issues/${String(number)}`)
+}
+export async function issueState(env: Env, number: number): Promise<IssueState | null> {
+  const issue = await issueOf(env, number)
+  if (!issue) return null
+  if (issue.state === 'open') return 'open'
+  return issue.state_reason === 'not_planned' ? 'not planned' : 'done'
 }
 export async function openIssue(env: Env, id: string, at = now()): Promise<boolean> {
   const to = github(env)
@@ -199,7 +208,7 @@ export async function openIssue(env: Env, id: string, at = now()): Promise<boole
     platform: row.platform,
     log: row.log,
     createdAt: row.created_at,
-    account: row.user_id ? { id: row.user_id, email: row.email ?? 'an account since deleted' } : null,
+    account: row.user_id,
     images: await imagesOf(env, row.id),
   }
   try {
@@ -250,24 +259,13 @@ export async function openWaitingIssues(env: Env, at = now()): Promise<void> {
     .bind(at, AT_ONCE)
     .all<{ id: string; issue_number: number; issue_node: string | null; board_tries: number }>()
   for (const row of off.results) {
-    const node = row.issue_node ?? (await nodeOf(env, row.issue_number))
+    const node = row.issue_node ?? (await issueOf(env, row.issue_number))?.node_id
     if (node) await putOnBoard(env, row.id, node, row.board_tries, at)
   }
 }
 function board(env: Env): { owner: string; number: number } | null {
   const named = /^([A-Za-z0-9-]+)\/(\d+)$/.exec(env.FEEDBACK_PROJECT?.trim() ?? '')
   return named?.[1] && named[2] ? { owner: named[1], number: Number(named[2]) } : null
-}
-async function nodeOf(env: Env, number: number): Promise<string | null> {
-  const to = github(env)
-  if (!to) return null
-  try {
-    const response = await asked(to, `/repos/${to.repo}/issues/${String(number)}`)
-    if (!response.ok) return null
-    return (await response.json<{ node_id?: string }>()).node_id ?? null
-  } catch {
-    return null
-  }
 }
 async function graphql<T>(to: Github, query: string, variables: object): Promise<T> {
   const response = await asked(to, '/graphql', {

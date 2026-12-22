@@ -199,6 +199,21 @@ export function inviteMessage(invite: {
     ),
   }
 }
+export function fixedMessage(report: string, version: string, link: string) {
+  const said = oneLine(report.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, ' '))
+  const quoted = said.replace(/^(.{119}).{2,}$/u, '$1…')
+  return {
+    subject: 'Your Orden report is fixed',
+    ...letter(
+      [
+        `You wrote to us: “${quoted}”`,
+        `This is fixed in Orden ${version}. Thank you for telling us.`,
+        'You get this one email because you were signed in when you sent the report.',
+      ],
+      { label: `What is new in Orden ${version}`, href: link },
+    ),
+  }
+}
 export function requestMessage(request: { space: string; who: string; link: string }) {
   return {
     subject: oneLine(`${request.who} would like to join ${request.space}`),

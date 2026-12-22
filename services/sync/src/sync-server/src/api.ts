@@ -21,6 +21,7 @@ export {
   addressMessage,
   addressMovedMessage,
   codeMessage,
+  fixedMessage,
   forgetMailed,
   goneMessage,
   inviteMessage,

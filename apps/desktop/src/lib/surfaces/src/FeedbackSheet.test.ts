@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { render } from 'svelte/server'
 
 const { feedback } = await import('../../feedback/src/api')
+const { account } = await import('../../accounts/src/api')
 const FeedbackSheet = (await import('./FeedbackSheet.svelte')).default
 describe('the sheet', () => {
   test('asks for the words and offers pictures until a report is received', () => {
@@ -16,11 +17,19 @@ describe('the sheet', () => {
     feedback.show()
     const html = render(FeedbackSheet).body
     const told =
-      'This report includes your description, Orden’s version, your platform and the recent app log, with file paths removed.'
+      'This report includes your description and images, your account if you are signed in, Orden’s version, your platform and the recent app log, with file paths removed.'
     expect(html).toContain('We will answer every single request personally')
     expect(html).toContain('Emil and David (Orden founders)')
     expect(html).toContain(`aria-label="${told}"`)
     expect(html.split(told)).toHaveLength(2)
+  })
+  test('says a fix is mailed only to somebody signed in', () => {
+    const promise = 'We will email you when it is fixed.'
+    feedback.show()
+    expect(render(FeedbackSheet).body).not.toContain(promise)
+    account.token = 'one'
+    expect(render(FeedbackSheet).body).toContain(promise)
+    account.token = null
   })
   test('confirms a received report and links its page', () => {
     feedback.show()

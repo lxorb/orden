@@ -49,6 +49,9 @@ class Feedback {
   open = $state(false)
   received = $state<{ url: string | null } | null>(null)
   past = $state<Past[]>([])
+  get signedIn(): boolean {
+    return !!account.token
+  }
   show() {
     this.received = null
     this.past = readPast()
