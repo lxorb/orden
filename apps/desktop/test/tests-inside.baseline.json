@@ -1059,7 +1059,7 @@
   "apps/desktop/src/lib/sync-client/src/runner-hearing.test.ts": 2,
   "apps/desktop/src/lib/sync-client/src/runner-hub-store.test.ts": 25,
   "apps/desktop/src/lib/sync-client/src/runner-ids.test.ts": 2,
-  "apps/desktop/src/lib/sync-client/src/runner-local.test.ts": 13,
+  "apps/desktop/src/lib/sync-client/src/runner-local.test.ts": 12,
   "apps/desktop/src/lib/sync-client/src/runner-named.test.ts": 4,
   "apps/desktop/src/lib/sync-client/src/runner-parting.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/runner-spaces.effect.test.ts": 10,

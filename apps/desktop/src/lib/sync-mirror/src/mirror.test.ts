@@ -65,6 +65,7 @@ const fake = vi.hoisted(() => {
       disk.set(path, text(args.content))
       return Promise.resolve(undefined as T)
     }
+    if (command === 'create_folder') return Promise.resolve(undefined as T)
     if (command === 'snapshot_note') {
       const content = text(args.content)
       const kept = history.get(path) ?? []

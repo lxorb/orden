@@ -2343,7 +2343,7 @@ describe('a note another device deletes, whose file here does not read as words'
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
     const there = await device(account, 'd1')
-    await there.disk.remove(`${ROOT}/Plan.md`, 'file')
+    await there.disk.remove(`${ROOT}/Plan.md`)
     await there.engine.removed(`${ROOT}/Plan.md`)
     await there.engine.pass(SPACE)
     const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x0a])
@@ -2382,7 +2382,7 @@ describe('a note whose create waits to be sent while its file does not read as w
   test('deleted while it waits, never reaches the account', async () => {
     const { here, at, names } = await waiting()
     await here.engine.pass(SPACE)
-    await here.disk.remove(at, 'file')
+    await here.disk.remove(at)
     await here.engine.removed(at)
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)

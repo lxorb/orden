@@ -2,7 +2,7 @@ import '../../no-workspace-ports'
 import { conflictPath } from '@orden/markdown/paths'
 import { needPort, providePort, workspaceView } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { withLook } from '../../../../test/look'
+import { tokenOf, withLook } from '../../../../test/look'
 import { serveSyncStore } from '../../../../test/sync-store'
 import type { Clash } from './conflicts'
 
@@ -23,6 +23,11 @@ const invoked: { command: string; path: string }[] = []
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: withLook((command: string, args: Record<string, unknown>) => {
+    const was = args.was as { token?: string } | 'none' | undefined
+    if (command === 'write_note' && was !== undefined && was !== 'none') {
+      const now = reads.length ? reads.shift() : 'what is here'
+      if (now === null || now === undefined || was.token !== tokenOf(now)) return Promise.resolve('changed')
+    }
     invoked.push({ command, path: String(args.path) })
     if (command === 'read_note' && reads.length) {
       const read = reads.shift()
@@ -75,12 +80,11 @@ describe('a path read back out of storage', () => {
   test('is settled when a space holds it', async () => {
     held([aClash('/Work/Plan.md')])
     await record.settle(record.clashes[0]!, 'theirs')
-    expect(invoked).toEqual([
-      { command: 'read_note', path: '/Work/Plan.md' },
-      { command: 'read_note', path: '/Work/Plan.md' },
+    expect(invoked.filter(({ command }) => command !== 'read_note')).toEqual([
       { command: 'snapshot_note', path: '/Work/Plan.md' },
       { command: 'write_note', path: '/Work/Plan.md' },
     ])
+    expect(invoked[0]).toEqual({ command: 'read_note', path: '/Work/Plan.md' })
     expect(record.clashes).toHaveLength(0)
   })
   test('and the note on screen becomes the copy that was chosen', async () => {
@@ -191,12 +195,11 @@ describe('keeping both', () => {
     held([aClash('/Work/Plan.md')])
     await record.settle(record.clashes[0]!, 'both')
     const copy = conflictPath('/Work/Plan.md')
-    expect(invoked).toEqual([
-      { command: 'read_note', path: copy },
-      { command: 'read_note', path: copy },
+    expect(invoked.filter(({ command }) => command !== 'read_note')).toEqual([
       { command: 'snapshot_note', path: copy },
       { command: 'write_note', path: copy },
     ])
+    expect(invoked[0]).toEqual({ command: 'read_note', path: copy })
   })
 })
 describe('a note asked about again', () => {

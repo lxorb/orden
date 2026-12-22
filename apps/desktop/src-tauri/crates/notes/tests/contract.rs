@@ -498,6 +498,23 @@ fn a_note_left_aside_whose_name_was_taken_since_comes_back_under_a_visible_new_n
         assert_eq!(words(&dir.path().join("a 2.md")), "words", "{scan}");
     }
 }
+#[cfg(unix)]
+#[test]
+fn a_scan_that_cannot_put_a_note_back_names_the_note_and_not_its_hidden_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("a space");
+    std::fs::write(dir.path().join(".a.md.7-0.orden.aside"), "words").expect("a note left aside");
+    let may = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(dir.path(), mode).expect("the folder's mode");
+    };
+    may(0o555);
+    let said = restored(dir.path()).expect_err("nothing moves in a folder that is read only");
+    may(0o755);
+    assert!(said.contains(&dir.path().join("a.md").display().to_string()), "{said}");
+    assert!(!said.contains(".orden.aside"), "{said}");
+    assert_eq!(names(dir.path()), [".a.md.7-0.orden.aside"]);
+}
 #[test]
 fn a_note_left_aside_comes_back_whatever_process_its_name_names() {
     if as_a_taker() {

@@ -15,7 +15,7 @@ const tester = new RuleTester({
 })
 const HEAD = [
   `import { unawaited } from '@orden/contracts'`,
-  `import { invoke, invokeArriving as arrive, writeArrived } from '../src/lib/platform/src/api'`,
+  `import { invoke, invokeArriving as arrive, writeTaking } from '../src/lib/platform/src/api'`,
   `const pick = (id: number) => invoke('web_menu_pick', { id })`,
   `const later = () => pick(1)`,
   `declare const c: boolean`,
@@ -99,8 +99,8 @@ tester.run('floating-command', floatingCommand as Rule.RuleModule, {
     },
     caught(
       'a platform write, two calls deep and through its turn',
-      `async function f() {\n  void writeArrived('a.md', '')\n}`,
-      'writeArrived()',
+      `async function f() {\n  void writeTaking('a.md', '')\n}`,
+      'writeTaking()',
     ),
   ],
   valid: [

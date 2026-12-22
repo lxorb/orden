@@ -1,18 +1,18 @@
 import { absurd, type Read } from '@orden/contracts'
-export { asSeen, ChangedSince } from '@orden/contracts'
+export { ChangedSince } from '@orden/contracts'
 import type { Framed } from '@orden/sync-core'
 import type { Classify } from './classify'
 import type { Blobs } from './files'
 
 export type Route = 'prepare' | 'ops' | 'feed' | 'pull' | 'push' | 'keep'
 export type FileKind = 'file' | 'folder'
+export const UNREAD: Read = { kind: 'unread' }
 export interface Disk {
   look(path: string): Promise<Read>
   write(path: string, text: string, was: Read): Promise<void>
-  keep(path: string, text: string): Promise<void>
+  keep(path: string, text: string): Promise<unknown>
   move(from: string, to: string, kind: FileKind): Promise<void>
-  remove(path: string, kind: FileKind): Promise<void>
-  trash?(path: string): Promise<void>
+  remove(path: string, was: Read | 'folder'): Promise<void>
   mkdir(path: string): Promise<void>
   exists(path: string): Promise<boolean>
   evicted(path: string): Promise<boolean>

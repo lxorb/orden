@@ -163,15 +163,12 @@ pub(crate) fn taken_as_read(
     if same == Ok(true) {
         return Ok(Some(aside));
     }
-    crate::aside::put_back(&aside, target).map_err(|error| cannot("put back", &aside, &error))?;
+    crate::aside::put_back(&aside, target)?;
     same.map(|_| None)
 }
-pub(crate) fn put_back(aside: &Path, target: &Path, error: String) -> String {
-    match crate::aside::put_back(aside, target) {
-        Ok(back) if back == target => error,
-        Ok(back) => format!("{error}; it is now {}", back.display()),
-        Err(back) => format!("{error}; {}", cannot("put back", aside, &back)),
-    }
+pub(crate) fn put_back(aside: &Path, target: &Path, error: &str) -> String {
+    let _ = crate::aside::put_back(aside, target);
+    error.replace(&aside.display().to_string(), &target.display().to_string())
 }
 fn names(target: &Path, id: &Held, identity: Identity) -> bool {
     opened_file(target).is_ok_and(|file| held_by(&file, identity) == *id)
@@ -494,7 +491,7 @@ pub fn removed_if(target: &Path, was: &Was, identity: Identity) -> Result<Wrote<
     };
     fs::remove_file(&aside)
         .map(|()| Wrote::Landed(()))
-        .map_err(|error| put_back(&aside, target, cannot("delete", &aside, &error)))
+        .map_err(|error| put_back(&aside, target, &cannot("delete", target, &error)))
 }
 #[tauri::command]
 pub async fn rename_note(
@@ -874,6 +871,16 @@ mod tests {
                 assert_eq!(left, 1, "meddler {at}, bin {bin}: no hidden file, no bin");
             }
         }
+    }
+    #[test]
+    fn a_remove_that_fails_names_the_note_and_not_the_hidden_name_it_was_held_under() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (aside, note) = (dir.path().join(".a.md.7-0.orden.aside"), dir.path().join("a.md"));
+        fs::write(&aside, "words").expect("a note held aside");
+        fs::write(&note, "theirs").expect("a new file at the name");
+        let said = super::put_back(&aside, &note, &super::cannot("delete", &aside, &"busy"));
+        assert_eq!(said, super::cannot("delete", &note, &"busy"));
+        assert_eq!(fs::read(dir.path().join("a 2.md")).expect("the note, visible"), b"words");
     }
     #[test]
     fn a_take_that_does_not_match_and_finds_its_name_taken_puts_the_file_beside_it() {

@@ -11,8 +11,6 @@ export class ChangedSince extends Error {
     super(`${path} changed since it was read`)
   }
 }
-const lines = (text: string) => text.replace(/\r\n?/g, '\n')
-export function asSeen(now: Read, was: Read): boolean {
-  if (now.kind === 'text') return was.kind === 'text' && lines(now.text) === lines(was.text)
-  return now.kind === 'gone' && was.kind === 'gone'
-}
+export const wasOf = (read: Read): Was => (read.kind === 'gone' ? 'none' : read)
+export const sentWas = (was: Was): 'none' | { token: string | undefined } =>
+  was === 'none' ? was : { token: was.token }

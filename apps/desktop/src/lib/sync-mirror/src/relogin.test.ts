@@ -35,6 +35,8 @@ const world = vi.hoisted(() => {
       case 'write_note':
         here.disk.set(path, text(args.content))
         return answer(undefined)
+      case 'create_folder':
+        return answer(undefined)
       case 'snapshot_note':
         here.keep(path, text(args.content))
         return answer(undefined)

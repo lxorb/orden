@@ -63,6 +63,7 @@ import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/syn
 import { keepLosers, rejoin } from './rejoin'
 import { put, remove, type Change, type EntryRow } from './store'
 import { FULL, Refused } from './transport'
+import { ChangedSince } from './world'
 
 export interface Passed extends Room {
   pulled: number
@@ -750,8 +751,9 @@ async function mergeDays(core: Core, space: SpaceState) {
     }
     const theirs = await core.doc(into)
     if (!theirs || !target || core.hasPending(into) || core.isHeld(into)) continue
-    if (core.pinned.has(mine) || !(await readIn(core, space, mine))) continue
-    changes.push(...(await handedOver(core, space, mine)), ...handedOn(space, mine, into))
+    const handed = core.pinned.has(mine) ? null : await handedOver(core, space, mine)
+    if (!handed) continue
+    changes.push(...handed, ...handedOn(space, mine, into))
     const base = create.mergeable?.text ?? ''
     const remote = theirs.text()
     if (target.parent === null && carriedOwn(target.name)) {
@@ -800,19 +802,21 @@ async function mergeDays(core: Core, space: SpaceState) {
     await core.commit(changes)
   }
 }
-async function readIn(core: Core, space: SpaceState, mine: string): Promise<boolean> {
-  const path = space.entries.get(mine)?.local_path
-  if (!path) return true
-  const full = core.world.join(space.row.root, path)
-  const seen = await core.world.disk.look(full)
-  if (seen.kind !== 'text') return seen.kind === 'gone'
-  return (await core.world.digest(unixLines(seen.text))) === space.entries.get(mine)?.written_hash
-}
-async function handedOver(core: Core, space: SpaceState, mine: string): Promise<Change[]> {
+async function handedOver(core: Core, space: SpaceState, mine: string): Promise<Change[] | null> {
   const path = space.entries.get(mine)?.local_path
   if (path) {
     const full = core.world.join(space.row.root, path)
-    if (await core.world.disk.exists(full)) await core.world.disk.remove(full, 'file')
+    const seen = await core.world.disk.look(full)
+    if (seen.kind === 'unread') return null
+    if (seen.kind === 'text') {
+      if ((await core.world.digest(unixLines(seen.text))) !== space.entries.get(mine)?.written_hash) return null
+      try {
+        await core.world.disk.remove(full, seen)
+      } catch (error) {
+        if (error instanceof ChangedSince) return null
+        throw error
+      }
+    }
   }
   space.entries.delete(mine)
   return [remove('entries', mine), ...core.forgetChanges(mine)]

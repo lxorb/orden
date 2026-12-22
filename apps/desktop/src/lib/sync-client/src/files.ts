@@ -442,7 +442,8 @@ function folderPath(path: string): string {
 async function readOnlyHere(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
   const path = entry.local_path
   try {
-    await core.world.disk.remove(core.world.join(space.row.root, path), 'file')
+    const full = core.world.join(space.row.root, path)
+    await core.world.disk.remove(full, await core.world.disk.look(full))
   } catch {
     core.touched.add(entry.id)
     return false

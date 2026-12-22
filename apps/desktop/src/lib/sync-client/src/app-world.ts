@@ -7,9 +7,12 @@ import {
   deviceName,
   iCloud,
   isPictureCopy,
+  keepVersion,
   onDisk,
+  removedOver,
   turnsAt,
   type Turn,
+  writeArrivedOver,
 } from '../../platform/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
@@ -20,8 +23,8 @@ import { spaceThere } from './root-there'
 import { invoke, isDesktop, isNative, joinPath, platform, remote } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
-import type { Read } from '@orden/contracts'
-import { asSeen, ChangedSince, type Disk, type FileKind, type World } from './world'
+import { wasOf, type Read } from '@orden/contracts'
+import type { Disk, FileKind, World } from './world'
 
 export interface Telling {
   holdingWrites(from: string, run: () => Promise<void>, stalled: () => Promise<void>): Promise<void>
@@ -63,40 +66,24 @@ function diskOf(telling: Telling): Disk {
       },
       () => Promise.reject(new Error(`${path} has a write that has not answered`)),
     )
-  const trashing = (path: string, kind: FileKind, turn: Turn) =>
-    turn.write(() =>
-      invoke<{ id: string }>('trash_item', {
-        path,
-        kind: kind === 'folder' ? 'folder' : 'note',
-        alone: true,
-        arrived: true,
-      }),
-    )
   return {
     look,
     async write(path, text, was) {
       await into(telling, path)
-      const fresh = !(await stamped(path))
-      await invoke('create_folder', { path: parentOf(path), arrived: true }).catch(() => undefined)
       await acting(
         path,
         [],
         async (turn) => {
-          if (!asSeen(await look(path), was)) throw new ChangedSince(path)
-          await turn.write(() => invoke('write_note', { path, content: text, arrived: true }))
+          await turn.write(() => writeArrivedOver(path, text, wasOf(was), raw()))
           telling.said?.(path, text)
         },
         () => {
           links.noteSaved(path, text, true)
-          telling.written(path, fresh)
+          telling.written(path, was.kind === 'gone')
         },
       )
     },
-    keep: (path, text) =>
-      invoke('snapshot_note', { path, content: text }).then(
-        () => undefined,
-        () => undefined,
-      ),
+    keep: keepVersion,
     async move(from, to, kind) {
       await into(telling, to)
       await invoke('create_folder', { path: parentOf(to), arrived: true }).catch(() => undefined)
@@ -111,30 +98,15 @@ function diskOf(telling: Telling): Disk {
         () => telling.moved(from, to, kind),
       )
     },
-    async remove(path, kind) {
+    async remove(path, was) {
+      const kind = was === 'folder' ? was : 'file'
+      const to = syncDeletes(path, kind) ? 'gone' : 'bin'
       await into(telling, path)
       await acting(
         path,
         [],
-        async (turn) => {
-          const found = kind === 'file' ? await look(path) : null
-          if (found?.kind === 'text' && found.text.trim()) {
-            await invoke('snapshot_note', { path, content: found.text }).catch(() => undefined)
-          }
-          if (!syncDeletes(path, kind) || found?.kind === 'unread') return (await trashing(path, kind, turn)).id
-          await turn.write(() => invoke('delete_note', { path }))
-          return undefined
-        },
-        (back) => (back === undefined ? telling.gone(path, kind) : telling.gone(path, kind, back)),
-      )
-    },
-    trash: async (path) => {
-      await into(telling, path)
-      await acting(
-        path,
-        [],
-        (turn) => trashing(path, 'file', turn),
-        ({ id }) => telling.gone(path, 'file', id),
+        (turn) => turn.write(() => removedOver(path, was, to, { alone: true, arrived: true })),
+        (binned) => (binned ? telling.gone(path, kind, binned.id) : telling.gone(path, kind)),
       )
     },
     async mkdir(path) {
@@ -196,13 +168,10 @@ async function listedAll(root: string): Promise<{ path: string; dir: boolean }[]
   const kept = await (await keptMounts()).listedUnder(root)
   if (kept) return kept
   if (isDesktop()) {
-    const all = await scanSpace(root).catch(() => null)
-    if (all) {
-      return all.flatMap((one) => {
-        const path = inside(one.path)
-        return path === null ? [] : [{ path, dir: one.dir }]
-      })
-    }
+    return (await scanSpace(root)).flatMap((one) => {
+      const path = inside(one.path)
+      return path === null ? [] : [{ path, dir: one.dir }]
+    })
   }
   const tree = await invoke<Listed>('read_tree', {
     root,

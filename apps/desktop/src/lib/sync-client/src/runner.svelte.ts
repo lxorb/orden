@@ -12,8 +12,8 @@ import {
   type Said,
   windows,
   isRecord,
-  invokeArriving,
-  writeArrived,
+  saidElsewhere,
+  writeArrivedOver,
 } from '../../platform/src/api'
 import { isAside, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/src/api'
 import { type HoldCheck, spend } from '@orden/sync-core'
@@ -790,7 +790,10 @@ class Runner {
           if (!space || account().lockedSpaces?.includes(id)) return
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            if (!(await localFirst(engine.core, space, carried))) return
+            if (!(await localFirst(engine.core, space, carried))) {
+              offline = true
+              return
+            }
             await engine.core.commit([...engine.core.firstDone(id), carriedGone(space.row.root)])
             this.watched?.follow()
             this.watched?.caughtUp(id)
@@ -986,9 +989,7 @@ class Runner {
         void revived(path, (one) => this.tracked(one)?.id, roots).catch(() => undefined)
       }
     },
-    said: (path, text) => {
-      if (!windows.alone) windows.say('words', { path, text })
-    },
+    said: saidElsewhere,
   }
   private treeTimer: ReturnType<typeof setTimeout> | undefined
   private treeStale() {
@@ -1951,6 +1952,5 @@ function pageNotes(engine: Engine): Carried[] {
   return out
 }
 providePort('writes.arrived', {
-  now: (path, content) => invokeArriving('write_note', { path, content, arrived: true }),
-  inTurn: writeArrived,
+  now: writeArrivedOver,
 })

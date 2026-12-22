@@ -15,7 +15,7 @@ vi.mock('./windows', () => ({
   oneWriteAt: (_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<unknown>) =>
     run({ write: (work) => work() }),
 }))
-const { hearNoteWrites, writeArrived, writeInTurn, writeTaking } = await import('./note-files')
+const { hearNoteWrites, writeArrivedOver, writeInTurn, writeTaking } = await import('./note-files')
 afterEach(() => {
   order.length = 0
   sent.was.length = 0
@@ -38,6 +38,15 @@ describe('a note written over what was read', () => {
     deaf()
     expect(order).toEqual(['write_note /s/a.md'])
   })
+  test('that arrived hands its read on as well, makes a folder only where no file was seen, and nobody hears it', async () => {
+    const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
+    await writeArrivedOver('/s/a.md', 'theirs', { kind: 'text', text: 'mine', token: 't1' })
+    sent.answer = 'changed'
+    await expect(writeArrivedOver('/s/a.md', 'theirs', 'none')).rejects.toBeInstanceOf(ChangedSince)
+    deaf()
+    expect(sent.was).toEqual([{ token: 't1' }, 'none'])
+    expect(order).toEqual(['write_note /s/a.md arrived', 'create_folder /s arrived', 'write_note /s/a.md arrived'])
+  })
 })
 describe('a note the app writes', () => {
   test('is heard once it is on the disk, so sync learns of it where no watcher runs', async () => {
@@ -46,12 +55,6 @@ describe('a note the app writes', () => {
     await writeTaking('/s/Tasks.md', '- [x] done')
     deaf()
     expect(order).toEqual(['write_note /s/Plan.md', 'heard /s/Plan.md', 'write_note /s/Tasks.md', 'heard /s/Tasks.md'])
-  })
-  test('is not heard when sync itself wrote what arrived', async () => {
-    const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
-    await writeArrived('/s/Plan.md', 'theirs')
-    deaf()
-    expect(order).toEqual(['write_note /s/Plan.md arrived'])
   })
   test('is heard by nobody once the ear went away, and a newer ear outlives an older one', async () => {
     const first = hearNoteWrites((path) => order.push(`first ${path}`))

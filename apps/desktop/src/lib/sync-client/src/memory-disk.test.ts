@@ -44,7 +44,7 @@ describe('the memory disk removes a file as the app does (app-world.ts remove)',
     await disk.writeBytes('/s/Latin.md', latin)
     await disk.writeBytes('/s/cat.png', picture)
     await disk.mkdir('/s/Old')
-    for (const path of ['/s/Plan.md', '/s/Latin.md', '/s/cat.png']) await disk.remove(path, 'file')
+    for (const path of ['/s/Plan.md', '/s/Latin.md', '/s/cat.png']) await disk.remove(path, await disk.look(path))
     await disk.remove('/s/Old', 'folder')
     expect(disk.kept).toEqual([{ path: '/s/Plan.md', text: '# Plan\n' }])
     expect(disk.trashed.map((gone) => [gone.path, gone.bytes])).toEqual([
@@ -87,6 +87,6 @@ describe('the memory disk looks at a file as read_note and file_there do (notes.
   })
   test('refuses to remove what is not there, as delete_note and trash_item do', async () => {
     const disk = new MemoryDisk()
-    await expect(disk.remove('/s/Gone.md', 'file')).rejects.toThrow('nothing is at /s/Gone.md')
+    await expect(disk.remove('/s/Gone.md', { kind: 'gone' })).rejects.toThrow('nothing is at /s/Gone.md')
   })
 })

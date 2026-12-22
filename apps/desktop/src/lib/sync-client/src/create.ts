@@ -464,8 +464,9 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
   }
   for (const copy of copies) {
     if (homeOf(copy.at) !== copy.at) continue
-    if (!(await core.world.disk.exists(full(copy.at)))) continue
-    await core.world.disk.remove(full(copy.at), copy.kind === 'folder' ? 'folder' : 'file').catch(() => undefined)
+    const seen = await core.world.disk.look(full(copy.at))
+    if (seen.kind === 'gone') continue
+    await core.world.disk.remove(full(copy.at), copy.kind === 'folder' ? copy.kind : seen).catch(() => undefined)
     await leftBehind(space, core.world.disk, full, folderOf(copy.at))
   }
   const now = space.shown().entries.get(id)

@@ -1,7 +1,7 @@
 import { shownPath } from '@orden/markdown/shown'
 import { rowName, shownName } from '../../platform/src/api'
 import type { Core } from './core'
-import { ChangedSince } from './world'
+import { ChangedSince, UNREAD } from './world'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
 import { isUnknown, type SpaceState } from './places'
@@ -115,7 +115,6 @@ export async function setAside(
   const disk = core.world.disk
   const full = core.world.join(space.row.root, path)
   try {
-    if (!disk.trash) throw new Error('this disk has no Recently deleted')
     const seen = await disk.look(full)
     const was = seen.kind === 'text' ? seen.text : null
     if (seen.kind === 'unread') await disk.keep(full, text)
@@ -123,7 +122,7 @@ export async function setAside(
       if (was?.trim()) await disk.keep(full, was)
       await disk.write(full, text, seen)
     }
-    await disk.trash(full)
+    await disk.remove(full, UNREAD)
     await disk.write(full, theirs, { kind: 'gone' })
     readOnlyMoved(core, path)
   } catch {

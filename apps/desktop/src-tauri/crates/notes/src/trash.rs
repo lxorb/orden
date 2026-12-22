@@ -80,7 +80,7 @@ pub fn binned(
     let into = trash_in(base).and_then(|dir| taken(&dir, out, &entry).map(|held| (dir, held)));
     let (dir, held) = match (into, &aside) {
         (Ok(into), _) => into,
-        (Err(error), Some(aside)) => return Err(put_back(aside, source, error)),
+        (Err(error), Some(aside)) => return Err(put_back(aside, source, &error)),
         (Err(error), None) => return Err(error),
     };
     kept(&dir, source, &held, entry).map(Wrote::Landed)

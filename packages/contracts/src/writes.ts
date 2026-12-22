@@ -1,3 +1,5 @@
+import type { Was } from './reads'
+
 export type WriteRefusal = 'read' | 'unguarded' | 'unclear'
 const SAID: Record<WriteRefusal, (path: string) => string> = {
   read: (path) => `${path} is in a space shared to read`,
@@ -18,8 +20,7 @@ export interface WriteGate {
   holdsSpaceAt(path: string): boolean
 }
 export interface ArrivedWrites {
-  now(path: string, content: string): Promise<unknown>
-  inTurn(path: string, content: string): Promise<unknown>
+  now(path: string, content: string, was: Was): Promise<unknown>
 }
 export interface WritePorts {
   readonly 'writes.gate': WriteGate

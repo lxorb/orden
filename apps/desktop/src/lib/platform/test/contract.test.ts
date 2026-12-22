@@ -593,9 +593,9 @@ function underSources(): string[] {
     .filter((file) => !file.includes(`${sep}test${sep}`))
 }
 const SYNC = ['sync-client/src', 'sync-mirror/src'].map((one) => join(LIB, one))
-const LANE = /\b(invokeArriving|writeArrived)\b/
+const LANE = /\b(invokeArriving|writeArrivedOver|removedOver)\b/
 const GATED_WRITERS =
-  /import\s*\{[^}]*\b(invoke|writeTaking|writeInTurn|writeNoteNew|writeFile|writeBytes|writeIfAbsent|writeNewNote|writeFresh|saveAsset|copyPath|writeHighlights)\b[^}]*\}\s*from\s*'[./]*(platform|file-writes)\/src\/api'/
+  /import\s*\{[^}]*\b(invoke|writeTaking|writeInTurn|writeNoteOver|writeNoteMade|writeNoteNew|writeFile|writeBytes|writeIfAbsent|writeNewNote|writeFresh|saveAsset|copyPath|writeHighlights)\b[^}]*\}\s*from\s*'[./]*(platform|file-writes)\/src\/api'/
 const OPEN: WriteGate = { refuses: () => null, holdsSpaceAt: () => false }
 const READ_ONLY: WriteGate = {
   refuses: (path) => (path.startsWith('/Shared/') ? 'read' : null),
@@ -742,6 +742,10 @@ describe('a write into a space asks the one gate first', () => {
     expect(taking).toEqual([])
     const gated = SYNC.flatMap(sources).filter((file) => GATED_WRITERS.test(readFileSync(file, 'utf8')))
     expect(gated).toEqual([])
+    const sending = SYNC.flatMap(sources).filter((file) =>
+      /write_note|delete_note|trash_item/.test(readFileSync(file, 'utf8')),
+    )
+    expect(sending).toEqual([])
   })
   test('the app is reached past the gate only by the files named here, each for its reason, and those that write into no space send no write command that way', () => {
     const past: Record<string, { why: string; writes: boolean }> = {

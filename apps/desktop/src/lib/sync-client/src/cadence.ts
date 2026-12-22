@@ -23,8 +23,8 @@ export interface Moment {
 }
 export function nextPassIn(at: Moment, spread = Math.random()): number {
   if (at.waiting && at.online) return NUDGE
+  if (!at.online || at.failed) return retryIn(at, spread)
   if (at.local && !at.waiting) return HIDDEN_FALLBACK
-  if (!at.online) return retryIn(at, spread)
   if (at.hubOpen) return at.hidden ? HIDDEN_FALLBACK : FALLBACK
   return at.hidden ? pollDelay(at.quiet, true) : ONLINE_POLL
 }

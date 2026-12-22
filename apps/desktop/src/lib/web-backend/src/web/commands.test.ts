@@ -26,6 +26,13 @@ vi.mock('../../../platform/src/api', async (load) => ({
 }))
 vi.mock('./store', () => ({
   KEEP: '.keep',
+  swap: (path: string, seen: { content?: string } | null, next: { content?: string } | null) => {
+    const row = disk.files.get(path)
+    if ((row?.content ?? null) !== (seen?.content ?? null)) return Promise.resolve(false)
+    if (next?.content === undefined) disk.files.delete(path)
+    else disk.files.set(path, { path, content: next.content, created: row?.created ?? 0, modified: 0 })
+    return Promise.resolve(true)
+  },
   treeAt: () => null,
   trees: () => [],
   keepsOwnRows: () => true,
@@ -1373,6 +1380,13 @@ describe('a note kept away', () => {
     await webInvoke('write_note', { path: '/Notes/Plan.md', content: 'Ship Monday', arrived: true })
     expect(disk.files.get('/Notes/Plan.md')?.content).toBe('Ship Monday')
     expect(asked).toEqual([])
+  })
+  test('is something there for a write that saw nothing, but not for the engine, whose own look sees no file', async () => {
+    away()
+    const over = { path: '/Notes/Plan.md', content: 'Ship Friday', was: 'none', arrived: true }
+    expect(await webInvoke('write_note', over)).toBe('changed')
+    expect(await webInvoke('write_note', { ...over, raw: true })).toBeNull()
+    expect(disk.files.get('/Notes/Plan.md')?.content).toBe('Ship Friday')
   })
   test('is fetched before the folder holding it goes to Recently deleted, and offline the folder stays', async () => {
     const offline = { yes: true }

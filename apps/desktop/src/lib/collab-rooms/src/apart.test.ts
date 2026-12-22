@@ -12,7 +12,7 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     wrote.push({ command, path: text(args.path), content: text(args.content) })
     if (command === 'read_note') return Promise.reject(new Error('no such file'))
-    if (command === 'file_there') return Promise.resolve(odd.has(text(args.path)))
+    if (command === 'file_there') return Promise.resolve(odd.has(text(args.path)) && 'odd bytes')
     if (command === 'trash_item') odd.delete(text(args.path))
     return Promise.resolve(undefined)
   }),
@@ -35,11 +35,10 @@ describe('a device and the room that each wrote while apart', () => {
     ])
     expect(record.clashes).toEqual([])
   })
-  test("sets a file that will not read under the room's copy's name aside before writing there (lxorb/orden-issues#2240)", async () => {
+  test("writes over a file that will not read under the room's copy's name only as read, which the backend sets aside first (lxorb/orden-issues#2240)", async () => {
     odd.add(conflictPath(NOTE.path))
     expect(await apart('both', NOTE, THEIRS)).toBe('offer')
     expect(wrote.filter((one) => one.command !== 'read_note' && one.command !== 'file_there')).toEqual([
-      { command: 'trash_item', path: conflictPath(NOTE.path), content: '' },
       { command: 'write_note', path: conflictPath(NOTE.path), content: THEIRS },
     ])
   })

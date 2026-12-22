@@ -2,7 +2,7 @@ import { nameKey, syncDeletes } from '@orden/sync-core'
 import { iCloud, isReserved } from '../../platform/src/api'
 import { folderOf, nameOf } from './places'
 import type { Read } from '@orden/contracts'
-import { asSeen, ChangedSince, type Disk, type FileKind, type World } from './world'
+import { ChangedSince, type Disk, type World } from './world'
 
 const bare = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
 function settled<T>(run: () => T): Promise<T> {
@@ -28,9 +28,11 @@ export class MemoryDisk implements Disk {
   readBytes(path: string): Promise<Uint8Array | null> {
     return settled(() => this.bytes.get(this.found(path) ?? path) ?? null)
   }
+  private readonly ids = new Map<string, number>()
+  private made = 0
   writeBytes(path: string, bytes: Uint8Array): Promise<void> {
     return settled(() => {
-      const at = this.filePlace(path)
+      const at = this.placed(path)
       this.files.delete(at)
       this.bytes.set(at, bytes)
     })
@@ -39,24 +41,39 @@ export class MemoryDisk implements Disk {
     return settled(() => this.files.get(this.found(path) ?? path) ?? null)
   }
   look(path: string): Promise<Read> {
-    return settled(() => {
-      const at = this.found(path) ?? path
-      const bytes = this.bytes.get(at)
-      const text = this.files.get(at) ?? (bytes ? wordsOf(bytes) : null)
-      if (text !== null) return { kind: 'text', text: text.replace(/^\uFEFF/, '') }
-      return bytes || this.folders.has(at) ? { kind: 'unread' } : { kind: 'gone' }
-    })
+    return settled(() => this.lookNow(path))
   }
-  async write(path: string, text: string, was: Read): Promise<void> {
-    if (!asSeen(await this.look(path), was)) throw new ChangedSince(path)
-    return this.typed(path, text)
+  private lookNow(path: string): Read {
+    const at = this.found(path) ?? path
+    const bytes = this.bytes.get(at)
+    const raw = this.files.get(at)
+    const text = raw ?? (bytes ? wordsOf(bytes) : null)
+    const token = `${String(this.ids.get(at))}:${raw ?? bytes?.join(',') ?? ''}`
+    if (text !== null) return { kind: 'text', text: text.replace(/^\uFEFF/, ''), token }
+    if (bytes) return { kind: 'unread', token }
+    return this.folders.has(at) ? { kind: 'unread' } : { kind: 'gone' }
+  }
+  write(path: string, text: string, was: Read): Promise<void> {
+    return settled(() => {
+      const now = this.lookNow(path)
+      const read = was.kind === 'gone' ? now.kind === 'gone' : now.kind !== 'gone' && now.token === was.token
+      if (!read || (was.kind !== 'gone' && was.token === undefined)) throw new ChangedSince(path)
+      if (now.kind === 'unread') this.bin(this.found(path) ?? path)
+      this.typedNow(path, text)
+    })
   }
   typed(path: string, text: string): Promise<void> {
-    return settled(() => {
-      const at = this.filePlace(path)
-      this.bytes.delete(at)
-      this.files.set(at, text)
-    })
+    return settled(() => this.typedNow(path, text))
+  }
+  private typedNow(path: string, text: string) {
+    const at = this.placed(path)
+    this.bytes.delete(at)
+    this.files.set(at, text)
+  }
+  private placed(path: string): string {
+    const at = this.filePlace(path)
+    if (!this.files.has(at) && !this.bytes.has(at)) this.ids.set(at, ++this.made)
+    return at
   }
   readonly kept: { path: string; text: string }[] = []
   keep(path: string, text: string): Promise<void> {
@@ -79,7 +96,7 @@ export class MemoryDisk implements Disk {
     this.legal(target)
     const moved = (path: string) =>
       path === source || path.startsWith(`${source}/`) ? `${target}${path.slice(source.length)}` : null
-    for (const held of [this.files, this.bytes] as Map<string, unknown>[]) {
+    for (const held of [this.files, this.bytes, this.ids] as Map<string, unknown>[]) {
       for (const [path, what] of [...held]) {
         const next = moved(path)
         if (next === null) continue
@@ -95,34 +112,28 @@ export class MemoryDisk implements Disk {
     }
   }
   readonly trashed: { path: string; text: string; bytes?: Uint8Array }[] = []
-  trash(path: string): Promise<void> {
-    return settled(() => {
-      const at = this.found(path) ?? path
-      if (!this.files.has(at) && !this.bytes.has(at)) throw new Error(`nothing is at ${path}`)
-      this.bin(at)
-    })
-  }
   private bin(at: string) {
     const bytes = this.bytes.get(at)
     this.trashed.push({ path: at, text: this.files.get(at) ?? '', ...(bytes ? { bytes } : {}) })
     this.removeNow(at)
   }
-  remove(path: string, kind?: FileKind): Promise<void> {
+  remove(path: string, was?: Read | 'folder'): Promise<void> {
     return settled(() => {
       const at = this.found(path) ?? path
-      const text = this.files.get(at)
-      const folder = kind === 'folder' || (kind === undefined && this.folders.has(at))
-      if (text === undefined && !this.bytes.has(at) && !this.folders.has(at)) throw new Error(`nothing is at ${path}`)
-      if (text?.trim()) this.kept.push({ path: at, text })
-      if (!syncDeletes(at, folder ? 'folder' : 'file') || (!folder && text === undefined && this.bytes.has(at))) {
-        this.bin(at)
-      } else this.removeNow(at)
+      const now = this.lookNow(path)
+      if (now.kind === 'gone') throw new Error(`nothing is at ${path}`)
+      const read = was === undefined || was === 'folder' ? now : was
+      const unjudged = read.kind === 'unread' && read.token === undefined
+      if (read.kind === 'gone' || (!unjudged && read.token !== now.token)) throw new ChangedSince(path)
+      if (read.kind === 'text' && read.text.trim()) this.kept.push({ path: at, text: read.text })
+      if (read.kind === 'unread' || !syncDeletes(at, 'file')) this.bin(at)
+      else this.removeNow(at)
     })
   }
   private removeNow(path: string) {
     const at = this.found(path) ?? path
     const inside = (one: string) => one === at || one.startsWith(`${at}/`)
-    for (const held of [this.files, this.bytes] as Map<string, unknown>[]) {
+    for (const held of [this.files, this.bytes, this.ids] as Map<string, unknown>[]) {
       for (const one of [...held.keys()]) if (inside(one)) held.delete(one)
     }
     for (const one of [...this.folders]) if (inside(one)) this.folders.delete(one)

@@ -187,7 +187,7 @@ export class HeldList implements HeldNotes {
       entry.written_hash = entry.file_key
       core.touched.add(entry.id)
     } else if (answer === 'theirs') {
-      if (entry.local_path) await core.world.disk.remove(full, 'file')
+      if (entry.local_path) await core.world.disk.remove(full, await core.world.disk.look(full))
     } else {
       const path = await copyPath(core, space, entry.name, folderOf(entry.local_path))
       await core.world.disk.move(full, core.world.join(space.row.root, path), 'file')

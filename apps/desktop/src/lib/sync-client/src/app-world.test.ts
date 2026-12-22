@@ -1,7 +1,7 @@
-import { withLook } from '../../../../test/look'
+import { tokenOf, withLook } from '../../../../test/look'
 import '../../sync-ports'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { providePort, WriteRefused } from '@orden/contracts'
+import { providePort, type Read, WriteRefused } from '@orden/contracts'
 
 const notes = new Map<string, string>()
 const renames: Record<string, unknown>[] = []
@@ -12,18 +12,30 @@ const trees = new Map<string, unknown>()
 const deleted: string[] = []
 const saved: unknown[][] = []
 const rootIs: { there: boolean; mounted: boolean | null } = { there: true, mounted: false }
-const host = { native: false, unsure: false }
+const host = { native: false, desktop: false, unsure: false, full: false }
+const made: string[] = []
 vi.mock('../../platform/src/tauri', () => ({
   get isNative() {
     return host.native
   },
-  isDesktop: false,
+  get isDesktop() {
+    return host.desktop
+  },
   platform: () => 'web',
   joinPath: (dir: string, name: string) => `${dir}/${name}`,
   invoke: withLook((command: string, args?: { path?: string; from?: string; to?: string; raw?: boolean }) => {
     const path = args?.path ?? ''
     if (['read_note', 'file_there', 'path_exists'].includes(command)) asked.push({ command, raw: args?.raw })
-    if (command === 'create_folder') return Promise.resolve()
+    const was = (args as { was?: 'none' | { token?: string } } | undefined)?.was
+    if (was !== undefined && ['write_note', 'delete_note', 'trash_item'].includes(command)) {
+      const now = notes.get(path)
+      const held =
+        was === 'none'
+          ? now === undefined && !unreadable.has(path)
+          : now !== undefined && was.token !== undefined && was.token === tokenOf(now)
+      if (!held) return Promise.resolve('changed')
+    }
+    if (command === 'create_folder') return Promise.resolve(void made.push(path))
     if (command === 'write_note') {
       notes.set(path, (args as { content: string }).content)
       return Promise.resolve()
@@ -81,6 +93,7 @@ vi.mock('../../platform/src/tauri', () => ({
       unreadable.delete(path)
       return Promise.resolve()
     }
+    if (command === 'snapshot_note' && !host.full) return Promise.resolve()
     if (command === 'read_note' && notes.has(path)) return Promise.resolve(notes.get(path))
     return Promise.reject(new Error(`nothing at ${path}`))
   }),
@@ -91,7 +104,7 @@ vi.mock('../../link-index/src/api', () => ({
 }))
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
-  scanSpace: () => Promise.resolve([]),
+  scanSpace: () => Promise.reject(new Error('could not put back /s/.Plan.md.7-0.orden.aside')),
 }))
 const { appWorld } = await import('./app-world')
 const GONE = { kind: 'gone' } as const
@@ -107,7 +120,20 @@ beforeEach(() => {
   unreadable.clear()
   deleted.length = 0
   host.native = false
+  host.desktop = false
   host.unsure = false
+  host.full = false
+  made.length = 0
+})
+test('a space whose scan fails on the desktop has no listing, so a note held aside is never taken for one that is missing', async () => {
+  host.desktop = true
+  trees.set('/s', { path: '/s', is_dir: true, children: [] })
+  try {
+    const listing = appWorld(() => null, {} as Parameters<typeof appWorld>[1]).list?.('/s')
+    await expect(listing).rejects.toThrow('could not put back')
+  } finally {
+    trees.clear()
+  }
 })
 describe('one look at a file, for sync and for everyone else', () => {
   for (const native of [true, false]) {
@@ -272,9 +298,15 @@ describe('a highlighted PDF another device turned into its notebook', () => {
       gone: () => Promise.resolve(),
     } as unknown as Parameters<typeof appWorld>[1]
     const { disk } = appWorld(() => null, telling)
-    await disk.remove('/s/T.pdf', 'file')
+    await disk.remove('/s/T.pdf', await disk.look('/s/T.pdf'))
     await disk.move('/s/T.pdf.highlights.json', '/s/T.pages.pdf.highlights.json', 'file')
-    expect(trashed.at(-1)).toEqual({ path: '/s/T.pdf', kind: 'note', alone: true, arrived: true })
+    expect(trashed.at(-1)).toEqual({
+      path: '/s/T.pdf',
+      kind: 'note',
+      alone: true,
+      arrived: true,
+      was: { token: tokenOf('%PDF') },
+    })
     expect(notes.get('/s/T.pages.pdf.highlights.json')).toBe('{"version":1}')
   })
 })
@@ -289,7 +321,8 @@ describe('a file another device deleted', () => {
         return Promise.resolve()
       },
     } as unknown as Parameters<typeof appWorld>[1]
-    await appWorld(() => null, telling).disk.remove('/s/Scan.pdf', 'file')
+    const { disk } = appWorld(() => null, telling)
+    await disk.remove('/s/Scan.pdf', await disk.look('/s/Scan.pdf'))
     expect(gone).toEqual([['/s/Scan.pdf', 'file', 'trash:/s/Scan.pdf']])
   })
 })
@@ -349,17 +382,24 @@ describe('a note removed for good', () => {
     const { disk } = appWorld(() => null, telling)
     unreadable.add('/s/Latin.md')
     host.unsure = true
-    await disk.remove('/s/Latin.md', 'file')
+    await disk.remove('/s/Latin.md', await disk.look('/s/Latin.md'))
     expect(deleted).toEqual([])
     expect(trashed).toEqual([{ path: '/s/Latin.md', kind: 'note', alone: true, arrived: true }])
   })
   test('is removed when it reads, and goes to Recently deleted as it is when it does not', async () => {
     const { disk } = appWorld(() => null, telling)
-    await disk.remove('/s/Plan.md', 'file')
+    await disk.remove('/s/Plan.md', await disk.look('/s/Plan.md'))
     unreadable.add('/s/Latin.md')
-    await disk.remove('/s/Latin.md', 'file')
+    await disk.remove('/s/Latin.md', await disk.look('/s/Latin.md'))
     expect(deleted).toEqual(['/s/Plan.md'])
     expect(trashed).toEqual([{ path: '/s/Latin.md', kind: 'note', alone: true, arrived: true }])
+  })
+  test('goes to Recently deleted when no version of its words could be kept', async () => {
+    const { disk } = appWorld(() => null, telling)
+    host.full = true
+    await disk.remove('/s/Plan.md', await disk.look('/s/Plan.md'))
+    expect(deleted).toEqual([])
+    expect(trashed.map((one) => one.path)).toEqual(['/s/Plan.md'])
   })
 })
 describe('a space whose folder is not there', () => {
@@ -378,7 +418,7 @@ describe('a space whose folder is not there', () => {
     await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow(refused)
     await expect(disk.mkdir('/s/Trip')).rejects.toThrow(refused)
     await expect(disk.move('/s/Plan.md', '/s/Moved.md', 'file')).rejects.toThrow(refused)
-    await expect(disk.remove('/s/Plan.md', 'file')).rejects.toThrow(refused)
+    await expect(disk.remove('/s/Plan.md', await disk.look('/s/Plan.md'))).rejects.toThrow(refused)
     await expect(blobs?.write('/s/cat.png', new Uint8Array([1])) ?? Promise.resolve()).rejects.toThrow(refused)
     expect([...notes.keys()]).toEqual(['/s/Plan.md'])
     rootIs.there = true
@@ -410,16 +450,54 @@ describe('a write by sync', () => {
     expect(told).toEqual([])
   })
   test('does not write over a file that will not read now', async () => {
+    const seen = await disk.look('/s/Plan.md')
     notes.delete('/s/Plan.md')
     unreadable.add('/s/Plan.md')
+    await expect(disk.write('/s/Plan.md', 'from there\n', seen)).rejects.toMatchObject({ name: 'ChangedSince' })
+    expect(notes.has('/s/Plan.md')).toBe(false)
+  })
+  test('writes a file that is still what the engine saw, and looks at it no second time', async () => {
+    const seen = await disk.look('/s/Plan.md')
+    asked.length = 0
+    await disk.write('/s/Plan.md', 'from there\n', seen)
+    expect(notes.get('/s/Plan.md')).toBe('from there\n')
+    expect(asked.filter((one) => one.command === 'read_note' && one.raw !== undefined)).toEqual([])
+  })
+  test('hands the backend the token of what the engine saw, and takes its "changed" as a change since', async () => {
+    const seen = await disk.look('/s/Plan.md')
+    notes.set('/s/Plan.md', '# Plan\nwritten by another program\n')
+    told.length = 0
+    await expect(disk.write('/s/Plan.md', 'from there\n', seen)).rejects.toMatchObject({ name: 'ChangedSince' })
+    expect(notes.get('/s/Plan.md')).toBe('# Plan\nwritten by another program\n')
+    expect(told).toEqual([])
+  })
+  test('makes the folder of a note that is not there, and never one for a note whose folder went since it was read', async () => {
+    const seen = await disk.look('/s/Plan.md')
+    notes.delete('/s/Plan.md')
+    await expect(disk.write('/s/Plan.md', 'from there\n', seen)).rejects.toMatchObject({ name: 'ChangedSince' })
+    expect(made).toEqual([])
+    await disk.write('/s/Trip/New.md', 'from there\n', GONE)
+    expect(made).toEqual(['/s/Trip'])
+  })
+  test('a read that carries no token never writes over the file', async () => {
     await expect(disk.write('/s/Plan.md', 'from there\n', { kind: 'text', text: '# Plan\n' })).rejects.toMatchObject({
       name: 'ChangedSince',
     })
-    expect(notes.has('/s/Plan.md')).toBe(false)
+    expect(notes.get('/s/Plan.md')).toBe('# Plan\n')
   })
-  test('writes a file that is still what the engine saw', async () => {
-    await disk.write('/s/Plan.md', 'from there\n', { kind: 'text', text: '# Plan\n' })
-    expect(notes.get('/s/Plan.md')).toBe('from there\n')
+})
+describe('a removal by sync', () => {
+  const { disk } = appWorld(() => null, {
+    written: () => undefined,
+    gone: () => Promise.resolve(),
+    holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+  } as unknown as Parameters<typeof appWorld>[1])
+  test('removes only the file it looked at, so words written meanwhile are not removed', async () => {
+    const seen = await disk.look('/s/Plan.md')
+    notes.set('/s/Plan.md', '# Plan\nwritten by another program\n')
+    await expect(disk.remove('/s/Plan.md', seen)).rejects.toMatchObject({ name: 'ChangedSince' })
+    expect(notes.get('/s/Plan.md')).toBe('# Plan\nwritten by another program\n')
+    expect(deleted).toEqual([])
   })
 })
 function fileTurns() {
@@ -471,13 +549,15 @@ async function rewritingWhile(path: string, act: (disk: ReturnType<typeof appWor
     throw error
   }
 }
-describe('a write by sync beside another write of the file in its turn', () => {
-  test('waits for that turn and does not write over what it wrote', async () => {
-    const PLAN = '/s/Plan.md'
+describe('a write or a removal by sync beside another write of the file in its turn', () => {
+  const PLAN = '/s/Plan.md'
+  test.each<[string, (disk: ReturnType<typeof appWorld>['disk'], seen: Read) => Promise<void>]>([
+    ['a write', (disk, seen) => disk.write(PLAN, '# Plan\nfrom there\n', seen)],
+    ['a removal', (disk, seen) => disk.remove(PLAN, seen)],
+  ])('%s waits for that turn and leaves what it wrote', async (_, act) => {
+    const seen = await look(PLAN)
     try {
-      const { synced, retargeting } = await rewritingWhile(PLAN, (disk) =>
-        disk.write(PLAN, '# Plan\nfrom there\n', { kind: 'text', text: '# Plan\n' }),
-      )
+      const { synced, retargeting } = await rewritingWhile(PLAN, (disk) => act(disk, seen))
       await expect(synced).rejects.toMatchObject({ name: 'ChangedSince' })
       await retargeting
       expect(notes.get(PLAN)).toBe('# Plan\n[[Trip]]\n')
@@ -486,25 +566,17 @@ describe('a write by sync beside another write of the file in its turn', () => {
     }
   })
 })
-describe('a move, a removal or a trashing by sync beside a rewrite of the file in its turn', () => {
+describe('a move or a trashing by sync beside a rewrite of the file in its turn', () => {
   const PLAN = '/s/Plan.md'
-  for (const [name, act] of [
-    ['a removal', (disk: ReturnType<typeof appWorld>['disk']) => disk.remove(PLAN, 'file')],
-    [
-      'a trashing',
-      (disk: ReturnType<typeof appWorld>['disk']) => disk.trash?.(PLAN) ?? Promise.reject(new Error('no trash')),
-    ],
-  ] as const) {
-    test(`${name} waits for that turn, so the rewrite does not bring the file back`, async () => {
-      try {
-        const { synced, retargeting } = await rewritingWhile(PLAN, act)
-        await Promise.all([synced, retargeting])
-        expect(notes.has(PLAN)).toBe(false)
-      } finally {
-        vi.unstubAllGlobals()
-      }
-    })
-  }
+  test('a trashing waits for that turn, so the rewrite does not bring the file back', async () => {
+    try {
+      const { synced, retargeting } = await rewritingWhile(PLAN, (disk) => disk.remove(PLAN, { kind: 'unread' }))
+      await Promise.all([synced, retargeting])
+      expect(notes.has(PLAN)).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   test('a move waits for that turn, so the rewrite goes with the file and leaves none behind', async () => {
     try {
       const { synced, retargeting } = await rewritingWhile(PLAN, (disk) => disk.move(PLAN, '/s/Trip/Plan.md', 'file'))
@@ -546,10 +618,10 @@ describe('a space shared to read', () => {
       notes.set('/Shared/Old.md', '# Old\n')
       const { disk, blobs } = world()
       await disk.write('/Shared/New.md', '# New\n', GONE)
-      await disk.write('/Shared/Plan.md', '# Plan, changed\n', { kind: 'text', text: '# Plan\n' })
+      await disk.write('/Shared/Plan.md', '# Plan, changed\n', await disk.look('/Shared/Plan.md'))
       await disk.move('/Shared/Plan.md', '/Shared/Later.md', 'file')
       await disk.move('/Shared/Later.md', '/Shared/Trip/Later.md', 'file')
-      await disk.remove('/Shared/Old.md', 'file')
+      await disk.remove('/Shared/Old.md', await disk.look('/Shared/Old.md'))
       await disk.mkdir('/Shared/Folder')
       await blobs?.write('/Shared/cat.png', new Uint8Array([1, 2, 3]))
       expect(Object.fromEntries([...notes].filter(([path]) => path.startsWith('/Shared/')))).toEqual({

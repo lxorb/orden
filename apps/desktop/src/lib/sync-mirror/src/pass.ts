@@ -29,7 +29,7 @@ import { type Clash, type ConflictRule, DEFAULT_RULE } from './conflicts'
 import { ASIDE, ASIDES, isAside } from './former-aside'
 import { fileStamp, type Mirror, type Moving, type Tracked, type TrackedFile } from './mirror'
 import { type Folded, foldWebCopies } from './web-copies'
-import { NotWritten, renaming, whileAsSeen, writeOver, writeDown } from './write-down'
+import { NotWritten, removedAsRead, renaming, writeOver, writeDown } from './write-down'
 import { absurd, askSheet, ChangedSince, type Entry, isUntouchedWelcome, needPort } from '@orden/contracts'
 
 function ordered<T extends { path: string }>(
@@ -513,14 +513,8 @@ async function deletedThere(
     log('info', `sync: ${target} was deleted elsewhere and is archived here, so it stays`)
     return
   }
-  await whileAsSeen(target, seen, async (_, write) => {
-    await invokeArriving('snapshot_note', { path: target, content: local }).catch(() => undefined)
-    await write(() =>
-      syncDeletes(target, 'file')
-        ? invokeArriving('delete_note', { path: target })
-        : invokeArriving('trash_item', { path: target, kind: 'note', arrived: true }),
-    )
-  }).catch((error: unknown) => {
+  const to = syncDeletes(target, 'file') ? 'gone' : 'bin'
+  await removedAsRead(target, seen, to, { arrived: true }).catch((error: unknown) => {
     if (error instanceof ChangedSince) {
       log('info', `sync: ${target} was deleted elsewhere after it was written in here, so it stays`)
       return
@@ -1154,25 +1148,27 @@ async function keepBoth(
   if (typeof theirs?.version !== 'number') return
   const here = joinPath(mirror.root, path)
   const sent = isString(server.content) ? server.content : ''
-  const ours = await invokeArriving<string>('read_note', { path: here })
+  const seen = await look(here)
+  if (seen.kind !== 'text') throw new ChangedSince(here)
+  const ours = seen.text
   const place = theirs.id === tracked.id && isString(theirs.path) ? theirs.path : path
   const together = await settled(path, ours, sent, () => Promise.resolve(false))
   if (together !== null) {
-    await writeDown(here, together, { kind: 'text', text: ours })
+    await writeDown(here, together, seen)
     const { note } = await api.writeNote(token, tracked.id, place, together, theirs.version)
     mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
     return
   }
   const merged = base === null ? null : await mergedOver(token, here, tracked.id, base, ours, sent)
   if (merged !== null) {
-    await writeDown(here, merged, { kind: 'text', text: ours })
+    await writeDown(here, merged, seen)
     const { note } = await api.writeNote(token, tracked.id, place, merged, theirs.version)
     mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
     return
   }
   if (carriedOwn(path)) {
     const both = withTasksOf(ours, sent)
-    await writeDown(here, both, { kind: 'text', text: ours })
+    await writeDown(here, both, seen)
     const { note } = await api.writeNote(token, tracked.id, place, both, theirs.version)
     mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
     return
@@ -1197,7 +1193,7 @@ async function keepBoth(
   }
   if (rule === 'newest') {
     if (isNumber(theirs.updatedAt) && (await theirsIsNewer(here, theirs.updatedAt))) {
-      await writeDown(here, sent, { kind: 'text', text: ours })
+      await writeDown(here, sent, seen)
       mirror.notes[path] = theirsHeld
       return
     }

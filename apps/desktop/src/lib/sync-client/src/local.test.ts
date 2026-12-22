@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { hash32 } from '@orden/sync-core'
 import { Engine } from './engine'
 import { carriedIds, carriedRows, isLocal, localFirst, localSpaceId } from './local'
@@ -98,6 +98,14 @@ describe('a space used signed out', () => {
     expect(here.asked).toEqual([])
     expect(here.engine.waiting(here.space)).toBe(false)
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe('ship it')
+  })
+  test('whose folder could not be listed is not done with its first pass, and nothing is kept of it', async () => {
+    const here = await signedOut()
+    const { core } = here.engine
+    core.world.list = () => Promise.resolve(null)
+    const commit = vi.spyOn(core, 'commit')
+    expect(await localFirst(core, spaceOf(here))).toBe(false)
+    expect(commit).not.toHaveBeenCalled()
   })
   test('gives a note that does not read as words an entry without words, and leaves its file as it is', async () => {
     const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x0a])

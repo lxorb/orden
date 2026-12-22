@@ -1,6 +1,6 @@
 import '../../sync-ports'
 import { providePort } from '@orden/contracts'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { RemoteNote } from '../../accounts/src/api'
 import { withLook } from '../../../../test/look'
 
@@ -22,10 +22,12 @@ const d = new Disk()
 const ROOT = '/s'
 let PATH = ''
 let typing: (() => Promise<void>) | null = null
+let meddling: ((args: Record<string, unknown>) => void) | null = null
 providePort('backend.web', {
   invoke: withLook(async <T>(command: string, args?: Record<string, unknown>) => {
     if (command === 'list_snapshots') return [] as T
     const out = await d.invoke(command === 'path_exists' ? 'file_there' : command, args)
+    if (command === 'read_note' && args?.path === PATH) meddling?.(args)
     if (command === 'read_note' && args?.path === PATH && typing) {
       const type = typing
       typing = null
@@ -92,4 +94,40 @@ test('a note typed in after sync looked at it is not deleted for a delete made e
   expect(d.files.get(PATH)).toBe('plan, typed in\n')
   await pull(mirror, 't', joined)
   expect(d.files.get(PATH)).toBe('plan, typed in\n')
+})
+describe('words another program writes to a note right after any look of sync at it (lxorb/orden-issues#2275 step 2)', () => {
+  const THEIRS = 'plan\nfrom another program\n'
+  async function wroteAfterLook(at: number, deleted: boolean) {
+    const mirror = await trackedPlan('Plan.md', '')
+    typing = null
+    let looks = 0
+    let acted = false
+    meddling = () => {
+      if (looks++ !== at) return
+      acted = true
+      d.files.set(PATH, THEIRS)
+    }
+    try {
+      page.notes = [await remote({ deleted })]
+      await pull(mirror, 't', joined, { rule: 'both' })
+      meddling = null
+      await pull(mirror, 't', joined, { rule: 'both' })
+    } finally {
+      meddling = null
+    }
+    return { acted, kept: [...d.files.values()].includes(THEIRS) }
+  }
+  test.each([
+    ['are not written over by what another device wrote', false],
+    ['are not deleted for a delete made elsewhere', true],
+  ])('%s', async (_, deleted) => {
+    const lost: number[] = []
+    let at = 0
+    for (let met = await wroteAfterLook(at, deleted); met.acted; met = await wroteAfterLook(at, deleted)) {
+      if (!met.kept) lost.push(at)
+      at += 1
+    }
+    expect(at).toBeGreaterThanOrEqual(1)
+    expect(lost).toEqual([])
+  })
 })

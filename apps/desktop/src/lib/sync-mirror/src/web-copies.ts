@@ -1,6 +1,6 @@
-import { log, invokeArriving } from '../../platform/src/api'
+import { log, look } from '../../platform/src/api'
 import { sameWebNote, settleShortcuts } from '@orden/scan/settle'
-import { whileAsSeen, writeDown } from './write-down'
+import { removedAsRead, writeDown } from './write-down'
 
 const STAMP = / \(from another device \d{4}-\d{2}-\d{2}\)(?: \d+)?/gu
 export function copiedFrom(path: string): string | null {
@@ -35,17 +35,13 @@ export async function foldWebCopies(files: readonly Listed[]): Promise<Folded[]>
   return folded
 }
 async function foldInto(note: Listed, copy: Listed): Promise<boolean> {
-  const [ours, theirs] = await Promise.all([
-    invokeArriving<string>('read_note', { path: note.path }),
-    invokeArriving<string>('read_note', { path: copy.path }),
-  ])
+  const [here, there] = await Promise.all([look(note.path), look(copy.path)])
+  if (here.kind !== 'text' || there.kind !== 'text') return false
+  const [ours, theirs] = [here.text, there.text]
   if (!sameWebNote(note.path, ours, theirs)) return false
   const one = settleShortcuts(note.path, ours, theirs, copy.modified > note.modified)
-  if (one !== ours) await writeDown(note.path, one, { kind: 'text', text: ours })
-  await whileAsSeen(copy.path, { kind: 'text', text: theirs }, async (_now, write) => {
-    await invokeArriving('snapshot_note', { path: copy.path, content: theirs }).catch(() => undefined)
-    await write(() => invokeArriving('trash_item', { path: copy.path, kind: 'note' }))
-  })
+  if (one !== ours) await writeDown(note.path, one, here)
+  await removedAsRead(copy.path, there, 'bin')
   note.modified = Math.max(note.modified, copy.modified)
   return true
 }

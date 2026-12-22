@@ -130,12 +130,14 @@ export class Disk {
       case 'delete_note':
       case 'delete_folder':
       case 'remove_empty_folder': {
+        if (args.was !== undefined && args.was !== null && this.overWas(path, args.was) === 'changed') return 'changed'
         const at = this.spelled(path) ?? path
         for (const one of [...this.files.keys()]) if (this.under(one, at)) this.files.delete(one)
         for (const one of [...this.folders]) if (this.under(one, at)) this.folders.delete(one)
         return undefined
       }
       case 'trash_item': {
+        if (args.was !== undefined && args.was !== null && this.overWas(path, args.was) === 'changed') return 'changed'
         const at = this.spelled(path) ?? path
         const id = `trash-${this.trash.size + 1}`
         this.trash.set(id, { path: at, text: this.files.get(at) ?? '' })

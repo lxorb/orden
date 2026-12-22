@@ -9,7 +9,7 @@ import {
   keepJson,
   stored,
   invokeArriving,
-  readText,
+  look,
 } from '../../platform/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Answer, Clash } from './conflicts'
@@ -110,10 +110,10 @@ class Record {
         import('@orden/scan/settle'),
         import('./write-down'),
       ])
-      const ours = await readText(path)
-      if (ours !== null) {
-        const one = settleShortcuts(path, ours, clash.theirs, false)
-        await writeDown(path, one, { kind: 'text', text: ours })
+      const ours = await look(path)
+      if (ours.kind === 'text') {
+        const one = settleShortcuts(path, ours.text, clash.theirs, false)
+        await writeDown(path, one, ours)
         await needPort('sync.workspace').wroteHere(path)
       }
     } else if (answer === 'both') {

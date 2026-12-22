@@ -24,7 +24,7 @@ export const hiddenPath = (path: string) => path.split(/[\\/]/).some(hiddenName)
 import { emptyKeeping } from './keeping'
 import { emptyOrdering, type Gone, type Keeping, type Ordering, type Outgoing } from './records'
 import type { EntryRow, OutboxRow, SpaceRow } from './store'
-import type { Disk, FileKind, World } from './world'
+import { type Disk, type FileKind, UNREAD, type World } from './world'
 export interface Outboxed {
   row: OutboxRow
   record: Outgoing
@@ -604,8 +604,8 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   }
   const removes = async (path: string, kind: FileKind, kept = false) => {
     try {
-      if (kept && how.disk.trash) await how.disk.trash(full(path))
-      else await how.disk.remove(full(path), kind)
+      const was = kind === 'folder' ? kind : kept ? UNREAD : await how.disk.look(full(path))
+      await how.disk.remove(full(path), was)
       await leftBehind(space, how.disk, full, folderOf(path))
       return true
     } catch {

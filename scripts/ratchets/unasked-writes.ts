@@ -38,6 +38,7 @@ export const COMMANDS = [
 const WRAPPERS = [
   'writeInTurn',
   'writeTaking',
+  'writeNoteMade',
   'writeNoteNew',
   'writeFile',
   'writeIfAbsent',

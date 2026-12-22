@@ -21,8 +21,8 @@ import {
   simulate,
   type Step,
 } from '@orden/sync-core/sim'
-import { MemoryDisk, MemoryStore } from '../src/api'
-import { firstPass } from '../src/migrate'
+import { MemoryDisk, MemoryStore, type World } from '../src/api'
+import { firstPass, type V1Space } from '../src/migrate'
 import { madeTwice } from '../src/twins'
 import { SpaceState } from '../src/places'
 import { type EntryRow } from '../src/store'
@@ -102,6 +102,30 @@ describe('a device that has never synced', () => {
     for (const note of SEEDED) expect(here.space().at(note.name)?.id).toBe(note.id)
     expect(here.disk.files.size).toBe(SEEDED.length)
     expect(here.space().outbox).toEqual([])
+  })
+  test('deletes a note it knew that its listing misses, and none while the folder cannot be listed', async () => {
+    const lists: NonNullable<World['list']>[] = [
+      () => Promise.resolve([{ path: 'Ideas.md', dir: false }]),
+      () => Promise.reject(new Error('scan')),
+      () => Promise.resolve(null),
+    ]
+    const left: string[][] = []
+    for (const list of lists) {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const here = await freshDevice(account, 'here', { 'Ideas.md': SEEDED[1]?.text ?? '' })
+      const { core } = here.engine
+      core.world.list = list
+      const known = SEEDED.map(async (one) => [
+        one.name,
+        { id: one.id, version: 1, hash: await core.world.digest(one.text) },
+      ])
+      const v1 = { cursor: 100, notes: Object.fromEntries(await Promise.all(known)) as V1Space['notes'] }
+      const done = await firstPass(core, here.space(), v1).catch(() => false)
+      if (!done) expect(here.space().outbox).toEqual([])
+      for (let round = 0; round < 4; round += 1) await here.engine.pass('sim')
+      left.push(Object.keys((await account.view()).texts).sort())
+    }
+    expect(left).toEqual([['n2'], ['n1', 'n2'], ['n1', 'n2']])
   })
 })
 describe('a name made twice', () => {
@@ -1157,6 +1181,99 @@ describe('words written to a note while sync writes it (lxorb/orden-issues#2334)
       expect(await wrongAt((at) => answerMet(kind, answer, at), 1)).toEqual([])
     },
   )
+})
+describe('words another program writes to a note right after any look of sync at it (lxorb/orden-issues#2275 step 2)', () => {
+  function meddled(disk: MemoryDisk, path: string, at: number, mark: string) {
+    const look = disk.look.bind(disk)
+    const met = { acted: false, over: false }
+    let looks = 0
+    disk.look = async (one) => {
+      const read = await look(one)
+      if (!met.over && one === path && looks++ === at) {
+        met.acted = true
+        await disk.typed(path, `${(await disk.read(path)) ?? ''}\n${mark}\n`)
+      }
+      return read
+    }
+    return met
+  }
+  async function settled(here: FreshDevice, path: string) {
+    await here.engine.foreign(path)
+    for (let round = 0; round < 8; round += 1) await here.engine.pass('sim')
+  }
+  async function overMet(at: number) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await freshDevice(account, 'there')
+    const here = await freshDevice(account, 'here')
+    const path = `${here.space().row.root}/Plan.md`
+    for (const one of [there, here]) {
+      expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+      await one.engine.pass('sim')
+    }
+    const thereAt = `${there.space().row.root}/Plan.md`
+    await there.disk.typed(thereAt, `${(await there.disk.read(thereAt)) ?? ''}\nmk11 there\n`)
+    await there.engine.foreign(thereAt)
+    await there.engine.pass('sim')
+    const met = meddled(here.disk, path, at, 'mk3 program')
+    await here.engine.pass('sim')
+    met.over = true
+    await settled(here, path)
+    const disk = (await here.disk.read(path)) ?? ''
+    const words = (await account.view()).texts.n1 ?? ''
+    const kept = disk === words && ['mk3 program', 'mk11 there'].every((mark) => disk.includes(mark))
+    return { acted: met.acted, wrong: !kept }
+  }
+  test('over a note sync writes what another device changed, stay on the disk and reach the account beside those words', async () => {
+    expect(await wrongAt(overMet, 1)).toEqual([])
+  })
+  async function newMet(at: number) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await freshDevice(account, 'there')
+    expect(await firstPass(there.engine.core, there.space(), null)).toBe(true)
+    await there.engine.pass('sim')
+    const first = (await account.view()).texts.n1 ?? ''
+    const here = await freshDevice(account, 'here')
+    const path = `${here.space().row.root}/Plan.md`
+    const met = meddled(here.disk, path, at, 'mk3 program')
+    expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
+    await here.engine.pass('sim')
+    met.over = true
+    await settled(here, path)
+    const disk = [...here.disk.files.values()].join('\n')
+    const texts = Object.values((await account.view()).texts).join('\n')
+    return { acted: met.acted, wrong: !disk.includes('mk3 program') || !texts.includes(first.trim()) }
+  }
+  test('where sync saw no file and writes the account’s note, stay on the disk, and the account keeps its note', async () => {
+    expect(await wrongAt(newMet, 1)).toEqual([])
+  })
+  async function handedMet(at: number) {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await freshDevice(account, 'there')
+    const here = await freshDevice(account, 'here')
+    const inbox = (one: FreshDevice) => `${one.space().row.root}/.Inbox.md`
+    for (const one of [there, here]) {
+      expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+      await one.engine.pass('sim')
+    }
+    for (const [one, words] of [
+      [there, '- [ ] milk\n'],
+      [here, '- [ ] eggs\n'],
+    ] as const) {
+      await one.disk.typed(inbox(one), words)
+      await one.engine.created(inbox(one), false, words)
+    }
+    await there.engine.pass('sim')
+    const met = meddled(here.disk, inbox(here), at, '- [ ] mk3 program')
+    await here.engine.pass('sim')
+    met.over = true
+    await settled(here, inbox(here))
+    const words = [(await here.disk.read(inbox(here))) ?? '', ...Object.values((await account.view()).texts)].join('\n')
+    return { acted: met.acted, wrong: !['milk', 'eggs', 'mk3 program'].every((mark) => words.includes(mark)) }
+  }
+  test('to a note the account folds into its own, are not removed with the file that is handed over', async () => {
+    expect((await handedMet(-1)).acted).toBe(false)
+    expect(await wrongAt(handedMet, 1)).toEqual([])
+  })
 })
 describe('ports', () => {
   test('a port bound by the shell is what the module reads', () => {

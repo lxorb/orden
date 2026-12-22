@@ -308,7 +308,7 @@ interface Over {
 async function writtenOver(path: string, asked: Asked, { next, aside, arrived, raw }: Over): Promise<WroteOver> {
   const at = normalise(path)
   if (asked === 'none') {
-    if (keptAway.under(at).length) return 'changed'
+    if (!raw && keptAway.under(at).length) return 'changed'
     if (await swap(at, null, next)) return null
     if (parent(at) !== '/' && !(await stats.holds(parent(at)))) throw new Error(`there is no folder for ${path}`)
     return 'changed'

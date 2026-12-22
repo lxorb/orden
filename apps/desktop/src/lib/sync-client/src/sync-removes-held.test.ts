@@ -1,14 +1,13 @@
 import '../../sync-ports'
 import { needPort, providePort } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
-import { withLook } from '../../../../test/look'
+import { tokenOf, withLook } from '../../../../test/look'
 
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const d = new Disk()
 const ROOT = '/s'
 const PATH = '/s/Plan.md'
 const ends = new Set(['delete_note', 'trash_item'])
-const kept: string[] = []
 const race = {
   saveRead: null as { read: () => void; until: Promise<void> } | null,
   letRead: (): void => undefined,
@@ -26,7 +25,6 @@ providePort('backend.web', {
       await reading.until
       return out as T
     }
-    if (command === 'snapshot_note' && args?.path === PATH) kept.push(String(args.content))
     const out = await d.invoke(asked, args)
     if (ends.has(command) || (command === 'write_note' && args?.arrived === true)) {
       race.letRead()
@@ -54,8 +52,8 @@ const telling: Parameters<typeof appWorld>[1] = {
   written: (path) => synced.fileWritten(path),
 }
 async function savedWhileSync(act: (disk: ReturnType<typeof appWorld>['disk']) => Promise<unknown>) {
+  await synced.fileGone(PATH, 'file')
   d.reset()
-  kept.length = 0
   d.folders.add(ROOT)
   d.files.set(PATH, 'plan\n')
   workspace.spaces = [{ id: 'S', name: 's', root: ROOT }]
@@ -71,13 +69,16 @@ async function savedWhileSync(act: (disk: ReturnType<typeof appWorld>['disk']) =
   await reading
   await Promise.all([act(appWorld(() => null, telling).disk), saving.finally(race.wrote)])
 }
-test('a save that read the note before sync removed it does not bring the file back, and its words are kept with the delete', async () => {
-  await savedWhileSync((disk) => disk.remove(PATH, 'file'))
-  expect(d.files.has(PATH)).toBe(false)
-  expect(kept.at(-1)).toBe('plan, typed\n')
+test('a save that read the note before sync removed it keeps its words, and sync leaves the file it no longer knows', async () => {
+  const refused = savedWhileSync((disk) =>
+    disk.remove(PATH, { kind: 'text', text: 'plan\n', token: tokenOf('plan\n') }),
+  )
+  await expect(refused).rejects.toMatchObject({ name: 'ChangedSince' })
+  await workspace.savingSettled()
+  expect(d.files.get(PATH)).toBe('plan, typed\n')
 })
 test('a save that read the note before sync put it in the bin does not bring the file back', async () => {
-  await savedWhileSync((disk) => disk.trash?.(PATH) ?? Promise.reject(new Error('no bin')))
+  await savedWhileSync((disk) => disk.remove(PATH, { kind: 'unread' }))
   expect(d.files.has(PATH)).toBe(false)
 })
 test('a save that read the note before sync wrote what another device changed keeps its words, and sync leaves the file to fold both in', async () => {

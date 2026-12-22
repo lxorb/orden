@@ -5,6 +5,7 @@ import { hash32 } from '@orden/sync-core'
 import { memoryStorage } from '../test/memory-storage'
 const said = vi.hoisted(() => [] as string[])
 const stores = vi.hoisted(() => new Map<string, unknown>())
+const folder = vi.hoisted((): { listed: [] | null } => ({ listed: [] }))
 vi.mock('./store', async (importOriginal) => {
   const original = await importOriginal<typeof import('./store')>()
   return {
@@ -37,8 +38,18 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   isNative: true,
 }))
 vi.mock('./watching', () => ({
-  watchFolders: () => ({ stop: () => undefined, follow: () => undefined }),
+  watchFolders: () => ({ stop: () => undefined, follow: () => undefined, caughtUp: () => undefined }),
 }))
+const waits = vi.hoisted((): number[] => [])
+vi.mock('./cadence', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./cadence')>()
+  const nextPassIn: typeof original.nextPassIn = (at, spread) => {
+    const wait = original.nextPassIn(at, spread)
+    waits.push(wait)
+    return wait
+  }
+  return { ...original, nextPassIn }
+})
 const { MemoryDisk } = await import('./memory-disk')
 vi.mock('./app-world', () => {
   return {
@@ -52,13 +63,12 @@ vi.mock('./app-world', () => {
       join: (root: string, path: string) => `${root}/${path}`,
       foldsCase: true,
       platform: 'other',
+      list: () => Promise.resolve(folder.listed),
     }),
   }
 })
 vi.stubGlobal('localStorage', memoryStorage())
-const { runner } = await import('./runner.svelte')
-const { MemoryStore } = await import('./memory-store')
-const { put, get, scan } = await import('./store')
+const { get, MemoryStore, put, runner, scan } = await import('./api')
 const { account } = await import('../../accounts/src/account.svelte')
 describe('the engine kept signed out', () => {
   beforeEach(async () => {
@@ -90,6 +100,25 @@ describe('the engine kept signed out', () => {
     await runner.startLocal()
     expect(said).toEqual([])
     Object.assign(account, { user: null })
+  })
+  test('waits five minutes for its next pass only once a space’s folder could be listed', async () => {
+    const { workspace } = await import('../../workspace/src/api')
+    workspace.spaces = [{ id: 'w1', name: 'Notes', root: '/Spaces/Notes' }]
+    folder.listed = null
+    waits.length = 0
+    try {
+      await runner.startLocal()
+      await runner.passNow()
+      expect(waits.length).toBeGreaterThan(0)
+      expect(Math.max(...waits)).toBeLessThanOrEqual(30_000)
+      folder.listed = []
+      await runner.passNow()
+      expect(waits.at(-1)).toBe(5 * 60_000)
+    } finally {
+      folder.listed = []
+      await runner.stop()
+      workspace.spaces = []
+    }
   })
   test('follows a space whose folder moved before the page ran, keeping its ids (#552)', async () => {
     said.length = 0

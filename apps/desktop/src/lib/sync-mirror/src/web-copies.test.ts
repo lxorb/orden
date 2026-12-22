@@ -2,7 +2,7 @@ import '../../no-workspace-ports'
 import { needPort, providePort, WriteRefused } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import { invoke } from '../../platform/src/api'
-import { withLook } from '../../../../test/look'
+import { tokenOf, withLook } from '../../../../test/look'
 import { copiedFrom, foldWebCopies } from './web-copies'
 
 describe('the note a web page’s copy was made of', () => {
@@ -68,7 +68,12 @@ describe('a web page’s copy that changes while it is folded', () => {
           if (path === COPY) disk.set(COPY, '[InternetShortcut]\nURL=https://example.com/elsewhere\n')
           return Promise.resolve(text as T)
         }
-        if (command === 'trash_item') return Promise.resolve(void disk.delete(path) as T)
+        if (command === 'trash_item') {
+          const was = args?.was as { token?: string } | undefined
+          const now = disk.get(path)
+          if (was && (now === undefined || was.token !== tokenOf(now))) return Promise.resolve('changed' as T)
+          return Promise.resolve(void disk.delete(path) as T)
+        }
         if (command === 'write_note' && typeof args?.content === 'string')
           return Promise.resolve(void disk.set(path, args.content) as T)
         return Promise.resolve(undefined as T)

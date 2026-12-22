@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 const refused = vi.hoisted(() => ({ times: 0 }))
@@ -198,4 +198,40 @@ test('a write held back until a later write landed is refused by what it read, a
   await saving
   await workspace.writesSettled()
   expect(d.files.get(PATH)).toBe('A\nb\nlater\n')
+})
+describe('a write of words sync brought, through the arrived lane (lxorb/orden-issues#2275 step 2)', () => {
+  test('held back until a later write landed is refused by what it read, and the file keeps the later words', async () => {
+    await opened('a\nb\n')
+    const { providePort, ChangedSince } = await import('@orden/contracts')
+    const { writeArrivedOver } = await import('../../platform/src/api')
+    const { downFor } = await import('../../documents/src/api')
+    const lane = providePort('writes.arrived', { now: writeArrivedOver })
+    try {
+      const read = (await d.invoke('look_note', { path: PATH })) as { token: string }
+      let release: () => Promise<unknown> = () => Promise.resolve()
+      const held = new Promise<unknown>((answer) => {
+        outside.asked = (command, args) => {
+          if (command !== 'write_note') return undefined
+          outside.asked = null
+          release = () => {
+            const late = disk.current!.invoke(command, args)
+            answer(late)
+            return late
+          }
+          return held
+        }
+      })
+      const synced = { arrivedOnly: () => true } as unknown as Parameters<typeof downFor>[0]
+      const writing = downFor(synced, PATH)('a\nb\nfrom sync\n', { kind: 'text', text: 'a\nb\n', token: read.token })
+      await vi.waitFor(() => expect(outside.asked).toBeNull())
+      expect(
+        await d.invoke('write_note', { path: PATH, content: 'a\nb\nlater\n', was: { token: read.token } }),
+      ).toBeNull()
+      expect(await release()).toBe('changed')
+      await expect(writing).rejects.toBeInstanceOf(ChangedSince)
+      expect(d.files.get(PATH)).toBe('a\nb\nlater\n')
+    } finally {
+      lane()
+    }
+  })
 })

@@ -92,6 +92,11 @@ describe('the next pass, with the hub not open (#2280)', () => {
       nextPassIn({ waiting: true, local: false, hubOpen: true, hidden: false, online: true, quiet: 0, failed: 0 }),
     ).toBe(NUDGE)
   })
+  test('signed out, waits long after a pass that went through, and tries a failed one again as it does signed in', () => {
+    const signedOut = { waiting: false, local: true, hubOpen: false, hidden: false, online: true, quiet: 0 }
+    expect(nextPassIn({ ...signedOut, failed: 0 })).toBeGreaterThan(FALLBACK)
+    expect([1, 2, 9].map((failed) => nextPassIn({ ...signedOut, failed }, 0))).toEqual([2_000, 4_000, 30_000])
+  })
   test('with something unsent, a failing account is asked less and less often, hidden or not', () => {
     for (const hidden of [false, true]) {
       const waits = [1, 2, 3, 4, 5, 50].map((failed) =>

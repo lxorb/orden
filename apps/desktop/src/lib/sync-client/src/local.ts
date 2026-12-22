@@ -30,7 +30,8 @@ export async function localFirst(
 ): Promise<boolean> {
   const life = core.life
   const world = core.world
-  const everything = (await world.list?.(space.row.root)) ?? []
+  const everything = world.list ? await world.list(space.row.root) : []
+  if (everything === null) return false
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))
   const listing = everything
     .filter((one) => {

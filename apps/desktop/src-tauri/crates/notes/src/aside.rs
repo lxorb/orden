@@ -43,7 +43,7 @@ fn taken_from(aside: &str) -> Option<&str> {
     let digits = |part: &str| !part.is_empty() && part.bytes().all(|one| one.is_ascii_digit());
     (digits(pid) && digits(take) && !matches!(name, "" | "." | "..")).then_some(name)
 }
-pub fn put_back(aside: &Path, target: &Path) -> io::Result<PathBuf> {
+pub fn put_back(aside: &Path, target: &Path) -> Result<(), String> {
     let failed = Cell::new(None);
     let spot = first_spot(target, true, |one| match rename_new(aside, one) {
         Ok(()) => true,
@@ -54,10 +54,14 @@ pub fn put_back(aside: &Path, target: &Path) -> io::Result<PathBuf> {
             true
         }
     });
-    match failed.into_inner() {
-        Some(error) => Err(error),
-        None => Ok(spot),
+    if let Some(error) = failed.into_inner() {
+        eprintln!("orden: {}", cannot("put back", aside, &error));
+        return Err(cannot("put back", target, &error));
     }
+    if spot != target {
+        eprintln!("orden: {} was put back as {}", target.display(), spot.display());
+    }
+    Ok(())
 }
 pub fn restored_in(root: &Path, trees: &Trees) -> Result<(), String> {
     restored_from(&left_in(root), trees)
@@ -108,6 +112,4 @@ fn restored(aside: &Path) -> Result<(), String> {
         return Ok(());
     }
     put_back(aside, &aside.with_file_name(name))
-        .map(drop)
-        .map_err(|error| cannot("put back", aside, &error))
 }
