@@ -12,7 +12,7 @@
     todos,
     type TodoChange,
   } from '../../tasks-model/src/api'
-  import { addTodo, doWithAi, patchTodo, removeTodo, typedPatch, type Typing } from './acts'
+  import { addTodo, doWithAi, patchTodo, removeTodo, type Typing } from './acts'
   import { Carrying } from './carrying.svelte'
   import { away, glider } from './glide'
   import Filters from './Filters.svelte'
@@ -69,10 +69,6 @@
   $effect(() => {
     if (laid) glide.after()
   })
-  async function add() {
-    const read = field?.taken()
-    if (read) await addTodo(shown, read.title, typedPatch(read))
-  }
 </script>
 
 <section class="todos" aria-label="Todos" data-todos-panel use:edgeScroll>
@@ -104,19 +100,12 @@
     class="adder"
     onsubmit={(event) => {
       event.preventDefault()
-      void add()
+      void field?.add((read) => addTodo(shown, read))
     }}
   >
-    <label class="orden-field">
+    <TodoField bind:this={field} labels={shown.labels} placeholder="Add a todo" aria-label="Add a todo" data-todos-add>
       <svg class="orden-field-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
-      <TodoField
-        bind:this={field}
-        labels={shown.labels}
-        placeholder="Add a todo"
-        aria-label="Add a todo"
-        data-todos-add
-      />
-    </label>
+    </TodoField>
   </form>
   {#if !shown.todos.length}
     <div class="empty">

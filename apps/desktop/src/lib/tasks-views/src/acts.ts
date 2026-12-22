@@ -1,5 +1,5 @@
 import type { TypedTodo } from '@orden/bases/language'
-import { todoAi } from '@orden/contracts'
+import { type Result, todoAi } from '@orden/contracts'
 import {
   fittedDescription,
   occurrenceOf,
@@ -14,8 +14,9 @@ import { prompt } from '../../ui-kit/src/api'
 import { undoToast } from '../../undo-toast/src/api'
 import type { Shown } from './shown.svelte'
 
+export type Adds = (read: TypedTodo) => Promise<Result<Todo>>
 export interface Typing {
-  taken(): TypedTodo | null
+  add(adds: Adds): Promise<boolean>
   empty(): boolean
 }
 export function typedPatch(read: TypedTodo): TodoPatch {
@@ -29,10 +30,9 @@ export function typedPatch(read: TypedTodo): TodoPatch {
     ...(read.repeat === undefined ? {} : { repeat: read.repeat }),
   }
 }
-export async function addTodo(shown: Shown, title: string, patch: TodoPatch = {}): Promise<Todo | null> {
+export function addTodo(shown: Shown, read: TypedTodo, patch: TodoPatch = typedPatch(read)): Promise<Result<Todo>> {
   const labels = [...new Set([...(shown.filter.label === null ? [] : [shown.filter.label]), ...(patch.labels ?? [])])]
-  const made = await todos.add({ ...titledOf(title), ...patch, labels })
-  return made.ok ? made.value : null
+  return todos.add({ ...titledOf(read.title), ...patch, labels })
 }
 export async function patchTodo(id: string, patch: TodoChange, seen?: string | null): Promise<string | null> {
   const kept = await todos.update(id, patch, seen)
@@ -61,7 +61,8 @@ export async function removeTodos(ids: readonly string[]): Promise<boolean> {
     })
     if (!sure) return false
   }
-  await Promise.all(ids.map((id) => todos.remove(id)))
+  const gone = await Promise.all(ids.map((id) => todos.remove(id)))
+  if (!gone.some((one) => one.ok)) return false
   undoToast.offer('deleted', () => Promise.all(ids.map((id) => todos.restore(id))))
   return true
 }

@@ -162,12 +162,19 @@ export class TodoStore {
       if (at !== -1) this.listeners.splice(at, 1)
     }
   }
-  private wrote(): void {
+  private async write(records: TodoRecords, changes: Parameters<TodoRecords['change']>[0]): Promise<Result<void>> {
+    try {
+      await records.change(changes)
+    } catch (error) {
+      this.world.warn(`the todos were not kept: ${String(error)}`)
+      return missing('the todo was not kept')
+    }
     this.channel?.postMessage('changed')
     if (this.server) {
       this.cancelSend()
       this.cancelSend = this.world.later(() => void this.exchange(), SEND_AFTER)
     }
+    return ok(undefined)
   }
   async ready(): Promise<boolean> {
     return (await this.openRecords()) !== null
@@ -205,8 +212,8 @@ export class TodoStore {
     const whole = { ...fields, kind: KIND, created: now, doneAt: null }
     const fits = fitsOneChange(id, whole, this.device)
     if (!fits.ok) return fits
-    await records.change([{ id, fields: whole }])
-    this.wrote()
+    const wrote = await this.write(records, [{ id, fields: whole }])
+    if (!wrote.ok) return wrote
     const made = this.todo(id)
     return made ? ok(made) : missing('the todo was not kept')
   }
@@ -237,8 +244,8 @@ export class TodoStore {
     if (!Object.keys(fields).length) return ok(was)
     const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields }, this.device)
     if (!fits.ok) return fits
-    await records.change([{ id, fields }])
-    this.wrote()
+    const wrote = await this.write(records, [{ id, fields }])
+    if (!wrote.ok) return wrote
     const now = this.todo(id)
     return now ? ok(now) : missing(`no todo ${id}`)
   }
@@ -272,15 +279,15 @@ export class TodoStore {
       subtasks: subtasks.map((one) => ({ ...one, done: false })),
     })
     const before = records.fieldsOf(was.id)
-    await records.change([
+    const wrote = await this.write(records, [
       { id: next.copy, fields: { ...kept, kind: KIND, created: now, doneAt: now, gone: false } },
       { id: was.id, fields },
     ])
+    if (!wrote.ok) return wrote
     this.moved = [
       ...this.moved.filter((one) => one.was.id !== was.id),
       { was, copy: next.copy, before, after: { ...before, ...fields } },
     ]
-    this.wrote()
     const moved = this.todo(was.id)
     return moved ? ok(moved) : missing(`no todo ${was.id}`)
   }
@@ -291,12 +298,12 @@ export class TodoStore {
       done: one.done || back.was.subtasks.some((old) => old.id === one.id && old.done),
     }))
     const next: InboxFields = { ...turned(now, back.after, back.before), ...fieldsOf({ subtasks }) }
-    await records.change([
+    const wrote = await this.write(records, [
       { id: was.id, fields: Object.fromEntries(unlike(now, next).map((key) => [key, next[key] ?? null])) },
       { id: back.copy, fields: { gone: true } },
     ])
+    if (!wrote.ok) return wrote
     this.moved = this.moved.filter((one) => one !== back)
-    this.wrote()
     const shown = this.todo(was.id)
     return shown ? ok(shown) : missing(`no todo ${was.id}`)
   }
@@ -304,25 +311,23 @@ export class TodoStore {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     if (!this.held(id)) return missing(`no todo ${id}`)
-    await records.change([{ id, fields: { gone: true } }])
-    this.wrote()
-    return ok(undefined)
+    return this.write(records, [{ id, fields: { gone: true } }])
   }
   async restore(id: string): Promise<Result<Todo>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     if (records.fieldsOf(id)?.gone !== true) return missing(`no deleted todo ${id}`)
-    await records.change([{ id, fields: { gone: false } }])
-    this.wrote()
+    const wrote = await this.write(records, [{ id, fields: { gone: false } }])
+    if (!wrote.ok) return wrote
     const back = this.todo(id)
     return back ? ok(back) : missing(`no todo ${id}`)
   }
   async arrange(change: BoardChange): Promise<Result<Board>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
-    await records.change([{ id: BOARD_ID, fields: boardFields(change, records.fieldsOf(BOARD_ID)) }])
-    this.wrote()
-    return ok(this.board)
+    const fields = boardFields(change, records.fieldsOf(BOARD_ID))
+    const wrote = await this.write(records, [{ id: BOARD_ID, fields }])
+    return wrote.ok ? ok(this.board) : wrote
   }
   exchange(): Promise<boolean> {
     if (this.exchanging) {

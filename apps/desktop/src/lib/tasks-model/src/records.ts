@@ -114,7 +114,15 @@ export class TodoRecords {
       touched.push(kept)
     }
     this.told()
-    await this.kept(touched)
+    try {
+      await this.kept(touched)
+    } catch (error) {
+      const onDisk = await this.disk.items()
+      for (const one of touched) this.held.delete(one.id)
+      this.over(onDisk)
+      this.told()
+      throw error
+    }
   }
   async adopt(items: readonly Kept[]): Promise<void> {
     if (!items.length) return

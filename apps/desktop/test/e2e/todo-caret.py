@@ -1,5 +1,5 @@
 from playwright.sync_api import Browser, Page
-from harness import Drive, fields_fill
+from harness import Drive, fields_fill, refused_todo
 
 DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
@@ -42,6 +42,10 @@ def measured(page: Page, where: str, field: str, tag: str) -> None:
     DRIVE.shot(page, f"{tag}-{where.replace(' ', '-')}")
     page.locator(field).fill("")
     page.keyboard.press("Escape")
+def refused(page: Page, where: str, field: str, tag: str) -> None:
+    for one in refused_todo(page, field):
+        wrong(f"[{tag}] {where}: {one}")
+    DRIVE.shot(page, f"{tag}-{where.replace(' ', '-')}-refused")
 def todos(page: Page, tag: str) -> None:
     page.evaluate("window.ordenApp.workspace.showPanel('tasks')")
     page.wait_for_selector("[data-todos-panel] [data-todos-add]")
@@ -49,16 +53,19 @@ def todos(page: Page, tag: str) -> None:
     field.fill("Water the plants")
     field.press("Enter")
     wait_for(page, "[...document.querySelectorAll('[data-todos-panel] [data-todo] .title')].length > 0", "a todo")
-    measured(page, "panel", "[data-todos-panel] [data-todos-add]", tag)
+    refused(page, "panel", "[data-todos-panel] [data-todos-add]", tag)
+    measured(page, "panel","[data-todos-panel] [data-todos-add]", tag)
     page.locator("[data-todos-panel] [data-todos-open]").click()
     page.wait_for_selector("[data-todos-board] [data-todos-column]")
     measured(page, "board", "[data-todos-board] [data-todos-add]", tag)
     page.set_viewport_size({"width": 800, "height": 820})
-    measured(page, "narrow board", "[data-todos-board] [data-todos-add]", tag)
+    refused(page, "narrow board", "[data-todos-board] [data-todos-add]", tag)
+    measured(page, "narrow board","[data-todos-board] [data-todos-add]", tag)
     page.set_viewport_size({"width": 1280, "height": 820})
     page.locator("[data-todos-board] [data-todos-column] [data-todos-column-add]").first.click()
     page.wait_for_selector("[data-todos-board] [data-todos-column-field]")
-    measured(page, "board column", "[data-todos-board] [data-todos-column-field]", tag)
+    refused(page, "board column", "[data-todos-board] [data-todos-column-field]", tag)
+    measured(page, "board column","[data-todos-board] [data-todos-column-field]", tag)
 def quick(page: Page, tag: str) -> None:
     page.keyboard.press("Control+o")
     wait_for(page, "!!document.querySelector('.palette input')", "the palette")

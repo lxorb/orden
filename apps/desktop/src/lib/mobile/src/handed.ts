@@ -99,24 +99,22 @@ async function taken(word: string): Promise<void> {
   const port = said ? importing() : null
   const shared = port ? await port.shared(said) : null
   if (!port || !shared) return
-  let answered = true
   try {
     if (!(await writable())) {
-      answered = false
       log('error', 'shared: no space may be written in, so the share is kept')
       return
     }
     const bytes = await sharedBytes(shared, word)
     const { askNotes, sayNotes } = await import('./share-notes')
-    const landed = await askNotes(shared, bytes, ({ root, into, title }) =>
-      port.landShared({ ...shared, title }, bytes, root, assetFolder(joinPath(root, `${title}.md`), root), into),
+    const landed = await letGo(word, said, () =>
+      askNotes(shared, bytes, ({ root, into, title }) =>
+        port.landShared({ ...shared, title }, bytes, root, assetFolder(joinPath(root, `${title}.md`), root), into),
+      ),
     )
     const path = landed?.path
     if (path) await sayNotes(`Saved to ${landed.where}`, () => void workspace.open(path).catch(() => undefined))
   } catch (error) {
     log('error', `shared: ${error instanceof Error ? error.message : String(error)}`)
-  } finally {
-    if (answered) letGo(word, said)
   }
 }
 async function writable(): Promise<boolean> {

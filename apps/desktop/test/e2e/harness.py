@@ -141,6 +141,23 @@ FIELDS_FILL = """(fields) => {
 }"""
 def fields_fill(page: Any, fields: str) -> list[str]:
     return page.evaluate(FIELDS_FILL, fields)
+REFUSAL_SEEN = """(field) => {
+  const told = field.closest('form').querySelector('[role=alert]')
+  const frame = field.closest('.orden-field').getBoundingClientRect()
+  const box = told.getBoundingClientRect()
+  const corners = [[box.left + 8, box.top + 8], [box.right - 8, box.top + 8], [box.left + 8, box.bottom - 8], [box.right - 8, box.bottom - 8]]
+  return [
+    ...(corners.every(([x, y]) => told.contains(document.elementFromPoint(x, y))) ? [] : [`"${told.textContent}" is covered or cut off`]),
+    ...(Math.abs(box.left - frame.left) + Math.abs(box.right - frame.right) < 1 ? [] : [`"${told.textContent}" is not as wide as its field`]),
+  ]
+}"""
+def refused_todo(page: Any, field: str) -> list[str]:
+    words = " ".join(["Call Ann", *(f"#label{n}" for n in range(21))])
+    page.locator(field).fill(words)
+    page.locator(field).press("Enter")
+    page.wait_for_function("document.querySelector('form [role=alert]')?.closest('form').getAnimations({ subtree: true }).every((one) => one.playState !== 'running')")
+    kept = page.locator(field).input_value()
+    return [*page.locator(field).evaluate(REFUSAL_SEEN), *([] if kept == words else [f"a refused todo left {kept!r} in the field"])]
 FLOATS_CLEAR = """async (end) => {
   const floats = [...document.querySelectorAll('[data-float]')].filter((one) => one.checkVisibility())
   if (!floats.length) return []

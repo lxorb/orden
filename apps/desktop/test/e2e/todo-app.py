@@ -122,9 +122,14 @@ def signed_in(page: Any) -> None:
     wait_for(page, "window.ordenApp.account.syncable", "the account settled, with no notes of this phone to wait for")
 def titled(page: Any) -> list[str]:
     return page.evaluate(f"{TODOS}.todos.filter((one) => !one.done).map((one) => one.title).sort()")
-def add(page: Any, words: str) -> None:
+def add(page: Any, words: str, refused: str = "") -> None:
     page.locator("[data-phone-add]").tap()
     wait_for(page, "document.activeElement?.matches('[data-todos-add]')", "the quick add field, focused")
+    if refused:
+        for one in harness.refused_todo(page, "[data-todos-add]"):
+            wrong(f"{refused} quick add: {one}")
+        DRIVE.shot(page, f"{refused}-refused")
+        page.locator("[data-todos-add]").fill("")
     page.keyboard.type(words)
     page.keyboard.press("Enter")
     wait_for(page, "!document.querySelector('[data-todos-quick-sheet]')", "quick add closing once the todo is added")
@@ -282,7 +287,7 @@ def drive(browser: Browser) -> None:
     wait_for(page, "document.querySelector('[data-todos-empty]')", "the empty list")
     looked(page, "empty list")
     shots(page, "1-empty")
-    add(page, "Buy milk")
+    add(page, "Buy milk", refused="phone")
     wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Buy milk' && one.start)", "a todo added on Today, starting today")
     add(page, "Call the dentist tomorrow")
     wait_for(page, f"{TODOS}.todos.some((one) => one.title === 'Call the dentist' && one.start)", "a todo with a day read from its words")

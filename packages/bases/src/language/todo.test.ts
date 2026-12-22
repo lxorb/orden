@@ -1,10 +1,16 @@
 import { describe, expect, test } from 'vitest'
+import { TODO_LIMITS } from '../todo-changes'
 import { parseQuickAdd, parseTodo } from './index'
 
 const NOW = new Date(2026, 9, 7, 10, 0)
 const todo = (text: string, options = {}) => parseTodo(text, ['en'], NOW, options)
 
 describe('a todo typed in one line', () => {
+  test('a word too long for a label stays in the title', () => {
+    const longest = 'x'.repeat(TODO_LIMITS.label)
+    expect(todo(`Pay #${longest}`)).toMatchObject({ title: 'Pay', labels: [longest] })
+    expect(todo(`Pay #${longest}x`)).toEqual({ title: `Pay #${longest}x`, labels: [], chips: [] })
+  })
   test.each([
     ['Pay rent today', '2026-10-07'],
     ['Pay rent tomorrow', '2026-10-08'],

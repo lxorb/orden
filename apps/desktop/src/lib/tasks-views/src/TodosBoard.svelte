@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TypedTodo } from '@orden/bases/language'
   import {
     columnPatch,
     GROUPING_NAMES,
@@ -77,21 +78,14 @@
   $effect(() => {
     if (laid) glide.after()
   })
-  async function add() {
-    const read = field?.taken()
-    if (read) await addTodo(shown, read.title, typedPatch(read))
-  }
   async function startAdding(key: string) {
     adding = key
     await tick()
     columnInput?.focus()
   }
-  async function addInColumn(key: string) {
-    const read = columnField?.taken()
-    if (!read) return
+  function addToColumn(key: string, read: TypedTodo) {
     const patch = columnPatch(shown.grouping, key, shown.today) ?? {}
-    const typed = typedPatch(read)
-    await addTodo(shown, read.title, { ...patch, ...typed, labels: [...(patch.labels ?? []), ...(typed.labels ?? [])] })
+    return addTodo(shown, read, { ...patch, ...typedPatch(read), labels: [...(patch.labels ?? []), ...read.labels] })
   }
 </script>
 
@@ -119,19 +113,18 @@
         class="adder"
         onsubmit={(event) => {
           event.preventDefault()
-          void add()
+          void field?.add((read) => addTodo(shown, read))
         }}
       >
-        <label class="orden-field">
+        <TodoField
+          bind:this={field}
+          labels={shown.labels}
+          placeholder="Add a todo"
+          aria-label="Add a todo"
+          data-todos-add
+        >
           <svg class="orden-field-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
-          <TodoField
-            bind:this={field}
-            labels={shown.labels}
-            placeholder="Add a todo"
-            aria-label="Add a todo"
-            data-todos-add
-          />
-        </label>
+        </TodoField>
       </form>
     </header>
   {/if}
@@ -182,14 +175,13 @@
               transition:slide={{ duration: dur(160), easing: cubicOut }}
               onsubmit={(event) => {
                 event.preventDefault()
-                void addInColumn(column.key)
+                void columnField?.add((read) => addToColumn(column.key, read))
               }}
             >
               <TodoField
                 bind:this={columnField}
                 bind:input={columnInput}
                 labels={shown.labels}
-                class="orden-field"
                 placeholder="Add a todo"
                 aria-label={`Add a todo to ${column.name}`}
                 data-todos-column-field

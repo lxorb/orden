@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { addTodo, type Shown, TodoField, typedPatch, type Typing } from '../../tasks-views/src/api'
+  import { addTodo, type Shown, TodoField, type Typing } from '../../tasks-views/src/api'
   import type { TodoNav } from './nav.svelte'
 
   const { nav, shown }: { nav: TodoNav; shown: Shown } = $props()
@@ -21,32 +21,25 @@
   })
   async function add(event: Event) {
     event.preventDefault()
-    const read = field?.taken()
-    if (!read) return
-    const patch = typedPatch(read)
-    const dated = patch.start !== undefined || patch.deadline !== undefined
-    const today = shown.today
-    await addTodo(
-      shown,
-      read.title,
-      nav.screen === 'list' && nav.view === 'today' && !dated ? { ...patch, start: today } : patch,
-    )
-    nav.adding = null
+    const start = nav.screen === 'list' && nav.view === 'today' ? shown.today : undefined
+    const added = await field?.add((read) => {
+      const dated = read.start !== undefined || read.deadline !== undefined
+      return addTodo(shown, start === undefined || dated ? read : { ...read, start })
+    })
+    if (added && field?.empty()) nav.adding = null
   }
 </script>
 
 <form class="quick" onsubmit={add} data-todos-quick-sheet>
   <h2>Add a todo</h2>
-  <label class="orden-field">
-    <TodoField
-      bind:this={field}
-      bind:input
-      labels={shown.labels}
-      placeholder="Call the dentist tomorrow"
-      aria-label="Add a todo"
-      data-todos-add
-    />
-  </label>
+  <TodoField
+    bind:this={field}
+    bind:input
+    labels={shown.labels}
+    placeholder="Call the dentist tomorrow"
+    aria-label="Add a todo"
+    data-todos-add
+  />
   <p class="hint">A day written in words is read, and so are #label and !priority</p>
   <button type="submit" class="orden-button" data-todos-add-go>Add</button>
 </form>
@@ -62,9 +55,6 @@
     color: var(--text-strong);
     font-size: var(--text-head);
     font-weight: var(--weight-strong);
-  }
-  label {
-    min-height: var(--touch-target);
   }
   .hint {
     margin: 0;

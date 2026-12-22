@@ -7,6 +7,7 @@ const world = vi.hoisted(() => ({
   spaces: [] as { id: string; name: string; root: string }[],
   chosen: null as { root: string; into: string; title: string; where: string } | null,
   asked: 0,
+  loads: true,
   said: [] as string[],
   shared: 'a link',
   done: 0,
@@ -47,6 +48,7 @@ vi.mock('./share-notes', () => ({
     land: (chosen: { root: string; into: string; title: string }) => Promise<string | null>,
   ) => {
     world.asked++
+    if (!world.loads) throw new Error('the share did not load')
     const { chosen } = world
     return chosen && { path: await land(chosen), where: chosen.where }
   },
@@ -82,6 +84,7 @@ beforeEach(() => {
   world.spaces = [THEIRS, MINE]
   world.chosen = { root: '/mine', into: '', title: 'a link', where: 'Mine' }
   world.asked = 0
+  world.loads = true
   world.said = []
   world.shared = 'a link'
   world.done = 0
@@ -108,6 +111,12 @@ describe('a share with a space that may be written in', () => {
     await vi.waitFor(() => expect(world.done).toBe(1))
     expect(imported).toEqual([])
     expect(world.said).toEqual([])
+  })
+  test('is kept, not let go of, when it could not be asked about', async () => {
+    world.loads = false
+    await share()
+    await vi.waitFor(() => expect(world.asked).toBe(1))
+    expect(world.done).toBe(0)
   })
 })
 describe('a share with no space that may be written in', () => {

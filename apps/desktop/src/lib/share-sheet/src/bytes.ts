@@ -30,6 +30,8 @@ export async function sharedBytes(arrived: Arrived, word: string): Promise<Map<n
   }
   return held
 }
-export function letGo(word: string, said: string): void {
+export async function letGo<T>(word: string, said: string, asked: () => Promise<T>): Promise<T> {
+  const answer = await asked()
   if (method('shared')?.(word) === said) method('sharedDone')?.(word)
+  return answer
 }

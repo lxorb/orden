@@ -56,14 +56,12 @@ export function watchHanded(nav: ChatNav, chats: Store & ShareChats): () => void
     const shared = asking ? '' : (method('shared')?.(said) ?? '')
     if (!shared) return
     asking = true
-    await import('./share')
-      .then((one) => one.askChat(shared, said, nav, chats))
-      .catch(() => undefined)
-      .finally(() => {
-        asking = false
-        letGo(said, shared)
+    await letGo(said, shared, async () => (await import('./share')).askChat(shared, said, nav, chats))
+      .finally(() => (asking = false))
+      .then(() => {
         if (method('shared')?.(said)) void look()
       })
+      .catch(() => undefined)
   }
   answer('__ordenHanded', () => void look())
   void look()

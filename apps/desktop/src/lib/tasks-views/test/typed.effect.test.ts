@@ -3,6 +3,7 @@ import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { addTask, dayAfter, dayOf, todos } from '../../tasks-model/src/api'
+import { settle } from '../../../../test/effects/settle'
 import { TodosBoard, TodosPanel } from '../src/api'
 
 providePort('sync.account', {
@@ -114,5 +115,48 @@ describe('a todo typed in Todoist style', () => {
     const made = await held('Buy milk')
     expect(made).toMatchObject({ title: 'Buy milk', priority: 3, start: dayAfter(today(), 1) })
     expect(made?.labels).toContain('home')
+  })
+})
+const refusal = (target: HTMLElement) => target.querySelector('[role="alert"]')?.textContent ?? ''
+describe('the words of a todo', () => {
+  test.each([
+    ['the panel', TodosPanel, '[data-todos-add]'],
+    ['the board', TodosBoard, '[data-todos-add]'],
+    ['a board column', TodosBoard, '[data-todos-column-field]'],
+  ])('in %s stay with the reason when it is refused, and go when it is added', async (_, View, at) => {
+    const target = shown(View)
+    if (at.includes('column')) {
+      target.querySelector<HTMLButtonElement>('[data-todos-column-add]')?.click()
+      await vi.waitFor(() => expect(target.querySelector(at)).not.toBeNull())
+    }
+    const field = target.querySelector<HTMLInputElement>(at)
+    const many = `Call Ann ${Array.from({ length: 21 }, (_none, n) => `#label${n}`).join(' ')}`
+    type(field, many)
+    send(field)
+    await vi.waitFor(() => expect(refusal(target)).toBe('a todo has at most 20 labels'))
+    expect(field?.value).toBe(many)
+    expect(todos.todos).toEqual([])
+    type(field, 'Call Ann #home')
+    expect(refusal(target)).toBe('')
+    send(field)
+    await held('Call Ann')
+    await vi.waitFor(() => expect(field?.value).toBe(''))
+  })
+  test('typed while the one before is still being added are kept, and Enter twice adds it once', async () => {
+    const target = shown(TodosPanel)
+    const field = target.querySelector<HTMLInputElement>('[data-todos-add]')
+    type(field, 'First')
+    send(field)
+    send(field)
+    await Promise.resolve()
+    type(field, 'First and second')
+    await held('First')
+    await vi.waitFor(() => expect(field?.value).toBe(' and second'))
+    await settle()
+    expect(field?.value).toBe(' and second')
+    send(field)
+    await held('and second')
+    await vi.waitFor(() => expect(field?.value).toBe(''))
+    expect(todos.todos.map((one) => one.title)).toEqual(['First', 'and second'])
   })
 })

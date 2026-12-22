@@ -3,6 +3,7 @@ import { tagsIn } from '@orden/markdown/task-line'
 import type { Priority, Remind } from '@orden/markdown/task-line'
 import { addDays } from '../dates'
 import { nextDate, ruleText } from '../recurrence'
+import { TODO_LIMITS } from '../todo-changes'
 import { DE } from './de'
 import { EN, EN_US } from './en'
 import type { Grammar } from './grammar'
@@ -56,6 +57,7 @@ interface Found {
   apply(into: QuickAdd): void
 }
 const TAG = new RegExp(String.raw`^[#@%](${TAG_NAME})$`, 'u')
+const isLabel = (name: string): boolean => name.length <= TODO_LIMITS.label
 const PERSON = /^\+([\p{L}][\p{L}\p{N}\-_.]*)$/u
 const PRIORITY = /^p([1-4])$/i
 function remindAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Found | null {
@@ -139,7 +141,7 @@ function wordAt(words: readonly Word[], at: number): Found | null {
   const raw = words[at]?.raw ?? ''
   const key = words[at]?.key ?? ''
   const tag = TAG.exec(raw.replace(/[,;.]+$/u, ''))
-  if (tag?.[1]) {
+  if (tag?.[1] && isLabel(tag[1])) {
     const name = tag[1]
     return {
       kind: 'tag',
@@ -295,7 +297,7 @@ function scan(text: string, langs: readonly string[], now: Date, options: QuickA
   result.text = wordsLeft(text, result.chips)
   const notTags = new Set(escapedTags(text, escaped))
   for (const tag of tagsIn(result.text)) {
-    if (!notTags.has(tag) && !result.fields.tags.includes(tag)) result.fields.tags.push(tag)
+    if (isLabel(tag) && !notTags.has(tag) && !result.fields.tags.includes(tag)) result.fields.tags.push(tag)
   }
   return result
 }

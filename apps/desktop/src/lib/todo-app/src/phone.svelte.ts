@@ -33,14 +33,12 @@ export function followHanded(host: PhoneHost): () => void {
       const shared = asking ? '' : (method('shared')?.(word) ?? '')
       if (!shared) return
       asking = true
-      void import('./share')
-        .then((one) => one.askTodo(shared, (id) => host.open(id)))
-        .catch(() => undefined)
-        .finally(() => {
-          asking = false
-          letGo(word, shared)
+      void letGo(word, shared, async () => (await import('./share')).askTodo(shared, (id) => host.open(id)))
+        .finally(() => (asking = false))
+        .then(() => {
           if (method('shared')?.(word)) take()
         })
+        .catch(() => undefined)
     })
   answer('__ordenHanded', take)
   take()
