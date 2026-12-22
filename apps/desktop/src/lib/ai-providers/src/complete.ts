@@ -1,7 +1,8 @@
 import { providerFetch } from './fetching'
 import { readKey } from './keys'
-import { askUrl, bodyFor, deltaIn, headersFor, isLocal, type Message, modelsIn } from './providers'
-import { modelsUrl, type Provider, reachable, talkable, troubleIn, usable } from './providers'
+import { askUrl, bodyFor, deltaIn, headersFor, isLocal, LOGIN, type Message, modelsIn } from './providers'
+import { modelsUrl, type Provider, reachable, type SignedIn, talkable, troubleIn, usable } from './providers'
+import { ai } from './store.svelte'
 import { sseJson, sseLines } from './stream'
 
 export interface Ask {
@@ -36,10 +37,12 @@ export async function complete(ask: Ask): Promise<string> {
   if (!streaming || !response.body) return whole(await response.text(), provider)
   return await streamed(response.body, provider, ask.stream)
 }
-export async function signedIn(provider: Provider): Promise<Provider> {
-  return provider.kind === 'chatgpt' ? await (await import('./chatgpt')).withLogin(provider) : provider
+export async function signedIn(provider: Provider): Promise<SignedIn> {
+  const { id, kind } = provider
+  const login = provider[LOGIN] ?? (kind === 'chatgpt' ? await ai.login(id) : (ai.names[id] ?? ''))
+  return { ...provider, [LOGIN]: login }
 }
-export async function keyFor(provider: Provider): Promise<string> {
+export async function keyFor(provider: SignedIn): Promise<string> {
   if (provider.kind !== 'chatgpt') return await readKey(provider)
   const { planToken } = await import('./chatgpt')
   return await planToken(provider)
@@ -47,7 +50,7 @@ export async function keyFor(provider: Provider): Promise<string> {
 export function wasStopped(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
-async function refusal(response: Response, provider: Provider): Promise<string> {
+async function refusal(response: Response, provider: SignedIn): Promise<string> {
   const text = await response.text().catch(() => '')
   const body = sseJson(text)
   const plan = await planSaid(provider, response.status, body)
@@ -57,7 +60,7 @@ async function refusal(response: Response, provider: Provider): Promise<string> 
   if (response.status === 401 || response.status === 403) return 'That key was refused.'
   return `The provider answered ${response.status}.`
 }
-async function planSaid(provider: Provider, status: number, body: unknown): Promise<string | null> {
+async function planSaid(provider: SignedIn, status: number, body: unknown): Promise<string | null> {
   if (provider.kind !== 'chatgpt') return null
   const { planRefusal } = await import('./chatgpt')
   return planRefusal(provider, status, body)
@@ -85,7 +88,7 @@ function whole(text: string, provider: Provider): string {
 }
 async function streamed(
   body: ReadableStream<Uint8Array>,
-  provider: Provider,
+  provider: SignedIn,
   wrote: ((text: string) => void) | undefined,
 ): Promise<string> {
   const reader = body.getReader()

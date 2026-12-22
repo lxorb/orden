@@ -1,4 +1,4 @@
-import { compactUrl, type Provider, sseJson } from '../../../ai-providers/src/api'
+import { compactUrl, type SignedIn, sseJson } from '../../../ai-providers/src/api'
 import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { request } from './request'
 import { round } from './round'
@@ -16,7 +16,7 @@ function summaryPrompt(focus?: string): string {
 }
 interface Compacting {
   thread: Thread
-  provider: Provider
+  provider: SignedIn
   api: Api
   wire: Wire
   model: ModelInfo

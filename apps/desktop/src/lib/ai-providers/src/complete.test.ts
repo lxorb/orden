@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 let key = ''
-vi.mock('./keys', () => ({ readKey: () => Promise.resolve(key) }))
+vi.mock('./keys', async (original) => ({
+  ...(await original<object>()),
+  readKey: () => Promise.resolve(key),
+}))
 const sent: string[] = []
 const said = () =>
   new Response(JSON.stringify({ choices: [{ message: { content: 'said' } }] }), {

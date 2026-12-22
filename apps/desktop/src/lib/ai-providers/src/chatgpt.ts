@@ -2,7 +2,7 @@ import { invoke } from '../../platform/src/api'
 import { keepLogin } from './keys'
 import { limitSentence } from './local/trouble'
 import { plans } from './local/status.svelte'
-import { LOGIN, type Provider } from './providers'
+import { LOGIN, type SignedIn } from './providers'
 import { ai } from './store.svelte'
 import { freshLogin, nameIn } from './vault/shelf'
 
@@ -17,14 +17,11 @@ export async function signInToPlan(id?: string): Promise<string> {
   await plans.check({ id: its, kind: 'chatgpt' })
   return its
 }
-export async function withLogin(provider: Provider): Promise<Provider> {
-  return { ...provider, [LOGIN]: provider[LOGIN] ?? (await ai.login(provider.id)) }
-}
 export async function signOutOfPlan(id: string): Promise<void> {
   await invoke('chatgpt_sign_out', { name: nameIn(await ai.login(id)) })
   await plans.check({ id, kind: 'chatgpt' })
 }
-export async function planToken({ [LOGIN]: login = '' }: Provider): Promise<string> {
+export async function planToken({ [LOGIN]: login }: SignedIn): Promise<string> {
   try {
     return await invoke<string>('chatgpt_token', { name: nameIn(login) })
   } catch (error) {
@@ -43,7 +40,7 @@ function codeIn(body: unknown): string {
   const code = (error as { code?: unknown }).code
   return typeof code === 'string' ? code : ''
 }
-export function planRefusal({ [LOGIN]: login = '' }: Provider, status: number, body: unknown): string | null {
+export function planRefusal({ [LOGIN]: login }: SignedIn, status: number, body: unknown): string | null {
   const code = codeIn(body)
   if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) {
     const limit = { state: 'reached', until: null, untilWords: null } as const

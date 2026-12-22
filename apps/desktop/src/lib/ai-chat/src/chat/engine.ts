@@ -11,6 +11,7 @@ import {
   type EngineEvent,
   type ModelInfo,
   type Part,
+  type SignedIn,
   type Stop,
   type Thread,
   type ToolOutput,
@@ -95,12 +96,12 @@ export function createApiEngine(setup: Setup): Engine {
     moves++
     for (const one of moved) listed.delete(one.from)
   })
-  async function providerOf(thread: Thread): Promise<Provider> {
+  async function providerOf(thread: Thread): Promise<SignedIn> {
     const provider = setup.provider(thread.provider)
     if (!provider || !apiOf(provider.kind)) throw new Error('That provider is not set up yet.')
     return await signedIn(provider)
   }
-  async function modelOf(provider: Provider, id: string): Promise<ModelInfo> {
+  async function modelOf(provider: SignedIn, id: string): Promise<ModelInfo> {
     let models = listed.get(provider.id)
     if (!models) {
       const before = moves
@@ -119,7 +120,7 @@ export function createApiEngine(setup: Setup): Engine {
     on: (event: EngineEvent) => void,
     signal: AbortSignal,
   ): Promise<void> {
-    let provider: Provider
+    let provider: SignedIn
     let api: Api
     try {
       provider = await providerOf(thread)
@@ -414,7 +415,7 @@ export function createApiEngine(setup: Setup): Engine {
       unhear?.()
     })
   }
-  async function compactBy(provider: Provider, thread: Thread, focus: string | undefined, signal: AbortSignal) {
+  async function compactBy(provider: SignedIn, thread: Thread, focus: string | undefined, signal: AbortSignal) {
     const api = apiOf(provider.kind) ?? 'completions'
     const model = await modelOf(provider, thread.model)
     const listing = given(
@@ -426,7 +427,7 @@ export function createApiEngine(setup: Setup): Engine {
   }
   return {
     async models(provider) {
-      const models = await catalogue(provider)
+      const models = await catalogue(await signedIn(provider))
       listed.set(provider.id, models)
       return models
     },

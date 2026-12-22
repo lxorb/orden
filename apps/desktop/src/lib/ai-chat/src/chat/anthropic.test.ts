@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { anthropic, messagesOf, PER_MESSAGE_BETA } from './anthropic'
 import { events } from './recorded/read'
+import { LOGIN } from '../../../ai-providers/src/providers'
 import type { Ask } from './wire'
-import type { ModelInfo } from '../../../ai-providers/src/chat/types'
+import type { ModelInfo } from '../../../ai-providers/src/api'
 
 const MODEL: ModelInfo = {
   id: 'claude-opus-5-5',
@@ -17,7 +18,7 @@ const MODEL: ModelInfo = {
 }
 function ask(change: Partial<Ask> = {}): Ask {
   return {
-    provider: { id: 'anthropic', kind: 'anthropic', name: 'Claude', model: '' },
+    provider: { id: 'anthropic', kind: 'anthropic', name: 'Claude', model: '', [LOGIN]: '' },
     model: MODEL,
     effort: 'high',
     fast: false,

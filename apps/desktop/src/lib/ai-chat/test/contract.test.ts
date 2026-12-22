@@ -539,7 +539,8 @@ describe('a request to an AI provider', () => {
     providerFetched.length = 0
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('{}')))
     try {
-      await request(LOCAL, 'http://x/v1/chat/completions', { body: '{}' })
+      const signed = LOCAL as Parameters<typeof request>[0]
+      await request(signed, 'http://x/v1/chat/completions', { body: '{}' })
     } finally {
       vi.unstubAllGlobals()
     }

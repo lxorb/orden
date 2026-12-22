@@ -10,12 +10,12 @@ const { newThread } = await import('./threads')
 const { catalogue } = await import('./catalogue')
 const { contentsOf, gemini, UNSIGNED } = await import('./gemini')
 const { complete } = await import('../../../ai-providers/src/complete')
-import type { Provider } from '../../../ai-providers/src/providers'
+import { LOGIN, type SignedIn } from '../../../ai-providers/src/providers'
 import type { EngineEvent, ModelInfo, Thread, ToolOutput } from '../../../ai-providers/src/chat/types'
 import type { Tools } from './tools'
 import type { Ask } from './wire'
 const ROOT = 'https://generativelanguage.googleapis.com/v1beta'
-const PROVIDER: Provider = { id: 'gemini', kind: 'gemini', name: '', model: 'gemini-3-flash' }
+const PROVIDER: SignedIn = { id: 'gemini', kind: 'gemini', name: '', model: 'gemini-3-flash', [LOGIN]: '' }
 interface Sent {
   url: string
   body: Record<string, unknown>

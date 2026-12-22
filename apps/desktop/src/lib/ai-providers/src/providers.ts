@@ -23,6 +23,7 @@ export interface Provider {
   model: string
   [LOGIN]?: string
 }
+export type SignedIn = Provider & { [LOGIN]: string }
 export const KIND_NAMES: Record<ProviderKind, string> = {
   anthropic: 'Claude',
   openai: 'OpenAI',

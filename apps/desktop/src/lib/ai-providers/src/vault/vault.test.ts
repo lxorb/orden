@@ -376,6 +376,54 @@ describe('an Orden account leaving the device', () => {
     expect(dies).toBeGreaterThan(3)
   })
 })
+describe('a question reads the key it began with or none', () => {
+  const theirs = () => {
+    const server = new Server()
+    server.put(text([...claude.accounts], { anthropic: 'sk-theirs' }))
+    return server
+  }
+  const enters = async (pc: Device, server: Server) => {
+    pc.person.signsIn('u2', server)
+    await pc.refresh()
+  }
+  test.each([
+    [
+      'another person comes in',
+      '',
+      'sk-theirs',
+      async (pc: Device) => {
+        await pc.person.signsOut()
+        await enters(pc, theirs())
+      },
+    ],
+    ['the key is changed', '', 'sk-new', (pc: Device) => pc.person.types('anthropic', 'sk-new')],
+    ['the key is removed', '', null, (pc: Device) => pc.person.removesKey('anthropic')],
+  ])('when %s', async (_when, reads, now, happens) => {
+    const pc = await device(new Server(), claude, { anthropic: 'sk-mine' })
+    await pc.refresh()
+    const asked = await pc.asks('anthropic', 'anthropic')
+    expect(await pc.tokenOf(asked)).toBe('sk-mine')
+    await happens(pc)
+    expect(await pc.reads('anthropic')).toBe(now)
+    expect(await pc.tokenOf(asked)).toBe(reads)
+  })
+  test('when its account moves to another id', async () => {
+    const first = new Server()
+    const pc = await device(first, claude, { anthropic: 'sk-mine' })
+    pc.machine.line = 'cut'
+    await pc.refresh()
+    await pc.person.signsOut()
+    pc.machine.line = 'up'
+    await enters(pc, theirs())
+    await pc.person.signsOut(true)
+    const asked = await pc.asks('anthropic', 'anthropic')
+    pc.person.signsIn('u1', first)
+    await pc.refresh()
+    expect(await pc.reads('anthropic')).toBe('sk-mine')
+    expect(await pc.reads(pc.movedTo('anthropic'))).toBe('sk-theirs')
+    expect(await pc.tokenOf(asked)).toBe('sk-theirs')
+  })
+})
 describe('a sign-in to a plan', () => {
   const [A, B] = ['a@example.com', 'b@example.com']
   const OUT = { state: 'out', account: null }
@@ -555,7 +603,7 @@ describe('a sign-in to a plan', () => {
     const pc = await device(new Server())
     await pc.refresh()
     const id = await pc.person.signsInToPlan()
-    const asked = await pc.asks(id)
+    const asked = await pc.asks(id, 'chatgpt')
     await pc.person.signsOut()
     pc.person.signsIn('u2', new Server())
     await pc.refresh()

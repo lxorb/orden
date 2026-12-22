@@ -1,6 +1,6 @@
 import { invoke, inTurn, isDesktop, log, secrets } from '../../platform/src/api'
 import { added } from './accounts'
-import type { Provider } from './providers'
+import { LOGIN, type SignedIn } from './providers'
 import { ai } from './store.svelte'
 import { freshName } from './vault/crypto'
 import { without } from './vault/merge'
@@ -8,8 +8,8 @@ import { noted } from './vault/removed'
 import { at, type Edit, named, nameIn, type Shelf } from './vault/shelf'
 
 const PATIENCE = 5 * 60_000
-export async function readKey(provider: Provider): Promise<string> {
-  return (await readSecret(provider.id)) ?? ''
+export async function readKey({ [LOGIN]: name }: SignedIn): Promise<string> {
+  return (name ? await readNamed(name) : null) ?? ''
 }
 export async function hasKey(id: string): Promise<boolean> {
   return !!(await readSecret(id))

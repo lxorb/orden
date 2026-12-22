@@ -7,6 +7,8 @@ import {
   providerFetch,
   reachable,
   readKey,
+  type SignedIn,
+  signedIn,
   transcriberNow,
   troubleIn,
 } from '../../../ai-providers/src/api'
@@ -39,8 +41,13 @@ export function transcribedBy(): string {
   if (!provider) return WHISPER
   return modelsFor(provider)[0] ?? WHISPER
 }
-async function heardByProvider(provider: Provider, wav: Uint8Array<ArrayBuffer>, prompt: string): Promise<Words> {
-  const apiKey = await readKey(provider)
+async function heardByProvider(
+  provider: Provider,
+  signed: SignedIn,
+  wav: Uint8Array<ArrayBuffer>,
+  prompt: string,
+): Promise<Words> {
+  const apiKey = await readKey(signed)
   if (!reachable(provider, !!apiKey)) throw new Error('That provider is not set up yet.')
   let refused: Error | null = null
   for (const model of modelsFor(provider)) {
@@ -105,10 +112,11 @@ export async function heardPiece(wav: Uint8Array<ArrayBuffer>, hearing: Hearing 
   }
   const prompt = hearing.prompt ?? ''
   const tries = hearing.tries ?? TRIES
+  const signed = __AI__ && provider ? await signedIn(provider) : null
   let trouble: unknown = null
   for (let round = 1; round <= tries; round++) {
     try {
-      if (__AI__ && provider) return await heardByProvider(provider, wav, prompt)
+      if (__AI__ && provider && signed) return await heardByProvider(provider, signed, wav, prompt)
       const said = await api.askPiece(token ?? '', wav, prompt)
       return { text: said.said ?? '', language: said.language }
     } catch (error) {

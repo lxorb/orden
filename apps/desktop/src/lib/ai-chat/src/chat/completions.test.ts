@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { chatMessagesOf, completions } from './completions'
 import { events } from './recorded/read'
-import type { ModelInfo } from '../../../ai-providers/src/chat/types'
+import { LOGIN } from '../../../ai-providers/src/providers'
+import type { ModelInfo } from '../../../ai-providers/src/api'
 import type { Ask } from './wire'
 
 const MODEL: ModelInfo = {
@@ -20,6 +21,7 @@ function ask(change: Partial<Ask> = {}): Ask {
       name: 'Ollama',
       model: '',
       baseUrl: 'http://127.0.0.1:11434',
+      [LOGIN]: '',
     },
     model: MODEL,
     effort: 'auto',

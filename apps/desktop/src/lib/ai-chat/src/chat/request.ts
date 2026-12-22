@@ -1,11 +1,10 @@
 import {
   chatgptPlan,
   keyFor,
-  signedIn,
   headersFor,
-  type Provider,
   providerFetch,
   reachable,
+  type SignedIn,
   troubleIn,
   usable,
   sseJson,
@@ -25,7 +24,7 @@ export class Refused extends Error {
 export function wasStopped(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
-async function headers(provider: Provider, extra: Record<string, string> = {}): Promise<Record<string, string>> {
+async function headers(provider: SignedIn, extra: Record<string, string> = {}): Promise<Record<string, string>> {
   if (!usable({ ...provider, model: provider.model || '-' })) {
     throw new Error('That provider is not set up yet.')
   }
@@ -73,12 +72,11 @@ function goesAgain(status: number): boolean {
   return AGAIN.has(status) || status >= 500
 }
 export async function request(
-  account: Provider,
+  provider: SignedIn,
   url: string,
   init: { method?: 'GET' | 'POST'; body?: string; headers?: Record<string, string> },
   signal?: AbortSignal,
 ): Promise<Response> {
-  const provider = await signedIn(account)
   const sent = await headers(provider, init.headers)
   for (let tries = 0; ; tries++) {
     if (signal?.aborted) throw stopped()
@@ -101,11 +99,11 @@ export async function request(
     await pacing.sleep(wait, signal)
   }
 }
-async function refusalOf(response: Response, provider: Provider): Promise<Refused> {
+async function refusalOf(response: Response, provider: SignedIn): Promise<Refused> {
   const text = await response.text().catch(() => '')
   return refusalIn(sseJson(text), response.status, provider)
 }
-export async function refusalIn(body: unknown, status: number, provider: Provider): Promise<Refused> {
+export async function refusalIn(body: unknown, status: number, provider: SignedIn): Promise<Refused> {
   const { param, code } = detailsIn(body)
   if (provider.kind === 'chatgpt') {
     const { planRefusal } = await chatgptPlan()

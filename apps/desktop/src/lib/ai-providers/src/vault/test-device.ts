@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { vi } from 'vitest'
 import { type Accounts, accountsText, NONE, removed } from '../accounts'
-import type { Provider, ProviderKind } from '../providers'
+import type { ProviderKind, SignedIn } from '../providers'
 import { fingerprint, printIn } from './crypto'
 import { type Contents, only, same, without } from './merge'
 import { at, nameIn, type Shelf, shelfIn, shelfText, type Table, tableOf } from './shelf'
@@ -354,9 +354,9 @@ export async function opened(machine: Machine) {
       return { state, account, home }
     }),
     standing: (id: string) => plans.of(id),
-    asks: within((id: string) => complete.signedIn({ id, kind: 'chatgpt', name: '', model: '' })),
-    tokenOf: within((one: Provider) => complete.keyFor(one)),
-    refused: (one: Provider) => chatgpt.planRefusal(one, 401, {}),
+    asks: within((id: string, kind: ProviderKind) => complete.signedIn({ id, kind, name: '', model: '' })),
+    tokenOf: within((one: SignedIn) => complete.keyFor(one)),
+    refused: (one: SignedIn) => chatgpt.planRefusal(one, 401, {}),
     seen: () => ai.seen,
     looks: within(() => ai.fresh()),
     refresh: within(() => vault.refresh()),

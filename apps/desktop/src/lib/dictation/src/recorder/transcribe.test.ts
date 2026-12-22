@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type { SignedIn } from '../../../ai-providers/src/api'
 
 vi.stubGlobal('localStorage', (await import('../../../../../test/disk')).memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 let apiKey = ''
-vi.mock('../../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../../ai-providers/src/api')>()),
-  readKey: () => Promise.resolve(apiKey),
-}))
+vi.mock('../../../ai-providers/src/api', async (original) => {
+  const providers = await import('../../../ai-providers/src/providers')
+  return {
+    ...(await original<typeof import('../../../ai-providers/src/api')>()),
+    readKey: (signed: SignedIn) => Promise.resolve(apiKey || signed[providers.LOGIN]),
+  }
+})
 const askedAccount: number[] = []
 const likedAccount: string[] = []
 vi.mock('../../../accounts/src/client', () => ({
@@ -58,7 +62,7 @@ vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
 })
 const { account } = await import('../../../accounts/src/account.svelte')
 const { ai } = await import('../../../ai-providers/src/store.svelte')
-const { canTranscribe } = await import('../../../ai-providers/src/hears')
+const { canTranscribe } = await import('../../../ai-providers/src/api')
 const { heardPiece, transcribedBy, WHISPER } = await import('./transcribe')
 const wav = new Uint8Array(new ArrayBuffer(2048))
 function provider(kind: Parameters<typeof ai.add>[0], fields: Parameters<typeof ai.update>[1]) {
@@ -197,6 +201,18 @@ describe('a recording with a provider set up', () => {
     await expect(heardPiece(wav)).rejects.toThrow(/Incorrect API key/)
     expect(sent).toHaveLength(3)
     expect(new Set(sent.map((one) => one.model)).size).toBe(1)
+  })
+  test('is tried again with the key it began with, whatever key is there by then', async () => {
+    hosted()
+    const id = ai.transcriber?.id ?? ''
+    let now = 'sk-first'
+    const names = vi.spyOn(ai, 'names', 'get').mockImplementation(() => ({ [id]: now }))
+    answers = [{ status: 500, body: '{}' }]
+    const heard = heardPiece(wav)
+    now = 'sk-second'
+    await heard
+    names.mockRestore()
+    expect(sent.map((one) => one.headers.authorization)).toEqual(['Bearer sk-first', 'Bearer sk-first'])
   })
   test('a hosted provider with no key is not asked, and the account is not asked either', async () => {
     hosted()

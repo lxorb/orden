@@ -2,7 +2,7 @@ import { isLocal, modelsUrl, NOT_CHAT, type Provider, talkable, sseJson } from '
 import { ordered, SCALE } from './effort'
 import { learnt } from './learned'
 import { request } from './request'
-import type { Effort, ModelInfo } from '../../../ai-providers/src/api'
+import type { Effort, ModelInfo, SignedIn } from '../../../ai-providers/src/api'
 
 export const ANTHROPIC_COMPACT_BETA = 'compact-2026-09-04'
 type Json = Record<string, unknown>
@@ -139,7 +139,7 @@ export function withLearnt(provider: string, model: ModelInfo): ModelInfo {
   const efforts = known.reasons === false ? ['auto' as const] : model.efforts.filter((one) => !refused.has(one))
   return { ...model, efforts: ordered(efforts), window: model.window ?? known.window ?? null }
 }
-async function anthropicList(provider: Provider, signal?: AbortSignal): Promise<ModelInfo[]> {
+async function anthropicList(provider: SignedIn, signal?: AbortSignal): Promise<ModelInfo[]> {
   const found: ModelInfo[] = []
   let after = ''
   for (let page = 0; page < 10; page++) {
@@ -158,7 +158,7 @@ async function anthropicList(provider: Provider, signal?: AbortSignal): Promise<
   }
   return found
 }
-async function geminiList(provider: Provider, signal?: AbortSignal): Promise<ModelInfo[]> {
+async function geminiList(provider: SignedIn, signal?: AbortSignal): Promise<ModelInfo[]> {
   const found: ModelInfo[] = []
   let token = ''
   for (let page = 0; page < 10; page++) {
@@ -171,7 +171,7 @@ async function geminiList(provider: Provider, signal?: AbortSignal): Promise<Mod
   }
   return found
 }
-export async function catalogue(provider: Provider, signal?: AbortSignal): Promise<ModelInfo[]> {
+export async function catalogue(provider: SignedIn, signal?: AbortSignal): Promise<ModelInfo[]> {
   if (isLocal(provider.kind)) return []
   if (provider.kind === 'gemini') {
     return (await geminiList(provider, signal)).map((one) => withLearnt(provider.id, one))

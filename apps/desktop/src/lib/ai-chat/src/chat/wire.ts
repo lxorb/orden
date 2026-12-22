@@ -1,4 +1,4 @@
-import type { Provider, Effort, ModelInfo, Part, ToolOutput, Usage } from '../../../ai-providers/src/api'
+import type { SignedIn, Effort, ModelInfo, Part, ToolOutput, Usage } from '../../../ai-providers/src/api'
 import type { Call, Step } from './transcript'
 
 export interface ToolDef {
@@ -8,7 +8,7 @@ export interface ToolDef {
   annotations?: { readOnlyHint?: boolean } & Record<string, unknown>
 }
 export interface Ask {
-  provider: Provider
+  provider: SignedIn
   model: ModelInfo
   effort: Effort
   base?: Effort

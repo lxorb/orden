@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { events } from './recorded/read'
 import { itemsOf, responses } from './responses'
-import type { ModelInfo } from '../../../ai-providers/src/chat/types'
+import { LOGIN } from '../../../ai-providers/src/providers'
+import type { ModelInfo } from '../../../ai-providers/src/api'
 import type { Ask } from './wire'
 
 const MODEL: ModelInfo = {
@@ -14,7 +15,7 @@ const MODEL: ModelInfo = {
 }
 function ask(change: Partial<Ask> = {}): Ask {
   return {
-    provider: { id: 'openai', kind: 'openai', name: 'OpenAI', model: '' },
+    provider: { id: 'openai', kind: 'openai', name: 'OpenAI', model: '', [LOGIN]: '' },
     model: MODEL,
     effort: 'low',
     fast: false,
@@ -104,7 +105,7 @@ describe('the request', () => {
   })
   test('a plan’s tools sit in one namespace, and it is never asked for a tier', () => {
     const plan = responses.request(
-      ask({ provider: { id: 'chatgpt', kind: 'chatgpt', name: 'ChatGPT', model: '' }, fast: true }),
+      ask({ provider: { id: 'chatgpt', kind: 'chatgpt', name: 'ChatGPT', model: '', [LOGIN]: '' }, fast: true }),
     ).body as Record<string, unknown>
     expect(plan.tools).toEqual([
       expect.objectContaining({
