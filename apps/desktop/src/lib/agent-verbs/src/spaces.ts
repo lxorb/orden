@@ -4,7 +4,15 @@ import { canWriteAt, reachedAs, reachedByOthersIn } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Call, maybe } from './call'
-import { pathInReach, type Place, placeFor, reaches, reachesSpace, Refused } from '../../reader-verbs/src/api'
+import {
+  liesInReach,
+  pathInReach,
+  type Place,
+  placeFor,
+  reaches,
+  reachesSpace,
+  Refused,
+} from '../../reader-verbs/src/api'
 
 export function homeOfTab(tab: Tab): string | null {
   if (tab.path === null) return tab.note.home ?? null
@@ -19,9 +27,10 @@ export function tabsInReach(call: Call): Tab[] {
     return home === null ? agent.spaces === 'all' : reachesSpace(call, home)
   })
 }
-export function frontInReach(call: Call): Tab | null {
+export async function frontInReach(call: Call): Promise<Tab | null> {
   const front = workspace.active
-  return front && tabsInReach(call).includes(front) ? front : null
+  if (!front || !tabsInReach(call).includes(front)) return null
+  return front.path === null || (await liesInReach(call, front.path)) ? front : null
 }
 export function placeOf(call: Call): Place {
   const named = maybe(call, 'space')

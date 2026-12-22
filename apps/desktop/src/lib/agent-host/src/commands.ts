@@ -135,7 +135,8 @@ function asksOfSetting(id: string): boolean {
 export async function runCommand(call: Call): Promise<AgentAnswer> {
   placeFor(call, null)
   const id = need(call, 'id')
-  if (workspace.active && !frontInReach(call)) {
+  const reached = await frontInReach(call)
+  if (workspace.active && workspace.active !== reached) {
     throw new Refused('no_such_space', `${id} acts on what is in front, which lies outside the spaces you reach`)
   }
   const front = frontNow()

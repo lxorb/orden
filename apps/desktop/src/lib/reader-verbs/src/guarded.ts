@@ -32,6 +32,8 @@ export function pathInReach(call: Reaching, path: string): boolean {
   if (home) return reachesSpace(call, home.id)
   return holds(call.caller, 'files')
 }
+export const liesInReach = async (call: Reaching, path: string): Promise<boolean> =>
+  call.caller.agent === null || (await reachedAt((one) => pathInReach(call, one), path)) !== null
 export const agentReach =
   (call: Reaching): Reach =>
   (path) =>

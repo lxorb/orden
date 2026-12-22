@@ -1224,9 +1224,42 @@ describe('what asks the reader first', () => {
           expect(await call('get_context', {}, caller)).toMatchObject({ result: { selected: null, selection: null } })
           expect(ran).toEqual([])
         }
-        const files = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
-        expect(await call('get_context', {}, files)).toMatchObject({ result: { selected: { id: 't8' } } })
+        const reaches = agent({ spaces: ['Work'], scopes: [...EVERY, 'files'] })
+        files.set(diary.path, 'Dear diary')
+        try {
+          expect(await call('get_context', {}, reaches)).toMatchObject({ result: { selected: { id: 't8' } } })
+        } finally {
+          files.delete(diary.path)
+        }
       })
+    })
+    test('a tab in front opened on a link is judged by where its file really lies (#2260)', async () => {
+      const linked = {
+        ...soup,
+        id: 't7',
+        kind: 'pdf',
+        path: '/s/Work/Soup.pdf',
+        page: 4,
+        note: { ...soup.note, home: 'work' },
+      }
+      files.set('/s/Home/Soup.pdf', '%PDF').set('/s/Work/Own.pdf', '%PDF')
+      realOf.set('/s/Work/Soup.pdf', '/s/Home/Soup.pdf')
+      try {
+        await inFront(linked, async () => {
+          expect(await call('get_context', {}, workOnly())).toMatchObject({
+            result: { selected: null, selection: null },
+          })
+          ran.length = 0
+          expect(await call('run_command', { id: 'reformat' }, workOnly())).toMatchObject({ code: 'no_such_space' })
+          expect(ran).toEqual([])
+        })
+        await inFront({ ...linked, path: '/s/Work/Own.pdf' }, async () => {
+          expect(await call('get_context', {}, workOnly())).toMatchObject({ result: { selection: { page: 4 } } })
+        })
+      } finally {
+        realOf.clear()
+        for (const real of ['/s/Home/Soup.pdf', '/s/Work/Own.pdf']) files.delete(real)
+      }
     })
     test('an export or a screenshot an agent asks for reads pictures only where the agent reaches', async () => {
       const { protection } = await import('../src/lib/protect/src/api')

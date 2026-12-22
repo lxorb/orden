@@ -3,6 +3,7 @@ export { judged, judgedForWriting, type Place, placeFor, reachable, reaches, rea
 export {
   agentReach,
   bytesAt,
+  liesInReach,
   noteWords,
   pathInReach,
   readable,

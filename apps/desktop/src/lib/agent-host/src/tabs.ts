@@ -136,7 +136,7 @@ export async function getContext(call: Call): Promise<AgentAnswer> {
   const front = placeFor(call, null)
   const away = place.space.id !== front.space.id
   const rowOf = (one: Tab) => (away ? { ...tabOf(one), space: front.space.name } : tabOf(one))
-  const tab = frontInReach(call)
+  const tab = await frontInReach(call)
   const last = tab?.note.live.readerAt ?? null
   const named = namedOutside(call)
   const context = {
