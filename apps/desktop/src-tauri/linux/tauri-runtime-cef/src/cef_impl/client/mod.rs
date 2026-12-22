@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-use std::sync::{Arc, Mutex, Weak, mpsc::Sender};
+use std::sync::{Arc, Mutex, Weak, atomic::AtomicBool, mpsc::Sender};
 
 use cef::*;
 use tauri_runtime::{UserEvent, window::WindowId};
@@ -110,6 +110,7 @@ wrap_with_args! {
     frame_navigation_state: crate::FrameNavigationState,
     popup_family: Weak<crate::popup::PopupFamily>,
     opener: Option<crate::popup::PopupRequest>,
+    shown: Arc<AtomicBool>,
     render_handler: Option<cef::RenderHandler>,
     cursor_handler: Option<Arc<crate::CursorHandler>>,
     pub(crate) handlers: TauriCefBrowserClientHandlers<T>,
@@ -186,6 +187,7 @@ wrap_with_args! {
           frame_navigation_state: state,
           popup_family: family.clone(),
           opener: Some(opener),
+          shown: Arc::new(true.into()),
           render_handler: None,
           cursor_handler: None,
           handlers: TauriCefBrowserClientHandlers {
@@ -301,7 +303,10 @@ wrap_with_args! {
     }
 
     fn focus_handler(&self) -> Option<FocusHandler> {
-      Some(TauriCefFocusHandler::new(self.opener.is_none().then(|| self.label.clone())))
+      Some(TauriCefFocusHandler::new(
+        self.opener.is_none().then(|| self.label.clone()),
+        self.shown.clone(),
+      ))
     }
 
     fn command_handler(&self) -> Option<CommandHandler> {

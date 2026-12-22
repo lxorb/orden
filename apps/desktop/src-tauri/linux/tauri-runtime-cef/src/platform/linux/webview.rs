@@ -110,10 +110,14 @@ impl AppWebview {
     // Linux reparents into the GTK content-area X11 host, unlike Windows/macOS
     // where the CEF host handle is the native window/view.
     let parent_xid = parent.cef_host_handle();
+    let at = self
+      .bounds()
+      .map_or_else(PhysicalPosition::default, |bounds| {
+        bounds.position.to_physical::<i32>(1.0)
+      });
 
     with_cef_display((), |xlib, display| unsafe {
-      (xlib.XReparentWindow)(display, xid, parent_xid as xlib::Window, 0, 0);
-      (xlib.XMapRaised)(display, xid);
+      (xlib.XReparentWindow)(display, xid, parent_xid as xlib::Window, at.x, at.y);
     });
   }
 

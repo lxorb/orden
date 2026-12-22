@@ -329,7 +329,7 @@ mod tests {
             for (at, _) in text.match_indices("engine::add_child(") {
                 checked += 1;
                 let after = &text[at..text.len().min(at + 400)];
-                if !after.contains(".hide()") {
+                if !after.contains(".hide()") || !text[..at].contains(".focused(false)") {
                     seen.push(path.display().to_string());
                 }
             }

@@ -20,5 +20,5 @@ pub(crate) use dead_key::keep_dead_key;
 pub(crate) use drop_targets::let_go_of_drops_in_time;
 pub use session_end::hear_session_end;
 pub(crate) use session_end::{hear_session_end_on_the_thread_of, ran_to_the_end};
-pub(crate) use unhosted::{give_keyboard, put_out_of_sight, refuses_keyboard};
+pub(crate) use unhosted::{give_keyboard, put_out_of_sight};
 pub(crate) use window_menu::key_pressed;

@@ -37,6 +37,7 @@ use super::{taskbar, utils::set_wm_state};
 pub(crate) struct CefX11Host {
   default_vbox: gtk::Box,
   xid: c_ulong,
+  unseen: c_ulong,
   colormap: c_ulong,
   geometry: Rc<HostGeometry>,
   /// CSS provider currently backing this window's background color, kept so it can be removed
@@ -72,7 +73,7 @@ impl CefX11Host {
 
     let parent_xid = window_xid(window)?;
     let initial_size = window.surface_size();
-    let (xid, colormap) = create_cef_container(parent_xid, initial_size)?;
+    let (xid, unseen, colormap) = create_cef_container(parent_xid, initial_size)?;
 
     let geometry = Rc::new(HostGeometry {
       size: Cell::new(initial_size),
@@ -102,6 +103,7 @@ impl CefX11Host {
     Some(Self {
       default_vbox,
       xid,
+      unseen,
       colormap,
       geometry,
       background_color_provider: RefCell::new(None),
@@ -169,6 +171,10 @@ impl Drop for CefX11Host {
 impl AppWindow {
   pub(crate) fn cef_host_handle(&self) -> cef::sys::cef_window_handle_t {
     self.cef_host.xid as cef::sys::cef_window_handle_t
+  }
+
+  pub(crate) fn unseen_host_handle(&self) -> cef::sys::cef_window_handle_t {
+    self.cef_host.unseen as cef::sys::cef_window_handle_t
   }
 
   /// The window's own X window, or `None` where winit has none to give: see `window_xid`.
@@ -287,7 +293,7 @@ fn window_xid(window: &dyn winit::window::Window) -> Option<c_ulong> {
 fn create_cef_container(
   parent_xid: c_ulong,
   initial_size: PhysicalSize<u32>,
-) -> Option<(c_ulong, c_ulong)> {
+) -> Option<(c_ulong, c_ulong, c_ulong)> {
   use x11_dl::xlib::*;
 
   super::utils::with_x11(None, |xlib, display| unsafe {
@@ -335,8 +341,9 @@ fn create_cef_container(
       return None;
     }
 
+    let unseen = (xlib.XCreateSimpleWindow)(display, xid, 0, 0, 1, 1, 0, 0, 0);
     (xlib.XMapWindow)(display, xid);
-    Some((xid, colormap))
+    Some((xid, unseen, colormap))
   })
 }
 

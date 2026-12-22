@@ -533,6 +533,7 @@ pub(crate) struct AppWebview {
   pub(crate) listeners: WebviewEventListeners,
   pub(crate) bounds_rate: Option<BoundsRate>,
   pub(crate) offscreen: Option<crate::OffscreenView>,
+  shown: Arc<AtomicBool>,
 }
 
 impl AppWebview {
@@ -578,6 +579,7 @@ impl AppWebview {
   }
 
   pub(crate) fn set_visible(&self, visible: bool) {
+    self.shown.store(visible, Ordering::Relaxed);
     #[cfg(target_os = "macos")]
     let retold = self.offscreen.is_none() &&
       crate::accessibility::retold_when_shown(
@@ -673,7 +675,11 @@ impl<T: UserEvent> WinitCefApp<T> {
           visible: Arc::new(AtomicBool::new(true)),
         }
       });
+    let attributes = &pending.webview_attributes;
+    let shown = attributes.focus || attributes.bounds.is_none() || offscreen.is_some();
     let parent = appwindow.cef_host_handle();
+    #[cfg(target_os = "linux")]
+    let parent = if shown { parent } else { appwindow.unseen_host_handle() };
     let parent_size = appwindow.safe_surface_size();
     let scale = appwindow.window.scale_factor();
     let app_wide_theme = *context.app_wide_theme.lock().unwrap();
@@ -689,12 +695,18 @@ impl<T: UserEvent> WinitCefApp<T> {
       theme,
       drag_drop_event_target,
       offscreen,
+      shown,
       pending,
     ) else {
       return Err(Error::CreateWebview(
         "failed to create CEF browser".to_string().into(),
       ));
     };
+    if !shown {
+      child.set_visible(false);
+      #[cfg(target_os = "linux")]
+      child.reparent(appwindow);
+    }
 
     // On Windows a window's webviews are sibling child HWNDs. Put each new one
     // on top of the ones already there — the order they were created in — and
@@ -729,8 +741,10 @@ impl<T: UserEvent> WinitCefApp<T> {
     theme: Option<Theme>,
     drag_drop_event_target: browser_client::DragDropEventTarget,
     offscreen: Option<crate::OffscreenView>,
+    shown: bool,
     mut pending: PendingWebview<T, CefRuntime<T>>,
   ) -> Option<AppWebview> {
+    let shown = Arc::new(AtomicBool::new(shown));
     let bounds_rate = compute_child_bounds_rate(
       pending.webview_attributes.bounds.as_ref(),
       pending.webview_attributes.auto_resize,
@@ -856,6 +870,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         frame_navigation_state: frame_navigation_state.clone(),
         popup_family: Arc::downgrade(&popup_family),
         opener: None,
+        shown: shown.clone(),
         render_handler: offscreen
           .as_ref()
           .zip(pending.runtime_specific_attributes.offscreen.as_ref())
@@ -1048,6 +1063,7 @@ impl<T: UserEvent> WinitCefApp<T> {
             listeners: Default::default(),
             bounds_rate,
             offscreen,
+            shown,
           })
           .expect("failed to send initialized CEF browser");
       }

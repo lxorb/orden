@@ -1,21 +1,28 @@
+use std::sync::{
+  Arc,
+  atomic::{AtomicBool, Ordering},
+};
+
 use cef::*;
 
 wrap_focus_handler! {
   pub struct TauriCefFocusHandler {
     label: Option<String>,
+    shown: Arc<AtomicBool>,
   }
 
   impl FocusHandler {
+    fn on_set_focus(
+      &self,
+      _browser: Option<&mut Browser>,
+      _source: FocusSource,
+    ) -> ::std::os::raw::c_int {
+      (!self.shown.load(Ordering::Relaxed)).into()
+    }
+
     fn on_got_focus(&self, browser: Option<&mut Browser>) {
-      #[cfg(windows)]
-      if browser
-        .as_ref()
-        .and_then(|browser| browser.host())
-        .is_some_and(|host| crate::platform::refuses_keyboard(host.window_handle()))
-      {
-        return;
-      }
       if let Some(label) = self.label.as_deref()
+        && self.shown.load(Ordering::Relaxed)
         && browser.is_some_and(|browser| browser.is_popup() == 0)
       {
         crate::keys::took(label);

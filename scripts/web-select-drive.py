@@ -129,16 +129,13 @@ def main() -> int:
             raise SystemExit("the page never said where its select is")
         hand = Hand()
         wrong += chosen(app, process.pid, hand, web, ready["box"], "alone")
-        if sys.platform == "win32":
-            with LOCK:
-                since = len(HEARD)
-            listed = [app.eval("return (await window.__TAURI_INTERNALS__.invoke('extensions_list')).length", 60) for _ in range(3)]
-            lost = heard("blur", since, 1)
-            print(f"alone: the page {'lost' if lost else 'kept'} the keyboard while Orden asked its hidden page for the extensions, which are {listed}", flush=True)
-            if lost or not all(isinstance(one, int) for one in listed):
-                wrong.append(f"alone: a hidden page of Orden's own took the keyboard from the page, or never answered: {lost} {listed}")
-        else:
-            print("alone: no hidden page is built here, as one still takes the keyboard on macOS and Linux (lxorb/orden-issues#2461)", flush=True)
+        with LOCK:
+            since = len(HEARD)
+        listed = [app.eval("return (await window.__TAURI_INTERNALS__.invoke('extensions_list')).length", 60) for _ in range(3)]
+        lost = heard("blur", since, 1)
+        print(f"alone: the page {'lost' if lost else 'kept'} the keyboard while Orden asked its hidden page for the extensions, which are {listed}", flush=True)
+        if lost or not all(isinstance(one, int) for one in listed):
+            wrong.append(f"alone: a hidden page of Orden's own took the keyboard from the page, or never answered: {lost} {listed}")
         if not isinstance(app.eval(SPLIT % json.dumps(web)), str):
             raise SystemExit("no note beside the page")
         moved = waited(lambda: (lambda pane: pane if isinstance(pane, dict) and pane["x"] > 100 else None)(app.eval(PANE % json.dumps(web))), 20)
