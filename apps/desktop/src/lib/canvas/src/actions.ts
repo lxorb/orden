@@ -617,7 +617,7 @@ async function askLabel(store: CanvasStore, id: string) {
   const answer = await prompt.ask({ title: 'Name this', value: was, confirmLabel: 'Save' })
   if (answer !== null) store.edit(withLabel(store.canvas, id, answer))
 }
-async function pictureSize(file: Blob): Promise<{ width: number; height: number }> {
+export async function pictureSize(file: Blob): Promise<{ width: number; height: number }> {
   const own = ownSize('picture')
   if (typeof createImageBitmap !== 'function') return own
   const drawn = await createImageBitmap(file).catch(() => null)

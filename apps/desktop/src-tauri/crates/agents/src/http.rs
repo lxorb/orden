@@ -1,3 +1,4 @@
+use orden_base::paths::MOST_PICTURE;
 use orden_base::trees::{trees_of, Trees};
 use orden_base::Held as _;
 use std::collections::{BTreeMap, HashSet};
@@ -30,8 +31,31 @@ struct Request {
     save: Option<(Trees, PathBuf)>,
     until: Instant,
     since: stop::Since,
+    most: usize,
 }
 pub fn answer(app: &AppHandle, caller: &Caller, asked: &Http, since: stop::Since) -> Answer {
+    fetched(app, caller, asked, since, MOST_BODY)
+}
+pub fn picture(app: &AppHandle, caller: &Caller, url: String) -> Answer {
+    let asked = Http {
+        url,
+        method: None,
+        headers: BTreeMap::new(),
+        body: None,
+        base64: false,
+        save_to: None,
+        timeout_ms: None,
+    };
+    let most = usize::try_from(MOST_PICTURE).unwrap_or(usize::MAX);
+    fetched(app, caller, &asked, stop::since_for(caller), most)
+}
+fn fetched(
+    app: &AppHandle,
+    caller: &Caller,
+    asked: &Http,
+    since: stop::Since,
+    most: usize,
+) -> Answer {
     if !caller.holds(Scope::Network) {
         return Answer::error(
             Code::NotGranted,
@@ -39,7 +63,7 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &Http, since: stop::Since
         );
     }
     let request = match request(app, caller, asked, since) {
-        Ok(request) => request,
+        Ok(request) => Request { most, ..request },
         Err(refused) => return refused,
     };
     let Ok(url) = Url::parse(asked.url.trim()) else {
@@ -96,7 +120,8 @@ fn request(
         .transpose()?
         .map(|path| (trees_of(app, &[&path]).inside_spaces(), path));
     let patience = Duration::from_millis(asked.timeout_ms.unwrap_or(WAIT).min(MOST_WAIT));
-    Ok(Request { method, headers, body, save, until: Instant::now() + patience, since })
+    let until = Instant::now() + patience;
+    Ok(Request { method, headers, body, save, until, since, most: MOST_BODY })
 }
 async fn sent(
     start: Url,
@@ -199,8 +224,8 @@ async fn read(
             return Err(Answer::error(Code::Stopped, "the reader pressed the stop"));
         }
         bytes.extend_from_slice(&chunk);
-        if bytes.len() > MOST_BODY {
-            bytes.truncate(MOST_BODY);
+        if bytes.len() > request.most {
+            bytes.truncate(request.most);
             done.truncated = true;
             break;
         }
@@ -598,6 +623,7 @@ mod tests {
             save: None,
             until: Instant::now() + Duration::from_secs(20),
             since: stop::generation(),
+            most: MOST_BODY,
         };
         let start = url(&format!("http://127.0.0.1:{first_port}/"));
         let answer = tauri::async_runtime::block_on(sent(start, request, &check));
@@ -608,5 +634,41 @@ mod tests {
             [format!("http://127.0.0.1:{first_port}/"), format!("http://localhost:{there_port}/"),]
         );
         assert!(there.accept().is_err(), "nothing reached the denied site");
+    }
+    #[test]
+    fn a_body_past_what_its_request_may_hold_is_cut_there_and_says_so() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+
+        for (most, cut) in [(4, true), (6, false)] {
+            let there = TcpListener::bind("127.0.0.1:0").expect("a port");
+            let port = there.local_addr().expect("its address").port();
+            let answering = std::thread::spawn(move || {
+                let (mut stream, _) = there.accept().expect("the request");
+                let _ = stream.read(&mut [0; 1024]).expect("the request");
+                stream
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n123456",
+                    )
+                    .expect("the answer");
+            });
+            let request = Request {
+                method: Method::GET,
+                headers: HeaderMap::new(),
+                body: None,
+                save: None,
+                until: Instant::now() + Duration::from_secs(20),
+                since: stop::generation(),
+                most,
+            };
+            let start = url(&format!("http://127.0.0.1:{port}/"));
+            let answer = tauri::async_runtime::block_on(sent(start, request, &|_| Ok(())));
+            answering.join().expect("answered");
+            let Answer::Ok { result, .. } = answer else {
+                panic!("{answer:?}");
+            };
+            assert_eq!(result["body"], if cut { "1234" } else { "123456" });
+            assert_eq!(result["truncated"].as_bool().unwrap_or(false), cut);
+        }
     }
 }

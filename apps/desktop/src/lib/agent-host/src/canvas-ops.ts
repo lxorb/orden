@@ -57,6 +57,23 @@ function pageNamed(canvas: Canvas, op: Record<string, unknown>) {
   if (!hasPages(canvas)) throw new Refused('bad_arguments', 'a canvas has no pages')
   return pageIn(canvas, op.page)
 }
+function placed(canvas: Canvas, op: Record<string, unknown>) {
+  const page = pageNamed(canvas, op)
+  const at = page ? placeOnPage(canvas, page, numberOf(op, 'x'), numberOf(op, 'y')) : freePlace(canvas)
+  const x = held(page ? at.x : (numberOf(op, 'x') ?? at.x))
+  return { page, x, y: held(page ? at.y : (numberOf(op, 'y') ?? at.y)) }
+}
+export function withPicture(
+  canvas: Canvas,
+  file: string,
+  at: Record<string, unknown>,
+  size: { width: number; height: number },
+): { canvas: Canvas; made: string[] } {
+  const now = settled(canvas)
+  const { x, y } = placed(now, at)
+  const card: CanvasNode = { id: freshId(), type: 'file', file, x, y, ...size }
+  return { canvas: withNode(now, card), made: [card.id] }
+}
 const COLOURS_SAID = 'color is a preset 1 to 6 or a hex colour'
 function colourIn(value: unknown): string {
   const found = colourOf(value)
@@ -112,8 +129,7 @@ export function applied(
     const id = textOf(op, 'id')
     switch (op.op) {
       case 'add_card': {
-        const page = pageNamed(now, op)
-        const at = page ? placeOnPage(now, page, numberOf(op, 'x'), numberOf(op, 'y')) : freePlace(now)
+        const { page, x, y } = placed(now, op)
         const said = op.color ?? op.colour
         const colour = said === undefined || said === null || said === '' ? null : colourIn(said)
         const printed = page ? pageSizes.get(page.id) : undefined
@@ -121,8 +137,8 @@ export function applied(
           id: freshId(),
           type: 'text',
           text: textOf(op, 'text') ?? '',
-          x: held(page ? at.x : (numberOf(op, 'x') ?? at.x)),
-          y: held(page ? at.y : (numberOf(op, 'y') ?? at.y)),
+          x,
+          y,
           width: sized(op, 'width', DEFAULT_WIDTH),
           height: 0,
           ...(colour ? { color: colour } : {}),

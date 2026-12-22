@@ -18,7 +18,7 @@
     spaceFor,
     shareSheet,
   } from '../../share-sheet/src/api'
-  import { folderNote } from '../../tree/src/api'
+  import { folderNote, withoutPictureFolders } from '../../tree/src/api'
   import { workspace } from '../../workspace/src/api'
   import type { Landed, NotesChoice } from './share-notes'
 
@@ -65,7 +65,7 @@
     }
     void invoke<Entry>('read_tree', { root: one.root, options: workspace.treeOptions })
       .catch(() => null)
-      .then((tree) => (trees = { ...trees, [one.id]: tree }))
+      .then((tree) => (trees = { ...trees, [one.id]: tree && withoutPictureFolders(tree) }))
   })
   function foldersOf(entry: Entry): SharePlace[] {
     return entry.children

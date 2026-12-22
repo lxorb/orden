@@ -617,6 +617,17 @@ const READ_ONLY: WriteGate = {
   refuses: (path) => (path.startsWith('/Shared/') ? 'read' : null),
   holdsSpaceAt: (path) => path === '/Shared',
 }
+describe('a picture or file put beside a note', () => {
+  test('goes through the one function that chooses where, so no other code can', () => {
+    const having = (said: RegExp) =>
+      underSources()
+        .filter((file) => !file.endsWith('.test.ts') && said.test(readFileSync(file, 'utf8')))
+        .map((file) => file.slice(LIB.length + 1).replaceAll(sep, '/'))
+        .sort()
+    expect(having(/\bsaveAsset\b/)).toEqual(['file-writes/src/api.ts', 'workspace/src/assets.ts'])
+    expect(having(/\binvoke\w*(<[^>]*>)?\(\s*'save_asset'/)).toEqual(['file-writes/src/api.ts'])
+  })
+})
 describe('a write into a space asks the one gate first', () => {
   test('the commands of the app are read off every handler list, whether its last one ends with a comma or not', () => {
     expect(handlersIn('commands![a::b]')).toEqual(['b'])

@@ -13,6 +13,7 @@ import {
   asked,
   type Call,
   done,
+  inTime,
   maybe,
   need,
   Refused,
@@ -28,7 +29,8 @@ import {
   tabWithId,
 } from '../../agent-verbs/src/api'
 import { inTurn } from '../../agent-docs/src/api'
-import { applied, readable } from './canvas-ops'
+import { applied, readable, withPicture } from './canvas-ops'
+import { givenPicture, kept, nothingCarried, pictureNotes, placeAsked, sidesAsked } from './pictures'
 import { readablePages } from './pages-ops'
 import { readsOf, sizesOf } from './pages-read'
 import { pagesAsked } from './pdf-text'
@@ -155,13 +157,30 @@ export async function editCanvas(call: Call): Promise<AgentAnswer> {
   const named = nameOf(target, call)
   const question = await asked(call, null, `Edit the canvas ${shownPath(named)} in ${target.place.space.name}`)
   if (question) return question
-  const made = await edited(target, call.args.ops, sizes)
+  const made = await edited(target, (canvas) => applied(canvas, call.args.ops, sizes))
   return done({ path: target.relative, made })
 }
-async function edited(target: Target, ops: unknown, sizes: ReadonlyMap<string, number>): Promise<string[]> {
+export async function addPictureCard(call: Call): Promise<AgentAnswer> {
+  const target = await canvasOf(call, true)
+  const at = placeAsked(call, {})
+  const { width, height } = sidesAsked(call)
+  withPicture(await canvasAt(target), '', at, { width: 0, height: 0 })
+  const given = await givenPicture(call, target.place, target.path, nameOf(target, call))
+  if (!(given instanceof File)) return given
+  const { pictureSize } = await import('../../canvas/src/api')
+  const own = await pictureSize(given)
+  const size = width === undefined ? own : { width, height: height ?? Math.round((width * own.height) / own.width) }
+  const carried = nothingCarried()
+  const picture = await kept(given, target.path, carried)
+  inTime(call, 'the picture was put on the canvas')
+  const made = await edited(target, (canvas) => withPicture(canvas, picture, at, size))
+  return done({ path: target.relative, made, picture, ...pictureNotes(carried) })
+}
+type Change = (canvas: Canvas) => { canvas: Canvas; made: string[] }
+async function edited(target: Target, change: Change): Promise<string[]> {
   const drawn = await drawnAt(target)
   if (drawn) {
-    const done = applied(drawn.canvas, ops, sizes)
+    const done = change(drawn.canvas)
     drawn.edit(done.canvas)
     return done.made
   }
@@ -169,7 +188,7 @@ async function edited(target: Target, ops: unknown, sizes: ReadonlyMap<string, n
   if (open) {
     open.flush()
     const before = parse(open.text)
-    const done = applied(before, ops, sizes)
+    const done = change(before)
     open.replace(writeCanvas(stamped(before, done.canvas, Date.now())))
     return done.made
   }
@@ -181,7 +200,7 @@ async function edited(target: Target, ops: unknown, sizes: ReadonlyMap<string, n
     const was = await wordsAt(reached, target.relative)
     if (was === null) throw new Refused('no_such_file', 'there is no canvas there')
     const before = parse(was)
-    const done = applied(before, ops, sizes)
+    const done = change(before)
     const mine = stamped(before, done.canvas, Date.now())
     const now = (await wordsAt(reached, target.relative)) ?? was
     const kept = now === was ? mine : merged(mine, parse(now))

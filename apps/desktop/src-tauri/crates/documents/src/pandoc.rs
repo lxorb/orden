@@ -9,7 +9,7 @@ use tauri::AppHandle;
 use std::os::windows::process::CommandExt;
 
 use crate::assets::safe_name;
-use orden_base::paths::{cannot, chosen, in_spaces, inside, space_root, spaces_dir};
+use orden_base::paths::{cannot, chosen, in_spaces, inside, space_root, spaces_dir, MOST_PICTURE};
 use orden_base::trees::trees_of;
 
 const READ_AS: &str =
@@ -170,7 +170,6 @@ pub struct Picture {
     link: String,
     data: String,
 }
-const MOST_PICTURE_BYTES: u64 = 24 * 1024 * 1024;
 const MOST_PICTURES_BYTES: u64 = 96 * 1024 * 1024;
 const PICTURES_TOO_LARGE: &str =
     "Some pictures were left out, since they are larger than a note can keep";
@@ -200,7 +199,7 @@ fn gathered(
             continue;
         }
         let size = entry.metadata().map_or(u64::MAX, |meta| meta.len());
-        if size > MOST_PICTURE_BYTES || *total + size > MOST_PICTURES_BYTES {
+        if size > MOST_PICTURE || *total + size > MOST_PICTURES_BYTES {
             *too_large = true;
             continue;
         }

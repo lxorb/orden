@@ -10,7 +10,7 @@ use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Mode, Scope};
 use crate::verbs::{Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp};
 use crate::Caller;
-use orden_base::paths::{own_folders, placed, unnamed, Place, Rooted};
+use orden_base::paths::{at_most, own_folders, placed, unnamed, Place, Rooted, MOST_PICTURE};
 use orden_base::trees::trees_of;
 
 const MOST_READ: usize = 1_000_000;
@@ -83,7 +83,7 @@ pub fn reachable(
     if !caller.holds(Scope::Files) {
         return Err(Answer::error(
             Code::NotGranted,
-            "saving to a file needs the files scope, which the reader grants in Settings > Agents",
+            "a file outside the spaces needs the files scope, which the reader grants in Settings > Agents",
         ));
     }
     let path = absolute(app, asked).map_err(|why| Answer::error(Code::BadArguments, why))?;
@@ -96,6 +96,20 @@ pub fn reachable(
         }
     }
     crate::working::on_disk(app, &path).map_err(|why| Answer::error(Code::BadArguments, why))
+}
+pub fn picture(app: &AppHandle, caller: &Caller, asked: &str) -> Answer {
+    let path = match reachable(app, caller, asked, FilesOp::Read) {
+        Ok(path) => path,
+        Err(refused) => return refused,
+    };
+    match at_most(&path, MOST_PICTURE) {
+        Ok(Some(bytes)) => {
+            let body = base64::engine::general_purpose::STANDARD.encode(bytes);
+            Answer::ok(serde_json::json!({ "body": body, "base64": true }))
+        }
+        Ok(None) => Answer::error(Code::Failed, format!("{asked} is larger than 24 MB")),
+        Err(why) => Answer::error(Code::Failed, why),
+    }
 }
 pub fn pick_reach(app: &AppHandle, path: &Path) -> PathBuf {
     reach_of(&own_folders(app), path)

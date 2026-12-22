@@ -57,7 +57,7 @@ async function inSpace(root: string, note: string | null, target: string, fileFo
   const found = fileFor(name, note)
   return found !== null && withinSpace(root, found) !== null ? found : null
 }
-async function fromWork(target: string): Promise<Uint8Array | null> {
+export async function workPicture(target: string): Promise<Uint8Array | null> {
   const bytes = await invoke<ArrayBuffer | null>('agent_work_picture', { target }).catch(() => null)
   return bytes?.byteLength ? new Uint8Array(bytes) : null
 }
@@ -70,6 +70,6 @@ export async function findPicture(
   const inside = await inSpace(root, note, target, fileFor)
   const bytes = inside === null ? null : await fileBytes(inside).catch(() => null)
   if (bytes?.byteLength) return { bytes, inside }
-  const work = await fromWork(target)
+  const work = await workPicture(target)
   return work ? { bytes: work, inside: null } : null
 }

@@ -227,6 +227,39 @@ describe('a chat', () => {
     expect(workspace.revealing).not.toBe(TEAM)
   })
 })
+describe('the folder pictures are kept in', () => {
+  const ROOT = '/notes/Shots'
+  const KEPT = `${ROOT}/Trip/assets`
+  const row = (path: string, children?: Entry[]): Entry => ({
+    name: path.slice(path.lastIndexOf('/') + 1),
+    path,
+    is_dir: children !== undefined,
+    modified: 0,
+    created: 0,
+    children: children ?? [],
+  })
+  const paths = (tree: Entry | null): string[] => tree?.children.flatMap((one) => [one.path, ...paths(one)]) ?? []
+  const listed = () => [paths(workspace.tree), paths(workspace.shownTree)]
+  test('is in no list of the space, while the space still knows it is there', () => {
+    workspace.spaces = [{ id: 'shots', name: 'Shots', root: ROOT }]
+    workspace.activeSpaceId = 'shots'
+    workspace.tree = row(ROOT, [row(`${ROOT}/Trip`, [row(KEPT, []), row(`${ROOT}/Trip/Plan.md`)])])
+    const seen = [`${ROOT}/Trip`, `${ROOT}/Trip/Plan.md`]
+    expect(listed()).toEqual([seen, seen])
+    expect(workspace.entryAt(KEPT)?.is_dir).toBe(true)
+    expect(workspace.namesBeside(`${ROOT}/Trip/Plan.md`)).toEqual(['assets'])
+    expect(paths(workspace.wholeTree)).toContain(KEPT)
+    workspace.heardGone(`${ROOT}/Trip/Plan.md`)
+    expect(paths(workspace.wholeTree)).toContain(KEPT)
+  })
+  test('is shown with the hidden files', () => {
+    workspace.toggleHidden()
+    workspace.tree = row(ROOT, [row(KEPT, [])])
+    expect(listed()).toEqual([[KEPT], [KEPT]])
+    workspace.toggleHidden()
+    expect(listed()).toEqual([[], []])
+  })
+})
 describe('a chat deleted on any path', () => {
   const ROOT = '/notes/Ends'
   const TEAM = `${ROOT}/Team.chat`

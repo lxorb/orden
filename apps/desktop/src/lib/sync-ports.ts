@@ -24,7 +24,7 @@ providePort('sync.workspace', {
     return workspace.shownSpaces
   },
   get tree() {
-    return workspace.tree
+    return workspace.wholeTree
   },
   get activeSpace() {
     return workspace.activeSpace

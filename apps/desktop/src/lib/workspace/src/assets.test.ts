@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
@@ -25,7 +26,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 vi.stubGlobal('location', { href: 'https://orden.so/s/notes' })
 vi.stubGlobal('localStorage', memoryStorage())
-const { accountAddress, storeAttachment, storeImage } = await import('./assets')
+const { accountAddress, assetFolder, storeAttachment, storeBeside, storeImage } = await import('./assets')
 const { account, usage } = await import('../../accounts/src/api')
 const { imageUrl } = await import('../../platform/src/api')
 const { hearWrites } = await import('../../file-writes/src/api')
@@ -139,6 +140,57 @@ describe('a picture inserted while signed in', () => {
       account.user = null
       account.token = null
     }
+  })
+})
+describe('a file stored beside a note by an import, a chat or a capture', () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2])
+  test('is the account’s when it is a picture and someone is signed in, and beside the note otherwise', async () => {
+    api.BASE = 'https://orden.so'
+    workspace.spaces = [{ id: 's', name: 'Notes', root: '/s' }]
+    const store = (name: string, bytes = PNG) => storeBeside(bytes.slice().buffer, '/s/Work/Plan.md', name)
+    expect(await store('photo.png')).toMatch(/^assets\/[0-9a-f]{16}\.png$/)
+    account.token = 't'
+    account.user = { id: 'u', email: 'u@example.com' } as typeof account.user
+    asset.asked.length = 0
+    try {
+      expect(await store('photo.png')).toMatch(/^https:\/\/orden\.so\/i\/[0-9a-f]{64}\.png$/)
+      expect(asset.asked).toEqual([])
+      expect(await store('photo.png', new Uint8Array([1, 2]))).toBe('assets/photo.png')
+      expect(await store('paper.pdf')).toBe('assets/paper.pdf')
+      const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value) {
+        const request = this.add(value)
+        request.addEventListener('success', () => this.transaction.abort())
+        return request
+      })
+      expect(await store('unheld.png', new Uint8Array([...PNG, 3]))).toBe('assets/unheld.png')
+      put.mockRestore()
+      usage.used = usage.limit = 10
+      expect(await store('full.png')).toBe('assets/full.png')
+    } finally {
+      usage.reset()
+      account.user = null
+      account.token = null
+    }
+  })
+})
+describe("the space's assets folder, where every pasted or dropped file goes", () => {
+  const SPACE = '/Notes'
+  test('is named plainly for a note at the top of the space', () => {
+    expect(assetFolder('/Notes/Read me.md', SPACE)).toBe('assets')
+  })
+  test('is reached from wherever in the space the note sits', () => {
+    expect(assetFolder('/Notes/Work/Plan.md', SPACE)).toBe('../assets')
+    expect(assetFolder('/Notes/Work/2026/Q1.md', SPACE)).toBe('../../assets')
+  })
+  test('is worked out the same from a path a platform writes with backslashes', () => {
+    expect(assetFolder(String.raw`C:\Orden\Notes\Work\Plan.md`, String.raw`C:\Orden\Notes`)).toBe('../assets')
+  })
+  test('falls back to one beside a note that is in no space at all', () => {
+    expect(assetFolder('/elsewhere/Notes.md', SPACE)).toBe('assets')
+    expect(assetFolder('/elsewhere/Notes.md', null)).toBe('assets')
+  })
+  test('is not claimed by a space that merely starts the same way', () => {
+    expect(assetFolder('/Notebook/a.md', SPACE)).toBe('assets')
   })
 })
 describe('a file for an item that has no place yet', () => {

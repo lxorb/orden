@@ -15,14 +15,14 @@ const world = vi.hoisted(() => ({
 vi.mock('../../sharing/src/api', () => ({
   canWriteAt: (path: string) => !world.readOnly.some((root) => path.startsWith(root)),
 }))
-const imported: { title: string; root: string; folder: string; into: string | undefined }[] = []
+const imported: { title: string; root: string; into: string | undefined }[] = []
 providePort('import.bring', {
   here: () => Promise.resolve(new Set()),
   browser: () => Promise.resolve([]),
   notes: () => Promise.resolve({ picked: false, trouble: null }),
   shared: (json) => Promise.resolve(readShared(json)),
-  landShared: (shared, _bytes, root, folder, into) => {
-    imported.push({ title: shared.title, root, folder, into })
+  landShared: (shared, _bytes, root, into) => {
+    imported.push({ title: shared.title, root, into })
     return Promise.resolve(`${root}/${into ? `${into}/` : ''}${shared.title}.md`)
   },
 })
@@ -94,15 +94,15 @@ describe('a share with a space that may be written in', () => {
     await share()
     await vi.waitFor(() => expect(imported).toHaveLength(1))
     expect(world.asked).toBe(1)
-    expect(imported[0]).toEqual({ title: 'a link', root: '/mine', folder: 'assets', into: '' })
+    expect(imported[0]).toEqual({ title: 'a link', root: '/mine', into: '' })
     await vi.waitFor(() => expect(world.said).toEqual(['Saved to Mine']))
     expect(world.done).toBe(1)
   })
-  test('lands in the folder chosen, under the title as it was typed, its pictures in the space assets', async () => {
+  test('lands in the folder chosen, under the title as it was typed', async () => {
     world.chosen = { root: '/mine', into: 'Trips/Alps', title: 'Huts to try', where: 'Alps' }
     await share()
     await vi.waitFor(() => expect(imported).toHaveLength(1))
-    expect(imported[0]).toEqual({ title: 'Huts to try', root: '/mine', folder: 'assets', into: 'Trips/Alps' })
+    expect(imported[0]).toEqual({ title: 'Huts to try', root: '/mine', into: 'Trips/Alps' })
     await vi.waitFor(() => expect(world.said).toEqual(['Saved to Alps']))
   })
   test('cancelled, writes nothing and lets the share go', async () => {

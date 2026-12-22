@@ -39,7 +39,19 @@ import { readable, seen } from '../../reader-verbs/src/api'
 import { at, type Judged, judgedNote, type Named, noteEdited, noteWritten, writing, type Writing } from './written'
 import { notes } from './docs'
 import { pictureWritten } from '@orden/markdown/pictures-written'
-import { carryPictures, type Carried, givenPicture, moved, pictured, pictureNotes } from './pictures'
+import {
+  carryPictures,
+  type Carried,
+  givenPicture,
+  kept,
+  moved,
+  nothingCarried,
+  pictured,
+  pictureNotes,
+  placeAsked,
+  sidesAsked,
+} from './pictures'
+import { addPictureCard, isPlaneCall } from './canvas'
 
 export async function noteOf(call: Call): Promise<Judged> {
   const named = noteNamed(call, false)
@@ -97,7 +109,7 @@ function notePathOf(named: Named): string | null {
   return named.tab === undefined || named.relative ? onDisk(named.place, named.relative) : null
 }
 async function picturesFor(named: Judged, texts: string[]): Promise<Carried> {
-  if (!pictured(texts)) return { moved: new Map(), waiting: [] }
+  if (!pictured(texts)) return nothingCarried()
   const read = await notes.readNote(at(named), named.reached, ['text']).catch(() => null)
   return carryPictures(named.place, notePathOf(named), texts, read?.text ?? '')
 }
@@ -206,30 +218,17 @@ export async function appendNote(call: Call): Promise<AgentAnswer> {
     ...noted,
   })
 }
-const MOST_SIDE = 10_000
-function side(call: Call, name: string): number | undefined {
-  const sent = call.args[name]
-  if (sent === undefined || sent === null) return undefined
-  const value = Number(sent)
-  if (!Number.isInteger(value) || value < 1 || value > MOST_SIDE) {
-    throw new Refused('bad_arguments', `${name} is a whole number of pixels from 1 to ${String(MOST_SIDE)}`)
-  }
-  return value
-}
 export async function addPicture(call: Call): Promise<AgentAnswer> {
+  if (isPlaneCall(call)) return addPictureCard(call)
   const note = await noteWriting(call)
   const named = judgedNote(note)
   const { place, relative } = named
-  const width = side(call, 'width')
-  const height = side(call, 'height')
-  if (height !== undefined && width === undefined) throw new Refused('bad_arguments', 'say width with height')
-  const where = call.args.at ?? { end: true }
-  if (!isRecord(where)) throw new Refused('bad_arguments', 'at is a place in the note, as edit_note takes it')
-  const question = await asked(call, null, `Add a picture to ${shownPath(relative)} in ${place.space.name}`)
-  if (question) return question
-  const carried: Carried = { moved: new Map(), waiting: [] }
-  const given = { data: maybe(call, 'data'), file: maybe(call, 'file') }
-  const address = await givenPicture(place, notePathOf(named), given, carried)
+  const { width, height } = sidesAsked(call)
+  const where = placeAsked(call, { end: true })
+  const given = await givenPicture(call, place, notePathOf(named), relative)
+  if (!(given instanceof File)) return given
+  const carried = nothingCarried()
+  const address = await kept(given, notePathOf(named), carried)
   const line = pictureWritten(address, text(call, 'alt') ?? '', width, height)
   const added = () => noteEdited(call, note, [{ at: where, insert_after: line }])
   const answer = named.tab

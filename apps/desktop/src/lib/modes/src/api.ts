@@ -16,4 +16,3 @@ export {
 export { choices } from './choices.svelte'
 export { noteId } from './note-id'
 export { watchTextSize } from './text-size'
-export { assetFolder } from './attachments'

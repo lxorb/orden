@@ -14,6 +14,7 @@ export const ELSEWHERE: readonly string[] = [
   'agents_mint',
   'agents_paths',
   'agents_peek',
+  'agents_picture',
   'agents_read',
   'agents_resume',
   'agents_shell',

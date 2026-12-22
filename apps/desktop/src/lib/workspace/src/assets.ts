@@ -1,8 +1,8 @@
 import { BASE, account, usage } from '../../accounts/src/api'
-import { assetFolder } from '../../modes/src/api'
-import { asked, holdPicture, sha256, spaceRelative } from '../../platform/src/api'
+import { asked, holdPicture, isPicturePath, sha256, spaceRelative } from '../../platform/src/api'
 import { editedInPlace, saveAsset } from '../../file-writes/src/api'
 import { links } from '../../link-index/src/api'
+import { ASSETS } from '../../tree/src/api'
 import { workspace } from './workspace.svelte'
 import { syncStore, unawaited } from '@orden/contracts'
 
@@ -18,6 +18,7 @@ const fits = (size: number): boolean => !usage.full && (usage.limit <= 0 || usag
 interface KeptPicture {
   address: string
   uploaded: boolean
+  written?: Promise<boolean>
 }
 export async function storeImage(file: File, notePath: string | null): Promise<string | null> {
   return (await keptPicture(file, notePath, false))?.address ?? null
@@ -40,13 +41,13 @@ async function keptPicture(file: File, notePath: string | null, landed: boolean)
     const owing = import('./pictures-owed')
     const address = `${BASE}/i/${hash}.${extension}`
     if (!landed) {
-      void owing.then(({ owe }) => owe(owed))
-      return { address, uploaded: false }
+      const written = owing.then(({ owe }) => owe(owed)).catch(() => false)
+      return { address, uploaded: false, written }
     }
     return { address, uploaded: await (await owing).oweLanded(owed) }
   }
   if (!notePath) throw new Error(UNSAVED)
-  const written = await storeBeside(bytes, notePath, `${hash.slice(0, 16)}.${extension}`)
+  const written = await besideNote(bytes, notePath, `${hash.slice(0, 16)}.${extension}`)
   return written === null ? null : { address: written, uploaded: true }
 }
 export function accountAddress(stored: string): string | null {
@@ -67,6 +68,19 @@ export async function storeAttachment(file: File, notePath: string | null): Prom
   return written
 }
 export async function storeBeside(bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> {
+  const { pictureFile } = await import('./pictures-found')
+  const picture = isPicturePath(name) ? pictureFile(new Uint8Array(bytes), name) : null
+  const kept = picture instanceof File ? await keptPicture(picture, notePath, false).catch(() => null) : null
+  return kept && (await (kept.written ?? true)) ? kept.address : besideNote(bytes, notePath, name)
+}
+const slashed = (path: string): string => path.replace(/\\/g, '/')
+export function assetFolder(notePath: string, spaceRoot: string | null): string {
+  const root = slashed(spaceRoot ?? '').replace(/\/+$/, '')
+  const note = slashed(notePath)
+  const depth = root && note.startsWith(`${root}/`) ? note.slice(root.length + 1).split('/').length - 1 : 0
+  return `${'../'.repeat(depth)}${ASSETS}`
+}
+async function besideNote(bytes: ArrayBuffer, notePath: string, name: string): Promise<string | null> {
   const root = workspace.rootHolding(notePath)
   const folder = assetFolder(notePath, root)
   const written = await asked(() => saveAsset(notePath, folder, name, new Uint8Array(bytes))).catch(() => null)

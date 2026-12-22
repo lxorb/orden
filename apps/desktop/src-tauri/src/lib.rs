@@ -145,6 +145,7 @@ macro_rules! desktop_commands {
             orden_agents::commands::agents_ask,
             orden_agents::commands::agents_paths,
             orden_agents::commands::agents_dialog_path,
+            orden_agents::commands::agents_picture,
             orden_agent_web::commands::agents_state,
             orden_agents::commands::agents_log,
             orden_agents::commands::agents_log_after,

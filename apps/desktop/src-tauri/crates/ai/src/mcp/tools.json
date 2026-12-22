@@ -718,22 +718,24 @@
   },
   {
     "name": "add_picture",
-    "description": "The one way to put a picture in a note: stored in Orden, written as its https://orden.so/i/ address. data: base64 or data:; file: a picture in your working folder. After `at` (as edit_note) or at the end; width and height in pixels.",
+    "description": "The one way to put a picture in a note, canvas or notebook. One of base64 data, file (absolute or in your working folder), url, clipboard. `at` as in edit_note; on a canvas {x, y, page}.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "space": { "type": "string" },
         "path": { "type": "string" },
-        "tab": { "type": "string", "description": "In place of path, as in edit_note." },
+        "tab": { "type": "string", "description": "In place of path." },
         "data": { "type": "string" },
         "file": { "type": "string" },
+        "url": { "type": "string" },
+        "clipboard": { "type": "boolean" },
         "alt": { "type": "string" },
         "width": { "type": "integer" },
         "height": { "type": "integer" },
         "at": { "type": "object" }
       }
     },
-    "annotations": { "openWorldHint": false, "destructiveHint": false }
+    "annotations": { "openWorldHint": true, "destructiveHint": false }
   },
   {
     "name": "set_property",

@@ -3,7 +3,7 @@ import { isCanvasTarget, isPagesTarget, isPdfTarget, isWebTarget } from '@orden/
 import type { AgentAnswer } from '../../automation/src/api'
 import { automationMoving } from '../../automation/src/api'
 import { isMarkdownPath, notePath, relativeTo, invoke, coveredBy } from '../../platform/src/api'
-import { entryAt } from '../../tree/src/api'
+import { entryAt, withoutPictureFolders } from '../../tree/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
 import { revOf } from '../../agent-docs/src/api'
 import {
@@ -40,7 +40,7 @@ function kindOf(path: string): Kind {
 const ROWS = 1000
 const MOST_ROWS = 5000
 export async function treeOf(place: Place): Promise<Entry | null> {
-  if (place.open) return workspace.tree
+  if (place.open) return workspace.wholeTree
   return invoke<Entry>('read_tree', {
     root: place.space.root,
     options: { showHidden: false },
@@ -83,7 +83,7 @@ export async function listNotes(call: Call): Promise<AgentAnswer> {
     }
   }
   const tree = await treeOf(place)
-  if (tree) walk(tree)
+  if (tree) walk(withoutPictureFolders(tree))
   rows.sort((one, other) => one.path.localeCompare(other.path, undefined, { sensitivity: 'base', numeric: true }))
   return done(rows.slice(0, count(call, 'limit', ROWS, MOST_ROWS)), sharedSource(place))
 }

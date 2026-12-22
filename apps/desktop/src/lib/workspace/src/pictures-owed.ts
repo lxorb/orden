@@ -38,12 +38,21 @@ async function everyOwed(): Promise<Owed[]> {
     return []
   }
 }
-async function write(change: (store: IDBObjectStore) => IDBRequest): Promise<void> {
+async function write(change: (store: IDBObjectStore) => IDBRequest): Promise<boolean> {
   try {
-    await done(change(await owedStore('readwrite')))
+    const store = await owedStore('readwrite')
+    change(store)
+    await committed(store.transaction)
+    return true
   } catch {
-    return
+    return false
   }
+}
+function committed(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () => reject(transaction.error ?? new Error('the owed pictures could not be written'))
+  })
 }
 const isFull = (error: unknown): boolean =>
   (error instanceof ApiError && error.status === 507) || (error instanceof Error && /out of space/i.test(error.message))
@@ -90,14 +99,15 @@ export function carryOwed(): Promise<void> {
   })()
   return resumed
 }
-async function kept(one: Owed): Promise<void> {
+function kept(one: Owed): Promise<boolean> {
   held(one)
   void carryOwed()
-  await write((store) => store.put(one))
+  return write((store) => store.put(one))
 }
-export async function owe(one: Owed): Promise<void> {
-  await kept(one)
+export async function owe(one: Owed): Promise<boolean> {
+  const written = await kept(one)
   unawaited(carry(one))
+  return written
 }
 export async function oweLanded(one: Owed): Promise<boolean> {
   await kept(one)

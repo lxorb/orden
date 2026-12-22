@@ -189,6 +189,7 @@ import {
   withEntry,
   withMove,
   withoutEntry,
+  withoutPictureFolders,
   withoutRows,
   rowIds,
   orderedTree,
@@ -457,7 +458,19 @@ class Workspace {
   get shownTabs(): Tab[] {
     return this.tabs.filter((tab) => !this.archivedTab(tab))
   }
-  tree = $state.raw<Entry | null>(null)
+  private diskTree = $state.raw<Entry | null>(null)
+  private readonly listedTree = $derived.by((): Entry | null =>
+    this.diskTree && !this.treeOptions.showHidden ? withoutPictureFolders(this.diskTree) : this.diskTree,
+  )
+  get tree(): Entry | null {
+    return this.listedTree
+  }
+  set tree(tree: Entry | null) {
+    this.diskTree = tree
+  }
+  get wholeTree(): Entry | null {
+    return this.diskTree
+  }
   private strip = $state<Tab[]>([])
   get tabs(): Tab[] {
     return this.strip
@@ -2674,7 +2687,7 @@ class Workspace {
     return { left, copied: false }
   }
   private async nestFor(intoFolder: string, arriving: string[]) {
-    const nesting = noteToNest(this.tree, intoFolder)
+    const nesting = noteToNest(this.diskTree, intoFolder)
     if (!nesting || arriving.includes(nesting)) return
     this.showEntry(this.freshEntry(intoFolder, true))
     await this.undone.within(() => this.move(nesting, intoFolder, 'nests'))
@@ -2815,8 +2828,8 @@ class Workspace {
   }
   private readonly elsewhere = new Map<string, Entry>()
   entryAt(path: string): Entry | null {
-    const found = entryAt(this.tree, path)
-    if (found && !samePath(found.path, this.tree?.path)) return found
+    const found = entryAt(this.diskTree, path)
+    if (found && !samePath(found.path, this.diskTree?.path)) return found
     return this.elsewhere.get(path) ?? null
   }
   async carrying<T>(entries: readonly Entry[], run: () => Promise<T>): Promise<T> {
@@ -2828,10 +2841,10 @@ class Workspace {
     }
   }
   showEntry(entry: Entry) {
-    if (this.tree) this.tree = withEntry(this.tree, entry)
+    if (this.diskTree) this.diskTree = withEntry(this.diskTree, entry)
   }
   private hideEntry(path: string) {
-    if (this.tree) this.tree = withoutEntry(this.tree, path)
+    if (this.diskTree) this.diskTree = withoutEntry(this.diskTree, path)
   }
   private readonly shown = new Set<string>()
   private readonly rowStores = new Set<KeptByPath>([this.arranged, this.sorting, this.excluded, this.archive])
@@ -2845,16 +2858,16 @@ class Workspace {
     for (const store of this.rowStores) keeping(store)(op)
     if (told) this.shown.add(`${from}\n${to}`)
     else this.shown.delete(`${to}\n${from}`)
-    if (this.tree) this.tree = withMove(this.tree, from, to)
+    if (this.diskTree) this.diskTree = withMove(this.diskTree, from, to)
   }
   heardMove(from: string, to: string, told = false) {
-    const tree = this.tree
+    const tree = this.diskTree
     if (!tree || !entryAt(tree, from)) return
     if (!entryAt(tree, folderOf(to))?.is_dir) return
     this.showMove(from, to, undefined, told)
   }
   heardGone(path: string) {
-    const tree = this.tree
+    const tree = this.diskTree
     if (tree && !samePath(tree.path, path) && entryAt(tree, path)) this.hideEntry(path)
   }
   freshEntry(path: string, isFolder: boolean): Entry {
@@ -3035,7 +3048,7 @@ class Workspace {
         if (child.is_dir) walk(child)
       }
     }
-    if (this.tree) walk(this.tree)
+    if (this.diskTree) walk(this.diskTree)
     return out
   }
   startRenaming(path: string, appending = false) {
@@ -3079,12 +3092,12 @@ class Workspace {
     if (!naming) return
     if (naming.making) {
       this.showEntry(this.freshEntry(naming.path, false))
-    } else if (!entryAt(this.tree, naming.path)) {
+    } else if (!entryAt(this.diskTree, naming.path)) {
       this.naming = null
     }
   }
   namesBeside(path: string): string[] {
-    const folder = entryAt(this.tree, folderOf(path))
+    const folder = entryAt(this.diskTree, folderOf(path))
     return (folder?.children ?? []).filter((one) => !samePath(one.path, path)).map((one) => one.name)
   }
   rename(path: string, name: string): Promise<void> {
@@ -3224,7 +3237,7 @@ class Workspace {
     })
   }
   private foresee(action: FileAction | undefined): FileAction | undefined {
-    const tree = this.tree
+    const tree = this.diskTree
     if (!action || !tree) return undefined
     if (action.kind === 'many') {
       for (const step of [...action.steps].reverse()) this.foresee(step)

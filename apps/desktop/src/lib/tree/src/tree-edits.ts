@@ -79,6 +79,9 @@ export function withMove(tree: Entry, from: string, to: string): Entry {
   if (!entry || from === to) return tree
   return withEntry(withoutEntry(tree, from), rebased(entry, from, to))
 }
+export const ASSETS = 'assets'
+export const withoutPictureFolders = (tree: Entry): Entry =>
+  withoutRows(tree, (one) => one.is_dir && one.name === ASSETS && !one.unlisted && !one.children.length)
 export function withoutRows(tree: Entry, leaving: (entry: Entry) => boolean): Entry {
   const kept = pruned(tree.children, leaving)
   return kept === tree.children ? tree : { ...tree, children: kept }

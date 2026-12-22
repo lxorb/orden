@@ -45,9 +45,6 @@ vi.mock('../src/share-notes', () => ({
     return Promise.resolve()
   },
 }))
-vi.mock('../../modes/src/api', () => ({
-  assetFolder: () => 'assets',
-}))
 vi.mock('../../panes/src/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   views: { of: () => null },
@@ -112,7 +109,7 @@ describe('the handover', () => {
     expect(world.done).toEqual([])
   })
   test('a share of words lands through the import port where the sheet says, and the toast opens it', async () => {
-    const landed: { root: string; folder: string; into: string | undefined; title: string }[] = []
+    const landed: { root: string; into: string | undefined; title: string }[] = []
     const unbind = providePort('import.bring', {
       here: () => Promise.resolve(new Set()),
       browser: () => Promise.resolve([]),
@@ -132,8 +129,8 @@ describe('the handover', () => {
               } satisfies Shared)
             : null,
         ),
-      landShared: (shared, _bytes, root, folder, into) => {
-        landed.push({ root, folder, into, title: shared.title })
+      landShared: (shared, _bytes, root, into) => {
+        landed.push({ root, into, title: shared.title })
         return Promise.resolve('/mine/Trips/Typed over.md')
       },
     })
@@ -143,7 +140,7 @@ describe('the handover', () => {
     expect(world.heard.has('__ordenHanded')).toBe(true)
     await vi.waitFor(() => expect(world.done).toEqual(['word']))
     expect(world.asked).toEqual([['A link']])
-    expect(landed).toEqual([{ root: '/mine', folder: 'assets', into: 'Trips', title: 'Typed over' }])
+    expect(landed).toEqual([{ root: '/mine', into: 'Trips', title: 'Typed over' }])
     expect(world.said).toEqual(['Saved to Trips'])
     expect(world.opened).toEqual(['/mine/Trips/Typed over.md'])
     stop()

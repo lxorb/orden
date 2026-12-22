@@ -611,7 +611,6 @@
   "apps/desktop/src/lib/mobile/src/widgets-word.effect.test.ts": 1,
   "apps/desktop/src/lib/mobile/src/widgets.test.ts": 1,
   "apps/desktop/src/lib/mobile/test/contract.test.ts": 1,
-  "apps/desktop/src/lib/modes/src/attachments.test.ts": 1,
   "apps/desktop/src/lib/modes/src/modes.frame.test.ts": 3,
   "apps/desktop/src/lib/modes/src/modes.golden.test.ts": 4,
   "apps/desktop/src/lib/modes/src/modes.test.ts": 14,

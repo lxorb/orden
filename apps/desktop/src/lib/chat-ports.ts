@@ -106,8 +106,7 @@ providePort('import.bring', {
   browser: (importer) => bringing().then((one) => one.browser(importer)),
   notes: (from) => bringing().then((one) => one.notes(from)),
   shared: (json) => importing().then((one) => one.readShared(json)),
-  landShared: (shared, bytes, root, folder, into) =>
-    importing().then((one) => one.landShared(shared, bytes, root, folder, into)),
+  landShared: (shared, bytes, root, into) => importing().then((one) => one.landShared(shared, bytes, root, into)),
 })
 const mcpServers = () => import('./mcp-servers/src/api')
 providePort('import.mcp', {

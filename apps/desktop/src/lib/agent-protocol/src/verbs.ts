@@ -201,6 +201,7 @@ export const AGENT_COMMANDS = [
   'agents_ask',
   'agents_paths',
   'agents_dialog_path',
+  'agents_picture',
   'agents_state',
   'agents_log',
   'agents_log_after',

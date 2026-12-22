@@ -68,7 +68,7 @@ const workspace = {
   get active() {
     return tabs.find((one) => one.id === this.activeTabId) ?? null
   },
-  get tree() {
+  get wholeTree() {
     return {
       name: 'Work',
       path: '/s/Work',

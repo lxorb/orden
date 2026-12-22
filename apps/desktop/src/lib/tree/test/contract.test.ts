@@ -13,6 +13,7 @@ import {
   withEntry,
   withMove,
   withoutEntry,
+  withoutPictureFolders,
 } from '../src/api'
 
 const server = vi.hoisted(() => ({
@@ -102,6 +103,24 @@ describe('the tree of a space', () => {
     expect(rowIds.peek('/s/Away/plan.md')).toBe(id)
     rowIds.gone('/s/Away')
     expect(rowIds.peek('/s/Away/plan.md')).toBeUndefined()
+  })
+})
+describe('a folder that holds only pictures', () => {
+  test('is left out at any depth, and one that lists anything, was not read or has another name is not', () => {
+    const assets = (at: string, children: Entry[] = []) => folder(`${at}/assets`, children)
+    const unread = { ...assets('/s/Shared'), unlisted: true }
+    const tree = folder('/s', [
+      assets('/s'),
+      folder('/s/Empty', []),
+      folder('/s/Papers', [assets('/s/Papers', [file('/s/Papers/assets/a.pdf')])]),
+      folder('/s/Shared', [unread]),
+      folder('/s/Work', [assets('/s/Work'), file('/s/Work/a.md')]),
+      file('/s/b.md'),
+    ])
+    const paths = (one: Entry): string[] => one.children.flatMap((child) => [child.path, ...paths(child)])
+    expect(paths(withoutPictureFolders(tree))).toEqual(
+      paths(tree).filter((path) => !['/s/assets', '/s/Work/assets'].includes(path)),
+    )
   })
 })
 function inMemory() {

@@ -1,6 +1,5 @@
 import { commandRowsLoaded, type ImportBringPort, portOf } from '@orden/contracts'
-import { assetFolder } from '../../modes/src/api'
-import { log, insideAnyOf, joinPath, answer, frameWord, method, onTheActivity, wordSaid } from '../../platform/src/api'
+import { log, insideAnyOf, answer, frameWord, method, onTheActivity, wordSaid } from '../../platform/src/api'
 import { appCommands } from '../../commands/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -107,9 +106,7 @@ async function taken(word: string): Promise<void> {
     const bytes = await sharedBytes(shared, word)
     const { askNotes, sayNotes } = await import('./share-notes')
     const landed = await letGo(word, said, () =>
-      askNotes(shared, bytes, ({ root, into, title }) =>
-        port.landShared({ ...shared, title }, bytes, root, assetFolder(joinPath(root, `${title}.md`), root), into),
-      ),
+      askNotes(shared, bytes, ({ root, into, title }) => port.landShared({ ...shared, title }, bytes, root, into)),
     )
     const path = landed?.path
     if (path) await sayNotes(`Saved to ${landed.where}`, () => void workspace.open(path).catch(() => undefined))

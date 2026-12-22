@@ -118,6 +118,11 @@ describe('the rewind plan', () => {
     expect(planFor({ turns: clicked }, 'm1', [])?.lasting).toBe(true)
     expect(verbOf('mcp__orden__edit_note')).toBe('edit_note')
   })
+  test('calls a picture put on a canvas lasting, and one put in a note an edit like any other', () => {
+    const adding = (text: string) => [you('m1', 10), model('a1', 11, [tool('add_picture', { path: 'x' }, text)])]
+    expect(planFor({ turns: adding('{"path":"b.canvas","made":["n1"]}') }, 'm1', [])?.lasting).toBe(true)
+    expect(planFor({ turns: adding('{"path":"b.md"}') }, 'm1', [])?.lasting).toBe(false)
+  })
   test('is not fooled by a tool of the same name from another MCP server', () => {
     expect(verbOf('mcp__github__move_file')).toBe('mcp__github__move_file')
     const turns = [

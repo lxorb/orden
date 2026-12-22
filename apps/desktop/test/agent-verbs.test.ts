@@ -97,7 +97,7 @@ const workspace = {
   get activeSpace() {
     return this.spaces.find((one) => one.id === this.activeSpaceId) ?? null
   },
-  get tree() {
+  get wholeTree() {
     return treeOf(this.activeSpace?.root ?? '')
   },
   tabs,
@@ -160,17 +160,25 @@ const pictures = vi.hoisted(() => ({
 }))
 vi.mock('../src/lib/workspace/src/api', async () => {
   const { holdPicture, sha256 } = await import('../src/lib/platform/src/api')
+  const keepPicture = async (file: File, note: string | null) => {
+    const bytes = await file.arrayBuffer()
+    const hash = await sha256(bytes)
+    holdPicture(hash, new Blob([bytes], { type: file.type }))
+    const address = `https://orden.so/i/${hash}.${file.name.split('.').pop() ?? 'png'}`
+    pictures.kept.push({ name: file.name, type: file.type, note, address })
+    return { address, uploaded: pictures.uploaded }
+  }
+  const picturesFound = () => import('../src/lib/workspace/src/pictures-found')
   return {
     workspace,
-    picturesFound: () => import('../src/lib/workspace/src/pictures-found'),
+    picturesFound,
     uploadsPictures: () => pictures.signedIn,
-    keepPicture: async (file: File, note: string | null) => {
-      const bytes = await file.arrayBuffer()
-      const hash = await sha256(bytes)
-      holdPicture(hash, new Blob([bytes], { type: file.type }))
-      const address = `https://orden.so/i/${hash}.${file.name.split('.').pop() ?? 'png'}`
-      pictures.kept.push({ name: file.name, type: file.type, note, address })
-      return { address, uploaded: pictures.uploaded }
+    keepPicture,
+    storeBeside: async (bytes: ArrayBuffer, note: string, name: string) => {
+      const file = (await picturesFound()).pictureFile(new Uint8Array(bytes), name)
+      if (file instanceof File) return (await keepPicture(file, note)).address
+      const { saveAsset } = await import('../src/lib/file-writes/src/api')
+      return saveAsset(note, 'files', name, new Uint8Array(bytes))
     },
   }
 })
@@ -183,6 +191,7 @@ const PAGE = {
   html: '<article><p>Words of the page.</p></article>',
 }
 let captured: Record<string, unknown> = {}
+let fetched: Record<string, unknown> = {}
 function reads(result: Record<string, unknown>) {
   captured = { status: 'ok', result: { ...PAGE, ...result }, untrusted: PAGE.url }
 }
@@ -245,6 +254,8 @@ function crate(command: string, args: Record<string, unknown> = {}): Promise<unk
       return Promise.resolve(answer)
     case 'agents_capture':
       return Promise.resolve(captured)
+    case 'agents_picture':
+      return Promise.resolve(fetched)
     case 'save_asset':
       return Promise.resolve(`files/${String(args.name)}`)
     case 'read_asset': {
@@ -2236,7 +2247,7 @@ describe('a page into a note', () => {
     const kept = saved()
     expect(String(kept?.name)).toMatch(/^page-[\d-]+\.png$/)
     expect([...(kept?.bytes as Uint8Array)]).toEqual([80, 78, 71, 32, 98, 121, 116, 101, 115])
-    expect(files.get('/s/Work/A page.md')).toContain(`![[files/${String(kept?.name)}]]`)
+    expect(files.get('/s/Work/A page.md')).toContain(`![](files/${String(kept?.name)})`)
   })
   test('a picture kept beside the note goes through the writes sync hears', async () => {
     const { hearWrites } = await import('../src/lib/file-writes/src/api')
@@ -3824,7 +3835,146 @@ describe('a picture only ever goes into a note through Orden (lxorb/orden-issues
     expect(edits).toEqual([{ at: { heading: 'Plan' }, insert_after: expect.stringMatching(KEPT) }])
     expect(edits[0]?.insert_after).toMatch(/^!\[\]\(/)
   })
-  test('add_picture is refused without exactly one of data and file, signed out, or with bytes that are not a picture', async () => {
+  describe('add_picture from outside Orden', () => {
+    const OUTSIDE = '/home/me/shots/plot.png'
+    const ADDRESS = 'https://pictures.example/a/plot.png?x=1'
+    const wide = (change = {}) => agent({ scopes: [...EVERY, 'files', 'network', 'clipboard'], ...change })
+    const asks = () => asked.filter((one) => one.command === 'agents_ask').map((one) => one.args)
+    const asksCrate = () => asked.filter((one) => one.command === 'agents_picture').map((one) => one.args)
+    const holds = (bytes: Uint8Array | null, type = 'image/png') => {
+      const item = { types: [type], getType: () => Promise.resolve(new Blob([(bytes ?? PNG).slice()], { type })) }
+      const read = vi.fn(() => (bytes ? Promise.resolve([item]) : Promise.reject(new Error('no'))))
+      vi.stubGlobal('navigator', { userAgent: navigator.userAgent, clipboard: { read } })
+      return read
+    }
+    beforeEach(() => {
+      fetched = { status: 'ok', result: { body: base64(PNG), base64: true } }
+    })
+    afterEach(() => vi.unstubAllGlobals())
+    test('each source needs its own scope, and nothing is read or asked without it', async () => {
+      const read = holds(PNG)
+      for (const args of [{ file: OUTSIDE }, { file: '~/plot.png' }, { url: ADDRESS }, { clipboard: true }]) {
+        expect(await call('add_picture', { path: 'Plan', ...args }), JSON.stringify(args)).toMatchObject({
+          code: 'not_granted',
+        })
+      }
+      expect([...asks(), ...asksCrate()]).toEqual([])
+      expect(read).not.toHaveBeenCalled()
+    })
+    test('a file or an address is read by the crate, whose question or refusal is the answer, and only the note is asked about after', async () => {
+      const confirms = wide({ mode: 'confirm' })
+      for (const from of [{ file: OUTSIDE }, { url: ADDRESS }]) {
+        asked.length = 0
+        pictures.kept.length = 0
+        const add = () => call('add_picture', { path: 'Plan', ...from }, confirms)
+        fetched = { status: 'needs_approval', approval: 'source', summary: 's' }
+        expect(await add()).toMatchObject({ approval: 'source' })
+        fetched = { status: 'error', code: 'denied', message: 'no' }
+        expect(await add()).toMatchObject({ code: 'denied' })
+        expect(asks()).toEqual([])
+        fetched = { status: 'ok', result: { body: base64(PNG), base64: true } }
+        expect(await add()).toMatchObject({ status: 'ok' })
+        expect(asksCrate().at(-1)).toEqual({ agent: 'claude-code', thread: undefined, from })
+        expect(asks()).toMatchObject([{ category: 'writing' }])
+        expect(pictures.kept).toMatchObject([{ name: 'plot.png', note: '/s/Work/Plan.md' }])
+      }
+    })
+    test('a path outside the space is never answered with a picture of the same name in it', async () => {
+      const other = new Uint8Array([...PNG, 9, 9])
+      picture('/s/Work/assets/plot.png', other)
+      pictures.work.set('~/plot.png', other)
+      for (const file of [OUTSIDE, '~/plot.png']) {
+        pictures.kept.length = 0
+        expect(await call('add_picture', { path: 'Plan', file })).toMatchObject({ code: 'not_granted' })
+        expect(pictures.kept).toEqual([])
+        const { sha256 } = await import('../src/lib/platform/src/api')
+        expect(await call('add_picture', { path: 'Plan', file }, wide())).toMatchObject({ status: 'ok' })
+        expect(pictures.kept[0]?.address).toContain(await sha256(PNG.slice().buffer))
+      }
+    })
+    test('a whole path into the working folder needs no files scope', async () => {
+      const file = '/home/me/.local/share/orden/ai/plot.png'
+      pictures.work.set(file, PNG)
+      expect(await call('add_picture', { path: 'Plan', file })).toMatchObject({ status: 'ok' })
+      expect(asksCrate()).toEqual([])
+    })
+    test('a file in the space or the working folder is added once the reader said yes', async () => {
+      picture('/s/Work/pictures/here.png')
+      pictures.work.set('made.png', PNG)
+      const confirms = agent({ mode: 'confirm' })
+      for (const file of ['pictures/here.png', 'made.png']) {
+        answer = { status: 'needs_approval', approval: 'a1', summary: 's' }
+        expect(await call('add_picture', { path: 'Plan', file }, confirms), file).toMatchObject({ approval: 'a1' })
+        expect(asks().at(-1)).toMatchObject({ category: 'writing' })
+        expect(pictures.kept).toEqual([])
+      }
+    })
+    test('an address that answers no picture, half a picture or an error keeps nothing', async () => {
+      for (const result of [
+        { status: 200, body: '<html>', base64: false },
+        { status: 200, body: base64(PNG), base64: true, truncated: true },
+        { status: 404, body: base64(PNG), base64: true },
+      ]) {
+        fetched = { status: 'ok', result }
+        expect(await call('add_picture', { path: 'Plan', url: ADDRESS }, wide())).toMatchObject({ status: 'error' })
+      }
+      expect(pictures.kept).toEqual([])
+    })
+    test('the clipboard is read once the reader said yes, and must hold a picture', async () => {
+      const read = holds(PNG)
+      const confirms = wide({ mode: 'confirm' })
+      answer = { status: 'needs_approval', approval: 'a1', summary: 's' }
+      await call('add_picture', { path: 'Plan', clipboard: true }, confirms)
+      expect(read).not.toHaveBeenCalled()
+      answer = { status: 'ok', result: {} }
+      expect(await call('add_picture', { path: 'Plan', clipboard: true }, confirms)).toMatchObject({ status: 'ok' })
+      holds(PNG, 'text/plain')
+      expect(await call('add_picture', { path: 'Plan', clipboard: true }, wide())).toMatchObject({ code: 'not_found' })
+      holds(null)
+      expect(await call('add_picture', { path: 'Plan', clipboard: true }, wide())).toMatchObject({ code: 'failed' })
+      expect(pictures.kept).toHaveLength(1)
+    })
+    test('on a canvas is a card that shows the kept picture, where at says or in free space', async () => {
+      const to = { space: 'Home', path: 'board.canvas', data: base64(PNG) }
+      expect(await call('add_picture', { ...to, at: { x: 40, y: 60 }, width: 300, height: 100 })).toMatchObject({
+        status: 'ok',
+        result: { path: 'board.canvas', made: [expect.any(String)], picture: expect.stringMatching(KEPT) },
+      })
+      expect(await call('add_picture', to)).toMatchObject({ status: 'ok' })
+      const { nodes } = JSON.parse(files.get('/s/Home/board.canvas') ?? '{}') as { nodes: Record<string, number>[] }
+      const [first, second] = nodes
+      expect(first).toMatchObject({ type: 'file', file: expect.stringMatching(KEPT) })
+      expect(first).toMatchObject({ x: 40, y: 60, width: 300, height: 100 })
+      expect(second?.y).toBeGreaterThanOrEqual(160)
+    })
+    test('a canvas is not changed once the time to answer ran out', async () => {
+      const before = files.get('/s/Home/board.canvas')
+      const args = { space: 'Home', path: 'board.canvas', data: base64(PNG) }
+      const said = await runAgentVerb('add_picture', args, agent(), AbortSignal.abort())
+      expect(said).toMatchObject({ code: 'timeout' })
+      expect(files.get('/s/Home/board.canvas')).toBe(before)
+    })
+    test('on a canvas with no such page nothing is kept', async () => {
+      const args = { space: 'Home', path: 'board.canvas', data: base64(PNG), at: { page: 3 } }
+      expect(await call('add_picture', args)).toMatchObject({ code: 'bad_arguments' })
+      expect(await call('add_picture', { ...args, path: 'gone.canvas', at: {} })).toMatchObject({ status: 'error' })
+      expect(pictures.kept).toEqual([])
+    })
+  })
+  test('a folder that holds only pictures is not listed to an agent, and is still there to be named', async () => {
+    folders.add('/s/Work/assets')
+    folders.add('/s/Home/assets')
+    folders.add('/s/Home/Empty')
+    for (const [space, found] of [
+      ['Work', []],
+      ['Home', ['Empty']],
+    ] as const) {
+      const listed = (await call('list_notes', { space, kind: 'folder' })) as { result: { path: string }[] }
+      expect(listed.result.map((one) => one.path)).toEqual(found)
+      expect(await call('create_folder', { space, path: 'assets' })).toMatchObject({ result: { made: false } })
+    }
+  })
+  test('add_picture is refused without exactly one source, signed out, or with bytes that are not a picture', async () => {
     for (const args of [{}, { data: base64(PNG), file: 'fig.png' }, { data: base64(PNG), width: 0 }]) {
       expect(await call('add_picture', { path: 'Plan', ...args }), JSON.stringify(args)).toMatchObject({
         status: 'error',

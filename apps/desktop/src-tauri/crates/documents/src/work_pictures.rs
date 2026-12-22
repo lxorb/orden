@@ -2,18 +2,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager as _};
 
-use orden_base::paths::{at_most, inside};
+use orden_base::paths::{at_most, inside, MOST_PICTURE};
 
 const WORK_FOLDERS: [&str; 2] = ["opencode", "ai"];
 const PICTURES: [&str; 9] = ["png", "apng", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"];
-const PICTURE_LIMIT: u64 = 24 * 1024 * 1024;
 #[tauri::command(async)]
 pub fn agent_work_picture(app: AppHandle, target: String) -> Result<tauri::ipc::Response, String> {
     let local = app.path().app_local_data_dir().map_err(|why| why.to_string())?;
     let roots: Vec<PathBuf> = WORK_FOLDERS.iter().map(|one| local.join(one)).collect();
     let found = work_picture(&roots, &target)
         .ok_or_else(|| format!("{target} is not a picture in an agent's working folder"))?;
-    let Some(bytes) = at_most(&found, PICTURE_LIMIT)? else {
+    let Some(bytes) = at_most(&found, MOST_PICTURE)? else {
         return Err(format!("{target} is larger than 24 MB"));
     };
     Ok(tauri::ipc::Response::new(bytes))
@@ -33,7 +32,7 @@ pub fn work_picture(roots: &[PathBuf], target: &str) -> Option<PathBuf> {
         let Ok(within) = fs::canonicalize(root) else {
             continue;
         };
-        let candidates = if asked.is_absolute() {
+        let candidates = if asked.has_root() {
             vec![asked.to_path_buf()]
         } else {
             vec![root.join(asked), root.join("assets").join(name), root.join(name)]

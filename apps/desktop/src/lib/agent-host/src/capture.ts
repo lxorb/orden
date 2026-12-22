@@ -1,14 +1,14 @@
 import { shownPath } from '@orden/markdown/shown'
-import { encodeTarget } from '@orden/markdown/links'
+import { pictureWritten } from '@orden/markdown/pictures-written'
 import { webPages } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import { stripFrontMatter, writeFrontMatter } from '@orden/markdown/front-matter'
 import { asWords } from '@orden/markdown/words'
 import type { AgentAnswer } from '../../automation/src/api'
-import { assetFolder, choices } from '../../modes/src/api'
+import { choices } from '../../modes/src/api'
 import { paperInches } from '../../files-out/src/api'
-import { notePath, relativeTo, invoke, decoded } from '../../platform/src/api'
-import { type Entry, keepPicture, picturesFound, workspace } from '../../workspace/src/api'
+import { notePath, relativeTo, invoke, isPicturePath, decoded } from '../../platform/src/api'
+import { type Entry, storeBeside, workspace } from '../../workspace/src/api'
 import { noteEdited, writing } from './written'
 import { CAPTURE_AS, type CaptureAs, type Code, type Overview } from '../../agent-protocol/src/api'
 import {
@@ -33,7 +33,6 @@ import { made, madeOrChanged } from './notes'
 import { treeOf } from './tree'
 import { readable } from '../../reader-verbs/src/api'
 import { noteBehind } from '../../protect/src/api'
-import { saveAsset } from '../../file-writes/src/api'
 
 const SHAPES = [...CAPTURE_AS, 'link'] as const
 type Shape = (typeof SHAPES)[number]
@@ -205,8 +204,7 @@ async function attachment(place: Place, notePath: string, file: Kept): Promise<s
   writableAt(place, notePath)
   const bytes = await decoded(`data:application/octet-stream;base64,${file.base64}`)
   const name = `page-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${file.extension}`
-  const picture = file.extension === 'png' ? (await picturesFound()).pictureFile(bytes, name) : null
-  const stored = picture === null || typeof picture === 'string' ? null : await keepPicture(picture, notePath)
-  if (stored) return `![](${encodeTarget(stored.address)})`
-  return `![[${await saveAsset(notePath, assetFolder(notePath, place.space.root), name, bytes)}]]`
+  const stored = await storeBeside(bytes.slice().buffer, notePath, name)
+  if (stored === null) throw new Refused('failed', 'the page could not be saved')
+  return isPicturePath(stored) ? pictureWritten(stored) : `![[${stored}]]`
 }

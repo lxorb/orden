@@ -1,3 +1,6 @@
+import { pictureWritten } from '@orden/markdown/pictures-written'
+import { isPicturePath } from '../../../platform/src/api'
+
 const firstLine = (body: string) => body.split('\n')[0] ?? ''
 const NAME_WORDS = 8
 const NAME_LENGTH = 60
@@ -20,6 +23,7 @@ export function noteNameOf(body: string, fallback: string): string {
   return words || fallback
 }
 export function quoted(who: string, at: string, body: string, files: readonly string[]): string {
-  const lines = [`**${who}** ${at}`, ...(body ? body.split('\n') : []), ...files.map((one) => `![[${one}]]`)]
+  const shown = files.map((one) => (isPicturePath(one) ? pictureWritten(one) : `![[${one}]]`))
+  const lines = [`**${who}** ${at}`, ...(body ? body.split('\n') : []), ...shown]
   return lines.map((line) => (line ? `> ${line}` : '>')).join('\n')
 }

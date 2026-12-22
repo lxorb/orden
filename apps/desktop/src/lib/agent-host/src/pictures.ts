@@ -1,14 +1,18 @@
 import { pictureLinks, pictureName, pictureSource, picturesMoved } from '@orden/markdown/pictures-written'
+import { shownPath } from '@orden/markdown/shown'
+import { shownHost } from '@orden/scan/web-address'
 import { BASE } from '../../accounts/src/api'
-import { decoded, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
+import type { AgentAnswer } from '../../automation/src/api'
+import { decoded, invoke, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
-import { Refused, type Place } from '../../agent-verbs/src/api'
+import { answered, asked, type Call, flag, maybe, needScope, Refused, type Place } from '../../agent-verbs/src/api'
 import { indexOf } from './links'
 
 export interface Carried {
   moved: Map<string, string>
   waiting: string[]
 }
+export const nothingCarried = (): Carried => ({ moved: new Map(), waiting: [] })
 async function foundPicture(place: Place, note: string | null, target: string): Promise<FoundPicture | null> {
   const index = await indexOf(place).catch(() => null)
   const { findPicture } = await picturesFound()
@@ -27,12 +31,14 @@ const SIGN_IN =
 function signedIn(): void {
   if (!uploadsPictures()) throw new Refused('failed', SIGN_IN)
 }
-async function kept(bytes: Uint8Array, name: string, note: string | null, carried: Carried): Promise<string> {
+export async function kept(file: File, note: string | null, carried: Carried): Promise<string> {
   signedIn()
-  const stored = await keepPicture(await fileOf(bytes, name), note).catch((error: unknown) => {
+  const stored = await keepPicture(file, note).catch((error: unknown) => {
     throw new Refused('failed', error instanceof Error ? error.message : String(error))
   })
-  if (!stored?.address.startsWith(`${BASE}/i/`)) throw new Refused('failed', `${name} could not be kept: ${SIGN_IN}`)
+  if (!stored?.address.startsWith(`${BASE}/i/`)) {
+    throw new Refused('failed', `${file.name} could not be kept: ${SIGN_IN}`)
+  }
   if (!stored.uploaded) carried.waiting.push(stored.address)
   return stored.address
 }
@@ -56,12 +62,12 @@ async function carriedOne(place: Place, note: string | null, target: string, car
   if (source.kind === 'data') {
     const bytes = await decoded(target).catch(() => null)
     if (!bytes?.byteLength) return false
-    carried.moved.set(target, await kept(bytes, 'picture', note, carried))
+    carried.moved.set(target, await kept(await fileOf(bytes, 'picture'), note, carried))
     return true
   }
   const found = await foundPicture(place, note, source.path)
   if (!found) return false
-  carried.moved.set(target, await kept(found.bytes, pictureName(source.path), note, carried))
+  carried.moved.set(target, await kept(await fileOf(found.bytes, pictureName(source.path)), note, carried))
   return true
 }
 export const pictured = (texts: readonly string[]): boolean => texts.some((one) => pictureLinks(one).length > 0)
@@ -71,7 +77,7 @@ export async function carryPictures(
   texts: string[],
   before: string,
 ): Promise<Carried> {
-  const carried: Carried = { moved: new Map(), waiting: [] }
+  const carried = nothingCarried()
   if (!pictured(texts)) return carried
   const had = new Set(pictureLinks(before).map((one) => one.target))
   const fresh = [...new Set(texts.flatMap((one) => pictureLinks(one).map((link) => link.target)))].filter(
@@ -106,24 +112,108 @@ export function pictureNotes(carried: Carried): Record<string, unknown> {
       : {}),
   }
 }
-interface Given {
-  data: string | null
-  file: string | null
-}
-export async function givenPicture(place: Place, note: string | null, given: Given, carried: Carried): Promise<string> {
-  signedIn()
-  if ((given.data === null) === (given.file === null)) {
-    throw new Refused('bad_arguments', 'give the picture as data (its bytes in base64, or a data: address) or as file')
+const MOST_SIDE = 10_000
+function side(call: Call, name: string): number | undefined {
+  const sent = call.args[name]
+  if (sent === undefined || sent === null) return undefined
+  const value = Number(sent)
+  if (!Number.isInteger(value) || value < 1 || value > MOST_SIDE) {
+    throw new Refused('bad_arguments', `${name} is a whole number of pixels from 1 to ${String(MOST_SIDE)}`)
   }
-  if (given.data !== null) {
-    const written = given.data.trim()
-    const address = written.startsWith('data:') ? written : `data:application/octet-stream;base64,${written}`
+  return value
+}
+export function sidesAsked(call: Call): { width: number | undefined; height: number | undefined } {
+  const width = side(call, 'width')
+  const height = side(call, 'height')
+  if (height !== undefined && width === undefined) throw new Refused('bad_arguments', 'say width with height')
+  return { width, height }
+}
+export function placeAsked(call: Call, otherwise: Record<string, unknown>): Record<string, unknown> {
+  const where = call.args.at ?? otherwise
+  if (!isRecord(where)) throw new Refused('bad_arguments', 'at is a place, as edit_note and edit_canvas take it')
+  return where
+}
+const ON_DISK = /^(?:~[\\/]|[a-z]:[\\/]|[\\/])/i
+function sourceOf(call: Call): 'data' | 'file' | 'url' | 'clipboard' {
+  const given = (['data', 'file', 'url'] as const).filter((one) => maybe(call, one) !== null)
+  const [source, ...rest] = flag(call, 'clipboard') ? [...given, 'clipboard' as const] : given
+  if (source === undefined || rest.length) {
+    throw new Refused('bad_arguments', 'give the picture as one of data, file, url or clipboard: true')
+  }
+  return source
+}
+export async function givenPicture(
+  call: Call,
+  place: Place,
+  note: string | null,
+  name: string,
+): Promise<AgentAnswer | File> {
+  signedIn()
+  const source = sourceOf(call)
+  const adding = `Add a picture to ${shownPath(name)} in ${place.space.name}`
+  if (source === 'clipboard') {
+    needScope(call, 'clipboard', 'a picture from the clipboard')
+    return (await asked(call, null, `${adding} from the clipboard`)) ?? fileOf(await clipboardPicture(), 'picture')
+  }
+  const said = maybe(call, source) ?? ''
+  if (source === 'url') {
+    needScope(call, 'network', 'a picture from an address')
+    return fromCrate(call, { url: said }, said, `${adding} from ${shownHost(said)}`)
+  }
+  if (source === 'data') {
+    const question = await asked(call, null, adding)
+    if (question) return question
+    const address = said.startsWith('data:') ? said : `data:application/octet-stream;base64,${said}`
     const bytes = await decoded(address).catch(() => null)
     if (!bytes?.byteLength) throw new Refused('bad_arguments', 'data is not a picture in base64 or a data: address')
-    return kept(bytes, 'picture', note, carried)
+    return fileOf(bytes, 'picture')
   }
-  const file = given.file ?? ''
-  const found = await foundPicture(place, note, file)
-  if (!found) throw new Refused('not_found', `${file} is not a picture in your working folder`)
-  return kept(found.bytes, pictureName(file), note, carried)
+  const found = await pictureAt(place, note, said)
+  if (found) return (await asked(call, null, adding)) ?? fileOf(found, pictureName(said))
+  if (!ON_DISK.test(said)) throw new Refused('not_found', `${said} is not a picture in your working folder`)
+  needScope(call, 'files', 'a picture outside your working folder')
+  return fromCrate(call, { file: said }, said, adding)
+}
+async function pictureAt(place: Place, note: string | null, said: string): Promise<Uint8Array | null> {
+  if (!ON_DISK.test(said) || withinSpace(place.space.root, said) !== null) {
+    return (await foundPicture(place, note, said))?.bytes ?? null
+  }
+  return said.startsWith('~') ? null : (await picturesFound()).workPicture(said)
+}
+async function fromCrate(
+  call: Call,
+  from: { file: string } | { url: string },
+  said: string,
+  adding: string,
+): Promise<AgentAnswer | File> {
+  const bytes = await crateBytes(call, from)
+  if (!(bytes instanceof Uint8Array)) return bytes
+  const file = await fileOf(bytes, pictureName(said))
+  return (await asked(call, null, adding)) ?? file
+}
+async function crateBytes(call: Call, from: { file: string } | { url: string }): Promise<AgentAnswer | Uint8Array> {
+  const { caller } = call
+  const agent = caller.agent === null ? {} : { agent: caller.agent.id, thread: caller.thread }
+  const said = await invoke<unknown>('agents_picture', { ...agent, from }).catch((error: unknown) => {
+    throw new Refused('failed', String(error))
+  })
+  const refused = answered(said)
+  if (refused) return refused
+  const got = isRecord(said) && isRecord(said.result) ? said.result : {}
+  if (typeof got.status === 'number' && (got.status < 200 || got.status > 299)) {
+    throw new Refused('failed', `the address answered ${String(got.status)}`)
+  }
+  if (got.truncated === true) throw new Refused('bad_arguments', 'that picture is larger than 24 MB')
+  const body = typeof got.body === 'string' ? got.body : ''
+  return got.base64 === true ? decoded(`data:application/octet-stream;base64,${body}`) : new TextEncoder().encode(body)
+}
+async function clipboardPicture(): Promise<Uint8Array> {
+  const items = await navigator.clipboard.read().catch(() => {
+    throw new Refused('failed', 'the clipboard could not be read')
+  })
+  for (const item of items) {
+    const type = item.types.find((one) => one.startsWith('image/'))
+    if (type) return new Uint8Array(await (await item.getType(type)).arrayBuffer())
+  }
+  throw new Refused('not_found', 'the clipboard holds no picture')
 }

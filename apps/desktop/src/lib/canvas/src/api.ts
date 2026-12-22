@@ -1,4 +1,4 @@
-export { putWords, run, toolPressed, wordsAt } from './actions'
+export { pictureSize, putWords, run, toolPressed, wordsAt } from './actions'
 export { type Found, matches } from './find'
 export { freeScroll, holdFreeScroll } from './free-scroll'
 export { hand, kindOf } from './hand.svelte'

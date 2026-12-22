@@ -789,6 +789,7 @@ fn opened(path: &Path, pour: bool) -> std::io::Result<fs::File> {
         Err(std::io::Error::other("not a file that can be read"))
     }
 }
+pub const MOST_PICTURE: u64 = 24 * 1024 * 1024;
 pub fn at_most(target: &Path, limit: u64) -> Result<Option<Vec<u8>>, String> {
     Ok(at_most_stamped(target, limit)?.map(|(bytes, _)| bytes))
 }

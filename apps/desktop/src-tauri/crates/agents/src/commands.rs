@@ -2,7 +2,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager as _};
 
 use crate::verbs::{self, Answer, Approval, ApprovalAnswer, Category, Code};
-use crate::{approvals, files, log, state, stop, Caller};
+use crate::{approvals, files, http, log, state, stop, Caller};
 
 #[tauri::command(async)]
 pub fn agents_stop(
@@ -73,6 +73,39 @@ pub async fn agents_dialog_path(
                 Answer::ok(serde_json::json!({ "path": path.display().to_string() }))
             }
             Err(answer) => answer,
+        }
+    })
+    .await
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PictureFrom {
+    File(String),
+    Url(String),
+}
+#[tauri::command]
+pub async fn agents_picture(
+    webview: tauri::Webview,
+    app: AppHandle,
+    agent: Option<String>,
+    thread: Option<String>,
+    from: PictureFrom,
+) -> Answer {
+    orden_base::lane::off_the_runtime(move || -> Answer {
+        if let Err(why) = orden_base::labels::from_the_app(&webview) {
+            return Answer::error(Code::NotGranted, why);
+        }
+        let caller = match agent.map(|id| state(&app).grants.by_id(&app, &id)) {
+            None => Caller::Reader,
+            Some(None) => return Answer::error(Code::NotGranted, "there is no such agent"),
+            Some(Some(mut grant)) => {
+                grant.set_thread(thread);
+                Caller::Agent(Box::new(grant))
+            }
+        };
+        match from {
+            PictureFrom::File(path) => files::picture(&app, &caller, &path),
+            PictureFrom::Url(url) => http::picture(&app, &caller, url),
         }
     })
     .await

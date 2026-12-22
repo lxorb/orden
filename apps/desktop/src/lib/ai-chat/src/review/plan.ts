@@ -49,7 +49,8 @@ export function planFor(
   let lasting = false
   for (const ran of ranIn(thread.turns.slice(thread.turns.indexOf(found)))) {
     const verb = verbOf(ran.part.verb)
-    if (LOOKS.test(verb) || EDITS.has(verb)) continue
+    const onCanvas = verb === 'add_picture' && Array.isArray(answerOf(ran.part)?.made)
+    if (LOOKS.test(verb) || (EDITS.has(verb) && !onCanvas)) continue
     const file = madeBy(ran)
     const moved = fileChangeOf(ran)
     const at = ran.part.at ?? 0

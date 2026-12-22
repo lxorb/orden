@@ -33,7 +33,6 @@ export interface ImportBringPort {
     shared: Shared,
     bytes: ReadonlyMap<number, Uint8Array>,
     root: string,
-    folder: string,
     into?: string,
   ): Promise<string | null>
 }
