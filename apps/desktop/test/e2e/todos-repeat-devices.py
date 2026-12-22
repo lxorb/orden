@@ -44,7 +44,8 @@ def main() -> int:
         token = worker.account("two-devices@example.com")
         a = device(browser, token, "a")
         b = device(browser, token, "b")
-        a.evaluate("() => window.ordenApp.tasks().then(({ todos }) => todos.add({ title: 'Pay rent', start: '2026-11-15', repeat: 'every month' }))")
+        started, week_on = harness.day(-1), harness.day(6)
+        a.evaluate("(start) => window.ordenApp.tasks().then(({ todos }) => todos.add({ title: 'Pay rent', start, repeat: 'every week' }))", started)
         settle(a, b)
         b.wait_for_function("() => window.ordenApp.tasks().then(({ todos }) => todos.todos.some((one) => one.title === 'Pay rent'))", timeout=30000)
         say(f"both have it: a {a.evaluate(HELD)} b {b.evaluate(HELD)}")
@@ -67,8 +68,8 @@ def main() -> int:
         if ha != hb:
             DRIVE.wrong(f"the two devices disagree after syncing: {ha} and {hb}")
         if len(done) > 1:
-            DRIVE.wrong(f"one month paid on two devices offline left {len(done)} done copies: {ha}")
-        if len(live) != 1 or live[0][1] != "2026-12-15":
-            DRIVE.wrong(f"the repeating todo is not there once, one month on: {live}")
-    return DRIVE.verdict("a repeating todo ticked for the same month on two devices offline leaves one done copy and moves on once")
+            DRIVE.wrong(f"one week paid on two devices offline left {len(done)} done copies: {ha}")
+        if len(live) != 1 or live[0][1] != week_on:
+            DRIVE.wrong(f"the repeating todo is not there once, one week on at {week_on}: {live}")
+    return DRIVE.verdict("a repeating todo ticked for the same week on two devices offline leaves one done copy and moves on once")
 raise SystemExit(main())

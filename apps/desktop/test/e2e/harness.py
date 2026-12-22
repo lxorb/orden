@@ -22,6 +22,7 @@ import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,8 @@ BUILT_IN = (
 PATIENCE = 30
 HOUR = time.gmtime().tm_hour
 AFTERNOON = f"Etc/GMT{HOUR - 14:+d}" if HOUR != 14 else "Etc/GMT"
+def day(ahead: int) -> str:
+    return (date.today() + timedelta(days=ahead)).isoformat()
 HARMLESS = (
     "ResizeObserver loop completed with undelivered notifications.",
     "ResizeObserver loop limit exceeded",

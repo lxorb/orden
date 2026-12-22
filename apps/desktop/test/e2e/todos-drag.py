@@ -1,6 +1,6 @@
 import json
 from playwright.sync_api import Browser, Page
-from harness import Drive
+from harness import Drive, day
 
 DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
@@ -76,8 +76,8 @@ def panel(page: Page, tag: str) -> None:
     page.wait_for_selector(f"{PANEL} [data-todos-add]")
     for title in ["Call the bank", "Water the plants", "Read a book", "Pay the rent"]:
         add(page, title)
-    patch(page, "Call the bank", {"deadline": page.evaluate("() => { const d = new Date(); d.setDate(d.getDate() - 2); return d.toISOString().slice(0, 10) }")})
-    patch(page, "Water the plants", {"deadline": page.evaluate("() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10) }")})
+    patch(page, "Call the bank", {"deadline": day(-2)})
+    patch(page, "Water the plants", {"deadline": day(1)})
     page.locator(f"{PANEL} [data-todo-card]").first.hover()
     DRIVE.shot(page, f"{tag}01-panel-cards")
     style = page.evaluate(f"""() => {{
@@ -260,7 +260,7 @@ def board(page: Page, tag: str) -> None:
         page.mouse.up()
         settle(page)
     page.wait_for_timeout(600)
-    if held(page)["Fix the bike"]["deadline"] != page.evaluate("() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }"):
+    if held(page)["Fix the bike"]["deadline"] != day(0):
         wrong(f"a todo dragged to Today has {held(page)['Fix the bike']}")
     page.locator(f"{BOARD} [data-todos-group]").click()
     offered = page.evaluate("() => [...document.querySelectorAll('[role=listbox] [role=option]')].map((one) => one.textContent.trim())")
@@ -271,7 +271,7 @@ def board(page: Page, tag: str) -> None:
     kept = page.evaluate(BOARD_HELD)
     if kept["grouping"] != "priority":
         wrong(f"the grouping is not kept in the board: {kept}")
-    patch(page, "Fix the bike", {"start": "2099-01-01"})
+    patch(page, "Fix the bike", {"start": day(30)})
     wait_for(page, f"![...document.querySelectorAll('{BOARD} [data-todo] .title')].some((one) => one.textContent.trim() === 'Fix the bike')", "a todo that starts later hidden")
     page.locator(f"{BOARD} [data-todos-any-start]").click()
     wait_for(page, f"[...document.querySelectorAll('{BOARD} [data-todo] .title')].some((one) => one.textContent.trim() === 'Fix the bike')", "Ignore start date showing it")

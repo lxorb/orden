@@ -275,7 +275,7 @@ def main() -> int:
         label(desk, "Water the plants", "home")
         open_editor(desk, "Plant the tulips")
         start = desk.locator("[data-todos-panel] [data-todo-editor] input[aria-label='Start date']")
-        start.fill("2099-01-01")
+        start.fill(harness.day(30))
         start.press("Enter")
         desk.wait_for_function("() => ![...document.querySelectorAll('[data-todos-panel] [data-todo] .title')].some((one) => one.textContent.includes('Plant the tulips'))")
         say("a start date in the future hides the todo")
