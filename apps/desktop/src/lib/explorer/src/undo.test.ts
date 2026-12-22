@@ -12,6 +12,7 @@ const ok = (pairs: { from: string; to: string }[]) => ({
 vi.mock('./commands', () => ({
   put: (_job: string, pairs: { from: string; to: string }[], how: string) => {
     asked.push(`${how} ${pairs.map((one) => `${one.from}>${one.to}`).join(',')}`)
+    if (pairs.some((one) => one.from === '/held')) return Promise.reject(new Error('held'))
     return Promise.resolve(ok(pairs))
   },
   trashPaths: (paths: string[]) => {
@@ -76,6 +77,14 @@ describe("a file explorer's undo", () => {
         { op: 'copied', pairs: [{ from: '/a/x', to: '/b/x' }] },
       ],
     })
+  })
+  test('a redo that stops part way records what it did and keeps only the rest to do', async () => {
+    const copied = { op: 'copied' as const, pairs: [{ from: '/a/x', to: '/b/x' }] }
+    const held = { op: 'moved' as const, pairs: [{ from: '/held', to: '/b/held' }] }
+    const action = { kind: 'outside' as const, steps: [copied, held] }
+    await expect(redoOutside(action)).rejects.toThrow('held')
+    expect(recorded).toEqual([{ kind: 'outside', steps: [copied] }])
+    expect(action.steps).toEqual([held])
   })
   test('takes back names that swapped places through names of their own first', async () => {
     await undoOutside({

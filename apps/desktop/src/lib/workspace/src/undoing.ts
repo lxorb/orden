@@ -56,19 +56,9 @@ export async function undoLastFileAction(ws: PutsBack): Promise<void> {
     await refused(ws, action)
     return
   }
-  if (action.kind === 'many') {
-    const left = await undoSteps(ws, action.steps)
-    if (left.length) {
-      action.steps = left
-      await ws.loadTree()
-      await refused(ws, action)
-      return
-    }
-  } else if (!(await undoOne(ws, action))) {
-    await refused(ws, action)
-    return
-  }
-  ws.undone.drop()
+  const left = await undoSteps(ws, action.kind === 'many' ? action.steps : [action])
+  ws.undone.drop(left)
+  if (left.length) await refused(ws, action)
   await ws.loadTree()
   ws.persist()
 }

@@ -20,25 +20,25 @@ export async function redoLastFileAction(ws: DoesAgain): Promise<void> {
   const action = ws.undone.next
   if (!action) return
   if (!(await ws.takesWritesAt(...writesOf(action)))) {
-    const { failed } = await import('./notices.svelte')
-    failed.tell(
-      () => void ws.redoFileAction(),
-      true,
-      () => ws.undone.giveUp(action),
-    )
+    await refused(ws, action)
     return
   }
-  const rest = ws.undone.ahead.slice(0, -1)
   try {
     await ws.undone.within(() => ws.undone.batch(() => again(ws, action)))
+    ws.undone.giveUp(action)
   } catch {
-    const { failed } = await import('./notices.svelte')
-    failed.tell(() => void ws.redoFileAction(), true)
-    return
+    await refused(ws, action)
   }
-  ws.undone.redone(rest)
   await ws.loadTree()
   ws.persist()
+}
+async function refused(ws: DoesAgain, action: FileAction) {
+  const { failed } = await import('./notices.svelte')
+  failed.tell(
+    () => void ws.redoFileAction(),
+    true,
+    () => ws.undone.giveUp(action),
+  )
 }
 const emptied = (path: string) => invoke('remove_empty_folder', { path }).catch(quietly)
 async function again(ws: DoesAgain, action: FileAction): Promise<void> {
@@ -54,7 +54,10 @@ async function again(ws: DoesAgain, action: FileAction): Promise<void> {
       break
     case 'delete':
       if (action.restored) {
-        for (const path of action.restored) await ws.undone.within(() => ws.remove(path, false))
+        for (const path of action.restored) {
+          await ws.undone.within(() => ws.remove(path, false))
+          action.restored = action.restored.slice(1)
+        }
         for (const path of [...(action.folders ?? [])].reverse()) await emptied(path)
         await emptied(action.path)
         break
@@ -74,7 +77,10 @@ async function again(ws: DoesAgain, action: FileAction): Promise<void> {
       break
     }
     case 'many':
-      for (const step of action.steps) await again(ws, step)
+      for (const step of action.steps) {
+        await again(ws, step)
+        action.steps = action.steps.slice(1)
+      }
       break
     case 'keep': {
       const { moving } = await import('./list-landing.svelte')

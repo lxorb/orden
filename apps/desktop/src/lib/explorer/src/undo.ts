@@ -17,7 +17,10 @@ export async function undoOutside(action: Outside): Promise<void> {
 export async function redoOutside(action: Outside): Promise<void> {
   const steps: OutsideStep[] = []
   try {
-    for (const step of action.steps) steps.push(await redoStep(step))
+    for (const step of action.steps) {
+      steps.push(await redoStep(step))
+      action.steps = action.steps.slice(1)
+    }
   } finally {
     if (steps.length) workspace.undone.record({ kind: 'outside', steps })
     relistAll()

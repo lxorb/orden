@@ -95,18 +95,17 @@ export class FileActions {
     return this.ahead.at(-1)
   }
   record(action: FileAction) {
-    if (this.#held) {
-      this.#held.push(action)
-      return
-    }
+    if (this.#held) this.#held.push(action)
+    else this.#land(action, [])
+  }
+  #land(action: FileAction, ahead: FileAction[]) {
     this.stack = [...this.stack, action].slice(-KEPT)
-    this.ahead = []
+    this.ahead = ahead
   }
   #held: FileAction[] | null = null
   #queue: Promise<unknown> = Promise.resolve()
   #next = false
   #open = 0
-  #keep: FileAction[] | null = null
   within<T>(call: () => Promise<T>): Promise<T> {
     this.#next = true
     try {
@@ -131,9 +130,7 @@ export class FileActions {
         } finally {
           this.#held = null
           const [only, ...more] = held
-          if (only) this.record(more.length ? { kind: 'many', steps: held } : only)
-          if (this.#keep) this.ahead = this.#keep
-          this.#keep = null
+          if (only) this.#land(more.length ? { kind: 'many', steps: held } : only, alone ? this.ahead : [])
         }
       } finally {
         if (open) this.#open -= 1
@@ -171,14 +168,16 @@ export class FileActions {
     this.stack = this.stack.filter((one) => one !== action)
     this.ahead = this.ahead.filter((one) => one !== action)
   }
-  drop() {
+  drop(left: FileAction[] = []) {
     const last = this.last
-    this.stack = this.stack.slice(0, -1)
-    if (last) this.ahead = doesAgain(last) ? [...this.ahead, last] : []
-  }
-  redone(rest: FileAction[]) {
-    if (this.#held) this.#keep = rest
-    else this.ahead = rest
+    if (last?.kind === 'many' && left.length) {
+      const back: FileAction = { kind: 'many', steps: last.steps.filter((one) => !left.includes(one)) }
+      last.steps = left
+      if (back.steps.length && doesAgain(back)) this.ahead = [...this.ahead, back]
+    } else if (last && !left.length) {
+      this.stack = this.stack.slice(0, -1)
+      this.ahead = doesAgain(last) ? [...this.ahead, last] : []
+    }
   }
   trashed(path: string, id: string) {
     const last = this.#held?.at(-1) ?? this.last

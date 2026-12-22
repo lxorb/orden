@@ -53,8 +53,9 @@ vi.mock('../../link-index/src/api', () => ({
   },
 }))
 const { accountHoldsAll, undoLastFileAction } = await import('./undoing')
-const { redoLastFileAction } = await import('./redoing')
+const redoing = await import('./redoing')
 type DoesAgain = import('./redoing').DoesAgain
+const redoLastFileAction = (ws: DoesAgain) => ws.undone.turn(() => redoing.redoLastFileAction(ws))
 const skipped = async () => (await (await import('./api')).notices()).failed.giveUp()
 const { FileActions } = await import('../../file-undo/src/api')
 type PutsBack = import('./undoing').PutsBack
@@ -136,7 +137,7 @@ describe('an entry that cannot go back', () => {
     const ws = store({ kind: 'delete', path: '/s/a.md', content: '# a' })
     await undoLastFileAction(ws)
     expect(ws.undone.stack).toHaveLength(1)
-    expect(ws.loaded).toBe(0)
+    expect(ws.undone.ahead).toEqual([])
     expect(told).toEqual([])
   })
   test('and a deletion with nothing kept says so rather than writing nothing', async () => {
@@ -444,6 +445,20 @@ describe('doing it again', () => {
     await redoLastFileAction(ws)
     expect(ws.undone.next?.kind).toBe('move')
   })
+  test('of a folder that came back beside another, stopped part way, takes away only what is left', async () => {
+    const { ws, asked } = again({ kind: 'create', path: '/s/new.md' })
+    const held = new Set(['/s/b.md'])
+    ws.undone.ahead = [{ kind: 'delete', path: '/s/A', content: '', folder: true, restored: ['/s/a.md', '/s/b.md'] }]
+    ws.remove = async (path) => {
+      if (held.has(path)) throw new Error('held')
+      asked.push(`remove ${path}`)
+    }
+    await redoLastFileAction(ws)
+    held.clear()
+    await redoLastFileAction(ws)
+    expect(asked).toEqual(['remove /s/a.md', 'remove /s/b.md'])
+    expect(ws.undone.canRedo).toBe(false)
+  })
   test('stops at a merge, which kept only the way back', async () => {
     const ws = store({
       kind: 'merge',
@@ -698,7 +713,7 @@ describe('a gesture of several', () => {
     expect(ws.undone.stack).toEqual([])
     expect(ws.undone.next?.kind).toBe('many')
   })
-  test('that stops half way keeps what is left on the stack', async () => {
+  test('that stops half way keeps what is left on the stack, and what went back is there to redo', async () => {
     refused.add('/s/A/b.md')
     const ws = store({
       kind: 'many',
@@ -709,7 +724,7 @@ describe('a gesture of several', () => {
     })
     await undoLastFileAction(ws)
     expect(ws.undone.stack).toEqual([{ kind: 'many', steps: [{ kind: 'delete', path: '/s/A/b.md', content: '# b' }] }])
-    expect(ws.undone.ahead).toEqual([])
+    expect(ws.undone.ahead).toEqual([{ kind: 'many', steps: [{ kind: 'move', from: '/s/c.md', to: '/s/W/c.md' }] }])
   })
   test('of a bulk delete brings back every note it can, and keeps only the one that would not come (lxorb/orden-issues#1957)', async () => {
     refused.add('/s/b.md')
