@@ -9,8 +9,6 @@ use tauri::{
     Rect as Bounds, Url, Webview, WebviewBuilder, WebviewUrl,
 };
 
-const LABEL: &str = "web-extension-popup-";
-static NUMBERED: AtomicU64 = AtomicU64::new(0);
 static SHOWN: Mutex<Option<String>> = Mutex::new(None);
 static WANTED: Mutex<Option<String>> = Mutex::new(None);
 static PLACED: Mutex<Option<(String, PhysicalPosition<f64>)>> = Mutex::new(None);
@@ -34,9 +32,7 @@ fn want(label: Option<String>) {
 fn is_wanted(label: &str) -> bool {
     WANTED.held().as_deref() == Some(label)
 }
-fn fresh_label() -> String {
-    format!("{LABEL}{}", NUMBERED.fetch_add(1, Ordering::SeqCst))
-}
+const KIND: &str = "extension-popup";
 fn taken() -> Option<String> {
     SHOWN.held().take()
 }
@@ -102,7 +98,7 @@ pub async fn extension_popup_open(
         return Ok(None);
     }
     let store = orden_web::web_stores::named(store.as_deref())?.map(str::to_owned);
-    let label = fresh_label();
+    let label = orden_web::web_tabs::own_page(KIND);
     want(Some(label.clone()));
     let app = webview.app_handle().clone();
     let (finding, which) = (app.clone(), id.clone());
@@ -210,6 +206,14 @@ pub async fn extension_popup_close(app: AppHandle, label: Option<String>) {
             closed(&closing);
         }
     });
+}
+pub fn app_reloaded(app: &AppHandle, window: &str) {
+    let shown = SHOWN.held().clone();
+    let view = shown.and_then(|label| app.get_webview(&label));
+    if view.is_some_and(|view| view.window().label() == window) {
+        want(None);
+        closed(app);
+    }
 }
 fn closed(app: &AppHandle) {
     let Some(label) = taken() else {
@@ -415,25 +419,42 @@ fn evaluated(view: &Webview) -> Option<String> {
 mod tests {
     use super::*;
 
+    fn fresh_label() -> String {
+        orden_web::web_tabs::own_page(KIND)
+    }
+
     #[test]
     fn a_popup_is_asked_its_size_for_as_long_as_it_is_open() {
         assert_eq!((0..4).map(wait_before).collect::<Vec<_>>(), [0, 150, 350, 700]);
         assert!((4..1000).all(|ask| wait_before(ask) == AGAIN_EVERY));
     }
     #[test]
-    fn every_popup_has_a_name_of_its_own_under_the_web_prefix() {
+    fn every_popup_has_a_name_of_its_own_that_is_never_a_tab_s() {
         let (first, second) = (fresh_label(), fresh_label());
         assert_ne!(first, second);
-        assert!(first.starts_with("web-") && second.starts_with("web-"));
+        assert!(!orden_web::web_tabs::is_page(&first) && !orden_web::web_tabs::is_page(&second));
     }
     #[test]
     fn the_popup_that_is_open_is_closed_once() {
-        *SHOWN.held() = Some("web-extension-popup-x".into());
-        assert!(is_shown("web-extension-popup-x"));
-        assert!(!is_shown("web-extension-popup-y"));
-        assert_eq!(taken().as_deref(), Some("web-extension-popup-x"));
+        let (open, other) = (fresh_label(), fresh_label());
+        *SHOWN.held() = Some(open.clone());
+        assert!(is_shown(&open));
+        assert!(!is_shown(&other));
+        assert_eq!(taken().as_deref(), Some(open.as_str()));
         assert_eq!(taken(), None);
-        assert!(!is_shown("web-extension-popup-x"));
+        assert!(!is_shown(&open));
+    }
+    #[test]
+    fn a_reload_of_the_window_closes_the_popup_open_over_it() {
+        let source = include_str!("popup.rs").replace('\r', "");
+        let reloaded = &source[source.find("pub fn app_reloaded(").expect("app_reloaded")..];
+        let reloaded = &reloaded[..reloaded.find("\n}\n").expect("its end")];
+        assert!(reloaded.contains("view.window().label() == window"));
+        assert!(reloaded.contains("want(None);") && reloaded.contains("closed(app);"));
+        let lib = include_str!("../../../../src/lib.rs").replace('\r', "");
+        let orphans = lib.find("orden_web::web_orphans::app_reloaded(").expect("the reload");
+        let after = &lib[orphans..orphans + 300];
+        assert!(after.contains("orden_extensions::extensions::popup::app_reloaded("));
     }
     #[test]
     fn nothing_reaches_the_popup_without_asking_its_browser_first() {
@@ -591,9 +612,10 @@ mod tests {
         assert!(code.contains("match placed_at(&label)"));
         assert!(code.contains("place_at(&label, at);"));
         assert!(code.contains("place_at(view.label(), at);"));
-        place_at("web-extension-popup-a", PhysicalPosition::new(10.0, 20.0));
-        assert_eq!(placed_at("web-extension-popup-a"), Some(PhysicalPosition::new(10.0, 20.0)));
-        assert_eq!(placed_at("web-extension-popup-b"), None);
+        let (one, other) = (fresh_label(), fresh_label());
+        place_at(&one, PhysicalPosition::new(10.0, 20.0));
+        assert_eq!(placed_at(&one), Some(PhysicalPosition::new(10.0, 20.0)));
+        assert_eq!(placed_at(&other), None);
     }
     #[test]
     fn a_popup_is_never_put_where_its_panel_is_not_drawn() {

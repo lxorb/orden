@@ -18,7 +18,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
           action: true,
         })),
       )
-    if (command === 'extension_popup_open') return Promise.resolve(`web-extension-popup-${String(built++)}`)
+    if (command === 'extension_popup_open') return Promise.resolve(`own-extension-popup-${String(built++)}`)
     return Promise.resolve(undefined)
   },
 }))
@@ -96,7 +96,7 @@ test.each([true, false])(
     for (let round = 0; round < 10 && popups() > 1; round++) await later()
     expect(popups()).toBe(1)
     expect(overlays.depth).toBe(1)
-    const shown = `web-extension-popup-${String(built - 1)}`
+    const shown = `own-extension-popup-${String(built - 1)}`
     const last = opened().at(-1)
     const after = last ? asked.slice(asked.indexOf(last) + 1) : []
     for (const one of after.filter((each) => each.command === 'extension_popup_close')) {

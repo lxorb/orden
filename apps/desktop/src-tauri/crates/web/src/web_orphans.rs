@@ -109,7 +109,7 @@ mod tests {
     fn a_reload_hides_every_view_the_app_does_not_own_keeps_tab_pages_and_leaves_downloads_alone() {
         assert_eq!(left("web-a", false), Left::Page);
         assert_eq!(left("web-a", true), Left::Lingering);
-        assert_eq!(left("extension-popup-1", false), Left::Other);
+        assert_eq!(left(&crate::web_tabs::own_page("extension-popup"), false), Left::Other);
         let source = include_str!("web_orphans.rs");
         let reloaded = &source[source.find("pub fn app_reloaded(").expect("app_reloaded")..];
         let reloaded = &reloaded[..reloaded.find("\n}\n").expect("its end")];

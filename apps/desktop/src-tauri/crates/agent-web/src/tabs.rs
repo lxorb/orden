@@ -207,13 +207,7 @@ pub fn close_all(app: &AppHandle, agent: Option<&str>) {
         close(app, &id);
     }
 }
-const ANCHOR: &str = "web-session";
-pub fn bare(app: &AppHandle, store: Option<&str>) -> Result<(View, bool), String> {
-    if store.is_none() {
-        if let Some(anchor) = crate::engines::view(app, ANCHOR) {
-            return Ok((anchor, false));
-        }
-    }
+pub fn bare(app: &AppHandle, store: Option<&str>) -> Result<View, String> {
     let tab = Tab {
         id: format!("c{}", NEXT.fetch_add(1, Ordering::Relaxed)),
         agent: String::new(),
@@ -227,9 +221,7 @@ pub fn bare(app: &AppHandle, store: Option<&str>) -> Result<(View, bool), String
         size: (WIDTH, HEIGHT),
     };
     build_page(app, &tab, None)?;
-    crate::engines::view(app, &tab.label())
-        .map(|view| (view, true))
-        .ok_or_else(|| "the page was never built".into())
+    crate::engines::view(app, &tab.label()).ok_or_else(|| "the page was never built".into())
 }
 pub fn let_go_of_bare(app: &AppHandle, view: &View) {
     let_go(app, &view.label());

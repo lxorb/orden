@@ -34,7 +34,7 @@ pub fn wear_page_styles(app: AppHandle, css: String) {
         *kept = read.map_or_else(|_| NOTHING.to_string(), |pages| pages.to_string());
     }
     let views = app.webviews();
-    let pages = views.values().filter(|one| one.label().starts_with(crate::web_tabs::LABEL));
+    let pages = views.values().filter(|one| crate::web_tabs::is_page(one.label()));
     pages.for_each(worn);
 }
 pub fn with(scripts: String) -> String {
@@ -77,7 +77,7 @@ pub fn web_ground(webview: Webview, ground: String) -> Result<(), String> {
     let views = webview.app_handle().webviews();
     views
         .values()
-        .filter(|one| one.label().starts_with(crate::web_tabs::LABEL))
+        .filter(|one| crate::web_tabs::is_page(one.label()))
         .filter(|one| one.window().label() == window)
         .for_each(worn_ground);
     Ok(())

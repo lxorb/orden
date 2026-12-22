@@ -20,7 +20,9 @@ enum Back {
 }
 impl Homes {
     fn page_took(&mut self, window: &str, page: &str) {
-        self.typing.insert(window.to_string(), page.to_string());
+        if crate::web_tabs::is_page(page) {
+            self.typing.insert(window.to_string(), page.to_string());
+        }
         self.owed = None;
     }
     fn own_took(&mut self, window: &str) {
@@ -192,11 +194,10 @@ struct Left {
     tab: String,
     next: bool,
 }
-fn page_of(label: &str) -> Option<(AppHandle, String, String)> {
+fn page_of(label: &str) -> Option<(AppHandle, String)> {
     let app = APP.get()?;
-    let tab = crate::web_tabs::tab_of(label)?;
     let window = app.get_webview(label)?.window().label().to_string();
-    Some((app.clone(), tab, window))
+    (label != window).then(|| (app.clone(), window))
 }
 pub fn took(label: &str) {
     if !cfg!(windows) {
@@ -210,18 +211,18 @@ pub fn took(label: &str) {
         engine(|all| all.got(label, label));
         return;
     }
-    let Some((app, _, window)) = page_of(label) else {
+    let Some((app, window)) = page_of(label) else {
         return;
     };
     engine(|all| all.got(&window, label));
-    if !native::seen(label) {
+    if !crate::web_tabs::is_page(label) || !native::seen(label) {
         return;
     }
     let (telling, page) = (app.clone(), label.to_string());
     let _ = app.run_on_main_thread(move || page_took(&telling, &window, &page));
 }
 pub fn pressed(label: &str, press: crate::web_keys::Press) -> bool {
-    let Some((app, _, window)) = page_of(label) else {
+    let Some((app, window)) = page_of(label) else {
         return false;
     };
     let Some(said) = crate::web_keys::app_key(&window, press) else {
@@ -239,16 +240,18 @@ pub fn pressed(label: &str, press: crate::web_keys::Press) -> bool {
     true
 }
 pub fn left(label: &str, next: bool) {
-    let Some((app, tab, window)) = page_of(label) else {
+    let Some((app, window)) = page_of(label) else {
         return;
     };
-    let telling = app.clone();
+    let (telling, tab) = (app.clone(), crate::web_tabs::tab_of(label));
     let _ = app.run_on_main_thread(move || {
         homes(|all| all.own_took(&window));
         if let Some(ours) = telling.get_webview(&window) {
             orden_placement::placement::keyboard_to(&ours);
         }
-        let _ = telling.emit_to(window.as_str(), LEFT, Left { tab, next });
+        if let Some(tab) = tab {
+            let _ = telling.emit_to(window.as_str(), LEFT, Left { tab, next });
+        }
     });
 }
 #[tauri::command]
@@ -475,6 +478,33 @@ pub use native::x11_took;
 #[cfg(test)]
 mod tests {
     use super::{Back, Engine, Homes, Presses, OWED_MS};
+    use crate::web_tabs::{label_of, own_page};
+
+    #[test]
+    fn the_keyboard_s_home_is_only_ever_a_tab_so_it_goes_back_to_the_tab_under_a_popup() {
+        for kind in ["extension-popup", "extensions-control"] {
+            let mut homes = Homes::default();
+            homes.page_took("main", &own_page(kind));
+            assert_eq!(homes.back("main", 0), Back::Own, "{kind}");
+            let tab = label_of("a1");
+            let mut homes = typing_in("main", &tab);
+            homes.page_took("main", &own_page(kind));
+            assert_eq!(homes.back("main", 0), Back::Page(tab), "{kind}");
+        }
+    }
+    #[test]
+    fn a_key_in_any_page_of_a_window_is_heard_but_only_a_tab_is_told_as_one() {
+        let source = include_str!("keyboard.rs");
+        let body = |name: &str| {
+            let from = &source[source.find(name).expect(name)..];
+            from[..from.find("\n}\n").expect("its end")].to_string()
+        };
+        assert!(body("fn page_of(").contains("(label != window).then("));
+        assert!(!body("fn page_of(").contains("web_tabs"));
+        assert!(!body("pub fn pressed(").contains("web_tabs"));
+        assert!(body("pub fn took(").contains("if !crate::web_tabs::is_page(label) ||"));
+        assert!(body("pub fn left(").contains("if let Some(tab) = tab {"));
+    }
 
     fn typing_in(window: &str, page: &str) -> Homes {
         let mut homes = Homes::default();

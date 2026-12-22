@@ -117,11 +117,11 @@ jobs:
           drive=(scripts/extensions-store-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out extensions-store)
           case "$RUNNER_OS" in
             Linux)
-              python3 -m pip install --quiet --break-system-packages mss python-xlib
+              python3 -m pip install --quiet --break-system-packages mss pillow==12.0.0 python-xlib
               xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
               ;;
             Windows)
-              python -m pip install --quiet mss comtypes
+              python -m pip install --quiet mss pillow==12.0.0 comtypes
               python "${drive[@]}"
               ;;
             *) python3 "${drive[@]}" ;;

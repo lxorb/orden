@@ -656,6 +656,10 @@ fn links_out_and_in(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
         if payload.event() == tauri::webview::PageLoadEvent::Started {
             if webview.label() == webview.window().label() {
                 orden_web::web_orphans::app_reloaded(webview.app_handle(), webview.label());
+                orden_extensions::extensions::popup::app_reloaded(
+                    webview.app_handle(),
+                    webview.label(),
+                );
             }
             orden_pty::terminal::page_started(webview);
             orden_explorer::explorer::watch::window_gone(webview.app_handle(), webview.label());

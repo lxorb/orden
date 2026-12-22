@@ -92,6 +92,28 @@ fn nothing_moves_a_window_but_moved_as_it_is() {
     assert!(found.is_empty(), "a window moved past `moved_as_it_is`: {found:?}");
 }
 #[test]
+fn every_page_but_a_tab_is_named_as_orden_s_own_so_it_is_never_taken_for_one() {
+    let (mut found, mut checked) = (Vec::new(), 0);
+    for (name, path) in crate::sources() {
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let code = text.split("mod tests {").next().unwrap_or("");
+        let maker = if name == "crates/web/src/web_tabs.rs" { "label_of(" } else { "own_page(" };
+        for (at, call) in code.split("WebviewBuilder::new(").skip(1).enumerate() {
+            checked += 1;
+            let given = call.split(',').next().unwrap_or("").trim();
+            let given = given.trim_start_matches('&').trim_end_matches(".clone()");
+            let bound = code.lines().any(|line| {
+                line.trim_start().starts_with(&format!("let {given} = ")) && line.contains(maker)
+            });
+            if !bound {
+                found.push(format!("{name} #{at}: {given}"));
+            }
+        }
+    }
+    assert!(checked >= 5, "the scan found the pages it is about ({checked})");
+    assert!(found.is_empty(), "a page built past `web_tabs::own_page`: {found:?}");
+}
+#[test]
 fn no_window_is_built_to_show_the_desk_where_nothing_is_drawn() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut through = Vec::new();

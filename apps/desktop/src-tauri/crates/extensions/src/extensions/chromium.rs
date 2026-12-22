@@ -1,6 +1,6 @@
 use orden_base::Held as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -14,13 +14,12 @@ use orden_web::engine::devtools;
 use super::library::{key as plain, Kept};
 use super::link::Store;
 
-const CONTROL: &str = "web-extensions-control";
-const LEAVING: &str = "web-extension-leaving";
+const CONTROL: &str = "extensions-control";
+const LEAVING: &str = "extension-leaving";
 const PATIENCE: Duration = Duration::from_secs(20);
 static USING: Mutex<()> = Mutex::new(());
 static REMOVING: Mutex<()> = Mutex::new(());
 static UNREACHABLE: AtomicBool = AtomicBool::new(false);
-static NUMBERED: AtomicU64 = AtomicU64::new(0);
 static OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 pub fn own_pages_open() -> Vec<String> {
     OPEN.held().clone()
@@ -52,7 +51,7 @@ fn borrowed(
     address: &str,
     store: Option<&str>,
 ) -> Option<Borrowed<Webview>> {
-    let label = format!("{name}-{}", NUMBERED.fetch_add(1, Ordering::SeqCst));
+    let label = orden_web::web_tabs::own_page(name);
     hidden(app, &label, address, store).map(|page| Borrowed::new(label, page, shut))
 }
 fn profiles() -> Vec<Option<String>> {
@@ -607,7 +606,7 @@ mod tests {
             CLOSED.with(|all| all.borrow_mut().push(page.0.clone()));
         }
         let used = |which: &str, fails: bool| -> Option<()> {
-            let label = format!("web-extensions-control-{which}");
+            let label = format!("{CONTROL}-{which}");
             let page = Borrowed::new(label, Page(which.to_owned()), closed);
             assert!(own_pages_open().contains(&page.label));
             if fails {
@@ -618,8 +617,7 @@ mod tests {
         assert_eq!(used("t1", false), Some(()));
         assert_eq!(used("t2", true), None);
         assert!(std::panic::catch_unwind(|| {
-            let _page =
-                Borrowed::new("web-extension-leaving-t3".to_owned(), Page("t3".to_owned()), closed);
+            let _page = Borrowed::new(format!("{LEAVING}-t3"), Page("t3".to_owned()), closed);
             panic!("a use that breaks")
         })
         .is_err());

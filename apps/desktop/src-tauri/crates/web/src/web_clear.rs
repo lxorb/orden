@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -7,7 +6,6 @@ use tauri::{
 };
 
 const PATIENCE: Duration = Duration::from_secs(30);
-static NEXT: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Clearing {
@@ -49,7 +47,7 @@ async fn page_in_store(
     window: &tauri::Window,
     store: Option<&str>,
 ) -> Result<Webview, String> {
-    let label = format!("web-clearing-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let label = crate::web_tabs::own_page("clearing");
     let blank: tauri::Url =
         "about:blank".parse().map_err(|_| "the data could not be reached".to_string())?;
     let builder = WebviewBuilder::new(&label, WebviewUrl::External(blank))

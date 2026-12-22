@@ -32,9 +32,8 @@ fn pages(app: &AppHandle) -> Vec<ReaderTab> {
     app.webviews()
         .into_iter()
         .filter_map(|(label, view)| {
-            let id = label.strip_prefix("web-")?;
-            (id != "session").then(|| ReaderTab {
-                id: id.to_string(),
+            Some(ReaderTab {
+                id: orden_web::web_tabs::tab_of(&label)?,
                 title: String::new(),
                 url: view.url().map(|url| url.to_string()).unwrap_or_default(),
                 space: None,
@@ -46,9 +45,6 @@ fn pages(app: &AppHandle) -> Vec<ReaderTab> {
 }
 pub fn page(app: &AppHandle, tab: &str) -> Option<View> {
     let label = orden_web::web_tabs::label_of(tab);
-    if label == "web-session" || !(label.starts_with("web-") || label.starts_with("agent-")) {
-        return None;
-    }
     let lend = window::Lend { tab: tab.to_string() };
     let _ = orden_agents::endpoint::ask(
         app,

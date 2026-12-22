@@ -19,11 +19,9 @@ const KEPT: [&str; 11] = [
     "partitionKey",
 ];
 pub fn carry(app: &AppHandle, reader: Option<&str>, twin: &View) {
-    let said = crate::tabs::bare(app, reader).and_then(|(source, built)| {
+    let said = crate::tabs::bare(app, reader).and_then(|source| {
         let read = cdp::call(&source, "Network.getAllCookies", &json!({}));
-        if built {
-            crate::tabs::let_go_of_bare(app, &source);
-        }
+        crate::tabs::let_go_of_bare(app, &source);
         read
     });
     let written = said.and_then(|answer| {

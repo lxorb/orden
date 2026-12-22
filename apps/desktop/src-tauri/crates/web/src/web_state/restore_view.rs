@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use tauri::async_runtime::{channel, Receiver};
@@ -11,7 +10,6 @@ use super::PATIENCE;
 
 pub const PATH: &str = "/__orden_restore";
 const VISIT: Duration = Duration::from_secs(15);
-static MADE: AtomicU64 = AtomicU64::new(0);
 pub struct Hidden {
     view: Webview,
     loads: Receiver<String>,
@@ -19,7 +17,7 @@ pub struct Hidden {
 impl Hidden {
     pub async fn open(window: &Window, store: Option<&str>) -> Result<Self, String> {
         let app = window.app_handle().clone();
-        let label = format!("web-state-{}", MADE.fetch_add(1, Ordering::Relaxed));
+        let label = crate::web_tabs::own_page("state");
         let (loaded, loads) = channel(16);
         let blank: Url =
             "about:blank".parse().map_err(|_| "no blank page to start from".to_owned())?;

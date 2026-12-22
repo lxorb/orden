@@ -1,5 +1,6 @@
 use orden_base::Held as _;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -9,9 +10,20 @@ use tauri::{
     WebviewUrl,
 };
 
-pub const LABEL: &str = "web-";
+const LABEL: &str = "web-";
+const OWN: &str = "own-";
+pub fn label_of(tab: &str) -> String {
+    format!("{LABEL}{tab}")
+}
+pub fn tab_of(label: &str) -> Option<String> {
+    label.strip_prefix(LABEL).map(str::to_string)
+}
 pub fn is_page(label: &str) -> bool {
-    label.starts_with(LABEL) || adopted_label(label)
+    tab_of(label).is_some()
+}
+pub fn own_page(kind: &str) -> String {
+    static MADE: AtomicU64 = AtomicU64::new(0);
+    format!("{OWN}{kind}-{}", MADE.fetch_add(1, Ordering::Relaxed))
 }
 static PRIVATE: Mutex<std::collections::BTreeSet<String>> =
     Mutex::new(std::collections::BTreeSet::new());
@@ -26,36 +38,10 @@ fn mark_private(label: &str, private: bool) {
 pub fn is_private(label: &str) -> bool {
     PRIVATE.held().contains(label)
 }
-static ADOPTED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
-pub fn label_of(tab: &str) -> String {
-    ADOPTED
-        .lock()
-        .ok()
-        .and_then(|held| held.as_ref()?.get(tab).cloned())
-        .unwrap_or_else(|| format!("{LABEL}{tab}"))
-}
-fn adopted_label(label: &str) -> bool {
-    ADOPTED
-        .lock()
-        .is_ok_and(|held| held.as_ref().is_some_and(|all| all.values().any(|one| one == label)))
-}
 const CHOSEN: &str = "orden://web-chosen";
 pub fn page_chosen(app: &AppHandle, window: &str, page: &str) {
     if let Some(tab) = tab_of(page) {
         let _ = app.emit_to(window, CHOSEN, serde_json::json!({ "tab": tab }));
-    }
-}
-pub fn tab_of(label: &str) -> Option<String> {
-    let adopted = ADOPTED.lock().ok().and_then(|held| {
-        held.as_ref()?.iter().find(|(_, page)| page.as_str() == label).map(|(tab, _)| tab.clone())
-    });
-    adopted.or_else(|| label.strip_prefix(LABEL).map(str::to_string))
-}
-fn unadopt(tab: &str) {
-    if let Ok(mut held) = ADOPTED.lock() {
-        if let Some(all) = held.as_mut() {
-            all.remove(tab);
-        }
     }
 }
 const MOVED: &str = "orden://web-tab";
@@ -494,10 +480,7 @@ pub async fn web_open(
     let label = label_of(&tab);
     let app = webview.app_handle().clone();
     if app.get_webview(&label).is_some() {
-        if crate::downloads::revive(&app, &tab)
-            || adopted_label(&label)
-            || crate::web_orphans::claim(&label)
-        {
+        if crate::downloads::revive(&app, &tab) || crate::web_orphans::claim(&label) {
             return Ok(crate::web_cut::layering(&label));
         }
         return Err("that tab already has a page".into());
@@ -932,7 +915,6 @@ pub async fn web_close(
     keep: bool,
 ) -> Result<(), String> {
     let label = label_of(&tab);
-    unadopt(&tab);
     if keep {
         if let Some(view) = app.get_webview(&label) {
             let steps = tabs.steps(&tab, engine_history(&view).await);
@@ -1038,8 +1020,8 @@ pub fn on_the_page(
 #[cfg(test)]
 mod tests {
     use super::{
-        address, allowed, becomes, handed_over, on_screen, opening, reader, steps_of, tab_of,
-        Becomes, Onward, Place, Profile, Steps, WebTabs, BLANK,
+        address, allowed, becomes, handed_over, is_page, label_of, on_screen, opening, own_page,
+        reader, steps_of, tab_of, Becomes, Onward, Place, Profile, Steps, WebTabs, BLANK,
     };
     use tauri::Url;
 
@@ -1376,8 +1358,17 @@ mod tests {
     }
     #[test]
     fn a_tab_is_told_from_its_page_s_label() {
-        assert_eq!(tab_of("web-a1").as_deref(), Some("a1"));
+        assert_eq!(tab_of(&label_of("a1")).as_deref(), Some("a1"));
         assert_eq!(tab_of("main"), None);
+    }
+    #[test]
+    fn a_page_orden_opens_for_itself_is_never_taken_for_a_tab() {
+        for kind in ["extensions-control", "extension-popup", "state", "clearing", "web"] {
+            let own = own_page(kind);
+            assert_eq!(tab_of(&own), None, "{own}");
+            assert!(!is_page(&own), "{own}");
+        }
+        assert_ne!(own_page("state"), own_page("state"));
     }
     #[test]
     fn a_kept_trail_belongs_to_its_own_tab() {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 import argparse
 import http.server
+import importlib
 import json
 import os
 import pathlib
@@ -442,7 +443,7 @@ def boxed(shot: Any, colour: tuple[int, int, int]) -> tuple[int, int, int, int, 
     if not xs:
         return None
     return min(xs), min(ys), max(xs), max(ys), len(xs)
-def placed(drive: Drive, page: Session, name: str) -> None:
+def placed(drive: Drive, page: Session, name: str) -> tuple[float, float]:
     drive.step(f"{name}'s popup is drawn inside its panel under the button")
     page.value(PAINT)
     said = drive.eval(CORNER)
@@ -457,7 +458,8 @@ def placed(drive: Drive, page: Session, name: str) -> None:
     time.sleep(1.5)
     import mss
     with mss.mss() as screen:
-        shot = screen.grab(screen.monitors[0])
+        whole = screen.monitors[0]
+        shot = screen.grab(whole)
     drive.shot(f"{name.lower().replace(' ', '-')}-placed")
     drive.eval("document.getElementById('orden-drive-corner')?.remove(); return true")
     paint, corner = boxed(shot, MAGENTA), boxed(shot, CYAN)
@@ -482,7 +484,20 @@ def placed(drive: Drive, page: Session, name: str) -> None:
     if covered < 0.8:
         drive.fail(f"{name}'s popup fills only {covered:.0%} of its panel: panel {[round(one) for one in want]}, popup {list(paint[:4])}")
     print(f"{name}'s popup fills its panel ({covered:.0%}) under its button", flush=True)
-def popup(drive: Drive, login: str, ext: str = ID, name: str = NAME) -> None:
+    scale = whole["width"] / shot.width
+    return whole["left"] + (paint[0] + paint[2]) / 2 * scale, whole["top"] + (paint[1] + paint[3]) / 2 * scale
+def app_key_in(drive: Drive, page: Session, name: str, at: tuple[float, float]) -> None:
+    drive.step(f"New tab's key is pressed in {name}'s popup and Orden opens a tab")
+    hand = importlib.import_module("parity-keys-drive").Input()
+    page.value("(() => { globalThis.ordenKeys = 0; addEventListener('keydown', () => { globalThis.ordenKeys += 1 }, true); return true })()")
+    hand.click(*at)
+    hand.chord("a")
+    if page.value("globalThis.ordenKeys") != 1:
+        drive.fail(f"{name}'s popup, pressed at {at}, does not hold the keyboard: a plain key did not reach it")
+    before = int(drive.eval("return orden.workspace.tabs.length") or 0)
+    hand.chord("Mod-t")
+    drive.waited(f"(() => orden.workspace.tabs.length > {before})()", 15, f"New tab's key pressed in {name}'s popup reached the popup and not Orden ({before} tabs)")
+def popup(drive: Drive, login: str, ext: str = ID, name: str = NAME, keys: bool = False) -> None:
     drive.step(f"{name}'s button in the web bar is pressed and its popup opens")
     drive.opened(login)
     drive.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
@@ -530,7 +545,9 @@ def popup(drive: Drive, login: str, ext: str = ID, name: str = NAME) -> None:
         drive.fail(f"{name}'s popup shows no UI: {said}")
     print(f"the popup shows its UI: {said}", flush=True)
     time.sleep(2)
-    placed(drive, page, name)
+    at = placed(drive, page, name)
+    if keys:
+        app_key_in(drive, page, name, at)
     page.close()
     drive.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true")
 def dark_reader(drive: Drive, login: str) -> None:
@@ -766,7 +783,7 @@ def main() -> int:
         if one.get("pending"):
             restarted(drive)
         ran(drive, f"{base}/login")
-        popup(drive, f"{base}/login")
+        popup(drive, f"{base}/login", keys=True)
         switched(drive, f"{base}/login")
         dark_reader(drive, f"{base}/login")
         gone(drive, f"{base}/login")
