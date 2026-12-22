@@ -60,7 +60,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const missed = night ? unmeasured(budgets, app, measured) : []
   const rows = [...judge(budgets, app, measured), ...missed, ...watch(budgets, app, watched)]
   const kind = (row) => (row.passed ? 'ok' : 'value' in row ? 'OVER' : 'UNMEASURED')
-  for (const row of rows) console.log(`${kind(row)} ${app} ${row.said}`)
+  for (const row of rows) console.log(`${kind(row) === 'OVER' ? '::error::' : ''}${kind(row)} ${app} ${row.said}`)
   if (missed.length) console.log(`::error title=${app} not measured::${missed.map((row) => row.gate).join(', ')}`)
   if (process.env.GITHUB_STEP_SUMMARY) {
     const lines = rows.map((row) => `| ${app} | ${kind(row).toLowerCase()} | ${row.said} |`)

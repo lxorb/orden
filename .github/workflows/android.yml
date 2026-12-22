@@ -23,15 +23,8 @@ jobs:
 
       - uses: ./.github/actions/node
 
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
-        with:
-          cache-provider: basic
-          cache-read-only: ${{ !(github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
+      - uses: ./.github/actions/gradle
+        id: gradle
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
@@ -109,6 +102,14 @@ jobs:
       - name: Orden Chat's push compiles, with no Firebase project
         working-directory: apps/desktop/src-tauri/gen/android
         run: ./gradlew :app:compileUniversalReleaseKotlin -PordenApp=chat --console=plain
+
+      - if: github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule') && steps.gradle.outputs.hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.key }}
 
       - name: What R8 could not resolve
         if: always()

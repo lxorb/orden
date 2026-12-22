@@ -52,18 +52,11 @@ const SAVERS: Record<string, string[]> = {
     'save-if: ${{ env.WARM }}',
   ],
   'android.yml build Swatinem/rust-cache': [`save-if: \${{ ${ON_UNSTABLE} }}`],
-  'android.yml build gradle/actions/setup-gradle': [
-    'cache-provider: basic',
-    `cache-read-only: \${{ !(${ON_UNSTABLE}) }}`,
-  ],
+  'android.yml build actions/cache/save': [`if: ${ON_UNSTABLE} && steps.gradle.outputs.hit != 'true'`],
   'node/action.yml actions/cache/save': [
     `if: ${ON_UNSTABLE} && inputs.cache == 'true' && steps.restore.outputs.cache-hit != 'true'`,
   ],
   'web-unstable.yml deploy actions/cache/save': [`if: ${ON_UNSTABLE} && steps.release.outputs.cache-hit != 'true'`],
-  'phone.yml android gradle/actions/setup-gradle': [
-    'cache-provider: basic',
-    `cache-read-only: \${{ !(${ON_UNSTABLE}) }}`,
-  ],
 }
 const cacheSteps = () => {
   const actions = join(ROOT, '.github/actions')

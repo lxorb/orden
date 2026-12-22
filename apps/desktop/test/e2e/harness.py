@@ -949,7 +949,7 @@ class Drive:
         if new:
             print(f"\nFAILED ({len(new)})", flush=True)
             for one in new:
-                print(f"  - {one}", flush=True)
+                print(f"::error::{' / '.join(one.splitlines())}", flush=True)
             return 1
         if passed:
             print(f"\n{passed}", flush=True)

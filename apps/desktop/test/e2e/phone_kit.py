@@ -1483,6 +1483,11 @@ class Phone:
             page.wait_for(f"{WHERE}([]).includes('\"keyboard\":0,')", "the page to hear the keyboard went", 15)
         except SystemExit:
             self.wrong(f"{name}: the keyboard is down and the page still says {page.where([])['keyboard']}px")
+    def uncovered(self) -> None:
+        adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+        for night in ("yes", "no"):
+            adb("shell", "cmd", "uimode", "night", night)
+        adb("shell", "am", "broadcast", "-a", "android.intent.action.CLOSE_SYSTEM_DIALOGS")
     def started(self) -> None:
         adb("install", "-r", str(self.apk))
         adb("shell", "pm", "grant", self.package, "android.permission.POST_NOTIFICATIONS", check=False)
@@ -1518,9 +1523,12 @@ class Phone:
                 adb("wait-for-device", check=False)
             adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
             adb("logcat", "-c")
+            self.uncovered()
             self.started()
             self.page.connect()
             steps(worker)
+        except SystemExit as gave:
+            self.wrong(str(gave.code))
         finally:
             log = "".join([*self.logs, adb("logcat", "-d", check=False)])
             (self.shots / "logcat.log").write_text(log, encoding="utf-8", errors="replace")

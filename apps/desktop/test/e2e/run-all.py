@@ -230,7 +230,7 @@ def report(table: list[Result], wall: float) -> None:
     print("-" * 88, flush=True)
     print(summary, flush=True)
     for one in failed:
-        print(f"  FAILED  {one.drive}  (shots/logs/{Path(one.drive).stem}.log){'  ' + one.note if one.note else ''}")
+        print(f"::error::{one.drive} failed  (shots/logs/{Path(one.drive).stem}.log){'  ' + one.note if one.note else ''}")
     for one in known:
         print(f"  KNOWN   {one.drive}  {one.note}")
     for one in skipped:

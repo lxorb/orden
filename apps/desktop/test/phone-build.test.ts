@@ -154,7 +154,9 @@ describe('a phone budget (#2286)', () => {
     expect(pushed.stdout).toBe(`UNWRITTEN notes no gates were written to ${join(shots, 'gates.json')}\n`)
     const most = held.notes?.memoryPss?.most ?? 0
     writeFileSync(join(shots, 'gates.json'), JSON.stringify({ memoryPss: most + 1 }))
-    expect(budget().stdout).toBe(`OVER notes memoryPss ${most + 1}, at most ${most} allowed, target 220 not reached\n`)
+    expect(budget().stdout).toBe(
+      `::error::OVER notes memoryPss ${most + 1}, at most ${most} allowed, target 220 not reached\n`,
+    )
     const step = /- name: What was measured is within the app's budgets\n([\s\S]*?)(?=\n {6}- )/.exec(
       read('.github', 'workflows', 'phone.yml'),
     )?.[1]

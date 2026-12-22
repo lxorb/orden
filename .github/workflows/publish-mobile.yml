@@ -80,10 +80,7 @@ jobs:
 
       - uses: ./.github/actions/node
 
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: 17
+      - uses: ./.github/actions/gradle
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
@@ -230,15 +227,6 @@ jobs:
       night: true
     secrets:
       GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-
-  gates-told:
-    needs: gates
-    if: ${{ failure() && needs.gates.result == 'failure' }}
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/nightly-report.yml
-    secrets: inherit
 
   ios:
     needs: version
@@ -510,3 +498,12 @@ jobs:
 
       - name: Take the last build's files off edge
         run: find uploads -type f -printf '%f\n' | bash scripts/prune-edge.sh "$TAG" ios
+
+  told:
+    needs: [version, android, gates, ios, publish, publish-ios]
+    if: ${{ failure() && github.ref == 'refs/heads/unstable' && github.event_name == 'workflow_dispatch' && inputs.platforms == 'all' && inputs.apps == 'all' }}
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/nightly-report.yml
+    secrets: inherit

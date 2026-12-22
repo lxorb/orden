@@ -81,15 +81,7 @@ jobs:
 
       - uses: ./.github/actions/node
 
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
-        with:
-          cache-provider: basic
-          cache-read-only: ${{ !(github.ref == 'refs/heads/unstable' && (github.event_name == 'push' || github.event_name == 'schedule')) }}
+      - uses: ./.github/actions/gradle
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
