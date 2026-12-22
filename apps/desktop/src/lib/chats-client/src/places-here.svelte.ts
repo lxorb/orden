@@ -6,7 +6,7 @@ import type { FileOp } from '../../file-ops/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import { chatsOn } from '../../gates/src/api'
 import { unawaited } from '@orden/contracts'
-import { asked, invoke, joinPath, spaceHolding, readText } from '../../platform/src/api'
+import { asked, invoke, joinPath, spaceHolding, readText, staysInItsSpace } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 import { workspace } from '../../workspace/src/api'
 import { makeChat } from './http'
@@ -28,7 +28,7 @@ async function make(folder: string, name: string): Promise<ChatPlace | null> {
   return { root: space.root, path }
 }
 async function read(path: string): Promise<string | null> {
-  if (!isPointer(path)) return null
+  if (!isPointer(path) || !(await staysInItsSpace(path))) return null
   const text = await readText(path)
   return text === null ? null : (chatOf(text)?.chat ?? null)
 }
