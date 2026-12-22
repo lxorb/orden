@@ -81,6 +81,14 @@ pub(crate) fn give_keyboard(browser: cef::sys::cef_window_handle_t) {
   }
 }
 
+pub(crate) fn refuses_keyboard(browser: cef::sys::cef_window_handle_t) -> bool {
+  let browser = HWND(browser.0 as _);
+  unsafe {
+    IsWindow(Some(browser)).as_bool()
+      && !windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(browser).as_bool()
+  }
+}
+
 #[cfg(test)]
 mod tests {
   use super::holds_keyboard;

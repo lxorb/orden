@@ -20,7 +20,7 @@ pub mod linux;
 #[cfg(windows)]
 pub(crate) use windows::put_out_of_sight;
 #[cfg(windows)]
-pub(crate) use windows::give_keyboard;
+pub(crate) use windows::{give_keyboard, refuses_keyboard};
 #[cfg(windows)]
 pub(crate) use windows::born_where_asked;
 #[cfg(windows)]

@@ -7,6 +7,14 @@ wrap_focus_handler! {
 
   impl FocusHandler {
     fn on_got_focus(&self, browser: Option<&mut Browser>) {
+      #[cfg(windows)]
+      if browser
+        .as_ref()
+        .and_then(|browser| browser.host())
+        .is_some_and(|host| crate::platform::refuses_keyboard(host.window_handle()))
+      {
+        return;
+      }
       if let Some(label) = self.label.as_deref()
         && browser.is_some_and(|browser| browser.is_popup() == 0)
       {

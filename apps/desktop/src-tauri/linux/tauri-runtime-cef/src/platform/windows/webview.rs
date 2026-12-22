@@ -8,6 +8,7 @@ use tauri_utils::config::Color;
 use windows::Win32::{
   Foundation::{ERROR_SUCCESS, HWND, LPARAM, LRESULT, POINT, RECT, SetLastError, WPARAM},
   Graphics::Gdi::MapWindowPoints,
+  UI::Input::KeyboardAndMouse::EnableWindow,
   UI::Shell::{DefSubclassProc, SetWindowSubclass},
   UI::WindowsAndMessaging::{
     DestroyWindow, GetParent, GetWindowRect, HWND_TOP, IsWindow, IsWindowVisible, SW_HIDE, SW_SHOW,
@@ -103,7 +104,10 @@ impl AppWebview {
   }
 
   pub(crate) fn apply_visible(&self, visible: bool) {
-    let _ = unsafe { ShowWindow(self.hwnd(), if visible { SW_SHOW } else { SW_HIDE }) };
+    unsafe {
+      let _ = ShowWindow(self.hwnd(), if visible { SW_SHOW } else { SW_HIDE });
+      let _ = EnableWindow(self.hwnd(), visible);
+    }
   }
 
   /// Destroys CEF's own window for this browser, completing a close that
