@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   dayTotals,
   mergeBlocks,
@@ -252,6 +253,123 @@ describe('an edit to the schedule that removes or cuts recorded time can be take
     expect(takesTime(store.spans, moveBlock(store.spans, 'a', 13 * H, 16 * H), 16 * H)).toBe(false)
     expect(takesTime(store.spans, placeBlock(store.spans, 14 * H, 15 * H, null, 16 * H), 16 * H)).toBe(false)
     expect(takesTime(store.spans, setActivity(store.spans, 'a', null), 16 * H)).toBe(false)
+  })
+})
+describe('a change the disk refuses', () => {
+  const NOT_KEPT = 'Time records were not kept.'
+  const said: string[] = []
+  let unhear: (() => void) | undefined
+  beforeEach(() => {
+    said.length = 0
+    unhear = providePort('shell.notice', { say: (words) => said.push(words) })
+  })
+  afterEach(() => unhear?.())
+  const refusing = (disk: TimeDisk) => vi.spyOn(disk, 'put').mockRejectedValue(new Error('disk full'))
+  const at = { owner: null, server: null, device: 'here' }
+  async function opened(disk: TimeDisk) {
+    const store = new TimeStore(() => Promise.resolve(disk))
+    await store.opened(at)
+    return store
+  }
+  test('is told, and Track shows what the disk holds, whichever change it was', async () => {
+    const disk = memory('refused')
+    const store = await opened(disk)
+    const work = store.addActivity('Work')
+    store.schedule([{ kind: 'add', span: block('a', 9 * H, 10 * H, work.id) }])
+    store.start(work.id, 11 * H)
+    await store.keeps(() => null)
+    const held = store.everything()
+    const put = refusing(disk)
+    const changes: (() => unknown)[] = [
+      () => store.stop(12 * H),
+      () => store.start(work.id, 12 * H),
+      () => store.addActivity('Sport'),
+      () => store.changeActivity(work.id, { name: 'Play' }),
+      () => store.removeActivity(work.id),
+      () => store.schedule(removeBlock(store.spans, 'a')),
+      () => store.setGoal(work.id, 'day', H),
+      () => store.countAs('site', 'example.com', work.id),
+      () => store.record(false),
+      () => store.remind(false),
+      () => store.undoSchedule(),
+      () => {
+        store.changeActivity(work.id, { name: 'One' })
+        store.changeActivity(work.id, { name: 'Two' })
+      },
+    ]
+    for (const change of changes) {
+      said.length = 0
+      expect(await store.keeps(change), String(change)).toBeNull()
+      expect(store.everything(), String(change)).toEqual(held)
+      expect(new Set(said), String(change)).toEqual(new Set([NOT_KEPT]))
+    }
+    expect(store.running.map((one) => one.start)).toEqual([11 * H])
+    expect(await store.bring([{ kind: 'span', id: 'b', value: { start: 1, end: 2 } }])).toBe(0)
+    put.mockRestore()
+    expect((await opened(disk)).everything()).toEqual(held)
+    expect(await store.keeps(() => store.undoSchedule())).toBe(true)
+    expect(store.running).toEqual([])
+    expect(store.spans.map((one) => one.id)).toEqual(['a'])
+  })
+  test('leaves Undo and Redo where they were', async () => {
+    const disk = memory('redo')
+    const store = await opened(disk)
+    store.schedule([{ kind: 'add', span: block('a', 9 * H, 10 * H, null) }])
+    await store.keeps(() => store.undoSchedule())
+    const put = refusing(disk)
+    expect(await store.keeps(() => store.redoSchedule())).toBeNull()
+    expect(store.spans).toEqual([])
+    put.mockRestore()
+    expect(await store.keeps(() => store.redoSchedule())).toBe(true)
+    expect(store.spans.map((one) => one.id)).toEqual(['a'])
+  })
+  test('is told once when Track itself recorded it, not each minute', async () => {
+    const disk = memory('sensed')
+    const store = await opened(disk)
+    refusing(disk)
+    vi.spyOn(disk, 'keepMinutes').mockRejectedValue(new Error('disk full'))
+    store.addSpan({ start: 0, end: M })
+    store.addSpan({ start: M, end: 2 * M })
+    store.keepMinutes([{ at: 0 } as Parameters<TimeStore['keepMinutes']>[0][number]], M)
+    await store.keeps(() => null)
+    expect(store.spans).toEqual([])
+    expect(said).toEqual([NOT_KEPT])
+  })
+  test('is refused once when two timers run on the disk and the older cannot be stopped', async () => {
+    const disk = memory('running')
+    const store = await opened(disk)
+    const running = store.start(store.addActivity('Work').id, 9 * H)
+    await store.keeps(() => null)
+    const [row] = (await disk.rows()).filter((one) => one.id === running?.id)
+    if (!row) throw new Error('nothing runs')
+    await disk.put([{ ...row, id: 'later', value: { ...row.value, start: 10 * H } }])
+    const put = refusing(disk)
+    const two = await opened(disk)
+    await two.keeps(() => null)
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(two.running).toHaveLength(2)
+  })
+  test('is told when the records do not open, both what was changed before and what is changed after', async () => {
+    const store = new TimeStore(() => Promise.reject(new Error('no storage here')))
+    const opening = store.opened(at)
+    store.addActivity('Before')
+    await opening
+    await store.keeps(() => null)
+    expect(store.activities).toEqual([])
+    expect(said).toEqual([NOT_KEPT])
+    expect(await store.keeps(() => store.addActivity('After'))).toBeNull()
+    expect(store.activities).toEqual([])
+  })
+  test('and one made while the records open lands on the disk once they are', async () => {
+    const disk = memory('early')
+    const store = new TimeStore(() => Promise.resolve(disk))
+    const opening = store.opened(at)
+    await Promise.resolve()
+    store.addActivity('Early')
+    await opening
+    await store.keeps(() => null)
+    expect((await opened(disk)).activities.map((one) => one.name)).toEqual(['Early'])
+    expect(said).toEqual([])
   })
 })
 describe('a block split or merged, and the time of any range with and without the untracked time', () => {

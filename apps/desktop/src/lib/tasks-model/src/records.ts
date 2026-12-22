@@ -10,6 +10,7 @@ import {
   type InboxPage,
   type InboxStamps,
 } from '@orden/sync-core'
+import { putOrBack } from '../../held-database/src/api'
 
 export interface TodoServer {
   pull(since: number): Promise<InboxPage | null>
@@ -114,15 +115,15 @@ export class TodoRecords {
       touched.push(kept)
     }
     this.told()
-    try {
-      await this.kept(touched)
-    } catch (error) {
-      const onDisk = await this.disk.items()
-      for (const one of touched) this.held.delete(one.id)
-      this.over(onDisk)
-      this.told()
-      throw error
-    }
+    await putOrBack(
+      () => this.kept(touched),
+      () => this.disk.items(),
+      (onDisk) => {
+        for (const one of touched) this.held.delete(one.id)
+        this.over(onDisk)
+        this.told()
+      },
+    )
   }
   async adopt(items: readonly Kept[]): Promise<void> {
     if (!items.length) return

@@ -116,8 +116,14 @@ describe('every user action in the time tracker has an agent verb', () => {
     'hear',
     'shownAfter',
     'spansChanged',
-    'laid',
+    'show',
+    'oneRuns',
     'written',
+    'landed',
+    'keep',
+    'refused',
+    'keeps',
+    'unless',
     'write',
     'did',
     'writeSpan',
@@ -413,6 +419,15 @@ describe('an agent at the time tracker', () => {
       status: 'needs_approval',
     })
     expect(time.activities.some((one) => one.name === 'Reading')).toBe(true)
+  })
+  test('a change the disk refuses fails for the agent too, and is not in what it reads next', async () => {
+    await time.opened({ owner: null, server: null, device: 'here' })
+    expect(await run('time_activities', { op: 'create', name: 'Reading' })).toMatchObject({
+      ok: false,
+      code: 'failed',
+      message: 'Time records were not kept.',
+    })
+    expect(await result('time_activities', { op: 'list' })).toEqual([])
   })
   test('nothing an agent does here moves what the reader sees', () => {
     expect(slips).toEqual([])

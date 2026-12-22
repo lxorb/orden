@@ -32,6 +32,17 @@ export class Ledger {
     this.rows.set(keyOf(kind, id), row)
     return row
   }
+  back(refused: readonly Row[], onDisk: readonly Row[]): Row[] {
+    const kept = new Map(onDisk.map((row) => [keyOf(row.kind, row.id), row]))
+    const out = refused.filter((row) => this.get(row.kind, row.id) === row)
+    for (const { kind, id } of out) {
+      const key = keyOf(kind, id)
+      const row = kept.get(key)
+      if (row) this.rows.set(key, row)
+      else this.rows.delete(key)
+    }
+    return out
+  }
   pending(most: number, sendable: (row: Row) => boolean = () => true): Row[] {
     return [...this.rows.values()].filter((row) => row.dirty > 0 && sendable(row)).slice(0, most)
   }

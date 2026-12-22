@@ -65,6 +65,7 @@ interface Own {
   readonly stands: () => boolean
 }
 class UndoToast {
+  notice = $state<string | null>(null)
   batch = $state<Offered[]>([])
   private offered = $state.raw<Own | null>(null)
   private seen = new WeakSet<FileAction>()
@@ -80,8 +81,14 @@ class UndoToast {
   know(stack: readonly FileAction[]) {
     for (const action of stack) this.seen.add(action)
   }
+  say(words: string) {
+    this.dismiss()
+    this.notice = words
+    this.linger()
+  }
   offer(said: Said, undo: () => unknown, stands: () => boolean = () => true) {
     this.batch = []
+    this.notice = null
     this.offered = { said, undo, stands }
     this.linger()
   }
@@ -118,6 +125,7 @@ class UndoToast {
     }
   }
   dismiss() {
+    this.notice = null
     this.batch = []
     this.offered = null
     this.stop()

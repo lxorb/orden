@@ -1,1 +1,1 @@
-{ "name": "undo-toast", "layer": "foundation", "dependsOn": ["file-undo", "platform", "ui-kit"] }
+{ "name": "undo-toast", "layer": "foundation", "dependsOn": ["contracts", "file-undo", "platform", "ui-kit"] }

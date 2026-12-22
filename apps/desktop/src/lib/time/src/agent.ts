@@ -37,6 +37,7 @@ import {
   type Write,
 } from './schedule'
 import { ownColour } from '../../theme/src/api'
+import { NOT_KEPT } from './store.svelte'
 import { time } from './time.svelte'
 import { csvOf, jsonOf, recordsIn } from './written'
 
@@ -405,7 +406,7 @@ async function files(call: Call): Promise<AgentAnswer> {
   if (!records) throw new Refused('bad_arguments', `${relative} holds no tracked time`)
   const question = await asked(call, null, `Bring in ${relative}`)
   if (question) return question
-  return done({ path: relative, records: time.bring(records) })
+  return done({ path: relative, records: await time.bring(records) })
 }
 const PERS: readonly Per[] = ['day', 'week']
 async function settings(call: Call): Promise<AgentAnswer> {
@@ -462,7 +463,16 @@ async function settings(call: Call): Promise<AgentAnswer> {
   for (const change of changes) change()
   return read()
 }
-const gated = (verb: Verb): Verb => gatedBy(() => timeOn(), 'the time tracker is', verb)
+const gated = (verb: Verb): Verb =>
+  gatedBy(
+    () => timeOn(),
+    'the time tracker is',
+    async (call) => {
+      const answer = await time.keeps(() => verb(call))
+      if (!answer) throw new Refused('failed', NOT_KEPT)
+      return answer
+    },
+  )
 export const timeVerbs = verbsOf({
   time_tracker: gated(tracker),
   time_blocks: gated(blocks),

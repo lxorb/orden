@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { providePort } from '@orden/contracts'
   import { toastDoor } from '../../ui-kit/src/api'
   import { UNDO_WORDS, undoToast } from './undo-toast.svelte'
 
   const Toast = $derived(toastDoor.one)
   void toastDoor.ask()
+  $effect(() => providePort('shell.notice', { say: (words) => undoToast.say(words) }))
   const said = $derived(undoToast.own?.said ?? null)
   function undo() {
     const own = undoToast.own
@@ -13,7 +15,9 @@
 </script>
 
 <div class="own">
-  {#if said && Toast}
+  {#if undoToast.notice && Toast}
+    <Toast words={undoToast.notice} ongone={() => undoToast.dismiss()} data-own-notice />
+  {:else if said && Toast}
     <Toast
       words={UNDO_WORDS[said]}
       said={() => `${UNDO_WORDS[said]}. Undo`}

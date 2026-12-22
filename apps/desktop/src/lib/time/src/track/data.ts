@@ -17,6 +17,6 @@ export async function importJson(): Promise<string | null> {
   if (!file) return null
   const records = recordsIn(await file.text())
   if (!records) return `${file.name} holds no time`
-  const brought = time.bring(records)
+  const brought = await time.bring(records)
   return `Imported ${String(brought)} ${brought === 1 ? 'entry' : 'entries'}`
 }

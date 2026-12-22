@@ -259,6 +259,22 @@ def kept(page: Any) -> None:
     shots(page, "10b-data-360")
     page.go_back()
     wait_for(page, "!document.querySelector('[data-track-settings]')", "Back closing Settings at 360")
+def refused_stop(page: Any) -> None:
+    page.evaluate(
+        """() => {
+          const put = IDBObjectStore.prototype.put
+          window.ordenDiskBack = () => { IDBObjectStore.prototype.put = put }
+          IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError') }
+        }"""
+    )
+    page.locator("[data-track-stop]").tap()
+    notice = page.locator("[data-own-notice]")
+    notice.wait_for(state="visible")
+    if "Time records were not kept." not in notice.inner_text():
+        wrong(f"a Stop the disk refused says {notice.inner_text()!r}")
+    wait_for(page, f"{TIME}.running.length === 1 && document.querySelector('[data-track-stop]')", "the timer still running after a refused Stop")
+    shots(page, "2d-refused")
+    page.evaluate("window.ordenDiskBack()")
 def timeline(page: Any) -> None:
     page.locator("[data-track-timeline-open]").tap()
     page.locator("[data-track-timeline] [data-time-schedule]").wait_for(state="visible")
@@ -340,6 +356,7 @@ def drive(browser: Browser) -> None:
     shots(page, "2c-own-colour")
     page.go_back()
     wait_for(page, "!document.querySelector('[data-track-colour]')", "Back closing the colours")
+    refused_stop(page)
     page.locator("[data-track-stop]").tap()
     wait_for(page, f"{TIME}.running.length === 0", "stopped")
     page.evaluate(
