@@ -107,14 +107,15 @@
   }
   :global(.orden-setting-value.is-wrapping) > .swatches {
     display: grid;
-    grid-template-columns: repeat(auto-fill, var(--swatch-size));
+    grid-template-columns: repeat(7, minmax(0, var(--swatch-size)));
     justify-content: space-between;
-    padding: 4px;
+    column-gap: 5px;
+    padding: var(--space-1);
   }
   .swatch {
     position: relative;
-    width: var(--swatch-size);
-    height: var(--swatch-size);
+    width: min(var(--swatch-size), 100%);
+    aspect-ratio: 1;
     padding: 0;
     border: none;
     border-radius: 50%;
@@ -131,15 +132,16 @@
   .swatch.active {
     background: none;
   }
-  .swatch.active::before,
+  .swatch::before,
   .swatch.active::after {
     content: '';
     position: absolute;
-    border-radius: 50%;
-    background: var(--swatch);
-  }
-  .swatch.active::before {
     inset: -4px;
+    border-radius: 50%;
+  }
+  .swatch.active::before,
+  .swatch.active::after {
+    background: var(--swatch);
   }
   .swatch.active::after {
     inset: 0;

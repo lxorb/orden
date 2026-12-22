@@ -114,7 +114,7 @@
     <input
       class="orden-field is-value mono"
       value={host.command ?? ''}
-      placeholder="tmux new -A -s dira"
+      placeholder="tmux new -A -s main"
       aria-label="Command"
       spellcheck="false"
       autocomplete="off"

@@ -67,9 +67,6 @@
 </span>
 
 <style>
-  .explain {
-    position: relative;
-  }
   :global(.orden-marked-hint) {
     --mark-gap: 5px;
     --mark-size: 16px;
@@ -89,9 +86,6 @@
     color: var(--muted);
     cursor: default;
     transition: color var(--dur-fast) var(--ease-out);
-  }
-  button.snug {
-    margin-block: calc(var(--mark-size) / -2);
   }
   button:hover {
     color: var(--text-strong);
@@ -118,7 +112,7 @@
   :global([data-touch]) button.snug {
     align-items: flex-end;
     padding-block-end: calc((var(--touch-icon) - var(--touch-mark)) / 2);
-    margin-block: calc(-2 * var(--mark-reach) - var(--mark-size) / 2) calc(var(--mark-size) / -2);
+    inset-block-start: calc(50% - var(--mark-size) / 2 - 2 * var(--mark-reach));
   }
   :global([data-touch]) svg {
     width: var(--touch-mark);

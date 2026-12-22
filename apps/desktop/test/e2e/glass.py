@@ -335,6 +335,13 @@ def drive(browser: Browser, scheme: str) -> None:
     shot(page, f"{scheme}-glass-settings")
     row = page.locator(".orden-setting", has_text="Tint colour")
     shows(f"[{scheme}] the pair row offers seven and two of one's own", row.locator(".swatch").count(), 9)
+    lines = "(all) => { const tops = all.map((one) => one.getBoundingClientRect().top); return [...new Set(tops)].map((top) => tops.filter((one) => one === top).length) }"
+    for touch in (True, False):
+        page.evaluate("(on) => document.documentElement.toggleAttribute('data-touch', on)", touch)
+        for width in (360, 1280):
+            row.evaluate("(one, width) => { one.style.maxInlineSize = `${width - 62}px` }", width)
+            shows(f"[{scheme}] seven stand on one line, {width}px wide, touch {touch}", row.locator(".swatch").evaluate_all(lines), [7, 2])
+    row.evaluate("(one) => { one.style.maxInlineSize = '' }")
     row.scroll_into_view_if_needed()
     shot(page, f"{scheme}-glass-pairs", clip=row.bounding_box())
     row.locator(".swatch.picked").first.click()

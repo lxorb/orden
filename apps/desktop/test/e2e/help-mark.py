@@ -5,15 +5,14 @@ DRIVE = Drive(__file__)
 say, wrong, shot, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.shot, DRIVE.wait_for
 PANES = ("general", "editor", "appearance", "ai")
 SIGNED_IN = ("sync", "account", "ai")
-OFF_CENTRE = 0.75
+OFF_CENTRE = 0.5
 GAP_SPREAD = 0.5
 OUTSIDE = 0.5
 KINDS = {"orden-hint": "?", "orden-outward": "arrow"}
 MEASURE = """
 (kinds) => {
-  const canvas = document.createElement('canvas').getContext('2d')
   const rows = []
-  for (const mark of document.querySelectorAll('[role="region"][aria-label="Settings"] .orden-mark')) {
+  for (const mark of document.querySelectorAll(':is([role="region"][aria-label="Settings"], [role="dialog"]) .orden-mark')) {
     const svg = mark.querySelector('svg')
     const drawn = svg?.getBoundingClientRect()
     if (!drawn || !drawn.width) continue
@@ -31,10 +30,7 @@ MEASURE = """
     const last = [...range.getClientRects()].filter((one) => one.width).pop()
     if (!last) continue
     const style = getComputedStyle(words.parentElement)
-    canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-    const x = canvas.measureText('x')
-    const baseline = last.top + x.fontBoundingBoxAscent
-    const middle = baseline - x.actualBoundingBoxAscent / 2
+    const middle = last.top + last.height / 2
     const centre = drawn.top + drawn.height / 2
     range.selectNodeContents(words)
     const line = [...range.getClientRects()].filter((one) => one.width && centre > one.top && centre < one.bottom)
@@ -113,13 +109,13 @@ def check(page: Page, where: str, kinds: tuple[str, ...] = ("?",)) -> int:
         return 0
     worst = max(rows, key=lambda one: abs(one["off"]))
     say(
-        f"{where}: {len(rows)} marks, worst {worst['off']:+.2f}px off the x-height on "
+        f"{where}: {len(rows)} marks, worst {worst['off']:+.2f}px off the middle of its line on "
         f"the {worst['kind']} after {worst['label']!r} at {worst['size']}px"
     )
     for one in rows:
         mark = f"the {one['kind']} after {one['label']!r}"
         if abs(one["off"]) > OFF_CENTRE:
-            wrong(f"{where}: {mark} stands {one['off']:+.2f}px off the middle of the x-height")
+            wrong(f"{where}: {mark} stands {one['off']:+.2f}px off the middle of its line")
         if not one["sameLine"]:
             wrong(f"{where}: {mark} is not on the line of the last word")
         if one["outside"] > OUTSIDE:
@@ -187,10 +183,13 @@ def look(browser: Browser, tag: str, scale: int = 1, touch: bool = False, scheme
     page.evaluate("() => { window.ordenApp.account.user = { id: 'u1', email: 'wren@example.com', name: 'Wren' } }")
     panes(page, tag, SIGNED_IN, ("ai",))
     wrapped(page, tag, "ai", ("?", "arrow"))
+    page.locator(".foot button[aria-label='Send feedback']").evaluate("(one) => one.click()")
+    page.locator("[role=dialog] .orden-hint button").wait_for()
+    check(page, f"[{tag}] the feedback sheet")
     page.context.close()
 def drive(browser: Browser) -> None:
     look(browser, "light")
     look(browser, "dark", scheme="dark")
     look(browser, "hidpi", scale=2)
     look(browser, "touch", touch=True)
-raise SystemExit(DRIVE.run(drive, "every mark sits on the middle of the letters of the words it follows"))
+raise SystemExit(DRIVE.run(drive, "every mark sits on the middle of the line of the words it follows"))

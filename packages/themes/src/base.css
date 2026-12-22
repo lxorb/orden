@@ -917,16 +917,15 @@ select option {
   font-size: var(--text-sm);
 }
 .orden-mark {
+  position: relative;
   white-space: nowrap;
 }
 .orden-mark > :first-child {
-  position: relative;
-  inset-inline-start: calc(var(--mark-size, 16px) + var(--mark-gap, 5px));
-  vertical-align: middle;
+  position: absolute;
+  inset-block-start: calc(50% - var(--mark-size, 16px) / 2 - var(--mark-reach, 0px));
+  inset-inline-start: calc(100% + var(--mark-gap, 5px) - var(--mark-reach, 0px));
   width: calc(var(--mark-size, 16px) + 2 * var(--mark-reach, 0px));
   height: calc(var(--mark-size, 16px) + 2 * var(--mark-reach, 0px));
-  margin: calc(-1 * var(--mark-reach, 0px));
-  margin-inline-start: calc(-1 * var(--mark-size, 16px) - var(--mark-reach, 0px));
 }
 .orden-marked {
   padding-inline-end: calc(var(--mark-gap, 5px) + var(--mark-size, 16px));

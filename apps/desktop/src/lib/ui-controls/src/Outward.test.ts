@@ -63,10 +63,11 @@ describe('every link that leaves the app', () => {
 })
 describe('the mark', () => {
   const base = read('../../../../packages/themes/src/base.css')
-  test('sits on the middle of the letters, and takes no room on the line', () => {
+  test('is placed from the middle of the letters, outside their line', () => {
     const glyph = rule(base, '.orden-mark > :first-child')
-    expect(glyph).toContain('vertical-align: middle')
-    expect(glyph).toContain('margin-inline-start: calc(-1 * var(--mark-size, 16px) - var(--mark-reach, 0px))')
+    expect(glyph).toContain('position: absolute')
+    expect(glyph).toContain('inset-block-start: calc(50% - var(--mark-size, 16px) / 2 - var(--mark-reach, 0px))')
+    expect(rule(base, '.orden-mark')).toContain('position: relative')
     expect(rule(base, '.orden-mark')).toContain('white-space: nowrap')
     expect(rule(base, '.orden-marked')).toContain('padding-inline-end')
   })
