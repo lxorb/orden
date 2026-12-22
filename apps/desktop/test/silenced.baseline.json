@@ -65,7 +65,7 @@
   "apps/desktop/src-tauri/crates/search/src/links.rs": 2,
   "apps/desktop/src-tauri/crates/secrets/src/lib.rs": 1,
   "apps/desktop/src-tauri/crates/secrets/src/owner.rs": 3,
-  "apps/desktop/src-tauri/crates/secrets/src/secrets.rs": 2,
+  "apps/desktop/src-tauri/crates/secrets/src/secrets.rs": 1,
   "apps/desktop/src-tauri/crates/store/src/sync_store/chats.rs": 1,
   "apps/desktop/src-tauri/crates/store/src/sync_store/store.rs": 2,
   "apps/desktop/src-tauri/crates/system/src/app_icon.rs": 6,

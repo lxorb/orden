@@ -3476,6 +3476,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri",
+ "tempfile",
  "windows 0.58.0",
 ]
 

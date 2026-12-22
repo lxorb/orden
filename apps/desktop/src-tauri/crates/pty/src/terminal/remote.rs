@@ -1,8 +1,5 @@
-use orden_base::Held as _;
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, Webview};
@@ -296,32 +293,25 @@ fn places(webview: &Webview) -> Result<Places, String> {
     let own = std::env::var_os("ORDEN_SSH_CONFIG").filter(|one| !one.is_empty());
     let config = own.clone().map_or_else(|| home.join(".ssh").join("config"), PathBuf::from);
     let data = orden_base::paths::data_dir(webview.app_handle())?;
-    Ok(Places {
-        home,
-        config,
-        elsewhere: own.is_some(),
-        kept: data.join("remote").join("hosts.json"),
-    })
+    Ok(Places { home, config, elsewhere: own.is_some(), kept: data.join("remote") })
 }
-static WRITING: Mutex<()> = Mutex::new(());
-fn read_kept(path: &Path) -> Kept {
-    fs::read(path)
-        .ok()
-        .filter(|bytes| bytes.len() <= 1 << 20)
-        .and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok())
-        .and_then(|kept| checked(kept).ok())
-        .unwrap_or_default()
+#[derive(Debug, Serialize, PartialEq, Eq)]
+struct Checked(Kept);
+impl<'de> Deserialize<'de> for Checked {
+    fn deserialize<D: serde::Deserializer<'de>>(said: D) -> Result<Self, D::Error> {
+        checked(Kept::deserialize(said)?).map(Self).map_err(serde::de::Error::custom)
+    }
 }
-fn write_kept(path: &Path, kept: &Kept) -> Result<(), String> {
-    let parent = path.parent().ok_or_else(|| "the hosts have a folder".to_owned())?;
-    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    let bytes = serde_json::to_vec_pretty(kept).map_err(|error| error.to_string())?;
-    let part = path.with_extension("part");
-    fs::write(&part, bytes).map_err(|error| error.to_string())?;
-    fs::rename(&part, path).map_err(|error| {
-        let _ = fs::remove_file(&part);
-        error.to_string()
-    })
+static HOSTS: orden_base::kept::Kept<Checked> =
+    orden_base::kept::Kept::new("hosts.json", |_, _| Checked(Kept::default()));
+fn read_kept(webview: &Webview, places: &Places) -> Kept {
+    HOSTS.read(&places.kept).map_or_else(
+        |why| {
+            orden_base::logs::say(webview.app_handle(), "warn", &format!("hosts: {why}"));
+            Kept::default()
+        },
+        |Checked(kept)| kept,
+    )
 }
 fn ssh_program() -> Option<PathBuf> {
     if let Some(own) = std::env::var_os("ORDEN_SSH").filter(|one| !one.is_empty()) {
@@ -399,7 +389,7 @@ pub fn connect(
     let places = places(webview)?;
     let config = ssh_config::hosts(&places.config, &places.home, &ssh_config::Disk);
     let args = {
-        let kept = read_kept(&places.kept);
+        let kept = read_kept(webview, &places);
         let target = target(id, &config, &kept).ok_or_else(|| format!("no host {id} here"))?;
         arguments(&target, places.elsewhere.then_some(places.config.as_path()))
     };
@@ -409,12 +399,10 @@ pub fn connect(
         args.insert(0, "-t".to_owned());
         args.push(held_command(key));
     }
-    {
-        let _writing = WRITING.held();
-        let mut kept = read_kept(&places.kept);
+    let _ = HOSTS.update(&places.kept, |Checked(kept)| {
         kept.about.entry(id.to_owned()).or_default().last = Some(orden_base::clock::now());
-        let _ = write_kept(&places.kept, &kept);
-    }
+        Ok(())
+    });
     Ok(Fresh {
         launch: Launch {
             program,
@@ -455,7 +443,7 @@ pub async fn remote_end(webview: Webview, host: String, key: String) -> Result<(
 pub(super) fn reach(webview: &Webview, id: &str) -> Result<(PathBuf, Vec<String>), String> {
     let places = places(webview)?;
     let config = ssh_config::hosts(&places.config, &places.home, &ssh_config::Disk);
-    let kept = read_kept(&places.kept);
+    let kept = read_kept(webview, &places);
     let target = target(id, &config, &kept).ok_or_else(|| format!("no host {id} here"))?;
     let args = arguments(&target, places.elsewhere.then_some(places.config.as_path()));
     let program = ssh_program().ok_or_else(|| "no ssh on this machine".to_owned())?;
@@ -467,17 +455,17 @@ pub fn remote_hosts(webview: Webview) -> Result<Hosts, String> {
     let places = places(&webview)?;
     let config = ssh_config::hosts(&places.config, &places.home, &ssh_config::Disk);
     let file = places.config.is_file().then(|| places.config.to_string_lossy().into_owned());
-    Ok(Hosts { config, kept: read_kept(&places.kept), file })
+    Ok(Hosts { config, kept: read_kept(&webview, &places), file })
 }
 #[tauri::command(async)]
 pub fn remote_keep(webview: Webview, kept: Kept) -> Result<Kept, String> {
     super::owner(&webview)?;
     let places = places(&webview)?;
     let kept = checked(kept)?;
-    let _writing = WRITING.held();
-    let kept = merged(kept, &read_kept(&places.kept));
-    write_kept(&places.kept, &kept)?;
-    Ok(kept)
+    HOSTS.update(&places.kept, |Checked(now)| {
+        *now = merged(kept, now);
+        Ok(now.clone())
+    })
 }
 #[tauri::command]
 pub async fn remote_config_open(webview: Webview) -> Result<(), String> {
@@ -507,7 +495,19 @@ pub async fn remote_config_open(webview: Webview) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
+    #[test]
+    fn a_host_list_that_may_not_be_held_is_refused_and_left_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hosts.json");
+        let bad = r#"{"own": [{"id": "n-a", "name": "Box", "hostname": "-oProxyCommand=calc"}]}"#;
+        fs::write(&path, bad).unwrap();
+        assert!(HOSTS.read(dir.path()).is_err());
+        let changed: Result<(), String> = HOSTS.update(dir.path(), |_| Ok(()));
+        assert!(changed.is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), bad);
+    }
     fn own(id: &str, hostname: &str) -> Own {
         Own {
             id: id.to_owned(),

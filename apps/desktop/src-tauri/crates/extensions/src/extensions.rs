@@ -27,7 +27,6 @@ use link::Store;
 use manifest::About;
 
 const CHANGED: &str = "orden://extensions";
-static WRITING: Mutex<()> = Mutex::new(());
 static LISTING: Mutex<()> = Mutex::new(());
 static CHANGING: Mutex<()> = Mutex::new(());
 static PROBLEMS: Mutex<BTreeMap<(String, WebData), String>> = Mutex::new(BTreeMap::new());
@@ -41,42 +40,18 @@ pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn kept(app: &AppHandle) -> Result<Vec<Kept>, String> {
     root(app).and_then(|root| library::read(&root))
 }
-static MADE_AGAIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-fn made_again(healed: &Result<library::Healed, String>) -> bool {
-    matches!(healed, Ok(library::Healed::Aside(_) | library::Healed::Missing))
-}
-fn removes() -> bool {
-    MADE_AGAIN.get() != Some(&true)
-}
 fn tidied(app: &AppHandle) {
     static TIDIED: std::sync::Once = std::sync::Once::new();
     if let (Ok(root), Ok(engine)) = (root(app), orden_web::engine::root(app)) {
         TIDIED.call_once(|| {
             let recorded = chromium::recorded(&engine);
-            let on: Vec<String> =
-                recorded.iter().flatten().filter(|one| one.on).map(|one| one.id.clone()).collect();
-            let healed = library::healed(&root, &on);
-            let _ = MADE_AGAIN.set(made_again(&healed));
-            match healed {
-                Ok(library::Healed::Read) => {}
-                Ok(library::Healed::Missing) => orden_base::logs::say(
-                    app,
-                    "warn",
-                    "extensions: the library was missing while extensions are kept, so it was made again from the extensions on disk",
-                ),
-                Ok(library::Healed::Aside(aside)) => orden_base::logs::say(
-                    app,
-                    "warn",
-                    &format!(
-                        "extensions: the library could not be read, so it was kept as {} and made again from the extensions on disk",
-                        aside.display()
-                    ),
-                ),
-                Err(why) => orden_base::logs::say(
-                    app,
-                    "warn",
-                    &format!("extensions: the library could not be read nor made again: {why}"),
-                ),
+            let settled = library::LIBRARY.update(&root, |_| Ok(()));
+            if let Err(why) = settled {
+                orden_base::logs::say(app, "warn", &format!("extensions: {why}"));
+            }
+            if library::made_again() {
+                let said = "extensions: the library is made again from the extensions on disk";
+                orden_base::logs::say(app, "warn", said);
             }
             let held = recorded.as_deref().map(chromium::held);
             let said = format!("extensions: web data load from {held:?}");
@@ -166,7 +141,9 @@ fn wanted(root: &Path) -> Result<Vec<chromium::Wanted>, String> {
 }
 fn align(app: &AppHandle, data: &WebData) -> Result<(), String> {
     let root = root(app)?;
-    aligned_with(&root, data, |wanted| chromium::aligned(app, data, &root, removes(), wanted))
+    aligned_with(&root, data, |wanted| {
+        chromium::aligned(app, data, &root, !library::made_again(), wanted)
+    })
 }
 fn aligned_with(
     root: &Path,
@@ -209,8 +186,9 @@ fn aligned_at_opening(
     if app.get_window("main").is_none() {
         return Err(Missed::TooEarly);
     }
-    let ready = wanted(&root)
-        .is_ok_and(|wanted| chromium::already_there(&profile, &wanted, &root, removes()));
+    let ready = wanted(&root).is_ok_and(|wanted| {
+        chromium::already_there(&profile, &wanted, &root, !library::made_again())
+    });
     let pages = pages.filter(|_| !ready);
     let before = PROBLEMS.held().clone();
     let settled = align(app, data).is_ok() || chromium::blocked();
@@ -345,10 +323,8 @@ fn listed_as(
     version: String,
     addon: Option<String>,
 ) -> Result<Shown, String> {
-    let one = {
-        let _writing = WRITING.held();
-        let mut list = kept(app)?;
-        let one = if let Some(there) = list.iter_mut().find(|one| one.id == id) {
+    let one = library::LIBRARY.update(root, |list| {
+        Ok(if let Some(there) = list.iter_mut().find(|one| one.id == id) {
             there.version.clone_from(&version);
             there.store = store;
             if addon.is_some() {
@@ -360,10 +336,8 @@ fn listed_as(
                 Kept { id: id.to_owned(), store, version, enabled: true, pinned: true, addon };
             list.push(fresh.clone());
             fresh
-        };
-        library::write(root, &list)?;
-        one
-    };
+        })
+    })?;
     let folder = library::folder_of(root, &one.id, &one.version);
     let _ = align_everywhere(app, &one.id);
     let _ = listed(app);
@@ -379,24 +353,21 @@ pub async fn extensions_set(
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = root(&app)?;
-        {
-            let _writing = WRITING.held();
-            let mut list = kept(&app)?;
+        let unlisted = if kept(&app)?.iter().any(|one| one.id == id) {
+            None
+        } else {
+            listed(&app).into_iter().map(|(one, _)| one).find(|one| one.id == id)
+        };
+        library::LIBRARY.update(&root, |list| {
             if !list.iter().any(|one| one.id == id) {
-                let (one, _) = listed(&app)
-                    .into_iter()
-                    .find(|(one, _)| one.id == id)
-                    .ok_or("that extension is not installed")?;
-                list.push(one);
+                list.push(unlisted.ok_or("that extension is not installed")?);
             }
-            let one = list
-                .iter_mut()
-                .find(|one| one.id == id)
-                .ok_or("that extension is not installed")?;
-            one.enabled = enabled.unwrap_or(one.enabled);
-            one.pinned = pinned.unwrap_or(one.pinned);
-            library::write(&root, &list)?;
-        }
+            for one in list.iter_mut().filter(|one| one.id == id) {
+                one.enabled = enabled.unwrap_or(one.enabled);
+                one.pinned = pinned.unwrap_or(one.pinned);
+            }
+            Ok(())
+        })?;
         let done = if enabled.is_some() { align_everywhere(&app, &id) } else { Ok(()) };
         changed(&app);
         done
@@ -408,11 +379,10 @@ pub async fn extensions_set(
 pub async fn extensions_remove(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = root(&app)?;
-        {
-            let _writing = WRITING.held();
-            let list = kept(&app)?.into_iter().filter(|one| one.id != id).collect::<Vec<_>>();
-            library::write(&root, &list)?;
-        }
+        library::LIBRARY.update(&root, |list| {
+            list.retain(|one| one.id != id);
+            Ok(())
+        })?;
         let done = everywhere(&orden_web::engine::web_data_open(), &id, |data| {
             let _changing = CHANGING.held();
             let done = chromium::remove(&app, data, &id);
@@ -682,7 +652,7 @@ mod tests {
         let id = "g".repeat(32);
         let library = root.join("library.json");
         let list = json!([Kept { id: id.clone(), enabled: false, ..kept() }]).to_string();
-        fs::write(&library, "[{\"id\": ").expect("half written");
+        fs::write(&library, "{}").expect("another form");
         let unread = aligned_with(root, &WebData::GLOBAL, |_| {
             fs::write(&library, &list).expect("made whole too late");
             Ok(Vec::new())
@@ -750,10 +720,10 @@ mod tests {
             body.split("\n}\n").next().unwrap_or_default().to_owned()
         };
         let body = body_of("\nfn tidied(");
-        let read = body.find("chromium::recorded(&engine)").expect("what web data keep");
-        let healed = body.find("library::healed(&root, &on)").expect("a broken library made again");
+        let healed =
+            body.find("library::LIBRARY.update(&root").expect("a broken library made again");
         let tidied = body.find("library::tidy_keeping(").expect("folders tidied");
-        assert!(read < healed && healed < tidied, "{body}");
+        assert!(healed < tidied, "{body}");
         let body = body_of("\nfn aligned_at_opening(");
         let tidied = body.find("tidied(app)").expect("the library made again and tidied");
         let ready = body.find("chromium::already_there(").expect("what the web data keeps");
@@ -785,11 +755,15 @@ mod tests {
             ("pub async fn extensions_remove(", "chromium::remove(&app, data, &id)"),
         ] {
             let body = body_of(name);
-            let kept = body.find("library::write(").expect("the change kept");
+            let kept = body.find("library::LIBRARY.update(").expect("the change kept");
             let after = body.find(change).expect("the web data changed");
             assert!(kept < after, "{name}: {body}");
         }
         assert!(!code.contains("chromium::enable("));
+        for asks in ["aligned(app, data, &root,", "already_there(&profile, &wanted, &root,"] {
+            let after = format!("|wanted| {{\n        chromium::{asks} !library::made_again()");
+            assert!(code.contains(&after), "{asks} what the library was before it was read");
+        }
         assert!(!body_of("pub async fn extensions_remove(").contains("listed("));
         for changes in ["fn aligned_with(", "pub async fn extensions_remove("] {
             let body = body_of(changes);
@@ -841,7 +815,7 @@ mod tests {
     fn a_library_that_cannot_be_read_asks_no_web_data_for_anything() {
         let root = tempfile::tempdir().expect("a folder");
         assert_eq!(wanted(root.path()).map(|all| all.len()), Ok(0));
-        fs::write(root.path().join("library.json"), "[{\"id\": ").expect("half written");
+        fs::write(root.path().join("library.json"), "{}").expect("another form");
         assert!(wanted(root.path()).is_err());
     }
 }

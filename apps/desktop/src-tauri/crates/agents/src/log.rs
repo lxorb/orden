@@ -141,25 +141,26 @@ pub fn clear(app: &AppHandle, agent: Option<&str>) -> Result<(), String> {
 fn clear_in(folder: &Path, agent: Option<&str>) -> Result<(), String> {
     for day in days_in(folder) {
         let path = folder.join(format!("{day}.jsonl"));
-        let text = if agent.is_some() {
-            fs::read_to_string(&path).unwrap_or_default()
-        } else {
-            String::new()
+        let failed = |error: std::io::Error| format!("could not clear the log: {error}");
+        let kept = match agent {
+            Some(agent) => fs::read(&path)
+                .map_err(failed)?
+                .split_inclusive(|byte| *byte == b'\n')
+                .filter(|line| !written_by(line, agent))
+                .collect::<Vec<_>>()
+                .concat(),
+            None => Vec::new(),
         };
-        let kept: Vec<&str> = agent.map_or_else(Vec::new, |agent| {
-            text.lines().filter(|line| !written_by(line, agent)).collect()
-        });
-        let done = if kept.is_empty() {
-            fs::remove_file(&path)
+        if kept.is_empty() {
+            fs::remove_file(&path).map_err(failed)?;
         } else {
-            fs::write(&path, format!("{}\n", kept.join("\n")))
-        };
-        done.map_err(|error| format!("could not clear the log: {error}"))?;
+            orden_base::paths::write_atomically(&path, &kept)?;
+        }
     }
     Ok(())
 }
-fn written_by(line: &str, agent: &str) -> bool {
-    serde_json::from_str::<Value>(line)
+fn written_by(line: &[u8], agent: &str) -> bool {
+    serde_json::from_slice::<Value>(line)
         .ok()
         .and_then(|value| value.get("agent")?.as_str().map(|one| one == agent))
         .unwrap_or(false)
@@ -307,6 +308,26 @@ mod tests {
         assert!(!day("2026-09-30").exists());
         clear_in(folder.path(), None).expect("clear all");
         assert!(days_in(folder.path()).is_empty());
+    }
+    #[test]
+    fn clearing_one_agent_keeps_a_day_that_cannot_be_read_and_a_line_that_is_not_words() {
+        let folder = tempfile::tempdir().expect("folder");
+        let day = folder.path().join("2026-09-29.jsonl");
+        fs::write(&day, b"{\"agent\":\"a\"}\n\xff\xfe\n{\"agent\":\"b\"}\n").expect("write");
+        clear_in(folder.path(), Some("a")).expect("clear");
+        assert_eq!(fs::read(&day).expect("read"), b"\xff\xfe\n{\"agent\":\"b\"}\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = |mode| {
+                fs::set_permissions(&day, fs::Permissions::from_mode(mode)).expect("mode");
+            };
+            mode(0o000);
+            let cleared = clear_in(folder.path(), Some("b"));
+            mode(0o600);
+            assert!(cleared.is_err());
+            assert_eq!(fs::read(&day).expect("read"), b"\xff\xfe\n{\"agent\":\"b\"}\n");
+        }
     }
     #[test]
     fn thirty_days_are_kept_and_nothing_older() {

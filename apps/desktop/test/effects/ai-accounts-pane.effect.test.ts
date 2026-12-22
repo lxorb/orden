@@ -48,9 +48,9 @@ vi.mock('../../src/lib/ai-providers/src/accounts-file', () => ({
   },
   hearChanges: () => Promise.resolve(),
 }))
-vi.mock('../../src/lib/ai-providers/src/keys', () => ({
+vi.mock('../../src/lib/ai-providers/src/keys', async (original) => ({
+  forgetCopies: (await original<{ forgetCopies: () => Promise<void> }>()).forgetCopies,
   keysAreGuarded: () => true,
-  keysInFile: () => Promise.resolve(false),
   keysMoved: () => () => undefined,
   hasKey: (id: string) => Promise.resolve(world.keys.has(id)),
   readKey: () => Promise.resolve(''),
@@ -166,6 +166,18 @@ describe('Settings > AI accounts', () => {
     expect(card('claude-code')?.textContent).toContain('42% used this week')
     expect(card('claude-code')?.textContent).toContain('Resets ')
     expect(card('anthropic')?.querySelector('[data-week]')).toBeNull()
+  })
+  test('Remove takes the key and the copies of a damaged secrets file with it', async () => {
+    start('anthropic')
+    world.keys.set('anthropic', 'made-up')
+    open()
+    await vi.waitFor(() => {
+      if (!buttonIn(card('anthropic')!, 'Remove')) throw new Error('no key yet')
+    })
+    buttonIn(card('anthropic')!, 'Remove')!.click()
+    await settle()
+    expect(world.keys.size).toBe(0)
+    expect(world.asked.some((one) => one.command === 'secret_copies_forget')).toBe(true)
   })
   test('put the three task switches under Permissions', async () => {
     open()

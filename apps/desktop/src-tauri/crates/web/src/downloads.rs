@@ -8,14 +8,14 @@ use tauri::webview::DownloadEvent;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewBuilder};
 
 use orden_base::letters::{is_blank, is_format};
-use orden_base::paths::is_reserved;
+use orden_base::paths::{config_dir, is_reserved};
+use orden_base::Held as _;
 
 const MOVED: &str = "orden://web-download";
 const DOWNLOADS_DIR: &str = "ORDEN_DOWNLOADS_DIR";
 const LONGEST_NAME: usize = 180;
 const LONGEST_EXTENSION: usize = 32;
 const KEPT: usize = 30;
-const KEPT_FILE: &str = "downloads.json";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
@@ -70,10 +70,16 @@ fn kept(list: &[Download]) -> Vec<Kept> {
         })
         .collect()
 }
-fn read_kept(text: &str, there: impl Fn(&Path) -> bool) -> Vec<Download> {
-    serde_json::from_str::<Vec<Kept>>(text)
-        .unwrap_or_default()
-        .into_iter()
+static ENDED: orden_base::kept::Kept<Vec<Kept>> =
+    orden_base::kept::Kept::new("downloads.json", |_, _| Vec::new());
+fn joined(earlier: &mut Vec<Kept>, list: &[Download]) {
+    let now = kept(list);
+    earlier.retain(|one| now.iter().all(|other| other.id != one.id));
+    earlier.extend(now);
+    earlier.drain(..earlier.len().saturating_sub(KEPT));
+}
+fn read_kept(kept: Vec<Kept>, there: impl Fn(&Path) -> bool) -> Vec<Download> {
+    kept.into_iter()
         .filter(|one| matches!(one.state, State::Done | State::Failed))
         .filter(|one| one.state != State::Done || there(&one.path))
         .map(|one| Download {
@@ -195,33 +201,35 @@ fn restore(app: &AppHandle) {
     if RESTORED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
-    let earlier = kept_file(app)
-        .and_then(|file| std::fs::read_to_string(file).ok())
-        .map(|text| read_kept(&text, on_disk))
-        .unwrap_or_default();
+    let earlier = match config_dir(app).and_then(|dir| ENDED.read(&dir)) {
+        Ok(earlier) => read_kept(earlier, on_disk),
+        Err(why) => return orden_base::logs::say(app, "warn", &format!("downloads: {why}")),
+    };
     handed(app, &earlier);
-    if let Ok(mut list) = held(app).held.lock() {
-        let fresh: Vec<Download> =
-            earlier.into_iter().filter(|one| list.iter().all(|other| other.id != one.id)).collect();
-        list.splice(0..0, fresh);
-    }
+    let downloads = held(app);
+    let mut list = downloads.held.held();
+    let fresh: Vec<Download> =
+        earlier.into_iter().filter(|one| list.iter().all(|other| other.id != one.id)).collect();
+    list.splice(0..0, fresh);
 }
 fn handed(app: &AppHandle, ended: &[Download]) {
     let whole: Vec<PathBuf> =
         ended.iter().filter(|one| one.state == State::Done).map(|one| one.path.clone()).collect();
     orden_documents::dropped_paths::dropped(app, &whole);
 }
-fn kept_file(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|folder| folder.join(KEPT_FILE))
-}
 fn keep(app: &AppHandle) {
-    let Some(file) = kept_file(app) else { return };
-    let list = held(app).held.lock().map(|held| kept(&held)).unwrap_or_default();
-    if let Ok(text) = serde_json::to_string(&list) {
-        std::thread::spawn(move || {
-            let _ = orden_base::paths::write_atomically(&file, text.as_bytes());
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let done = config_dir(&app).and_then(|dir| {
+            ENDED.update(&dir, |earlier| {
+                joined(earlier, &held(&app).held.held());
+                Ok(())
+            })
         });
-    }
+        if let Err(why) = done {
+            orden_base::logs::say(&app, "warn", &format!("downloads: {why}"));
+        }
+    });
 }
 fn same_path(one: &Path, other: &Path) -> bool {
     one.as_os_str().to_string_lossy().eq_ignore_ascii_case(&other.as_os_str().to_string_lossy())
@@ -533,7 +541,7 @@ pub fn follow(view: &tauri::Webview, app: &AppHandle, window: &str) {
 #[cfg(test)]
 mod tests {
     use super::{
-        clean_name, free_path, kept, read_kept, split_extension, Download, Downloads, State,
+        clean_name, free_path, joined, kept, read_kept, split_extension, Download, Downloads, State,
     };
     use orden_base::letters::{plain_name, spelled_out};
     use std::collections::HashSet;
@@ -567,16 +575,19 @@ mod tests {
         assert_eq!(saved.len(), 30);
         assert_eq!(saved.first().map(|one| one.id), Some(6));
         assert_eq!(saved.last().map(|one| one.id), Some(37));
-        let text = serde_json::to_string(&saved).expect("kept");
+        let mut earlier = kept(&[one(1, State::Done, "/d/1.pdf"), one(37, State::Done, "/d/x")]);
+        joined(&mut earlier, &list);
+        assert_eq!(earlier, saved);
+        joined(&mut earlier, &[one(38, State::Done, "/d/38.pdf")]);
+        assert_eq!(earlier.iter().map(|one| one.id).collect::<Vec<_>>()[27..], [34, 37, 38]);
         let gone = PathBuf::from("/d/6.pdf");
-        let read = read_kept(&text, |path| path != gone.as_path());
+        let read = read_kept(saved, |path| path != gone.as_path());
         assert_eq!(read.len(), 29);
         assert!(read.iter().all(|one| one.id != 6 && one.ended));
         assert!(read.iter().any(|one| one.id == 37 && one.state == State::Failed));
         let downloads = Downloads { held: std::sync::Mutex::new(read), ..Downloads::default() };
         assert_eq!(downloads.saved(37).ok(), None);
         assert_eq!(downloads.saved(7).ok(), Some(PathBuf::from("/d/7.pdf")));
-        assert!(read_kept("not json", |_| true).is_empty());
     }
     #[test]
     fn a_name_keeps_what_it_can_and_is_never_a_path_a_device_or_nothing() {

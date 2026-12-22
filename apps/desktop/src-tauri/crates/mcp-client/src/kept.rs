@@ -1,34 +1,17 @@
-use std::path::Path;
-
+use orden_base::kept::Kept;
 use serde::{Deserialize, Serialize};
 
 use crate::types::{Server, Transport};
 
-pub const FILE: &str = "mcp-servers.json";
 const LONGEST_ID: usize = 24;
 const OWN: [&str; 1] = ["orden"];
-#[derive(Default, Serialize, Deserialize)]
-struct Kept {
+#[derive(Serialize, Deserialize)]
+pub struct Servers {
     #[serde(default)]
-    servers: Vec<Server>,
+    pub servers: Vec<Server>,
 }
-pub fn read(path: &Path) -> Result<Vec<Server>, String> {
-    match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice::<Kept>(&bytes)
-            .map(|kept| kept.servers)
-            .map_err(|error| format!("the MCP server list would not read: {error}")),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(error) => Err(format!("could not read the MCP server list: {error}")),
-    }
-}
-pub fn write(path: &Path, servers: &[Server]) -> Result<(), String> {
-    if let Some(folder) = path.parent() {
-        orden_base::paths::made(folder)?;
-    }
-    let kept = Kept { servers: servers.to_vec() };
-    let text = serde_json::to_vec_pretty(&kept).map_err(|error| error.to_string())?;
-    orden_base::paths::write_atomically(path, &text)
-}
+pub static SERVERS: Kept<Servers> =
+    Kept::new("mcp-servers.json", |_, _| Servers { servers: Vec::new() });
 pub fn valid_id(id: &str) -> bool {
     !OWN.contains(&id)
         && (1..=LONGEST_ID).contains(&id.len())

@@ -7,25 +7,25 @@ use tauri::AppHandle;
 
 use super::run::run_to_end;
 use super::{Tool, TELLING};
+use orden_base::kept::{Kept, Start};
+use orden_base::paths::config_dir;
 use orden_base::program::Program;
 
 const SHIPPED: &str = "so.orden.Orden";
 const NAME: &str = "orden";
 const TEST_HOME: &str = "ORDEN_ENROLL_HOME";
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct Kept {
+#[derive(Debug, Serialize, Deserialize)]
+struct Switch {
     #[serde(default)]
     off: bool,
 }
-fn kept_file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(orden_base::paths::config_dir(app)?.join("enroll.json"))
+static SWITCH: Kept<Switch> =
+    Kept::new("enroll.json", |start, _| Switch { off: matches!(start, Start::Broken(_)) });
+fn is_on_in(dir: &Path) -> bool {
+    SWITCH.read(dir).is_ok_and(|kept| !kept.off)
 }
 fn is_on(app: &AppHandle) -> bool {
-    kept_file(app)
-        .ok()
-        .and_then(|file| std::fs::read_to_string(file).ok())
-        .and_then(|text| serde_json::from_str::<Kept>(&text).ok())
-        .is_none_or(|kept| !kept.off)
+    config_dir(app).is_ok_and(|dir| is_on_in(&dir))
 }
 fn test_home() -> Option<PathBuf> {
     std::env::var_os(TEST_HOME).filter(|one| !one.is_empty()).map(PathBuf::from)
@@ -148,12 +148,10 @@ pub fn standing(app: &AppHandle) -> Standing {
     Standing { offered: offered(app), on: is_on(app) }
 }
 pub fn turned(app: &AppHandle, on: bool) -> Result<(), String> {
-    let text = serde_json::to_string(&Kept { off: !on }).map_err(|error| error.to_string())?;
-    let file = kept_file(app)?;
-    if let Some(dir) = file.parent() {
-        orden_base::paths::made(dir)?;
-    }
-    orden_base::paths::write_privately(&file, text.as_bytes())?;
+    SWITCH.update(&config_dir(app)?, |kept| {
+        kept.off = !on;
+        Ok(())
+    })?;
     if offered(app) {
         each(app, if on { enroll } else { unenroll });
     }
@@ -179,9 +177,19 @@ mod tests {
         assert_eq!(line(get_args(NAME)), "mcp get orden");
     }
     #[test]
-    fn the_switch_is_on_unless_turned_off() {
-        let read = |text: &str| serde_json::from_str::<Kept>(text).map(|kept| !kept.off);
-        assert_eq!(read("{}").ok(), Some(true));
-        assert_eq!(read(r#"{"off":true}"#).ok(), Some(false));
+    fn the_switch_is_on_unless_turned_off_or_not_known_to_be_on() {
+        let dir = tempfile::tempdir().expect("a folder");
+        assert!(is_on_in(dir.path()));
+        for (text, on) in [
+            ("{}", true),
+            (r#"{"off":false}"#, true),
+            (r#"{"off":true}"#, false),
+            (r#"{"off":"later"}"#, false),
+            (r#"{"off":tr"#, false),
+        ] {
+            std::fs::write(dir.path().join("enroll.json"), text).expect("written");
+            assert_eq!(is_on_in(dir.path()), on, "{text}");
+        }
+        assert!(!is_on_in(dir.path()), "and it stays off");
     }
 }

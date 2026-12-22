@@ -125,6 +125,15 @@ describe('two windows at once', () => {
     expect(kept.accounts[1]?.name).toBe('Work')
   })
 })
+test('a change made after the kept accounts were damaged keeps every account the window has', async () => {
+  const ai = await windowOn(storage({ 'orden:ai': EARLIER }))
+  await settled()
+  Object.assign(file, { text: null, stamp: file.stamp + 1 })
+  ai.add('openai')
+  await settled()
+  const kept = JSON.parse(file.text ?? '{}') as { accounts: { id: string }[] }
+  expect(kept.accounts.map((one) => one.id)).toEqual(['claude-code', 'anthropic', 'openai'])
+})
 describe('an account kept on a model nobody can talk to', () => {
   const KEPT = (model: string) =>
     JSON.stringify({

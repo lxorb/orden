@@ -1,30 +1,27 @@
 use orden_base::Held as _;
 use std::ffi::OsStr;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, Url};
 
-use orden_base::paths::{a_space, cannot, folded, inside, is_markdown, is_pdf, write_atomically};
+use orden_base::kept::Kept;
+use orden_base::paths::{a_space, cannot, data_dir, folded, inside, is_markdown, is_pdf};
 use orden_notes::space_watch::space_files;
 
 const LONGEST: usize = 32 * 1024;
 #[derive(Default)]
 pub struct Handed(Mutex<Vec<PathBuf>>, Mutex<bool>);
-static WRITING: Mutex<()> = Mutex::new(());
-const KEPT: &str = "handed-pdfs.json";
+static KEPT: Kept<Vec<String>> = Kept::new("handed-pdfs.json", |_, _| Vec::new());
 const MOST_KEPT: usize = 256;
 impl Handed {
     fn admit(&self, pdfs: Vec<PathBuf>) -> Vec<String> {
-        if let Ok(mut held) = self.0.lock() {
-            held.retain(|one| !pdfs.iter().any(|new| same_handed(one, new)));
-            held.extend(pdfs.iter().cloned());
-            let over = held.len().saturating_sub(MOST_KEPT);
-            held.drain(..over);
-        }
-        pdfs.iter().map(|one| one.to_string_lossy().into_owned()).collect()
+        let said = pdfs.iter().map(|one| one.to_string_lossy().into_owned()).collect();
+        let mut held = self.0.held();
+        *held = joined(std::mem::take(&mut *held), pdfs);
+        said
     }
     fn holds(&self, path: &Path) -> bool {
         self.0.lock().is_ok_and(|held| held.iter().any(|one| same_handed(one, path)))
@@ -32,48 +29,39 @@ impl Handed {
     fn listed(&self) -> Vec<PathBuf> {
         self.0.lock().map(|held| held.clone()).unwrap_or_default()
     }
-    fn load(&self, kept: impl FnOnce() -> Vec<PathBuf>) {
+    fn load(&self, kept: impl FnOnce() -> Result<Vec<PathBuf>, String>) {
         let mut loaded = self.1.held();
         if *loaded {
             return;
         }
-        let kept = kept();
-        if let Ok(mut held) = self.0.lock() {
-            let mut all: Vec<PathBuf> = kept
-                .into_iter()
-                .filter(|old| !held.iter().any(|new| same_handed(old, new)))
-                .collect();
-            all.append(&mut held);
-            let over = all.len().saturating_sub(MOST_KEPT);
-            all.drain(..over);
-            *held = all;
-        }
+        let Ok(kept) = kept() else {
+            return;
+        };
+        let mut held = self.0.held();
+        *held = joined(kept, std::mem::take(&mut *held));
         *loaded = true;
     }
+}
+fn joined(mut old: Vec<PathBuf>, new: Vec<PathBuf>) -> Vec<PathBuf> {
+    old.retain(|one| !new.iter().any(|other| same_handed(one, other)));
+    old.extend(new);
+    old.drain(..old.len().saturating_sub(MOST_KEPT));
+    old
 }
 fn same_handed(one: &Path, other: &Path) -> bool {
     inside(one, other) && inside(other, one)
 }
-fn handed_list_at(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_local_data_dir().ok().map(|dir| dir.join(KEPT))
+fn read_handed_list(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let kept = KEPT.read(dir)?;
+    Ok(kept.into_iter().map(PathBuf::from).filter(|one| one.is_file()).collect())
 }
-fn read_handed_list(at: &Path) -> Vec<PathBuf> {
-    fs::read_to_string(at)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
-        .unwrap_or_default()
-        .into_iter()
-        .map(PathBuf::from)
-        .filter(|one| one.is_file())
-        .collect()
-}
-fn write_handed_list(at: &Path, pdfs: &[PathBuf]) -> Result<(), String> {
-    let said: Vec<&str> = pdfs.iter().filter_map(|one| one.to_str()).collect();
-    let text = serde_json::to_string(&said).map_err(|error| error.to_string())?;
-    if let Some(folder) = at.parent() {
-        fs::create_dir_all(folder).map_err(|error| cannot("make", folder, &error))?;
-    }
-    write_atomically(at, text.as_bytes())
+fn keep_handed(dir: &Path, handed: &Handed) -> Result<(), String> {
+    KEPT.update(dir, |kept| {
+        let old = std::mem::take(kept).into_iter().map(PathBuf::from).collect();
+        let all = joined(old, handed.listed());
+        *kept = all.iter().filter_map(|one| one.to_str()).map(str::to_owned).collect();
+        Ok(())
+    })
 }
 fn handed_set(app: &AppHandle) -> tauri::State<'_, Handed> {
     if app.try_state::<Handed>().is_none() {
@@ -83,7 +71,7 @@ fn handed_set(app: &AppHandle) -> tauri::State<'_, Handed> {
 }
 fn loaded_set(app: &AppHandle) -> tauri::State<'_, Handed> {
     let handed = handed_set(app);
-    handed.load(|| handed_list_at(app).map(|at| read_handed_list(&at)).unwrap_or_default());
+    handed.load(|| read_handed_list(&data_dir(app)?));
     handed
 }
 pub fn admit_handed(app: &AppHandle, pdfs: Vec<PathBuf>) -> Vec<String> {
@@ -91,16 +79,12 @@ pub fn admit_handed(app: &AppHandle, pdfs: Vec<PathBuf>) -> Vec<String> {
         return Vec::new();
     }
     let said = handed_set(app).admit(pdfs);
-    if let Some(at) = handed_list_at(app) {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            let handed = loaded_set(&app);
-            let _writing = WRITING.held();
-            if let Err(error) = write_handed_list(&at, &handed.listed()) {
-                orden_base::logs::say(&app, "warn", &format!("handed PDFs: {error}"));
-            }
-        });
-    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(error) = data_dir(&app).and_then(|dir| keep_handed(&dir, &handed_set(&app))) {
+            orden_base::logs::say(&app, "warn", &format!("handed PDFs: {error}"));
+        }
+    });
     said
 }
 pub fn handed_pdf(app: &AppHandle, path: &str) -> Option<PathBuf> {
@@ -180,9 +164,7 @@ fn same_bytes(one: &Path, other: &Path) -> Result<bool, String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{
-        pdfs_among, pdfs_in, read_handed_list, same_in, write_handed_list, Handed, MOST_KEPT,
-    };
+    use super::{keep_handed, pdfs_among, pdfs_in, read_handed_list, same_in, Handed, MOST_KEPT};
     use std::fs;
     use std::path::Path;
     use tauri::Url;
@@ -309,10 +291,19 @@ mod tests {
         let one = dir.path().join("one.pdf");
         file(&one, b"%PDF");
         let gone = dir.path().join("gone.pdf");
-        let at = dir.path().join("data").join("handed-pdfs.json");
-        write_handed_list(&at, &[one.clone(), gone]).expect("written");
-        assert_eq!(read_handed_list(&at), vec![one]);
-        assert!(read_handed_list(&dir.path().join("none.json")).is_empty());
+        let data = dir.path().join("data");
+        let handed = Handed::default();
+        handed.admit(vec![one.clone(), gone]);
+        assert_eq!(read_handed_list(&data), Ok(Vec::new()));
+        keep_handed(&data, &handed).expect("written");
+        assert_eq!(read_handed_list(&data), Ok(vec![one.clone()]));
+        let two = dir.path().join("two.pdf");
+        file(&two, b"%PDF");
+        let next = Handed::default();
+        next.admit(vec![two.clone()]);
+        next.load(|| Err("not just now".to_owned()));
+        keep_handed(&data, &next).expect("written without having read");
+        assert_eq!(read_handed_list(&data), Ok(vec![one, two]));
     }
     #[test]
     fn papers_handed_before_the_list_is_read_are_kept_after_the_ones_it_holds() {
@@ -320,8 +311,8 @@ mod tests {
         let paper = |name: &str| dir.path().join(name);
         let handed = Handed::default();
         handed.admit(vec![paper("new.pdf"), paper("both.pdf")]);
-        handed.load(|| vec![paper("old.pdf"), paper("both.pdf")]);
-        handed.load(|| vec![paper("never.pdf")]);
+        handed.load(|| Ok(vec![paper("old.pdf"), paper("both.pdf")]));
+        handed.load(|| Ok(vec![paper("never.pdf")]));
         assert_eq!(handed.listed(), vec![paper("old.pdf"), paper("new.pdf"), paper("both.pdf")]);
     }
     #[test]

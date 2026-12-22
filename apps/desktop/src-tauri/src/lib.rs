@@ -293,10 +293,10 @@ macro_rules! desktop_commands {
             orden_secrets::owner::owner_can,
             orden_secrets::owner::owner_check,
             orden_secrets::pass_stretch::pass_stretch,
+            orden_secrets::secrets::secret_copies_forget,
             orden_secrets::secrets::secret_forget,
             orden_secrets::secrets::secret_read,
             orden_secrets::secrets::secret_write,
-            orden_secrets::secrets::secrets_in_file,
             orden_pty::terminal::terminal_shells,
             orden_pty::terminal::pty_spawn,
             orden_pty::terminal::pty_write,
@@ -573,10 +573,10 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::C
         orden_secrets::owner::owner_can,
         orden_secrets::owner::owner_check,
         orden_secrets::pass_stretch::pass_stretch,
+        orden_secrets::secrets::secret_copies_forget,
         orden_secrets::secrets::secret_forget,
         orden_secrets::secrets::secret_read,
         orden_secrets::secrets::secret_write,
-        orden_secrets::secrets::secrets_in_file,
     ]);
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(commands![]);

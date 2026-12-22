@@ -116,7 +116,7 @@ class Ai {
         }
         const kept = await readKept()
         this.stamp = kept.stamp
-        this.took(make(parsedText(kept.text) ?? NONE))
+        this.took(make(parsedText(kept.text) ?? this.state))
       }
     }
   }

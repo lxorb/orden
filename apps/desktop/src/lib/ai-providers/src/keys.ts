@@ -1,10 +1,6 @@
 import { invoke, isDesktop, secrets } from '../../platform/src/api'
 import type { Provider } from './providers'
 
-export async function keysInFile(): Promise<boolean> {
-  if (!isDesktop) return false
-  return (await invoke<unknown>('secrets_in_file').catch(() => false)) === true
-}
 export async function readKey(provider: Provider): Promise<string> {
   return (await read(provider.id)) ?? ''
 }
@@ -25,6 +21,9 @@ export async function writeKey(id: string, secret: string, quiet = false): Promi
 export async function forgetKey(id: string, quiet = false): Promise<void> {
   await (await secrets()).forgetSecret(id)
   if (!quiet) for (const one of moved) one()
+}
+export async function forgetCopies(): Promise<void> {
+  if (isDesktop) await invoke('secret_copies_forget')
 }
 export async function writeSecret(id: string, secret: string): Promise<void> {
   await (await secrets()).writeSecret(id, secret)

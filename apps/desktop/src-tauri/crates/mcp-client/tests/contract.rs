@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -199,13 +200,18 @@ struct Shared {
     secrets: Mutex<BTreeMap<String, String>>,
     said: Mutex<Vec<(String, State)>>,
     opened: Mutex<Vec<String>>,
+    locked: AtomicBool,
+    copies_forgotten: AtomicBool,
 }
 struct Fake(PathBuf, Arc<Shared>);
 impl Host for Fake {
-    fn file(&self) -> Result<PathBuf, String> {
+    fn folder(&self) -> Result<PathBuf, String> {
         Ok(self.0.clone())
     }
     fn secret(&self, name: &str) -> Result<Option<String>, String> {
+        if self.1.locked.load(Ordering::SeqCst) {
+            return Err("the keyring is locked".to_owned());
+        }
         Ok(self.1.secrets.lock().expect("secrets").get(name).cloned())
     }
     fn keep(&self, name: &str, secret: Option<&str>) -> Result<(), String> {
@@ -214,6 +220,10 @@ impl Host for Fake {
             Some(secret) => secrets.insert(name.to_owned(), secret.to_owned()),
             None => secrets.remove(name),
         };
+        Ok(())
+    }
+    fn forget_copies(&self) -> Result<(), String> {
+        self.1.copies_forgotten.store(true, Ordering::SeqCst);
         Ok(())
     }
     fn said(&self, id: &str, state: State) {
@@ -248,9 +258,20 @@ fn fetched(method: &str, url: &str) -> (u16, Option<String>) {
 }
 fn hub() -> (Arc<Hub>, Arc<Shared>, PathBuf, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("a folder");
-    let file = dir.path().join(kept::FILE);
+    let file = dir.path().join("mcp-servers.json");
     let shared = Arc::new(Shared::default());
-    (Hub::new(Fake(file.clone(), Arc::clone(&shared))), shared, file, dir)
+    (Hub::new(Fake(dir.path().into(), Arc::clone(&shared))), shared, file, dir)
+}
+#[test]
+fn a_damaged_server_list_is_kept_aside_and_servers_can_be_added_again() {
+    let (hub, _shared, file, dir) = hub();
+    std::fs::write(&file, r#"{"servers": [{"id""#).expect("cut short");
+    let mut server = new_server("Again", stdio(&[]));
+    server.on = false;
+    hub.save(server, None).expect("saved");
+    assert_eq!(hub.servers().expect("read").len(), 1);
+    let copy = std::fs::read_to_string(dir.path().join("mcp-servers.unread.json"));
+    assert_eq!(copy.expect("the copy"), r#"{"servers": [{"id""#);
 }
 fn new_server(name: &str, transport: Transport) -> Server {
     Server {
@@ -390,6 +411,39 @@ fn switching_off_stops_and_removing_forgets_the_secret() {
     assert!(hub.call("gone", "echo", json!({})).is_err());
     hub.remove("gone").expect("removed");
     assert!(hub.views().expect("views").is_empty());
+    assert!(shared.secrets.lock().expect("secrets").is_empty());
+    assert!(shared.copies_forgotten.load(Ordering::SeqCst));
+}
+#[test]
+fn secrets_that_cannot_be_read_are_never_taken_for_none_and_written_over() {
+    let (hub, shared, _file, _dir) = hub();
+    let mut server = new_server("Web", web(9, "/mcp"));
+    server.on = false;
+    let saved = hub
+        .save(server, Some(with_headers(&[("x-fake-secret", "made-up")])))
+        .expect("saved")
+        .server;
+    let before = shared.secrets.lock().expect("secrets").clone();
+    assert!(before["mcp-web"].contains("made-up"));
+    shared.locked.store(true, Ordering::SeqCst);
+    let mut renamed = saved.clone();
+    renamed.name = "Other".to_owned();
+    for refused in [hub.save(renamed, None), hub.sign_out("web"), hub.sign_in("web")] {
+        assert_eq!(refused.err().as_deref(), Some("the keyring is locked"));
+    }
+    let view = view_of(&hub, "web");
+    assert_eq!(
+        (view.server.name.as_str(), view.error.as_deref()),
+        ("Web", Some("the keyring is locked"))
+    );
+    hub.switch("web", true).expect("on");
+    assert_eq!(hub.wait("web", LONG), State::Failed);
+    shared.locked.store(false, Ordering::SeqCst);
+    assert_eq!(*shared.secrets.lock().expect("secrets"), before);
+    shared.secrets.lock().expect("secrets").insert("mcp-web".to_owned(), "not json".to_owned());
+    assert!(hub.save(saved, None).is_err());
+    assert_eq!(shared.secrets.lock().expect("secrets")["mcp-web"], "not json");
+    hub.remove("web").expect("removed");
     assert!(shared.secrets.lock().expect("secrets").is_empty());
 }
 #[test]

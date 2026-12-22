@@ -10,7 +10,7 @@ mod toasts;
 
 use orden_base::Held as _;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter as _};
 
 use link::Act;
+use orden_base::paths::config_dir;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -67,42 +68,52 @@ pub struct Pressed {
 const ANSWERED_FOR_MS: i64 = 7 * 86_400_000;
 const PRESSED: &str = "orden://reminder";
 static LAUNCHED_QUIETLY: AtomicBool = AtomicBool::new(false);
-const FILE: &str = "reminders.json";
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Kept {
     #[serde(flatten)]
     planned: Planned,
     nonce: String,
 }
-#[derive(Default)]
-struct State {
-    kept: Option<HashMap<String, Kept>>,
-    pressed: Vec<Arrived>,
-}
+static KEPT: orden_base::kept::Kept<Vec<Kept>> =
+    orden_base::kept::Kept::new("reminders.json", |_, _| Vec::new());
 struct Arrived {
     act: Act,
     id: String,
     nonce: Option<String>,
 }
-static STATE: Mutex<State> = Mutex::new(State { kept: None, pressed: Vec::new() });
-fn in_state<T>(alter: impl FnOnce(&mut State) -> T) -> T {
-    alter(&mut STATE.held())
+static ARRIVED: Mutex<Vec<Arrived>> = Mutex::new(Vec::new());
+fn by_id(list: Vec<Kept>) -> HashMap<String, Kept> {
+    list.into_iter().map(|one| (one.planned.id.clone(), one)).collect()
 }
-fn file(app: &AppHandle) -> Option<PathBuf> {
-    orden_base::paths::config_dir(app).ok().map(|dir| dir.join(FILE))
+type Plan = (Vec<(Planned, String)>, Vec<String>);
+static LAST: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+fn set(
+    dir: &Path,
+    last: &mut Vec<Kept>,
+    reminders: &[Planned],
+    now: i64,
+) -> (Plan, Result<(), String>) {
+    let mut plan = None;
+    let saved = KEPT.update(dir, |kept| {
+        kept.retain(|one| last.iter().all(|other| other.planned.id != one.planned.id));
+        last.append(kept);
+        plan = Some(planned(last, reminders, now));
+        kept.clone_from(last);
+        Ok(())
+    });
+    (plan.unwrap_or_else(|| planned(last, reminders, now)), saved)
 }
-fn kept<'a>(state: &'a mut State, app: &AppHandle) -> &'a mut HashMap<String, Kept> {
-    state.kept.get_or_insert_with(|| {
-        file(app)
-            .and_then(|path| std::fs::read(path).ok())
-            .and_then(|bytes| serde_json::from_slice::<Vec<Kept>>(&bytes).ok())
-            .map(|list| list.into_iter().map(|one| (one.planned.id.clone(), one)).collect())
-            .unwrap_or_default()
-    })
+fn planned(kept: &mut Vec<Kept>, reminders: &[Planned], now: i64) -> Plan {
+    let mut held = by_id(std::mem::take(kept));
+    let moved = moved(&held, reminders);
+    let wanted = merge(&mut held, reminders.to_vec(), now, fresh_nonce);
+    kept.extend(held.into_values());
+    kept.sort_by_key(|one| one.planned.at);
+    (wanted, moved)
 }
 fn moved(kept: &HashMap<String, Kept>, plan: &[Planned]) -> Vec<String> {
     plan.iter()
-        .filter(|one| kept.get(&one.id).is_some_and(|held| held.planned != **one))
+        .filter(|one| kept.get(&one.id).is_none_or(|held| held.planned != **one))
         .map(|one| one.id.clone())
         .collect()
 }
@@ -142,19 +153,6 @@ fn now_ms() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
-fn save(app: &AppHandle, kept: &HashMap<String, Kept>) {
-    let Some(path) = file(app) else {
-        return;
-    };
-    let mut list: Vec<&Kept> = kept.values().collect();
-    list.sort_by_key(|one| one.planned.at);
-    if let Ok(bytes) = serde_json::to_vec(&list) {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = orden_base::paths::write_atomically(&path, &bytes);
-    }
-}
 fn may_schedule() -> bool {
     if orden_placement::placement::away().is_some() {
         return std::env::var_os("ORDEN_PROBE_REMINDERS").is_some();
@@ -174,13 +172,10 @@ pub async fn reminders_set(
             return Ok(true);
         }
         let now = now_ms();
-        let (wanted, moved) = in_state(|state| {
-            let kept = kept(state, &app);
-            let moved = moved(kept, &reminders);
-            let wanted = merge(kept, reminders, now, fresh_nonce);
-            save(&app, kept);
-            (wanted, moved)
-        });
+        let ((wanted, moved), saved) = set(&config_dir(&app)?, &mut LAST.held(), &reminders, now);
+        if let Err(why) = saved {
+            orden_base::logs::say(&app, "warn", &format!("reminders: {why}"));
+        }
         Ok(handed(&app, &wanted, &moved, &words, now))
     })
     .await
@@ -212,11 +207,12 @@ fn handed(
 #[tauri::command(async)]
 pub fn reminders_taken(webview: tauri::Webview, app: AppHandle) -> Result<Vec<Pressed>, String> {
     orden_base::labels::from_the_app(&webview)?;
-    Ok(in_state(|state| {
-        let arrived = std::mem::take(&mut state.pressed);
-        let kept = kept(state, &app);
-        arrived.into_iter().filter_map(|one| answered(kept, &one)).collect()
-    }))
+    let last = LAST.held().clone();
+    let file = KEPT.read(&config_dir(&app)?);
+    let mut kept = by_id(if last.is_empty() { file? } else { file.unwrap_or_default() });
+    kept.extend(by_id(last));
+    let arrived = std::mem::take(&mut *ARRIVED.held());
+    Ok(arrived.into_iter().filter_map(|one| answered(&kept, &one)).collect())
 }
 fn answered(kept: &HashMap<String, Kept>, press: &Arrived) -> Option<Pressed> {
     let one = kept
@@ -261,9 +257,7 @@ pub fn pressed_by_id(app: &AppHandle, act: Act, id: &str) {
     }
 }
 fn press(app: &AppHandle, act: Act, id: &str, nonce: Option<&str>) {
-    in_state(|state| {
-        state.pressed.push(Arrived { act, id: id.to_string(), nonce: nonce.map(str::to_string) });
-    });
+    ARRIVED.held().push(Arrived { act, id: id.to_string(), nonce: nonce.map(str::to_string) });
     if act == Act::Open {
         if let Some(window) = orden_base::labels::host(app) {
             let _ = window.show();
@@ -312,6 +306,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_damaged_list_is_kept_aside_and_every_reminder_is_handed_over_again() {
+        let dir = tempfile::tempdir().expect("a folder");
+        std::fs::write(dir.path().join("reminders.json"), "[{").expect("cut short");
+        let set = || {
+            let plan = [planned("b", 3000), planned("a", 2000)];
+            let (plan, saved) = super::set(dir.path(), &mut Vec::new(), &plan, 1000);
+            saved.expect("kept");
+            plan
+        };
+        let (first, moved) = set();
+        assert_eq!(moved, ["b", "a"]);
+        assert_eq!(set(), (first, Vec::new()));
+        let kept = KEPT.read(dir.path()).expect("read");
+        assert_eq!(kept.iter().map(|one| one.planned.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        let copy = std::fs::read_to_string(dir.path().join("reminders.unread.json"));
+        assert_eq!(copy.expect("the copy"), "[{");
+    }
+    #[test]
+    fn a_reminder_keeps_its_nonce_while_the_list_cannot_be_kept() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("reminders.json");
+        let mut last = Vec::new();
+        let plan = [planned("a", 2000)];
+        std::fs::create_dir(&path).expect("a folder in its place");
+        let ((first, moved), saved) = set(dir.path(), &mut last, &plan, 1000);
+        assert!(saved.is_err());
+        assert_eq!(moved, ["a"]);
+        let (again, saved) = set(dir.path(), &mut last, &plan, 1000);
+        assert!(saved.is_err());
+        assert_eq!(again, (first.clone(), Vec::new()));
+        std::fs::remove_dir(&path).expect("out of the way");
+        let (again, saved) = set(dir.path(), &mut last, &plan, 1000);
+        saved.expect("kept");
+        assert_eq!(again, (first.clone(), Vec::new()));
+        let (after, _) = set(dir.path(), &mut Vec::new(), &plan, 1000);
+        assert_eq!(after, (first, Vec::new()));
+    }
+    #[test]
     fn only_a_launch_for_a_done_goes_again_after_it() {
         assert!(goes_again(true, true, false));
         assert!(!goes_again(false, true, false));
@@ -339,7 +371,7 @@ mod tests {
         assert!(!kept.contains_key("a"));
     }
     #[test]
-    fn a_reminder_is_moved_only_when_its_moment_or_its_words_are_another() {
+    fn a_reminder_is_moved_when_it_is_not_kept_or_its_moment_or_its_words_are_another() {
         let mut kept = HashMap::new();
         merge(
             &mut kept,
@@ -353,7 +385,7 @@ mod tests {
             ..planned("d", 5000)
         };
         let plan = [planned("a", 2000), planned("b", 6600), planned("c", 4000), hidden];
-        assert_eq!(moved(&kept, &plan), ["b", "d"]);
+        assert_eq!(moved(&kept, &plan), ["b", "c", "d"]);
     }
     #[test]
     fn a_press_is_answered_only_with_its_own_nonce() {

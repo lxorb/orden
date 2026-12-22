@@ -624,9 +624,15 @@ mod tests {
     fn an_extension_is_taken_out_of_a_web_data_only_when_a_library_that_can_be_read_leaves_it_out()
     {
         let home = tempfile::tempdir().expect("a home");
-        let root = home.path();
+        let root = &home.path().join("extensions");
         let id = "a".repeat(32);
         let at = folder(&root.join(&id).join("1.0"));
+        let settings = json!({ &id: { "path": at.to_string_lossy(), "location": 4 } });
+        std::fs::write(
+            folder(&home.path().join("chromium").join("app")).join("Preferences"),
+            json!({ "extensions": { "settings": settings } }).to_string(),
+        )
+        .expect("preferences");
         std::fs::write(
             at.join("manifest.json"),
             r#"{"manifest_version": 3, "name": "x", "version": "1.0"}"#,
@@ -649,16 +655,16 @@ mod tests {
         ];
         std::fs::write(&library, entry("1.0-beta")).expect("an entry it cannot take");
         assert!(wanted().is_err());
-        let healed = super::super::library::healed(root, std::slice::from_ref(&id));
-        assert!(super::super::made_again(&healed), "{healed:?}");
-        assert_eq!(steps(&both, &wanted().expect("read"), root, false), []);
-        std::fs::remove_file(&library).expect("gone");
-        assert!(wanted().is_err());
-        let healed = super::super::library::healed(root, std::slice::from_ref(&id));
-        assert!(super::super::made_again(&healed), "{healed:?}");
-        assert_eq!(steps(&both, &wanted().expect("read"), root, false), []);
-        let healed = super::super::library::healed(root, std::slice::from_ref(&id));
-        assert!(!super::super::made_again(&healed), "{healed:?}");
+        for damaged in [true, false] {
+            if damaged {
+                std::fs::write(&library, "[{").expect("cut short");
+            } else {
+                std::fs::remove_file(&library).expect("gone");
+            }
+            let wanted = wanted().expect("made again");
+            assert!(super::super::library::made_again());
+            assert_eq!(steps(&both, &wanted, root, false), []);
+        }
         std::fs::write(&library, "[]").expect("removed by the person");
         assert_eq!(steps(&held, &wanted().expect("read"), root, true), [Step::Remove(id)]);
     }

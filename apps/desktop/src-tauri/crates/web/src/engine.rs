@@ -10,7 +10,7 @@ use orden_web_engine::{NativeWindow, StoreName};
 
 pub use orden_web_engine::internal;
 
-const ROOT: &str = orden_web_engine::ROOT;
+pub const ROOT: &str = orden_web_engine::ROOT;
 const STORE_PROFILE: &str = orden_web_engine::STORE_PROFILE;
 pub type Heard = Box<dyn Fn(&str, Option<&str>, &Value) + Send + Sync>;
 pub type Call =

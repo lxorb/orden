@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde::{Deserialize, Serialize};
+use orden_base::kept::Start;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use super::firefox::{self, Gaps};
 use super::link::Store;
@@ -11,41 +13,51 @@ const LIST: &str = "library.json";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Kept {
+    #[serde(deserialize_with = "an_id")]
     pub id: String,
     pub store: Store,
+    #[serde(deserialize_with = "a_version")]
     pub version: String,
     pub enabled: bool,
     pub pinned: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub addon: Option<String>,
 }
+fn an_id<'de, D: Deserializer<'de>>(said: D) -> Result<String, D::Error> {
+    fitting(said, super::link::is_id)
+}
+fn a_version<'de, D: Deserializer<'de>>(said: D) -> Result<String, D::Error> {
+    fitting(said, plain_version)
+}
+fn fitting<'de, D: Deserializer<'de>>(said: D, fits: fn(&str) -> bool) -> Result<String, D::Error> {
+    let text = String::deserialize(said)?;
+    if fits(&text) {
+        Ok(text)
+    } else {
+        Err(serde::de::Error::custom("that is not an extension's"))
+    }
+}
+pub static LIBRARY: orden_base::kept::Kept<Vec<Kept>> =
+    orden_base::kept::Kept::new(LIST, from_the_folders);
+static MADE_AGAIN: AtomicBool = AtomicBool::new(false);
+fn from_the_folders(start: Start, root: &Path) -> Vec<Kept> {
+    let engine = root.with_file_name(orden_web::engine::ROOT);
+    let recorded = super::chromium::recorded(&engine).unwrap_or_default();
+    let on: Vec<String> = recorded.into_iter().filter(|one| one.on).map(|one| one.id).collect();
+    let list = found(root, &on);
+    if matches!(start, Start::Broken(_)) || !list.is_empty() {
+        MADE_AGAIN.store(true, Ordering::SeqCst);
+    }
+    list
+}
+pub fn made_again() -> bool {
+    MADE_AGAIN.load(Ordering::SeqCst)
+}
 pub fn folder_of(root: &Path, id: &str, version: &str) -> PathBuf {
     root.join(id).join(version)
 }
 pub fn read(root: &Path) -> Result<Vec<Kept>, String> {
-    let text = match fs::read_to_string(root.join(LIST)) {
-        Ok(text) => text,
-        Err(error)
-            if error.kind() == std::io::ErrorKind::NotFound && found(root, &[]).is_empty() =>
-        {
-            return Ok(Vec::new())
-        }
-        Err(error) => return Err(format!("the library cannot be read: {error}")),
-    };
-    let list = serde_json::from_str::<Vec<Kept>>(&text)
-        .map_err(|error| format!("the library cannot be read: {error}"))?;
-    match list.iter().find_map(|kept| {
-        if !super::link::is_id(&kept.id) {
-            Some("that is not an extension")
-        } else if !plain_version(&kept.version) {
-            Some("that extension's version is not one")
-        } else {
-            None
-        }
-    }) {
-        Some(why) => Err(format!("the library cannot be read: {why}")),
-        None => Ok(list),
-    }
+    LIBRARY.read(root)
 }
 pub fn key(path: &Path) -> String {
     let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -56,10 +68,6 @@ pub fn key(path: &Path) -> String {
         .or_else(|| text.strip_prefix(r"\\?\").map(str::to_owned))
         .unwrap_or_else(|| text.to_string());
     orden_base::paths::path_key(Path::new(&text))
-}
-pub fn write(root: &Path, list: &[Kept]) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(list).map_err(|error| error.to_string())?;
-    orden_base::paths::write_atomically(&root.join(LIST), text.as_bytes())
 }
 pub fn plain_version(version: &str) -> bool {
     !version.is_empty()
@@ -95,9 +103,7 @@ fn unpack_with(
     finish: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<String, String> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    if !root.join(LIST).exists() {
-        write(root, &read(root)?)?;
-    }
+    LIBRARY.update(root, |_| Ok(()))?;
     let home = root.join(id);
     if home_of(root, id).is_none() {
         fs::create_dir(&home).map_err(|error| error.to_string())?;
@@ -180,27 +186,6 @@ pub fn tidy_keeping(root: &Path, held: Option<&[PathBuf]>) {
         }
     }
 }
-#[derive(Debug, PartialEq, Eq)]
-pub enum Healed {
-    Read,
-    Missing,
-    Aside(PathBuf),
-}
-pub fn healed(root: &Path, on: &[String]) -> Result<Healed, String> {
-    if read(root).is_ok() {
-        return Ok(Healed::Read);
-    }
-    let aside = root.join(format!("{LIST}.broken"));
-    let aside =
-        orden_base::paths::first_spot(&aside, true, |one| fs::symlink_metadata(one).is_err());
-    let done = match fs::rename(root.join(LIST), &aside) {
-        Ok(()) => Healed::Aside(aside),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Healed::Missing,
-        Err(error) => return Err(error.to_string()),
-    };
-    write(root, &found(root, on))?;
-    Ok(done)
-}
 fn found(root: &Path, on: &[String]) -> Vec<Kept> {
     let newest = |home: &Path| {
         fs::read_dir(home)
@@ -261,9 +246,14 @@ mod amo_tests {
     use super::super::crx;
     use super::super::firefox::{chromium_version, id_and_key};
     use super::super::unzip::tests::zip;
-    use super::{
-        folder_of, read, tidy, unpack, unpack_checked, unpack_firefox, write, Kept, Store,
-    };
+    use super::{folder_of, read, tidy, unpack, unpack_checked, unpack_firefox, Kept, Store};
+
+    fn write(root: &std::path::Path, list: &[Kept]) -> Result<(), String> {
+        super::LIBRARY.update(root, |kept| {
+            *kept = list.to_vec();
+            Ok(())
+        })
+    }
 
     fn xpi(version: &str) -> (Vec<u8>, Listing) {
         let manifest = format!(
@@ -419,17 +409,23 @@ mod amo_tests {
         assert_eq!(read(root), Ok(Vec::new()));
         let id = "a".repeat(32);
         std::fs::create_dir_all(folder_of(root, &id, "1.0")).expect("a folder");
-        for broken in ["[{\"id\": ", "not a list"] {
-            std::fs::write(root.join(super::LIST), broken).expect("a broken library");
-            assert!(read(root).is_err(), "{broken}");
+        let entry = |id: &str, version: &str| {
+            format!(
+                r#"[{{"id":"{id}","store":"chrome","version":"{version}","enabled":true,"pinned":true}}]"#
+            )
+        };
+        for other in ["{}".to_owned(), entry(&id, "1.0-beta"), entry("../x", "1.0")] {
+            std::fs::write(root.join(super::LIST), &other).expect("a library it cannot take");
+            assert!(read(root).is_err(), "{other}");
             tidy(root);
-            assert!(folder_of(root, &id, "1.0").is_dir(), "{broken}");
+            assert!(folder_of(root, &id, "1.0").is_dir(), "{other}");
+            assert_eq!(std::fs::read_to_string(root.join(super::LIST)).expect("kept"), other);
         }
     }
     #[test]
     fn a_broken_library_is_kept_aside_and_made_again_from_the_folders_so_none_goes() {
-        let root = tempfile::tempdir().expect("a folder");
-        let root = root.path();
+        let home = tempfile::tempdir().expect("a folder");
+        let root = &home.path().join("extensions");
         let made = |id: &str, version: &str, manifest: &str| {
             let folder = folder_of(root, id, version);
             std::fs::create_dir_all(&folder).expect("a folder");
@@ -449,14 +445,22 @@ mod amo_tests {
         let converted = made(&firefox, "4.0", plain);
         std::fs::create_dir_all(converted.join("orden")).expect("the layer");
         std::fs::write(converted.join("orden/host.js"), "").expect("the host");
-        let earlier = root.join(format!("{}.broken", super::LIST));
+        let earlier = root.join("library.unread.json");
         std::fs::write(&earlier, "an earlier one").expect("set aside before");
         std::fs::write(root.join(super::LIST), "[{\"id\": ").expect("half written");
-        let on = [chrome.clone(), firefox.clone(), "d".repeat(32)];
-        let super::Healed::Aside(aside) = super::healed(root, &on).expect("made again") else {
-            panic!("not set aside");
-        };
-        assert_ne!(aside, earlier);
+        let on = serde_json::json!({ "path": "/kept", "location": 4 });
+        let settings =
+            serde_json::json!({ &chrome: &on, &firefox: &on, "d".repeat(32): &on }).to_string();
+        let profile = home.path().join("chromium").join("app");
+        std::fs::create_dir_all(&profile).expect("a web data");
+        std::fs::write(
+            profile.join("Preferences"),
+            format!(r#"{{"extensions": {{"settings": {settings}}}}}"#),
+        )
+        .expect("preferences");
+        read(root).expect("made again");
+        assert!(super::made_again());
+        let aside = root.join("library.unread 2.json");
         assert_eq!(std::fs::read_to_string(&aside).expect("kept"), "[{\"id\": ");
         assert_eq!(std::fs::read_to_string(&earlier).expect("kept"), "an earlier one");
         let one = |id: &str, store: Store, version: &str, enabled: bool| Kept {
@@ -477,7 +481,6 @@ mod amo_tests {
         for kept in &expected {
             assert!(folder_of(root, &kept.id, &kept.version).join("manifest.json").is_file());
         }
-        assert_eq!(super::healed(root, &[]), Ok(super::Healed::Read));
         assert_eq!(read(root), Ok(expected));
     }
     #[test]
@@ -495,12 +498,10 @@ mod amo_tests {
             std::fs::set_permissions(root, std::fs::Permissions::from_mode(mode)).expect("mode");
         };
         mode(0o555);
-        let healed = super::healed(root, &[]);
         let read_then = read(root);
         tidy(root);
         mode(0o755);
-        assert!(healed.is_err(), "{healed:?}");
-        assert!(read_then.is_err());
+        assert!(read_then.is_err(), "{read_then:?}");
         assert_eq!(std::fs::read_to_string(root.join(super::LIST)).expect("kept"), "[{\"id\": ");
         assert!(folder.join("manifest.json").is_file());
     }

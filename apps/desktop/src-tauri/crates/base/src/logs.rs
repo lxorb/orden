@@ -2,11 +2,12 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager};
 
 use crate::lane::lane;
 use crate::paths::{self, cannot, made};
+use crate::Held as _;
 
 const MAX_BYTES: u64 = 1024 * 1024;
 const MAX_MESSAGE: usize = 2000;
@@ -23,15 +24,20 @@ pub fn write_log(app: AppHandle, level: String, message: String, at: String) -> 
         .app_log_dir()
         .map_err(|error| format!("could not find the log folder: {error}"))?;
     writer()
-        .send((dir.join(FILE), line(&level, &message, &at)))
+        .send((Some(dir.join(FILE)), line(&level, &message, &at)))
         .map_err(|_| "the log has stopped being written".to_owned())
 }
 pub fn say(app: &AppHandle, level: &str, message: &str) {
-    let Ok(dir) = app.path().app_log_dir() else {
-        return;
-    };
-    let _ = writer()
-        .send((dir.join(FILE), line(level, message, &crate::clock::iso(crate::clock::now()))));
+    if let Ok(dir) = app.path().app_log_dir() {
+        now(Some(dir.join(FILE)), level, message);
+    }
+}
+pub(crate) fn note(level: &str, message: &str) {
+    now(None, level, message);
+}
+fn now(path: Option<PathBuf>, level: &str, message: &str) {
+    let at = crate::clock::iso(crate::clock::now());
+    let _ = writer().send((path, line(level, message, &at)));
 }
 fn line(level: &str, message: &str, at: &str) -> String {
     format!(
@@ -41,13 +47,22 @@ fn line(level: &str, message: &str, at: &str) -> String {
         one_line(message, MAX_MESSAGE)
     )
 }
-fn writer() -> &'static Sender<(PathBuf, String)> {
-    static WRITER: OnceLock<Sender<(PathBuf, String)>> = OnceLock::new();
+type Line = (Option<PathBuf>, String);
+fn writer() -> &'static Sender<Line> {
+    static WRITER: OnceLock<Sender<Line>> = OnceLock::new();
     WRITER.get_or_init(|| lane(written))
 }
-fn written((path, line): (PathBuf, String)) {
-    if let Err(error) = append(&path, &line) {
-        eprintln!("{error}");
+fn written(line: Line) {
+    static HELD: Mutex<Line> = Mutex::new((None, String::new()));
+    placed(&mut HELD.held(), line);
+}
+fn placed((log, waiting): &mut Line, (path, line): Line) {
+    waiting.push_str(&line);
+    *log = path.or(log.take());
+    if let Some(path) = log {
+        if let Err(error) = append(path, &std::mem::take(waiting)) {
+            eprintln!("{error}");
+        }
     }
 }
 fn append(path: &Path, line: &str) -> Result<(), String> {
@@ -76,7 +91,7 @@ fn one_line(message: &str, limit: usize) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{append, line, one_line, writer, FILE, MAX_BYTES, MAX_MESSAGE};
+    use super::{append, line, one_line, placed, writer, FILE, MAX_BYTES, MAX_MESSAGE};
 
     #[test]
     fn folds_a_message_onto_one_line() {
@@ -104,7 +119,7 @@ mod tests {
         let path = dir.path().join("logs").join(FILE);
         for index in 0..200 {
             writer()
-                .send((path.clone(), line("info", &format!("line {index}"), "t")))
+                .send((Some(path.clone()), line("info", &format!("line {index}"), "t")))
                 .expect("the log's thread");
         }
         let started = std::time::Instant::now();
@@ -116,6 +131,17 @@ mod tests {
         let numbers: Vec<usize> =
             text.lines().filter_map(|one| one.rsplit(' ').next()?.parse().ok()).collect();
         assert_eq!(numbers, (0..200).collect::<Vec<_>>());
+    }
+    #[test]
+    fn a_line_said_before_the_log_has_a_place_lands_ahead_of_the_first_that_names_it() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let path = dir.path().join(FILE);
+        let mut held = (None, String::new());
+        let mut write = |line| placed(&mut held, line);
+        write((None, "early\n".to_owned()));
+        write((Some(path.clone()), "placed\n".to_owned()));
+        write((None, "late\n".to_owned()));
+        assert_eq!(std::fs::read_to_string(&path).expect("the log"), "early\nplaced\nlate\n");
     }
     #[test]
     fn a_full_log_rolls_over() {

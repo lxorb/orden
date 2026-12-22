@@ -8,6 +8,7 @@ use tauri::AppHandle;
 
 use orden_base::carry::move_whole;
 use orden_base::clock;
+use orden_base::kept::Kept;
 use orden_base::paths::{
     folded, free_spot, in_spaces, inside, is_reserved, made, move_held, move_paper,
     rejoins_highlights, restore_held, spaces_dir, stays_in_space, write_atomically, HIGHLIGHTS,
@@ -21,6 +22,7 @@ const MANIFEST: &str = "manifest.json";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 static MANIFEST_LOCK: Mutex<()> = Mutex::new(());
+static ENTRIES: Kept<Vec<TrashEntry>> = Kept::new(MANIFEST, |_, _| Vec::new());
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrashEntry {
@@ -183,13 +185,12 @@ fn manifest_place(base: &Path, source: &Path) -> Result<(String, String), String
     Ok((from, name))
 }
 fn recorded(dir: &Path, entry: TrashEntry, undo: impl FnOnce()) -> Result<TrashEntry, String> {
-    let mut entries = read_manifest(dir);
-    entries.push(entry.clone());
-    if let Err(error) = write_manifest(dir, &entries) {
-        undo();
-        return Err(error);
-    }
-    Ok(entry)
+    ENTRIES
+        .update(dir, |entries| {
+            entries.push(entry.clone());
+            Ok(entry)
+        })
+        .inspect_err(|_| undo())
 }
 pub fn space_renamed(app: &AppHandle, from: &Path, to: &Path) {
     let (Some(from), Some(to)) = (from.file_name(), to.file_name()) else {
@@ -204,32 +205,27 @@ pub fn space_renamed(app: &AppHandle, from: &Path, to: &Path) {
 }
 fn follows(dir: &Path, from: &str, to: &str) -> Result<(), String> {
     let inside = format!("{from}/");
-    let mut entries = read_manifest(dir);
-    let mut moved = false;
-    let gone = entries
-        .iter()
-        .filter(|entry| entry.kind == "space" && entry.from == from)
-        .map(|entry| entry.trashed_at)
-        .max();
-    for entry in &mut entries {
-        if gone.is_some_and(|gone| entry.trashed_at <= gone) {
-            continue;
-        }
-        if let Some(rest) = entry.from.strip_prefix(&inside) {
-            entry.from = format!("{to}/{rest}");
-            moved = true;
-        }
+    if !ENTRIES.read(dir)?.iter().any(|entry| entry.from.starts_with(&inside)) {
+        return Ok(());
     }
-    if moved {
-        write_manifest(dir, &entries)?;
-    }
-    Ok(())
+    ENTRIES.update(dir, |entries| {
+        let gone = entries
+            .iter()
+            .filter(|entry| entry.kind == "space" && entry.from == from)
+            .map(|entry| entry.trashed_at)
+            .max();
+        for entry in entries.iter_mut().filter(|entry| gone.is_none_or(|at| entry.trashed_at > at))
+        {
+            if let Some(rest) = entry.from.strip_prefix(&inside) {
+                entry.from = format!("{to}/{rest}");
+            }
+        }
+        Ok(())
+    })
 }
 #[tauri::command(async)]
 pub fn list_trash(app: AppHandle) -> Result<Vec<TrashEntry>, String> {
-    let _guard = MANIFEST_LOCK.held();
-    let dir = trash_dir(&app)?;
-    let mut entries = read_manifest(&dir);
+    let mut entries = ENTRIES.read(&trash_dir(&app)?)?;
     entries.sort_by_key(|entry| std::cmp::Reverse(entry.trashed_at));
     Ok(entries)
 }
@@ -275,7 +271,8 @@ fn restored_held(
     Err("the trash changed while it was being restored, so try again".into())
 }
 fn place_of(base: &Path, dir: &Path, id: &str) -> String {
-    read_manifest(dir)
+    let entries = ENTRIES.read(dir).unwrap_or_default();
+    entries
         .into_iter()
         .find(|entry| entry.id == id)
         .and_then(|entry| restore_target(base, &entry).ok())
@@ -283,7 +280,15 @@ fn place_of(base: &Path, dir: &Path, id: &str) -> String {
         .unwrap_or_default()
 }
 fn restored(base: &Path, dir: &Path, id: &str) -> Result<String, String> {
-    let mut entries = read_manifest(dir);
+    let back = ENTRIES.update(dir, |entries| taken_back(base, dir, entries, id))?;
+    Ok(back.ok_or("it is already gone")?.to_string_lossy().to_string())
+}
+fn taken_back(
+    base: &Path,
+    dir: &Path,
+    entries: &mut Vec<TrashEntry>,
+    id: &str,
+) -> Result<Option<PathBuf>, String> {
     let position = entries.iter().position(|entry| entry.id == id).ok_or("nothing to restore")?;
     let entry = entries[position].clone();
     if !is_slot(&entry.id) {
@@ -295,8 +300,7 @@ fn restored(base: &Path, dir: &Path, id: &str) -> Result<String, String> {
     stays_in_space(base, &target)?;
     if !held.exists() {
         entries.remove(position);
-        write_manifest(dir, &entries)?;
-        return Err("it is already gone".into());
+        return Ok(None);
     }
     if let Some(parent) = target.parent() {
         made(parent)?;
@@ -316,8 +320,7 @@ fn restored(base: &Path, dir: &Path, id: &str) -> Result<String, String> {
             entries[position].kind = "note".into();
         }
     }
-    write_manifest(dir, &entries)?;
-    Ok(target.to_string_lossy().to_string())
+    Ok(Some(target))
 }
 fn left_in(slot: &Path) -> Option<String> {
     let mut left: Vec<String> = fs::read_dir(slot)
@@ -335,26 +338,27 @@ pub fn purge_trash(app: AppHandle, id: String) -> Result<(), String> {
     }
     let _guard = MANIFEST_LOCK.held();
     let dir = trash_dir(&app)?;
-    let mut entries = read_manifest(&dir);
-    purge(&dir, &mut entries, &id);
-    write_manifest(&dir, &entries)
+    ENTRIES.update(&dir, |entries| {
+        purge(&dir, entries, &id);
+        Ok(())
+    })
 }
 #[tauri::command(async)]
 pub fn purge_trash_older_than(app: AppHandle, age: u64) -> Result<u32, String> {
     let _guard = MANIFEST_LOCK.held();
     let dir = trash_dir(&app)?;
-    let mut entries = read_manifest(&dir);
     let cutoff = clock::now().saturating_sub(age);
-    let old: Vec<String> = entries
-        .iter()
-        .filter(|entry| entry.trashed_at < cutoff)
-        .map(|entry| entry.id.clone())
-        .collect();
-    for id in &old {
-        purge(&dir, &mut entries, id);
-    }
-    write_manifest(&dir, &entries)?;
-    Ok(u32::try_from(old.len()).unwrap_or(u32::MAX))
+    ENTRIES.update(&dir, |entries| {
+        let old: Vec<String> = entries
+            .iter()
+            .filter(|entry| entry.trashed_at < cutoff)
+            .map(|entry| entry.id.clone())
+            .collect();
+        for id in &old {
+            purge(&dir, entries, id);
+        }
+        Ok(u32::try_from(old.len()).unwrap_or(u32::MAX))
+    })
 }
 fn trash_dir(app: &AppHandle) -> Result<PathBuf, String> {
     trash_in(&spaces_dir(app)?)
@@ -373,21 +377,6 @@ fn is_slot(id: &str) -> bool {
             (1..=20).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
         })
     })
-}
-fn read_manifest(dir: &Path) -> Vec<TrashEntry> {
-    let path = dir.join(MANIFEST);
-    let Ok(text) = fs::read_to_string(&path) else {
-        return Vec::new();
-    };
-    serde_json::from_str(&text).unwrap_or_else(|_| {
-        let _ = fs::rename(&path, dir.join(format!("{MANIFEST}.unreadable")));
-        Vec::new()
-    })
-}
-fn write_manifest(dir: &Path, entries: &[TrashEntry]) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(entries)
-        .map_err(|error| format!("could not write down what is in the trash: {error}"))?;
-    write_atomically(&dir.join(MANIFEST), text.as_bytes())
 }
 fn purge(dir: &Path, entries: &mut Vec<TrashEntry>, id: &str) {
     if is_slot(id) {
@@ -427,12 +416,21 @@ fn is_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        follows, is_name, is_slot, manifest_place, purge, read_manifest, recorded, restore_target,
-        restored_held, trashed, write_manifest, TrashEntry, MANIFEST,
+        follows, is_name, is_slot, manifest_place, purge, recorded, restore_target, restored_held,
+        trashed, TrashEntry, ENTRIES, MANIFEST,
     };
     use orden_base::trees::trees_in;
     use std::path::{Path, PathBuf};
 
+    fn read_manifest(dir: &Path) -> Vec<TrashEntry> {
+        ENTRIES.read(dir).expect("the manifest")
+    }
+    fn write_manifest(dir: &Path, entries: &[TrashEntry]) -> Result<(), String> {
+        ENTRIES.update(dir, |kept| {
+            *kept = entries.to_vec();
+            Ok(())
+        })
+    }
     fn entry(id: &str, name: &str, from: &str) -> TrashEntry {
         TrashEntry {
             id: id.into(),
@@ -719,14 +717,42 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         assert!(read_manifest(dir.path()).is_empty());
         let dir = tempfile::tempdir().expect("a temp folder");
-        std::fs::write(dir.path().join(MANIFEST), "{ not json").expect("a broken manifest");
-        assert!(read_manifest(dir.path()).is_empty());
-        assert!(dir.path().join("manifest.json.unreadable").exists());
+        for broken in ["{ not json", "[{ cut short"] {
+            std::fs::write(dir.path().join(MANIFEST), broken).expect("a broken manifest");
+            assert!(read_manifest(dir.path()).is_empty());
+        }
+        let copy = |name: &str| std::fs::read_to_string(dir.path().join(name)).expect("a copy");
+        assert_eq!(copy("manifest.unread.json"), "{ not json");
+        assert_eq!(copy("manifest.unread 2.json"), "[{ cut short");
         let dir = tempfile::tempdir().expect("a temp folder");
         write_manifest(dir.path(), &[entry("1-0", "Idea.md", "Idea.md")]).expect("the manifest");
         let text = std::fs::read_to_string(dir.path().join(MANIFEST)).expect("the file");
         assert!(text.contains("\"trashedAt\""));
         assert!(!text.contains("trashed_at"));
+    }
+    #[test]
+    fn a_manifest_that_cannot_be_read_is_not_written_over_and_the_note_goes_back() {
+        for unreadable in [None, Some(r#"{"entries": []}"#)] {
+            let dir = a_space();
+            let manifest = dir.path().join(".trash").join(MANIFEST);
+            match unreadable {
+                Some(text) => std::fs::write(&manifest, text).expect("another form"),
+                None => std::fs::create_dir(&manifest).expect("a folder in its place"),
+            }
+            let out = super::binned(
+                dir.path(),
+                &dir.path().join("X.pdf"),
+                "note".into(),
+                false,
+                false,
+                None,
+                crate::notes::held,
+            );
+            assert!(out.is_err());
+            assert!(dir.path().join("X.pdf").exists());
+            assert!(dir.path().join("X.pdf.highlights.json").exists());
+            assert_eq!(std::fs::read_to_string(&manifest).ok().as_deref(), unreadable);
+        }
     }
     #[cfg(unix)]
     #[test]

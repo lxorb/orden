@@ -78,11 +78,6 @@ mod store {
         }
         Ok(found)
     }
-    pub fn in_file(app: &AppHandle) -> bool {
-        let probed = entry(super::SERVICE, PROBE).and_then(|one| one.get_password());
-        matches!(&probed, Err(error) if away(error)) || file::holds_any(app)
-    }
-    const PROBE: &str = "orden-keyring-probe";
     pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<(), String> {
         let written = entry(super::SERVICE, account).and_then(|one| one.set_password(secret));
         if written.is_ok() {
@@ -101,69 +96,57 @@ mod store {
 #[cfg(target_os = "macos")]
 mod store {
     pub use super::file::{delete, get, set};
-
-    pub fn in_file(_app: &tauri::AppHandle) -> bool {
-        false
-    }
 }
 mod file {
-    use orden_base::Held as _;
-    use std::sync::Mutex;
+    use std::path::Path;
 
+    use orden_base::paths::data_dir;
     use tauri::AppHandle;
 
-    static HELD: Mutex<()> = Mutex::new(());
-    fn file(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-        Ok(orden_base::paths::data_dir(app)?.join(super::FILE))
+    use super::SECRETS;
+
+    fn read(dir: &Path) -> Result<super::Secrets, String> {
+        super::closed(dir)?;
+        SECRETS.read(dir)
     }
     pub fn get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
-        let _held = HELD.held();
-        Ok(super::read_file(&file(app)?)?.remove(account))
+        Ok(read(&data_dir(app)?)?.remove(account))
     }
     pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<(), String> {
-        let _held = HELD.held();
-        let path = file(app)?;
-        let mut kept = super::read_file(&path)?;
-        kept.insert(account.to_owned(), secret.to_owned());
-        super::write_file(&path, &kept)
+        set_in(&data_dir(app)?, account, secret)
+    }
+    pub fn set_in(dir: &Path, account: &str, secret: &str) -> Result<(), String> {
+        super::closed(dir)?;
+        SECRETS.update(dir, |kept| {
+            kept.insert(account.to_owned(), secret.to_owned());
+            Ok(())
+        })
     }
     pub fn delete(app: &AppHandle, account: &str) -> Result<(), String> {
-        let _held = HELD.held();
-        let path = file(app)?;
-        let mut kept = super::read_file(&path)?;
-        if kept.remove(account).is_some() {
-            super::write_file(&path, &kept)?;
+        delete_in(&data_dir(app)?, account)
+    }
+    pub fn delete_in(dir: &Path, account: &str) -> Result<(), String> {
+        if read(dir)?.contains_key(account) {
+            SECRETS.update(dir, |kept| {
+                kept.remove(account);
+                Ok(())
+            })?;
         }
         Ok(())
     }
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
-    pub fn holds_any(app: &AppHandle) -> bool {
-        let _held = HELD.held();
-        file(app).and_then(|path| super::read_file(&path)).is_ok_and(|kept| !kept.is_empty())
-    }
 }
+type Secrets = BTreeMap<String, String>;
 const FILE: &str = "secrets.json";
-fn read_file(path: &std::path::Path) -> Result<BTreeMap<String, String>, String> {
+static SECRETS: orden_base::kept::Kept<Secrets> =
+    orden_base::kept::Kept::new(FILE, |_, _| Secrets::new());
+fn closed(dir: &std::path::Path) -> Result<(), String> {
+    orden_base::paths::made(dir)?;
     #[cfg(unix)]
-    if let Some(folder) = path.parent() {
-        private(folder, 0o700);
-        private(path, 0o600);
+    {
+        private(dir, 0o700);
+        private(&dir.join(FILE), 0o600);
     }
-    match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
-            .map_err(|error| format!("the secrets file would not read: {error}")),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-        Err(error) => Err(format!("could not read the secrets file: {error}")),
-    }
-}
-fn write_file(path: &std::path::Path, kept: &BTreeMap<String, String>) -> Result<(), String> {
-    if let Some(folder) = path.parent() {
-        orden_base::paths::made(folder)?;
-        #[cfg(unix)]
-        private(folder, 0o700);
-    }
-    let text = serde_json::to_vec(kept).map_err(|error| error.to_string())?;
-    orden_base::paths::write_privately(path, &text)
+    Ok(())
 }
 #[cfg(unix)]
 fn private(path: &std::path::Path, mode: u32) {
@@ -176,14 +159,10 @@ fn private(path: &std::path::Path, mode: u32) {
     }
     let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
 }
-pub(crate) fn get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
-    store::get(app, account)
-}
-pub(crate) fn set(app: &AppHandle, account: &str, secret: &str) -> Result<(), String> {
-    store::set(app, account, secret)
-}
-pub(crate) fn delete(app: &AppHandle, account: &str) -> Result<(), String> {
-    store::delete(app, account)
+pub(crate) use store::{delete, get, set};
+pub(crate) fn delete_with_copies(app: &AppHandle, account: &str) -> Result<(), String> {
+    delete(app, account)?;
+    secret_copies_forget(app.clone())
 }
 const SHIPPED: &str = "so.orden.Orden";
 #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -213,7 +192,7 @@ pub fn withheld_set(app: &AppHandle, name: &str, secret: &str) -> Result<(), Str
     set(app, &withheld(name, &app.config().identifier)?, secret)
 }
 pub fn withheld_delete(app: &AppHandle, name: &str) -> Result<(), String> {
-    delete(app, &withheld(name, &app.config().identifier)?)
+    delete_with_copies(app, &withheld(name, &app.config().identifier)?)
 }
 #[tauri::command(async)]
 pub fn secret_read(app: AppHandle, name: String) -> Result<Option<String>, String> {
@@ -224,26 +203,26 @@ pub fn secret_write(app: AppHandle, name: String, secret: String) -> Result<(), 
     set(&app, &filed(&name, &app.config().identifier)?, &secret)
 }
 #[tauri::command(async)]
-pub fn secrets_in_file(app: AppHandle) -> bool {
-    store::in_file(&app)
-}
-#[tauri::command(async)]
 pub fn secret_forget(app: AppHandle, name: String) -> Result<(), String> {
     delete(&app, &filed(&name, &app.config().identifier)?)
 }
+#[tauri::command(async)]
+pub fn secret_copies_forget(app: AppHandle) -> Result<(), String> {
+    SECRETS.forget_copies(&orden_base::paths::data_dir(&app)?)
+}
 #[cfg(test)]
 mod tests {
-    use super::{filed, named, read_file, withheld, write_file};
+    use super::file::{delete_in, set_in};
+    use super::{filed, named, withheld, Secrets, SECRETS};
 
     #[test]
     fn a_secrets_file_is_the_owners_alone_and_reads_back() {
-        let folder = std::env::temp_dir().join(format!("orden-secrets-{}", std::process::id()));
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("data");
         let path = folder.join(super::FILE);
-        assert!(read_file(&path).unwrap().is_empty());
-        let mut kept = std::collections::BTreeMap::new();
-        kept.insert("openai".to_owned(), "sk-one".to_owned());
-        write_file(&path, &kept).unwrap();
-        assert_eq!(read_file(&path).unwrap(), kept);
+        let kept = Secrets::from([("openai".to_owned(), "sk-one".to_owned())]);
+        set_in(&folder, "openai", "sk-one").unwrap();
+        assert_eq!(SECRETS.read(&folder), Ok(kept.clone()));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -253,15 +232,54 @@ mod tests {
             assert_eq!(mode(&folder), 0o700);
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
             std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
-            assert_eq!(read_file(&path).unwrap(), kept);
+            super::closed(&folder).unwrap();
+            assert_eq!(SECRETS.read(&folder), Ok(kept.clone()));
             assert_eq!(mode(&path), 0o600);
             assert_eq!(mode(&folder), 0o700);
-            let left: Vec<_> = std::fs::read_dir(&folder).unwrap().collect();
-            assert_eq!(left.len(), 1);
         }
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
         std::fs::write(&path, b"not json").unwrap();
-        assert!(read_file(&path).is_err());
-        let _ = std::fs::remove_dir_all(folder);
+        set_in(&folder, "openai", "sk-one").unwrap();
+        assert_eq!(SECRETS.read(&folder), Ok(kept.clone()));
+        let copy = folder.join("secrets.unread.json");
+        assert_eq!(std::fs::read(&copy).unwrap(), b"not json");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            assert_eq!(std::fs::metadata(&copy).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        SECRETS.forget_copies(&folder).unwrap();
+        assert!(!copy.exists());
+        assert_eq!(SECRETS.read(&folder), Ok(kept));
+        std::fs::write(&path, br#"{"openai": ["sk-two"]}"#).unwrap();
+        let refused = set_in(&folder, "openai", "sk-one").unwrap_err();
+        assert!(!refused.contains("sk-"), "{refused}");
+    }
+    #[test]
+    fn a_copy_of_the_secrets_outlives_a_key_deleted() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path();
+        std::fs::write(folder.join(super::FILE), b"not json").unwrap();
+        set_in(folder, "openai", "sk-one").unwrap();
+        delete_in(folder, "openai").unwrap();
+        assert_eq!(SECRETS.read(folder), Ok(Secrets::new()));
+        assert_eq!(std::fs::read(folder.join("secrets.unread.json")).unwrap(), b"not json");
+    }
+    #[test]
+    fn only_a_person_taking_a_key_away_takes_the_copies_too() {
+        let ours = include_str!("secrets.rs").split("#[cfg(test)]\nmod").next().unwrap();
+        let body = |source: &'static str, name: &str| {
+            let from = source.split(&format!("fn {name}(")).nth(1).unwrap();
+            from.split("\n}\n").next().unwrap()
+        };
+        assert_eq!(ours.matches("forget_copies(").count(), 1);
+        assert!(body(ours, "secret_copies_forget").contains("SECRETS.forget_copies("));
+        assert_eq!(ours.matches("secret_copies_forget(").count(), 2);
+        assert!(body(ours, "delete_with_copies").contains("secret_copies_forget("));
+        assert!(body(ours, "withheld_delete").contains("delete_with_copies("));
+        let chatgpt = include_str!("chatgpt.rs");
+        assert!(body(chatgpt, "chatgpt_sign_out").contains("delete_with_copies(&app, REFRESH)"));
+        assert_eq!(chatgpt.matches("delete_with_copies(").count(), 1);
     }
     #[cfg(not(target_os = "macos"))]
     #[test]

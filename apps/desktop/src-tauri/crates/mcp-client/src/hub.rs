@@ -23,9 +23,10 @@ pub const RESTARTING: Duration = Duration::from_secs(15);
 const MOST_CRASHES: u32 = 5;
 const STEADY: Duration = Duration::from_secs(60);
 pub trait Host: Send + Sync + 'static {
-    fn file(&self) -> Result<PathBuf, String>;
+    fn folder(&self) -> Result<PathBuf, String>;
     fn secret(&self, name: &str) -> Result<Option<String>, String>;
     fn keep(&self, name: &str, secret: Option<&str>) -> Result<(), String>;
+    fn forget_copies(&self) -> Result<(), String>;
     fn said(&self, id: &str, state: State);
     fn open(&self, url: &str) -> Result<(), String>;
 }
@@ -126,7 +127,7 @@ impl Hub {
         }
     }
     pub fn servers(&self) -> Result<Vec<Server>, String> {
-        kept::read(&self.host.file()?)
+        Ok(kept::SERVERS.read(&self.host.folder()?)?.servers)
     }
     fn server(&self, id: &str) -> Result<Server, String> {
         self.servers()?
@@ -139,19 +140,14 @@ impl Hub {
         change: impl FnOnce(&mut Vec<Server>) -> Result<T, String>,
     ) -> Result<T, String> {
         let _held = self.editing.held();
-        let path = self.host.file()?;
-        let mut servers = kept::read(&path)?;
-        let done = change(&mut servers)?;
-        kept::write(&path, &servers)?;
-        Ok(done)
+        kept::SERVERS.update(&self.host.folder()?, |kept| change(&mut kept.servers))
     }
-    fn stored(&self, id: &str) -> Stored {
-        self.host
-            .secret(&account(id))
-            .ok()
-            .flatten()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+    fn stored(&self, id: &str) -> Result<Stored, String> {
+        let Some(text) = self.host.secret(&account(id))? else {
+            return Ok(Stored::default());
+        };
+        serde_json::from_str(&text)
+            .map_err(|_| "the secrets of that MCP server could not be read".to_owned())
     }
     fn keep_stored(&self, id: &str, stored: &Stored) -> Result<(), String> {
         if stored.is_empty() {
@@ -165,15 +161,19 @@ impl Hub {
         if self.server(id).is_err() {
             return;
         }
-        let mut stored = self.stored(id);
-        stored.oauth = Some(grant);
-        let _ = self.keep_stored(id, &stored);
+        if let Ok(mut stored) = self.stored(id) {
+            stored.oauth = Some(grant);
+            let _ = self.keep_stored(id, &stored);
+        }
     }
     fn live(&self, id: &str) -> Arc<Live> {
         Arc::clone(self.live.held().entry(id.to_owned()).or_default())
     }
     pub fn view(&self, server: Server) -> ServerView {
-        let stored = self.stored(&server.id);
+        let (stored, unread) = match self.stored(&server.id) {
+            Ok(stored) => (stored, None),
+            Err(why) => (Stored::default(), Some(why)),
+        };
         let held = stored.secrets.for_transport(&server.transport);
         let secrets_set = server
             .transport
@@ -196,7 +196,7 @@ impl Hub {
         } else {
             SignIn::None
         };
-        ServerView { server, state, error, listed, secrets_set, sign_in }
+        ServerView { server, state, error: error.or(unread), listed, secrets_set, sign_in }
     }
     pub fn views(&self) -> Result<Vec<ServerView>, String> {
         Ok(self.servers()?.into_iter().map(|server| self.view(server)).collect())
@@ -227,7 +227,7 @@ impl Hub {
                 server.id = kept::new_id(&server.name, |id| servers.iter().any(|one| one.id == id));
             }
             kept::checked(&server)?;
-            let before = self.stored(&server.id);
+            let before = self.stored(&server.id)?;
             let mut after = Stored {
                 secrets: before.secrets.clone().merged(secrets, &server.transport),
                 oauth: oauth.or_else(|| before.oauth.clone()),
@@ -264,7 +264,8 @@ impl Hub {
         })?;
         self.stop(id);
         self.live.held().remove(id);
-        self.host.keep(&account(id), None)
+        self.host.keep(&account(id), None)?;
+        self.host.forget_copies()
     }
     pub fn switch(&self, id: &str, on: bool) -> Result<ServerView, String> {
         let server = self.edit(|servers| {
@@ -315,7 +316,7 @@ impl Hub {
             return Err("only a server reached over the web signs in".to_owned());
         };
         let grant =
-            self.stored(id).grant_for(&server.transport).unwrap_or_else(|| Grant::preset(url));
+            self.stored(id)?.grant_for(&server.transport).unwrap_or_else(|| Grant::preset(url));
         let challenge = self.live(id).run.held().challenge.clone();
         let grant = oauth::sign_in(url, grant, challenge, &|link| self.host.open(link))?;
         self.keep_grant(id, grant);
@@ -330,7 +331,7 @@ impl Hub {
         let server = self.server(id)?;
         {
             let _held = self.editing.held();
-            let mut stored = self.stored(id);
+            let mut stored = self.stored(id)?;
             stored.oauth = stored.oauth.map(Grant::signed_out);
             self.keep_stored(id, &stored)?;
         }
@@ -401,7 +402,7 @@ impl Hub {
                 }
             }
         };
-        let stored = self.stored(id);
+        let stored = self.stored(id)?;
         client.call(tool, args, CALLING).map_err(|why| stored.hide(&why))
     }
     pub fn stop_all(&self) {
@@ -511,8 +512,10 @@ impl Hub {
         if live.run.held().round != round {
             return;
         }
-        let stored = self.stored(id);
-        let server = self.server(id);
+        let (stored, server) = match self.stored(id) {
+            Ok(stored) => (stored, self.server(id)),
+            Err(why) => (Stored::default(), Err(why)),
+        };
         let auth = Arc::new(self.auth_for(id, &stored, server.as_ref().ok()));
         let reached = server.as_ref().map_err(Clone::clone).and_then(|server| {
             let (me, named) = (self.me.clone(), id.to_owned());
@@ -615,7 +618,7 @@ impl Hub {
             let client = run.client.take();
             if run.crashes > MOST_CRASHES {
                 run.state = Some(State::Failed);
-                run.error = Some(secrets.hide(why));
+                run.error = Some(secrets.map_or_else(|why| why, |secrets| secrets.hide(why)));
                 (client, None)
             } else {
                 run.round += 1;

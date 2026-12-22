@@ -44,3 +44,6 @@ windows = { workspace = true, features = [
   "Foundation_Collections",
   "UI_Notifications",
 ] }
+
+[dev-dependencies]
+tempfile.workspace = true

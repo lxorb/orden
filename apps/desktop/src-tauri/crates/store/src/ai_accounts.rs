@@ -1,16 +1,13 @@
-use orden_base::Held as _;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde::Serialize;
+use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter, Manager};
-
-use orden_base::paths::{made, write_privately};
 
 const EVENT: &str = "orden://ai-accounts";
 const MOST_BYTES: usize = 256 * 1024;
-static WRITING: Mutex<()> = Mutex::new(());
+static ACCOUNTS: orden_base::kept::Kept<Map<String, Value>> =
+    orden_base::kept::Kept::new("accounts.json", |_, _| Map::new());
 pub(crate) fn ours(webview: &tauri::Webview) -> Result<(), String> {
     let label = webview.label();
     #[cfg(desktop)]
@@ -30,64 +27,53 @@ pub fn root(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("could not find the app's data folder: {error}"))?;
     Ok(folder.join("ai"))
 }
-fn file(root: &Path) -> PathBuf {
-    root.join("accounts.json")
-}
-fn stamp_of(text: Option<&str>) -> String {
-    text.map(|text| format!("{:016x}", orden_base::paths::fnv1a(text.as_bytes())))
-        .unwrap_or_default()
-}
-fn read_text(root: &Path) -> Result<Option<String>, String> {
-    match fs::read_to_string(file(root)) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("could not read the accounts: {error}")),
-    }
-}
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct Kept {
     text: Option<String>,
     stamp: String,
 }
+fn stamped(accounts: &Map<String, Value>) -> Result<Kept, String> {
+    if accounts.is_empty() {
+        return Ok(Kept { text: None, stamp: String::new() });
+    }
+    let text = serde_json::to_string(accounts).map_err(|error| error.to_string())?;
+    let stamp = format!("{:016x}", orden_base::paths::fnv1a(text.as_bytes()));
+    Ok(Kept { text: Some(text), stamp })
+}
 pub fn read(root: &Path) -> Result<Kept, String> {
-    let text = read_text(root)?;
-    let stamp = stamp_of(text.as_deref());
-    Ok(Kept { text, stamp })
+    stamped(&ACCOUNTS.read(root)?)
 }
 pub fn write(root: &Path, text: &str, over: &str) -> Result<String, String> {
     if text.len() > MOST_BYTES {
         return Err("too many accounts to keep".into());
     }
-    let shape: serde_json::Value =
+    let next: Map<String, Value> =
         serde_json::from_str(text).map_err(|_| "that is not the accounts".to_owned())?;
-    if !shape.is_object() {
-        return Err("that is not the accounts".into());
-    }
-    let _held = WRITING.held();
-    if stamp_of(read_text(root)?.as_deref()) != over {
-        return Err("stale".into());
-    }
-    made(root)?;
-    write_privately(&file(root), text.as_bytes())?;
-    Ok(stamp_of(Some(text)))
+    ACCOUNTS.update(root, |accounts| {
+        if stamped(accounts)?.stamp != over {
+            return Err("stale".into());
+        }
+        *accounts = next;
+        Ok(stamped(accounts)?.stamp)
+    })
 }
 #[cfg(desktop)]
 pub fn has_own_home(root: &Path, id: &str, kind: &str) -> Result<bool, String> {
     if !matches!(kind, "claude-code" | "codex" | "gemini-cli") {
         return Ok(false);
     }
-    let Some(text) = read_text(root)? else {
+    let kept = ACCOUNTS.read(root)?;
+    if kept.is_empty() {
         return Ok(false);
-    };
-    let kept: serde_json::Value =
-        serde_json::from_str(&text).map_err(|_| "the accounts cannot be read".to_owned())?;
-    let account = kept.get("accounts").and_then(serde_json::Value::as_array).and_then(|all| {
-        all.iter().find(|one| one.get("id").and_then(serde_json::Value::as_str) == Some(id))
-    });
+    }
+    let account = kept
+        .get("accounts")
+        .and_then(Value::as_array)
+        .and_then(|all| all.iter().find(|one| one.get("id").and_then(Value::as_str) == Some(id)));
     match account {
         None => Err(format!("{id} is not an account")),
-        Some(one) => Ok(one.get("kind").and_then(serde_json::Value::as_str) == Some(kind)
-            && one.get("own").and_then(serde_json::Value::as_bool) == Some(true)),
+        Some(one) => Ok(one.get("kind").and_then(Value::as_str) == Some(kind)
+            && one.get("own").and_then(Value::as_bool) == Some(true)),
     }
 }
 #[cfg(desktop)]
@@ -121,7 +107,19 @@ pub fn ai_accounts_write(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
+    #[test]
+    fn a_damaged_accounts_file_reads_as_none_kept_and_lies_beside_the_next_one() {
+        let root = folder("damaged");
+        fs::create_dir_all(&root).expect("made");
+        fs::write(root.join("accounts.json"), r#"{"accounts":[{"#).expect("cut short");
+        assert_eq!(read(&root).expect("read"), Kept { text: None, stamp: String::new() });
+        write(&root, r#"{"accounts":[]}"#, "").expect("written over nothing");
+        let copy = fs::read_to_string(root.join("accounts.unread.json")).expect("the copy");
+        assert_eq!(copy, r#"{"accounts":[{"#);
+        let _ = fs::remove_dir_all(&root);
+    }
     fn folder(name: &str) -> PathBuf {
         let dir =
             std::env::temp_dir().join(format!("orden-ai-accounts-{name}-{}", std::process::id()));

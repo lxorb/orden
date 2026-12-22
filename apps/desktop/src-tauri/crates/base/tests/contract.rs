@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc::channel;
 use std::sync::Mutex;
 
+use orden_base::kept::{Kept, Start};
 use orden_base::{carry, clock, invariant, labels, lane, one_app, paths, real, sent, Held as _};
 use tauri::ipc::InvokeBody;
 
@@ -46,6 +48,166 @@ fn a_whole_write_lands_whole() {
     let target = dir.path().join("a.json");
     paths::write_atomically(&target, b"{}").expect("written");
     assert_eq!(paths::at_most(&target, 16).expect("read"), Some(b"{}".to_vec()));
+}
+fn begun(start: Start, _: &Path) -> BTreeMap<String, u8> {
+    match start {
+        Start::Missing => BTreeMap::new(),
+        Start::Broken(aside) => {
+            BTreeMap::from([(aside.file_name().expect("a name").to_string_lossy().into(), 1)])
+        }
+    }
+}
+static COUNTS: Kept<BTreeMap<String, u8>> = Kept::new("counts.json", begun);
+fn counted(dir: &Path, name: &str) -> Result<(), String> {
+    COUNTS.update(dir, |counts| {
+        *counts.entry(name.to_owned()).or_default() += 1;
+        Ok(())
+    })
+}
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .expect("the folder")
+        .map(|one| one.expect("an entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+#[test]
+fn a_kept_file_is_missing_until_a_change_is_kept_and_a_refused_change_is_not() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let dir = dir.path().join("made");
+    assert_eq!(COUNTS.read(&dir), Ok(BTreeMap::new()));
+    assert!(!dir.exists());
+    counted(&dir, "a").expect("kept");
+    let refused: Result<(), String> = COUNTS.update(&dir, |counts| {
+        counts.clear();
+        Err("no".into())
+    });
+    assert!(refused.is_err());
+    counted(&dir, "a").expect("kept");
+    assert_eq!(COUNTS.read(&dir), Ok(BTreeMap::from([("a".to_owned(), 2)])));
+    assert_eq!(names(&dir), ["counts.json"]);
+}
+#[test]
+fn a_damaged_kept_file_is_copied_beside_it_once_and_begins_as_its_owner_says() {
+    let broken: [&[u8]; 5] = [b"not json", &[0xff, 0xfe], b"", b"{\"a\": 3", &[0; 40]];
+    for bytes in broken {
+        for reads_first in [true, false] {
+            let dir = tempfile::tempdir().expect("a folder");
+            let dir = dir.path();
+            std::fs::write(dir.join("counts.unread.json"), "an earlier one").expect("written");
+            std::fs::write(dir.join("counts.json"), bytes).expect("written");
+            let mut wanted = BTreeMap::from([("counts.unread 2.json".to_owned(), 1)]);
+            if reads_first {
+                assert_eq!(COUNTS.read(dir), Ok(wanted.clone()));
+            }
+            counted(dir, "a").expect("kept");
+            wanted.insert("a".to_owned(), 1);
+            assert_eq!(COUNTS.read(dir), Ok(wanted));
+            assert_eq!(names(dir), ["counts.json", "counts.unread 2.json", "counts.unread.json"]);
+            let copy = std::fs::read(dir.join("counts.unread 2.json")).expect("the copy");
+            assert_eq!(copy, bytes);
+            #[cfg(unix)]
+            for name in ["counts.json", "counts.unread 2.json"] {
+                use std::os::unix::fs::PermissionsExt as _;
+                let mode = std::fs::metadata(dir.join(name)).expect("there").permissions().mode();
+                assert_eq!(mode & 0o777, 0o600, "{name}");
+            }
+            std::fs::write(dir.join("other.json"), "{}").expect("written");
+            COUNTS.forget_copies(dir).expect("forgotten");
+            assert_eq!(names(dir), ["counts.json", "other.json"]);
+        }
+    }
+}
+#[test]
+fn a_kept_file_of_an_unknown_form_or_out_of_reach_is_refused_and_left_as_it_is() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let dir = dir.path();
+    let path = dir.join("counts.json");
+    let later = r#"{"a": "s3cret-value"}"#;
+    std::fs::write(&path, later).expect("written");
+    let why = COUNTS.read(dir).expect_err("refused");
+    assert!(!why.contains("s3cret"), "{why}");
+    assert_eq!(counted(dir, "a"), Err(why));
+    assert_eq!(std::fs::read_to_string(&path).expect("there"), later);
+    std::fs::remove_file(&path).expect("gone");
+    std::fs::create_dir(&path).expect("a folder in its place");
+    assert!(COUNTS.read(dir).is_err() && counted(dir, "a").is_err());
+    assert_eq!(names(dir), ["counts.json"]);
+}
+#[cfg(unix)]
+#[test]
+fn a_damaged_kept_file_that_cannot_be_copied_is_refused_and_left_as_it_is() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = tempfile::tempdir().expect("a folder");
+    let dir = dir.path();
+    std::fs::write(dir.join("counts.json"), "not json").expect("written");
+    let mode = |mode| {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).expect("mode");
+    };
+    mode(0o500);
+    let read = COUNTS.read(dir);
+    mode(0o700);
+    assert!(read.is_err());
+    assert_eq!(names(dir), ["counts.json"]);
+    assert_eq!(std::fs::read(dir.join("counts.json")).expect("there"), b"not json");
+}
+#[derive(serde::Deserialize)]
+struct Unwritten;
+impl serde::Serialize for Unwritten {
+    fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+        Err(serde::ser::Error::custom("not written"))
+    }
+}
+#[test]
+fn a_copy_goes_after_a_failed_beginning_only_while_the_damaged_file_is_as_it_was() {
+    static WHOLE: Kept<Unwritten> = Kept::new("one.json", |_, _| Unwritten);
+    static HALF: Kept<Unwritten> = Kept::new("one.json", |_, dir| {
+        std::fs::write(dir.join("one.json"), "half").expect("written over in place");
+        Unwritten
+    });
+    for (kept, left) in [(&WHOLE, &["one.json"][..]), (&HALF, &["one.json", "one.unread.json"])] {
+        let dir = tempfile::tempdir().expect("a folder");
+        std::fs::write(dir.path().join("one.json"), "not json").expect("written");
+        assert!(kept.read(dir.path()).is_err());
+        assert_eq!(names(dir.path()), left);
+        let last = dir.path().join(left[left.len() - 1]);
+        assert_eq!(std::fs::read(last).expect("the damaged words"), b"not json");
+    }
+}
+#[test]
+fn a_change_that_could_not_be_read_again_is_refused_and_not_written() {
+    #[derive(Default, serde::Serialize, serde::Deserialize)]
+    struct Even(#[serde(deserialize_with = "even")] u8);
+    fn even<'de, D: serde::Deserializer<'de>>(said: D) -> Result<u8, D::Error> {
+        let said: u8 = serde::Deserialize::deserialize(said)?;
+        if said.is_multiple_of(2) {
+            Ok(said)
+        } else {
+            Err(serde::de::Error::custom("odd"))
+        }
+    }
+    static EVEN: Kept<Even> = Kept::new("even.json", |_, _| Even::default());
+    let dir = tempfile::tempdir().expect("a folder");
+    let set = |to| {
+        EVEN.update(dir.path(), |kept| {
+            kept.0 = to;
+            Ok(())
+        })
+    };
+    set(2).expect("kept");
+    assert!(set(3).is_err());
+    assert_eq!(EVEN.read(dir.path()).map(|kept| kept.0), Ok(2));
+}
+#[test]
+fn changes_made_at_once_are_all_kept() {
+    let dir = tempfile::tempdir().expect("a folder");
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| (0..5).for_each(|_| counted(dir.path(), "a").expect("kept")));
+        }
+    });
+    assert_eq!(COUNTS.read(dir.path()), Ok(BTreeMap::from([("a".to_owned(), 40)])));
 }
 #[test]
 fn only_the_main_and_numbered_windows_hold_documents() {

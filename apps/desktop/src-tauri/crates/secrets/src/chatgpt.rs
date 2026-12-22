@@ -3,7 +3,7 @@ mod oauth;
 use orden_base::Held as _;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -44,22 +44,25 @@ fn installation_file(app: &AppHandle) -> Result<PathBuf, String> {
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     Ok(folder.join("chatgpt.json"))
 }
+fn known(
+    file: &Path,
+    secret: impl FnOnce() -> Result<Option<String>, String>,
+) -> Result<Option<Installation>, String> {
+    let read = |bytes: &[u8]| {
+        serde_json::from_slice::<Installation>(bytes).ok().filter(|found| !found.host.is_empty())
+    };
+    if let Some(found) = std::fs::read(file).ok().and_then(|bytes| read(&bytes)) {
+        return Ok(Some(found));
+    }
+    let found = secret()?.and_then(|text| read(text.as_bytes()));
+    if let Some(found) = &found {
+        let _ = std::fs::write(file, serde_json::to_vec(found).unwrap_or_default());
+    }
+    Ok(found)
+}
 fn installation(app: &AppHandle) -> Result<Installation, String> {
     let file = installation_file(app)?;
-    if let Some(found) = std::fs::read(&file)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Installation>(&bytes).ok())
-        .filter(|found| !found.host.is_empty())
-    {
-        return Ok(found);
-    }
-    if let Some(found) = crate::secrets::get(app, KEPT)
-        .ok()
-        .flatten()
-        .and_then(|text| serde_json::from_str::<Installation>(&text).ok())
-        .filter(|found| !found.host.is_empty())
-    {
-        let _ = std::fs::write(&file, serde_json::to_vec(&found).unwrap_or_default());
+    if let Some(found) = known(&file, || crate::secrets::get(app, KEPT))? {
         return Ok(found);
     }
     let mut random = [0_u8; 16];
@@ -266,7 +269,7 @@ pub async fn chatgpt_sign_out(webview: Webview) -> Result<(), String> {
     if let (Some(refresh), Some(client_id)) = (refresh_token(&app)?, found.client.clone()) {
         let _ = revoke(&refresh, &client_id).await;
     }
-    crate::secrets::delete(&app, REFRESH)?;
+    crate::secrets::delete_with_copies(&app, REFRESH)?;
     found.client = None;
     found.email = None;
     keep(&app, &found)
@@ -299,4 +302,21 @@ async fn revoke(refresh: &str, client_id: &str) -> Result<(), String> {
         .await
         .map_err(|error| error.to_string())?;
     Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::known;
+
+    #[test]
+    fn secrets_that_cannot_be_read_are_never_taken_for_an_account_that_is_not_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("chatgpt.json");
+        assert!(known(&file, || Ok(None)).unwrap().is_none());
+        assert_eq!(known(&file, || Err("locked".to_owned())).err().as_deref(), Some("locked"));
+        std::fs::write(&file, "{").unwrap();
+        assert!(known(&file, || Err("locked".to_owned())).is_err());
+        let found = known(&file, || Ok(Some(r#"{"host":"h"}"#.to_owned()))).unwrap().unwrap();
+        assert_eq!(found.host, "h");
+        assert_eq!(known(&file, || Err("locked".to_owned())).unwrap().unwrap().host, "h");
+    }
 }

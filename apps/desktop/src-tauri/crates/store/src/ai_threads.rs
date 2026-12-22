@@ -8,11 +8,21 @@ use serde_json::Value;
 use tauri::AppHandle;
 
 use crate::ai_accounts::ours;
+use orden_base::kept::Kept;
 use orden_base::paths::{made, write_privately};
 
 const MOST_BYTES: usize = 64 * 1024 * 1024;
 static LISTS: Mutex<()> = Mutex::new(());
-const LIST: &str = "index";
+static LIST: Kept<BTreeMap<String, Value>> = Kept::new("index.json", |_, dir| heads_in(dir));
+fn heads_in(dir: &Path) -> BTreeMap<String, Value> {
+    let head = |path: PathBuf| {
+        let id = thread_named(path.file_name()?.to_str()?.strip_suffix(".json")?).ok()?;
+        let mut head: Value = serde_json::from_slice(&fs::read(&path).ok()?).ok()?;
+        head.as_object_mut()?.remove("turns");
+        Some((id.to_owned(), head))
+    };
+    fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|one| head(one.path())).collect()
+}
 fn named(id: &str) -> Result<&str, String> {
     let fits = !id.is_empty()
         && id.len() <= 64
@@ -25,7 +35,7 @@ fn named(id: &str) -> Result<&str, String> {
 }
 fn thread_named(id: &str) -> Result<&str, String> {
     let id = named(id)?;
-    if id.eq_ignore_ascii_case(LIST) {
+    if id.eq_ignore_ascii_case("index") {
         return Err(format!("{id} is not an id"));
     }
     Ok(id)
@@ -36,19 +46,9 @@ fn root(app: &AppHandle) -> Result<PathBuf, String> {
 fn space_dir(root: &Path, space: &str) -> Result<PathBuf, String> {
     Ok(root.join(named(space)?))
 }
-fn read_list(dir: &Path) -> BTreeMap<String, Value> {
-    fs::read_to_string(dir.join(format!("{LIST}.json")))
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
-}
-fn write_list(dir: &Path, list: &BTreeMap<String, Value>) -> Result<(), String> {
-    let text = serde_json::to_string(list).map_err(|error| error.to_string())?;
-    write_privately(&dir.join(format!("{LIST}.json")), text.as_bytes())
-}
 pub fn list(root: &Path, space: &str) -> Result<Vec<Value>, String> {
     let dir = space_dir(root, space)?;
-    Ok(read_list(&dir).into_values().collect())
+    Ok(LIST.read(&dir)?.into_values().collect())
 }
 pub fn read(root: &Path, space: &str, id: &str) -> Result<Option<String>, String> {
     let path = space_dir(root, space)?.join(format!("{}.json", thread_named(id)?));
@@ -67,9 +67,10 @@ pub fn write(root: &Path, space: &str, id: &str, head: Value, body: &str) -> Res
     made(&dir)?;
     let _held = LISTS.held();
     write_privately(&dir.join(file), body.as_bytes())?;
-    let mut list = read_list(&dir);
-    list.insert(id.to_owned(), head);
-    write_list(&dir, &list)
+    LIST.update(&dir, |list| {
+        list.insert(id.to_owned(), head);
+        Ok(())
+    })
 }
 pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
     let dir = space_dir(root, space)?;
@@ -80,11 +81,13 @@ pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("could not delete that thread: {error}")),
     }
-    let mut list = read_list(&dir);
-    if list.remove(id).is_some() {
-        write_list(&dir, &list)?;
+    if !LIST.read(&dir)?.contains_key(id) {
+        return Ok(());
     }
-    Ok(())
+    LIST.update(&dir, |list| {
+        list.remove(id);
+        Ok(())
+    })
 }
 pub fn forget(root: &Path, space: &str) -> Result<(), String> {
     let dir = space_dir(root, space)?;
@@ -184,6 +187,27 @@ mod tests {
             .collect();
         assert_eq!(titles, ["Herons", "Egrets"]);
         assert!(list(&root, "space-2").expect("listed").is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_damaged_list_is_kept_aside_and_made_again_from_the_threads() {
+        let root = folder("damaged");
+        for id in ["t-1", "t-2"] {
+            let body = json!({"id": id, "title": "Herons", "turns": []}).to_string();
+            write(&root, "s", id, json!({"id": id}), &body).expect("written");
+        }
+        let path = root.join("s").join("index.json");
+        fs::write(&path, r#"{"t-1": {"id""#).expect("cut short");
+        write(&root, "s", "t-3", json!({"id": "t-3"}), "{}").expect("written");
+        let heads = list(&root, "s").expect("listed");
+        let line = |id: &str| json!({"id": id, "title": "Herons"});
+        assert_eq!(heads, [line("t-1"), line("t-2"), json!({"id": "t-3"})]);
+        let copy = root.join("s").join("index.unread.json");
+        assert_eq!(fs::read_to_string(copy).expect("the copy"), r#"{"t-1": {"id""#);
+        fs::write(&path, "[]").expect("another form");
+        write(&root, "s", "t-1", json!({}), "{}").expect_err("refused");
+        assert!(list(&root, "s").is_err());
+        assert_eq!(fs::read_to_string(&path).expect("left"), "[]");
         let _ = fs::remove_dir_all(&root);
     }
     #[test]

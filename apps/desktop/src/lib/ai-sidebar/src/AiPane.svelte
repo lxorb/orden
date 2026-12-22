@@ -5,7 +5,7 @@
   import { onMount } from 'svelte'
   import { accountName, vendorName, type Account, repeatable } from '../../ai-providers/src/api'
   import { vendorOf, AddAccount, FEATURES, ai, listModels } from '../../ai-providers/src/api'
-  import { forgetKey, hasKey } from '../../ai-providers/src/api'
+  import { forgetCopies, forgetKey, hasKey } from '../../ai-providers/src/api'
   import { writeKey, localCli, loadPlanRows } from '../../ai-providers/src/api'
   import { type LocalPlans, USAGE_EVERY, usage, type Weekly } from '../../ai-providers/src/api'
   import { vault, ProviderMark } from '../../ai-providers/src/api'
@@ -74,9 +74,12 @@
     return ''
   }
   async function drop(provider: Provider) {
-    await forgetKey(provider.id).catch((error: unknown) =>
-      said(provider)(message(error, 'that key could not be saved')),
-    )
+    try {
+      await forgetKey(provider.id)
+      await forgetCopies()
+    } catch (error) {
+      said(provider)(message(error, 'that key could not be saved'))
+    }
     await look(provider.id)
   }
   async function refresh(provider: Provider) {

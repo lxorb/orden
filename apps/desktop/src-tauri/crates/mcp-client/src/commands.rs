@@ -6,15 +6,14 @@ use tauri::{AppHandle, Emitter as _};
 
 use crate::hub::{Host, Hub};
 use crate::import;
-use crate::kept;
 use crate::types::{Found, Permission, Pick, Secrets, Server, ServerView, State};
 
 pub const EVENT: &str = "orden://mcp";
 static HUB: OnceLock<Arc<Hub>> = OnceLock::new();
 struct Kept(AppHandle);
 impl Host for Kept {
-    fn file(&self) -> Result<PathBuf, String> {
-        Ok(orden_base::paths::data_dir(&self.0)?.join(kept::FILE))
+    fn folder(&self) -> Result<PathBuf, String> {
+        orden_base::paths::data_dir(&self.0)
     }
     fn secret(&self, name: &str) -> Result<Option<String>, String> {
         orden_secrets::secrets::secret_read(self.0.clone(), name.to_owned())
@@ -28,6 +27,9 @@ impl Host for Kept {
             ),
             None => orden_secrets::secrets::secret_forget(self.0.clone(), name.to_owned()),
         }
+    }
+    fn forget_copies(&self) -> Result<(), String> {
+        orden_secrets::secrets::secret_copies_forget(self.0.clone())
     }
     fn said(&self, id: &str, state: State) {
         let _ = self.0.emit(EVENT, serde_json::json!({ "id": id, "state": state }));
