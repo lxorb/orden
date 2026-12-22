@@ -9,6 +9,7 @@ import {
   Transaction,
 } from '@codemirror/state'
 import { closeHoverTooltips, type Command, type EditorView, hasHoverTooltips } from '@codemirror/view'
+import { cellsOf } from '@orden/markdown/table-row'
 import { type LinkParts, linkPartsAt } from '../link-edit'
 import { linkOpener, MAC, modifier } from '../links'
 import { followFootnote, footnoteRef } from '../live-preview/footnotes'
@@ -1374,10 +1375,7 @@ function around(row: number, rows: number): { from: number; to: number } {
 }
 function headerOf(text: string): string {
   const [first = ''] = text.split('\n', 1)
-  return first
-    .trim()
-    .replace(/^\||\|$/g, '')
-    .split('|')
+  return cellsOf(first.trim().replace(/^\||\|$/g, ''))
     .map((cell) => cell.trim())
     .join('|')
 }

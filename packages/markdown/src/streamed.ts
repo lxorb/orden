@@ -7,6 +7,7 @@ export class TexDelimiters {
   #code = 0
   #maths: Maths = null
   #fresh = true
+  #row = false
   #words = false
   #last = '\n'
   #breakNext = false
@@ -76,6 +77,7 @@ export class TexDelimiters {
         const from = at + lead
         if (from === text.length && !final) break reading
         const mark = text.charAt(from)
+        this.#row = mark === '|'
         if (mark === '`' || mark === '~') {
           const to = run(from)
           if (to === text.length && !final) break reading
@@ -161,7 +163,7 @@ export class TexDelimiters {
         continue
       }
       if (one !== '>' && !BLANK.test(one)) this.#words = true
-      write(one)
+      write(one === '|' && this.#row && this.#maths === 'inline' ? '\\|' : one)
       at++
     }
     this.#rest = text.slice(at)

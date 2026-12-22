@@ -6,9 +6,11 @@ import { CodeBlocks, WORDS } from './fences'
 import { highlightTone, readHighlight } from './highlights'
 import { escape, fragment } from './html'
 import { firstStart, lineStart, matchesAt } from './starts'
-import { DISPLAY_IN_LINE, IN_LINE, tablesKeepMaths } from './table-row'
+import { tablesByCell } from './table-row'
 import { remembering, WORTH_REMEMBERING } from './tags'
 
+const DISPLAY_IN_LINE = /^\$\$(?![\s$])((?:\\[^\n]|[^\\\n$]|\$(?!\$))+?)(?<!\s)\$\$/
+const IN_LINE = /^\$(?!\s)((?:\\.|[^$\\])+?)(?<!\s)\$(?!\d)/
 const ESCAPED_IN_ERROR: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
 const TEX_LABEL = /\\label\s*\{[^}]*\}/g
 const MATHS_KEPT = 4000
@@ -148,7 +150,7 @@ function drawing(token: Tokens.Generic, own: boolean): string {
   return `<${tag} class="${named}" data-tex="${escape(tex)}">${math(tex, display, own)}</${tag}>`
 }
 export const maths: MarkedExtension = remembering({
-  tokenizer: tablesKeepMaths,
+  tokenizer: tablesByCell,
   extensions: [
     {
       ...blockMath,
