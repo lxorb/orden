@@ -1,38 +1,29 @@
 import { isMarkdownPath, relativeTo } from '../../platform/src/api'
-import { lineStarts } from '@orden/scan/search/lines'
-import { type Hit, Matcher, shownLine } from '@orden/scan/search/match'
+import { type Hit, Matcher } from '@orden/scan/search/match'
 import { aKindOfLine, type Query, type Unit } from '@orden/scan/search/query'
 import { type Change, changeOf, replaceIn } from '@orden/scan/search/replace'
 
-function hitsPerNote(hits: readonly Hit[]): Map<string, Hit[]> {
+function grouped(hits: readonly Hit[], by: 'path' | 'text'): Map<string, Hit[]> {
   const out = new Map<string, Hit[]>()
   for (const hit of hits) {
-    const held = out.get(hit.path)
+    const held = out.get(hit[by])
     if (held) held.push(hit)
-    else out.set(hit.path, [hit])
+    else out.set(hit[by], [hit])
   }
   return out
 }
-function linesNow(body: string, hits: readonly Hit[]): Set<number> {
-  const starts = lineStarts(body)
-  const says = (line: number) => {
-    const from = starts[line]
-    if (from === undefined) return null
-    const next = starts[line + 1]
-    return shownLine(body.slice(from, next === undefined ? body.length : next - 1))
-  }
+const linesOf = (hits: readonly Hit[] = []) => new Set(hits.map((hit) => hit.line))
+function linesNow(now: readonly Hit[], chosen: readonly Hit[], leftOut: readonly Hit[]): Set<number> {
+  const said = grouped(now, 'text')
+  const spared = grouped(leftOut, 'text')
   const out = new Set<number>()
-  for (const hit of hits) {
-    for (let distance = 0; distance < starts.length; distance++) {
-      if (says(hit.line - distance) === hit.text) {
-        out.add(hit.line - distance)
-        break
-      }
-      if (distance && says(hit.line + distance) === hit.text) {
-        out.add(hit.line + distance)
-        break
-      }
-    }
+  for (const [text, held] of grouped(chosen, 'text')) {
+    const here = linesOf(said.get(text))
+    const wanted = linesOf(held)
+    const twins = linesOf(spared.get(text))
+    const still = [...wanted, ...twins].every((line) => here.has(line))
+    const told = twins.size ? still && here.size === wanted.size + twins.size : still || here.size <= wanted.size
+    if (told) for (const line of still ? wanted : here) out.add(line)
   }
   return out
 }
@@ -65,21 +56,26 @@ const oneLine = (unit: Unit): boolean => unit === 'line' || aKindOfLine(unit)
 export async function changesFor(
   query: Query,
   hits: readonly Hit[],
+  leftOut: readonly Hit[],
   replacement: string,
   root: string,
   textOf: (path: string) => Promise<string | null>,
 ): Promise<Change[]> {
   const matcher = new Matcher(phrased(query))
+  const reader = new Matcher(query)
   const out: Change[] = []
-  for (const [path, held] of hitsPerNote(hits)) {
+  for (const [path, held] of grouped(hits, 'path')) {
     if (!isMarkdownPath(path)) continue
     const before = await textOf(path)
     if (before === null) continue
     const relative = relativeTo(root, path)
     const name = relative.split('/').pop() ?? relative
-    const spans = matcher.spans({ path, relative, name, body: before })
+    const note = { path, relative, name, body: before }
+    const spans = matcher.spans(note)
     if (!spans) continue
-    const edits = replaceIn(before, spans, linesNow(before, held), replacement)
+    const spared = leftOut.filter((hit) => hit.path === path)
+    const lines = linesNow(reader.hits(note, Infinity), held, spared)
+    const edits = replaceIn(before, spans, lines, replacement)
     if (edits) out.push(changeOf(path, before, edits))
   }
   return out

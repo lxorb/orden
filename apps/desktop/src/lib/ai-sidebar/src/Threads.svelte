@@ -9,7 +9,7 @@
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { agentMarks } from '../../workspace/src/api'
-  import { menu, scrollbar, Unloaded } from '../../ui-kit/src/api'
+  import { Lit, menu, scrollbar, Unloaded } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -22,7 +22,6 @@
 
   const { rail = false, quiet = false }: { rail?: boolean; quiet?: boolean } = $props()
   let field = $state<HTMLInputElement>()
-  let lit = $state(-1)
   function matches(one: ThreadHead, words: string[]): boolean {
     const text = `${one.title} ${one.words} ${one.model}`.toLowerCase()
     return words.every((word) => text.includes(word))
@@ -43,6 +42,10 @@
   const shownArchived = $derived(archivedShown ? archived : [])
   const shownEarlier = $derived(earlierShown ? before : [])
   const rows = $derived([...active, ...shownArchived, ...shownEarlier])
+  const lit = new Lit(
+    () => rows,
+    (one) => one.id,
+  )
   let upper = $state<{ reach: (index: number) => void }>()
   let lower = $state<{ reach: (index: number) => void }>()
   let oldest = $state<{ reach: (index: number) => void }>()
@@ -51,10 +54,6 @@
     else if (index < active.length + shownArchived.length) lower?.reach(index - active.length)
     else oldest?.reach(index - active.length - shownArchived.length)
   }
-  $effect(() => {
-    const last = Math.max(0, rows.length - 1)
-    if (untrack(() => lit) > last) lit = last
-  })
   $effect(() => {
     if (!rail && !untrack(() => quiet)) requestAnimationFrame(() => field?.focus())
   })
@@ -79,21 +78,18 @@
     else chat.archive(one.id)
   }
   function onKey(event: KeyboardEvent) {
-    const one = rows[lit]
+    const one = lit.row
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      const from = lit < 0 ? (step === 1 ? -1 : 0) : lit
-      lit = (from + step + rows.length) % Math.max(1, rows.length)
-      reach(lit)
+      lit.step(event.key)
+      reach(lit.at)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const chosen = one ?? rows[0]
+      const chosen = lit.chosen ? one : rows[0]
       if (chosen) void chat.openThread(chosen.id)
     } else if (event.key === 'Delete' && one && !deletesTyped(event.currentTarget as HTMLInputElement)) {
       event.preventDefault()
-      if (event.shiftKey) void chat.remove(one.id)
-      else toggleArchived(one)
+      void lit.past(() => (event.shiftKey ? chat.remove(one.id) : toggleArchived(one)))
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -110,9 +106,9 @@
     state={stateIn(one)}
     unread={chat.unread.has(one.id)}
     open={one.id === chat.head?.id}
-    lit={index === lit}
+    lit={index === lit.at}
     role="option"
-    onpoint={() => (lit = index)}
+    onpoint={() => lit.set(index)}
     onopen={() => void chat.openThread(one.id)}
     onpin={() => void chat.pin(one.id, !one.pinned)}
     onarchive={() => toggleArchived(one)}
@@ -155,11 +151,11 @@
         placeholder="Search chats"
         aria-label="Search chats"
         onkeydown={onKey}
-        oninput={() => (lit = 0)}
+        oninput={() => lit.set(0)}
       />
     </div>
   </div>
-  <ul class="list" role="listbox" use:scrollbar onpointerleave={() => (lit = -1)}>
+  <ul class="list" role="listbox" use:scrollbar onpointerleave={() => lit.set(-1)}>
     {#if agentMarks.heard && !chat.listQuery}
       {#await agentRows() then AgentRows}
         <AgentRows

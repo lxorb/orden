@@ -1,4 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte'
+import { fromStore, writable } from 'svelte/store'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const panel = vi.hoisted(() => ({
@@ -71,4 +72,22 @@ describe('the chats beside a chat (#2413)', () => {
     expect(lit()).toHaveLength(1)
     expect(lit()[0]).toContain('Gey')
   })
+})
+test('Enter opens the chat that is lit though another chat moved above it, and nothing once it is gone', () => {
+  const store = writable([listed('Gey', 3), listed('Garden', 2), listed('Herons', 1)])
+  const read = fromStore(store)
+  Object.defineProperty(panel, 'heads', { get: () => read.current })
+  const heads = (next: ReturnType<typeof listed>[]) => {
+    store.set(next)
+    flushSync()
+  }
+  const { field } = rail()
+  key(field, 'ArrowDown')
+  key(field, 'ArrowDown')
+  heads([listed('Herons', 4), listed('Gey', 3), listed('Garden', 2)])
+  key(field, 'Enter')
+  expect(panel.openThread.mock.calls).toEqual([['Garden']])
+  heads([listed('Herons', 4), listed('Gey', 3)])
+  key(field, 'Enter')
+  expect(panel.openThread).toHaveBeenCalledTimes(1)
 })

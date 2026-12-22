@@ -37,17 +37,18 @@
       problem = String(error)
     })
   }
-  let dragging = $state<number | null>(null)
+  let dragging = $state<string | null>(null)
   let dropAt = $state<number | null>(null)
   function over(event: DragEvent, at: number) {
-    if (dragging === null || dragging === at) return
+    if (dragging === null || dragging === remote.hosts[at]?.id) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
     dropAt = at
   }
   function dropped(event: DragEvent, at: number) {
     event.preventDefault()
-    if (dragging !== null) move(dragging, at)
+    const from = remote.hosts.findIndex((one) => one.id === dragging)
+    if (from !== -1) move(from, at)
     dragging = null
     dropAt = null
   }
@@ -72,7 +73,7 @@
               draggable={!viewport.touch}
               ondragstart={(event) => {
                 event.dataTransfer?.setData('text/plain', one.id)
-                dragging = at
+                dragging = one.id
               }}
               use:dropOver={(event) => over(event, at)}
               ondragleave={() => (dropAt = null)}

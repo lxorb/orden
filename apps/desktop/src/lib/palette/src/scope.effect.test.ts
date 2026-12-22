@@ -234,3 +234,41 @@ describe('another space', () => {
     expect(input.value).toBe('')
   })
 })
+describe('the row that is lit', () => {
+  const lit = () => target.querySelector('.is-lit .orden-row-label')?.textContent ?? null
+  const press = (key: string) => {
+    target.querySelector('input')?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    flushSync()
+  }
+  test('stays lit when the list changes under it, and Enter opens nothing once it is gone', () => {
+    shown()
+    typed('Mountain')
+    press('ArrowDown')
+    const chosen = lit()
+    const held = workspace.tabs.find((one) => one.shown === chosen)
+    expect(held).toBeDefined()
+    workspace.openBlank('Mountain', '# Mountain')
+    flushSync()
+    expect(rows()[1]?.label).not.toBe(chosen)
+    expect(lit()).toBe(chosen)
+    workspace.tabs = workspace.tabs.filter((one) => one !== held)
+    flushSync()
+    expect(rows().length).toBeGreaterThan(1)
+    expect(lit()).toBeNull()
+    const active = workspace.activeTabId
+    press('Enter')
+    expect(target.querySelector('input')).not.toBeNull()
+    expect(workspace.activeTabId).toBe(active)
+    press('ArrowDown')
+    expect(lit()).toBe(rows()[0]?.label)
+  })
+  test('the one lit first stays lit though a better one comes in above it', () => {
+    shown()
+    typed('Mountain')
+    const first = lit()
+    workspace.openBlank('Mountain', '# Mountain')
+    flushSync()
+    expect(rows()[0]?.label).toBe('Mountain')
+    expect(lit()).toBe(first)
+  })
+})

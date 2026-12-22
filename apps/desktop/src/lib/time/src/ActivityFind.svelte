@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import ActivityMark from './ActivityMark.svelte'
   import { accentIdFor } from '../../theme/src/api'
+  import { Lit } from '../../ui-kit/src/api'
   import { activityName } from './records'
   import { time } from './time.svelte'
 
@@ -21,7 +22,6 @@
     onescape: () => void
   } = $props()
   let typed = $state('')
-  let lit = $state(0)
   let field = $state<HTMLInputElement | null>(null)
   const needle = $derived(typed.trim().toLocaleLowerCase())
   const shown = $derived.by(() => {
@@ -35,13 +35,18 @@
     const wanted = said.toLocaleLowerCase()
     return said && !time.activities.some((one) => one.name.toLocaleLowerCase() === wanted) ? said : null
   })
-  const rows = $derived(shown.length + (fresh ? 1 : 0))
+  const NEW = ''
+  const rows = $derived([...shown.map((one) => one.id), ...(fresh ? [NEW] : [])])
+  const lit = new Lit(() => rows, String)
+  $effect(() => {
+    if (rows.length && !lit.chosen) untrack(() => lit.set(0))
+  })
   $effect(() => {
     if (focus) void tick().then(() => field?.focus())
   })
   function pick(id: string) {
     typed = ''
-    lit = 0
+    lit.set(0)
     onpick(id)
   }
   function create() {
@@ -56,12 +61,11 @@
       else onescape()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      lit = Math.max(0, Math.min(rows - 1, lit + (event.key === 'ArrowDown' ? 1 : -1)))
+      lit.set(Math.max(0, Math.min(rows.length - 1, lit.at + (event.key === 'ArrowDown' ? 1 : -1))))
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      const one = shown[lit] ?? (fresh ? null : shown[0])
-      if (one) pick(one.id)
-      else create()
+      if (lit.row === NEW) create()
+      else if (lit.row !== undefined) pick(lit.row)
     }
   }
 </script>
@@ -76,7 +80,7 @@
     type="search"
     aria-label="Find an activity"
     {placeholder}
-    oninput={() => (lit = 0)}
+    oninput={() => lit.set(0)}
     {onkeydown}
   />
 </label>
@@ -87,8 +91,8 @@
     aria-selected={one.id === chosen}
     class="orden-row is-short"
     class:is-on={one.id === chosen}
-    class:lit={index === lit && (needle !== '' || focus)}
-    onpointermove={() => (lit = index)}
+    class:lit={lit.row === one.id && (needle !== '' || focus)}
+    onpointermove={() => lit.set(index)}
     onclick={() => pick(one.id)}
   >
     <ActivityMark activity={one.id} size={16} />
@@ -101,9 +105,9 @@
     role="option"
     aria-selected="false"
     class="orden-row is-short create"
-    class:lit={lit === shown.length}
+    class:lit={lit.row === NEW}
     data-time-create
-    onpointermove={() => (lit = shown.length)}
+    onpointermove={() => lit.set(shown.length)}
     onclick={create}
   >
     <span class="plus" aria-hidden="true">+</span>

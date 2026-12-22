@@ -4,9 +4,10 @@
   import Mic from 'lucide/dist/esm/icons/mic.mjs'
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
   import Slash from 'lucide/dist/esm/icons/slash.mjs'
+  import { untrack } from 'svelte'
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
-  import { Facts, Cross, DIVIDER, menu, overlays } from '../../ui-kit/src/api'
+  import { Facts, Cross, DIVIDER, Lit, menu, overlays } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import { region, dur, fly, samePath, withinSpace } from '../../platform/src/api'
   import { chooseFiles, longPaste } from '../../ui-controls/src/api'
@@ -37,7 +38,6 @@
 
   let field = $state<HTMLTextAreaElement>()
   let caret = $state(0)
-  let lit = $state(0)
   let hushed = $state('')
   let commands = $state<readonly PanelCommand[]>([])
   const here = hostHere()
@@ -147,10 +147,15 @@
       ...(one.kind === 'note' ? { hint: folderIn(one.id) } : {}),
     }))
   })
+  const lit = new Lit(
+    () => rows,
+    (one) => one.key,
+  )
+  const listing = $derived(rows.length > 0)
   const follows = (..._values: unknown[]) => undefined
   $effect(() => {
-    follows(rows)
-    lit = 0
+    follows(slash, mention?.from, mention?.query, listing)
+    untrack(() => lit.set(0))
   })
   function folderIn(path: string): string {
     const inside = root ? withinSpace(root, path) : null
@@ -231,12 +236,12 @@
     if (rows.length) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
-        lit = (lit + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
+        lit.step(event.key)
         return
       }
       if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
         event.preventDefault()
-        pick(lit, event.key === 'Tab')
+        pick(lit.at, event.key === 'Tab')
         return
       }
       if (event.key === 'Escape') {
@@ -468,9 +473,9 @@
       {#if rows.length}
         <Suggest
           {rows}
-          active={lit}
+          active={lit.at}
           onpick={(index: number) => pick(index)}
-          onlight={(index: number) => (lit = index)}
+          onlight={(index: number) => lit.set(index)}
         />
       {/if}
       <!-- svelte-ignore a11y_click_events_have_key_events -->

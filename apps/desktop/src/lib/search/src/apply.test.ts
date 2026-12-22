@@ -24,8 +24,8 @@ const hit = (path: string, line: number, text?: string): Hit => ({
   text: text ?? (NOTES[path]?.split('\n')[line] ?? '').trim(),
   ranges: [],
 })
-const changes = (query: string, hits: Hit[], replacement: string) =>
-  changesFor(parseQuery(query), hits, replacement, ROOT, textOf)
+const changes = (query: string, hits: Hit[], replacement: string, leftOut: Hit[] = []) =>
+  changesFor(parseQuery(query), hits, leftOut, replacement, ROOT, textOf)
 describe('what a replacement would do', () => {
   test('replaces several words typed together as the words they make, not one by one', async () => {
     const made = await changes('quarterly plan', [hit('/space/Plan.md', 0), hit('/space/Plan.md', 1)], 'annual plan')
@@ -70,6 +70,27 @@ describe('what a replacement would do', () => {
     const made = await changes('alpha', [hit('/space/Work/One.md', 0), hit('/space/Work/One.md', 2)], 'gamma')
     expect(made).toHaveLength(1)
     expect(made[0]?.after).toBe('gamma here\nbeta there\ngamma again\n')
+  })
+  describe('of lines that say the same', () => {
+    const PATH = '/space/Twins.md'
+    const same = (...lines: number[]) => lines.map((line) => hit(PATH, line, 'tulip'))
+    const after = async (body: string, chosen: number[], leftOut: number[] = []) => {
+      NOTES[PATH] = body
+      return (await changes('tulip', same(...chosen), 'rose', same(...leftOut)))[0]?.after ?? body
+    }
+    test('changes the ones ticked while each is where it was read', async () => {
+      expect(await after('tulip\nx\ntulip', [2], [0])).toBe('tulip\nx\nrose')
+    })
+    test('follows them when all were ticked and they moved', async () => {
+      expect(await after('new\ntulip\ntulip', [0, 1])).toBe('new\nrose\nrose')
+    })
+    test.each([
+      ['the one left out is gone or is the one still there', 'x\ntulip', [1], [0]],
+      ['another came between them', 'tulip\ntulip\ntulip', [1], [0]],
+      ['the only one moved and another came', 'x\ntulip\ntulip', [0], []],
+    ])('changes none when %s', async (_why, body, chosen, leftOut) => {
+      expect(await after(body, chosen, leftOut)).toBe(body)
+    })
   })
   test('leaves the lines nobody ticked alone', async () => {
     const made = await changes('alpha', [hit('/space/Work/One.md', 2)], 'gamma')

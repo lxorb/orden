@@ -117,3 +117,11 @@ test('a replacement that fails shows its lines again', async () => {
   expect(search.running).toBe(false)
   expect(ticked()).toEqual([0, 2])
 })
+test('of two lines that say the same, none is changed when the note moved them and one was left out', async () => {
+  lines = ['tulip', 'tulip', 'tulip three']
+  await searched('tulip')
+  toggle(0)
+  lines = ['a new first line', ...lines]
+  await search.replace()
+  expect(lines).toEqual(['a new first line', 'tulip', 'tulip', 'rose three'])
+})

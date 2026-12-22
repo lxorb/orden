@@ -1,10 +1,12 @@
 <script lang="ts">
   import { protection } from '../../../protect/src/api'
+  import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
+  import { Lit } from '../../../ui-kit/src/api'
   import { dur, slide, insideSpace } from '../../../platform/src/api'
   import { workspace } from '../../../workspace/src/api'
   import type { Thread } from '../../../ai-providers/src/api'
-  import type { Change, NoteChanges, FileChange } from '../chat-parts'
+  import type { NoteChanges, FileChange } from '../chat-parts'
   import { review } from '../chat-parts'
   import Tally from './Tally.svelte'
   import { snippetOf, titleOf } from './words'
@@ -22,10 +24,13 @@
     if (root) void workspace.open(insideSpace(root, file.path))
   }
   const rows = $derived(notes.flatMap((note) => note.changes))
-  let lit = $state(0)
+  const lit = new Lit(
+    () => rows,
+    (one) => one.id,
+  )
   let list = $state<HTMLElement>()
   $effect(() => {
-    if (lit >= rows.length) lit = Math.max(0, rows.length - 1)
+    if (rows.length && !lit.chosen) untrack(() => lit.set(0))
   })
   $effect(() => {
     if (!open) return
@@ -34,20 +39,17 @@
     return () => clearTimeout(shown)
   })
   function keys(event: KeyboardEvent) {
-    const change = rows[lit]
+    const change = lit.row
     const key = event.key.toLowerCase()
-    if (key === 'j' || key === 'arrowdown') lit = Math.min(rows.length - 1, lit + 1)
-    else if (key === 'k' || key === 'arrowup') lit = Math.max(0, lit - 1)
-    else if (key === 'y' && change) review.keep([change])
-    else if (key === 'n' && change) void review.undo([change])
+    if (key === 'j' || key === 'arrowdown') lit.set(Math.min(rows.length - 1, lit.at + 1))
+    else if (key === 'k' || key === 'arrowup') lit.set(Math.max(0, lit.at - 1))
+    else if (key === 'y' && change) void lit.past(() => review.keep([change]))
+    else if (key === 'n' && change) void lit.past(() => review.undo([change]))
     else if (key === 'enter' && change) void review.show(change)
     else if (key === 'escape') review.listing = null
     else return
     event.preventDefault()
     event.stopPropagation()
-  }
-  function litOf(change: Change): boolean {
-    return rows[lit]?.id === change.id
   }
 </script>
 
@@ -69,9 +71,9 @@
         <div class="line change" transition:slide={{ duration: dur(150), easing: cubicOut }}>
           <button
             class="orden-row is-short name"
-            class:is-on={litOf(change)}
+            class:is-on={lit.row === change}
             onclick={() => {
-              lit = rows.indexOf(change)
+              lit.set(rows.indexOf(change))
               void review.show(change)
             }}
           >

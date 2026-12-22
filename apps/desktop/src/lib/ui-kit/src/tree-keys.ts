@@ -1,4 +1,4 @@
-import { stepped } from './step'
+import { stepped } from './lit.svelte'
 
 export interface TreeRow {
   path: string

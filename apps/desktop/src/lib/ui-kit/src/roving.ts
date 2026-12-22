@@ -2,7 +2,7 @@ import { focusEditorRegion } from '@orden/contracts'
 import { chorded } from './keys'
 import { spelled, type Spelling } from './list-keys'
 import { overlays } from './overlays'
-import { stepped } from './step'
+import { stepped } from './lit.svelte'
 
 interface LongList {
   count: () => number

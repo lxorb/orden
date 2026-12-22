@@ -37,7 +37,7 @@ export interface Hit {
   score?: number
 }
 const LINE = 200
-export const shownLine = (raw: string): string => Array.from(raw.trim()).slice(0, LINE).join('')
+const shownLine = (raw: string): string => Array.from(raw.trim()).slice(0, LINE).join('')
 export const shownWhole = (text: string): boolean => Array.from(text).length < LINE
 const HEADING = /^ {0,3}#{1,6}(\s|$)/
 export interface Work {

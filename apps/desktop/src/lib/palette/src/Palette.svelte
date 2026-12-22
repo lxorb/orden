@@ -8,6 +8,7 @@
     UnsavedDot,
     viewport,
     scrollbar,
+    Lit,
   } from '../../ui-kit/src/api'
   import { tick, untrack } from 'svelte'
   import { Caps } from '../../keytip/src/api'
@@ -25,7 +26,7 @@
   import { links } from '../../link-index/src/api'
   import { shownName } from '../../platform/src/api'
   import { browse, RECENT } from './browse'
-  import { candidates, headingCandidates, resting, rowKey, type World } from './kinds'
+  import { candidates, headingCandidates, resting, rowKey, litName, type World } from './kinds'
   import { lineAsked, modeOf } from './mode'
   import { choose, type Hands } from './choose'
   import { makeable, typedAddress, withOffers } from './offers'
@@ -63,7 +64,6 @@
   } = $props()
   /* eslint-enable prefer-const */
   let query = $state('')
-  let cursor = $state(0)
   let input = $state<HTMLInputElement>()
   const asked = $derived(modeOf(query))
   const mode = $derived(asked.mode)
@@ -192,6 +192,7 @@
     return withOffers(ranked(term, [...offered, ...headingRows]), term, address, makes)
   })
   const results = $derived(browsed ? listed : distinct(listed, shownAs))
+  const lit = new Lit(() => results, litName)
   const spaceWith = (id: string | null) => workspace.spaces.find((one) => one.id === id) ?? null
   const spaceAt = (path: string) => {
     const root = workspace.rootHolding(path)
@@ -274,10 +275,12 @@
     return tab !== undefined && (isDraft(tab.note) || pageLock.strayed(tab))
   }
   const follows = (_value: unknown) => undefined
+  const listing = $derived(open && results.length > 0)
   $effect(() => {
     follows(term)
     follows(mode)
-    cursor = 0
+    follows(listing)
+    untrack(() => lit.set(0))
   })
   $effect(() => {
     if (!open) return
@@ -295,7 +298,7 @@
   })
   let list = $state<HTMLElement>()
   $effect(() => {
-    follows(cursor)
+    follows(lit.at)
     list?.querySelector('.orden-row.is-lit')?.scrollIntoView({ block: 'nearest' })
   })
   let trying = false
@@ -311,7 +314,7 @@
     }
   }
   $effect(() => {
-    const row = open ? results[cursor] : undefined
+    const row = open ? lit.row : undefined
     untrack(() => wear(row))
   })
   const opensTab = (row: Row) =>
@@ -355,9 +358,7 @@
     if (row.kind === 'command') typeAhead.hold(input ?? null)
     dismiss()
   }
-  function forget(row: Row) {
-    const key = rowKey(row)
-    if (!key) return
+  function forget(row: Row, key: string) {
     frecency.forget(key)
     if (row.kind === 'note') workspace.device.unremember(row.entry.path)
     if (row.kind === 'tab' && row.tab.path) workspace.device.unremember(row.tab.path)
@@ -388,25 +389,24 @@
     }
     if (event.key === 'ArrowDown' || (event.key === 'n' && event.ctrlKey)) {
       spend(event)
-      cursor = (cursor + 1) % Math.max(results.length, 1)
+      lit.step('ArrowDown')
       return
     }
     if (event.key === 'ArrowUp' || (event.key === 'p' && event.ctrlKey)) {
       spend(event)
-      cursor = (cursor - 1 + results.length) % Math.max(results.length, 1)
+      lit.step('ArrowUp')
       return
     }
     if ((event.key === 'Home' || event.key === 'End') && (event.ctrlKey || event.metaKey)) {
       spend(event)
-      cursor = event.key === 'Home' ? 0 : Math.max(results.length - 1, 0)
+      lit.set(event.key === 'Home' ? 0 : results.length - 1)
       return
     }
     if (event.key === 'Delete' && event.shiftKey) {
-      const chosen = results[cursor]
-      if (chosen) {
-        spend(event)
-        forget(chosen)
-      }
+      const chosen = lit.row
+      const key = chosen && rowKey(chosen)
+      if (chosen) spend(event)
+      if (key) void lit.past(() => forget(chosen, key))
       return
     }
     if (event.key !== 'Enter') return
@@ -415,7 +415,7 @@
       pick({ kind: 'make', make: makes })
       return
     }
-    const chosen = results[cursor]
+    const chosen = lit.row
     if (chosen) {
       spend(event)
       pick(chosen, event)
@@ -450,7 +450,7 @@
         role="combobox"
         aria-expanded={results.length > 0}
         aria-controls="orden-palette-list"
-        aria-activedescendant={results.length ? `orden-palette-${cursor}` : undefined}
+        aria-activedescendant={lit.row ? `orden-palette-${lit.at}` : undefined}
         aria-label="Search notes and commands"
       />
       {#if spaced}
@@ -487,12 +487,12 @@
               id="orden-palette-{index}"
               role="option"
               tabindex="-1"
-              aria-selected={index === cursor}
+              aria-selected={index === lit.at}
               aria-disabled={dimmed(row) ? 'true' : undefined}
-              class:is-lit={index === cursor}
+              class:is-lit={index === lit.at}
               class:dim={dimmed(row)}
               style:--depth={row.kind === 'place' ? row.depth : 0}
-              onmousemove={() => (cursor = index)}
+              onmousemove={() => lit.set(index)}
               onclick={(event) => pick(row, event)}
               use:middleOpens={(event) => opensTab(row) && pick(row, event)}
             >

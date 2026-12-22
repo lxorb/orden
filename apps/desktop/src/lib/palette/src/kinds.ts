@@ -66,6 +66,11 @@ export function rowKey(row: Row): string | null {
       return null
   }
 }
+export function litName(row: Row): string {
+  if (row.kind === 'tab') return `tab:${row.tab.id}`
+  if (row.kind === 'place') return `place:${row.line}:${row.text}`
+  return `${row.kind} ${rowKey(row) ?? ''}`
+}
 interface Readings {
   names?: readonly string[]
   also?: readonly string[]

@@ -1,5 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { fromStore, writable } from 'svelte/store'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { sidebarParts } from '../../../ai-chat/src/api'
 
 const { workspace } = await import('../../../workspace/src/api')
 const { unlocks } = await import('../../../protect/src/unlocked.svelte')
@@ -49,4 +51,43 @@ describe('an agent change to a protected note', () => {
     void unmount(shown)
     target.remove()
   })
+})
+test('y and n answer the change that is lit though the agent made another above it', async () => {
+  const note = (...ids: string[]) => [
+    { agent: 'claude', path: NOTE, added: 1, removed: 0, changes: ids.map((id) => ({ ...change, id })) },
+  ]
+  const store = writable(note('one', 'two'))
+  const read = fromStore(store)
+  const { review } = await sidebarParts()
+  const kept = vi.spyOn(review, 'keep').mockReturnValue(undefined)
+  const target = document.createElement('div')
+  document.body.append(target)
+  const shown = mount(Changes, {
+    target,
+    props: {
+      get notes() {
+        return read.current
+      },
+      files: [],
+      thread: { space: 'space' } as never,
+      open: true,
+    },
+  })
+  flushSync()
+  const press = (key: string) => {
+    target.querySelector('.changes')?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    flushSync()
+  }
+  press('j')
+  store.set(note('new', 'one', 'two'))
+  flushSync()
+  press('y')
+  expect(kept.mock.calls.map(([said]) => said.map((one) => one.id))).toEqual([['two']])
+  store.set(note('new', 'one', 'three'))
+  flushSync()
+  press('y')
+  expect(kept).toHaveBeenCalledTimes(1)
+  kept.mockRestore()
+  void unmount(shown)
+  target.remove()
 })

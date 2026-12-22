@@ -67,7 +67,7 @@ export {
 export type { Combination, Keystroke, Platform, Taken } from './keys'
 export { opensAt, spelled, walk } from './list-keys'
 export { keepFocus, roving } from './roving'
-export { stepped } from './step'
+export { Lit, stepped } from './lit.svelte'
 export { longPress } from './longpress'
 export { Reorder, slotOf } from './reorder'
 export { touchLift } from './touch-lift'

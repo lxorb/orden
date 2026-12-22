@@ -4,7 +4,7 @@ import type { Query } from '@orden/scan/search/query'
 
 const asked: { words: string; replacement: string }[] = []
 vi.mock('./apply', () => ({
-  changesFor: async (query: Query, _hits: unknown, replacement: string) => {
+  changesFor: async (query: Query, _hits: unknown, _leftOut: unknown, replacement: string) => {
     asked.push({ words: JSON.stringify(query), replacement })
     return []
   },

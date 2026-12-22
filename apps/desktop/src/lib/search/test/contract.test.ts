@@ -72,6 +72,7 @@ describe('a replacement', () => {
     const made = await changesFor(
       alpha,
       [hit('/space/One.md', 0), hit('/space/Link.url', 0)],
+      [],
       'gamma',
       '/space',
       (path) => Promise.resolve(notes[path] ?? null),
@@ -80,7 +81,7 @@ describe('a replacement', () => {
     expect(made[0]?.back).toEqual([{ from: 0, to: 5, insert: 'alpha' }])
   })
   test('changes nothing in a note that is gone', async () => {
-    const made = await changesFor(alpha, [hit('/space/One.md', 0)], 'gamma', '/space', () => Promise.resolve(null))
+    const made = await changesFor(alpha, [hit('/space/One.md', 0)], [], 'gamma', '/space', () => Promise.resolve(null))
     expect(made).toEqual([])
   })
 })

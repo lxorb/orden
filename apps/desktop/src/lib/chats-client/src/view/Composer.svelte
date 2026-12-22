@@ -12,7 +12,7 @@
   import { onMount, untrack } from 'svelte'
   import { chooseFiles } from '../../../ui-controls/src/api'
   import { localDate, localNumber, dur, fade, scale, insideSpace, afterQuiet } from '../../../platform/src/api'
-  import { DIVIDER, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
+  import { DIVIDER, Lit, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
   import { draftKeyOf, type Scheduled } from '../shapes'
@@ -69,7 +69,6 @@
   let recording = $state(false)
   let alsoToChat = $state(false)
   let mention = $state<{ from: number; query: string } | null>(null)
-  let mentionLit = $state(0)
   const attachments = new Attachments()
   let offered: string | null = null
   let dropped = $state<string | null>(null)
@@ -91,6 +90,13 @@
   }, 600)
   const aside = $derived(parent ? null : page.aside)
   const choices = $derived(mention ? mentionChoices(mention.query, page.members, page.me, mention.from === 0) : [])
+  const lit = new Lit(
+    () => choices,
+    (one) => (typeof one === 'string' ? one : one.who),
+  )
+  $effect(() => {
+    if (choices.length && !lit.chosen) untrack(() => lit.set(0))
+  })
   onMount(() => {
     let gone = false
     let stop: (() => void) | undefined
@@ -134,7 +140,7 @@
         const caret = one.state.selection.main.head
         const found = mentionAt(one.state.sliceDoc(Math.max(0, caret - 64), caret), Math.min(64, caret))
         mention = found ? { from: caret - found.query.length - 1, query: found.query } : null
-        mentionLit = 0
+        lit.set(0)
       },
       ...(notes ? { notes } : {}),
       ...(openNote ? { openNote } : {}),
@@ -292,14 +298,12 @@
     if (mention && choices.length && !popup) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         spend()
-        const by = event.key === 'ArrowDown' ? 1 : -1
-        mentionLit = (mentionLit + by + choices.length) % choices.length
+        lit.step(event.key)
         return
       }
       if (event.key === 'Enter' || event.key === 'Tab') {
         spend()
-        const choice = choices[mentionLit]
-        if (choice) pick(choice)
+        if (lit.row) pick(lit.row)
         return
       }
       if (event.key === 'Escape') {
@@ -482,7 +486,7 @@
 
 <div class="composer" onkeydowncapture={onKey} onpastecapture={onPaste}>
   {#if mention && choices.length}
-    <MentionMenu {choices} lit={mentionLit} members={page.members} {space} onpick={pick} />
+    <MentionMenu {choices} lit={lit.at} members={page.members} {space} onpick={pick} />
   {/if}
 
   {#if aside}

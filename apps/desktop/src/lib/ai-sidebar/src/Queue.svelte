@@ -17,11 +17,12 @@
     if (!chat.busy) return what
     return many ? `${what}, sent in order after this reply` : `${what}, sends after this reply`
   })
-  let dragging = $state<number | null>(null)
+  let dragging = $state<string | null>(null)
   let over = $state<number | null>(null)
   function onDrop(event: DragEvent, to: number) {
     event.preventDefault()
-    if (dragging !== null && dragging !== to) chat.moveQueued(dragging, to)
+    const from = queue.findIndex((one) => one.id === dragging)
+    if (from !== -1 && from !== to) chat.moveQueued(from, to)
     dragging = null
     over = null
   }
@@ -71,10 +72,10 @@
         <li
           class="queued"
           class:editing
-          class:dragging={dragging === index}
-          class:over={over === index && dragging !== null && dragging !== index}
+          class:dragging={dragging === one.id}
+          class:over={over === index && dragging !== null && dragging !== one.id}
           draggable={many && !editing}
-          ondragstart={() => (dragging = index)}
+          ondragstart={() => (dragging = one.id)}
           ondragend={() => ((dragging = null), (over = null))}
           use:dropOver={(event) => {
             event.preventDefault()

@@ -1,4 +1,5 @@
 import { flushSync, mount, unmount } from 'svelte'
+import { fromStore, writable } from 'svelte/store'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const panel = vi.hoisted(() => ({
@@ -117,4 +118,17 @@ test('a queued picture is shown, with no empty bubble, and is not offered to the
   expect(target.querySelector('.queued .bubble')).toBeNull()
   expect(target.querySelector('[aria-label="Remove"]')).not.toBeNull()
   expect(target.querySelector('[aria-label="Send into the running answer"]')).toBeNull()
+})
+test('a queued message dragged is the one that lands though the first was sent meanwhile', () => {
+  const all = ['a', 'b', 'c', 'd'].map((id) => one(id, id))
+  const store = writable(all)
+  const read = fromStore(store)
+  Object.defineProperty(panel, 'queue', { get: () => read.current })
+  draw()
+  const row = (text: string) => [...target.querySelectorAll('.queued')].find((each) => each.textContent.includes(text))
+  row('c')?.dispatchEvent(new Event('dragstart', { bubbles: true }))
+  store.set(all.slice(1))
+  flushSync()
+  row('b')?.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }))
+  expect(panel.moveQueued.mock.calls).toEqual([[1, 0]])
 })

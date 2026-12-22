@@ -1309,7 +1309,6 @@
   "apps/desktop/src/lib/ui-kit/src/scrollbar.test.ts": 1,
   "apps/desktop/src/lib/ui-kit/src/select-all.test.ts": 1,
   "apps/desktop/src/lib/ui-kit/src/site-brand.test.ts": 1,
-  "apps/desktop/src/lib/ui-kit/src/step.test.ts": 1,
   "apps/desktop/src/lib/ui-kit/src/submenu.test.ts": 1,
   "apps/desktop/src/lib/ui-kit/src/system-menu.test.ts": 1,
   "apps/desktop/src/lib/ui-kit/src/toast-form.test.ts": 1,

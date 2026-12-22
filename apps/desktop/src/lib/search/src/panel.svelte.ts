@@ -168,10 +168,11 @@ class Search {
     const { chosen, query, replacement } = this
     if (!root || !chosen.length) return
     this.running = true
-    this.found = this.found.filter((hit) => !chosen.includes(hit))
+    const leftOut = this.found.filter((hit) => !chosen.includes(hit))
+    this.found = leftOut
     try {
       const { changesFor } = await import('./apply')
-      const changes = await changesFor(query, chosen, replacement, root, (path) => workspace.noteText(path))
+      const changes = await changesFor(query, chosen, leftOut, replacement, root, (path) => workspace.noteText(path))
       await workspace.replaceInNotes(changes)
     } finally {
       await this.run()

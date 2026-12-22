@@ -1,6 +1,6 @@
 <script lang="ts">
   import { type Row, type Value, cellValue, onClock, rewritten } from '@orden/bases'
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import type { Property } from '@orden/markdown/properties'
   import type { ListItem } from '@orden/markdown/property-edits'
   import PropertyValue from './PropertyValue.svelte'
@@ -31,6 +31,7 @@
     editor,
     kit,
     editing = false,
+    onstart,
     onstop,
   }: {
     row: Row
@@ -38,6 +39,7 @@
     editor: Editor
     kit: Kit
     editing?: boolean
+    onstart?: () => void
     onstop?: () => void
   } = $props()
   const value = $derived.by((): Value => {
@@ -118,6 +120,10 @@
       (one) => document.getElementById(one.getAttribute('aria-controls') ?? '')?.contains(node) === true,
     )
   }
+  function stands() {
+    untrack(() => onstart?.())
+    return () => onstop?.()
+  }
   function stopOnKeys(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -133,6 +139,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <span
     class="editing"
+    {@attach stands}
     onkeydown={stopOnKeys}
     onfocusout={(event) => {
       if (!(event.relatedTarget instanceof Node && holds(event.currentTarget, event.relatedTarget))) onstop?.()

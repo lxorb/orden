@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Facts, segmented } from '../../ui-kit/src/api'
+  import { Facts, Lit, segmented } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { region, dur, fly } from '../../platform/src/api'
@@ -40,7 +40,6 @@
   const levels = $derived<Effort[]>(model ? ordered(model.efforts) : ['auto'])
   const columns = $derived(levels.length <= 5 ? levels.length : Math.ceil(levels.length / 2))
   let query = $state('')
-  let lit = $state(0)
   let field = $state<HTMLElement>()
   const shown = $derived.by(() => {
     const want = query.trim().toLowerCase()
@@ -50,6 +49,10 @@
       : all
     return [...found.filter((one) => !one.keeps), ...found.filter((one) => one.keeps)]
   })
+  const lit = new Lit(
+    () => shown,
+    (one) => one.id,
+  )
   const firstKept = $derived(shown.findIndex((one) => one.keeps))
   const label = $derived.by((): string[] => {
     if (!head) return []
@@ -60,9 +63,11 @@
     if (!open) return
     untrack(() => {
       query = ''
-      lit = Math.max(
-        0,
-        shown.findIndex((one) => one.id === head?.model),
+      lit.set(
+        Math.max(
+          0,
+          shown.findIndex((one) => one.id === head?.model),
+        ),
       )
       if (provider) void chat.loadModels(provider)
       chosen = null
@@ -96,11 +101,10 @@
   function onKey(event: KeyboardEvent) {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      lit = (lit + step + shown.length) % Math.max(1, shown.length)
+      lit.step(event.key)
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      pick(shown[lit]?.id)
+      pick(lit.row?.id)
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -141,8 +145,13 @@
       {#if openCode && groups.length > 1}
         <div class="providers">
           {#each groups as one (one)}
-            <button class="orden-chip provider" class:is-on={one === group} onclick={() => (chosen = one)}
-              >{named[one] ?? one}</button
+            <button
+              class="orden-chip provider"
+              class:is-on={one === group}
+              onclick={() => {
+                chosen = one
+                lit.set(0)
+              }}>{named[one] ?? one}</button
             >
           {/each}
         </div>
@@ -164,7 +173,7 @@
           bind:value={query}
           placeholder="Model"
           aria-label="Model"
-          oninput={() => (lit = 0)}
+          oninput={() => lit.set(0)}
         />
       {:else}
         <span class="catch" tabindex="-1" bind:this={field}></span>
@@ -174,10 +183,10 @@
           {#if index === firstKept}<div class="kept-line" role="presentation">May keep or train on your data</div>{/if}
           <button
             class="orden-row model"
-            class:lit={index === lit}
+            class:lit={index === lit.at}
             role="option"
             aria-selected={one.id === head.model}
-            onpointermove={() => (lit = index)}
+            onpointermove={() => lit.set(index)}
             onclick={() => pick(one.id)}
             title={one.keeps ? said(one) : undefined}
           >

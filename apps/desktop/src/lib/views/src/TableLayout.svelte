@@ -11,7 +11,7 @@
   import { setColumns, setSort, setViewOption } from './edit'
   import { plain } from './inline'
   import type { Kit } from './kit'
-  import { distinctKeys } from './list-items'
+  import { distinctKeys, placeOf } from './list-items'
   import { groupLabel, noteNames, propertyName, summaryName } from './words'
   import { keepFocus } from './keep-focus'
 
@@ -25,7 +25,7 @@
     | { kind: 'head'; id: string; label: string; count: number }
     | { kind: 'row'; id: string; row: Row }
     | { kind: 'sums'; id: string; group: Group }
-  const lines = $derived.by((): Line[] => {
+  const fresh = $derived.by((): Line[] => {
     const out: Line[] = []
     const groups = live.answer?.groups ?? []
     const names = noteNames(groups.map((group) => group.key))
@@ -44,6 +44,15 @@
       if (property !== undefined && summed && group.rows.length) out.push({ kind: 'sums', id: `sums:${key}`, group })
     }
     return out
+  })
+  let held = $state.raw<Line[] | null>(null)
+  const lines = $derived.by(() => {
+    if (!held) return fresh
+    const now = new Map(fresh.map((line) => [line.id, line]))
+    return held.map((line) => {
+      const next = now.get(line.id)
+      return next && placeOf(line, [line, next], [next]) === 0 ? next : line
+    })
   })
   const tall = $derived(view?.orden.lines ?? 1)
   const frozen = $derived(Math.min(view?.orden.freeze ?? 0, columns.length))
@@ -81,9 +90,28 @@
       overscan: 10,
     }),
   )
-  let at = $state<{ line: number; column: number } | null>(null)
   let editing = $state(false)
-  const cursor = $derived(at ?? { line: lines.findIndex((line) => line.kind === 'row'), column: 0 })
+  let at = $state.raw<{ line: Line; column: string; among: Line[] } | null>(null)
+  const chosen = $derived.by(() => {
+    const line = at ? placeOf(at.line, at.among, lines) : -1
+    const column = at ? columns.indexOf(at.column) : -1
+    return line < 0 || column < 0 ? null : { line, column }
+  })
+  const cursor = $derived(chosen ?? { line: lines.findIndex((line) => line.kind === 'row'), column: 0 })
+  function choose(index: number, place: number, edits = false) {
+    const line = lines[index]
+    const column = columns[place]
+    if (line === undefined || column === undefined) return
+    at = { line, column, among: lines }
+    editing = edits
+    held = null
+  }
+  function stop(line: Line, column: string) {
+    if (at?.line.id === line.id && at.column === column) {
+      editing = false
+      held = null
+    }
+  }
   function sortBy(column: string) {
     kit.change((base, index) => {
       const first = base.views[index]?.sort[0]
@@ -161,10 +189,7 @@
     const rowsAt = lines.length
     const move = (line: number, column: number) => {
       event.preventDefault()
-      at = {
-        line: Math.max(0, Math.min(rowsAt - 1, line)),
-        column: Math.max(0, Math.min(columns.length - 1, column)),
-      }
+      choose(Math.max(0, Math.min(rowsAt - 1, line)), Math.max(0, Math.min(columns.length - 1, column)))
       queueMicrotask(() => body?.querySelector<HTMLElement>('.cell.on')?.focus())
     }
     if (event.key === 'ArrowDown') move(cursor.line + 1, cursor.column)
@@ -173,8 +198,7 @@
     else if (event.key === 'ArrowLeft') move(cursor.line, cursor.column - 1)
     else if (event.key === 'Enter' || event.key === 'F2') {
       event.preventDefault()
-      at = cursor
-      editing = true
+      choose(cursor.line, cursor.column, true)
     }
   }
   const summaryOf = (column: string, group?: Group) => {
@@ -263,7 +287,7 @@
           }}
         >
           {#each columns as column, place (column)}
-            {@const on = at?.line === index && at.column === place}
+            {@const on = chosen?.line === index && chosen.column === place}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <div
               class="cell"
@@ -274,15 +298,10 @@
               role="gridcell"
               tabindex={cursor.line === index && cursor.column === place ? 0 : -1}
               onclick={() => {
-                if (on && !editing) editing = true
-                else {
-                  at = { line: index, column: place }
-                  editing = false
-                }
+                if (!(on && editing)) choose(index, place, on)
               }}
               ondblclick={() => {
-                at = { line: index, column: place }
-                editing = true
+                if (!(on && editing)) choose(index, place, true)
               }}
             >
               <Cell
@@ -291,7 +310,8 @@
                 editor={live.base ? editorOf(live.base, column, live.rows) : 'none'}
                 {kit}
                 editing={on && editing}
-                onstop={() => (editing = false)}
+                onstart={() => (held = lines)}
+                onstop={() => stop(line, column)}
               />
             </div>
           {/each}

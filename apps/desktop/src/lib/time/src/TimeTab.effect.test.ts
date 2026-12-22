@@ -734,3 +734,28 @@ test('the tracker offers no watch import or heart rate monitor, and shows no hea
   await settle()
   expect(target.textContent).not.toMatch(/Heart rate|bpm/)
 })
+test('Enter takes the activity that is lit though another came above it, and nothing once it is gone', () => {
+  time.addActivity('Draw')
+  const read = time.addActivity('Read')
+  shown(TimeTab, { tab: tab() })
+  pressed(target.querySelector('[data-time-now] [data-time-pick]'))
+  const press = (key: string) => {
+    document
+      .querySelector('[data-time-activities] input')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    flushSync()
+  }
+  press('ArrowDown')
+  const bake = time.addActivity('Bake')
+  time.moveActivity(bake.id, 0)
+  flushSync()
+  expect(options()[0]?.textContent).toContain('Bake')
+  expect(document.querySelector('[data-time-activities] .lit')?.textContent).toContain('Read')
+  time.removeActivity(read.id)
+  flushSync()
+  press('Enter')
+  expect(time.running).toEqual([])
+  press('ArrowDown')
+  press('Enter')
+  expect(time.running.map((one) => one.activity)).toEqual([bake.id])
+})

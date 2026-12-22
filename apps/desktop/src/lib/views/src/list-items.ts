@@ -1,4 +1,4 @@
-import { addDays, type Group, groupName, type Row, rowId } from '@orden/bases'
+import { addDays, type Group, groupName, orderId, type Row, rowId } from '@orden/bases'
 import { dayIn } from './values'
 
 export type Item =
@@ -79,6 +79,20 @@ export function distinctKeys(): (row: Row, group: string) => string {
     given.add(key)
     return key
   }
+}
+export interface Placed {
+  id: string
+  row?: Row
+}
+const nameOf = ({ id, row }: Placed): string => (row ? `${row.space}\n${orderId(row)}` : id)
+export function placeOf(chosen: Placed, among: readonly Placed[], lines: readonly Placed[]): number {
+  const name = nameOf(chosen)
+  const at = lines.findIndex((line) => line.id === chosen.id)
+  const there = lines[at] && nameOf(lines[at])
+  if (there === name) return at
+  const [first = -1, ...twins] = lines.flatMap((line, index) => (nameOf(line) === name ? [index] : []))
+  if (first !== -1) return twins.length ? -1 : first
+  return among.some((line) => nameOf(line) === there) ? -1 : at
 }
 export const everyRow = (groups: readonly Group[]): Row[] => [...new Set(groups.flatMap((group) => group.rows))]
 export function listItems(groups: readonly Group[], options: ListOptions): Item[] {
