@@ -13,6 +13,7 @@ vi.mock('../../platform/src/tauri', () => ({
   folderOf: (path: string) => path.replace(/[\\/][^\\/]*$/, ''),
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
+    if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
     const fresh = typeof args.fresh === 'string'
     const at = String(args.path)
     const dot = at.lastIndexOf('.')

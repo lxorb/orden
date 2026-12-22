@@ -206,12 +206,13 @@ export async function retargetIn(
     const drawing = { relinked: false, before: '' }
     const file = card ?? cardTo
     const fresh = async () => {
-      const before = await wordsOf(absolute, target, open)
-      if (before === null) return null
+      const seen = await wordsOf(doc, target)
+      if (seen.kind !== 'text') return null
+      const before = seen.text
       drawing.before = before
       read = listed?.(note.path) ?? note
       const words = rewrite ? rewrite.retargetCanvas(before, source, file, to) : retargetLinks(before, source, to)
-      return words === null || words === before ? null : { before, words }
+      return words === null || words === before ? null : { seen, before, words }
     }
     const keepIt = (before: string) => keepVersion(target, before)
     const refused = (error: unknown) => {
@@ -247,10 +248,10 @@ export async function retargetIn(
       : await oneWriteAt(target, async (turn) => {
           const got = await fresh()
           if (!got) return null
-          const { before, words } = got
+          const { seen, before, words } = got
           await turn.write(async () => {
             await keepIt(before)
-            await writeInTurn(target, words)
+            await writeInTurn(target, words, seen)
             const late = open(absolute)
             const edit = oneEdit(before, words)
             if (late && edit && late.text === before.replace(/\r\n?/g, '\n')) late.edited([edit], words, words)

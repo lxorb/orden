@@ -2,7 +2,9 @@ import { ChangedSince, sentWas, wasOf, type Read, type Was, type WroteOver } fro
 import { joinPath } from './tauri'
 import { invoke, invokeArriving } from './writes'
 import { folderOf } from './space-paths'
-import { oneWriteAt, windows } from './windows'
+import { Unanswered } from './locks'
+import { waited } from './timing'
+import { oneWriteAt, turnsAt, windows } from './windows'
 
 type Call = <T>(command: string, args: Record<string, unknown>) => Promise<T>
 export const lookThrough = (call: Call, path: string, raw = false): Promise<Read> =>
@@ -10,11 +12,15 @@ export const lookThrough = (call: Call, path: string, raw = false): Promise<Read
 export const look = (path: string, raw = false): Promise<Read> => lookThrough(invoke, path, raw)
 export const readText = (path: string): Promise<string | null> =>
   look(path).then((read) => (read.kind === 'text' ? read.text : null))
+const VERSION_WAIT = 10_000
 export const keepVersion = (path: string, content: string): Promise<boolean> =>
-  invoke('snapshot_note', { path, content }).then(
-    () => true,
-    () => false,
-  )
+  Promise.race([
+    invoke('snapshot_note', { path, content }).then(
+      () => true,
+      () => false,
+    ),
+    waited(VERSION_WAIT).then(() => false),
+  ])
 let ear: ((path: string) => void) | null = null
 export function hearNoteWrites(one: (path: string) => void): () => void {
   ear = one
@@ -28,13 +34,15 @@ async function over<T>(send: Call, command: string, args: Sent & { path: string 
   if (answer === 'changed') throw new ChangedSince(args.path)
   return answer as T
 }
-export const writeNoteOver = (path: string, content: string, was?: Was): Promise<null> =>
-  over(invoke, 'write_note', { path, content }, was)
+const seenOf = (read: Read): Was | undefined =>
+  read.kind === 'unread' && read.token === undefined ? undefined : wasOf(read)
+export const writeNoteOver = (path: string, content: string, was: Was | undefined): Promise<null> =>
+  was === 'none' ? writeNoteMade(path, content) : over(invoke, 'write_note', { path, content }, was)
 const folderFor = (send: Call, path: string, how: Sent = {}): Promise<unknown> =>
   send('create_folder', { path: folderOf(path), ...how }).catch(() => undefined)
-export async function writeNoteMade(path: string, content: string): Promise<null> {
+async function writeNoteMade(path: string, content: string): Promise<null> {
   await folderFor(invoke, path)
-  return writeNoteOver(path, content, 'none')
+  return over(invoke, 'write_note', { path, content }, 'none')
 }
 export async function writeBytesMade(send: Call, path: string, bytes: Uint8Array, how: Sent = {}): Promise<null> {
   await folderFor(send, path, how)
@@ -52,20 +60,32 @@ export async function removedOver(
 ): Promise<{ id: string } | null> {
   const read: Read = was === 'folder' ? { kind: 'unread' } : was
   const kept = read.kind !== 'text' || !read.text.trim() || (await keepVersion(path, read.text))
-  const seen = read.kind === 'unread' && read.token === undefined ? undefined : wasOf(read)
+  const seen = seenOf(read)
   if (to === 'gone' && kept && read.kind !== 'unread') return over(invokeArriving, 'delete_note', { path }, seen)
   return over(invokeArriving, 'trash_item', { path, kind: was === 'folder' ? 'folder' : 'note', ...how }, seen)
 }
 export function saidElsewhere(path: string, text: string): void {
   if (!windows.alone) windows.say('words', { path, text })
 }
-export async function writeInTurn(path: string, content: string, was?: Was): Promise<void> {
-  await writeNoteOver(path, content, was)
+export async function writeInTurn(path: string, content: string, read: Read): Promise<void> {
+  await writeNoteOver(path, content, seenOf(read))
   saidElsewhere(path, content)
   ear?.(path)
 }
 export const writeTaking = (path: string, content: string): Promise<void> =>
-  oneWriteAt(path, (turn) => turn.write(() => writeInTurn(path, content)))
+  oneWriteAt(path, async (turn) => {
+    const read = await look(path)
+    await turn.write(() => writeInTurn(path, content, read))
+  })
+export function answered<T>(paths: readonly string[], act: () => Promise<T>): Promise<T> {
+  let acting: Promise<T> | undefined
+  return turnsAt(paths, (turn) => turn.write(() => (acting = act()))).catch((error: unknown) => {
+    if (acting && error instanceof Unanswered) return acting
+    throw error
+  })
+}
+export const removeTaking = <T>(path: string, read?: Read, command = 'delete_note', how: Sent = {}): Promise<T> =>
+  answered([path], async () => over<T>(invoke, command, { path, ...how }, seenOf(read ?? (await look(path)))))
 export type Taken = 'next' | 'refuse'
 export async function writeNoteNew(path: string, content: string, taken: Taken): Promise<string | null> {
   const landed = await invoke<unknown>('write_note', { path, content, fresh: path, taken })

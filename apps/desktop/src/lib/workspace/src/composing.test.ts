@@ -8,6 +8,7 @@ const kept: string[] = []
 const buried: string[] = []
 const disk = new Map<string, string>()
 vi.mock('../../platform/src/tauri', () => ({
+  platform: () => 'linux',
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     const content = typeof args?.content === 'string' ? args.content : ''
@@ -111,6 +112,7 @@ describe('a note merged into another', () => {
       `read_note ${A}`,
       `read_note ${B}`,
       `snapshot_note ${B}`,
+      `read_note ${B}`,
       `write_note ${B}`,
       `read_note ${B}`,
       `snapshot_note ${A}`,

@@ -74,6 +74,7 @@ import {
   openExternal,
   nextTask,
   oneWriteAt,
+  answered,
   mark,
   markPainted,
   look,
@@ -3220,9 +3221,7 @@ class Workspace {
       root: this.rootHolding(from),
       into: this.rootHolding(to),
     } as const
-    await this.fileOps.doing(op, () =>
-      oneWriteAt(from, (turn) => turn.write(() => invoke('rename_note', { from, to, ...how }))),
-    )
+    await this.fileOps.doing(op, () => answered([from], () => invoke('rename_note', { from, to, ...how })))
   }
   private async retargetMoved(from: string, to: string): Promise<boolean> {
     try {

@@ -6,7 +6,16 @@ import { taskAt } from '@orden/markdown/tasks'
 import type { SpaceTag } from '@orden/editor'
 import { links } from '../../link-index/src/api'
 import { lineStarts } from '@orden/scan/search/lines'
-import { asked, isMarkdownPath, samePath, keepVersion, oneWriteAt, readText, writeInTurn } from '../../platform/src/api'
+import {
+  asked,
+  isMarkdownPath,
+  samePath,
+  keepVersion,
+  look,
+  oneWriteAt,
+  readText,
+  writeInTurn,
+} from '../../platform/src/api'
 import {
   applied,
   appliedToFile,
@@ -16,6 +25,7 @@ import {
   endingsLike,
   reverse,
 } from '@orden/scan/search/replace'
+import { alreadySays } from './write-at'
 import type { Space } from './workspace.svelte'
 import type { NoteDoc } from '../../documents/src/api'
 import type { FileAction, FileActions } from '../../file-undo/src/api'
@@ -178,8 +188,13 @@ async function writeOpen(ws: HoldsNotes, open: NoteDoc, change: Change, keeping:
 }
 async function writeClosed(ws: HoldsNotes, change: Change, keeping: Keeping): Promise<Undone | null> {
   const wrote = await oneWriteAt(change.path, async (turn) => {
-    const read = await readText(change.path)
-    if (read === null) return null
+    const looked = await look(change.path)
+    if (looked.kind !== 'text') return null
+    const read = looked.text
+    if (alreadySays(read, change.after)) {
+      const before = appliedToFile(read, change.back)
+      return { read: before, now: change.before, same: true, edits: change.edits, after: change.after, down: read }
+    }
     const now = endingsLike(read, change.before)
     const foreign = now !== read
     const same = now === change.before
@@ -190,7 +205,7 @@ async function writeClosed(ws: HoldsNotes, change: Change, keeping: Keeping): Pr
     const landed = await turn.write(() =>
       asked(async () => {
         await keep(change.path, read, keeping)
-        await writeInTurn(change.path, down)
+        await writeInTurn(change.path, down, looked)
         return true
       }),
     )

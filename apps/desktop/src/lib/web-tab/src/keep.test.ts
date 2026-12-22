@@ -12,7 +12,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     if (command === 'write_note') {
       written.push({ path: String(args.path), content: String(args.content) })
     }
-    return Promise.resolve(undefined)
+    return Promise.resolve(command === 'look_note' ? { kind: 'unread' } : undefined)
   },
 }))
 vi.mock('../../link-index/src/api', () => ({

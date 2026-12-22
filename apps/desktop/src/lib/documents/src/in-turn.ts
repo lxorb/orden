@@ -1,5 +1,5 @@
 import { portOf, type Was, WriteRefused } from '@orden/contracts'
-import { log, writeNoteMade, writeNoteOver } from '../../platform/src/api'
+import { log, writeNoteOver } from '../../platform/src/api'
 import type { NoteDoc } from './documents.svelte'
 
 interface Written {
@@ -47,8 +47,7 @@ export const downFor =
   (note: NoteDoc, path: string) =>
   async (content: string, was: Was): Promise<unknown> => {
     const lane = arrivedLane(note, content)
-    if (lane) return lane.now(path, content, was)
-    return was === 'none' ? writeNoteMade(path, content) : writeNoteOver(path, content, was)
+    return lane ? lane.now(path, content, was) : writeNoteOver(path, content, was)
   }
 export function refusedSave(path: string | null, error: unknown): boolean {
   if (!(error instanceof WriteRefused)) return false

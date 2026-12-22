@@ -11,7 +11,10 @@ import {
   withinSpace,
   invoke,
   joinPath,
+  keepVersion,
+  look,
   readText,
+  removeTaking,
 } from '../../platform/src/api'
 import { type Tab, UNTITLED, unixLines } from '../../documents/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
@@ -53,7 +56,7 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
   const joined = merged(intoContent, (await links.rebased(fromContent, from, into)) ?? fromContent)
-  await invoke('snapshot_note', { path: into, content: intoContent }).catch(() => undefined)
+  await keepVersion(into, intoContent)
   const wrote = await writeAt(ws, into, intoContent, joined)
   const relinks: { path: string; before: string; after: string }[] = []
   const stop = async (why: string) => {
@@ -72,12 +75,13 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const relinked: string[] = []
   await ws.retarget(from, into, { touched: relinked, wrote: relinks })
   const intoAfter = ws.documentAt(into)?.text ?? (await invoke<string>('read_note', { path: into }).catch(() => joined))
-  await invoke('snapshot_note', { path: from, content: fromContent }).catch(() => undefined)
+  await keepVersion(from, fromContent)
   ws.flush()
-  const left = ws.documentAt(from)?.text ?? (await readText(from))
+  const seen = ws.documentAt(from) ? undefined : await look(from)
+  const left = ws.documentAt(from)?.text ?? (seen?.kind === 'text' ? seen.text : null)
   const said = [...relinks].reverse().find((one) => samePath(one.path, from))?.after ?? fromContent
   if (left === null || unixLines(left) !== unixLines(said)) await stop('it was written in meanwhile')
-  await invoke('delete_note', { path: from })
+  await removeTaking(from, seen).catch((error: unknown) => stop(String(error)))
   const back = crypto.randomUUID()
   await ws.fileGone(from, 'file', back)
   ws.undone.record({
@@ -135,7 +139,7 @@ async function carve(
   const created = await asked(() => writeNewNote(joinPath(folder, file), carved.taken))
   if (created === null) return
   keptLike(ws, path, created)
-  await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
+  await keepVersion(path, before)
   const wrote = await writeAt(ws, path, before, carved.kept)
   if (wrote.kind === 'refused' || wrote.kind === 'gone') {
     ws.undone.record({

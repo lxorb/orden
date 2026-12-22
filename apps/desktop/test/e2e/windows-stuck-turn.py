@@ -10,7 +10,7 @@ DRIVE = Drive(__file__, dev=True)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
 WS = "window.ordenApp.workspace"
 TAKEN_WITHIN = 30
-HANG = """(path) => { import('/src/lib/platform/src/api.ts').then(({ oneWriteAt }) => void oneWriteAt(path, () => new Promise(() => undefined))) }"""
+HANG = """(path) => { import('/src/lib/platform/src/api.ts').then(({ oneWriteAt }) => oneWriteAt(path, () => new Promise(() => undefined))).catch(() => undefined) }"""
 DISK = "(p) => import('/src/lib/platform/src/api.ts').then(({ readText }) => readText(p))"
 WAITING = "()=>!!document.querySelector('[role=status][aria-label=\"Waiting for another window\"]')"
 API = "'/src/lib/platform/src/api.ts'"

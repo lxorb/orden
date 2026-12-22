@@ -108,7 +108,7 @@
   "apps/desktop/src/lib/platform/src/fetch-in-time.test.ts": 1,
   "apps/desktop/src/lib/platform/src/hand-out.effect.test.ts": 1,
   "apps/desktop/src/lib/platform/src/images.test.ts": 3,
-  "apps/desktop/src/lib/platform/src/locks.test.ts": 24,
+  "apps/desktop/src/lib/platform/src/locks.test.ts": 23,
   "apps/desktop/src/lib/platform/src/mobile-bridge.test.ts": 5,
   "apps/desktop/src/lib/platform/src/mobile-links.test.ts": 1,
   "apps/desktop/src/lib/platform/src/pictures-out.test.ts": 1,

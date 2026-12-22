@@ -1719,7 +1719,9 @@ describe('a replacement across the space', () => {
     await workspace.open('/space/a.md')
     await workspace.replaceInNotes([change('/space/a.md', '# a', '# alpha'), change('/space/b.md', '# b', '# beta')])
     sent.length = 0
+    Object.assign(notes, { '/space/a.md': '# alpha', '/space/b.md': '# beta' })
     await workspace.undoFileAction()
+    Object.assign(notes, { '/space/a.md': '# a', '/space/b.md': '# b' })
     const written = sent.filter((one) => one.command === 'write_note')
     expect(written.map((one) => [one.path, one.content])).toEqual([
       ['/space/a.md', '# a'],

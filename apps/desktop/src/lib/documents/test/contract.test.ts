@@ -120,7 +120,7 @@ describe('an open document', () => {
     ])
     const writers = all
       .filter((one) => /^(documents|link-index|workspace|scratchpad)\//.test(one.at))
-      .filter((one) => /\b(writeFile|writeInTurn)\(/.test(one.text))
+      .filter((one) => /\b(writeFile|writeInTurn|writeTaking)\(/.test(one.text))
       .map((one) => one.at)
       .sort()
     expect(writers).toEqual([

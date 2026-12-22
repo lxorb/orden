@@ -9,9 +9,9 @@ import {
   isPictureCopy,
   keepVersion,
   onDisk,
+  answered,
+  oneWriteAt,
   removedOver,
-  turnsAt,
-  type Turn,
   rootIdentity,
   writeArrivedOver,
   writeBytesMade,
@@ -50,16 +50,11 @@ const stamped = (path: string) =>
 const thereOrUnsure = (path: string): Promise<boolean> => (isNative() ? fileThere(path) : stamped(path))
 const look = (path: string): Promise<Read> => lookOnDisk(path, !isNative())
 function diskOf(telling: Telling): Disk {
-  const acting = <T>(
-    path: string,
-    also: readonly string[],
-    act: (turn: Turn) => Promise<T>,
-    then: (done: T) => unknown,
-  ) =>
+  const acting = <T>(path: string, act: () => Promise<T>, then: (done: T) => unknown) =>
     telling.holdingWrites(
       path,
       async () => {
-        await then(await turnsAt([path, ...also], act))
+        await then(await act())
       },
       () => Promise.reject(new Error(`${path} has a write that has not answered`)),
     )
@@ -68,11 +63,11 @@ function diskOf(telling: Telling): Disk {
     async write(path, text, was) {
       await acting(
         path,
-        [],
-        async (turn) => {
-          await turn.write(() => writeArrivedOver(path, text, wasOf(was), raw()))
-          telling.said?.(path, text)
-        },
+        () =>
+          oneWriteAt(path, async (turn) => {
+            await turn.write(() => writeArrivedOver(path, text, wasOf(was), raw()))
+            telling.said?.(path, text)
+          }),
         () => {
           links.noteSaved(path, text, true)
           telling.written(path, was.kind === 'gone')
@@ -85,9 +80,8 @@ function diskOf(telling: Telling): Disk {
       const hold = kind === 'file' && holderOf(to) !== null
       await acting(
         from,
-        [to],
-        (turn) =>
-          turn.write(() =>
+        () =>
+          answered([from, to], () =>
             invoke('rename_note', { from, to, alone: true, arrived: true, ...(hold ? { hold } : {}), ...raw() }),
           ),
         () => telling.moved(from, to, kind),
@@ -98,8 +92,7 @@ function diskOf(telling: Telling): Disk {
       const to = syncDeletes(path, kind) ? 'gone' : 'bin'
       await acting(
         path,
-        [],
-        (turn) => turn.write(() => removedOver(path, was, to, { alone: true, arrived: true })),
+        () => answered([path], () => removedOver(path, was, to, { alone: true, arrived: true })),
         (binned) => (binned ? telling.gone(path, kind, binned.id) : telling.gone(path, kind)),
       )
     },

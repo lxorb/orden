@@ -38,6 +38,7 @@ export {
   stillHeld,
   whileWaiting,
   TURN_HUNG_AFTER,
+  Unanswered,
 } from './locks'
 export type { Turn } from './locks'
 export { collectErrors, log, recentLog, tokensOut } from './log'
@@ -145,6 +146,7 @@ export {
   under,
 } from './web-paths'
 export {
+  answered,
   hearNoteWrites,
   keepVersion,
   landedAt,
@@ -152,17 +154,17 @@ export {
   lookThrough,
   readText,
   removedOver,
+  removeTaking,
   saidElsewhere,
   writeArrivedOver,
   writeBytesMade,
   writeInTurn,
-  writeNoteMade,
   writeNoteNew,
   writeNoteOver,
   writeTaking,
 } from './note-files'
 export type { Taken } from './note-files'
-export { oneWriteAt, turnsAt, windows } from './windows'
+export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
 export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, region, systemLocale } from './region'
 export { giveTabShown, onceHidden, whileShown } from './shown.svelte'

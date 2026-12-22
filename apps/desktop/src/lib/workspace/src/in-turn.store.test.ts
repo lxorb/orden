@@ -16,12 +16,15 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return outside.asked?.(command, args ?? {}) ?? disk.current!.invoke(command, args)
   },
 }))
+const { elapse } = await import('../../../../test/effects/settle')
+const { TURN_HUNG_AFTER, waited } = await import('../../platform/src/api')
 const { Disk, memoryStorage } = await import('../../../../test/disk')
 const d = new Disk()
 disk.current = d
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
+await import('../../sync-ports')
 await startAcross()
 const ROOT = '/spaces/One'
 const PATH = `${ROOT}/a.md`
@@ -198,6 +201,231 @@ test('a write held back until a later write landed is refused by what it read, a
   await saving
   await workspace.writesSettled()
   expect(d.files.get(PATH)).toBe('A\nb\nlater\n')
+})
+async function after(ms: number, run: () => Promise<unknown>): Promise<unknown> {
+  vi.useFakeTimers()
+  try {
+    let heard: unknown = 'nothing'
+    run().then(
+      (said) => (heard = said),
+      (error: unknown) => (heard = error),
+    )
+    await elapse(ms)
+    expect(heard).not.toBe('nothing')
+    return heard
+  } finally {
+    vi.useRealTimers()
+  }
+}
+describe('a write that never answers', () => {
+  function hung(lands: 'at once' | 'late') {
+    let land = (): Promise<unknown> => Promise.resolve()
+    outside.asked = (command, args) => {
+      if (command !== 'write_note') return undefined
+      outside.asked = null
+      const landed = () => d.invoke(command, args)
+      if (lands === 'at once') void landed()
+      else land = landed
+      return new Promise(() => undefined)
+    }
+    return () => land()
+  }
+  async function givenUp(first: string, lands: 'at once' | 'late', then = first) {
+    const note = await opened('a b\n')
+    const land = hung(lands)
+    vi.useFakeTimers()
+    try {
+      note.replace(first)
+      const saved = workspace.saveNow(note, PATH)
+      await elapse(TURN_HUNG_AFTER - 100)
+      note.replace(then)
+      expect(note.dirty).toBe(true)
+      await elapse(100)
+      expect(await saved).toEqual({ kind: 'deferred' })
+    } finally {
+      vi.useRealTimers()
+    }
+    await workspace.writesSettled()
+    expect([d.files.get(PATH), note.latest, note.dirty]).toEqual([then, then, false])
+    return land
+  }
+  test('leaves the note unsaved, the words typed after it land, and the late write is refused', async () => {
+    const land = await givenUp('a b c\n', 'late', 'a b c d\n')
+    expect(await land()).toBe('changed')
+    expect(d.files.get(PATH)).toBe('a b c d\n')
+  })
+  test('but landed is known by the next read as the note’s own words, not as an edit to merge', async () => {
+    await givenUp('a\n', 'at once', 'a b\n')
+  })
+  test('and lands after the note went back to the words it read is written over by them', async () => {
+    const land = await givenUp('a\n', 'late', 'a b\n')
+    const note = workspace.tabs[0]!.note
+    await land()
+    expect(d.files.get(PATH)).toBe('a\n')
+    const { wroteHere } = await import('../../documents/src/api')
+    await wroteHere(PATH)
+    await workspace.writesSettled()
+    expect([d.files.get(PATH), note.latest, note.dirty]).toEqual(['a b\n', 'a b\n', false])
+  })
+  test('is forgotten once other words landed, so the same words from outside are an edit again', async () => {
+    await givenUp('a\n', 'late', 'a b c\n')
+    const note = workspace.tabs[0]!.note
+    d.files.set(PATH, 'a\n')
+    const { wroteHere } = await import('../../documents/src/api')
+    await wroteHere(PATH)
+    await workspace.writesSettled()
+    expect([d.files.get(PATH), note.latest, note.dirty]).toEqual(['a\n', 'a\n', false])
+  })
+  test('answers whoever writes a file no tab shows, and comes too late to touch the words written next', async () => {
+    const { writeFile } = await import('../../file-writes/src/api')
+    const { Unanswered } = await import('../../platform/src/api')
+    await opened('a\n')
+    workspace.tabs = []
+    const land = hung('late')
+    const heard = await after(TURN_HUNG_AFTER, () => writeFile(PATH, 'old\n'))
+    expect(heard).toBeInstanceOf(Unanswered)
+    await writeFile(PATH, 'new\n')
+    expect(await land()).toBe('changed')
+    expect(d.files.get(PATH)).toBe('new\n')
+  })
+  test('and lands after a canvas went back to what it read does not take the canvas along', async () => {
+    const at = `${ROOT}/a.canvas`
+    const [was, other] = ['{"nodes":[],"edges":[]}', '{"nodes":[],"edges":[],"x":1}']
+    await opened('a\n')
+    d.files.set(at, was)
+    await workspace.loadTree()
+    await workspace.open(at)
+    const note = workspace.documentAt(at)!
+    const land = hung('late')
+    await after(TURN_HUNG_AFTER, () => {
+      note.replace(other)
+      return workspace.saveNow(note, at)
+    })
+    note.replace(was)
+    await workspace.saveNow(note, at)
+    expect(note.dirty).toBe(false)
+    await land()
+    expect(d.files.get(at)).toBe(other)
+    const { wroteHere } = await import('../../documents/src/api')
+    await wroteHere(at)
+    await workspace.writesSettled()
+    expect([d.files.get(at), note.latest, note.dirty]).toEqual([was, was, false])
+  })
+  test.each(['at once', 'late'] as const)(
+    'by an undo of a replacement that landed %s is not taken for an edit of somebody else when undone again',
+    async (lands) => {
+      const { changeOf } = await import('@orden/scan/search/replace')
+      await opened('one X two\n')
+      workspace.tabs = []
+      workspace.undone.stack = []
+      await workspace.replaceInNotes([changeOf(PATH, 'one X two\n', [{ from: 4, to: 6, insert: '' }])])
+      expect(d.files.get(PATH)).toBe('one two\n')
+      hung(lands)
+      await after(TURN_HUNG_AFTER, () => workspace.undoFileAction())
+      expect(workspace.undone.stack).toHaveLength(1)
+      await workspace.undoFileAction()
+      expect(d.files.get(PATH)).toBe('one X two\n')
+      expect(workspace.undone.stack).toHaveLength(0)
+    },
+  )
+  test('by a replacement or a merge that landed after all is not made twice', async () => {
+    const { changeOf } = await import('@orden/scan/search/replace')
+    await opened('a\n')
+    workspace.tabs = []
+    workspace.undone.stack = []
+    const replace = () => workspace.replaceInNotes([changeOf(PATH, 'a\n', [{ from: 1, to: 1, insert: 'b' }])])
+    hung('at once')
+    await after(TURN_HUNG_AFTER, replace)
+    expect(await replace()).toBe(1)
+    expect(d.files.get(PATH)).toBe('ab\n')
+    await workspace.undoFileAction()
+    expect(d.files.get(PATH)).toBe('a\n')
+    const from = `${ROOT}/b.md`
+    d.files.set(from, 'more\n')
+    await workspace.loadTree()
+    hung('at once')
+    await after(TURN_HUNG_AFTER, () => workspace.mergeInto(from, PATH))
+    expect(d.files.get(from)).toBe('more\n')
+    await workspace.mergeInto(from, PATH)
+    expect(d.files.get(PATH)?.split('more')).toHaveLength(2)
+    expect(d.files.has(from)).toBe(false)
+  })
+  test('by an undo of a merge that landed after all is undone the rest of the way by the next undo', async () => {
+    await opened('a\n')
+    const from = `${ROOT}/b.md`
+    d.files.set(from, 'more\n')
+    await workspace.loadTree()
+    workspace.undone.stack = []
+    await workspace.mergeInto(from, PATH)
+    workspace.tabs = []
+    hung('at once')
+    await after(TURN_HUNG_AFTER, () => workspace.undoFileAction())
+    expect([d.files.get(PATH), d.files.has(from), workspace.undone.stack.length]).toEqual(['a\n', false, 1])
+    await workspace.undoFileAction()
+    expect([d.files.get(PATH), d.files.get(from), workspace.undone.stack.length]).toEqual(['a\n', 'more\n', 0])
+  })
+})
+describe('a disk that answers after 40 seconds', () => {
+  function slow(...commands: string[]) {
+    outside.asked = (command, args) =>
+      commands.includes(command) ? waited(40_000).then(() => d.invoke(command, args)) : undefined
+  }
+  test.each(['write_note', 'look_note'])(
+    'to %s gets the words of an open note and is then left alone',
+    async (command) => {
+      const { sync } = await import('../../sync-store/src/api')
+      const note = await opened('a\n')
+      slow(command)
+      await after(300_000, () => {
+        note.replace('a b\n')
+        return workspace.saveNow(note, PATH)
+      })
+      expect([d.files.get(PATH), note.dirty, sync.lastError]).toEqual(['a b\n', false, null])
+      const asked = d.sent.length
+      await after(300_000, () => Promise.resolve())
+      expect(d.sent).toHaveLength(asked)
+    },
+  )
+  test('to the delete of a note closes its tab and leaves the delete to undo', async () => {
+    await opened('a\n')
+    workspace.undone.stack = []
+    slow('trash_item', 'delete_note')
+    await after(41_000, () => workspace.remove(PATH, false))
+    expect(d.files.has(PATH)).toBe(false)
+    expect([workspace.tabs.length, workspace.undone.stack.map((one) => one.kind)]).toEqual([0, ['delete']])
+  })
+  test('to a version still gets the words sync brought', async () => {
+    await opened('a\n')
+    workspace.tabs = []
+    const { look } = await import('../../platform/src/api')
+    const { writeDown } = await (await import('../../sync-mirror/src/api')).writingDown()
+    const was = await look(PATH)
+    slow('snapshot_note')
+    await after(11_000, () => writeDown(PATH, 'b\n', was))
+    expect(d.files.get(PATH)).toBe('b\n')
+  })
+  test('to a move or a removal by sync is waited for, and the app hears of it', async () => {
+    await opened('a\n')
+    d.files.set(`${ROOT}/Old/c.md`, 'c\n')
+    d.folders.add(`${ROOT}/Old`)
+    const { appWorld } = await import('../../sync-client/src/api')
+    const { writingDown } = await import('../../sync-mirror/src/api')
+    const told: string[] = []
+    const say = (one: string) => Promise.resolve(void told.push(one))
+    const { disk: synced } = appWorld(() => null, {
+      holdingWrites: (_from, run) => run(),
+      moved: () => say('moved'),
+      gone: () => say('gone'),
+      written: () => undefined,
+    })
+    slow('rename_note', 'trash_item')
+    await after(41_000, () => synced.move(PATH, `${ROOT}/z.md`, 'file'))
+    await after(41_000, () => synced.remove(`${ROOT}/Old`, 'folder'))
+    expect(told).toEqual(['moved', 'gone'])
+    const { renaming } = await writingDown()
+    expect(await after(41_000, () => renaming(`${ROOT}/z.md`, PATH))).not.toBeInstanceOf(Error)
+    expect(d.files.has(PATH)).toBe(true)
+  })
 })
 describe('a write of words sync brought, through the arrived lane (lxorb/orden-issues#2275 step 2)', () => {
   test('held back until a later write landed is refused by what it read, and the file keeps the later words', async () => {

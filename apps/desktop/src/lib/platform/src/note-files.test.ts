@@ -1,13 +1,18 @@
 import { ChangedSince } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { elapse } from '../../../../test/effects/settle'
 
 const order = vi.hoisted(() => [] as string[])
-const sent = vi.hoisted((): { was: unknown[]; answer: unknown } => ({ was: [], answer: undefined }))
+const sent = vi.hoisted((): { was: unknown[]; answer: unknown; look: unknown } => ({
+  was: [],
+  answer: undefined,
+  look: { kind: 'unread' },
+}))
 vi.mock('./tauri', () => ({
   invoke: (command: string, args: { path: string; arrived?: boolean; was?: unknown }) => {
     order.push(`${command} ${args.path}${args.arrived ? ' arrived' : ''}`)
     if ('was' in args) sent.was.push(args.was)
-    return Promise.resolve(sent.answer)
+    return Promise.resolve(command === 'look_note' ? sent.look : sent.answer)
   },
 }))
 vi.mock('./windows', () => ({
@@ -15,7 +20,7 @@ vi.mock('./windows', () => ({
   oneWriteAt: (_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<unknown>) =>
     run({ write: (work) => work() }),
 }))
-const { hearNoteWrites, writeArrivedOver, writeInTurn, writeTaking } = await import('./note-files')
+const { hearNoteWrites, keepVersion, writeArrivedOver, writeInTurn, writeTaking } = await import('./note-files')
 afterEach(() => {
   order.length = 0
   sent.was.length = 0
@@ -26,8 +31,8 @@ describe('a note written over what was read', () => {
     await writeInTurn('/s/a.md', 'mine', { kind: 'text', text: 'theirs', token: 't1' })
     await writeInTurn('/s/b.md', 'mine', { kind: 'unread', token: 't2' })
     await writeInTurn('/s/c.md', 'mine', { kind: 'text', text: 'theirs' })
-    await writeInTurn('/s/d.md', 'mine', 'none')
-    await writeInTurn('/s/e.md', 'mine')
+    await writeInTurn('/s/d.md', 'mine', { kind: 'gone' })
+    await writeInTurn('/s/e.md', 'mine', { kind: 'unread' })
     expect(sent.was).toEqual([{ token: 't1' }, { token: 't2' }, { token: undefined }, 'none'])
   })
   test('throws ChangedSince when the command says the file changed, and nobody hears a write', async () => {
@@ -51,18 +56,34 @@ describe('a note written over what was read', () => {
 describe('a note the app writes', () => {
   test('is heard once it is on the disk, so sync learns of it where no watcher runs', async () => {
     const deaf = hearNoteWrites((path) => order.push(`heard ${path}`))
-    await writeInTurn('/s/Plan.md', 'words')
+    await writeInTurn('/s/Plan.md', 'words', { kind: 'unread' })
+    sent.look = { kind: 'text', text: '- [ ] done', token: 't1' }
     await writeTaking('/s/Tasks.md', '- [x] done')
     deaf()
-    expect(order).toEqual(['write_note /s/Plan.md', 'heard /s/Plan.md', 'write_note /s/Tasks.md', 'heard /s/Tasks.md'])
+    expect(order).toEqual([
+      'write_note /s/Plan.md',
+      'heard /s/Plan.md',
+      'look_note /s/Tasks.md',
+      'write_note /s/Tasks.md',
+      'heard /s/Tasks.md',
+    ])
+    expect(sent.was).toEqual([{ token: 't1' }])
+  })
+  test('is not waited for by a version that never answers', async () => {
+    vi.useFakeTimers()
+    sent.answer = new Promise(() => undefined)
+    const kept = keepVersion('/s/a.md', 'words')
+    await elapse(10_000)
+    vi.useRealTimers()
+    expect(await kept).toBe(false)
   })
   test('is heard by nobody once the ear went away, and a newer ear outlives an older one', async () => {
     const first = hearNoteWrites((path) => order.push(`first ${path}`))
     const second = hearNoteWrites((path) => order.push(`second ${path}`))
     first()
-    await writeInTurn('/s/a.md', 'a')
+    await writeInTurn('/s/a.md', 'a', { kind: 'unread' })
     second()
-    await writeInTurn('/s/b.md', 'b')
+    await writeInTurn('/s/b.md', 'b', { kind: 'unread' })
     expect(order).toEqual(['write_note /s/a.md', 'second /s/a.md', 'write_note /s/b.md'])
   })
 })

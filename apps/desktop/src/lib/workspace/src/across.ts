@@ -1,14 +1,14 @@
 import { fold } from '@orden/rooms/fold'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { mergedOn } from '@orden/sync-core'
-import { ChangedSince, type Read, type Was } from '@orden/contracts'
+import { ChangedSince, type Read, type Was, wasOf } from '@orden/contracts'
 import {
   log,
   look,
   samePath,
-  invoke,
   whenQuiet,
   waited,
+  keepVersion,
   oneWriteAt,
   type Turn,
   type Windows,
@@ -54,6 +54,7 @@ const holdingBack = (note: NoteDoc) => note.live.holdingBack
 export class Across {
   private hearing: Promise<unknown> = Promise.resolve()
   private listing = false
+  private readonly sent = new WeakMap<NoteDoc, Set<{ words: string; over: string | null; landed: boolean }>>()
   private readonly listAgain = whenQuiet(() => {
     this.listing = true
     void this.desk.loadTree().finally(() => (this.listing = false))
@@ -148,15 +149,40 @@ export class Across {
       if (gone) return GONE
       throw new Error(`${path} is out of reach`)
     }
+    const mine = seen.disk !== null && this.isSent(note, seen.disk)
     if (seen.disk !== null && seen.disk !== note.onDisk) await this.takeIn(note, path, seen.disk, seen.read.text)
     if (this.letGo(note, path)) return null
     const words = note.latest
     const revision = note.revision
-    await turn.write(() => write(words, seen.disk === null ? 'none' : seen.read))
+    const now = unixLines(words)
+    if (!mine || seen.disk !== now) {
+      await turn.write(() => this.send(note, now, seen.disk, () => write(words, wasOf(seen.read))))
+    }
     if (this.elsewhere(note, path)) return null
+    const sent = this.sent.get(note)
+    for (const one of sent ?? []) if (one.landed) sent?.delete(one)
     note.onDisk = words
     this.windows.say('words', { path, text: words })
     return { words, revision }
+  }
+  private async send(note: NoteDoc, words: string, over: string | null, write: () => Promise<unknown>) {
+    const sent = this.sent.get(note) ?? new Set()
+    const one = { words, over, landed: false }
+    this.sent.set(note, sent.add(one))
+    await write().catch((error: unknown) => {
+      sent.delete(one)
+      throw error
+    })
+    one.landed = true
+  }
+  private isSent(note: NoteDoc, disk: string): boolean {
+    return [...(this.sent.get(note) ?? [])].some((one) => one.words === disk && one.over === note.onDisk)
+  }
+  private sentBefore(note: NoteDoc, disk: string): boolean {
+    if (!this.isSent(note, disk)) return false
+    note.onDisk = disk
+    if (unixLines(note.latest) !== disk) note.unlanded()
+    return true
   }
   private elsewhere(note: NoteDoc, path: string): boolean {
     if (samePath(note.path, path)) return false
@@ -177,6 +203,7 @@ export class Across {
     return read.kind === 'text' ? { disk: unixLines(read.text), read } : { disk: null, read }
   }
   private async takeIn(note: NoteDoc, path: string, disk: string, raw: string) {
+    if (this.sentBefore(note, disk)) return
     const base = note.onDisk
     if (base === null || !asText(note)) {
       await this.desk.keepVersion(path, raw).catch(() => undefined)
@@ -232,7 +259,7 @@ export class Across {
     })
   }
   private async tookFromDisk(note: NoteDoc, path: string, disk: string, raw: string) {
-    if (!note.dirty && (note.onDisk === null || !asText(note))) {
+    if (!note.dirty && (note.onDisk === null || !asText(note)) && !this.isSent(note, disk)) {
       note.readFromDisk(disk)
       return
     }
@@ -286,7 +313,7 @@ export async function startAcross(): Promise<Across> {
     noteSaved: (path, text, arrived) => links.noteSaved(path, text, arrived),
     look: (path) => look(path),
     gone: (note, path) => workspace.goneFrom(note.seenIn, path),
-    keepVersion: (path, text) => invoke('snapshot_note', { path, content: text }),
+    keepVersion,
     pause: () => waited(RENAME_NEWS),
   })
   meetAcross(across)

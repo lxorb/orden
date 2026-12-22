@@ -13,6 +13,7 @@ vi.mock('../../platform/src/tauri', () => ({
     calls.push({ command, args })
     if (command === 'spaces_root') return Promise.resolve('/phone/spaces')
     if (command === 'fresh_folder') return Promise.resolve(`${String(args.path)} 2`)
+    if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
     if (typeof args.fresh === 'string') return Promise.resolve('Trip 2.md')
     return Promise.resolve(undefined)
   },

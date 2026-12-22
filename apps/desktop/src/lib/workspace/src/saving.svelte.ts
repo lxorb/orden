@@ -11,8 +11,8 @@ import {
   nameOf,
   samePath,
   within,
-  invoke,
   joinPath,
+  keepVersion,
   afterQuiet,
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
@@ -138,7 +138,7 @@ export class Saving {
     await this.settled()
     const path = tab?.path ?? null
     if (tab && path !== null && holdsWords(tab.kind) && !tab.note.dirty) {
-      await invoke('snapshot_note', { path, content: tab.note.text }).catch(() => undefined)
+      await keepVersion(path, tab.note.text)
     }
   }
   get writing(): boolean {
@@ -389,7 +389,7 @@ export class Saving {
     const content = note.text
     const before = note.firstVersion()
     if (before?.trim() && before !== content) {
-      await invoke('snapshot_note', { path, content: before }).catch(() => undefined)
+      await keepVersion(path, before)
     }
     const across = await writer()
     for (let move = this.syncMoving.get(note); move; move = this.syncMoving.get(note)) await move

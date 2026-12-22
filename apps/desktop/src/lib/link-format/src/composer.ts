@@ -1,3 +1,4 @@
+import { unixLines } from '@orden/contracts'
 import type { LinkWrite } from '@orden/editor'
 import { formatLink, type LinkFormat, type LinkTarget, linkWriting } from './link-format'
 import {
@@ -42,6 +43,12 @@ export function merged(into: string, from: string): string {
   const tail = stripFrontMatter(from).replace(/^\s+/, '').replace(/\s+$/, '')
   if (!head) return tail
   if (!tail) return head
+  if (
+    unixLines(`${SEAM}${into}`)
+      .trimEnd()
+      .endsWith(unixLines(`${SEAM}${tail}`))
+  )
+    return withMatterOf(into, from)
   return `${head}${SEAM}${tail}\n`
 }
 export const linkTo = (

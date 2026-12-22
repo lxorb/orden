@@ -62,7 +62,7 @@ import type { Hit } from '@orden/scan/search/match'
 import { parseQuery } from '@orden/scan/search/query'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { elsewhere } from './marks-elsewhere.svelte'
-import { absurd, type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
+import { absurd, type OpenNote, type Read, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
 import { services } from './services'
 import { pressQueryRow, queryRowsHtml } from './query-door'
 
@@ -1301,8 +1301,9 @@ class Links {
     const { namedBlock } = await import('@orden/markdown/block-names')
     const doc = open(absolute)
     const name = async (turn?: Turn): Promise<string | null> => {
-      const before = await wordsOf(absolute, absolute, open)
-      if (before === null) return null
+      const read = await wordsOf(doc, absolute)
+      if (read.kind !== 'text') return null
+      const before = read.text
       const named = namedBlock(before, line, () => freeBlockId(new Set(blockIds(before).map((one) => one.id))))
       if (!named) return null
       if (named.source === before) return named.id
@@ -1326,7 +1327,7 @@ class Links {
       }
       const write = async () => {
         await keepIt()
-        await writeInTurn(absolute, after)
+        await writeInTurn(absolute, after, read)
       }
       await (turn ? turn.write(write) : write())
       this.noteSaved(absolute, after)
@@ -1446,17 +1447,12 @@ function standsAlone(line: string, name: string): boolean {
   }
   return false
 }
-export async function wordsOf(
-  path: string,
-  file: string,
-  open: (path: string) => OpenNote | null,
-): Promise<string | null> {
-  const doc = open(path)
+export async function wordsOf(doc: OpenNote | null, file: string): Promise<Read> {
   if (doc) {
     doc.flush()
-    return doc.text
+    return { kind: 'text', text: doc.text }
   }
-  return readText(file)
+  return look(file)
 }
 export const links = new Links()
 export const spaceLinks = (): Links => new Links()

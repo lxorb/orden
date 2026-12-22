@@ -1,4 +1,5 @@
 import { keep, storedText } from './stored'
+import { waited } from './timing'
 
 const ANSWERS_WITHIN = 2_000
 const OR_ALMOST = 100
@@ -50,9 +51,15 @@ class TurnLost extends Error {
     super('another window took this turn')
   }
 }
-const freeTurn: Turn = { write: async (work) => work() }
+export class Unanswered extends Error {
+  override name = 'Unanswered'
+  constructor(turn: string) {
+    super(`${turn} did not answer in time, so only a new read says what was written`)
+  }
+}
 const ASK_EVERY = 1_000
 export const TURN_HUNG_AFTER = 30_000
+const READ_HUNG_AFTER = 300_000
 const SILENT_FOR = 15
 const heldHere = new Map<string, number>()
 const answers = new Map<string, Set<() => void>>()
@@ -190,14 +197,19 @@ export async function inTurn<T>(
   run: (turn: Turn) => Promise<T>,
   patience: number,
   hungAfter?: number,
+  readsWithin = hungAfter,
 ): Promise<T> {
-  const locks = locksHere()
-  if (!locks || !(await locksWork(locks))) return run(freeTurn)
-  turnLine()
+  const found = locksHere()
+  const locks = found && (await locksWork(found)) ? found : undefined
+  if (locks) turnLine()
   return new Promise<T>((resolve, reject) => {
     let key = ''
     let started = false
     let lost = false
+    let over = false
+    let late = false
+    let writing = false
+    let hung: ReturnType<typeof setTimeout> | undefined
     let begun = (): void => undefined
     const beginning = new Promise<void>((done) => (begun = done))
     let still = () => Promise.resolve(true)
@@ -205,24 +217,35 @@ export async function inTurn<T>(
       write: async (work) => {
         if (!lost && held && !(await still())) lost = true
         if (lost) throw new TurnLost(turn)
-        return work()
+        writing = true
+        limit(hungAfter)
+        const done = await (async () => work())().finally(() => {
+          writing = false
+          limit(readsWithin)
+        })
+        if (over) throw new TurnLost(turn)
+        return done
       },
+    }
+    const limit = (wait: number | undefined) => {
+      clearTimeout(hung)
+      if (wait !== undefined && !over) hung = setTimeout(giveUp, wait)
     }
     const go = () => {
       if (started) return undefined
       started = true
-      clearTimeout(timer)
+      clearTimeout(patient)
       clearTimeout(watching)
       begun()
-      return (async () => {
-        try {
-          return await run(turn)
-        } catch (error) {
-          if (!(error instanceof TurnLost && error.turn === turn)) throw error
+      limit(readsWithin)
+      return (async () => run(turn))()
+        .finally(() => clearTimeout(hung))
+        .catch((error: unknown) => {
+          if (over || !(error instanceof TurnLost && error.turn === turn)) throw error
           letGo()
-          return inTurn(name, run, patience, hungAfter && hungAfter * 2)
-        }
-      })().then(resolve, reject)
+          return inTurn(name, run, patience, hungAfter, late && readsWithin ? readsWithin * 2 : readsWithin)
+        })
+        .then(resolve, reject)
     }
     let held = false
     let release = (): void => undefined
@@ -234,12 +257,10 @@ export async function inTurn<T>(
       return new Promise<void>((freed) => {
         release = freed
         void go()?.finally(letGo)
-        if (hungAfter !== undefined) after(hungAfter, giveUp)
       })
     }
     const letGo = () => {
       release()
-      clearTimeout(timer)
       if (!held) return
       held = false
       holding(key, -1)
@@ -250,19 +271,18 @@ export async function inTurn<T>(
       void go()
     }
     const giveUp = () => {
+      over = writing || late
+      late = true
       lost = true
       letGo()
+      if (over) reject(new Unanswered(key))
+      else limit(READ_HUNG_AFTER)
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const after = (wait: number, then: () => void) => {
-      clearTimeout(timer)
-      timer = setTimeout(then, wait)
-    }
-    after(patience, () => {
+    const patient = setTimeout(() => {
       if (!heldHere.has(key) && turnLine()) showWaiting?.(beginning)
-    })
+    }, patience)
     const watching = setTimeout(() => {
-      if (!started && turnLine())
+      if (locks && turnLine())
         watch(
           locks,
           key,
@@ -282,7 +302,8 @@ export async function inTurn<T>(
     }, ASK_EVERY)
     try {
       key = name()
-      locks.request(key, granted).catch(taken)
+      if (locks) locks.request(key, granted).catch(taken)
+      else void go()
     } catch {
       void go()
     }
@@ -329,7 +350,7 @@ export function heldForLife(name: string, run: () => Promise<unknown>, signal?: 
   void (async () => {
     let works = await locksWork(locks)
     if (!works) {
-      await new Promise((later) => setTimeout(later, ANSWERS_WITHIN))
+      await waited(ANSWERS_WITHIN)
       works = await locksWork(locks)
     }
     if (!works) {

@@ -20,6 +20,20 @@ describe('merging one note into another', () => {
       '---\naliases: [F]\ntags: [work]\nstatus: draft\n---\n# Into\n\ntext\n\n---\n\n# From\n\nbody\n',
     )
   })
+  test('that already ends with it leaves the words as they are', () => {
+    const from = '---\naliases: [F]\ntags: [work]\n---\n# From\n\nbody\n'
+    const once = merged('---\naliases: [I]\n---\n# Into\n', from)
+    expect(merged(once, from)).toBe(once)
+  })
+  test('that already ends with it in lines of Windows leaves the words as they are', () => {
+    const from = '# From\r\n\r\nbody\r\n'
+    const once = merged('# Into\r\n', from).replace(/\r?\n/g, '\r\n')
+    expect(merged(once, from)).toBe(once)
+  })
+  test('that was empty and already holds it leaves the words as they are', () => {
+    const once = merged('\n', '# From\n')
+    expect(merged(once, '# From\n')).toBe(once)
+  })
   test('joins the aliases and tags of both, and keeps the values the note joined already had', () => {
     const into = '---\naliases:\n  - I\nstatus: done\n---\n# Into\n'
     const from = '---\naliases: [F, I]\ntags: [work]\nstatus: draft\n---\n# From\n'

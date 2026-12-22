@@ -12,7 +12,8 @@ const using = (pattern: RegExp) =>
     .sort()
 describe('the words of a note written by anything but its own editor', () => {
   test('go through the one edit that passes a shut protected note by', () => {
-    expect(using(/import \{[^}]*\bwriteInTurn\b[^}]*\} from '|\.saveNow\(/)).toEqual([
+    expect(using(/import \{[^}]*\bwrite(InTurn|Taking)\b[^}]*\} from '|\.saveNow\(/)).toEqual([
+      'file-writes/src/api.ts',
       'link-index/src/links.svelte.ts',
       'link-index/src/retarget.ts',
       'scratchpad/src/pad.ts',

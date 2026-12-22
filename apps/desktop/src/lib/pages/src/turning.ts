@@ -1,5 +1,5 @@
 import { lentMoved, pageSizes, warmPdf } from '../../pdf/src/api'
-import { onDisk, invoke, readText } from '../../platform/src/api'
+import { onDisk, readText, removeTaking } from '../../platform/src/api'
 import { writeFile } from '../../file-writes/src/api'
 import type { Turning } from './from-pdf'
 
@@ -14,7 +14,7 @@ export function turningIn(root: string | null, move: (from: string, to: string) 
       await move(from, to)
       lentMoved(from, to)
     },
-    discard: (path) => invoke('delete_note', { path }),
+    discard: (path) => removeTaking(path),
     sizes: pageSizes,
   }
 }

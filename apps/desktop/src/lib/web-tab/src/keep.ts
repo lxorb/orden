@@ -1,4 +1,4 @@
-import { SAVE_AT_MOST, SAVE_DELAY, afterQuiet, type Later, quietly, writeInTurn } from '../../platform/src/api'
+import { SAVE_AT_MOST, SAVE_DELAY, afterQuiet, type Later, quietly, writeTaking } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { protection } from '../../protect/src/api'
 import { writing } from '../../parting/src/api'
@@ -58,7 +58,7 @@ async function keptAgain(kept: Kept, home: string | null, icon: string | null): 
   if (protection.locked(kept.path)) return
   kept.wrote(content)
   links.noteSaved(kept.path, content)
-  await writeInTurn(kept.path, content).catch(quietly)
+  await writeTaking(kept.path, content).catch(quietly)
 }
 function shortcutFor(kept: Kept, text: string, home: string | null, icon: string | null): string {
   const said = readWebFile(kept.path, text)

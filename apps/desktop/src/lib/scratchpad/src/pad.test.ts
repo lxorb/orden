@@ -202,6 +202,20 @@ describe('words the card is writing down', () => {
     expect(fake.disk.get(PAD)).toContain('v1')
     expect(fake.kept.size).toBe(0)
   })
+  test('are not said twice where a write that never answered landed after all', async () => {
+    const pad = await launched()
+    await pad.editable()
+    const { Unanswered } = await import('../../platform/src/api')
+    fake.refusing = true
+    fake.refusal = new Unanswered('the pad')
+    await expect(pad.writeDown(PAD, 'v1')).rejects.toBe(fake.refusal)
+    fake.disk.set(PAD, 'v1')
+    fake.refusal = new Error('read-only')
+    await expect(pad.writeDown(PAD, 'v1 and v2')).rejects.toBe(fake.refusal)
+    fake.refusing = false
+    await (await launched()).where()
+    expect(fake.disk.get(PAD)).toBe('v1 and v2')
+  })
   test('and are not said twice where the disk has them after all', async () => {
     fake.disk.set(PAD, 'v0')
     await wentWriting('v1')

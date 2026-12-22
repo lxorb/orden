@@ -1,6 +1,17 @@
 import type { EditorView } from '@orden/editor'
 import { absurd, WriteRefused } from '@orden/contracts'
-import { log, onDisk, forget, isRecord, isString, keepJson, stored, storedText, invoke } from '../../platform/src/api'
+import {
+  log,
+  onDisk,
+  forget,
+  isRecord,
+  isString,
+  keepJson,
+  stored,
+  storedText,
+  Unanswered,
+  invoke,
+} from '../../platform/src/api'
 import { applied, type Edit } from '@orden/scan/search/replace'
 import { workspace } from '../../workspace/src/api'
 import { writeFile } from '../../file-writes/src/api'
@@ -110,8 +121,10 @@ class Scratchpad {
         }
       } else await writeFile(path, words)
       this.known = words
-    } finally {
       this.onTheirWay.delete(words)
+    } catch (error) {
+      if (!(error instanceof Unanswered)) this.onTheirWay.delete(words)
+      throw error
     }
   }
   show(line: number | null = null, take = true) {

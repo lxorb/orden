@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { elapse } from '../../../../test/effects/settle'
 import { fakeLocks } from '../../../../test/fake-locks'
-import { freed, ifFree, inTurn, locksWork, TURN_HUNG_AFTER } from './locks'
+import { freed, ifFree, inTurn, locksWork, TURN_HUNG_AFTER, Unanswered } from './locks'
 
 type Run = (lock: Lock | null) => unknown
 interface Holding {
@@ -129,53 +130,88 @@ const bothLocks = [
   ['the real locks', () => realLocks],
   ['the stand-in locks', fakeLocks],
 ] as const
+const heardOf = (turn: Promise<unknown>) => {
+  const heard = { said: 'nothing' as unknown }
+  turn.then(
+    () => (heard.said = 'done'),
+    (error: unknown) => (heard.said = error),
+  )
+  return heard
+}
 test.each(
-  bothLocks.flatMap(([name, locks]) => (['reading', 'writing'] as const).map((hung) => [name, hung, locks] as const)),
+  [...bothLocks, ['no locks', () => undefined] as const].flatMap(([name, locks]) =>
+    (['reading', 'writing'] as const).map((hung) => [name, hung, locks] as const),
+  ),
 )(
-  'with %s, a turn hung while %s past its limit gives itself up to a writer in the same window, its holder reads again instead of writing over that writer, and a run again that hangs gives itself up past twice the limit',
+  'with %s, a turn hung while %s lets the next writer go on at its limit, is answered with Unanswered, and the late answer runs nothing more',
   async (_, hung, locks) => {
-    using(locks())
+    vi.stubGlobal('navigator', { locks: locks() })
     let disk = 'X'
     let runs = 0
-    let held: () => void = () => undefined
-    let holding = new Promise<void>((done) => (held = done))
+    let past = false
     let resume: () => void = () => undefined
     const stuck = () => new Promise<void>((done) => (resume = done))
-    const holder = inTurn(
-      () => `orden:file:hung-${hung}`,
-      async (turn) => {
+    const turned = (run: Parameters<typeof inTurn<unknown>>[1]) =>
+      inTurn(() => `orden:file:hung-${hung}`, run, 3_000, TURN_HUNG_AFTER)
+    const holder = heardOf(
+      turned(async (turn) => {
         runs += 1
-        const was = disk
-        if (runs <= 2) {
-          held()
-          await (hung === 'reading' && runs === 1 ? stuck() : turn.write(stuck))
+        if (hung === 'reading') await stuck()
+        else {
+          await turn.write(stuck)
+          past = true
         }
-        await turn.write(() => (disk = `${was}+mine`))
-      },
-      3_000,
-      TURN_HUNG_AFTER,
+        await turn.write(() => (disk = 'late'))
+      }),
     )
-    let timers = 0
-    for (const [round, word] of ['Z', 'Y'].entries()) {
-      await holding
-      holding = new Promise<void>((done) => (held = done))
-      const sync = inTurn(
-        () => `orden:file:hung-${hung}`,
-        (turn) => turn.write(() => (disk = `${disk}${word}`)),
-        3_000,
-        TURN_HUNG_AFTER,
-      )
-      await vi.advanceTimersByTimeAsync(TURN_HUNG_AFTER * 2 ** round + 100)
-      await sync
-      timers = vi.getTimerCount()
-      resume()
+    await elapse(TURN_HUNG_AFTER - 100)
+    expect(holder.said).toBe('nothing')
+    const next = turned((turn) => turn.write(() => (disk += 'Z')))
+    await elapse(200)
+    await next
+    if (hung === 'reading') {
+      expect(holder.said).toBe('nothing')
+      await elapse(300_000)
     }
-    await holder
-    expect(disk).toBe('XZY+mine')
-    expect(runs).toBe(3)
+    expect(holder.said).toBeInstanceOf(Unanswered)
+    const timers = vi.getTimerCount()
+    resume()
+    await elapse(TURN_HUNG_AFTER * 4)
+    expect([disk, runs, past]).toEqual(['XZ', 1, false])
     expect(vi.getTimerCount()).toBe(timers)
   },
 )
+test.each([
+  ['hears it', true],
+  ['never hears it', false],
+])('a hung turn another window takes, and %s, is still answered at its limit', async (_, tells) => {
+  const one = browser(0, tells)
+  using(one.as(1))
+  const holder = heardOf(
+    inTurn(
+      () => 'orden:file:taken-hung',
+      (turn) => turn.write(() => new Promise(() => undefined)),
+      3_000,
+      TURN_HUNG_AFTER,
+    ),
+  )
+  await elapse(100)
+  for (const line of lines) line.stuck = true
+  const other = await anotherWindow()
+  using(one.as(2))
+  const theirs = heardOf(
+    other.inTurn(
+      () => 'orden:file:taken-hung',
+      (turn) => turn.write(() => 'theirs'),
+      3_000,
+    ),
+  )
+  await elapse(TURN_HUNG_AFTER - 1_000)
+  expect([holder.said, theirs.said]).toEqual(['nothing', 'done'])
+  await elapse(1_000)
+  for (const line of lines) line.stuck = false
+  expect(holder.said).toBeInstanceOf(Unanswered)
+})
 test.each(
   bothLocks.flatMap(([name, locks]) =>
     (

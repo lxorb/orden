@@ -10,6 +10,7 @@ vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
   invoke: (command: string, args?: { taken?: string; fresh?: string }) => {
     order.push(command)
+    if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
     if (command === 'write_note' && appears) there = true
     if (command === 'write_note' && there && args?.taken === 'refuse') return Promise.resolve(null)
     if (command === 'write_note' && args?.fresh !== undefined) return Promise.resolve(freshAnswer(args))
@@ -48,7 +49,7 @@ afterEach(() => {
 describe('a file written', () => {
   test('in its turn, and said within it', async () => {
     await writeFile('/s/a.md', 'words')
-    expect(order).toEqual(['turn /s/a.md', 'write_note', 'said', 'turn over /s/a.md', 'index /s/a.md'])
+    expect(order).toEqual(['turn /s/a.md', 'look_note', 'write_note', 'said', 'turn over /s/a.md', 'index /s/a.md'])
     expect(said).toEqual([{ kind: 'words', path: '/s/a.md', text: 'words' }])
   })
   test('says nothing to nobody', async () => {

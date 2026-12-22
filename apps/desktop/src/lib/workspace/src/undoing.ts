@@ -10,9 +10,11 @@ import {
   within,
   invoke,
   log,
+  look,
   oneWriteAt,
   quietly,
   readText,
+  removeTaking,
   writeInTurn,
   writeNoteNew,
 } from '../../platform/src/api'
@@ -27,7 +29,7 @@ import { writeNewNote } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import type { Binning, FileAction, FileActions, Kept } from '../../file-undo/src/api'
 import { services } from './services'
-import { landed, writeAt } from './write-at'
+import { alreadySays, landed, writeAt } from './write-at'
 
 export interface PutsBack {
   readonly undone: FileActions
@@ -196,9 +198,9 @@ async function unimport(ws: PutsBack, action: Extract<FileAction, { kind: 'impor
       if (kept !== false) await ws.fileGone(path, 'file', kept?.trashId ?? kept?.back)
       continue
     }
-    const now = await readText(path)
-    if (now === null || (await sha256(now)) !== wrote) continue
-    const gone = await invoke('delete_note', { path })
+    const now = await look(path)
+    if (now.kind !== 'text' || (await sha256(now.text)) !== wrote) continue
+    const gone = await removeTaking(path, now)
       .then(() => true)
       .catch(() => false)
     if (gone) await ws.fileGone(path, 'file')
@@ -381,11 +383,13 @@ export async function putWordsBack(
       continue
     }
     const down = await oneWriteAt(note.path, async (turn) => {
-      const file = await readText(note.path)
-      if (file === null) throw new Error(`${note.path} will not read, so nothing is written over it`)
+      const read = await look(note.path)
+      if (read.kind !== 'text') throw new Error(`${note.path} will not read, so nothing is written over it`)
+      const file = read.text
+      if (alreadySays(file, note.content)) return file
       const now = endingsLike(file, note.after)
       const words = now === note.after ? note.content : carriedPast(note, file, now)
-      await turn.write(() => writeInTurn(note.path, words))
+      await turn.write(() => writeInTurn(note.path, words, read))
       return words
     })
     links.noteSaved(note.path, down)
@@ -458,7 +462,7 @@ async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split'
     throw new Error(`${action.from} has been written in since it was carved`)
   }
   if (untouched) {
-    await invoke('delete_note', { path: action.created }).catch(quietly)
+    await removeTaking(action.created).catch(quietly)
     await ws.fileGone(action.created, 'file')
   }
   const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)

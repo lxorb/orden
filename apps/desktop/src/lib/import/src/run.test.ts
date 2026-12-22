@@ -109,6 +109,7 @@ let garbled = ''
 vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     const path = String(args.path)
+    if (command === 'look_note') return Promise.resolve({ kind: wrote.has(path) ? 'unread' : 'gone' })
     if (command === 'write_note' || command === 'write_bytes') wrote.add(path)
     if (command === 'write_note') {
       said.set(path, String(args.content))

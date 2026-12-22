@@ -13,11 +13,12 @@ import {
   nameOf,
   invoke,
   joinPath,
+  look,
+  oneWriteAt,
   parent,
   quietly,
   samePath,
   writeInTurn,
-  readText,
 } from '../../platform/src/api'
 import type { Protection } from '../../protect/src/api'
 import type { ItemMetaStore } from '../../space-kept/src/api'
@@ -119,12 +120,13 @@ async function notesCopied(entry: Entry, path: string) {
   const { protection } = await import('../../protect/src/api')
   for (const note of notesIn(entry)) {
     const at = path + note.path.slice(entry.path.length)
-    const text = await readText(at)
-    if (text === null) continue
+    const read = await look(at)
+    if (read.kind !== 'text') continue
+    const { text } = read
     const kept = (numbered ? withoutIds(at, text) : null) ?? text
     const words = (await links.rebased(kept, note.path, at, entry.is_dir ? entry.path : undefined)) ?? kept
     if (words === text || protection.locked(at)) continue
-    await writeInTurn(at, words).catch(quietly)
+    await oneWriteAt(at, (turn) => turn.write(() => writeInTurn(at, words, read).catch(quietly))).catch(quietly)
   }
 }
 function partsOf(file: PickedFile): string[] {

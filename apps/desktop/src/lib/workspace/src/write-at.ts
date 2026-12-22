@@ -14,6 +14,7 @@ export interface WroteAt {
   after: string
   why: string
 }
+export const alreadySays = (now: string, words: string): boolean => unixLines(now) === unixLines(words)
 export async function writeAt(
   ws: WritesAt,
   path: string,
@@ -25,6 +26,8 @@ export async function writeAt(
   if (!open) {
     const now = how.only ? await readText(path) : was
     if (how.only && ws.documentAt(how.at ?? path)) return writeAt(ws, path, was, words, how)
+    if (how.only && now !== null && alreadySays(now, words))
+      return { kind: 'written', before: was, after: now, why: '' }
     if (now === null || unixLines(now) !== unixLines(was)) return { kind: 'changed', before: '', after: '', why: '' }
     await writeFile(path, words)
     return { kind: 'written', before: now, after: words, why: '' }
