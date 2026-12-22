@@ -1,4 +1,6 @@
+use orden_base::real::{held_at, real_spelling, space_roots, Held};
 use orden_base::Held as _;
+use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -266,8 +268,12 @@ fn begin(app: &AppHandle, caller: &Caller, session: &str, asked: &Process, since
             None => return Answer::error(Code::BadArguments, "say where it runs, as cwd"),
         },
     };
+    let (cwd, space) = match held(app, &cwd) {
+        Some(held) => (held.path, held.root),
+        None => (real_spelling(&cwd).unwrap_or(cwd), None),
+    };
     if let Caller::Agent(grant) = caller {
-        if let Some(question) = question(app, grant, asked, program, &cwd) {
+        if let Some(question) = question(app, grant, asked, program, (&cwd, space.as_deref())) {
             return question;
         }
     }
@@ -378,11 +384,11 @@ fn question(
     grant: &Grant,
     asked: &Process,
     program: &str,
-    cwd: &Path,
+    (cwd, space): (&Path, Option<&Path>),
 ) -> Option<Answer> {
     asked_as(grant, false)?;
     let free = listed(&grant.programs, program, asked, cfg!(windows))
-        && runs_in_reach(app, grant, cwd)
+        && in_reach(space, cwd, &grant.spaces)
         && free_on_the_list(app, grant, program, asked, cwd);
     let category = asked_as(grant, free)?;
     let key = approvals::key(
@@ -395,22 +401,15 @@ fn question(
     );
     approvals::unless_allowed(app, Asking::of(grant, category, summary(program, asked), key))
 }
-fn runs_in_reach(app: &AppHandle, grant: &Grant, cwd: &Path) -> bool {
-    let Ok(root) = orden_base::paths::spaces_dir(app) else {
-        return false;
-    };
-    match (std::fs::canonicalize(root), std::fs::canonicalize(cwd)) {
-        (Ok(root), Ok(real)) => in_reach(&root, &real, &grant.spaces),
-        _ => false,
-    }
+fn held(app: &AppHandle, cwd: &Path) -> Option<Held> {
+    let spaces = orden_base::paths::spaces_dir(app).ok()?;
+    held_at(cwd, &spaces, &space_roots(&spaces).ok()?)
 }
-fn in_reach(root: &Path, cwd: &Path, spaces: &Spaces) -> bool {
-    let space = cwd
-        .strip_prefix(root)
-        .ok()
-        .and_then(|rest| rest.components().next())
-        .and_then(|one| one.as_os_str().to_str());
-    !crate::files::hidden_within(root, cwd) && space.is_some_and(|one| spaces.reach(one))
+fn in_reach(space: Option<&Path>, cwd: &Path, spaces: &Spaces) -> bool {
+    space.is_some_and(|space| {
+        !crate::files::hidden_within(space, cwd)
+            && space.file_name().and_then(OsStr::to_str).is_some_and(|name| spaces.reach(name))
+    })
 }
 fn free_on_the_list(
     app: &AppHandle,
@@ -703,14 +702,29 @@ mod tests {
     }
     #[test]
     fn a_listed_program_runs_unasked_only_inside_a_space_the_grant_reaches() {
-        let root = Path::new("/data/Spaces");
         let work = Spaces::Named(vec!["Work".into()]);
-        assert!(in_reach(root, Path::new("/data/Spaces/Work/site"), &work));
-        assert!(in_reach(root, Path::new("/data/Spaces/Work"), &work));
-        assert!(!in_reach(root, Path::new("/data/Spaces/Private/site"), &work));
-        assert!(!in_reach(root, Path::new("/data/Spaces/Work/.git"), &work));
-        assert!(!in_reach(root, Path::new("/data/Spaces"), &work));
-        assert!(!in_reach(root, Path::new("/home/me"), &work));
+        let dir = tempfile::tempdir().expect("a folder");
+        let spaces = dir.path().join("Spaces");
+        for folder in ["Spaces/Work/site", "Spaces/Work/.git", "Spaces/Private/site", "me"] {
+            std::fs::create_dir_all(dir.path().join(folder)).expect("a folder");
+        }
+        let free = |cwd: &Path| {
+            let roots = space_roots(&spaces).expect("the spaces");
+            held_at(cwd, &spaces, &roots)
+                .is_some_and(|held| in_reach(held.root.as_deref(), &held.path, &work))
+        };
+        assert!(free(&spaces.join("Work").join("site")));
+        assert!(free(&spaces.join("Work")));
+        assert!(!free(&spaces.join("Private").join("site")));
+        assert!(!free(&spaces.join("Work").join(".git")));
+        assert!(!free(&spaces));
+        assert!(!free(&dir.path().join("me")));
+        #[cfg(unix)]
+        {
+            let door = spaces.join("Work").join("door");
+            std::os::unix::fs::symlink(spaces.join("Private"), &door).expect("a link");
+            assert!(!free(&door.join("site")));
+        }
     }
     fn process(op: ProcessOp, program: &str) -> Process {
         Process {

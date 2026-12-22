@@ -148,10 +148,7 @@ fn moved_by(
     Ok(())
 }
 pub fn into_itself(source: &Path, target: &Path) -> Result<(), String> {
-    let real_target = match (target.parent(), target.file_name()) {
-        (Some(parent), Some(name)) => crate::paths::real(parent).join(name),
-        _ => target.to_path_buf(),
-    };
+    let real_target = crate::paths::real_entry(target);
     if let Some(why) = crate::paths::unnamed(&real_target) {
         return Err(format!("{} {why}", target.display()));
     }

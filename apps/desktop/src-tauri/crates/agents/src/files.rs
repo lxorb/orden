@@ -10,7 +10,9 @@ use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Mode, Scope};
 use crate::verbs::{Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp};
 use crate::Caller;
-use orden_base::paths::{at_most, own_folders, placed, unnamed, Place, Rooted, MOST_PICTURE};
+use orden_base::paths::{
+    at_most, own_folders, placed, real, real_entry, unnamed, Place, Rooted, MOST_PICTURE,
+};
 use orden_base::trees::trees_of;
 
 const MOST_READ: usize = 1_000_000;
@@ -19,37 +21,13 @@ const MOST_WALKED: usize = 20_000;
 const MOST_SEARCHED: u64 = 2_000_000;
 const SKIPPED: [&str; 2] = [".git", "node_modules"];
 pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
-    if !caller.holds(Scope::Files) {
-        return Answer::error(
-            Code::NotGranted,
-            "files outside the spaces need the files scope, which the reader grants in Settings > Agents",
-        );
-    }
-    let path = match absolute(app, &asked.path) {
-        Ok(path) => path,
-        Err(why) => return Answer::error(Code::BadArguments, why),
+    let (path, to) = match allowed(app, caller, asked) {
+        Ok(found) => found,
+        Err(refused) => return refused,
     };
-    let to = match asked.to.as_deref().map(|one| absolute(app, one)).transpose() {
-        Ok(to) => to,
-        Err(why) => return Answer::error(Code::BadArguments, why),
-    };
-    let mut fenced = Vec::new();
-    if let Caller::Agent(grant) = caller {
-        fenced = fences(app);
-        if let Some(refused) = refused(&fenced, asked.op, &path, to.as_deref()) {
-            return refused;
-        }
-        if let Some(question) = question(app, grant, asked, &path, to.as_deref()) {
-            return question;
-        }
-    }
-    let path = match crate::working::on_disk(app, &path) {
-        Ok(path) => path,
-        Err(why) => return Answer::error(Code::BadArguments, why),
-    };
-    let to = match to.map(|one| crate::working::on_disk(app, &one)).transpose() {
-        Ok(to) => to,
-        Err(why) => return Answer::error(Code::BadArguments, why),
+    let fenced = match caller {
+        Caller::Reader => Vec::new(),
+        Caller::Agent(_) => fences(app),
     };
     let trees = trees_of(app, &touched(asked.op, &path, to.as_deref())).inside_spaces();
     match trees.hold(|| done(asked, &path, to.as_deref(), &fenced)) {
@@ -70,7 +48,7 @@ pub fn reachable(
     asked: &str,
     op: FilesOp,
 ) -> Result<PathBuf, Answer> {
-    let write = Files {
+    let asked = Files {
         op,
         path: asked.to_owned(),
         to: None,
@@ -80,22 +58,51 @@ pub fn reachable(
         text: None,
         since: None,
     };
+    allowed(app, caller, &asked).map(|(path, _)| path)
+}
+fn allowed(
+    app: &AppHandle,
+    caller: &Caller,
+    asked: &Files,
+) -> Result<(PathBuf, Option<PathBuf>), Answer> {
     if !caller.holds(Scope::Files) {
         return Err(Answer::error(
             Code::NotGranted,
-            "a file outside the spaces needs the files scope, which the reader grants in Settings > Agents",
+            "files outside the spaces need the files scope, which the reader grants in Settings > Agents",
         ));
     }
-    let path = absolute(app, asked).map_err(|why| Answer::error(Code::BadArguments, why))?;
+    let found = |one: &str| {
+        let path = absolute(app, one)?;
+        match caller {
+            Caller::Reader => crate::working::on_disk(app, &path),
+            Caller::Agent(_) => Ok(settled(asked.op, &path)),
+        }
+    };
+    let wrong = |why| Answer::error(Code::BadArguments, why);
+    let path = found(&asked.path).map_err(wrong)?;
+    let to = asked.to.as_deref().map(found).transpose().map_err(wrong)?;
     if let Caller::Agent(grant) = caller {
-        if let Some(refused) = refused(&fences(app), op, &path, None) {
+        if let Some(refused) = refused(&fences(app), asked.op, &path, to.as_deref()) {
             return Err(refused);
         }
-        if let Some(question) = question(app, grant, &write, &path, None) {
+        if let Some(question) = question(app, grant, asked, &path, to.as_deref()) {
             return Err(question);
         }
     }
-    crate::working::on_disk(app, &path).map_err(|why| Answer::error(Code::BadArguments, why))
+    Ok((path, to))
+}
+pub fn settled(op: FilesOp, path: &Path) -> PathBuf {
+    let real = match op {
+        FilesOp::Stat | FilesOp::Move | FilesOp::Copy | FilesOp::Delete => real_entry(path),
+        FilesOp::Read
+        | FilesOp::Write
+        | FilesOp::Append
+        | FilesOp::List
+        | FilesOp::Mkdir
+        | FilesOp::Search
+        | FilesOp::Changes => real(path),
+    };
+    orden_base::real::plain(&real)
 }
 pub fn picture(app: &AppHandle, caller: &Caller, asked: &str) -> Answer {
     let path = match reachable(app, caller, asked, FilesOp::Read) {
@@ -195,6 +202,8 @@ pub fn on_this_computer(asked: &str) -> Result<(), String> {
 }
 fn here(path: &Path) -> Result<Rooted, String> {
     on_this_computer(&path.to_string_lossy())?;
+    let named = std::path::absolute(path).map_err(|why| format!("{}: {why}", path.display()))?;
+    on_this_computer(&named.to_string_lossy())?;
     let found = Rooted::of(path);
     on_this_computer(&found.real().to_string_lossy())?;
     match unnamed(found.real()) {
@@ -238,11 +247,11 @@ fn refused(fenced: &[PathBuf], op: FilesOp, path: &Path, to: Option<&Path>) -> O
             Ok(Some(hit)) => hit,
         };
         let why = if hit == 0 {
-            "is in your spaces: use read_note, write_note, move_file, trash_file or create_folder, which keep links, undo and sync right"
+            "that is in your spaces: use read_note, write_note, move_file, trash_file or create_folder, which keep links, undo and sync right"
         } else {
-            "holds Orden's own folder, with the agents' grants and the sites' cookies: no agent reaches it"
+            "that holds Orden's own folder, with the agents' grants and the sites' cookies: no agent reaches it"
         };
-        return Some(Answer::error(Code::NotGranted, format!("{} {why}", path.display())));
+        return Some(Answer::error(Code::NotGranted, why));
     }
     None
 }
@@ -979,6 +988,21 @@ mod tests {
         let through = root.join("alias").join("Plan.pdf");
         assert_eq!(reach_of(&fenced, &through), through);
         assert_eq!(reach_of(&fenced, Path::new("/Plan.pdf")), Path::new("/Plan.pdf"));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_itself_where_an_entry_is_moved_and_what_it_leads_to_where_it_is_read() {
+        let (_dir, root) = temp();
+        let root = orden_base::real::real_spelling(&root).expect("real");
+        let (mine, link) = (root.join("mine.md"), root.join("link.md"));
+        fs::write(&mine, "mine").expect("mine");
+        std::os::unix::fs::symlink(&mine, &link).expect("link");
+        for op in [FilesOp::Stat, FilesOp::Move, FilesOp::Copy, FilesOp::Delete] {
+            assert_eq!(settled(op, &link), link);
+        }
+        for op in [FilesOp::Read, FilesOp::Write, FilesOp::Append, FilesOp::Search] {
+            assert_eq!(settled(op, &link), mine);
+        }
     }
     #[test]
     fn a_changed_call_and_a_reading_one_are_told_apart() {

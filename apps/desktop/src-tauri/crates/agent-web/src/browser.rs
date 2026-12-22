@@ -1198,6 +1198,7 @@ fn files_of(
                 if real != logical {
                     kept_from_agents(app, inside.then_some(root.as_path()), &real)?;
                 }
+                return Ok((orden_base::real::plain(&real), inside));
             }
             Ok((path, inside))
         })

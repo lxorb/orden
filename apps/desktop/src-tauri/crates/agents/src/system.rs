@@ -4,7 +4,9 @@ use tauri::AppHandle;
 
 use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Scope, SiteRule};
-use crate::verbs::{Answer, Category, Code, Display, System, SystemDone, SystemInfo, SystemOp};
+use crate::verbs::{
+    Answer, Category, Code, Display, FilesOp, System, SystemDone, SystemInfo, SystemOp,
+};
 use crate::{files, policy, Caller};
 
 const SCHEMES: [&str; 4] = ["http", "https", "mailto", "tel"];
@@ -85,15 +87,16 @@ impl std::fmt::Display for Target {
 fn fenced(
     app: &AppHandle,
     caller: &Caller,
-    path: std::path::PathBuf,
+    asked: std::path::PathBuf,
 ) -> Result<std::path::PathBuf, Answer> {
-    if let Caller::Agent(_) = caller {
+    let mut path = crate::working::on_disk(app, &asked)
+        .map_err(|why| Answer::error(Code::BadArguments, why))?;
+    if matches!(caller, Caller::Agent(_)) && path == asked {
+        path = files::settled(FilesOp::Read, &asked);
         if let Some(refused) = files::fenced_out(app, &path) {
             return Err(refused);
         }
     }
-    let path = crate::working::on_disk(app, &path)
-        .map_err(|why| Answer::error(Code::BadArguments, why))?;
     if std::fs::symlink_metadata(&path).is_err() {
         return Err(Answer::error(
             Code::BadArguments,

@@ -1093,11 +1093,24 @@ pub fn own_folders(app: &AppHandle) -> Vec<PathBuf> {
     .flatten()
     .collect()
 }
+pub fn real_entry(path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(folder), Some(name)) => real(folder).join(name),
+        _ => real(path),
+    }
+}
 pub fn real(path: &Path) -> PathBuf {
+    real_past(path, 40)
+}
+fn real_past(path: &Path, links: u8) -> PathBuf {
     let mut rest = Vec::new();
     let mut at = path;
     loop {
-        if let Ok(found) = fs::canonicalize(at) {
+        let found = fs::canonicalize(at).ok().or_else(|| {
+            let target = fs::read_link(at).ok().filter(|_| links > 0)?;
+            Some(real_past(&at.parent()?.join(target), links - 1))
+        });
+        if let Some(found) = found {
             return rest
                 .iter()
                 .rev()
@@ -2308,6 +2321,31 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("opening a pipe never waits for a writer");
         assert_eq!(answer, (true, true, true));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_what_is_not_there_yet_is_real_where_it_leads() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = std::fs::canonicalize(dir.path()).expect("real");
+        let (space, out) = (root.join("space"), root.join("out"));
+        std::fs::create_dir_all(&space).expect("a space");
+        std::fs::create_dir_all(&out).expect("outside");
+        symlink(space.join("new"), out.join("folder")).expect("a link");
+        symlink("../space/new.md", out.join("relative")).expect("a link");
+        symlink(out.join("folder"), out.join("hop")).expect("a link");
+        symlink(out.join("loop"), out.join("loop")).expect("a link");
+        for (asked, leads) in [
+            ("out/folder/a/b.md", "space/new/a/b.md"),
+            ("out/relative", "space/new.md"),
+            ("out/hop/c.md", "space/new/c.md"),
+            ("out/loop/x", "out/loop/x"),
+            ("out/none/x", "out/none/x"),
+        ] {
+            assert_eq!(super::real(&root.join(asked)), root.join(leads), "{asked}");
+        }
+        assert_eq!(super::real_entry(&out.join("relative")), out.join("relative"));
     }
     #[test]
     fn the_hash_is_fnv_1a_as_published() {

@@ -11,6 +11,7 @@ import {
   PANDOC_FORMATS,
 } from '../../export-formats/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
+import { protection } from '../../protect/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
@@ -83,13 +84,14 @@ export function exportCommands(): Row[] {
       id: `export-${format.id}`,
       label: `Export as ${format.label}`,
       disabled: nothing,
-      run: ((answer) =>
+      run: ((answer, reach = EVERYWHERE) =>
         busy.doing(
           'Exporting',
           async () => {
             const m = await import('./exporters')
             const path = note()?.path ?? null
-            await m.exportPandoc(picturesWrittenOut(source(), path), name(), format.id, path, answer)
+            const open = reach === EVERYWHERE || protection.agentsMayAllOf(workspace.rootHolding(path))
+            await m.exportPandoc(picturesWrittenOut(source(), path), name(), format.id, open ? path : null, answer)
           },
           `export-${format.id}`,
         )) satisfies ExportRun,

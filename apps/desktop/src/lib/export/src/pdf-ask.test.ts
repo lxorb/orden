@@ -3,6 +3,7 @@ import type { PageSetup } from '@orden/contracts'
 import { memoryStorage } from '../../../../test/disk'
 
 const ran = vi.hoisted(() => [] as { id: string; page?: PageSetup | undefined; answer?: unknown }[])
+const beside = vi.hoisted(() => [] as unknown[])
 const held = vi.hoisted(() => ({ on: false, fails: false, waiting: [] as (() => void)[] }))
 const out = vi.hoisted(() => (id: string, answer: unknown, page?: PageSetup) => {
   ran.push({ id, page, answer })
@@ -13,7 +14,10 @@ const out = vi.hoisted(() => (id: string, answer: unknown, page?: PageSetup) => 
 vi.mock('./exporters', () => ({
   runExport: (id: string, _note: unknown, options: { page?: PageSetup }, answer: unknown) =>
     out(id, answer, options.page),
-  exportPandoc: (...args: unknown[]) => out(String(args[2]), args[4]),
+  exportPandoc: (...args: unknown[]) => {
+    beside.push(args[3])
+    return out(String(args[2]), args[4])
+  },
 }))
 vi.mock('../../plane/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../plane/src/api')>()),
@@ -128,6 +132,27 @@ describe('every export row handed the answer to its dialog', () => {
   })
 })
 describe('an export row run by an agent', () => {
+  test('brings the pictures beside the note into a Pandoc format only where agents reach the whole space', async () => {
+    const { protection } = await import('../../protect/src/api')
+    const answer = () => Promise.resolve('/agent/out')
+    choices.pandoc = true
+    try {
+      workspace.openBlank('Plan.md', '# Plan\n')
+      if (workspace.active) workspace.active.path = '/s/Work/Plan.md'
+      const may = vi.spyOn(protection, 'agentsMayAllOf')
+      const row = exportCommands().find((one) => one.id === 'export-odt')
+      beside.length = 0
+      await row?.run(answer)
+      await row?.run(answer, () => true)
+      may.mockReturnValue(false)
+      await row?.run(answer, () => true)
+      await row?.run(answer)
+    } finally {
+      choices.pandoc = false
+      vi.restoreAllMocks()
+    }
+    expect(beside).toEqual(['/s/Work/Plan.md', '/s/Work/Plan.md', null, '/s/Work/Plan.md'])
+  })
   test('ends with what stopped its export, for a note, a canvas, pages and a Pandoc format', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const answer = () => Promise.resolve('/agent/out')
