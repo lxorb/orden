@@ -86,10 +86,7 @@ export async function reopening(draft: Draft): Promise<Draft | null> {
     archivedRefused()
     return null
   }
-  if (draft.path !== null && !draft.dirty) {
-    const { onDisk } = await import('../../platform/src/api')
-    if (!(await onDisk(draft.path))) return null
-  }
+  if (draft.path !== null && !draft.dirty && (await ws.lookAt(draft.path)).kind === 'gone') return null
   await ws.showSpace(owner)
   return draft
 }

@@ -92,7 +92,7 @@
   const locked = $derived(protection.locked(behind))
   const attachments = $derived(workspace.graphSettings.here.attachments)
   const picture = $derived.by(() => without(links.pictureOf(attachments), workspace.leftOut))
-  const headed = $derived(!!tab?.path && !locked && !tab.coming && HEADED_KINDS.has(tab.kind))
+  const headed = $derived(!!tab?.path && !locked && HEADED_KINDS.has(tab.kind))
   const held = $derived(workspace.heldIn(pane.id).filter((one) => !one.unloaded))
   $effect(() => {
     if (tab?.unloaded) tab.unloaded = false
@@ -123,7 +123,7 @@
   const emptyFolder = (one: Tab) =>
     !!one.note.shared && !one.note.text.trim() && (sharedWithYou.trees[one.note.shared]?.notes.length ?? 0) > 1
   const inEditor = (one: Tab) =>
-    one.kind === 'note' && !one.coming && !one.reading && !protection.locked(noteBehind(one)) && !emptyFolder(one)
+    one.kind === 'note' && !one.reading && !protection.locked(noteBehind(one)) && !emptyFolder(one)
   const keepsAlive = (one: Tab) => !one.coming && !protection.locked(noteBehind(one))
   const handoff = new Handoff()
   const parked = new Parked<Tab>((one) => untrack(() => one.paneId === pane.id && workspace.tabs.includes(one)))
@@ -148,7 +148,7 @@
   const keptOwn = $derived(kept.filter((one) => !inEditor(one)))
   const shownKept = $derived(tab && alive.includes(tab.id) ? tab.id : null)
   const keptViews = new SvelteMap<string, EditorView>()
-  const keepsMiddle = $derived(ownSurface || (writing && !tab?.coming && pageLock.editable(tab?.note)))
+  const keepsMiddle = $derived(ownSurface || (writing && pageLock.editable(tab?.note)))
   const edged = $derived(keepsMiddle ? '' : undefined)
   const columnViews = new SvelteMap<string, EditorView>()
   const view = $derived(
@@ -394,6 +394,8 @@
               <Unloaded />
             {/await}
           {/key}
+        {:else if tab?.note.waits === 'folder'}
+          <Unloaded onretry={() => void workspace.lookAgain()} />
         {:else if tab?.coming}
           <div class="coming" role="status">
             {keptAway.offline && tab.path !== null && keptAway.at(tab.path) !== null

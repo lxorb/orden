@@ -1,13 +1,13 @@
 <script lang="ts">
   import { reloading } from './reloading.svelte'
 
-  const { card = false }: { card?: boolean } = $props()
+  const { card = false, onretry }: { card?: boolean; onretry?: () => void } = $props()
 </script>
 
 <div class="unloaded" class:card role="alert">
   <p>Could not load.</p>
-  <button class="orden-button is-quiet" type="button" onclick={() => reloading.again()}
-    >{reloading.stuck ? 'Reload' : 'Retry'}</button
+  <button class="orden-button is-quiet" type="button" onclick={() => (onretry ? onretry() : reloading.again())}
+    >{reloading.stuck && !onretry ? 'Reload' : 'Retry'}</button
   >
 </div>
 

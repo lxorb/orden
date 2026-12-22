@@ -84,6 +84,7 @@ export const TAB_KINDS = {
   time: { ...PLAIN, ...APART, mark: 'time', single: true },
   settings: { ...PLAIN, ...APART, mark: 'settings', single: true },
   import: { ...PLAIN, ...APART, mark: 'import' },
+  waiting: { ...PLAIN, statusBar: false, mark: 'note', preview: 'mark' },
 } as const satisfies Record<TabKind, TabKindTraits>
 export const HEADED_KINDS: ReadonlySet<string> = new Set<TabKind>(['note', 'pages', 'canvas', 'view'])
 const KINDS = Object.keys(TAB_KINDS) as readonly TabKind[]

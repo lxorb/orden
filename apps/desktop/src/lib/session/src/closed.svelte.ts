@@ -52,6 +52,6 @@ export class ClosedTabs {
     if (stack.some((one, at) => one !== this.stack[at])) this.stack = stack
   }
   restore(closed: readonly ClosedTab[]) {
-    this.stack = closed.slice(-MOST_CLOSED)
+    this.stack = [...closed]
   }
 }

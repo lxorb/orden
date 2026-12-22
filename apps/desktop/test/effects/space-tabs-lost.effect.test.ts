@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { firstStart } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
@@ -33,6 +34,7 @@ test('a set comes back on the tab it was left on when one before it has gone', a
   localStorage.clear()
   {
     const { workspace } = await run()
+    await firstStart(workspace)
     workspace.spaces = [
       { id: 'work', name: 'Work', root: '/spaces/Work' },
       { id: 'home', name: 'Home', root: '/spaces/Home' },

@@ -38,7 +38,8 @@ describe('the surface a tab is drawn as', () => {
     expect(drawnAs(tab('chat'))).toBe('chat')
   })
   test('is its own kind for every other kind, each with a loader', () => {
-    const rest = TAB_KINDS.filter((kind) => !['note', 'view', 'explorer', 'chat'].includes(kind))
+    expect(drawnAs(tab('waiting'))).toBeNull()
+    const rest = TAB_KINDS.filter((kind) => !['note', 'view', 'explorer', 'chat', 'waiting'].includes(kind))
     expect(rest.map((kind) => drawnAs(tab(kind)))).toEqual(rest)
     for (const kind of rest) expect((tabSurfaces as Record<string, unknown>)[kind], kind).toBeTypeOf('function')
   })

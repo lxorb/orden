@@ -252,10 +252,7 @@ export async function openInStrip(path: string, how: OpenHow) {
 export function kept() {
   const root = workspace.activeSpace?.root
   if (root === undefined) return
-  const files = workspace.bookmarks
-    .of(root)
-    .filter((one) => one.kind === 'note')
-    .map((one) => insideSpace(root, one.path))
+  const files = workspace.essentialsOf(root)
   const shown = workspace.tabs.filter((one) => workspace.panes.at(one.paneId) !== null)
   for (const one of released(shown, files)) one.essential = null
 }

@@ -13,10 +13,10 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 from devtools import Session, targets
 from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, forward
+from native_app import App, config_of, endpoint, forward, press
 
 PAGE = b"<!doctype html><title>page</title><body>a page</body>"
 SETTLED = 3
@@ -62,6 +62,7 @@ def killed(process: subprocess.Popen[bytes]) -> None:
     if sys.platform != "win32" and process.poll() is None:
         os.killpg(process.pid, signal.SIGKILL)
     ended(process)
+    time.sleep(2)
 def crash(debug: int) -> None:
     for target in targets(debug):
         if target.get("type") == "page" and (target.get("url") or "").startswith(("http://tauri.localhost/", "tauri://localhost/")):
@@ -146,6 +147,70 @@ def compared(app: App, how: str, shape: str, words: str) -> list[str]:
     if not back.startswith(words):
         wrong.append(f"{how}: the draft came back with {len(back)} letters, not the {len(words)} typed {SETTLED - 1} s before")
     return wrong
+TABS = (
+    "const ws = orden.workspace; const name = (p) => (p ?? '').split(/[\\\\/]/).at(-1);"
+    "return JSON.stringify({ tabs: ws.tabs.map((t) => [name(t.path), name(t.essential), t.doc]), front: name(ws.active?.path) })"
+)
+def told(words: bool) -> str:
+    notes = [["Plain.md", "", "# Plain\nplain words\n"], ["Kept.md", "Kept.md", "# Kept\nkept words\n"]]
+    return json.dumps({"tabs": [[name, kept, doc if words else ""] for name, kept, doc in notes], "front": "Kept.md"}, separators=(",", ":"))
+def of_a_folder(exe: pathlib.Path, config: pathlib.Path, spaces: pathlib.Path, debug: int) -> list[str]:
+    wrong: list[str] = []
+    drawer = pathlib.Path(tempfile.mkdtemp(prefix="orden-restore-drawer-"))
+    process, app = launch(exe, config, spaces, debug, again=False)
+    def again(meanwhile: Callable[[], Any] = lambda: None) -> None:
+        nonlocal process, app
+        came_back(app)
+        killed(process)
+        meanwhile()
+        process, app = launch(exe, config, spaces, debug, again=True)
+    def compare(how: str, want: str) -> None:
+        now = app.until(f"const said = (() => {{ {TABS} }})(); return said === {json.dumps(want)} ? said : null", 20)
+        print(f"{how}: {app.eval(TABS)}", flush=True)
+        if now != want:
+            wrong.append(f"{how}: the tabs are {app.eval(TABS)}, not {want}")
+    try:
+        for name in ("Home", "Trip"):
+            said = app.eval(f"await orden.workspace.addSpace({json.dumps(name)}); return true", 60)
+            shown = f"const ws = orden.workspace, space = ws.activeSpace; return space?.name === {json.dumps(name)} && ws.tree?.path === space.root ? space.root : null"
+            root = app.until(shown, 30)
+            if not isinstance(root, str):
+                raise SystemExit(f"no space {name}: {said}, {root}, {app.eval('return orden.workspace.spaces')}, {[one.name for one in spaces.iterdir()]}")
+        trip = pathlib.Path(root) if pathlib.Path(root).is_dir() else pathlib.Path(root).parent
+        said = app.eval(
+            "const ws = orden.workspace; const root = ws.activeSpace.root;"
+            " for (const name of ['Plain', 'Kept'])"
+            " await orden.invoke('write_note', { path: `${root}/${name}.md`, content: `# ${name}\\n${name.toLowerCase()} words\\n` });"
+            " await ws.loadTree(); for (const tab of [...ws.tabs]) ws.close(tab.id); await ws.open(`${root}/Plain.md`);"
+            " ws.showPanel('tree');"
+            " ws.bookmarks.put(root, [{ kind: 'note', path: 'Kept.md', text: '' }]); return ws.active?.path ?? null",
+            60,
+        )
+        if not isinstance(said, str):
+            raise SystemExit(f"no note open in {root}: {said}")
+        press(app, "ul[aria-label='Essentials'] .tile", "return orden.workspace.active?.essential ? true : null")
+        compare("an Essential opened", told(True))
+        again()
+        compare("the app was killed with an Essential in front", told(True))
+        again(lambda: shutil.move(str(trip), str(drawer / "Trip")))
+        compare("the folder is not there", told(False))
+        again()
+        compare("the folder is not there at a second start", told(False))
+        if app.until("return document.querySelector('.unloaded')?.textContent.includes('Could not load.') || null", 10) is not True:
+            wrong.append("the tab in front does not say that it could not load")
+        if trip.exists():
+            raise SystemExit(f"{trip} was made again while it was away: {[one.name for one in trip.iterdir()]}")
+        shutil.move(str(drawer / "Trip"), str(trip))
+        press(app, ".unloaded button", "return orden.workspace.active?.doc ? true : null", 20)
+        compare("the folder is back, and Retry was pressed", told(True))
+        again()
+        compare("the app was killed after the folder came back", told(True))
+    except SystemExit as error:
+        wrong.append(str(error))
+    finally:
+        killed(process)
+        shutil.rmtree(drawer, ignore_errors=True)
+    return wrong
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -180,7 +245,6 @@ def main() -> int:
                 crash(debug)
             if how == "the app was killed":
                 killed(process)
-                time.sleep(2)
                 process, app = launch(args.exe, config, spaces, debug, again=True)
             came_back(app)
             print(f"{how}: {shape} with {len(words)} letters typed", flush=True)
@@ -190,6 +254,9 @@ def main() -> int:
     finally:
         killed(process)
         site.shutdown()
+    try:
+        wrong += of_a_folder(args.exe, config, spaces, debug)
+    finally:
         shutil.rmtree(spaces, ignore_errors=True)
     for one in wrong:
         print(f"::error::{one}", flush=True)

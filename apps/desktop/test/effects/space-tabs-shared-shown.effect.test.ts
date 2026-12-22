@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
+import { firstStart } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
@@ -33,6 +34,7 @@ test('the shared set on screen becomes the space on screen’s own', async () =>
   localStorage.clear()
   {
     const { workspace } = await run()
+    await firstStart(workspace)
     workspace.spaces = [
       { id: 'work', name: 'Work', root: '/spaces/Work' },
       { id: 'home', name: 'Home', root: '/spaces/Home' },

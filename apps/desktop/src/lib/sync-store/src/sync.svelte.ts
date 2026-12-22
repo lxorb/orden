@@ -516,11 +516,7 @@ class Sync {
     return false
   }
   private waiting(mirror: Mirror, joined: Joined): Waiting {
-    const open = new Set(
-      workspace()
-        .openNotes.map((one) => within(mirror.root, one.path))
-        .filter((one): one is string => one !== null),
-    )
+    const open = new Set([...workspace().openPaths].flatMap((one) => within(mirror.root, one) ?? []))
     return {
       listed: (paths) => arriving.listing(paths),
       notWritten: (path) => this.notWritten(joinPath(mirror.root, path)),

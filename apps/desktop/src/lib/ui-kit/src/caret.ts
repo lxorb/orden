@@ -1,21 +1,7 @@
+import type { TabKind } from '@orden/contracts'
+
 export interface Showing {
-  kind:
-    | 'note'
-    | 'canvas'
-    | 'pages'
-    | 'pdf'
-    | 'graph'
-    | 'web'
-    | 'terminal'
-    | 'view'
-    | 'chat'
-    | 'channel'
-    | 'explorer'
-    | 'pass'
-    | 'time'
-    | 'settings'
-    | 'import'
-    | 'connect'
+  kind: TabKind
   reading: boolean
 }
 export interface Claims {

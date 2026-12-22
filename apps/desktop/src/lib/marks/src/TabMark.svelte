@@ -12,7 +12,7 @@
   import { isTodos, TAB_KINDS } from '../../tab-kinds/src/api'
 
   const { tab }: { tab: Tab } = $props()
-  const traits = $derived(TAB_KINDS[tab.kind])
+  const traits = $derived(TAB_KINDS[tab.note.wants])
   const mark = $derived(isTodos(tab) ? 'todos' : traits.mark)
   const page = $derived<WebPageSeen | null>(mark === 'web' ? webPages().of(tab.id) : null)
   const file = $derived(page && tab.path !== null ? readWebFile(tab.path, tab.doc) : null)

@@ -27,7 +27,9 @@ export interface DocumentStart {
   dirty: boolean
   shared?: string | null
   home?: string | null
+  waits?: Waits | null
 }
+export type Waits = 'sync' | 'folder'
 export class NoteDoc {
   readonly key = identifier()
   readonly kind: TabKind
@@ -53,8 +55,12 @@ export class NoteDoc {
     this.knownOnDisk = to === null ? null : unixLines(to)
   }
   private knownOnDisk: string | null = null
+  readonly waits: Waits | null
+  readonly wants: TabKind
   constructor(start: DocumentStart, edited: (doc: NoteDoc) => void) {
-    this.kind = start.kind
+    this.waits = start.waits ?? null
+    this.wants = start.kind
+    this.kind = this.waits === null ? start.kind : 'waiting'
     this.shared = start.shared ?? null
     this.home = start.home ?? null
     this.path = start.path
@@ -62,7 +68,7 @@ export class NoteDoc {
     this.landed = start.dirty ? null : 0
     this.own = start.dirty
     this.words = unixLines(start.text)
-    this.before = start.path !== null && !start.dirty ? start.text : null
+    this.before = start.path !== null && !start.dirty && this.waits === null ? start.text : null
     this.onDisk = this.before === null ? null : this.words
     this.live = new SharedDoc(start.text)
     this.retitle()
@@ -75,7 +81,7 @@ export class NoteDoc {
     }
   }
   get dirty(): boolean {
-    return this.revision !== this.landed
+    return this.waits === null && this.revision !== this.landed
   }
   landedAt(revision: number) {
     this.landed = revision
@@ -248,7 +254,6 @@ export class Tab {
   essential = $state<string | null>(null)
   reading = $state(false)
   source = $state(opening.source)
-  coming = $state(false)
   camera = $state<Camera | undefined>(undefined)
   zoomChosen = false
   cameraHeight = 0
@@ -297,5 +302,8 @@ export class Tab {
   }
   get dirty(): boolean {
     return this.note.dirty
+  }
+  get coming(): boolean {
+    return this.note.waits !== null
   }
 }

@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { firstStart } from '../window-lives'
 
 const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
 const histories = vi.hoisted(() => [] as string[])
@@ -27,6 +28,7 @@ disk.current = new Disk()
 const { workspace } = await import('../../src/lib/workspace/src/api')
 await (await (await import('../../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 await import('../../src/lib/workspace-ports')
+await firstStart(workspace)
 await import('../../src/lib/workspace/src/sets.svelte')
 const { pane } = await import('../../src/lib/panes/src/api')
 const { moveToSpace } = await import('../../src/lib/workspace/src/moving-space')
@@ -59,6 +61,7 @@ beforeEach(async () => {
   one.files.set(PLAN, '# Plan\n')
   one.files.set(IDEAS, '# Ideas\n')
   one.files.set(FOOD, '# Food\n')
+  one.folders.add('/spaces/Home')
   histories.length = 0
   vi.spyOn(prompt, 'choose').mockResolvedValue('file')
   workspace.spaces = [

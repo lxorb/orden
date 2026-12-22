@@ -240,6 +240,7 @@ describe('the call to the crate, on a desktop', () => {
     expect(forInternal('file_there', { path: `${root}\\Work\\Plan.md` })).toBe(true)
     expect(await internalInvoke('file_there', { path: `${root}\\Work\\Plan.md` }, all())).toBe(true)
     expect(await internalInvoke('file_there', { path: `${root}\\Work` }, all())).toBe(true)
+    expect(await internalInvoke('file_there', { path: root }, all())).toBe(true)
     expect(await internalInvoke('root_there', { path: root }, all())).toBe(true)
     expect(await internalInvoke('root_mounted', { path: root }, all())).toBe(false)
     expect(await internalInvoke('root_there', { path: `${root}\\Work\\Plan.md` }, all())).toBe(false)

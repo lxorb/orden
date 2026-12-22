@@ -53,8 +53,9 @@ export const pageLock = {
     told(path, 'locked')
   },
   unlock,
-  editable: (note: { path: string | null; shared: string | null; reads?: boolean } | null | undefined): boolean =>
-    canWriteIn(note) && state(note?.path) === null,
+  editable: (
+    note: { path: string | null; shared: string | null; reads?: boolean; waits?: string | null } | null | undefined,
+  ): boolean => !note?.waits && canWriteIn(note) && state(note?.path) === null,
   strayed(tab: { kind: string; path: string | null; address?: string | undefined; doc: string }): boolean {
     if (tab.kind !== 'web' || !tab.path || !tab.address || state(tab.path) === null) return false
     const saved = readWebFile(tab.path, tab.doc)?.url

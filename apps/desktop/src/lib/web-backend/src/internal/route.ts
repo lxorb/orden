@@ -290,7 +290,7 @@ export async function internalInvoke<T>(
       return undefined as T
     }
     case 'file_there':
-      return ((await mount.folder.at(at)) !== null) as T
+      return (!at || (await mount.folder.at(at)) !== null) as T
     case 'held_at':
       return ((await mount.folder.at(at))?.key ? { root: mount.root, written: mount.root, path: args.path } : null) as T
     case 'root_there':

@@ -65,11 +65,11 @@ describe('an overview window shows its tab at once, before any later work', () =
     const face = faceOf(tabOf('web'), { face: { html: null, shot, w: 800, h: 600, at: 1 } })
     expect(face.querySelector('img.shot')?.getAttribute('src')).toBe(shot)
   })
-  test('only the password store keeps to its mark, whatever was kept of it', () => {
+  test('only the password store and a tab without its words keep to their mark, whatever was kept of them', () => {
     const marks = Object.entries(TAB_KINDS)
       .filter(([, traits]) => traits.preview === 'mark')
       .map(([kind]) => kind)
-    expect(marks).toEqual(['pass'])
+    expect(marks).toEqual(['pass', 'waiting'])
     const kept = { html: '<p>a password</p>', shot: null, w: 800, h: 600, at: 1 }
     const face = faceOf(tabOf('pass'), { face: kept })
     expect(marked(face)).toBe(true)

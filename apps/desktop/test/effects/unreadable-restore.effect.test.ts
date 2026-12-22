@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { firstStart } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
@@ -23,6 +24,7 @@ test('a canvas that no longer reads is not reopened as a blank plane', async () 
   localStorage.clear()
   {
     const { workspace } = await import('../../src/lib/workspace/src/api')
+    await firstStart(workspace)
     workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
     workspace.activeSpaceId = 'work'
     await workspace.loadTree()
@@ -37,7 +39,14 @@ test('a canvas that no longer reads is not reopened as a blank plane', async () 
   const { workspace } = await import('../../src/lib/workspace/src/api')
   await workspace.restore()
   await vi.waitFor(() => expect(workspace.tabs.map((tab) => tab.name)).toContain('Plan.md'))
-  expect(workspace.tabs.map((tab) => tab.name)).toEqual(['Plan.md'])
+  expect(workspace.tabs.map(({ name, coming }) => [name, coming])).toEqual([
+    ['Plan.md', false],
+    ['Board.canvas', true],
+  ])
+  expect(workspace.documentAt(BOARD)).toBeNull()
+  await workspace.lookAgain()
+  await workspace.writesSettled()
+  expect(workspace.tabs.map((tab) => tab.coming)).toEqual([false, true])
   expect(disk.current.files.get(BOARD)).toBe(broken)
 })
 const LECTURE = '/spaces/Work/Lecture.pages'
@@ -52,6 +61,7 @@ test('a notebook that does not read is not opened as a blank one, nor put back a
   vi.resetModules()
   {
     const { workspace } = await import('../../src/lib/workspace/src/api')
+    await firstStart(workspace)
     workspace.spaces = [{ id: 'work', name: 'Work', root: '/spaces/Work' }]
     workspace.activeSpaceId = 'work'
     await workspace.loadTree()
@@ -69,6 +79,13 @@ test('a notebook that does not read is not opened as a blank one, nor put back a
   const { workspace } = await import('../../src/lib/workspace/src/api')
   await workspace.restore()
   await vi.waitFor(() => expect(workspace.tabs.map((tab) => tab.name)).toContain('Plan.md'))
-  expect(workspace.tabs.map((tab) => tab.name)).toEqual(['Plan.md'])
+  expect(workspace.tabs.map(({ name, coming }) => [name, coming])).toEqual([
+    ['Plan.md', false],
+    ['Lecture.pages', true],
+  ])
+  expect(workspace.documentAt(LECTURE)).toBeNull()
   expect(disk.current.files.get(LECTURE)).toBe(broken)
+  disk.current.files.set(LECTURE, good)
+  await workspace.lookAgain()
+  await vi.waitFor(() => expect(workspace.documentAt(LECTURE)?.latest).toBe(good))
 })

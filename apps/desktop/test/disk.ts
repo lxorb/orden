@@ -163,7 +163,7 @@ export class Disk {
       case 'file_stamp':
         return this.spelled(path) === null ? null : { modified: 1, len: 1 }
       case 'file_there':
-        return this.spelled(path) !== null
+        return this.spelled(path) !== null || this.holdsUnder(path)
       default:
         return undefined
     }

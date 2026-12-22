@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { firstStart } from '../../../../test/window-lives'
 
 const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -43,6 +44,7 @@ async function launch() {
 }
 async function opened() {
   const one = await launch()
+  await firstStart(one.workspace)
   one.workspace.spaces = [{ ...WORK }, { ...HOME }]
   await one.workspace.showSpace(WORK.id)
   await (await import('./sets.svelte')).sets.wake()

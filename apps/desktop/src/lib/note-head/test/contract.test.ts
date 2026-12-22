@@ -40,6 +40,7 @@ describe('the export tab', () => {
   })
   test('a database offers no drawing or note format', () => {
     expect(outsFor('view')).toEqual({ first: [], rest: [] })
+    expect(outsFor('waiting')).toEqual({ first: [], rest: [] })
   })
 })
 describe('the last edit and the activity', () => {

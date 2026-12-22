@@ -57,7 +57,7 @@ function vanished(path: string, dir: boolean) {
   void links.follow(op)
 }
 async function gone(path: string, dir: boolean) {
-  if (await fileThere(path)) return
+  if ((await fileThere(path)) || !(await workspace.answersFor(path))) return
   vanished(path, dir)
   windows.say('vanished', { path, dir })
   listAgain()
@@ -225,6 +225,7 @@ export function hearOutside(): void {
     })
   })
   window.addEventListener('focus', () => {
+    void workspace.lookAgain()
     if (engineWatches()) return
     void lookAtAll()
     for (const root of deaf) void links.catchUp(root)

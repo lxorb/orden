@@ -11,6 +11,7 @@ providePort('sync.workspace', {
   activePath: null,
   documents: [],
   openNotes: [],
+  openPaths: new Set(),
   entryAt: () => null,
   rootHolding: () => null,
   locked: () => false,

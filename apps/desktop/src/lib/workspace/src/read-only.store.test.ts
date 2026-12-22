@@ -1,4 +1,6 @@
+// @vitest-environment jsdom
 import { expect, test, vi } from 'vitest'
+import { firstStart } from '../../../../test/window-lives'
 
 const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -15,6 +17,7 @@ held.disk = new Disk()
 held.disk.folders.add('/s')
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
+await firstStart(workspace)
 const { isDraft, isUnsaved } = await import('../../documents/src/api')
 const { canWriteIn } = await import('../../sharing/src/api')
 const { unsavedAmong } = await import('./closing-unsaved')

@@ -150,6 +150,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   readonly activePath: string | null
   readonly documents: readonly Note[]
   readonly openNotes: readonly SyncOpenNote<Note>[]
+  readonly openPaths: ReadonlySet<string>
   entryAt(path: string): Entry | null
   rootHolding(path: string | null): string | null
   locked(path: string): boolean

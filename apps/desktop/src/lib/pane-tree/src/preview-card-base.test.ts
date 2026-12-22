@@ -3,6 +3,7 @@ import '../../sync-ports'
 import { providePort } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { firstStart } from '../../../../test/window-lives'
 
 const share = vi.hoisted(() => ({ readOnly: false }))
 vi.mock('../../sharing/src/api', async (importOriginal) => ({
@@ -44,6 +45,7 @@ Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { acrossStarting, workspace } = await import('../../workspace/src/api')
 const across = await (await acrossStarting()).startAcross()
+await firstStart(workspace)
 const { sync } = await import('../../sync-store/src/api')
 const { readSession } = await import('../../session/src/api')
 const { mountPreview } = await import('./preview-card')

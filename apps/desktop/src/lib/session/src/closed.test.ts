@@ -43,10 +43,11 @@ describe('the stack of closed tabs', () => {
     expect(stack.stack[0]?.draft.name).toBe('5.md')
     expect(stack.take()[0]?.draft.name).toBe(`${MOST_CLOSED + 4}.md`)
   })
-  test('takes the tail of what a session held, however long it was', () => {
+  test('keeps all a session held, for its oldest may be words no file has', () => {
     const stack = new ClosedTabs()
     stack.restore(Array.from({ length: MOST_CLOSED + 3 }, (_unused, index) => closed(`${index}.md`)))
-    expect(stack.stack).toHaveLength(MOST_CLOSED)
+    expect(stack.stack).toHaveLength(MOST_CLOSED + 3)
+    expect(stack.stack[0]?.draft.name).toBe('0.md')
     expect(stack.take()[0]?.draft.name).toBe(`${MOST_CLOSED + 2}.md`)
   })
   test('gives back the tabs one gesture closed as one, each to its own place', () => {

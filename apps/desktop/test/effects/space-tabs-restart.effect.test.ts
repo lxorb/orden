@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
+import { firstStart } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
@@ -34,6 +35,7 @@ test('each space comes back with its own tabs', async () => {
   let first: unknown
   {
     const { workspace } = await run()
+    await firstStart(workspace)
     first = workspace
     workspace.spaces = [
       { id: 'work', name: 'Work', root: '/spaces/Work' },

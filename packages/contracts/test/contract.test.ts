@@ -191,6 +191,7 @@ describe('shell extension points', () => {
         'terminal',
         'time',
         'view',
+        'waiting',
         'web',
       ].sort(),
     )

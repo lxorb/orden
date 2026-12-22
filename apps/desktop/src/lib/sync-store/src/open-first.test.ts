@@ -1,0 +1,26 @@
+import { providePort, type SyncWorkspacePort } from '@orden/contracts'
+import { expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
+
+const pull = vi.fn((..._: unknown[]) => Promise.resolve(false))
+vi.mock('../../sync-mirror/src/api', async (original) => ({
+  ...(await original<typeof import('../../sync-mirror/src/api')>()),
+  notePass: () => Promise.resolve({ pull, push: () => Promise.resolve(false) }),
+}))
+const mirror = { spaceId: 's1', root: '/spaces/Work', cursor: 0, notes: {}, offered: {}, files: {} }
+const kept = { account: null, seen: true, mirrors: { '/spaces/Work': { ...mirror, dropped: false, shared: false } } }
+vi.stubGlobal('localStorage', memoryStorage(new Map([['orden:mirrors', JSON.stringify(kept)]])))
+providePort('sync.workspace', {
+  spaces: [{ id: 'one', name: 'Work', root: '/spaces/Work' }],
+  openNotes: [],
+  openPaths: new Set(['/spaces/Work/waiting.md', '/spaces/Other/b.md']),
+} as unknown as SyncWorkspacePort)
+const { account } = await import('../../accounts/src/api')
+const { sync } = await import('./api')
+test('a pass fetches the file of a tab that waits for its words first', async () => {
+  account.token = 'session'
+  sync.reread()
+  await sync.run()
+  expect(pull).toHaveBeenCalledOnce()
+  expect(pull.mock.calls[0]?.[3]).toMatchObject({ wanted: new Set(['waiting.md']) })
+})

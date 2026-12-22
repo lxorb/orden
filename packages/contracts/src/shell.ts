@@ -59,6 +59,7 @@ export const TAB_KINDS = [
   'time',
   'settings',
   'import',
+  'waiting',
 ] as const
 export type TabKind = (typeof TAB_KINDS)[number]
 export const isTabKind = (value: unknown): value is TabKind =>

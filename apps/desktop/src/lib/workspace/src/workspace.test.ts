@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer, memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
+import { firstStart } from '../../../../test/window-lives'
 
 const DRAWN =
   '{\n\t"nodes": [],\n\t"edges": [],\n\t"orden": {\n\t\t"version": 1,\n\t\t"ink": [' +
@@ -63,7 +64,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       holding.reached = true
       await holding.read
     }
-    if (command === 'path_exists') {
+    if (command === 'path_exists' || command === 'file_there') {
       const at = pathOf(args)
       return Object.keys(notes).some((one) => one === at || one.startsWith(`${at}/`))
     }
@@ -111,6 +112,7 @@ vi.mock('../../save-place/src/api', () => ({
 }))
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
+vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 const { fakeLocks } = await import('../../../../test/fake-locks')
 const { TURN_HUNG_AFTER } = await import('../../platform/src/api')
 const { workspace } = await import('./workspace.svelte')
@@ -125,6 +127,9 @@ const { pages } = await import('../../web-tab/src/pages.svelte')
 const { agentMarks } = await import('./agent-marks.svelte')
 const { links } = await import('../../link-index/src/api')
 const { startup } = await import('../../launch/src/api')
+const shownLater = vi.spyOn(startup, 'shown').mockResolvedValue()
+await firstStart(workspace)
+shownLater.mockRestore()
 const ops = await import('../../tab-strip/src/ops')
 const { flushFirst, flushStart } = await import('../../tab-strip/src/flush')
 const { Tab } = await import('../../documents/src/api')
@@ -3610,14 +3615,15 @@ describe('an essential', () => {
     await workspace.reopenClosed()
     expect(strip()).toEqual(['/space/b.md', '/space/c.md'])
   })
-  test('in front at a restart gives the strip the tab used last, not the first', async () => {
+  test('in front at a restart is in front again, and the strip has every tab it had', async () => {
     keep('/space/a.md')
     for (const name of ['b', 'c']) await workspace.open(`/space/${name}.md`)
     await (await import('./essentials.svelte')).openEssential('/space/a.md')
     const written = workspace.layout()
     onePane()
     await workspace.applyLayout(written, false)
-    expect(workspace.active?.path).toBe('/space/c.md')
+    expect(workspace.active).toMatchObject({ path: '/space/a.md', essential: '/space/a.md' })
+    expect(strip()).toEqual(['/space/b.md', '/space/c.md'])
   })
   test('duplicated, puts its copy at the end of the strip', async () => {
     keep('/space/a.md')
@@ -3843,7 +3849,6 @@ describe('Settings', () => {
     expect(settings.section).toBe('general')
   })
   test('asked for before the tabs are back, it opens once they are', async () => {
-    vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
     const { settings } = await import('../../settings/src/api')
     workspace.restored = false
     settings.show('appearance')
@@ -3851,8 +3856,6 @@ describe('Settings', () => {
     await workspace.restore()
     expect(workspace.tabs.map((one) => one.kind)).toContain('settings')
     expect(settings.section).toBe('appearance')
-    vi.unstubAllGlobals()
-    vi.stubGlobal('localStorage', storage)
   })
   test('on a phone it is pages over the note, never a tab, and closing it leaves that note', async () => {
     const { settings } = await import('../../settings/src/api')

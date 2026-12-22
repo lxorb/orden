@@ -5,6 +5,7 @@ import {
   askSheet,
   type Entry,
   type PickedFile,
+  type Read,
   chatsEnding,
   providePort,
   surfaceLoad,
@@ -38,6 +39,7 @@ import { fileAddress, openerFor, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
 import {
   onDisk,
+  fileThere,
   insideOnly,
   askCase,
   folderOf,
@@ -100,7 +102,6 @@ import {
   isDraft,
   isUnsaved,
   acrossNow,
-  wroteHere,
   lineOfHeading,
   scanHeadings,
 } from '../../documents/src/api'
@@ -632,11 +633,14 @@ class Workspace {
     return this.tabs.filter((tab) => tab.paneId === paneId)
   }
   get documents(): NoteDoc[] {
-    return this.opened.all
+    return this.opened.all.filter((note) => note.waits === null)
+  }
+  private get waiting(): NoteDoc[] {
+    return this.opened.all.filter((note) => note.waits !== null)
   }
   documentAt(path: string): NoteDoc | null {
     const open = this.opened.at(path)
-    return open && !TAB_KINDS[open.kind].fileDocument ? null : open
+    return open && (open.waits !== null || !TAB_KINDS[open.kind].fileDocument) ? null : open
   }
   isShown(note: NoteDoc): boolean {
     return this.opened.shown.includes(note)
@@ -765,7 +769,6 @@ class Workspace {
     else await this.loadSpaces()
   }
   async restore() {
-    this.sessionKey = null
     this.restoring = true
     try {
       await this.readSitting()
@@ -864,7 +867,7 @@ class Workspace {
   get windowSlot(): number {
     return this.slot
   }
-  private sessionKey: string | null = STORAGE_KEY
+  private sessionKey: string | null = null
   private arriving: Layout | null = null
   private async takeWhatWasLeft(slot: number) {
     try {
@@ -872,7 +875,8 @@ class Workspace {
       if (!othersInStorage(slot)) return
       const { asDrafts, takeSessionsLeft } = await loadSessionsLeft()
       const waiting = await takeSessionsLeft(slot, async (drafts) => {
-        const says = async (path: string) => this.opened.at(path)?.latest ?? (await readText(path))
+        const says = async (path: string) =>
+          this.documents.find((one) => samePath(one.path, path))?.latest ?? (await readText(path))
         const tabs = await this.tabsFrom(
           await asDrafts(drafts, says, (path) => this.spaceIdAt(path)),
           this.panes.focusedId,
@@ -904,14 +908,10 @@ class Workspace {
         if (draft.kind === 'pdf' && draft.path) {
           if (!(await this.opens(draft.path))) return null
           const writable = await this.mayTurn(draft.path)
-          const held = writable ? null : await this.heldBy(draft.path)
-          const turned = writable || held !== null
-          const path = held ?? (writable ? await this.pageNoteForPdf(draft.path) : draft.path)
-          const doc = turned ? '' : await this.paperText(draft.path)
-          if (!path || doc === null) return null
-          draft = turned
-            ? { ...draft, kind: 'pages', path, name: nameOf(path), dirty: false, doc }
-            : { ...draft, dirty: false, doc }
+          const path = await (writable ? this.pageNoteForPdf(draft.path) : this.heldBy(draft.path))
+          draft = path
+            ? { ...draft, kind: 'pages', path, name: nameOf(path), dirty: false, doc: '' }
+            : { ...draft, dirty: false }
         }
         const away = viewport.touch || (!!draft.path && draft.address !== undefined)
         if (draft.kind === 'web' && !isDesktop && away) return null
@@ -929,15 +929,21 @@ class Workspace {
               ? this.opened.cameBackAs(draft.share)
               : null
         if (same) return this.viewOf(same, paneId, draft)
-        const viewOnce = (note: NoteDoc) => made.find((one) => one?.note === note) ?? this.viewOf(note, paneId, draft)
-        const already = draft.path ? this.opened.at(draft.path) : null
+        const viewOnce = (note: NoteDoc) => {
+          const view = this.viewOf(note, paneId, draft)
+          return made.find((one) => one?.note === note && one.essential === view.essential) ?? view
+        }
+        const at = draft.path
+        const already = at ? this.opened.at(at) : null
         if (already) return viewOnce(await this.wordsMeet(already, draft))
         const open = { read: false }
         const note =
-          holdsWords(draft.kind) && draft.path
-            ? await this.opened.opening(draft.path, () => {
+          (holdsWords(draft.kind) || draft.kind === 'pdf') && at
+            ? await this.opened.opening(at, async () => {
                 open.read = true
-                return draft.dirty ? this.unwrittenBack(draft) : this.drafted(draft)
+                return draft.dirty
+                  ? this.unwrittenBack(draft)
+                  : this.fromFile(draft.kind, at, draft.name, await ahead.noteAhead(at))
               })
             : this.opened.make({
                 kind: draft.kind,
@@ -971,7 +977,7 @@ class Workspace {
   private async wordsMeet(open: NoteDoc, draft: Draft): Promise<NoteDoc> {
     const words = unixLines(draft.doc)
     const path = draft.path
-    if (path === null || !draft.dirty || !holdsWords(open.kind)) return open
+    if (path === null || !draft.dirty || !holdsWords(open.wants)) return open
     if (unixLines(open.latest) === words) return open
     const { wordsOnto } = await loadUnwritten()
     const holds = unixLines(open.latest)
@@ -1007,10 +1013,7 @@ class Workspace {
         exists: onDisk,
         keepVersion: (one, content) => invoke('snapshot_note', { path: one, content }),
         spaceOf: (one) => this.spaceIdAt(one),
-        reachable: (one) => {
-          const root = this.rootHolding(one)
-          return root === null ? Promise.resolve(true) : onDisk(root)
-        },
+        reachable: (one) => this.answersFor(one),
       },
     )
     const open = back.path === null ? null : this.opened.at(back.path)
@@ -1027,16 +1030,30 @@ class Workspace {
     if (draft.share !== undefined) this.opened.cameBack(draft.share, note)
     return note
   }
-  private async drafted(draft: Draft): Promise<NoteDoc | null> {
-    const path = draft.path
-    if (path === null) return null
-    const text = (await ahead.noteAhead(path)) ?? (await readText(path))
-    if (text === null) return null
-    if (draft.kind === 'canvas' || draft.kind === 'pages') {
-      const { parseAhead } = await import('@orden/markdown/canvas')
-      if (!parseAhead(text)) return unread(path).then(() => null)
+  private async fromFile(kind: TabKind, path: string, name: string, early?: string | null): Promise<NoteDoc | null> {
+    const read = await this.readAs(kind, path, early)
+    if (read.kind === 'gone') return null
+    if (read.kind === 'text') return this.opened.make({ kind, path, name, text: read.text, dirty: false })
+    return this.opened.make({ kind, path, name, text: '', dirty: false, waits: 'folder' })
+  }
+  private async readAs(kind: TabKind, path: string, early: string | null = null): Promise<Read> {
+    if (kind === 'pdf') {
+      const text = await this.paperText(path)
+      if (text !== null) return { kind: 'text', text }
+      const { kind } = await this.lookAt(path)
+      return { kind: kind === 'gone' ? 'gone' : 'unread' }
     }
-    return this.opened.make({ kind: draft.kind, path, name: draft.name, text, dirty: false })
+    const read: Read = early === null ? await this.lookAt(path) : { kind: 'text', text: early }
+    if (read.kind !== 'text' || !TAB_KINDS[kind].plane) return read
+    const { parseAhead } = await import('@orden/markdown/canvas')
+    return parseAhead(read.text) ? read : { kind: 'unread' }
+  }
+  async lookAt(path: string): Promise<Read> {
+    const read = await look(path)
+    return read.kind !== 'gone' || (await this.answersFor(path)) ? read : { kind: 'unread' }
+  }
+  answersFor(path: string): Promise<boolean> {
+    return fileThere(spaceHolding(this.spaces, path)?.root ?? folderOf(path))
   }
   private viewOf(note: NoteDoc, paneId: string, draft: Draft): Tab {
     const tab = new Tab(note, paneId)
@@ -1051,7 +1068,16 @@ class Workspace {
     tab.address = draft.address
     tab.apart = draft.apart ?? null
     tab.behind = draft.behind ?? null
+    const becameDraft = note.path === null && draft.path !== null
+    if (draft.essential && !becameDraft && this.stillEssential(draft.essential)) tab.essential = draft.essential
     return tab
+  }
+  essentialsOf(root: string): string[] {
+    return this.bookmarks.of(root).flatMap((one) => (one.kind === 'note' ? [insideSpace(root, one.path)] : []))
+  }
+  private stillEssential(path: string): boolean {
+    const space = spaceHolding(this.spaces, path)
+    return space === null || this.essentialsOf(space.root).some((one) => samePath(one, path))
   }
   private async restoreStrip(drafts: Draft[], active: number) {
     const paneId = this.panes.focusedId
@@ -1138,7 +1164,7 @@ class Workspace {
     this.flush()
     return {
       frame: frameDraft(frame, (pane) => {
-        const tabs = this.tabsIn(pane.id).filter((tab) => !tab.inPrivate && !readOnly(tab))
+        const tabs = this.heldIn(pane.id).filter((tab) => !tab.inPrivate && !readOnly(tab))
         const ids = tabs.map((tab) => tab.id)
         const shown = pane.activeTabId ?? this.panes.lastOf(ids)
         return {
@@ -1159,7 +1185,7 @@ class Workspace {
     const twin = this.tuckedBy[tab.id]
     return {
       ...(twin ? { twin: this.draftOf(twin) } : {}),
-      kind: tab.kind,
+      kind: tab.note.wants,
       path: tab.path,
       name: tab.name,
       doc: copied ? tab.doc : '',
@@ -1171,7 +1197,7 @@ class Workspace {
       ...(tab.folds?.length ? { folds: tab.folds } : {}),
       share: tab.note.key,
       ...(tab.reading ? { reading: true } : {}),
-      ...(tab.kind === 'note' ? { source: tab.source } : {}),
+      ...(tab.note.wants === 'note' ? { source: tab.source } : {}),
       ...(tab.page === undefined ? {} : { page: tab.page }),
       ...(tab.zoom === undefined ? {} : { zoom: tab.zoom }),
       ...(tab.address === undefined ? {} : { address: tab.address }),
@@ -1179,6 +1205,7 @@ class Workspace {
       ...(tab.path === null && tab.behind !== null ? { behind: tab.behind } : {}),
       ...(tab.path === null && tab.note.home !== null ? { space: tab.note.home } : {}),
       ...(tab.path === null && tab.note.shared !== null ? { shared: tab.note.shared } : {}),
+      ...(tab.essential !== null ? { essential: tab.essential } : {}),
     }
   }
   private closedWith(stack: ClosedTabs['stack'], note: NoteDoc): ClosedTabs['stack'] {
@@ -2078,6 +2105,7 @@ class Workspace {
     }
     if (this.activeSpaceId !== space) return
     this.tree = tree
+    unawaited(this.arrived())
     unawaited(this.settleOrder())
     acrossNow()?.listed()
     mark('tree read')
@@ -2232,9 +2260,9 @@ class Workspace {
         name: nameOf(path),
         text: '',
         dirty: false,
+        waits: 'sync',
       })
       const tab = new Tab(waiting, this.panes.focusedId)
-      tab.coming = true
       this.arrive(tab, options)
       this.persist()
       return waiting
@@ -2348,10 +2376,8 @@ class Workspace {
     this.persist()
   }
   private async stepped(tab: Tab, path: string): Promise<NoteDoc | null> {
-    const text = await readText(path)
-    if (text === null) return unread(path).then(() => null)
-    const note = this.document({ kind: 'note', path, name: nameOf(path), text, dirty: false })
-    tab.note = note
+    const note = await this.fromFile('note', path, nameOf(path))
+    if (note) tab.note = note
     return note
   }
   zoomPage(step: 'in' | 'out' | 'reset'): boolean {
@@ -2507,7 +2533,8 @@ class Workspace {
         if (!stays) after[closed.paneId] ??= this.tabsIn(paneId).length
         const [tab] = await this.tabsFrom([draft], paneId)
         if (!tab) continue
-        const there = this.otherOne(tab) ?? this.tabsIn(tab.paneId).find((one) => one.note === tab.note)
+        const twice = (one: Tab) => one.note === tab.note && one.essential === tab.essential
+        const there = this.otherOne(tab) ?? this.heldIn(tab.paneId).find(twice)
         if (there) {
           back = { tab: there, paneId: there.paneId }
           continue
@@ -3255,12 +3282,23 @@ class Workspace {
   redoFileAction(): Promise<void> {
     return this.undone.turn(async () => (await import('./redoing')).redoLastFileAction(this))
   }
-  async arrived(path: string) {
-    const waiting = this.tabs.filter((tab) => tab.coming && samePath(tab.path, path))
-    if (!waiting.length) return
-    if ((await readText(path)) === null) return
-    await wroteHere(path)
-    for (const tab of waiting) tab.coming = false
+  async arrived(only?: string) {
+    for (const note of this.waiting) {
+      const { path, wants: kind, name } = note
+      if (path === null || (only !== undefined && !samePath(path, only))) continue
+      await oneWriteAt(path, async (turn) => {
+        const read = await this.readAs(kind, path)
+        await turn.write(() => {
+          if (read.kind === 'text') this.opened.make({ kind, path, name, text: read.text, dirty: false })
+          else if (read.kind === 'gone' && note.waits === 'folder') this.fileWentFrom(note)
+        })
+      }).catch((error: unknown) => log('error', `arrived: ${path} - ${String(error)}`))
+    }
+  }
+  async lookAgain() {
+    if (!this.waiting.some((note) => note.waits === 'folder')) return
+    await this.loadSpaces()
+    await this.loadTree()
   }
   async retarget(from: string, to: string, how: Retargeting = {}): Promise<number> {
     const root = this.rootHolding(from)

@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { firstStart } from '../window-lives'
 import { root, watch } from './runes.svelte'
 
 const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
@@ -21,6 +22,7 @@ vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
 const { Disk } = await import('../disk')
 disk.current = new Disk()
 const { workspace } = await import('../../src/lib/workspace/src/api')
+await firstStart(workspace)
 await import('../../src/lib/workspace/src/sets.svelte')
 const { deleteSpace } = await import('../../src/lib/workspace/src/space-changes')
 const { pane } = await import('../../src/lib/panes/src/api')

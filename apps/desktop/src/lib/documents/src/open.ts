@@ -62,10 +62,14 @@ export class OpenDocuments {
   }
   make(start: DocumentStart): NoteDoc {
     const held = start.path === null ? null : this.at(start.path)
-    if (held?.kind === start.kind) return held
+    if (held?.wants === start.kind && (held.waits === null || start.waits)) return held
     const note = this.begin(start)
     if (this.arrangements) this.building.add(note)
+    if (held?.waits) this.show(note, held)
     return note
+  }
+  private show(note: NoteDoc, was: NoteDoc) {
+    for (const tab of this.showing()) if (tab.note === was) tab.note = note
   }
   opening(path: string, run: () => Promise<NoteDoc | null>): Promise<NoteDoc | null> {
     const held = this.at(path)
@@ -105,10 +109,9 @@ export class OpenDocuments {
   private rekind(note: NoteDoc) {
     const path = note.path
     const kind = path === null ? null : isPagesTarget(path) ? 'pages' : isCanvasTarget(path) ? 'canvas' : null
-    if (path === null || kind === null || kind === note.kind) return
-    if (!TAB_KINDS[note.kind].plane) return
-    const fresh = this.make({ kind, path, name: note.name, text: note.latest, dirty: note.dirty })
-    for (const tab of this.showing()) if (tab.note === note) tab.note = fresh
+    if (path === null || kind === null || kind === note.wants) return
+    if (!TAB_KINDS[note.wants].plane) return
+    this.show(this.make({ kind, path, name: note.name, text: note.latest, dirty: note.dirty, waits: note.waits }), note)
   }
   async arranging<T>(run: () => Promise<T>): Promise<T> {
     this.arrangements++

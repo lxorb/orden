@@ -46,7 +46,7 @@ export async function noteFor(args: Said, name = 'path', writing = false): Promi
   if (said(args, name) === null) {
     const open = workspace.active
     const path = open?.path
-    if (!open || !path) throw new Error('no note is open, so say which path')
+    if (!open || !path || open.kind === 'waiting') throw new Error('no note is open, so say which path')
     const relative = withinSpace(space.root, path)
     if (relative === null) throw new Error('no note of this space is open, so say which path')
     agentsMayAll(path, relative)

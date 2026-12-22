@@ -38,6 +38,9 @@ providePort('sync.workspace', {
   get openNotes() {
     return workspace.openNotes
   },
+  get openPaths() {
+    return workspace.opened.paths
+  },
   entryAt: (path) => workspace.entryAt(path),
   rootHolding: (path) => workspace.rootHolding(path),
   locked: (path) => protection.locked(path),

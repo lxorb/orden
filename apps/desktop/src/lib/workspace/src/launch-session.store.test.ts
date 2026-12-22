@@ -159,6 +159,13 @@ async function roundTrips() {
   return held.count
 }
 describe('a persist while the session is coming back', () => {
+  test('changes nothing before the session is read', async () => {
+    freshRound()
+    const workspace = await newWindow()
+    workspace.persist()
+    expect(session()).toBe(JSON.stringify(SESSION))
+    await goodLaunch()
+  })
   test('keeps everything, at every round trip of a launch, and a good launch after it brings it back', async () => {
     const trips = await roundTrips()
     expect(trips).toBeGreaterThan(5)

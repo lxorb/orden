@@ -39,6 +39,7 @@ export interface Draft {
   apart?: string | undefined
   behind?: string | undefined
   space?: string | undefined
+  essential?: string | undefined
   twin?: Draft | undefined
 }
 export interface PaneDraft {
@@ -141,6 +142,7 @@ export function readDraft(value: unknown): Draft | null {
     ...(path === null && isString(shared) ? { shared } : {}),
     ...(path === null && isString(apart) ? { apart } : {}),
     ...(path === null && isString(behind) ? { behind } : {}),
+    ...(isString(value.essential) ? { essential: value.essential } : {}),
     ...twinOf(value.twin),
   }
 }

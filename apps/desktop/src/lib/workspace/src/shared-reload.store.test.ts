@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { firstStart } from '../../../../test/window-lives'
 
 const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
@@ -29,6 +30,7 @@ async function launch() {
 }
 test('a shared note opened from its link again and again, with reloads between, is one tab', async () => {
   let workspace = await launch()
+  await firstStart(workspace)
   for (let round = 0; round < 3; round += 1) {
     if (round > 0) {
       workspace = await launch()

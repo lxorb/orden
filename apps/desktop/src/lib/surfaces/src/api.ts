@@ -106,6 +106,7 @@ export const tabSurfaces = {
 }
 export type DrawnAs = keyof typeof tabSurfaces
 export function drawnAs(tab: Pick<Tab, 'kind' | 'path' | 'reading'>): DrawnAs | null {
+  if (tab.kind === 'waiting') return null
   if (tab.kind === 'note') return tab.reading ? 'reading' : null
   if (tab.kind === 'view' && tab.path === null) return 'todos'
   if (tab.kind === 'explorer' && !explorerOn()) return null

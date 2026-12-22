@@ -17,7 +17,8 @@ export interface Target {
   path: string | null
   trusted: boolean
 }
-export const frontShut = (): boolean => protection.locked(workspace.active?.path)
+export const frontShut = (): boolean =>
+  workspace.active?.kind === 'waiting' || protection.locked(workspace.active?.path)
 export function openTarget(): Target {
   if (frontShut()) throw new Error('Protected')
   workspace.wordsNow()

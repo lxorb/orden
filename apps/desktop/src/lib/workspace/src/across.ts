@@ -5,7 +5,6 @@ import { ChangedSince, type Read, type Was } from '@orden/contracts'
 import {
   log,
   look,
-  onDisk,
   samePath,
   invoke,
   whenQuiet,
@@ -286,10 +285,7 @@ export async function startAcross(): Promise<Across> {
     livesWith: (note, from) => sync.engine?.livesWith(note, from) ?? false,
     noteSaved: (path, text, arrived) => links.noteSaved(path, text, arrived),
     look: (path) => look(path),
-    reachable: (path) => {
-      const root = workspace.rootHolding(path)
-      return root === null ? Promise.resolve(true) : onDisk(root)
-    },
+    reachable: (path) => workspace.answersFor(path),
     keepVersion: (path, text) => invoke('snapshot_note', { path, content: text }),
     pause: () => waited(RENAME_NEWS),
   })
