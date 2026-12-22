@@ -1,6 +1,6 @@
 import json
 from playwright.sync_api import Browser, Page
-from harness import AFTERNOON, Drive
+from harness import AFTERNOON, Drive, fields_fill
 
 DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
@@ -78,6 +78,9 @@ def panel(page: Page, scheme: str) -> None:
     else:
         say(f"{scheme}: a click on a block in the panel opens it")
     side.locator("[data-time-block] [data-time-chip]").last.click()
+    page.locator("[data-time-activities] input").wait_for()
+    for one in fields_fill(page, "[data-time-activities] input"):
+        wrong(f"{scheme}: {one}")
     page.locator("[data-time-activities] [role=option]", has_text="Rest").click()
     if not came(page, "[...document.querySelectorAll('[data-time-panel] [data-time-chip]')].some((one) => one.textContent.includes('Rest'))"):
         wrong(f"{scheme}: a click on Rest in the panel's list closed it without picking it")

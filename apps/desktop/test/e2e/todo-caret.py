@@ -1,5 +1,5 @@
 from playwright.sync_api import Browser, Page
-from harness import Drive
+from harness import Drive, fields_fill
 
 DRIVE = Drive(__file__)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
@@ -37,6 +37,8 @@ def measured(page: Page, where: str, field: str, tag: str) -> None:
         say(f"[{tag}] {where} {words!r}: {got}")
         if abs(got["across"]) > 1.5 or abs(got["down"]) > 1.5:
             wrong(f"[{tag}] in {where} the caret is {got['across']}px across and {got['down']}px down from the end of {words!r}")
+    for one in fields_fill(page, field):
+        wrong(f"[{tag}] {where}: {one}")
     DRIVE.shot(page, f"{tag}-{where.replace(' ', '-')}")
     page.locator(field).fill("")
     page.keyboard.press("Escape")
@@ -51,6 +53,9 @@ def todos(page: Page, tag: str) -> None:
     page.locator("[data-todos-panel] [data-todos-open]").click()
     page.wait_for_selector("[data-todos-board] [data-todos-column]")
     measured(page, "board", "[data-todos-board] [data-todos-add]", tag)
+    page.set_viewport_size({"width": 800, "height": 820})
+    measured(page, "narrow board", "[data-todos-board] [data-todos-add]", tag)
+    page.set_viewport_size({"width": 1280, "height": 820})
     page.locator("[data-todos-board] [data-todos-column] [data-todos-column-add]").first.click()
     page.wait_for_selector("[data-todos-board] [data-todos-column-field]")
     measured(page, "board column", "[data-todos-board] [data-todos-column-field]", tag)
@@ -72,5 +77,5 @@ def drive(browser: Browser) -> None:
         todos(page, scheme)
         quick(page, scheme)
         context.close()
-    say("the caret sits at the end of the shown text in every todo field, light and dark")
-raise SystemExit(DRIVE.run(drive, "the caret in a todo field sits at the end of the text it shows"))
+    say("the caret sits at the end of the shown text in every todo field, which fills its box, light and dark")
+raise SystemExit(DRIVE.run(drive, "a todo field fills its box and its caret sits at the end of the text it shows"))

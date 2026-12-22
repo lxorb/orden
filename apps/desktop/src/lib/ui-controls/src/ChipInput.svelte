@@ -192,13 +192,10 @@
 </div>
 
 <style>
-  .chip-input {
-    position: relative;
-    min-width: 0;
-  }
+  .chip-input,
   .well {
     position: relative;
-    flex: 1;
+    width: 100%;
     min-width: 0;
   }
   .letters,

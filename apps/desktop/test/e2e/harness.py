@@ -125,6 +125,19 @@ DATES_FIT = """(scope) => {
 }"""
 def dates_fit(page: Any, scope: str) -> list[str]:
     return page.evaluate(DATES_FIT, scope)
+FIELDS_FILL = """(fields) => {
+  const inputs = [...document.querySelectorAll(fields)].filter((one) => one.checkVisibility())
+  if (!inputs.length) return [`nothing matches ${fields}`]
+  return inputs.flatMap((input) => {
+    const frame = input.closest('.orden-field, .line')
+    const style = getComputedStyle(frame)
+    const end = frame.getBoundingClientRect().right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
+    const spare = Math.round(end - input.getBoundingClientRect().right)
+    return Math.abs(spare) > 1 ? [`${input.getAttribute('aria-label')} cuts its text off ${spare}px before the end of its box`] : []
+  })
+}"""
+def fields_fill(page: Any, fields: str) -> list[str]:
+    return page.evaluate(FIELDS_FILL, fields)
 FLOATS_CLEAR = """async (end) => {
   const floats = [...document.querySelectorAll('[data-float]')].filter((one) => one.checkVisibility())
   if (!floats.length) return []

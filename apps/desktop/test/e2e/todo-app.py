@@ -86,6 +86,9 @@ class Server:
 def fits(page: Any, scope: str, where: str) -> None:
     for one in harness.dates_fit(page, scope):
         wrong(f"{where}: {one}")
+def filled(page: Any, fields: str, where: str) -> None:
+    for one in harness.fields_fill(page, fields):
+        wrong(f"{where}: {one}")
 def clear(page: Any, where: str) -> None:
     for end in (False, True):
         for one in harness.floats_clear(page, end):
@@ -362,6 +365,7 @@ def drive(browser: Browser) -> None:
             if clipped:
                 wrong(f"{where}: a date in the todo page is cut short")
             fits(look, "[data-todo-page] .fields", f"the todo page {where}")
+            filled(look, "[data-todo-page] .adding input", f"the todo page {where}")
             shots(look, f"{tag}-4-page")
             timed(look, where, tag)
             starting(look, where, tag)
@@ -369,6 +373,7 @@ def drive(browser: Browser) -> None:
             look.locator("[data-phone-add]").tap()
             wait_for(look, "document.querySelector('[data-todos-quick-sheet]')", "quick add")
             look.keyboard.type("Pay the bill friday #home !high")
+            filled(look, "[data-todos-quick-sheet] input", f"quick add {where}")
             shots(look, f"{tag}-5-add")
             look.keyboard.press("Escape")
             look.locator("[data-todos-sorting]").tap()

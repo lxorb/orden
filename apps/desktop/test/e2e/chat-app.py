@@ -321,6 +321,8 @@ def widths(browser: Browser, token: str, team: str) -> None:
             if not beside and (panes["list"] is None or panes["list"][1] != width or panes["none"] is not None):
                 wrong(f"at {name} the list does not fill the phone alone: {panes}")
             whole(page, f"{name} list")
+            for one in harness.fields_fill(page, "[data-chat-pane=list] .find input"):
+                wrong(f"{name} list: {one}")
             DRIVE.shot(page, f"wide-{name}-1-list")
             page.locator("[data-chat-pane=list]").get_by_text("Team talk", exact=True).first.tap()
             wait(page, f"() => ({BODIES})().includes('Reading it now')", f"the chat open at {name}")
