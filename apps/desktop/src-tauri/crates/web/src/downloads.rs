@@ -38,7 +38,6 @@ pub struct Download {
     state: State,
     received: u64,
     total: Option<u64>,
-    #[serde(skip)]
     path: PathBuf,
     #[serde(skip)]
     ended: bool,
@@ -200,11 +199,17 @@ fn restore(app: &AppHandle) {
         .and_then(|file| std::fs::read_to_string(file).ok())
         .map(|text| read_kept(&text, on_disk))
         .unwrap_or_default();
+    handed(app, &earlier);
     if let Ok(mut list) = held(app).held.lock() {
         let fresh: Vec<Download> =
             earlier.into_iter().filter(|one| list.iter().all(|other| other.id != one.id)).collect();
         list.splice(0..0, fresh);
     }
+}
+fn handed(app: &AppHandle, ended: &[Download]) {
+    let whole: Vec<PathBuf> =
+        ended.iter().filter(|one| one.state == State::Done).map(|one| one.path.clone()).collect();
+    orden_documents::dropped_paths::dropped(app, &whole);
 }
 fn kept_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|folder| folder.join(KEPT_FILE))
@@ -330,6 +335,7 @@ fn heard(app: &AppHandle, tab: &str, window: &str, event: DownloadEvent<'_>) -> 
         DownloadEvent::Finished { url, path, success } => {
             let ended = downloads.finish(url.as_str(), path.as_deref(), success);
             if let Some(one) = &ended {
+                handed(app, std::slice::from_ref(one));
                 let _ = settle(app, &one.tab);
                 keep(app);
             }
@@ -384,10 +390,6 @@ pub async fn web_download_open(app: AppHandle, id: u64) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || orden_base::outside::open(&path))
         .await
         .map_err(|error| format!("that file could not be opened: {error}"))
-}
-#[tauri::command(async)]
-pub fn web_download_saved(app: AppHandle, id: u64) -> Result<String, String> {
-    Ok(held(&app).saved(id)?.display().to_string())
 }
 #[tauri::command(async)]
 pub fn web_download_cancel(webview: tauri::Webview, id: u64) {

@@ -1,5 +1,5 @@
 import { downloadStarted } from '../../downloads/src/api'
-import { invoke, isRecord, isString } from '../../platform/src/api'
+import { invoke, isRecord, isString, opensFromOutside } from '../../platform/src/api'
 
 type DownloadState = 'going' | 'done' | 'failed' | 'cancelled'
 export interface Download {
@@ -7,6 +7,7 @@ export interface Download {
   tab: string
   url: string
   name: string
+  path: string
   state: DownloadState
   received: number
   total: number | null
@@ -14,14 +15,17 @@ export interface Download {
 const STATES: readonly DownloadState[] = ['going', 'done', 'failed', 'cancelled']
 export function readDownload(said: unknown): Download | null {
   if (!isRecord(said)) return null
-  const { id, tab, url, name } = said
+  const { id, tab, url, name, path } = said
   const state = STATES.find((one) => one === said.state)
-  if (typeof id !== 'number' || !isString(tab) || !isString(url) || !isString(name) || !state) return null
+  if (typeof id !== 'number' || !isString(tab) || !isString(url) || !isString(name) || !isString(path) || !state) {
+    return null
+  }
   return {
     id,
     tab,
     url,
     name,
+    path,
     state,
     received: typeof said.received === 'number' ? said.received : 0,
     total: typeof said.total === 'number' && said.total > 0 ? said.total : null,
@@ -63,14 +67,15 @@ class Downloads {
       .reduce((list, one) => (list.some((each) => each.id === one.id) ? list : [...list, one]), this.list)
       .sort((one, other) => one.id - other.id)
   }
-  async open(id: number): Promise<void> {
-    await invoke('web_download_open', { id }).catch(() => undefined)
+  async open(one: Download): Promise<void> {
+    if (opensFromOutside(one.path)) {
+      const { showPdfs } = await (await import('../../pdf/src/api')).handed()
+      await showPdfs([one.path])
+    } else await invoke('web_download_open', { id: one.id }).catch(() => undefined)
   }
-  async show(id: number): Promise<void> {
-    const path = await invoke<string>('web_download_saved', { id }).catch(() => null)
-    if (path === null) return
+  async show(one: Download): Promise<void> {
     const { reveal } = await import('../../files-out/src/api')
-    await reveal(path)
+    await reveal(one.path)
   }
   async cancel(id: number): Promise<void> {
     await invoke('web_download_cancel', { id }).catch(() => undefined)

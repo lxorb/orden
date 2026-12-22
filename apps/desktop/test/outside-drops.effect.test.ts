@@ -109,6 +109,15 @@ describe('a file dropped on Orden from another app, as Linux hands it over', () 
     expect(heard[0]).toBe('dragenter pane 20,30 text/orden-explorer+Files')
     expect(heard.some((one) => one.startsWith('drop'))).toBe(false)
   })
+  test('so does every other kind that opens from outside a space, and only those of the files dropped', async () => {
+    under = place('strip')
+    const outside = drops()
+    const opens = ['/far/Idea.md', '/far/list.txt', '/far/page.HTML', '/far/paper.pdf']
+    outside.entered({ paths: [...opens, '/far/song.mp3', '/far/run.sh', '/far/page.html.exe'], position: at })
+    await outside.dropped({ position: at })
+    expect(opened).toEqual([opens])
+    expect(read).toEqual([])
+  })
   test('the file list takes it by its path and nothing is read or opened', async () => {
     const list = place('list')
     under = list

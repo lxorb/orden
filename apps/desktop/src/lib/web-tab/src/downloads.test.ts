@@ -7,10 +7,12 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     asked.push({ command, id: args?.id })
     if (command === 'web_downloads') return Promise.resolve(earlier)
-    return Promise.resolve(
-      command === 'web_download_saved' ? `/home/me/Downloads/slides (${String(args?.id)}).pdf` : undefined,
-    )
+    return Promise.resolve(undefined)
   },
+}))
+const shown: unknown[] = []
+vi.mock('../../pdf/src/api', () => ({
+  handed: () => Promise.resolve({ showPdfs: (paths: unknown) => Promise.resolve(shown.push(paths)) }),
 }))
 const revealed: string[] = []
 vi.mock('../../files-out/src/api', async (importOriginal) => ({
@@ -23,6 +25,7 @@ vi.mock('../../files-out/src/api', async (importOriginal) => ({
 const { downloads, merged, progressOf, readDownload } = await import('./downloads.svelte')
 beforeEach(() => {
   asked.length = 0
+  shown.length = 0
   revealed.length = 0
   earlier = []
   downloads.list = []
@@ -34,6 +37,7 @@ function one(id: number, change: Partial<Download> = {}): Download {
     tab: 'tab-1',
     url: `https://moodle.example/pluginfile.php/${String(id)}/slides.pdf`,
     name: `slides (${String(id)}).pdf`,
+    path: `/home/me/Downloads/slides (${String(id)}).pdf`,
     state: 'going',
     received: 0,
     total: null,
@@ -47,6 +51,7 @@ test('what the crate sends is read, and nothing else is', () => {
       tab: 't',
       url: 'https://a.example/f',
       name: 'f.pdf',
+      path: '/d/f.pdf',
       state: 'done',
       received: 10,
       total: 10,
@@ -56,13 +61,16 @@ test('what the crate sends is read, and nothing else is', () => {
     tab: 't',
     url: 'https://a.example/f',
     name: 'f.pdf',
+    path: '/d/f.pdf',
     state: 'done',
     received: 10,
     total: 10,
   })
-  expect(readDownload({ id: 1, tab: 't', url: 'u', name: 'n', state: 'going', total: null })?.total).toBeNull()
-  expect(readDownload({ id: 1, tab: 't', url: 'u', name: 'n', state: 'lost' })).toBeNull()
-  expect(readDownload({ id: '1', tab: 't', url: 'u', name: 'n', state: 'done' })).toBeNull()
+  const said = { id: 1, tab: 't', url: 'u', name: 'n', path: '/d/n', state: 'going', total: null }
+  expect(readDownload(said)?.total).toBeNull()
+  expect(readDownload({ ...said, state: 'lost' })).toBeNull()
+  expect(readDownload({ ...said, id: '1' })).toBeNull()
+  expect(readDownload({ ...said, path: undefined })).toBeNull()
   expect(readDownload(null)).toBeNull()
   expect(readDownload('done')).toBeNull()
 })
@@ -100,16 +108,16 @@ test('the store says which report is a download starting', () => {
   expect(downloads.heard(one(10, { received: 4, total: 8 }))).toBe(false)
   expect(downloads.list.find((each) => each.id === 10)?.received).toBe(4)
 })
-test('a row goes back to the crate by id, never by a path', async () => {
-  await downloads.open(4)
-  await downloads.show(4)
+test('a row goes back to the crate by id, never by a path, and shows in its folder where the crate says it lies', async () => {
+  await downloads.open(one(4, { path: '/home/me/Downloads/setup.exe' }))
+  await downloads.show(one(4))
   await downloads.cancel(4)
   expect(asked).toEqual([
     { command: 'web_download_open', id: 4 },
-    { command: 'web_download_saved', id: 4 },
     { command: 'web_download_cancel', id: 4 },
   ])
   expect(revealed).toEqual(['/home/me/Downloads/slides (4).pdf'])
+  expect(shown).toEqual([])
 })
 test('a report on its way when the reader stopped a download does not bring it back', () => {
   downloads.heard(one(20))

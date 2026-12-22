@@ -4,6 +4,7 @@ export type { Page, Step } from './pages.svelte'
 export const loadWebTab = () => import('./WebTab.svelte')
 export const loadPrivateMark = () => import('./PrivateMark.svelte')
 export const webDownloads = () => import('./downloads.svelte')
+export const loadWebDownloads = () => import('./WebDownloads.svelte')
 export const siteDropping = () => import('./dropped-site')
 export const privateWindows = () => import('./private')
 export const pagesHanded = () => import('./handed')

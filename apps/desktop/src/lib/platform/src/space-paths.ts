@@ -152,6 +152,7 @@ export const noteName = (relative: string) => nameOf(relative).replace(MARKDOWN,
 export const withoutExtension = (relative: string) => relative.replace(MARKDOWN, '')
 export const isHiddenPath = (relative: string) => relative.split('/').some((part) => part.startsWith('.'))
 export const isMarkdownPath = (path: string) => MARKDOWN.test(path)
+export const opensFromOutside = (path: string) => isMarkdownPath(path) || /\.(pdf|txt|html?)$/i.test(path)
 export function notePath(named: string): string | null {
   if (isMarkdownPath(named)) return named
   const ending = endingOf(nameOf(named))

@@ -1,13 +1,13 @@
 <script lang="ts">
   import Glyph from './Glyph.svelte'
   import { cubicOut } from 'svelte/easing'
-  import FileIcon from 'lucide/dist/esm/icons/file.mjs'
   import CircleAlert from 'lucide/dist/esm/icons/circle-alert.mjs'
   import FolderOpen from 'lucide/dist/esm/icons/folder-open.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
-  import { dur, fly } from '../../platform/src/api'
-  import { overlays } from '../../ui-kit/src/api'
+  import { dur, fly, opensFromOutside } from '../../platform/src/api'
+  import { carriedNothing, carryOutside, overlays } from '../../ui-kit/src/api'
   import { showLabel } from '../../files-out/src/api'
+  import { fileMark, MARKS } from '../../marks/src/api'
   import { downloads, type Download } from './downloads.svelte'
 
   const { onclose }: { onclose: () => void } = $props()
@@ -33,17 +33,21 @@
   <ul>
     {#each rows as one (one.id)}
       {@const share = fraction(one)}
+      {@const opens = opensFromOutside(one.path)}
       <li class:failed={one.state === 'failed'}>
         <button
           class="orden-row file"
           disabled={one.state !== 'done'}
+          draggable={opens && one.state === 'done'}
           title={one.name}
           onclick={() => {
-            void downloads.open(one.id)
+            void downloads.open(one)
             onclose()
           }}
+          ondragstart={(event) => event.dataTransfer && carryOutside(event.dataTransfer, [one.path])}
+          ondragend={carriedNothing}
         >
-          <Glyph icon={one.state === 'failed' ? CircleAlert : FileIcon} />
+          <Glyph icon={one.state === 'failed' ? CircleAlert : MARKS[opens ? fileMark(one.path) : 'file']} />
           <span class="words">
             <span class="name">{one.name}</span>
             {#if one.state === 'going'}
@@ -66,7 +70,7 @@
             title={showWords}
             aria-label={showWords}
             onclick={() => {
-              void downloads.show(one.id)
+              void downloads.show(one)
               onclose()
             }}
           >

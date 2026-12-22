@@ -320,7 +320,6 @@ export const ELSEWHERE: readonly string[] = [
   'web_dialog_answer',
   'web_download_cancel',
   'web_download_open',
-  'web_download_saved',
   'web_downloads',
   'web_find',
   'web_find_stop',

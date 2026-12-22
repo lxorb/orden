@@ -1152,7 +1152,7 @@ describe('a tab that closes itself when its download starts', () => {
     await built('b', FILE)
     await settle()
     const download = await hearing('orden://web-download')
-    download({ payload: { id, tab: 'b', url: FILE, name: 'slides.pdf', state: 'going' } })
+    download({ payload: { id, tab: 'b', url: FILE, name: 'slides.pdf', path: '/d/slides.pdf', state: 'going' } })
   }
   test('hands the keyboard to the app when the tab in front closes itself', async () => {
     await downloadFromB(1)

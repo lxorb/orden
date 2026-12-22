@@ -140,6 +140,7 @@ export {
   carryAiChat,
   carryBookmark,
   carryFromExplorer,
+  carryOutside,
   carryPage,
   carrySection,
   carryTab,

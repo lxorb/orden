@@ -1,6 +1,7 @@
 from __future__ import annotations
 import argparse
 import asyncio
+import http.server
 import json
 import os
 import pathlib
@@ -13,7 +14,7 @@ import tempfile
 import threading
 from typing import Any
 from fresh_app import ended, fresh
-from native_app import config_of, endpoint, keyed, waited
+from native_app import App, config_of, endpoint, keyed, press, waited
 
 HEAR = """
 window.__said = []
@@ -24,6 +25,20 @@ const note = () => {
   }
 }
 new MutationObserver(note).observe(document.body, { subtree: true, childList: true, characterData: true })
+return true
+"""
+LECTURE = "# Lecture\n\nOn sorting.\n"
+DRAG = """
+const from = document.querySelector(%s), onto = document.querySelector(%s)
+if (!from || !onto) return `no ${from ? 'place to drop' : 'row'}`
+const dataTransfer = new DataTransfer()
+const box = onto.getBoundingClientRect()
+const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }
+const fire = (type, on) => on.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer, ...at }))
+fire('dragstart', from)
+fire('dragenter', onto)
+if (!fire('dragover', onto)) fire('drop', onto)
+fire('dragend', from)
 return true
 """
 class Portal:
@@ -162,6 +177,63 @@ def landed(name: str, places: list[pathlib.Path]) -> list[pathlib.Path]:
         if len(pathlib.Path(folder).relative_to(home).parts) >= 4:
             inside.clear()
     return []
+class Site(http.server.BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        lecture = self.path == "/lecture"
+        body = LECTURE.encode() if lecture else b"<!doctype html><title>Lectures</title><p>a page with a file"
+        self.send_response(200)
+        self.send_header("content-type", "application/octet-stream" if lecture else "text/html")
+        self.send_header("content-length", str(len(body)))
+        if lecture:
+            self.send_header("content-disposition", 'attachment; filename="Lecture.md"')
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *_: Any) -> None:
+        pass
+def from_the_web(app: App, downloads: pathlib.Path) -> list[str]:
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    site = f"http://127.0.0.1:{server.server_port}"
+    tab = app.eval(f"return orden.workspace.openPage({json.dumps(site + '/')})", 30)
+    if not app.until(f"return orden.pages.of({json.dumps(tab)}).title === 'Lectures' ? true : null", 60):
+        return ["the page with a file never loaded"]
+    app.eval(f"await orden.invoke('web_navigate', {{ tab: {json.dumps(tab)}, url: {json.dumps(site + '/lecture')} }}); return true", 30)
+    done = "return (await orden.invoke('web_downloads')).some((one) => one.name === 'Lecture.md' && one.state === 'done') ? true : null"
+    if not app.until(done, 60):
+        return ["Lecture.md was never downloaded"]
+    button, row = '[data-opens="downloads"]', '.downloads .file[title="Lecture.md"]'
+    ready = f"return document.querySelector({json.dumps(row + ':enabled')})?.draggable ? true : null"
+    words = "orden.workspace.tabs.filter((one) => one.doc.includes('sorting')).map((one) => [one.path, one.name])"
+    listed = "await orden.workspace.loadTree(); const held = orden.workspace.tree.children.filter((one) => one.name.startsWith('Lecture'))"
+    wrong: list[str] = []
+    def dragged(onto: str) -> None:
+        if app.eval(ready) is not True:
+            press(app, button, ready)
+        if (said := app.eval(DRAG % (json.dumps(row), json.dumps(onto)), 30)) is not True:
+            wrong.append(f"Lecture.md could not be dragged to {onto}: {said}")
+    dragged("[data-space-rest]")
+    copied = app.until(f"{listed}; return held.length ? await Promise.all(held.map(async (one) => [one.name, await orden.invoke('read_note', {{ path: one.path }})])) : null", 30, 1)
+    print(f"Lecture.md dropped on the file list is in the space as {copied}", flush=True)
+    if copied != [["Lecture.md", LECTURE]]:
+        wrong.append(f"Lecture.md dropped on the file list is in the space as {copied}")
+    if tabs := app.eval(f"return {words}"):
+        wrong.append(f"Lecture.md dropped on the file list opened as {tabs}")
+    dragged("[data-strip]")
+    opened = app.until(f"const tabs = {words}; return tabs.length ? tabs : null", 30)
+    print(f"Lecture.md dropped on the tab bar opened as {opened}", flush=True)
+    if opened != [[None, "Lecture"]]:
+        wrong.append(f"Lecture.md dropped on the tab bar opened as {opened}")
+    if (held := app.eval(f"{listed}; return held.map((one) => one.name)", 30)) != ["Lecture.md"]:
+        wrong.append(f"after the drop on the tab bar the space holds {held}")
+    if (downloads / "Lecture.md").read_text(encoding="utf-8") != LECTURE:
+        wrong.append("the downloaded Lecture.md changed")
+    (downloads / "Lecture.md").unlink()
+    app.eval(f"orden.workspace.activate({json.dumps(tab)}); return true", 30)
+    if app.eval(ready) is not True:
+        press(app, button, ready)
+    press(app, row, "return document.body.innerText.includes('That file could not be read') ? true : null")
+    server.shutdown()
+    return wrong
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -178,7 +250,8 @@ def main() -> int:
     out = pathlib.Path(tempfile.mkdtemp(prefix="orden-main-download-out-"))
     home = pathlib.Path.home()
     places = [out, home / "Downloads", home / "Desktop", home / "Documents", home]
-    env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
+    downloads = pathlib.Path(tempfile.mkdtemp(prefix="orden-web-download-"))
+    env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces), "ORDEN_DOWNLOADS_DIR": str(downloads)}
     process = subprocess.Popen([str(args.exe)], env=env)
     dropped, kept = f"dropped-{secrets.token_hex(4)}", f"kept-{secrets.token_hex(4)}"
     wrong: list[str] = []
@@ -236,8 +309,10 @@ def main() -> int:
             wrong.append(f"{dropped}.md was cancelled, yet written at {[str(one) for one in spilled]}")
         if f"Downloading {dropped}.md" in (said or []):
             wrong.append(f"{dropped}.md was cancelled, yet Orden said it downloads it")
+        wrong += from_the_web(app, downloads)
     finally:
         ended(process)
+        shutil.rmtree(downloads, ignore_errors=True)
         shutil.rmtree(spaces, ignore_errors=True)
         shutil.rmtree(out, ignore_errors=True)
         for place in places[1:]:

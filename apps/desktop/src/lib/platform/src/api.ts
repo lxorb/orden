@@ -78,6 +78,7 @@ export {
   nameOf,
   noteName,
   notePath,
+  opensFromOutside,
   pathKey,
   pathKeyAs,
   pathKeys,

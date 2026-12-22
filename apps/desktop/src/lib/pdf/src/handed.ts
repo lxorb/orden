@@ -1,9 +1,9 @@
 import { plainWords } from '@orden/markdown/escapes'
 import { isHtmlTarget } from '@orden/markdown/links'
 import { unawaited } from '@orden/contracts'
-import { log, invoke, isMarkdownPath, nameOf } from '../../platform/src/api'
+import { log, invoke, isMarkdownPath, nameOf, opensFromOutside } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { workspace } from '../../workspace/src/api'
+import { notices, workspace } from '../../workspace/src/api'
 import { arrivalOf } from './arrival'
 import { stemOf } from '@orden/markdown/shown'
 
@@ -20,7 +20,7 @@ export async function showPdfs(said: unknown) {
   for (const path of said) {
     if (typeof path === 'string' && /\.pdf$/i.test(path)) await showPdf(path)
     else if (typeof path === 'string' && isHtmlTarget(path)) await workspace.openEntry(path)
-    else if (typeof path === 'string' && path) await showText(path)
+    else if (typeof path === 'string' && opensFromOutside(path)) await showText(path)
     else log('warn', `pdf: a file handed over was not one: ${String(path)}`)
   }
 }
@@ -49,9 +49,10 @@ async function showText(handed: string) {
   }
   const bytes = await invoke<ArrayBuffer>('read_file', { path: handed }).catch(() => null)
   if (bytes === null) {
-    log('warn', `pdf: a text file handed over could not be read: ${handed}`)
+    const { unread } = await notices()
+    unread.say(handed)
     return
   }
   const text = new TextDecoder().decode(bytes)
-  workspace.openBlank(stemOf(nameOf(handed)), markdown ? text : plainWords(text))
+  workspace.openUnsaved('note', markdown ? text : plainWords(text), stemOf(nameOf(handed)))
 }

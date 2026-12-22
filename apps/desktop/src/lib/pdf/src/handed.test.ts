@@ -50,10 +50,14 @@ vi.mock('../../workspace/src/api', () => ({
       world.done.push(`open note ${path}`)
       return Promise.resolve()
     },
-    openBlank: (name: string, text: string) => {
-      world.done.push(`new note ${name}: ${text}`)
+    openUnsaved: (kind: string, text: string, name: string) => {
+      world.done.push(`unsaved ${kind} ${name}: ${text}`)
     },
   },
+  notices: () =>
+    Promise.resolve({
+      unread: { say: (path: string) => void world.done.push(`could not read ${path}`) },
+    }),
 }))
 vi.mock('../../platform/src/tauri', async (actual) => ({
   ...(await actual<typeof import('../../platform/src/tauri')>()),
@@ -141,19 +145,24 @@ test('with every space shared to be read, it still opens unsaved', async () => {
   await showPdfs(['C:\\Users\\me\\Downloads\\a.pdf'])
   expect(world.done).toEqual(['draft C:\\Users\\me\\Downloads\\a.pdf'])
 })
-test('a text file from outside becomes a new note in the open space, its words as they read', async () => {
+test('a text file from outside opens unsaved, its words as they read', async () => {
   world.files = { 'C:\\Users\\me\\list.txt': '# not a heading\nmilk' }
   await showPdfs(['C:\\Users\\me\\list.txt'])
   const words = plainWords('# not a heading\nmilk')
   expect(words).not.toBe('# not a heading\nmilk')
-  expect(world.done).toEqual([`new note list: ${words}`])
+  expect(world.done).toEqual([`unsaved note list: ${words}`])
 })
-test('a markdown file opens where it is when a space holds it, and comes in as a note when none does', async () => {
+test('a markdown file opens where it is when a space holds it, and unsaved when none does', async () => {
   world.files = { 'C:\\Users\\me\\Idea.md': '# Idea' }
   await showPdfs(['C:\\Orden\\Home\\Notes\\Plan.md', 'C:\\Users\\me\\Idea.md'])
-  expect(world.done).toEqual(['space home', 'open note C:\\Orden\\Home\\Notes\\Plan.md', 'new note Idea: # Idea'])
+  expect(world.done).toEqual(['space home', 'open note C:\\Orden\\Home\\Notes\\Plan.md', 'unsaved note Idea: # Idea'])
 })
-test('a text file that cannot be read opens nothing', async () => {
+test('a text file that cannot be read opens nothing and says so', async () => {
   await showPdfs(['C:\\Users\\me\\gone.txt'])
+  expect(world.done).toEqual(['could not read C:\\Users\\me\\gone.txt'])
+})
+test('a file of a kind that does not open from outside is left alone', async () => {
+  await showPdfs(['C:\\Users\\me\\setup.exe', 'C:\\Users\\me\\Idea.md.exe'])
+  expect(world.asked).toEqual([])
   expect(world.done).toEqual([])
 })

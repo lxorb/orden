@@ -1,27 +1,25 @@
+import { opensFromOutside } from '../../platform/src/api'
 import { isFileDrop, listenOver, outsideRows } from './drag-paths'
 
-const PDF = /\.pdf$/i
-function pdfsOf(transfer: DataTransfer | null): string[] {
-  return outsideRows(transfer).filter((one) => PDF.test(one))
-}
+const openedOf = (transfer: DataTransfer | null) => outsideRows(transfer).filter(opensFromOutside)
 export function guardDrops(opened: (paths: readonly string[]) => void): () => void {
   let ours = false
   const over = (event: DragEvent) => {
     ours = false
     if (event.defaultPrevented) return
-    const pdfs = pdfsOf(event.dataTransfer).length > 0
-    if (!pdfs && !isFileDrop(event.dataTransfer)) return
+    const opens = openedOf(event.dataTransfer).length > 0
+    if (!opens && !isFileDrop(event.dataTransfer)) return
     event.preventDefault()
-    ours = pdfs
-    if (event.dataTransfer) event.dataTransfer.dropEffect = pdfs ? 'copy' : 'none'
+    ours = opens
+    if (event.dataTransfer) event.dataTransfer.dropEffect = opens ? 'copy' : 'none'
   }
   const taken = (event: DragEvent) => {
     if (!ours) return
     ours = false
     event.preventDefault()
     event.stopImmediatePropagation()
-    const pdfs = pdfsOf(event.dataTransfer)
-    if (pdfs.length) opened(pdfs)
+    const paths = openedOf(event.dataTransfer)
+    if (paths.length) opened(paths)
   }
   const drop = (event: DragEvent) => {
     if (!event.defaultPrevented && isFileDrop(event.dataTransfer)) event.preventDefault()

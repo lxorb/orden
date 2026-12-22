@@ -416,7 +416,6 @@ macro_rules! desktop_commands {
             orden_explorer::explorer::watch::explorer_unwatch,
             orden_web::downloads::web_downloads,
             orden_web::downloads::web_download_open,
-            orden_web::downloads::web_download_saved,
             orden_web::downloads::web_download_cancel,
             orden_web::web_state::web_merge,
             orden_web::web_state::web_copy,
