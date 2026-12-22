@@ -1,3 +1,4 @@
+import { OwnCursor, TheirCursors } from './cursor'
 import { type Opening, RoomDoor, type Who, type Worn } from './door'
 import type { Seen } from './peers'
 
@@ -17,6 +18,10 @@ export abstract class JoinedRoom {
   protected readonly door: RoomDoor
   protected scheme: 'dark' | 'light'
   protected left = false
+  protected readonly cursor = new OwnCursor((field, value) => this.door.announce(field, value))
+  protected readonly theirs = new TheirCursors(() => {
+    if (!this.left) this.showPresent()
+  })
   constructor(private readonly entering: Entering) {
     this.scheme = entering.scheme
     this.door = this.opened(entering, {
@@ -43,6 +48,9 @@ export abstract class JoinedRoom {
   }
   rename(person: string | undefined, worn?: Worn) {
     this.door.rename(person, worn)
+  }
+  working(beat: number | null) {
+    this.cursor.working(beat)
   }
   repaint(scheme: 'dark' | 'light') {
     if (scheme === this.scheme) return

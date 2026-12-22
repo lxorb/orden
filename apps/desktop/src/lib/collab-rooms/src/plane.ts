@@ -31,7 +31,7 @@ export class PlaneRoom extends JoinedRoom implements SharedPlane {
     return this.binding.redo()
   }
   hand(at: Point | null, drawing: InkStroke | null) {
-    this.door.announce(HAND, () => (at ? saidHand(at, drawing) : null))
+    this.cursor.moved(HAND, () => (at ? saidHand(at, drawing) : null))
   }
   leave() {
     this.left = true
@@ -47,7 +47,7 @@ export class PlaneRoom extends JoinedRoom implements SharedPlane {
     this.joining.surface.shared = this
   }
   protected showPresent() {
-    const { present, hands, seen } = handsIn(this.door.awareness, this.door.doc, this.scheme)
+    const { present, hands, seen } = handsIn(this.door.awareness, this.door.doc, this.scheme, this.theirs)
     this.joining.surface.handsAre(hands)
     this.joining.onPeers(present, seen)
   }

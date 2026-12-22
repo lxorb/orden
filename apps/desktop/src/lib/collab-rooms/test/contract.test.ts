@@ -38,13 +38,14 @@ describe('edits between a shared text and a note', () => {
 describe('who else is in a note', () => {
   test('nobody until somebody says who they are, and never the device asking', () => {
     const { one, two } = pair('words\n')
-    expect(peersIn(two.awareness, two.doc, 'dark')).toEqual({
+    const theirs = { moving: <T>(here: readonly T[]) => [...here] }
+    expect(peersIn(two.awareness, two.doc, 'dark', theirs)).toEqual({
       present: 0,
       carets: [],
       seen: { people: [], mine: 0 },
     })
     one.awareness.setLocalStateField('who', { name: 'Mac', accent: 'blue' })
-    expect(peersIn(one.awareness, one.doc, 'dark').present).toBe(0)
+    expect(peersIn(one.awareness, one.doc, 'dark', theirs).present).toBe(0)
   })
   test('a caret is kept as a relative position that survives edits before it', () => {
     const { one } = pair('abc')

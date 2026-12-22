@@ -2,8 +2,10 @@ import { describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import { awarenessUpdate, receive, TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
-import { peersIn, relative } from './peers'
+import { peersIn as peersOf, relative } from './peers'
 
+const peersIn = (awareness: Awareness, doc: Y.Doc, scheme: 'dark' | 'light') =>
+  peersOf(awareness, doc, scheme, { moving: (here) => [...here] })
 function pair(words: string) {
   const one = new Y.Doc()
   const two = new Y.Doc()

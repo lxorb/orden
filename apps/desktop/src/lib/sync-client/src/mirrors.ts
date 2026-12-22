@@ -4,7 +4,18 @@ import { fold } from '@orden/rooms/fold'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { roomKindOf, rooms } from '../../collab/src/api'
-import { bind, HAND, handsIn, peersIn, PlaneBinding, relative, saidHand, type Who } from '../../collab-rooms/src/api'
+import {
+  bind,
+  HAND,
+  handsIn,
+  OwnCursor,
+  peersIn,
+  PlaneBinding,
+  relative,
+  saidHand,
+  TheirCursors,
+  type Who,
+} from '../../collab-rooms/src/api'
 import type { InkStroke } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
 import type { Scheme } from '../../theme/src/api'
@@ -53,6 +64,8 @@ export class Mirror {
   private left = false
   private asking = false
   private scheme: Scheme
+  private readonly cursor = new OwnCursor((field, value) => this.awareness.setLocalStateField(field, value()))
+  private readonly theirs = new TheirCursors(() => this.showPresent())
   constructor(
     readonly key: string,
     readonly id: string,
@@ -125,7 +138,7 @@ export class Mirror {
       undo: binding.undo.bind(binding),
       redo: binding.redo.bind(binding),
       hand: (at: Point | null, drawing: InkStroke | null) =>
-        this.awareness.setLocalStateField(HAND, at ? saidHand(at, drawing) : null),
+        this.cursor.moved(HAND, () => (at ? saidHand(at, drawing) : null)),
     }
     surface.shared = shared
     this.unbind = () => {
@@ -155,10 +168,13 @@ export class Mirror {
   moved(anchor: number, head: number) {
     if (!this.joined || !this.note) return
     const text = this.doc.getText(TEXT)
-    this.awareness.setLocalStateField('caret', {
+    this.cursor.moved('caret', () => ({
       anchor: relative(text, anchor),
       head: relative(text, head),
-    })
+    }))
+  }
+  working(beat: number | null) {
+    this.cursor.working(beat)
   }
   repaint(scheme: Scheme) {
     if (scheme === this.scheme) return
@@ -207,12 +223,12 @@ export class Mirror {
   private showPresent() {
     if (this.left) return
     if (this.surface) {
-      const { present, hands, seen } = handsIn(this.awareness, this.doc, this.scheme)
+      const { present, hands, seen } = handsIn(this.awareness, this.doc, this.scheme, this.theirs)
       if (this.joined) this.surface.handsAre(hands)
       rooms.heard(this.key, present, seen)
       return
     }
-    const { present, carets, seen } = peersIn(this.awareness, this.doc, this.scheme)
+    const { present, carets, seen } = peersIn(this.awareness, this.doc, this.scheme, this.theirs)
     this.note?.live.announce([setPeers.of(this.joined ? carets : [])])
     rooms.heard(this.key, present, seen)
   }

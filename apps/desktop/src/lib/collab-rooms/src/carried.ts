@@ -117,7 +117,7 @@ export class CarriedRoom extends JoinedRoom {
   moved(anchor: number, head: number) {
     if (!this.holds()) return
     const text = this.door.doc.getText(TEXT)
-    this.door.announce('caret', () => ({
+    this.cursor.moved('caret', () => ({
       anchor: relative(text, anchor),
       head: relative(text, head),
     }))
@@ -135,7 +135,7 @@ export class CarriedRoom extends JoinedRoom {
     this.showPresent()
   }
   protected showPresent() {
-    const { present, carets, seen } = peersIn(this.door.awareness, this.door.doc, this.scheme)
+    const { present, carets, seen } = peersIn(this.door.awareness, this.door.doc, this.scheme, this.theirs)
     this.carried.note.announce([setPeers.of(this.holds() ? carets : [])])
     this.carried.onPeers(present, seen)
   }
@@ -158,7 +158,7 @@ export class CarriedPlaneRoom extends JoinedRoom {
     return this.door.awareness
   }
   hand(at: Point | null, drawing: InkStroke | null) {
-    this.door.announce(HAND, () => (at ? saidHand(at, drawing) : null))
+    this.cursor.moved(HAND, () => (at ? saidHand(at, drawing) : null))
   }
   moved() {
     return undefined
@@ -173,7 +173,7 @@ export class CarriedPlaneRoom extends JoinedRoom {
     return undefined
   }
   protected showPresent() {
-    const { present, hands, seen } = handsIn(this.door.awareness, this.door.doc, this.scheme)
+    const { present, hands, seen } = handsIn(this.door.awareness, this.door.doc, this.scheme, this.theirs)
     this.carried.surface.handsAre(hands)
     this.carried.onPeers(present, seen)
   }

@@ -4,7 +4,7 @@ import { documentOf, type EditorView } from '@orden/editor'
 import { account } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
-import { sha256, without } from '../../platform/src/api'
+import { sha256, whenQuiet, without } from '../../platform/src/api'
 import { demoted as demotedFrom, TOO_LARGE_FOR_A_ROOM } from './demoted'
 import { roomKindOf } from './kind'
 import type { PlaneRoom, Room, Seen, Worn } from '../../collab-rooms/src/api'
@@ -38,6 +38,8 @@ interface Engine {
   Room: typeof Room
   PlaneRoom: typeof PlaneRoom
 }
+const A_MINUTE = 60_000
+const A_BEAT = 10_000
 const roomsCode = door(() => import('../../collab-rooms/src/api'))
 class Rooms {
   present = $state.raw<Record<string, number>>({})
@@ -57,7 +59,7 @@ class Rooms {
     string,
     {
       live: unknown
-      room: Pick<Room, 'moved' | 'repaint' | 'rename' | 'leave'>
+      room: Pick<Room, 'moved' | 'working' | 'repaint' | 'rename' | 'leave'>
       shown?: () => void
     }
   >()
@@ -152,6 +154,19 @@ class Rooms {
       const at = view.state.selection.main
       if (one.live === shared) one.room.moved(at.anchor, at.head)
     }
+  }
+  private active: string | null = null
+  private readonly rests = whenQuiet(() => this.worksIn(null), A_MINUTE)
+  worksIn(key: string | null) {
+    this.active = key
+    if (key === null) this.rests.cancel()
+    else this.rests()
+    const beat = Math.floor(Date.now() / A_BEAT)
+    for (const [one, { room }] of this.held) room.working(one === key ? beat : null)
+    for (const [one, { room }] of this.carried) room.working(one === key ? beat : null)
+  }
+  inFront(key: string | null) {
+    if (this.active !== key) untrack(() => this.worksIn(null))
   }
   repaint(scheme: Scheme) {
     untrack(() => {
@@ -268,3 +283,18 @@ class Rooms {
   }
 }
 export const rooms = new Rooms()
+const DOING = ['keydown', 'beforeinput', 'pointerdown', 'pointerup']
+const PASSING = ['pointermove', 'wheel']
+export function working(node: HTMLElement, note: () => string | null) {
+  const off = new AbortController()
+  const did = ({ type }: Event) => {
+    const key = note()
+    if (key === null || (type === 'pointermove' && !rooms.planes.has(key))) return
+    if (DOING.includes(type) || document.hasFocus()) rooms.worksIn(key)
+  }
+  for (const type of [...DOING, ...PASSING]) {
+    node.addEventListener(type, did, { capture: true, passive: true, signal: off.signal })
+  }
+  window.addEventListener('blur', () => rooms.worksIn(null), { signal: off.signal })
+  return { destroy: () => off.abort() }
+}

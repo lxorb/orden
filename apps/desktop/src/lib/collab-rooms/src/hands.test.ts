@@ -4,8 +4,10 @@ import { awarenessUpdate, receive } from '@orden/rooms'
 import { planeOf } from '@orden/rooms/plane'
 import * as Y from 'yjs'
 import type { InkStroke } from '@orden/markdown/canvas'
-import { HAND, handsIn, saidHand } from './hands'
+import { HAND, handsIn as handsOf, saidHand } from './hands'
 
+const handsIn = (awareness: Awareness, doc: Y.Doc, scheme: 'dark' | 'light') =>
+  handsOf(awareness, doc, scheme, { moving: (here) => [...here] })
 function pair() {
   const one = new Y.Doc()
   const two = new Y.Doc()

@@ -48,7 +48,7 @@ export class Room extends JoinedRoom {
   }
   moved(anchor: number, head: number) {
     if (!this.unbind) return
-    this.door.announce('caret', () => ({
+    this.cursor.moved('caret', () => ({
       anchor: relative(this.text, anchor),
       head: relative(this.text, head),
     }))
@@ -101,7 +101,7 @@ export class Room extends JoinedRoom {
     return await this.settleAgainst(answer === 'take' ? { mine: true, theirs: false } : { mine: false, theirs: true })
   }
   protected showPresent() {
-    const { present, carets, seen } = peersIn(this.door.awareness, this.door.doc, this.scheme)
+    const { present, carets, seen } = peersIn(this.door.awareness, this.door.doc, this.scheme, this.theirs)
     const ours = this.unbind && this.holds() ? carets : []
     this.joining.note.announce([setPeers.of(ours)])
     this.joining.onPeers(present, seen)

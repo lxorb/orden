@@ -92,6 +92,7 @@ def held_at_edge(page: Page, other: Page, side: str, label: str, failures: list[
         f" view.dispatch({{ selection: {{ anchor: {'view.state.doc.length' if side == 'below' else '0'} }} }});"
         " view.focus() }"
     )
+    other.keyboard.press("Control")
     page.evaluate(
         f"() => {{ const view = {FRONT}; view.dispatch({{ selection: {{ anchor: "
         f"{'0' if side == 'below' else 'view.state.doc.length'} }}, scrollIntoView: true }}) }}"

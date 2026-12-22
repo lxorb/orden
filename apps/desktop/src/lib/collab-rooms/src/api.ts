@@ -1,6 +1,7 @@
 export { apart } from './apart'
 export { bind } from './bind'
 export { CarriedPlaneRoom, CarriedRoom, type Carrying } from './carried'
+export { OwnCursor, TheirCursors } from './cursor'
 export type { Who, Worn } from './door'
 export { HAND, handsIn, saidHand } from './hands'
 export { peersIn, relative, type Seen } from './peers'

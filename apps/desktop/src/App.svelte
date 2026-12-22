@@ -379,6 +379,7 @@
   $effect(() => {
     rooms.repaint(theme.current)
   })
+  $effect(() => rooms.inFront(workspace.active?.note.key ?? null))
   if (__DRIVEABLE__) {
     Object.assign(window, {
       ordenApp: {

@@ -4,6 +4,7 @@ import { type InkStroke, packed, strokeOf } from '@orden/markdown/canvas'
 import { accentColour } from '../../theme/src/api'
 import { type Hand, type Point } from '@orden/markdown/plane'
 import { isRecord } from '../../platform/src/api'
+import type { TheirCursors } from './cursor'
 import { type Seen, whoElse } from './peers'
 
 export const HAND = 'hand'
@@ -32,10 +33,11 @@ export function handsIn(
   awareness: Awareness,
   doc: Y.Doc,
   scheme: 'dark' | 'light',
+  theirs: Pick<TheirCursors, 'moving'>,
 ): { present: number; hands: Hand[]; seen: Seen } {
   const { here, nameOf, seen } = whoElse(awareness, doc)
   const hands: Hand[] = []
-  for (const { id, who, said } of here) {
+  for (const { id, who, said } of theirs.moving(here, HAND)) {
     const hand = said[HAND]
     if (!isRecord(hand) || typeof hand.x !== 'number' || typeof hand.y !== 'number') continue
     hands.push({

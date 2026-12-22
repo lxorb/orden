@@ -67,7 +67,7 @@
   import { without } from '../../graph/src/api'
   import { links, notePicture } from '../../link-index/src/api'
   import { placement } from './placement.svelte'
-  import { rooms } from '../../collab/src/api'
+  import { rooms, working } from '../../collab/src/api'
   import { commandRowsLoaded, type OpenHow, sayNotice, unawaited } from '@orden/contracts'
   import {
     drawnAs,
@@ -349,7 +349,7 @@
     </div>
   {/if}
 
-  <div class="card">
+  <div class="card" use:working={() => (workspace.panes.focusedId === pane.id && tab ? tab.note.key : null)}>
     <Door open={finding} load={() => findBar()} loud>
       {#snippet children(FindBar)}
         <FindBar

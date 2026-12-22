@@ -4,6 +4,7 @@ import * as Y from 'yjs'
 import { accentColour } from '../../theme/src/api'
 import { type Face, faceUrl } from '../../accounts/src/api'
 import { isNumber, isRecord, isString } from '../../platform/src/api'
+import type { TheirCursors } from './cursor'
 
 interface Named {
   name: string
@@ -104,10 +105,11 @@ export function peersIn(
   awareness: Awareness,
   doc: Y.Doc,
   scheme: 'dark' | 'light',
+  theirs: Pick<TheirCursors, 'moving'>,
 ): { present: number; carets: Peer[]; seen: Seen } {
   const { here, nameOf, seen } = whoElse(awareness, doc)
   const carets: Peer[] = []
-  for (const { id, who, said } of here) {
+  for (const { id, who, said } of theirs.moving(here, 'caret')) {
     if (!isRecord(said.caret)) continue
     const head = absolute(doc, said.caret.head)
     const anchor = absolute(doc, said.caret.anchor)

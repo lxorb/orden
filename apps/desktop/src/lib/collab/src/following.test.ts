@@ -1,10 +1,11 @@
-import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { emptyCanvas } from '@orden/markdown/canvas'
 import { isEdit, receive, syncUpdate, TEXT } from '@orden/rooms'
 import { NOW_READS } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { PlaneSurface } from '@orden/markdown/plane'
+import { elapse } from '../../../../test/effects/settle'
 
 const sockets = vi.hoisted(() => {
   interface Wire {
@@ -104,6 +105,10 @@ class Server {
     const before = Y.encodeStateVector(this.doc)
     this.doc.getText(TEXT).insert(at, words)
     socket.wire.heard(syncUpdate(Y.encodeStateAsUpdate(this.doc, before)))
+  }
+  get hand(): unknown {
+    const states = [...this.awareness.getStates().values()] as { hand?: unknown }[]
+    return states.find((one) => one.hand)?.hand ?? null
   }
   get file(): string {
     return this.doc.getText(TEXT).toJSON()
@@ -334,6 +339,69 @@ describe('what a room holds, for the sync that would write the file under it', (
     const held = rooms.wordsOf('note-1')
     expect(held).not.toBeNull()
     expect(readCanvas(held ?? '').nodes.map((one) => one.id)).toEqual(['card'])
+  })
+})
+describe('one person’s cursor over two canvases (lxorb/orden-issues#2473)', () => {
+  async function twoOpen() {
+    const boards = ['one', 'two'].map((id) => ({
+      id,
+      note: documentOn(`/Notes/${id}.canvas`, '{}', 'canvas'),
+      plane: surface(),
+      server: new Server(''),
+    }))
+    rooms.follow(boards.map(({ id, note }) => ({ key: note.key, noteId: id, note, hash: '{}', version: 1 })))
+    for (const { note, plane } of boards) rooms.drawing(note.key, plane)
+    const open = boards.map((one) => {
+      const socket = sockets.opened.find(({ noteId }) => noteId === one.id)
+      if (!socket) throw new Error('no socket was opened')
+      socket.arrive()
+      carry(socket, one.server)
+      return { ...one, key: one.note.key, socket }
+    })
+    await until(() => open.every(({ id }) => rooms.carries(id)), 'both rooms to catch up')
+    vi.useFakeTimers()
+    const hands = async () => {
+      await elapse(50)
+      return open.map(({ socket, server }) => {
+        carry(socket, server)
+        return server.hand
+      })
+    }
+    return { open, hands }
+  }
+  const HERE = { x: 1, y: 2 }
+  afterEach(() => {
+    rooms.worksIn(null)
+    vi.useRealTimers()
+  })
+  test('is only ever in the one worked in', async () => {
+    const { open, hands } = await twoOpen()
+    for (const { plane } of open) plane.shared?.hand(HERE, null)
+    expect(await hands()).toEqual([null, null])
+    const [one, two] = open.map(({ key }) => key)
+    rooms.worksIn(one ?? null)
+    expect(await hands()).toMatchObject([HERE, null])
+    rooms.worksIn(two ?? null)
+    expect(await hands()).toMatchObject([null, HERE])
+    rooms.inFront(two ?? null)
+    expect(await hands()).toMatchObject([null, HERE])
+    rooms.inFront(one ?? null)
+    expect(await hands()).toEqual([null, null])
+  })
+  test('goes after a minute in which nothing was done, and is back with the next thing done', async () => {
+    const { open, hands } = await twoOpen()
+    const key = open[0]?.key ?? null
+    open[0]?.plane.shared?.hand(HERE, null)
+    rooms.worksIn(key)
+    await elapse(59_000)
+    expect(await hands()).toMatchObject([HERE, null])
+    rooms.worksIn(key)
+    await elapse(59_000)
+    expect(await hands()).toMatchObject([HERE, null])
+    await elapse(1000)
+    expect(await hands()).toEqual([null, null])
+    rooms.worksIn(key)
+    expect(await hands()).toMatchObject([HERE, null])
   })
 })
 describe('a room the service threw away and will build again', () => {

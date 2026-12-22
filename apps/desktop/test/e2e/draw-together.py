@@ -12,6 +12,8 @@ ORIGIN = harness.worker_origin()
 EMAIL = "drawing@example.com"
 SPACE = "Drawings"
 CANVAS = "Board.canvas"
+ASIDE = "Aside.canvas"
+HAND_SHOWN = "[...document.querySelectorAll('svg.hands text')].some((one) => one.getClientRects().length > 0)"
 PAGE = "Notes page.canvas"
 BIG = "Handwriting.canvas"
 BLANK = '{\n\t"nodes": [],\n\t"edges": []\n}\n'
@@ -277,6 +279,9 @@ def main() -> int:
         board = request(
             f"/v1/spaces/{space['id']}/notes", token, {"path": CANVAS, "content": BLANK}
         )["note"]
+        aside = request(
+            f"/v1/spaces/{space['id']}/notes", token, {"path": ASIDE, "content": BLANK}
+        )["note"]
         say(f"the account holds {SPACE}/{CANVAS} as {board['id']}")
         one = signed_in(browser, token, "one")
         opened(one, "one", CANVAS, board["id"])
@@ -369,6 +374,12 @@ def main() -> int:
         two.set_viewport_size({"width": 1180, "height": 760})
         two.wait_for_timeout(300)
         say(f"the photographs are in {SHOTS}")
+        opened(one, "one", ASIDE, aside["id"])
+        wait_for(two, f"() => !({HAND_SHOWN}) && Object.values(window.ordenApp.rooms.present).some((n) => n > 0)", "the hand of one in another canvas to go, with one still in the room")
+        opened(one, "one", CANVAS, board["id"])
+        move(*live[0])
+        wait_for(two, f"() => {HAND_SHOWN}", "the hand of one to be back with it")
+        say("the hand went with the other canvas in front, and came back with its own")
         second, moving, lifting, other_session = pen(two)
         two.click("div.canvas:visible", position={"x": 40, "y": 40})
         two.keyboard.press("d")

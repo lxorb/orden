@@ -116,7 +116,9 @@ async function onThePlane(kind: keyof typeof surfaces): Promise<{ socket: Socket
     timeout: 10_000,
   })
   const phone = new Awareness(new Y.Doc())
-  phone.setLocalState({ who: { name: 'Phone', accent: 'blue' }, hand: { x: 40, y: 60 } })
+  phone.setLocalState({ who: { name: 'Phone', accent: 'blue' } })
+  socket.wire.heard(awarenessUpdate(phone, [phone.clientID]))
+  phone.setLocalStateField('hand', { x: 40, y: 60 })
   socket.wire.heard(awarenessUpdate(phone, [phone.clientID]))
   flushSync()
   return { socket, tab }
