@@ -43,6 +43,7 @@ const WRAPPERS = [
   'writeFile',
   'writeIfAbsent',
   'writeBytes',
+  'writeBytesIfAbsent',
   'writeFresh',
   'writeNewNote',
   'saveAsset',

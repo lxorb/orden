@@ -24,7 +24,7 @@ dirs.workspace = true
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tauri-plugin-opener.workspace = true
 
-[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "ios"))'.dependencies]
 libc.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]

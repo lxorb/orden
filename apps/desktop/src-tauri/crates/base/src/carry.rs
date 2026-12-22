@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::paths::{cannot, made};
+use crate::paths::{cannot, made, temp_beside};
 
 #[derive(Clone, Copy)]
 enum Links {
@@ -27,13 +27,23 @@ pub fn move_whole(source: &Path, target: &Path, verb: &str) -> Result<(), String
 }
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     match renamed_unless_taken(from, to) {
-        Err(error) if unsupported(&error) => {}
-        done => return done,
+        Err(error) if unsupported(&error) => renamed_into_claim(from, to),
+        done => done,
     }
-    if fs::symlink_metadata(to).is_ok() {
-        return Err(io::ErrorKind::AlreadyExists.into());
+}
+fn renamed_into_claim(from: &Path, to: &Path) -> io::Result<()> {
+    if fs::symlink_metadata(from)?.is_dir() {
+        if fs::symlink_metadata(to).is_ok() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        return fs::rename(from, to);
     }
-    fs::rename(from, to)
+    drop(fs::File::create_new(to)?);
+    fs::rename(from, to).inspect_err(|_| {
+        if fs::symlink_metadata(to).is_ok_and(|left| left.len() == 0) {
+            let _ = fs::remove_file(to);
+        }
+    })
 }
 pub fn respell(source: &Path, target: &Path) -> Result<(), String> {
     let step = stepping_name(source)
@@ -59,13 +69,11 @@ fn unsupported(error: &io::Error) -> bool {
 }
 #[cfg(target_os = "linux")]
 const UNSUPPORTED: [i32; 2] = [libc::EINVAL, libc::ENOSYS];
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 const UNSUPPORTED: [i32; 2] = [libc::EINVAL, libc::ENOTSUP];
-#[cfg(windows)]
-const UNSUPPORTED: [i32; 2] = [3, 206];
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios")))]
 const UNSUPPORTED: [i32; 0] = [];
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios"))]
 fn c_path(path: &Path) -> io::Result<std::ffi::CString> {
     use std::os::unix::ffi::OsStrExt as _;
 
@@ -91,7 +99,7 @@ fn renamed_unless_taken(from: &Path, to: &Path) -> io::Result<()> {
         Err(io::Error::last_os_error())
     }
 }
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 #[allow(unsafe_code)]
 fn renamed_unless_taken(from: &Path, to: &Path) -> io::Result<()> {
     let (from, to) = (c_path(from)?, c_path(to)?);
@@ -103,14 +111,29 @@ fn renamed_unless_taken(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 #[cfg(windows)]
+fn of_any_length(path: &Path) -> io::Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt as _;
+    use std::path::{Component, Prefix};
+
+    let whole = std::path::absolute(path)?;
+    let (start, skipped) = match whole.components().next() {
+        Some(Component::Prefix(drive)) => match drive.kind() {
+            Prefix::Disk(_) => (r"\\?\", 0),
+            Prefix::UNC(..) => (r"\\?\UNC", 1),
+            _ => ("", 0),
+        },
+        _ => ("", 0),
+    };
+    let rest = whole.as_os_str().encode_wide().skip(skipped);
+    Ok(start.encode_utf16().chain(rest).chain([0]).collect())
+}
+#[cfg(windows)]
 #[allow(unsafe_code)]
 fn renamed_unless_taken(from: &Path, to: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt as _;
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
 
-    let wide = |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain([0]).collect() };
-    let (from, to) = (wide(from), wide(to));
+    let (from, to) = (of_any_length(from)?, of_any_length(to)?);
     let done =
         unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), MOVE_FILE_FLAGS(0)) };
     done.map_err(|error| {
@@ -122,7 +145,7 @@ fn renamed_unless_taken(from: &Path, to: &Path) -> io::Result<()> {
         }
     })
 }
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios", windows)))]
 fn renamed_unless_taken(_: &Path, _: &Path) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
@@ -226,9 +249,13 @@ fn plainly(
     if kind.is_dir() {
         return Ok(());
     }
-    let copied = fs::copy(source, target);
-    *made = copied.is_ok() || fs::symlink_metadata(target).is_ok();
-    copied.map(|_| ()).map_err(|error| cannot("copy", source, &error))
+    let temp = temp_beside(target)?;
+    let copied = fs::copy(source, &temp).and_then(|_| rename_new(&temp, target));
+    *made = copied.is_ok();
+    copied.map_err(|error| {
+        let _ = fs::remove_file(&temp);
+        cannot("copy", source, &error)
+    })
 }
 fn relinked(source: &Path, target: &Path, points: io::Result<PathBuf>) -> Result<(), String> {
     let points = points.map_err(|error| cannot("read", source, &error))?;
@@ -304,7 +331,7 @@ impl Drop for Unreadable {
 mod tests {
     use super::{
         copy_all, copy_whole, every, into_itself, move_whole, moved_by, plainly, rename_new,
-        taken_away, unreadable, Links,
+        renamed_into_claim, renamed_unless_taken, taken_away, unreadable, Links,
     };
     use crate::paths::link_to;
     use std::fs;
@@ -520,6 +547,76 @@ mod tests {
         assert!(move_whole(&folder, &taken, "move").is_err());
         whole_trip(&folder);
         assert!(fs::read_dir(&taken).expect("still a folder").next().is_none());
+    }
+    #[test]
+    fn a_copy_never_lands_over_a_file_that_came_after_it_looked() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (source, target) = (dir.path().join("Idea.md"), dir.path().join("Plan.md"));
+        fs::write(&source, "mine").expect("a note");
+        fs::write(&target, "theirs").expect("a note that came");
+        let mut made = false;
+        assert!(copy_all(&source, &target, Links::Kept, &mut made, &mut plainly).is_err());
+        assert!(!made, "their note was taken for the copy's own");
+        assert_eq!(fs::read_to_string(&target).expect("kept"), "theirs");
+        assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 2);
+    }
+    #[test]
+    fn a_disk_that_cannot_refuse_a_taken_name_never_has_one_replaced() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (note, taken) = (dir.path().join("Idea.md"), dir.path().join("Plan.md"));
+        fs::write(&note, "mine").expect("a note");
+        fs::write(&taken, "theirs").expect("a note there");
+        let refused = renamed_into_claim(&note, &taken).expect_err("a taken name");
+        assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
+        let free = dir.path().join("Free.md");
+        renamed_into_claim(&note, &free).expect("a free name");
+        assert_eq!(fs::read_to_string(&free).expect("moved"), "mine");
+        assert!(!note.exists());
+        let folder = trip(dir.path());
+        let empty = dir.path().join("Empty");
+        fs::create_dir(&empty).expect("an empty folder there");
+        assert!(renamed_into_claim(&folder, &taken).is_err());
+        assert!(renamed_into_claim(&folder, &empty).is_err());
+        assert_eq!(fs::read_to_string(&taken).expect("kept"), "theirs");
+        let moved = dir.path().join("Moved");
+        renamed_into_claim(&folder, &moved).expect("a free name");
+        whole_trip(&moved);
+        assert!(!folder.exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_note_saved_while_it_moves_keeps_the_newer_words_on_a_disk_that_cannot_refuse() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        for round in 0..500 {
+            let at = |name: &str| dir.path().join(format!("{name} {round}"));
+            let (note, saved, moved) = (at("Idea"), at("Saved"), at("Moved"));
+            fs::write(&note, "read").expect("a note");
+            fs::write(&saved, "newer").expect("the next save");
+            let start = std::sync::Barrier::new(2);
+            std::thread::scope(|both| {
+                both.spawn(|| {
+                    start.wait();
+                    fs::rename(&saved, &note).expect("another program saves");
+                });
+                start.wait();
+                renamed_into_claim(&note, &moved).expect("a free name");
+            });
+            let left = [&note, &moved].map(|one| fs::read_to_string(one).ok());
+            assert!(left.iter().flatten().any(|words| words == "newer"), "{round}: {left:?}");
+        }
+    }
+    #[test]
+    fn a_move_far_down_a_folder_never_writes_over_what_is_there() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let deep = (0..6).fold(dir.path().to_path_buf(), |at, _| at.join("d".repeat(60)));
+        fs::create_dir_all(&deep).expect("a long way down");
+        let (note, taken) = (deep.join("Idea.md"), deep.join("Plan.md"));
+        fs::write(&note, "mine").expect("a note");
+        fs::write(&taken, "theirs").expect("a note there");
+        let refused = renamed_unless_taken(&note, &taken).expect_err("a taken name");
+        assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(&taken).expect("kept"), "theirs");
+        renamed_unless_taken(&note, &deep.join("Free.md")).expect("a free name");
     }
     #[test]
     fn a_move_never_writes_over_a_link_that_leads_nowhere() {

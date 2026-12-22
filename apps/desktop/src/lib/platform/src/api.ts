@@ -154,6 +154,7 @@ export {
   removedOver,
   saidElsewhere,
   writeArrivedOver,
+  writeBytesMade,
   writeInTurn,
   writeNoteMade,
   writeNoteNew,

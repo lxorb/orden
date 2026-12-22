@@ -19,7 +19,9 @@ vi.mock('../../platform/src/api', () => ({
       command === 'save_asset' ? `${String(args.folder)}/${String(args.name)}` : answers.get(String(args.fresh)),
     )
   },
-  writeNoteNew: (path: string) => Promise.resolve(answers.get(path) ?? path),
+  writeNoteNew: (path: string, _words: string, taken?: string) =>
+    Promise.resolve(taken === 'refuse' && disk.has(path) ? null : (answers.get(path) ?? path)),
+  writeBytesMade: (_send: unknown, path: string) => Promise.resolve(void disk.set(path, 'bytes')),
   landedAt: (fresh: string, landed: unknown) => {
     if (typeof landed !== 'string') throw new Error(`${fresh} was not said to be made`)
     return `${fresh.slice(0, fresh.lastIndexOf('/'))}/${landed}`
@@ -84,6 +86,7 @@ test('only this module writes a file by save_asset, write_bytes or write_highlig
     'web-backend/src/',
     'sync-client/src/',
     'crate/src/native.ts',
+    'platform/src/note-files.ts',
     'platform/src/pictures-out.ts',
   ]
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
@@ -96,16 +99,12 @@ test('only this module writes a file by save_asset, write_bytes or write_highlig
 test('a free name is only a first try: no file both picks a name and writes plainly, but those named here, each for its reason (a ratchet: it only narrows)', () => {
   const lib = join(import.meta.dirname, '../..')
   const allowed: Record<string, string> = {
-    'files-out/src/save.ts':
-      'exports outside the spaces; not cured: files beside an export and the phone Exports folder',
-    'views/src/new-database.ts': 'not cured: the browser store does not know fresh_folder yet',
     'views/src/running.ts': 'reads the list for a name; writeFile rewrites the template that is there',
     'web-backend/src/web/commands.ts': 'is the browser store, whose claim is the one this rule leans on',
     'web-tab/src/convert.ts': 'writeFile rewrites the note that became a website',
     'workspace/src/copying.ts': 'writeInTurn rewrites the links of copied notes that are there',
     'workspace/src/placing.ts': 'writeFile rewrites a same-site shortcut on purpose (over)',
-    'workspace/src/saving.svelte.ts':
-      'not cured: a draft claims its name and is written later by the save of the editor',
+    'workspace/src/saving.svelte.ts': 'the save of a draft writes only where nothing is, and steps on when refused',
     'workspace/src/undoing.ts':
       'renames with rename_note, which never replaces; its writes rewrite notes that are there',
   }

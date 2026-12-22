@@ -6,6 +6,7 @@ import { shapeOf } from './kinds'
 import { outgoingBytes } from './records'
 import type { Outboxed, SpaceState } from './places'
 import { put, type Change, type EntryRow } from './store'
+import { ChangedSince } from './world'
 
 const LARGEST = 64 * 1024 * 1024
 const REFUSED_WAIT = 5 * 60_000
@@ -19,7 +20,7 @@ export type Replaced =
   | { refused: 'role' }
 export interface Blobs {
   read(path: string): Promise<Uint8Array | null>
-  write(path: string, bytes: Uint8Array): Promise<void>
+  write(path: string, bytes: Uint8Array, as: 'new' | 'over'): Promise<void>
   size?(path: string): Promise<number | null>
   hash(bytes: Uint8Array): Promise<string>
   up(hash: string, bytes: Uint8Array, space?: string): Promise<boolean | 'full' | null>
@@ -299,24 +300,20 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       }
       core.refusedBytes.delete(entry.id)
       if (bytes === 'gone') continue
-      if (entry.local_path) {
-        const meanwhile = await readBytes(core, space, entry)
-        if (typeof meanwhile === 'string') {
-          core.touched.add(entry.id)
-          continue
-        }
-        if (meanwhile !== null && meanwhile.hash !== (here?.hash ?? entry.written_hash)) {
-          await core.commit(holdFile(core, entry, meanwhile.hash))
-          continue
-        }
-      } else if (await space.disk.exists(full)) {
-        await claimed(core, space, entry, path)
+      const meanwhile = entry.local_path ? await readBytes(core, space, entry) : null
+      if (typeof meanwhile === 'string') {
+        core.touched.add(entry.id)
+        continue
+      }
+      if (meanwhile !== null && meanwhile.hash !== (here?.hash ?? entry.written_hash)) {
+        await core.commit(holdFile(core, entry, meanwhile.hash))
         continue
       }
       try {
         await space.disk.mkdir(core.world.join(space.row.root, folderPath(path)))
-        await space.disk.writeBytes(full, bytes)
-      } catch {
+        await space.disk.writeBytes(full, bytes, meanwhile === null ? 'new' : 'over')
+      } catch (error) {
+        if (error instanceof ChangedSince && !entry.local_path) await claimed(core, space, entry, path)
         continue
       }
       entry.local_path = path

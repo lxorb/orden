@@ -13,9 +13,15 @@ vi.mock('../../platform/src/tauri', () => ({
   folderOf: (path: string) => path.replace(/[\\/][^\\/]*$/, ''),
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
-    calls.push({ command, args })
-    if (command === 'path_taken') return Promise.resolve(onDisk.has(String(args.path)))
-    return Promise.resolve(undefined)
+    const fresh = typeof args.fresh === 'string'
+    const at = String(args.path)
+    const dot = at.lastIndexOf('.')
+    let path = at
+    for (let next = 2; fresh && (onDisk.has(path) || written().has(path)); next += 1) {
+      path = `${at.slice(0, dot)} ${next}${at.slice(dot)}`
+    }
+    calls.push({ command, args: { ...args, path } })
+    return Promise.resolve(fresh ? path.slice(path.lastIndexOf('/') + 1) : undefined)
   },
 }))
 let shown = 0

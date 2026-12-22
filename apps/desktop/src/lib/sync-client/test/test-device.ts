@@ -52,7 +52,7 @@ export async function testDevice(making: Making): Promise<TestDevice> {
       blobs: {
         read: (path) => disk.readBytes(path),
         size: (path) => Promise.resolve(disk.bytes.get(path)?.byteLength ?? null),
-        write: (path, bytes) => disk.writeBytes(path, bytes),
+        write: (path, bytes, as) => disk.writeBytes(path, bytes, as),
         hash: (bytes) => sha256(bytes),
         ...remoteFiles(reaching),
       },

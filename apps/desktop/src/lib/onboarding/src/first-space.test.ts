@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listed } from '../../space-pairing/src/seed-space'
-import { memoryStorage } from '../../../../test/disk'
+import { freshAnswer, memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const notes = new Map<string, string>()
@@ -41,8 +41,9 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
         return notes.get(path) ?? ''
       case 'write_note':
         writing?.()
+        if (args?.taken === 'refuse' && notes.has(path)) return null
         notes.set(path, text(args?.content))
-        return undefined
+        return freshAnswer(args)
       default:
         return undefined
     }
@@ -80,6 +81,12 @@ describe('a fresh start', () => {
     await firstSpace.start(FRESH)
     expect(workspace.spaces.map((one) => one.name)).toEqual([WELCOME_SPACE])
     expect(notes.get(welcome)).toBe(WELCOME)
+    expect(workspace.active?.path).toBe(welcome)
+  })
+  test('never writes the welcome note over a note already at its name, and opens that note', async () => {
+    notes.set(welcome, 'mine')
+    await firstSpace.start(FRESH)
+    expect(notes.get(welcome)).toBe('mine')
     expect(workspace.active?.path).toBe(welcome)
   })
   test('leaves a page the app was opened with in front, the note behind it', async () => {

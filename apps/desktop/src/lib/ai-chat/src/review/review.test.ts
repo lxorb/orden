@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => ({
   undone: { stack: [] as { kind: string; path: string; content: string }[] },
   unwritable: new Set<string>(),
   shared: new Set<string>(),
+  arriving: new Map<string, string>(),
   rewound: [] as string[],
   held: new Map<string, Thread>(),
 }))
@@ -112,11 +113,14 @@ vi.mock('../../../agent-docs/src/presence', () => ({ showAgent: () => undefined 
 vi.mock('./summary', () => ({ summarized: () => Promise.resolve('summary') }))
 vi.mock('../../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../../file-writes/src/api')>()),
-  writeFile: (path: string, words: string) => {
+  writeIfAbsent: (path: string, words: string) => {
     if (fake.unwritable.has(path)) return Promise.reject(new Error('the disk is full'))
     if (fake.shared.has(path)) return Promise.reject(new WriteRefused(path, 'read'))
+    const lands = fake.arriving.get(path)
+    if (lands !== undefined) fake.desk.disk.set(path, lands)
+    if (fake.desk.disk.has(path)) return Promise.resolve(false)
     fake.desk.disk.set(path, words)
-    return Promise.resolve()
+    return Promise.resolve(true)
   },
 }))
 const { deskWith } = await import('../../../agent-docs/src/test-desk')
@@ -319,6 +323,17 @@ describe('a rewind', () => {
       fake.unreadable.clear()
     }
     expect(fake.desk.fileOf('Made.md')).toBe('latin-1 bytes')
+  })
+  test('and never over a note that lands at its name after it looked', async () => {
+    const thread = await madeNote()
+    await review.rewind(thread, 'make', 'notes', null)
+    fake.arriving.set('/space/Made.md', 'theirs')
+    try {
+      await review.putBack(thread, null)
+    } finally {
+      fake.arriving.clear()
+    }
+    expect(fake.desk.fileOf('Made.md')).toBe('theirs')
   })
   test('leaves alone a note named like a folder the thread made', async () => {
     fake.desk = deskWith({ 'Projects.md': 'my own words' })

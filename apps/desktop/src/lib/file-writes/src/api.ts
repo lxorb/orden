@@ -1,5 +1,13 @@
 import { links } from '../../link-index/src/api'
-import { hearNoteWrites, landedAt, onDisk, invoke, oneWriteAt, writeNoteNew, writeTaking } from '../../platform/src/api'
+import {
+  hearNoteWrites,
+  landedAt,
+  invoke,
+  oneWriteAt,
+  writeBytesMade,
+  writeNoteNew,
+  writeTaking,
+} from '../../platform/src/api'
 import { wroteHere } from '../../documents/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 
@@ -35,12 +43,15 @@ export async function writeFile(path: string, content: string): Promise<void> {
   void wroteHere(path)
 }
 export async function writeIfAbsent(path: string, content: string): Promise<boolean> {
-  const made = await oneWriteAt(path, async (turn) =>
-    (await onDisk(path)) ? null : turn.write(() => writeNoteNew(path, content, 'refuse')),
-  )
+  const made = await oneWriteAt(path, (turn) => turn.write(() => writeNoteNew(path, content, 'refuse')))
   if (made === null) return false
   await told(made, content)
   return true
+}
+export async function writeBytesIfAbsent(path: string, bytes: Uint8Array): Promise<void> {
+  await writeBytesMade(invoke, path, bytes)
+  await links.cameBack(path, false)
+  await hearing?.made(path)
 }
 export async function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
   await writeBy(path, null, async () => {

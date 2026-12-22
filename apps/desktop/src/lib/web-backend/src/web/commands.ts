@@ -875,20 +875,31 @@ function spaceNamed(name: string): string {
 }
 const there = ({ path, raw }: Args) => (raw !== true && keptAway.under(path).length > 0) || stats.holds(normalise(path))
 const secretKey = (name: string) => `ai-key/${name}`
-async function freshAt(path: string, fresh: string, taken: unknown): Promise<string | null> {
+async function madeAt(path: string, next: Held): Promise<boolean> {
+  const folder = parent(path)
+  if (folder !== '/' && !(await stats.holds(folder))) await writeNote(join(folder, KEEP), '')
+  return swap(path, null, next)
+}
+async function madeFresh(
+  path: string,
+  fresh: string,
+  taken: unknown,
+  make: (at: string) => Promise<boolean>,
+): Promise<string | null> {
   const asked = normalise(fresh)
-  const at = (one: string) => normalise(`${parent(asked)}/${one}`)
-  const held = async (one: string) => keptAway.under(at(one)).length > 0 || (await stats.holds(at(one)))
+  const folder = parent(asked)
+  const rest = normalise(path).slice(asked.length)
   const tried = new Set<string>()
   let name = basename(asked)
-  while (await held(name)) {
+  for (;;) {
+    const top = normalise(`${folder}/${name}`)
+    const held = keptAway.under(top).length > 0 || (await stats.holds(top))
+    if (!held && (await make(`${top}${rest}`))) return `${name}${rest}`
     if (taken === 'refuse') return null
     tried.add(name)
     name = freePath(basename(asked), (one) => tried.has(one))
   }
-  return `${at(name)}${normalise(path).slice(asked.length)}`
 }
-const below = (fresh: string, at: string) => at.slice(parent(normalise(fresh)).length).replace(/^\/+/, '')
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
     const words = await noteAt(path, raw)
@@ -908,9 +919,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const asked = askedOf(path, was)
     if (typeof fresh === 'string') {
       if (asked) throw new Error(`${path} is new, so nothing was there to be read`)
-      const at = await freshAt(path, fresh, taken)
-      if (at !== null) await writeNote(at, content)
-      return at === null ? null : below(fresh, at)
+      return madeFresh(path, fresh, taken, (at) => madeAt(at, noteHeld(at, content)))
     }
     if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
     if (asked)
@@ -927,16 +936,16 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if (asset) return assets.put({ ...asset, modified })
     throw new Error(`no file at ${path}`)
   },
-  async write_bytes({ path, bytes, base64, fresh, taken, was }) {
+  async write_bytes({ path, bytes, base64, raw, fresh, taken, was }) {
     const asked = askedOf(path, was)
     const data = bytes instanceof Uint8Array ? toBase64(bytes) : base64
-    if (typeof fresh === 'string' && asked) throw new Error(`${path} is new, so nothing was there to be read`)
-    if (asked)
-      return writtenOver(path, asked, { next: bytesHeld(path, data), aside: false, arrived: false, raw: false })
-    const at = typeof fresh === 'string' ? await freshAt(path, fresh, taken) : path
-    if (at === null) return null
-    await writeBytes(at, data, assetType(at))
-    return typeof fresh === 'string' ? below(fresh, at) : null
+    if (typeof fresh === 'string') {
+      if (asked) throw new Error(`${path} is new, so nothing was there to be read`)
+      return madeFresh(path, fresh, taken, (at) => madeAt(at, bytesHeld(at, data)))
+    }
+    if (asked) return writtenOver(path, asked, { next: bytesHeld(path, data), aside: false, arrived: false, raw })
+    await writeBytes(path, data, assetType(path))
+    return null
   },
   async delete_note({ path, was }) {
     const asked = askedOf(path, was)
@@ -964,9 +973,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     await writeNote(join(path, KEEP), '')
   },
   async fresh_folder({ path }) {
-    const at = (await freshAt(path, path, 'next')) ?? path
-    await writeNote(join(at, KEEP), '')
-    return at
+    const name = await madeFresh(path, path, 'next', (at) => writeNote(join(at, KEEP), '').then(() => true))
+    return normalise(`${parent(normalise(path))}/${name}`)
   },
   delete_folder: ({ path }) => removeFolder(path),
   remove_empty_folder: ({ path }) => removeEmptyFolder(path),
@@ -1049,9 +1057,12 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const data = toBase64(bytes)
     const same = async (one: string) =>
       args.fresh !== true && (await assets.get(one))?.data === data && !(isPdf(one) && (await pairedTaken(one)))
-    const target = await firstSpot(join(folder, name), true, async (one) => !(await taken(one)) || (await same(one)))
+    const target = await firstSpot(
+      join(folder, name),
+      true,
+      async (one) => (await same(one)) || (!(await taken(one)) && (await madeAt(one, bytesHeld(one, data)))),
+    )
     const file = basename(target)
-    if (!(await same(target))) await writeBytes(target, data, assetType(file))
     return relative ? `${relative}/${file}` : file
   },
   async read_highlights({ path }) {

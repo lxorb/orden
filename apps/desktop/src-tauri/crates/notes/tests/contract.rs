@@ -71,6 +71,19 @@ fn a_new_file_asked_for_by_exactly_its_name_is_refused_where_the_disk_holds_that
     assert_eq!(refused(&dir.path().join("free.md")), Ok(Some("free.md".to_owned())));
 }
 #[test]
+fn the_paper_of_a_notebook_lands_where_nothing_was_read_and_never_over_a_paper_there() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (note, paper) = (dir.path().join("Talk.pages"), dir.path().join("Talk.pages.pdf"));
+    std::fs::write(&note, "{}").expect("a notebook");
+    let new = |bytes: &[u8]| notes::bytes_over(&paper, "", bytes, Some(&NONE), notes::held);
+    assert_eq!(new(b"paper"), Ok(notes::Wrote::Landed(None)));
+    assert_eq!(new(b"other"), Ok(notes::Wrote::Changed));
+    assert_eq!(std::fs::read(&paper).expect("kept"), b"paper");
+    std::fs::remove_file(&note).expect("only its paper left");
+    assert_eq!(write(&note, "{}", &NONE), Ok(notes::Wrote::Landed(None)));
+    assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 2);
+}
+#[test]
 fn a_new_file_that_cannot_be_made_leaves_nothing_behind() {
     let dir = tempfile::tempdir().expect("a folder");
     let wanted = dir.path().join(format!("{}.md", "a".repeat(300)));

@@ -151,7 +151,8 @@ async function across<T>(command: string, args: Record<string, unknown>): Promis
       continue
     }
     const bytes = words.get(one.rest) ?? (await read(one))
-    await (target.kept ? web : crate)('write_bytes', { path: into, bytes })
+    const wrote = await (target.kept ? web : crate)('write_bytes', { path: into, bytes, was: 'none' })
+    if (wrote === 'changed') throw new Error('something already lives there')
   }
   if (command === 'copy_path') return undefined as T
   const remove = (call: string, path: string) => (source.kept ? web : crate)(call, { path })

@@ -27,7 +27,7 @@ vi.mock('../../platform/src/tauri', () => ({
     const path = args?.path ?? ''
     if (['read_note', 'file_there', 'path_exists'].includes(command)) asked.push({ command, raw: args?.raw })
     const was = (args as { was?: 'none' | { token?: string } } | undefined)?.was
-    if (was !== undefined && ['write_note', 'delete_note', 'trash_item'].includes(command)) {
+    if (was !== undefined && ['write_note', 'write_bytes', 'delete_note', 'trash_item'].includes(command)) {
       const now = notes.get(path)
       const held =
         was === 'none'
@@ -418,7 +418,7 @@ describe('a space whose folder is not there', () => {
     await expect(disk.mkdir('/s/Trip')).rejects.toThrow(refused)
     await expect(disk.move('/s/Plan.md', '/s/Moved.md', 'file')).rejects.toThrow(refused)
     await expect(disk.remove('/s/Plan.md', await disk.look('/s/Plan.md'))).rejects.toThrow(refused)
-    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]))).rejects.toThrow(refused)
+    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]), 'new')).rejects.toThrow(refused)
     expect([...notes.keys()]).toEqual(['/s/Plan.md'])
     rootIs.id = 'disk'
     await disk.write('/s/New.md', 'words', GONE)
@@ -429,7 +429,7 @@ describe('a space whose folder is not there', () => {
     rootIs.leaves = true
     await expect(disk.write('/s/New.md', 'words', GONE)).rejects.toThrow('/s is not there')
     rootIs.id = 'disk'
-    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]))).rejects.toThrow('/s is not there')
+    await expect(disk.writeBytes('/s/cat.png', new Uint8Array([1]), 'new')).rejects.toThrow('/s is not there')
     rootIs.leaves = false
   })
   test('is not there while another folder is at its path, or before a look at it', async () => {
@@ -628,7 +628,8 @@ describe('a space shared to read', () => {
       await disk.move('/Shared/Later.md', '/Shared/Trip/Later.md', 'file')
       await disk.remove('/Shared/Old.md', await disk.look('/Shared/Old.md'))
       await disk.mkdir('/Shared/Folder')
-      await blobs?.write('/Shared/cat.png', new Uint8Array([1, 2, 3]))
+      await blobs?.write('/Shared/cat.png', new Uint8Array([1, 2, 3]), 'new')
+      await expect(blobs?.write('/Shared/cat.png', new Uint8Array([4]), 'new')).rejects.toThrow()
       expect(Object.fromEntries([...notes].filter(([path]) => path.startsWith('/Shared/')))).toEqual({
         '/Shared/New.md': '# New\n',
         '/Shared/Trip/Later.md': '# Plan, changed\n',

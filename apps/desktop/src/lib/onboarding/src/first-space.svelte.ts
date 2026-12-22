@@ -5,7 +5,7 @@ import { beginSetup, gate } from './api'
 import { joinPath } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
 import { WELCOME, WELCOME_NAME, WELCOME_SPACE } from '@orden/contracts'
-import { writeFile } from '../../file-writes/src/api'
+import { writeIfAbsent } from '../../file-writes/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 
 class FirstSpace {
@@ -31,7 +31,7 @@ class FirstSpace {
   private async welcome(space: Space): Promise<string | null> {
     if (await wasSeeded()) return null
     const path = joinPath(space.root, WELCOME_NAME)
-    await writeFile(path, WELCOME)
+    await writeIfAbsent(path, WELCOME)
     await markSeeded()
     await workspace.loadTree()
     return path

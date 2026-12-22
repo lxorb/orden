@@ -42,7 +42,7 @@ function fixture(bytes: string, role = 'owner') {
     join: (root: string, path: string) => `${root}/${path}`,
     blobs: {
       read: (path: string) => disk.readBytes(path),
-      write: (path: string, one: Uint8Array) => disk.writeBytes(path, one),
+      write: (path: string, one: Uint8Array, as: 'new' | 'over') => disk.writeBytes(path, one, as),
       hash: (one: Uint8Array) => Promise.resolve(`hash:${new TextDecoder().decode(one)}`),
       down: (_space: string, id: string) => {
         downs.push(id)
@@ -140,6 +140,21 @@ describe('a file changed on another device', () => {
     core.world.blobs.down = async (spaceId: string, id: string) => {
       await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('made here'))
       return down(spaceId, id)
+    }
+    expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
+    const kept = await disk.readBytes(`${ROOT}/App.application`)
+    expect(new TextDecoder().decode(kept ?? new Uint8Array())).toBe('made here')
+    expect(entry.written_hash).not.toBe('hash:from the account')
+  })
+  test.each(['', 'App.application'])('nor over one put there after the last look, held at "%s"', async (held) => {
+    const { disk, entry, space, core } = fixture('old')
+    entry.local_path = held
+    entry.file_key = 'hash:from the account'
+    await disk.remove(`${ROOT}/App.application`)
+    const write = core.world.blobs.write
+    core.world.blobs.write = async (path, one, as) => {
+      await disk.writeBytes(path, new TextEncoder().encode('made here'))
+      return write(path, one, as)
     }
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     const kept = await disk.readBytes(`${ROOT}/App.application`)

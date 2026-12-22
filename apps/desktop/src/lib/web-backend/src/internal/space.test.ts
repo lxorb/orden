@@ -10,6 +10,7 @@ import { internalRows } from './rows'
 const crate = vi.hoisted(() => ({
   calls: [] as { command: string; args: unknown }[],
   disk: new Map<string, Uint8Array | null>(),
+  lands: null as null | ((path: string) => void),
 }))
 const hashing = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }))
 vi.mock('../../../platform/src/api', async (load) => {
@@ -67,6 +68,8 @@ function diskAnswer(command: string, args: Record<string, unknown> | undefined):
     case 'read_file':
       return held ? Promise.resolve(held.slice().buffer) : Promise.reject(new Error('no file'))
     case 'write_bytes':
+      crate.lands?.(path)
+      if (args?.was === 'none' && crate.disk.has(path)) return Promise.resolve('changed')
       diskPut(path, args?.bytes as Uint8Array)
       return Promise.resolve(undefined)
     case 'create_folder':
@@ -365,6 +368,7 @@ async function held(side: Side, top: string): Promise<[string, string | null][]>
   }
   return out.sort(([a], [b]) => (a < b ? -1 : 1))
 }
+const routed = () => import('./route')
 const renamed = (top: string) => MED.map(([rest, text]): [string, string | null] => [`${top}${rest.slice(3)}`, text])
 describe.each([
   {
@@ -389,7 +393,7 @@ describe.each([
 ])('a folder of folders moved $way', ({ sides }) => {
   test('arrives whole, every word and byte, and leaves nothing behind to move again', async () => {
     mountWebs.set('/k/Plans', WEB).set('/k/School', '/internal-u')
-    const { internalInvoke } = await import('./route')
+    const { internalInvoke } = await routed()
     const [from, to] = await sides()
     await seeded(from, 'Med')
     await internalInvoke('rename_note', { from: `${from.root}/Med`, to: `${to.root}/Moved` })
@@ -400,6 +404,21 @@ describe.each([
     expect(await held(from, 'Med')).toEqual([])
     expect(await held(to, 'Moved 2')).toEqual(renamed('Moved 2'))
   })
+})
+test('a note moved onto the disk never writes over a file that lands at its name, and stays where it was', async () => {
+  const { folder } = await mounted('/k/Plans', WEB)
+  const { internalInvoke } = await routed()
+  await webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'mine' })
+  crate.lands = (path) => diskPut(path, bytesOf('theirs'))
+  try {
+    await expect(internalInvoke('rename_note', { from: '/k/Plans/Plan.md', to: `${DISK}/Plan.md` })).rejects.toThrow(
+      'something already lives there',
+    )
+  } finally {
+    crate.lands = null
+  }
+  expect(textOf(crate.disk.get(`${DISK}/Plan.md`) ?? new Uint8Array())).toBe('theirs')
+  expect(await folder.at('Plan.md')).not.toBeNull()
 })
 const KEPT = '/internal-was'
 beforeAll(async () => {

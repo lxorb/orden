@@ -12,7 +12,8 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     calls.push({ command, args })
     if (command === 'spaces_root') return Promise.resolve('/phone/spaces')
-    if (command === 'read_tree') return Promise.resolve({ name: 'Exports', children: [] })
+    if (command === 'fresh_folder') return Promise.resolve(`${String(args.path)} 2`)
+    if (typeof args.fresh === 'string') return Promise.resolve('Trip 2.md')
     return Promise.resolve(undefined)
   },
 }))
@@ -74,12 +75,20 @@ describe('an export on a phone', () => {
     expect(await deliver('Trip', 'md', 'Markdown', { text: '# Trip', mime: 'text/markdown' }, undefined)).toBeNull()
     expect(writes()).toEqual([])
   })
-  test('a phone with no save screen to hand to keeps the export in its own Exports folder', async () => {
+  test('a phone with no save screen to hand to keeps the export in its own Exports folder, at the name it was given there', async () => {
     answer = null
     expect(await deliver('Trip', 'md', 'Markdown', { text: '# Trip', mime: 'text/markdown' }, undefined)).toBe(
-      '/phone/spaces/Exports/Trip.md',
+      '/phone/spaces/Exports/Trip 2.md',
     )
-    expect(writes().map((one) => one.args.path)).toEqual(['/phone/spaces/Exports/Trip.md'])
+    const wanted = '/phone/spaces/Exports/Trip.md'
+    expect(writes().map((one) => one.args)).toEqual([
+      { path: wanted, fresh: wanted, taken: 'next', bytes: new TextEncoder().encode('# Trip') },
+    ])
+    calls.length = 0
+    const files = [{ path: 'Trip.md', body: '# Trip' }]
+    const target = await deliver('Trip', '', 'Folder', { files, folder: true }, undefined)
+    expect(writes().map((one) => one.args.path)).toEqual([`${String(target)}/Trip.md`])
+    expect(target).toMatch(/ 2$/)
   })
   test('a download goes to the save screen too', async () => {
     download('Trip.svg', { pieces: new Blob(['<svg/>'], { type: 'image/svg+xml' }) })

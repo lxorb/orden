@@ -10,6 +10,7 @@ import {
   invokeArriving,
   isNative,
   joinPath,
+  writeBytesMade,
 } from '../../platform/src/api'
 import { isPagesTarget } from '@orden/markdown/links'
 import type { Mirror } from '../../sync-mirror/src/api'
@@ -41,7 +42,7 @@ function how(token: string, whose: string): Carrying {
       return await fileBytes(path).catch(() => null)
     },
     async write(path, bytes) {
-      await invokeArriving('write_bytes', { path, bytes })
+      await writeBytesMade(invokeArriving, path, bytes, { arrived: true })
     },
     text: (path) => invokeArriving<string>('read_note', { path }).catch(() => null),
     hash: (bytes) => sha256(bytes),

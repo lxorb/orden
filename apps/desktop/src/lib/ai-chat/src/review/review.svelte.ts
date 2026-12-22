@@ -7,7 +7,7 @@ import { asked, insideSpace, notePath, withinSpace, dur, onDisk, onceAFrame } fr
 import { unawaited } from '@orden/contracts'
 import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
-import { writeFile } from '../../../file-writes/src/api'
+import { writeIfAbsent } from '../../../file-writes/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
 import { readOutside, SUMMED_OUTSIDE } from '../chat/transcript'
 import type { Thread, Turn } from '../../../ai-providers/src/api'
@@ -437,8 +437,7 @@ class Review {
     }
     if (one.kind === 'made') {
       if ((await workspace.noteText(one.path).catch(() => null)) !== null) return true
-      if (await onDisk(one.path)) return true
-      if ((await asked(() => writeFile(one.path, one.words))) === null) return true
+      if (!(await asked(() => writeIfAbsent(one.path, one.words)))) return true
       await workspace.fileCame(one.path, 'file')
       await workspace.loadTree()
       this.filesDone.delete(one.id)

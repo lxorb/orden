@@ -16,8 +16,8 @@ use orden_base::carry::{copy_whole, move_whole, rename_new, respell};
 use orden_base::clock;
 use orden_base::paths::{
     at_most, at_most_stamped, cannot, chosen, claimed_as, copy_held, drop_held, in_spaces, is_pdf,
-    made, move_held, move_paper, named_for_every_machine, openable, opened_file, opened_to_pour,
-    paper_in_the_way, pour_into, same_entry, spaces_dir, write_in_place,
+    made, made_new, move_held, move_paper, named_for_every_machine, openable, opened_file,
+    opened_to_pour, paper_in_the_way, pour_into, same_entry, spaces_dir, write_in_place,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -264,8 +264,7 @@ fn written_over<'a>(
 ) -> Result<Wrote, String> {
     let token = match was {
         Was::Nothing(Nothing::None) => {
-            let made = claimed_as(target, Some(new), Taken::Refuse, |_| false)?;
-            return Ok(made.map_or(Wrote::Changed, |_| Wrote::Landed(None)));
+            return Ok(if made_new(target, new)? { Wrote::Landed(None) } else { Wrote::Changed });
         }
         Was::Read { token: None } => return Ok(Wrote::Changed),
         Was::Read { token: Some(token) } => token,

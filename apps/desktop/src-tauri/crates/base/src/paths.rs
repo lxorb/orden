@@ -931,16 +931,19 @@ fn poured_over(target: &Path, bytes: &[u8]) -> bool {
 fn held_open(error: &std::io::Error) -> bool {
     cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
-fn staged(target: &Path, bytes: &[u8], private: bool) -> Result<PathBuf, String> {
+pub(crate) fn temp_beside(target: &Path) -> Result<PathBuf, String> {
     let parent = target
         .parent()
         .ok_or_else(|| format!("{} has no folder to write into", target.display()))?;
-    let temp = parent.join(format!(
+    Ok(parent.join(format!(
         ".{}.{}-{}.orden.tmp",
         temp_stem(target),
         std::process::id(),
         WRITES.fetch_add(1, Ordering::Relaxed)
-    ));
+    )))
+}
+fn staged(target: &Path, bytes: &[u8], private: bool) -> Result<PathBuf, String> {
+    let temp = temp_beside(target)?;
     match spill(&temp, bytes, private) {
         Ok(()) => Ok(temp),
         Err(error) => {
@@ -1003,6 +1006,20 @@ pub enum Taken {
     Next,
     Refuse,
 }
+fn landed(target: &Path, made: std::io::Result<()>) -> Result<bool, String> {
+    match made {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(_) if fs::symlink_metadata(target).is_ok() => Ok(false),
+        Err(error) => Err(cannot("create", target, &error)),
+    }
+}
+pub fn made_new(target: &Path, bytes: &[u8]) -> Result<bool, String> {
+    let temp = staged(target, bytes, false)?;
+    let made = landed(target, crate::carry::rename_new(&temp, target));
+    let _ = fs::remove_file(temp);
+    made
+}
 pub fn claimed(
     path: &Path,
     bytes: Option<&[u8]>,
@@ -1038,12 +1055,11 @@ pub fn claimed_as(
             Some(temp) => crate::carry::rename_new(temp, one),
             None => fs::create_dir(one),
         };
-        match made {
-            Ok(()) => true,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => held(),
-            Err(_) if fs::symlink_metadata(one).is_ok() => held(),
+        match landed(one, made) {
+            Ok(true) => true,
+            Ok(false) => held(),
             Err(error) => {
-                failed.set(Some(cannot("create", one, &error)));
+                failed.set(Some(error));
                 true
             }
         }

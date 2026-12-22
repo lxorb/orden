@@ -30,8 +30,9 @@ export class MemoryDisk implements Disk {
   }
   private readonly ids = new Map<string, number>()
   private made = 0
-  writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+  writeBytes(path: string, bytes: Uint8Array, as: 'new' | 'over' = 'over'): Promise<void> {
     return settled(() => {
+      if (as === 'new' && this.lookNow(path).kind !== 'gone') throw new ChangedSince(path)
       const at = this.placed(path)
       this.files.delete(at)
       this.bytes.set(at, bytes)

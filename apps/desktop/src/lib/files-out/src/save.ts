@@ -11,10 +11,9 @@ import {
   handOut,
   handsOut,
 } from '../../platform/src/api'
-import { writeBytes, writeFile as writeText } from '../../file-writes/src/api'
-import { numbered } from '@orden/markdown/paths'
+import { writeBytes, writeFile as writeText, writeFresh } from '../../file-writes/src/api'
 import { stemOf } from '@orden/markdown/shown'
-import { fileNameFor, freeName } from './naming'
+import { fileNameFor } from './naming'
 import { reveal } from './reveal'
 import { zipOf } from './zip'
 
@@ -61,62 +60,46 @@ export function insideFolder(path: string): boolean {
   if (/^(?:[A-Za-z]:|[\\/])/.test(path)) return false
   return !path.split(/[\\/]/).includes('..')
 }
-const taken = async (path: string): Promise<boolean> => invoke<boolean>('path_taken', { path })
-async function freeBeside(folder: string, path: string, claimed: Set<string>): Promise<string> {
-  for (let counter = 1; ; counter += 1) {
-    const candidate = numbered(path, counter)
-    const full = joinPath(folder, candidate)
-    if (claimed.has(full.toLowerCase()) || (await taken(full))) continue
-    claimed.add(full.toLowerCase())
-    return candidate
-  }
-}
+const bytesOf = (body: string | Uint8Array) => (typeof body === 'string' ? new TextEncoder().encode(body) : body)
 async function writeBeside(target: string, payload: Extract<Payload, { files: unknown }>): Promise<void> {
   const [first, ...rest] = payload.files
   if (!first) return
   const folder = folderOf(target)
   const from = `${stemOf(first.path)} `
   const to = `${stemOf(nameOf(target))} `
-  const claimed = new Set([target.toLowerCase()])
   const landed = new Map<string, string>()
   for (const file of rest) {
     if (!insideFolder(file.path)) continue
     const wanted = file.path.startsWith(from) ? to + file.path.slice(from.length) : file.path
-    const path = await freeBeside(folder, wanted, claimed)
+    const made = nameOf(await writeFresh(joinPath(folder, wanted), bytesOf(file.body)))
+    const path = wanted.slice(0, wanted.length - nameOf(wanted).length) + made
     if (path !== file.path) landed.set(file.path, path)
-    await writeFile(joinPath(folder, path), file.body)
   }
-  await writeFile(target, payload.relink && landed.size > 0 ? payload.relink(landed) : first.body)
+  if (payload.relink && landed.size > 0) await writeFile(target, payload.relink(landed))
 }
-async function writePayload(target: string, payload: Payload): Promise<void> {
-  if ('files' in payload) {
-    if (!payload.folder) return writeBeside(target, payload)
-    for (const file of payload.files) {
-      if (insideFolder(file.path)) await writeFile(joinPath(target, file.path), file.body)
-    }
-    return
-  }
-  if ('pieces' in payload) {
-    await writeFile(target, new Uint8Array(await payload.pieces.arrayBuffer()))
-    return
-  }
-  await writeFile(target, 'text' in payload ? payload.text : payload.bytes)
+async function mainOf(payload: Payload): Promise<string | Uint8Array | null> {
+  if ('files' in payload) return payload.folder ? null : (payload.files[0]?.body ?? '')
+  if ('pieces' in payload) return new Uint8Array(await payload.pieces.arrayBuffer())
+  return 'text' in payload ? payload.text : payload.bytes
 }
-async function namesIn(folder: string): Promise<Set<string>> {
-  interface Entry {
-    name: string
-    children: Entry[]
+async function writeRest(target: string, payload: Payload): Promise<void> {
+  if (!('files' in payload)) return
+  if (!payload.folder) return writeBeside(target, payload)
+  for (const file of payload.files) {
+    if (insideFolder(file.path)) await writeFile(joinPath(target, file.path), file.body)
   }
-  const tree = await invoke<Entry>('read_tree', { root: folder }).catch(() => null)
-  return new Set((tree?.children ?? []).map((child) => child.name))
 }
-async function saveOnPhone(file: string, payload: Payload): Promise<string> {
-  const root = await invoke<string>('spaces_root')
-  const folder = joinPath(root, EXPORTS)
-  const target = joinPath(folder, freeName(file, await namesIn(folder)))
-  downloadStarted(nameOf(target))
-  await writePayload(target, payload)
-  return target
+async function saveOnPhone(file: string, payload: Payload): Promise<string | null> {
+  const folder = joinPath(await invoke<string>('spaces_root'), EXPORTS)
+  const path = joinPath(folder, file)
+  const main = await mainOf(payload)
+  return asked(async () => {
+    await invoke('create_folder', { path: folder })
+    const target = await (main === null ? invoke<string>('fresh_folder', { path }) : writeFresh(path, bytesOf(main)))
+    downloadStarted(nameOf(target))
+    await writeRest(target, payload)
+    return target
+  })
 }
 async function packed(file: string, payload: Payload): Promise<{ name: string; blob: Blob }> {
   if ('pieces' in payload) return { name: file, blob: payload.pieces }
@@ -153,7 +136,13 @@ export async function deliver(
   if (isMobile) return saveOnPhone(file, payload)
   const target = await chooseTarget(name, extension, label, answer)
   if (!target) return null
-  if ((await asked(() => writePayload(target, payload))) === null) return null
+  const main = await mainOf(payload)
+  const saved = await asked(async () => {
+    if (main !== null) await writeFile(target, main)
+    await writeRest(target, payload)
+    return target
+  })
+  if (saved === null) return null
   if (answer) return target
   await savedTo(target)
   await reveal(target)

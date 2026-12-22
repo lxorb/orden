@@ -8,7 +8,7 @@
   "apps/desktop/src/lib/explorer/src/changes.ts": 1,
   "apps/desktop/src/lib/explorer/src/commands.ts": 7,
   "apps/desktop/src/lib/explorer/src/drag.ts": 1,
-  "apps/desktop/src/lib/files-out/src/save.ts": 6,
+  "apps/desktop/src/lib/files-out/src/save.ts": 4,
   "apps/desktop/src/lib/import/src/apply.ts": 3,
   "apps/desktop/src/lib/link-index/src/links.svelte.ts": 1,
   "apps/desktop/src/lib/link-index/src/retarget.ts": 1,

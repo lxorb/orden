@@ -10,10 +10,8 @@ vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
   invoke: (command: string, args?: { taken?: string; fresh?: string }) => {
     order.push(command)
-    if (command === 'write_note' && appears && args?.taken === 'refuse') {
-      there = true
-      return Promise.resolve(null)
-    }
+    if (command === 'write_note' && appears) there = true
+    if (command === 'write_note' && there && args?.taken === 'refuse') return Promise.resolve(null)
     if (command === 'write_note' && args?.fresh !== undefined) return Promise.resolve(freshAnswer(args))
     return Promise.resolve(command === 'path_exists' ? there : undefined)
   },
@@ -59,13 +57,13 @@ describe('a file written', () => {
     expect(said).toEqual([])
     expect(order).toContain('write_note')
   })
-  test('only if absent, looked for and written in one turn, and never over a note that is there', async () => {
+  test('only if absent: the write itself says whether a note is there, and nothing looks before it', async () => {
     expect(await writeIfAbsent('/s/a.md', '')).toBe(true)
-    expect(order).toEqual(['turn /s/a.md', 'path_exists', 'write_note', 'said', 'turn over /s/a.md', 'index /s/a.md'])
+    expect(order).toEqual(['turn /s/a.md', 'write_note', 'said', 'turn over /s/a.md', 'index /s/a.md'])
     order.length = 0
     there = true
     expect(await writeIfAbsent('/s/a.md', '')).toBe(false)
-    expect(order).toEqual(['turn /s/a.md', 'path_exists', 'turn over /s/a.md'])
+    expect(order).toEqual(['turn /s/a.md', 'write_note', 'turn over /s/a.md'])
   })
   test('only if absent: a note that appears between the look and the write is not written over, and was there', async () => {
     appears = true

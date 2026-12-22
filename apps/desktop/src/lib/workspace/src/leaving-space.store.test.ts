@@ -1,6 +1,9 @@
 import { expect, test, vi } from 'vitest'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
+const disk = vi.hoisted(() => ({
+  current: null as import('../../../../test/disk').Disk | null,
+  lands: null as null | (() => void),
+}))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   isDesktop: true,
@@ -9,6 +12,8 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     const d = disk.current!
     if (command === 'path_exists') return d.files.has(String(args?.path)) || d.folders.has(String(args?.path))
     if (command === 'copy_path') {
+      disk.lands?.()
+      if (d.files.has(String(args?.to))) throw new Error('something already lives there')
       d.files.set(String(args?.to), d.files.get(String(args?.from)) ?? '')
       return undefined
     }
@@ -53,4 +58,10 @@ test('a note moved to another space takes the pictures it shows along, and one u
   await workspace.undoFileAction()
   expect(d.files.get('/s/Work/Plan.md')).toBe(PLAN)
   expect(d.files.has('/t/Plan.md')).toBe(false)
+  d.files.delete('/t/assets/a.png')
+  disk.lands = () => d.files.set('/t/assets/a.png', 'THEIRS')
+  await workspace.move('/s/Work/Plan.md', '/t')
+  expect(d.files.get('/t/assets/a.png')).toBe('THEIRS')
+  expect(d.files.get('/s/assets/a.png')).toBe('PNG')
+  expect(d.files.get('/t/Plan.md')).toBe('![](assets/a.png)\n')
 })

@@ -1,6 +1,6 @@
 import type { Entry } from '@orden/contracts'
 import { links } from '../../link-index/src/api'
-import { invoke, isMarkdownPath } from '../../platform/src/api'
+import { isMarkdownPath } from '../../platform/src/api'
 import { copyPath } from '../../file-writes/src/api'
 import { services } from './services'
 import { landed, writeAt, type WritesAt } from './write-at'
@@ -30,7 +30,6 @@ export async function leavingSpace(ws: Leaves, from: string, folder: string, to:
   }
   const carry = async (): Promise<{ wrote?: Wrote[] }> => {
     for (const one of plans.flatMap((plan) => plan.carry)) {
-      if (await invoke<boolean>('path_exists', { path: one.to }).catch(() => true)) continue
       await copyPath(one.from, one.to).then(
         () => ws.fileCame(one.to, 'file'),
         () => undefined,

@@ -14,6 +14,7 @@ import {
   type Turn,
   rootIdentity,
   writeArrivedOver,
+  writeBytesMade,
 } from '../../platform/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { links } from '../../link-index/src/api'
@@ -230,11 +231,10 @@ export function appWorld(
         const stamp = await invoke<{ len: number } | null>('file_stamp', { path }).catch(() => null)
         return stamp?.len ?? null
       },
-      async write(path, bytes) {
-        const fresh = !(await stamped(path))
-        await invoke('create_folder', { path: parentOf(path), arrived: true }).catch(() => undefined)
-        await invoke('write_bytes', { path, bytes })
-        telling.written(path, fresh)
+      async write(path, bytes, as) {
+        if (as === 'new') await writeBytesMade(invoke, path, bytes, { arrived: true, ...raw() })
+        else await invoke('write_bytes', { path, bytes })
+        telling.written(path, as === 'new')
       },
       hash: (bytes) => sha256(bytes),
       ...remoteFiles(reaching),

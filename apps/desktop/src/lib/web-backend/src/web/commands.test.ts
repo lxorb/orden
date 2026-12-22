@@ -2,7 +2,7 @@ import '../../../sync-ports'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { AssetRow, FileRow, SnapshotRow } from './store'
+import type { AssetRow, FileRow, Held, SnapshotRow } from './store'
 import type { Opener } from '../../../workspace/src/openers'
 import type { SpaceLinks } from '@orden/scan/note'
 
@@ -15,7 +15,8 @@ const disk = vi.hoisted(() => {
   const sized = { yes: true }
   const learnt = new Map<string, number>()
   const planes = new Map<string, unknown>()
-  return { files, assets, meta, snapshots, reads, sized, learnt, planes }
+  const lands = null as null | ((path: string) => void)
+  return { files, assets, meta, snapshots, reads, sized, learnt, planes, lands }
 })
 const desk = vi.hoisted(() => ({ yes: false }))
 vi.mock('../../../platform/src/api', async (load) => ({
@@ -26,11 +27,18 @@ vi.mock('../../../platform/src/api', async (load) => ({
 }))
 vi.mock('./store', () => ({
   KEEP: '.keep',
-  swap: (path: string, seen: { content?: string } | null, next: { content?: string } | null) => {
+  swap: (path: string, seen: Held | null, next: Held | null) => {
+    disk.lands?.(path)
+    disk.lands = null
     const row = disk.files.get(path)
-    if ((row?.content ?? null) !== (seen?.content ?? null)) return Promise.resolve(false)
-    if (next?.content === undefined) disk.files.delete(path)
-    else disk.files.set(path, { path, content: next.content, created: row?.created ?? 0, modified: 0 })
+    if ((row?.content ?? null) !== (seen && 'content' in seen ? seen.content : null)) return Promise.resolve(false)
+    if (!seen && disk.assets.has(path)) return Promise.resolve(false)
+    disk.files.delete(path)
+    if (next && 'content' in next) {
+      disk.files.set(path, { path, content: next.content, created: row?.created ?? 0, modified: 0 })
+      if (next.plane) disk.planes.set(path, next.plane)
+      else disk.planes.delete(path)
+    } else if (next) disk.assets.set(path, { path, ...next, modified: 0 })
     return Promise.resolve(true)
   },
   treeAt: () => null,
@@ -378,6 +386,27 @@ describe('a file made new', () => {
     expect(disk.files.get('/Notes/Idea 2.md')?.content).toBe('new')
     expect(disk.files.get('/Notes/Trip/a.md')?.content).toBe('theirs')
     expect(disk.assets.has('/Notes/Trip 2/a.png')).toBe(true)
+  })
+  test('never takes the place of one another tab makes after the look, and steps on or is refused the same', async () => {
+    await write('/Notes/Read me.md', 'x')
+    const theirs = (path: string) => void disk.files.set(path, { path, content: 'theirs', created: 1, modified: 1 })
+    const put = async (command: string, args: Record<string, unknown>) => {
+      disk.lands = theirs
+      return webInvoke(command, args)
+    }
+    const note = { path: '/Notes/Idea.md', content: 'mine', fresh: '/Notes/Idea.md' }
+    expect(await put('write_note', note)).toBe('Idea 2.md')
+    const own = { path: '/Notes/Own.md', content: 'mine', fresh: '/Notes/Own.md', taken: 'refuse' }
+    expect(await put('write_note', own)).toBeNull()
+    const bytes = new Uint8Array([1, 2])
+    expect(await put('write_bytes', { path: '/Notes/a.png', bytes, fresh: '/Notes/a.png' })).toBe('a 2.png')
+    const asset = { notePath: '/Notes/Read me.md', folder: '', name: 'b.png', bytes: [1] }
+    expect(await put('save_asset', asset)).toBe('b 2.png')
+    for (const path of ['/Notes/Idea.md', '/Notes/Own.md', '/Notes/a.png', '/Notes/b.png']) {
+      expect(disk.files.get(path)?.content).toBe('theirs')
+    }
+    expect(disk.files.get('/Notes/Idea 2.md')?.content).toBe('mine')
+    expect([...disk.assets.keys()].sort()).toEqual(['/Notes/a 2.png', '/Notes/b 2.png'])
   })
 })
 describe('a folder made new', () => {
