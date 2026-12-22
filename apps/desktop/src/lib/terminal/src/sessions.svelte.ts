@@ -31,7 +31,7 @@ import { copyText } from '../../ui-controls/src/api'
 import { identifier, invoke, localDate, platform, samePath } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
-import { BY_ID, SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
+import { BY_ID, shortcuts } from '../../shortcuts/src/api'
 import { hostReached } from './remote/hosts'
 import { remote } from './remote/hosts.svelte'
 import { madeNow, markMade } from './remote/open'
@@ -119,9 +119,7 @@ function pressedOf(event: KeyboardEvent): PressedKey {
 }
 function commandOf(event: KeyboardEvent): string | null {
   const chord = event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key)
-  if (!chord) return null
-  const found = SHORTCUTS.find((entry) => entry.scope === 'app' && entry.run && shortcuts.pressed(entry.id, event))
-  return found?.id ?? null
+  return chord ? (shortcuts.commandOn(event)?.id ?? null) : null
 }
 async function typeReady(): Promise<void> {
   await Promise.race([
@@ -1220,6 +1218,11 @@ class Session {
   private pressed(event: KeyboardEvent): boolean {
     if (this.hidden) return false
     if (event.type !== 'keydown') return true
+    if (this.status && 'press' in this.status && shortcuts.pressed('terminal.reconnect', event)) {
+      event.preventDefault()
+      this.retry()
+      return false
+    }
     const command = commandOf(event)
     const finds = shortcuts.pressed('edit.find', event)
     const platform = shortcuts.platform

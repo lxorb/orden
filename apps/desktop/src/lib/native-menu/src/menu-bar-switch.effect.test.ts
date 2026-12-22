@@ -56,7 +56,7 @@ vi.mock('@tauri-apps/api/menu', () => {
     },
   }
 })
-const { followMenuBar } = await import('./native-menu-bar.svelte')
+const { followMenuBar, menuKey } = await import('./native-menu-bar.svelte')
 const { workspace } = await import('../../workspace/src/api')
 const { shortcuts } = await import('../../shortcuts/src/api')
 const { hiddenKinds } = await import('../../gates/src/api')
@@ -69,6 +69,14 @@ const context = () => ({
 })
 afterEach(() => {
   workspace.tabs = []
+})
+test('Link leaves the key it shares to the palette, which has a row too, and Bold keeps its own', () => {
+  expect(menuKey('app.palette')).toBe('Mod-k')
+  expect(menuKey('format.link')).toBeNull()
+  expect(menuKey('format.bold')).toBe('Mod-b')
+  shortcuts.set('app.palette', 'Mod-p')
+  expect(menuKey('format.link')).toBe('Mod-k')
+  shortcuts.resetAll()
 })
 describe('the menu bar, as the tab in front changes between a page and a note', () => {
   test('is never built again: a switch tells its rows after the switch turn, and a row that goes refills its own menu', async () => {

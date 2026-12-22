@@ -158,7 +158,7 @@ describe('the script in every page', () => {
       { keyCode: 70, ctrlKey: true, metaKey: true },
       { keyCode: 114, ctrlKey: true },
       { keyCode: 71 },
-      { keyCode: 75, ctrlKey: true },
+      { keyCode: 75, ctrlKey: true, shiftKey: true },
     ]
     for (const key of others) {
       expect(one.press(key), JSON.stringify(key)).toEqual({ opened: [], prevented: false })

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Sweep } from '../../../ui-kit/src/api'
+  import { shortcuts } from '../../../shortcuts/src/api'
   import { type Status, statusLine } from './arrival.svelte'
 
   const { status, onretry }: { status: Status; onretry: () => void } = $props()
@@ -8,13 +9,16 @@
   const held = $derived('held' in status ? status : null)
   const stopped = $derived('press' in status ? status.press : null)
   const now = $derived(failed || held !== null || stopped !== null)
+  const keys = $derived(shortcuts.keys('terminal.reconnect'))
 </script>
 
 {#if stopped !== 'Restart'}<div class="orden-scrim veil" class:now aria-hidden="true"></div>{/if}
 <div class="status" class:failed={failed || held !== null} class:stopped class:now role="status">
   {#if !stopped}<p>{statusLine(status)}</p>{/if}
   {#if stopped}
-    <button type="button" class="orden-button" onclick={onretry}>{stopped}</button>
+    <button type="button" class="orden-button" onclick={onretry}
+      >{stopped}{#if keys}<kbd class="orden-keys">{keys}</kbd>{/if}</button
+    >
   {:else if held}
     <button type="button" class="orden-button" onclick={onretry}>{held.taken ? 'Take back' : 'Take over'}</button>
   {:else if failed}

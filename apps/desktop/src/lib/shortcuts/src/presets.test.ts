@@ -76,7 +76,7 @@ describe.each(['default', 'notion', 'obsidian', 'vscode'])('the %s keyboard', (i
     for (const entry of registry.SHORTCUTS) {
       if (entry.contextual || entry.scope === 'fixed') continue
       const key = keyUnder(keys, entry.id, platform)
-      if (!key) continue
+      if (!key || (entry.shares && keyUnder(keys, entry.shares, platform) === key)) continue
       for (const [taken, by] of held) {
         if (sameCombination(taken, key, platform)) {
           clashes.push(`${entry.id} and ${by} are both on ${key}`)
@@ -244,7 +244,7 @@ describe('the VS Code keyboard', () => {
       expect(on('edit.delete-line'), platform).toBe('Mod-Shift-k')
       expect(on('edit.select-all-occurrences'), platform).toBe('Mod-Shift-l')
       expect(on('pane.split-right'), platform).toBe('Mod-\\')
-      expect(on('app.right-sidebar'), platform).toBe('Mod-Alt-b')
+      expect(on('app.right-sidebar.alt'), platform).toBe('Mod-Alt-b')
     }
   })
   test('grows and shrinks the selection on Shift+Alt and an arrow, as Orden already does', () => {
@@ -305,10 +305,10 @@ describe('a name written down or carried by the account', () => {
   })
 })
 describe('the VS Code keyboard', () => {
-  test('puts the palette on Ctrl+P first and Shift twice second', () => {
+  test('puts the palette on Ctrl+P first and Ctrl+K second', () => {
     const keys = presets.presetById('vscode')?.keys ?? {}
     expect(keys['app.palette']).toBe('Mod-p')
-    expect(keys['app.palette.alt']).toBe('Shift Shift')
+    expect(keys['app.palette.alt']).toBe('Mod-k')
   })
 })
 describe('Ctrl+P', () => {

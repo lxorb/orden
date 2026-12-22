@@ -91,8 +91,11 @@ describe('what a double tap runs', () => {
     palette: (mode?: 'commands') => opened.push(mode ?? 'everything'),
     fullscreen: () => undefined,
   })
-  test('is the palette on Shift, which is what its row says', () => {
+  test('is nothing on Shift as the keys ship, and the palette for whoever put it there', () => {
     const opened: string[] = []
+    expect(runTap('Shift', context(opened))).toBe(false)
+    localStorage.setItem('orden:shortcuts', JSON.stringify({ 'app.palette': 'Shift Shift' }))
+    shortcuts.restore()
     expect(runTap('Shift', context(opened))).toBe(true)
     expect(opened).toEqual(['everything'])
     expect(shortcuts.hint('app.palette')).toBe('Shift Shift')
@@ -108,10 +111,11 @@ describe('what a double tap runs', () => {
   })
   test('clashes like any other key when somebody takes it for something else', () => {
     expect(shortcuts.refuse('Shift Shift')).toBeNull()
-    expect(shortcuts.conflicts('app.commands', 'Shift Shift').map((one) => one.id)).toEqual(['app.palette'])
+    expect(shortcuts.conflicts('app.commands', 'Alt Alt').map((one) => one.id)).toEqual(['app.tab-overview'])
   })
 })
 describe('the app listening', () => {
+  beforeEach(() => shortcuts.set('app.palette', 'Shift Shift'))
   test('opens the palette on Shift twice, and stops listening when asked', () => {
     const opened: string[] = []
     const { window, fire, listeners } = fakeWindow()
@@ -124,7 +128,7 @@ describe('the app listening', () => {
     stop()
     expect([...listeners.values()].flat()).toEqual([])
   })
-  test('says the palette was asked by a tap, which a chord never does', () => {
+  test('says the palette was asked by a tap, which a menu never does', () => {
     const asked: (boolean | undefined)[] = []
     const { window, fire } = fakeWindow()
     const stop = hear(

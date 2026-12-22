@@ -26,7 +26,7 @@ import {
   standInWay,
 } from './native-menu'
 import { shortcuts } from '../../shortcuts/src/api'
-import { type AppContext, BY_ID, runEntry } from '../../shortcuts/src/api'
+import { type AppContext, BY_ID, runEntry, SHORTCUTS } from '../../shortcuts/src/api'
 import { appMenuRows } from './api'
 import { workspace } from '../../workspace/src/api'
 import { FULL_SCREEN_TURNED } from '../../windows/src/api'
@@ -112,6 +112,11 @@ function reloadRows(context: MenuBarContext): MenuAction[] {
     stepRow('web.forward', web, () => workspace.goForward()),
   ]
 }
+export function menuKey(command: string): string | null {
+  const key = shortcuts.keyFor(command)
+  const app = SHORTCUTS.some((one) => one.shares === command && !one.alias && shortcuts.keyFor(one.id) === key)
+  return app ? null : key
+}
 type AppMenu = Awaited<ReturnType<typeof appMenuRows>>
 function describeNow(appMenu: AppMenu, context: MenuBarContext): Described {
   return describeMenuBar({
@@ -121,7 +126,7 @@ function describeNow(appMenu: AppMenu, context: MenuBarContext): Described {
     windowRows: [entryRow('app.next-note', context), entryRow('app.previous-note', context)],
     helpRows: [entryRow('app.keys', context)],
     viewRows: reloadRows(context),
-    keyFor: (command) => shortcuts.keyFor(command),
+    keyFor: menuKey,
     isWindowCommand: (command) => BY_ID.get(command)?.scope === 'app' || RELOADING.has(command),
     words: words(),
   })

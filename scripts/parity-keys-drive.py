@@ -632,13 +632,13 @@ return true
         slot = json.dumps(self.ids["right"])
         cases: list[tuple[str, str, str, Callable[[Any, Any], bool]]] = [
             ("the palette (Mod-o)", "Mod-o", "!!document.querySelector('.orden-screen.palette')", lambda a, b: b is True and a is not True),
-            ("the palette (Shift twice)", "Shift Shift", "!!document.querySelector('.orden-screen.palette')", lambda a, b: b is True and a is not True),
+            ("the palette (Mod-k)", "Mod-k", "!!document.querySelector('.orden-screen.palette')", lambda a, b: b is True and a is not True),
             ("commands (Mod-Shift-p)", "Mod-Shift-p", "!!document.querySelector('.orden-screen.palette')", lambda a, b: b is True and a is not True),
             ("a new tab (Mod-t)", "Mod-t", "orden.workspace.tabs.length", lambda a, b: isinstance(a, int) and isinstance(b, int) and b > a),
             ("close the tab (Mod-w)", "Mod-w", "", lambda a, b: a is True and b is False),
             ("the next tab", "Ctrl-Tab" if MAC else "Mod-Tab", f"orden.workspace.panes.at({slot})?.activeTabId", lambda a, b: a != b and b is not None),
             ("a tab by its number", "Mod-1" if MAC else "Mod-Alt-1", f"orden.workspace.panes.at({slot})?.activeTabId", lambda a, b: a != b and b is not None),
-            ("split down (Mod-Alt-ArrowDown)", "Mod-Alt-ArrowDown", "orden.workspace.panes.all.length", lambda a, b: isinstance(a, int) and isinstance(b, int) and b > a),
+            ("split down", "Mod-Ctrl-ArrowDown" if MAC else "Mod-Alt-ArrowDown", "orden.workspace.panes.all.length", lambda a, b: isinstance(a, int) and isinstance(b, int) and b > a),
             ("the full window", "Mod-Ctrl-Shift-f" if MAC else "Shift-F11", "orden.workspace.panes.fills !== null", lambda a, b: b is True and a is False),
             ("the left sidebar (Mod-Shift-l)", "Mod-Shift-l", "!!orden.workspace.panel", lambda a, b: a != b and isinstance(b, bool)),
             ("the overview (Alt twice)", "Alt Alt", OVERVIEW, lambda a, b: b is True and a is not True),

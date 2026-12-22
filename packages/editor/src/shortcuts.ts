@@ -1,4 +1,4 @@
-import { Compartment, Facet, type Extension, type StateEffect } from '@codemirror/state'
+import { Compartment, type EditorState, Facet, type Extension, type StateEffect } from '@codemirror/state'
 import { type EditorView, keymap, type KeyBinding } from '@codemirror/view'
 
 export interface BindingSpec {
@@ -8,6 +8,7 @@ export interface BindingSpec {
   win?: string | null
   linux?: string | null
   run: NonNullable<KeyBinding['run']>
+  when?: (state: EditorState) => boolean
   shift?: NonNullable<KeyBinding['shift']>
   scope?: string
   preventDefault?: boolean
@@ -43,6 +44,8 @@ export function bindings(specs: BindingSpec[], overrides: KeyOverrides): KeyBind
     if (spec.scope) binding.scope = spec.scope
     if (spec.preventDefault) binding.preventDefault = true
     if (chosen === undefined) {
+      const { run, when } = spec
+      if (when) binding.run = (view) => when(view.state) && run(view)
       const split = PLATFORMS.some((platform) => spec[platform] === null)
       if (spec.key !== null && !split) binding.key = spec.key
       for (const platform of PLATFORMS) {

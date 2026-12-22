@@ -77,6 +77,7 @@ export interface Shortcut {
   linux?: string | null
   contextual?: boolean
   alias?: boolean
+  shares?: string
   why?: () => string
   run?: (context: AppContext) => void
   desktop?: boolean
@@ -321,8 +322,12 @@ const APP_ENTRIES: Shortcut[] = [
   app('view', 'app.deselect-tab', 'Deselect tab', 'Mod-d', () => workspace.deselect()),
   app('view', 'app.deselect-all', 'Deselect all tabs', 'Mod-Shift-d', () => workspace.deselectAll()),
   panel('view', 'tabs.rename', 'Rename', 'F2'),
-  app('view', 'pane.split-right', 'Split right', 'Mod-Alt-ArrowRight', () => workspace.split('row')),
-  app('view', 'pane.split-down', 'Split down', 'Mod-Alt-ArrowDown', () => workspace.split('column')),
+  app('view', 'pane.split-right', 'Split right', 'Mod-Alt-ArrowRight', () => workspace.split('row'), {
+    mac: 'Mod-Ctrl-ArrowRight',
+  }),
+  app('view', 'pane.split-down', 'Split down', 'Mod-Alt-ArrowDown', () => workspace.split('column'), {
+    mac: 'Mod-Ctrl-ArrowDown',
+  }),
   app(
     'view',
     'pane.move-tab',
@@ -342,9 +347,12 @@ const APP_ENTRIES: Shortcut[] = [
     ),
   ),
   app('view', 'app.tab-overview', 'Tabs', 'Alt Alt', () => toggleTabOverview()),
-  app('view', 'app.palette', 'Command palette', 'Shift Shift', (context) => context.palette(undefined, context.tapped)),
+  app('view', 'app.palette', 'Command palette', 'Mod-k', (context) => context.palette(undefined, context.tapped), {
+    shares: 'format.link',
+  }),
   app('view', 'app.palette.alt', 'Command palette', null, (context) => context.palette(undefined, context.tapped), {
     alias: true,
+    shares: 'format.link',
   }),
   app('view', 'app.palette.open', 'Command palette', 'Mod-o', (context) => context.palette(undefined, context.tapped), {
     alias: true,
@@ -359,10 +367,16 @@ const APP_ENTRIES: Shortcut[] = [
   }),
   panel('file', 'tasks.quick-add', 'Add task', 'q', { alias: true, shown: () => todosOn() }),
   app('view', 'app.sidebar', 'Left sidebar', 'Mod-Shift-l', () => workspace.toggleSidebar(), { mac: 'Mod-Ctrl-s' }),
-  app('view', 'app.right-sidebar', 'Right sidebar', 'Mod-Alt-b', () => workspace.toggleSidebar('right'), {
-    mac: 'Mod-Ctrl-i',
+  app('view', 'app.sidebar.alt', 'Left sidebar', 'Mod-b', () => workspace.toggleSidebar(), {
+    alias: true,
+    shares: 'format.bold',
   }),
-  app('view', 'app.files', 'Files', 'Mod-Shift-e', () => revealPanel('tree')),
+  app('view', 'app.right-sidebar', 'Right sidebar', 'Mod-.', () => workspace.toggleSidebar('right')),
+  app('view', 'app.right-sidebar.alt', 'Right sidebar', 'Mod-Alt-b', () => workspace.toggleSidebar('right'), {
+    mac: 'Mod-Ctrl-i',
+    alias: true,
+  }),
+  app('view', 'app.files', 'Files', 'Mod-Shift-e', () => revealPanel('tree'), { mac: 'Mod-Alt-ArrowLeft' }),
   app('panel', 'app.reveal', 'Show in the file list', null, () => workspace.revealNote()),
   app('panel', 'app.fold-list', 'Collapse the file list', null, () => workspace.foldList()),
   app('view', 'app.outline', 'Outline', 'Mod-Shift-o', () => revealPanel('outline')),
@@ -389,6 +403,7 @@ const APP_ENTRIES: Shortcut[] = [
     shown: () => todosOn(),
   } satisfies Shortcut,
   app('view', 'app.chats', 'Chats', 'Mod-Shift-u', () => revealPanel('chats'), {
+    mac: 'Mod-Alt-ArrowRight',
     shown: () => chatsOn(),
   }),
   app('view', 'app.time', 'Time tracker', null, () => revealPanel('time'), {
@@ -403,6 +418,7 @@ const APP_ENTRIES: Shortcut[] = [
   app('view', 'time.stop', 'Stop timer', null, () => void runCommand('time.stop'), {
     shown: () => timeOn(),
   }),
+  panel('view', 'terminal.reconnect', 'Reconnect', 'Mod-Enter'),
   panel('view', 'chat.jump-new', 'New messages', 'Mod-j'),
   panel('view', 'chat.record', 'Voice message', 'Mod-Shift-m'),
   panel('view', 'chat.search', 'Search this chat', 'Mod-f'),

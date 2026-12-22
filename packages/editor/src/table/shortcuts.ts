@@ -40,7 +40,7 @@ export function runInCell(
   })
   return result
 }
-export function inlineShortcut(event: KeyboardEvent): StateCommand | null {
+export function inlineShortcut(event: KeyboardEvent, chosen: boolean): StateCommand | null {
   const mod = event.ctrlKey || event.metaKey
   if (event.altKey && event.shiftKey && !mod && event.code === 'Digit5') return toggleWrap('~~')
   if (!mod || event.altKey) return null
@@ -58,7 +58,7 @@ export function inlineShortcut(event: KeyboardEvent): StateCommand | null {
     case 'u':
       return toggleWrap('<u>', '</u>')
     case 'k':
-      return insertLink
+      return chosen ? insertLink : null
     default:
       return null
   }

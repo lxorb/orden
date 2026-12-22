@@ -191,7 +191,7 @@ describe('every shortcut there is', () => {
     for (const entry of registry.SHORTCUTS) {
       if (entry.contextual) continue
       const key = defaultKeyFor(entry, platform)
-      if (!key) continue
+      if (!key || (entry.shares && defaultKeyFor(found(entry.shares), platform) === key)) continue
       for (const [taken, by] of held) {
         if (sameCombination(taken, key, platform)) clashes.push(`${entry.id} and ${by} both start on ${key}`)
       }
@@ -467,8 +467,17 @@ describe('two shortcuts on one key', () => {
   test('is a conflict, and says whose key it is', () => {
     expect(shortcuts.conflicts('app.new', 'Mod-o').map((one) => one.id)).toEqual(['app.palette.open'])
   })
-  test('counts across the app and the editor, which cannot share one', () => {
-    expect(shortcuts.conflicts('app.new', 'Mod-b').map((one) => one.id)).toEqual(['format.bold'])
+  test('counts across the app and the editor, but for a key the two share on purpose', () => {
+    expect(shortcuts.conflicts('app.new', 'Mod-i').map((one) => one.id)).toEqual(['format.italic'])
+    expect(shortcuts.conflicts('app.new', 'Mod-b').map((one) => one.id)).toEqual(['app.sidebar.alt', 'format.bold'])
+    expect(shortcuts.conflicts('app.sidebar.alt', 'Mod-b')).toEqual([])
+    expect(shortcuts.conflicts('format.link', 'Mod-k')).toEqual([])
+  })
+  test('is won by the key somebody chose, over one a command starts on', () => {
+    const dot = press('.', { ctrl: true, code: 'Period' })
+    expect(shortcuts.commandOn(dot)?.id).toBe('app.right-sidebar')
+    shortcuts.set('app.zoom-reset', 'Mod-.')
+    expect(shortcuts.commandOn(dot)?.id).toBe('app.zoom-reset')
   })
   test('is not a conflict when nothing else is on the key', () => {
     expect(shortcuts.conflicts('app.new', 'Mod-Alt-j')).toEqual([])
@@ -951,7 +960,15 @@ describe('on a Mac', () => {
   const MAC: [id: string, mac: string | null, elsewhere: string][] = [
     ['app.fullscreen', 'Mod-Ctrl-f', 'F11'],
     ['app.sidebar', 'Mod-Ctrl-s', 'Mod-Shift-l'],
-    ['app.right-sidebar', 'Mod-Ctrl-i', 'Mod-Alt-b'],
+    ['app.sidebar.alt', 'Mod-b', 'Mod-b'],
+    ['app.right-sidebar', 'Mod-.', 'Mod-.'],
+    ['app.right-sidebar.alt', 'Mod-Ctrl-i', 'Mod-Alt-b'],
+    ['app.palette', 'Mod-k', 'Mod-k'],
+    ['app.files', 'Mod-Alt-ArrowLeft', 'Mod-Shift-e'],
+    ['app.chats', 'Mod-Alt-ArrowRight', 'Mod-Shift-u'],
+    ['pane.split-right', 'Mod-Ctrl-ArrowRight', 'Mod-Alt-ArrowRight'],
+    ['pane.split-down', 'Mod-Ctrl-ArrowDown', 'Mod-Alt-ArrowDown'],
+    ['terminal.reconnect', 'Mod-Enter', 'Mod-Enter'],
     ['app.fill-tab', 'Mod-Ctrl-Shift-f', 'Shift-F11'],
     ['app.next-note.alt', 'Mod-Shift-]', 'Mod-PageDown'],
     ['app.previous-note.alt', 'Mod-Shift-[', 'Mod-PageUp'],

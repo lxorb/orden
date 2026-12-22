@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { EditorState } from '@codemirror/state'
-import { keymap } from '@codemirror/view'
+import { type EditorView, keymap } from '@codemirror/view'
 import { ordenBindings, standardBindings, unclaimedKeymap } from './keymap'
 import { bindings, boundKeymap, defaultKeyFor, shortcutExtensions } from './shortcuts'
 import { tableBindings } from './table/keymap'
@@ -22,6 +22,17 @@ describe('building the keymap', () => {
     const built = bindings(ordenBindings, { 'format.bold': 'Mod-Alt-b' })
     expect(built.some((one) => one.key === 'Mod-Alt-b')).toBe(true)
     expect(built.some((one) => one.key === 'Mod-b')).toBe(false)
+  })
+  test('links chosen words on Ctrl+K and lets the key go by without any, unless Link was put there', () => {
+    const ran = (overrides: Record<string, string>, to: number) => {
+      const state = EditorState.create({ doc: 'words', selection: { anchor: 0, head: to } })
+      const link = bindings(ordenBindings, overrides).find((one) => one.key === 'Mod-k')
+      expect(link?.preventDefault).toBeUndefined()
+      return link?.run?.({ state, dispatch: () => undefined } as unknown as EditorView)
+    }
+    expect(ran({}, 5)).toBe(true)
+    expect(ran({}, 0)).toBe(false)
+    expect(ran({ 'format.link': 'Mod-k' }, 0)).toBe(true)
   })
   test('leaves out what was unbound rather than binding it to everything', () => {
     const built = bindings(ordenBindings, { 'format.bold': null })

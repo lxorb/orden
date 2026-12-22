@@ -105,7 +105,12 @@ export const ordenBindings: BindingSpec[] = [
     preventDefault: true,
   },
   { id: 'format.highlight', key: 'Mod-Shift-h', run: highlightSelection, preventDefault: true },
-  { id: 'format.link', key: 'Mod-k', run: insertLink, preventDefault: true },
+  {
+    id: 'format.link',
+    key: 'Mod-k',
+    run: insertLink,
+    when: (state) => state.selection.ranges.some((range) => !range.empty),
+  },
   { id: 'format.image', key: 'Mod-Shift-i', run: insertImage, preventDefault: true },
   { id: 'format.clear', key: 'Mod-\\', run: clearFormatting, preventDefault: true },
   { id: 'format.comment', key: null, run: insertComment, preventDefault: true },

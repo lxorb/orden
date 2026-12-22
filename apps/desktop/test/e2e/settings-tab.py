@@ -64,10 +64,7 @@ def desktop(browser: Browser) -> None:
     shot(page, f"chromium-desktop-deep-link")
     DRIVE.open_note(page, "Plan")
     page.locator("body").click(position={"x": 700, "y": 400})
-    for _ in range(2):
-        page.keyboard.down("Shift")
-        page.keyboard.up("Shift")
-        page.wait_for_timeout(60)
+    page.keyboard.press("Control+k")
     wait_for(page, "!!document.querySelector('.palette input')", "the palette")
     page.keyboard.type("Settings")
     page.wait_for_timeout(300)

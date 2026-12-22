@@ -18,14 +18,30 @@ def shift_twice(page: Page) -> None:
         page.keyboard.down("Shift")
         page.keyboard.up("Shift")
         page.wait_for_timeout(60)
+def linked(page: Page) -> None:
+    text = "() => window.ordenApp.workspace.active.doc"
+    page.keyboard.press("Control+End")
+    page.keyboard.type("orden")
+    page.keyboard.press("Control+Shift+ArrowLeft")
+    page.keyboard.press("Control+k")
+    wait_for(page, f"({text})().includes('[orden]()')", "Ctrl+K to link the chosen word")
+    if page.evaluate(f"() => {UP}"):
+        wrong("Ctrl+K on a chosen word opened the palette as well")
+    page.keyboard.press("Control+z")
+    shift_twice(page)
+    page.wait_for_timeout(300)
+    if page.evaluate(f"() => {UP}"):
+        wrong("Shift twice still opens the palette")
+    page.keyboard.press("ArrowRight")
 def toggling(page: Page, scheme: str) -> None:
     page.emulate_media(color_scheme=scheme)
     DRIVE.seed(page, "# Plan\n\nWhat we are doing.\n")
     DRIVE.open_note(page, "Plan")
     page.locator(".cm-content").first.click()
-    page.wait_for_timeout(200)
-    shift_twice(page)
-    wait_for(page, UP, f"[{scheme}] the palette on Shift twice")
+    wait_for(page, f"({WHERE})() === 'note'", f"[{scheme}] the keyboard in the note")
+    linked(page)
+    page.keyboard.press("Control+k")
+    wait_for(page, UP, f"[{scheme}] the palette on Ctrl+K")
     if page.evaluate(WHERE) != "palette":
         wrong(f"[{scheme}] the palette's field did not take the keyboard")
     page.keyboard.type("deselect all")
@@ -38,15 +54,15 @@ def toggling(page: Page, scheme: str) -> None:
     if hint != key:
         wrong(f"[{scheme}] the Deselect all tabs row wears {hint!r}, not its key {key!r}")
     DRIVE.shot(page, f"{scheme}-01-open")
-    shift_twice(page)
-    wait_for(page, f"!({UP})", f"[{scheme}] the palette gone on Shift twice again")
+    page.keyboard.press("Control+k")
+    wait_for(page, f"!({UP})", f"[{scheme}] the palette gone on Ctrl+K again")
     page.wait_for_timeout(250)
     where = page.evaluate(WHERE)
     say(f"[{scheme}] put away; the keyboard is in the {where}")
     if where != "note":
         wrong(f"[{scheme}] the keyboard went to {where}, not back to the note")
     DRIVE.shot(page, f"{scheme}-02-closed")
-    shift_twice(page)
+    page.keyboard.press("Control+k")
     wait_for(page, UP, f"[{scheme}] the palette again")
     typed = page.evaluate("() => document.querySelector('.palette input').value")
     if typed:
@@ -82,8 +98,8 @@ def pressing(page: Page, scheme: str, where: str) -> None:
     if page.evaluate(WHERE) != "palette":
         wrong(f"[{scheme}] the palette's field did not take the keyboard from Search in {where}")
     DRIVE.shot(page, f"{scheme}-03-{where}")
-    shift_twice(page)
-    wait_for(page, f"!({UP})", f"[{scheme}] what Search in {where} opened gone on Shift twice")
+    page.keyboard.press("Control+k")
+    wait_for(page, f"!({UP})", f"[{scheme}] what Search in {where} opened gone on Ctrl+K")
     wait_for(page, f"({WHERE})() === 'note'", f"[{scheme}] the keyboard back in the note after Search in {where}")
 def searching(page: Page, scheme: str) -> None:
     page.evaluate("() => window.ordenApp.workspace.showPanel('tree')")
@@ -105,4 +121,4 @@ def drive(browser: Browser) -> None:
         toggling(page, scheme)
         searching(page, scheme)
         page.context.close()
-raise SystemExit(DRIVE.run(drive, "Shift twice and Search open the palette and Shift twice puts it away"))
+raise SystemExit(DRIVE.run(drive, "Ctrl+K and Search open the palette, Ctrl+K puts it away and links chosen words, and Shift twice does nothing"))

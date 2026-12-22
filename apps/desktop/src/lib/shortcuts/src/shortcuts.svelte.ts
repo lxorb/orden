@@ -125,9 +125,11 @@ class Shortcuts {
 
   conflicts(id: string, key: string): Shortcut[] {
     if (!key) return []
-    const places = BY_ID.get(id)?.contextual ? placesOf(id) : null
+    const row = BY_ID.get(id)
+    const places = row?.contextual ? placesOf(id) : null
     return SHORTCUTS.filter((one) => {
       if (one.id === id || one.scope === 'fixed') return false
+      if (row && (goesWith(one, row) || goesWith(row, one))) return false
       if (!one.contextual !== !places) return false
       if (places && !placesOf(one.id).some((place) => places.includes(place))) return false
       const held = this.keyFor(one.id)
@@ -240,18 +242,20 @@ class Shortcuts {
     const key = this.keyFor(id)
     return !!key && matchesCombination(key, event, this.platform)
   }
+  commandOn(event: Keystroke): Shortcut | undefined {
+    const on = SHORTCUTS.filter(
+      (one) => one.scope === 'app' && one.run && offeredHere(one) && this.pressed(one.id, event),
+    )
+    return on.find((one) => this.changed(one.id)) ?? on[0]
+  }
   handle(event: KeyboardEvent, context: AppContext): boolean {
     if (event.defaultPrevented) return false
-    for (const entry of SHORTCUTS) {
-      if (entry.scope !== 'app' || !entry.run || !offeredHere(entry)) continue
-      const key = this.keyFor(entry.id)
-      if (!key || !matchesCombination(key, event, this.platform)) continue
-      event.preventDefault()
-      ran(entry.id, 'shortcut')
-      entry.run({ ...context, held: event.ctrlKey || event.metaKey || event.altKey })
-      return true
-    }
-    return false
+    const entry = this.commandOn(event)
+    if (!entry?.run) return false
+    event.preventDefault()
+    ran(entry.id, 'shortcut')
+    entry.run({ ...context, held: event.ctrlKey || event.metaKey || event.altKey, tapped: !event.repeat })
+    return true
   }
   get saveHint(): string {
     return showCombination(WRITE_CHORD, this.platform)
@@ -274,6 +278,8 @@ function ariaKeys(keys: NonNullable<ReturnType<typeof parseCombination>>): strin
     ARIA_KEYS[keys.key] ?? (keys.key.length === 1 ? keys.key.toUpperCase() : keys.key),
   ].join('+')
 }
+const goesWith = (one: Shortcut, other: Shortcut): boolean =>
+  one.shares === other.id || (one.alias === true && one.id.startsWith(`${other.id}.`))
 function placesOf(id: string): string[] {
   const prefix = id.split('.')[0] ?? id
   return [prefix, ...Object.keys(BORROWED_KEYS).filter((list) => BORROWED_KEYS[list]?.has(id))]

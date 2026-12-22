@@ -138,3 +138,19 @@ test('a terminal put behind that does not hold the keyboard is left alone, and o
   expect(place.contains(document.activeElement)).toBe(false)
   away.remove()
 })
+test('Ctrl+Enter presses the button of a terminal that lost its shell, and is the shell’s while it has one', async () => {
+  const tab = workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k5' }), 'Lost')
+  const session = sessionOf(tab)
+  await attached(session)
+  const retried = vi.spyOn(session, 'retry').mockImplementation(() => undefined)
+  const inside = session.host.querySelector<HTMLElement>('.xterm-helper-textarea')
+  const press = () => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true })
+    inside?.dispatchEvent(event)
+  }
+  press()
+  expect(retried).not.toHaveBeenCalled()
+  session.offline = true
+  press()
+  expect(retried).toHaveBeenCalledTimes(1)
+})

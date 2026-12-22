@@ -18,6 +18,7 @@ const CTRL_SHIFT_D: &str = "orden-ctrl-shift-d";
 const CTRL_SPACE: &str = "orden-ctrl-space";
 const CTRL_SHIFT_SPACE: &str = "orden-ctrl-shift-space";
 const CTRL_H: &str = "orden-ctrl-h";
+const CTRL_K: &str = "orden-ctrl-k";
 const CTRL_SHIFT_DELETE: &str = "orden-ctrl-shift-delete";
 const ACTUAL: &str = "orden-actual-size";
 const INSTALL: &str = "orden-install-extension";
@@ -365,6 +366,7 @@ pub const SCRIPT: &str = r"(function () {
     else if (ctrl && code === 68) name = back ? 'orden-ctrl-shift-d' : 'orden-ctrl-d'
     else if (ctrl && code === 32) name = back ? 'orden-ctrl-shift-space' : 'orden-ctrl-space'
     else if (ctrl && code === 72 && !back) name = 'orden-ctrl-h'
+    else if (!mac && ctrl && code === 75 && !back) name = 'orden-ctrl-k'
     else if (ctrl && code === 46 && back) name = 'orden-ctrl-shift-delete'
     else if (mod && code === 71) name = back ? 'orden-find-previous' : 'orden-find-next'
     else if (!ctrl && !mod && code === 114) name = back ? 'orden-find-previous' : 'orden-find-next'
@@ -447,6 +449,7 @@ pub fn chord(name: &str) -> Option<Pressed> {
         CTRL_SPACE => Some(Pressed::with_ctrl(" ", "Space", false)),
         CTRL_SHIFT_SPACE => Some(Pressed::with_ctrl(" ", "Space", true)),
         CTRL_H => Some(Pressed::with_ctrl("h", "KeyH", false)),
+        CTRL_K => Some(Pressed::with_ctrl("k", "KeyK", false)),
         CTRL_SHIFT_DELETE => Some(Pressed::with_ctrl("Delete", "Delete", true)),
         _ => None,
     }
@@ -703,6 +706,7 @@ mod tests {
             "'orden-ctrl-space'",
             "'orden-ctrl-shift-space'",
             "'orden-ctrl-h'",
+            "'orden-ctrl-k'",
             "'orden-ctrl-shift-delete'",
         ] {
             assert!(SCRIPT.contains(name), "{name}");

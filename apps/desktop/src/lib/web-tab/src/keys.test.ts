@@ -89,6 +89,12 @@ describe('the keys a page hands the app', () => {
     expect(named('KeyL', { ctrl: true, shift: true })).toBe(true)
     expect(named('F5')).toBe(true)
   })
+  test('but for the two it shares with bold and link, which a page may hold too', () => {
+    const { named } = tableOn('win')
+    expect(named('KeyB', { ctrl: true })).toBe(false)
+    expect(named('KeyK', { ctrl: true })).toBe(false)
+    expect(named('Period', { ctrl: true })).toBe(true)
+  })
   test('with Cmd for Mod on a Mac', () => {
     const { named } = tableOn('mac')
     expect(named('KeyO', { meta: true })).toBe(true)

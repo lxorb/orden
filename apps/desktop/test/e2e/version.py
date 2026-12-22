@@ -52,10 +52,7 @@ def settings(page: Page, label: str, version: str) -> None:
 def searched(page: Page, label: str, version: str) -> None:
     for word in ("about", "version"):
         page.locator("body").click(position={"x": 600, "y": 400})
-        for _ in range(2):
-            page.keyboard.down("Shift")
-            page.keyboard.up("Shift")
-            page.wait_for_timeout(60)
+        page.keyboard.press("Control+k")
         wait_for(page, "!!document.querySelector('.palette input')", f"[{label}] the palette")
         page.keyboard.type(word)
         page.wait_for_timeout(400)

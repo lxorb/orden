@@ -142,10 +142,19 @@ describe('the same keys on the engine with no answer of its own', () => {
   })
 })
 describe('the other chords, which only a preventDefault keeps', () => {
+  test('Ctrl+K stays with a field on a Mac, where it deletes to the end of the line', () => {
+    const dom = new JSDOM('', { runScripts: 'outside-only' })
+    const inside = dom.window as unknown as Window & typeof globalThis
+    Object.defineProperty(inside.navigator, 'platform', { value: 'MacIntel' })
+    inside.eval(script.replaceAll('!event.isTrusted', 'false'))
+    const init = { key: 'k', keyCode: 75, ctrlKey: true, bubbles: true, cancelable: true }
+    expect(inside.document.body.dispatchEvent(new inside.KeyboardEvent('keydown', init))).toBe(true)
+  })
   test.each([
     [68, false, 'orden-ctrl-d'],
     [68, true, 'orden-ctrl-shift-d'],
     [72, false, 'orden-ctrl-h'],
+    [75, false, 'orden-ctrl-k'],
     [76, false, 'orden-address'],
   ])('key %i with Shift %s asks %s', async (code, shift, name) => {
     expect(await pressedWithCtrl('stops', code, shift)).toEqual([name])

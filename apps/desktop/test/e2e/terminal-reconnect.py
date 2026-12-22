@@ -29,6 +29,13 @@ STATE = """async (name) => {
   session.exited = name === 'Restart' ? 1 : null
   session.joining = name === 'Connecting…'
 }"""
+PRESSED = """async () => {
+  const { sessionOf } = await window.ordenApp.terminals()
+  const session = sessionOf(window.ordenApp.workspace.active)
+  window.retried = 0
+  session.retry = () => (window.retried += 1)
+  session.term.focus()
+}"""
 LOOK = """async () => {
   const { sessionOf } = await window.ordenApp.terminals()
   const session = sessionOf(window.ordenApp.workspace.active)
@@ -54,7 +61,7 @@ LOOK = """async () => {
     off: [(box.left + box.right - place.left - place.right) / 2, (box.top + box.bottom - place.top - place.bottom) / 2].map(Math.round),
     inside: box.left >= place.left && box.right <= place.right && box.top >= place.top && box.bottom <= place.bottom,
     covers: (box.width * box.height) / (place.width * place.height),
-    onTop: !hit || document.elementFromPoint((hit.left + hit.right) / 2, (hit.top + hit.bottom) / 2) === button,
+    onTop: !hit || button.contains(document.elementFromPoint((hit.left + hit.right) / 2, (hit.top + hit.bottom) / 2)),
     filled: !button || getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)',
     opacity: getComputedStyle(all[0].querySelector('.place')).opacity,
     blur: veil && (document.documentElement.hasAttribute('data-touch') || getComputedStyle(veil).backdropFilter.startsWith('blur(')),
@@ -73,12 +80,18 @@ def looked(page, name: str) -> None:
             DRIVE.shot(page, f"{name}-{state.strip('…').lower()}-{scheme}")
         seen = page.evaluate(LOOK)
         say(f"[{name}] {state}: {seen}")
-        if not seen or seen["text"] != state:
+        keys = "" if state == "Connecting…" else "Ctrl+Enter"
+        if keys:
+            page.evaluate(PRESSED)
+            page.keyboard.press("Control+Enter")
+            if page.evaluate("() => window.retried") != 1:
+                wrong(f"[{name}] Ctrl+Enter did not press {state}")
+        if not seen or seen["text"] != state + keys:
             wrong(f"[{name}] the terminal does not say {state}: {seen}")
             continue
         if max(map(abs, seen["off"])) > 1 or not seen["inside"] or not seen["onTop"] or not seen["filled"]:
             wrong(f"[{name}] {state} is not a filled button in the middle of its terminal: {seen}")
-        if seen["covers"] > 0.1 or seen["opacity"] != "1":
+        if seen["covers"] > 0.12 or seen["opacity"] != "1":
             wrong(f"[{name}] {state} hides the last screen: {seen}")
         if [bool(seen["blur"]), seen["veiled"]] != [state != "Restart"] * 2:
             wrong(f"[{name}] the screen behind {state} is {'blurred' if state == 'Restart' else 'not blurred'}: {seen}")

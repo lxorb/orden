@@ -102,7 +102,7 @@ test('the output of a shell that ended stays readable', () => {
   target = document.body.appendChild(document.createElement('div'))
   app = mount(OnlineStatus, { target, props: { status: { press: 'Restart' }, onretry: () => undefined } })
   flushSync()
-  expect(button()?.textContent).toBe('Restart')
+  expect(button()?.textContent).toContain('Restart')
   expect(target.querySelector('.veil')).toBeNull()
 })
 test('a session that is gone offers a new online terminal', () => {

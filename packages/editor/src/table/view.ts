@@ -1013,7 +1013,8 @@ export class TableView {
         return
       }
     }
-    const inline = inlineShortcut(event)
+    const chosen = selectionIn(cell)
+    const inline = inlineShortcut(event, !!chosen && chosen.from !== chosen.to)
     if (inline) {
       event.preventDefault()
       this.runInline(inline, cell, at)

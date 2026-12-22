@@ -29,6 +29,7 @@ export interface Listed {
   readonly id: string
   readonly scope: string
   readonly run?: unknown
+  readonly shares?: string
 }
 const NAMED_CODES: Record<string, string> = { ' ': 'Space', '+': 'Equal' }
 const CODES: Record<string, string> = Object.fromEntries(Object.entries(PHYSICAL).map(([code, key]) => [key, code]))
@@ -75,8 +76,9 @@ export function appKeys<T extends Listed>(
   const seen = new Set<string>()
   return entries.flatMap((entry) => {
     if (!takenByTheApp(entry) || !offered(entry)) return []
-    const one = appKeyOf(keyFor(entry.id), platform)
-    if (!one) return []
+    const key = keyFor(entry.id)
+    const one = appKeyOf(key, platform)
+    if (!one || (entry.shares && keyFor(entry.shares) === key)) return []
     const named = `${one.code}:${one.ctrl}:${one.shift}:${one.alt}:${one.meta}`
     if (seen.has(named)) return []
     seen.add(named)

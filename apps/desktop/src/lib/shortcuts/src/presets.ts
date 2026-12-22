@@ -28,6 +28,7 @@ const OBSIDIAN: KeyOverrides = {
 for (let index = 1; index <= 9; index++) OBSIDIAN[`app.note-${index}`] = `Mod-${index}`
 for (let level = 1; level <= 6; level++) OBSIDIAN[`paragraph.heading-${level}`] = null
 OBSIDIAN['canvas.frame'] = null
+const OBSIDIAN_MAC: KeyOverrides = { 'app.files': 'Mod-Shift-e', 'app.chats': 'Mod-Shift-u' }
 const NOTION: KeyOverrides = {
   'app.palette.alt': 'Mod-p',
   'app.print': null,
@@ -63,7 +64,7 @@ const NOTION_MAC: KeyOverrides = {
 }
 const VSCODE: KeyOverrides = {
   'app.palette': 'Mod-p',
-  'app.palette.alt': 'Shift Shift',
+  'app.palette.alt': 'Mod-k',
   'app.print': null,
   'edit.goto-line': 'Ctrl-g',
   'edit.find-next': null,
@@ -73,7 +74,7 @@ const VSCODE: KeyOverrides = {
   'paragraph.code-block': null,
   'edit.select-all-occurrences': 'Mod-Shift-l',
   'app.sidebar': null,
-  'app.right-sidebar': 'Mod-Alt-b',
+  'app.right-sidebar.alt': 'Mod-Alt-b',
   'pane.split-right': 'Mod-\\',
   'format.clear': null,
   'edit.indent': 'Mod-]',
@@ -82,7 +83,7 @@ const VSCODE: KeyOverrides = {
 export const PRESETS: Preset[] = [
   { id: 'default', label: () => 'Default', keys: {} },
   { id: 'notion', label: () => 'Notion', keys: NOTION, mac: NOTION_MAC },
-  { id: 'obsidian', label: () => 'Obsidian', keys: OBSIDIAN },
+  { id: 'obsidian', label: () => 'Obsidian', keys: OBSIDIAN, mac: OBSIDIAN_MAC },
   { id: 'vscode', label: () => 'VS Code', keys: VSCODE },
 ]
 export const presetById = (id: string): Preset | undefined => PRESETS.find((one) => one.id === id)

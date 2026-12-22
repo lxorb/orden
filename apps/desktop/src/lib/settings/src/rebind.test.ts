@@ -119,10 +119,10 @@ describe('a modifier tapped twice', () => {
     expect(shortcuts.keyFor('app.graph')).toBe('Meta Meta')
     expect(rebind.listening).toBeNull()
   })
-  test('clashes with the palette, which Shift twice already opens', () => {
+  test('clashes with the tab overview, which Alt twice already opens', () => {
     rebind.listen('app.graph')
-    rebind.tapped('Shift')
-    expect(rebind.clash?.holders.map((one) => one.id)).toEqual(['app.palette'])
+    rebind.tapped('Alt')
+    expect(rebind.clash?.holders.map((one) => one.id)).toEqual(['app.tab-overview'])
   })
   test('is not a key for the editor, which has no such thing, so the row goes on waiting', () => {
     rebind.listen('format.bold')
