@@ -34,8 +34,8 @@ const answered = async (path: string, options?: { method?: string; body?: unknow
 export const listChats = async (): Promise<ChatList | null> => chatListOf(await ask('/v2/chats'))
 export const makeChat = async (space: string): Promise<Pointer | null> =>
   chatOf(JSON.stringify(await ask('/v2/chats', { body: { space } })))
-export const endChat = (chat: string): Promise<boolean> =>
-  answered(chatPath(chat), { method: 'DELETE' }).catch(() => false)
+export const endChat = (token: string, chat: string): Promise<unknown> =>
+  request(chatPath(chat), { method: 'DELETE', token, device: true })
 export const moveChat = (chat: string, space: string) => answered(chatPath(chat), { method: 'PATCH', body: { space } })
 export async function makeCategory(space: string, name: string): Promise<ChatCategory | null> {
   const made = await ask('/v2/chats/categories', { body: { space, name } })

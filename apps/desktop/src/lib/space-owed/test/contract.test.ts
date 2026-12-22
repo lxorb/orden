@@ -21,6 +21,7 @@ const world = vi.hoisted(() => {
     Said,
     user: null as { id: string } | null,
     guest: null as { id: string } | null,
+    known: null as { id: string } | null,
     answer: 0,
     asked: [] as string[],
     kept: undefined as { icon: string | null; tint?: string | null } | undefined,
@@ -41,6 +42,9 @@ vi.mock('../../accounts/src/api', () => {
       get guest() {
         return world.guest
       },
+      get known() {
+        return world.known
+      },
     },
     api: {
       leaveSpace: ask('leave'),
@@ -57,13 +61,16 @@ beforeEach(() => {
   held.clear()
   world.user = null
   world.guest = null
+  world.known = null
   world.answer = 0
   world.asked = []
   world.kept = undefined
 })
 describe('who owes the server', () => {
-  test('is the person signed in, else the guest, else nobody', () => {
+  test('is the person signed in, else the guest, else the person last known while the server is not reached, else nobody', () => {
     expect(owed.holder()).toBeNull()
+    world.known = { id: 'u0' }
+    expect(owed.holder()).toBe('u0')
     world.guest = { id: 'g1' }
     expect(owed.holder()).toBe('guest:g1')
     world.user = { id: 'u1' }

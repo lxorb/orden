@@ -1,10 +1,15 @@
+import type { ChatRow } from '@orden/chats/wire'
 import { isChatTarget } from '@orden/markdown/links'
+import { account } from '../../accounts/src/api'
 import { nameOf, samePath } from '../../platform/src/api'
+import { holder, settled, Shelf } from '../../space-owed/src/api'
 import { prompt, said } from '../../ui-kit/src/api'
 import { endChat } from './http'
 import { chatsUnder, pointersLeft } from './pointers'
 import type { ChatEntry } from './shapes'
 import { chats } from './store.svelte'
+
+const owed = new Shelf<true>('orden:chat-ends', (value): value is true => value === true)
 
 export async function mayDelete(paths: readonly string[]): Promise<boolean | null> {
   const asked = paths.filter((path) => isChatTarget(path))
@@ -33,12 +38,27 @@ export function mayDeleteChat(entry: ChatEntry): Promise<boolean> {
 }
 export async function ending(paths: readonly string[]): Promise<() => Promise<void>> {
   const going = new Set((await Promise.all(paths.map(chatsUnder))).flat())
-  return async () => {
-    if (going.size === 0) return
-    const left = await pointersLeft((path) =>
+  return () =>
+    endAll([...going], (path) =>
       said.say(`${nameOf(path)} could not be read, so the deleted chat stays open for its members`),
-    ).catch(() => null)
-    if (!left) return
-    for (const chat of going) if (!left.includes(chat)) void endChat(chat)
+    )
+}
+async function endAll(chats: readonly string[], unread: (path: string) => void): Promise<void> {
+  const who = holder()
+  if (who === null || !chats.length) return
+  for (const chat of chats) owed.put(who, chat, true)
+  const left = await pointersLeft(unread).catch(() => null)
+  if (!left) return
+  for (const chat of chats) {
+    if (!account.token || holder() !== who) return
+    if (left.includes(chat) || (await settled(endChat(account.token, chat)))) owed.paid(who, chat, true)
   }
+}
+export function endOwed(listed: readonly Pick<ChatRow, 'id' | 'file'>[]): Promise<void> {
+  const waiting = Object.keys(owed.of(holder() ?? ''))
+  const pointed = (chat: string) => listed.some((one) => one.id === chat && one.file)
+  return endAll(
+    waiting.filter((chat) => !pointed(chat)),
+    () => undefined,
+  )
 }

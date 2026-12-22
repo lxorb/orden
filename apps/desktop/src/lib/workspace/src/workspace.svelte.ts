@@ -3199,7 +3199,7 @@ class Workspace {
     const tabs = this.tabs.flatMap((tab) => (tab.path && within(path, tab.path) !== null ? [tab.path] : []))
     const ended = await chatsEnding([path])
     const kept = await this.bin(path, isFolder, how)
-    void ended()
+    unawaited(ended())
     if (kept) this.undone.record({ kind: 'delete', path, ...kept, ...(tabs.length ? { tabs } : {}) })
     await this.fileGone(path, isFolder ? 'folder' : 'file', kept?.trashId ?? kept?.back)
   }

@@ -1,9 +1,4 @@
 {
-  "apps/desktop/src/lib/chats-client/src/deleting.ts": {
-    "orden/floating-command": {
-      "count": 1
-    }
-  },
   "apps/desktop/src/lib/sync-client/src/browser-store.ts": {
     "orden/floating-command": {
       "count": 1

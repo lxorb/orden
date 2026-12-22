@@ -50,6 +50,7 @@ async function under(path: string): Promise<string[]> {
 const notListed = (entry: Entry): Entry | undefined =>
   entry.unlisted ? entry : entry.children.map(notListed).find((one) => one !== undefined)
 async function left(unread: (path: string) => void): Promise<string[] | null> {
+  await workspace.spacesKnown()
   const found: string[] = []
   for (const space of workspace.spaces) {
     const tree = await invoke<Entry>('read_tree', { root: space.root, options: { showHidden: true } }).catch(() => null)

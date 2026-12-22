@@ -9,6 +9,8 @@ export {
   sendName,
   sendOrder,
   settleEnds,
+  settled,
   settleNames,
+  Shelf,
   spacesOwe,
 } from './space-owed'

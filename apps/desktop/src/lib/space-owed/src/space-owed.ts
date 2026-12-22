@@ -4,14 +4,14 @@ import { isRecord, keepJson, recordOf, stored, passing } from '../../platform/sr
 const MOST = 200
 export function holder(): string | null {
   if (account.user) return account.user.id
-  return account.guest ? `guest:${account.guest.id}` : null
+  return account.guest ? `guest:${account.guest.id}` : (account.known?.id ?? null)
 }
 type Ending = 'delete' | 'leave'
 interface Icon {
   icon: string | null
   tint: string | null
 }
-class Shelf<T> {
+export class Shelf<T> {
   constructor(
     private readonly key: string,
     private readonly valid: (value: unknown) => value is T,
@@ -66,7 +66,7 @@ function unreachable(error: unknown): boolean {
   if (!fromServer(error)) return true
   return error.status === 401 || passing(error.status)
 }
-async function settled(asking: Promise<unknown>): Promise<boolean> {
+export async function settled(asking: Promise<unknown>): Promise<boolean> {
   return await asking.then(
     () => true,
     (error: unknown) => !unreachable(error),

@@ -14,7 +14,7 @@ import {
   type Who,
 } from '@orden/chats'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
-import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
+import { type ChatCategory, type ChatList, chatPokeOf, isWho } from '@orden/chats/wire'
 import { account } from '../../accounts/src/api'
 import { type ChatPlaces, unawaited } from '@orden/contracts'
 import { inFront, samePath, within, keepJson, stored, isNative, joinPath } from '../../platform/src/api'
@@ -51,7 +51,7 @@ const LOOK_FIRST = 2000
 const LOOK_AGAIN = 30_000
 const HEARD_FIRST = 500
 const HEARD_LAST = 16_000
-function remoteFor(id: string, heard: (categories: readonly ChatCategory[]) => void): Remote {
+function remoteFor(id: string, heard: (listed: ChatList) => void): Remote {
   const other = () => {
     const now = account.user?.id ?? account.guest?.id ?? null
     return now !== null && now !== id
@@ -60,7 +60,7 @@ function remoteFor(id: string, heard: (categories: readonly ChatCategory[]) => v
     list: async () => {
       if (other()) return null
       const listed = await http.listChats()
-      if (listed?.categories) heard(listed.categories)
+      if (listed) heard(listed)
       return listed
     },
     events: (chat, after) => (other() ? Promise.resolve(null) : http.eventsOf(chat, { after })),
@@ -129,8 +129,10 @@ class ChatsStore implements Chats {
     }
     const engine = new ChatEngine(
       cache,
-      remoteFor(id, (categories) => {
-        if (this.account === id) this.categories = categories
+      remoteFor(id, (listed) => {
+        if (this.account !== id) return
+        if (listed.categories) this.categories = listed.categories
+        void import('./deleting').then(({ endOwed }) => endOwed(listed.chats))
       }),
       () => this.me,
     )

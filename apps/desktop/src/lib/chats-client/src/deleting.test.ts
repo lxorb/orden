@@ -28,8 +28,9 @@ vi.mock('./store.svelte', () => ({
     },
   },
 }))
+vi.mock('../../accounts/src/api', () => ({ account: { user: { id: 'u1' }, token: 'token-a' } }))
 vi.mock('./http', () => ({
-  endChat: (chat: string) => {
+  endChat: (_token: string, chat: string) => {
     world.ended.push(chat)
     return Promise.resolve(true)
   },

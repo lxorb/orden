@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
+
+vi.stubGlobal('localStorage', memoryStorage())
 
 interface Node {
   name: string
@@ -13,6 +16,7 @@ const disk = vi.hoisted(() => ({
   locked: new Set<string>(),
   unlisted: new Set<string>(),
   treeFails: false,
+  answer: 204,
   ended: [] as string[],
 }))
 const pointer = (chat: string) => `${JSON.stringify({ v: 1, chat })}\n`
@@ -53,25 +57,53 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   readText: (path: string) => Promise.resolve(disk.locked.has(path) ? null : (disk.files.get(path) ?? null)),
 }))
 vi.mock('../../workspace/src/api', () => ({
-  workspace: { spaces: [{ id: 'space-1', name: 'Space', root: '/space' }] },
-}))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
-  request: (path: string, options: { method?: string }) => {
-    if (options.method === 'DELETE') disk.ended.push(path)
-    return Promise.resolve({})
+  workspace: {
+    spaces: [] as { id: string; name: string; root: string }[],
+    spacesKnown() {
+      this.spaces = [{ id: 'space-1', name: 'Space', root: '/space' }]
+      return Promise.resolve()
+    },
   },
 }))
-const { ending } = await (await import('./api')).chatDeleting()
+vi.mock('../../accounts/src/api', async (importOriginal) => {
+  const accounts = await importOriginal<typeof import('../../accounts/src/api')>()
+  return {
+    ...accounts,
+    request: (path: string, options: { method?: string }) => {
+      if (options.method !== 'DELETE') return Promise.resolve(path === '/v2/chats' ? { chats: [] } : {})
+      disk.ended.push(path)
+      if (disk.answer === 204) return Promise.resolve(null)
+      const { answer } = disk
+      return Promise.reject(answer ? new accounts.ApiError(answer, 'no', { error: 'no' }) : new TypeError('offline'))
+    },
+  }
+})
+const { ending, endOwed } = await (await import('./api')).chatDeleting()
+const { chats } = await (await import('./api')).chatStore()
 const { account } = await import('../../accounts/src/api')
+const { workspace } = await import('../../workspace/src/api')
 const { said } = await import('../../ui-kit/src/api')
+const signedIn = (id: string | null) => {
+  account.user = id === null ? null : { id, email: `${id}@example.org`, name: null }
+  account.token = id === null ? null : `token-${id}`
+}
 async function deleted(path: string) {
   const finish = await ending([path])
   disk.files.delete(path)
   await finish()
 }
+async function deletedUnheard(answer: number) {
+  disk.answer = answer
+  await deleted('/space/Plans.chat')
+  expect(disk.ended).toEqual([`/v2/chats/${PLANS}`])
+  disk.answer = 204
+  disk.ended = []
+}
 beforeEach(() => {
-  account.token = 'token-a'
+  localStorage.clear()
+  signedIn('u1')
+  workspace.spaces = []
+  disk.answer = 204
   disk.files = new Map([['/space/Plans.chat', pointer(PLANS)]])
   disk.locked = new Set()
   disk.unlisted = new Set()
@@ -113,5 +145,54 @@ describe('a chat whose pointer is deleted here (lxorb/orden-issues#2158)', () =>
     disk.treeFails = true
     await finish()
     expect(disk.ended).toEqual([])
+    disk.treeFails = false
+    await endOwed([])
+    expect(disk.ended).toEqual([`/v2/chats/${PLANS}`])
+  })
+})
+describe('a chat deleted here whose ending the account did not hear (lxorb/orden-issues#2342)', () => {
+  test.each([0, 401, 503])('is ended once the account lists its chats again, and only once (%s)', async (answer) => {
+    await deletedUnheard(answer)
+    await endOwed([])
+    await endOwed([])
+    expect(disk.ended).toEqual([`/v2/chats/${PLANS}`])
+  })
+  test('is ended by the first list after a start', async () => {
+    await deletedUnheard(0)
+    await chats.start('u1')
+    await vi.waitFor(() => expect(disk.ended).toEqual([`/v2/chats/${PLANS}`]))
+    await chats.start(null)
+  })
+  test('is let go when the account has no such chat', async () => {
+    await deletedUnheard(404)
+    await endOwed([])
+    expect(disk.ended).toEqual([])
+  })
+  test('is let go once its pointer is back here, also before the spaces are known', async () => {
+    await deletedUnheard(0)
+    disk.files.set('/space/Plans.chat', pointer(PLANS))
+    workspace.spaces = []
+    await endOwed([])
+    disk.files.clear()
+    await endOwed([])
+    expect(disk.ended).toEqual([])
+  })
+  test('waits while the account still holds its pointer, which another member may have put back', async () => {
+    await deletedUnheard(0)
+    await endOwed([{ id: PLANS, file: 'note-1' }])
+    expect(disk.ended).toEqual([])
+    await endOwed([{ id: PLANS }])
+    expect(disk.ended).toEqual([`/v2/chats/${PLANS}`])
+  })
+  test('is ended by the account that deleted it and by no other', async () => {
+    await deletedUnheard(0)
+    for (const other of ['u2', null]) {
+      signedIn(other)
+      await endOwed([])
+    }
+    expect(disk.ended).toEqual([])
+    signedIn('u1')
+    await endOwed([])
+    expect(disk.ended).toEqual([`/v2/chats/${PLANS}`])
   })
 })
