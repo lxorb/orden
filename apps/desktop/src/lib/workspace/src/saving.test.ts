@@ -80,6 +80,7 @@ function open(path: string | null, { text = '# a', kind = 'note' }: Starting = {
     previewTabId: null,
     persisted: 0,
     lists: 0,
+    isShown: (note) => ws.tabs.some((tab) => tab.note === note),
     keep: () => undefined,
     wroteAll: () => undefined,
     scheduleSession: () => undefined,

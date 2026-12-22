@@ -37,6 +37,7 @@ export interface Writes {
   readonly documents: NoteDoc[]
   readonly active: Tab | null
   readonly previewTabId: string | null
+  isShown(note: NoteDoc): boolean
   keep(id: string): void
   scheduleSession(): void
   persist(): void
@@ -98,6 +99,9 @@ export class Saving {
   private get owing(): NoteDoc[] {
     return [...this.notes].flatMap(([note, writing]) => (writing.owed ? [note] : []))
   }
+  get unwritten(): NoteDoc[] {
+    return [...this.notes.keys()].filter((note) => !this.gone(note))
+  }
   flush() {
     for (const note of this.ws.documents) note.flush()
   }
@@ -123,8 +127,7 @@ export class Saving {
     void this.saveWaiting()
   }
   closed(note: NoteDoc) {
-    if (this.ws.tabs.some((tab) => tab.note === note)) return
-    this.hurry()
+    if (!this.ws.isShown(note)) this.hurry()
   }
   async writeNow(): Promise<void> {
     flushTableEdits()
@@ -360,7 +363,7 @@ export class Saving {
     }
   }
   private gone(note: NoteDoc): boolean {
-    return this.deleted.has(note) && !this.ws.tabs.some((tab) => tab.note === note)
+    return this.deleted.has(note) && !this.ws.isShown(note)
   }
   get worthKeeping(): { key: string; path: string; text: string; revision: number }[] {
     this.flush()

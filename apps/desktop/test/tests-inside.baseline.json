@@ -1756,8 +1756,6 @@
   "apps/desktop/test/phone-reminders.test.ts": 1,
   "apps/desktop/test/preferences.terminal.test.ts": 4,
   "apps/desktop/test/preferences.test.ts": 7,
-  "apps/desktop/test/preview-card-read-only.test.ts": 1,
-  "apps/desktop/test/preview-card-space.test.ts": 1,
   "apps/desktop/test/read-only-files.test.ts": 5,
   "apps/desktop/test/renaming.test.ts": 1,
   "apps/desktop/test/retarget-other-space.test.ts": 2,

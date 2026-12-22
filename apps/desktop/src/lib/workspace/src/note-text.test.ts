@@ -55,6 +55,7 @@ type HoldsNotes = Parameters<typeof replaceInNotes>[0]
 type Doc = import('../../documents/src/api').NoteDoc
 const { Saving } = await import('./saving.svelte')
 const idle = {
+  isShown: () => false,
   keep: () => undefined,
   scheduleSession: () => undefined,
   persist: () => undefined,

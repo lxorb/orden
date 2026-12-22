@@ -3,7 +3,9 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { SCOPE_KEY } from './scope'
 import { settle } from '../../../../test/effects/settle'
+import { Disk } from '../../../../test/disk'
 
+const disk = new Disk()
 const entry = (path: string, children: unknown[] = []) => ({
   name: path.slice(path.lastIndexOf('/') + 1),
   path,
@@ -22,8 +24,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => {
     ...real,
     invoke: withLook((command: string, args?: Record<string, unknown>) => {
       if (command === 'read_tree') return Promise.resolve(TREES[String(args?.root)] ?? null)
-      if (command === 'read_note') return Promise.resolve('')
-      return real.invoke(command, args)
+      return disk.invoke(command, args)
     }),
   }
 })
@@ -53,7 +54,8 @@ Element.prototype.animate = () =>
     effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
   }) as unknown as Animation
 Element.prototype.scrollIntoView = () => undefined
-const { spaceSets, workspace } = await import('../../workspace/src/api')
+const { acrossStarting, spaceSets, workspace } = await import('../../workspace/src/api')
+await (await acrossStarting()).startAcross()
 const { default: Palette } = await (await import('./api')).loadPalette()
 await (await import('@orden/contracts')).registered()
 const OLD = { id: 'old', name: 'Old', root: '/notes/Old' }
@@ -86,6 +88,10 @@ beforeAll(async () => {
   await spaceSets()
 })
 beforeEach(async () => {
+  await settle()
+  await workspace.writesSettled()
+  disk.reset()
+  for (const path of ['/notes/Work/Plan.md', '/notes/Old/Plan.md', '/notes/Old/Trip.md']) disk.files.set(path, '')
   workspace.tabs = []
   flushSync()
   workspace.spaces = [{ ...WORK }, { ...OLD }]
@@ -207,6 +213,7 @@ describe('another space', () => {
       hidden()
       shown()
     }
+    expect(disk.sent.filter((one) => one.startsWith('write_note /notes/Work/Mountains'))).toEqual([])
   })
   test('Alt+A switches what is searched, is kept, and types nothing', () => {
     shown()

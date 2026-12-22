@@ -40,7 +40,7 @@ async function cardLink() {
       parent: host,
     })
     open.push(inner)
-    return () => inner.destroy()
+    return Promise.resolve(() => inner.destroy())
   }
   const view = new EditorView({
     state: parsed(

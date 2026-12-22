@@ -534,6 +534,7 @@ class Workspace {
   readonly opened = new OpenDocuments(
     () => this.tabs,
     (start) => new NoteDoc(start, (one) => this.saving.edited(one)),
+    () => this.saving.unwritten,
   )
   positions = new Positions()
   readonly fileOps = new FileOps()
@@ -624,8 +625,36 @@ class Workspace {
     const open = this.opened.at(path)
     return open && !TAB_KINDS[open.kind].fileDocument ? null : open
   }
+  isShown(note: NoteDoc): boolean {
+    return this.opened.shown.includes(note)
+  }
+  async glance(asked: string): Promise<{ note: NoteDoc; release: () => void } | null> {
+    const path = this.spelled(asked)
+    const held = await this.opened.glance(path, async () => {
+      const text = await readText(path)
+      return text === null ? null : this.document({ kind: 'note', path, name: nameOf(path), text, dirty: false })
+    })
+    if (!held) return null
+    const { note, letGo } = held
+    const release = () => {
+      letGo()
+      this.leftBehind(note)
+    }
+    if (note.kind === 'note') return { note, release }
+    release()
+    return null
+  }
+  private leftBehind(note: NoteDoc) {
+    if (this.isShown(note)) return
+    if (isDraft(note) && hasWords(note)) {
+      this.closed.restore(this.closedWith(this.closed.stack, note))
+      this.persist()
+      void this.trashWords(note)
+    }
+    this.saving.closed(note)
+  }
   get openNotes(): { key: string; path: string; note: NoteDoc }[] {
-    return this.documents
+    return this.opened.shown
       .filter((note) => holdsWords(note.kind) && (note.path !== null || note.shared !== null))
       .map((note) => ({ key: note.key, path: note.path ?? '', note }))
   }
@@ -1139,6 +1168,20 @@ class Workspace {
       ...(tab.path === null && tab.note.shared !== null ? { shared: tab.note.shared } : {}),
     }
   }
+  private closedWith(stack: ClosedTabs['stack'], note: NoteDoc): ClosedTabs['stack'] {
+    note.flush()
+    const paneId = this.panes.focusedId
+    const draft = this.draftOf(new Tab(note, paneId))
+    const listed = stack.some((one) => one.draft.share === note.key)
+    if (!listed) return [...stack, { draft, paneId, at: 0 }]
+    return stack.map((one) => (one.draft.share === note.key ? { ...one, draft } : one))
+  }
+  private closedNow(): ClosedTabs['stack'] {
+    return this.documents
+      .filter((note) => note.dirty && (!isDraft(note) || hasWords(note)))
+      .filter((note) => !this.tabs.some((tab) => tab.note === note))
+      .reduce((stack, note) => this.closedWith(stack, note), this.closed.stack)
+  }
   persist(): boolean {
     this.session.cancel()
     if (this.sessionKey === null) return false
@@ -1152,7 +1195,7 @@ class Workspace {
       ...(this.rightPanel ? { rightPanel: this.rightPanel } : {}),
       ...(this.lastRight ? { lastRight: this.lastRight } : {}),
       positions: this.positions.all,
-      closed: this.closed.stack,
+      closed: this.closedNow(),
       sets: this.setsWritten(),
     }
     const written = writeSession(this.sessionKey, state)
@@ -1323,6 +1366,7 @@ class Workspace {
     note.path = null
     note.onDisk = null
     note.unlanded()
+    this.leftBehind(note)
     this.scheduleSession()
   }
   spaceOf(note: NoteDoc): string | null {
@@ -1567,10 +1611,17 @@ class Workspace {
     return tab
   }
   private viewHere(note: NoteDoc, how: OpenHow): Tab {
-    const tab = new Tab(note, this.panes.focusedId)
-    if (note.path) this.placeAt(tab, note.path)
+    const tab = this.tabOn(note)
     this.arrive(tab, how)
     this.persist()
+    return tab
+  }
+  private tabOn(note: NoteDoc): Tab {
+    const tab = new Tab(note, this.panes.focusedId)
+    if (note.path === null) return tab
+    this.walked(tab, note.path)
+    this.placeAt(tab, note.path)
+    this.remember(note.path)
     return tab
   }
   private arrive(tab: Tab, how: OpenHow) {
@@ -1598,6 +1649,7 @@ class Workspace {
           tab.id === this.previewTabId &&
           !tab.dirty &&
           tab.paneId === this.panes.focusedId &&
+          !this.opened.glancedAt(tab.note) &&
           !this.tabs.some((one) => one.id !== tab.id && one.note === tab.note),
       ) ?? null
     )
@@ -1902,9 +1954,8 @@ class Workspace {
     this.persist()
   }
   secondView(note: NoteDoc, how: OpenHow, essential: string | null = null): Tab {
-    const tab = new Tab(note, this.panes.focusedId)
+    const tab = this.tabOn(note)
     tab.essential = essential
-    if (note.path) this.placeAt(tab, note.path)
     this.add(tab, how.activate !== false, this.openedFrom(how, tab.paneId))
     if (how.activate !== false) this.showNote()
     this.persist()

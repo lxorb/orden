@@ -48,6 +48,7 @@ const single = (one: object) => ({
   frame: { kind: 'pane' as const, pane: { id: 'p1', active: 0, linked: false, tabs: [one] } },
 })
 beforeEach(async () => {
+  await workspace.writesSettled()
   const one = disk.current!
   one.reset()
   one.folders.add(ROOT)

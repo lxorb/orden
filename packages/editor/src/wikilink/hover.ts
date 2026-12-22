@@ -8,6 +8,7 @@ import {
   type TooltipView,
 } from '@codemirror/view'
 import { isTabFile, linkTarget, sectionLine, sectionOf } from '@orden/markdown/links'
+import { isExternal } from '../external'
 import { followAnchors, modifierHeld } from '../links'
 import { type LinkSpan, linkAt } from './at'
 import { noteIndex, resolveLink, shownTarget } from './notes'
@@ -43,9 +44,9 @@ function lineStart(text: string, line: number | null): number | null {
     .slice(0, line)
     .reduce((at, one) => at + one.length + 1, 0)
 }
-export type PreviewMount = (host: HTMLElement, note: PreviewNote) => (() => void) | null
+export type PreviewMount = (host: HTMLElement, note: PreviewNote) => Promise<(() => void) | null>
 export const previewEditor = Facet.define<PreviewMount, PreviewMount>({
-  combine: (values) => values[0] ?? (() => null),
+  combine: (values) => values[0] ?? (() => Promise.resolve(null)),
 })
 const shown = new WeakMap<EditorView, { key: string; create: (view: EditorView) => TooltipView }>()
 let asking = false
@@ -95,7 +96,7 @@ const cardFor =
       try {
         activateHover(view, link.from, side, {
           tooltip: notePreviews,
-          until: (transaction) => transaction.docChanged,
+          until: (transaction) => transaction.docChanged && !isExternal(transaction),
         })
       } finally {
         asking = false
@@ -133,7 +134,10 @@ const cardFor =
         }
         if (source.length <= MOST_EDITED) {
           const host = document.createElement('div')
-          release = view.state.facet(previewEditor)(host, previewNoteOf(view.state, path, source, section, link))
+          const mount = view.state.facet(previewEditor)
+          const mounted = await mount(host, previewNoteOf(view.state, path, source, section, link))
+          if (!showing()) return mounted?.()
+          release = mounted
           if (release) {
             body.dataset.written = 'yes'
             body.replaceChildren(host)

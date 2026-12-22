@@ -1,7 +1,14 @@
+import '../../src/lib/sync-ports'
 import { providePort, registerSurfaces } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { Disk } from '../disk'
+import { settle } from './settle'
 
+const disk = new Disk()
+providePort('backend.web', {
+  invoke: async <T>(command: string, args?: Record<string, unknown>) => (await disk.invoke(command, args)) as T,
+})
 providePort('commands.app', {
   rows: async (view) => {
     const { appCommands } = await import('../../src/lib/commands/src/api')
@@ -9,11 +16,18 @@ providePort('commands.app', {
   },
 })
 registerSurfaces({ 'note-head-rows': () => import('../../src/lib/note-head/src/menu-rows') })
-const { workspace } = await import('../../src/lib/workspace/src/api')
+const { acrossStarting, workspace } = await import('../../src/lib/workspace/src/api')
+await (await acrossStarting()).startAcross()
 const { viewport } = await import('../../src/lib/ui-kit/src/viewport.svelte')
 const { menu, prompt } = await import('../../src/lib/ui-kit/src/api')
 const { Titlebar } = await import('../../src/lib/titlebar/src/api')
 const { showNoteMore } = await (await import('../../src/lib/phone/src/api')).noteMore()
+beforeEach(async () => {
+  await settle()
+  await workspace.writesSettled()
+  disk.reset()
+  await workspace.loadTree()
+})
 afterEach(() => {
   viewport.device = 'desktop'
   menu.open = false

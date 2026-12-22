@@ -73,18 +73,11 @@
     view?: EditorView | undefined
   } = $props()
   /* eslint-enable prefer-const */
-  function previewCard(host: HTMLElement, note: PreviewNote): (() => void) | null {
+  async function previewCard(host: HTMLElement, note: PreviewNote): Promise<(() => void) | null> {
     if (workspace.activeSpace?.root === undefined) return null
     const from = tab.path
-    let release: (() => void) | null = null
-    let gone = false
-    void import('./preview-card').then(({ mountPreview }) => {
-      if (!gone) release = mountPreview(host, note, from)
-    })
-    return () => {
-      gone = true
-      release?.()
-    }
+    const { mountPreview } = await import('./preview-card')
+    return mountPreview(host, note, from)
   }
   let host: HTMLDivElement
   const rise = firstScreen.rise()

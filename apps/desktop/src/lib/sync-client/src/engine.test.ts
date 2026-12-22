@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
 import { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import {
@@ -390,6 +391,25 @@ describe('an open note', () => {
     })
     expect(one.disk.files.get(path)?.split('APPENDED BY GIT').length).toBe(2)
     part?.()
+  })
+  test.each([true, false])('a card over a link joins with the file as it is now (engine told: %s)', async (toldOf) => {
+    const { Disk } = await import('../../../../test/disk')
+    const { workspace } = await import('../../workspace/src/api')
+    const one = await device()
+    const path = `${ROOT}/Plan.md`
+    const theirs = `${one.disk.files.get(path) ?? ''}\nBY ANOTHER PROGRAM\n`
+    const web = new Disk()
+    providePort('backend.web', { invoke: (command, args) => web.invoke(command, args) as never })
+    web.files.set(path, theirs)
+    one.disk.files.set(path, theirs)
+    if (toldOf) await one.engine.foreign(path)
+    const card = await workspace.glance(path)
+    expect(workspace.openNotes.map((open) => open.note)).toEqual([card?.note])
+    const part = await attach(one.engine, PLAN, card!.note, () => true)
+    expect(card?.note.latest).toBe(theirs)
+    expect((await one.engine.core.doc(PLAN))?.text()).toBe(theirs)
+    part?.()
+    card?.release()
   })
   test('opens with its file’s words, and the document joins without changing them', async () => {
     const one = await device()

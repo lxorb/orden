@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { movedTo, nameOf, samePath, within } from '../../platform/src/api'
 import type { DocumentStart, NoteDoc, Tab } from './documents.svelte'
@@ -9,42 +10,49 @@ export class OpenDocuments {
   private readonly building = new Set<NoteDoc>()
   private arrangements = 0
   private readonly drafted = new Map<string, NoteDoc>()
+  private readonly glances = new SvelteSet<{ readonly note: NoteDoc }>()
   constructor(
     private readonly showing: () => readonly Tab[],
     private readonly begin: (start: DocumentStart) => NoteDoc,
+    private readonly unwritten: () => readonly NoteDoc[] = () => [],
   ) {}
+  get shown(): NoteDoc[] {
+    return [...new Set([...this.showing(), ...this.glances].map((one) => one.note))]
+  }
   get all(): NoteDoc[] {
-    const seen = new Set<NoteDoc>()
-    for (const tab of this.showing()) seen.add(tab.note)
-    return [...seen]
+    return [...new Set([...this.shown, ...this.unwritten()])]
+  }
+  private get living(): NoteDoc[] {
+    return [...this.all, ...this.building]
   }
   get paths(): Set<string> {
-    const out = new Set<string>(this.coming.keys())
-    for (const tab of this.showing()) {
-      if (tab.note.path !== null) out.add(tab.note.path)
-    }
-    for (const note of this.building) {
-      if (note.path !== null) out.add(note.path)
-    }
-    return out
+    return new Set([...this.coming.keys(), ...this.living.flatMap((note) => note.path ?? [])])
   }
   at(path: string): NoteDoc | null {
-    for (const tab of this.showing()) {
-      if (samePath(tab.note.path, path)) return tab.note
-    }
-    for (const note of this.building) {
-      if (samePath(note.path, path)) return note
-    }
-    return null
+    return this.living.find((note) => samePath(note.path, path)) ?? null
   }
   withKey(key: string): NoteDoc | null {
-    for (const tab of this.showing()) {
-      if (tab.note.key === key) return tab.note
-    }
-    for (const note of this.building) {
-      if (note.key === key) return note
-    }
-    return null
+    return this.living.find((note) => note.key === key) ?? null
+  }
+  async glance(
+    path: string,
+    read: () => Promise<NoteDoc | null>,
+  ): Promise<{ note: NoteDoc; letGo: () => void } | null> {
+    const made: { letGo?: () => void } = {}
+    const note = await this.opening(path, async () => {
+      const one = await read()
+      if (one) made.letGo = this.hold(one)
+      return one
+    })
+    return note && { note, letGo: made.letGo ?? this.hold(note) }
+  }
+  private hold(note: NoteDoc): () => void {
+    const one = { note }
+    this.glances.add(one)
+    return () => void this.glances.delete(one)
+  }
+  glancedAt(note: NoteDoc): boolean {
+    return [...this.glances].some((one) => one.note === note)
   }
   cameBack(share: string, note: NoteDoc) {
     this.drafted.set(share, note)

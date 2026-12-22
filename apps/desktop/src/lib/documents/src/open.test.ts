@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 const { NoteDoc, Tab } = await import('./documents.svelte')
 const { OpenDocuments } = await import('./open')
@@ -94,6 +94,26 @@ describe('the document a file is open as', () => {
     tabs.length = 0
     expect(documents.at('/s/a.md')).toBeNull()
     expect(documents.all).toEqual([])
+  })
+  test('stays while a card shows it, and unshown while a write of it is owed', async () => {
+    const owed: Doc[] = []
+    const documents = new OpenDocuments(
+      () => [],
+      (start) => new NoteDoc(start, () => undefined),
+      () => owed,
+    )
+    const read = vi.fn(() => Promise.resolve(documents.make(noteStart('/s/a.md'))))
+    const [one, other] = await Promise.all([documents.glance('/s/a.md', read), documents.glance('/s/a.md', read)])
+    if (!one || !other) throw new Error('no card')
+    const { note } = one
+    expect([read.mock.calls.length, other.note]).toEqual([1, note])
+    one.letGo()
+    expect([documents.at('/s/a.md'), documents.withKey(note.key), documents.shown]).toEqual([note, note, [note]])
+    owed.push(note)
+    other.letGo()
+    expect([documents.at('/s/a.md'), documents.shown, documents.all]).toEqual([note, [], [note]])
+    owed.length = 0
+    expect(documents.at('/s/a.md')).toBeNull()
   })
 })
 describe('making a document', () => {

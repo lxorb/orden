@@ -161,7 +161,22 @@ PANE = """
   }
 }
 """
-EXCUSED = ("/asset/", "no such file in the space")
+REFUSING = """
+() => {
+  const put = IDBObjectStore.prototype.put
+  window.refusing = { on: true, times: 0 }
+  IDBObjectStore.prototype.put = function (row, ...rest) {
+    const asked = put.call(this, row, ...rest)
+    if (window.refusing.on && this.name === 'files' && row.path.endsWith('/Everything.md')) {
+      window.refusing.times += 1
+      asked.addEventListener('success', () => asked.transaction.abort())
+    }
+    return asked
+  }
+}
+"""
+LINKED = "window.ordenApp.workspace.notes.find((one) => one.name.startsWith('Everything')).path"
+EXCUSED = ("/asset/", "no such file in the space", "was rolled back")
 def complain(label: str, message: object) -> None:
     if getattr(message, "type", "") != "error":
         return
@@ -392,10 +407,41 @@ def drive_finger(browser: Browser) -> None:
     if card["scope"] != "write":
         wrong("the card is not a writing surface on a phone")
     page.context.close()
+def drive_written(browser: Browser) -> None:
+    page = fresh(browser, "written")
+    if glance(page, "written", which=1) is None:
+        wrong("no hover preview to write in")
+        page.context.close()
+        return
+    page.evaluate(REFUSING)
+    page.locator(".orden-note-preview .cm-line", has_text="Only this much").click()
+    page.keyboard.press("End")
+    page.keyboard.type(" Typed in the card")
+    wait_for(page, "window.refusing.times > 0", "[written] the disk to refuse the card's words")
+    page.keyboard.type(", and then more.")
+    shot(page, "40-written")
+    page.locator(".cm-line", has_text="A link to").click(position={"x": 2, "y": 8})
+    wait_for(page, "!document.querySelector('.orden-note-preview')", "[written] the card to close")
+    held = page.evaluate(f"() => window.ordenApp.workspace.documentAt({LINKED})?.latest ?? ''")
+    if "Typed in the card, and then more." not in held:
+        wrong(f"the words the disk refused went with the card: {held[-120:]!r}")
+    page.evaluate("() => { window.refusing.on = false }")
+    wait_for(page, f"window.ordenApp.workspace.documentAt({LINKED}) === null", "[written] the words to land")
+    kept = page.evaluate(f"() => window.ordenApp.workspace.noteText({LINKED})")
+    if "Typed in the card, and then more." not in (kept or ""):
+        wrong(f"the words typed in the card never reached the file: {(kept or '')[-120:]!r}")
+    if glance(page, "written", which=1) is None:
+        wrong("no hover preview the second time")
+    page.locator(".orden-note-preview .cm-line", has_text="Only this much").click()
+    page.keyboard.press("Escape")
+    wait_for(page, "!document.querySelector('.orden-note-preview')", "[written] Escape to close the card")
+    page.context.close()
 def main() -> int:
     with DRIVE.session() as browser:
         say("--- a glance at a note ---")
         drive_desktop(browser)
+        say("--- words typed in the card while the disk refuses them ---")
+        drive_written(browser)
         say("--- a glance at one heading ---")
         drive_section(browser)
         say("--- no motion asked for ---")
