@@ -6,7 +6,9 @@ export interface Piece {
   at: number
   account: string | null
   into: string
+  space: string | null
   started: number
+  written: number
   type: string
   bytes: ArrayBuffer
 }
@@ -25,16 +27,25 @@ export const pieces = {
     }),
   of: (id: string): Promise<Piece[]> =>
     within<Piece[]>(held, PIECES, 'readonly', (tx) => tx.objectStore(PIECES).getAll(every(id))),
+  last: async (id: string): Promise<Piece | undefined> => {
+    const keys = await within<IDBValidKey[]>(held, PIECES, 'readonly', (tx) =>
+      tx.objectStore(PIECES).getAllKeys(every(id)),
+    )
+    const key = keys.at(-1)
+    if (key === undefined) return undefined
+    return within<Piece | undefined>(held, PIECES, 'readonly', (tx) => tx.objectStore(PIECES).get(key))
+  },
   drop: (id: string): Promise<void> =>
     held.landed(PIECES, 'readwrite', (store) => {
       store.delete(every(id))
       return Promise.resolve()
     }),
-  recordings: async (whose: string | null): Promise<string[]> => {
+  recordings: async (...whose: (string | null)[]): Promise<string[]> => {
     const keys = await within<IDBValidKey[]>(held, PIECES, 'readonly', (tx) => tx.objectStore(PIECES).getAllKeys())
     const theirs: string[] = []
     for (const id of new Set(keys.map((key) => (key as [string, number])[0]))) {
-      if ((await pieces.of(id)).at(-1)?.account === whose) theirs.push(id)
+      const last = await pieces.last(id)
+      if (last && whose.includes(last.account)) theirs.push(id)
     }
     return theirs
   },

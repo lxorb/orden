@@ -1,6 +1,7 @@
 import { unawaited } from '@orden/contracts'
 import { ifFree, locksHere, log, oneAtATime } from '../../../platform/src/api'
 import { type NoteDoc, workspace } from '../../../workspace/src/api'
+import { onAccount, spaceAt } from './home'
 import { listen } from './microphone'
 import { pieces, whoRecords } from './pieces'
 
@@ -39,16 +40,18 @@ export async function take(note: NoteDoc, path: string, full: () => void): Promi
   let next = 1
   let into = path
   let account = whoRecords()
-  const where = () => (into = note.path ?? into)
+  let space = spaceAt(path)
+  const where = () => {
+    const at = note.path ?? into
+    if (at !== into || !onAccount(space)) space = spaceAt(at)
+    return (into = at)
+  }
   const land = oneAtATime(async () => {
     try {
       account ??= whoRecords()
-      const whose = account ?? null
+      const now = { account: account ?? null, into: where(), space, written: Date.now() }
       const rows = await Promise.all(
-        owed.map(async ({ at, blob, type }) => {
-          const bytes = await blob.arrayBuffer()
-          return { id, at, account: whose, into: where(), started, type, bytes }
-        }),
+        owed.map(async ({ at, blob, type }) => ({ ...now, id, at, started, type, bytes: await blob.arrayBuffer() })),
       )
       await pieces.put(rows)
       owed.splice(0, rows.length)

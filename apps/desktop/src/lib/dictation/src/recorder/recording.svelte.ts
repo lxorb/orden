@@ -65,7 +65,7 @@ class Recorder {
     await this.end(held, () =>
       busy.run('Saving the recording', async () => {
         await held.stop()
-        await finish(held.id, place)
+        await finish(held.id, { place })
       }),
     ).catch((error: unknown) => sayNotice(message(error, UNSAVED)))
   }

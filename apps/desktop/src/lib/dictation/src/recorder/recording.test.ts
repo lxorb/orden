@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { fakeLocks } from '../../../../../test/fake-locks'
+import { serveSyncStore } from '../../../../../test/sync-store'
+import type { Piece } from './pieces'
 
 const disk = vi.hoisted(() => ({ current: null as import('../../../../../test/disk').Disk | null, full: false }))
 const microphone = vi.hoisted(() => ({
@@ -51,6 +53,7 @@ const { acrossStarting, workspace } = await import('../../../workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { account } = await import('../../../accounts/src/api')
 await account.restore()
+const { leaveSpaces, leftGone } = await import('../../../left-spaces/src/api')
 const { finishLeft } = await import('./finish')
 const { pieces } = await import('./pieces')
 const { recorder } = await import('./recording.svelte')
@@ -59,6 +62,14 @@ const NOTE = '/space/Lecture.md'
 const hand = (...bytes: number[]) => microphone.piece?.(new Blob([new Uint8Array(bytes)]), 'audio/webm')
 const ANNA = { id: 'anna', email: 'anna@example.com', name: 'Anna' } as NonNullable<typeof account.user>
 const BEN = { ...ANNA, id: 'ben' }
+const remote = (id: string, shared: boolean) =>
+  ({ id, shared, role: 'owner', blog: { enabled: false } }) as (typeof account.spaces)[number]
+function listing(...spaces: typeof account.spaces) {
+  account.spaces = spaces
+  account.listed = true
+}
+const store = { ids: {} as Record<string, string> }
+serveSyncStore({ remoteIdFor: (root) => store.ids[root] ?? null })
 const left = (whose: string | null = null) => pieces.recordings(whose)
 const kept = async (whose: string | null = null) => (await pieces.of((await left(whose))[0] ?? '')).length
 const sounds = (root = '/space') =>
@@ -76,7 +87,9 @@ beforeEach(async () => {
   microphone.opens = Promise.resolve()
   said.length = 0
   account.user = null
-  for (const id of await left()) await pieces.drop(id)
+  Object.assign(account, { spaces: [], listed: false })
+  store.ids = {}
+  for (const id of await pieces.recordings(null, 'anna')) await pieces.drop(id)
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
@@ -130,8 +143,96 @@ test('a recording whose space is gone is kept as a file in the space that is ope
   expect(said).toEqual([expect.stringMatching(/^Saved to recording-.*\.weba$/)])
   expect(await left()).toEqual([])
 })
+test('a recording in a note outside every space stays with that note', async () => {
+  await recorder.start()
+  hand(1)
+  workspace.changeSpaces(() => [{ id: 'o', name: 'Other', root: '/other' }])
+  await recorder.stop()
+  expect(sounds('/other')).toEqual([])
+  expect(embeds()).toBe(1)
+  expect(await left()).toEqual([])
+})
+test('a recording made signed out, in the notes an account left on this device, is finished in its note', async () => {
+  leaveSpaces('anna', ['/space'])
+  const died = await taking()
+  hand(1)
+  await vi.waitFor(async () => expect(await kept()).toBe(2))
+  died.letGo()
+  await finishLeft()
+  leftGone('/space')
+  expect(sounds()).toEqual(['1'])
+  expect(embeds()).toBe(1)
+})
+test('a recording does not go where its note was once that folder is another space, though it is not listed', async () => {
+  account.user = ANNA
+  store.ids = { '/space': 'r1' }
+  const died = await taking()
+  hand(1)
+  await vi.waitFor(async () => expect(await kept('anna')).toBe(2))
+  died.letGo()
+  store.ids = { '/space': 'r2' }
+  listing(remote('r2', true))
+  workspace.changeSpaces(() => [{ id: 'o', name: 'Other', root: '/other' }])
+  await finishLeft()
+  expect(sounds()).toEqual([])
+  expect(await left('anna')).toHaveLength(1)
+})
+test('a recording left behind goes into a shared space only if it was made there, and waits for one of its own', async () => {
+  account.user = ANNA
+  listing(remote('r1', true))
+  store.ids = { '/space': 'r1' }
+  const rows: Piece[][] = []
+  for (const byte of [1, 2]) {
+    const died = await taking()
+    hand(byte)
+    await vi.waitFor(async () => expect((await pieces.of(died.id)).length).toBe(2))
+    rows.push(await pieces.of(died.id))
+    died.letGo()
+    await pieces.drop(died.id)
+  }
+  const [first = [], second = []] = rows
+  await pieces.put(first)
+  await finishLeft()
+  expect(sounds()).toEqual(['1'])
+  await pieces.put(second)
+  store.ids = { '/space': 'r2' }
+  listing(remote('r2', true))
+  await finishLeft()
+  account.listed = false
+  store.ids = {}
+  await finishLeft()
+  expect(sounds()).toEqual(['1'])
+  expect(await left('anna')).toHaveLength(1)
+  store.ids = { '/space': 'r2', '/mine': 'r3' }
+  listing(remote('r2', true), remote('r3', false))
+  workspace.changeSpaces((all) => [...all, { id: 'm', name: 'Mine', root: '/mine' }])
+  await finishLeft()
+  expect(sounds()).toEqual(['1'])
+  expect(sounds('/mine')).toEqual(['2'])
+  expect(await left('anna')).toEqual([])
+})
+test('a recording made without an account is finished in its note after somebody signs in, and nowhere else', async () => {
+  const died = await taking()
+  hand(1)
+  await vi.waitFor(async () => expect(await kept()).toBe(2))
+  died.letGo()
+  workspace.tabs = []
+  account.user = ANNA
+  store.ids = { '/space': 'r1' }
+  listing(remote('r1', false))
+  files.files.delete(NOTE)
+  await finishLeft()
+  expect(sounds()).toEqual([])
+  files.files.set(NOTE, '# Lecture\n')
+  await finishLeft()
+  expect(sounds()).toEqual(['1'])
+  expect(embeds()).toBe(1)
+  expect(await left()).toEqual([])
+})
 test('a recording is finished only for the account that made it, and goes with that account', async () => {
   account.user = ANNA
+  store.ids = { '/space': 'r1' }
+  listing(remote('r1', true))
   await recorder.start()
   hand(1)
   await vi.waitFor(async () => expect(await kept('anna')).toBe(2))
@@ -139,6 +240,7 @@ test('a recording is finished only for the account that made it, and goes with t
   await vi.waitFor(() => expect(recorder.on || recorder.saving).toBe(false))
   await finishLeft()
   account.user = BEN
+  listing(remote('r1', true))
   await finishLeft()
   expect(sounds()).toEqual([])
   account.user = ANNA
@@ -151,15 +253,17 @@ test('a recording is finished only for the account that made it, and goes with t
   expect(recorder.on || recorder.saving).toBe(false)
   expect(sounds()).toEqual(['1'])
 })
-test('without locks this page finishes what was left, but not what it is recording itself', async () => {
+test('without locks a recording is finished only once nothing was added to it for long', async () => {
   const withLocks = navigator
   vi.stubGlobal('navigator', { userAgent: '' })
   const died = await taking()
   hand(1)
   await vi.waitFor(async () => expect(await kept()).toBe(2))
   await finishLeft()
-  expect(sounds()).toEqual([])
   died.letGo()
+  await finishLeft()
+  expect(sounds()).toEqual([])
+  await pieces.put((await pieces.of(died.id)).map((row) => ({ ...row, written: row.written - 11 * 60_000 })))
   await finishLeft()
   expect(sounds()).toEqual(['1'])
   vi.stubGlobal('navigator', withLocks)
