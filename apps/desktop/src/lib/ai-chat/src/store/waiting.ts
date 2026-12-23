@@ -14,6 +14,7 @@ export interface Waiting {
 const WHO = 'chats'
 const rows = owed<Waiting & { window: number }>('ai-waiting')
 let written: readonly string[] | null = null
+let last = ''
 const rowsOf = async (window: number) =>
   (await rows.of(WHO)).map((one) => one.value).filter((one) => one.window === window)
 async function ifGone(window: number, mine: number, work: () => Promise<void>): Promise<void> {
@@ -39,7 +40,9 @@ export async function takeWaiting(window: number): Promise<Waiting[]> {
 }
 export async function keepWaiting(window: number, now: readonly Waiting[]): Promise<void> {
   const was = written
-  if (!was) return
+  const words = JSON.stringify(now)
+  if (!was || words === last) return
+  last = words
   const ids = (written = now.map((one) => one.id))
   try {
     await oweTogether([
@@ -47,6 +50,7 @@ export async function keepWaiting(window: number, now: readonly Waiting[]): Prom
       ...now.map((one) => rows.owing(WHO, one.id, () => ({ ...one, window }))),
     ])
   } catch (error) {
+    last = ''
     written = [...new Set([...was, ...written])]
     log('warn', `ai: what waits to be sent could not be kept: ${String(error)}`)
   }
