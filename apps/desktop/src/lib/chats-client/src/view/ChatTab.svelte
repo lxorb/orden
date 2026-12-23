@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chatOf, type Message, type Poll } from '@orden/chats'
+  import { chatOf, type Message } from '@orden/chats'
   import { onDestroy, untrack } from 'svelte'
   import { carriesFiles, closeOnBack, dropOver, filesCarried, isTreeDrag, viewport } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
@@ -241,7 +241,6 @@
         onrows={() => timeline?.focusRows()}
         onescape={() => void timeline?.toBottom()}
         onpicker={(from: HTMLElement, insert: (emoji: string) => void) => pickFor(open, from, insert)}
-        onpoll={(send: (poll: Poll) => void) => (open.polling = send)}
       />
     {/if}
   </div>
@@ -299,13 +298,7 @@
     />
   {/if}
   {#if open.polling}
-    <PollSheet
-      onsend={(poll: Poll) => {
-        open.polling?.(poll)
-        open.polling = null
-      }}
-      onclose={() => (open.polling = null)}
-    />
+    <PollSheet page={open} />
   {/if}
 {/each}
 

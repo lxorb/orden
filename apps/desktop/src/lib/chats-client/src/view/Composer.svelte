@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Member, Poll } from '@orden/chats'
+  import type { Member } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import type * as Kit from '@orden/editor'
   import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.mjs'
@@ -38,7 +38,6 @@
     onrows,
     onescape,
     onpicker,
-    onpoll,
   }: {
     page: ChatPage
     space: string | null
@@ -47,7 +46,6 @@
     onrows?: () => void
     onescape?: () => void
     onpicker: (from: HTMLElement, insert: (emoji: string) => void) => void
-    onpoll?: (send: (poll: Poll) => void) => void
   } = $props()
   const draftKey = $derived(draftKeyOf(page.id, parent))
   let rewriting = $state.raw<Scheduled | null>(null)
@@ -359,12 +357,10 @@
         icon: Paperclip,
         run: () => void chooseFiles({ multiple: true }).then((files) => attachments.add(files)),
       },
-      ...(onpoll && !parent
-        ? [{ label: 'Create poll', icon: ChartColumn, run: () => onpoll((poll) => void page.post('', { poll })) }]
-        : []),
       ...(parent
         ? []
         : [
+            { label: 'Create poll', icon: ChartColumn, run: () => (page.polling = true) },
             {
               label: 'Schedule message',
               icon: Clock,

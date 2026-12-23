@@ -1,4 +1,4 @@
-import type { FileRef, Member, Message, Poll, Post, Who } from '@orden/chats'
+import type { FileRef, Member, Message, Post, Who } from '@orden/chats'
 import { chatLink } from '@orden/chats/links'
 import type { Box } from '../../../chat-kit/src/api'
 import { copyText } from '../../../ui-controls/src/api'
@@ -29,7 +29,7 @@ export class ChatPage {
   flashed = $state<string | null>(null)
   picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
   looking = $state.raw<{ files: FileRef[]; start: number } | null>(null)
-  polling = $state.raw<((poll: Poll) => void) | null>(null)
+  polling = $state(false)
   constructor(id: string) {
     this.id = id
     this.view = store().open(id)

@@ -1,11 +1,18 @@
 <script lang="ts">
-  import type { Poll } from '@orden/chats'
   import { FEWEST_ANSWERS, LONGEST_ANSWER, LONGEST_QUESTION, MOST_ANSWERS } from '@orden/chats/limits'
   import { Sheet } from '../../../ui-controls/src/api'
   import { segmented } from '../../../ui-kit/src/api'
+  import { pollKeyOf } from '../shapes'
+  import type { ChatPage } from './chat.svelte'
   import { stretch } from './when'
 
-  const { onsend, onclose }: { onsend: (poll: Poll) => void; onclose: () => void } = $props()
+  interface Written {
+    question: string
+    answers: string[]
+    several: boolean
+    ends: number | null
+  }
+  const { page }: { page: ChatPage } = $props()
   const HOUR = 60 * 60 * 1000
   const ENDS = [
     { label: stretch(1, 'hour'), after: HOUR },
@@ -14,37 +21,37 @@
     { label: stretch(1, 'week'), after: 7 * 24 * HOUR },
     { label: 'Never', after: null },
   ] as const
-  let question = $state('')
-  const answers = $state<string[]>(['', ''])
-  let several = $state(false)
-  let ends = $state<number | null>(24 * HOUR)
+  const NEW: Written = { question: '', answers: ['', ''], several: false, ends: 24 * HOUR }
+  const UNWRITTEN = JSON.stringify(NEW)
+  const from = $derived(pollKeyOf(page.id))
+  const { question, answers, several, ends } = $derived(JSON.parse(page.drafts.of(from, UNWRITTEN)) as Written)
   const filled = $derived(answers.map((one) => one.trim()).filter(Boolean))
   const ready = $derived(question.trim().length > 0 && filled.length >= FEWEST_ANSWERS)
+  function write(change: Partial<Written>) {
+    page.drafts.keep(from, JSON.stringify({ question, answers, several, ends, ...change }), UNWRITTEN)
+  }
   function typed(index: number, value: string) {
-    answers[index] = value
-    const last = answers.at(-1) ?? ''
-    if (last.trim() && answers.length < MOST_ANSWERS) answers.push('')
+    const next = answers.map((one, at) => (at === index ? value : one))
+    write({ answers: next.at(-1)?.trim() && next.length < MOST_ANSWERS ? [...next, ''] : next })
   }
   function send() {
     if (!ready) return
-    onsend({
-      question: question.trim(),
-      answers: filled,
-      several,
-      ...(ends === null ? {} : { ends: Date.now() + ends }),
-    })
+    const closing = ends === null ? {} : { ends: Date.now() + ends }
+    void page.post('', { poll: { question: question.trim(), answers: filled, several, ...closing }, from })
+    page.polling = false
   }
 </script>
 
-<Sheet open title="Create poll" {onclose}>
+<Sheet open title="Create poll" onclose={() => (page.polling = false)}>
   <div class="poll">
     <!-- svelte-ignore a11y_autofocus -->
     <input
       class="orden-field"
-      bind:value={question}
+      value={question}
       maxlength={LONGEST_QUESTION}
       placeholder="Question"
       aria-label="Question"
+      oninput={(event) => write({ question: event.currentTarget.value })}
       autofocus
     />
     {#each answers as answer, index (index)}
@@ -60,7 +67,7 @@
         }}
       />
     {/each}
-    <button type="button" class="row" role="switch" aria-checked={several} onclick={() => (several = !several)}>
+    <button type="button" class="row" role="switch" aria-checked={several} onclick={() => write({ several: !several })}>
       <span>Several answers</span>
       <span class="orden-switch" class:on={several} aria-hidden="true"></span>
     </button>
@@ -70,7 +77,7 @@
           type="button"
           class:on={ends === one.after}
           aria-pressed={ends === one.after}
-          onclick={() => (ends = one.after)}>{one.label}</button
+          onclick={() => write({ ends: one.after })}>{one.label}</button
         >
       {/each}
     </div>

@@ -189,6 +189,32 @@ test('a drag over an enlarged picture moves it, and only one over a whole pictur
   drag()
   expect(shown()).toBe('b.png')
 })
+test('a poll being written is there again after its sheet closed and the chat was opened anew, until it is sent (lxorb/orden-issues#2560)', async () => {
+  const create = () => {
+    target.querySelector<HTMLElement>('.composer [aria-label="Add"]')?.click()
+    ;(menu.items as { label?: string; run: () => void }[]).find((one) => one.label === 'Create poll')?.run()
+    flushSync()
+  }
+  const fields = () => [...document.querySelectorAll<HTMLInputElement>('.poll input')]
+  const fill = (at: number, words: string) => {
+    const field = fields()[at]
+    if (!field) throw new Error('the poll has no such field')
+    field.value = words
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+  }
+  await vi.waitFor(() => expect(editorText()).toBe(''))
+  create()
+  for (const [at, words] of ['Where?', 'Library', 'Mensa'].entries()) fill(at, words)
+  open()
+  await vi.waitFor(() => expect(editorText()).toBe(''))
+  create()
+  expect(fields().map((one) => one.value)).toEqual(['Where?', 'Library', 'Mensa', ''])
+  document.querySelector<HTMLElement>('.poll .send')?.click()
+  await vi.waitFor(() => expect(target.querySelector('.message .poll')?.textContent).toContain('Mensa'))
+  create()
+  expect(fields().map((one) => one.value)).toEqual(['', '', ''])
+})
 test('two composers of one chat show one draft, which leaves both when either sends it', async () => {
   const [other, there] = [drawn, target]
   drawn = undefined
