@@ -13,7 +13,7 @@ export interface Turning {
   root: string | null
   exists(path: string): Promise<boolean>
   read(path: string): Promise<string | null>
-  write(path: string, text: string, onto: 'any'): Promise<void>
+  make(path: string, text: string): Promise<boolean>
   move(from: string, to: string): Promise<void>
   discard(path: string): Promise<void>
   sizes: Sizes
@@ -24,10 +24,13 @@ export async function asPageNote(pdf: string, how: Turning): Promise<string> {
   const wanted = holder ?? pdf.replace(/\.pdf$/i, '.pages')
   if (!holder && (await how.exists(wanted)) && (await movedIn(pdf, wanted, how))) return wanted
   const sizes = await sized(pdf, how.sizes)
-  const note = holder ?? (await freeNote(wanted, how))
-  const paper = holder ? pdf : paperOf(note)
-  await how.write(note, writeCanvas(pagesFromPdf(nameOf(paper), sizes)), 'any')
-  if (holder) return note
+  const make = (note: string) => how.make(note, writeCanvas(pagesFromPdf(nameOf(paperOf(note)), sizes)))
+  if (holder) {
+    await make(holder)
+    return holder
+  }
+  const note = await madeUnder(wanted, how, make)
+  const paper = paperOf(note)
   try {
     await how.move(pdf, paper)
   } catch (error) {
@@ -94,13 +97,13 @@ function besideIts(text: string, note: string, pdf: string, root: string | null)
   )
 }
 const MOST_TRIED = 1000
-async function freeNote(wanted: string, how: Turning): Promise<string> {
+async function madeUnder(wanted: string, how: Turning, make: (note: string) => Promise<boolean>): Promise<string> {
   const folder = folderOf(wanted)
   const stem = shownName(nameOf(wanted))
   for (let counter = 1; counter <= MOST_TRIED; counter += 1) {
     const name = counter === 1 ? `${stem}.pages` : `${stem} ${String(counter)}.pages`
     const path = folder ? joinPath(folder, name) : name
-    if (!(await how.exists(path)) && !(await how.exists(paperOf(path)))) return path
+    if (!(await how.exists(paperOf(path))) && (await make(path))) return path
   }
   throw new Error(`no name is free for ${wanted}`)
 }

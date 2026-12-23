@@ -1,6 +1,6 @@
 import { lentMoved, pageSizes, warmPdf } from '../../pdf/src/api'
 import { onDisk, readText, removeTaking } from '../../platform/src/api'
-import { writeFile } from '../../file-writes/src/api'
+import { writeIfAbsent } from '../../file-writes/src/api'
 import type { Turning } from './from-pdf'
 
 export function turningIn(root: string | null, move: (from: string, to: string) => Promise<void>): Turning {
@@ -9,7 +9,7 @@ export function turningIn(root: string | null, move: (from: string, to: string) 
     root,
     exists: onDisk,
     read: (path) => readText(path),
-    write: writeFile,
+    make: writeIfAbsent,
     move: async (from, to) => {
       await move(from, to)
       lentMoved(from, to)
