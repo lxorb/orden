@@ -35,7 +35,9 @@ test('an import that breaks off can be tried again, and one that ends after Back
   const shown = mount(ImportStep, { target, intro: false })
   flushSync()
   const press = () => {
-    ;[...target.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Import')?.click()
+    const button = [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Import')
+    if (!button) throw new Error('nothing to press')
+    button.click()
     flushSync()
   }
   press()
