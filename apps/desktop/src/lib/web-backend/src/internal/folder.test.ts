@@ -367,12 +367,14 @@ describe('a folder Orden keeps', () => {
     }
     await one.write('Plan.md', 'first')
     await one.write('Goals.md', 'second')
-    const list = two.list()
-    await vi.waitFor(async () => {
-      answers.shift()?.()
-      expect(await Promise.race([list, null])).not.toBeNull()
+    const listed = vi.fn()
+    void two.list().then((list) => {
+      listed(list.map((named) => named.path))
     })
-    expect((await list).map((named) => named.path)).toEqual(['Goals.md', 'Plan.md'])
+    await vi.waitFor(() => {
+      answers.shift()?.()
+      expect(listed).toHaveBeenCalledWith(['Goals.md', 'Plan.md'])
+    })
   })
   test('a window that takes its turn before word of the last change reaches it reads that change first', async () => {
     const bytes = new MemoryBytes()
