@@ -1,6 +1,6 @@
 use super::link::Store;
 
-const PRODUCT_VERSION: &str = "154.0.0.0";
+const PRODUCT_VERSION: &str = "156.0.0.0";
 const MOST_BYTES: usize = 256 * 1024 * 1024;
 const CONNECTING: std::time::Duration = std::time::Duration::from_secs(20);
 const SILENT: std::time::Duration = std::time::Duration::from_secs(60);

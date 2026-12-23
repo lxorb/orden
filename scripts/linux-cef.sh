@@ -206,9 +206,12 @@ process.stdin.on("end", () => {
     fi
     case "$platform" in
       windows*)
-        for angle in libEGL.dll libGLESv2.dll; do
-          [ -e "$dir/$angle" ] || : >"$dir/$angle"
+        made=$(mktemp -d)
+        rustc --crate-type cdylib --crate-name stand_in -C target-feature=+crt-static -o "$made/stand_in.dll" - </dev/null
+        for named in libEGL.dll libGLESv2.dll dxil.dll; do
+          [ -s "$dir/$named" ] || cp "$made/stand_in.dll" "$dir/$named"
         done
+        rm -rf "$made"
         ;;
       *)
         for angle in libEGL.so libGLESv2.so; do

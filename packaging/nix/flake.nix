@@ -161,18 +161,18 @@
             .${system};
           sha1 =
             {
-              x86_64-linux = "15c91ad767097217b2e82ba8b933fe30b134be69";
-              aarch64-linux = "fa85793519eef199e6b6fa8cc8d6f0eb45c6dac2";
+              x86_64-linux = "0adb813face4ca098f17210fe471b172c2bc1950";
+              aarch64-linux = "a253f6ba3e790be18057f5d89533bac373cde19c";
             }
             .${system};
           cef =
             (pkgs.cef-binary.override {
-              version = "154.0.34";
-              gitRevision = "14c5a08";
-              chromiumVersion = "154.0.8037.98";
+              version = "156.0.31";
+              gitRevision = "e603d97";
+              chromiumVersion = "156.0.8078.100";
               srcHashes = {
-                x86_64-linux = "sha256-6H4sdjBDct0ouJnOtu+ks1P1JwBZTdw1ioI37AfsZJI=";
-                aarch64-linux = "sha256-RZizUOWkNRnbufHHMuixhDM1ctpTJE/1XMBjADw0xeQ=";
+                x86_64-linux = "sha256-psNFLEfzRPnxJccd/J2JZRSbrHyN8eI//YBEKijOG2I=";
+                aarch64-linux = "sha256-bGiYpYoRczugl7W4UK/zgofQ3xfk2bkgnO/0froIfNM=";
               };
             }).overrideAttrs
               (old: {
@@ -184,11 +184,11 @@
               });
           archive = builtins.toJSON {
             type = "minimal";
-            name = "cef_binary_154.0.34+g14c5a08+chromium-154.0.8037.98_${arch}_minimal.tar.bz2";
+            name = "cef_binary_156.0.31+ge603d97+chromium-156.0.8078.100_${arch}_minimal.tar.bz2";
             inherit sha1;
           };
         in
-        pkgs.runCommandCC "cef-distribution-154.0.34" { } ''
+        pkgs.runCommandCC "cef-distribution-156.0.31" { } ''
           mkdir -p $out
           for one in ${cef}/Release/* ${cef}/Resources/*; do
             ln -s "$one" "$out/$(basename "$one")"

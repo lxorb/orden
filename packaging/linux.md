@@ -46,7 +46,7 @@ usr/share/icons/hicolor/{32x32,128x128,256x256@2}/apps/orden.png
 The program is beside the engine it runs on, CEF, in `/usr/share/Orden`, where it finds
 `libcef.so` and Chromium finds its resources; `/usr/bin/orden` is a link to it. The `.rpm`
 is laid out the same way. Two empty files go in beside them as well, `libEGL.so` and
-`libGLESv2.so`: CEF 154 links ANGLE into `libcef.so` and no longer ships the two, and
+`libGLESv2.so`: CEF links ANGLE into `libcef.so` and no longer ships the two, and
 the bundler still copies them by name (see `scripts/linux-cef.sh`). Chromium only loads
 them where ANGLE is not linked in, so they are never opened.
 
