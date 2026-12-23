@@ -89,7 +89,7 @@
   "apps/desktop/src-tauri/crates/web/src/keyboard.rs": 4,
   "apps/desktop/src-tauri/crates/web/src/page_scale.rs": 2,
   "apps/desktop/src-tauri/crates/web/src/pinch.rs": 13,
-  "apps/desktop/src-tauri/crates/web/src/web_cut.rs": 11,
+  "apps/desktop/src-tauri/crates/web/src/web_cut.rs": 10,
   "apps/desktop/src-tauri/crates/web/src/web_follow.rs": 1,
   "apps/desktop/src-tauri/crates/web/src/web_keys.rs": 10,
   "apps/desktop/src-tauri/crates/web/src/web_pass.rs": 1,

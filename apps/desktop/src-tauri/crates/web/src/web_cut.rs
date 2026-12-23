@@ -334,13 +334,13 @@ mod engine {
     use std::sync::{LazyLock, Mutex};
 
     use objc2::encode::{Encoding, RefEncode};
+    use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
-    use objc2::{msg_send, sel};
     use objc2_app_kit::NSView;
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
     use orden_base::Held as _;
-    use orden_system::lights::{adopt, original_of};
+    use orden_system::lights::{adopt, original_of, Answers};
     use tauri::Webview;
 
     use super::{Piece, Shape};
@@ -422,8 +422,7 @@ mod engine {
         let mut all = HELD.held();
         match hollows {
             Some(hollows) => {
-                let hit = hit as extern "C-unwind" fn(_, _, _) -> _;
-                adopt(page, PREFIX, sel!(hitTest:), hit);
+                adopt(page, PREFIX, Answers::HitTest(hit));
                 all.insert(key, hollows);
             }
             None => {

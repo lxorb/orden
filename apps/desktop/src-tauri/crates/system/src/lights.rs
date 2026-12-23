@@ -37,7 +37,7 @@ pub fn hold(window: &tauri::WebviewWindow) {
     }
 }
 #[cfg(target_os = "macos")]
-pub use native::{adopt, original_of};
+pub use native::{adopt, original_of, Answers};
 #[cfg(target_os = "macos")]
 mod native {
     use std::cell::Cell;
@@ -47,9 +47,7 @@ mod native {
 
     use block2::RcBlock;
     use objc2::rc::{Retained, Weak};
-    use objc2::runtime::{
-        AnyClass, AnyObject, ClassBuilder, MethodImplementation, NSObject, ProtocolObject, Sel,
-    };
+    use objc2::runtime::{AnyClass, AnyObject, ClassBuilder, NSObject, ProtocolObject, Sel};
     use objc2::{define_class, msg_send, sel, AllocAnyThread};
     use objc2_app_kit::{
         NSView, NSViewFrameDidChangeNotification, NSWindow, NSWindowButton,
@@ -138,7 +136,7 @@ mod native {
         if !in_this_window || !together {
             return;
         }
-        adopt(&holder, PREFIX, sel!(layout), laid_out as extern "C-unwind" fn(_, _));
+        adopt(&holder, PREFIX, Answers::Layout(laid_out));
         let spots = centred(window, &lights, &holder);
         let height = holder.bounds().size.height;
         PLACING.set(true);
@@ -188,11 +186,13 @@ mod native {
             place(&window);
         }
     }
+    #[derive(Clone, Copy)]
+    pub enum Answers<'a> {
+        Layout(extern "C-unwind" fn(&'a NSView, Sel)),
+        HitTest(extern "C-unwind" fn(&'a NSView, Sel, NSPoint) -> *mut NSView),
+    }
     #[allow(unsafe_code)]
-    pub fn adopt<F>(view: &NSView, prefix: &str, asked: Sel, answer: F)
-    where
-        F: MethodImplementation<Callee = NSView>,
-    {
+    pub fn adopt(view: &NSView, prefix: &str, answers: Answers<'_>) {
         if original_of(view, prefix).is_some() {
             return;
         }
@@ -206,7 +206,12 @@ mod native {
             let Some(mut builder) = ClassBuilder::new(&name, base) else {
                 return;
             };
-            unsafe { builder.add_method(asked, answer) };
+            unsafe {
+                match answers {
+                    Answers::Layout(answer) => builder.add_method(sel!(layout), answer),
+                    Answers::HitTest(answer) => builder.add_method(sel!(hitTest:), answer),
+                }
+            }
             builder.register()
         };
         unsafe {
