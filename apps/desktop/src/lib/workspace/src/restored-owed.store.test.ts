@@ -22,7 +22,7 @@ const tab = (fields: object) => ({
   seenIn: 'disk',
   ...fields,
 })
-const split = (one: object, other: object) => ({
+const split = (one: object, other: object, ...beside: object[]) => ({
   panel: null,
   focused: 'p1',
   frame: {
@@ -31,7 +31,7 @@ const split = (one: object, other: object) => ({
     along: 'row' as const,
     fraction: 0.5,
     sides: [
-      { kind: 'pane' as const, pane: { id: 'p1', active: 0, linked: false, tabs: [one] } },
+      { kind: 'pane' as const, pane: { id: 'p1', active: 0, linked: false, tabs: [one, ...beside] } },
       { kind: 'pane' as const, pane: { id: 'p2', active: 0, linked: false, tabs: [other] } },
     ] as [never, never],
   },
@@ -57,6 +57,27 @@ test('one note in two panes whose file has gone comes back as one draft', async 
   expect(workspace.tabs).toHaveLength(2)
   expect(workspace.tabs[0]?.note).toBe(workspace.tabs[1]?.note)
   expect(workspace.tabs[0]?.path).toBeNull()
+})
+test('files renamed and removed while a layout is read back come back under their names, or not at all', async () => {
+  const at = (name: string) => `${ROOT}/${name}`
+  const clean = (name: string) => tab({ path: at(name), name, doc: '', base: undefined, dirty: false, share: name })
+  for (const name of ['a.md', 'gone.md', 'last.md']) disk.files.set(at(name), name)
+  const get = disk.files.get.bind(disk.files)
+  const reads = vi.spyOn(disk.files, 'get').mockImplementation((path) => {
+    if (path !== at('last.md') || !get(at('gone.md'))) return get(path)
+    disk.files.set(at('b.md'), 'a.md')
+    disk.files.delete(at('a.md'))
+    disk.files.delete(at('gone.md'))
+    void workspace.fileOps.tell({ op: 'moved', from: at('a.md'), to: at('b.md'), kind: 'file', root: ROOT })
+    void workspace.fileOps.tell({ op: 'removed', path: at('gone.md'), kind: 'file', root: ROOT })
+    return get(path)
+  })
+  await workspace.applyLayout(split(clean('a.md'), clean('last.md'), clean('gone.md')), false)
+  reads.mockRestore()
+  expect(workspace.tabs.map((one) => [one.path, one.name, one.doc])).toEqual([
+    [at('b.md'), 'b.md', 'a.md'],
+    [at('last.md'), 'last.md', 'last.md'],
+  ])
 })
 test('a restored tab fetches across for its write, and takes in what the file said since', async () => {
   disk.files.set(PATH, 'base\n')
