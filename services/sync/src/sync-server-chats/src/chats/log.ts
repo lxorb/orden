@@ -144,7 +144,7 @@ export class ChatLog implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     const headers = request.headers
     const ask = (headers.get('x-orden-chat-ask') ?? '') as ChatAsk
-    if (ask === 'erase') return await this.inTurn(() => this.erase())
+    if (ask === 'erase') return await this.inTurn(() => this.followsInTurn(() => this.erase()))
     if (ask === 'open') return openAnswer(this.hasSocketOf(headers.get(OPEN_HEADER) ?? ''))
     if (ask === 'revoke') {
       return await this.inTurn(() => this.revoke(headers.get('x-orden-revoked') ?? '', headers.get('x-orden-role')))

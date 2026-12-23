@@ -1207,6 +1207,20 @@ describe('chats', () => {
           expect(await stored(env, hash)).toBe(200)
         },
       )
+      test('and an erase waits for what follows a post, and leaves nothing behind', async () => {
+        const chat = await newChat()
+        const hash = await picture('writer')
+        const { log, state } = logs.of(chat)
+        let erased: Promise<Response> | undefined
+        env.justBefore(/insert into chat_files/, () => {
+          erased = log.fetch(new Request('https://chats.invalid/', { headers: { 'x-orden-chat-ask': 'erase' } }))
+        })
+        await posted(chat, hash)
+        expect((await erased)?.status).toBe(204)
+        await state.idle()
+        expect(state.db.prepare('select name from sqlite_master').all()).toEqual([])
+        expect(state.alarm).toBeNull()
+      })
       test('and an erase, which cannot say who posted it, notes nothing where two hold it', async () => {
         const chat = await newChat()
         const hash = await picture('owner')
