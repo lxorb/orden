@@ -157,13 +157,13 @@
       ...(kit.writable && (kit.spec.builtin === undefined || views.length > 1) ? [acts.rename] : []),
       ...(kit.writable ? [{ label: 'New view', icon: Plus, run: () => kit.change(addView, 'table') }, acts.copy] : []),
       ...(kit.writable && views.length > 1 ? [acts.remove] : []),
-      ...(kit.file === null && copiesToBase()
+      ...(kit.file === null && copiesToBase(kit.home)
         ? [
             DIVIDER,
             {
               label: 'Copy to a base',
               icon: Database,
-              run: () => void copyToBase(writeBase(base), named),
+              run: () => void copyToBase(writeBase(base), named, kit.home),
             },
           ]
         : []),
