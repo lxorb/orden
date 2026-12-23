@@ -107,6 +107,13 @@ describe('the pane over the crate', () => {
       },
     ])
   })
+  it('says the token of an agent it made though the agents cannot be read after', async () => {
+    const { fake, pane } = await paired()
+    fake.read = () => Promise.reject(new Error('the agents cannot be read just now'))
+    await pane.mint('Nightly backup')
+    expect(pane.minted?.token).toHaveLength(64)
+    expect(pane.error).toBe('the agents cannot be read just now')
+  })
   it('hears a pairing and an agent at work', async () => {
     const { fake, pane } = await paired()
     fake.pair('Claude Code', 1)
