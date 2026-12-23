@@ -110,6 +110,7 @@
     {#if view.renamingMany}
       <ExplorerRenameMany
         {view}
+        {focused}
         paths={view.renamingMany}
         onclose={() => {
           view.renamingMany = null
@@ -120,6 +121,7 @@
     {#if looking}
       <ExplorerLook
         {view}
+        {focused}
         onclose={() => {
           looking = false
           list?.focus()

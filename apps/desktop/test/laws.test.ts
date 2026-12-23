@@ -32,6 +32,18 @@ const ONLY_IN: Law[] = [
       /\b(?:watch|hear|hearSaves|hearIndexed|follow|subscribe)\((?:'[^']*',\s*)?\(?[\w\s,:]*\)?\s*=>[^\n]*\bimport\(/,
   },
   {
+    law: 'a dialog is a layer, but for a page that fills the screen and a popover its composer opens as one',
+    pattern: /^(?![\s\S]*\blayer\()[\s\S]*(?<!\[)role="(?:alert)?dialog"/,
+    only: [
+      'lib/ai-sidebar/src/ModelPicker.svelte',
+      'lib/ai-sidebar/src/Ring.svelte',
+      'lib/onboarding/src/Setup.svelte',
+      'lib/onboarding/src/SetupShell.svelte',
+      'lib/phone/src/TabGrid.svelte',
+      'lib/sign-in/src/SignInScreen.svelte',
+    ],
+  },
+  {
     law: 'the icon sets that are data are reached only through a dynamic import',
     pattern:
       /(?<!import\()'(?:unicode-emoji-json\/|@iconify-json\/|virtual:noto-outlines|lucide-static\/tags|emojilib\/)[^']*'/,

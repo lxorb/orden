@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { message } from '../../../ui-kit/src/api'
+  import { layer, message } from '../../../ui-kit/src/api'
   import { dur, fly } from '../../../platform/src/api'
   import type { Thread } from '../../../ai-providers/src/api'
   import { checkpoints, review, type ReviewPanel } from '../chat-parts'
@@ -55,20 +55,20 @@
       busy = false
     }
   }
-  function back() {
-    if (picked && sheet.turn === null) {
-      lit = Math.max(
-        0,
-        messages.findIndex((one) => one.id === picked),
-      )
-      picked = null
-    } else review.closeRewind()
+  function toList() {
+    lit = Math.max(
+      0,
+      messages.findIndex((one) => one.id === picked),
+    )
+    picked = null
   }
+  const close = () => review.closeRewind()
+  $effect(() => layer(true, close, undefined, null))
+  $effect(() => layer(picked !== null && sheet.turn === null, toList, undefined, null))
   function keys(event: KeyboardEvent) {
     const digit = Number(event.key)
     if (event.key === 'ArrowDown') lit = Math.min(rows - 1, lit + 1)
     else if (event.key === 'ArrowUp') lit = Math.max(0, lit - 1)
-    else if (event.key === 'Escape') back()
     else if (event.key === 'Enter') {
       if (plan) void choose(plan.choices[lit])
       else pick(lit)
@@ -90,7 +90,7 @@
   transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
 >
   {#if plan}
-    <button class="orden-row is-short is-quiet asked" onclick={back}>
+    <button class="orden-row is-short is-quiet asked" onclick={sheet.turn === null ? toList : close}>
       <svg class="back" viewBox="0 0 13 13" aria-hidden="true"><path d="M8 3.2L4.7 6.5 8 9.8" /></svg>
       <span class="orden-row-label">{plan.turn.draft?.text ?? ''}</span>
       {#if plan.changes.length}

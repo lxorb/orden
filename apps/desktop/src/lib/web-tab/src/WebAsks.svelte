@@ -1,13 +1,19 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { dur, fly } from '../../platform/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { plainOrigin } from '@orden/scan/web-address'
   import { asked, type DialogAsked, type PermissionAsked } from './asked.svelte'
   import { ASK_NAMES } from './permissions.svelte'
 
-  const { tab }: { tab: string } = $props()
+  const { tab, focused }: { tab: string; focused: boolean } = $props()
   const dialog = $derived(asked.dialogOf(tab))
   const permission = $derived(dialog ? null : asked.permissionOf(tab))
+  $effect(() => layer(focused && (dialog ?? permission) !== null, refuse, undefined, null))
+  function refuse() {
+    if (dialog) asked.answerDialog(dialog, false)
+    else if (permission) asked.answerPermission(permission, false)
+  }
   let typed = $derived(dialog?.default ?? '')
   let user = $derived(dialog?.default ?? '')
   function siteOf(origin: string | null): string {
@@ -23,13 +29,9 @@
       : { title: 'Leave this page?', ok: 'Leave', no: 'Stay' }
   }
   function dialogKey(event: KeyboardEvent, one: DialogAsked) {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      asked.answerDialog(one, false)
-    } else if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      answer(one)
-    }
+    if (event.key !== 'Enter' || event.shiftKey) return
+    event.preventDefault()
+    answer(one)
   }
   function answer(one: DialogAsked) {
     asked.answerDialog(one, true, typed, user)
@@ -102,9 +104,6 @@
     aria-label={siteOf(one.origin)}
     tabindex="-1"
     use:focusFirst
-    onkeydown={(event) => {
-      if (event.key === 'Escape') asked.answerPermission(one, false)
-    }}
     transition:fly={{ y: -8, duration: dur(140), easing: cubicOut }}
   >
     <p class="title">{siteOf(one.origin)} wants to use your {asksOf(one)}</p>

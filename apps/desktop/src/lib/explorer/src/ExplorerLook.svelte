@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { layer } from '../../ui-kit/src/api'
   import ExplorerPreview from './ExplorerPreview.svelte'
   import type { ExplorerView } from './view.svelte'
 
-  const { view, onclose }: { view: ExplorerView; onclose: () => void } = $props()
+  const { view, focused, onclose }: { view: ExplorerView; focused: boolean; onclose: () => void } = $props()
+  $effect(() => layer(focused, onclose, undefined, null))
   let box = $state<HTMLElement>()
   onMount(() => {
     box?.focus()
@@ -15,7 +17,7 @@
   }
   function onkey(event: KeyboardEvent) {
     const key = event.key
-    if (event.key === 'Escape' || event.key === ' ') onclose()
+    if (key === ' ') onclose()
     else if (key === 'ArrowRight' || key === 'ArrowDown') step(1)
     else if (key === 'ArrowLeft' || key === 'ArrowUp') step(-1)
     else return
