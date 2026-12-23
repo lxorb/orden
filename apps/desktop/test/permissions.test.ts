@@ -28,7 +28,6 @@ const NEEDS: Record<string, string> = {
   scaleFactor: 'core:window:allow-scale-factor',
   close: 'core:window:allow-close',
   destroy: 'core:window:allow-destroy',
-  setTitle: 'core:window:allow-set-title',
 }
 const CRATE = new Set(['onCloseRequested', 'onResized', 'setFullscreen', 'isFullscreen'])
 const FULL_SCREEN = ['core:window:allow-set-fullscreen', 'core:window:allow-is-fullscreen']
