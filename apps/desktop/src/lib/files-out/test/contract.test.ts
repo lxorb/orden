@@ -5,14 +5,14 @@ import {
   claimName,
   deliver,
   fileNameFor,
-  localSources,
   remotePath,
   reveal,
   saveCopy,
   SHEET_POLICY,
+  sheetWith,
   showLabel,
   stemOf,
-  swapSources,
+  wholeSheet,
   zipOf,
 } from '../src/api'
 
@@ -80,15 +80,9 @@ describe('names', () => {
   })
 })
 describe('the writers', () => {
-  test('find the pictures a page reads from disk and leave the web ones alone', () => {
-    expect(
-      localSources('<img src="a.png"><img src="https://orden.so/b.png"><img src="data:image/png;base64,AA">'),
-    ).toEqual(['a.png'])
-  })
-  test('swap the pictures asked for and leave the page alone when none are', () => {
-    const page = '<img src="a.png"><img src="b.png">'
-    expect(swapSources(page, new Map([['a.png', 'data:x']]))).toBe('<img src="data:x"><img src="b.png">')
-    expect(swapSources(page, new Map())).toBe(page)
+  test('write in the pictures of a page that are at hand and leave the others where they are', async () => {
+    const sheet = await sheetWith('<img src="a.png"><img src="https://orden.so/b.png">', () => Promise.resolve(null))
+    expect(await (await wholeSheet(sheet)).text()).toBe('<img src=""><img src="https://orden.so/b.png">')
   })
   test('let a printed sheet show the app assets and run no script', () => {
     expect(SHEET_POLICY).toContain('img-src * data: blob: asset:')

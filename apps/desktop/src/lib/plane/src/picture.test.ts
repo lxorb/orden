@@ -43,11 +43,11 @@ vi.mock('../../link-index/src/api', async () => {
       src.startsWith('/') ? `asset://localhost/${encodeURIComponent(src)}` : imageUrl(src, notePath, source),
   }
 })
-vi.mock('../../files-out/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../files-out/src/api')>()),
-  writtenPdf: () => Promise.resolve(false),
-  print: async (ofFrame: (link: () => string) => Promise<string>) => {
-    world.printed.push(await ofFrame(() => 'blob:here'))
+vi.mock('../../files-out/src/frame', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../files-out/src/frame')>()),
+  printInFrame: (html: string) => {
+    world.printed.push(html)
+    return Promise.resolve()
   },
 }))
 vi.mock('../../modes/src/api', () => {
@@ -70,9 +70,10 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   assetPath: (url: string) =>
     url.startsWith('asset://localhost/') ? decodeURIComponent(url.slice('asset://localhost/'.length)) : null,
   invoke: (command: string, args?: { path?: string }) =>
-    command === 'read_asset'
-      ? Promise.resolve(`data:image/png;base64,${args?.path ?? ''}`)
+    command === 'print_pdf'
+      ? Promise.reject(new Error(`no ${args?.path ?? 'file'}`))
       : Promise.resolve(command === 'pdf_supported' ? world.desktop : null),
+  fileBytes: (path: string) => Promise.resolve(new TextEncoder().encode(path)),
   reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
@@ -238,7 +239,7 @@ describe('a picture of a plane with pictures on it, saved', () => {
     )
     const saved = world.saved[0]
     expect(saved?.type).toBe('image/svg+xml')
-    expect(await saved?.text()).toContain('<img src="data:image/png;base64,pict"')
+    expect(await saved?.text()).toContain(`<img src="data:image/png;base64,${btoa('pict')}"`)
   })
 })
 describe('the colours of a picture leaving the app', () => {
@@ -345,9 +346,9 @@ describe('a picture with its pictures inlined', () => {
       `<svg><image href="a.png"/>${inFoo('<a href="b.md">b</a><img src="c.png"/>')}</svg>`,
       EVERYWHERE,
     )
-    expect(svg).toContain('<image href="data:image/png;base64,a.png"/>')
+    expect(svg).toContain(`<image href="data:image/png;base64,${btoa('a.png')}"/>`)
     expect(svg).toContain('<a href="b.md">b</a>')
-    expect(svg).toContain('<img src="data:image/png;base64,c.png"/>')
+    expect(svg).toContain(`<img src="data:image/png;base64,${btoa('c.png')}"/>`)
   })
   test('leaves alone a picture that is already an address on the network', async () => {
     const svg = `<svg><image href="https://x.test/a.png"/></svg>`
@@ -390,9 +391,9 @@ describe('the sheet a plane of one’s own is printed on', () => {
     expect(dom.querySelector('[data-frame]')?.getAttribute('data-frame')).toBe('https://x.test/page')
     expect(page).not.toContain('frame-src')
   })
-  test('links a picture of the space, not written into the sheet', async () => {
+  test('hands a picture of the space to the printer by its place, not written into the sheet', async () => {
     const page = await printed('<img src="pict" alt="p">')
-    expect(page).toContain('<img src="blob:here" alt="p"')
+    expect(page).toMatch(/<img src="blob:[^"]+" alt="p"/)
     expect(page).not.toContain('data:image')
   })
   test('keeps markup of one’s own, handlers under that policy', async () => {
@@ -550,7 +551,7 @@ describe('a plane drawn for a reach', () => {
     await exportCanvasSvg({ ...drawing, name: 'Board.canvas', trusted: true, reach }, undefined)
     const text = (await world.saved[0]?.text()) ?? ''
     return ['/s/Home/a.png', '/s/Home/b.png', '/s/Home/c.png', '/s/Work/d.png'].filter((one) =>
-      text.includes(`base64,${one}`),
+      text.includes(`base64,${btoa(one)}`),
     )
   }
   test('carries no picture outside the reach, named in a card or placed as a file climbing out of its space', async () => {

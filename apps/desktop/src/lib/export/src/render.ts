@@ -13,7 +13,6 @@ import { attachmentsMissing, busy } from '../../ui-kit/src/api'
 import { asked, invoke, isDesktop } from '../../platform/src/api'
 import { type Fence, prepareNote } from '../../fences/src/api'
 import { titleOf } from './document'
-import { inlinePictures, type Picture } from './pictures'
 import {
   pageCss,
   pageSetupFor,
@@ -23,7 +22,6 @@ import {
   CONTENT_POLICY,
   INLINED_POLICY,
   inlinedOnly,
-  inlineImages,
 } from '../../files-out/src/api'
 import { PANDOC_FORMATS, type PandocFormat } from '../../export-formats/src/api'
 import { paletteCss } from '../../highlight/src/api'
@@ -33,7 +31,6 @@ import { diskPathOf } from '../../web-backend/src/api'
 
 export interface HtmlOptions {
   bare?: boolean
-  resolveImage?: (src: string) => Promise<string | null>
   policy?: string
   pictures?: PictureResolver
   scheme?: Scheme
@@ -115,20 +112,12 @@ ${page}</body>
 </html>
 `
 }
-export async function renderNote(
-  source: string,
-  name: string,
-  options: HtmlOptions = {},
-  pictures?: readonly Picture[],
-): Promise<string> {
+export async function renderNote(source: string, name: string, options: HtmlOptions = {}): Promise<string> {
   const prepared = await prepareNote(source, options.scheme ?? 'light', options.readNote, {
     highlight: !options.bare,
   })
   const built = buildHtml(source, name, { ...options, ...prepared })
-  const html = options.policy === INLINED_POLICY ? inlinedOnly(built) : built
-  if (options.bare) return html
-  if (pictures) return inlinePictures(html, pictures)
-  return options.resolveImage ? inlineImages(html, options.resolveImage) : html
+  return options.policy === INLINED_POLICY ? inlinedOnly(built) : built
 }
 export async function exportPandoc(
   source: string,

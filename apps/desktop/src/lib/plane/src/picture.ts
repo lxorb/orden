@@ -1,22 +1,18 @@
 import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
 import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
-import { decoded, invoke, isDesktop } from '../../platform/src/api'
+import { decoded } from '../../platform/src/api'
 import {
-  assetsOf,
   assetWithin,
   INLINED_POLICY,
   inlinedOnly,
-  chooseTarget,
   deliver,
-  inlineImages,
-  linkedSheet,
-  localSources,
-  print,
+  pdfOut,
+  printSheet,
+  type Sheet,
   SHEET_POLICY,
+  sheetWith,
   wholeSheet,
-  writtenPdf,
-  printingInstead,
 } from '../../files-out/src/api'
 import { type Canvas, type CanvasNode, DEFAULT_INK, type TextAlign } from '@orden/markdown/canvas'
 import { planeBox, shownSize } from './edits'
@@ -309,9 +305,9 @@ export function canvasSvg(
 }
 const PNG_SCALE = 2
 const PNG_MOST = 8000
-async function svgToPng({ width, height }: Box, whole: string | Blob): Promise<Blob | null> {
+async function svgToPng({ width, height }: Box, whole: Blob): Promise<Blob | null> {
   const scale = Math.min(PNG_SCALE, PNG_MOST / Math.max(width, height, 1))
-  const url = URL.createObjectURL(new Blob([whole], { type: 'image/svg+xml' }))
+  const url = URL.createObjectURL(whole)
   try {
     const image = new Image()
     image.decoding = 'sync'
@@ -343,54 +339,37 @@ export interface Drawing {
   trusted: boolean
   reach: Reach
 }
-async function readySvg(drawing: Drawing, palette: Palette, plain = false): Promise<string | Blob> {
-  const { canvas, path, root, trusted, reach } = drawing
-  const svg = canvasSvg(canvas, palette, path, root, plain, trusted, await facesOf(drawing))
-  return wholeSheet(svg, assetWithin(reach))
-}
 export const linkHostsRead = (nodes: readonly CanvasNode[]): Promise<void> =>
   hostsReadFor(nodes.flatMap((node) => (node.type === 'link' ? [node.url] : [])).join(' '))
-async function facesOf(drawing: Drawing): Promise<Faces> {
-  await linkHostsRead(drawing.canvas.nodes)
-  return pdfFaces(drawing.canvas.nodes, { note: drawing.path, root: drawing.root }, drawing.reach)
+async function drawnSheet(drawing: Drawing, palette: Palette, plain = false): Promise<Sheet> {
+  const { canvas, path, root, trusted, reach } = drawing
+  await linkHostsRead(canvas.nodes)
+  const names = new Map<string, string>()
+  const faces = new Map<string, Blob>()
+  for (const [key, face] of await pdfFaces(canvas.nodes, { note: path, root }, reach)) {
+    const name = `face:${String(faces.size)}`
+    names.set(key, name)
+    faces.set(name, new Blob([(await decoded(face)).slice()], { type: 'image/png' }))
+  }
+  return sheetWith(canvasSvg(canvas, palette, path, root, plain, trusted, names), assetWithin(reach), 'space', faces)
 }
 function chosenPalette(drawing: Drawing): Palette {
   const chosen = choices.exportAppearance
   return chosen === 'app' ? drawing.palette : paletteOf(chosen)
 }
-const DRAWN = /(<image\b[^>]*?\bhref=")([^"]*)(")/g
-export async function inlinedSvg(svg: string, reach: Reach): Promise<string> {
-  const fromAsset = assetWithin(reach)
-  try {
-    const drawn = [...svg.matchAll(DRAWN)].map((match) => `<img src="${match[2] ?? ''}">`)
-    const found = await assetsOf(localSources(drawn.join('')), fromAsset)
-    return await inlineImages(
-      svg.replace(
-        DRAWN,
-        (_whole: string, before: string, src: string, after: string) => `${before}${found.get(src) ?? src}${after}`,
-      ),
-      fromAsset,
-    )
-  } catch {
-    return svg
-  }
-}
+export const inlinedSvg = async (svg: string, reach: Reach): Promise<string> =>
+  (await wholeSheet(await sheetWith(svg, assetWithin(reach)))).text()
 export async function exportCanvasSvg(drawing: Drawing, answer: DialogAnswer | undefined) {
-  const whole = await readySvg(drawing, chosenPalette(drawing))
-  return deliver(
-    `${stem(drawing.name)}.svg`,
-    'svg',
-    'SVG',
-    { pieces: new Blob([whole], { type: 'image/svg+xml' }) },
-    answer,
-  )
+  const pieces = await wholeSheet(await drawnSheet(drawing, chosenPalette(drawing)), 'image/svg+xml')
+  return deliver(`${stem(drawing.name)}.svg`, 'svg', 'SVG', { pieces }, answer)
 }
 export async function canvasPng(
   drawing: Drawing,
   palette = chosenPalette(drawing),
 ): Promise<{ blob: Blob; box: Box } | null> {
   const box = framed(drawing.canvas)
-  const blob = await svgToPng(box, await readySvg(drawing, palette, true)).catch(() => null)
+  const whole = await wholeSheet(await drawnSheet(drawing, palette, true), 'image/svg+xml')
+  const blob = await svgToPng(box, whole).catch(() => null)
   return blob ? { blob, box } : null
 }
 export async function exportCanvasPng(drawing: Drawing, answer: DialogAnswer | undefined) {
@@ -401,45 +380,15 @@ export async function exportCanvasPng(drawing: Drawing, answer: DialogAnswer | u
   }
   return deliver(`${stem(drawing.name)}.png`, 'png', 'PNG', { pieces: blob }, answer)
 }
-function sheetOf(drawing: Drawing, faces: Faces, palette: Palette) {
-  const drawn = canvasSvg(drawing.canvas, palette, drawing.path, drawing.root, false, drawing.trusted, faces)
+async function pageSheet(drawing: Drawing, palette: Palette): Promise<Required<Sheet>> {
+  const drawn = await drawnSheet(drawing, palette)
   const reader = drawing.reach === EVERYWHERE
-  const svg = reader ? drawn : inlinedOnly(drawn)
+  const svg = reader ? drawn.html : inlinedOnly(drawn.html)
   const policy = reader ? SHEET_POLICY : INLINED_POLICY
   const { width, height } = framed(drawing.canvas)
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>${escapeAll(stem(drawing.name))}</title><style>@page{size:${width}px ${height}px;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`
-  return { html, page: { width: width / 96, height: height / 96, margin: 0, landscape: false } }
+  return { ...drawn, html, page: { width: width / 96, height: height / 96, margin: 0, landscape: false } }
 }
-async function printSheet(drawing: Drawing, faces: Faces, palette: Palette) {
-  const within = assetWithin(drawing.reach)
-  await print(
-    async (link) => {
-      const links = new Map<string, string>()
-      for (const [key, face] of faces) {
-        const bytes = await decoded(face)
-        links.set(key, link(new Blob([bytes.slice()], { type: 'image/png' })))
-      }
-      return linkedSheet(sheetOf(drawing, links, palette).html, within, link)
-    },
-    async () => {
-      const { html, page } = sheetOf(drawing, faces, palette)
-      return { html: await wholeSheet(html, within), page }
-    },
-  )
-}
-export async function printCanvas(drawing: Drawing) {
-  await printSheet(drawing, await facesOf(drawing), paletteOf('light'))
-}
-export async function exportCanvasPdf(drawing: Drawing, answer: DialogAnswer | undefined) {
-  const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
-  const target = native ? await chooseTarget(drawing.name, 'pdf', 'PDF', answer) : null
-  if (native && !target) return
-  const faces = await facesOf(drawing)
-  if (target) {
-    const { html, page } = sheetOf(drawing, faces, chosenPalette(drawing))
-    const written = await writtenPdf(await wholeSheet(html, assetWithin(drawing.reach)), target, page)
-    if (written !== false) return written ? target : undefined
-  }
-  printingInstead(target, answer)
-  await printSheet(drawing, faces, chosenPalette(drawing))
-}
+export const printCanvas = async (drawing: Drawing) => printSheet(await pageSheet(drawing, paletteOf('light')))
+export const exportCanvasPdf = (drawing: Drawing, answer: DialogAnswer | undefined) =>
+  pdfOut(drawing.name, answer, () => pageSheet(drawing, chosenPalette(drawing)))
