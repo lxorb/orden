@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { fade, LAYER } from '../../platform/src/api'
+  import { layer, overlays } from '../../ui-kit/src/api'
   import Calendar from './Calendar.svelte'
   import { todayIso } from './calendar'
   import { spendClick } from './spent-click'
@@ -27,8 +28,10 @@
     const wide = window.innerWidth - 8
     if (box.right > wide) node.style.left = `${Math.max(8, wide - box.width)}px`
   }
+  $effect(() => layer(true, () => onpick(null)))
   function onkeydown(event: KeyboardEvent) {
-    if (event.key !== 'Escape' && !(event.key === 'Tab' && kind === 'date')) return
+    if (event.key === 'Escape') overlays.escape(event)
+    if (event.key !== 'Tab' || kind !== 'date') return
     event.preventDefault()
     event.stopPropagation()
     onpick(null)
