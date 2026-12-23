@@ -19,7 +19,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     }
     if (command === 'file_there') return Promise.resolve(String(args.path) === '/s/Locked.url')
     if (command === 'write_note') files.set(String(args.path), String(args.content))
-    if (command === 'web_drop') cleared.push(args.store)
+    if (command === 'web_drop') return Promise.resolve(cleared.push(args.store) > 1)
     return Promise.resolve(undefined)
   }),
 }))
@@ -38,11 +38,7 @@ vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('./keep', () => ({ keepNow: () => undefined }))
 vi.mock('./clearing', () => ({ sitesSince: () => [] }))
 let moving = Promise.resolve()
-vi.mock('./pages.svelte', async () => {
-  const { isString, Kept, recordOf } = await import('../../platform/src/api')
-  const given = new Kept('orden:web-data-dropped', (said) => recordOf(said, isString))
-  return { given, pages: { rehouse: () => moving } }
-})
+vi.mock('./pages.svelte', () => ({ pages: { rehouse: () => moving } }))
 const copying = new Set<string>()
 vi.mock('./web-data.svelte', () => ({
   isCopying: (own: string) => copying.has(own),
@@ -65,6 +61,7 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const { showWebData } = await import('./own-data')
+const { sweep } = await import('./dropped')
 const SEPARATE = '[InternetShortcut]\r\nURL=https://mail.example/\r\nTitle=Mail\r\nOrden-Data=0123456789abcdef\r\n'
 async function setGlobal(path: string, until = () => expect(files.get(path)).not.toContain('Orden-Data')) {
   await showWebData(path)
@@ -112,6 +109,35 @@ test('the store a note gave up is written down before its pages move, so an app 
   await setGlobal('/s/A.url')
   expect(cleared).toEqual([])
   expect(localStorage.getItem('orden:web-data-dropped')).toContain('0123456789abcdef')
+})
+test('data a note gave up and names again is kept, though no tab of it is open', async () => {
+  const dropped = () => localStorage.getItem('orden:web-data-dropped')
+  files.set('/s/A.url', SEPARATE)
+  await setGlobal('/s/A.url')
+  expect(cleared).toHaveLength(1)
+  listed.push({ path: '/s/Locked.url', name: 'Locked.url' })
+  await sweep()
+  expect(cleared).toHaveLength(1)
+  expect(dropped()).toContain('/s/A.url')
+  files.set('/s/A.url', SEPARATE)
+  await sweep()
+  expect(cleared).toHaveLength(1)
+  expect(dropped()).toBe('{}')
+  listed.length = 0
+  await setGlobal('/s/A.url')
+  expect(cleared).toHaveLength(2)
+  expect(dropped()).toBe('{}')
+})
+test('data a note gave up waits for a tab that still names it, and is cleared once that tab is gone', async () => {
+  files.set('/s/A.url', SEPARATE)
+  await setGlobal('/s/A.url')
+  tabs.push({ kind: 'web', path: null, apart: '0123456789abcdef', id: 'moved here' })
+  await sweep()
+  expect(cleared).toHaveLength(1)
+  tabs.length = 0
+  await sweep()
+  expect(cleared).toHaveLength(2)
+  expect(localStorage.getItem('orden:web-data-dropped')).toBe('{}')
 })
 test('a note set back to Global leaves a store another listed note still names', async () => {
   files.set('/s/A.url', SEPARATE)
