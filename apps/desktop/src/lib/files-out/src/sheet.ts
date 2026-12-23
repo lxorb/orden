@@ -7,6 +7,7 @@ import {
   foldedPath,
   invoke,
   isDesktop,
+  isKeptPicture,
   isMobile,
   mimeOfPath,
   pictureBytes,
@@ -49,8 +50,7 @@ export const assetWithin =
     reachedAt(reach, foldedPath(assetPath(src) ?? src))
 const PLACED = /(<(?:img|audio|video|source)\b[^>]*?\bsrc="|<image\b[^>]*?\bhref=")([^"]*)(")/g
 const AWAY = /^(?:data:|blob:|https?:|\/\/)/i
-const KEPT = /(?:^|\/)i\/[\da-f]{64}(?:\.\w+)?$/i
-const kept = (src: string): boolean => src.startsWith('blob:') || KEPT.test(src.replace(/[?#].*$/, ''))
+const kept = (src: string): boolean => src.startsWith('blob:') || isKeptPicture(src.replace(/[?#].*$/, ''))
 const away = (src: string): boolean => assetPath(src) === null && AWAY.test(src)
 export async function readPicture(src: string, resolve: Resolve): Promise<Blob | null | undefined> {
   const picture = kept(src) || away(src) ? await pictureBytes(src).catch(() => null) : null

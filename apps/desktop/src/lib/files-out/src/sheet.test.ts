@@ -107,6 +107,13 @@ describe('a page with pictures written whole, for a PDF file', () => {
     await printed(page, work)
     expect(printedPage()).toMatch(/^<img src=""><img src="blob:[^"]+"><img src="">$/)
   })
+  test('reads a file of the space where its resolve finds it, whatever the file is called', async () => {
+    const name = `i/${'ab'.repeat(32)}.png`
+    expect(await written(`<img src="${name}">`, resolve)).toContain(btoa(`/space/${name}`))
+    expect(await written(`<img src="${name}">`, (() => Promise.resolve(null)) as unknown as typeof resolve)).toBe(
+      '<img src="">',
+    )
+  })
   test('is the page as it is when it holds no picture of the space', async () => {
     expect(await written('<p>words</p>', resolve)).toBe('<p>words</p>')
   })
