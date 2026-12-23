@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import {
   answerOf,
   changeOf,
@@ -205,7 +206,7 @@ async function written(db: IDBDatabase, changes: readonly Change[]): Promise<num
       }
     })
   })
-  if (checked.some(unsent)) void keptForGood.ask()
+  if (checked.some(unsent)) unawaited(keptForGood.ask())
   return counts
 }
 function unsent(change: Change): boolean {
