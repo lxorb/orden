@@ -914,6 +914,7 @@ class Workspace {
       const tabs = await this.tabsAlong(
         owed.map(({ draft }) => draft),
         this.panes.focusedId,
+        false,
       )
       for (const [at, tab] of tabs.entries()) {
         if (!tab) continue
@@ -969,7 +970,7 @@ class Workspace {
     for (const tab of made) if (tab.paneId === paneId) tab.paneId = this.panes.focusedId
     return made
   }
-  private async tabsAlong(drafts: Draft[], paneId: string): Promise<(Tab | null)[]> {
+  private async tabsAlong(drafts: Draft[], paneId: string, shown = true): Promise<(Tab | null)[]> {
     return this.opened.arranging(async () => {
       const made: (Tab | null)[] = []
       const tabOf = async (written: Draft): Promise<Tab | null> => {
@@ -1013,7 +1014,7 @@ class Workspace {
             ? await this.opened.opening(at, async () => {
                 open.read = true
                 return draft.dirty
-                  ? this.unwrittenBack(draft)
+                  ? this.unwrittenBack(draft, shown)
                   : this.fromFile(draft.kind, at, draft.name, draft.seenIn, await ahead.noteAhead(at))
               })
             : this.opened.make({
@@ -1029,7 +1030,7 @@ class Workspace {
         if (draft.dirty && draft.path && !open.read && holdsWords(draft.kind)) {
           const back = note
             ? await this.wordsMeet(note, draft)
-            : await this.opened.opening(draft.path, () => this.unwrittenBack(draft))
+            : await this.opened.opening(draft.path, () => this.unwrittenBack(draft, shown))
           return back ? viewOnce(back) : null
         }
         return note ? this.viewOf(note, paneId, draft) : null
@@ -1074,13 +1075,14 @@ class Workspace {
   private spaceIdAt(path: string): string | null {
     return spaceHolding(this.spaces, path)?.id ?? null
   }
-  private async unwrittenBack(draft: Draft): Promise<NoteDoc | null> {
+  private async unwrittenBack(draft: Draft, shown: boolean): Promise<NoteDoc | null> {
     const path = draft.path
     if (path === null) return null
     const { cameBack } = await loadUnwritten()
     const back = await cameBack(
       { ...draft, path },
       {
+        shown,
         read: (one) => readText(one),
         keepVersion,
         spaceOf: (one) => this.spaceIdAt(one),

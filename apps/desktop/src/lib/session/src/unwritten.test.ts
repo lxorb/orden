@@ -20,6 +20,7 @@ function disk(says: string | null, gone = says === null) {
   return {
     keepVersion,
     desk: {
+      shown: true,
       read: () => Promise.resolve(says),
       keepVersion,
       spaceOf: () => 'space-1',
@@ -66,6 +67,23 @@ describe('a tab with unwritten words', () => {
     expect(await cameBack(draft(words), desk)).toMatchObject({ text: words.doc, dirty: true, onDisk: newer })
     expect(keepVersion).toHaveBeenCalledWith('/s/Both.md', newer)
   })
+  test('of a closed tab, where both were rewritten: the file, and the words as a version, or else as a draft', async () => {
+    const newer = 'A note rewritten in another program, start to end, by its person.\n'
+    const { desk, keepVersion } = disk(newer)
+    const closed = { ...desk, shown: false }
+    const words = {
+      base: 'The plan is to ship on Monday, once the review is done and signed.\n',
+      doc: 'Nothing ships at all this week, the whole board has said so twice.\n',
+    }
+    for (const one of [words, { ...words, base: undefined }]) {
+      const came = await cameBack(draft(one), closed)
+      expect(came).toMatchObject({ text: newer, dirty: false })
+      expect(keepVersion.mock.calls).toEqual([['/s/Both.md', words.doc]])
+      keepVersion.mockClear()
+    }
+    keepVersion.mockResolvedValue(false)
+    expect(await cameBack(draft(words), closed)).toMatchObject({ path: null, text: words.doc, dirty: true })
+  })
   test('where the file went on with those words in it: the file, clean', async () => {
     const newer = `${OLD}A PARAGRAPH FROM THE OTHER DEVICE\n`
     expect(await back(newer)).toMatchObject({
@@ -96,12 +114,22 @@ describe('a tab with unwritten words', () => {
       onDisk: BASE,
     })
   })
-  test('a plane does not merge: the newer file stays, and the old words a draft', async () => {
-    const before = '{"nodes":[]}'
-    const { desk } = disk('{"nodes":[2]}')
-    expect(await cameBack(draft({ kind: 'canvas', doc: '{"nodes":[1]}', base: before }), desk)).toEqual({
+  test('a plane keeps what both drew; one card written over in both: the newer file stays, and the words a draft', async () => {
+    const card = (id: string, text: string) => ({ id, type: 'text', text, x: 0, y: 0, width: 200, height: 80 })
+    const plane = (...nodes: object[]) => JSON.stringify({ nodes, edges: [] })
+    const base = plane(card('a', 'one'))
+    const added = await back(plane(card('a', 'one'), card('b', 'theirs')), {
+      kind: 'canvas',
+      base,
+      doc: plane(card('a', 'mine')),
+    })
+    expect(added).toMatchObject({ path: '/s/Both.md', dirty: true })
+    expect(added.text).toContain('mine')
+    expect(added.text).toContain('theirs')
+    const doc = plane(card('a', 'mine'))
+    expect(await back(plane(card('a', 'theirs')), { kind: 'canvas', base, doc })).toEqual({
       path: null,
-      text: '{"nodes":[1]}',
+      text: doc,
       dirty: true,
       onDisk: null,
       home: 'space-1',

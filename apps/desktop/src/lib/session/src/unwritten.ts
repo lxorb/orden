@@ -4,6 +4,7 @@ import { unixLines } from '../../documents/src/api'
 import type { Draft } from './session'
 
 export interface Asks {
+  readonly shown: boolean
   read(path: string): Promise<string | null>
   keepVersion(path: string, text: string): Promise<boolean>
   spaceOf(path: string): string | null
@@ -37,14 +38,21 @@ export async function cameBack(draft: Draft & { path: string }, asks: Asks): Pro
   if (read === null) return base !== null && (await asks.gone(draft.path)) ? asDraft() : onFile(true, base)
   const disk = unixLines(read)
   if (disk === words) return onFile(false, disk)
-  if (base === null || disk === base) {
+  if (disk === base) {
     await asks.keepVersion(draft.path, read)
     return onFile(true, base)
   }
-  if (draft.kind !== 'note') return asDraft()
-  const merged = mergedOver(base, words, disk)
-  if (merged === null && (await asks.keepVersion(draft.path, read))) return onFile(true, disk)
-  return onFile(merged !== disk, disk, merged ?? mergedOn(base, words, disk))
+  const merged = base === null ? null : await bothIn(draft.kind, base, words, disk)
+  if (merged !== null) return onFile(merged !== disk, disk, merged)
+  if (!asks.shown) return (await asks.keepVersion(draft.path, words)) ? onFile(false, disk, disk) : asDraft()
+  if (base !== null && draft.kind !== 'note') return asDraft()
+  const kept = await asks.keepVersion(draft.path, read)
+  if (base === null) return onFile(true, null)
+  return onFile(true, disk, kept ? words : mergedOn(base, words, disk))
+}
+async function bothIn(kind: Draft['kind'], base: string, words: string, disk: string): Promise<string | null> {
+  if (kind === 'note') return mergedOver(base, words, disk)
+  return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, words, disk)
 }
 const AROUND = 40
 export function mergedOver(base: string, words: string, disk: string): string | null {
