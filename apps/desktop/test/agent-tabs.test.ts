@@ -215,6 +215,10 @@ vi.mock('../src/lib/terminal/src/sessions.svelte', () => ({
         running.add(at.id)
       },
       agentBlocked: blocked,
+      ready: (_patience: number, signal: AbortSignal) =>
+        isOnline && online.blocked?.lasting === false
+          ? new Promise((go) => signal.addEventListener('abort', go))
+          : Promise.resolve(),
       agentTyped: (data: string) => blocked()?.why ?? (typeIn(data), null),
     }
   },

@@ -50,10 +50,11 @@ export function remoteShell(host: string): Promise<string | null> {
   }
   return asked
 }
+export const endKept = (key: string): void => void invoke('pty_end', { key }).catch(() => undefined)
 export class PtySource implements Source {
   readonly remote: boolean
   reached: string | null = null
-  fresh = true
+  private spawned: Promise<unknown> | null = null
   constructor(
     readonly id: string,
     private readonly shell: string,
@@ -78,7 +79,7 @@ export class PtySource implements Source {
       else if (typeof message.screen === 'string' && isNumber(message.cols) && isNumber(message.rows))
         said({ screen: message.screen, cols: message.cols, rows: message.rows, restored: null })
     }
-    const spawned = await invoke<unknown>('pty_spawn', {
+    this.spawned = invoke('pty_spawn', {
       id: this.id,
       shell: this.shell,
       folder: this.folder,
@@ -89,7 +90,10 @@ export class PtySource implements Source {
       name: this.name,
       output,
     })
-    this.fresh = !isRecord(spawned) || spawned.fresh !== false
+    await this.spawned
+  }
+  private async parted(command: 'pty_kill' | 'pty_detach'): Promise<void> {
+    await this.spawned?.then(() => invoke(command, { id: this.id })).catch(() => undefined)
   }
   async write(data: string, binary: boolean): Promise<void> {
     await invoke('pty_write', { id: this.id, data, binary }).catch(() => undefined)
@@ -101,10 +105,11 @@ export class PtySource implements Source {
     void invoke('pty_seen', { id: this.id, bytes }).catch(() => undefined)
   }
   end(): void {
-    void invoke('pty_kill', { id: this.id }).catch(() => undefined)
+    if (this.spawned) void this.parted('pty_kill')
+    else endKept(this.key)
   }
   detach(): void {
-    void invoke('pty_detach', { id: this.id }).catch(() => undefined)
+    void this.parted('pty_detach')
   }
   take(): void {
     void invoke('pty_take', { id: this.id }).catch(() => undefined)

@@ -1,27 +1,19 @@
-const running = new Map<string, string>()
-export function ptyOf(tabId: string): string | undefined {
-  return running.get(tabId)
+import type { Source } from './source'
+import type { Session } from './sessions.svelte'
+
+export interface Run {
+  readonly id: string
+  readonly since: number
+  readonly source: Source | null
+  readonly host: string | null
 }
-export function runningTabs(): string[] {
-  return [...running.keys()]
-}
-export function setPty(tabId: string, pty: string | null): void {
-  if (pty === null) running.delete(tabId)
-  else running.set(tabId, pty)
-}
-const live = new Set<string>()
-export function setLive(tabId: string, on: boolean): void {
-  if (on) live.add(tabId)
-  else live.delete(tabId)
-}
-export function shellRunning(tabId: string): boolean {
-  return running.has(tabId) || live.has(tabId)
-}
-const ended = new Set<string>()
-export function setEnded(tabId: string, on: boolean): void {
-  if (on) ended.add(tabId)
-  else ended.delete(tabId)
-}
-export function sessionEnded(tabId: string): boolean {
-  return ended.has(tabId)
-}
+export type Shell =
+  | { is: 'idle'; run: null }
+  | { is: 'starting' | 'running'; run: Run; joining: boolean }
+  | { is: 'exited'; run: Run | null; code: number }
+  | { is: 'away'; run: Run | null }
+  | { is: 'closed'; run: null }
+export const sessions = new Map<string, Session>()
+export const ptyOf = (tabId: string): string | undefined => sessions.get(tabId)?.runningPty
+export const shellRunning = (tabId: string): boolean => sessions.get(tabId)?.current ?? false
+export const sessionEnded = (tabId: string): boolean => sessions.get(tabId)?.finished ?? false

@@ -237,6 +237,13 @@ export class FakeHolder {
     switch (command) {
       case 'pty_held':
         return this.shells.has(String(args.key))
+      case 'pty_end': {
+        const shell = this.running(String(args.key))
+        shell.exit = KILLED
+        this.shells.delete(shell.key)
+        this.told(shell, KILLED)
+        return null
+      }
       case 'pty_spawn':
         return this.spawn(page, args)
       case 'pty_write': {

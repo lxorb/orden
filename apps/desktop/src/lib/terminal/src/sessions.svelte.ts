@@ -65,10 +65,10 @@ import { type Left, pastesItself, promptEnd, reporting, tidied } from './modes'
 import { Front, terminalName } from './naming'
 import { AddressLinks, chosenText } from './links'
 import { asksFirst, cdLine, imageIn, imageKindAt, imageKindOf, linesIn, pasted, spokenPaths } from './paste'
-import { setEnded, setLive, setPty } from './running'
+import { type Run, sessions, type Shell } from './running'
 import { clipboardWrite, type Notice, osc777Notice, osc9Notice } from './signals'
 import { shellName, shells, SIZES, type Way } from './shells.svelte'
-import { type Machine, PtySource, remoteShell, type Said, type Source } from './source'
+import { endKept, type Machine, PtySource, remoteShell, type Said, type Source } from './source'
 import { folderAsked, hostIdOf, hostShell, readSpec, reportedFolder, type Spec, writeSpec } from './spec'
 
 const SCROLLBACK = 5000
@@ -136,21 +136,16 @@ class Session {
   private readonly fitting = new FitAddon()
   private readonly searching = new SearchAddon()
   private readonly serializing = new SerializeAddon()
-  private pty: string | null = null
-  private source: Source | null = null
+  private shell = $state.raw<Shell>({ is: 'idle', run: null })
   readonly online: boolean
   private onlineKey = ''
   private screened = false
   private readonly notes: string[] = []
   private mayType = $state(true)
   private applying = false
-  private relinking = false
+  private relinking = $state(false)
   private relinkSlow: ReturnType<typeof setTimeout> | undefined
-  private heldHost: string | null = null
   private stillHeld = false
-  private detached = false
-  private over = false
-  private startedAt = 0
   private tries = 0
   private retrying: ReturnType<typeof setTimeout> | undefined
   live = $state(true)
@@ -163,8 +158,6 @@ class Session {
   private lastNotice = -Infinity
   private started = 0
   private opened = false
-  private exited = $state<number | null>(null)
-  private joining = $state(false)
   private stirred = -Infinity
   private fellBack = false
   private outgoing: { data: string; binary: boolean }[] = []
@@ -201,13 +194,36 @@ class Session {
       if (this.fit()) this.boxed = size
     })
   })
-  offline = $state(false)
   writer = $state(true)
+  private get pty(): string | null {
+    return this.shell.run?.id ?? null
+  }
+  private get source(): Source | null {
+    return this.shell.run?.source ?? null
+  }
+  private get closed(): boolean {
+    return this.shell.is === 'closed'
+  }
+  get offline(): boolean {
+    return this.shell.is === 'away'
+  }
+  get ended(): boolean {
+    return this.shell.is === 'exited'
+  }
+  get finished(): boolean {
+    return this.online && (this.ended || this.arrival.gone)
+  }
+  get current(): boolean {
+    return this.online ? this.live : this.shell.is === 'running'
+  }
+  get runningPty(): string | undefined {
+    return this.online || this.shell.is !== 'running' ? undefined : this.shell.run.id
+  }
   get status(): Status | null {
     if (this.offline) return { press: 'Reconnect' }
     if (this.online && !this.live) return this.arrival.status
-    if (this.exited !== null) return this.mayType ? { press: 'Restart' } : null
-    return this.joining ? { waiting: 'connecting' } : null
+    if (this.ended) return this.mayType ? { press: 'Restart' } : null
+    return 'joining' in this.shell && this.shell.joining ? { waiting: 'connecting' } : null
   }
   finding = $state(false)
   query = $state('')
@@ -239,8 +255,7 @@ class Session {
     this.echo = this.online
       ? new LocalEcho(
           this.term,
-          () =>
-            this.live && this.mayType && this.front.program === null && this.exited === null && this.resumable === null,
+          () => this.live && this.mayType && this.front.program === null && !this.ended && this.resumable === null,
         )
       : null
     this.term.loadAddon(this.fitting)
@@ -294,10 +309,6 @@ class Session {
     )
     this.watching.observe(this.host)
     this.unwatch = $effect.root(() => {
-      $effect(() => {
-        const on = this.online && this.live
-        untrack(() => setLive(this.tab.id, on))
-      })
       $effect(() => {
         const spec = this.spec()
         const shell = this.tab.name
@@ -487,15 +498,17 @@ class Session {
       return this.onlineKey && shells.restoring ? historyOf(this.place()) : null
     }
     const spec = this.spec()
-    const twin = [...sessions.values()].some((other) => other !== this && other.opened && other.spec().key === spec.key)
-    if (twin || !spec.key) {
+    if (!spec.key || this.twin(spec.key)) {
       const key = identifier()
       if (this.remote) markMade(key)
       this.respec({ ...spec, key })
       return null
     }
     this.stillHeld = await held(spec.key)
-    return shells.restoring && !this.stillHeld && !this.over ? historyOf(this.place()) : null
+    return shells.restoring && !this.stillHeld && !this.closed ? historyOf(this.place()) : null
+  }
+  private twin(key: string): boolean {
+    return [...sessions.values()].some((other) => other !== this && other.opened && other.spec().key === key)
   }
   private replay(history: History | null) {
     const fitted = () => {
@@ -534,14 +547,12 @@ class Session {
     else void this.start()
   }
   private wait() {
-    this.exited = -1
-    this.offline = true
+    this.shell = { is: 'away', run: this.shell.run }
   }
   reconnect() {
     if (this.online) {
       if (!this.drawn) return
       this.source?.end()
-      this.source = null
       void this.start()
       this.focus()
       return
@@ -591,7 +602,8 @@ class Session {
   }
   agentBlocked(): { why: string; lasting: boolean } | null {
     if (!this.online) {
-      return this.pty === null ? { why: 'its shell is not running', lasting: false } : null
+      if (!this.current) return { why: 'its shell is not running', lasting: false }
+      return this.writer ? null : { why: 'it is typed into in another window', lasting: true }
     }
     const holder = this.arrival.holder
     if (holder !== null) {
@@ -605,20 +617,32 @@ class Session {
     if (this.offline || !this.live || this.relinking) {
       return { why: 'it is not connected to its machine', lasting: false }
     }
-    if (this.exited !== null) return { why: 'its shell ended', lasting: false }
+    if (this.ended) return { why: 'its shell ended', lasting: false }
     if (!this.mayType) {
       return { why: "its machine's owner keeps typing in it to themselves", lasting: true }
     }
     return null
   }
-  get current(): boolean {
-    return this.online ? this.live : this.pty !== null
+  ready(patience: number, signal: AbortSignal): Promise<void> {
+    return new Promise((go) => {
+      const done = () => {
+        clearTimeout(late)
+        signal.removeEventListener('abort', done)
+        stop()
+        go()
+      }
+      const late = setTimeout(done, signal.aborted ? 0 : patience)
+      signal.addEventListener('abort', done)
+      const stop = $effect.root(() => {
+        $effect(() => {
+          const blocked = this.agentBlocked()
+          if (blocked === null || blocked.lasting) done()
+        })
+      })
+    })
   }
   get agentHeld(): boolean {
     return this.arrival.holder !== null
-  }
-  get ended(): boolean {
-    return this.exited !== null && !this.offline
   }
   agentTyped(data: string): string | null {
     const blocked = this.agentBlocked()
@@ -634,14 +658,13 @@ class Session {
     return null
   }
   startAgain(): void {
-    if (this.exited === null || this.offline) return
+    if (!this.ended) return
     this.term.write('\r\n')
     if (!this.online) {
       void this.start()
       return
     }
-    this.exited = null
-    setEnded(this.tab.id, false)
+    this.stirs()
     this.source?.again?.()
   }
   detach() {
@@ -683,8 +706,8 @@ class Session {
     }
   }
   get detachable(): boolean {
-    if (this.online || this.pty === null) return false
-    return hostIdOf(this.spec().shell) === null || this.heldHost !== null
+    const { run } = this.shell
+    return !this.online && run !== null && (hostIdOf(this.spec().shell) === null || run.host !== null)
   }
   takeOver() {
     if (this.writer || this.online) return
@@ -692,12 +715,11 @@ class Session {
   }
   detachSession() {
     if (!this.detachable) return
-    this.detached = true
     this.source?.detach?.()
+    this.shell = { is: 'closed', run: null }
     workspace.close(this.tab.id)
   }
   end() {
-    this.over = true
     clearTimeout(this.retrying)
     clearTimeout(this.relinkSlow)
     clearTimeout(this.resting)
@@ -713,15 +735,10 @@ class Session {
     } else {
       shelveHistory(place)
     }
-    if (this.online || this.pty !== null) {
-      if (!this.detached) this.source?.end()
-    } else this.endHeld()
-    this.source = null
-    this.pty = null
+    if (this.source) this.source.end()
+    else if (!this.online && !this.closed && !this.ended) this.endUnseen()
+    this.shell = { is: 'closed', run: null }
     this.arrival.stop()
-    setPty(this.tab.id, null)
-    setLive(this.tab.id, false)
-    setEnded(this.tab.id, false)
     marks.delete(this.tab.id)
     clearTimeout(this.resting)
     this.watching.disconnect()
@@ -729,11 +746,13 @@ class Session {
     this.term.dispose()
     this.host.remove()
   }
-  private endHeld() {
-    const spec = this.spec()
-    const host = hostIdOf(spec.shell)
-    if (host === null || !this.offline || !holds(host) || spec.via || !spec.key) return
-    void invoke('remote_end', { host, key: spec.key }).catch(() => undefined)
+  private endUnseen() {
+    const { shell, key, via } = this.spec()
+    const host = hostIdOf(shell)
+    if (!key || this.twin(key)) return
+    if (host === null || via || this.stillHeld) endKept(key)
+    else if (holds(host) && (this.started > 0 || !madeNow(key)))
+      void invoke('remote_end', { host, key }).catch(() => undefined)
   }
   remember() {
     clearTimeout(this.resting)
@@ -767,14 +786,14 @@ class Session {
   }
   private clear() {
     this.term.write('', () => {
-      if (this.over) return
+      if (this.closed) return
       this.term.clear()
       this.changed = true
       this.remember()
     })
   }
   private printed() {
-    if (this.over) return
+    if (this.closed) return
     this.changed = true
     const now = Date.now()
     this.since ||= now
@@ -782,7 +801,7 @@ class Session {
     this.resting = setTimeout(() => this.remember(), Math.min(QUIET, this.since + FLOOD - now))
   }
   private async start(): Promise<void> {
-    if (this.over) return
+    if (this.closed) return
     this.underneath = null
     this.unmatched = null
     const spec = this.spec()
@@ -793,58 +812,60 @@ class Session {
     this.started += 1
     const id = `${this.tab.id}-${this.started}`
     clearTimeout(this.retrying)
-    this.pty = id
     this.writer = true
-    this.startedAt = Date.now()
-    this.exited = null
-    setEnded(this.tab.id, false)
-    this.joining = this.offline && !this.online
-    this.offline = false
+    const run: Run = { id, since: Date.now(), source: null, host: null }
+    this.shell = { is: 'starting', joining: this.offline && !this.online, run }
     if (this.online) this.arrival.begin()
-    if (!this.online) setPty(this.tab.id, id)
     this.front = new Front(spec.shell.startsWith('wsl:'))
     this.atPrompt = false
     this.named()
-    if (hostIdOf(spec.shell) !== null) await remote.refresh()
-    const source = this.online
-      ? (await import('./online/source')).onlineSource(
-          () => this.tab.path,
-          () => this.tab.doc,
-          {
-            tab: () => this.tab.id,
-            front: () => this.inFront && workspace.activeTabId === this.tab.id,
-            offer: (url) => this.offer(url),
-          },
-        )
-      : this.ptySource(id, this.spec())
-    if (this.pty !== id) {
-      source.end()
-      return
-    }
-    this.source = source
-    const at = { cols: 0, rows: 0 }
-    this.spawning = this.measured.then(() => {
-      Object.assign(at, { cols: this.term.cols, rows: this.term.rows })
-      return source.start(at.cols, at.rows, (what) => this.heard(id, what))
-    })
-    try {
-      await this.spawning
-    } catch {
-      if (this.pty === id) await this.failed(spec)
-      return
-    }
-    if (this.term.cols !== at.cols || this.term.rows !== at.rows) this.sized(this.term.cols, this.term.rows)
+    this.spawning = this.spawn(run).catch(() => (this.pty === id ? this.failed(spec) : undefined))
+    await this.spawning
   }
-  private ptySource(id: string, spec: Spec): PtySource {
-    const host = hostIdOf(spec.shell)
-    this.heldHost = host !== null && holds(host) ? host : null
-    const plain = host !== null && this.heldHost === null
-    return new PtySource(id, spec.shell, spec.folder, this.remote, spec.key || id, plain, spec.name)
+  private async spawn(run: Run): Promise<void> {
+    const { id } = run
+    if (hostIdOf(this.spec().shell) !== null) await remote.refresh()
+    const made = this.online ? { source: await this.onlineSource(), host: null } : this.ptySource(id, this.spec())
+    if (this.shell.is !== 'starting' || this.pty !== id) return
+    this.shell = { ...this.shell, run: { ...run, ...made } }
+    await this.measured
+    if (this.pty !== id) return
+    this.fit()
+    const { cols, rows } = this.term
+    await made.source.start(cols, rows, (what) => this.heard(id, what))
+    if (this.pty !== id) return
+    if (this.shell.is === 'starting') this.shell = { ...this.shell, is: 'running' }
+    if (this.term.cols !== cols || this.term.rows !== rows) this.sized(this.term.cols, this.term.rows)
+  }
+  private async onlineSource(): Promise<Source> {
+    const { onlineSource } = await import('./online/source')
+    return onlineSource(
+      () => this.tab.path,
+      () => this.tab.doc,
+      {
+        tab: () => this.tab.id,
+        front: () => this.inFront && workspace.activeTabId === this.tab.id,
+        offer: (url) => this.offer(url),
+      },
+    )
+  }
+  private ptySource(id: string, spec: Spec): Pick<Run, 'host'> & { source: Source } {
+    const at = hostIdOf(spec.shell)
+    const host = at !== null && holds(at) ? at : null
+    const plain = at !== null && host === null
+    return {
+      host,
+      source: new PtySource(id, spec.shell, spec.folder, this.remote, spec.key || id, plain, spec.name),
+    }
+  }
+  private stirs() {
+    const now = this.shell
+    if (now.is === 'exited' && now.run) this.shell = { is: 'running', joining: false, run: now.run }
+    else if ('joining' in now && now.joining) this.shell = { ...now, joining: false }
   }
   private async failed(spec: Spec) {
-    this.pty = null
-    this.source = null
-    setPty(this.tab.id, null)
+    const failed: Shell = { is: 'idle', run: null }
+    this.shell = failed
     this.broke()
     if (this.remote) {
       this.say(`Could not connect to ${this.tab.shown}`)
@@ -852,6 +873,7 @@ class Session {
       return
     }
     await shells.ask()
+    if (this.shell !== failed) return
     const instead = shells.chosen
     if (!this.fellBack && instead && instead.id !== spec.shell) {
       this.fellBack = true
@@ -860,17 +882,13 @@ class Session {
       void this.start()
       return
     }
-    this.exited = -1
+    this.shell = { is: 'exited', run: null, code: -1 }
     this.say(`Could not start ${this.tab.shown}`)
   }
   private heard(id: string, what: Said) {
     if (id !== this.pty) return
     if (this.online) this.arrival.heard()
-    if ('out' in what || 'screen' in what) {
-      this.joining = false
-      if (this.exited !== null) setEnded(this.tab.id, false)
-      this.exited = null
-    }
+    if ('out' in what || 'screen' in what) this.stirs()
     if ('held' in what || 'refused' in what) this.stirred = Date.now()
     if ('out' in what) {
       const bytes = what.out
@@ -916,7 +934,6 @@ class Session {
       if (this.live) this.say(what.note)
       else this.notes.push(what.note)
     } else if (this.online && (!this.live || what.gone === true)) {
-      if (what.gone === true) setEnded(this.tab.id, true)
       this.live = false
       this.arrival.fail(what.refused, what.gone === true)
     } else {
@@ -1024,18 +1041,16 @@ class Session {
     this.term.write(tidied(this.left(), true, false))
   }
   private exitedWith(code: number) {
+    const { run } = this.shell
+    this.shell = { is: 'exited', run: this.online ? run : null, code }
     if (this.online) {
-      setEnded(this.tab.id, true)
       this.front = new Front(false)
       this.named()
-      this.exited = code
       this.broke()
       this.say(`Exited with code ${code}`)
       return
     }
-    this.pty = null
     this.writer = true
-    setPty(this.tab.id, null)
     this.giveBack()
     this.front = new Front(false)
     this.named()
@@ -1044,9 +1059,9 @@ class Session {
       return
     }
     this.broke()
-    const host = this.heldHost
-    if (host !== null) {
-      const lasted = Date.now() - this.startedAt > CONNECTED_AFTER
+    if (run && run.host !== null) {
+      const { host, since } = run
+      const lasted = Date.now() - since > CONNECTED_AFTER
       if (lasted) this.tries = 0
       if (code === 255 && (lasted || this.tries > 0)) {
         this.reconnectSoon(host)
@@ -1054,7 +1069,6 @@ class Session {
       }
       if (code !== 255 && !lasted) {
         markPlain(host)
-        this.heldHost = null
         this.say(`${this.tab.shown} has no tmux, so this session is not persistent`)
         void this.start()
         return
@@ -1064,7 +1078,6 @@ class Session {
       this.wait()
       return
     }
-    this.exited = code
     this.say(`Exited with code ${code}`)
   }
   private reconnectSoon(host: string) {
@@ -1119,7 +1132,7 @@ class Session {
       return
     }
     this.resumable = null
-    if (this.exited !== null) {
+    if (this.ended) {
       if (this.entered(data)) this.startAgain()
       return
     }
@@ -1131,8 +1144,9 @@ class Session {
   private async send() {
     if (this.sending) return
     this.sending = true
-    await this.spawning.catch(() => undefined)
-    while (this.outgoing.length && this.pty !== null && this.source && !this.relinking) {
+    let seen: unknown
+    while (seen !== this.spawning) await (seen = this.spawning)
+    while (this.outgoing.length && this.source && !this.relinking) {
       const binary = this.outgoing[0]?.binary ?? false
       let end = 1
       while (this.outgoing[end]?.binary === binary) end++
@@ -1146,8 +1160,7 @@ class Session {
     this.sending = false
   }
   private sized(cols: number, rows: number) {
-    if (this.applying) return
-    if (this.pty !== null) this.source?.resize(cols, rows)
+    if (!this.applying && this.shell.is !== 'starting') this.source?.resize(cols, rows)
   }
   private async lookWhere() {
     const source = this.source
@@ -1460,8 +1473,6 @@ function placeOf(tab: Tab): Place {
 const keepsHistory = (tab: Tab) => tab.kind === 'terminal' && !isOnlineTab(tab)
 const REPORTS = /^(?:[IO]|<[\d;]*[Mm]|\d+;\d+R|[?>][\d;]*c)$/
 const notTyped = (data: string) => data.startsWith('\x1b[') && REPORTS.test(data.slice(2))
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a registry of screens; nothing renders from it
-const sessions = new Map<string, Session>()
 export async function usageOfTab(tab: Tab): Promise<Usage | null> {
   return (await sessions.get(tab.id)?.usage()) ?? null
 }

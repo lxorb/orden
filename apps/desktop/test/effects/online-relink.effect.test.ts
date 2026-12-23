@@ -122,6 +122,7 @@ Object.defineProperty(document, 'fonts', {
 })
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
+const { sessionEnded, shellRunning } = await import('../../src/lib/terminal/src/running')
 const { openTerm } = await import('../../src/lib/terminal/src/online/open')
 const { statusLine } = await import('../../src/lib/terminal/src/online/arrival.svelte')
 let place: HTMLElement
@@ -224,6 +225,18 @@ test('a shell that ended offers Restart, until it prints again, whoever started 
   expect(line(session)).toBeNull()
   typing?.('ls')
   await vi.waitFor(() => expect(sent).toEqual(['ls']))
+})
+test('a session is ended once its shell exits or its machine says it is gone, and not while it runs', async () => {
+  const session = await live()
+  const { id } = session.tab
+  const states = () => [shellRunning(id), sessionEnded(id)]
+  expect(states()).toEqual([true, false])
+  said?.({ exit: 0 })
+  expect(states()).toEqual([true, true])
+  said?.({ out: new Uint8Array([36]) })
+  expect(states()).toEqual([true, false])
+  said?.({ refused: 'This terminal is gone', gone: true })
+  expect(states()).toEqual([false, true])
 })
 test('a shell that ended offers no Restart to somebody who may only watch', async () => {
   const session = await live()

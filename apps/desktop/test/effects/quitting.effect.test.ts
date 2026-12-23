@@ -13,13 +13,13 @@ vi.mock('../../src/lib/platform/src/api', async (actual) => ({
   },
 }))
 const { quitAsked, holdToQuit, holding } = await import('../../src/lib/quitting/src/api')
-const { setPty } = await import('../../src/lib/terminal/src/running')
+const { sessions } = await import('../../src/lib/terminal/src/running')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 type Tab = import('../../src/lib/workspace/src/api').Tab
 
 test('a quit goes on at once, with a busy terminal open and nothing asked', async () => {
   const was = workspace.tabs
-  setPty('a', 'pty-a')
+  sessions.set('a', { runningPty: 'pty-a' } as never)
   workspace.tabs = [{ id: 'a', kind: 'terminal', paneId: 'p', shown: 'claude', doc: '{}' } as unknown as Tab]
   try {
     await quitAsked()
@@ -27,7 +27,7 @@ test('a quit goes on at once, with a busy terminal open and nothing asked', asyn
     expect(asked).toEqual(['quit_confirmed'])
     expect(document.querySelector('[role="alertdialog"]')).toBe(null)
   } finally {
-    setPty('a', null)
+    sessions.delete('a')
     workspace.tabs = was
   }
 })

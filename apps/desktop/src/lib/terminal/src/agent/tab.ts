@@ -41,12 +41,19 @@ function running(tab: Tab): boolean {
   return shellRunning(tab.id)
 }
 const CONNECTING = 60_000
-async function readyOf(session: Session, patience: number, signal?: AbortSignal): Promise<void> {
-  const until = Date.now() + patience
-  for (;;) {
-    const blocked = session.agentBlocked()
-    if (blocked === null || blocked.lasting || Date.now() >= until || signal?.aborted) return
-    await new Promise((go) => setTimeout(go, 50))
+async function readied(session: Session, signal: AbortSignal): Promise<void> {
+  const patience = session.online ? CONNECTING : STARTING
+  if (session.host.isConnected) return session.ready(patience, signal)
+  const holder = document.createElement('div')
+  holder.style.cssText = OFF_SCREEN
+  holder.setAttribute('aria-hidden', 'true')
+  document.body.append(holder)
+  try {
+    await session.attach(holder, false)
+    await session.ready(patience, signal)
+  } finally {
+    if (session.host.parentElement === holder) session.detach()
+    holder.remove()
   }
 }
 function refusedFor(tab: Tab, session: Session): Refused {
@@ -57,24 +64,12 @@ function refusedFor(tab: Tab, session: Session): Refused {
   }
   return new Refused('failed', why)
 }
-async function startingOf(tab: Tab, signal?: AbortSignal): Promise<void> {
-  const until = Date.now() + STARTING
-  while (!running(tab) && Date.now() < until && !signal?.aborted) {
-    await new Promise((go) => setTimeout(go, 50))
-  }
-}
 async function started(tab: Tab, signal: AbortSignal): Promise<Session> {
   const session = await sessionFor(tab)
   if (session.agentBlocked() === null) return session
-  if (session.online) {
-    if (session.ended) session.startAgain()
-    else if (!session.host.isConnected) await startedOffScreen(session, signal)
-  } else if (session.host.isConnected) {
-    if (session.ended) session.startAgain()
-    else session.reconnect()
-  } else await startedOffScreen(session, signal)
-  await startingOf(tab, signal)
-  await readyOf(session, session.online ? CONNECTING : 0, signal)
+  if (session.ended) session.startAgain()
+  else if (!session.online && session.host.isConnected) session.reconnect()
+  await readied(session, signal)
   if (signal.aborted) throw stopRefused(`${tab.shown}: typed nothing`)
   if (session.agentBlocked() !== null) throw refusedFor(tab, session)
   await atPrompt(session.term, signal)
@@ -88,19 +83,6 @@ async function atPrompt(term: Session['term'], signal: AbortSignal): Promise<voi
   const until = Date.now() + PROMPT_WAIT
   do await quiet(term, until - Date.now(), READY_QUIET, READY_QUIET, signal)
   while (!linesOf(term.buffer.active, 0, 1).text.trim() && Date.now() < until && !signal.aborted)
-}
-async function startedOffScreen(session: Session, signal?: AbortSignal): Promise<void> {
-  const holder = document.createElement('div')
-  holder.style.cssText = OFF_SCREEN
-  holder.setAttribute('aria-hidden', 'true')
-  document.body.append(holder)
-  try {
-    await session.attach(holder, false)
-    await startingOf(session.tab, signal)
-  } finally {
-    if (session.host.parentElement === holder) session.detach()
-    holder.remove()
-  }
 }
 function unlocked(tab: Tab): void {
   if (tab.path === null || protection.agentsMay(tab.path)) return
@@ -120,8 +102,7 @@ export async function readTerminal(call: Call): Promise<AgentAnswer> {
     const halting = await stopSignal(call)
     try {
       const session = await sessionFor(tab)
-      if (!session.host.isConnected) await startedOffScreen(session, halting.signal)
-      await readyOf(session, CONNECTING, halting.signal)
+      await readied(session, halting.signal)
       if (halted(halting.signal)) throw stopRefused(`${tab.shown}: read nothing`)
       return screenOf(tab, session, most)
     } finally {
