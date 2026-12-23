@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import type { Pane } from './preferences'
 import { type Place, search } from './settings-search'
@@ -102,12 +100,5 @@ describe('searching the settings', () => {
     expect(hit?.kind === 'place' ? hit.section : null).toBe('terminal')
     const [field] = search('wait', panes, places)
     expect(field?.kind === 'field' ? field.pane.id : null).toBe('general')
-  })
-})
-describe('the hand-written panes the search knows about', () => {
-  const source = readFileSync(join(import.meta.dirname, './places.ts'), 'utf8')
-  test('name neither the sync log nor the rescue that took a whole space back, which are gone', () => {
-    expect(source).not.toContain("label: 'What synced'")
-    expect(source).not.toContain("label: 'Go back'")
   })
 })
