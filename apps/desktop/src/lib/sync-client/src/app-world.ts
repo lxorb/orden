@@ -32,7 +32,7 @@ import { invoke, isDesktop, isNative, joinPath, platform } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
 import { type Read, type SyncSignIn, wasOf } from '@orden/contracts'
-import type { Disk, FileKind, World } from './world'
+import { ChangedSince, type Disk, type FileKind, type World } from './world'
 
 export interface Telling {
   holdingWrites(from: string, run: () => Promise<void>, stalled: () => Promise<void>): Promise<void>
@@ -114,6 +114,16 @@ function diskOf(telling: Telling): Disk {
         path,
         () => answered([path], () => removedOver(path, was, to, { alone: true, arrived: true })),
         (binned) => (binned ? telling.gone(path, kind, binned.id) : telling.gone(path, kind)),
+      )
+    },
+    async rmdir(path) {
+      await acting(
+        path,
+        async () => {
+          const left = await answered([path], () => invoke<'filled' | null>('remove_empty_folder', { path }))
+          if (left === 'filled') throw new ChangedSince(path)
+        },
+        () => telling.gone(path, 'folder'),
       )
     },
     async mkdir(path) {

@@ -135,6 +135,13 @@ export class MemoryDisk implements Disk {
       else this.removeNow(at)
     })
   }
+  rmdir(path: string): Promise<void> {
+    return settled(() => {
+      const at = this.found(path) ?? path
+      if (this.all().some((one) => one.startsWith(`${at}/`))) throw new ChangedSince(path)
+      this.removeNow(at)
+    })
+  }
   private removeNow(path: string) {
     const at = this.found(path) ?? path
     const inside = (one: string) => one === at || one.startsWith(`${at}/`)
