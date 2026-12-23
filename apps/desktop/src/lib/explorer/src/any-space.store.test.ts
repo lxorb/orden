@@ -36,7 +36,7 @@ vi.stubGlobal('window', {
 })
 vi.stubGlobal('localStorage', memoryStorage())
 const { fileClipboard, notices, workspace } = await import('../../workspace/src/api')
-const { carry, trash } = await import('./changes')
+const { carry, trash } = await import('./api')
 const { modes } = await import('../../modes/src/api')
 const { failed } = await notices()
 modes.set('confirmCopy', false)

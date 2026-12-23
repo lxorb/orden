@@ -11,7 +11,7 @@ vi.mock('@tauri-apps/api/event', () => ({
   },
 }))
 vi.mock('./commands', async (original) => ({
-  ...(await original<typeof import('./commands')>()),
+  ...(await original<object>()),
   cancelJob: () => Promise.resolve(),
   searchBelow: (job: string) => {
     ears.heard?.({

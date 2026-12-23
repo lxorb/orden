@@ -9,7 +9,7 @@ import { idle, settle } from '../../../../test/effects/settle'
 type Heard = (event: { payload: unknown }) => void
 const ears = vi.hoisted(() => ({ heard: new Map<string, Heard>() }))
 vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+  ...(await original<object>()),
   isDesktop: true,
   invoke: () => Promise.resolve(),
 }))
