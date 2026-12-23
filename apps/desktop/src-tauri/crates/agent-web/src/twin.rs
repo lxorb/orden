@@ -1,4 +1,3 @@
-use orden_base::Held as _;
 use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 
@@ -21,7 +20,7 @@ const KEPT: [&str; 11] = [
 pub fn carry(app: &AppHandle, reader: Option<&str>, twin: &View) {
     let said = crate::tabs::bare(app, reader).and_then(|source| {
         let read = cdp::call(&source, "Network.getAllCookies", &json!({}));
-        crate::tabs::let_go_of_bare(app, &source);
+        crate::tabs::let_go(app, &source.label());
         read
     });
     let written = said.and_then(|answer| {
@@ -32,9 +31,8 @@ pub fn carry(app: &AppHandle, reader: Option<&str>, twin: &View) {
         cdp::call(twin, "Network.setCookies", &json!({ "cookies": cookies })).map(|_| ())
     });
     if let Err(why) = written {
-        cdp::heard(&twin.label())
-            .held()
-            .say("warning", format!("Orden could not hand this page the reader's logins: {why}"));
+        let why = format!("Orden could not hand this page the reader's logins: {why}");
+        crate::quiet::say(&twin.label(), "warning", why);
     }
 }
 fn settable(answer: &Value) -> Vec<Value> {

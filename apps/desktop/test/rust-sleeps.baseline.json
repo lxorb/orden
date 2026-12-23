@@ -1,6 +1,5 @@
 {
-  "apps/desktop/src-tauri/crates/agent-web/src/browser.rs": 1,
-  "apps/desktop/src-tauri/crates/agent-web/src/page.rs": 5,
+  "apps/desktop/src-tauri/crates/agent-web/src/page.rs": 4,
   "apps/desktop/src-tauri/crates/agent-web/src/tabs.rs": 1,
   "apps/desktop/src-tauri/crates/agents/src/endpoint.rs": 1,
   "apps/desktop/src-tauri/crates/agents/src/lib.rs": 1,
@@ -55,6 +54,5 @@
   "apps/desktop/src-tauri/crates/web/src/web_steady.rs": 1,
   "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/cef_impl/request_context.rs": 1,
   "apps/desktop/src-tauri/linux/tauri-runtime-cef/src/runtime.rs": 1,
-  "apps/desktop/src-tauri/src/appearance.rs": 1,
-  "apps/desktop/src-tauri/src/engine/windowless.rs": 1
+  "apps/desktop/src-tauri/src/appearance.rs": 1
 }

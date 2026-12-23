@@ -63,8 +63,14 @@ pub fn end_thread(app: &AppHandle, thread: &str) {
     }
     tell(app, Event::Ended { thread: thread.to_owned() });
 }
+fn turn(change: impl FnOnce(&mut Turns)) {
+    TURNS.change(change);
+    if let Some(host) = crate::host() {
+        (host.turned)();
+    }
+}
 pub fn ended(thread: &str) {
-    TURNS.change(|turns| turns.of(thread).ended += 1);
+    turn(|turns| turns.of(thread).ended += 1);
     crate::process::end_thread(thread);
 }
 pub fn stopped() -> bool {
@@ -87,7 +93,7 @@ pub fn quitting() {
     crate::process::end_for_good();
 }
 pub fn stop(app: &AppHandle) -> bool {
-    TURNS.change(|turns| turns.all += 1);
+    turn(|turns| turns.all += 1);
     let again = STOPPED.swap(true, Ordering::SeqCst);
     crate::process::end_all(None);
     if again {

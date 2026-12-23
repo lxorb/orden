@@ -1,16 +1,17 @@
+use orden_base::watched::Watched;
 use orden_base::Held as _;
-use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex, Weak};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tauri::AppHandle;
 
-use crate::cdp::{self, Answered};
-use orden_agents::verbs::{Dialog, Download, DownloadState};
+use crate::cdp::{self, Answered, Heard};
+use orden_agents::verbs::{Dialog, DialogKind, Download, DownloadState};
 
-pub const DIALOG_PATIENCE: Duration = Duration::from_secs(30);
+const DIALOG_PATIENCE: Duration = Duration::from_secs(30);
 pub const MOST_DOWNLOAD: i64 = 500 * 1024 * 1024;
 pub const STUBS: &str = r"(() => {
   const nothing = () => undefined
@@ -19,16 +20,12 @@ pub const STUBS: &str = r"(() => {
     try { if (kind && kind.prototype.showPicker) Object.defineProperty(kind.prototype, 'showPicker', { value: nothing, writable: false, configurable: false }) } catch (_) {}
   }
 })()";
-struct Held {
+pub(crate) struct Asks {
+    number: u64,
     dialog: Dialog,
     since: Instant,
+    answer: Box<dyn FnOnce(Said) + Send>,
 }
-#[derive(Default)]
-struct Dialogs {
-    held: HashMap<String, Held>,
-    asked: Vec<(String, Weak<Answered>)>,
-}
-static DIALOGS: LazyLock<Mutex<Dialogs>> = LazyLock::new(Mutex::default);
 static DOWNLOADS: Mutex<Vec<(String, Download)>> = Mutex::new(Vec::new());
 #[derive(Clone, Debug, Default)]
 pub struct Said {
@@ -65,45 +62,58 @@ impl Said {
         }
     }
 }
-pub static NUMBER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 #[derive(Clone)]
 pub struct Owner {
     pub agent: String,
     pub tab: String,
     pub label: String,
 }
-pub fn dialog_of(label: &str) -> Option<Dialog> {
-    DIALOGS.held().held.get(label).map(|held| Dialog {
-        open_ms: orden_base::clock::millis(held.since.elapsed()),
-        ..held.dialog.clone()
-    })
+pub fn dialog_of(label: &str) -> Option<(u64, Dialog)> {
+    let page = cdp::known(label)?;
+    let heard = page.seen();
+    let held = heard.dialog.as_ref()?;
+    let open_ms = orden_base::clock::millis(held.since.elapsed());
+    Some((held.number, Dialog { open_ms, ..held.dialog.clone() }))
 }
-pub fn answer_dialog(label: &str, said: Said) -> Result<(), String> {
-    if dialog_of(label).is_none() {
-        return Err("the page is holding no dialog".into());
-    }
-    (crate::engines::pages()?.page)(label).ok_or("the page has closed")?.answer_dialog(said);
+pub fn answer_dialog(page: &Watched<Heard>, number: u64, said: Said) -> Result<(), String> {
+    let held = page.change(|heard| heard.dialog.take_if(|one| one.number == number));
+    (held.ok_or("the page is holding no dialog")?.answer)(said);
     Ok(())
 }
-pub fn hold(label: &str, dialog: Dialog) {
-    let mut dialogs = DIALOGS.held();
-    dialogs.held.insert(label.to_string(), Held { dialog, since: Instant::now() });
-    let asked = dialogs.asked.iter().filter(|(of, _)| of == label);
-    asked.filter_map(|(_, answered)| answered.upgrade()).for_each(|one| nothing(&one));
+pub fn hold(label: &str, dialog: Dialog, answer: impl FnOnce(Said) + Send + 'static) {
+    static NUMBER: AtomicU64 = AtomicU64::new(1);
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+    let late = Said::only(dialog.kind == DialogKind::Alert);
+    let held = Asks { number, dialog, since: Instant::now(), answer: Box::new(answer) };
+    let page = cdp::heard(label);
+    let before = page.change(|heard| {
+        heard.asked.iter().filter_map(Weak::upgrade).for_each(|one| nothing(&one));
+        heard.dialog.replace(held)
+    });
+    if let Some(before) = before {
+        (before.answer)(Said::only(false));
+    }
+    orden_base::lane::aside(move || {
+        page.until(DIALOG_PATIENCE, |heard| {
+            heard.dialog.as_ref().is_none_or(|one| one.number != number)
+        });
+        let _ = answer_dialog(&page, number, late);
+    });
 }
 pub fn answers_too(label: &str, answered: &Arc<Answered>) {
-    let mut dialogs = DIALOGS.held();
-    dialogs.asked.retain(|(_, one)| one.strong_count() > 0);
-    dialogs.asked.push((label.to_string(), Arc::downgrade(answered)));
-    if dialogs.held.contains_key(label) {
-        nothing(answered);
-    }
+    cdp::heard(label).change(|heard| {
+        heard.asked.retain(|one| one.strong_count() > 0);
+        heard.asked.push(Arc::downgrade(answered));
+        if heard.dialog.is_some() {
+            nothing(answered);
+        }
+    });
 }
 fn nothing(answered: &Answered) {
     let _ = answered.try_send(Ok(Value::Null));
 }
 pub fn release(label: &str) {
-    DIALOGS.held().held.remove(label);
+    drop(cdp::known(label).and_then(|page| page.change(|heard| heard.dialog.take())));
 }
 pub fn destination(app: &AppHandle, agent: &str, suggested: &str) -> Option<PathBuf> {
     let name = std::path::Path::new(suggested)
@@ -169,19 +179,44 @@ pub fn certificates<'a>(offered: impl IntoIterator<Item = &'a str>) -> String {
     }
 }
 pub fn say(label: &str, level: &str, text: String) {
-    cdp::heard(label).held().say(level, text);
-}
-pub fn forget(app: &AppHandle, label: &str) {
-    release(label);
-    let _ = app;
+    cdp::heard(label).change(|heard| heard.say(level, text));
 }
 #[cfg(test)]
 mod tests {
-    use super::{answers_too, certificates, hold, release, signing_in, Said, STUBS};
+    use super::{answer_dialog, answers_too, certificates, dialog_of, hold};
+    use super::{release, signing_in, Said, STUBS};
     use orden_agents::verbs::{AnswerDialog, Dialog, DialogKind};
     use serde_json::Value;
     use std::sync::{mpsc::sync_channel, Arc};
 
+    fn alert(message: &str) -> Dialog {
+        Dialog {
+            kind: DialogKind::Alert,
+            message: message.into(),
+            default_text: None,
+            url: String::new(),
+            open_ms: 0,
+        }
+    }
+    #[test]
+    fn an_answer_reaches_the_dialog_it_was_meant_for_and_no_later_one() {
+        let (said, heard) = sync_channel(4);
+        let answers = |name: &'static str| {
+            let said = said.clone();
+            move |answer: Said| said.send((name, answer.accept)).expect("the test")
+        };
+        let page = crate::cdp::heard("answered");
+        hold("answered", alert("one"), answers("one"));
+        let (one, _) = dialog_of("answered").expect("held");
+        hold("answered", alert("two"), answers("two"));
+        assert_eq!(heard.try_recv(), Ok(("one", false)));
+        assert!(answer_dialog(&page, one, Said::only(true)).is_err());
+        let (two, dialog) = dialog_of("answered").expect("held");
+        assert_eq!(dialog.message, "two");
+        assert!(answer_dialog(&page, two, Said::only(true)).is_ok());
+        assert_eq!(heard.try_recv(), Ok(("two", true)));
+        assert!(dialog_of("answered").is_none());
+    }
     #[test]
     fn a_dialog_answers_every_call_its_page_is_asked_before_and_while_it_is_held() {
         let ask = |label: &str| {
@@ -192,14 +227,7 @@ mod tests {
         };
         let (before, other) = (ask("held"), ask("other"));
         assert!(before.1.try_recv().is_err());
-        let dialog = Dialog {
-            kind: DialogKind::Alert,
-            message: "Hello".into(),
-            default_text: None,
-            url: String::new(),
-            open_ms: 0,
-        };
-        hold("held", dialog);
+        hold("held", alert("Hello"), |_| ());
         assert_eq!(before.1.try_recv(), Ok(Ok(Value::Null)));
         assert_eq!(ask("held").1.try_recv(), Ok(Ok(Value::Null)));
         assert!(other.1.try_recv().is_err());

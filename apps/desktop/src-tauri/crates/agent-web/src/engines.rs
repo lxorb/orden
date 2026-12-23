@@ -1,5 +1,4 @@
 use orden_base::letters::shortened;
-use orden_base::Held as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -43,7 +42,6 @@ pub trait Windowless: Send + Sync {
         answered: crate::cdp::Answered,
     ) -> Result<(), String>;
     fn hear(&self, heard: Heard);
-    fn answer_dialog(&self, said: crate::quiet::Said);
 }
 pub type Build = fn(
     &AppHandle,
@@ -95,9 +93,6 @@ pub fn view(app: &AppHandle, label: &str) -> Option<View> {
         return Some(View::Windowless(page));
     }
     app.get_webview(label).map(View::Webview)
-}
-pub fn opened(label: &str, tab: &str) {
-    crate::cdp::heard(label).held().opened.push(tab.to_string());
 }
 pub fn failed(why: impl Into<String>) -> Answer {
     Answer::error(Code::Failed, why)

@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Url};
 
 use crate::cdp;
-use crate::engines::{self, bad, failed, View};
-use crate::quiet::{self, Owner};
+use crate::engines::{bad, failed, View};
+use crate::quiet::Owner;
 use orden_agents::shell::tell;
 use orden_agents::verbs::{AgentTab, Answer, Code, Event, Store};
 use orden_agents::Caller;
@@ -223,15 +223,11 @@ pub fn bare(app: &AppHandle, store: Option<&str>) -> Result<View, String> {
     build_page(app, &tab, None)?;
     crate::engines::view(app, &tab.label()).ok_or_else(|| "the page was never built".into())
 }
-pub fn let_go_of_bare(app: &AppHandle, view: &View) {
-    let_go(app, &view.label());
-}
-fn let_go(app: &AppHandle, label: &str) {
+pub fn let_go(app: &AppHandle, label: &str) {
     if let Some(view) = crate::engines::view(app, label) {
         view.close();
     }
-    crate::cdp::forget(label);
-    quiet::forget(app, label);
+    cdp::forget(label);
 }
 pub fn bye(agent: &str) {
     let mut gone = GONE.held();
@@ -298,7 +294,7 @@ pub fn reserve_popup(opener: &Owner, url: &str) -> Option<String> {
     let tab = Tab::new('a', &opener.agent, (store, store_name), url, size);
     let id = tab.id.clone();
     tabs().push(tab);
-    engines::opened(&opener.label, &id);
+    cdp::heard(&opener.label).change(|page| page.opened.push(id.clone()));
     Some(id)
 }
 static SHOWN: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());

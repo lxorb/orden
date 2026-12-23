@@ -1,7 +1,8 @@
+use orden_base::watched::Watched;
 use orden_base::Held as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -13,6 +14,7 @@ use crate::snapshot::{self, Part};
 use orden_agents::grants::Grant;
 use orden_agents::keys::{self, Key};
 use orden_agents::policy::{self, Facts, Field};
+use orden_agents::stop;
 use orden_agents::verbs::{
     Answer, Code, ConsoleLine, ConsoleLines, Cookie, FieldValue, Match, Moment, Picture, Request,
     Requests, Store, Until,
@@ -495,7 +497,7 @@ pub struct Element {
     pub backend: u64,
 }
 impl Page<'_> {
-    fn heard(&self) -> Arc<Mutex<Heard>> {
+    pub(crate) fn heard(&self) -> Arc<Watched<Heard>> {
         cdp::heard(&self.label)
     }
     fn ask(&self, session: Option<&str>, method: &str, params: &Value) -> Result<Value, String> {
@@ -534,7 +536,7 @@ impl Page<'_> {
         let Some(number) = frame else {
             return Ok(Element { session: None, frame: None, backend });
         };
-        let found = self.heard().held().frame(number);
+        let found = self.heard().seen().frame(number);
         found
             .map(|one| Element { session: Some(one.session), frame: Some(one.id), backend })
             .ok_or_else(|| {
@@ -807,7 +809,7 @@ impl Page<'_> {
         frame_of_holder(said.get("node")?)
     }
     fn active_in_a_frame(&self) -> Option<Facts> {
-        let frames = self.heard().held().frames();
+        let frames = self.heard().seen().frames();
         let mut held = None;
         for (_, frame) in frames {
             let session = Some(frame.session.as_str());
@@ -846,12 +848,8 @@ impl Page<'_> {
         Ok(value_in(&said).map(|value| (facts_read(&value), object)))
     }
     fn frame_session(&self, frame: &str) -> Option<String> {
-        self.heard()
-            .held()
-            .frames()
-            .into_iter()
-            .find(|(_, one)| one.id == frame)
-            .map(|(_, one)| one.session)
+        let frames = self.heard().seen().frames();
+        frames.into_iter().find(|(_, one)| one.id == frame).map(|(_, one)| one.session)
     }
     pub fn isolated(&self, expression: &str) -> Result<Value, Answer> {
         let run = |world: i64| self.call(EVALUATE, &evaluating(expression, world));
@@ -861,13 +859,14 @@ impl Page<'_> {
         })?)
     }
     fn main_frame(&self) -> Result<String, Answer> {
-        if let Some(frame) = self.heard().held().main_frame.clone() {
+        let known = self.heard().seen().main_frame.clone();
+        if let Some(frame) = known {
             return Ok(frame);
         }
         let tree = self.call(FRAMES, &json!({}))?;
         let frame =
             text_in(&tree, "/frameTree/frame/id").ok_or_else(|| failed("the page has no frame"))?;
-        self.heard().held().main_frame = Some(frame.clone());
+        self.heard().change(|heard| heard.main_frame = Some(frame.clone()));
         Ok(frame)
     }
     pub(crate) fn settle(&self, navigations_before: u64) {
@@ -888,10 +887,10 @@ impl Page<'_> {
         let _ = cdp::call_in(self.view, None, EVALUATE, &evaluating(&settled, world), patience);
     }
     fn interrupted(&self) -> bool {
-        orden_agents::stop::cancelled(self.since) || crate::quiet::dialog_of(&self.label).is_some()
+        stop::cancelled(self.since) || crate::quiet::dialog_of(&self.label).is_some()
     }
     pub(crate) fn navigations(&self) -> u64 {
-        self.heard().held().navigations
+        self.heard().seen().navigations
     }
     fn point(&self, element: &Element) -> Result<(f64, f64), Answer> {
         Ok(self.points(element)?[0])
@@ -1050,7 +1049,7 @@ impl Page<'_> {
         }
     }
     fn frame_holding(&self, frame: &str) -> Result<Option<Element>, Answer> {
-        let frames = self.heard().held().frames();
+        let frames = self.heard().seen().frames();
         let parent = frames
             .iter()
             .find(|(_, one)| one.id == frame)
@@ -1456,7 +1455,7 @@ impl Page<'_> {
         let start = self.point(from)?;
         let end = self.point(to)?;
         self.call("Input.setInterceptDrags", &json!({ "enabled": true }))?;
-        self.heard().held().dragged = None;
+        self.heard().change(|heard| heard.dragged = None);
         let dragged = (|| {
             self.mouse("mouseMoved", start, "none", 0, 0)?;
             let now = self.struck(from, start)?;
@@ -1473,8 +1472,7 @@ impl Page<'_> {
                 )?;
                 std::thread::sleep(Duration::from_millis(16));
             }
-            let data = self.heard().held().dragged.take();
-            if let Some(data) = data {
+            if let Some(data) = self.heard().change(|heard| heard.dragged.take()) {
                 for kind in ["dragEnter", "dragOver", "drop"] {
                     self.call(
                         "Input.dispatchDragEvent",
@@ -1501,9 +1499,9 @@ impl Page<'_> {
         let input = if facts.kind == "file" {
             element.clone()
         } else {
-            self.heard().held().chooser = None;
+            self.heard().change(|heard| heard.chooser = None);
             self.click(element, "left", 1, 0, gate)?;
-            let chosen = self.came(Duration::from_secs(3), |heard| heard.chooser.take());
+            let chosen = self.came(Duration::from_secs(3), |heard| heard.chooser);
             let backend = chosen.ok_or_else(|| {
                 failed("pressing it opened no file chooser: pass the file input's ref")
             })?;
@@ -1636,9 +1634,8 @@ impl Page<'_> {
     fn every_part(&self) -> Result<Vec<String>, Answer> {
         self.nested_followed()?;
         let mut prefixes = vec![String::new()];
-        prefixes.extend(
-            self.heard().held().frames().into_iter().map(|(number, _)| format!("f{number}")),
-        );
+        let frames = self.heard().seen().frames();
+        prefixes.extend(frames.into_iter().map(|(number, _)| format!("f{number}")));
         Ok(prefixes)
     }
     pub(crate) fn parts(&self) -> Result<Tree, Answer> {
@@ -1647,7 +1644,7 @@ impl Page<'_> {
         let nodes_of = |tree: &Value| list_in(tree, "/nodes").to_vec();
         let own = self.call("Accessibility.getFullAXTree", &json!({}))?;
         let mut parts = vec![Part { prefix: String::new(), nodes: nodes_of(&own), owner: None }];
-        let away = self.heard().held().frames();
+        let away = self.heard().seen().frames();
         let mut whole = away.iter().all(|(_, frame)| frame.parent.is_empty());
         let same = frames_in(&self.call(FRAMES, &json!({}))?)
             .into_iter()
@@ -1705,7 +1702,7 @@ impl Page<'_> {
         }
         self.nested_followed()?;
         let mut frames = self.call(FRAMES, &json!({})).as_ref().map(frames_in).unwrap_or_default();
-        let away = self.heard().held().frames();
+        let away = self.heard().seen().frames();
         for (_, frame) in away {
             frames.push((frame.id.clone(), self.frame_address(&frame)));
         }
@@ -1757,7 +1754,7 @@ impl Page<'_> {
             return None;
         }
         let number = prefix.trim_start_matches('f').parse::<usize>().ok()?;
-        self.heard().held().frame(number).map(|frame| frame.session)
+        self.heard().seen().frame(number).map(|frame| frame.session)
     }
     fn scanned(
         &self,
@@ -1894,7 +1891,7 @@ impl Page<'_> {
                     .isolated("document.readyState")
                     .is_ok_and(|state| state.as_str() == Some("complete")),
                 Until::Moment(Moment::NetworkIdle) => {
-                    self.heard().held().idle_for(Duration::from_millis(500))
+                    self.heard().seen().idle_for(Duration::from_millis(500))
                 }
                 Until::Text { text } => {
                     self.isolated(&format!(
@@ -1925,7 +1922,7 @@ impl Page<'_> {
             if started.elapsed() >= most {
                 let waiting = match until {
                     Until::Moment(Moment::NetworkIdle) => {
-                        let open = self.heard().held().in_flight();
+                        let open = self.heard().seen().in_flight();
                         let open = still_in_flight(self.limits.as_ref(), open);
                         format!(": still in flight, {}", open.join(", "))
                     }
@@ -1949,7 +1946,7 @@ impl Page<'_> {
         )?)
     }
     pub(crate) fn navigate(&self, url: &str) -> Result<(), Answer> {
-        let loads = self.heard().held().loads;
+        let loads = self.heard().seen().loads;
         let went = self.call("Page.navigate", &json!({ "url": url }))?;
         if let Some(error) = text_in(&went, "/errorText").filter(|one| !one.is_empty()) {
             return Err(failed(format!("the page could not be reached: {error}")));
@@ -1958,7 +1955,7 @@ impl Page<'_> {
         Ok(())
     }
     pub(crate) fn step(&self, by: i64) -> Result<(), Answer> {
-        let loads = self.heard().held().loads;
+        let loads = self.heard().seen().loads;
         if by == 0 {
             self.call("Page.reload", &json!({}))?;
         } else {
@@ -1983,15 +1980,13 @@ impl Page<'_> {
     fn loaded_after(&self, loads: u64, most: Duration) {
         self.came(most, |heard| (heard.loads > loads).then_some(()));
     }
-    fn came<T>(&self, most: Duration, what: impl Fn(&mut Heard) -> Option<T>) -> Option<T> {
-        let started = Instant::now();
-        loop {
-            let found = what(&mut self.heard().held());
-            if found.is_some() || started.elapsed() >= most || self.interrupted() {
-                return found;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    fn came<T>(&self, most: Duration, what: impl Fn(&Heard) -> Option<T>) -> Option<T> {
+        let mut found = None;
+        self.heard().until(most, |heard| {
+            found = what(heard);
+            found.is_some() || heard.dialog.is_some() || stop::cancelled(self.since)
+        });
+        found
     }
     pub(crate) fn cookies(&self) -> Result<Vec<Cookie>, Answer> {
         let said = self.call("Network.getCookies", &json!({ "urls": [self.url()] }))?;
@@ -2069,11 +2064,11 @@ impl Page<'_> {
         Ok(self.aim(element)?.on)
     }
     pub(crate) fn opened(&self) -> Vec<String> {
-        std::mem::take(&mut self.heard().held().opened)
+        self.heard().change(|heard| std::mem::take(&mut heard.opened))
     }
     pub(crate) fn hosts(&self) -> Vec<String> {
         let heard = self.heard();
-        let held = heard.held();
+        let held = heard.seen();
         let (requests, _) = held.requests(None, None);
         let mut hosts: HashSet<String> =
             requests.iter().filter_map(|(one, _)| policy::host_of(&one.url)).collect();
@@ -2086,7 +2081,7 @@ impl Page<'_> {
     }
     pub(crate) fn console(&self, since: Option<u64>, level: Option<&str>) -> ConsoleLines {
         cdp::listen_to_console(self.view, &self.label);
-        let (lines, next) = self.heard().held().console(since, level);
+        let (lines, next) = self.heard().seen().console(since, level);
         let lines = lines
             .into_iter()
             .filter(|(one, whence)| line_readable(self.limits.as_ref(), one, whence))
@@ -2101,7 +2096,7 @@ impl Page<'_> {
         bodies: bool,
     ) -> Requests {
         let heard = self.heard();
-        let (requests, next) = heard.held().requests(since, matching);
+        let (requests, next) = heard.seen().requests(since, matching);
         let mut requests: Vec<Request> = requests
             .into_iter()
             .filter(|(one, from)| request_readable(self.limits.as_ref(), one, from))
@@ -2109,7 +2104,7 @@ impl Page<'_> {
             .collect();
         if bodies {
             for row in requests.iter_mut().rev().take(BODIES) {
-                let found = heard.held().request_id(row.seq);
+                let found = heard.seen().request_id(row.seq);
                 if let Some((session, id)) = found {
                     let session = (!session.is_empty()).then_some(session);
                     if let Ok(body) = cdp::call_in(

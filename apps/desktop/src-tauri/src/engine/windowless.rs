@@ -3,7 +3,7 @@
     reason = "the cef crate's wrap_* macros transmute between a wrapper and the struct it wraps"
 )]
 use orden_base::Held as _;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
@@ -52,7 +52,6 @@ struct Page {
     waiting: Mutex<HashMap<i32, SyncSender<Result<Value, String>>>>,
     lost: AtomicBool,
     hearing: Mutex<Vec<Hearing>>,
-    dialog: Mutex<Option<(u64, Answering)>>,
 }
 enum Answering {
     Script(JsdialogCallback),
@@ -73,7 +72,6 @@ impl Page {
             waiting: Mutex::default(),
             lost: AtomicBool::new(false),
             hearing: Mutex::default(),
-            dialog: Mutex::default(),
         }
     }
     fn whole(&self) -> Rect {
@@ -101,10 +99,14 @@ pub struct Windowless {
     label: String,
     page: Arc<Page>,
 }
-static PAGES: Mutex<Option<HashMap<String, Windowless>>> = Mutex::new(None);
+static PAGES: Mutex<BTreeMap<String, Windowless>> = Mutex::new(BTreeMap::new());
 static NEXT: AtomicI32 = AtomicI32::new(1);
 pub fn page(label: &str) -> Option<Windowless> {
-    PAGES.held().as_ref()?.get(label).cloned()
+    PAGES.held().get(label).cloned()
+}
+fn is_open(page: &Page) -> bool {
+    let known = self::page(&page.owner.label);
+    known.is_some_and(|one| std::ptr::eq(Arc::as_ptr(&one.page), page))
 }
 impl orden_agent_web::engines::Windowless for Windowless {
     fn label(&self) -> &str {
@@ -114,9 +116,7 @@ impl orden_agent_web::engines::Windowless for Windowless {
         self.page.url.held().clone()
     }
     fn close(&self) {
-        if let Some(all) = PAGES.held().as_mut() {
-            all.remove(&self.label);
-        }
+        PAGES.held().remove(&self.label);
         if let Some(host) = self.page.host() {
             on_ui(move || host.close_browser(1));
         }
@@ -151,9 +151,6 @@ impl orden_agent_web::engines::Windowless for Windowless {
     }
     fn hear(&self, heard: orden_agent_web::engines::Heard) {
         self.page.hearing.held().push(Arc::from(heard));
-    }
-    fn answer_dialog(&self, said: Said) {
-        settle(&self.page, None, said);
     }
 }
 impl Windowless {
@@ -308,7 +305,7 @@ fn made(page: &Arc<Page>, browser: &Browser) {
     *page.observing.held() = observing;
     *page.host.held() = Some(host);
     let handle = Windowless { label: page.owner.label.clone(), page: Arc::clone(page) };
-    PAGES.held().get_or_insert_with(HashMap::new).insert(handle.label.clone(), handle.clone());
+    PAGES.held().insert(handle.label.clone(), handle.clone());
     cdp::follow_view(&View::Windowless(Arc::new(handle.clone())), &handle.label);
     quietened(&handle);
     let going = page.going.held().take();
@@ -318,16 +315,12 @@ fn made(page: &Arc<Page>, browser: &Browser) {
     finished(page, Ok(()));
 }
 fn closed(page: &Page) {
-    if let Some(all) = PAGES.held().as_mut() {
-        if all.get(&page.owner.label).is_some_and(|one| std::ptr::eq(Arc::as_ptr(&one.page), page))
-        {
-            all.remove(&page.owner.label);
-        }
+    if is_open(page) {
+        PAGES.held().remove(&page.owner.label);
+        quiet::release(&page.owner.label);
     }
     page.observing.held().take();
     page.host.held().take();
-    page.dialog.held().take();
-    quiet::release(&page.owner.label);
     for (_, waiting) in page.waiting.held().drain() {
         let _ = waiting.try_send(Err("the page has closed".into()));
     }
@@ -364,12 +357,7 @@ fn gone(message: &Value) -> bool {
     }
 }
 fn lost(page: &Arc<Page>) {
-    let open = PAGES
-        .held()
-        .as_ref()
-        .and_then(|all| all.get(&page.owner.label))
-        .is_some_and(|one| Arc::ptr_eq(&one.page, page));
-    if !open {
+    if !is_open(page) {
         return;
     }
     page.lost.store(true, Ordering::SeqCst);
@@ -435,21 +423,6 @@ fn send(page: &Arc<Page>, session: Option<&str>, method: &str, params: &Value) {
     let found = Windowless { label: page.owner.label.clone(), page: Arc::clone(page) };
     let _ = found.ask(session, method, params, sync_channel(1).0);
 }
-fn settle(page: &Arc<Page>, number: Option<u64>, said: Said) {
-    let held = {
-        let mut dialog = page.dialog.held();
-        if dialog.as_ref().is_some_and(|(one, _)| number.is_none_or(|number| *one == number)) {
-            dialog.take()
-        } else {
-            None
-        }
-    };
-    let Some((_, answering)) = held else {
-        return;
-    };
-    quiet::release(&page.owner.label);
-    give(page, answering, said);
-}
 fn give(page: &Arc<Page>, answering: Answering, said: Said) {
     match answering {
         Answering::Script(callback) => {
@@ -480,11 +453,7 @@ fn hold(
     url: String,
     answering: Answering,
 ) {
-    let number = quiet::NUMBER.fetch_add(1, Ordering::Relaxed);
-    let before = page.dialog.held().replace((number, answering));
-    if let Some((_, before)) = before {
-        give(page, before, Said::only(false));
-    }
+    let asked = Arc::clone(page);
     quiet::hold(
         &page.owner.label,
         Dialog {
@@ -494,12 +463,8 @@ fn hold(
             url,
             open_ms: 0,
         },
+        move |said| give(&asked, answering, said),
     );
-    let late = Arc::clone(page);
-    orden_base::lane::aside(move || {
-        std::thread::sleep(quiet::DIALOG_PATIENCE);
-        settle(&late, Some(number), Said::only(kind == DialogKind::Alert));
-    });
 }
 fn text(said: Option<&CefString>) -> String {
     said.map(ToString::to_string).unwrap_or_default()
@@ -680,7 +645,6 @@ wrap_jsdialog_handler! {
             1
         }
         fn on_reset_dialog_state(&self, _browser: Option<&mut Browser>) {
-            self.page.dialog.held().take();
             quiet::release(&self.page.owner.label);
         }
     }
