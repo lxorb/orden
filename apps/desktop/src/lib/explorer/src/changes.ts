@@ -316,12 +316,12 @@ interface Renaming {
 export async function renameMany(view: ExplorerView, pairs: readonly Renaming[]) {
   const moving = pairs.filter(({ from, name }) => nameOf(from) !== name)
   if (!moving.length || !takesChanges(view)) return
-  const outside = inASpace(view.listing?.path ?? '') ? [] : moving
+  const outside = moving.filter(({ from }) => !inASpace(from))
   const listed = view.listing?.entries.map((one) => one.name) ?? []
   const failed: unknown[] = []
   const keep = (error: unknown) => void failed.push(error)
   await workspace.undone.batch(async () => {
-    if (!outside.length) for (const { from, name } of moving) await workspace.rename(from, name).catch(keep)
+    for (const { from, name } of moving) if (inASpace(from)) await workspace.rename(from, name).catch(keep)
     if (outside.length) await renameOutside(outside, listed).catch(keep)
   })
   if (failed.length) view.tell(message(failed[0], 'could not rename this'))

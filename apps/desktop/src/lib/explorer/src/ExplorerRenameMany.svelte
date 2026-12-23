@@ -23,7 +23,7 @@
   const listed = $derived(
     paths.map((one) => (view.search ? (within(view.search.root, one) ?? nameOf(one)) : nameOf(one))),
   )
-  const clashes = $derived(clashing(listed, next, view.names, !inASpace(view.listing?.path ?? '')))
+  const clashes = $derived(clashing(listed, next, view.names, !paths.some((one) => inASpace(one))))
   const changed = $derived(next.some((name, at) => name !== names[at]))
   onMount(() => {
     first?.focus()
