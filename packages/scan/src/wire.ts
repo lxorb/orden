@@ -6,7 +6,6 @@ import type { Hit, Range } from './search/match'
 import type { Query, Unit } from './search/query'
 
 const INDEX_BATCH = 200
-const MOST_HITS = 200
 const MOST_SKIPPED = 5000
 const MOST_EXCLUDED = 2000
 const LONGEST = 4096
@@ -107,7 +106,7 @@ export function searchRequestOf(value: unknown): SearchRequest | null {
   if (!isRecord(value)) return null
   const query = queryOf(value.query)
   const { limit } = value
-  if (!query || !isTexts(value.terms, 64) || !isCount(limit) || limit < 1 || limit > MOST_HITS) return null
+  if (!query || !isTexts(value.terms, 64) || !isCount(limit) || limit < 1) return null
   const request: SearchRequest = { query, terms: value.terms, limit }
   if (value.after !== undefined) {
     if (!isText(value.after)) return null

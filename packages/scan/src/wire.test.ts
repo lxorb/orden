@@ -37,7 +37,7 @@ describe('a query crossing to the account', () => {
       skip: ['n2'],
     })
     expect(searchRequestOf({ query, terms: [], limit: 0 })).toBeNull()
-    expect(searchRequestOf({ query, terms: [], limit: 201 })).toBeNull()
+    expect(searchRequestOf({ query, terms: [], limit: 100_000 })).toEqual({ query, terms: [], limit: 100_000 })
   })
 })
 describe('an index answer', () => {
