@@ -690,27 +690,20 @@ describe('a space somebody has left', () => {
     expect(reachedByOthersIn('Home')).toBe(true)
     expect(reachedByOthersIn('Solo')).toBe(false)
   })
-  test('stays reached once this device saw it shared, whatever a later listing says', async () => {
-    world.mirrors = { Home: 'space-1' }
-    world.notes = { 'Home/shared.md': 'n1' }
-    account.spaces = [remote('space-1', 'owner', true, ['n1'])]
-    await account.loadSpaces()
-    account.spaces = [remote('space-1', 'owner')]
-    await account.loadSpaces()
-    expect(reachedByOthers('Home/evil.md')).toBe(true)
-    expect(reachedByOthers('Home/shared.md')).toBe(true)
-    account.spaces = []
-    account.listed = false
-    world.mirrors = {}
-    world.locals = ['Home']
-    expect(reachedByOthers('Home/evil.md')).toBe(true)
-  })
-  test('takes what an older build kept as shared as once shared', async () => {
+  test('is what the account last said, also before it is heard again and for a folder that is no longer paired', async () => {
     world.mirrors = { Home: 'space-1' }
     rolesOnDevice({ Home: { role: 'owner', shared: true, items: [] } })
+    expect(reachedByOthers('Home/evil.md')).toBe(true)
+    account.spaces = [{ ...remote('space-1', 'owner'), onceShared: true }]
+    await account.loadSpaces()
+    account.spaces = []
+    account.listed = false
+    expect(reachedByOthers('Home/evil.md')).toBe(true)
     account.spaces = [remote('space-1', 'owner')]
     await account.loadSpaces()
-    expect(reachedByOthers('Home/evil.md')).toBe(true)
+    world.mirrors = {}
+    world.locals = ['Home']
+    expect(reachedByOthers('Home/evil.md')).toBe(false)
   })
   test('is the reader’s own again once its owner says so, here and on the account', async () => {
     world.mirrors = { Home: 'space-1' }
