@@ -322,7 +322,11 @@ class Pages {
   }
   private async shut(tab: string, keep: boolean): Promise<void> {
     const closed = Promise.all([this.closing.get(tab), invoke('web_close', { tab, keep }).catch(() => undefined)])
-    const going = closed.then(async () => (await import('./asked.svelte')).asked.forget(tab))
+    const going = closed.then(async () => {
+      ;(await import('./asked.svelte')).asked.forget(tab)
+      const { passOn } = await import('../../gates/src/api')
+      if (!this.held.has(tab) && passOn()) (await import('../../pass-sync/src/api')).autofill.forget(tab)
+    })
     this.closing.set(tab, going)
     await going
     if (this.closing.get(tab) === going) this.closing.delete(tab)
