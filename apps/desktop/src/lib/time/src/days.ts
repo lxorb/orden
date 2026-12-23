@@ -26,27 +26,15 @@ export function spanAt(range: Range, day: string): [number, number] {
   const first = firstDay(range, day)
   return [instantAt(first), instantAt(stepped(range, first, 1))]
 }
-interface Reach {
-  size: number
-  ends: Float64Array | null
-}
-const reaches = new WeakMap<readonly Span[], Reach>()
+const reaches = new WeakMap<readonly Span[], Float64Array | null>()
 function reachOf(spans: readonly Span[]): Float64Array | null {
-  const known = reaches.get(spans)
-  if (known?.size === spans.length) return known.ends
-  let ends: Float64Array | null = new Float64Array(spans.length)
+  const ends = new Float64Array(spans.length)
   let most = -Infinity
-  let last = -Infinity
   for (const [index, span] of spans.entries()) {
-    if (span.start < last) {
-      ends = null
-      break
-    }
-    last = span.start
+    if (span.start < (spans[index - 1]?.start ?? 0)) return null
     most = Math.max(most, span.end ?? Infinity)
     ends[index] = most
   }
-  reaches.set(spans, { size: spans.length, ends })
   return ends
 }
 function firstWhere(size: number, past: (index: number) => boolean): number {
@@ -64,7 +52,8 @@ export const during = <T extends { readonly at: number }>(sorted: readonly T[], 
   return sorted.slice(first(from), first(to))
 }
 export function near(spans: readonly Span[], from: number, to: number): readonly Span[] {
-  const ends = reachOf(spans)
+  const ends = reaches.has(spans) ? reaches.get(spans) : reachOf(spans)
+  reaches.set(spans, ends ?? null)
   if (!ends) return spans
   const last = firstWhere(spans.length, (index) => (spans[index]?.start ?? to) >= to)
   const first = firstWhere(last, (index) => (ends[index] ?? from) >= from)

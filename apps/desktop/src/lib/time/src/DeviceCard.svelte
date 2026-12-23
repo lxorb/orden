@@ -6,24 +6,23 @@
   const { from, to, minutes }: { from: number; to: number; minutes: readonly Minute[] } = $props()
   const sum = $derived(deviceSum(minutes, from, to))
   const percent = (value: number) => `${Math.round(value * 100)}%`
+  const lasting = (ms: number) => (ms ? length(ms) : null)
+  const { battery, cpu, memory } = $derived(sum)
   const rows = $derived(
     [
-      sum.battery
-        ? [
-            'Battery',
-            percent(sum.battery.now),
-            sum.battery.low < sum.battery.high ? `${percent(sum.battery.low)} to ${percent(sum.battery.high)}` : '',
-          ]
-        : null,
-      sum.onBattery ? ['On battery', length(sum.onBattery), ''] : null,
-      sum.charging ? ['Charging', length(sum.charging), ''] : null,
-      sum.cpu === null ? null : ['CPU', percent(sum.cpu), ''],
-      sum.memory === null ? null : ['Memory', percent(sum.memory), ''],
-      sum.asleep ? ['Asleep', length(sum.asleep), ''] : null,
-      sum.off ? ['Off', length(sum.off), ''] : null,
-      sum.screenOff ? ['Screen off', length(sum.screenOff), ''] : null,
-      sum.offline ? ['Offline', length(sum.offline), ''] : null,
-    ].filter((one): one is string[] => one !== null),
+      ['Battery', battery && percent(battery.now)],
+      ['On battery', lasting(sum.onBattery)],
+      ['Charging', lasting(sum.charging)],
+      ['CPU', cpu === null ? null : percent(cpu)],
+      ['Memory', memory === null ? null : percent(memory)],
+      ['Asleep', lasting(sum.asleep)],
+      ['Off', lasting(sum.off)],
+      ['Screen off', lasting(sum.screenOff)],
+      ['Offline', lasting(sum.offline)],
+    ].filter(([, value]) => value !== null),
+  )
+  const spread = $derived(
+    battery && battery.low < battery.high ? `${percent(battery.low)} to ${percent(battery.high)}` : '',
   )
 </script>
 
@@ -31,10 +30,10 @@
   <section class="card device" data-time-device-card>
     <p class="orden-section">This device</p>
     <ul>
-      {#each rows as [name, value, more] (name)}
+      {#each rows as [name, value] (name)}
         <li class="orden-row is-short" data-device-row={name}>
           <span class="orden-row-label">{name}</span>
-          {#if more}<span class="orden-row-meta more">{more}</span>{/if}
+          {#if name === 'Battery' && spread}<span class="orden-row-meta more">{spread}</span>{/if}
           <span class="orden-row-meta value">{value}</span>
         </li>
       {/each}
