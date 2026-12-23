@@ -12,14 +12,8 @@ import { leadOf } from '@orden/markdown/lead'
 import { isWritten } from './block/span'
 import { placeOf, verbatimBlockAt } from './code'
 import { type Lines, linesOf } from './commands'
-import { frontMatterSpan } from './live-preview/front-matter'
 import { enclosingNamed } from './nodes'
 
-function firstOfBody(state: EditorState, number: number): number {
-  const front = frontMatterSpan(state)
-  const below = front ? state.doc.lineAt(front.after).number : 1
-  return number >= below ? below : 1
-}
 const blank = (line: Line) => line.text.trim() === ''
 interface Run extends Lines {
   items?: readonly Lines[]
@@ -97,7 +91,7 @@ function runAround(state: EditorState, number: number): Run {
   if (list) return list
   if (!verbatim && HEADING_LINE.test(line.text)) return { first: number, last: number }
   const { first: top, last: bottom } = verbatim ?? {
-    first: firstOfBody(state, number),
+    first: 1,
     last: doc.lines,
   }
   const joins = (other: Line) =>

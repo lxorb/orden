@@ -9,9 +9,17 @@ const enrolled = ViewPlugin.define((view: EditorView) => {
   return { destroy: () => void views.delete(view) }
 })
 type Run<Target> = (target: Target) => boolean
-export function lazyCommands<Module>(fetch: () => Promise<Module>) {
+export function lazyCommands<Module>(
+  fetch: () => Promise<Module>,
+  arrived: (module: Module) => void = () => undefined,
+) {
   let loaded: Module | null = null
-  const load = door(async () => (loaded = await fetch()))
+  const load = door(async () => {
+    const module = await fetch()
+    loaded = module
+    arrived(module)
+    return module
+  })
   return {
     load,
     loaded: () => loaded,
@@ -27,10 +35,8 @@ export function lazyCommands<Module>(fetch: () => Promise<Module>) {
 }
 export function lazyPart<Module>(fetch: () => Promise<Module>, extend: (module: Module) => Extension) {
   const place = new Compartment()
-  const part = lazyCommands(async () => {
-    const module = await fetch()
+  const part = lazyCommands(fetch, (module) => {
     for (const view of views) view.dispatch({ effects: place.reconfigure(extend(module)) })
-    return module
   })
   const now = (): Extension => {
     const module = part.loaded()
