@@ -134,7 +134,6 @@ export const ELSEWHERE: readonly string[] = [
   'keyboard_went',
   'launch_ahead',
   'let_go_note',
-  'link_preview',
   'list_paper_texts',
   'list_snapshots',
   'list_spaces',

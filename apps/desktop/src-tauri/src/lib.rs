@@ -213,7 +213,6 @@ macro_rules! desktop_commands {
             orden_secrets::chatgpt::chatgpt_account,
             orden_secrets::chatgpt::chatgpt_token,
             orden_secrets::chatgpt::chatgpt_sign_out,
-            orden_system::link_preview::link_preview,
             orden_system::address::open_address,
             orden_system::appearance::set_frame,
             orden_system::ground::remember_ground,

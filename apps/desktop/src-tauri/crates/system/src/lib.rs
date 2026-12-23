@@ -24,7 +24,6 @@ mod icons;
 pub mod kinds;
 #[cfg(target_os = "macos")]
 pub mod lights;
-pub mod link_preview;
 pub mod menu_bar;
 pub mod package_manager;
 #[cfg(target_os = "linux")]
