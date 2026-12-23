@@ -98,11 +98,8 @@ mod platform {
 }
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::Input;
+    pub use crate::front_x::input as system_input;
 
-    pub fn system_input() -> Option<Input> {
-        crate::front_x::input().map(|said| Input { idle_ms: said.idle_ms, front: said.front })
-    }
     pub fn computer_name() -> Option<String> {
         None
     }
