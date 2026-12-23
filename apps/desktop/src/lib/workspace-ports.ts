@@ -41,7 +41,7 @@ serveWorkspace({
   rowsCopied,
   mayCarryBetween,
   papers: async () => (await import('./pdf/src/api')).papers(),
-  readPapers: async (root, files, tree) => (await import('./pdf/src/api')).readPapers(root, files, tree),
+  readPapers: async (root, files) => (await import('./pdf/src/api')).readPapers(root, files),
   sheets: () => import('./pdf/src/api'),
   pdfPages: pdfTabs,
 })

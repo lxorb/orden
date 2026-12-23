@@ -1,120 +1,98 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { Matcher } from '@orden/scan/search/match'
+import { parseQuery } from '@orden/scan/search/query'
+import type { Entry } from '@orden/contracts'
 
-const tree = {
-  name: 'space',
-  path: '/space',
-  is_dir: true,
-  modified: 0,
+const disk = vi.hoisted(() => ({
+  records: new Map<string, string>(),
+  files: new Map<string, { modified: number; pages: string[][] | null }>(),
+  opened: [] as string[],
+  walks: 0,
+}))
+const entry = (path: string, modified: number, children?: Entry[]): Entry => ({
+  name: path.split('/').pop() ?? '',
+  path,
+  is_dir: !!children,
+  modified,
   created: 0,
-  children: [
-    {
-      name: 'Lecture.pages',
-      path: '/space/Lecture.pages',
-      is_dir: false,
-      modified: 1,
-      created: 0,
-      children: [],
-    },
-    {
-      name: 'Lecture.pages.pdf',
-      path: '/space/Lecture.pages.pdf',
-      is_dir: false,
-      modified: 2,
-      created: 0,
-      children: [],
-    },
-    {
-      name: 'Week',
-      path: '/space/Week',
-      is_dir: true,
-      modified: 0,
-      created: 0,
-      children: [
-        {
-          name: 'Optics.pages',
-          path: '/space/Week/Optics.pages',
-          is_dir: false,
-          modified: 3,
-          created: 0,
-          children: [],
-        },
-        {
-          name: 'Optics.pages.pdf',
-          path: '/space/Week/Optics.pages.pdf',
-          is_dir: false,
-          modified: 4,
-          created: 0,
-          children: [],
-        },
-      ],
-    },
-    {
-      name: 'paper.pdf',
-      path: '/space/paper.pdf',
-      is_dir: false,
-      modified: 5,
-      created: 0,
-      children: [],
-    },
-  ],
-}
-const asked: unknown[] = []
+  children: children ?? [],
+})
+const files = () => [...disk.files].map(([path, { modified }]) => entry(path, modified))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: (command: string, args?: unknown) => {
-    asked.push({ command, args })
-    return Promise.resolve(command === 'read_tree' ? tree : undefined)
+  invoke: (command: string, args: Record<string, unknown> = {}) => {
+    const path = args.path as string
+    switch (command) {
+      case 'read_tree':
+        disk.walks += 1
+        return Promise.resolve(entry('/space', 0, [entry('/space/Notes', 0, files())]))
+      case 'read_paper_text':
+        return Promise.resolve(disk.records.get(path) ?? '')
+      case 'write_paper_text':
+        if (args.content) disk.records.set(path, args.content as string)
+        else disk.records.delete(path)
+        return Promise.resolve()
+      default:
+        return Promise.resolve([...disk.records].map(([at, content]) => ({ path: at, size: content.length })))
+    }
   },
 }))
-const told = vi.hoisted(() => ({ listed: [] as unknown[][] }))
-vi.mock('./papers', () => ({
-  paperOpened: () => undefined,
-  paperRead: () => undefined,
-  papersFor: () => Promise.resolve(),
-  papersListed: (...args: unknown[]) => told.listed.push(args),
-  writePapers: () => Promise.resolve(),
+vi.mock('./document', () => ({
+  openDocument: (path: string) => {
+    disk.opened.push(path)
+    const pages = disk.files.get(path)?.pages
+    if (!pages) return Promise.reject(new Error('locked'))
+    return Promise.resolve({
+      hash: 'h',
+      close: () => Promise.resolve(),
+      doc: {
+        numPages: pages.length,
+        getPage: (number: number) =>
+          Promise.resolve({
+            getTextContent: () => Promise.resolve({ items: pages[number - 1]?.map((str) => ({ str })) }),
+            cleanup: () => undefined,
+          }),
+      },
+    })
+  },
 }))
 vi.mock('../../launch/src/api', () => ({ startup: { turn: () => Promise.resolve() } }))
-const { heldPapers, readPapers, walkedOf } = await import('./extract')
-beforeEach(() => {
-  told.listed = []
-  asked.length = 0
+let index: typeof import('./papers')
+let extract: typeof import('./extract')
+const INK = '/space/Notes/Ink.pdf'
+const hits = (words: string) => index.searchPapers('/space', new Matcher(parseQuery(words)), 20).map((hit) => hit.path)
+async function restarted() {
+  vi.resetModules()
+  index = await import('./papers')
+  extract = await import('./extract')
+  disk.opened = []
+}
+beforeEach(async () => {
+  disk.files.clear()
+  disk.records.clear()
+  await restarted()
 })
-test('the papers notebooks hold are read for, though the list leaves them out, for the notes it shows', async () => {
-  const listed = [tree.children[0]!, tree.children[2]!.children[0]!, tree.children[3]!]
-  const held = await heldPapers('/space', listed)
-  expect(held.map((one) => [one.path, one.modified])).toEqual([
-    ['/space/Lecture.pages.pdf', 2],
-    ['/space/Week/Optics.pages.pdf', 4],
-  ])
-  expect(asked).toContainEqual({
-    command: 'read_tree',
-    args: { root: '/space', options: { papers: true } },
-  })
-})
-describe('the notebooks the pass reports', () => {
-  const listed = [tree.children[0]!, tree.children[2]!.children[0]!, tree.children[3]!]
-  test('are the notes of the list, and the folders it read', () => {
-    expect(walkedOf('/space', tree)).toEqual({
-      notes: ['/space/Lecture.pages', '/space/Week/Optics.pages'],
-      folders: ['/space', '/space/Week'],
-    })
-  })
-  test('leave out a folder the list could not read', () => {
-    const locked = { ...tree.children[2]!, unlisted: true, children: [] }
-    const unread = { ...tree, children: [tree.children[0]!, locked] }
-    expect(walkedOf('/space', unread).folders).toEqual(['/space'])
-  })
-  test('go to papers.ts with the listing', async () => {
-    vi.stubGlobal('navigator', { connection: { saveData: true } })
-    await readPapers('/space', listed, tree)
-    vi.unstubAllGlobals()
-    expect(told.listed.map((one) => one[2])).toEqual([walkedOf('/space', tree), walkedOf('/space', tree)])
-  })
-  test('are not said at all where the list could not be read', async () => {
-    vi.stubGlobal('navigator', { connection: { saveData: true } })
-    await readPapers('/space', [], null)
-    vi.unstubAllGlobals()
-    expect(told.listed).toEqual([['/space', new Map(), null]])
-  })
-})
+test('the PDFs of a space are read once, and again when one is new or was written since', async () => {
+  disk.files.set(INK, { modified: 1, pages: [['a study', ' of ink']] })
+  disk.files.set('/space/Notes/Locked.pdf', { modified: 1, pages: null })
+  void extract.readPapers('/space', files())
+  await vi.waitFor(() => expect(hits('study of ink')).toEqual([INK]))
+  await restarted()
+  void extract.readPapers('/space', files())
+  await vi.waitFor(() => expect(disk.opened).toEqual(['/space/Notes/Locked.pdf']))
+  expect(hits('study of ink')).toEqual([INK])
+  disk.files.set(INK, { modified: 2, pages: [['about water']] })
+  disk.files.set('/space/Notes/New.pdf', { modified: 1, pages: [['more ink']] })
+  void extract.readPapers('/space', files())
+  await vi.waitFor(() => expect(hits('ink file:New')).toEqual(['/space/Notes/New.pdf']), 5000)
+  expect(hits('study')).toEqual([])
+  expect(hits('water')).toEqual([INK])
+  expect(disk.opened.filter((path) => path.endsWith('Locked.pdf'))).toHaveLength(1)
+}, 10_000)
+test('a list with no change to its PDFs reads nothing', async () => {
+  disk.files.set(INK, { modified: 1, pages: [['ink']] })
+  await extract.readPapers('/space', files())
+  const { walks } = disk
+  await extract.readPapers('/space', [...files(), entry('/space/Notes/Plan.md', 9)])
+  expect(disk.walks).toBe(walks)
+}, 10_000)

@@ -33,6 +33,7 @@ function joined(text: string): { said: string; from: number[] } {
   }
   return { said, from }
 }
+export const textOnPaper = (items: readonly object[]): string => joined(textOfRuns(runsOfItems(items))).said
 export function placesOnPaper(text: string, query: string): Place[] {
   const { said, from } = joined(text)
   return placesOf(said, query).map((found) => {
