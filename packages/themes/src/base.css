@@ -460,6 +460,20 @@ select option {
   padding-bottom: var(--screen-bottom, 0px);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
+.orden-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  [data-touch] .orden-ask {
+    flex-direction: row;
+    align-items: center;
+  }
+  [data-touch] .orden-ask > input {
+    flex: 1 1 0;
+  }
+}
 :root:not([data-touch]) .orden-screen {
   max-height: min(var(--screen-tall), calc(100dvh - var(--orden-band, 0px) - var(--screen-top) - var(--screen-gutter)));
 }

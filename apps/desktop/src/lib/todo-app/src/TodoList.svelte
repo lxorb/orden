@@ -139,7 +139,7 @@
     flex-direction: column;
     gap: var(--space-5);
     margin-inline: calc(-1 * var(--space-4));
-    padding: 0 var(--space-4) calc(var(--touch-row) + var(--space-6));
+    padding: 0 var(--space-4) var(--float-room);
   }
   .lists::before {
     content: '';

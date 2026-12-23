@@ -36,6 +36,7 @@
 
     {#if joining.step === 'asking'}
       <form
+        class="orden-ask"
         onsubmit={(event) => {
           event.preventDefault()
           void joining.tell()
@@ -143,11 +144,6 @@
     .pulse {
       animation: none;
     }
-  }
-  form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
   }
   input {
     width: 100%;
