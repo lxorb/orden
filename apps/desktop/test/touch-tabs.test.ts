@@ -147,6 +147,18 @@ test('a draft shown on a phone, or left on a desktop, is not written', async () 
   await new Promise((done) => setTimeout(done, 50))
   expect([notes.size, workspace.tabs.map((tab) => tab.path)]).toEqual([before, [null, null]])
 })
+test('on a phone, what is open already comes out from under the list when it is asked for again', async () => {
+  viewport.device = 'phone'
+  const { openTodos } = await (await import('../src/lib/views/src/api')).baseOpening()
+  const ways: (() => unknown)[] = [() => openTodos(), () => tap('One.md'), () => workspace.openGraph()]
+  for (const ask of ways) {
+    await ask()
+    const at = workspace.activeTabId
+    workspace.showPanel('tree')
+    await ask()
+    expect([workspace.panel, workspace.activeTabId]).toEqual([null, at])
+  }
+})
 test('a swipe across the bar walks the tabs, and stops at either end', async () => {
   viewport.device = 'phone'
   await open('One', 'Two', 'Three')

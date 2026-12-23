@@ -4,7 +4,7 @@ import { chat } from './chat.svelte'
 export function revealChat(): void {
   const id = chat.head?.id
   const tab = workspace.tabs.find((one) => one.kind === 'chat' && one.address === id && workspace.panes.at(one.paneId))
-  if (tab) workspace.panes.activate(tab.paneId, tab.id)
+  if (tab) workspace.activate(tab.id)
   else if (workspace.openOn(workspace.sideOf('ask')) !== 'ask') revealPanel('ask')
 }
 export function chatToTab(): void {

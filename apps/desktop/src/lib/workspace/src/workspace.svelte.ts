@@ -687,6 +687,10 @@ class Workspace {
       void sets().then((one) => one.reveal(tab.id))
       return
     }
+    if (tab) this.showNote()
+    this.bringForward(tab)
+  }
+  private bringForward(tab: Tab | null) {
     const paneId = tab?.paneId ?? this.panes.focusedId
     this.panes.focus(paneId)
     this.panes.activate(paneId, tab?.id ?? null)
@@ -1275,9 +1279,10 @@ class Workspace {
     }
     const still =
       inFront && (this.tabs.includes(inFront) ? inFront : this.tabs.find((one) => one.note === inFront.note))
-    if (still) this.activeTabId = still.id
+    if (still) this.bringForward(still)
     else if (!this.activeTabId && this.tabs.length) {
-      this.activeTabId = this.panes.successorOf(this.tabsIn(this.panes.focusedId).map((one) => one.id))
+      const { focusedId } = this.panes
+      this.panes.activate(focusedId, this.panes.successorOf(this.tabsIn(focusedId).map((one) => one.id)))
     }
     this.onePane()
     webPages().keepOnly(this.tabs.map((tab) => tab.id))
@@ -1409,7 +1414,6 @@ class Workspace {
   openBlank(name = UNTITLED, doc = '', home: string | null = this.activeSpaceId) {
     const note = this.document({ kind: 'note', path: null, name, text: doc, dirty: !!doc, home })
     this.add(new Tab(note, this.panes.focusedId))
-    this.showNote()
     if (doc) void this.placeAtHome(note)
   }
   private async placeAtHome(note: NoteDoc): Promise<void> {
@@ -1431,10 +1435,7 @@ class Workspace {
     activate = true,
   ): Tab {
     const tab = this.add(this.fresh(kind, name, text, this.activeSpaceId), activate, beside)
-    if (activate) {
-      this.showNote()
-      this.dropScaffolding(tab)
-    }
+    if (activate) this.dropScaffolding(tab)
     this.persist()
     return tab
   }
@@ -1447,7 +1448,6 @@ class Workspace {
     const tab = this.add(this.fresh('note', name, text))
     tab.note.reads = true
     tab.reading = true
-    this.showNote()
     this.persist()
     return tab
   }
@@ -1472,7 +1472,6 @@ class Workspace {
     const tab = new Tab(note, this.panes.focusedId)
     this.add(tab)
     this.dropScaffolding(tab)
-    this.showNote()
   }
   showingShared(id: string): boolean {
     return this.openAs(id) !== undefined
@@ -1608,7 +1607,7 @@ class Workspace {
     const chosen = this.chosenFor(tab)
     const one = this.otherOne(tab)
     if (one) {
-      if (activate) this.panes.activate(one.paneId, one.id)
+      if (activate) this.inFront(one)
       return one
     }
     const coming = this.essentialsComing.findIndex((path) => samePath(tab.path, path))
@@ -1622,9 +1621,13 @@ class Workspace {
       this.besideLast = { opener, tab: tab.id }
       this.tabs = this.placed(tab, tab.paneId, besideAt(this.tabsIn(tab.paneId), opener, previous))
     }
-    if (activate) this.panes.activate(tab.paneId, tab.id)
+    if (activate) this.inFront(tab)
     if (chosenOn) this.close(chosenOn.id, false)
     return tab
+  }
+  private inFront(tab: Tab) {
+    this.showNote()
+    this.panes.activate(tab.paneId, tab.id)
   }
   newTab(paneId: string = this.panes.focusedId) {
     this.focusPane(paneId)
@@ -1668,7 +1671,6 @@ class Workspace {
     const file = this.document({ kind: kind ?? 'view', path, name, text: words, dirty: false })
     const tab = new Tab(file, this.panes.focusedId)
     this.arrive(tab, how)
-    if (how.activate !== false) this.showNote()
     if (path !== null) this.remember(path)
     this.persist()
     return tab
@@ -1676,7 +1678,7 @@ class Workspace {
   openGraph() {
     const paneId = this.panes.focusedId
     const existing = this.tabs.find((tab) => tab.kind === 'graph' && tab.paneId === paneId)
-    if (existing) this.panes.activate(paneId, existing.id)
+    if (existing) this.activate(existing.id)
     else this.add(this.fresh('graph', 'Graph'))
     this.persist()
   }
@@ -1708,7 +1710,7 @@ class Workspace {
   openChat(thread?: string, name = 'New chat'): string {
     const was = thread ? this.tabs.find((one) => this.isHere(one, 'chat') && one.address === thread) : null
     const tab = was ?? this.fresh('chat', name)
-    if (was) this.panes.activate(was.paneId, was.id)
+    if (was) this.activate(was.id)
     else {
       tab.address = thread
       this.add(tab)
@@ -1803,7 +1805,6 @@ class Workspace {
     if (!how.preview) this.keep(tab.id)
     if (how.activate !== false) {
       this.activeTabId = tab.id
-      this.showNote()
     }
     return tab
   }
@@ -1936,7 +1937,6 @@ class Workspace {
     webPages().privately(tab.id, inPrivate)
     this.add(tab)
     this.dropScaffolding(tab)
-    this.showNote()
     this.persist()
   }
   openPage(
@@ -1959,10 +1959,7 @@ class Workspace {
     tab.apart = kept ? kept.apart : from ? apartOf(from) : null
     tab.behind = from ? (from.path ?? from.behind) : null
     this.add(tab, !back, from?.id ?? this.openedFrom(howFor(ask), pane))
-    if (!back) {
-      this.showNote()
-      this.dropScaffolding(tab)
-    }
+    if (!back) this.dropScaffolding(tab)
     this.persist()
     return tab.id
   }
@@ -2072,7 +2069,6 @@ class Workspace {
     if (!samePath(dir, this.activeSpace?.root)) this.device.expand(dir)
     const fresh = new Tab(this.document({ kind, path, name: nameOf(path), text, dirty: false }), this.panes.focusedId)
     const tab = this.add(fresh)
-    this.showNote()
     this.remember(path)
     this.dropScaffolding(tab)
     if (titling) this.titling = path
@@ -2095,18 +2091,12 @@ class Workspace {
   async openFirst(path: string) {
     await this.openEntry(path, { activate: false })
     const only = this.tabs.length === 1 ? this.tabs[0] : null
-    if (only && samePath(only.path, path)) this.front(only.id)
-  }
-  front(id: string) {
-    this.activeTabId = id
-    this.showNote()
-    this.persist()
+    if (only && samePath(only.path, path)) this.activate(only.id)
   }
   secondView(note: NoteDoc, how: OpenHow, essential: string | null = null): Tab {
     const tab = this.tabOn(note)
     tab.essential = essential
     this.add(tab, how.activate !== false, this.openedFrom(how, tab.paneId))
-    if (how.activate !== false) this.showNote()
     this.persist()
     return tab
   }
@@ -2501,7 +2491,6 @@ class Workspace {
     this.placeAt(tab, path)
     tab.reading = false
     this.activeTabId = tab.id
-    this.showNote()
     this.remember(path)
     this.persist()
   }
