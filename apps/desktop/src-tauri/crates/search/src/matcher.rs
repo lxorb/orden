@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::{Cell, OnceCell};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -42,16 +43,50 @@ pub struct Note<'a> {
     pub relative: &'a str,
     pub name: &'a str,
     pub body: &'a str,
+    pub(crate) seen: Cow<'a, str>,
+    pictures: Vec<Region>,
     lowered: OnceCell<String>,
 }
 impl<'a> Note<'a> {
     #[must_use]
     pub fn new(path: &'a str, relative: &'a str, name: &'a str, body: &'a str) -> Self {
-        Self { path, relative, name, body, lowered: OnceCell::new() }
+        let (seen, pictures) = blanked(body);
+        Self { path, relative, name, body, seen, pictures, lowered: OnceCell::new() }
     }
     pub(crate) fn folded(&self) -> &str {
-        self.lowered.get_or_init(|| fold(self.body))
+        self.lowered.get_or_init(|| fold(&self.seen))
     }
+    fn touches(&self, span: &Span) -> bool {
+        self.pictures.iter().any(|one| span.to > one.from && span.from < one.to)
+    }
+    fn cuts(&self, span: &Span) -> bool {
+        self.pictures.iter().any(|one| {
+            let touches = span.to > one.from && span.from < one.to;
+            touches && (span.from > one.from || span.to < one.to)
+        })
+    }
+}
+fn blanked(body: &str) -> (Cow<'_, str>, Vec<Region>) {
+    static PICTURE: Written =
+        Written::new(|| written("data:image/[A-Za-z0-9_.+;=-]{1,99};base64,"));
+    let mut pictures = Vec::new();
+    let mut seen = String::new();
+    let mut at = 0;
+    while let Some(start) = PICTURE.find_at(body, at) {
+        let from = start.end();
+        let data = |one: char| one.is_ascii_alphanumeric() || matches!(one, '+' | '/' | '=');
+        let rest = body.get(from..).unwrap_or_default();
+        let to = body.len() - rest.trim_start_matches(data).len();
+        seen.push_str(body.get(at..from).unwrap_or_default());
+        seen.extend(std::iter::repeat_n(' ', to - from));
+        pictures.push(Region { from, to });
+        at = to;
+    }
+    if pictures.is_empty() {
+        return (Cow::Borrowed(body), pictures);
+    }
+    seen.push_str(body.get(at..).unwrap_or_default());
+    (Cow::Owned(seen), pictures)
 }
 enum Term {
     All(Vec<Term>),
@@ -270,7 +305,7 @@ impl Matcher {
         if most == 0 {
             return Vec::new();
         }
-        let facts = self.facts(note.body);
+        let facts = self.facts(&note.seen);
         let whole = Region { from: 0, to: note.body.len() };
         let spans = walk(&self.root, note, &facts, whole);
         if facts.budget.get() == 0 {
@@ -412,16 +447,25 @@ fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Found {
         Term::Not(of) => walk(of, note, facts, region).not(),
         Term::Text { needle, folded, body } => {
             let words = if *body { words_in(note.body) } else { 0 };
-            let hay = if *folded { note.folded() } else { note.body };
-            clip(Region { from: words, to: note.body.len() }, region)
-                .map_or(Found::No, |within| Found::at(literals(hay, needle, within)))
+            let hay = if *folded { note.folded() } else { &note.seen };
+            let Some(within) = clip(Region { from: words, to: note.body.len() }, region) else {
+                return Found::No;
+            };
+            let mut spans = literals(hay, needle, within);
+            spans.retain(|span| !note.touches(span));
+            Found::at(spans)
         }
-        Term::Regex(pattern) => {
-            let spans =
-                pattern.as_ref().map(|one| patterned(one, note.body, region, &facts.budget));
-            match spans {
-                Some(spans) if !spans.is_empty() || facts.budget.get() > 0 => Found::at(spans),
-                _ => Found::Unsure,
+        Term::Regex(None) => Found::Unsure,
+        Term::Regex(Some(pattern)) => {
+            let mut spans = patterned(pattern, &note.seen, region, &facts.budget);
+            if spans.iter().any(|span| note.touches(span)) {
+                spans = patterned(pattern, note.body, region, &facts.budget);
+                spans.retain(|span| !note.cuts(span));
+            }
+            if spans.is_empty() && facts.budget.get() == 0 {
+                Found::Unsure
+            } else {
+                Found::at(spans)
             }
         }
         Term::Path { needle, folded } => Found::said(holds(note.relative, needle, *folded)),
@@ -701,6 +745,25 @@ mod tests {
             let matcher = matcher(&query);
             assert_eq!(!matcher.hits(&note(shipped), 50).is_empty(), found, "{query}");
             assert_eq!(matcher.ended(), Ended::Slow, "{query}");
+        }
+    }
+    #[test]
+    fn the_data_of_a_picture_is_not_searched_and_costs_no_steps() {
+        let data = "iVBORw0KGgo".repeat(200_000);
+        let body = format!("- [ ] ![a](data:image/png;base64,{data}) mail me@example.com\n");
+        for (query, found) in [
+            (pattern(r"\\w{1,50}@", false), true),
+            (pattern(r"base64,[^)]+\\) mail", false), true),
+            (pattern(r"[^(]{5}\\) mail", false), false),
+            (text("iVBORw0K"), false),
+            (exact("  "), false),
+        ] {
+            let matcher = matcher(&query);
+            let hits = matcher.hits(&note(&body), 50);
+            assert_eq!(!hits.is_empty(), found, "{query}");
+            assert_eq!(matcher.ended(), Ended::Whole, "{query}");
+            let written = "iVBORw0KGgo".repeat(9);
+            assert!(hits.iter().all(|hit| hit.text.contains(&written)), "shown as written");
         }
     }
     #[test]

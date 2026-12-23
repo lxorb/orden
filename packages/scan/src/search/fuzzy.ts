@@ -1,4 +1,4 @@
-import { fold, type Range, type SearchNote } from './match'
+import { blanked, fold, type Range, type SearchNote } from './match'
 import type { Query } from './query'
 
 const LETTER = 16
@@ -209,8 +209,9 @@ export class Fuzzy {
     const words = this.words
     if (!words.length) return null
     work.notes += 1
-    const body = note.body
-    const folded = note.folded?.() ?? fold(body)
+    const seen = blanked(note)
+    const body = seen.body
+    const folded = seen.folded?.() ?? fold(body)
     const next: number[] = []
     for (const letters of words) {
       const at = seek(folded, letters[0] ?? '', 0)

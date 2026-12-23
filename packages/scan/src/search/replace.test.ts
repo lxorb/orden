@@ -53,6 +53,15 @@ describe('groups', () => {
   test('put back the whole match for $&', () => {
     expect(rewrite('alpha\n', '/al\\w+/', '[$&]')?.text).toBe('[alpha]\n')
   })
+  test('never cut the data of a picture, and carry it whole', () => {
+    const picture = '![a](data:image/png;base64,iVBORw0K)'
+    const swap = (query: string, words: string) => rewrite(`x ${picture} y\n`, query, words)?.text
+    expect(swap('/\\s+/', '_')).toBe(`x_${picture}_y_`)
+    expect(swap('/,\\s+/', '_')).toBeUndefined()
+    expect(swap('/.{7}\\)/', '_')).toBeUndefined()
+    expect(swap('iVBO', '_')).toBeUndefined()
+    expect(swap('/!\\[(.)\\](.+\\))/', '$2 $1')).toBe(`x ${picture.slice(4)} a y\n`)
+  })
   test('take $$ as one dollar', () => {
     expect(rewrite('alpha\n', '/alpha/', '$$1')?.text).toBe('$1\n')
   })

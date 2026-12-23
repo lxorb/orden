@@ -26,6 +26,35 @@ export interface Range {
 export interface Span extends Range {
   groups?: readonly string[]
 }
+interface Seen extends SearchNote {
+  raw: string
+  pictures: readonly Range[]
+}
+const PICTURE = /data:image\/[A-Za-z0-9_.+;=-]{1,99};base64,/g
+const PAST_DATA = /[^A-Za-z0-9+/=]/g
+export function blanked(note: SearchNote): Seen {
+  const raw = note.body
+  const pictures: Range[] = []
+  let seen = ''
+  let at = 0
+  PICTURE.lastIndex = 0
+  while (PICTURE.test(raw)) {
+    const from = PICTURE.lastIndex
+    PAST_DATA.lastIndex = from
+    const to = PAST_DATA.exec(raw)?.index ?? raw.length
+    seen += raw.slice(at, from) + ' '.repeat(to - from)
+    pictures.push({ from, to })
+    at = to
+    PICTURE.lastIndex = to
+  }
+  if (!pictures.length) return { ...note, raw, pictures }
+  const body = seen + raw.slice(at)
+  return { ...note, body, folded: foldedOnce(body), raw, pictures }
+}
+const touches = (span: Range, { pictures }: Seen): boolean =>
+  pictures.some(({ from, to }) => span.to > from && span.from < to)
+const cuts = (span: Range, { pictures }: Seen): boolean =>
+  pictures.some(({ from, to }) => span.to > from && span.from < to && (span.from > from || span.to < to))
 export interface Hit {
   path: string
   name: string
@@ -119,7 +148,7 @@ function unitsIn(body: string, starts: readonly number[], unit: Unit): Range[] {
 }
 const keysIn = (body: string): Set<string> => new Set(frontMatterKeys(body).map((key) => key.toLowerCase()))
 interface Facts {
-  note: SearchNote
+  note: Seen
   folded: string | null
   starts: readonly number[] | null
   tags: string[] | null
@@ -244,7 +273,8 @@ function either(one: Found, other: Found): Found {
   for (const span of other) one.push(span)
   return one
 }
-function literals(places: readonly number[], length: number, region: Range): Found {
+const foundAt = (spans: Span[], none: Found = 'no'): Found => (spans.length ? spans : none)
+function literals(places: readonly number[], length: number, region: Range): Span[] {
   const out: Span[] = []
   const last = region.to - length
   for (let index = firstFrom(places, region.from); index < places.length; index++) {
@@ -252,7 +282,7 @@ function literals(places: readonly number[], length: number, region: Range): Fou
     if (at === undefined || at > last) break
     out.push({ from: at, to: at + length })
   }
-  return out.length ? out : 'no'
+  return out
 }
 function clip(one: Range, other: Range): Range | null {
   const from = Math.max(one.from, other.from)
@@ -287,7 +317,7 @@ export class Matcher {
   }
   spans(note: SearchNote): Span[] | null {
     const facts: Facts = {
-      note,
+      note: blanked(note),
       folded: null,
       starts: null,
       tags: null,
@@ -362,10 +392,11 @@ export class Matcher {
           query.kind === 'content' ? clip({ from: wordsFrom(facts), to: facts.note.body.length }, region) : region
         if (!within) return 'no'
         const hay = query.fold ? foldedOf(facts) : facts.note.body
-        return literals(placesIn(facts, hay, needle, query.fold), needle.length, within)
+        const spans = literals(placesIn(facts, hay, needle, query.fold), needle.length, within)
+        return foundAt(spans.filter((span) => !touches(span, facts.note)))
       }
       case 'regex':
-        return this.matches(query.source, query.fold, facts.note.body, region)
+        return this.matches(query.source, query.fold, facts.note, region)
       case 'path':
         return said(contains(facts.note.relative, query.text, query.fold))
       case 'file':
@@ -410,59 +441,58 @@ export class Matcher {
     this.patterns.set(key, made)
     return made
   }
-  private matches(source: string, folded: boolean, body: string, region: Range): Found {
+  private matches(source: string, folded: boolean, note: Seen, region: Range): Found {
     const pattern = this.pattern(source, folded)
     if (typeof pattern === 'string') return pattern
-    const whole = region.from === 0 && region.to === body.length
-    const text = whole ? body : body.slice(region.from, region.to)
-    const pieces = stretches(text)
+    const read = (words: string, { from, to, long }: Stretch): Span[] | null => {
+      if (long && this.wildOver(source, folded, to - from, widestRun(words, from, to))) {
+        this.slow = true
+        return null
+      }
+      return found(pattern, words.slice(from, to), from)
+    }
     const out: Span[] = []
     let none: Found = 'no'
-    for (const piece of pieces) {
-      if (piece.longest && this.wildOver(source, folded, piece)) {
-        this.slow = true
-        none = 'unsure'
-        continue
+    for (const piece of stretches(note.body, region)) {
+      let spans = read(note.body, piece)
+      if (spans?.some((span) => touches(span, note))) {
+        spans = read(note.raw, piece)?.filter((span) => !cuts(span, note)) ?? null
       }
-      const part = pieces.length === 1 ? text : text.slice(piece.from, piece.to)
-      found(pattern, part, region.from + piece.from, out)
+      if (spans) for (const span of spans) out.push(span)
+      else none = 'unsure'
     }
-    return out.length ? out : none
+    return foundAt(out, none)
   }
-  private wildOver(source: string, folded: boolean, piece: Stretch): boolean {
-    const key = `${folded ? 'i' : ''}\0${bucket(piece.longest)}\0${bucket(piece.widest)}\0${source}`
+  private wildOver(source: string, folded: boolean, longest: number, widest: number): boolean {
+    const key = `${folded ? 'i' : ''}\0${bucket(longest)}\0${bucket(widest)}\0${source}`
     let held = this.wildLines.get(key)
     if (held === undefined) {
-      held = searchBacktracksWildly(source, folded, piece.longest, piece.widest)
+      held = searchBacktracksWildly(source, folded, longest, widest)
       this.wildLines.set(key, held)
     }
     return held
   }
 }
 interface Stretch extends Range {
-  longest: number
-  widest: number
+  long: boolean
 }
 const LONG_LINE = 2000
 const bucket = (length: number): number => (length > 0 ? Math.ceil(Math.log2(length)) : 0)
-function stretches(text: string): Stretch[] {
+function stretches(text: string, { from, to }: Range): Stretch[] {
   const out: Stretch[] = []
-  let start = 0
-  let at = 0
-  for (;;) {
+  let start = from
+  let at = from
+  while (at <= to) {
     const end = text.indexOf('\n', at)
-    const stop = end === -1 ? text.length : end
+    const stop = end === -1 ? to : Math.min(end, to)
     if (stop - at > LONG_LINE) {
-      if (at > start) out.push({ from: start, to: at, longest: 0, widest: 0 })
-      out.push({ from: at, to: stop, longest: stop - at, widest: widestRun(text, at, stop) })
+      if (at > start) out.push({ from: start, to: at, long: false })
+      out.push({ from: at, to: stop, long: true })
       start = stop
     }
-    if (end === -1) break
-    at = end + 1
+    at = stop + 1
   }
-  if (start < text.length || !out.length) {
-    out.push({ from: start, to: text.length, longest: 0, widest: 0 })
-  }
+  if (start < to || !out.length) out.push({ from: start, to, long: false })
   return out
 }
 function widestRun(text: string, from: number, to: number): number {
@@ -479,7 +509,8 @@ function widestRun(text: string, from: number, to: number): number {
   }
   return widest
 }
-function found(pattern: RegExp, text: string, offset: number, out: Span[]) {
+function found(pattern: RegExp, text: string, offset: number): Span[] {
+  const out: Span[] = []
   pattern.lastIndex = 0
   for (;;) {
     const match = pattern.exec(text)
@@ -497,4 +528,5 @@ function found(pattern: RegExp, text: string, offset: number, out: Span[]) {
     })
     pattern.lastIndex = to
   }
+  return out
 }

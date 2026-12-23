@@ -203,7 +203,7 @@ impl Fuzzy {
         if words.is_empty() {
             return None;
         }
-        let body = note.body;
+        let body: &str = &note.seen;
         let folded = note.folded();
         let mut next = Vec::with_capacity(words.len());
         for word in words {
