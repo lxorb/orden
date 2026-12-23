@@ -165,6 +165,27 @@ async function roundTrips() {
   await allIn(workspace)
   return held.count
 }
+test('typed words go into their file and not into the session too, unless the file does not answer', async () => {
+  freshRound({ version: 2, spaces: SESSION.spaces, activeSpace: 'one', panel: null, layout: one('p1', []) })
+  held.stopAt = -1
+  const path = `${ONE}/slow.md`
+  const workspace = await newWindow()
+  await workspace.restore()
+  await workspace.open(path)
+  const note = workspace.active!.note
+  const put = vi.spyOn(localStorage, 'setItem')
+  const slow = performance.now() + 1_500
+  held.gate = vi.waitFor(() => expect(performance.now()).toBeGreaterThan(slow), { timeout: 3000 })
+  held.stopOn = 'write_note'
+  note.replace('ANSWERED\n', true)
+  await vi.waitFor(() => expect(disk.files.get(path)).toBe('ANSWERED\n'), { timeout: 3000 })
+  expect(put.mock.calls.filter(([, text]) => text.includes('ANSWERED'))).toEqual([])
+  held.gate = new Promise(() => undefined)
+  held.stuck = path
+  note.replace('UNANSWERED\n', true)
+  await vi.waitFor(() => expect(session()).toContain('UNANSWERED'), { timeout: 4000 })
+  held.stuck = null
+}, 10_000)
 describe('a persist while the session is coming back', () => {
   test('changes nothing before the session is read', async () => {
     freshRound()
