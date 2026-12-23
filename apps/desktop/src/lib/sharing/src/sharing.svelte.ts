@@ -110,16 +110,14 @@ function rekeep(from: string, to: string | null): void {
 whenPortProvided('workspace.view', (view) =>
   view.follow(keeping({ spaceMoved: (from, to) => rekeep(from, to), forget: (root) => rekeep(root, null) })),
 )
-const MOST_ONCE_ITEMS = 400
-function roleListed(one: RemoteSpace, before: KeptRole | undefined): KeptRole {
+function roleListed(one: RemoteSpace): KeptRole {
   const items = one.sharedItems ?? []
-  const onceItems = new Set([...(before?.onceItems ?? []), ...items, ...(one.onceSharedItems ?? [])])
   return {
     role: one.role,
     shared: one.shared,
     items,
-    once: !!before?.once || one.shared || !!one.onceShared,
-    onceItems: [...onceItems].slice(0, MOST_ONCE_ITEMS),
+    once: one.shared || !!one.onceShared,
+    onceItems: [...items, ...(one.onceSharedItems ?? [])],
   }
 }
 export function rememberRoles(): void {
@@ -129,7 +127,7 @@ export function rememberRoles(): void {
     const one = remoteOf(root)
     return one ? [[root, one] as const] : []
   })
-  roles.change((held) => Object.fromEntries(listed.map(([root, one]) => [root, roleListed(one, held[root])])))
+  roles.change(() => Object.fromEntries(listed.map(([root, one]) => [root, roleListed(one)])))
 }
 account.forgetWithSession(() => roles.change(() => ({})))
 export function isShared(root: string): boolean {
@@ -198,57 +196,26 @@ export function reachedByOthersIn(root: string): boolean {
   return !!space && reached(space.root, null) !== null
 }
 function reached(root: string, path: string | null): Reach {
-  const unknown = !account.listed || remoteIdFor(root) === null
-  const guess = unknown && !remoteOf(root) ? keptShared(root, path) : null
-  const once = onceReached(root, path)
-  if (guess === 'space' || once === 'space' || isShared(root) || roleOf(root) !== 'owner') {
-    return 'space'
-  }
-  if (guess === 'note' || once === 'note') return 'note'
-  const item = path === null ? !!remoteOf(root)?.sharedItems?.length : isSharedItem(path)
-  return item ? 'note' : null
-}
-function keptShared(root: string, path: string | null): Reach {
-  const one = keptAt(root)
-  if (!one) return remoteIdFor(root) !== null ? 'space' : null
-  const { shared, items } = one
-  if (shared) return 'space'
-  if (!items.length) return null
+  const remote = remoteOf(root)
+  const one = remote ? roleListed(remote) : keptAt(root)
+  const unheard = !one && !account.listed && remoteIdFor(root) !== null
+  if (unheard || one?.shared || one?.once || roleOf(root) !== 'owner') return 'space'
+  if (!one?.onceItems.length) return null
   if (path === null) return 'note'
   const id = idOf(path)
-  return !id || items.includes(id) ? 'note' : null
-}
-function onceReached(root: string, path: string | null): Reach {
-  const listed = remoteOf(root)
-  const held = keptAt(root)
-  if (listed?.onceShared === true || held?.once === true) return 'space'
-  const items = [...(listed?.onceSharedItems ?? []), ...(held?.onceItems ?? [])]
-  if (!items.length) return null
-  if (path === null) return 'note'
-  const id = idOf(path)
-  return id && items.includes(id) ? 'note' : null
+  return (id ? one.onceItems.includes(id) : !remote && one.items.length > 0) ? 'note' : null
 }
 export function canTrustAgain(space: WorkspaceSpace): boolean {
   if (!ownsRemotely(space)) return false
   const listed = remoteOf(space.root)
   if (!listed || listed.shared || listed.sharedItems?.length) return false
-  return onceReached(space.root, null) !== null
+  return reached(space.root, null) !== null
 }
 export async function trustAgain(space: WorkspaceSpace): Promise<void> {
   const { me } = account
   const id = remoteIdFor(space.root)
   if (!me || !id || !canTrustAgain(space)) return
   await api.trustSpace(me, id)
-  const listed = account.spaces.find((one) => one.id === id)
-  if (listed) Object.assign(listed, { onceShared: false, onceSharedItems: [] })
-  roles.change((held) =>
-    Object.fromEntries(
-      Object.entries(held).map(([root, one]) => [
-        root,
-        samePath(root, space.root) ? { ...one, once: false, onceItems: [] } : one,
-      ]),
-    ),
-  )
   await account.loadSpaces().catch(() => undefined)
 }
 export function originOfDocument(note: NoteDoc): Origin {
