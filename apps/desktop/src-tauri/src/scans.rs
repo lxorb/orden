@@ -212,7 +212,7 @@ fn every_program_orden_starts_leaves_what_orden_set_for_itself() {
             if tests
                 && lines.get(at + 1).is_some_and(|next| {
                     let next = next.trim();
-                    next.starts_with("mod ") && next.ends_with('{')
+                    next.trim_start_matches("pub ").starts_with("mod ") && next.ends_with('{')
                 })
             {
                 break;
