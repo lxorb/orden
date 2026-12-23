@@ -426,7 +426,7 @@ class Links {
       elsewhere.saved(path, content)
       return
     }
-    if (isHiddenPath(relative) || this.told.leadsAway(relative)) return
+    if (isHiddenPath(relative)) return
     if (isNative && this.told.notes.get(relative)?.path !== relative) {
       unawaited(
         this.arrive(relative, async () =>
