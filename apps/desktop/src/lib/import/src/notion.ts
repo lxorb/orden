@@ -6,7 +6,7 @@ import { hasNotionId, Names, pageLink, safeName, safeParts, withoutNotionId } fr
 import { baseBlock, type Database, databaseOf, type Kind, kindOf, notionDate, valueAs } from './notion-database'
 import type { ImportPlan } from './plan'
 import type { Source } from './sources'
-import { elements, closingOf, tagsIn, unescapeXml } from './xml'
+import { pageOf, wordsIn } from './html'
 import { pageMarkdown } from './from-page'
 import { decoded } from './words'
 
@@ -376,43 +376,39 @@ async function readNotionHtml(sources: readonly Source[]): Promise<ImportPlan> {
   }
   return plan
 }
-const BOX = /<div class="checkbox checkbox-(on|off)"><\/div>(\s*<span class="to-do-children)?/g
 function notionHtml(text: string): { html: string; meta: Meta } {
-  let html = text
-  let meta: Meta = {}
-  for (const tag of tagsIn(text)) {
-    if (tag.closing || tag.name !== 'table' || !/\bproperties\b/.test(tag.attributes.class ?? '')) continue
-    const end = closingOf(text, 'table', tag.to)
-    const close = text.indexOf('>', end)
-    if (close === -1) break
-    meta = propertiesTable(text.slice(tag.to, end))
-    html = text.slice(0, tag.from) + text.slice(close + 1)
-    break
+  const page = pageOf(text)
+  const table = page.querySelector<HTMLTableElement>('table.properties')
+  const meta = table ? propertiesTable(table) : {}
+  table?.remove()
+  for (const box of page.querySelectorAll('div.checkbox')) {
+    const on = box.classList.contains('checkbox-on')
+    if (!box.nextElementSibling?.className.startsWith('to-do-children')) {
+      box.replaceWith(on ? 'Yes' : 'No')
+      continue
+    }
+    const input = page.ownerDocument.createElement('input')
+    input.setAttribute('type', 'checkbox')
+    input.toggleAttribute('checked', on)
+    box.replaceWith(input)
   }
-  const tasks = html.replace(BOX, (_, on: string, task: string | undefined) => {
-    if (task === undefined) return on === 'on' ? 'Yes' : 'No'
-    return `${on === 'on' ? '<input type="checkbox" checked>' : '<input type="checkbox">'}${task}`
-  })
-  return { html: tasks, meta }
+  return { html: page.innerHTML, meta }
 }
-function propertiesTable(table: string): Meta {
+function propertiesTable(table: HTMLTableElement): Meta {
   const meta: Meta = {}
   const extra: [string, Property][] = []
   const tags: string[] = []
-  for (const row of elements(table, 'tr')) {
-    const type = /property-row-(\S+)/.exec(row.attributes.class ?? '')?.[1] ?? 'text'
-    const name = words(elements(row.inner, 'th')[0]?.inner ?? '')
-    const cell = elements(row.inner, 'td')[0]?.inner ?? ''
-    if (!name) continue
+  for (const row of table.rows) {
+    const type = /property-row-(\S+)/.exec(row.className)?.[1] ?? 'text'
+    const name = wordsIn(row.querySelector('th'))
+    const cell = row.querySelector('td')
+    if (!name || !cell) continue
     if (type === 'checkbox') {
-      extra.push([name, cell.includes('checkbox-on')])
+      extra.push([name, !!cell.querySelector('.checkbox-on')])
       continue
     }
-    const labels = elements(cell, 'span')
-      .filter((one) => /\bselected-value\b/.test(one.attributes.class ?? ''))
-      .map((one) => words(one.inner))
-      .filter(Boolean)
-    const plain = words(cell).replace(/^@/, '')
+    const labels = [...cell.querySelectorAll('span.selected-value')].map(wordsIn).filter(Boolean)
+    const plain = wordsIn(cell).replace(/^@/, '')
     if (!plain) continue
     if (MADE.test(name) || CHANGED.test(name)) {
       const day = notionDate(plain)?.slice(0, 10) ?? dayOf(plain)
@@ -439,18 +435,13 @@ function propertiesTable(table: string): Meta {
   if (extra.length) meta.extra = extra
   return meta
 }
-function relationIn(cell: string): string[] | null {
+function relationIn(cell: Element): string[] | null {
   const links: string[] = []
-  for (const one of elements(cell, 'a')) {
-    const href = one.attributes.href ?? ''
+  for (const one of cell.querySelectorAll('a')) {
+    const href = one.getAttribute('href') ?? ''
     if (!HTML.test(href) || /^[a-z][a-z0-9+.-]*:/i.test(href)) return null
     const name = decoded(href.split('/').pop() ?? href)
     links.push(pageLink(safeName(withoutNotionId(name.replace(HTML, '')))))
   }
   return links.length ? links : null
-}
-function words(html: string): string {
-  return unescapeXml(html.replace(/<[^>]*>/g, ' '))
-    .replace(/\s+/g, ' ')
-    .trim()
 }

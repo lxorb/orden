@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { readBase } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
 import { notionPage, readNotion } from './notion'

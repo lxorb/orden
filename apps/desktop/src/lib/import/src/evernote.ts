@@ -7,10 +7,11 @@ import { Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import { encodeTarget } from '@orden/markdown/links'
 import type { Source } from './sources'
-import { closingOf, element, elements, plainText, textOf, textsOf } from './xml'
+import { element, elements, plainText, textOf, textsOf } from './xml'
 import { counted } from './counted'
 import { attachmentsMissing } from '../../ui-kit/src/api'
 import { pageMarkdown } from './from-page'
+import { pageOf } from './html'
 
 const ASSETS = 'assets'
 const EXTENSIONS: Readonly<Record<string, string>> = {
@@ -77,13 +78,12 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
         attachments.set(hash, { path, mime })
       }
       const groups = tasksOf(note.inner)
-      const enml = withoutEvernote(content, attachments, !!notebook)
-      const placed = withTaskGroups(enml.html, groups)
-      encrypted += enml.encrypted
-      missing += Math.max(unreadable, enml.missing)
+      const body = withoutEvernote(content, attachments, groups, !!notebook)
+      encrypted += body.encrypted
+      missing += Math.max(unreadable, body.missing)
       const attributes = element(note.inner, 'note-attributes')?.inner ?? ''
       if (hadReminder(attributes)) reminders += 1
-      const words = withTasks(pageMarkdown(placed.html), placed.order, groups)
+      const words = withTasks(pageMarkdown(body.html), body.order, groups)
       const said = textOf(note.inner, 'title')?.trim()
       const title = (said ? safeName(said) : titleFrom(words)) ?? 'Untitled'
       const path = names.free(`${notebook ? `${notebook}/` : ''}${title}.md`)
@@ -140,7 +140,6 @@ interface EvernoteTask {
   line: string
   weight: string
 }
-const TASK_GROUP = /<div\b([^>]*--en-task-group:\s*true[^>]*?)\s*(?:\/>|>\s*<\/div>)/gi
 const PLACE = '\uE001'
 function tasksOf(note: string): Map<string, string[]> {
   const groups = new Map<string, EvernoteTask[]>()
@@ -204,19 +203,6 @@ function momentOf(said: string | null): Date | null {
   const moment = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`)
   return Number.isNaN(moment.getTime()) ? null : moment
 }
-function withTaskGroups(
-  html: string,
-  groups: ReadonlyMap<string, readonly string[]>,
-): { html: string; order: string[] } {
-  const order: string[] = []
-  const placed = html.replace(TASK_GROUP, (_whole, said: string) => {
-    const group = /--en-id:\s*([^;"']+)/i.exec(said)?.[1]?.trim() ?? ''
-    if (!groups.has(group) || order.includes(group)) return ''
-    order.push(group)
-    return `<div>${PLACE}${order.length - 1}${PLACE}</div>`
-  })
-  return { html: placed, order }
-}
 function withTasks(words: string, order: readonly string[], groups: ReadonlyMap<string, readonly string[]>): string {
   const shown = new Set<string>()
   const placed = words.replace(new RegExp(`${PLACE}(\\d+)${PLACE}`, 'g'), (_whole, at: string) => {
@@ -229,128 +215,124 @@ function withTasks(words: string, order: readonly string[], groups: ReadonlyMap<
   return `${placed.trimEnd()}${placed.trim() ? '\n\n' : ''}${rest.join('\n')}`
 }
 const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i
-const CHECKED = /checked\s*=\s*["']?true/i
-const box = (checked: boolean): string => `<input type="checkbox"${checked ? ' checked' : ''}>`
+const LISTS = new Set(['UL', 'OL'])
+const WRAPS = new Set(['EN-TODO', 'B', 'I', 'U', 'EM', 'STRONG', 'SPAN', 'FONT'])
+const isBlank = (node: Node | null): boolean => node?.nodeType === 3 && !node.nodeValue?.trim()
+const says = (element: Element, what: RegExp): string | undefined =>
+  what.exec(element.getAttribute('style') ?? '')?.[1]?.trim()
+function made(page: Element, name: string, attributes: Record<string, string>, ...inside: (Node | string)[]): Element {
+  const element = page.ownerDocument.createElement(name)
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value)
+  element.append(...inside)
+  return element
+}
+function beforeIt(node: Node): Node | null {
+  let before = node.previousSibling
+  while (before && isBlank(before)) before = before.previousSibling
+  return before
+}
+function withoutLastBreaks(element: Element): void {
+  while (isBlank(element.lastChild) || element.lastChild?.nodeName === 'BR') element.lastChild?.remove()
+}
+interface Body {
+  html: string
+  order: string[]
+  encrypted: number
+  missing: number
+}
 function withoutEvernote(
   enml: string,
   attachments: ReadonlyMap<string, Attachment>,
+  groups: ReadonlyMap<string, readonly string[]>,
   inFolder: boolean,
-): { html: string; encrypted: number; missing: number } {
-  let encrypted = 0
+): Body {
+  const page = pageOf(
+    enml.replace(/<([A-Za-z][\w:.-]*)([^<>]*)\/>/g, (whole, name: string, said: string) =>
+      VOID.test(name) ? whole : `<${name}${said}></${name}>`,
+    ),
+  )
+  const secrets = page.querySelectorAll('en-crypt')
+  for (const secret of secrets) secret.replaceWith('…')
+  for (const block of page.querySelectorAll('div')) {
+    if (page.contains(block) && says(block, /(-en-codeblock:\s*true)/i)) asCode(page, block)
+  }
+  nestLists(page)
+  placeBoxes(page)
+  const order: string[] = []
+  for (const place of page.querySelectorAll('div')) {
+    if (!says(place, /(--en-task-group:\s*true)/i)) continue
+    const group = says(place, /--en-id:\s*([^;]+)/i) ?? ''
+    if (!groups.has(group) || order.includes(group)) continue
+    place.prepend(`${PLACE}${order.length}${PLACE}`)
+    order.push(group)
+  }
+  const pointAt = (attachment: Attachment, type: string): Element => {
+    const address = `${inFolder ? '../' : ''}${encodeTarget(attachment.path)}`
+    if (type.startsWith('image/')) return made(page, 'img', { src: address, alt: '' })
+    return made(page, 'a', { href: address }, attachment.path.split('/').pop() ?? attachment.path)
+  }
+  const loose = new Map(attachments)
   let missing = 0
-  let html = enml.replace(/<([A-Za-z][\w:.-]*)(\s[^<>]*?)?\s*\/>/g, (whole, name: string, said: string | undefined) =>
-    VOID.test(name) || /^en-/i.test(name) ? whole : `<${name}${said ?? ''}></${name}>`,
-  )
-  html = codeBlocks(html)
-  html = nestedLists(html)
-  html = html.replace(
-    /<li(\s[^>]*)?>\s*<div\b[^>]*>((?:(?!<\/?div\b)[\s\S])*?)<\/div>/gi,
-    (_whole, said: string | undefined, words: string) =>
-      `<li${said ?? ''}>${words.replace(/(?:\s*<br\s*\/?>)+\s*$/i, '')}`,
-  )
-  html = html.replace(
-    /<li\b([^>]*?--en-checked:\s*(true|false)[^>]*)>/gi,
-    (_whole, said: string, checked: string) => `<li${said}>${box(checked.toLowerCase() === 'true')}`,
-  )
-  html = html.replace(
-    /<li(\s[^>]*)?>((?:\s*<(?:b|i|u|em|strong|span|font)\b[^>]*>)*)\s*<en-todo([^>]*?)\/?>(?:\s*<\/en-todo>)?/gi,
-    (_whole, said: string | undefined, wrapped: string, todo: string) =>
-      `<li${said ?? ''}>${box(CHECKED.test(todo))}${wrapped}`,
-  )
-  html = html
-    .replace(
-      /<div[^>]*>\s*<en-todo([^>]*?)\/?>(?:\s*<\/en-todo>)?\s*([\s\S]*?)<\/div>/gi,
-      (_whole, said: string, rest: string) =>
-        `<ul data-todo><li>${box(CHECKED.test(said))}${rest.replace(/(?:\s*<br\s*\/?>)+\s*$/i, '')}</li></ul>`,
-    )
-    .replace(/<\/ul>\s*<ul data-todo>/gi, '')
-  html = html.replace(/<en-todo([^>]*?)\/?>(?:\s*<\/en-todo>)?/gi, (_whole, said: string) =>
-    CHECKED.test(said) ? '[x] ' : '[ ] ',
-  )
-  html = html.replace(/<en-crypt[^>]*\/>|<en-crypt[\s\S]*?<\/en-crypt>/gi, () => {
-    encrypted += 1
-    return '…'
-  })
-  const folder = inFolder ? '../' : ''
-  const shown = new Set<string>()
-  const pointAt = (attachment: Attachment, type: string): string => {
-    const address = `${folder}${encodeTarget(attachment.path)}`
-    const name = attachment.path.split('/').pop() ?? attachment.path
-    return type.startsWith('image/') ? `<img src="${address}" alt="">` : `<a href="${address}">${name}</a>`
-  }
-  html = html.replace(/<en-media([^>]*)\/?>(?:<\/en-media>)?/gi, (_whole, said: string) => {
-    const hash = /\bhash\s*=\s*["']?([0-9a-f]+)/i.exec(said)?.[1]?.toLowerCase() ?? ''
+  for (const media of page.querySelectorAll('en-media')) {
+    const hash = media.getAttribute('hash')?.trim().toLowerCase() ?? ''
     const attachment = attachments.get(hash)
-    if (!attachment) {
+    if (attachment) media.replaceWith(pointAt(attachment, media.getAttribute('type')?.toLowerCase() ?? attachment.mime))
+    else {
+      media.remove()
       missing += 1
-      return ''
     }
-    shown.add(hash)
-    const type = /\btype\s*=\s*["']([^"']+)/i.exec(said)?.[1]?.toLowerCase() ?? attachment.mime
-    return pointAt(attachment, type)
-  })
-  const loose = [...attachments].filter(([hash]) => !shown.has(hash))
-  for (const [, attachment] of loose) {
-    html += `<div>${pointAt(attachment, attachment.mime)}</div>`
+    loose.delete(hash)
   }
-  return { html, encrypted, missing }
+  for (const attachment of loose.values()) page.append(made(page, 'div', {}, pointAt(attachment, attachment.mime)))
+  return { html: page.innerHTML, order, encrypted: secrets.length, missing }
 }
-function codeBlocks(html: string): string {
-  const opens = /<div\b[^>]*-en-codeblock:\s*true[^>]*>/gi
-  let out = ''
-  let at = 0
-  for (let found = opens.exec(html); found; found = opens.exec(html)) {
-    if (found.index < at) continue
-    const from = found.index + found[0].length
-    const end = closingOf(html, 'div', from)
-    const lines = html
-      .slice(from, end)
-      .replace(/<div\b[^>]*>\s*<br\s*\/?>\s*<\/div>/gi, '\uE000')
-      .replace(/<br\s*\/?>\s*(?=<\/div>)/gi, '')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/(?:<\/div>\s*)+/gi, '\n')
-      .replace(/<[^>]*>/g, '')
-      .replace(/\uE000/g, '\n')
-      .replace(/&nbsp;|&#160;|\u00A0/gi, ' ')
-      .replace(/^\n+|\n+$/g, '')
-    out += `${html.slice(at, found.index)}<pre><code>${lines}</code></pre>`
-    at = html.startsWith('</div', end) ? html.indexOf('>', end) + 1 || html.length : end
-    opens.lastIndex = at
+function asCode(page: Element, block: Element): void {
+  for (const line of block.querySelectorAll('div')) {
+    if (isBlank(line.nextSibling)) line.nextSibling?.remove()
+    if (!line.lastChild || line.lastChild.nodeName === 'DIV') continue
+    if (line.lastChild.nodeName === 'BR') line.lastChild.remove()
+    line.append('\n')
   }
-  return out + html.slice(at)
+  for (const line of block.querySelectorAll('br')) line.replaceWith('\n')
+  const words = block.textContent.replace(/\u00A0/g, ' ').replace(/^\n+|\n+$/g, '')
+  block.replaceWith(made(page, 'pre', {}, made(page, 'code', {}, words)))
 }
-function nestedLists(html: string): string {
-  const tags = /<(\/?)(ul|ol|li)\b[^>]*>/gi
-  const list = /\s*<(?:ul|ol)\b/iy
-  const listFollows = (at: number) => {
-    list.lastIndex = at
-    return list.test(html)
+function nestLists(page: Element): void {
+  for (const list of page.querySelectorAll('ul, ol')) {
+    if (!LISTS.has(list.parentElement?.nodeName ?? '')) continue
+    const item = beforeIt(list)
+    if (item?.nodeName === 'LI') item.appendChild(list)
   }
-  let out = ''
-  let at = 0
-  let depth = 0
-  const held: number[] = []
-  for (const found of html.matchAll(tags)) {
-    const [whole, closing, name] = found
-    out += html.slice(at, found.index)
-    at = found.index + whole.length
-    if (name?.toLowerCase() === 'li') {
-      if (closing && listFollows(at)) held.push(depth)
-      else out += whole
-      continue
+}
+function placeBoxes(page: Element): void {
+  const box = (checked: boolean): Element =>
+    made(page, 'input', { type: 'checkbox', ...(checked ? { checked: '' } : {}) })
+  for (const item of page.querySelectorAll('li')) {
+    const line = item.firstElementChild
+    if (line?.nodeName === 'DIV' && !beforeIt(line) && !line.querySelector('div')) {
+      withoutLastBreaks(line)
+      line.replaceWith(...line.childNodes)
     }
-    if (!closing) {
-      depth += 1
-      out += whole
-      continue
-    }
-    depth -= 1
-    out += whole
-    while ((held.at(-1) ?? -1) > depth) held.pop()
-    if (held.at(-1) === depth && !listFollows(at)) {
-      held.pop()
-      out += '</li>'
-    }
+    const checked = says(item, /--en-checked:\s*(true|false)/i)
+    if (checked) item.prepend(box(checked.toLowerCase() === 'true'))
   }
-  return out + html.slice(at)
+  for (const todo of page.querySelectorAll('en-todo')) {
+    const checked = todo.getAttribute('checked')?.toLowerCase() === 'true'
+    let first: Node | null = todo
+    while (first && WRAPS.has(first.nodeName) && !beforeIt(first)) first = first.parentNode
+    if (first?.nodeName === 'LI') {
+      todo.remove()
+      ;(first as Element).prepend(box(checked))
+    } else if (first?.nodeName === 'DIV') {
+      const line = first as Element
+      todo.remove()
+      withoutLastBreaks(line)
+      const item = made(page, 'li', {}, box(checked), ...line.childNodes)
+      const list = beforeIt(line)
+      if (list?.nodeName === 'UL') {
+        list.appendChild(item)
+        line.remove()
+      } else line.replaceWith(made(page, 'ul', {}, item))
+    } else todo.replaceWith(checked ? '[x] ' : '[ ] ')
+  }
 }
