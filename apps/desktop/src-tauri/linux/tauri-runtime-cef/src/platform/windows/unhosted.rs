@@ -61,6 +61,13 @@ pub(crate) fn put_out_of_sight(browser: cef::sys::cef_window_handle_t) {
   }
 }
 
+pub(crate) fn in_front(browser: cef::sys::cef_window_handle_t) -> bool {
+  unsafe {
+    let front = windows::Win32::UI::Input::KeyboardAndMouse::GetActiveWindow();
+    front.0.is_null() || front == GetAncestor(HWND(browser.0 as _), GA_ROOT)
+  }
+}
+
 fn holds_keyboard(browser: HWND, focus: HWND, within: impl Fn(HWND, HWND) -> bool) -> bool {
   !focus.0.is_null() && (focus == browser || within(browser, focus))
 }
