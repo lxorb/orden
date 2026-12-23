@@ -14,16 +14,6 @@ pub struct Key {
 }
 impl Key {
     pub fn events(&self) -> [Value; 2] {
-        let down = json!({
-            "type": if self.text.is_some() { "keyDown" } else { "rawKeyDown" },
-            "modifiers": self.modifiers,
-            "key": self.name,
-            "code": self.code,
-            "windowsVirtualKeyCode": self.windows_code,
-            "nativeVirtualKeyCode": self.windows_code,
-            "text": self.text.clone().unwrap_or_default(),
-            "unmodifiedText": self.text.clone().unwrap_or_default(),
-        });
         let up = json!({
             "type": "keyUp",
             "modifiers": self.modifiers,
@@ -32,6 +22,11 @@ impl Key {
             "windowsVirtualKeyCode": self.windows_code,
             "nativeVirtualKeyCode": self.windows_code,
         });
+        let mut down = up.clone();
+        down["type"] = json!(if self.text.is_some() { "keyDown" } else { "rawKeyDown" });
+        for text in ["text", "unmodifiedText"] {
+            down[text] = json!(self.text.as_deref().unwrap_or_default());
+        }
         [down, up]
     }
     pub fn opens_a_picker(&self) -> bool {
@@ -91,14 +86,11 @@ pub fn chord(said: &str) -> Result<Key, String> {
     }
     Ok(key)
 }
+fn plain(name: &str, code: &str, windows_code: u32, text: Option<&str>) -> Key {
+    let text = text.map(str::to_owned);
+    Key { name: name.to_owned(), code: code.to_owned(), windows_code, text, modifiers: 0 }
+}
 fn named(name: &str) -> Option<Key> {
-    let plain = |name: &str, code: &str, windows_code: u32, text: Option<&str>| Key {
-        name: name.to_string(),
-        code: code.to_string(),
-        windows_code,
-        text: text.map(str::to_string),
-        modifiers: 0,
-    };
     let lower = name.to_ascii_lowercase();
     Some(match lower.as_str() {
         "enter" | "return" => plain("Enter", "Enter", 13, Some("\r")),
@@ -121,13 +113,8 @@ fn named(name: &str) -> Option<Key> {
 }
 fn function_key(lower: &str) -> Option<Key> {
     let number: u32 = lower.strip_prefix('f')?.parse().ok()?;
-    (1..=12).contains(&number).then(|| Key {
-        name: format!("F{number}"),
-        code: format!("F{number}"),
-        windows_code: 111 + number,
-        text: None,
-        modifiers: 0,
-    })
+    let name = format!("F{number}");
+    (1..=12).contains(&number).then(|| plain(&name, &name, 111 + number, None))
 }
 fn character(name: &str) -> Option<Key> {
     let mut chars = name.chars();
@@ -135,34 +122,27 @@ fn character(name: &str) -> Option<Key> {
     if chars.next().is_some() {
         return None;
     }
-    let (code, windows_code) = if one.is_ascii_alphabetic() {
-        let upper = one.to_ascii_uppercase();
-        (format!("Key{upper}"), u32::from(upper))
-    } else if one.is_ascii_digit() {
-        (format!("Digit{one}"), u32::from(one))
-    } else {
-        match one {
-            '+' | '=' => ("Equal".into(), 187),
-            '-' => ("Minus".into(), 189),
-            ',' => ("Comma".into(), 188),
-            '.' => ("Period".into(), 190),
-            '/' => ("Slash".into(), 191),
-            ';' => ("Semicolon".into(), 186),
-            '\'' => ("Quote".into(), 222),
-            '[' => ("BracketLeft".into(), 219),
-            ']' => ("BracketRight".into(), 221),
-            '\\' => ("Backslash".into(), 220),
-            '`' => ("Backquote".into(), 192),
-            _ => (String::new(), 0),
-        }
+    let upper = one.to_ascii_uppercase();
+    let lettered = format!("Key{upper}");
+    let numbered = format!("Digit{one}");
+    let (code, windows_code) = match one {
+        'a'..='z' => (lettered.as_str(), u32::from(upper)),
+        '0'..='9' => (numbered.as_str(), u32::from(one)),
+        '+' | '=' => ("Equal", 187),
+        '-' => ("Minus", 189),
+        ',' => ("Comma", 188),
+        '.' => ("Period", 190),
+        '/' => ("Slash", 191),
+        ';' => ("Semicolon", 186),
+        '\'' => ("Quote", 222),
+        '[' => ("BracketLeft", 219),
+        ']' => ("BracketRight", 221),
+        '\\' => ("Backslash", 220),
+        '`' => ("Backquote", 192),
+        _ => ("", 0),
     };
-    Some(Key {
-        name: one.to_string(),
-        code,
-        windows_code,
-        text: Some(one.to_string()),
-        modifiers: 0,
-    })
+    let one = one.to_string();
+    Some(plain(&one, code, windows_code, Some(&one)))
 }
 #[cfg(test)]
 mod tests {
