@@ -1246,9 +1246,6 @@
     "kit-restyle": 1,
     "new-style": 1
   },
-  "apps/desktop/src/lib/pass-ui/src/CardEdit.svelte": {
-    "new-style": 1
-  },
   "apps/desktop/src/lib/pass-ui/src/DeletedElsewhere.svelte": {
     "kit-restyle": 1,
     "new-style": 1
@@ -1329,9 +1326,6 @@
     "radius": 1,
     "spacing": 1
   },
-  "apps/desktop/src/lib/pass-ui/src/OtherEdit.svelte": {
-    "new-style": 1
-  },
   "apps/desktop/src/lib/pass-ui/src/PassFill.svelte": {
     "hand-made": 1,
     "new-style": 1
@@ -1365,12 +1359,6 @@
   "apps/desktop/src/lib/pass-ui/src/PasskeysView.svelte": {
     "kit-restyle": 1,
     "new-style": 1
-  },
-  "apps/desktop/src/lib/pass-ui/src/PasswordField.svelte": {
-    "hand-made": 1,
-    "kit-restyle": 1,
-    "new-style": 1,
-    "spacing": 1
   },
   "apps/desktop/src/lib/pass-ui/src/RecoveryKit.svelte": {
     "new-style": 1
@@ -1432,8 +1420,7 @@
     "icon": 2,
     "kit-name": 2,
     "motion": 1,
-    "new-style": 1,
-    "spacing": 1
+    "new-style": 1
   },
   "apps/desktop/src/lib/pass-ui/src/VaultSheet.svelte": {
     "hand-made": 2,
@@ -2412,7 +2399,7 @@
     "new-style": 1
   },
   "apps/desktop/src/lib/views/src/PropertyValue.svelte": {
-    "hand-made": 4,
+    "hand-made": 3,
     "kit-name": 6,
     "new-style": 1,
     "spacing": 3
@@ -2588,7 +2575,7 @@
   },
   "packages/markdown/src/chart.ts": {
     "colour": 8,
-    "icon": 11
+    "icon": 9
   },
   "packages/markdown/src/code.ts": {
     "icon": 3

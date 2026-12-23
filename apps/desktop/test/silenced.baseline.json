@@ -214,7 +214,7 @@
   "apps/desktop/src/lib/sharing/src/JoinSheet.svelte": 2,
   "apps/desktop/src/lib/sharing/src/protect/PasswordSheet.svelte": 1,
   "apps/desktop/src/lib/sidebar/src/Bookmarks.svelte": 2,
-  "apps/desktop/src/lib/sidebar/src/NameField.svelte": 2,
+  "apps/desktop/src/lib/sidebar/src/NameField.svelte": 1,
   "apps/desktop/src/lib/sidebar/src/Sidebar.svelte": 2,
   "apps/desktop/src/lib/sidebar/src/tree-order.perf.test.ts": 1,
   "apps/desktop/src/lib/space-kept/src/archive.svelte.ts": 1,
