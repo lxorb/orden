@@ -42,6 +42,7 @@
   let hushed = $state('')
   let commands = $state.raw<readonly PanelCommand[]>([])
   const here = hostHere()
+  const { focused = true }: { focused?: boolean } = $props()
   const voiceField: Dictates = {
     field: () => field,
     words: () => [
@@ -435,7 +436,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="foot" bind:this={foot} onkeydown={footKey}>
   {#if thread}
-    <Rewinding {thread} panel={chat} />
+    <Rewinding {thread} {focused} panel={chat} />
   {/if}
   {#if goal}
     <div
