@@ -1,9 +1,10 @@
 import { type AgentAnswer, agentRefusal as refusal } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { fullPermissions } from '../../automation/src/api'
+import { fullPermissions, threadSpaceOf } from '../../automation/src/api'
 import { invoke } from '../../platform/src/api'
 import type { Category } from '../../agent-protocol/src/api'
-import type { Call } from './call'
+import { workspace } from '../../workspace/src/api'
+import { type Call, maybe } from './call'
 import { Refused } from './problem'
 
 export function readersOwn(call: Call, why: string): void {
@@ -22,6 +23,12 @@ function ordered(value: unknown): unknown {
       .map((key) => [key, ordered(record[key])]),
   )
 }
+function meant(call: Call, summary: string, site?: string): string {
+  const id = maybe(call, 'tab')
+  const tab = id === null ? undefined : workspace.tabs.find((one) => one.id === id)
+  const space = maybe(call, 'space') ?? threadSpaceOf(call.caller) ?? workspace.activeSpace?.id
+  return JSON.stringify([summary, site, space, tab?.path])
+}
 export async function asked(
   call: Call,
   category: Category | null,
@@ -38,7 +45,7 @@ export async function asked(
     agent: agent.id,
     category: about,
     summary,
-    key: keyOf(call),
+    key: keyOf(call) + meant(call, summary, site),
     ...(site ? { site } : {}),
     ...(caller.thread ? { thread: caller.thread } : {}),
     call: caller.call,

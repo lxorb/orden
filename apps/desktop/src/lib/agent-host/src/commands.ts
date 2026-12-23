@@ -163,7 +163,8 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
   await keptOut(call, id, scopes ?? [])
   const category = ASKS[id] ?? (asksOfSetting(id) ? 'settings' : null)
-  const question = await asked(call, category, found.label)
+  const onFront = { ...call, args: { ...call.args, tab: workspace.active?.id } }
+  const question = await asked(onFront, category, found.label)
   if (question) return question
   sameFront(front, id)
   await keptOut(call, id, scopes ?? [])

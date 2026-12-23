@@ -748,6 +748,25 @@ describe('every verb', () => {
       expect(asks(), verb).toMatchObject([{ category }])
     }
   })
+  test('is asked anew once what it leaves to the screen is another tab, note or space', async () => {
+    answer = NEEDS
+    const keys = async () => {
+      asked.length = 0
+      await call('create_note', { path: 'Stew' }, agent({ mode: 'confirm' }))
+      await call('set_property', { tab: 't1', key: 'status', value: 'yes' }, agent({ mode: 'confirm' }))
+      await call('run_command', { id: 'share' }, agent())
+      return asks().map((one) => one.key)
+    }
+    const was = await keys()
+    expect(was).toHaveLength(3)
+    expect(await keys()).toEqual(was)
+    if (tabs[0]) tabs[0].path = '/s/Work/Soup.md'
+    const moved = await keys()
+    expect(moved.map((key, at) => key === was[at])).toEqual([true, false, false])
+    workspace.activeSpaceId = 'home'
+    if (tabs[0]) tabs[0].path = '/s/Home/Soup.md'
+    expect((await keys()).map((key, at) => key === moved[at])).toEqual([false, false, false])
+  })
   test('works in the space of its thread as if it named it, never in the one in front, and moves nothing the reader sees', async () => {
     const acts = without(ACTS, 'search_notes')
     for (const [verb, args] of acts) {
