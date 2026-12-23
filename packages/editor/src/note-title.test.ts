@@ -2,6 +2,7 @@
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { press } from '../test/notes'
 import { focusTitle, intoText, noteTitle, type TitleMount } from './note-title'
 
 beforeAll(() => {
@@ -92,5 +93,18 @@ describe('the title drawn above a note', () => {
     const plain = made('Words')
     plain.dispatch({ selection: EditorSelection.create([EditorSelection.cursor(0, -1)]) })
     expect(plain.state.selection.main.assoc).toBe(-1)
+  })
+  test.each([
+    ['PageUp', {}, 0, 0],
+    ['PageUp', { shiftKey: true }, 0, 0],
+    ['Home', { ctrlKey: true }, 0, 0],
+    ['Home', { ctrlKey: true }, 14, 0],
+  ])('is whole in sight after %s %o on the first line', (key, held, at, wanted) => {
+    const view = made('Words\n\nand more', titled(true))
+    view.dispatch({ selection: { anchor: at } })
+    view.scrollDOM.scrollTop = 46
+    press(view, key, held)
+    expect(view.state.selection.main.head).toBe(wanted)
+    expect(view.scrollDOM.scrollTop).toBe(0)
   })
 })

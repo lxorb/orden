@@ -1,5 +1,6 @@
+import { cursorDocStart, cursorPageUp, selectDocStart, selectPageUp } from '@codemirror/commands'
 import { EditorSelection, EditorState, type Extension, Facet, type SelectionRange, StateField } from '@codemirror/state'
-import { BlockType, Decoration, type DecorationSet, EditorView } from '@codemirror/view'
+import { BlockType, type Command, Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { OrdenWidget } from './live-preview/widget'
 import { measuring } from './measure-again'
@@ -86,7 +87,25 @@ const topShown = EditorView.scrollHandler.of((view, range) => {
   scroller.scrollTop = 0
   return true
 })
+const withHead =
+  (up: Command): Command =>
+  (view) => {
+    const went = up(view)
+    const { doc, selection } = view.state
+    if (doc.lineAt(selection.main.head).from > (frontMatterBlock(doc.toString())?.to ?? 0)) return went
+    view.scrollDOM.scrollTop = 0
+    return true
+  }
+const page = { run: withHead(cursorPageUp), shift: withHead(selectPageUp) }
+const start = { run: withHead(cursorDocStart), shift: withHead(selectDocStart) }
+const headKeys = keymap.of([
+  { key: 'PageUp', ...page },
+  { mac: 'Ctrl-ArrowUp', ...page },
+  { key: 'Mod-Home', ...start },
+  { mac: 'Cmd-ArrowUp', ...start },
+])
 export const noteTitle = (mount: TitleMount): Extension => [
+  headKeys,
   titleMount.of(mount),
   heads,
   measuring,
