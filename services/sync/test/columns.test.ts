@@ -270,6 +270,14 @@ test.each([
   expect([between.status, between.json[field]]).toEqual([409, other])
   expect(await listed(field)).toEqual(other)
 })
+test('a change says what it was made from in any order, and only of what it writes', async () => {
+  await put('graph', { filter: 'a', arrows: true })
+  expect((await put('graph', {}, { was: { graph: { arrows: true, filter: 'a' } } })).status).toBe(200)
+  await put('tints', { b: 'violet', a: 'teal' })
+  expect((await put('tints', {}, { was: { tints: { a: 'teal', b: 'violet' }, icons: {} } })).status).toBe(200)
+  expect((await put('icons', { a: 'Folder' }, { was: { icons: {} } })).status).toBe(200)
+  expect((await put('icons', {}, { was: {} })).status).toBe(409)
+})
 test('every one of the 400 folders a space dresses may wear a picture, and no more bytes than that', async () => {
   const all = named(400, picture(2048), (one) => `Projects/${one} folder`)
   expect((await put('icons', all)).status).toBe(200)

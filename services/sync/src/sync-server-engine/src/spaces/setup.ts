@@ -61,14 +61,15 @@ async function keptOver(
   context: Asked,
   was: unknown,
   written: Parameters<typeof writeColumns>[2],
-  seen: (space: Reached) => object,
+  seen: (space: Reached) => Record<string, unknown>,
 ): Promise<Response | null> {
   const space = spaceOf(context)
   if (was === undefined) {
     await writeColumns(context.env, space, written)
     return null
   }
-  if (isBasedOn(was, seen(space)) && (await writeColumns(context.env, space, written, true))) return null
+  if (isBasedOn(was, seen(space), Object.keys(written)) && (await writeColumns(context.env, space, written, true)))
+    return null
   const now = await context.env.DB.prepare('select * from spaces where id = ?').bind(space.id).first<Reached>()
   return context.json({ error: CHANGED_SINCE, ...seen(now ?? space) }, 409)
 }
