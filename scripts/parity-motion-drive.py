@@ -1,28 +1,22 @@
 from __future__ import annotations
 import argparse
-import http.server
 import importlib
 import json
 import math
 import os
 import pathlib
 import queue
-import secrets
-import shutil
 import statistics
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from typing import Any, Callable
 import mss
 import numpy
 from PIL import Image, ImageDraw
-
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, forward
+from fresh_app import ended
+from native_app import App, Driven, forward, run, waited
 
 grabber = getattr(mss, "MSS", None) or mss.mss
 PLATFORM = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
@@ -50,19 +44,6 @@ HOVER = (
     "<!doctype html><title>hover</title><style>html,body{margin:0;height:100%%}%s</style><body><div id=\"mo-grid\" style=\"inset:0\">%s</div></body>"
     % (GRID, "<div></div>" * (COLS * ROWS))
 ).encode()
-class Handler(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_: Any) -> None:
-        pass
-    def do_GET(self) -> None:  # noqa: N802 - the standard library's name
-        body = HOVER if self.path.startswith("/hover") else MOTION
-        self.send_response(200)
-        self.send_header("content-type", "text/html; charset=utf-8")
-        self.send_header("content-length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-class Site(http.server.ThreadingHTTPServer):
-    def handle_error(self, *_: Any) -> None:
-        pass
 if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
@@ -685,19 +666,19 @@ def pointer_reaches(app: App, place: Place, rect: list[float]) -> bool:
     return isinstance(heard, int) and heard > 0
 def staged(app: App, window: Window, place: Place, out: pathlib.Path, kind: str, base: str, only: bool = False) -> tuple[dict[str, Any], dict[str, Any], dict[str, list[dict[str, Any]]], bool]:
     web = kind == "web"
-    target = app.eval(SETUP % ("true" if web else "false", json.dumps(base + "/hover" if web else "")))
+    target = app.eval(SETUP % ("true" if web else "false", json.dumps(base + "hover" if web else "")))
     if not isinstance(target, dict):
         raise SystemExit(f"[{kind}] the layout was not built: {target}")
-    run = Run(app, window, place, out, kind, target)
+    filmed = Run(app, window, place, out, kind, target)
     rect = app.until(SEEN % (target["pane"], json.dumps(".card .hole" if web else ".card .editor"), "true" if web else "false", json.dumps(target["target"])), 40)
     if not isinstance(rect, list):
         raise SystemExit(f"[{kind}] the hover target was never shown: {rect}")
     window.front()
     time.sleep(2)
     if only:
-        run.park()
+        filmed.park()
         time.sleep(3)
-        return {}, {}, run.motions(), True
+        return {}, {}, filmed.motions(), True
     reaches = pointer_reaches(app, place, rect)
     print(f"[{kind}] the OS pointer reaches the app: {reaches}", flush=True)
     if not web:
@@ -715,16 +696,16 @@ def staged(app: App, window: Window, place: Place, out: pathlib.Path, kind: str,
     app.eval("document.getElementById('mo-grid')?.remove(); document.getElementById('mo-grid-style')?.remove(); return true")
     if web:
         hover_tab = target["target"]
-        target["target"] = app.eval(f"return orden.workspace.openPage({json.dumps(base + '/motion')})")
+        target["target"] = app.eval(f"return orden.workspace.openPage({json.dumps(base + 'motion')})")
         app.eval(f"orden.workspace.close({json.dumps(hover_tab)}, false); orden.workspace.panes.activate({json.dumps(target['pane'])}, {json.dumps(target['target'])}); return true")
         if not isinstance(app.until(SEEN % (target["pane"], json.dumps(".card .hole"), "true", json.dumps(target["target"])), 40), list):
             raise SystemExit("[web] the motion page was never shown")
     time.sleep(3)
-    run.park()
+    filmed.park()
     time.sleep(SETTLE)
     idle = {"cpu": round(cpu(window.pid, IDLE), 2)}
     print(f"[{kind}] idle: {idle}", flush=True)
-    return hover, idle, run.motions(), reaches
+    return hover, idle, filmed.motions(), reaches
 def row(item: int, check: str, web: Any, note: Any, ok: bool) -> dict[str, Any]:
     return {"item": item, "check": check, "platform": PLATFORM, "web": web, "note": note, "ok": bool(ok)}
 CHECKS = (("split", "split and join"), ("splitter", "resize by the splitter"), ("tabs", "switch tabs"), ("sidebar", "open and close the sidebar"), ("fill", "full window in and out"), ("window", "resize the window"))
@@ -744,76 +725,51 @@ def shown(said: Any) -> str:
             text += f", sent {said['sent_frames']} and placed {said.get('placed_frames', '?')} frames after the app's layout"
         return text
     return ", ".join(f"{key} {value}" for key, value in said.items())
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
+def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--note-only", action="store_true")
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
-    site = Site(("127.0.0.1", 0), Handler)
-    threading.Thread(target=site.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{site.server_address[1]}"
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-motion-spaces-"))
-    said = open(args.out / "app.log", "wb")
-    process = subprocess.Popen([str(args.exe)], env={**os.environ, "ORDEN_SPACES_DIR": str(spaces)}, cwd=str(args.exe.parent), stdout=said, stderr=subprocess.STDOUT)
+    base = app.site(lambda asked: (200, {}, HOVER if asked.path.startswith("/hover") else MOTION)).url
+    app.output = open(args.out / "app.log", "wb")
+    app.start()
+    app.ends.append(lambda: ended(app.process, gentle=True))
     rows: list[dict[str, Any]] = []
-    try:
-        app = endpoint(config, process.pid, secret, 30)
-        until = time.monotonic() + 90
-        while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
-            time.sleep(1)
-        window = Window(process.pid, app)
-        while time.monotonic() < until and not window.found():
-            time.sleep(0.25)
-        if not window.found():
-            raise SystemExit("the app put up no window")
+    window = Window(app.pid, app)
+    if not waited(lambda: window.found() or None, 90):
+        raise SystemExit("the app put up no window")
+    window.placed(WIDTH, HEIGHT)
+    window.front()
+    time.sleep(3)
+    print(f"the window is {app.eval('return [innerWidth, innerHeight]')} CSS pixels inside, asked for {WIDTH} by {HEIGHT}", flush=True)
+    if app.eval(LOG % ("null", BITS + 2)) is not True:
+        raise SystemExit("the frame log was not put in the app")
+    engine = app.eval("navigator.userAgent")
+    under = app.eval("orden.pages.under")
+    still = app.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    print(f"the engine: {engine}; pages under the app: {under}; reduced motion: {still}", flush=True)
+    place = calibrated(app)
+    note_hover, note_idle, note_motion, note_reaches = staged(app, window, place, args.out, "note", base, args.note_only)
+    if args.note_only:
+        for check, name in CHECKS:
+            note = steady(note_motion[check])
+            rows.append(row(5, name, "not run", note, motion_ok(note)))
+    else:
         window.placed(WIDTH, HEIGHT)
-        window.front()
-        time.sleep(3)
-        print(f"the window is {app.eval('return [innerWidth, innerHeight]')} CSS pixels inside, asked for {WIDTH} by {HEIGHT}", flush=True)
-        if app.eval(LOG % ("null", BITS + 2)) is not True:
-            raise SystemExit("the frame log was not put in the app")
-        engine = app.eval("navigator.userAgent")
-        under = app.eval("orden.pages.under")
-        still = app.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
-        print(f"the engine: {engine}; pages under the app: {under}; reduced motion: {still}", flush=True)
+        time.sleep(1)
         place = calibrated(app)
-        note_hover, note_idle, note_motion, note_reaches = staged(app, window, place, args.out, "note", base, args.note_only)
-        if args.note_only:
-            for check, name in CHECKS:
-                note = steady(note_motion[check])
-                rows.append(row(5, name, "not run", note, motion_ok(note)))
-        else:
-            window.placed(WIDTH, HEIGHT)
-            time.sleep(1)
-            place = calibrated(app)
-            web_hover, web_idle, web_motion, web_reaches = staged(app, window, place, args.out, "web", base)
-            for check, name in CHECKS:
-                web, note = steady(web_motion[check]), steady(note_motion[check])
-                rows.append(row(5, name, web, note, motion_ok(web, note)))
-            reaches = web_reaches and note_reaches
-            hover_ok = reaches and web_hover["cells"] >= COLS * ROWS // 2 and note_hover["cells"] >= COLS * ROWS // 2 and web_hover["frames"] <= HOVER_FRAMES and web_hover["frames"] <= note_hover["frames"] + HOVER_SLACK
-            rows.append(row(10, "hover latency", web_hover if reaches else {"error": "the OS pointer does not reach the app"}, note_hover, hover_ok))
-            rows.append(row(10, "idle CPU", web_idle, note_idle, web_idle["cpu"] <= IDLE_CPU and note_idle["cpu"] <= IDLE_CPU))
-    finally:
-        ended(process, gentle=True)
-        site.shutdown()
-        shutil.rmtree(spaces, ignore_errors=True)
+        web_hover, web_idle, web_motion, web_reaches = staged(app, window, place, args.out, "web", base)
+        for check, name in CHECKS:
+            web, note = steady(web_motion[check]), steady(note_motion[check])
+            rows.append(row(5, name, web, note, motion_ok(web, note)))
+        reaches = web_reaches and note_reaches
+        hover_ok = reaches and web_hover["cells"] >= COLS * ROWS // 2 and note_hover["cells"] >= COLS * ROWS // 2 and web_hover["frames"] <= HOVER_FRAMES and web_hover["frames"] <= note_hover["frames"] + HOVER_SLACK
+        rows.append(row(10, "hover latency", web_hover if reaches else {"error": "the OS pointer does not reach the app"}, note_hover, hover_ok))
+        rows.append(row(10, "idle CPU", web_idle, note_idle, web_idle["cpu"] <= IDLE_CPU and note_idle["cpu"] <= IDLE_CPU))
     (args.out / "results.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
     print("\n| item | check | platform | ok | web | note |\n|---|---|---|---|---|---|", flush=True)
     for one in rows:
         print(f"| {one['item']} | {one['check']} | {one['platform']} | {'yes' if one['ok'] else 'no'} | {shown(one['web'])} | {shown(one['note'])} |", flush=True)
-    wrong = [one for one in rows if not one["ok"]]
-    for one in wrong:
-        print(f"::error::item {one['item']}, {one['check']}: web {shown(one['web'])}; note {shown(one['note'])}", flush=True)
-    return 1 if wrong or not rows else 0
+    app.wrong += [f"item {one['item']}, {one['check']}: web {shown(one['web'])}; note {shown(one['note'])}" for one in rows if not one["ok"]]
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk, asked)
