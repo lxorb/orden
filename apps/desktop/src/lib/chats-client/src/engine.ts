@@ -204,14 +204,18 @@ export class ChatEngine {
     const page = await this.remote.state(was.id)
     if (!page || this.halted() || this.chats.get(was.id) !== was) return null
     const kept = keptOf(page, page.messages)
-    const row = was.row && { ...was.row, meta: page.meta }
-    const chat = { ...was, seq: page.seq, older: page.next, complete: page.next === null, row }
-    this.chats.set(chat.id, chat)
+    const copied = (): CachedChat => {
+      const row = was.row && { ...was.row, meta: page.meta }
+      return { ...was, seq: page.seq, older: page.next, complete: page.next === null, row }
+    }
     await this.cache.write([
-      { t: 'forget', chat: chat.id },
-      { t: 'chat', chat: { ...chat } },
-      ...kept.map((one): CacheChange => ({ t: 'message', chat: chat.id, kept: one })),
+      { t: 'forget', chat: was.id },
+      { t: 'chat', chat: copied() },
+      ...kept.map((one): CacheChange => ({ t: 'message', chat: was.id, kept: one })),
     ])
+    if (this.chats.get(was.id) !== was) return null
+    const chat = copied()
+    this.chats.set(chat.id, chat)
     this.settle(chat)
     this.say({ t: 'messages', chat: chat.id, kept, gone: [], arrived: [] })
     return chat
@@ -238,12 +242,12 @@ export class ChatEngine {
       if (this.halted()) return false
       const fresh = page.messages.filter((one) => !have.has(one.id))
       const kept = keptOf(page, fresh)
-      chat.older = page.next
-      chat.complete = page.next === null
+      const reach = { older: page.next, complete: page.next === null }
       await this.cache.write([
-        { t: 'chat', chat: { ...chat } },
+        { t: 'chat', chat: { ...chat, ...reach } },
         ...kept.map((one): CacheChange => ({ t: 'message', chat: id, kept: one })),
       ])
+      Object.assign(chat, reach)
       this.say({ t: 'messages', chat: id, kept, gone: [], arrived: [] })
       return true
     })
@@ -260,28 +264,14 @@ export class ChatEngine {
     if (seq === chat.seq || this.halted()) return
     const me = this.me()
     const fresh = events.filter((one) => one.seq > chat.seq)
-    for (const event of fresh) {
-      if (event.kind === 'meta' && chat.row) chat.row = { ...chat.row, meta: metaWith(chat.row.meta, event) }
-      if (event.author === me && chat.row) {
-        chat.row = { ...chat.row, readSeq: Math.max(chat.row.readSeq, event.seq) }
-      }
-    }
-    chat.seq = seq
-    this.fills.get(id)?.since.push(...fresh)
-    const last = fresh.at(-1)
-    if (chat.row && last && seq > chat.row.lastSeq) {
-      chat.row = {
-        ...chat.row,
-        lastSeq: seq,
-        lastAt: last.at,
-        lastBy: last.author,
-      }
-    }
+    const reached = () => ({ seq, row: chat.row && rowAfter(chat.row, fresh, seq, me) })
     await this.cache.write([
-      { t: 'chat', chat: { ...chat } },
+      { t: 'chat', chat: { ...chat, ...reached() } },
       ...[...kept.values()].map((one): CacheChange => ({ t: 'message', chat: id, kept: one })),
       ...[...gone].map((one): CacheChange => ({ t: 'unmessage', chat: id, id: one })),
     ])
+    Object.assign(chat, reached())
+    this.fills.get(id)?.since.push(...fresh)
     const arrived = fresh.flatMap((event) => {
       if (event.kind !== 'post' || event.author === me) return []
       const message = kept.get(event.message)?.message
@@ -465,7 +455,13 @@ export class ChatEngine {
           } else if (result.seq === 0) {
             dropped.push(row.id)
             taken.push(row.event)
+          } else if (this.chats.get(chat)?.row?.members === 0) {
+            dropped.push(row.id)
           } else {
+            if (row.refused) {
+              row.refused = null
+              changes.push(markOf(row))
+            }
             this.placed.set(row.id, result.seq)
             placedAny = true
           }
@@ -532,6 +528,16 @@ function unlisted(id: string, was: ChatRow | null | undefined): ChatRow {
     mutedUntil: null,
     meta: { topic: '', posting: 'writers', slowmode: 0 },
   }
+}
+function rowAfter(row: ChatRow, fresh: readonly Logged[], seq: number, me: Who | null): ChatRow {
+  let { meta, readSeq } = row
+  for (const event of fresh) {
+    if (event.kind === 'meta') meta = metaWith(meta, event)
+    if (event.author === me) readSeq = Math.max(readSeq, event.seq)
+  }
+  const last = fresh.at(-1)
+  const newest = last && seq > row.lastSeq ? { lastSeq: seq, lastAt: last.at, lastBy: last.author } : {}
+  return { ...row, meta, readSeq, ...newest }
 }
 function markOf(row: OwedRow): CacheChange {
   return { t: 'mark', id: row.id, tries: row.tries, refused: row.refused }

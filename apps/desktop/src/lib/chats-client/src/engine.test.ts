@@ -118,6 +118,54 @@ describe('three devices in one chat', () => {
       await expectOneState(account, devices)
     }
   })
+  test('a write the disk refuses leaves no gap, whichever it was', async () => {
+    for (let at = 0, failed = true; failed; at++) {
+      failed = false
+      const account = new Account()
+      const ana = await device(account, 'user:ana')
+      const write = ana.cache.write.bind(ana.cache)
+      let left = at
+      ana.cache.write = (changes) => {
+        if (!changes.some((one) => one.t === 'message') || left-- !== 0) return write(changes)
+        failed = true
+        return Promise.reject(new Error('no room'))
+      }
+      for (const from of [0, 12]) {
+        for (let one = from; one < from + 12; one++) {
+          account.place('user:ben', { kind: 'post', id: `e${String(one)}`, message: `m${String(one)}`, body: 'said' })
+        }
+        await settle([ana]).catch(() => undefined)
+      }
+      await settle([ana])
+      await expectOneState(account, [ana])
+    }
+  })
+  test.each(['away', 'back'])('words the account took are let go though the chat went away meanwhile and is %s', async (now) => {
+    const account = new Account()
+    const ana = await device(account, 'user:ana')
+    let answer: () => void = () => undefined
+    const slow = new Promise<void>((go) => (answer = go))
+    const remote = account.remote('user:ana', () => true)
+    const post = vi.fn<Remote['post']>(async (chat, events) => {
+      const said = await remote.post(chat, events)
+      await slow
+      return said
+    })
+    ana.engine = new ChatEngine(ana.cache, { ...remote, post }, () => 'user:ana')
+    engines.push(ana.engine)
+    await ana.engine.refresh()
+    await ana.engine.queue(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'hello' })
+    await vi.waitFor(() => expect(account.log).toHaveLength(1))
+    account.listed = false
+    await ana.engine.refresh()
+    account.listed = now === 'back'
+    await ana.engine.refresh()
+    answer()
+    await vi.waitFor(async () => expect(await ana.cache.outbox()).toEqual([]))
+    account.listed = true
+    await settle([ana])
+    await expectOneState(account, [ana])
+  })
   test('an outbox outlives a crash and is placed once', async () => {
     const account = new Account()
     const cache = new MemoryCache()
