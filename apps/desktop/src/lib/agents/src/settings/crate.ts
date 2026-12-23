@@ -1,5 +1,7 @@
 import { invoke } from '../../../platform/src/api'
-import { AGENT_EVENT, type AgentEvent, type Grant, type Minted } from '../../../agent-protocol/src/api'
+import type { AgentEvent, Grant, Minted } from '../../../agent-protocol/src/api'
+import { hearAgents } from '../../../automation/src/api'
+import { Grants } from './grants.svelte'
 
 export interface AgentsCrate {
   read(): Promise<Grant[]>
@@ -19,8 +21,6 @@ export const tauriCrate: AgentsCrate = {
   day: (day) => invoke('agents_log', { day }),
   clear: (agent) => invoke('agents_log_clear', { agent }),
   program: () => invoke<string>('mcp_program').catch(() => null),
-  hear: async (on) => {
-    const { listen } = await import('@tauri-apps/api/event')
-    return listen<AgentEvent>(AGENT_EVENT, ({ payload }) => on(payload))
-  },
+  hear: hearAgents,
 }
+export const grants = new Grants(tauriCrate)

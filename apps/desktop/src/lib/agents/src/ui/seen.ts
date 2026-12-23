@@ -1,5 +1,5 @@
 import { without } from '../../../platform/src/api'
-import type { AgentEvent, AgentTab, Approval, Grant, Overview } from '../../../agent-protocol/src/api'
+import type { AgentEvent, AgentTab, Approval, Overview } from '../../../agent-protocol/src/api'
 
 interface Held extends AgentTab {
   agent: string
@@ -10,7 +10,6 @@ interface Touch {
   at: number
 }
 export interface Seen {
-  agents: Grant[]
   tabs: Record<string, Held>
   approvals: Approval[]
   stopped: number | null
@@ -21,7 +20,6 @@ export interface Seen {
 }
 export function nothing(): Seen {
   return {
-    agents: [],
     tabs: {},
     approvals: [],
     stopped: null,
@@ -32,7 +30,6 @@ export function nothing(): Seen {
   }
 }
 export function overviewed(seen: Seen, overview: Overview, now: number): void {
-  seen.agents = overview.agents
   seen.tabs = Object.fromEntries(overview.tabs.map(([agent, tab]) => [tab.id, { ...tab, agent }] as const))
   seen.approvals = overview.approvals.filter((one) => one.answer === 'pending')
   seen.stopped = overview.stopped ? (seen.stopped ?? now) : null

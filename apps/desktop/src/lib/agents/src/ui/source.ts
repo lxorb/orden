@@ -1,5 +1,7 @@
 import { invoke } from '../../../platform/src/api'
 import type { Approval, Overview, Picture } from '../../../agent-protocol/src/api'
+import { grants } from '../settings/crate'
+import type { Grants } from '../settings/grants.svelte'
 
 export interface LogRead {
   lines: unknown[]
@@ -7,6 +9,7 @@ export interface LogRead {
   fresh: boolean
 }
 export interface Source {
+  readonly grants: Grants
   state(): Promise<Overview>
   stop(agent?: string): Promise<boolean>
   resume(agent?: string): Promise<void>
@@ -19,6 +22,7 @@ export interface Source {
   hide(): Promise<boolean>
 }
 export const crate: Source = {
+  grants,
   state: () => invoke<Overview>('agents_state'),
   stop: (agent) => invoke<boolean>('agents_stop', agent === undefined ? {} : { agent }),
   resume: (agent) => invoke('agents_resume', agent === undefined ? {} : { agent }),

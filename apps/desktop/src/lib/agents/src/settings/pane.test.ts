@@ -71,6 +71,18 @@ describe('the pane over the crate', () => {
     expect(fake.grants[0]?.scopes).toEqual(expect.arrayContaining(['terminal', 'settings']))
     expect(fake.writes).toBe(2)
   })
+  it('shows no list read before a switch over the switch', async () => {
+    const { fake, pane } = await paired('Claude Code')
+    fake.pair('Codex', 2)
+    const done = pane.change('claude-code', (grant) => withScope(grant, 'settings', true))
+    let over = false
+    void done.then(() => (over = true))
+    while (!over) {
+      expect(pane.grants[0]?.scopes).toContain('settings')
+      await Promise.resolve()
+    }
+    expect(pane.grants.map((one) => one.id)).toEqual(['claude-code', 'codex'])
+  })
   it('puts a switch back, with the reason, when the crate refuses it', async () => {
     const { fake, pane } = await paired('Claude Code')
     fake.failing = new Error('the agents cannot be read just now')

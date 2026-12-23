@@ -1,7 +1,7 @@
 import { accentFor, theme } from '../../../theme/src/api'
 import type { TabAct } from '../../../workspace/src/api'
 import { workspace } from '../../../workspace/src/api'
-import type { AgentEvent, Approval, Grant, Picture } from '../../../agent-protocol/src/api'
+import type { AgentEvent, Approval, Picture } from '../../../agent-protocol/src/api'
 import { agentDocs, touchedBy } from '../../../agent-docs/src/api'
 import { keepInNote } from './keep'
 import { callsOf, sessionMarkdown, today, type Call } from './session'
@@ -19,7 +19,7 @@ export class Activity {
   async load(): Promise<void> {
     this.meanwhile = []
     try {
-      const [overview, holds] = await Promise.all([this.source.state(), this.source.holds()])
+      const [overview, holds] = await Promise.all([this.source.state(), this.source.holds(), this.source.grants.read()])
       overviewed(this.seen, overview, Date.now())
       for (const event of this.meanwhile) heard(this.seen, event, Date.now())
       this.holds = holds
@@ -47,11 +47,9 @@ export class Activity {
       void this.show(said.tab, false)
     }
     this.now = now
-    if (event.kind === 'connected' && event.agents.some((one) => !this.grantOf(one))) {
-      void this.source
-        .state()
-        .then((overview) => (this.seen.agents = overview.agents))
-        .catch(() => undefined)
+    const { grants } = this.source
+    if (event.kind === 'connected' && event.agents.some((one) => grants.named(one) === undefined)) {
+      void grants.read().catch(() => undefined)
     }
   }
   wrote(agent: string, tabs: readonly string[]): void {
@@ -75,11 +73,8 @@ export class Activity {
     this.logDay = day
     this.logTo = read.to
   }
-  grantOf(agent: string): Grant | undefined {
-    return this.seen.agents.find((one) => one.id === agent)
-  }
   nameOf(agent: string): string {
-    return this.grantOf(agent)?.name ?? agent
+    return this.source.grants.named(agent) ?? agent
   }
   colourOf(agent: string): string {
     return accentFor(this.nameOf(agent), theme.current)
