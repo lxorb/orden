@@ -27,10 +27,7 @@ pub fn obsidian_vaults() -> Vec<Vault> {
         .into_iter()
         .filter(|path| path.is_dir())
         .map(|path| Vault {
-            name: path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default(),
+            name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
             path: path.to_string_lossy().into_owned(),
         })
         .collect()
@@ -52,20 +49,16 @@ fn listed() -> Vec<PathBuf> {
     listed_in(&config_files())
 }
 fn listed_in(configs: &[PathBuf]) -> Vec<PathBuf> {
-    let mut found: Vec<(i64, PathBuf)> = Vec::new();
-    for config in configs {
-        let Ok(text) = fs::read_to_string(config) else {
-            continue;
-        };
-        for (when, vault) in dated_in(&text) {
-            match found.iter_mut().find(|(_, one)| *one == vault) {
-                Some(held) => held.0 = held.0.max(when),
-                None => found.push((when, vault)),
-            }
+    let texts = configs.iter().filter_map(|config| fs::read_to_string(config).ok());
+    let mut dated: Vec<_> = texts.flat_map(|text| dated_in(&text)).collect();
+    dated.sort_by_key(|(when, _)| std::cmp::Reverse(*when));
+    let mut found = Vec::new();
+    for (_, vault) in dated {
+        if !found.contains(&vault) {
+            found.push(vault);
         }
     }
-    found.sort_by_key(|(when, _)| std::cmp::Reverse(*when));
-    found.into_iter().map(|(_, path)| path).collect()
+    found
 }
 fn config_files() -> Vec<PathBuf> {
     let mut found = Vec::new();
@@ -79,27 +72,13 @@ fn config_files() -> Vec<PathBuf> {
     }
     found
 }
-#[cfg(test)]
-fn vaults_in(text: &str) -> Vec<PathBuf> {
-    dated_in(text).into_iter().map(|(_, path)| path).collect()
-}
 fn dated_in(text: &str) -> Vec<(i64, PathBuf)> {
-    let Ok(said) = serde_json::from_str::<serde_json::Value>(text) else {
-        return Vec::new();
-    };
-    let Some(vaults) = said.get("vaults").and_then(|one| one.as_object()) else {
-        return Vec::new();
-    };
-    let mut found: Vec<(i64, PathBuf)> = vaults
-        .values()
-        .filter_map(|vault| {
-            let path = vault.get("path")?.as_str()?;
-            let when = vault.get("ts").and_then(serde_json::Value::as_i64).unwrap_or(0);
-            Some((when, PathBuf::from(path)))
-        })
-        .collect();
-    found.sort_by_key(|(when, _)| std::cmp::Reverse(*when));
-    found
+    let said: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    let vaults = said["vaults"].as_object().into_iter().flat_map(serde_json::Map::values);
+    let dated = vaults.filter_map(|vault| {
+        Some((vault["ts"].as_i64().unwrap_or(0), PathBuf::from(vault["path"].as_str()?)))
+    });
+    dated.collect()
 }
 fn known(vault: &str, listed: &[PathBuf]) -> Result<PathBuf, String> {
     let asked = folded(Path::new(vault));
@@ -122,83 +101,50 @@ fn files_of(root: &Path) -> Vec<VaultFile> {
     let mut found = Vec::new();
     let mut folders = VecDeque::from([(root.to_path_buf(), 0)]);
     let mut hidden = VecDeque::new();
-    while let Some((folder, depth)) = folders.pop_front().or_else(|| hidden.pop_front()) {
-        if depth > MAX_DEPTH || found.len() >= MOST_FILES {
-            continue;
-        }
-        for inner in read_into(root, &folder, &mut found) {
-            let later =
-                inner.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
-                    && !inner.ends_with(SETTINGS);
-            let queue = if later { &mut hidden } else { &mut folders };
-            queue.push_back((inner, depth + 1));
+    'walk: while let Some((folder, depth)) = folders.pop_front().or_else(|| hidden.pop_front()) {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let (Ok(kind), Some(relative)) = (entry.file_type(), relative(root, &path)) else {
+                continue;
+            };
+            if kind.is_dir() && depth < MAX_DEPTH {
+                let name = relative.rsplit('/').next().unwrap_or_default();
+                let left = matches!(name, ".git" | ".trash" | "node_modules")
+                    || (name == SETTINGS && relative != SETTINGS)
+                    || relative.starts_with(".obsidian/");
+                let later = name.starts_with('.') && name != SETTINGS;
+                if !left {
+                    let queue = if later { &mut hidden } else { &mut folders };
+                    queue.push_back((path, depth + 1));
+                }
+            } else if kind.is_file() {
+                let data = entry.metadata().ok();
+                found.push(VaultFile {
+                    path: relative,
+                    modified: clock::of(data.as_ref().and_then(|one| one.modified().ok())),
+                    created: clock::of(data.as_ref().and_then(|one| one.created().ok())),
+                });
+                if found.len() >= MOST_FILES {
+                    break 'walk;
+                }
+            }
         }
     }
     found.sort_by(|a, b| a.path.cmp(&b.path));
     found
 }
-fn read_into(root: &Path, folder: &Path, found: &mut Vec<VaultFile>) -> Vec<PathBuf> {
-    let mut folders = Vec::new();
-    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        let path = entry.path();
-        let Some(relative) = relative(root, &path) else {
-            continue;
-        };
-        if kind.is_dir() {
-            if !left(&relative) {
-                folders.push(path);
-            }
-        } else if kind.is_file() {
-            let data = entry.metadata().ok();
-            found.push(VaultFile {
-                path: relative,
-                modified: clock::of(data.as_ref().and_then(|one| one.modified().ok())),
-                created: clock::of(data.as_ref().and_then(|one| one.created().ok())),
-            });
-            if found.len() >= MOST_FILES {
-                break;
-            }
-        }
-    }
-    folders
-}
 fn relative(root: &Path, path: &Path) -> Option<String> {
     let parts: Option<Vec<&str>> = below(root, path)?.iter().map(OsStr::to_str).collect();
     Some(parts?.join("/"))
-}
-fn left(folder: &str) -> bool {
-    let name = folder.rsplit('/').next().unwrap_or(folder);
-    matches!(name, ".git" | ".trash" | "node_modules")
-        || (name == SETTINGS && folder != SETTINGS)
-        || folder.strip_prefix(SETTINGS).is_some_and(|rest| rest.starts_with('/'))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_list_comes_newest_first() {
-        let text = r#"{"vaults":{
-            "a1":{"path":"/home/me/Old","ts":100},
-            "b2":{"path":"/home/me/Work","ts":300,"open":true},
-            "c3":{"path":"/home/me/Uni","ts":200}
-        }}"#;
-        assert_eq!(
-            vaults_in(text),
-            vec![
-                PathBuf::from("/home/me/Work"),
-                PathBuf::from("/home/me/Uni"),
-                PathBuf::from("/home/me/Old"),
-            ]
-        );
-    }
-    #[test]
     fn a_file_obsidian_could_not_read_lists_nothing() {
-        assert!(vaults_in("not json").is_empty());
-        assert!(vaults_in(r#"{"other":1}"#).is_empty());
+        assert!(dated_in("not json").is_empty());
+        assert!(dated_in(r#"{"other":1}"#).is_empty());
     }
     #[test]
     fn every_list_obsidian_keeps_is_read_each_vault_once() {
