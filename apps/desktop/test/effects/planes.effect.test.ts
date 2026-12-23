@@ -55,7 +55,15 @@ function open(kind: 'canvas' | 'pages') {
   flushSync()
   store = CanvasStore.drawing(note, [tab])!
 }
-function pointer(type: string, id: number, kind: string, x: number, y: number, buttons: number) {
+function pointer(
+  type: string,
+  id: number,
+  kind: string,
+  x: number,
+  y: number,
+  buttons: number,
+  on: EventTarget = plane(),
+) {
   const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons })
   Object.defineProperties(event, {
     pointerType: { value: kind },
@@ -65,7 +73,7 @@ function pointer(type: string, id: number, kind: string, x: number, y: number, b
     tiltX: { value: 0 },
     tiltY: { value: 0 },
   })
-  plane().dispatchEvent(event)
+  on.dispatchEvent(event)
   flushSync()
 }
 function stroke(kind: string, id: number, y: number, lift: 'pointerup' | 'pointercancel' | null = 'pointerup') {
@@ -166,6 +174,41 @@ describe.each(['canvas', 'pages'] as const)('on a %s', (kind) => {
 })
 describe('on a canvas', () => {
   beforeEach(() => open('canvas'))
+  test('a line the pen is drawing when its tab goes is kept', () => {
+    tools.choose('draw')
+    stroke('pen', 1, 300, null)
+    close()
+    close = () => undefined
+    pointer('pointerup', 1, 'pen', 200, 300, 0, document.body)
+    expect(drawn()).toHaveLength(1)
+    expect(width(0)).toBeCloseTo(100, 0)
+  })
+  test('two quick dots of a finger both stay, and two taps that draw nothing are an undo', () => {
+    const twice = () => {
+      for (const detail of [1, 2]) {
+        pointer('pointerdown', 5, 'touch', 300, 300, 1)
+        pointer('pointerup', 5, 'touch', 300, 300, 0)
+        plane().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+        flushSync()
+      }
+    }
+    tools.choose('draw')
+    twice()
+    expect(drawn()).toHaveLength(2)
+    tools.choose('select')
+    twice()
+    expect(drawn()).toHaveLength(1)
+  })
+  test('a slow pan keeps what is picked', () => {
+    store.pickAll(['s'])
+    flushSync()
+    key('keydown', ' ')
+    pointer('pointerdown', 1, 'mouse', 300, 300, 1)
+    for (let x = 301; x <= 360; x++) pointer('pointermove', 1, 'mouse', x, 300, 1)
+    pointer('pointerup', 1, 'mouse', 360, 300, 0)
+    key('keyup', ' ')
+    expect(store.picked).toEqual(['s'])
+  })
   test('a held space pans until it is let go or the window loses the keyboard', () => {
     const dragged = () => {
       const was = store.camera.x
