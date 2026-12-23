@@ -2667,9 +2667,7 @@ class Workspace {
         if (draft) back = (await this.tabBack({ ...closed, draft }, after)) ?? back
       }
       if (!back) continue
-      this.panes.activate(back.paneId, back.id)
-      this.panes.focus(back.paneId)
-      this.persist()
+      this.activate(back.id)
       return
     }
   }
