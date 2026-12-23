@@ -1,6 +1,7 @@
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import { syntaxTree } from '@codemirror/language'
 import { Annotation, type ChangeSet, type ChangeSpec, EditorState, type Transaction } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { treeTo } from '../code'
 import { enclosingNamed } from '../nodes'
 import { noReveal, overlaps } from '../live-preview/reveal'
 import { tableLead, type TableModel, unled } from './model'
@@ -131,7 +132,6 @@ export const tableWrites = EditorState.transactionExtender.of(() =>
   writing ? { annotations: tableWrite.of(true) } : null,
 )
 const OWN_EDITS = ['input', 'delete', 'move']
-const PARSE_BUDGET = 200
 const pipeless = (text: string): boolean => {
   const words = unled(text)
   return words.trim() !== '' && !/(^|[^\\])\|/.test(words)
@@ -169,8 +169,7 @@ function partings(made: Transaction, span: TableSpan): ChangeSpec[] {
   const from = made.changes.mapPos(span.from, 1)
   const to = made.changes.mapPos(span.to, -1)
   if (doc.sliceString(from, to) !== before.doc.sliceString(span.from, span.to)) return []
-  const tree = ensureSyntaxTree(after, Math.min(doc.length, to + 1), PARSE_BUDGET) ?? syntaxTree(after)
-  const table = enclosingNamed(tree.resolveInner(from, 1), 'Table')
+  const table = enclosingNamed(treeTo(after, Math.min(doc.length, to + 1)).resolveInner(from, 1), 'Table')
   const kept = table?.from === from ? table : null
   const parted: ChangeSpec[] = []
   const first = doc.lineAt(from)

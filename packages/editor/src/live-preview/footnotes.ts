@@ -11,7 +11,7 @@ import {
 } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { followAnchors } from '../links'
-import { nodesAt } from '../nodes'
+import { labelKey, nodesAt } from '../nodes'
 import { noteIndex } from '../wikilink/notes'
 import { pointedAt, shownBeside } from '../wikilink/pointed'
 import { overlaps } from './reveal'
@@ -58,10 +58,7 @@ function footnoteParts(state: EditorState): FootnotePart[] {
   })
   return parts
 }
-function sameLabel(one: string, other: string): boolean {
-  const folded = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase()
-  return folded(one) === folded(other)
-}
+const sameLabel = (one: string, other: string): boolean => labelKey(one) === labelKey(other)
 export function definitionOf(state: EditorState, label: string): FootnotePart | null {
   return footnoteParts(state).find((one) => one.kind === 'def' && sameLabel(one.label, label)) ?? null
 }

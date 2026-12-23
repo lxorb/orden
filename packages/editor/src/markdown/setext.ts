@@ -1,5 +1,6 @@
 import { GFM, parser } from '@lezer/markdown'
 import type { SyntaxNodeRef } from '@lezer/common'
+import { quoteEnd } from '@orden/markdown/lead'
 import { ordenMarkdownExtensions, NoSetextHeadings } from './extensions'
 
 export interface SetextEdit {
@@ -10,12 +11,11 @@ export interface SetextEdit {
 const UNDERLINE = /^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*(?:=+|-+)[ \t]*$/m
 const withSetext = parser.configure([GFM, ...ordenMarkdownExtensions.filter((one) => one !== NoSetextHeadings)])
 const LEVEL: Readonly<Record<string, number>> = { SetextHeading1: 1, SetextHeading2: 2 }
-const PREFIX = /^[ \t>]*/
 function words(text: string, node: SyntaxNodeRef): string {
   const written = text.slice(node.from, node.to).split('\n')
   written.pop()
   return written
-    .map((line, at) => (at === 0 ? line : line.replace(PREFIX, '')).trim())
+    .map((line, at) => (at === 0 ? line : line.slice(quoteEnd(line))).trim())
     .filter(Boolean)
     .join(' ')
     .replace(/(^|[ \t])(#+)[ \t]*$/, (_, space: string, hashes: string) => `${space}\\${hashes}`)

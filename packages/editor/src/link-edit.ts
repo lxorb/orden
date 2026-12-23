@@ -1,7 +1,7 @@
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
-import { enclosingNamed, linkAddress } from './nodes'
+import { enclosingNamed, labelKey, linkAddress } from './nodes'
 
 export interface LinkParts {
   from: number
@@ -32,7 +32,6 @@ function wikilinkParts(state: EditorState, node: SyntaxNode): LinkParts | null {
     words: state.doc.sliceString(aliased ? open.to : inner, close.from),
   }
 }
-const labelKey = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase()
 const WHOLE_NOTE = 1e9
 function definedAddress(state: EditorState, tree: Tree, label: string): { from: number; to: number } | null {
   const key = labelKey(label)

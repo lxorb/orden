@@ -2,11 +2,10 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import type { SyntaxNode, Tree } from '@lezer/common'
 import { linkDestination } from '../links'
-import { linkAddress, linkBrackets } from '../nodes'
+import { labelKey, linkAddress, linkBrackets } from '../nodes'
 
 const ABBREVIATION = /^\*\[([^\]\n]+)\]:[ \t]*(.*)$/
 const CONTAINERS = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem'])
-const labelKey = (label: string) => label.trim().replace(/\s+/g, ' ').toLowerCase().toUpperCase()
 interface Definitions {
   links: Map<string, string>
   abbreviations: Map<string, string>

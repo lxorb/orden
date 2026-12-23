@@ -31,29 +31,20 @@ interface CaretFromPoint {
   caretRangeFromPoint?: (x: number, y: number) => Range | null
   caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
 }
-export function offsetAtPoint(element: HTMLElement, x: number, y: number): number | null {
+function pointUnder(element: HTMLElement, x: number, y: number): [Node, number] | null {
   const finder: CaretFromPoint = document
-  const range = finder.caretRangeFromPoint?.(x, y) ?? null
+  const range = finder.caretRangeFromPoint?.(x, y)
   const position = range ? null : finder.caretPositionFromPoint?.(x, y)
   const node = range?.startContainer ?? position?.offsetNode
-  const offset = range?.startOffset ?? position?.offset
-  if (!node || offset === undefined || !element.contains(node)) return null
-  return offsetOf(element, node, offset)
+  return node && element.contains(node) ? [node, range?.startOffset ?? position?.offset ?? 0] : null
+}
+export function offsetAtPoint(element: HTMLElement, x: number, y: number): number | null {
+  const point = pointUnder(element, x, y)
+  return point && offsetOf(element, ...point)
 }
 export function selectAtPoint(element: HTMLElement, x: number, y: number) {
-  const finder: CaretFromPoint = document
-  let range = finder.caretRangeFromPoint?.(x, y) ?? null
-  if (!range) {
-    const position = finder.caretPositionFromPoint?.(x, y)
-    if (position) {
-      range = document.createRange()
-      range.setStart(position.offsetNode, position.offset)
-    }
-  }
-  if (!range || !element.contains(range.startContainer)) {
-    range = document.createRange()
-    range.selectNodeContents(element)
-  }
+  const range = document.createRange()
+  range.setStart(...(pointUnder(element, x, y) ?? ([element, 0] as const)))
   range.collapse(true)
   apply(range)
 }
