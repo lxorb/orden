@@ -468,6 +468,10 @@ function ownFields(thread: Thread): Record<string, unknown> {
   }
   return JSON.parse(JSON.stringify(fields)) as Record<string, unknown>
 }
+export function leaveTo(thread: Thread): void {
+  thread.elsewhere = true
+  readHere.set(thread.id, ownFields(thread))
+}
 const readHere = new Map<string, Record<string, unknown>>()
 function changedHere(thread: Thread): Fields {
   const fields = ownFields(thread)

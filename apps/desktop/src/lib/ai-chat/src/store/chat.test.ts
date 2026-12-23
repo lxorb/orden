@@ -1640,6 +1640,8 @@ describe('an answer on its way', () => {
       await waitFor(() => expect([...held.values()].flat()).toHaveLength(1))
       expect(two.running).toEqual([])
       expect(engine.send).toHaveBeenCalledTimes(1)
+      await two.saw(thread.id)
+      expect(toldOthers('thread-fields').map((one) => Object.keys(one.fields as object))).toEqual([['seen']])
       ends.shift()?.()
       await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
       const second = engine.send.mock.calls[1]

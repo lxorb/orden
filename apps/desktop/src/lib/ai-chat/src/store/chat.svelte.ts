@@ -36,6 +36,7 @@ import {
   keepOwed,
   keepThread,
   latestThread,
+  leaveTo,
   lend,
   listEveryThread,
   type Listed,
@@ -858,7 +859,7 @@ class Chat implements Panel {
     }
     if (won) unclaimAnswer(id)
     else {
-      thread.elsewhere = true
+      leaveTo(thread)
       this.awaitFreed(id)
     }
     return false
@@ -866,7 +867,7 @@ class Chat implements Panel {
   private readonly lost = new Set<string>()
   private answerLost(id: string): void {
     const thread = this.live.get(id)
-    if (thread) thread.elsewhere = true
+    if (thread) leaveTo(thread)
     this.lost.add(id)
     this.stoppers.get(id)?.abort()
   }
