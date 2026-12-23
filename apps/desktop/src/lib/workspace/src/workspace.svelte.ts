@@ -3369,7 +3369,16 @@ class Workspace {
     const tree = this.diskTree
     if (!action || !tree) return []
     if (action.kind === 'many') return [...action.steps].reverse().flatMap((step) => this.foresee(step))
-    if (action.kind === 'move' || action.kind === 'rename') return [this.showsMove(action.to, action.from)]
+    if (action.kind === 'move' || action.kind === 'rename') {
+      const back = this.showsMove(action.to, action.from)
+      const shown = `${action.to}\n${action.from}`
+      const settle = () => {
+        const { last } = this.undone
+        if (last === action || (last?.kind === 'many' && last.steps.includes(action))) back()
+        else this.shown.delete(shown)
+      }
+      return [settle]
+    }
     if (action.kind === 'delete') {
       if (!entryAt(tree, action.path) && entryAt(tree, folderOf(action.path))?.is_dir) {
         this.showEntry(this.freshEntry(action.path, action.folder === true))
