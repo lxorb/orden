@@ -12,5 +12,8 @@
   [{ "kind": "text", "text": "übung", "fold": true }, "eine U\u0308bung", true],
   [{ "kind": "text", "text": "U\u0308bung", "fold": false }, "eine Übung", true],
   [{ "kind": "regex", "source": "^.bung", "fold": false }, "U\u0308bung", true],
-  [{ "kind": "tag", "tag": "übung" }, "#U\u0308bung/eins", true]
+  [{ "kind": "tag", "tag": "übung" }, "#U\u0308bung/eins", true],
+  [{ "kind": "text", "text": "straße", "fold": true }, "DIE STRAẞE", true],
+  [{ "kind": "text", "text": "STRAẞE", "fold": true }, "die Straße", true],
+  [{ "kind": "text", "text": "straße", "fold": false }, "DIE STRAẞE", false]
 ]
