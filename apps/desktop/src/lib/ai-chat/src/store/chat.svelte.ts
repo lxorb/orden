@@ -15,6 +15,7 @@ import {
   locksWork,
   onceAFrame,
   log,
+  stands,
 } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
 import { message, prompt } from '../../../ui-kit/src/api'
@@ -990,13 +991,14 @@ class Chat implements Panel {
   private begin(thread: Thread, sent: Draft | null): AbortController {
     const stopper = new AbortController()
     const follows = !thread.turns.length && thread.provider === this.providerForNew()?.id
-    this.step(thread.id, { type: 'begin', stopper, sent, follows })
+    const was = this.step(thread.id, { type: 'begin', stopper, sent, follows })
+    stands(!isLive(was), 'one answer at a time in a chat')
     this.owed.delete(thread.id)
     if (thread === this.open) this.editing = null
     this.live.set(thread.id, thread)
     this.relist()
     this.move(thread, { type: 'start' })
-    return stopper
+    return isLive(was) ? was.stopper : stopper
   }
   private readonly closing = new Map<string, Promise<void>>()
   private ended(thread: Thread, stopper: AbortController, ended: Ended, onward = true): Promise<void> {
