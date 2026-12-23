@@ -31,12 +31,12 @@ function neverMade(ops: readonly Op[], binned: Binned): Op[] {
     const opens = (one: Op) =>
       'parent' in one &&
       one.parent !== null &&
-      !made.has(one.parent) &&
+      !gone.has(one.parent) &&
       (binned(one.parent) || ops.slice(0, first).some(({ t }) => t === 'delete'))
     const alone =
       [...gone].every((id) => made.has(id)) &&
       !own.some(opens) &&
-      !left.some((one) => 'parent' in one && gone.has(one.parent ?? '') && !gone.has(one.id)) &&
+      !ops.some((one) => 'parent' in one && gone.has(one.parent ?? '') && !gone.has(one.id)) &&
       !ops.slice(first).some(({ t }) => t === 'restore')
     if (!alone) continue
     left = left.filter((one) => !gone.has(one.id))

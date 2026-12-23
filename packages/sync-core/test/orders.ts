@@ -44,9 +44,8 @@ const treeOf = (entries: readonly TreeEntry[], cursor: number) =>
     entries.map((entry) => ({ ...entry })),
     cursor,
   )
-const heard = ({ id, kind, parent, name, deleted, seq, deletedIn, pos }: TreeEntry): TreeEntry => ({
+const heard = ({ id, kind, parent, name, deleted, seq, pos }: TreeEntry): TreeEntry => ({
   ...{ id, kind, parent, name, deleted, seq, docSeq: 0 },
-  ...(deletedIn === undefined ? {} : { deletedIn }),
   ...(pos === undefined ? {} : { pos }),
 })
 const own = (op: Op): Op => {
@@ -172,6 +171,7 @@ function talked(account: Account, device: Device, how: Talk): [Account, Device] 
   }
   if (how === 'hear') return [account, hears()]
   let deeds = [...account.deeds]
+  const binned = new Set(account.entries.filter((entry) => entry.deleted).map((entry) => entry.id))
   const gone = new Set<string>()
   const joined = new Map<string, string>()
   const real = (id: string) => joined.get(id) ?? id
@@ -192,7 +192,7 @@ function talked(account: Account, device: Device, how: Talk): [Account, Device] 
       if (had && place(had) !== place(entry) && entry.seq <= from) throw new Broken(`${entry.id} changed unheard`)
       if (had && !had.deleted && entry.deleted) {
         if (!del) throw new Broken(`${entry.id} went and nobody deleted it`)
-        if (!device.queue.some((one) => one.saw.map(real).includes(entry.id)))
+        if (!binned.has(entry.id) && !device.queue.some((one) => one.saw.map(real).includes(entry.id)))
           throw new Broken(`${entry.id} went and ${me} never saw it there`)
         const unheard = (deed: Deed) => deed.words && !deed.settled && deed.by !== who && deed.at > seen
         if (deeds.some((deed) => deed.id === entry.id && unheard(deed)))
@@ -272,8 +272,10 @@ function talked(account: Account, device: Device, how: Talk): [Account, Device] 
     !device.typed.some((one) => one.sent) &&
     news.every((seen) => seen === account.cursor)
   ) {
-    const [before, after] = [said(shown(device).entries.values()), said(state.entries.values())]
-    if (before !== after) throw new Broken(`${me} alone showed ${before} and it became ${after}`)
+    const here = shown(device).entries
+    const back = (entry: TreeEntry) => restores && binned.has(entry.id) && here.get(entry.id)?.deleted !== false
+    const [was, is] = [said(here.values()), said([...state.entries.values()].filter((entry) => !back(entry)))]
+    if (was !== is) throw new Broken(`${me} alone showed ${was} and it became ${is}`)
   }
   return [now(), { ...hears(), queue: [], typed: [], ops: 0 }]
 }
