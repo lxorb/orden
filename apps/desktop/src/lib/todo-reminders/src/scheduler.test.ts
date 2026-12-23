@@ -204,6 +204,31 @@ describe('the scheduler of todo reminders', () => {
     expect(shown).toEqual([])
     later.stop()
   })
+  test.each([true, false])('rings a todo made just before the machine slept past its time', async (by) => {
+    system = by
+    held = []
+    const scheduler = made()
+    await looks(scheduler)
+    held = [todo({})]
+    scheduler.changed()
+    vi.setSystemTime(NINE + 3_600_000)
+    await looks(scheduler)
+    await vi.advanceTimersByTimeAsync(180_000)
+    await looks(scheduler)
+    expect(shown).toEqual(['Water the plants'])
+    scheduler.stop()
+  })
+  test('leaves to the system what it was handed and rang while the machine slept', async () => {
+    system = true
+    const scheduler = made()
+    await looks(scheduler)
+    before = 60
+    vi.setSystemTime(NINE + 3_600_000)
+    await looks(scheduler)
+    await looks(scheduler)
+    expect(shown).toEqual([])
+    scheduler.stop()
+  })
   test.each([
     ['at home', 'Europe/Zurich', 0],
     ['on the way east', 'Asia/Tokyo', 0],
