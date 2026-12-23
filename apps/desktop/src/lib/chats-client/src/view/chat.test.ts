@@ -18,6 +18,10 @@ test('a jump to a message of the chat takes away replies that cover it, and leav
     open.reply(theirs.id)
     await open.jump(mine.id)
     expect([open.replying, open.flashed]).toEqual([narrow ? null : theirs.id, mine.id])
+    open.membersOver = true
+    expect(open.covered).toBe(narrow)
+    await open.jump(mine.id)
+    expect(open.covered).toBe(false)
     open.close()
   }
   page.close()

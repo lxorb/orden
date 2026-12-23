@@ -49,24 +49,25 @@
     insert: (words: string) => void
   }>()
   let dropping = $state(false)
-  let sheetFor = $state<string | null>(null)
   const space = $derived(page?.entry?.space ?? null)
   const lentName = $derived(tab?.note.shared ? chatName(tab.note.name) : null)
   const phone = $derived(viewport.device === 'phone')
   const narrow = $derived(phone || (width > 0 && width < NARROWEST_BESIDE))
   const stacked = $derived(framed && narrow)
-  const membersShown = $derived(!!page && (narrow ? sheetFor === page.id : membersOpen.shown(page.id)) && !page.covered)
+  const membersShown = $derived(
+    !!page && (narrow ? page.membersOver && page.replying === null : membersOpen.shown(page.id)),
+  )
   const MEMBERS = 'members'
   const deeper = $derived(stacked ? (page?.replying ?? (membersShown ? MEMBERS : null)) : null)
   function shallower() {
     if (page?.replying) page.reply(null)
-    else sheetFor = null
+    else if (page) page.membersOver = false
   }
   const layered = $derived(deeper !== null)
   $effect(() => closeOnBack(layered, shallower))
   function toggleMembers() {
     if (!page) return
-    if (narrow) sheetFor = sheetFor === page.id ? null : page.id
+    if (narrow) page.membersOver = !page.membersOver
     else membersOpen.toggle(page.id)
   }
   $effect(() => {
@@ -90,21 +91,15 @@
     const { jump } = chatsView
     if (!page?.ready || !jump || !path || !samePath(jump.path, path)) return
     chatsView.jump = null
-    untrack(() => jumpTo(jump.message))
+    untrack(() => void page?.jump(jump.message))
   })
   const drawn = $derived(page?.ready ? page : null)
   $effect(() => {
-    const to = message
-    if (drawn && to) untrack(() => jumpTo(to.id))
+    const [on, to] = [drawn, message]
+    if (on && to) untrack(() => void on.jump(to.id))
   })
-  function jumpTo(message: string) {
-    sheetFor = null
-    void page?.jump(message)
-  }
-  $effect(() => {
-    const id = page?.id
-    if (id) return onScreen(id)
-  })
+  const uncovered = $derived(page?.covered ? null : page?.id)
+  $effect(() => (uncovered ? onScreen(uncovered) : undefined))
   $effect(() => {
     const open = page
     return open?.drafts.offers((offer) => {
@@ -192,18 +187,18 @@
     sheet={narrow && !stacked}
     pushed={stacked}
     onmention={(words: string) => {
-      if (stacked) sheetFor = null
+      if (stacked) open.membersOver = false
       composer?.insert(words)
     }}
     onclose={() => {
-      if (narrow) sheetFor = null
+      if (narrow) open.membersOver = false
       else membersOpen.set(open.id, false)
       if (!stacked) composer?.focus()
     }}
   />
 {/snippet}
 {#snippet room(open: ChatPage)}
-  <div class="main" data-room class:framed class:hidden={open.covered && !stacked}>
+  <div class="main" data-room class:framed class:hidden={narrow && !stacked && open.replying !== null}>
     {#if framed}
       <PhoneChatHead page={open} {space} membersOn={membersShown} onmembers={toggleMembers} />
     {:else}

@@ -24,6 +24,7 @@ export class ChatPage {
   readonly account = store().accountId
   readonly drafts = store().drafts
   private parent = $state<string | null>(null)
+  membersOver = $state(false)
   aside = $state.raw<Aside>(null)
   editing = $state.raw<Editing | null>(null)
   flashed = $state<string | null>(null)
@@ -38,7 +39,7 @@ export class ChatPage {
     this.view = store().open(id)
   }
   get covered(): boolean {
-    return this.replying !== null && this.narrow()
+    return this.narrow() && (this.replying !== null || this.membersOver)
   }
   get me(): Who | null {
     return store().me
@@ -84,6 +85,7 @@ export class ChatPage {
       if (!found.alsoToChat) parent = found.parent
     }
     this.reply(parent ?? (this.covered ? null : this.replying))
+    this.membersOver = false
     this.flashed = message
   }
   get replying(): string | null {
