@@ -172,6 +172,26 @@ beforeEach(() => {
   session.rechecked = 0
   session.listed = 0
 })
+describe('a note shared alone, typed in before its room has answered', () => {
+  test.each([
+    ['nobody else wrote', '# One\n', 'typed # One\n'],
+    ['somebody else wrote since it was read', '# One\ntheirs\n', 'typed # One\ntheirs\n'],
+  ])('keeps what was typed when %s', async (_when, held, kept) => {
+    const start = { kind: 'note', path: null, name: 'one', text: '# One\n', dirty: false, shared: 'note-1' } as const
+    const note = new NoteDoc(start, () => undefined)
+    const server = new Server(held)
+    rooms.follow(inRooms([{ key: note.key, path: '', note }], null))
+    note.live.edit([{ from: 0, to: 0, insert: 'typed ' }])
+    const socket = latest()
+    socket.arrive()
+    carry(socket, server)
+    await until(() => rooms.carries('note-1'), 'the room to catch up')
+    carry(socket, server)
+    expect(words(note)).toBe(kept)
+    expect(server.file).toBe(kept)
+    expect(note.unjoined).toBeNull()
+  })
+})
 describe('a writer made a reader while the note is open in its room', () => {
   test('asks again what it may do, and joins the room again rather than redialling', async () => {
     const note = documentOn('/Notes/a.md', '# A\n')

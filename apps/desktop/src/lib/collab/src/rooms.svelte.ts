@@ -259,6 +259,8 @@ class Rooms {
       ...shape,
       note: open.note.live,
       hash: open.hash,
+      opened: open.note.unjoined,
+      joined: () => (open.note.unjoined = null),
       digest: sha256,
       apart: async (theirs) => {
         const [{ apart }, { modes }] = await Promise.all([

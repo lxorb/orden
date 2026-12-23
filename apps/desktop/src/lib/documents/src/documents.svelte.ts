@@ -47,6 +47,7 @@ export class NoteDoc {
   name = $state('')
   reads = $state(false)
   readonly shared: string | null
+  unjoined: string | null
   readonly live: SharedDoc
   private words = $state('')
   private behind = false
@@ -83,6 +84,7 @@ export class NoteDoc {
     this.landed = start.dirty ? null : 0
     this.own = start.dirty
     this.words = unixLines(start.text)
+    this.unjoined = this.shared === null || start.dirty ? null : this.words
     this.before = start.path !== null && !start.dirty && this.waits === null ? start.text : null
     this.onDisk = this.before === null ? null : this.words
     this.live = new SharedDoc(start.text)

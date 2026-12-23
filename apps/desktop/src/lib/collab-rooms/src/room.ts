@@ -1,5 +1,7 @@
 import { setPeers, type SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
+import { fold } from '@orden/rooms/fold'
+import { mergedOn } from '@orden/sync-core'
 import type { Settling } from './apart'
 import { bind, replace } from './bind'
 import { HERE } from './door'
@@ -10,6 +12,8 @@ import { peersIn, relative } from './peers'
 export interface Joining extends Entering {
   note: SharedDoc
   hash: string | null
+  opened?: string | null
+  joined?: () => void
   digest: (text: string) => Promise<string>
   apart: (theirs: string) => Promise<Settling>
   holds: () => boolean
@@ -66,13 +70,15 @@ export class Room extends JoinedRoom {
     if (base === undefined) return
     if (await this.settleAgainst(base)) {
       this.unbind = bind(this.joining.note, this.text, () => this.holds())
+      this.joining.joined?.()
       this.showPresent()
     }
   }
   private async startedFrom(): Promise<Base | null | undefined> {
-    const { note, hash, digest } = this.joining
+    const { note, hash, opened = null, digest } = this.joining
     const before = sharedBefore(this.joining.noteId)
     if (!this.holds()) return undefined
+    if (opened !== null) return { mine: note.text.toString() === opened, theirs: this.text.toJSON() === opened }
     if (hash === null) return null
     const asked = note.text.toString()
     const asksRoom = this.text.toJSON()
@@ -87,11 +93,15 @@ export class Room extends JoinedRoom {
     if (this.unbind) shared.set(this.joining.noteId, { words: this.text.toJSON(), at: Date.now() })
   }
   private async settleAgainst(base: Base | null): Promise<boolean> {
-    const { note } = this.joining
+    const { note, opened = null } = this.joining
     const met = meeting(note.text.toString(), this.text.toJSON(), base)
     if (met.kind === 'take') note.arrived([met.change])
     if (met.kind === 'offer') this.door.doc.transact(() => replace(this.text, met.change), HERE)
     if (met.kind !== 'apart') return true
+    if (opened !== null) {
+      this.keepBoth(opened)
+      return true
+    }
     const answer = await this.joining.apart(this.text.toJSON())
     if (!this.holds()) return false
     if (answer === 'wait') {
@@ -99,6 +109,16 @@ export class Room extends JoinedRoom {
       return false
     }
     return await this.settleAgainst(answer === 'take' ? { mine: true, theirs: false } : { mine: false, theirs: true })
+  }
+  private keepBoth(opened: string) {
+    const { note } = this.joining
+    const mine = note.text.toString()
+    const theirs = this.text.toJSON()
+    const both = mergedOn(opened, mine, theirs)
+    const here = fold(mine, both)
+    const there = fold(theirs, both)
+    if (here) note.arrived([here])
+    if (there) this.door.doc.transact(() => replace(this.text, there), HERE)
   }
   protected showPresent() {
     const { present, carets, seen } = peersIn(this.door.awareness, this.door.doc, this.scheme, this.theirs)
