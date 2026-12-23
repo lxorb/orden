@@ -1,6 +1,6 @@
-import { GIVE_UP, isLeaving, leave, settleUp, trayKeeper, tuckedAway, writeOwed, written } from '../../parting/src/api'
-import { currentWindow, inTime, isDesktop, isMobile } from '../../platform/src/api'
-import { installStaged, settledForInstaller } from '../../updates/src/api'
+import { isLeaving, leave, settleUp, trayKeeper, tuckedAway, writeOwed } from '../../parting/src/api'
+import { currentWindow, isDesktop, isMobile } from '../../platform/src/api'
+import { installStaged, settled, settledForInstaller } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { workspace } from './workspace.svelte'
 
@@ -10,22 +10,19 @@ interface Quitting {
 export async function guardClose(quitting: () => Promise<Quitting>): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      if (isMobile) settle()
+      if (isMobile) settleUp()
       else writeOwed()
     } else if (isMobile) void workspace.loadTree()
   })
   addEventListener('blur', () => writeOwed())
-  addEventListener('pagehide', () => settle())
+  addEventListener('pagehide', () => settleUp())
   const window = await currentWindow()
   await window.onCloseRequested((event) => void onClose(event, window))
   if (isDesktop) {
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     const own = getCurrentWindow()
     await own.listen('orden://quit', () => void quit(window))
-    await own.listen('orden://update-settle', () => {
-      settle()
-      void settledForInstaller(owed)
-    })
+    await own.listen('orden://update-settle', () => void settledForInstaller())
     await own.listen('orden://quit-hold', () => void (async () => (await quitting()).holdToQuit())())
   }
 }
@@ -43,16 +40,11 @@ async function onClose(event: Closing, window: Closable) {
   if (hide && (await hide())) tuckedAway()
   else await quit(window)
 }
-export const settle = settleUp
-function owed() {
-  return Promise.all([workspace.writesSettled(), written()])
-}
 async function quit(window: Closable): Promise<void> {
   if (isLeaving()) return
   leave(true)
   try {
-    settle()
-    await inTime(owed(), GIVE_UP)
+    await settled()
     await installStaged(true)
   } finally {
     await window.destroy().catch((error: unknown) => {

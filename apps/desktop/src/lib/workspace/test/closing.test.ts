@@ -2,7 +2,6 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const heard = new Map<string, () => void>()
 const did: string[] = []
-let settled: () => Promise<void>
 let closeAsked: (event: { preventDefault(): void }) => void
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/api')>()),
@@ -18,9 +17,8 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ listen: async (name: string, run: () => void) => void heard.set(name, run) }),
 }))
-const { closing, workspace } = await import('../src/api')
-const { keptInTray, leave, owes } = await import('../../parting/src/api')
-vi.spyOn(workspace, 'writesSettled').mockImplementation(() => settled())
+const { closing } = await import('../src/api')
+const { GIVE_UP, keepsWords, keptInTray, leave, owes, writing } = await import('../../parting/src/api')
 vi.stubGlobal('document', new EventTarget())
 vi.stubGlobal('addEventListener', (name: string, run: () => void) => void heard.set(name, run))
 vi.stubGlobal('reportError', (error: Error) => did.push(error.message))
@@ -39,25 +37,30 @@ beforeEach(() => {
   did.length = 0
   leave(false)
   keptInTray(null)
-  settled = async () => void did.push('settled')
 })
-test('a close is held before anything runs, and a write that throws stops no other and not the wait for the notes', async () => {
+test('a close is held before anything runs, and a write that throws stops no other and not the window', async () => {
   close()
-  await vi.waitFor(() => expect(did).toEqual(['held', ...WRITTEN, ...ENDED, 'settled', 'destroyed']))
+  await vi.waitFor(() => expect(did).toEqual(['held', ...WRITTEN, ...ENDED, ...WRITTEN, 'destroyed']))
 })
-test('a quit runs every write past one that throws, waits for the notes and ends the window', async () => {
-  quit()
-  await vi.waitFor(() => expect(did).toEqual([...ENDED, 'settled', 'destroyed']))
-})
-test('a window whose notes cannot be waited for still ends', async () => {
-  settled = () => Promise.reject(new Error('no disk'))
-  const theirs = process.listeners('unhandledRejection')
-  process.removeAllListeners('unhandledRejection')
-  const said = new Promise((told) => process.once('unhandledRejection', told))
-  quit()
-  expect(await said).toEqual(new Error('no disk'))
-  for (const one of theirs) process.on('unhandledRejection', one)
-  expect(did).toEqual([...ENDED, 'destroyed'])
+test('a quit gives up on a file that never lands, and ends the window only once the session has said where the words are', async () => {
+  vi.useFakeTimers()
+  let land: () => void = () => undefined
+  let answer: (kept: boolean) => void = () => undefined
+  writing(new Promise<void>((resolve) => (land = resolve)))
+  keepsWords(new Promise((resolve) => (answer = resolve)))
+  try {
+    quit()
+    await vi.advanceTimersByTimeAsync(GIVE_UP - 1)
+    expect(did).toEqual(ENDED)
+    await vi.advanceTimersByTimeAsync(GIVE_UP)
+    expect(did).toEqual([...ENDED, ...WRITTEN])
+    answer(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(did).toEqual([...ENDED, ...WRITTEN, 'destroyed'])
+  } finally {
+    land()
+    vi.useRealTimers()
+  }
 })
 test('a window left for another asks every surface for its words, and a page that ends says goodbye too (lxorb/orden-issues#2122)', () => {
   heard.get('blur')?.()

@@ -4,7 +4,7 @@ use tauri_plugin_updater::UpdaterExt;
 
 pub struct Lifecycle {
     pub quit: fn(&tauri::AppHandle),
-    pub before_installer: fn(&tauri::AppHandle, &str),
+    pub before_installer: fn(&tauri::AppHandle),
 }
 static LIFECYCLE: std::sync::OnceLock<Lifecycle> = std::sync::OnceLock::new();
 pub fn hand_lifecycle(lifecycle: Lifecycle) {
@@ -101,10 +101,10 @@ pub(crate) fn endpoints(channel: &str) -> Option<Vec<Url>> {
 }
 #[tauri::command]
 pub async fn check_update(webview: Webview, channel: String) -> Result<Option<Found>, String> {
-    let (app, label) = (webview.app_handle().clone(), webview.label().to_owned());
+    let app = webview.app_handle().clone();
     let mut builder = webview.updater_builder().on_before_exit(move || {
         if let Some(lifecycle) = lifecycle() {
-            (lifecycle.before_installer)(&app, &label);
+            (lifecycle.before_installer)(&app);
         }
     });
     if let Some(target) = machine_target() {

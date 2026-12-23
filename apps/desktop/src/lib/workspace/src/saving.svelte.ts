@@ -16,7 +16,7 @@ import {
   TURN_HUNG_AFTER,
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
-import { owes, surfacesToWords, writeOwed } from '../../parting/src/api'
+import { owes, surfacesToWords, writeOwed, writing } from '../../parting/src/api'
 import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave, writer } from '../../documents/src/api'
 import { AT_REST, type Failed, next, type Said, type SaveEvent, type Step, untried } from './owed-words'
 
@@ -70,7 +70,7 @@ export class Saving {
   private holds: readonly Hold[] = []
   constructor(private readonly ws: Writes) {
     owes('last', () => this.ws.persist())
-    owes('last', () => this.hurry())
+    owes('last', () => writing(this.settled()))
   }
   edited(note: NoteDoc) {
     const preview = this.ws.tabs.find((tab) => tab.id === this.ws.previewTabId)

@@ -5,6 +5,7 @@ export {
   installStaged,
   ready,
   restartToUpdate,
+  settled,
   settledForInstaller,
   switchWebChannel,
   webChannel,

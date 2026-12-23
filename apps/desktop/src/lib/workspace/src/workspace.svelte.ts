@@ -94,7 +94,7 @@ import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
 import { carried, carriedRows, busy, message, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
-import { GIVE_UP, writing } from '../../parting/src/api'
+import { GIVE_UP, keepsWords, wordsKept } from '../../parting/src/api'
 import {
   holdsRetiredTab,
   type DocumentStart,
@@ -1326,7 +1326,9 @@ class Workspace {
       .filter((note) => !this.tabs.some((tab) => tab.note === note))
       .reduce((stack, note) => this.closedWith(stack, note), this.closed.stack)
   }
-  persisted: Promise<boolean> = Promise.resolve(false)
+  get persisted(): Promise<boolean> {
+    return wordsKept()
+  }
   persist() {
     this.session.cancel()
     this.putOthersAway()
@@ -1345,8 +1347,7 @@ class Workspace {
       ...(this.away.length ? { away: this.away } : {}),
       sets: this.setsWritten(),
     }
-    this.persisted = this.keepSession(state)
-    writing(this.persisted)
+    keepsWords(this.keepSession(state))
     if (this.slot !== 0 || this.arriving) return
     const reads = this.tabs.filter((tab) => tab.path && !tab.dirty && holdsWords(tab.kind))
     const front = this.active

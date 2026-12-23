@@ -1,6 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { log, isNumber, isRecord, isString, invoke, isDesktop, isNative, waited } from '../../platform/src/api'
-import { GIVE_UP, settleUp, written } from '../../parting/src/api'
+import { GIVE_UP, settleUp, wordsKept, writeOwed, written } from '../../parting/src/api'
 
 const CHANNELS = ['stable', 'unstable'] as const
 export type Channel = (typeof CHANNELS)[number]
@@ -70,9 +70,11 @@ export async function discard() {
     // crate is still holding goes with the process.
   }
 }
-async function settled(): Promise<void> {
+export async function settled(): Promise<void> {
   settleUp()
   await Promise.race([written(), waited(GIVE_UP)])
+  writeOwed()
+  await wordsKept()
 }
 export async function restartToUpdate(install = true) {
   await settled()
@@ -99,6 +101,7 @@ export async function installStaged(closing = false): Promise<boolean> {
     log('error', `update: ${error instanceof Error ? error.message : String(error)}`)
     return false
   } finally {
+    if (closing) await settled()
     await invoke('update_install_over').catch(() => undefined)
   }
   installed = true
@@ -116,7 +119,7 @@ export function hearHandedOn(look: () => void): () => void {
   channel.onmessage = () => look()
   return () => channel.close()
 }
-export async function settledForInstaller(owed: () => Promise<unknown>): Promise<void> {
-  await Promise.race([owed().catch(() => undefined), waited(GIVE_UP)])
+export async function settledForInstaller(): Promise<void> {
+  await settled()
   await invoke('update_settled').catch(() => undefined)
 }
