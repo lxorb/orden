@@ -23,5 +23,4 @@ regex-syntax = "0.8"
 
 [dev-dependencies]
 orden-base = { path = "../base", features = ["testing"] }
-orden-notes = { path = "../notes", features = ["testing"] }
 tempfile.workspace = true
