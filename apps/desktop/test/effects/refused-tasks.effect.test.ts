@@ -29,7 +29,7 @@ function type(words: string) {
 }
 const enter = () => field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
 function draw(onsubmit: (entry: Entry) => boolean | Promise<boolean>) {
-  const props = { langs: ['en'], smart: false, onsubmit, onclose: () => undefined }
+  const props = { langs: ['en'], smart: false, onsubmit, ondone: () => undefined, onclose: () => undefined }
   shown = mount(QuickAdd, { target: document.body, props })
   flushSync()
 }
