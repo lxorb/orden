@@ -7,14 +7,12 @@ import os
 import pathlib
 import queue
 import secrets
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
+from collections.abc import Iterator
 from typing import Any
-from fresh_app import ended, fresh
-from native_app import App, config_of, endpoint, keyed, press, waited
+from native_app import Driven, press, run, waited
 
 HEAR = """
 window.__said = []
@@ -178,27 +176,16 @@ def landed(name: str, places: list[pathlib.Path]) -> list[pathlib.Path]:
         if len(pathlib.Path(folder).relative_to(home).parts) >= 4:
             inside.clear()
     return []
-class Site(http.server.BaseHTTPRequestHandler):
-    def do_GET(self) -> None:
-        lecture = self.path == "/lecture"
-        body = LECTURE.encode() if lecture else b"<!doctype html><title>Lectures</title><p>a page with a file"
-        self.send_response(200)
-        self.send_header("content-type", "application/octet-stream" if lecture else "text/html")
-        self.send_header("content-length", str(len(body)))
-        if lecture:
-            self.send_header("content-disposition", 'attachment; filename="Lecture.md"')
-        self.end_headers()
-        self.wfile.write(body)
-    def log_message(self, *_: Any) -> None:
-        pass
-def from_the_web(app: App, downloads: pathlib.Path) -> list[str]:
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    site = f"http://127.0.0.1:{server.server_port}"
-    tab = app.eval(f"return orden.workspace.openPage({json.dumps(site + '/')})", 30)
+def lectures(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
+    if handler.path == "/lecture":
+        return 200, {"content-type": "application/octet-stream", "content-disposition": 'attachment; filename="Lecture.md"'}, LECTURE.encode()
+    return 200, {}, b"<!doctype html><title>Lectures</title><p>a page with a file"
+def from_the_web(app: Driven, downloads: pathlib.Path) -> list[str]:
+    site = app.site(lectures).url
+    tab = app.opened(site)
     if not app.until(f"return orden.pages.of({json.dumps(tab)}).title === 'Lectures' ? true : null", 60):
         return ["the page with a file never loaded"]
-    app.eval(f"await orden.invoke('web_navigate', {{ tab: {json.dumps(tab)}, url: {json.dumps(site + '/lecture')} }}); return true", 30)
+    app.eval(f"await orden.invoke('web_navigate', {{ tab: {json.dumps(tab)}, url: {json.dumps(site + 'lecture')} }}); return true", 30)
     done = "return (await orden.invoke('web_downloads')).some((one) => one.name === 'Lecture.md' && one.state === 'done') ? true : null"
     if not app.until(done, 60):
         return ["Lecture.md was never downloaded"]
@@ -233,42 +220,26 @@ def from_the_web(app: App, downloads: pathlib.Path) -> list[str]:
     if app.eval(ready) is not True:
         press(app, button, ready)
     press(app, row, "return document.body.innerText.includes('That file could not be read') ? true : null")
-    server.shutdown()
     return wrong
-class Slow(http.server.BaseHTTPRequestHandler):
+def moved_while_saving(app: Driven, downloads: pathlib.Path) -> list[str]:
     homes: list[str | None] = []
     release = threading.Event()
-    def do_GET(self) -> None:
-        if self.path not in ("/", "/held"):
-            self.send_error(404)
-            return
-        self.send_response(200)
-        if self.path == "/":
-            self.homes.append(self.headers.get("cookie"))
-            self.send_header("content-type", "text/html")
-            self.send_header("cache-control", "no-store")
-            self.send_header("set-cookie", f"seen={len(self.homes)}")
-            self.end_headers()
-            self.wfile.write(b"<!doctype html><title>Held</title><p>a page with a slow file")
-            return
-        self.send_header("content-type", "application/octet-stream")
-        self.send_header("content-disposition", 'attachment; filename="held.bin"')
-        self.send_header("content-length", str(2 * len(HELD)))
-        self.end_headers()
-        self.wfile.write(HELD)
-        self.wfile.flush()
-        self.release.wait(240)
-        self.wfile.write(HELD)
-    def log_message(self, *_: Any) -> None:
-        pass
-def moved_while_saving(app: App, downloads: pathlib.Path) -> list[str]:
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    site = f"http://127.0.0.1:{server.server_port}"
-    tab = json.dumps(app.eval(f"return orden.workspace.openPage({json.dumps(site + '/')})", 30))
+    def file() -> Iterator[bytes]:
+        yield HELD
+        release.wait(240)
+        yield HELD
+    def slow(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes | Iterator[bytes]]:
+        if handler.path == "/held":
+            return 200, {"content-type": "application/octet-stream", "content-disposition": 'attachment; filename="held.bin"', "content-length": str(2 * len(HELD))}, file()
+        if handler.path != "/":
+            return 404, {}, b""
+        homes.append(handler.headers.get("cookie"))
+        return 200, {"cache-control": "no-store", "set-cookie": f"seen={len(homes)}"}, b"<!doctype html><title>Held</title><p>a page with a slow file"
+    site = app.site(slow).url
+    tab = json.dumps(app.opened(site))
     if not app.until(f"const page = orden.pages.of({tab}); return page.title === 'Held' && page.live && page.sent?.visible ? true : null", 60):
         return ["the page with a slow file never loaded"]
-    app.eval(f"await orden.invoke('web_navigate', {{ tab: {tab}, url: {json.dumps(site + '/held')} }}); return true", 30)
+    app.eval(f"await orden.invoke('web_navigate', {{ tab: {tab}, url: {json.dumps(site + 'held')} }}); return true", 30)
     state = "((await orden.invoke('web_downloads')).find((one) => one.name === 'held.bin')?.state ?? null)"
     if app.until(f"return {state}", 60) != "going":
         return ["held.bin never started"]
@@ -277,21 +248,21 @@ def moved_while_saving(app: App, downloads: pathlib.Path) -> list[str]:
         at = f"const at = (await orden.invoke('web_look', {{ tab: {tab} }})).url"
         return app.until(f"const page = orden.pages.of({tab}); if (!page.live) return null; {at}; return at.startsWith({json.dumps(site)}) ? [page.life.store, at] : null", 60)
     there = moved("d2448d2448d2448d")
-    waited(lambda: len(Slow.homes) > 1 or None, 30)
-    print(f"moved to its own web data while held.bin was {app.eval(f'return {state}')}: {there}, the cookies sent {Slow.homes}", flush=True)
+    waited(lambda: len(homes) > 1 or None, 30)
+    print(f"moved to its own web data while held.bin was {app.eval(f'return {state}')}: {there}, the cookies sent {homes}", flush=True)
     wrong: list[str] = []
-    if Slow.homes != [None, None]:
-        wrong.append(f"a page moved to its own web data was opened with the cookies {Slow.homes}, not twice with none")
+    if homes != [None, None]:
+        wrong.append(f"a page moved to its own web data was opened with the cookies {homes}, not twice with none")
     if (still := app.eval(f"return {state}")) != "going":
         wrong.append(f"held.bin was {still} after its page moved")
     back = moved(None)
-    print(f"moved back while held.bin was {app.eval(f'return {state}')}: {back}, the cookies sent {Slow.homes}", flush=True)
-    if len(Slow.homes) != 2:
-        wrong.append(f"the page kept for held.bin did not come back to its own web data: {Slow.homes}")
+    print(f"moved back while held.bin was {app.eval(f'return {state}')}: {back}, the cookies sent {homes}", flush=True)
+    if len(homes) != 2:
+        wrong.append(f"the page kept for held.bin did not come back to its own web data: {homes}")
     again = moved("d2448d2448d2448d")
     if again != there:
         wrong.append(f"moved a second time the tab is at {again}, not {there}")
-    Slow.release.set()
+    release.set()
     if app.until(f"const now = {state}; return now === 'going' ? null : now", 60) != "done":
         wrong.append(f"held.bin ended as {app.eval(f'return {state}')}")
     elif (downloads / "held.bin").read_bytes() != HELD * 2:
@@ -299,95 +270,72 @@ def moved_while_saving(app: App, downloads: pathlib.Path) -> list[str]:
     look = app.until(f"return (await orden.invoke('web_look', {{ tab: {tab} }})).url", 30)
     if not there or look != there[1]:
         wrong.append(f"after held.bin was done the tab's page is at {look}, not {there}")
-    server.shutdown()
     return wrong
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--exe", required=True, type=pathlib.Path)
-    parser.add_argument("--identifier", required=True)
-    args = parser.parse_args()
-    if "probe" not in args.identifier:
-        raise SystemExit(f"{args.identifier} is not a probe identifier")
+def walk(app: Driven, _: argparse.Namespace) -> None:
     portal = Portal() if sys.platform.startswith("linux") else None
-    config = config_of(args.identifier)
-    fresh(config)
-    secret = secrets.token_hex(32)
-    (config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
-    spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-main-download-"))
-    out = pathlib.Path(tempfile.mkdtemp(prefix="orden-main-download-out-"))
+    out, downloads = app.folder("main-download-out"), app.folder("web-download")
+    app.env["ORDEN_DOWNLOADS_DIR"] = str(downloads)
     home = pathlib.Path.home()
     places = [out, home / "Downloads", home / "Desktop", home / "Documents", home]
-    downloads = pathlib.Path(tempfile.mkdtemp(prefix="orden-web-download-"))
-    env = {**os.environ, "ORDEN_SPACES_DIR": str(spaces), "ORDEN_DOWNLOADS_DIR": str(downloads)}
-    process = subprocess.Popen([str(args.exe)], env=env)
     dropped, kept = f"dropped-{secrets.token_hex(4)}", f"kept-{secrets.token_hex(4)}"
-    wrong: list[str] = []
-    try:
-        app = endpoint(config, process.pid, secret, 8)
-        def answered(name: str, chosen: str | None) -> str:
-            if sys.platform == "darwin":
-                return mac_answer(process.pid, name, chosen, 30)
-            if sys.platform == "win32":
-                return windows_answer(process.pid, name, chosen, 30)
-            assert portal is not None
-            try:
-                asked = portal.asked.get(timeout=30)
-            except queue.Empty:
-                return "Orden asked the file chooser portal for no place"
-            portal.answers.put(chosen)
-            return "" if asked == name else f"Orden offered the name {asked!r}"
-        app.until("return document.readyState === 'complete' && typeof orden === 'object' && document.querySelector('[aria-live]') ? true : null", 90)
-        app.eval(HEAR, 30)
-        keyed(process.pid, app)
-        app.eval("if (!orden.workspace.spaces.length) await orden.workspace.addSpace('Saves'); return true", 60)
-        root = app.until("const ws = orden.workspace, root = ws.activeSpace?.root; return root && ws.tree && ws.tree.path === root ? root : null", 60)
-        def exported(stem: str, chosen: str | None) -> str:
-            note = str(pathlib.Path(str(root)) / f"{stem}.md")
-            app.eval("await orden.invoke('write_note', { path: %s, content: %s }); return true" % (json.dumps(note), json.dumps(f"the note {stem}")), 30)
-            app.until(f"void orden.workspace.loadTree(); return orden.workspace.entryAt({json.dumps(note)}) ? true : null", 30, 1)
-            app.eval(f"await orden.workspace.openRow({json.dumps(note)}); return true", 30)
-            app.until(f"return orden.workspace.active?.path === {json.dumps(note)} ? true : null", 30)
-            ran = app.answer("", verb="commands.run", args={"id": "export-md"})
-            if not ran.get("ok"):
-                return f"export-md did not run: {ran}"
-            return answered(f"{stem}.md", chosen)
-        if why := exported(dropped, None):
-            wrong.append(f"a note exported, then cancelled: {why}")
-        if why := exported(kept, str(out / f"{kept}.md")):
-            wrong.append(f"a note exported, then saved: {why}")
-        folder = app.until("return localStorage.getItem('orden:export-folder')", 30)
-        if isinstance(folder, str):
-            there = pathlib.Path(folder)
-            listed = sorted(one.name for one in there.iterdir())[:10] if there.is_dir() else []
-            print(f"Orden keeps {hidden(folder)} as the last save folder; {kept}.md there: {(there / f'{kept}.md').exists()}; it holds {listed}", flush=True)
-            places.append(there)
-        else:
-            print(f"Orden keeps no last save folder: {folder}", flush=True)
-        where = waited(lambda: landed(f"{kept}.md", places) or None, 30) or []
-        said = app.until(f"return window.__said.includes({json.dumps(f'Downloading {kept}.md')}) ? window.__said : null", 30) or app.eval("return window.__said", 30)
-        print(f"{kept}.md: written at {[str(one) for one in where]}; the app said {said}", flush=True)
-        if not where:
-            wrong.append(f"{kept}.md was saved, yet no file was written in {[str(one) for one in places]}")
-        elif f"the note {kept}" not in where[0].read_text(encoding="utf-8"):
-            wrong.append(f"{where[0]} holds {where[0].read_text(encoding='utf-8')!r}")
-        if f"Downloading {kept}.md" not in (said or []):
-            wrong.append(f"Orden did not say it saves {kept}.md: it said {said}")
-        if spilled := landed(f"{dropped}.md", places):
-            wrong.append(f"{dropped}.md was cancelled, yet written at {[str(one) for one in spilled]}")
-        if f"Downloading {dropped}.md" in (said or []):
-            wrong.append(f"{dropped}.md was cancelled, yet Orden said it downloads it")
-        wrong += from_the_web(app, downloads)
-        wrong += moved_while_saving(app, downloads)
-    finally:
-        ended(process)
-        shutil.rmtree(downloads, ignore_errors=True)
-        shutil.rmtree(spaces, ignore_errors=True)
-        shutil.rmtree(out, ignore_errors=True)
+    def cleared() -> None:
         for place in places[1:]:
             for name in (dropped, kept):
                 (place / f"{name}.md").unlink(missing_ok=True)
-    for one in wrong:
-        print(f"::error::{one}", flush=True)
-    return 1 if wrong else 0
+    app.ends.append(cleared)
+    app.start()
+    def answered(name: str, chosen: str | None) -> str:
+        if sys.platform == "darwin":
+            return mac_answer(app.pid, name, chosen, 30)
+        if sys.platform == "win32":
+            return windows_answer(app.pid, name, chosen, 30)
+        assert portal is not None
+        try:
+            asked = portal.asked.get(timeout=30)
+        except queue.Empty:
+            return "Orden asked the file chooser portal for no place"
+        portal.answers.put(chosen)
+        return "" if asked == name else f"Orden offered the name {asked!r}"
+    if app.until("return document.querySelector('[aria-live]') ? true : null", 30) is not True:
+        raise SystemExit("the app has no place to say what it does")
+    app.eval(HEAR, 30)
+    root = app.space("Saves")
+    def exported(stem: str, chosen: str | None) -> str:
+        note = str(pathlib.Path(root) / f"{stem}.md")
+        app.eval("await orden.invoke('write_note', { path: %s, content: %s }); return true" % (json.dumps(note), json.dumps(f"the note {stem}")), 30)
+        app.until(f"void orden.workspace.loadTree(); return orden.workspace.entryAt({json.dumps(note)}) ? true : null", 30, 1)
+        app.eval(f"await orden.workspace.openRow({json.dumps(note)}); return true", 30)
+        app.until(f"return orden.workspace.active?.path === {json.dumps(note)} ? true : null", 30)
+        ran = app.answer("", verb="commands.run", args={"id": "export-md"})
+        if not ran.get("ok"):
+            return f"export-md did not run: {ran}"
+        return answered(f"{stem}.md", chosen)
+    if why := exported(dropped, None):
+        app.wrong.append(f"a note exported, then cancelled: {why}")
+    if why := exported(kept, str(out / f"{kept}.md")):
+        app.wrong.append(f"a note exported, then saved: {why}")
+    folder = app.until("return localStorage.getItem('orden:export-folder')", 30)
+    if isinstance(folder, str):
+        there = pathlib.Path(folder)
+        listed = sorted(one.name for one in there.iterdir())[:10] if there.is_dir() else []
+        print(f"Orden keeps {hidden(folder)} as the last save folder; {kept}.md there: {(there / f'{kept}.md').exists()}; it holds {listed}", flush=True)
+        places.append(there)
+    else:
+        print(f"Orden keeps no last save folder: {folder}", flush=True)
+    where = waited(lambda: landed(f"{kept}.md", places) or None, 30) or []
+    said = app.until(f"return window.__said.includes({json.dumps(f'Downloading {kept}.md')}) ? window.__said : null", 30) or app.eval("return window.__said", 30)
+    print(f"{kept}.md: written at {[str(one) for one in where]}; the app said {said}", flush=True)
+    if not where:
+        app.wrong.append(f"{kept}.md was saved, yet no file was written in {[str(one) for one in places]}")
+    elif f"the note {kept}" not in where[0].read_text(encoding="utf-8"):
+        app.wrong.append(f"{where[0]} holds {where[0].read_text(encoding='utf-8')!r}")
+    if f"Downloading {kept}.md" not in (said or []):
+        app.wrong.append(f"Orden did not say it saves {kept}.md: it said {said}")
+    if spilled := landed(f"{dropped}.md", places):
+        app.wrong.append(f"{dropped}.md was cancelled, yet written at {[str(one) for one in spilled]}")
+    if f"Downloading {dropped}.md" in (said or []):
+        app.wrong.append(f"{dropped}.md was cancelled, yet Orden said it downloads it")
+    app.wrong += from_the_web(app, downloads)
+    app.wrong += moved_while_saving(app, downloads)
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(walk)
