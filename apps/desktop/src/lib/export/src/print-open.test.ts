@@ -5,16 +5,10 @@ const world = vi.hoisted(() => ({
   trusted: true,
   printed: [] as unknown[],
 }))
-vi.mock('../../workspace/src/api', () => ({
-  workspace: {
-    get active() {
-      return { kind: world.kind, note: {} }
-    },
-  },
-}))
 vi.mock('./context', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./context')>()),
-  openOut: () => ({
+  openTarget: () => ({
+    kind: world.kind,
     text: '{}',
     name: 'Board.canvas',
     path: '/space/Board.canvas',

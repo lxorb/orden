@@ -20,11 +20,13 @@ vi.mock('../../workspace/src/api', () => ({
     wordsNow: () => undefined,
   },
 }))
-const { openOut } = await import('./context')
+const { openTarget } = await import('./context')
 test.each([true, false])('the open document goes out saying whether it is trusted: %s', (trusted) => {
   theirs.clear()
   if (!trusted) theirs.share('/space')
-  expect(openOut()).toEqual({
+  expect(openTarget()).toEqual({
+    kind: 'canvas',
+    source: '{}',
     text: '{}',
     name: 'Board.canvas',
     path: '/space/Board.canvas',

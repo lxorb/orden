@@ -4,7 +4,7 @@
   import { choices } from '../../modes/src/api'
   import { Hint, Select, Sheet } from '../../ui-controls/src/api'
   import { segmented, viewport } from '../../ui-kit/src/api'
-  import { openTarget, renderOptions } from './context'
+  import { renderOptions } from './context'
   import { pdfAsk } from './pdf-ask.svelte'
   import type { PdfPreview } from './pdf-preview'
 
@@ -25,7 +25,8 @@
   const scale = $derived(preview ? Math.min(boxWidth / preview.width, boxHeight / preview.height) : 0)
   async function draw(page: PageSetup, appearance: Appearance) {
     const mine = ++drawn
-    const target = openTarget()
+    const { target } = pdfAsk
+    if (!target) return
     const [out, options] = await Promise.all([
       import('./exporters'),
       renderOptions(target, EVERYWHERE, page, appearance),

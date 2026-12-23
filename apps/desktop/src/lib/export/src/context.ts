@@ -9,6 +9,7 @@ import { customSheet, theme } from '../../theme/src/api'
 import { assetPath, isNative, reachedAt } from '../../platform/src/api'
 import { assetWithin, policyFor } from '../../files-out/src/api'
 import { workspace } from '../../workspace/src/api'
+import type { TabKind } from '../../tab-kinds/src/api'
 import type { RunOptions } from './run'
 
 export interface Target {
@@ -19,26 +20,27 @@ export interface Target {
 }
 export const frontShut = (): boolean =>
   workspace.active?.kind === 'waiting' || protection.locked(workspace.active?.path)
-export function openTarget(): Target {
+export interface OpenTarget extends Target {
+  kind: TabKind
+  text: string
+  root: string | null
+  shared: string | null
+}
+export function openTarget(): OpenTarget {
   if (frontShut()) throw new Error('Protected')
   workspace.wordsNow()
-  const note = workspace.active
+  const tab = workspace.active
+  const source = tab?.doc ?? ''
+  const path = tab?.path ?? null
   return {
-    source: note?.doc ?? '',
-    name: note?.name ?? 'Untitled.md',
-    path: note?.path ?? null,
-    trusted: note ? trustsHtmlIn(note.note) : true,
-  }
-}
-export function openOut() {
-  const target = openTarget()
-  return {
-    text: target.source,
-    name: target.name,
-    path: target.path,
-    root: workspace.rootHolding(target.path),
-    shared: workspace.active?.note.shared ?? null,
-    trusted: target.trusted,
+    kind: tab?.kind ?? 'note',
+    source,
+    text: source,
+    name: tab?.name ?? 'Untitled.md',
+    path,
+    root: workspace.rootHolding(path),
+    shared: tab?.note.shared ?? null,
+    trusted: tab ? trustsHtmlIn(tab.note) : true,
   }
 }
 type Appearance = typeof choices.exportAppearance
