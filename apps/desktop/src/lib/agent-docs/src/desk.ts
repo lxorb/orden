@@ -20,7 +20,7 @@ export interface Desk {
   frontView(note: NoteDoc): EditorView | null
   linksOf(path: string): unknown[]
   backlinksOf(path: string): unknown[]
-  metaOf?(path: string): Readonly<Record<string, string>> | null
+  metaOf(path: string): Readonly<Record<string, string>>
   snapshot(path: string, content: string): Promise<unknown>
   draftIn(tab: string): NoteDoc | null
   scheme(): 'dark' | 'light'

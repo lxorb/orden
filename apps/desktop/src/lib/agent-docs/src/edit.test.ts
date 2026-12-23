@@ -1,12 +1,12 @@
 import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { changeNote, editNote, PATIENCE, undoAgent, writeNote } from './edit'
+import { changeNote, editNote, PATIENCE, writeNote } from './edit'
 import { readNote } from './read'
 import { SHOWN_FOR } from './presence'
 import { SCRATCHPAD_TAB } from './desk'
 import { DocError } from './problem'
 import { revOf } from './rev'
-import { deskOpen, deskWith, type Pane } from './test-desk'
+import { deskOpen, deskWith, type Pane, undoAgent } from './test-desk'
 import { touchedBy } from './touched'
 
 const ENDPOINT_PATIENCE = 30_000
@@ -432,7 +432,7 @@ describe('the scratchpad', () => {
   })
 })
 describe('a note agents may not read', () => {
-  test('is neither read, edited, written over nor undone by any way in', async () => {
+  test('is neither read, edited, written over nor changed by any way in', async () => {
     const { desk, shut, fileOf, panes } = deskWith({ 'locked/plan.md': 'secret words', 'open.md': 'plain' }, [
       'locked/plan.md',
     ])
@@ -443,7 +443,7 @@ describe('a note agents may not read', () => {
       () => readNote(desk, at),
       () => editNote(desk, agent, at, [{ at: { end: true }, insert_after: 'x' }]),
       () => writeNote(desk, agent, at, 'gone'),
-      () => undoAgent(desk, agent, at),
+      () => changeNote(desk, agent, at, () => 'gone'),
     ]) {
       expect(await refusal(tried())).toBe('protected')
     }

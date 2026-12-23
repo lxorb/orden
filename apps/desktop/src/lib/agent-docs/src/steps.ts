@@ -51,7 +51,7 @@ function carriedInto(steps: readonly Step[], mapping: ChangeDesc): Step[] {
 }
 export class Steps {
   private steps: Step[] = []
-  private readonly undone = new Set<string>()
+  private undone = new Set<string>()
   get size(): number {
     return this.steps.length
   }
@@ -60,11 +60,10 @@ export class Steps {
   }
   saved(): () => void {
     const steps = [...this.steps]
-    const undone = [...this.undone]
+    const undone = new Set(this.undone)
     return () => {
       this.steps = steps
-      this.undone.clear()
-      for (const id of undone) this.undone.add(id)
+      this.undone = undone
     }
   }
   carry(change: ChangeDesc) {

@@ -8,7 +8,7 @@ import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { isDraft } from '../../documents/src/api'
 import { type Desk, located, type NoteAt, SCRATCHPAD_TAB } from './desk'
-import { changeNote, editNote, type NoteEdited, putBackAt, undoAgent, undoSomeAt, writeNote } from './edit'
+import { changeNote, editNote, type NoteEdited, putBackAt, undoSomeAt, writeNote } from './edit'
 import type { Agent } from './presence'
 import { DocError } from './problem'
 import { type NoteRead, readNote } from './read'
@@ -31,7 +31,6 @@ export interface NoteDocs {
   editNote(agent: Agent, at: NoteAt, edits: unknown, ifRev?: string, deadline?: AbortSignal): Promise<NoteEdited>
   writeNote(agent: Agent, at: NoteAt, text: string, ifRev?: string, deadline?: AbortSignal): Promise<NoteEdited>
   changeNote(agent: Agent, at: NoteAt, make: (text: string) => string, deadline?: AbortSignal): Promise<NoteEdited>
-  undoAgent(agent: Agent, at: NoteAt): Promise<{ undone: number }>
 }
 const desk: Desk = {
   get spaces() {
@@ -51,7 +50,7 @@ const desk: Desk = {
   },
   linksOf: (path) => links.outgoing(path),
   backlinksOf: (path) => links.backlinks(path),
-  metaOf: (path) => workspace.itemMeta.of(path),
+  metaOf: (path) => workspace.itemMeta.of(path) ?? {},
   snapshot: (path, content) => keepVersion(path, content),
   draftIn(id) {
     const tab = workspace.tabs.find((one) => one.id === id)
@@ -76,7 +75,6 @@ export const notes: NoteDocs = {
   writeNote: async (agent, at, text, ifRev, deadline) =>
     writeNote(desk, agent, await padded(at), text, ifRev, deadline),
   changeNote: async (agent, at, make, deadline) => changeNote(desk, agent, await padded(at), make, deadline),
-  undoAgent: async (agent, at) => undoAgent(desk, agent, await padded(at)),
 }
 function locatedAt(path: string) {
   if (isScratchpad(path)) return located(desk, { path: '', tab: SCRATCHPAD_TAB, pad: path })

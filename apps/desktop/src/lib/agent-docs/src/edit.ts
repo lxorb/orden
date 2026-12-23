@@ -1,3 +1,4 @@
+import type { ChangeSet } from '@orden/editor'
 import { oneEdit } from '@orden/markdown/edits'
 import { applied, changeOf, type Edit } from '@orden/scan/search/replace'
 import type { Keeping } from '../../workspace/src/api'
@@ -8,7 +9,7 @@ import { type Planned, plan, readEdits } from './edits'
 import { type Agent, showAgent } from './presence'
 import { DocError } from './problem'
 import { revOf } from './rev'
-import type { Track, TurnedBack } from './track'
+import { ropeOf, type Track, type TurnedBack } from './track'
 import { trackAt, trackFor } from './tracks'
 import { inTurn, startsBefore, waitedUntil } from './turns'
 
@@ -198,8 +199,7 @@ async function changeClosed(
     )
   }
   track.versionKept = true
-  track.recordClosed(before, planned.edits, after, id)
-  return answer(note, after, planned, null)
+  return answer(note, after, planned, track.recordClosed(before, planned.edits, after, id))
 }
 async function writeClosed(
   desk: Desk,
@@ -210,38 +210,13 @@ async function writeClosed(
 ): Promise<boolean> {
   return (await desk.replaceInNotes([changeOf(note.path, before, [...edits])], keeping)) > 0
 }
-function answer(
-  note: Located,
-  after: string,
-  planned: Planned,
-  changes: { mapPos(at: number, assoc?: number): number } | null,
-): NoteEdited {
-  const starts = [0]
-  for (let at = after.indexOf('\n'); at !== -1; at = after.indexOf('\n', at + 1)) starts.push(at + 1)
-  const lineOf = (at: number) => {
-    let low = 0
-    let high = starts.length - 1
-    while (low < high) {
-      const middle = (low + high + 1) >> 1
-      if ((starts[middle] ?? 0) <= at) low = middle
-      else high = middle - 1
-    }
-    return low
-  }
-  const moved = (at: number) => {
-    if (changes) return changes.mapPos(at, 1)
-    let shift = 0
-    for (const edit of planned.edits) {
-      if (edit.from > at) break
-      if (edit.to <= at) shift += edit.insert.length - (edit.to - edit.from)
-    }
-    return at + shift
-  }
+function answer(note: Located, after: string, planned: Planned, changes: ChangeSet | null): NoteEdited {
+  const text = ropeOf(after)
   return {
     path: note.relative,
     rev: revOf(after),
     edits: planned.edits.length,
-    lines: planned.places.map((place) => lineOf(moved(place.from))),
+    lines: planned.places.map(({ from }) => text.lineAt(changes?.mapPos(from, 1) ?? from).number - 1),
   }
 }
 async function turnedBack(
@@ -266,9 +241,6 @@ async function turnedBack(
     return wrote ? back.ids : []
   })
 }
-export const undoAgent = async (desk: Desk, agent: Agent, at: NoteAt): Promise<{ undone: number }> => ({
-  undone: (await undoSomeAt(desk, agent, reachable(desk, at), null)).length,
-})
 export const undoSomeAt = (
   desk: Desk,
   agent: Agent,

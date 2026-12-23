@@ -7,7 +7,7 @@ import { Steps } from './steps'
 let minted = 0
 const AGENT_EVENT = 'agent'
 const UNDO_EVENT = 'undo.agent'
-function ropeOf(words: string): Text {
+export function ropeOf(words: string): Text {
   return Text.of(words.split('\n'))
 }
 type ChangeDesc = ChangeSet['desc']
@@ -47,10 +47,10 @@ export class Track {
   private at: { note: NoteDoc; stop: () => void } | { words: string } | null = null
   private making = false
   private said = 0
-  private readonly where = new Map<string, Span[]>()
+  private where = new Map<string, Span[]>()
   private readonly when = new Map<string, number>()
   private readonly whose = new Map<string, string>()
-  private readonly takenBack = new Map<string, { ids: string[]; changes: ChangeSet }>()
+  private takenBack = new Map<string, { ids: string[]; changes: ChangeSet }>()
   constructor(
     private readonly prefix: string,
     private readonly told: () => void,
@@ -81,9 +81,11 @@ export class Track {
     this.recorded(id, changes, before)
     return changes
   }
-  recordClosed(before: string, edits: readonly Replacement[], after: string, id: string) {
+  recordClosed(before: string, edits: readonly Replacement[], after: string, id: string): ChangeSet {
+    const changes = ChangeSet.of(edits, before.length)
     this.leftAt(after)
-    this.recorded(id, ChangeSet.of(edits, before.length), ropeOf(before))
+    this.recorded(id, changes, ropeOf(before))
+    return changes
   }
   get ids(): string[] {
     return this.steps.ids
@@ -133,15 +135,13 @@ export class Track {
   private saved(): () => void {
     const steps = this.steps.saved()
     const says = this.says
-    const where = [...this.where]
-    const takenBack = [...this.takenBack]
+    const where = new Map(this.where)
+    const takenBack = new Map(this.takenBack)
     return () => {
       steps()
       this.leftAt(says)
-      this.where.clear()
-      for (const [id, spans] of where) this.where.set(id, spans)
-      this.takenBack.clear()
-      for (const [name, back] of takenBack) this.takenBack.set(name, back)
+      this.where = where
+      this.takenBack = takenBack
       this.tell()
     }
   }
