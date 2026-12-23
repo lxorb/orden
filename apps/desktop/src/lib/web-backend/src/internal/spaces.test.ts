@@ -5,6 +5,7 @@ import { memoryStorage } from '../../../../../test/disk'
 import { brokeAsMeant } from '../../../../../test/invariants'
 import { withLook } from '../../../../../test/look'
 
+vi.hoisted(() => vi.stubGlobal('window', { __TAURI_INTERNALS__: {} }))
 const disk = vi.hoisted(() => {
   const files = new Map<string, string | Uint8Array>()
   const dirs = new Set<string>(['/spaces'])
@@ -185,15 +186,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 const said = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(said))
 const { internalInvoke } = await import('./route')
-providePort('backend.web', {
-  invoke: <T>(command: string, args: Record<string, unknown> = {}) => {
-    try {
-      return Promise.resolve(disk.crate(command, args) as T)
-    } catch (error) {
-      return Promise.reject(error instanceof Error ? error : new Error(String(error)))
-    }
-  },
-})
+providePort('backend.internal', { invoke: internalInvoke })
 const call = <T>(command: string, args: Record<string, unknown> = {}) => internalInvoke<T>(command, args)
 function workspace(...roots: string[]) {
   const said: string[] = []
@@ -499,6 +492,18 @@ describe('a space that is a folder', () => {
     } finally {
       disk.crate = whole
     }
+  })
+  test('has notes that read the same before and after it is moved, the addresses of their pictures too', async () => {
+    const { readText } = await import('../../../platform/src/api')
+    const hash = 'c3'.repeat(32)
+    disk.dirs.add('/spaces/Notes')
+    disk.files.set('/spaces/Notes/Plan.md', `![tram](assets/${hash}.png)\n`)
+    const words = `![tram](https://orden.so/i/${hash}.png)\n`
+    expect(await readText('/spaces/Notes/Plan.md')).toBe(words)
+    const { ws } = workspace('/spaces/Notes')
+    await convertAll(ws)
+    expect(ws.spaces[0]?.root).toBe('/spaces/.orden/Notes/Notes')
+    expect(await readText('/spaces/.orden/Notes/Notes/Plan.md')).toBe(words)
   })
   test('has a note deleted from it between the two looks left out of the copy', async () => {
     disk.dirs.add('/spaces/Notes')

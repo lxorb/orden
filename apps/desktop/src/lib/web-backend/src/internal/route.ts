@@ -134,7 +134,7 @@ async function across<T>(command: string, args: Record<string, unknown>): Promis
   const read = (one: { rest: string }) =>
     source.kept
       ? keptBytes(from, one.rest)
-      : crate<ArrayBuffer>('read_file', { path: join(from, one.rest, false) }).then((bytes) => new Uint8Array(bytes))
+      : import('./bytes').then(({ fromDisk }) => fromDisk(join(from, one.rest, false)))
   const words = new Map<string, Uint8Array>()
   if (target.kept) {
     const { readsAsText } = await import('../web/commands')

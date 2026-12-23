@@ -1,9 +1,9 @@
 import { invoke } from '../../../crate/src/api'
-import { joinPath } from '../../../platform/src/api'
-import { MOST_NOTE_BYTES } from '../web/commands'
+import { asRead, joinPath } from '../../../platform/src/api'
+import { MOST_NOTE_BYTES, readsAsText } from '../web/commands'
 import type { InternalBytes, Piece } from './folder'
 
-const strict = new TextDecoder('utf-8', { fatal: true })
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 function isWords(bytes: Uint8Array): boolean {
   try {
     strict.decode(bytes)
@@ -11,6 +11,13 @@ function isWords(bytes: Uint8Array): boolean {
   } catch {
     return false
   }
+}
+export async function fromDisk(path: string): Promise<Uint8Array> {
+  const bytes = new Uint8Array(await invoke<ArrayBuffer>('read_file', { path }))
+  if (!readsAsText(path) || !isWords(bytes)) return bytes
+  const filed = strict.decode(bytes)
+  const read = asRead(path, filed)
+  return read === filed ? bytes : new TextEncoder().encode(read)
 }
 export function folderBytes(folder: string): InternalBytes {
   const at = (key: string) => joinPath(folder, `.entries/${key}`)

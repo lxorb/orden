@@ -36,7 +36,8 @@ vi.mock('../../platform/src/tauri', async (original) => ({
       const bytes = state.work.get(args.target ?? '')
       return bytes ? Promise.resolve(bytes.slice().buffer) : Promise.reject(new Error('not there'))
     }
-    if (command === 'path_exists') return Promise.resolve(false)
+    if (command === 'path_exists') return Promise.resolve(state.inSpace.has(args.path ?? ''))
+    if (command === 'read_asset') return Promise.resolve(`data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`)
     return Promise.resolve(null)
   },
 }))
@@ -82,6 +83,14 @@ describe('a note whose pictures an agent saved but never uploaded', () => {
       `# Grundlagen 6\n\n![Plot 1](https://orden.so/i/${'1'.padStart(64, '0')}.png)\n\nText.\n\n![](https://orden.so/i/${'2'.padStart(64, '0')}.png)\n`,
     )
     expect(state.work.size).toBe(2)
+  })
+  test('gets the address back where it names the copy that lies beside it, as its space was a folder once', async () => {
+    const copy = `assets/${'c'.repeat(64)}.png`
+    state.notes.set('/s/Uni/Trips/Lisbon.md', `![tram](${copy})\n`)
+    state.inSpace.add(`/s/Uni/Trips/${copy}`)
+    expect(await mendPictures(ws, '/s/Uni')).toBe(1)
+    expect(state.stored).toEqual([{ name: `${'c'.repeat(64)}.png`, note: '/s/Uni/Trips/Lisbon.md' }])
+    expect(state.written[0]?.after).toBe(`![tram](https://orden.so/i/${'1'.padStart(64, '0')}.png)\n`)
   })
   test('is left alone where the picture resolves, is nowhere on this computer, or is a copy of an uploaded one', async () => {
     state.notes.set('/s/Uni/Fine.md', '![](assets/shown.png)\n')

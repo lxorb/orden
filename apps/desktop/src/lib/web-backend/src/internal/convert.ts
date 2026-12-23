@@ -15,7 +15,7 @@ import {
   VAULT_MARK,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
-import { folderBytes } from './bytes'
+import { folderBytes, fromDisk } from './bytes'
 import { InternalFolder } from './folder'
 import { mountOf } from './roots'
 import { CONVERTING, freeName, keptCameFrom, keptFrom, mountKept } from './spaces'
@@ -75,9 +75,6 @@ async function contents(root: string): Promise<{ path: string; dir: boolean }[]>
   }
   return out
 }
-async function bytesAt(path: string): Promise<Uint8Array> {
-  return new Uint8Array(await crate<ArrayBuffer>('read_file', { path }))
-}
 function same(one: Uint8Array, other: Uint8Array | null): boolean {
   if (other?.byteLength !== one.byteLength) return false
   for (let at = 0; at < one.byteLength; at += 1) if (one[at] !== other[at]) return false
@@ -109,7 +106,7 @@ async function copied(
     seen.add(fold(one.path))
     const at = joinPath(root, one.path)
     stamps.set(one.path, await mustRead('file_stamp', { path: at }, crate))
-    const bytes = await bytesAt(at)
+    const bytes = await fromDisk(at)
     const had = into.atNow(one.path)
     if (only || had?.size !== bytes.byteLength || !same(bytes, await into.read(one.path))) {
       await into.adopt(one.path, bytes)
@@ -274,7 +271,7 @@ async function sameAsSource(root: string, from: string): Promise<boolean> {
   const held = (await folder.list()).filter((one) => one.entry.key !== null)
   if (held.length !== files.length) return false
   for (const path of files) {
-    const bytes = await bytesAt(joinPath(from, path)).catch(() => null)
+    const bytes = await fromDisk(joinPath(from, path)).catch(() => null)
     if (!bytes || !same(bytes, await folder.read(path))) return false
   }
   return true

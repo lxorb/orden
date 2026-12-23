@@ -1,22 +1,22 @@
-import { embedKind } from '@orden/markdown/links'
+import { embedKind, type LinkKind } from '@orden/markdown/links'
 import { pictureEdits, pictureLinks, pictureName, pictureSource } from '@orden/markdown/pictures-written'
 import { type Change, changeOf } from '@orden/scan/search/replace'
 import { links } from '../../link-index/src/api'
-import { afterQuiet, joinPath, log, samePath, withinSpace } from '../../platform/src/api'
+import { afterQuiet, isPictureCopy, joinPath, log, samePath, withinSpace } from '../../platform/src/api'
 import { storeImage, uploadsPictures } from './assets'
 import { type HoldsNotes, noteText, replaceInNotes } from './note-text'
 import { findPicture, pictureFile } from './pictures-found'
 
 const ARRIVALS_SETTLE = 2_000
+const namesCopy = (target: string): boolean => pictureSource(target).kind === 'kept' && isPictureCopy(target)
 const localPicture = (target: string): boolean =>
-  embedKind(target.split(/[?#]/)[0] ?? '') === 'image' && pictureSource(target).kind === 'local'
+  embedKind(target.split(/[?#]/)[0] ?? '') === 'image' && (pictureSource(target).kind === 'local' || namesCopy(target))
+const toMend = (path: string, link: { kind: LinkKind; target: string }): boolean =>
+  localPicture(link.target) && (namesCopy(link.target) || links.reachedOf(path, link) === null)
 function brokenIn(root: string): string[] {
   return links
     .held()
-    .filter((note) => {
-      const path = joinPath(root, note.path)
-      return note.links.some((link) => link.embed && localPicture(link.target) && links.reachedOf(path, link) === null)
-    })
+    .filter((note) => note.links.some((link) => link.embed && toMend(joinPath(root, note.path), link)))
     .map((note) => joinPath(root, note.path))
 }
 function beingWritten(ws: HoldsNotes, path: string): boolean {
@@ -26,13 +26,12 @@ function beingWritten(ws: HoldsNotes, path: string): boolean {
 async function mended(root: string, path: string, before: string): Promise<Change | null> {
   const moved = new Map<string, string>()
   for (const link of pictureLinks(before)) {
-    const source = pictureSource(link.target)
-    if (source.kind !== 'local' || moved.has(link.target)) continue
+    const target = link.target.trim()
     const kind = link.written === 'wikilink' ? 'wikilink' : 'markdown'
-    if (links.reachedOf(path, { kind, target: link.target }) !== null) continue
-    const found = await findPicture(root, path, source.path, (name, from) => links.fileFor(name, from))
+    if (moved.has(link.target) || !toMend(path, { kind, target })) continue
+    const found = await findPicture(root, path, target, (name, from) => links.fileFor(name, from))
     if (!found || (found.inside !== null && !uploadsPictures())) continue
-    const file = pictureFile(found.bytes, pictureName(source.path))
+    const file = pictureFile(found.bytes, pictureName(target))
     if (typeof file === 'string') continue
     const address = await storeImage(file, path).catch(() => null)
     if (address) moved.set(link.target, address)
