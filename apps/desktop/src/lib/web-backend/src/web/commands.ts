@@ -535,8 +535,11 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
       })),
   async read_snapshot({ path }) {
     const id = Number(path)
-    return (Number.isInteger(id) ? await snapshots.get(id) : undefined)?.content ?? ''
+    const version = Number.isInteger(id) ? await snapshots.get(id) : undefined
+    if (!version) throw new Error(`${path} is not a kept version of a note`)
+    return version.content
   },
+  rehome_snapshots: ({ from, to }) => snapshots.rehome(normalise(from), normalise(to)),
   purge_snapshots: ({ days }) => snapshots.prune((taken) => staleSnapshots(taken, now(), days)),
   list_themes: listThemes,
   read_theme: async ({ path }) => (await meta.get(path)) ?? '',

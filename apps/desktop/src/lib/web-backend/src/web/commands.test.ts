@@ -207,6 +207,19 @@ describe('a note', () => {
     const words = await Promise.all(listed.map((one) => webInvoke<string>('read_snapshot', { path: one.path })))
     expect(words.sort()).toEqual(Array.from({ length: 40 }, (_, at) => `v${String(at + 5)}`).sort())
   })
+  test('takes its versions along to a new name, in a folder too, and one that is gone is refused (lxorb/orden-issues#2612)', async () => {
+    const versions = async (path: string) => {
+      const listed = await webInvoke<{ path: string }[]>('list_snapshots', { path })
+      return Promise.all(listed.map((one) => webInvoke<string>('read_snapshot', { path: one.path })))
+    }
+    for (const path of ['/Notes/Trip/a.md', '/Notes/Trip 2/b.md', '/Notes/Later/a.md'])
+      await webInvoke('snapshot_note', { path, content: path })
+    await webInvoke('rehome_snapshots', { from: '/Notes/Trip', to: '/Notes/Later' })
+    await webInvoke('rehome_snapshots', { from: '/Notes/Later/a.md', to: '/Notes/Plan.md' })
+    expect((await versions('/Notes/Plan.md')).sort()).toEqual(['/Notes/Later/a.md', '/Notes/Trip/a.md'])
+    expect(await versions('/Notes/Trip 2/b.md')).toEqual(['/Notes/Trip 2/b.md'])
+    for (const path of ['99', 'x']) await expect(webInvoke('read_snapshot', { path })).rejects.toThrow()
+  })
 })
 test('a file is kept as what its name says, so text renamed to a note is found, and renamed back is the same bytes', async () => {
   await put('/Notes/log.txt', '# Log')
