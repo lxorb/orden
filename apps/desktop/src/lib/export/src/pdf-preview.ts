@@ -13,7 +13,7 @@ interface Page {
 export function previewOf(html: string, page: Page): PdfPreview {
   const margin = `${page.margin}in`
   const css = [
-    `html { height: 100vh; overflow: hidden; box-sizing: border-box; padding: ${margin}; background: #ffffff; }`,
+    `html { height: 100vh; overflow: hidden; box-sizing: border-box; padding: ${margin}; }`,
     'body { height: 100%; overflow: hidden; margin: 0; }',
     `.running-footer { bottom: ${margin}; left: ${margin}; right: ${margin}; }`,
   ].join('\n')

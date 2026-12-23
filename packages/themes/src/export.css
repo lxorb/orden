@@ -30,10 +30,14 @@ body {
   display: none;
 }
 @media print {
-  :root,
-  [data-theme='dark'],
-  [data-theme='light'] {
+  [data-paper='dark'] {
+    --page: var(--bg);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  [data-paper='light'] {
     color-scheme: light;
+    --page: #ffffff;
     --bg: #ffffff;
     --surface: #f3f5f8;
     --surface-2: #eaeef3;
@@ -50,9 +54,12 @@ body {
     --accent-ink: #ffffff;
     --heading-tint: 60%;
   }
+  @page {
+    background: var(--page);
+  }
   html,
   body {
-    background: #fff;
+    background: var(--page);
   }
   #write {
     max-width: none;

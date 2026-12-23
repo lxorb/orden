@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import type { Payload } from '../../files-out/src/api'
 
 const handed: Payload[] = []
-const printed = vi.hoisted(() => [] as string[])
+const printed = vi.hoisted(() => [] as (string | Blob)[])
 const given = vi.hoisted(() => [] as unknown[])
 const pdf = vi.hoisted(() => ({ supported: false }))
 vi.mock('../../platform/src/tauri', async (original) => {
@@ -28,8 +28,8 @@ vi.mock('../../files-out/src/api', async (original) => ({
     given.push(answer)
     return Promise.resolve('/out/Trip.md')
   },
-  printWithPictures: (html: string) => {
-    printed.push(html)
+  printInFrame: (sheet: string | Blob) => {
+    printed.push(sheet)
     return Promise.resolve()
   },
 }))
@@ -37,16 +37,19 @@ vi.mock('./pictures', async (original) => ({
   ...(await original<typeof import('./pictures')>()),
   readPictures: (sources: readonly string[]) =>
     Promise.resolve(
-      sources.map((src) => ({
-        src,
-        name: 'image.png',
-        mime: 'image/png',
-        bytes: new Uint8Array([1]),
-      })),
+      sources
+        .filter((src) => !src.includes('gone'))
+        .map((src) => ({
+          src,
+          name: 'image.png',
+          mime: 'image/png',
+          bytes: new Uint8Array([1]),
+        })),
     ),
 }))
 const { runExport } = await import('./run')
 const { EXPORT_FORMATS, EXPORT_VARIANTS } = await import('../../export-formats/src/api')
+const { busy } = await import('../../ui-kit/src/api')
 beforeEach(() => {
   handed.length = 0
 })
@@ -120,6 +123,37 @@ test('a PDF handed an answer is never printed in front of the reader: one that c
   const answer = () => Promise.resolve('/agent/Trip.pdf')
   await expect(runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: null }, {}, answer)).rejects.toThrow()
   expect(printed).toEqual([])
+})
+test('a PDF wears the look it was asked for on paper too', async () => {
+  for (const scheme of ['light', 'dark'] as const) {
+    printed.length = 0
+    await runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: null }, { scheme }, undefined)
+    const page = await new Response(printed[0]).text()
+    expect(page).toContain(`data-theme="${scheme}" data-paper="${scheme}"`)
+  }
+})
+test('every format that carries pictures says how many it could not', async () => {
+  const gone = 'https://far.test/gone.png'
+  const note = { source: `# Trip\n\n![](gone.png)\n\n![](${gone})\n\n![](here.png)\n`, name: 'Trip.md', path: null }
+  const said: Record<string, string | null> = {}
+  for (const id of ['pdf', 'html', 'md-assets', 'textbundle', 'docx', 'rtf', 'epub', 'jpg', 'png'] as const) {
+    busy.clear()
+    await runExport(id, note, {}, undefined)
+    said[id] = busy.trouble
+  }
+  const one = '1 attachment was missing from the export or could not be read'
+  const two = '2 attachments were missing from the export or could not be read'
+  expect(said).toEqual({
+    pdf: one,
+    html: one,
+    'md-assets': one,
+    textbundle: one,
+    docx: two,
+    rtf: two,
+    epub: two,
+    jpg: two,
+    png: two,
+  })
 })
 test('every format hands the answer it was given to the dialog it opens', async () => {
   const answer = () => Promise.resolve('/agent/Trip')

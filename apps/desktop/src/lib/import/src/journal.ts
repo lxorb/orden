@@ -6,6 +6,7 @@ import type { ImportPlan } from './plan'
 import type { Source } from './sources'
 import { closingOf, tagsIn, unescapeXml } from './xml'
 import { counted } from './counted'
+import { attachmentsMissing } from '../../ui-kit/src/api'
 
 const ENTRY = /(^|\/)entries\/[^/]+\.html?$/i
 const RESOURCE = /(^|\/)resources\/[^/]+$/i
@@ -70,13 +71,7 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
         ' words come over',
     )
   }
-  if (missing) {
-    plan.lost.push(
-      missing === 1
-        ? '1 attachment was missing from the export or could not be read'
-        : `${missing} attachments were missing from the export or could not be read`,
-    )
-  }
+  if (missing) plan.lost.push(attachmentsMissing(missing))
   return plan
 }
 function mediaNames(html: string): string[] {

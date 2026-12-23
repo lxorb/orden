@@ -9,7 +9,7 @@ import {
 } from '@orden/markdown'
 import { exportCss, themeCss } from '@orden/themes/raw'
 import { accentTokens, DEFAULT_ACCENT, type Scheme } from '../../theme/src/api'
-import { busy } from '../../ui-kit/src/api'
+import { attachmentsMissing, busy } from '../../ui-kit/src/api'
 import { asked, invoke, isDesktop } from '../../platform/src/api'
 import { type Fence, prepareNote } from '../../fences/src/api'
 import { titleOf } from './document'
@@ -37,6 +37,7 @@ export interface HtmlOptions {
   policy?: string
   pictures?: PictureResolver
   scheme?: Scheme
+  paper?: Scheme
   accent?: string
   css?: string
   page?: PageSetup
@@ -50,10 +51,10 @@ const declarations = (tokens: Record<string, string>): string =>
   Object.entries(tokens)
     .map(([token, value]) => `${token}: ${value};`)
     .join(' ')
-const accentCss = (accent: string, scheme: Scheme): string =>
+const accentCss = (accent: string, scheme: Scheme, paper: Scheme): string =>
   [
     `:root { ${declarations(accentTokens(accent, scheme))} }`,
-    `@media print { :root { ${declarations(accentTokens(accent, 'light'))} } }`,
+    `@media print { :root { ${declarations(accentTokens(accent, paper))} } }`,
   ].join('\n')
 export const buildBody = (source: string, options: HtmlOptions = {}): string =>
   renderMarkdown(source, {
@@ -69,7 +70,7 @@ export function buildStyles(body: string, source: string, options: HtmlOptions =
   return [
     mathCss(body),
     themeCss,
-    accentCss(options.accent ?? DEFAULT_ACCENT, options.scheme ?? 'light'),
+    accentCss(options.accent ?? DEFAULT_ACCENT, options.scheme ?? 'light', options.paper ?? 'light'),
     exportCss,
     paletteCss(CODE_PALETTE),
     pageCss(pageSetupFor(source, options.page ?? DEFAULT_PAGE_SETUP)),
@@ -100,7 +101,7 @@ export function buildHtml(source: string, name: string, options: HtmlOptions = {
   const styles = buildStyles(body, source, options)
   const page = withRunningText(`<div id="write">\n${body}</div>\n`, setup, title, date)
   return `<!doctype html>
-<html lang="${escapeAll(lang)}" data-theme="${scheme}">
+<html lang="${escapeAll(lang)}" data-theme="${scheme}" data-paper="${options.paper ?? 'light'}">
 <head>
 ${meta}
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -145,11 +146,7 @@ export async function exportPandoc(
   const missing = await asked(() => invoke<string[]>('run_pandoc', { source, output: target, format, note: at }))
   if (missing === null) return
   if (missing.length) {
-    busy.failed(
-      missing.length === 1
-        ? '1 attachment was missing from the export or could not be read'
-        : `${missing.length} attachments were missing from the export or could not be read`,
-    )
+    busy.failed(attachmentsMissing(missing.length))
   }
   return target
 }
