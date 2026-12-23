@@ -113,8 +113,12 @@ function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, st
   const note = stringOf(record.notes)
   const login = stringOf(record.login)
   const password = stringOf(record.password)
-  const url = stringOf(record.login_url)
-  const customs = customsOf(record.custom_fields)
+  const customs: Custom[] = [
+    { type: 'login', label: 'Username', value: login },
+    { type: 'password', label: type === 'sshKeys' ? 'Passphrase' : 'Password', value: password },
+    { type: 'url', label: 'URL', value: record.login_url },
+    ...customsOf(record.custom_fields),
+  ]
   const placeOf = listOf(record.folders).map(recordOf)[0] ?? {}
   const folderPath = stringOf(placeOf.folder)
   const shared = stringOf(placeOf.shared_folder)
@@ -143,7 +147,7 @@ function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, st
         expiry: stringOf(card.cardExpirationDate),
         code: stringOf(card.cardSecurityCode),
         pin: stringOf(take('pinCode')?.value),
-        fields: fieldsOf([...(url ? [{ name: 'URL', value: url }] : []), ...customs.map(extraOf)]),
+        fields: fieldsOf(customs.map(extraOf)),
       }),
     )
     return
@@ -160,17 +164,14 @@ function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, st
         note,
         privateKey: stringOf(pair.privateKey),
         publicKey: stringOf(pair.publicKey),
-        fields: fieldsOf([
-          { name: 'Username', value: login },
-          { name: 'Passphrase', value: password, kind: 'hidden' },
-          ...customs.map(extraOf),
-        ]),
+        fields: fieldsOf(customs.map(extraOf)),
       }),
     )
     return
   }
   if (type === 'wifiCredentials') {
     const ssid = takeLabel('ssid')
+    take('password')
     add(wifiOf({ title, note, ssid, password, security: '', fields: fieldsOf(customs.map(extraOf)) }))
     return
   }
@@ -181,7 +182,9 @@ function recordInto(into: Collector, raw: unknown, sharedFolders: Map<string, st
     return
   }
   if (type === 'login' || login !== '' || password !== '') {
-    const urls = [url]
+    take('login')
+    take('password')
+    const urls = [stringOf(take('url')?.value)]
     let totp = textOfValue('oneTimeCode', take('oneTimeCode')?.value)
     const extra: Extra[] = []
     for (const custom of customs) {
