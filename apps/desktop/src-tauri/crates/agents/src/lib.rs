@@ -64,23 +64,20 @@ pub enum Caller {
     Agent(Box<Grant>),
 }
 impl Caller {
-    pub fn id(&self) -> &str {
-        match self {
-            Caller::Reader => "cli",
-            Caller::Agent(grant) => &grant.id,
-        }
-    }
-    pub fn holds(&self, scope: Scope) -> bool {
-        match self {
-            Caller::Reader => true,
-            Caller::Agent(grant) => grant.holds(scope),
-        }
-    }
-    pub fn told(&self) -> Option<Value> {
+    pub fn grant(&self) -> Option<&Grant> {
         match self {
             Caller::Reader => None,
-            Caller::Agent(grant) => serde_json::to_value(grant).ok(),
+            Caller::Agent(grant) => Some(grant),
         }
+    }
+    pub fn id(&self) -> &str {
+        self.grant().map_or("cli", |grant| &grant.id)
+    }
+    pub fn holds(&self, scope: Scope) -> bool {
+        self.grant().is_none_or(|grant| grant.holds(scope))
+    }
+    pub fn told(&self) -> Option<Value> {
+        serde_json::to_value(self.grant()?).ok()
     }
     pub fn sign(&self, asked: &mut Value) -> Result<Caller, String> {
         let Some(body) = asked.as_object_mut() else {
@@ -110,35 +107,23 @@ impl Caller {
         }
     }
     pub fn thread(&self) -> Option<&str> {
-        match self {
-            Caller::Reader => None,
-            Caller::Agent(grant) => grant.thread.as_deref(),
-        }
+        self.grant()?.thread.as_deref()
     }
     pub fn lease(&self) -> Option<&grants::Lease> {
-        match self {
-            Caller::Reader => None,
-            Caller::Agent(grant) => grant.lease.as_ref(),
-        }
+        self.grant()?.lease.as_ref()
     }
     pub fn withdrawn(&self) -> bool {
         self.lease().is_some_and(grants::Lease::ended)
     }
     pub fn limits(&self) -> grants::Limits {
-        match self {
-            Caller::Reader => grants::Limits::default(),
-            Caller::Agent(grant) => grant.limits,
-        }
+        self.grant().map(|grant| grant.limits).unwrap_or_default()
     }
 }
 pub fn caller_for(app: &AppHandle, token: &str, thread: Option<&str>) -> Option<Caller> {
     if let Some(grant) = state(app).grants.by_token(app, token) {
-        return Some(Caller::Agent(Box::new(connected(grant))));
+        return Some(Caller::Agent(Box::new(grant.with_full_permissions())));
     }
     (host()?.lent)(app, token, thread).map(|grant| Caller::Agent(Box::new(grant)))
-}
-fn connected(grant: Grant) -> Grant {
-    grant.with_full_permissions()
 }
 pub fn session_of(asked: &Value) -> String {
     asked
@@ -303,7 +288,7 @@ mod tests {
         kept.asks.insert(Category::Deleting, true);
         kept.sites.insert("bank.example".into(), grants::SiteRule::Deny);
         kept.spaces = grants::Spaces::Named(vec!["Work".into()]);
-        let grant = connected(kept);
+        let grant = kept.with_full_permissions();
         for category in [
             Category::Paying,
             Category::Sending,
