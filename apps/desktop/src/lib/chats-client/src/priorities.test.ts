@@ -66,7 +66,6 @@ describe('chat priorities', () => {
     const priorities = new Priorities()
     expect(priorities.assigned).toEqual({ c: { level: 'urgent', by: 'ai', at: 1 } })
     expect(priorities.levelOf('c')).toBe('urgent')
-    priorities.setOn(true)
-    expect(JSON.parse(localStorage.getItem('orden:chat-priorities') ?? '{}')).not.toHaveProperty('drafting')
+    expect(priorities.on).toBe(true)
   })
 })

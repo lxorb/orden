@@ -1,12 +1,11 @@
 import type { Message } from '@orden/chats'
-import { account } from '../../../accounts/src/api'
-import { forget, isNumber, isRecord, isString, Kept } from '../../../platform/src/api'
+import { isNumber, isRecord, isString } from '../../../platform/src/api'
+import { KeptByAccount } from '../kept-by-account'
 import type { ChatEntry } from '../shapes'
 import { onlyHere } from './here'
 import { host } from './host'
 import { store } from './source.svelte'
 
-const KEY = 'orden:chats-saved'
 interface SavedMessage {
   chat: string
   message: string
@@ -37,7 +36,7 @@ function read(said: unknown): SavedMessage[] {
   )
 }
 class Saved {
-  private readonly kept = new Kept(KEY, read)
+  private readonly kept = new KeptByAccount('orden:chats-saved', read, [])
   get list(): SavedMessage[] {
     return this.kept.value
   }
@@ -52,12 +51,7 @@ class Saved {
       taken ? without(list) : [{ chat, message: id, author, line: body.split('\n')[0] ?? '', at }, ...without(list)],
     )
   }
-  forget(): void {
-    forget(KEY)
-    this.kept.reread()
-  }
 }
 export const saved = new Saved()
 export const savedIn = (here: readonly ChatEntry[]): SavedMessage[] =>
   onlyHere(saved.list, here).filter((one) => !store().blocked.includes(one.author))
-account.forgetWithSession(() => saved.forget())

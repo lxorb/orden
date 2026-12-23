@@ -16,6 +16,9 @@ vi.mock('../../accounts/src/account.svelte', async (importOriginal) => ({
     get user() {
       return world.user
     },
+    get known() {
+      return world.user
+    },
     get noAccountForSure() {
       return world.token === null
     },

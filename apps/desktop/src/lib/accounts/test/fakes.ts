@@ -2,11 +2,12 @@ import type { account, RemoteSpace } from '../src/api'
 import { SignIn } from '../src/client'
 
 type Account = NonNullable<(typeof account)['user']>
-type Clear = (kept: boolean) => void
+type Clear = (kept: boolean, accountGone: boolean, user: string | null, pressed: boolean) => void
 export type Me = SignIn
 export interface AccountDouble {
   token: string | null
   user: Account | null
+  readonly known: Account | null
   guest: null
   spaces: RemoteSpace[]
   readonly signIn: SignIn | null
@@ -16,7 +17,7 @@ export interface AccountDouble {
   forgetWithSession(clear: Clear): void
   holdsNoAccount(clear: () => void): void
   loadSpaces(): Promise<void>
-  signOut(kept?: boolean): void
+  signOut(kept?: boolean, pressed?: boolean): void
   signInAs(id: string): void
 }
 export function userCalled(id: string): Account {
@@ -29,6 +30,9 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
     user: id ? userCalled(id) : null,
     guest: null,
     spaces: [],
+    get known() {
+      return double.user
+    },
     get signIn() {
       return double.token ? new SignIn(double.token, () => double.token) : null
     },
@@ -44,11 +48,12 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
     forgetWithSession: (clear) => void clears.add(clear),
     holdsNoAccount: () => undefined,
     loadSpaces: () => Promise.resolve(),
-    signOut: (kept = false) => {
+    signOut: (kept = false, pressed = true) => {
+      const user = double.user?.id ?? null
       double.token = null
       double.user = null
       double.spaces = []
-      for (const clear of clears) clear(kept)
+      for (const clear of clears) clear(kept, kept, user, pressed)
     },
     signInAs: (next) => {
       if (double.token) double.signOut()

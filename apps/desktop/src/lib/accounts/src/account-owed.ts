@@ -65,7 +65,7 @@ export class AccountOwed {
   }
   private held(): Kept | null {
     const owing = this.owing
-    const who = account.user?.id
+    const who = account.known?.id
     const mine = who ? owing[who] : undefined
     const unknown = owing['']
     if (!mine || !unknown) return mine ?? unknown ?? null
@@ -83,7 +83,7 @@ export class AccountOwed {
     for (const name of Object.keys(patch) as (keyof AccountSettings)[]) {
       if (!mine || !(name in mine.patch)) base[name] = heard[name]
     }
-    this.keep(account.user?.id ?? mine?.who ?? null, { patch: { ...mine?.patch, ...patch }, base })
+    this.keep(account.known?.id ?? mine?.who ?? null, { patch: { ...mine?.patch, ...patch }, base })
     if (account.me) void this.settle(account.me)
   }
   async settle(me: SignIn): Promise<void> {

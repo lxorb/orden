@@ -9,11 +9,25 @@ vi.mock('../../../accounts/src/client', async (importOriginal) => ({
 }))
 const { account } = await import('../../../accounts/src/account.svelte')
 const { saved } = await import('./saved.svelte')
-test('one account’s saved messages are gone once it signs out', async () => {
-  account.token = 'token'
+const signIn = (id: string) => {
+  account.token = `token-${id}`
+  account.user = { id, email: `${id}@example.com` } as never
+}
+test('a session that ends keeps one account’s saved messages from the next and gives them back; signing out drops them (lxorb/orden-issues#2526)', async () => {
+  const old = [{ chat: 'c_1', message: 'm0', author: 'user:ana', line: 'Older', at: 0 }]
+  held.set('orden:chats-saved', JSON.stringify(old))
+  signIn('ada')
   saved.toggle('c_1', { id: 'm1', author: 'user:ana', body: 'Keep this\nand more', at: 1 } as never)
-  expect(localStorage.getItem('orden:chats-saved')).toContain('Keep this')
+  const lines = () => saved.list.map((one) => one.line)
+  await account.signOut('expired')
+  expect(lines()).toEqual([])
+  signIn('ben')
+  expect(lines()).toEqual([])
+  await account.signOut('expired')
+  signIn('ada')
+  expect(lines()).toEqual(['Keep this', 'Older'])
   await account.signOut()
-  expect(saved.list).toEqual([])
-  expect(localStorage.getItem('orden:chats-saved')).toBeNull()
+  signIn('ada')
+  expect(lines()).toEqual([])
+  expect(held.get('orden:chats-saved')).not.toContain('Keep this')
 })

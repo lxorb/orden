@@ -1,12 +1,11 @@
-import { account } from '../../../accounts/src/api'
-import { forget, isNumber, Kept, recordOf } from '../../../platform/src/api'
+import { isNumber, recordOf } from '../../../platform/src/api'
+import { KeptByAccount } from '../kept-by-account'
 
-const KEY = 'orden:chat-reactions'
 const KEPT = 24
 const FADE = 0.9
 export const FIRST_REACTIONS = ['👍', '❤️', '😂']
 class QuickReactions {
-  private readonly used = new Kept(KEY, (saved) => recordOf(saved, isNumber))
+  private readonly used = new KeptByAccount('orden:chat-reactions', (saved) => recordOf(saved, isNumber), {})
   first(count: number): string[] {
     const learned = Object.entries(this.used.value)
       .sort((a, b) => b[1] - a[1])
@@ -24,10 +23,5 @@ class QuickReactions {
       )
     })
   }
-  forget(): void {
-    forget(KEY)
-    this.used.reread()
-  }
 }
 export const quickReactions = new QuickReactions()
-account.forgetWithSession(() => quickReactions.forget())

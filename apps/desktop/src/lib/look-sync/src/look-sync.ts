@@ -30,7 +30,10 @@ export class LookSync<Me> {
     const who = this.world.who()
     const holder = this.world.holder.read()
     if (who && holder !== who) {
-      if (holder !== null) await this.world.wearFirst()
+      if (holder !== null) {
+        this.world.owing.drop()
+        await this.world.wearFirst()
+      }
       if (this.session !== session) return
       this.world.holder.write(who)
     }

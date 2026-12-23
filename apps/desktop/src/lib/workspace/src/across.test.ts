@@ -1012,20 +1012,21 @@ describe('a space made in another window', () => {
 })
 describe('leaving the account in one window (lxorb/orden-issues#2175)', () => {
   function anAccount() {
-    const hooks: ((kept: boolean, accountGone: boolean) => void)[] = []
+    type Clear = Parameters<Parameters<typeof relaySignOut>[0]['forgetWithSession']>[0]
+    const hooks: Clear[] = []
     const left: string[] = []
     return {
       left,
-      forgetWithSession: (clear: (kept: boolean, accountGone: boolean) => void) => void hooks.push(clear),
-      signOut: (how: 'told' | 'deleted') => {
+      forgetWithSession: (clear: Clear) => void hooks.push(clear),
+      signOut: (how: 'told' | 'deleted' | 'expired') => {
         left.push(how)
-        for (const clear of hooks) clear(how === 'deleted', how === 'deleted')
+        for (const clear of hooks) clear(how === 'deleted', how === 'deleted', 'a', how !== 'expired')
         return Promise.resolve()
       },
     }
   }
   test('signs every other window out the same way, a deleted account as deleted, and is not said back', async () => {
-    for (const how of ['told', 'deleted'] as const) {
+    for (const how of ['told', 'deleted', 'expired'] as const) {
       const line = channel()
       const [here, there] = [anAccount(), anAccount()]
       const ends = [line.end(), line.end()]

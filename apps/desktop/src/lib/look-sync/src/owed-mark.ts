@@ -1,7 +1,7 @@
 export interface OwedAccount {
   readonly noAccountForSure: boolean
-  readonly user: { id: string } | null
-  forgetWithSession(clear: () => void): void
+  readonly known: { id: string } | null
+  forgetWithSession(clear: (kept: boolean, accountGone: boolean, user: string | null, pressed: boolean) => void): void
   holdsNoAccount(clear: () => void): void
 }
 export interface OwedStore {
@@ -16,10 +16,14 @@ export class OwedMark {
     private readonly account: OwedAccount,
     private readonly store: OwedStore,
   ) {
-    account.forgetWithSession(() => store.drop(key))
-    account.holdsNoAccount(() => {
-      if (this.owner === null) store.drop(key)
-    })
+    const dropNobodys = () => {
+      if (this.owner === null) this.drop()
+    }
+    account.forgetWithSession((_kept, _gone, _user, pressed) => (pressed ? this.drop() : dropNobodys()))
+    account.holdsNoAccount(dropNobodys)
+  }
+  drop(): void {
+    this.store.drop(this.key)
   }
   private get owner(): string | null | undefined {
     const kept = this.store.read(this.key)
@@ -29,18 +33,18 @@ export class OwedMark {
   get standing(): boolean {
     const owner = this.owner
     if (owner === undefined) return false
-    const who = this.account.user?.id ?? null
+    const who = this.account.known?.id ?? null
     return owner === null || who === null || owner === who
   }
   mark(): number {
     if (this.account.noAccountForSure) return 0
-    const who = this.account.user?.id ?? (this.standing ? this.owner : null) ?? null
+    const who = this.account.known?.id ?? (this.standing ? this.owner : null) ?? null
     this.store.write(this.key, { who })
     return ++this.latest
   }
-  heard(ticket: number, who = this.account.user?.id ?? null): void {
+  heard(ticket: number, who = this.account.known?.id ?? null): void {
     if (ticket === 0 || ticket !== this.latest) return
     const owner = this.owner
-    if (owner === null || owner === who) this.store.drop(this.key)
+    if (owner === null || owner === who) this.drop()
   }
 }

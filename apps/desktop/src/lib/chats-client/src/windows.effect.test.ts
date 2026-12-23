@@ -32,9 +32,6 @@ describe('chat settings changed in another window', () => {
       lessons: [lesson],
     })
     priorities.setOn(false)
-    expect(JSON.parse(localStorage.getItem('orden:chat-priorities') ?? '{}')).toMatchObject({
-      on: false,
-      lessons: [lesson],
-    })
+    expect([priorities.on, priorities.lessons]).toEqual([false, [lesson]])
   })
 })

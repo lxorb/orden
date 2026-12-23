@@ -1,7 +1,8 @@
 import { type Assigned, isLevel, type Lesson, type Level, levelIn, priorityAsk, type Said } from '@orden/chats/priority'
-import { account } from '../../accounts/src/api'
-import { isNumber, isRecord, isString, Kept } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept, stored } from '../../platform/src/api'
+import { KeptByAccount } from './kept-by-account'
 
+const KEY = 'orden:chat-priorities'
 const MOST_LESSONS = 50
 const OWN_ROW = 'orden\norden\n'
 export type Asker = (messages: { role: 'system' | 'user'; content: string }[]) => Promise<string>
@@ -9,7 +10,6 @@ export interface Heard extends Said {
   at: number
 }
 interface Sorting {
-  on: boolean
   assigned: Record<string, Assigned>
   lessons: Lesson[]
 }
@@ -18,9 +18,8 @@ function chatOfKey(key: string): string | null {
   return key.includes('\n') ? null : key
 }
 function prioritiesOf(value: unknown): Sorting {
-  const kept: Sorting = { on: false, assigned: {}, lessons: [] }
+  const kept: Sorting = { assigned: {}, lessons: [] }
   if (!isRecord(value)) return kept
-  kept.on = value.on === true
   if (isRecord(value.assigned)) {
     for (const [key, one] of Object.entries(value.assigned)) {
       const chat = chatOfKey(key)
@@ -42,10 +41,15 @@ function prioritiesOf(value: unknown): Sorting {
   }
   return kept
 }
+const wasOn = (saved: unknown) => isRecord(saved) && saved.on === true
 export class Priorities {
-  private readonly kept = new Kept('orden:chat-priorities', prioritiesOf)
+  private readonly turnedOn = new Kept(`${KEY}-on`, (saved) => (saved === null ? wasOn(stored(KEY)) : saved === true))
+  private readonly kept = new KeptByAccount(KEY, prioritiesOf, prioritiesOf(null))
+  constructor() {
+    this.turnedOn.change((on) => on)
+  }
   get on(): boolean {
-    return this.kept.value.on
+    return this.turnedOn.value
   }
   get assigned(): Readonly<Record<string, Assigned>> {
     return this.kept.value.assigned
@@ -54,14 +58,11 @@ export class Priorities {
     return this.kept.value.lessons
   }
   private ask: () => Asker | null = () => null
-  forget(): void {
-    this.kept.change(({ on }) => ({ on, assigned: {}, lessons: [] }))
-  }
   useAsker(ask: () => Asker | null): void {
     this.ask = ask
   }
   setOn(on: boolean): void {
-    this.kept.change((held) => ({ ...held, on }))
+    this.turnedOn.change(() => on)
   }
   levelOf(chat: string): Level | null {
     return this.assigned[chat]?.level ?? null
@@ -90,4 +91,3 @@ export class Priorities {
   }
 }
 export const priorities = new Priorities()
-account.forgetWithSession(() => priorities.forget())

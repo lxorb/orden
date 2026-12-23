@@ -322,17 +322,17 @@ export class Across {
   }
 }
 interface Leaves {
-  forgetWithSession(clear: (kept: boolean, accountGone: boolean) => void): void
-  signOut(how: 'told' | 'deleted'): Promise<unknown>
+  forgetWithSession(clear: (kept: boolean, accountGone: boolean, user: string | null, pressed: boolean) => void): void
+  signOut(how: 'told' | 'deleted' | 'expired'): Promise<unknown>
 }
 export function relaySignOut(account: Leaves, windows: Pick<Windows, 'say' | 'hear'>): void {
   let told = false
-  account.forgetWithSession((kept, accountGone) => {
-    if (!told) windows.say('signed-out', { kept, accountGone })
+  account.forgetWithSession((kept, accountGone, _user, pressed) => {
+    if (!told) windows.say('signed-out', { kept, accountGone, pressed })
   })
-  windows.hear('signed-out', (said) => {
+  windows.hear('signed-out', ({ accountGone, pressed }) => {
     told = true
-    void account.signOut(said.accountGone === true ? 'deleted' : 'told').finally(() => (told = false))
+    void account.signOut(accountGone ? 'deleted' : pressed ? 'told' : 'expired').finally(() => (told = false))
   })
 }
 export async function startAcross(): Promise<Across> {

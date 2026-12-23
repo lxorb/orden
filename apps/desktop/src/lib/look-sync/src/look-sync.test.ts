@@ -275,6 +275,19 @@ describe('a theme picked while the account could not hear it', () => {
     expect(again.worn).toEqual(DARK_GLASS)
     expect(server.settings.get('a')?.look).toEqual(DARK_GLASS)
   })
+  test('outlives a session that ended, and reaches the account it was picked on (lxorb/orden-issues#2526)', async () => {
+    server.settings.set('a', { look: CLASSIC })
+    const one = device(CLASSIC)
+    await signIn(one)
+    server.away = true
+    one.pick(DARK_GLASS)
+    await settled(one)
+    one.account.signOut(false, false)
+    server.away = false
+    one.account.signInAs('a')
+    await signIn(one)
+    expect(server.settings.get('a')?.look).toEqual(DARK_GLASS)
+  })
   test('picked before the account is known is not undone once it is', async () => {
     server.settings.set('a', { look: CLASSIC })
     const account = accountDouble('a')
