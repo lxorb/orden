@@ -64,9 +64,8 @@ function calledIn(value: unknown, from: string, to: string): unknown {
   if (value === from) return to
   if (Array.isArray(value)) return value.map((one) => calledIn(one, from, to))
   if (value === null || typeof value !== 'object') return value
-  return Object.fromEntries(
-    Object.entries(value).map(([key, one]) => [key === from ? to : key, calledIn(one, from, to)]),
-  )
+  const kept = Object.entries(value).filter(([key]) => key !== to || !Object.hasOwn(value, from))
+  return Object.fromEntries(kept.map(([key, one]) => [key === from ? to : key, calledIn(one, from, to)]))
 }
 export const renameColumn = (base: Base, from: string, to: string): Base => ({
   ...base,
@@ -127,14 +126,15 @@ export const setOrdenOption = (base: Base, at: number, key: string, value: unkno
       ? withOrden(view, { [key]: typeof value === 'string' ? value : undefined })
       : withOrden(view, { kept: having(view.orden.kept, { [key]: value }) }),
   )
-export function freeViewName(base: Base, wanted: string): string {
-  const taken = new Set(base.views.map((view) => view.name))
-  if (!taken.has(wanted)) return wanted
-  for (let count = 2; ; count++) {
-    const name = `${wanted} ${count}`
-    if (!taken.has(name)) return name
-  }
+function freeName(taken: readonly string[], wanted: string): string {
+  if (!taken.includes(wanted)) return wanted
+  for (let count = 2; ; count++) if (!taken.includes(`${wanted} ${count}`)) return `${wanted} ${count}`
 }
+export const freeViewName = (base: Base, wanted: string): string =>
+  freeName(
+    base.views.map((view) => view.name),
+    wanted,
+  )
 export function addView(base: Base, at: number, type?: string): Base {
   const from = base.views[at]
   const name = freeViewName(base, from?.name.trim() ? from.name : 'View')
@@ -171,8 +171,13 @@ export const setFormula = (base: Base, name: string, source: string | null): Bas
   ...base,
   formulas: having(base.formulas, { [name]: source ?? undefined }),
 })
-export function renameFormula(base: Base, from: string, to: string): Base {
+export function addFormula(base: Base, at: number, rows: readonly Row[], wanted: string, source: string): Base {
+  const name = freeFormulaName(base, wanted)
+  return showColumn(setFormula(base, name, source), at, rows, `formula.${name}`)
+}
+export function renameFormula(base: Base, from: string, wanted: string): Base {
   if (held(base.formulas, from) === undefined) return base
+  const to = freeFormulaName(setFormula(base, from, null), wanted)
   const [was, now] = [`formula.${from}`, `formula.${to}`]
   const said = (source: string) => renamedFormula(source, from, to)
   const next = renameColumn(withFilters(base, said), was, now)
@@ -184,7 +189,7 @@ export function renameFormula(base: Base, from: string, to: string): Base {
   const formulas = Object.entries(base.formulas).map(([name, source]) => [name === from ? to : name, said(source)])
   const named = { ...next, views, formulas: Object.fromEntries(formulas) as Record<string, string> }
   const format = formatOf(base, was)
-  return format === undefined ? named : setProperty(named, to, { format })
+  return format === undefined || formatOf(base, now) !== undefined ? named : setProperty(named, to, { format })
 }
 export function setProperty(base: Base, key: string, change: Changes<OrdenProperty>): Base {
   const next = having(held(base.orden.properties, key) ?? { kept: {} }, change)
@@ -204,12 +209,8 @@ export const addOption = (base: Base, property: string, value: string): Base =>
   setOptions(base, property, (now) =>
     now.some((one) => one.value === value) ? now : [...now, { value, tone: String((now.length % 6) + 1) }],
   )
-export function freeFormulaName(base: Base, wanted: string): string {
-  const name = wanted.trim() || 'Formula'
-  const taken = new Set(Object.keys(base.formulas))
-  if (!taken.has(name)) return name
-  for (let count = 2; ; count++) if (!taken.has(`${name} ${count}`)) return `${name} ${count}`
-}
+export const freeFormulaName = (base: Base, wanted: string): string =>
+  freeName(Object.keys(base.formulas), wanted.trim() || 'Formula')
 export function setDisplayName(base: Base, column: string, words: string): Base {
   const key = bare(column)
   const was = held(base.properties, key) ?? held(base.properties, column) ?? { kept: {} }

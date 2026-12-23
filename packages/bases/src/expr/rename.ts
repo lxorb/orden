@@ -54,17 +54,16 @@ export function renamedFormula(source: string, from: string, to: string): string
   const walk = (node: Node): void => {
     if ((node.type === 'member' || node.type === 'index') && isFormula(node.object)) {
       if (node.type === 'member' && node.name === from)
-        spans.push([node.object.at, node.at + from.length, member('formula', to)])
-      if (node.type === 'index' && node.index.type === 'literal' && node.index.value === from && node.index.at)
-        spans.push([node.index.at, node.index.end ?? node.index.at, JSON.stringify(to)])
+        spans.push([source.lastIndexOf('.', node.at), node.at + from.length, member('', to)])
+      if (node.type === 'index' && node.index.type === 'literal' && node.index.value === from)
+        spans.push([node.index.at, node.index.end, JSON.stringify(to)])
     }
     children(node).forEach(walk)
   }
   walk(tree)
   return respelled(source, spans)
 }
-const isFormula = (node: Node): node is Extract<Node, { type: 'name' }> =>
-  node.type === 'name' && node.name === 'formula'
+const isFormula = (node: Node) => node.type === 'name' && node.name === 'formula'
 type Span = [at: number, end: number, words: string]
 const respelled = (source: string, spans: Span[]): string =>
   spans

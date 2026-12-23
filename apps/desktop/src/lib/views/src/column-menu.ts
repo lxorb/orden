@@ -62,10 +62,9 @@ import {
   reverseOffers,
 } from './columns'
 import {
-  freeFormulaName,
+  addFormula,
   hideColumn,
   setBaseOrden,
-  setFormula,
   setOptions,
   setProperty,
   setSort,
@@ -162,11 +161,7 @@ function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
   const reverse = reverseOffers(base, shown, live.rows, live.context).map((offer) => ({
     label: `← ${offer.name}`,
     icon: Link,
-    run: () =>
-      kit.change((b, at) => {
-        const name = freeFormulaName(b, offer.name)
-        return showColumn(setFormula(b, name, reverseFormula(offer.property)), at, live.rows, `formula.${name}`)
-      }),
+    run: () => kit.change((b, at) => addFormula(b, at, live.rows, offer.name, reverseFormula(offer.property))),
   }))
   const ids = base.orden.id
     ? []

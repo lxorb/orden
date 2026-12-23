@@ -2,7 +2,7 @@
   import { cellValue, compile, GLOBALS } from '@orden/bases'
   import { valueText } from './chips'
   import { knownProperties } from './columns'
-  import { freeFormulaName, renameFormula, setFormula, showColumn } from './edit'
+  import { addFormula, freeFormulaName, renameFormula, setFormula } from './edit'
   import type { Kit } from './kit'
 
   const { kit, column }: { kit: Kit; column?: string | undefined } = $props()
@@ -56,18 +56,16 @@
       kit.change((one) => setFormula(one, name, source))
       return
     }
-    const fresh = freeFormulaName(base, 'Formula')
     const rows = live.rows
-    made = fresh
-    kit.change((one, at) => showColumn(setFormula(one, fresh, source), at, rows, `formula.${fresh}`))
+    made = freeFormulaName(base, 'Formula')
+    kit.change((one, at) => addFormula(one, at, rows, 'Formula', source))
   }
   function rename(words: string) {
     const next = words.trim()
     if (!base || name === undefined || !next || next === name) return
-    const fresh = freeFormulaName(setFormula(base, name, null), next)
     const old = name
-    made = fresh
-    kit.change((one) => renameFormula(one, old, fresh))
+    made = freeFormulaName(setFormula(base, old, null), next)
+    kit.change((one) => renameFormula(one, old, next))
   }
 </script>
 
