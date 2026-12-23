@@ -1,22 +1,16 @@
 import { describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 const held = new Set<string>()
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'rename_note' && held.has(String(args?.from))) throw new Error('used by another program')
-    if (command !== 'scan_links') return disk.current!.invoke(command, args)
-    const { scanNote } = await import('@orden/scan/note')
-    const notes = [...disk.current!.files].filter(([path]) => path.startsWith('/s/') && path.endsWith('.md'))
-    return { notes: notes.map(([path, text]) => scanNote(path.slice('/s/'.length), text)), files: [] }
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: (command: string, args?: Record<string, unknown>) =>
+      command === 'rename_note' && held.has(String(args?.from))
+        ? Promise.reject(new Error('used by another program'))
+        : disk.invoke(command, args),
+  }),
+)
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 await (await (await import('./api')).acrossStarting()).startAcross()
@@ -26,12 +20,12 @@ const { busy } = await import('../../ui-kit/src/api')
 const said = vi.spyOn(busy, 'failed').mockImplementation(() => undefined)
 async function fresh(files: Record<string, string>) {
   await workspace.writesSettled()
-  d.reset()
-  d.folders.add('/s')
+  disk.reset()
+  disk.folders.add('/s')
   for (const [path, words] of Object.entries(files)) {
-    d.files.set(path, words)
+    disk.files.set(path, words)
     const folder = path.slice(0, path.lastIndexOf('/'))
-    if (folder !== '/s') d.folders.add(folder)
+    if (folder !== '/s') disk.folders.add(folder)
   }
   workspace.tabs = []
   workspace.undone.stack = []
@@ -53,7 +47,7 @@ function typed(note: Note, text: string, head = 3) {
   note.live.replace(text)
   at(note, head, true)
 }
-const files = () => [...d.files.keys()].sort()
+const files = () => [...disk.files.keys()].sort()
 const settled = async () => {
   await vi.waitFor(() => expect(workspace.writing).toBe(false))
   await workspace.writesSettled()
@@ -77,13 +71,13 @@ describe('a note is named only by its path, and its words never rename it', () =
     await fresh({ '/s/Plan.md': '# Plan\n\nWords\n' })
     await workspace.rename('/s/Plan.md', 'Road.md')
     await settled()
-    expect([files(), d.files.get('/s/Road.md')]).toEqual([['/s/Road.md'], '# Plan\n\nWords\n'])
+    expect([files(), disk.files.get('/s/Road.md')]).toEqual([['/s/Road.md'], '# Plan\n\nWords\n'])
     await workspace.undoFileAction()
     await settled()
-    expect([files(), d.files.get('/s/Plan.md')]).toEqual([['/s/Plan.md'], '# Plan\n\nWords\n'])
+    expect([files(), disk.files.get('/s/Plan.md')]).toEqual([['/s/Plan.md'], '# Plan\n\nWords\n'])
     await workspace.redoFileAction()
     await settled()
-    expect([files(), d.files.get('/s/Road.md')]).toEqual([['/s/Road.md'], '# Plan\n\nWords\n'])
+    expect([files(), disk.files.get('/s/Road.md')]).toEqual([['/s/Road.md'], '# Plan\n\nWords\n'])
   })
 })
 describe('retitle, the one way a typed title becomes a name', () => {
@@ -95,7 +89,7 @@ describe('retitle, the one way a typed title becomes a name', () => {
     expect(files()).toEqual(['/s/Road trip.md'])
     expect(note.path).toBe('/s/Road trip.md')
     expect(titleOf(note.path ?? '')).toBe('Road trip')
-    expect(d.files.get('/s/Road trip.md')).toBe('Words\n')
+    expect(disk.files.get('/s/Road trip.md')).toBe('Words\n')
   })
   test.each<[string, string | null]>([
     ['', 'A note needs a name'],
@@ -140,19 +134,19 @@ describe('retitle, the one way a typed title becomes a name', () => {
     await fresh(was)
     held.add('/s/Trip')
     await workspace.renameRow('/s/Trip/Trip.md', 'Tour')
-    expect(Object.fromEntries(d.files)).toEqual(was)
+    expect(Object.fromEntries(disk.files)).toEqual(was)
     expect(failed.now?.words).toBe('Not done')
     held.clear()
     failed.again()
     await vi.waitFor(() => expect(files()).toEqual(['/s/Links.md', '/s/Tour/Day.md', '/s/Tour/Tour.md']))
     await workspace.undone.turn(() => Promise.resolve())
     await settled()
-    expect(d.files.get('/s/Links.md')).toBe('[[Tour]] [[Tour/Day]]\n')
+    expect(disk.files.get('/s/Links.md')).toBe('[[Tour]] [[Tour/Day]]\n')
     await workspace.undoFileAction()
     await settled()
-    expect(Object.fromEntries(d.files)).toEqual(was)
+    expect(Object.fromEntries(disk.files)).toEqual(was)
     await workspace.renameRow('/s/Trip/Trip.md', 'Day')
-    expect(Object.fromEntries(d.files)).toEqual(was)
+    expect(Object.fromEntries(disk.files)).toEqual(was)
     expect(gateNote.said).toBe(faultSaid('taken'))
   })
   test('a note named like its space is a note of its own: renamed alone, and kept when it is the last (lxorb/orden-issues#2552)', async () => {
@@ -175,7 +169,7 @@ describe('every new note starts without its name written into the text', () => {
     await settled()
     const made = files().filter((one) => one !== '/s/Links.md')
     expect(made).toHaveLength(2)
-    for (const path of made) expect(d.files.get(path)).toBe('')
+    for (const path of made) expect(disk.files.get(path)).toBe('')
     const unique = made.find((one) => /\/\d{12}\.md$/.test(one))
     expect(workspace.titling).toBe(unique)
     expect(workspace.undone.stack.filter((one) => one.kind === 'create')).toHaveLength(2)
@@ -187,16 +181,16 @@ describe('every new note starts without its name written into the text', () => {
     const four = await workspace.noteFrom('# a/b\n\nWords\n', '/s')
     const three = await workspace.noteFrom('---\ntags: [a]\n---\n# Trip\n\nGo\n', '/s')
     await settled()
-    expect(one && d.files.get(one)).toBe('Milk\n')
-    expect(two && d.files.get(two)).toBe('Words\n')
-    expect(four && d.files.get(four)).toBe('# a/b\n\nWords\n')
-    expect(three && d.files.get(three)).toBe('---\ntags: [a]\n---\nGo\n')
+    expect(one && disk.files.get(one)).toBe('Milk\n')
+    expect(two && disk.files.get(two)).toBe('Words\n')
+    expect(four && disk.files.get(four)).toBe('# a/b\n\nWords\n')
+    expect(three && disk.files.get(three)).toBe('---\ntags: [a]\n---\nGo\n')
   })
   test('the same heading in a second note of that name stays, since its name has a number', async () => {
     await fresh({ '/s/Groceries.md': 'old\n' })
     const path = await workspace.noteFrom('# Groceries\n\nMilk\n', '/s')
     await settled()
     expect(path).toBe('/s/Groceries 2.md')
-    expect(path && d.files.get(path)).toBe('# Groceries\n\nMilk\n')
+    expect(path && disk.files.get(path)).toBe('# Groceries\n\nMilk\n')
   })
 })

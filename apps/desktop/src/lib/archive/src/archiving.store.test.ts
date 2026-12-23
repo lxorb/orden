@@ -1,25 +1,15 @@
 import { expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const hard = new Disk()
-disk.current = hard
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { prompt } = await import('../../ui-kit/src/api')
 const { archive, unarchive } = await import('./archiving')
 test('archiving and taking back more than one file is asked about, one file is not', async () => {
-  hard.folders.add('/space/Full')
-  for (const path of ['a.md', 'b.md', 'c.md', 'Full/one.md', 'Full/two.md']) hard.files.set(`/space/${path}`, path)
+  disk.folders.add('/space/Full')
+  for (const path of ['a.md', 'b.md', 'c.md', 'Full/one.md', 'Full/two.md']) disk.files.set(`/space/${path}`, path)
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []

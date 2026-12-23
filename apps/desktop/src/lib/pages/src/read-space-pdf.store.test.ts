@@ -1,17 +1,10 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 const readOnly = new SpaceRoles()
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.mock('../../pdf/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../pdf/src/api')>()),
   pageSizes: () =>
@@ -20,8 +13,6 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
       { width: 816, height: 1056 },
     ]),
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-disk.current = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
 await import('../../pdf/src/api')
 const { workspace } = await import('../../workspace/src/api')
@@ -45,11 +36,7 @@ const BESIDE = JSON.stringify({
   edges: [],
   orden: { version: 1, pages: [{ id: 'p1', paper: 'a4', pattern: 'blank' }] },
 })
-function current(): import('../../../../test/disk').Disk {
-  if (!disk.current) throw new Error('no disk')
-  return disk.current
-}
-const changes = () => current().sent.filter((one) => /^(write_note|rename_note|delete_note|trash_item) /.test(one))
+const changes = () => disk.sent.filter((one) => /^(write_note|rename_note|delete_note|trash_item) /.test(one))
 const sitting = () => ({
   frame: {
     kind: 'pane' as const,
@@ -74,8 +61,8 @@ const sitting = () => ({
   panel: null,
 })
 beforeEach(async () => {
-  current().reset()
-  current().files.set(PAPER, '%PDF paper')
+  disk.reset()
+  disk.files.set(PAPER, '%PDF paper')
   readOnly.clear()
   readOnly.add(ROOT)
   workspace.changeSpaces(() => [{ id: 't', name: 'Theirs', root: ROOT }])
@@ -84,13 +71,13 @@ beforeEach(async () => {
   workspace.activeTabId = null
   workspace.previewTabId = null
   await workspace.loadTree()
-  current().sent.length = 0
+  disk.sent.length = 0
 })
 describe('a PDF in a space shared to be read', () => {
   test('a click on its row writes nothing and renames nothing', async () => {
     await workspace.openEntry(PAPER, { preview: true })
     expect(changes()).toEqual([])
-    expect([...current().files.keys()]).toEqual([PAPER])
+    expect([...disk.files.keys()]).toEqual([PAPER])
   })
   test('opens as itself, its pages in memory', async () => {
     await workspace.openPdf(PAPER)
@@ -101,11 +88,11 @@ describe('a PDF in a space shared to be read', () => {
     expect(held.nodes?.map((one) => one.file)).toEqual(['paper.pdf', 'paper.pdf'])
   })
   test('does not take in the notebook an older build made beside it', async () => {
-    current().files.set(NOTE, BESIDE)
+    disk.files.set(NOTE, BESIDE)
     await workspace.openPdf(PAPER)
     await workspace.openPages(NOTE)
     expect(changes()).toEqual([])
-    expect(current().files.has(PAPER)).toBe(true)
+    expect(disk.files.has(PAPER)).toBe(true)
   })
   test('comes back from an older sitting as itself, and nothing is written', async () => {
     await workspace.applyLayout(sitting())
@@ -115,26 +102,26 @@ describe('a PDF in a space shared to be read', () => {
   test('held by a notebook, opens that note, read as it is', async () => {
     const held = `${ROOT}/Lecture.pages.pdf`
     const holder = `${ROOT}/Lecture.pages`
-    current().files.set(held, '%PDF paper')
-    current().files.set(holder, BESIDE.replace('paper.pdf', 'Lecture.pages.pdf'))
+    disk.files.set(held, '%PDF paper')
+    disk.files.set(holder, BESIDE.replace('paper.pdf', 'Lecture.pages.pdf'))
     await workspace.loadTree()
-    current().sent.length = 0
+    disk.sent.length = 0
     await workspace.openPdf(held, 1)
     expect(workspace.tabs.map((one) => `${one.kind} ${one.path}`)).toEqual([`pages ${holder}`])
     expect(changes()).toEqual([])
   })
   test('with an older build’s notebook beside it, opens that note, read as it is', async () => {
-    current().files.set(NOTE, BESIDE)
+    disk.files.set(NOTE, BESIDE)
     await workspace.loadTree()
-    current().sent.length = 0
+    disk.sent.length = 0
     await workspace.openPdf(PAPER)
     expect(workspace.tabs.map((one) => `${one.kind} ${one.path}`)).toEqual([`pages ${NOTE}`])
     expect(changes()).toEqual([])
   })
   test('comes back from an older sitting as the notebook beside it', async () => {
-    current().files.set(NOTE, BESIDE)
+    disk.files.set(NOTE, BESIDE)
     await workspace.loadTree()
-    current().sent.length = 0
+    disk.sent.length = 0
     await workspace.applyLayout(sitting())
     expect(workspace.tabs.map((one) => `${one.kind} ${one.path}`)).toEqual([`pages ${NOTE}`])
     expect(changes()).toEqual([])
@@ -142,7 +129,7 @@ describe('a PDF in a space shared to be read', () => {
   test('is turned into its notebook where the space may be written', async () => {
     readOnly.clear()
     await workspace.openPdf(PAPER)
-    expect(current().files.has(NOTE)).toBe(true)
-    expect(current().files.has(`${ROOT}/paper.pages.pdf`)).toBe(true)
+    expect(disk.files.has(NOTE)).toBe(true)
+    expect(disk.files.has(`${ROOT}/paper.pages.pdf`)).toBe(true)
   })
 })

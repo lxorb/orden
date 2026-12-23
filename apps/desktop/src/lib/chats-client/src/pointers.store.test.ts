@@ -1,16 +1,9 @@
 import { expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 const store = vi.hoisted(() => ({
   remoteIdFor: () => 'remote-away',
   roleKept: () => 'owner',
@@ -24,13 +17,11 @@ vi.mock('./http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./http')>()),
   makeChat: async () => ({ chat: 'new-chat', space: 'remote-away' }),
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-disk.current = new Disk()
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { placesHere } = await import('./places-here.svelte')
 test("a chat made for a note of another space steps past that space's Chat.chat", async () => {
-  const files = disk.current?.files ?? new Map<string, string>()
+  const { files } = disk
   files.set('/away/Chat.chat', 'the other chat\n')
   files.set('/home/A.md', '# A\n')
   workspace.changeSpaces(() => [
@@ -53,7 +44,7 @@ test('a new chat’s pointer is sent at once, so another device names it even if
 test('the chats under a path being deleted are read from the pointers on disk, listed or not (#2321)', async () => {
   const PLAN = `c_${'1'.repeat(32)}`
   const TALK = `c_${'2'.repeat(32)}`
-  const files = disk.current?.files ?? new Map<string, string>()
+  const { files } = disk
   files.set('/away/Work/Plan.chat', `{"v":1,"chat":"${PLAN}"}\n`)
   files.set('/away/Work/Deep/Talk.chat', `{"v":1,"chat":"${TALK}"}\n`)
   files.set('/away/Work/Notes.md', '# Notes\n')

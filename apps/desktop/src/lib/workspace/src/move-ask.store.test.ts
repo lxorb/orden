@@ -1,23 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 import { firstStart } from '../../../../test/window-lives'
 
-const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') {
-      return [
-        { name: 'Work', path: '/spaces/Work' },
-        { name: 'Home', path: '/spaces/Home' },
-      ]
-    }
-    return held.disk?.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-held.disk = new Disk()
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
@@ -54,7 +40,6 @@ async function opened() {
 }
 beforeEach(() => {
   localStorage.clear()
-  const disk = held.disk!
   disk.reset()
   disk.folders.add(WORK.root).add(HOME.root)
   disk.files.set(PLAN, '# Plan\n')
@@ -66,13 +51,13 @@ describe('a saved tab moved to a space that does not hold its file', () => {
     answer.now = 'file'
     expect(await moveToSpace([tab.id], HOME.id)).toBe(true)
     expect(asked).toEqual(['Move "Plan.md" from Work to Home?'])
-    expect(held.disk!.files.has(`${HOME.root}/Plan.md`)).toBe(true)
-    expect(held.disk!.files.has(PLAN)).toBe(false)
+    expect(disk.files.has(`${HOME.root}/Plan.md`)).toBe(true)
+    expect(disk.files.has(PLAN)).toBe(false)
   })
   test('moves only the tab when told to, and the tab is still there after a restart', async () => {
     const { workspace, moveToSpace, tab } = await opened()
     expect(await moveToSpace([tab.id], HOME.id)).toBe(true)
-    expect(held.disk!.files.has(PLAN)).toBe(true)
+    expect(disk.files.has(PLAN)).toBe(true)
     expect(workspace.spaceOfTab(tab)).toBe(HOME.id)
     workspace.persist()
     expect(await workspace.persisted).toBe(true)
@@ -89,7 +74,7 @@ describe('a saved tab moved to a space that does not hold its file', () => {
     const { workspace, moveToSpace, answer, tab } = await opened()
     answer.now = null
     expect(await moveToSpace([tab.id], HOME.id)).toBeNull()
-    expect(held.disk!.files.has(PLAN)).toBe(true)
+    expect(disk.files.has(PLAN)).toBe(true)
     expect(workspace.spaceOfTab(tab)).toBe(WORK.id)
   })
   test('asks nothing for a tab of no file, or one whose file is already there', async () => {

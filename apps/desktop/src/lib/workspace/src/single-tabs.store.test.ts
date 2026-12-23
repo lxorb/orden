@@ -1,24 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    if (command === 'list_spaces') {
-      return Promise.resolve(
-        [...disk.current.folders]
-          .filter((path) => /^\/spaces\/[^/]+$/.test(path))
-          .map((path) => ({ name: path.split('/').pop(), path })),
-      )
-    }
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-disk.current = new Disk()
+vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 vi.stubGlobal('localStorage', memoryStorage())
 const WORK = { id: 'work', name: 'Work', root: '/spaces/Work' }
 const FOOD = { id: 'food', name: 'Food', root: '/spaces/Food' }
@@ -36,11 +20,10 @@ async function window(setsRead?: unknown) {
 }
 const fetched = async () => (await import('./sets.svelte')).sets
 beforeEach(() => {
-  const one = disk.current!
-  one.reset()
-  one.folders.add(WORK.root).add(FOOD.root)
-  one.files.set(`${WORK.root}/Plan.md`, '# Plan\n')
-  one.files.set(`${FOOD.root}/Food.md`, '# Food\n')
+  disk.reset()
+  disk.folders.add(WORK.root).add(FOOD.root)
+  disk.files.set(`${WORK.root}/Plan.md`, '# Plan\n')
+  disk.files.set(`${FOOD.root}/Food.md`, '# Food\n')
 })
 afterEach(() => vi.dynamicImportSettled())
 describe('a tab that is one of its kind', () => {

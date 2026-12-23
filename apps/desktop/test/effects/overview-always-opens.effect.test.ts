@@ -1,5 +1,6 @@
 import { flushSync, mount, tick, unmount } from 'svelte'
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../machine'
 import { idle } from './settle'
 
 vi.mock('../../src/lib/surfaces/src/api', async (original) => {
@@ -12,22 +13,7 @@ vi.mock('../../src/lib/surfaces/src/api', async (original) => {
     tabSurfaces: Object.fromEntries(Object.keys(real.tabSurfaces).map((as) => [as, drawn])),
   }
 })
-const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces')
-      return Promise.resolve([
-        { name: 'Work', path: '/spaces/Work' },
-        { name: 'Home', path: '/spaces/Home' },
-        { name: 'Empty', path: '/spaces/Empty' },
-      ])
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
+vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 window.matchMedia = ((query: string) => ({
   matches: query.includes('reduce'),
   media: query,
@@ -35,8 +21,6 @@ window.matchMedia = ((query: string) => ({
   removeEventListener: () => undefined,
 })) as unknown as typeof window.matchMedia
 Element.prototype.scrollIntoView = () => undefined
-const { Disk } = await import('../disk')
-disk.current = new Disk()
 const { workspace, tabOverview, essentials } = await import('../../src/lib/workspace/src/api')
 await import('../../src/lib/workspace-ports')
 const { sets } = await import('../../src/lib/workspace/src/sets.svelte')
@@ -48,10 +32,10 @@ const { Titlebar } = await import('../../src/lib/titlebar/src/api')
 const { openEssential, keepAsTab } = await essentials()
 let done: (() => void)[] = []
 beforeEach(async () => {
-  disk.current?.reset()
-  disk.current?.files.set('/spaces/Work/Plan.md', '# Plan\n')
-  disk.current?.files.set('/spaces/Work/Pinned.md', '# Pinned\n')
-  disk.current?.files.set('/spaces/Home/Food.md', '# Food\n')
+  disk.reset()
+  disk.files.set('/spaces/Work/Plan.md', '# Plan\n')
+  disk.files.set('/spaces/Work/Pinned.md', '# Pinned\n')
+  disk.files.set('/spaces/Home/Food.md', '# Food\n')
   workspace.changeSpaces(() => [
     { id: 'work', name: 'Work', root: '/spaces/Work' },
     { id: 'home', name: 'Home', root: '/spaces/Home' },

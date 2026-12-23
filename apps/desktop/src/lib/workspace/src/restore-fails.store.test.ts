@@ -1,19 +1,10 @@
 import { describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) =>
-    command === 'list_spaces'
-      ? Promise.resolve([{ name: 'One', path: '/spaces/One' }])
-      : held.disk!.invoke(command, args),
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-held.disk = new Disk()
-held.disk.folders.add('/spaces/One')
-held.disk.files.set('/spaces/One/a.md', 'a\n')
+vi.mock('../../platform/src/tauri', (original) => machine(original))
+disk.folders.add('/spaces/One')
+disk.files.set('/spaces/One/a.md', 'a\n')
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))

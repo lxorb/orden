@@ -1,25 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 import { flushSync } from 'svelte'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    if (command === 'list_spaces') {
-      return Promise.resolve(
-        [...disk.current.folders]
-          .filter((path) => /^\/spaces\/[^/]+$/.test(path))
-          .map((path) => ({ name: path.split('/').pop(), path })),
-      )
-    }
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-disk.current = new Disk()
+vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, spaceSets } = await import('../../workspace/src/api')
 const { autoTidy, seen, startAutoTidy } = await import('./api')
@@ -32,11 +16,10 @@ const held = () => workspace.tabs.flatMap((tab) => (tab.path === null ? [] : [ta
 let stop: (() => void) | null = null
 beforeEach(async () => {
   vi.useFakeTimers({ now: T0, toFake: ['Date'] })
-  const one = disk.current!
-  one.reset()
-  one.folders.add(WORK.root).add(FOOD.root)
-  for (const name of ['Plan', 'Old', 'Dirty']) one.files.set(at(name), `# ${name}\n`)
-  one.files.set(`${FOOD.root}/Food.md`, '# Food\n')
+  disk.reset()
+  disk.folders.add(WORK.root).add(FOOD.root)
+  for (const name of ['Plan', 'Old', 'Dirty']) disk.files.set(at(name), `# ${name}\n`)
+  disk.files.set(`${FOOD.root}/Food.md`, '# Food\n')
   workspace.changeSpaces(() => [{ ...WORK }, { ...FOOD }])
   workspace.activeSpaceId = 'work'
   await spaceSets()

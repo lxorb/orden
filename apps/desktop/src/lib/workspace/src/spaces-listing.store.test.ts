@@ -1,35 +1,33 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
 const held = vi.hoisted(() => ({
-  disk: null as import('../../../../test/disk').Disk | null,
   listing: [] as { name: string; path: string }[],
   refuse: false,
   gate: null as Promise<void> | null,
   making: null as Promise<void> | null,
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') {
-      if (held.refuse) throw new Error('the folder would not list')
-      const listed = [...held.listing]
-      if (held.gate) await held.gate
-      return listed
-    }
-    if (command === 'create_space') {
-      const made = { name: String(args?.name), path: `/spaces/${String(args?.name)}` }
-      held.disk!.folders.add(made.path)
-      held.listing.push(made)
-      if (held.making) await held.making
-      return made
-    }
-    return held.disk!.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-held.disk = new Disk()
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'list_spaces') {
+        if (held.refuse) throw new Error('the folder would not list')
+        const listed = [...held.listing]
+        if (held.gate) await held.gate
+        return listed
+      }
+      if (command === 'create_space') {
+        const made = { name: String(args?.name), path: `/spaces/${String(args?.name)}` }
+        disk.folders.add(made.path)
+        held.listing.push(made)
+        if (held.making) await held.making
+        return made
+      }
+      return disk.invoke(command, args)
+    },
+  }),
+)
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const ONE = { name: 'One', path: '/spaces/One' }
@@ -37,8 +35,8 @@ beforeEach(async () => {
   held.refuse = false
   held.gate = null
   held.making = null
-  held.disk!.reset()
-  held.disk!.folders.add(ONE.path)
+  disk.reset()
+  disk.folders.add(ONE.path)
   held.listing = [ONE]
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ONE.path }])

@@ -1,14 +1,10 @@
 import { registerTabKind } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { disk, machine } from './machine'
+import { memoryStorage } from './disk'
 
 const CHAT = `c_${'0'.repeat(32)}`
-const held = vi.hoisted(() => ({ disk: null as unknown as import('./disk').Disk }))
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => held.disk.invoke(command, args),
-}))
+vi.mock('../src/lib/platform/src/tauri', (original) => machine(original))
 const makes = vi.fn((_space: string) => Promise.resolve({ v: 1, chat: CHAT }))
 vi.mock('../src/lib/chats-client/src/http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/chats-client/src/http')>()),
@@ -19,8 +15,7 @@ vi.mock('../src/lib/chats-client/src/store.svelte', async () => {
   const make = async (folder: string, name: string) => (await placesHere.make(folder, name))?.path ?? null
   return { chats: { ready: true, make } }
 })
-const { Disk, memoryStorage } = await import('./disk')
-const { files, folders } = (held.disk = new Disk())
+const { files, folders } = disk
 vi.stubGlobal('localStorage', memoryStorage())
 registerTabKind('chat', async () => (await import('../src/lib/chats-client/src/api')).chatTabKind)
 const { workspace } = await import('../src/lib/workspace/src/api')
@@ -40,7 +35,7 @@ const idFor = vi.spyOn(sync, 'remoteIdFor')
 vi.spyOn(sync, 'wrote').mockImplementation(() => undefined)
 vi.spyOn(sync, 'pass').mockResolvedValue(true)
 beforeEach(async () => {
-  held.disk.reset()
+  disk.reset()
   folders.add('/space/Work')
   files.set('/space/Work/Plan.md', '# Plan')
   files.set('/space/Taken.chat', '{"v":1,"chat":"c_other"}\n')

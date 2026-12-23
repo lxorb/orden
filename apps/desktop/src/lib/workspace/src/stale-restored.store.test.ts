@@ -1,25 +1,22 @@
 import { describe, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 
-const disk = vi.hoisted(() => ({ current: null as import('../../../../test/disk').Disk | null }))
 const refused = vi.hoisted(() => ({ write: false }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (command === 'write_note') {
-      if (refused.write) return Promise.reject(new Error('no room'))
-      writes.push(String(args?.content))
-    }
-    if (command === 'snapshot_note') versions.push(String(args?.content))
-    return disk.current!.invoke(command, args)
-  },
-}))
+vi.mock('../../platform/src/tauri', (original) =>
+  machine(original, {
+    invoke: (command: string, args?: Record<string, unknown>) => {
+      if (command === 'write_note') {
+        if (refused.write) return Promise.reject(new Error('no room'))
+        writes.push(String(args?.content))
+      }
+      if (command === 'snapshot_note') versions.push(String(args?.content))
+      return disk.invoke(command, args)
+    },
+  }),
+)
 const writes: string[] = []
 const versions: string[] = []
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-const d = new Disk()
-disk.current = d
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
@@ -43,9 +40,9 @@ const draft = {
 async function fresh(file: string | null) {
   await workspace.writesSettled()
   refused.write = false
-  d.reset()
-  d.folders.add(ROOT)
-  if (file !== null) d.files.set(PATH, file)
+  disk.reset()
+  disk.folders.add(ROOT)
+  if (file !== null) disk.files.set(PATH, file)
   workspace.tabs = []
   workspace.closed.stack = []
   workspace.changeSpaces(() => [{ id: 'one', name: 'One', root: ROOT }])
@@ -82,7 +79,7 @@ describe.each(Object.entries(ways))('%s', (_, back) => {
     await back()
     const tab = await after()
     await vi.waitFor(() => expect(tab.note.dirty).toBe(false), { timeout: 3_000 })
-    const file = d.files.get(PATH) ?? ''
+    const file = disk.files.get(PATH) ?? ''
     expect(file.match(/TYPED/g)).toHaveLength(1)
     expect(file.match(/NEWER/g)).toHaveLength(1)
     expect(tab.note.latest).toBe(file)
@@ -100,7 +97,7 @@ describe.each(Object.entries(ways))('%s', (_, back) => {
     await fresh(BASE)
     await back()
     const tab = await after()
-    await vi.waitFor(() => expect(d.files.get(PATH)).toBe(WORDS), { timeout: 3_000 })
+    await vi.waitFor(() => expect(disk.files.get(PATH)).toBe(WORDS), { timeout: 3_000 })
     expect(tab.note.latest).toBe(WORDS)
     expect(versions).toContain(BASE)
   })
@@ -110,7 +107,7 @@ describe.each(Object.entries(ways))('%s', (_, back) => {
     const tab = await after()
     expect(tab.path).toBeNull()
     expect(tab.note.latest).toBe(WORDS)
-    expect(d.files.has(PATH)).toBe(false)
+    expect(disk.files.has(PATH)).toBe(false)
   })
 })
 describe('the closed stack and its base', () => {
@@ -129,7 +126,7 @@ describe('the closed stack and its base', () => {
     expect(entry).toMatchObject({ dirty: false, doc: '' })
     expect(entry?.base).toBeUndefined()
     const newer = `${BASE}TYPED\nNEWER\n`
-    d.files.set(PATH, newer)
+    disk.files.set(PATH, newer)
     writes.length = 0
     await workspace.reopenClosed()
     await workspace.writesSettled()
@@ -142,10 +139,10 @@ describe('the closed stack and its base', () => {
     const entry = await close()
     refused.write = false
     expect(entry).toMatchObject({ dirty: true, base: BASE })
-    d.files.set(PATH, `NEWER\n${BASE}`)
+    disk.files.set(PATH, `NEWER\n${BASE}`)
     await workspace.reopenClosed()
-    await vi.waitFor(() => expect(d.files.get(PATH)).toContain('TYPED'), { timeout: 3_000 })
-    expect(d.files.get(PATH)).toContain('NEWER')
+    await vi.waitFor(() => expect(disk.files.get(PATH)).toContain('TYPED'), { timeout: 3_000 })
+    expect(disk.files.get(PATH)).toContain('NEWER')
   })
   test('a delete of its file leaves a draft with no base to weigh against', async () => {
     await fresh(BASE)

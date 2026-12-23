@@ -1,18 +1,9 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
+import { memoryStorage } from '../../../../test/disk'
 import { providePort } from '@orden/contracts'
 
-const held = vi.hoisted(() => ({ disk: null as import('../../../../test/disk').Disk | null }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: async (command: string, args?: Record<string, unknown>) => {
-    if (command === 'list_spaces') return [{ name: 'Team', path: '/spaces/Team' }]
-    return held.disk?.invoke(command, args)
-  },
-}))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
-held.disk = new Disk()
+vi.mock('../../platform/src/tauri', (original) => machine(original))
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { account } = await import('../../accounts/src/api')
@@ -23,9 +14,9 @@ const ITEM = { id: 'shared-plan', name: 'Plan', path: '/Plan.md' }
 providePort('sync.store', { idOf: (path: string) => (path === PATH ? ITEM.id : null) } as never)
 const plans = () => workspace.tabs.filter((one) => one.note.shared === ITEM.id || one.path === PATH)
 beforeEach(async () => {
-  held.disk!.reset()
-  held.disk!.folders.add('/spaces/Team')
-  held.disk!.files.set(PATH, '# Plan\n\nwords\n')
+  disk.reset()
+  disk.folders.add('/spaces/Team')
+  disk.files.set(PATH, '# Plan\n\nwords\n')
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   workspace.changeSpaces(() => [{ id: 'team', name: 'Team', root: '/spaces/Team' }])
   workspace.activeSpaceId = 'team'

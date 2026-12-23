@@ -1,18 +1,8 @@
 import { flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { disk, machine } from '../machine'
 
-const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: false,
-  isNative: true,
-  invoke: (command: string, args?: Record<string, unknown>) => {
-    if (!disk.current) throw new Error('no disk')
-    return disk.current.invoke(command, args)
-  },
-}))
-const { Disk } = await import('../disk')
-disk.current = new Disk()
+vi.mock('../../src/lib/platform/src/tauri', (original) => machine(original, { isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { pane } = await import('../../src/lib/panes/src/api')
 const Tree = (await import('../../src/lib/sidebar/src/Tree.svelte')).default
@@ -25,7 +15,7 @@ const rowOf = (path: string) => document.querySelector<HTMLElement>(`[data-path=
 const picked = () => [...document.querySelectorAll<HTMLElement>('.row.is-picked')].map((row) => row.dataset.path)
 const order = () => [...document.querySelectorAll<HTMLElement>('.row[data-path]')].map((row) => row.dataset.path)
 async function heardMove(from: string, to: string) {
-  await disk.current!.invoke('rename_note', { from, to })
+  await disk.invoke('rename_note', { from, to })
   await workspace.fileMoved(from, to, 'file')
   workspace.heardMove(from, to)
   flushSync()
@@ -33,9 +23,8 @@ async function heardMove(from: string, to: string) {
 }
 beforeEach(async () => {
   HTMLElement.prototype.scrollIntoView = () => undefined
-  const one = disk.current!
-  one.reset()
-  for (const path of [ALPHA, BETA, GAMMA]) one.files.set(path, '# Note\n')
+  disk.reset()
+  for (const path of [ALPHA, BETA, GAMMA]) disk.files.set(path, '# Note\n')
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')
@@ -90,7 +79,7 @@ test('a row another device deleted leaves the list at once, and the keyboard on 
   const row = rowOf(GAMMA)!
   row.focus()
   flushSync()
-  disk.current!.files.delete(ALPHA)
+  disk.files.delete(ALPHA)
   await workspace.fileGone(ALPHA, 'file')
   workspace.heardGone(ALPHA)
   flushSync()
