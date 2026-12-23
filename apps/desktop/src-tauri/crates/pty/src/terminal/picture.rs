@@ -26,6 +26,10 @@ const OPTIONS: [&str; 9] = [
     "-o",
     "ServerAliveCountMax=3",
 ];
+fn asking(webview: &Webview, host: &str, line: String) -> Result<(PathBuf, Vec<String>), String> {
+    let way = super::remote::way(webview, host)?;
+    Ok((way.program, [OPTIONS.map(String::from).to_vec(), way.args, vec![line]].concat()))
+}
 fn end_of(kind: &str) -> Option<&'static str> {
     KINDS.iter().find(|(one, _)| *one == kind).map(|(_, end)| *end)
 }
@@ -88,10 +92,7 @@ fn shell_of(program: &Path, args: &[String]) -> Option<&'static str> {
 pub async fn remote_shell(webview: Webview, host: String) -> Result<Option<String>, String> {
     super::owner(&webview)?;
     orden_base::lane::off_the_runtime(move || {
-        let (program, reach) = super::remote::reach(&webview, &host)?;
-        let mut args = Vec::from(OPTIONS.map(String::from));
-        args.extend(reach);
-        args.push(PROBE.to_owned());
+        let (program, args) = asking(&webview, &host, PROBE.to_owned())?;
         Ok(shell_of(&program, &args).map(str::to_owned))
     })
     .await
@@ -162,10 +163,7 @@ pub async fn remote_image(
     let end = picture_of(&kind, &bytes)?;
     let bytes = bytes.into_owned();
     orden_base::lane::off_the_runtime(move || {
-        let (program, reach) = super::remote::reach(&webview, &host)?;
-        let mut args = Vec::from(OPTIONS.map(String::from));
-        args.extend(reach);
-        args.push(script(&fresh_name(end)?));
+        let (program, args) = asking(&webview, &host, script(&fresh_name(end)?))?;
         carried(&program, &args, bytes)
     })
     .await

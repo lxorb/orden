@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{Manager, Webview};
 
 use super::session::Fresh;
-use super::shells::Launch;
+use super::shells::{coloured, Launch};
 use super::ssh_config::{self, ConfigHost};
 
 pub const PREFIX: &str = "ssh:";
@@ -320,15 +320,17 @@ fn ssh_program() -> Option<PathBuf> {
         .filter(|one| one.is_file())
         .or_else(|| orden_base::program::which("ssh"))
 }
+fn sets(resolved: &str, option: &str, unset: &str) -> bool {
+    resolved
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .any(|(name, value)| name == option && value.trim() != unset)
+}
 fn sets_timeout(resolved: &str) -> bool {
-    resolved.lines().any(|line| {
-        line.strip_prefix("connecttimeout ").is_some_and(|value| value.trim() != "none")
-    })
+    sets(resolved, "connecttimeout", "none")
 }
 fn keeps_alive(resolved: &str) -> bool {
-    resolved.lines().any(|line| {
-        line.strip_prefix("serveraliveinterval ").is_some_and(|value| value.trim() != "0")
-    })
+    sets(resolved, "serveraliveinterval", "0")
 }
 fn bounded(program: &Path, args: Vec<String>, alive: bool) -> Vec<String> {
     let resolved = orden_base::outside::command(program)
@@ -389,15 +391,7 @@ pub fn connect(
     plain: bool,
     label: super::hold::Label,
 ) -> Result<Fresh, String> {
-    let places = places(webview)?;
-    let config = ssh_config::hosts(&places.config, &places.home, &ssh_config::Disk);
-    let (args, command) = {
-        let kept = read_kept(webview, &places);
-        let target = target(id, &config, &kept).ok_or_else(|| format!("no host {id} here"))?;
-        let args = arguments(&target, places.elsewhere.then_some(places.config.as_path()));
-        (args, kept.about.get(id).and_then(|about| about.command.clone()))
-    };
-    let program = ssh_program().ok_or_else(|| "no ssh on this machine".to_owned())?;
+    let Way { places, program, args, command } = way(webview, id)?;
     let held = !plain && command.is_none();
     let line = if held { Some(held_command(key)) } else { command };
     let args = running(bounded(&program, args, held), line);
@@ -406,15 +400,7 @@ pub fn connect(
         Ok(())
     });
     Ok(Fresh {
-        launch: Launch {
-            program,
-            args,
-            folder: Some(places.home),
-            env: vec![
-                ("TERM".to_owned(), "xterm-256color".to_owned()),
-                ("COLORTERM".to_owned(), "truecolor".to_owned()),
-            ],
-        },
+        launch: Launch { program, args, folder: Some(places.home), env: coloured([]) },
         farewell: if held { FAREWELL.as_bytes().to_vec() } else { Vec::new() },
         label,
     })
@@ -424,7 +410,7 @@ pub async fn remote_end(webview: Webview, host: String, key: String) -> Result<(
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
         super::owner(&webview)?;
         super::usable(&key)?;
-        let (program, args) = reach(&webview, &host)?;
+        let Way { program, args, .. } = way(&webview, &host)?;
         let mut args = bounded(&program, args, false);
         args.splice(0..0, ["-T", "-o", "BatchMode=yes"].map(str::to_owned));
         args.push(ending_command(&key));
@@ -440,14 +426,21 @@ pub async fn remote_end(webview: Webview, host: String, key: String) -> Result<(
     })
     .await
 }
-pub(super) fn reach(webview: &Webview, id: &str) -> Result<(PathBuf, Vec<String>), String> {
+pub(super) struct Way {
+    places: Places,
+    pub(super) program: PathBuf,
+    pub(super) args: Vec<String>,
+    command: Option<String>,
+}
+pub(super) fn way(webview: &Webview, id: &str) -> Result<Way, String> {
     let places = places(webview)?;
     let config = ssh_config::hosts(&places.config, &places.home, &ssh_config::Disk);
     let kept = read_kept(webview, &places);
     let target = target(id, &config, &kept).ok_or_else(|| format!("no host {id} here"))?;
     let args = arguments(&target, places.elsewhere.then_some(places.config.as_path()));
     let program = ssh_program().ok_or_else(|| "no ssh on this machine".to_owned())?;
-    Ok((program, args))
+    let command = kept.about.get(id).and_then(|about| about.command.clone());
+    Ok(Way { places, program, args, command })
 }
 #[tauri::command(async)]
 pub fn remote_hosts(webview: Webview) -> Result<Hosts, String> {

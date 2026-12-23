@@ -64,7 +64,8 @@ impl<F: Files> Reading<'_, F> {
             let Some((keyword, args)) = split(trimmed) else {
                 continue;
             };
-            match keyword.to_ascii_lowercase().as_str() {
+            let keyword = keyword.to_ascii_lowercase();
+            match keyword.as_str() {
                 "host" => block = Block::Host(self.host(&args, group.clone())),
                 "match" => block = Block::Match,
                 "include" => {
@@ -124,7 +125,7 @@ impl<F: Files> Reading<'_, F> {
     }
 }
 fn set(host: &mut ConfigHost, keyword: &str, value: &str) {
-    match keyword.to_ascii_lowercase().as_str() {
+    match keyword {
         "hostname" if host.hostname.is_none() => host.hostname = Some(value.to_owned()),
         "user" if host.user.is_none() => host.user = Some(value.to_owned()),
         "port" if host.port.is_none() => host.port = value.parse().ok(),
