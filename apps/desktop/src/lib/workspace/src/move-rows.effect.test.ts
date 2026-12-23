@@ -151,6 +151,24 @@ test('rows chosen where an undo shows them, before the disk has it, stay chosen,
   expect(await undone(true)).toEqual(names.map((name) => at(`Box/${name}`)))
   expect(rows()).not.toContain(at('Alpha.md'))
 })
+test('a row an undo shows stays there and chosen when the folder it left is renamed elsewhere meanwhile', async () => {
+  await workspace.moveMany([at('Alpha.md')], at('Box'), false, true)
+  const asked = workspace.takesWritesAt.bind(workspace)
+  const spy = vi.spyOn(workspace, 'takesWritesAt').mockImplementation(async (...paths) => {
+    await disk.invoke('rename_note', { from: at('Box'), to: at('Crate') })
+    await workspace.fileMoved(at('Box'), at('Crate'), 'folder')
+    await workspace.undone.moved(at('Box'), at('Crate'))
+    return asked(...paths)
+  })
+  const undoing = workspace.undoFileAction()
+  workspace.select(at('Alpha.md'))
+  await undoing
+  spy.mockRestore()
+  flushSync()
+  expect(disk.files.has(at('Alpha.md'))).toBe(true)
+  expect(rows()).toContain(at('Alpha.md'))
+  expect(workspace.selection).toEqual([at('Alpha.md')])
+})
 test('a row whose words are still on the way can be chosen while it is listed', () => {
   arriving.listing([at('Echo.md')])
   workspace.select(at('Echo.md'))
