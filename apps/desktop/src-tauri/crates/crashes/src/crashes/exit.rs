@@ -139,8 +139,16 @@ pub fn reported() {
         changed(|mine| mine.reported = true);
     }
 }
-pub fn leaving() {
-    changed(|mine| mine.leaving = true);
+pub fn leaving(now: impl FnOnce() -> bool) {
+    let mut held = MINE.held();
+    let Some(mine) = held.as_mut() else { return };
+    let was = mine.leaving;
+    mine.leaving = now();
+    let differs = mine.leaving != was;
+    drop(held);
+    if differs {
+        write();
+    }
 }
 pub fn ended_well() {
     let mut held = MINE.held();

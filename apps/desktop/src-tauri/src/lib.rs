@@ -239,7 +239,6 @@ macro_rules! desktop_commands {
             orden_crashes::crashes::crash_report_invariant,
             orden_crashes::crashes::crash_alive,
             orden_crashes::crashes::crash_context,
-            orden_crashes::crashes::crash_leaving,
             orden_crashes::crashes::crash_drill,
             orden_carry::kept::kept_write,
             orden_carry::kept::kept_forget,
