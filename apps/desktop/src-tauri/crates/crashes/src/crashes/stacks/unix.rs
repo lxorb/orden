@@ -357,20 +357,20 @@ mod tests {
             let found =
                 threads.iter().find(|one| one.name.contains("unix.rs")).expect("the thread");
             assert!(found.ips.len() >= 3, "only {} frames", found.ips.len());
-            return;
+        } else {
+            let status = Command::new(std::env::current_exe().expect("the tests"))
+                .args([
+                    "--exact",
+                    "crashes::stacks::unix::tests::a_thread_is_walked_on_its_own_stack_not_its_small_alternate_one",
+                    "--test-threads=1",
+                ])
+                .env(CHILD, "1")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .expect("the child ran");
+            assert!(status.success(), "the child ended with {status}");
         }
-        let status = Command::new(std::env::current_exe().expect("the tests"))
-            .args([
-                "--exact",
-                "crashes::stacks::unix::tests::a_thread_is_walked_on_its_own_stack_not_its_small_alternate_one",
-                "--test-threads=1",
-            ])
-            .env(CHILD, "1")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .expect("the child ran");
-        assert!(status.success(), "the child ended with {status}");
     }
     fn frames_of(
         waiting: impl FnOnce(mpsc::Sender<()>, mpsc::Receiver<()>) + Send + 'static,

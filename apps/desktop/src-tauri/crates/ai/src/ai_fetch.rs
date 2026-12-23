@@ -339,17 +339,13 @@ mod tests {
                 orden_base::lane::aside(move || {
                     let mut writer = stream.try_clone().expect("clone");
                     let mut reader = BufReader::new(stream);
-                    loop {
-                        loop {
-                            let mut line = String::new();
-                            if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                                return;
-                            }
-                            if line == "\r\n" {
-                                break;
-                            }
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).unwrap_or(0) > 0 {
+                        if line == "\r\n" {
+                            let _ =
+                                writer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok");
                         }
-                        let _ = writer.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok");
+                        line.clear();
                     }
                 });
             }

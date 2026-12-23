@@ -372,9 +372,8 @@ mod tests {
             assert!(trash(&refused).is_err(), "{}", refused.display());
         }
         trash(&desktop.join("a.txt")).expect("a file beside the spaces");
-        if orden_base::paths::link_to(&work, &desktop.join("work")) {
-            assert!(trash(&desktop.join("work").join("plan.md")).is_err());
-        }
+        orden_base::paths::link_to(&work, &desktop.join("work"));
+        assert!(trash(&desktop.join("work").join("plan.md")).is_err());
     }
     #[test]
     fn a_dropped_file_lands_under_the_folder_and_nowhere_else() {

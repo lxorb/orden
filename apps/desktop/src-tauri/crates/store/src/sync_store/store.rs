@@ -639,9 +639,7 @@ mod tests {
     #[test]
     #[ignore = "the child half of `a_kill_between_write_and_checkpoint_loses_nothing`"]
     fn a_child_writes_and_waits_to_be_killed() {
-        let Some(path) = std::env::var_os(CHILD_STORE) else {
-            return;
-        };
+        let path = std::env::var_os(CHILD_STORE).expect("the store its parent names");
         let mut store = opened(Path::new(&path));
         store.conn.pragma_update(None, "wal_autocheckpoint", 0).expect("no checkpoint");
         let rows: Vec<Json> = (0..50).map(|at| file(&format!("h{at}"))).collect();

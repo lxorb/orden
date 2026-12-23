@@ -284,9 +284,8 @@ mod tests {
         fs::create_dir_all(&elsewhere).expect("somewhere else");
         orden_base::paths::put(elsewhere.join("Other.md"), "").expect("a note elsewhere");
         orden_base::paths::put(root.join("Plan.md"), "").expect("a note");
-        if !link_to(&elsewhere, &root.join("out")) || !link_to(&root, &root.join("loop")) {
-            return;
-        }
+        link_to(&elsewhere, &root.join("out"));
+        link_to(&root, &root.join("loop"));
         assert_eq!(rels(&root), [PathBuf::from("Plan.md")]);
         let walked = super::space_files(&root).expect("the files");
         assert_eq!(walked.links, [PathBuf::from("loop"), PathBuf::from("out")]);
@@ -301,9 +300,7 @@ mod tests {
         fs::create_dir_all(root.join("Shut")).expect("a folder");
         orden_base::paths::put(root.join("Shut").join("Inside.md"), "words").expect("a note");
         orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
-        let Some(_locked) = Locked::up(root.join("Shut")) else {
-            return;
-        };
+        let _locked = Locked::up(root.join("Shut"));
         let walked = super::space_files(root).expect("what could be read");
         assert!(walked.unread);
         let files: Vec<PathBuf> = walked.files.into_iter().map(|one| one.rel).collect();
@@ -320,10 +317,6 @@ mod tests {
         orden_base::paths::put(half.join("Inside.md"), "words").expect("a note");
         orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
         fs::set_permissions(&half, fs::Permissions::from_mode(0o444)).expect("half shut");
-        if fs::symlink_metadata(half.join("Inside.md")).is_ok() {
-            fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
-            return;
-        }
         let walked = super::space_files(root);
         fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
         let files: Vec<PathBuf> =
@@ -377,14 +370,10 @@ mod tests {
     struct Locked(PathBuf);
     #[cfg(unix)]
     impl Locked {
-        fn up(folder: PathBuf) -> Option<Self> {
+        fn up(folder: PathBuf) -> Self {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).expect("locked");
-            if fs::read_dir(&folder).is_ok() {
-                fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).expect("opened");
-                return None;
-            }
-            Some(Self(folder))
+            Self(folder)
         }
     }
     #[cfg(unix)]
@@ -402,9 +391,7 @@ mod tests {
         fs::create_dir_all(root.join("Shut")).expect("a folder");
         orden_base::paths::put(root.join("Shut").join("Inside.md"), "words").expect("a note");
         orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
-        let Some(_locked) = Locked::up(root.join("Shut")) else {
-            return;
-        };
+        let _locked = Locked::up(root.join("Shut"));
         let all = everything(root).expect("the rest of the space");
         let shut = all.iter().find(|one| one.rel == Path::new("Shut")).expect("the folder itself");
         assert!(shut.unlisted, "it is not empty, it is unread");
@@ -425,10 +412,6 @@ mod tests {
         orden_base::paths::put(half.join("Inside.md"), "words").expect("a note");
         orden_base::paths::put(root.join("Open.md"), "words").expect("a note");
         fs::set_permissions(&half, fs::Permissions::from_mode(0o444)).expect("half shut");
-        if fs::symlink_metadata(half.join("Inside.md")).is_ok() {
-            fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
-            return;
-        }
         let walked = walked(root);
         fs::set_permissions(&half, fs::Permissions::from_mode(0o755)).expect("opened");
         let (all, unread) = walked.expect("a walk");
@@ -453,9 +436,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path().join("Space");
         fs::create_dir_all(&root).expect("a space");
-        let Some(_locked) = Locked::up(root.clone()) else {
-            return;
-        };
+        let _locked = Locked::up(root.clone());
         assert!(everything(&root).is_err());
     }
     #[cfg(unix)]
@@ -467,10 +448,6 @@ mod tests {
         fs::create_dir_all(root.join("Trip")).expect("a space");
         orden_base::paths::put(root.join("Plan.md"), "words").expect("a note");
         fs::set_permissions(&root, fs::Permissions::from_mode(0o644)).expect("chmod 644");
-        if fs::read_dir(&root).is_err() || fs::symlink_metadata(root.join("Plan.md")).is_ok() {
-            fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("opened");
-            return;
-        }
         let walked = walked(&root);
         fs::set_permissions(&root, fs::Permissions::from_mode(0o755)).expect("opened");
         assert_eq!(walked, Ok((Vec::new(), vec!["Plan.md".into(), "Trip".into()])));

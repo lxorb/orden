@@ -929,10 +929,6 @@ mod tests {
         );
     }
     #[cfg(unix)]
-    fn found(names: &[&str]) -> Option<PathBuf> {
-        names.iter().map(PathBuf::from).find(|one| one.exists())
-    }
-    #[cfg(unix)]
     struct Home(PathBuf);
     #[cfg(unix)]
     impl Machine for Home {
@@ -970,7 +966,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_real_zsh_keeps_the_reader_own_config_and_hooks_and_gains_the_mark() {
-        let Some(program) = found(&["/bin/zsh", "/usr/bin/zsh"]) else { return };
+        let program = orden_base::program::needed("zsh");
         let home = tempfile::tempdir().unwrap();
         orden_base::paths::put(home.path().join(".zshenv"), "ENV_SAID=env\n").unwrap();
         orden_base::paths::put(
@@ -995,11 +991,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_real_fish_keeps_the_reader_own_config_and_gains_the_mark() {
-        let Some(program) =
-            found(&["/usr/bin/fish", "/usr/local/bin/fish", "/opt/homebrew/bin/fish"])
-        else {
-            return;
-        };
+        let program = orden_base::program::needed("fish");
         let home = tempfile::tempdir().unwrap();
         let config = home.path().join(".config/fish");
         std::fs::create_dir_all(&config).unwrap();
@@ -1020,9 +1012,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_real_powershell_wraps_the_profile_own_prompt_with_the_mark() {
-        let Some(program) = found(&["/usr/bin/pwsh", "/opt/microsoft/powershell/7/pwsh"]) else {
-            return;
-        };
+        let program = orden_base::program::needed("pwsh");
         for profile in [
             "function prompt { 'mine> ' }\n",
             "Import-Module PSReadLine\nSet-PSReadLineOption -EditMode Emacs\nfunction prompt { 'mine> ' }\n",

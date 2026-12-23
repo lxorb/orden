@@ -80,20 +80,20 @@ test.each([
 ])('a property called %s is written so that it is read back', (name) => {
   if (!isPropertyName(name)) {
     expect(frontMatterValue(`${writeFrontMatter([[name, 'x']])}\n`, name)).toBe('x')
-    return
+  } else {
+    let note = '# Note\n'
+    for (const value of ['x', 'What we did, and why we did it.', 'Is this it, then?']) {
+      note = applied(note, writeProperty(note, name, value))
+      expect(frontMatterValue(note, name)).toBe(value)
+    }
+    note = applied(note, writeProperty(note, 'status', 'open'))
+    expect(frontMatterKeys(note)).toEqual([name, 'status'])
+    expect(stripFrontMatter(note)).toBe('# Note\n')
+    const empty = applied(front('title: x'), writeProperty(front('title: x'), name, ''))
+    expect(frontMatterKeys(empty)).toEqual(['title', name])
+    expect(frontMatterBlock(set(front(`title: x\n${name}: 2`), 'title', null))).not.toBeNull()
+    expect(frontMatterBlock(`${writeFrontMatter([[name, 'What we did, and why we did it.']])}\n`)).not.toBeNull()
   }
-  let note = '# Note\n'
-  for (const value of ['x', 'What we did, and why we did it.', 'Is this it, then?']) {
-    note = applied(note, writeProperty(note, name, value))
-    expect(frontMatterValue(note, name)).toBe(value)
-  }
-  note = applied(note, writeProperty(note, 'status', 'open'))
-  expect(frontMatterKeys(note)).toEqual([name, 'status'])
-  expect(stripFrontMatter(note)).toBe('# Note\n')
-  const empty = applied(front('title: x'), writeProperty(front('title: x'), name, ''))
-  expect(frontMatterKeys(empty)).toEqual(['title', name])
-  expect(frontMatterBlock(set(front(`title: x\n${name}: 2`), 'title', null))).not.toBeNull()
-  expect(frontMatterBlock(`${writeFrontMatter([[name, 'What we did, and why we did it.']])}\n`)).not.toBeNull()
 })
 
 describe('reading', () => {

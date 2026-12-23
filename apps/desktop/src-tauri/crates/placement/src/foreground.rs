@@ -334,53 +334,8 @@ mod tests {
         }
     }
     #[cfg(windows)]
-    #[allow(unsafe_code)]
-    fn in_context_refusal() -> Option<u32> {
-        use windows::core::w;
-        use windows::Win32::Foundation::{GetLastError, HWND};
-        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-        use windows::Win32::System::Threading::GetCurrentProcessId;
-        use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
-        use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_CREATE, WINEVENT_INCONTEXT};
-
-        unsafe extern "system" fn nothing(
-            _hook: HWINEVENTHOOK,
-            _event: u32,
-            _window: HWND,
-            _object: i32,
-            _child: i32,
-            _thread: u32,
-            _time: u32,
-        ) {
-        }
-        unsafe {
-            let module = GetModuleHandleW(w!("user32.dll")).ok()?;
-            let hook = SetWinEventHook(
-                EVENT_OBJECT_CREATE,
-                EVENT_OBJECT_CREATE,
-                module,
-                Some(nothing),
-                GetCurrentProcessId(),
-                0,
-                WINEVENT_INCONTEXT,
-            );
-            if hook.is_invalid() {
-                return Some(GetLastError().0);
-            }
-            let _ = UnhookWinEvent(hook);
-            None
-        }
-    }
-    #[cfg(windows)]
     #[test]
     fn a_dialog_any_thread_raises_is_never_on_a_screen() {
-        if let Some(code) = in_context_refusal() {
-            eprintln!(
-                "skipped: this system refuses every in-context event hook (error {code}), \
-                 whatever the module; a Windows runner holds this test"
-            );
-            return;
-        }
         let plain = a_message_box_watched(false);
         assert!(plain.seen, "the plain dialog never appeared");
         assert!(

@@ -1572,13 +1572,13 @@ describe('each command answering late', () => {
         expect(views.length % 2).toBe(ends ? 1 : 0)
         if (!ends) {
           expect(pages.peek('a')).toBeUndefined()
-          return
+        } else {
+          expect(pages.of('a').live).toBe(true)
+          expect(last('web_open')).toMatchObject({ profile: { store: ends.store, private: false } })
+          if (flow.startsWith('turned apart twice')) expect(views).toHaveLength(3)
+          const said = mine.map((one) => one.command)
+          if (ends.pane) expect(said.lastIndexOf('web_place')).toBeGreaterThan(said.lastIndexOf('web_open'))
+          if (ends.pane) expect(last('web_place')).toMatchObject({ pane: ends.pane, visible: true })
         }
-        expect(pages.of('a').live).toBe(true)
-        expect(last('web_open')).toMatchObject({ profile: { store: ends.store, private: false } })
-        if (flow.startsWith('turned apart twice')) expect(views).toHaveLength(3)
-        const said = mine.map((one) => one.command)
-        if (ends.pane) expect(said.lastIndexOf('web_place')).toBeGreaterThan(said.lastIndexOf('web_open'))
-        if (ends.pane) expect(last('web_place')).toMatchObject({ pane: ends.pane, visible: true })
       })
 })

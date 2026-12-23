@@ -437,19 +437,18 @@ fn opened_up(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 #[cfg(all(any(test, feature = "testing"), windows))]
-pub fn unreadable(path: &Path) -> Option<Unreadable> {
+pub fn unreadable(path: &Path) -> Unreadable {
     use std::os::windows::fs::OpenOptionsExt as _;
 
-    let handle = fs::OpenOptions::new().read(true).share_mode(0).open(path).ok()?;
-    Some(Unreadable { _handle: handle })
+    let opened = fs::OpenOptions::new().read(true).share_mode(0).open(path);
+    Unreadable { _handle: opened.expect("held alone") }
 }
 #[cfg(all(any(test, feature = "testing"), unix))]
-pub fn unreadable(path: &Path) -> Option<Unreadable> {
+pub fn unreadable(path: &Path) -> Unreadable {
     use std::os::unix::fs::PermissionsExt as _;
 
-    fs::set_permissions(path, fs::Permissions::from_mode(0o000)).ok()?;
-    let held = Unreadable { path: path.to_path_buf() };
-    fs::File::open(path).is_err().then_some(held)
+    fs::set_permissions(path, fs::Permissions::from_mode(0o000)).expect("shut");
+    Unreadable { path: path.to_path_buf() }
 }
 #[cfg(any(test, feature = "testing"))]
 pub struct Unreadable {
@@ -611,9 +610,7 @@ mod tests {
         let source = trip(dir.path());
         let held = source.join("assets").join("scan.png");
         crate::paths::put(&held, "scan").expect("a picture nobody may read");
-        let Some(_held) = unreadable(&held) else {
-            return;
-        };
+        let _held = unreadable(&held);
         let target = dir.path().join("Moved");
         assert!(moved_by(&source, &target, "delete", across()).is_err());
         assert!(!target.exists(), "half a copy was left behind");
@@ -657,9 +654,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let elsewhere = trip(dir.path());
         let (link, target) = (dir.path().join("Link"), dir.path().join("Copy"));
-        if !link_to(&elsewhere, &link) {
-            return;
-        }
+        link_to(&elsewhere, &link);
         let held = |_: &Path, _: &Path| Err(io::Error::from_raw_os_error(32));
         assert!(named(&link, &target, &held).is_err());
         assert!(!target.exists());
@@ -672,9 +667,7 @@ mod tests {
         let elsewhere = dir.path().join("Elsewhere");
         fs::create_dir_all(&elsewhere).expect("somewhere else");
         crate::paths::put(elsewhere.join("Other.md"), "other").expect("a note elsewhere");
-        if !link_to(&elsewhere, &source.join("out")) {
-            return;
-        }
+        link_to(&elsewhere, &source.join("out"));
         let target = dir.path().join("Moved");
         if moved_by(&source, &target, "delete", across()).is_ok() {
             let kind = fs::symlink_metadata(target.join("out")).expect("the link");
@@ -693,9 +686,7 @@ mod tests {
         let elsewhere = dir.path().join("Elsewhere");
         fs::create_dir_all(&elsewhere).expect("somewhere else");
         crate::paths::put(elsewhere.join("Other.md"), "other").expect("a note elsewhere");
-        if !link_to(&elsewhere, &source.join("out")) {
-            return;
-        }
+        link_to(&elsewhere, &source.join("out"));
         let target = dir.path().join("Deeper").join("Trip copy");
         fs::create_dir_all(dir.path().join("Deeper")).expect("a folder to copy into");
         if copy_whole(&source, &target).is_ok() {
@@ -715,9 +706,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let elsewhere = trip(dir.path());
         let linked = dir.path().join("Linked");
-        if !link_to(&elsewhere, &linked) {
-            return;
-        }
+        link_to(&elsewhere, &linked);
         let target = dir.path().join("Linked copy");
         if copy_whole(&linked, &target).is_ok() {
             whole_trip(&target);
@@ -735,10 +724,9 @@ mod tests {
         assert!(!deeper.exists(), "a copy began inside itself");
         whole_trip(&source);
         let seen = dir.path().join("Seen");
-        if link_to(&source, &seen) {
-            assert!(into_itself(&source, &seen.join("assets").join("Trip")).is_err());
-            assert!(into_itself(&seen, &source.join("assets").join("Link")).is_ok());
-        }
+        link_to(&source, &seen);
+        assert!(into_itself(&source, &seen.join("assets").join("Trip")).is_err());
+        assert!(into_itself(&seen, &source.join("assets").join("Link")).is_ok());
         assert!(into_itself(&source, &dir.path().join("Trip 2")).is_ok());
     }
     #[test]
@@ -833,9 +821,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let source = trip(dir.path());
         let target = dir.path().join("Dangling");
-        if !link_to(&dir.path().join("Gone"), &target) {
-            return;
-        }
+        link_to(&dir.path().join("Gone"), &target);
         assert!(!target.exists(), "the link leads somewhere");
         assert!(move_whole(&source, &target, "move").is_err());
         assert!(fs::symlink_metadata(&target).is_ok_and(|kind| kind.is_symlink()));
@@ -846,14 +832,10 @@ mod tests {
     fn a_move_between_two_real_disks_lands_whole() {
         use std::os::unix::fs::MetadataExt as _;
 
-        let Ok(memory) = tempfile::tempdir_in("/dev/shm") else {
-            return;
-        };
+        let memory = tempfile::tempdir_in("/dev/shm").expect("a folder in memory");
         let disk = tempfile::tempdir().expect("a temp folder");
-        let device = |path: &Path| fs::metadata(path).map(|data| data.dev()).ok();
-        if device(memory.path()) == device(disk.path()) {
-            return;
-        }
+        let device = |path: &Path| fs::metadata(path).expect("a folder").dev();
+        assert_ne!(device(memory.path()), device(disk.path()), "one disk");
         let source = trip(memory.path());
         let target = disk.path().join("Trip");
         move_whole(&source, &target, "delete").expect("the move");

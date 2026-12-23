@@ -1155,20 +1155,21 @@ pub fn file_link(target: &Path, link: &Path) -> bool {
     made.is_ok()
 }
 #[cfg(all(any(test, feature = "testing"), unix))]
-pub fn link_to(target: &Path, link: &Path) -> bool {
-    std::os::unix::fs::symlink(target, link).is_ok()
+pub fn link_to(target: &Path, link: &Path) {
+    std::os::unix::fs::symlink(target, link).expect("a link");
 }
 #[cfg(all(any(test, feature = "testing"), windows))]
-pub fn link_to(target: &Path, link: &Path) -> bool {
+pub fn link_to(target: &Path, link: &Path) {
     if std::os::windows::fs::symlink_dir(target, link).is_ok() {
-        return true;
+        return;
     }
-    crate::outside::command("cmd")
+    let made = crate::outside::command("cmd")
         .args(["/C", "mklink", "/J"])
         .arg(link)
         .arg(target)
         .output()
-        .is_ok_and(|made| made.status.success())
+        .expect("cmd");
+    assert!(made.status.success(), "{made:?}");
 }
 pub fn own_folders(app: &AppHandle) -> Vec<PathBuf> {
     [
@@ -1406,7 +1407,7 @@ mod tests {
         crate::paths::put(at("a.md"), "a").expect("a note");
         std::fs::create_dir(at("folder")).expect("a folder in it");
         std::fs::hard_link(at("a.md"), at("b.md")).expect("a second name");
-        assert!(super::link_to(&at("folder"), &at("link")));
+        super::link_to(&at("folder"), &at("link"));
         assert!(same_real_name(&at("a.md"), &at("a.md")));
         #[cfg(windows)]
         assert!(same_real_name(&at("a.md"), &at("A.md")));
@@ -2442,9 +2443,9 @@ mod tests {
             std::fs::create_dir_all(folder).expect("a folder");
         }
         crate::paths::put(spaces.join("Home/Secret.md"), "theirs").expect("a note");
-        assert!(link_to(&spaces.join("Home/Secret.md"), &spaces.join("Work/x.md")));
-        assert!(link_to(&spaces.join("Home/Gone.md"), &spaces.join("Work/gone.md")));
-        assert!(link_to(&elsewhere, &spaces.join("Work/Refs")));
+        link_to(&spaces.join("Home/Secret.md"), &spaces.join("Work/x.md"));
+        link_to(&spaces.join("Home/Gone.md"), &spaces.join("Work/gone.md"));
+        link_to(&elsewhere, &spaces.join("Work/Refs"));
         for link in ["Work/x.md", "Work/gone.md"] {
             let made =
                 super::claimed_as(&spaces.join(link), Some(b"mine"), super::Taken::Refuse, |_| {
@@ -2469,8 +2470,8 @@ mod tests {
         let elsewhere = dir.path().join("Private");
         std::fs::create_dir_all(spaces.join("Work/Notes")).expect("a space");
         std::fs::create_dir_all(&elsewhere).expect("a folder outside");
-        assert!(link_to(&elsewhere, &spaces.join("Work/Refs")));
-        assert!(link_to(&spaces.join("Work/Notes"), &spaces.join("Work/Same")));
+        link_to(&elsewhere, &spaces.join("Work/Refs"));
+        link_to(&spaces.join("Work/Notes"), &spaces.join("Work/Same"));
         let at = |one: &str| spaces.join(one).to_string_lossy().into_owned();
         assert!(judged(&spaces, &at("Work/Refs")).is_ok());
         assert!(walked(&spaces, &at("Work/Refs")).is_err());

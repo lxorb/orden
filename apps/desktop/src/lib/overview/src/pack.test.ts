@@ -52,8 +52,7 @@ test('what is taken already stays, and the new one packs against it, outline to 
   const taken = shapeOf({ x: -500, y: -300, w: 1000, h: 600 })
   const one = shapeOf({ x: 0, y: 0, w: 300, h: 200 })
   const shift = packed([{ key: 'n', outline: one }], GAP, [taken]).n
-  expect(shift).toBeDefined()
-  if (!shift) return
+  if (!shift) throw new Error('no shift')
   expect(gapOf(taken, moved(one, shift.x, shift.y))).toBeCloseTo(GAP, 0)
 })
 test('the same spaces pack the same way every time, at any zoom: nothing here knows one', () => {

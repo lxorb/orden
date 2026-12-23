@@ -1574,8 +1574,8 @@ mod tests {
         ] {
             orden_base::paths::put(root.join(name), words).expect("a file");
         }
-        let linked = link_to(&elsewhere, &root.join("Out"))
-            && link_to(&root.join("Work"), &root.join("Again"));
+        link_to(&elsewhere, &root.join("Out"));
+        link_to(&root.join("Work"), &root.join("Again"));
         let indexed = super::links_in_folder(&root).expect("the index");
         let listed = orden_notes::space_watch::space_files(&root).expect("the listing");
         let in_listing: std::collections::BTreeMap<String, Option<String>> = listed
@@ -1594,8 +1594,6 @@ mod tests {
             assert!(mark.is_some(), "{}", note.path);
             assert_eq!(mark, in_listing[&note.path], "{}", note.path);
         }
-        if linked {
-            assert_eq!(indexed.away, ["Again", "Out"]);
-        }
+        assert_eq!(indexed.away, ["Again", "Out"]);
     }
 }

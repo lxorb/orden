@@ -868,18 +868,19 @@ describe.each([
     expect(await docs()).toEqual([['New.md', 'eggs\nand milk\n']])
     expect(asked()).toEqual(id === LOCAL ? ['eggs\n'] : [])
     const [held] = one.engine().core.held.keys()
-    if (!held) return
-    const keep = one.disk.keep.bind(one.disk)
-    const refused = vi.fn(() => Promise.resolve(false))
-    Object.assign(one.disk, { keep: refused })
-    await one.engine().held.answer(held, 'mine')
-    refused.mockClear()
-    await one.engine().pass(id)
-    expect(refused).toHaveBeenCalledTimes(1)
-    one.disk.keep = keep
-    await one.pass()
-    expect(one.disk.kept.map(({ text }) => text)).toEqual(['eggs\nand milk\n'])
-    expect(one.space().outbox).toEqual([])
+    if (held) {
+      const keep = one.disk.keep.bind(one.disk)
+      const refused = vi.fn(() => Promise.resolve(false))
+      Object.assign(one.disk, { keep: refused })
+      await one.engine().held.answer(held, 'mine')
+      refused.mockClear()
+      await one.engine().pass(id)
+      expect(refused).toHaveBeenCalledTimes(1)
+      one.disk.keep = keep
+      await one.pass()
+      expect(one.disk.kept.map(({ text }) => text)).toEqual(['eggs\nand milk\n'])
+      expect(one.space().outbox).toEqual([])
+    }
   })
   test('takes a deleted note a backup brings back for a new one', async () => {
     const { one, docs, go } = await started('drive', ['A.md', 'B.md'])

@@ -956,7 +956,6 @@ mod tests {
             fs::create_dir_all(folder).expect("a folder");
         }
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).expect("locked");
-        let unreadable = fs::read_dir(&locked).is_err();
         let (tell, heard) = channel();
         let roots = [&space, &other].map(|dir| Root {
             given: dir.clone(),
@@ -964,9 +963,6 @@ mod tests {
         });
         let watched = watch(roots.to_vec(), Box::new(move |one| tell.send(one).is_ok()));
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).expect("unlocked");
-        if !unreadable {
-            return;
-        }
         let _watch = watched.expect("watching");
         assert_eq!(settled(&heard, &[&space, &other]).iter().filter(|one| scan(one)).count(), 2);
         orden_base::paths::put(space.join("Box").join("Plan.md"), "new").expect("written");

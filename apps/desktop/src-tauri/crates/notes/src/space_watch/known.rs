@@ -334,10 +334,6 @@ mod tests {
         fs::create_dir_all(&trip).expect("a folder");
         orden_base::paths::put(trip.join("Days.md"), "words").expect("a note inside");
         fs::set_permissions(&trip, fs::Permissions::from_mode(0o644)).expect("chmod 644");
-        if fs::symlink_metadata(trip.join("Days.md")).is_ok() {
-            fs::set_permissions(&trip, fs::Permissions::from_mode(0o755)).expect("opened");
-            return;
-        }
         let seen = settle(&mut space, root, &["Trip"]);
         fs::set_permissions(&trip, fs::Permissions::from_mode(0o755)).expect("opened");
         assert_eq!(said(&seen), ["created Trip"]);

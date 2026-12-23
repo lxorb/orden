@@ -25,7 +25,7 @@ test('every law is on for the files it names, whatever other laws the same files
   expect(await Promise.all(AT.map(on))).toEqual([
     ['note-writes', 'account-token', 'ime-keys', 'typed-surfaces'],
     ['stored-fetch'],
-    ['read-by-path'],
+    ['read-by-path', 'empty-passes'],
   ])
 })
 test('no list of forbidden forms is given twice, since the second would replace the first', async () => {

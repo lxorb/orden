@@ -74,10 +74,8 @@ mod asked_to_end {
         said: Receiver<String>,
         heard: Vec<libc::c_int>,
     }
-    fn as_a_process() -> bool {
-        let Ok(quit) = std::env::var(ASKED) else {
-            return false;
-        };
+    fn as_a_process() {
+        let Ok(quit) = std::env::var(ASKED) else { return };
         let heard = orden_crashes::crashes::asked_to_end(move || {
             say("asked");
             if quit == "starts" {
@@ -182,9 +180,7 @@ mod asked_to_end {
     }
     #[test]
     fn signals_sent_together_or_one_after_the_other_run_one_quit_that_ends_well() {
-        if as_a_process() {
-            return;
-        }
+        as_a_process();
         let pairs = [
             (libc::SIGTERM, libc::SIGHUP),
             (libc::SIGHUP, libc::SIGTERM),
@@ -216,9 +212,7 @@ mod asked_to_end {
     }
     #[test]
     fn a_process_the_quit_starts_hears_every_signal_that_asks_to_end() {
-        if as_a_process() {
-            return;
-        }
+        as_a_process();
         let asked = started(
             "asked_to_end::a_process_the_quit_starts_hears_every_signal_that_asks_to_end",
             "starts",
@@ -230,9 +224,7 @@ mod asked_to_end {
     }
     #[test]
     fn each_signal_that_asks_to_end_runs_the_quit_and_a_clean_quit_ends_well() {
-        if as_a_process() {
-            return;
-        }
+        as_a_process();
         for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
             let asked = started(
                 "asked_to_end::each_signal_that_asks_to_end_runs_the_quit_and_a_clean_quit_ends_well",
@@ -247,9 +239,7 @@ mod asked_to_end {
     }
     #[test]
     fn a_signal_the_parent_ignored_stays_ignored() {
-        if as_a_process() {
-            return;
-        }
+        as_a_process();
         let asked = started_ignoring(
             "asked_to_end::a_signal_the_parent_ignored_stays_ignored",
             "ends",

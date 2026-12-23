@@ -237,8 +237,7 @@ describe.each(COLUMNS)('the $field of a space', ({ field, empty, whole, cleaned,
       at.env.db.prepare(`update spaces set ${field} = ? where id = ?`).run(JSON.stringify(sent), at.space)
       expect(await listed(field)).toEqual(kept)
     }
-    if (field === 'vault') return
-    for (const raw of ['not json', '7', 'null', Array.isArray(empty) ? '{}' : '["Work"]']) {
+    for (const raw of field === 'vault' ? [] : ['not json', '7', 'null', Array.isArray(empty) ? '{}' : '["Work"]']) {
       at.env.db.prepare(`update spaces set ${field} = ? where id = ?`).run(raw, at.space)
       expect(await listed(field)).toEqual(empty)
     }

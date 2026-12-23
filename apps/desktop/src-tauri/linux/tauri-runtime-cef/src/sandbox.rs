@@ -530,13 +530,11 @@ mod tests {
   #[cfg(target_os = "linux")]
   #[test]
   fn the_namespace_probe_agrees_with_unshare() {
-    let Ok(status) = std::process::Command::new("unshare")
+    let status = std::process::Command::new("unshare")
       .args(["--user", "--map-root-user", "true"])
       .stderr(std::process::Stdio::null())
       .status()
-    else {
-      return;
-    };
+      .expect("unshare");
     assert_eq!(user_namespaces_usable(), status.success());
   }
 

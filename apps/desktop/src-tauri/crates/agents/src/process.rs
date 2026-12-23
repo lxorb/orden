@@ -966,16 +966,16 @@ mod tests {
                 .status()
                 .expect("the child ran");
             assert!(status.success(), "a program outlived the quit");
-            return;
+        } else {
+            let mut start = process(ProcessOp::Start, "sh");
+            start.args = vec!["-c".into(), "sleep 30".into()];
+            let kept = begun(&by("quitting", None), "s1", &start).expect("started");
+            end_for_good();
+            assert!(kept.said.until(Duration::from_secs(10), |said| said.ended));
+            assert!(kept.said().killed);
+            assert!(begun(&by("quitting", None), "s1", &start).is_err());
+            assert!(started().is_empty());
         }
-        let mut start = process(ProcessOp::Start, "sh");
-        start.args = vec!["-c".into(), "sleep 30".into()];
-        let kept = begun(&by("quitting", None), "s1", &start).expect("started");
-        end_for_good();
-        assert!(kept.said.until(Duration::from_secs(10), |said| said.ended));
-        assert!(kept.said().killed);
-        assert!(begun(&by("quitting", None), "s1", &start).is_err());
-        assert!(started().is_empty());
     }
     #[cfg(unix)]
     #[test]

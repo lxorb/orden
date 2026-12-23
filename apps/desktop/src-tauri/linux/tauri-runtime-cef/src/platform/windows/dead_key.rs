@@ -76,9 +76,7 @@ mod tests {
 
   #[test]
   fn a_dead_key_cleared_by_a_lookup_of_the_layout_is_pressed_again_once() {
-    let Ok(layout) = (unsafe { LoadKeyboardLayoutW(w!("00020409"), KLF_ACTIVATE) }) else {
-      return;
-    };
+    let layout = unsafe { LoadKeyboardLayoutW(w!("00020409"), KLF_ACTIVATE) }.expect("a layout");
     let _ = unsafe { ActivateKeyboardLayout(layout, Default::default()) };
     let acute = u32::from(VK_OEM_7.0);
     let e = u32::from(VK_E.0);

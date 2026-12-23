@@ -16,6 +16,7 @@ const KINDS: [RegExp, RegExp[]][] = [
       /#!?\[\s*(?:cfg_attr\s*\([^\]]*?\b)?(?:allow|expect)\s*\(/g,
       /#\[\s*(?:cfg_attr\s*\([^\]]*?\b)?ignore\b/g,
       /#!?\[\s*rustfmt::skip\b/g,
+      /^( *)(?:#\[(?:tokio::)?test\]|macro_rules!).*\n(?:(?!\1\}).*\n)*?(?:.*[{>])? *return(?=;| \})/gm,
     ],
   ],
   [

@@ -131,8 +131,7 @@ describe('exportCsv', () => {
   it('reads back through the CSV import', () => {
     const back = importFile('csv', 'x.csv', utf8(exportCsv([login])))
     const content = back.vaults[0]?.items[0]?.content
-    expect(content?.kind).toBe('login')
-    if (content?.kind !== 'login' || login.content.kind !== 'login') return
+    if (content?.kind !== 'login' || login.content.kind !== 'login') throw new Error('no login')
     expect(content.password).toBe(login.content.password)
     expect(content.websites).toEqual(login.content.websites)
     expect(content.totp).toBe(login.content.totp)

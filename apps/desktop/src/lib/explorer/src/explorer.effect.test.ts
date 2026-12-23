@@ -180,7 +180,7 @@ describe('a file explorer', () => {
     await settle()
     const field = target.querySelector<HTMLInputElement>('input.path')
     expect(field?.value).toBe('/home/me')
-    if (!field) return
+    if (!field) throw new Error('no field')
     field.value = '~/Music'
     field.dispatchEvent(new Event('input', { bubbles: true }))
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
@@ -196,7 +196,7 @@ describe('a file explorer', () => {
     const field = target.querySelector<HTMLInputElement>('input.rename')
     expect(field?.value).toBe('notes.txt')
     expect([field?.selectionStart, field?.selectionEnd]).toEqual([0, 5])
-    if (!field) return
+    if (!field) throw new Error('no field')
     field.value = 'letters.txt'
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await settle()
@@ -332,7 +332,7 @@ describe('a file explorer', () => {
     await settle()
     const field = target.querySelector<HTMLInputElement>('input.filter')
     expect(field).not.toBeNull()
-    if (!field) return
+    if (!field) throw new Error('no field')
     field.value = 'pl'
     field.dispatchEvent(new Event('input', { bubbles: true }))
     flushSync()
@@ -404,7 +404,7 @@ describe('a file explorer', () => {
     const sheet = target.querySelector('.many')
     expect(sheet?.textContent).toContain('plan.pdf')
     const [find, replace] = [...target.querySelectorAll<HTMLInputElement>('.many input.orden-field')]
-    if (!find || !replace) return
+    if (!find || !replace) throw new Error('no fields')
     find.value = 'n'
     find.dispatchEvent(new Event('input', { bubbles: true }))
     replace.value = 'N'

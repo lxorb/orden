@@ -370,18 +370,16 @@ fn a_write_over_a_link_that_was_read_lands_and_leaves_the_far_file_alone() {
     assert_eq!(std::fs::read(&far).expect("the far file"), b"words");
 }
 const TAKING: &str = "ORDEN_TEST_TAKING";
-fn as_a_taker() -> bool {
+fn as_a_taker() {
     use std::io::Write as _;
-    let Some(asked) = std::env::var_os(TAKING) else {
-        return false;
-    };
+    let Some(asked) = std::env::var_os(TAKING) else { return };
     for note in std::env::split_paths(&asked) {
         std::fs::rename(&note, aside::aside_of(&note).expect("a hidden name")).expect("taken");
     }
     let mut out = std::io::stdout();
     writeln!(out, "orden-test taken").and_then(|()| out.flush()).expect("said");
     let _ = std::io::stdin().read_line(&mut String::new());
-    true
+    std::process::exit(0);
 }
 fn taker(test: &str, notes: &[&std::path::Path]) -> std::process::Child {
     use std::io::BufRead as _;
@@ -415,9 +413,7 @@ fn words(note: &std::path::Path) -> String {
 }
 #[test]
 fn notes_left_aside_by_an_orden_that_ended_come_back_to_their_names() {
-    if as_a_taker() {
-        return;
-    }
+    as_a_taker();
     let dir = tempfile::tempdir().expect("a space");
     let deep = dir.path().join("Trip").join("Days");
     std::fs::create_dir_all(&deep).expect("folders");
@@ -434,9 +430,7 @@ fn notes_left_aside_by_an_orden_that_ended_come_back_to_their_names() {
 }
 #[test]
 fn a_note_left_aside_whose_name_was_taken_since_comes_back_under_a_visible_new_name() {
-    if as_a_taker() {
-        return;
-    }
+    as_a_taker();
     let dir = tempfile::tempdir().expect("a space");
     let note = dir.path().join("a.md");
     orden_base::paths::put(&note, "words").expect("a note");
@@ -501,9 +495,7 @@ fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_i
 }
 #[test]
 fn a_note_left_aside_comes_back_whatever_process_its_name_names() {
-    if as_a_taker() {
-        return;
-    }
+    as_a_taker();
     let dir = tempfile::tempdir().expect("a space");
     let note = dir.path().join("a.md");
     orden_base::paths::put(&note, "words").expect("a note");
@@ -559,9 +551,7 @@ fn an_aside_name_that_reads_as_dot_or_dot_dot_is_left() {
 #[cfg(unix)]
 #[test]
 fn a_restore_moves_only_files_and_links_taken_aside_and_never_leaves_the_space() {
-    if as_a_taker() {
-        return;
-    }
+    as_a_taker();
     let (dir, far) = (tempfile::tempdir().expect("a space"), tempfile::tempdir().expect("away"));
     orden_base::paths::put(far.path().join("c.md"), "c").expect("a note away");
     orden_base::paths::put(far.path().join("d.md"), "d").expect("another note away");
@@ -583,9 +573,7 @@ fn a_restore_moves_only_files_and_links_taken_aside_and_never_leaves_the_space()
 #[cfg(unix)]
 #[test]
 fn a_note_whose_name_leaves_no_room_for_the_hidden_name_comes_back_under_a_shorter_one() {
-    if as_a_taker() {
-        return;
-    }
+    as_a_taker();
     let dir = tempfile::tempdir().expect("a space");
     let note = dir.path().join(format!("{}.md", "a".repeat(240)));
     orden_base::paths::put(&note, "long").expect("a note with a long name");

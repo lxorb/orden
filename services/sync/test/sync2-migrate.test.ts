@@ -627,7 +627,7 @@ describe('the way back to v1', () => {
       version: 0,
       hash: await sha256('Plan.\n'),
     })
-    if (!mirror) return
+    if (!mirror) throw new Error('no mirror')
     expect(await v1Pass(device, mirror)).toEqual({
       copies: [],
       refused: [],

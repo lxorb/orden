@@ -24,7 +24,7 @@ docker run -d --name orden-traced --cap-add SYS_PTRACE -e ORDEND_SECRET="$secret
       node /opt/ordend/ordend.cjs'
 
 ORDEND_URL=ws://127.0.0.1:7680 ORDEND_TRACED_URL=ws://127.0.0.1:7681 ORDEND_SECRET=$secret \
-  pnpm exec vitest run --config vitest.image.config.ts
+  pnpm exec vitest run --config vitest.image.config.ts test/image.drive.ts
 
 ORDEND_SURVIVE_URL=ws://127.0.0.1:7680 ORDEND_SECRET=$secret \
   ORDEND_SURVIVE_RESTARTS='["docker exec orden-machine pkill -KILL -f /opt/ordend/ordend.cjs"]' \

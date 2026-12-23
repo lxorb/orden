@@ -587,8 +587,7 @@ describe('tasks-model contract', () => {
     const { store, open, disks } = world(null)
     await open(null)
     const made = await store.add({ title: '  Buy milk ' })
-    expect(made.ok).toBe(true)
-    if (!made.ok) return
+    if (!made.ok) throw new Error('no todo')
     expect(Object.keys(made.value)).not.toContain('space')
     const record = (await disks.get('')?.items())?.find((one) => one.id === made.value.id)
     expect(Object.keys(record?.fields ?? {})).not.toContain('space')

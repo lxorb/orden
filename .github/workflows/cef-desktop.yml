@@ -75,6 +75,10 @@ jobs:
         run: |
           cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml --target ${{ matrix.target }} --all-targets --message-format short 2>&1 | tee check.log
 
+      - name: The programs the tests run
+        if: ${{ inputs.step == 'test' && steps.check.outcome == 'success' }}
+        run: bash scripts/test-tools.sh
+
       - name: Clippy and tests
         if: ${{ inputs.step == 'test' && steps.check.outcome == 'success' }}
         run: |

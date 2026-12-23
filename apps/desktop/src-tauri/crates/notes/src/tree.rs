@@ -204,8 +204,8 @@ mod tests {
         let inner = here.join("Notes");
         std::fs::create_dir_all(&inner).expect("a folder");
         orden_base::paths::put(inner.join("Idea.md"), "").expect("a note");
-        assert!(link_to(here, &inner.join("up")), "one link back up");
-        assert!(link_to(here, &inner.join("over")), "a second link back up");
+        link_to(here, &inner.join("up"));
+        link_to(here, &inner.join("over"));
         let top = read(here, &options());
         assert_eq!(names(&top.children), ["Notes"]);
         let notes = &top.children[0];
@@ -224,7 +224,7 @@ mod tests {
         orden_base::paths::put(elsewhere.join("Elsewhere.md"), "")
             .expect("a note nobody asked for");
         orden_base::paths::put(space.join("Idea.md"), "").expect("a note");
-        assert!(link_to(&elsewhere, &space.join("out")), "a link out");
+        link_to(&elsewhere, &space.join("out"));
         let top = read(&space, &options());
         assert_eq!(names(&top.children), ["out", "Idea.md"]);
         let out = &top.children[0];
@@ -256,7 +256,7 @@ mod tests {
         let here = dir.path();
         let inner = here.join("Notes");
         std::fs::create_dir_all(&inner).expect("a folder");
-        assert!(link_to(&inner, &inner.join("itself")), "a link to itself");
+        link_to(&inner, &inner.join("itself"));
         let top = read(here, &options());
         let notes = &top.children[0];
         assert_eq!(names(&notes.children), ["itself"]);

@@ -591,9 +591,7 @@ mod tests {
     }
     #[test]
     fn the_system_ssh_reads_no_command_as_an_option() {
-        let Some(program) = ssh_program() else {
-            return;
-        };
+        let program = ssh_program().expect("this test runs ssh: install it");
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config");
         orden_base::paths::put(&config, "Host pi\n    User emil\n").unwrap();
@@ -721,12 +719,7 @@ mod tests {
         use super::super::hold;
         use super::super::session::{Fresh, Place, Session};
 
-        let Ok(found) = std::process::Command::new("tmux").arg("-V").output() else {
-            return;
-        };
-        if !found.status.success() {
-            return;
-        }
+        let tmux = orden_base::program::needed("tmux");
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("ssh");
         orden_base::paths::put(&fake, "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n")
@@ -771,7 +764,7 @@ mod tests {
             (session, heard)
         };
         let listed = || {
-            std::process::Command::new("tmux")
+            std::process::Command::new(&tmux)
                 .env("TMUX_TMPDIR", &sockets)
                 .args(["-L", "orden", "has-session", "-t", "=orden-r1"])
                 .status()
