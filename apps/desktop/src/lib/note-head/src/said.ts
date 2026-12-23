@@ -1,34 +1,12 @@
 import type { Update } from '../../history/src/api'
 
-const someone = (who: string) => who.trim() || 'Someone'
-export function saidOf(update: Update): string {
-  const by = someone(update.who)
-  switch (update.kind) {
-    case 'created':
-      return `Created by ${by}`
-    case 'edited':
-      return `Edited by ${by}`
-    case 'renamed':
-      return update.from ? `Renamed from ${update.from}` : `Renamed by ${by}`
-    case 'locked':
-      return `Locked by ${by}`
-    case 'unlocked':
-      return `Unlocked by ${by}`
-    case 'archived':
-      return `Archived by ${by}`
-    case 'unarchived':
-      return `Unarchived by ${by}`
-    case 'shared':
-      return update.to === 'link' ? `Link shared by ${by}` : `Shared with ${update.to ?? 'someone'}`
-    case 'unshared':
-      return update.to === 'link' ? `Link closed by ${by}` : `Unshared with ${update.to ?? 'someone'}`
-    case 'published':
-      return `Published by ${by}`
-    case 'unpublished':
-      return `Unpublished by ${by}`
-    case 'restored':
-      return `Restored by ${by}`
+export function saidOf({ kind, who, from, to }: Update): string {
+  if (kind === 'renamed' && from) return `Renamed from ${from}`
+  if ((kind === 'shared' || kind === 'unshared') && to !== 'link') {
+    return `${kind === 'shared' ? 'Shared' : 'Unshared'} with ${to ?? 'someone'}`
   }
+  const what = kind === 'shared' ? 'link shared' : kind === 'unshared' ? 'link closed' : kind
+  return `${what.charAt(0).toUpperCase()}${what.slice(1)} by ${who.trim() || 'Someone'}`
 }
 export function whenOf(at: number, now = new Date()): string {
   const then = new Date(at)
