@@ -20,9 +20,7 @@ class Reloading {
   private leaving = false
   private settled: (() => Promise<boolean>) | null = null
   private readonly waiting = new SvelteMap<object, Waiting>()
-  private asking = false
-  private answered = false
-  private unanswered = false
+  private site: 'unasked' | 'asking' | 'answered' | 'silent' = 'unasked'
   private pressed = false
   private readonly holders = new Set<() => boolean>()
   holds(busy: () => boolean): () => void {
@@ -63,8 +61,7 @@ class Reloading {
     this.loose = false
     this.strays.clear()
     this.offered = false
-    this.answered = false
-    this.unanswered = false
+    if (this.site !== 'asking') this.site = 'unasked'
   }
   private retry(which: (one: Waiting) => boolean): boolean {
     const going = [...this.waiting].filter(([, one]) => which(one))
@@ -92,11 +89,11 @@ class Reloading {
       ask()
     }
     const back = () => {
-      if (!this.retry((one) => !one.asked) && this.unanswered) ask()
+      if (!this.retry((one) => !one.asked) && this.site === 'silent') ask()
     }
     const gone = () => {
       this.offered = false
-      this.answered = false
+      if (this.site === 'answered') this.site = 'unasked'
     }
     const press = (event: Event) => {
       this.pressed = event.type === 'pointerdown'
@@ -113,22 +110,20 @@ class Reloading {
     }
   }
   private async missed(settled: () => Promise<boolean>): Promise<void> {
-    if (this.asking || this.answered) return
-    this.asking = true
+    if (this.site === 'asking' || this.site === 'answered') return
+    this.site = 'asking'
     try {
       const { answer } = await import('./reload-when')
-      this.unanswered = !(await answer({
+      const heard = await answer({
         held: () => this.pressed || this.holding(),
         settled,
         due: () => (this.due = true),
         offer: () => (this.offered = true),
-      }))
-      this.answered = !this.unanswered
+      })
+      this.site = heard ? 'answered' : 'silent'
     } catch {
-      this.answered = true
+      this.site = 'answered'
       this.offered = true
-    } finally {
-      this.asking = false
     }
   }
 }
