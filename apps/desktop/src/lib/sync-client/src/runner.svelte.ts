@@ -61,6 +61,7 @@ import { type Ended, isEnded, type Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
 import { forgetMadeDeviceId, hubDeviceOf, madeDeviceId } from './made-device'
+import { changesDone, changing } from './changing'
 import { owedSync, type Owing, takeOwed } from './owed'
 import { DeviceNames } from './device-names'
 import { placesOf } from './placing'
@@ -367,7 +368,6 @@ class Runner {
       document.removeEventListener('visibilitychange', back)
     })
     this.stops.push(this.followOpen())
-    this.stops.push(workspace().doneBy(this.doer))
     this.stops.push(
       workspace().placeBy(
         placesOf(
@@ -391,23 +391,28 @@ class Runner {
     this.stops.push(() => (rooms.drawn = null))
     this.stops.push(engine.on('placed', () => this.rebind()))
     await this.settleOwed(engine)
-    if (isDesktop()) {
-      const { watchFolders } = await import('./watching')
-      const watched = await watchFolders({
-        engine,
-        ready: (id) => engine.core.firsts.has(id),
-        changed: (tree) => (tree ? this.push() : this.nudge()),
-        moved: (from, to, kind) => this.telling.moved(from, to, kind),
-      })
-      this.watched = watched
-      this.stops.push(() => {
-        watched.stop()
-        this.watched = null
-      })
-    }
+    if (isDesktop()) await this.watch(engine)
     this.status = 'idle'
     this.kick()
     return engine
+  }
+  private async watch(engine: Engine): Promise<void> {
+    const { watchFolders } = await import('./watching')
+    const watched = await watchFolders({
+      engine,
+      ready: (id) => engine.core.firsts.has(id),
+      told: async () => {
+        await changesDone(this.accountId)
+        await this.settleOwed(engine)
+      },
+      changed: (tree) => (tree ? this.push() : this.nudge()),
+      moved: (from, to, kind) => this.telling.moved(from, to, kind),
+    })
+    this.watched = watched
+    this.stops.push(() => {
+      watched.stop()
+      this.watched = null
+    })
   }
   async startLocal(): Promise<void> {
     if (account.user) return
@@ -436,20 +441,7 @@ class Runner {
     await engine.core.commit()
     this.stops.push(workspace().doneBy(this.doer))
     if (!isDesktop()) this.stops.push(this.hearsWrites())
-    if (isDesktop()) {
-      const { watchFolders } = await import('./watching')
-      const watched = await watchFolders({
-        engine,
-        ready: (id) => engine.core.firsts.has(id),
-        changed: (tree) => (tree ? this.push() : this.nudge()),
-        moved: (from, to, kind) => this.telling.moved(from, to, kind),
-      })
-      this.watched = watched
-      this.stops.push(() => {
-        watched.stop()
-        this.watched = null
-      })
-    }
+    if (isDesktop()) await this.watch(engine)
     this.kick()
   }
   async dropLocal(): Promise<void> {
@@ -996,8 +988,28 @@ class Runner {
   }
   readonly doer: SyncFileDoer = async (op, run) => {
     const engine = this.current
-    if (!engine || op.kind === 'space') {
+    if (op.kind === 'space') {
       await run()
+      return
+    }
+    const removes = async (path: string, named?: string) => {
+      const id = this.tracked(path)?.id
+      const ran = await run()
+      const back = typeof ran === 'string' && ran ? ran : named
+      if (id && back) await calledAlso(back, id)
+      return back
+    }
+    if (!engine) {
+      const entry = this.entryOf(op)
+      await changing(this.accountId, async () => {
+        if (op.op === 'removed') {
+          const back = await removes(op.path, op.back)
+          await this.oweOp(back ? { ...op, back } : op, entry)
+          return
+        }
+        await run()
+        if (op.op === 'moved') await this.oweOp(op, entry)
+      })
       return
     }
     try {
@@ -1008,13 +1020,7 @@ class Runner {
           await run()
         })
       } else {
-        await engine.removing(op.path, async () => {
-          const id = this.tracked(op.path)?.id
-          const ran = await run()
-          const back = typeof ran === 'string' && ran ? ran : op.back
-          if (id && back) await calledAlso(back, id)
-          return back
-        })
+        await engine.removing(op.path, () => removes(op.path, op.back))
       }
     } finally {
       await this.awayHeard(engine, false)
@@ -1107,13 +1113,15 @@ class Runner {
       })().catch((error: unknown) => log('warn', `sync: words kept stayed - ${String(error)}`))
     }, TRIM_AFTER)
   }
+  private entryOf(op: SyncFileOp): string | undefined {
+    return op.op === 'created' ? undefined : this.seenAt.get(pathKey(op.op === 'moved' ? op.from : op.path))?.id
+  }
+  private oweOp(op: SyncFileOp, entry: string | undefined): Promise<void> {
+    return this.owe(crypto.randomUUID(), { kind: 'op', op: withoutKey(op), ...(entry ? { entry } : {}) })
+  }
   follow(op: SyncFileOp): Promise<void> | undefined {
     const engine = this.current
-    if (!engine) {
-      const at = op.op === 'moved' ? op.from : op.op === 'removed' ? op.path : null
-      const entry = at === null ? undefined : this.seenAt.get(pathKey(at))?.id
-      return this.owe(crypto.randomUUID(), { kind: 'op', op: withoutKey(op), ...(entry ? { entry } : {}) })
-    }
+    if (!engine) return this.oweOp(op, this.entryOf(op))
     const key = op.op === 'moved' ? `moved:${op.from}` : op.op === 'removed' ? `removed:${op.path}` : ''
     if (key && this.own.has(key)) return undefined
     const done = (async () => {
@@ -1361,6 +1369,7 @@ class Runner {
       })
     }
     this.hearings.push(
+      workspace().doneBy(this.doer),
       windows.hear('bye', (said) => {
         if (said.from === this.leaderId) this.noLeader()
       }),
