@@ -32,6 +32,7 @@ const PATHS: readonly (readonly [string, string])[] = [
   ['POST', '/v2/pass/vaults/abcdefgh/invites'],
   ['POST', '/v2/pass/invites/abcdefgh/accept'],
   ['POST', '/v2/pass/vaults/abcdefgh/rotate'],
+  ['POST', '/v2/pass/vaults/abcdefgh/rotate/a@b.c'],
   ['POST', '/v2/pass/links'],
   ['GET', '/v2/pass/links'],
 ]

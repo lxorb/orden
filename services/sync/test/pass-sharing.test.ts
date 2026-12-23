@@ -253,8 +253,8 @@ describe('handing a vault on', () => {
   })
 })
 describe('a new vault key', () => {
-  const rotate = (who: Person, body: Record<string, unknown>) =>
-    passCall(env, who, 'POST', `/vaults/${vault}/rotate`, body)
+  const rotate = (who: Person, body: Record<string, unknown>, gone = '') =>
+    passCall(env, who, 'POST', `/vaults/${vault}/rotate${gone && `/${gone}`}`, body)
   const resealed = (rev: number) => ({ key: sealed(), body: sealed(120), rev })
   test('covers every item at its revision, renewing its key and body, all at once', async () => {
     vault = await sharedVault(env, ada, bob)
@@ -346,13 +346,14 @@ describe('a new vault key', () => {
     await api.item(ada, vault, item)
     const emails = async () => (await membersOf(ada)).map((one) => one.email)
     const members = { [ada.email]: sealed() }
-    const body = { rev: 1, keyVersion: 2, meta: sealed(), items: { [item]: resealed(1) }, gone: bob.email, members }
-    expect((await rotate(ada, { ...body, rev: 2 })).status).toBe(409)
-    expect((await rotate(ada, { ...body, items: {} })).status).toBe(409)
-    expect((await rotate(ada, { ...body, members: { ...members, [bob.email]: sealed() } })).status).toBe(400)
-    expect((await rotate(ada, { ...body, gone: 'x' })).status).toBe(400)
+    const body = { rev: 1, keyVersion: 2, meta: sealed(), items: { [item]: resealed(1) }, members }
+    const both = { ...members, [bob.email]: sealed() }
+    expect((await rotate(ada, { ...body, rev: 2 }, bob.email)).status).toBe(409)
+    expect((await rotate(ada, { ...body, items: {} }, bob.email)).status).toBe(409)
+    expect((await rotate(ada, { ...body, members: both }, bob.email)).status).toBe(400)
+    expect((await rotate(ada, body, 'x')).status).toBe(400)
     expect(await emails()).toEqual([ada.email, bob.email])
-    expect((await rotate(ada, body)).json).toEqual({ rev: 2, keyVersion: 2 })
+    expect((await rotate(ada, body, bob.email)).json).toEqual({ rev: 2, keyVersion: 2 })
     expect(await emails()).toEqual([ada.email])
     const bobs = await api.changes(bob)
     expect(bobs.vaults).toMatchObject([{ id: vault, key: null }])

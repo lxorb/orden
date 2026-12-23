@@ -247,7 +247,7 @@ describe('removing a member', () => {
     const real = sharing(a, ada)
     const before = await real.api.members(vault)
     const sentTo: string[][] = []
-    type Rotating = (vault: string, sent: { members: Record<string, string> }) => Promise<unknown>
+    type Rotating = (vault: string, gone: string, sent: { members: Record<string, string> }) => Promise<unknown>
     const held = real.api as typeof real.api & { rotate: Rotating }
     const rotate = held.rotate.bind(held)
     const members = held.members.bind(held)
@@ -257,9 +257,9 @@ describe('removing a member', () => {
         const kept = before.filter((one) => !now.some((there) => there.email === one.email))
         return [...now, ...kept]
       },
-      rotate: async (asked: string, sent: { members: Record<string, string> }) => {
+      rotate: async (asked: string, gone: string, sent: { members: Record<string, string> }) => {
         sentTo.push(Object.keys(sent.members))
-        return await rotate(asked, sent)
+        return await rotate(asked, gone, sent)
       },
     })
     await k.removedMember({ ...real, api }, vault, bob.email)

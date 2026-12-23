@@ -70,7 +70,7 @@ function emailIn(raw: string): string | null {
   const email = normaliseEmail(raw)
   return isEmail(email) ? email : null
 }
-rotations.post('/vaults/:id/rotate', async (context) => {
+rotations.post('/vaults/:id/rotate/:gone?', async (context) => {
   const user = context.get('user')
   const id = context.req.param('id')
   const sent = await objectBody(context)
@@ -79,7 +79,8 @@ rotations.post('/vaults/:id/rotate', async (context) => {
   const people = entriesIn(sent.members, MOST_MEMBERS, emailIn, keyIn)
   const sealed = entriesIn(sent.items, MOST_ITEMS, (raw) => (isPassId(raw) ? raw : null), resealedIn)
   const proof = optionalIn(sent.proof, keyProofIn)
-  const gone = optionalIn(sent.gone, (raw) => (typeof raw === 'string' ? emailIn(raw) : null))
+  const named = context.req.param('gone')
+  const gone = named === undefined ? null : (emailIn(named) ?? undefined)
   if (
     !isCount(rev) ||
     rev < 1 ||

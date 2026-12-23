@@ -248,7 +248,6 @@ async function rotationOf(sharing: Sharing, vault: string, from: KeyAt, gone: st
     meta: await sealVault(next, vault, await openVault(from.key, vault, from.meta)),
     members: await wrappedToEveryone(sharing, vault, members, owners, next, gone),
     items,
-    gone,
     proof: await keyProofOf(signerOf(sharing.held), vault, keyVersion, next, vouch),
   }
 }
@@ -257,7 +256,7 @@ export async function removedMember(sharing: Sharing, vault: string, email: stri
   let from = await startOf(sharing, vault)
   for (let tries = 0; tries < TRIES; tries++) {
     try {
-      await sharing.api.rotate(vault, await rotationOf(sharing, vault, from, gone))
+      await sharing.api.rotate(vault, gone, await rotationOf(sharing, vault, from, gone))
       return
     } catch (error) {
       const said = refusalOf(error)

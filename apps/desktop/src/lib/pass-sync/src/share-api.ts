@@ -31,7 +31,6 @@ export interface Rotation {
   meta: string
   members: Record<string, string>
   items: Record<string, Resealed>
-  gone: string
   proof: KeyProof | null
 }
 export interface Invited {
@@ -108,8 +107,9 @@ export class ShareApi extends PassApi {
   async setOwner(vault: string, email: string, handover: string | null = null): Promise<void> {
     await this.ask(`/vaults/${part(vault)}/owner`, 'PUT', { email, handover })
   }
-  async rotate(vault: string, sent: Rotation): Promise<{ rev: number; keyVersion: number }> {
-    const { rev, keyVersion } = fieldsOf(await this.ask(`/vaults/${part(vault)}/rotate`, 'POST', sent))
+  async rotate(vault: string, gone: string, sent: Rotation): Promise<{ rev: number; keyVersion: number }> {
+    const path = `/vaults/${part(vault)}/rotate/${part(gone)}`
+    const { rev, keyVersion } = fieldsOf(await this.ask(path, 'POST', sent))
     if (!isCount(rev) || !isCount(keyVersion)) throw new Error('pass: unreadable answer')
     return { rev, keyVersion }
   }
