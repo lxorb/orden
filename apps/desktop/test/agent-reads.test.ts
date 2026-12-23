@@ -37,7 +37,7 @@ function agentCode(read: Source): string[] {
   for (const one of [...ALL.filter((path) => VERBS.test(read(path))), ...gates]) go(one)
   return [...found].sort()
 }
-const SESSION = 'a terminal tab’s own session file is read and written to connect it, never for an agent'
+const SESSION = 'a terminal tab’s own session file is read to connect it, never for an agent'
 const TERMINAL = 'a picture the person dropped or pasted on a terminal is read for the terminal'
 const NAME = 'the name of the agent verb, not the command'
 interface Law {
@@ -55,7 +55,7 @@ const LAWS: Record<string, Law> = {
     kept: [
       [
         'lib/terminal/src/online/source.ts',
-        "import { toBase64, isDesktop, isNative, readText } from '../../../platform/src/api'",
+        "import { toBase64, isDesktop, isNative, readText, waited } from '../../../platform/src/api'",
         SESSION,
       ],
       ['lib/agent-host/src/verbs.ts', 'read_note: readNote,', NAME],
@@ -78,7 +78,8 @@ const LAWS: Record<string, Law> = {
     ],
   },
   'writes over a file only through the gate that asks where the file really lies': {
-    names: /\.(?:writeNote|editNote|changeNote)\(|\b(?:writeFile|writeBytes|writeTaking)\(|\b(?:write_note|write_bytes)\b/,
+    names:
+      /\.(?:writeNote|editNote|changeNote)\(|\b(?:writeFile|writeBytes|writeTaking)\(|\b(?:write_note|write_bytes)\b/,
     gates: [WRITE_GATE],
     kept: [
       ['lib/agent-host/src/verbs.ts', 'write_note: writeNote,', NAME],
@@ -92,8 +93,6 @@ const LAWS: Record<string, Law> = {
         "if (words) await notes.writeNote(writerOf(call), { path: '', tab: made.id }, words)",
         'the words an agent gave a tab it has just opened, before it has any file',
       ],
-      ['lib/terminal/src/online/source.ts', "await writeFile(path, text, 'there')", SESSION],
-      ['lib/terminal/src/online/source.ts', "write: (text) => writeFile(path, text, 'there'),", SESSION],
     ],
     planted: ['await writeFile(path, words)', 'await notes.writeNote(who, place, words)'],
   },

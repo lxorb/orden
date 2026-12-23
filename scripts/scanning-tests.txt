@@ -10,7 +10,6 @@ apps/desktop/src/lib/automation/src/verbs.test.ts
 apps/desktop/src/lib/automation/test/full-permissions.test.ts
 apps/desktop/src/lib/canvas/test/contract.test.ts
 apps/desktop/src/lib/chats-client/src/deleting.test.ts
-apps/desktop/src/lib/chats-client/src/view/feel.test.ts
 apps/desktop/src/lib/demo/test/contract.test.ts
 apps/desktop/src/lib/documents/test/contract.test.ts
 apps/desktop/src/lib/double-tap/src/double-tap.test.ts

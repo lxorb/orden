@@ -22,6 +22,13 @@ test('a command takes the webview that asked, never a WebviewWindow, which a win
 })
 test('every app event a page waits for is one the native side sends', () => {
   const native = rust.map((one) => one.text).join('\n')
+  const page = rust.find((one) => one.name.endsWith('web_page_ui.rs'))?.text ?? ''
+  const kinds = /KINDS: \[&str; \d+\] = \[([^\]]*)\]/.exec(page)?.[1] ?? ''
+  const asks = [...kinds.matchAll(/"(\w+)"/g)].flatMap(([, kind]) => [
+    `orden://web-${kind}`,
+    `orden://web-${kind}-gone`,
+  ])
+  expect(asks.length).toBeGreaterThan(0)
   const heard = walk(SOURCE, code).flatMap((path) =>
     [
       ...readFileSync(path, 'utf8').matchAll(
@@ -30,7 +37,7 @@ test('every app event a page waits for is one the native side sends', () => {
     ].map((one) => one[1] ?? ''),
   )
   expect(heard.length).toBeGreaterThan(10)
-  expect(heard.filter((name) => !native.includes(name))).toEqual([])
+  expect(heard.filter((name) => !native.includes(name) && !asks.includes(name))).toEqual([])
 })
 test('no Mac build reaches the keychain, whose question would stop Orden at its start', () => {
   const asking = tables.filter((one) => /^keyring\s*=/m.test(one.table)).map((one) => one.header)
