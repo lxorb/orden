@@ -77,7 +77,10 @@ export async function pursue(
     goal.turns++
     goal.tokens += spent(ended.usage)
     outside ||= !!ended.outside
-    if (ended.stop === 'stopped') return finish(goal, 'paused', road, '')
+    if (ended.stop === 'stopped') {
+      finish(goal, 'paused', road, '')
+      return
+    }
     let verdict: Verdict | null = null
     let error = ended.error ?? ''
     if (ended.stop !== 'error') {
@@ -89,25 +92,30 @@ export async function pursue(
       if (!goal) return
     }
     if (!verdict) {
-      if (fatal({ error, ...(ended.limit ? { limit: ended.limit } : {}) })) return finish(goal, 'cleared', road, error)
-      if (++failed > RETRIES) return finish(goal, 'paused', road, error)
+      const lost = fatal({ error, ...(ended.limit ? { limit: ended.limit } : {}) })
+      if (lost || ++failed > RETRIES) {
+        finish(goal, lost ? 'cleared' : 'paused', road, error)
+        return
+      }
       road.changed()
       await road.wait(2_000 * 2 ** (failed - 1), signal)
       continue
     }
     failed = 0
     goal.reason = verdict.reason
-    if (verdict.verdict === 'met') return finish(goal, 'met', road, verdict.reason)
-    if (verdict.verdict === 'impossible') return finish(goal, 'impossible', road, verdict.reason)
     const { budget } = goal
     const over =
       goal.turns >= budget.turns ||
       (budget.tokens !== undefined && goal.tokens >= budget.tokens) ||
       (budget.ms !== undefined && road.now() - goal.started >= budget.ms)
-    if (over) return finish(goal, 'budget_limited', road, verdict.reason)
     const called = ended.turn?.parts.some((part) => part.kind === 'tool') ?? false
     idle = called ? 0 : idle + 1
-    if (idle >= IDLE) return finish(goal, 'paused', road, verdict.reason)
+    const decided = verdict.verdict === 'met' || verdict.verdict === 'impossible' ? verdict.verdict : null
+    const state = decided ?? (over ? 'budget_limited' : idle >= IDLE ? 'paused' : null)
+    if (state) {
+      finish(goal, state, road, verdict.reason)
+      return
+    }
     road.changed()
     text = guidance(goal.condition, verdict.reason, outside)
   }
