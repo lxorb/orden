@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import type { Invoke } from '@orden/contracts'
 import { afterEach, describe, expect, test } from 'vitest'
 import { safeName } from '../../../platform/src/api'
+import { staleSnapshots } from '../../../snapshots/src/api'
 import { InternalFolder } from '../internal/folder'
 import { MemoryBytes } from '../internal/memory'
 import { mountRoot } from '../internal/roots'
@@ -22,6 +23,10 @@ interface Case {
   after: Files
   trash?: Files
 }
+interface Rules {
+  names: Record<string, string | null>
+  sweeps: { keeps: string; days: number; minutes: number[][]; goes: number[][] }[]
+}
 interface Listed {
   path: string
   is_dir: boolean
@@ -30,6 +35,7 @@ interface Listed {
 }
 const TABLE = new URL('../../test/file-commands.json', import.meta.url)
 const cases = JSON.parse(readFileSync(TABLE, 'utf8')) as Case[]
+const rules = JSON.parse(readFileSync(new URL('../../test/rules.json', import.meta.url), 'utf8')) as Rules
 const PATHS = new Set(['path', 'root', 'from', 'to', 'fresh'])
 const encoder = new TextEncoder()
 const bytesOf = (body: Body) =>
@@ -101,8 +107,11 @@ afterEach(async () => {
   await new Promise((done) => (indexedDB.deleteDatabase('orden').onsuccess = done))
 })
 test('a space is called what the table the desktop is held to says', () => {
-  const names = JSON.parse(readFileSync(new URL('../../test/space-names.json', import.meta.url), 'utf8')) as object
-  for (const [asked, called] of Object.entries(names)) expect(safeName(asked), asked).toBe(called)
+  for (const [asked, called] of Object.entries(rules.names)) expect(safeName(asked), asked).toBe(called)
+})
+test.each(rules.sweeps)('the sweep of old versions keeps $keeps', ({ days, minutes, goes }) => {
+  const moments = (all: number[][]) => all.map((one) => one.map((minute) => minute * 60_000))
+  expect(staleSnapshots(moments(minutes), days)).toEqual(moments(goes))
 })
 describe('the commands on files answer as the table the desktop is held to', () => {
   test.each(cases)('in the browser store: $name', async (one) => {

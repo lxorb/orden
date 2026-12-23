@@ -111,41 +111,39 @@ pub(crate) fn listed(dir: &Path) -> Result<Vec<Snapshot>, String> {
 }
 const HOUR: u64 = 60 * 60 * 1000;
 const DAY: u64 = 24 * HOUR;
-fn stale(taken: &[u64], now: u64, days: u64) -> Vec<u64> {
-    let mut newest_first: Vec<u64> = taken.to_vec();
-    newest_first.sort_unstable_by(|a, b| b.cmp(a));
-    let mut stale = Vec::new();
-    let mut hours_kept = HashSet::new();
-    let retention = days.saturating_mul(DAY);
-    for at in newest_first {
-        let age = now.saturating_sub(at);
-        if age > retention || (age > DAY && !hours_kept.insert(at / HOUR)) {
-            stale.push(at);
-        }
+fn stale(histories: &[Vec<u64>], days: u64) -> Vec<Vec<u64>> {
+    let mut order: Vec<u64> = histories.iter().flatten().map(|at| at / DAY).collect();
+    order.sort_unstable_by(|a, b| b.cmp(a));
+    order.dedup();
+    let nth = |at: u64| usize::try_from(at).ok().and_then(|at| order.get(at)).copied().unwrap_or(0);
+    let (whole, oldest) = (nth(1), nth(days));
+    let mut going = histories.to_vec();
+    for taken in &mut going {
+        let mut hours = HashSet::new();
+        taken.sort_unstable_by(|a, b| b.cmp(a));
+        taken.retain(|at| at / DAY < oldest || (!hours.insert(at / HOUR) && at / DAY < whole));
     }
-    stale
+    going
 }
 #[tauri::command(async)]
 pub fn purge_snapshots(app: AppHandle, days: u64) -> Result<usize, String> {
     let root = history_dir(&app)?;
-    let Ok(entries) = fs::read_dir(&root) else {
-        return Ok(0);
+    let _one = KEEPING.held();
+    let notes: Vec<PathBuf> =
+        fs::read_dir(&root).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+    let taken = |note: &PathBuf| {
+        let files = snapshot_files(note).unwrap_or_default();
+        files.iter().filter_map(|file| moment(file)).collect()
     };
-    let now = clock::now();
+    let histories: Vec<Vec<u64>> = notes.iter().map(taken).collect();
     let mut dropped = 0;
-    for note in entries.flatten().map(|entry| entry.path()) {
-        let Ok(files) = snapshot_files(&note) else {
-            continue;
-        };
-        let taken: Vec<u64> = files.iter().filter_map(|file| moment(file)).collect();
-        for at in stale(&taken, now, days) {
-            if drop_version(&note.join(format!("{at}.md"))) {
-                dropped += 1;
-            }
+    for (note, going) in notes.iter().zip(stale(&histories, days)) {
+        for at in going {
+            dropped += usize::from(drop_version(&note.join(format!("{at}.md"))));
         }
-        if snapshot_files(&note).is_ok_and(|left| left.is_empty()) {
+        if snapshot_files(note).is_ok_and(|left| left.is_empty()) {
             let _ = fs::remove_file(note.join(ORIGIN));
-            let _ = fs::remove_dir(&note);
+            let _ = fs::remove_dir(note);
         }
     }
     Ok(dropped)
@@ -226,9 +224,7 @@ fn snapshot_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{
-        clock, keep_in, listed, rehome_in, snapshot_files, stale, versions_of, DAY, HOUR, KEEP,
-    };
+    use super::{clock, keep_in, listed, rehome_in, snapshot_files, stale, versions_of, DAY, KEEP};
     use std::fs;
     use std::path::Path;
 
@@ -272,29 +268,28 @@ mod tests {
         });
         assert_eq!(snapshot_files(here).expect("the files").len(), 9);
     }
-    const NOW: u64 = 1_773_500_400_000;
-    fn kept(taken: &[u64], days: u64) -> Vec<u64> {
-        let dropped = stale(taken, NOW, days);
-        taken.iter().copied().filter(|at| !dropped.contains(at)).collect()
-    }
     #[test]
-    fn the_sweep_keeps_the_last_day_and_an_hour_apart_until_the_retention() {
-        let today = [NOW - 60_000, NOW - 120_000, NOW - HOUR, NOW - DAY + 1];
-        assert!(stale(&today, NOW, 7).is_empty());
-        let old = NOW - 8 * DAY;
-        assert_eq!(stale(&[old], NOW, 7), vec![old]);
-        assert!(stale(&[old], NOW, 30).is_empty());
-        let hour = NOW - 2 * DAY;
-        let versions = [hour, hour + 10 * 60_000, hour + 20 * 60_000];
-        assert_eq!(kept(&versions, 7), vec![hour + 20 * 60_000]);
-        let start = NOW - 3 * DAY;
-        let versions: Vec<u64> = (0..24 * 60).map(|minute| start + minute * 60_000).collect();
-        assert_eq!(versions.len(), 1440);
-        assert_eq!(kept(&versions, 7).len(), 24);
-        assert!(stale(&[], NOW, 7).is_empty());
-        let versions = [NOW - 60_000, NOW - 8 * DAY, NOW - 400 * DAY];
-        assert!(stale(&versions, NOW, 1 << 54).is_empty());
-        assert!(stale(&versions, NOW, u64::MAX).is_empty());
+    fn the_sweep_drops_what_the_table_the_browser_is_held_to_says() {
+        #[derive(serde::Deserialize)]
+        struct Rules {
+            sweeps: Vec<Sweep>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Sweep {
+            keeps: String,
+            days: u64,
+            minutes: Vec<Vec<u64>>,
+            goes: Vec<Vec<u64>>,
+        }
+        let table = include_str!("../../../../src/lib/web-backend/test/rules.json");
+        for sweep in serde_json::from_str::<Rules>(table).expect("the table").sweeps {
+            let [taken, goes] = [sweep.minutes, sweep.goes].map(|all| {
+                all.iter()
+                    .map(|one| one.iter().map(|at| at * 60_000).collect())
+                    .collect::<Vec<Vec<u64>>>()
+            });
+            assert_eq!(stale(&taken, sweep.days), goes, "{}", sweep.keeps);
+        }
     }
     #[test]
     fn a_version_names_no_agent_even_one_an_older_app_named() {

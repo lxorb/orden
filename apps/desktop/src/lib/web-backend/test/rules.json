@@ -1,0 +1,66 @@
+{
+  "names": {
+    "Journal": "Journal",
+    "Work notes 2026": "Work notes 2026",
+    "a/b\\c:d": "a b c d",
+    "what? yes!": "what yes!",
+    "a<b>c|d*e\"f": "a b c d e f",
+    "a\nb\tc": "a b c",
+    "a\u0000bcd": "a b c d",
+    "Notes.": "Notes",
+    "  Notes  ": "Notes",
+    "Notes...": "Notes",
+    "": null,
+    "   ": null,
+    "///": null,
+    "...": null,
+    "../../elsewhere": "elsewhere",
+    "..\\elsewhere": "elsewhere",
+    "\ufeffNo\u00a0tes\u3000": "\ufeffNo tes",
+    "CON": "CON space",
+    "nul": "nul space",
+    "COM1": "COM1 space",
+    "Console": "Console",
+    "Notizen über Bücher": "Notizen über Bücher",
+    "日本語": "日本語",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀😀": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲": "🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲🌲",
+    "日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日": "日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日"
+  },
+  "sweeps": [
+    {
+      "keeps": "the newest two days whole, and the newest of each hour before them",
+      "days": 7,
+      "minutes": [[14406, 14405, 13021, 13020, 11650, 11581, 11580]],
+      "goes": [[11580]]
+    },
+    {
+      "keeps": "nothing before the days asked for, counted over every note",
+      "days": 1,
+      "minutes": [[14400], [12965, 11525], [11520]],
+      "goes": [[], [11525], [11520]]
+    },
+    {
+      "keeps": "every day a version was kept on, however long ago that was",
+      "days": 7,
+      "minutes": [[576000, 432000, 288000], [144000]],
+      "goes": [[], []]
+    },
+    {
+      "keeps": "all but one day of them when a clock was far ahead once",
+      "days": 2,
+      "minutes": [
+        [1296000001, 1296000000, 14400],
+        [12961, 12960, 11520]
+      ],
+      "goes": [[], [12960, 11520]]
+    },
+    {
+      "keeps": "everything when nothing is too old",
+      "days": 9007199254740991,
+      "minutes": [[14400, 1440], []],
+      "goes": [[], []]
+    }
+  ]
+}
