@@ -53,6 +53,7 @@ export {
   lifeName,
   matchLabel,
   pauseWord,
+  refusedWord,
   relockWord,
   roleName,
   roleWord,

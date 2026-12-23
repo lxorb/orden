@@ -13,7 +13,7 @@ afterEach(() => {
 })
 const BYTES = new Uint8Array([1, 2, 3])
 const ME: Parameters<typeof fileApi>[1] = { ask: (question) => question('t') }
-function worldWith(waiting: FileWaiting[], put: FileApi['put']) {
+function worldWith(waiting: FileWaiting[], put: FileApi['put'], held: object | null = null) {
   const kept = new Map<string, unknown>([['files-waiting', waiting]])
   const sent: string[] = []
   const rows = {
@@ -33,9 +33,9 @@ function worldWith(waiting: FileWaiting[], put: FileApi['put']) {
   }
   const world = {
     rows,
-    exclusive: async <T>(run: (held: null) => Promise<{ change: { meta: [string, unknown][] }; answer: T }>) => {
-      const { change, answer } = await run(null)
-      for (const [key, value] of change.meta) kept.set(key, value)
+    exclusive: async <T>(run: (held: unknown) => Promise<{ change?: { meta: [string, unknown][] }; answer: T }>) => {
+      const { change, answer } = await run(held)
+      for (const [key, value] of change?.meta ?? []) kept.set(key, value)
       return answer
     },
     files: () => Promise.resolve(files),
@@ -63,6 +63,19 @@ describe('an attachment the account will not take now', () => {
     await pushedFiles(world)
     expect(put).toHaveBeenCalledOnce()
     expect(await waitingFiles(rows)).toEqual([{ ...waiting('a'), refused: 'too big' }])
+  })
+  test('for the role is sent once the role allows it', async () => {
+    const vault = { role: 'viewer' }
+    const item = { vault: 'v', attachments: [{ id: 'a-f' }] }
+    const held = { vaults: new Map([['v', { vault }]]), items: new Map([['a', { item }]]) }
+    const refused = [{ ...waiting('a'), refused: 'your role in this vault does not allow that' }]
+    const { world, rows, sent } = worldWith(refused, () => Promise.resolve(), held)
+    await pushedFiles(world)
+    expect(sent).toEqual([])
+    vault.role = 'editor'
+    await pushedFiles(world)
+    expect(sent).toEqual(['a'])
+    expect(await waitingFiles(rows)).toEqual([])
   })
   test.each([403, 413])('that something in the way answers %i for stays queued', async (status) => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>blocked</html>', { status })))

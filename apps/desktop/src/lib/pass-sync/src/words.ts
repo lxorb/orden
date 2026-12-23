@@ -13,6 +13,7 @@ import type {
   WifiSecurity,
 } from '@orden/pass/types'
 import type { LinkRow, MemberState } from '@orden/pass/wire'
+import { NOT_YOUR_ROLE } from './sync'
 import type { FieldRole } from './channel'
 import type { LinkLife } from './link-make'
 import type { Scope, Sort, TypeFilter } from './list'
@@ -92,6 +93,9 @@ export const syncWord = wordOf<PassSyncState, string | null>({
   conflict: 'This account already has a Pass',
   'other-account': 'This Pass belongs to another account',
 })
+export function refusedWord(reason: string): string | null {
+  return reason === NOT_YOUR_ROLE ? `Not uploaded, ${reason}` : syncWord('unsent')
+}
 export function relockWord(after: RelockAfter): string {
   return after === 0 ? 'When Orden closes' : counted(after, 'minute')
 }

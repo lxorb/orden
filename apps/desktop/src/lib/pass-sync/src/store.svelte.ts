@@ -71,6 +71,7 @@ import { SETTINGS_KEY, settingsIn, type LockWay, type PassSettings } from './set
 import { codeOf, confirmedPerson, type Person } from './people'
 import {
   acceptedInvite,
+  type Backfilled,
   confirmedMember,
   emailOf,
   handedOn,
@@ -297,12 +298,11 @@ export class PassStore {
   distrusted(problem: TrustProblem): void {
     this.trustProblem = trustWords(problem)
   }
-  async backfillTrust(): Promise<number> {
-    if (!this.#open) return 0
+  async backfillTrust(): Promise<Backfilled> {
     try {
       return await trustBackfilled(await this.sharing())
     } catch {
-      return 0
+      return { changed: false, whole: false }
     }
   }
   get opened(): AbortSignal {

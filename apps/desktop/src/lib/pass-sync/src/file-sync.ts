@@ -2,6 +2,8 @@ import type { SignIn } from '../../accounts/src/api'
 import { fileApi, FileRefused, type FileApi } from './file-api'
 import { refusedWaiting, settledWaiting, waitingFiles, type FileWaiting } from './file-queue'
 import { readFileParts, type FilePartRow } from './local'
+import { mayEdit } from './share-rules'
+import { NOT_YOUR_ROLE } from './sync'
 import type { SyncWorld } from './sync-world'
 
 export interface WorldFiles {
@@ -33,12 +35,20 @@ async function settled(world: SyncWorld, one: FileWaiting, refused?: string): Pr
     return { change: { meta: [await waiting] }, answer: undefined }
   })
 }
+async function mayNow(world: SyncWorld, one: FileWaiting): Promise<boolean> {
+  if (one.refused !== NOT_YOUR_ROLE) return one.refused === undefined
+  return await world.exclusive((held) => {
+    const item = held?.items.get(one.item)?.item
+    const listed = item?.attachments.some((it) => it.id === one.file) === true
+    return Promise.resolve({ answer: listed && mayEdit(held?.vaults.get(item.vault)?.vault) })
+  })
+}
 export async function pushedFiles(world: SyncWorld): Promise<FilesSent> {
   const files = await world.files?.()
   if (!files) return 'sent'
   let all: FilesSent = 'sent'
   for (const one of await waitingFiles(world.rows)) {
-    if (one.refused !== undefined) continue
+    if (!(await mayNow(world, one))) continue
     try {
       await sentOne(world, files, one)
       await settled(world, one)

@@ -304,11 +304,19 @@ async function backfilledVault(sharing: Sharing, vault: string, box: HeldVault):
   })
   return true
 }
-export async function trustBackfilled(sharing: Sharing): Promise<number> {
-  let done = 0
+export interface Backfilled {
+  changed: boolean
+  whole: boolean
+}
+export async function trustBackfilled(sharing: Sharing): Promise<Backfilled> {
+  const done = { changed: false, whole: true }
   for (const [vault, box] of sharing.held.vaults) {
     if (box.row.pending) continue
-    if (await backfilledVault(sharing, vault, box)) done++
+    try {
+      if (await backfilledVault(sharing, vault, box)) done.changed = true
+    } catch {
+      done.whole = false
+    }
   }
   return done
 }

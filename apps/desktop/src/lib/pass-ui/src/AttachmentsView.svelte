@@ -5,7 +5,7 @@
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { message, prompt } from '../../ui-kit/src/api'
   import { readableSize } from '../../accounts/src/api'
-  import { mayEditItem, pass, passSync, savedAttachment } from '../../pass-sync/src/api'
+  import { mayEditItem, pass, passSync, refusedWord, savedAttachment } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
   const { item }: { item: Item } = $props()
@@ -16,9 +16,14 @@
   $effect(() => {
     if (passSync.state === 'syncing') return
     let current = true
-    void pass.refusedFiles(item.id).then((found) => {
-      if (current) refused = found
-    })
+    pass.refusedFiles(item.id).then(
+      (found) => {
+        if (current) refused = found
+      },
+      (error: unknown) => {
+        if (current) wrong = message(error, 'What was not uploaded could not be read.')
+      },
+    )
     return () => {
       current = false
     }
@@ -85,9 +90,8 @@
           </button>
         {/if}
       </div>
-      {#if refused.has(file.id)}
-        <p class="wrong pass-wrong" role="alert">Not uploaded, {refused.get(file.id)}</p>
-      {/if}
+      {@const reason = refused.get(file.id)}
+      {#if reason}<p class="wrong pass-wrong" role="alert">{refusedWord(reason)}</p>{/if}
     {/each}
     {#if wrong}<p class="wrong pass-wrong" role="alert">{wrong}</p>{/if}
   </section>

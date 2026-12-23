@@ -8,6 +8,7 @@ import { log } from '../../platform/src/api'
 import { attachmentsUnder } from './item-keys'
 import type { Change, ItemRef, ItemRow, VaultRow, VersionRow } from './local'
 import { mayEdit } from './share-rules'
+import { NOT_YOUR_ROLE } from './sync'
 import { replacedMeta, replacedOf, type DeviceRows, type ItemBase } from './synced'
 
 export interface HeldVault {
@@ -266,7 +267,7 @@ export async function keptUnder(id: string, was: Kept, itemKey: Uint8Array<Array
 export function heldVault(held: Held, id: string, may?: (vault: Vault) => boolean): HeldVault {
   const box = held.vaults.get(id)
   if (!box) throw new Error('pass: no such vault')
-  if (may && !may(box.vault)) throw new Error('pass: your role in this vault does not allow that')
+  if (may && !may(box.vault)) throw new Error(NOT_YOUR_ROLE)
   return box
 }
 export function editableItems(held: Held): HeldItem[] {
