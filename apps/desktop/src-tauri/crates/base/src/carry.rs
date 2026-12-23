@@ -51,6 +51,7 @@ pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 pub(crate) fn settled(entry: &Path) {
+    crate::pours::replaced(entry);
     if let Some(folder) = entry.parent() {
         settled_in(folder);
     }

@@ -258,16 +258,16 @@ fn written_over<'a>(
         Was::Read { token: None } => return Ok(Wrote::Changed),
         Was::Read { token: Some(token) } => token,
     };
-    let plain = fs::symlink_metadata(target).is_ok_and(|meta| meta.file_type().is_file());
-    let pourable = plain.then(|| opened_to_pour(target).ok()).flatten();
+    let pourable = opened_to_pour(target);
     let pours = pourable.is_some();
     let opened = pourable.map_or_else(|| opened_file(target), Ok);
     let Some(Seen { file, id, bytes }) = seen(target, token, opened, identity)? else {
         return Ok(Wrote::Changed);
     };
     let still = || names(target, &id, identity);
-    if let Some(body) = bytes.as_deref().filter(|_| pours).and_then(pour) {
-        let in_place = pour_into(target, file, &body, still)?;
+    let old = bytes.as_deref().filter(|_| pours);
+    if let Some((old, body)) = old.and_then(|old| Some((old, pour(old)?))) {
+        let in_place = pour_into(target, file, old, &body, still)?;
         return Ok(if !in_place || still() { Wrote::Landed(None) } else { Wrote::Changed });
     }
     drop(file);
@@ -1235,6 +1235,8 @@ mod tests {
     fn every_save_is_the_same_file() {
         use std::io::{Read as _, Seek as _};
 
+        let data = tempfile::tempdir().expect("a data folder");
+        orden_base::pours::start(data.path(), Box::new(|_, _| Ok(None))).expect("started");
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "Hackathon List.md");
         write_note(target.clone(), "# Hackathon List\n".to_string()).expect("the first save");

@@ -3,13 +3,16 @@ use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager as _};
 
 use orden_base::carry::entries_of;
 use orden_base::clock;
+use orden_base::one_app::DataFolder;
 use orden_base::paths::{
-    cannot, config_dir, folded, kept_folder, lies, made, write_atomically, Place, ORIGIN,
+    self, cannot, config_dir, data_dir, folded, kept_folder, lies, made, space_root, spaces_dir,
+    write_atomically, Place, HIGHLIGHTS, ORIGIN,
 };
+use orden_base::{logs, pours};
 
 const KEEP: usize = 40;
 #[derive(Serialize)]
@@ -25,6 +28,42 @@ pub fn snapshot_note(app: AppHandle, path: String, content: String) -> Result<()
         return Ok(());
     }
     keep_in(&history_root(&app, &path)?, &path, &content)
+}
+const WRITTEN_BY_HAND: [fn(&Path) -> bool; 8] = [
+    paths::is_markdown,
+    paths::is_canvas,
+    paths::is_pages,
+    paths::is_base,
+    paths::is_chat,
+    paths::is_term,
+    paths::is_shortcut,
+    |path| path.to_string_lossy().ends_with(HIGHLIGHTS),
+];
+pub fn finish_pours(app: &AppHandle) {
+    if app.try_state::<DataFolder>().is_some_and(|folder| folder.unheld().is_some()) {
+        return;
+    }
+    let keeper = app.clone();
+    let keep = move |target: &Path, bytes: &[u8]| {
+        let by_hand = WRITTEN_BY_HAND.iter().any(|is| is(target));
+        if let (true, Ok(words)) = (by_hand, std::str::from_utf8(bytes)) {
+            let path = target.to_string_lossy().into_owned();
+            snapshot_note(keeper.clone(), path, words.to_owned())?;
+        }
+        Ok(space_root(&spaces_dir(&keeper)?, target))
+    };
+    let started = data_dir(app).and_then(|data| pours::start(&data, Box::new(keep)));
+    if let Err(error) = started {
+        logs::say(app, "warn", &error);
+    }
+    for own in [config_dir(app), data_dir(app)].into_iter().flatten() {
+        pours::finish(&pours::left_in(&own));
+    }
+    let elsewhere = || pours::finish(&pours::left(|_| true));
+    let spawned = std::thread::Builder::new().name("cut saves".into()).spawn(elsewhere);
+    if let Err(error) = spawned {
+        logs::say(app, "warn", &format!("cut saves wait for their space to be scanned: {error}"));
+    }
 }
 fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
     let mut existing = snapshot_files(dir)?;

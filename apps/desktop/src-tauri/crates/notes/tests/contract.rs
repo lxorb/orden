@@ -306,6 +306,8 @@ fn bytes_a_delete_and_a_bin_over_any_other_file_answer_changed_and_leave_it() {
 #[test]
 fn a_write_over_what_was_read_lands_in_that_file_with_its_line_endings_and_mark() {
     use std::io::{Read as _, Seek as _};
+    let data = tempfile::tempdir().expect("a data folder");
+    orden_base::pours::start(data.path(), Box::new(|_, _| Ok(None))).expect("started");
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
     std::fs::write(&note, "\u{feff}one\r\ntwo\r\n").expect("a note");

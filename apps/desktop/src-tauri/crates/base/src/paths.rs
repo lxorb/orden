@@ -794,10 +794,25 @@ pub fn relative_to(root: &Path, path: &Path) -> String {
     below(root, path).unwrap_or(path).to_string_lossy().replace('\\', "/")
 }
 pub fn opened_file(path: &Path) -> std::io::Result<fs::File> {
+    crate::pours::finish_at(path);
     opened(path, false)
 }
-pub fn opened_to_pour(path: &Path) -> std::io::Result<fs::File> {
-    opened(path, true)
+pub fn opened_to_pour(path: &Path) -> Option<fs::File> {
+    crate::pours::finish_at(path);
+    opened_as_left(path)
+}
+fn opened_whole(path: &Path, limit: usize) -> Option<(fs::File, Vec<u8>)> {
+    crate::pours::finish_at(path);
+    whole_as_left(path, limit)
+}
+fn opened_as_left(path: &Path) -> Option<fs::File> {
+    let plain = fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file());
+    plain.then(|| opened(path, true).ok()).flatten()
+}
+pub(crate) fn whole_as_left(path: &Path, limit: usize) -> Option<(fs::File, Vec<u8>)> {
+    let (mut file, mut bytes) = (opened_as_left(path)?, Vec::new());
+    (&mut file).take(limit as u64 + 1).read_to_end(&mut bytes).ok()?;
+    Some((file, bytes))
 }
 fn opened(path: &Path, pour: bool) -> std::io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
@@ -860,50 +875,53 @@ fn into_place(
     bytes: &[u8],
     pour: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
 ) -> Result<(), String> {
-    let plain = fs::symlink_metadata(target).is_ok_and(|meta| meta.file_type().is_file());
-    let opened = plain.then(|| fs::OpenOptions::new().write(true).open(target).ok()).flatten();
-    let Some(file) = opened else {
+    let Some((file, old)) = opened_whole(target, crate::pours::MOST) else {
         return write_atomically(target, bytes);
     };
-    into_file(target, file, bytes, pour, || true).map(drop)
+    into_file(target, file, &old, bytes, pour, || true).map(drop)
 }
 pub fn pour_into(
     target: &Path,
     file: fs::File,
+    old: &[u8],
     bytes: &[u8],
     still: impl FnOnce() -> bool,
 ) -> Result<bool, String> {
-    let pour = |file: &mut fs::File| {
-        file.rewind()?;
-        poured(file, bytes, cfg!(windows))
-    };
-    into_file(target, file, bytes, pour, still)
+    into_file(target, file, old, bytes, |file| poured(file, bytes, cfg!(windows)), still)
 }
 fn into_file(
     target: &Path,
     mut file: fs::File,
+    old: &[u8],
     bytes: &[u8],
     pour: impl FnOnce(&mut fs::File) -> std::io::Result<()>,
     still: impl FnOnce() -> bool,
 ) -> Result<bool, String> {
-    let copy = staged(target, bytes, false)?;
-    let into = pour(&mut file);
+    let instead = || {
+        let done = replaced(target, bytes, false)?;
+        done.map(|()| false).map_err(|error| cannot("save", target, &error))
+    };
+    let Some(log) = crate::pours::begun(target, old, bytes) else {
+        drop(file);
+        let other = cannot("save", target, &"another file is there now");
+        return if still() { instead() } else { Err(other) };
+    };
+    let Err(error) = file.rewind().and_then(|()| pour(&mut file)) else {
+        drop(file);
+        crate::pours::ended(&log);
+        return Ok(true);
+    };
+    let back = file.rewind().and_then(|()| poured(&mut file, old, true));
     drop(file);
-    match into {
-        Ok(()) => {
-            let _ = fs::remove_file(&copy);
-            Ok(true)
-        }
-        Err(error) if !still() => {
-            let _ = fs::remove_file(&copy);
-            Err(cannot("save", target, &error))
-        }
-        Err(_) => crate::carry::replace(&copy, target)
-            .map(|()| false)
-            .map_err(|error| cannot("save", target, &error)),
+    let saved = if still() { instead() } else { Err(cannot("save", target, &error)) };
+    if back.is_err() && saved.is_err() {
+        crate::pours::waits(log, target);
+    } else {
+        crate::pours::ended(&log);
     }
+    saved
 }
-trait Pourable: Write {
+pub(crate) trait Pourable: Write {
     fn size(&self) -> std::io::Result<u64>;
     fn shrink(&mut self, to: u64) -> std::io::Result<()>;
     fn sync(&mut self) -> std::io::Result<()>;
@@ -919,7 +937,11 @@ impl Pourable for fs::File {
         self.sync_all()
     }
 }
-fn poured(file: &mut impl Pourable, bytes: &[u8], shrink_first: bool) -> std::io::Result<()> {
+pub(crate) fn poured(
+    file: &mut impl Pourable,
+    bytes: &[u8],
+    shrink_first: bool,
+) -> std::io::Result<()> {
     let length = bytes.len() as u64;
     if shrink_first && file.size()? > length {
         file.shrink(length)?;
@@ -931,27 +953,20 @@ fn poured(file: &mut impl Pourable, bytes: &[u8], shrink_first: bool) -> std::io
     file.sync()
 }
 fn written(target: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
-    let temp = staged(target, bytes, private)?;
-    match crate::carry::replace(&temp, target) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            let poured = held_open(&error) && poured_over(target, bytes);
-            let _ = fs::remove_file(&temp);
-            if poured {
-                Ok(())
-            } else {
-                Err(cannot("save", target, &error))
-            }
-        }
-    }
+    let Err(error) = replaced(target, bytes, private)? else { return Ok(()) };
+    let held = held_open(&error).then(|| opened_whole(target, crate::pours::MOST)).flatten();
+    let Some((file, old)) = held else { return Err(cannot("save", target, &error)) };
+    pour_into(target, file, &old, bytes, || true).map(drop)
 }
-fn poured_over(target: &Path, bytes: &[u8]) -> bool {
-    let plain = fs::symlink_metadata(target).is_ok_and(|meta| meta.file_type().is_file());
-    plain
-        && fs::OpenOptions::new()
-            .write(true)
-            .open(target)
-            .is_ok_and(|mut file| poured(&mut file, bytes, true).is_ok())
+pub(crate) fn replaced(
+    target: &Path,
+    bytes: &[u8],
+    private: bool,
+) -> Result<std::io::Result<()>, String> {
+    let temp = staged(target, bytes, private)?;
+    Ok(crate::carry::replace(&temp, target).inspect_err(|_| {
+        let _ = fs::remove_file(&temp);
+    }))
 }
 pub(crate) fn held_open(error: &std::io::Error) -> bool {
     cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
@@ -1849,9 +1864,45 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
         }
     }
+    fn pouring() {
+        static STARTED: std::sync::Once = std::sync::Once::new();
+        STARTED.call_once(|| {
+            let data = std::env::temp_dir().join(format!("orden-pours-{}", std::process::id()));
+            crate::pours::start(&data, Box::new(|_, _| Ok(None))).expect("a folder for the logs");
+        });
+    }
     #[test]
-    fn a_write_that_fails_puts_the_copy_over_the_note() {
+    fn a_torn_note_is_finished_before_anything_reads_it() {
+        pouring();
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let target = dir.path().join("Note.md");
+        let log = crate::pours::begun(&target, b"the old", b"a new text").expect("a log");
+        std::fs::write(&target, "a neold").expect("what the cut left");
+        crate::pours::waits(log, &target);
+        assert_eq!(super::at_most(&target, 64), Ok(Some(b"a new text".to_vec())));
+        assert_eq!(crate::pours::left_in(dir.path()).len(), 0);
+    }
+    #[test]
+    fn a_file_that_lands_whole_ends_the_log_of_its_path() {
+        pouring();
+        let lands: [fn(&Path) -> bool; 2] = [
+            |target| write_atomically(target, b"a neold").is_ok(),
+            |target| super::made_new(target, b"a neold") == Ok(true),
+        ];
+        for land in lands {
+            let dir = tempfile::tempdir().expect("a temp folder");
+            let target = dir.path().join("Note.md");
+            let log = crate::pours::begun(&target, b"the old", b"a new text").expect("a log");
+            crate::pours::waits(log.clone(), &target);
+            assert!(land(&target));
+            assert!(!log.exists());
+            assert_eq!(super::at_most(&target, 64), Ok(Some(b"a neold".to_vec())));
+        }
+    }
+    #[test]
+    fn a_write_that_fails_replaces_the_note_whole() {
         use std::io::Write as _;
+        pouring();
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("Note.md");
         std::fs::write(&target, "a first, longer version").expect("the old text");
@@ -1859,26 +1910,34 @@ mod tests {
             file.write_all(b"sec")?;
             Err(std::io::Error::other("the file is mapped"))
         })
-        .expect("the copy put over the note");
+        .expect("the note replaced");
         assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
         assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
     }
     #[test]
-    fn a_failed_pour_puts_its_copy_over_the_note_only_while_the_path_names_the_file() {
+    fn a_failed_pour_replaces_the_note_only_while_the_path_names_the_file() {
         use std::io::Write as _;
+        pouring();
         let dir = tempfile::tempdir().expect("a temp folder");
-        let target = dir.path().join("Note.md");
-        std::fs::write(&target, "a first, longer version").expect("the old text");
+        let (target, moved) = (dir.path().join("Note.md"), dir.path().join("Title.md"));
+        let old = b"a first, longer version";
+        std::fs::write(&target, old).expect("the old text");
         let pour = |file: &mut std::fs::File| {
             file.write_all(b"sec")?;
             Err(std::io::Error::other("the file is mapped"))
         };
         let open = || std::fs::OpenOptions::new().write(true).open(&target).expect("the note");
-        assert!(super::into_file(&target, open(), b"second", pour, || false).is_err());
-        assert_ne!(std::fs::read_to_string(&target).expect("the note"), "second");
-        assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
-        assert_eq!(super::into_file(&target, open(), b"second", pour, || true), Ok(false));
+        let renamed = || {
+            std::fs::rename(&target, &moved).expect("the note renamed");
+            false
+        };
+        assert!(super::into_file(&target, open(), old, b"second", pour, renamed).is_err());
+        assert_eq!(std::fs::read(&moved).expect("the renamed note"), old);
+        assert!(!target.exists() && !crate::pours::log_at(&target).exists());
+        std::fs::rename(&moved, &target).expect("the name back");
+        assert_eq!(super::into_file(&target, open(), old, b"second", pour, || true), Ok(false));
         assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
+        assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
     }
     #[cfg(unix)]
     #[test]
@@ -1901,34 +1960,44 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn a_copy_that_cannot_be_put_over_the_note_stays_beside_it() {
+    fn a_save_that_fails_leaves_the_old_text_or_a_log_that_brings_the_new_one() {
+        use std::io::Write as _;
         use std::os::unix::fs::PermissionsExt as _;
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = dir.path().join("Note.md");
-        std::fs::write(&target, "old").expect("the old text");
-        let folder = |mode| {
-            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode))
-                .expect("the folder's mode");
-        };
-        let saved = super::into_place(&target, b"second", |_| {
-            folder(0o555);
-            Err(std::io::Error::other("the file is mapped"))
-        });
-        folder(0o755);
-        assert!(saved.is_err());
-        assert_eq!(std::fs::read_to_string(&target).expect("the note"), "old");
-        let copies: Vec<_> = std::fs::read_dir(dir.path())
-            .expect("the folder")
-            .map(|one| one.expect("an entry").path())
-            .filter(|one| *one != target)
-            .collect();
-        assert_eq!(copies.len(), 1);
-        assert_eq!(std::fs::read(&copies[0]).expect("the copy"), b"second");
+        pouring();
+        let table = [(true, "old", 0, "old"), (false, "sed", 1, "second")];
+        for (writable, after, logs, finished) in table {
+            let dir = tempfile::tempdir().expect("a temp folder");
+            let target = dir.path().join("Note.md");
+            std::fs::write(&target, "old").expect("the old text");
+            let may = |mode| {
+                std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode))
+                    .expect("the mode");
+            };
+            let left = || crate::pours::left_in(dir.path());
+            let mut options = std::fs::OpenOptions::new();
+            let file = options.read(true).write(writable).open(&target).expect("the note");
+            let pour = |_: &mut std::fs::File| {
+                assert!(crate::pours::log_at(&target).exists(), "poured without a log");
+                may(0o555);
+                std::fs::OpenOptions::new().write(true).open(&target)?.write_all(b"se")?;
+                Err(std::io::Error::other("the file is mapped"))
+            };
+            let saved = super::into_file(&target, file, b"old", b"second", pour, || true);
+            may(0o755);
+            assert!(saved.is_err());
+            assert_eq!(std::fs::read_to_string(&target).expect("the note"), after);
+            assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
+            assert_eq!(left().len(), logs);
+            crate::pours::finish(&left());
+            assert_eq!(std::fs::read_to_string(&target).expect("the note"), finished);
+            assert_eq!(left().len(), 0);
+        }
     }
     #[test]
     fn an_in_place_write_keeps_the_file() {
         use std::io::{Read as _, Seek as _};
 
+        pouring();
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("Note.md");
         super::write_in_place(&target, b"a first, longer version").expect("the first write");
@@ -1974,6 +2043,7 @@ mod tests {
     fn a_write_lands_past_a_reader_that_holds_the_file_without_sharing_its_deletion() {
         use std::os::windows::fs::OpenOptionsExt as _;
 
+        pouring();
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("automation.json");
         std::fs::write(&target, b"{\"port\":0,\"secret\":\"long enough\"}")

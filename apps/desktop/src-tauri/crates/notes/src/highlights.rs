@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
-use orden_base::paths::{cannot, highlights_of, in_spaces, is_pdf, unless_missing, write_in_place};
+use orden_base::paths::{
+    cannot, highlights_of, in_spaces, is_pdf, opened_file, unless_missing, write_in_place,
+};
 use orden_base::trees::trees_of;
 
 const LIMIT: u64 = 8 * 1024 * 1024;
@@ -20,7 +22,7 @@ fn read_sidecar(target: &Path) -> Result<String, String> {
         }
         Ok(_) => {}
     }
-    fs::read_to_string(target).or_else(|error| {
+    opened_file(target).and_then(std::io::read_to_string).or_else(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             Ok(String::new())
         } else {

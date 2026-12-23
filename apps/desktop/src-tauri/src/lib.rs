@@ -600,13 +600,14 @@ pub fn run_on(builder: tauri::Builder<Engine>, #[cfg(desktop)] claim: one_app::C
     });
     #[cfg(not(desktop))]
     let builder = builder.setup(|app| ready(app, None));
-    builder
-        .build(context)
-        .unwrap_or_else(|error| {
-            eprintln!("Orden could not start: {error}");
-            std::process::exit(1);
-        })
-        .run(on_event);
+    let app = builder.build(context).unwrap_or_else(|error| {
+        eprintln!("Orden could not start: {error}");
+        std::process::exit(1);
+    });
+    #[cfg(desktop)]
+    paths::decide_spaces(app.handle());
+    orden_notes::history::finish_pours(app.handle());
+    app.run(on_event);
 }
 fn pages_that_end(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
     #[cfg(desktop)]
@@ -785,7 +786,6 @@ fn first_of_all(handle: &tauri::AppHandle) {
         let app = handle.clone();
         tauri_runtime_cef::hear_session_end(move || lifecycle::quit_as_the_system_asks(&app));
     }
-    paths::decide_spaces(handle);
     if let Ok(config) = paths::config_dir(handle) {
         let _ = std::fs::remove_file(config.join("dns.json"));
     }

@@ -21,6 +21,7 @@ use crate::aside::restored_in;
 use crate::tree::MAX_ENTRIES;
 use known::Seen;
 use orden_base::paths::{a_space, cannot, folded, in_spaces, openable, same_path, spaces_dir};
+use orden_base::pours;
 use walk::Walked;
 use watching::{armed, Heard, Root, Said, Watch, MOST_CHANGES};
 
@@ -233,6 +234,15 @@ async fn put_back_and_scanned(
     listing: Channel<Listing>,
 ) -> Result<(), String> {
     let root = off_the_runtime(judged).await?;
+    let given = root.given.clone();
+    let left = off_the_runtime(move || pours::left_in(&given)).await;
+    if !left.is_empty() {
+        let finished = move || {
+            pours::finish(&left);
+            Ok(())
+        };
+        trees.clone().held_off(finished).await?;
+    }
     restored_in(root.real.clone(), trees).await?;
     off_the_runtime(move || scanned(&root, &listing)).await
 }
