@@ -88,7 +88,8 @@ def live(browser) -> None:
         other.evaluate(f"() => {{ const ws = window.ordenApp.workspace; return {call} }}")
         DRIVE.wait_for(reader, script, f"what the other device did: {call}", 60)
         said = json.dumps(json.dumps([[f"/Live/{name}"], f"/Live/{name}"], separators=(",", ":")))
-        DRIVE.waited(reader, f"{HELD} === {said}", f"{name} still chosen and focused after {call}", 5)
+        if not DRIVE.waited(reader, f"{HELD} === {said}", f"{name} still chosen and focused after {call}", 5):
+            harness.say(f"chosen and focused instead: {reader.evaluate(HELD)}")
     changed("ws.rename('/Live/Note 05.md', 'Zed 05.md')", "window.ordenApp.workspace.entryAt('/Live/Zed 05.md')", "Note 35.md")
     now = row(reader, "Note 35.md").bounding_box()["y"]
     DRIVE.check(abs(now - top) <= 1, f"the row in view moved from {top} to {now} when one above the view was renamed")

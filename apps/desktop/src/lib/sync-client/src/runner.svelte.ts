@@ -967,11 +967,11 @@ class Runner {
   }
   private readonly telling: Telling = {
     holdingWrites: (from, run, stalled) => workspace().holdingWrites(from, run, stalled),
+    shows: (from, to) => workspace().showsMove(from, to),
     moved: async (from, to, kind) => {
       this.own.add(`moved:${from}`)
       try {
         await workspace().fileMoved(from, to, kind)
-        workspace().heardMove(from, to)
         await workspace().undoneMoved(from, to)
       } finally {
         this.own.delete(`moved:${from}`)

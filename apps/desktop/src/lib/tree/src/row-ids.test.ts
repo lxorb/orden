@@ -23,9 +23,10 @@ describe('a row id', () => {
   test('takes the place of a row the new path had', () => {
     const ids = new RowIds()
     const moving = ids.idOf('/s/a.md')
-    ids.idOf('/s/b.md')
+    const there = ids.idOf('/s/b.md')
     ids.moved('/s/a.md', '/s/b.md')
     expect(ids.peek('/s/b.md')).toBe(moving)
+    expect([ids.pathOf(moving), ids.pathOf(there)]).toEqual(['/s/b.md', undefined])
   })
   test('goes with a delete, and the path comes back as another row', () => {
     const ids = new RowIds()
