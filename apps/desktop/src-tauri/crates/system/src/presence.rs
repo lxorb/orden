@@ -11,6 +11,10 @@ pub fn input_idle() -> Option<Input> {
     platform::system_input()
 }
 #[tauri::command]
+pub async fn window_in_front(window: tauri::Window) -> bool {
+    orden_base::lane::off_the_runtime(move || orden_base::labels::in_front(&window)).await
+}
+#[tauri::command]
 pub async fn device_name() -> Option<String> {
     orden_base::lane::off_the_runtime(|| -> Option<String> {
         platform::computer_name().and_then(|name| shown(&name, LONGEST))

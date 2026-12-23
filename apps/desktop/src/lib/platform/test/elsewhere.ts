@@ -345,6 +345,7 @@ export const ELSEWHERE: readonly string[] = [
   'web_zoom',
   'window_frame',
   'window_fullscreen',
+  'window_in_front',
   'window_is_fullscreen',
   'window_move_resize',
   'working_scan',
