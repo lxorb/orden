@@ -8,9 +8,9 @@ export interface Status {
   until: number | null
 }
 export type Presence = 'active' | 'away' | 'offline'
-const AVAILABILITIES = ['online', 'away', 'dnd', 'offline'] as const
+export const AVAILABILITIES = ['online', 'away', 'dnd', 'offline'] as const
 export type Availability = (typeof AVAILABILITIES)[number]
-export const availabilityIn = (value: unknown): Availability => AVAILABILITIES.find((one) => one === value) ?? 'online'
+const availabilityIn = (value: unknown): Availability => AVAILABILITIES.find((one) => one === value) ?? 'online'
 export interface ProfileRow {
   id: string
   email: string

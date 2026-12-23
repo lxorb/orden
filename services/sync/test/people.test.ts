@@ -198,6 +198,27 @@ describe('the routes', () => {
     await bare(owner)
     expect(hashes('unused_blobs')).toEqual([s, l].sort())
   })
+  test('two changes of one face at once give back every face but the last', async () => {
+    await face(member)
+    const [two, three] = [await upload(member, 'face two'), await upload(member, 'face three')]
+    let second: ReturnType<typeof wear> | undefined
+    env.justBefore(/update users set avatar/, () => {
+      second = wear(member, two, two)
+    })
+    await wear(member, three, three)
+    await second
+    const [me] = await seen(member, [await idOf(member)])
+    const [left, ...others] = hashes('blobs')
+    expect(others).toEqual([])
+    expect(me?.avatar).toEqual({ s: left, l: left })
+  })
+  test('an older app’s switch changes the availability of that moment', async () => {
+    env.justBefore(/availability = coalesce/, () => {
+      env.db.prepare("update users set availability = 'offline' where email = ?").run(MEMBER)
+    })
+    await write(member, { status: { emoji: '', text: '', until: null, quiet: true } })
+    expect((await call(env, '/v1/me', { token: member })).json.user).toMatchObject({ availability: 'offline' })
+  })
   test('a face that is not WebP or JPEG, or not this account’s, is refused', async () => {
     const webp = await upload(member, 'webp bytes')
     const png = await upload(member, 'png bytes', 'image/png')

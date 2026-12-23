@@ -11,15 +11,15 @@ import {
   now,
   objectBody,
   readBody,
+  RESTAMP,
   type User,
 } from '../../../sync-server/src/api'
 import { atLeast, spaceOf } from '../spaces/space'
-import { noteUnusedBy } from '../unused'
-import { letGo } from '../used'
-import { type Avatar, avatarIn } from './avatar'
+import { RIGHT_AFTER, sweepUnused } from '../unused'
+import type { Avatar } from './avatar'
 import {
+  AVAILABILITIES,
   availabilityAfter,
-  availabilityIn,
   AVATAR_BYTES,
   presentOwnProfile,
   presentProfile,
@@ -60,18 +60,20 @@ people.put('/me/profile', async (context) => {
   if (!fields) return context.json({ error: NOT_AN_OBJECT }, 400)
   const read = profileChanges(fields)
   if ('problem' in read) return context.json({ error: read.problem }, 400)
-  const { bio, zone, status } = read.changes
-  const was = availabilityIn((await ownProfile(context.env, user.id))?.availability)
-  const availability = availabilityAfter(was, read.changes)
+  const { bio, zone, status, ...chosen } = read.changes
+  const after = AVAILABILITIES.map((was) => [was, availabilityAfter(was, chosen)] as const)
   const changed = Object.entries({
-    bio,
-    zone,
-    status: status ? JSON.stringify(status) : status,
-    availability: availability === was ? undefined : availability,
+    'bio = ?': bio,
+    'zone = ?': zone,
+    'status = ?': status ? JSON.stringify(status) : status,
+    "availability = coalesce(json_extract(?, '$.' || availability), availability)": after.some(
+      ([was, is]) => was !== is,
+    )
+      ? JSON.stringify(Object.fromEntries(after))
+      : undefined,
   }).filter(([, value]) => value !== undefined)
   if (changed.length) {
-    const sets = changed.map(([column]) => `${column} = ?`).join(', ')
-    await context.env.DB.prepare(`update users set ${sets} where id = ?`)
+    await context.env.DB.prepare(`update users set ${changed.map(([set]) => set).join(', ')} where id = ?`)
       .bind(...changed.map(([, value]) => value), user.id)
       .run()
     await profileTold(context.env, user)
@@ -136,15 +138,18 @@ people.put('/spaces/:id/nick', atLeast('read'), async (context) => {
   return context.json({ nick: nick || null })
 })
 async function wear(env: Env, user: User, face: Avatar | null): Promise<void> {
-  const worn = avatarIn((await ownProfile(env, user.id))?.avatar ?? null)
-  await env.DB.prepare('update users set avatar = ? where id = ?')
-    .bind(face && JSON.stringify(face), user.id)
-    .run()
-  for (const hash of new Set(worn && [worn.s, worn.l])) {
-    if (hash === face?.s || hash === face?.l) continue
-    if (!(await letGo(env, user.id, hash, true))) await noteUnusedBy(env, user.id, [hash], now()).run()
-  }
+  const since = now()
+  await env.DB.batch([
+    env.DB.prepare(
+      `insert into unused_blobs (user_id, hash, since)
+         select b.user_id, b.hash, ?2 from users u join blobs b on b.user_id = u.id
+          where u.id = ?1 and b.hash in (json_extract(u.avatar, '$.s'), json_extract(u.avatar, '$.l'))
+            and b.hash not in (?3, ?4) ${RESTAMP}`,
+    ).bind(user.id, since, face?.s ?? '', face?.l ?? ''),
+    env.DB.prepare('update users set avatar = ? where id = ?').bind(face && JSON.stringify(face), user.id),
+  ])
   await profileTold(env, user)
+  await sweepUnused(env, RIGHT_AFTER, since, { user: user.id, since })
 }
 async function own(env: Env, user: User) {
   const row = await ownProfile(env, user.id)
