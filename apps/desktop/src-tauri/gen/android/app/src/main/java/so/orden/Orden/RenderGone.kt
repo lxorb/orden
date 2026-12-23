@@ -3,7 +3,6 @@ package so.orden.Orden
 import android.app.Activity
 import android.os.SystemClock
 import android.util.Log
-import android.view.ViewGroup
 import android.webkit.WebView
 
 object RenderGone {
@@ -26,8 +25,6 @@ object RenderGone {
       return false
     }
     Log.w("Orden", "the page's render process is gone; the page is drawn again")
-    (view.parent as? ViewGroup)?.removeView(view)
-    view.destroy()
     activity.recreate()
     return true
   }
