@@ -209,7 +209,7 @@ describe('the engine over a space Orden keeps', () => {
     await webInvoke('rename_note', { from: '/internal-s/Work/Plan.md', to: '/internal-s/Ham.md' })
     await settled()
     expect(await hits('ham')).toEqual([`${root}\\Ham.md`])
-    expect(await searchInternal('C:\\Elsewhere', parseQuery('ham'), [], 5, () => undefined, [])).toBe(false)
+    expect(await searchInternal('C:\\Elsewhere', parseQuery('ham'), [], 5, () => undefined, [])).toBeNull()
   })
   test("keeps the space's inbox as a document only its store holds: carried, never listed or walked", async () => {
     const { watchFolders } = await import('../../../sync-client/src/watching')

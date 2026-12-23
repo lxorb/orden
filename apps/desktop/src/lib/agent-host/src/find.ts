@@ -1,7 +1,7 @@
 import type { AgentAnswer } from '../../automation/src/api'
 import { seen } from '../../reader-verbs/src/api'
 import type { Hit } from '@orden/scan/search/match'
-import { parseQuery } from '@orden/scan/search/query'
+import { type Ended, endedAs, parseQuery, UNFINISHED } from '@orden/scan/search/query'
 import { searchSpace } from '../../search/src/api'
 import { notePath, relativeTo } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -18,6 +18,7 @@ import {
   placeFor,
   placeOf,
   reachable,
+  Refused,
   sharedSource,
 } from '../../agent-verbs/src/api'
 import { indexOf } from './links'
@@ -39,10 +40,10 @@ function rowOf(place: Place, hit: Hit): Row {
     text: hit.text.trim().slice(0, LONGEST),
   }
 }
-async function hitsIn(place: Place, query: string, most: number): Promise<Row[]> {
+async function hitsIn(place: Place, query: string, most: number): Promise<{ found: Row[]; ended: Ended }> {
   const found: Row[] = []
   const root = place.space.root
-  await searchSpace(
+  const ended = await searchSpace(
     root,
     parseQuery(query),
     [],
@@ -54,7 +55,7 @@ async function hitsIn(place: Place, query: string, most: number): Promise<Row[]>
     },
     workspace.leftOutOf(root),
   )
-  return found
+  return { found, ended }
 }
 export async function searchNotes(call: Call): Promise<AgentAnswer> {
   const query = short('query', need(call, 'query'))
@@ -64,15 +65,20 @@ export async function searchNotes(call: Call): Promise<AgentAnswer> {
     named === null
       ? reachable(call).map((space) => ({ space, open: space.id === workspace.activeSpace?.id }))
       : [placeFor(call, named)]
-  const rows: Row[] = []
+  const rows: (Row | string)[] = []
   let marked: string | null = null
+  let end: Ended = 'whole'
   for (const place of places) {
     if (rows.length >= most) break
-    const found = await hitsIn(place, query, most - rows.length)
+    const { found, ended } = await hitsIn(place, query, most - rows.length)
     rows.push(...found)
+    end = endedAs(end, ended)
     if (found.length) marked ??= sharedSource(place)
   }
-  return done(rows, marked)
+  const unfinished = UNFINISHED[end]
+  if (unfinished === null) return done(rows, marked)
+  if (!rows.length) throw new Refused(end === 'slow' ? 'bad_arguments' : 'failed', unfinished)
+  return done([...rows, unfinished], marked)
 }
 export async function listBacklinks(call: Call): Promise<AgentAnswer> {
   const place = placeOf(call)

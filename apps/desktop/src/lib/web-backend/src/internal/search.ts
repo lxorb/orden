@@ -1,6 +1,6 @@
 import type { FuzzyHit } from '@orden/scan/search/fuzzy'
 import type { Hit } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import type { Ended, Query } from '@orden/scan/search/query'
 import type { Warmth } from '@orden/scan/search/warmth'
 import { joinPath } from '../../../platform/src/api'
 import { type Mounted, mountOf } from './roots'
@@ -37,16 +37,16 @@ export async function searchInternal(
   limit: number,
   onFound: (found: { hits: Hit[]; loose: FuzzyHit[] }) => void,
   excluded: readonly string[],
-): Promise<boolean> {
+): Promise<Ended | null> {
   const at = addressOf(root)
-  if (!at) return false
+  if (!at) return null
   await follow(at.mount)
   const out = <T extends { path: string }>(hit: T): T => {
     const inside = hit.path.startsWith(`${at.mount.web}/`) ? hit.path.slice(at.mount.web.length + 1) : ''
     return inside ? { ...hit, path: joinPath(at.mount.root, inside) } : hit
   }
   const { searchRows } = await import('../web/search')
-  await searchRows(
+  return searchRows(
     at.web,
     query,
     terms,
@@ -56,7 +56,6 @@ export async function searchInternal(
     },
     excluded,
   )
-  return true
 }
 export async function warmInternal(root: string): Promise<Warmth | null> {
   const at = addressOf(root)

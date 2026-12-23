@@ -20,7 +20,7 @@ let shown: ReturnType<typeof mount> | undefined
 afterEach(() => {
   if (shown) void unmount(shown)
   target?.remove()
-  search.found = []
+  search.clear()
   vi.restoreAllMocks()
 })
 function panel(): HTMLElement {
@@ -36,6 +36,22 @@ test('a paper found on more than one page shows a row for each page', () => {
   flushSync()
   const rows = [...into.querySelectorAll('.orden-row-meta')].map((row) => row.textContent)
   expect(rows).toEqual(['Page 1', 'Page 2'])
+})
+test.each([
+  ['whole' as const, [], ['Nothing found']],
+  ['whole' as const, [page(1)], []],
+  ['unread' as const, [], ['That file could not be read']],
+  ['unread' as const, [page(1)], []],
+  ['slow' as const, [], ['Pattern too slow to search']],
+  ['slow' as const, [page(1)], ['Pattern too slow to search']],
+])('a search that ended %s says so', (ended, found, words) => {
+  const into = panel()
+  search.text = '/(a+)+b/'
+  search.ended = ended
+  search.found = found
+  flushSync()
+  expect([...into.querySelectorAll('.empty-text')].map((one) => one.textContent)).toEqual(words)
+  expect(into.querySelectorAll('.hit')).toHaveLength(found.length)
 })
 test('ticking a task in the results names the task it showed, so a note edited since ticks that task or none', async () => {
   const ticks = vi.spyOn(workspace, 'toggleTaskAt').mockResolvedValue(false)

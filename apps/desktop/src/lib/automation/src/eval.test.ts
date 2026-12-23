@@ -6,6 +6,7 @@ vi.mock('../../platform/src/tauri', () => ({ invoke: () => Promise.resolve(null)
 vi.mock('../../workspace/src/api', () => ({ workspace: {} }))
 const panel = {
   running: false,
+  ended: 'whole' as const,
   hits: [],
   ordering: { sort: 'relevance' as const, descending: false },
   ask: () => undefined,

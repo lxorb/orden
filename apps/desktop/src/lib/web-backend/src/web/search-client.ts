@@ -1,14 +1,15 @@
 import type { Found } from '@orden/scan/search/walk'
 import { type Answer, type Ask, isAnswer, type Warm } from './search-protocol'
 import type { Warmth } from '@orden/scan/search/warmth'
-import type { Query } from '@orden/scan/search/query'
+import { type Ended, endedAs, type Query } from '@orden/scan/search/query'
 
 const STALLED = 3000
 let worker: Worker | null = null
 interface Waiting {
   ask: Ask
   onFound: (found: Found) => void
-  done: () => void
+  done: (ended: Ended) => void
+  ended: Ended
   shown: Set<string>
   given: number
 }
@@ -36,7 +37,7 @@ function open(): Worker | null {
     if (isAnswer(event.data)) answer(event.data)
   }
   made.onerror = () => {
-    for (const one of waiting.values()) one.done()
+    for (const one of waiting.values()) one.done(endedAs(one.ended, 'unread'))
     waiting.clear()
     worker?.terminate()
     worker = null
@@ -59,7 +60,7 @@ function answer(message: Answer) {
   if (message.kind === 'done') {
     if (at?.id === message.id) at = null
     waiting.delete(message.id)
-    one.done()
+    one.done(endedAs(one.ended, message.ended))
     return
   }
   const hits = message.hits.filter((hit) => !one.shown.has(hit.path)).slice(0, Math.max(0, one.ask.limit - one.given))
@@ -86,20 +87,19 @@ function startOver() {
   worker = null
   const running = open()
   if (!running) {
-    for (const one of again) one.done()
+    for (const one of again) one.done('slow')
     return
   }
   if (warmed !== null) running.postMessage({ kind: 'warm', root: warmed } satisfies Warm)
   heard = Date.now()
   for (const one of again) {
-    const skipped = stuck?.id === one.ask.id ? [stuck.relative] : []
-    const ask: Ask = {
-      ...one.ask,
-      id: ++asked,
-      excluded: [...one.ask.excluded, ...skipped],
+    const next: Waiting = { ...one, ask: { ...one.ask, id: ++asked } }
+    if (stuck?.id === one.ask.id) {
+      next.ask.excluded = [...one.ask.excluded, stuck.relative]
+      next.ended = 'slow'
     }
-    waiting.set(ask.id, { ...one, ask })
-    running.postMessage(ask)
+    waiting.set(next.ask.id, next)
+    running.postMessage(next.ask)
   }
 }
 export function searchInWorker(
@@ -109,17 +109,17 @@ export function searchInWorker(
   limit: number,
   onFound: (found: Found) => void,
   excluded: readonly string[] = [],
-): Promise<void> {
+): Promise<Ended> {
   const id = ++asked
-  return new Promise<void>((resolve) => {
+  return new Promise<Ended>((resolve) => {
     const running = open()
     if (!running) {
-      resolve()
+      resolve('unread')
       return
     }
     if (!waiting.size) heard = Date.now()
     const ask: Ask = { kind: 'ask', id, root, query, terms, limit, excluded: [...excluded] }
-    waiting.set(id, { ask, onFound, done: resolve, shown: new Set(), given: 0 })
+    waiting.set(id, { ask, onFound, done: resolve, ended: 'whole', shown: new Set(), given: 0 })
     running.postMessage(ask)
     watch()
   })

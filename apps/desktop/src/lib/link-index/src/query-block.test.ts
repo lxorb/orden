@@ -2,14 +2,16 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { providePort } from '@orden/contracts'
 import { serveLinks } from './services'
 import type { Hit } from '@orden/scan/search/match'
+import type { Ended } from '@orden/scan/search/query'
 
 const asked: { query: unknown; excluded: unknown }[] = []
 let answering: Hit[] = []
+let ended: Ended = 'whole'
 serveLinks({
   search: (_root, query, _terms, _limit, onFound, excluded) => {
     asked.push({ query, excluded })
     onFound({ hits: answering })
-    return Promise.resolve()
+    return Promise.resolve(ended)
   },
 })
 providePort('workspace.notes', {
@@ -34,6 +36,7 @@ const answered = (code: string) => queryRowsHtml(code, 'Nothing found')
 beforeEach(() => {
   asked.length = 0
   answering = []
+  ended = 'whole'
 })
 describe('what a fence answers with', () => {
   test('is the search panel s rows, a word over each note', async () => {
@@ -48,6 +51,13 @@ describe('what a fence answers with', () => {
   })
   test('and says so plainly when there is nothing', async () => {
     expect(await answered('plan')).toContain('Nothing found')
+  })
+  test('and says that a search ended slow, with rows or without', async () => {
+    ended = 'slow'
+    const none = '<p class="orden-query-none">Pattern too slow to search</p>'
+    expect(await answered('plan')).toBe(`<div class="orden-query">${none}</div>`)
+    answering = [hit()]
+    expect(await answered('plan')).toContain(`${none}<p class="orden-section">`)
   })
   test('and nothing at all for a fence with no query in it', async () => {
     expect(await answered('   \n  ')).toBeNull()

@@ -1,5 +1,6 @@
 import { indexed } from '@orden/scan/indexed'
 import type { SearchNote } from '@orden/scan/search/match'
+import { endedAs } from '@orden/scan/search/query'
 import { walkSearch } from '@orden/scan/search/walk'
 import type { FoundHit, FoundLoose, IndexItem, SearchAnswer, SearchRequest } from '@orden/scan/wire'
 import { type Env, keptFrom, sha256 } from '../../../sync-server/src/api'
@@ -102,7 +103,7 @@ export async function searchPage(env: Env, spaceId: string, request: SearchReque
   const hits: FoundHit[] = []
   const loose: FoundLoose[] = []
   let answered = 0
-  await walkSearch(
+  const ended = await walkSearch(
     (visit) => {
       for (const note of notes) {
         if (hits.length >= MOST_HITS || !visit(note)) break
@@ -119,5 +120,10 @@ export async function searchPage(env: Env, spaceId: string, request: SearchReque
     },
     request.excluded ?? [],
   )
-  return { hits, loose, after: answered < read.length ? (read[answered - 1]?.row.id ?? null) : after }
+  return {
+    hits,
+    loose,
+    after: answered < read.length ? (read[answered - 1]?.row.id ?? null) : after,
+    ended: endedAs(ended, read.length < through ? 'unread' : 'whole'),
+  }
 }

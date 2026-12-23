@@ -3801,7 +3801,8 @@ describe('the words of the paper a notebook holds', () => {
   const hits = async (root: string) => {
     const { searchPapers } = await papers()
     const { parseQuery } = await import('@orden/scan/search/query')
-    return searchPapers(root, parseQuery('entropy'), 20).map((hit) => hit.path)
+    const { Matcher } = await import('@orden/scan/search/match')
+    return searchPapers(root, new Matcher(parseQuery('entropy')), 20).map((hit) => hit.path)
   }
   const settled = () => new Promise((done) => setTimeout(done, 0))
   beforeEach(async () => {

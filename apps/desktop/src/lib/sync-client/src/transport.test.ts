@@ -184,7 +184,7 @@ describe('what a browser asks about the notes it keeps no words of (#1126)', () 
   test('reads the answers', async () => {
     const items = [{ id: 'n1', refused: 'gone' }]
     expect(await over(() => json({ items })).index(SPACE, ['n1'])).toEqual(items)
-    const page = { hits: [], loose: [], after: null }
+    const page = { hits: [], loose: [], after: null, ended: 'whole' }
     expect(await over(() => json(page)).search(SPACE, request)).toEqual(page)
   })
   test('an account with no such route is one from before them: missing', async () => {

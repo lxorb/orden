@@ -3,7 +3,7 @@ import type { LinkKind } from '@orden/markdown/links'
 import type { ScannedNote } from './scan-note'
 import type { FuzzyHit } from './search/fuzzy'
 import type { Hit, Range } from './search/match'
-import type { Query, Unit } from './search/query'
+import { type Ended, isEnded, type Query, type Unit } from './search/query'
 
 const INDEX_BATCH = 200
 const MOST_SKIPPED = 5000
@@ -29,6 +29,7 @@ export interface SearchAnswer {
   hits: FoundHit[]
   loose: FoundLoose[]
   after: string | null
+  ended: Ended
 }
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -205,5 +206,6 @@ export function searchAnswerOf(value: unknown): SearchAnswer | null {
   if (!isRecord(value) || !(value.after === null || isText(value.after))) return null
   if (!Array.isArray(value.hits) || !value.hits.every(isHit)) return null
   if (!Array.isArray(value.loose) || !value.loose.every(isLoose)) return null
-  return { hits: value.hits, loose: value.loose, after: value.after }
+  const ended = isEnded(value.ended) ? value.ended : 'whole'
+  return { hits: value.hits, loose: value.loose, after: value.after, ended }
 }

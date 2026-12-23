@@ -135,7 +135,7 @@ serveLinks({
         ),
       )
     onFound({ hits })
-    return Promise.resolve()
+    return Promise.resolve(matcher.ended)
   },
 })
 const { changeText } = await import('../src/lib/file-writes/src/api')

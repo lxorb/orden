@@ -212,7 +212,7 @@ describe('asking the space', () => {
         })
       }
       onFound({ hits, loose: [] })
-      return Promise.resolve()
+      return Promise.resolve('whole')
     }
     const space: Space = {
       root: '/s',
@@ -265,7 +265,7 @@ describe('asking the space', () => {
       return new Promise((resolve) => {
         arrive = () => {
           onFound({ hits: [hit('/s/Late.md', 0, 'wind')], loose: [] })
-          resolve()
+          resolve('whole')
         }
       })
     }

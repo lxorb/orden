@@ -187,16 +187,19 @@ fn listed(root: &Path, rel: &Path) -> Result<Vec<Walked>, String> {
 pub struct SpaceFiles {
     pub files: Vec<Found>,
     pub links: Vec<PathBuf>,
+    pub unread: bool,
 }
 pub fn space_files(root: &Path) -> Result<SpaceFiles, String> {
-    let (mut files, mut links) = (Vec::new(), Vec::new());
+    let (mut files, mut links, mut unread) = (Vec::new(), Vec::new(), false);
     let mut left = usize::MAX;
     walk_listing(root, listed(root, Path::new(""))?, &mut left, &mut |walked| match walked {
-        Walked::Entry(one) if !one.dir && !carried(&one.rel) => files.push(one),
+        Walked::Entry(one) if carried(&one.rel) => {}
+        Walked::Entry(one) if one.dir => unread |= one.unlisted,
+        Walked::Entry(one) => files.push(one),
         Walked::Link(rel) => links.push(rel),
-        Walked::Entry(_) | Walked::Unread(_) => {}
+        Walked::Unread(_) => unread = true,
     })?;
-    Ok(SpaceFiles { files, links })
+    Ok(SpaceFiles { files, links, unread })
 }
 fn walk_listing(
     root: &Path,
@@ -313,6 +316,7 @@ mod tests {
         assert_eq!(rels(&root), [PathBuf::from("Plan.md")]);
         let walked = super::space_files(&root).expect("the files");
         assert_eq!(walked.links, [PathBuf::from("loop"), PathBuf::from("out")]);
+        assert!(!walked.unread);
         assert!(walked.files.iter().all(|one| one.id.is_none()), "no file is opened for its id");
     }
     #[test]
@@ -370,6 +374,7 @@ mod tests {
             return;
         };
         let walked = super::space_files(root).expect("what could be read");
+        assert!(walked.unread);
         let files: Vec<PathBuf> = walked.files.into_iter().map(|one| one.rel).collect();
         assert_eq!(files, [PathBuf::from("Open.md")]);
     }

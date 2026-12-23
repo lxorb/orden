@@ -76,6 +76,10 @@ describe('a pattern the web search refuses as too costly', () => {
       of: [{ kind: 'not', of: { ...wild, refused: true } }, plain],
     })
   })
+  test('and one that is no pattern finds nothing, as in the web search', async () => {
+    await searchSpace(ROOT, { kind: 'regex', source: '([a-', fold: false }, [], 50, () => undefined)
+    expect(asked.query).toEqual({ kind: 'any', of: [] })
+  })
   test('judged in the Unicode mode it runs in', async () => {
     const wild = { kind: 'regex', source: '(\\p{L}+)+;', fold: false }
     await searchSpace(ROOT, wild as never, [], 50, () => undefined)

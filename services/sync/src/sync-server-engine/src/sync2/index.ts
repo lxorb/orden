@@ -72,8 +72,7 @@ v2Spaces.post('/:space/search', atLeast('read', 'space'), async (context) => {
   const space = spaceOf(context)
   const request = searchRequestOf(await requestBody(context))
   if (!request) return context.json({ error: NOT_A_REQUEST }, 400)
-  const page = await searchPage(context.env, space.id, request)
-  return answer(context, { hits: page.hits, loose: page.loose, after: page.after })
+  return answer(context, { ...(await searchPage(context.env, space.id, request)) })
 })
 export const v2Docs = new Hono<App>()
 v2Docs.post('/pull', async (context) => {

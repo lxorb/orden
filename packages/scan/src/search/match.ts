@@ -4,7 +4,7 @@ import { taskAt } from '@orden/markdown/tasks'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isHeading } from '@orden/markdown/lead'
 import { lineAt, lineStarts } from './lines'
-import { isEmpty, type Query, type Unit } from './query'
+import { type Ended, isEmpty, type Query, type Unit } from './query'
 import { tagPath, tagsIn } from './tags'
 
 export interface SearchNote {
@@ -230,7 +230,21 @@ function firstFrom(places: readonly number[], from: number): number {
   }
   return low
 }
-function literals(places: readonly number[], length: number, region: Range): Span[] | null {
+type Found = Span[] | 'no' | 'unsure'
+const said = (yes: boolean): Found => (yes ? [] : 'no')
+function both(one: Found, other: Found): Found {
+  if (one === 'no' || other === 'no') return 'no'
+  if (one === 'unsure' || other === 'unsure') return 'unsure'
+  for (const span of other) one.push(span)
+  return one
+}
+function either(one: Found, other: Found): Found {
+  if (typeof other === 'string') return one === 'no' ? other : one
+  if (typeof one === 'string') return other
+  for (const span of other) one.push(span)
+  return one
+}
+function literals(places: readonly number[], length: number, region: Range): Found {
   const out: Span[] = []
   const last = region.to - length
   for (let index = firstFrom(places, region.from); index < places.length; index++) {
@@ -238,14 +252,14 @@ function literals(places: readonly number[], length: number, region: Range): Spa
     if (at === undefined || at > last) break
     out.push({ from: at, to: at + length })
   }
-  return out.length ? out : null
+  return out.length ? out : 'no'
 }
 function clip(one: Range, other: Range): Range | null {
   const from = Math.max(one.from, other.from)
   const to = Math.min(one.to, other.to)
   return from <= to ? { from, to } : null
 }
-function compiled(source: string, flags: string): RegExp | null {
+export function compiled(source: string, flags: string): RegExp | null {
   try {
     return new RegExp(source, `${flags}u`)
   } catch {
@@ -257,10 +271,20 @@ function compiled(source: string, flags: string): RegExp | null {
   }
 }
 export class Matcher {
-  private readonly patterns = new Map<string, RegExp | null>()
+  private readonly patterns = new Map<string, RegExp | 'no' | 'unsure'>()
   private readonly wildLines = new Map<string, boolean>()
   private readonly needles = new Map<string, string>()
-  constructor(private readonly query: Query) {}
+  private slow = false
+  constructor(private readonly query: Query) {
+    this.judge(query)
+  }
+  get ended(): Ended {
+    return this.slow ? 'slow' : 'whole'
+  }
+  private judge(query: Query): void {
+    if (query.kind === 'regex') this.pattern(query.source, query.fold)
+    else if ('of' in query) for (const one of [query.of].flat()) this.judge(one)
+  }
   spans(note: SearchNote): Span[] | null {
     const facts: Facts = {
       note,
@@ -274,7 +298,8 @@ export class Matcher {
       places: new Map(),
     }
     work.notes += 1
-    return this.walk(this.query, facts, { from: 0, to: note.body.length })
+    const found = this.walk(this.query, facts, { from: 0, to: note.body.length })
+    return typeof found === 'string' ? null : found
   }
   hits(note: SearchNote, most: number): Hit[] {
     const spans = this.spans(note)
@@ -313,73 +338,58 @@ export class Matcher {
     if (!ranges.some((range) => range.from < range.to)) hit.bare = true
     return hit
   }
-  private walk(query: Query, facts: Facts, region: Range): Span[] | null {
+  private walk(query: Query, facts: Facts, region: Range): Found {
     switch (query.kind) {
       case 'all': {
-        const out: Span[] = []
+        let out: Found = []
         for (const one of query.of) {
-          const found = this.walk(one, facts, region)
-          if (!found) return null
-          for (const span of found) out.push(span)
+          out = both(out, this.walk(one, facts, region))
+          if (out === 'no') break
         }
         return out
       }
-      case 'any': {
-        const out: Span[] = []
-        let answered = false
-        for (const one of query.of) {
-          const found = this.walk(one, facts, region)
-          if (!found) continue
-          answered = true
-          for (const span of found) out.push(span)
-        }
-        return answered ? out : null
+      case 'any':
+        return query.of.reduce<Found>((out, one) => either(out, this.walk(one, facts, region)), 'no')
+      case 'not': {
+        const found = this.walk(query.of, facts, region)
+        return found === 'unsure' ? found : said(found === 'no')
       }
-      case 'not':
-        return this.walk(query.of, facts, region) ? null : []
       case 'text':
       case 'content': {
         const needle = query.fold ? this.folded(query.text) : query.text
-        if (!needle) return null
+        if (!needle) return 'no'
         const within =
           query.kind === 'content' ? clip({ from: wordsFrom(facts), to: facts.note.body.length }, region) : region
-        if (!within) return null
+        if (!within) return 'no'
         const hay = query.fold ? foldedOf(facts) : facts.note.body
         return literals(placesIn(facts, hay, needle, query.fold), needle.length, within)
       }
       case 'regex':
         return this.matches(query.source, query.fold, facts.note.body, region)
       case 'path':
-        return contains(facts.note.relative, query.text, query.fold) ? [] : null
+        return said(contains(facts.note.relative, query.text, query.fold))
       case 'file':
-        return contains(facts.note.name, query.text, query.fold) ? [] : null
+        return said(contains(facts.note.name, query.text, query.fold))
       case 'tag': {
         const wanted = tagPath(query.tag)
-        const has = tagsOf(facts).some((tag) => tag === wanted || tag.startsWith(`${wanted}/`))
-        return has ? [] : null
+        return said(tagsOf(facts).some((tag) => tag === wanted || tag.startsWith(`${wanted}/`)))
       }
       case 'property': {
         const values = propertyOf(facts, query.name)
-        if (query.compare === 'null') return values?.some(heldValue) ? null : []
-        if (values === undefined) return null
-        if (query.value === null) return []
-        return values.some((one) => heldAgainst(one, query)) ? [] : null
+        if (query.compare === 'null') return said(!values?.some(heldValue))
+        if (values === undefined) return 'no'
+        return said(query.value === null || values.some((one) => heldAgainst(one, query)))
       }
       case 'scope': {
-        const out: Span[] = []
-        let answered = false
+        let out: Found = 'no'
         const bare = isEmpty(query.of)
         for (const unit of unitsOf(facts, query.unit)) {
           const within = clip(unit, region)
           if (!within) continue
           work.regions += 1
-          const found = this.walk(query.of, facts, within)
-          if (!found) continue
-          answered = true
-          if (bare) out.push({ from: within.from, to: within.from })
-          else for (const span of found) out.push(span)
+          out = either(out, bare ? [{ from: within.from, to: within.from }] : this.walk(query.of, facts, within))
         }
-        return answered ? out : null
+        return out
       }
     }
   }
@@ -390,27 +400,34 @@ export class Matcher {
     this.needles.set(text, made)
     return made
   }
-  private pattern(source: string, folded: boolean): RegExp | null {
+  private pattern(source: string, folded: boolean): RegExp | 'no' | 'unsure' {
     const key = `${folded ? 'i' : ''}\0${source}`
     const held = this.patterns.get(key)
     if (held !== undefined) return held
-    const made = searchBacktracksWildly(source, folded) ? null : compiled(source, folded ? 'gi' : 'g')
+    const wild = searchBacktracksWildly(source, folded)
+    const made = wild ? 'unsure' : (compiled(source, folded ? 'gi' : 'g') ?? 'no')
+    this.slow ||= wild
     this.patterns.set(key, made)
     return made
   }
-  private matches(source: string, folded: boolean, body: string, region: Range): Span[] | null {
+  private matches(source: string, folded: boolean, body: string, region: Range): Found {
     const pattern = this.pattern(source, folded)
-    if (!pattern) return null
+    if (typeof pattern === 'string') return pattern
     const whole = region.from === 0 && region.to === body.length
     const text = whole ? body : body.slice(region.from, region.to)
     const pieces = stretches(text)
     const out: Span[] = []
+    let none: Found = 'no'
     for (const piece of pieces) {
-      if (piece.longest && this.wildOver(source, folded, piece)) continue
+      if (piece.longest && this.wildOver(source, folded, piece)) {
+        this.slow = true
+        none = 'unsure'
+        continue
+      }
       const part = pieces.length === 1 ? text : text.slice(piece.from, piece.to)
       found(pattern, part, region.from + piece.from, out)
     }
-    return out.length ? out : null
+    return out.length ? out : none
   }
   private wildOver(source: string, folded: boolean, piece: Stretch): boolean {
     const key = `${folded ? 'i' : ''}\0${bucket(piece.longest)}\0${bucket(piece.widest)}\0${source}`

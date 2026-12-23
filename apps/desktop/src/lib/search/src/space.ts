@@ -5,7 +5,7 @@ import { isChatTarget } from '@orden/markdown/links'
 import { searchInternal, searchInWorker } from '../../web-backend/src/api'
 import type { FuzzyHit } from '@orden/scan/search/fuzzy'
 import type { Hit } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import { type Ended, endedAs, type Query } from '@orden/scan/search/query'
 
 const HITS = 'orden://search-hits'
 export interface Found {
@@ -21,17 +21,29 @@ export async function searchSpace(
   limit: number,
   onFound: (found: Found) => void,
   excluded: readonly string[] = [],
-): Promise<void> {
+): Promise<Ended> {
   const shut = protection.shutIn(root)
-  if (shut === null) return
+  if (shut === null) return 'whole'
   if (shut.length) excluded = [...excluded, ...shut]
   const told = onFound
   const shown = (one: { path: string }) => !isChatTarget(one.path) && (!shut.length || !protection.locked(one.path))
   onFound = (found) => told({ hits: found.hits.filter(shown), loose: found.loose.filter(shown) })
   const { papersFor, searchPapers } = await (await import('../../pdf/src/api')).papers()
   await papersFor(root)
-  const papers = searchPapers(root, query, PAPERS, excluded)
+  const { Matcher } = await import('@orden/scan/search/match')
+  const matcher = new Matcher(query)
+  const papers = searchPapers(root, matcher, PAPERS, excluded)
   if (papers.length) onFound({ hits: papers, loose: [] })
+  return endedAs(matcher.ended, await searchNotes(root, query, terms, limit, onFound, excluded))
+}
+async function searchNotes(
+  root: string,
+  query: Query,
+  terms: string[],
+  limit: number,
+  onFound: (found: Found) => void,
+  excluded: readonly string[],
+): Promise<Ended> {
   if (!isNative) {
     let found = 0
     const loose: FuzzyHit[] = []
@@ -40,17 +52,17 @@ export async function searchSpace(
       loose.push(...batch.loose)
       if (batch.hits.length) onFound({ hits: batch.hits, loose: [] })
     }
-    await searchInWorker(root, query, terms, limit, gathered, excluded)
-    await keptAway.search(root, query, terms, limit - found, gathered, excluded)
+    const here = await searchInWorker(root, query, terms, limit, gathered, excluded)
+    const away = await keptAway.search(root, query, terms, limit - found, gathered, excluded)
     const guesses = loose.sort((one, other) => other.score - one.score).slice(0, limit)
     if (guesses.length) onFound({ hits: [], loose: guesses })
-    return
+    return endedAs(here, away)
   }
-  if (internal.routed) {
-    if (await searchInternal(root, query, terms, limit, onFound, excluded)) return
-  }
+  const ended = internal.routed ? await searchInternal(root, query, terms, limit, onFound, excluded) : null
+  if (ended) return ended
   const { searchBacktracksWildly } = await import('@orden/markdown/pattern-cost')
-  const judged = judging(searchBacktracksWildly)
+  const { compiled } = await import('@orden/scan/search/match')
+  const judged = judging(searchBacktracksWildly, (source) => compiled(source, '') !== null)
   const id = ++asked
   const { hearHere } = await import('../../windows/src/api')
   const stop = await hearHere<{ id: number; hits?: Hit[]; loose?: FuzzyHit[] }>(HITS, (event) => {
@@ -59,12 +71,12 @@ export async function searchSpace(
     onFound({ hits: batch.hits ?? [], loose: batch.loose ?? [] })
   })
   try {
-    await invoke('search_space', { root, query: judged(query), terms, limit, id, excluded })
+    return await invoke<Ended>('search_space', { root, query: judged(query), terms, limit, id, excluded })
   } finally {
     stop()
   }
 }
-function judging(wild: (source: string, fold: boolean) => boolean) {
+function judging(wild: (source: string, fold: boolean) => boolean, reads: (source: string) => boolean) {
   const judged = (query: Query): Query => {
     switch (query.kind) {
       case 'all':
@@ -74,7 +86,8 @@ function judging(wild: (source: string, fold: boolean) => boolean) {
       case 'scope':
         return { ...query, of: judged(query.of) }
       case 'regex':
-        return wild(query.source, query.fold) ? { ...query, refused: true } : query
+        if (wild(query.source, query.fold)) return { ...query, refused: true }
+        return reads(query.source) ? query : { kind: 'any', of: [] }
       case 'text':
       case 'content':
       case 'path':

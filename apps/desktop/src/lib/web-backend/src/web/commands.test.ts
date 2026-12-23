@@ -587,7 +587,7 @@ describe('a note kept away', () => {
     expect(await plan()).toMatchObject({ name: 'Plan', links: [], bare: false })
     expect((await scan()).files).toEqual(['Board.canvas'])
     const said = indexed('Plan.md', '# Plan\n\n- [ ] ship #work\n', { size: 12, mtime: 5, ctime: 5 })
-    if (said) keptAway.answeredBy(new Map([['n1', said]]), () => Promise.resolve(true))
+    if (said) keptAway.answeredBy(new Map([['n1', said]]), () => Promise.resolve('whole'))
     expect(await plan()).toMatchObject({ name: 'Plan', headings: ['Plan'], tags: ['work'] })
     await write('/Notes/a.md', 'one #work #home')
     await write('/Other/c.md', 'three #home')

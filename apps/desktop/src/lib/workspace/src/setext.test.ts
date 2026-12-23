@@ -173,13 +173,13 @@ describe('a space whose notes the browser keeps away', () => {
       () => Promise.resolve(true),
     )
     keptAway.answeredBy(new Map(), (_root, query, _terms, _limit, onFound) => {
-      if (!answers) return Promise.resolve(false)
+      if (!answers) return Promise.resolve('unread')
       const pattern = new RegExp((query as { source: string }).source)
       const hits = Object.entries(texts)
         .filter(([, text]) => pattern.test(text))
         .map(([path]) => ({ path }))
       if (hits.length) onFound({ hits, loose: [] } as never)
-      return Promise.resolve(true)
+      return Promise.resolve('whole')
     })
   }
   test('brings back only those the account finds a line under words in', async () => {

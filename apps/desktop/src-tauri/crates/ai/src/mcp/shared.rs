@@ -17,6 +17,9 @@ pub fn text(tool: &str, args: &Value, result: &Value) -> Option<String> {
         "search_notes" => lines(
             result,
             |row| {
+                if let Some(unfinished) = row.as_str() {
+                    return Some(unfinished.to_owned());
+                }
                 let at = field(row, "path")?;
                 let said = words(row, "text");
                 let said = said.trim();
@@ -114,10 +117,10 @@ mod tests {
             text(
                 "search_notes",
                 &json!({ "query": "ship" }),
-                &json!([{ "space": "Work", "path": "plan.md", "text": "  Ship the thing. " }])
+                &json!([{ "space": "Work", "path": "plan.md", "text": "  Ship the thing. " }, "slow"])
             )
             .as_deref(),
-            Some("Work/plan.md: Ship the thing.")
+            Some("Work/plan.md: Ship the thing.\nslow")
         );
         assert_eq!(
             text("search_notes", &json!({ "query": "x" }), &json!([])).as_deref(),

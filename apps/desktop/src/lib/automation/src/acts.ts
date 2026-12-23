@@ -111,6 +111,7 @@ export async function searchSpace(args: Said): Promise<unknown> {
   return {
     query,
     running: search.running,
+    ended: search.ended,
     hits: search.hits
       .filter((hit) => protection.agentsMay(hit.path))
       .map((hit) => ({

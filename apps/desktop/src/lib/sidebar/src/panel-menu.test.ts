@@ -7,6 +7,7 @@ vi.mock('../../workspace/src/api', () => ({
 providePort('search', {
   panel: {
     running: false,
+    ended: 'whole',
     hits: [],
     ordering: { sort: 'relevance', descending: false },
     ask: () => undefined,

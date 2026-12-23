@@ -1,7 +1,6 @@
 import { isPagesTarget } from '@orden/markdown/links'
 import { holderOf, paperOf } from '@orden/markdown/pages'
-import { type Hit, Matcher } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import type { Hit, Matcher } from '@orden/scan/search/match'
 import type { PapersHeld } from '@orden/scan/search/warmth'
 import { unawaited } from '@orden/contracts'
 import { folderOf, forReader, pathKey, pathKeys, afterQuiet } from '../../platform/src/api'
@@ -245,9 +244,8 @@ function windowOf(body: string, from: number): { text: string; at: number } {
 function leftOut(relative: string, excluded: readonly string[]): boolean {
   return excluded.some((one) => relative === one || relative.startsWith(`${one}/`))
 }
-export function searchPapers(root: string, query: Query, limit: number, excluded: readonly string[] = []): Hit[] {
+export function searchPapers(root: string, matcher: Matcher, limit: number, excluded: readonly string[] = []): Hit[] {
   if (!held.size || limit <= 0) return []
-  const matcher = new Matcher(query)
   const out: Hit[] = []
   const inside = root.endsWith('/') ? root : `${root}/`
   for (const [path, paper] of held) {

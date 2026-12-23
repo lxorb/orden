@@ -10,6 +10,7 @@ const searched: unknown[] = []
 providePort('search', {
   panel: {
     running: false,
+    ended: 'whole',
     hits: [],
     ordering: { sort: 'relevance', descending: false },
     ask: () => undefined,

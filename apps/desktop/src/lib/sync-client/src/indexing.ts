@@ -1,5 +1,5 @@
 import { indexed, rehomed } from '@orden/scan/indexed'
-import type { Query } from '@orden/scan/search/query'
+import { type Ended, endedAs, type Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import type { IndexedNote } from '@orden/scan/wire'
 import type { AwayFile, Engine } from './engine'
@@ -81,9 +81,10 @@ export class Indexing {
     limit: number,
     onFound: (found: Found) => void,
     excluded: readonly string[],
-  ): Promise<boolean> => {
+  ): Promise<Ended> => {
     const space = this.engine.keepingFew().find((one) => samePath(one.root, root))
-    if (!space) return true
+    let ended: Ended = 'whole'
+    if (!space) return ended
     const away = new Map<string, AwayFile>(this.engine.awayFiles().map((one) => [one.id, one]))
     const kept = this.engine.keptIds(space.id)
     const here = new Set(kept)
@@ -102,17 +103,18 @@ export class Indexing {
       })
       if (page === 'missing') {
         await this.engine.keepWhole(space.id)
-        return false
+        return endedAs(ended, 'unread')
       }
-      if (page === null) return false
+      if (page === null) return endedAs(ended, 'unread')
+      ended = endedAs(ended, page.ended)
       const hits = page.hits.flatMap(({ id, ...hit }) => (here.has(id) ? [] : [{ ...hit, path: at(id, hit.path) }]))
       const loose = page.loose.flatMap(({ id, ...hit }) => (here.has(id) ? [] : [{ ...hit, path: at(id, hit.path) }]))
       left -= hits.length
       if (hits.length || loose.length) onFound({ hits, loose })
-      if (page.after === null) return true
+      if (page.after === null) break
       after = page.after
     }
-    return true
+    return ended
   }
   private async load(space: string, files: readonly AwayFile[]): Promise<IndexedNote[]> {
     if (this.loaded.has(space)) return []

@@ -1,6 +1,6 @@
 import type { FuzzyHit } from '@orden/scan/search/fuzzy'
 import type { Hit } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import { type Ended, isEnded, type Query } from '@orden/scan/search/query'
 import type { Warmth } from '@orden/scan/search/warmth'
 import { isRecord } from '../../../platform/src/api'
 
@@ -19,7 +19,7 @@ export interface Warm {
 }
 export type Answer =
   | { kind: 'found'; id: number; hits: Hit[]; loose: FuzzyHit[] }
-  | { kind: 'done'; id: number }
+  | { kind: 'done'; id: number; ended: Ended }
   | { kind: 'at'; id: number; relative: string }
   | { kind: 'warmth'; warmth: Warmth }
 export function isAsk(value: unknown): value is Ask {
@@ -42,7 +42,7 @@ export function isAnswer(value: unknown): value is Answer {
   if (!isRecord(value)) return false
   if (value.kind === 'warmth') return isRecord(value.warmth)
   if (typeof value.id !== 'number') return false
-  if (value.kind === 'done') return true
+  if (value.kind === 'done') return isEnded(value.ended)
   if (value.kind === 'at') return typeof value.relative === 'string'
   return value.kind === 'found' && Array.isArray(value.hits) && Array.isArray(value.loose)
 }

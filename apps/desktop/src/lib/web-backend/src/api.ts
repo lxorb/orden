@@ -2,7 +2,7 @@ import type { DialogAnswer } from '@orden/contracts'
 import type { Found } from '@orden/scan/search/walk'
 import type { FuzzyHit } from '@orden/scan/search/fuzzy'
 import type { Hit } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import type { Ended, Query } from '@orden/scan/search/query'
 import type { Warmth } from '@orden/scan/search/warmth'
 import type { ItemMeta } from '@orden/sync-core'
 import type { Twins } from './internal/convert'
@@ -45,9 +45,9 @@ export const searchInWorker = async (
   limit: number,
   onFound: (found: Found) => void,
   excluded: readonly string[] = [],
-): Promise<void> => {
+): Promise<Ended> => {
   if (!__WEB_BACKEND__) return absent()
-  await (await import('./web/search-client')).searchInWorker(root, query, terms, limit, onFound, excluded)
+  return (await import('./web/search-client')).searchInWorker(root, query, terms, limit, onFound, excluded)
 }
 export const warmSpace = async (root: string, heard: (warmth: Warmth) => void): Promise<void> => {
   if (!__WEB_BACKEND__) return absent()
@@ -84,7 +84,7 @@ export const searchInternal = async (
   limit: number,
   onFound: (found: { hits: Hit[]; loose: FuzzyHit[] }) => void,
   excluded: readonly string[],
-): Promise<boolean> =>
+): Promise<Ended | null> =>
   __WEB_BACKEND__
     ? (await import('./internal/search')).searchInternal(root, query, terms, limit, onFound, excluded)
     : absent()

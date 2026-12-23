@@ -190,7 +190,8 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     following('b', (said) => {
       if (said.what !== 'search-away') return
       if (streams) answer(said, 'sync-part', page('a.md'))
-      finals.push(() => answer(said, 'sync-said', [page('a.md'), page('b.md')]))
+      const last = streams ? [{ hits: [], loose: [], ended: 'slow' }] : []
+      finals.push(() => answer(said, 'sync-said', [page('a.md'), page('b.md'), ...last]))
     })
     other.say('sync-away', { account: 'b', files: [away('a.md')] })
     const query = { text: 'a' } as never
@@ -200,7 +201,7 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     await vi.waitFor(() => expect(heard).toEqual([`${ROOT}/a.md`]))
     expect(finals).toHaveLength(1)
     finals[0]?.()
-    await searching
+    expect(await searching).toBe('slow')
     expect(heard).toEqual([`${ROOT}/a.md`, `${ROOT}/b.md`])
     streams = false
     heard.length = 0
@@ -208,7 +209,7 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     await vi.waitFor(() => expect(finals).toHaveLength(2))
     expect(heard).toEqual([])
     finals[1]?.()
-    await older
+    expect(await older).toBe('whole')
     expect(heard).toEqual([`${ROOT}/a.md`, `${ROOT}/b.md`])
   })
   test('the window syncing answers a search at once, not after the writes waiting their turn', async () => {
@@ -220,14 +221,14 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     keptAway.keep([away('a.md')], () => Promise.resolve(true))
     keptAway.answeredBy(new Map(), (_root, _query, _terms, _limit, onFound) => {
       onFound(page('a.md') as never)
-      return Promise.resolve(true)
+      return Promise.resolve('slow')
     })
     const said = heard('sync-part', 'sync-said')
     const args = { root: ROOT, query: { text: 'a' }, terms: [], limit: 10, excluded: [] }
     try {
       other.say('sync-ask', { account: 'a', id: 'q1', what: 'search-away', args })
       await vi.waitFor(() => expect(said.map((one) => one.kind)).toEqual(['sync-part', 'sync-said']))
-      expect(said[1]?.value).toEqual([page('a.md')])
+      expect(said[1]?.value).toEqual([page('a.md'), { hits: [], loose: [], ended: 'slow' }])
     } finally {
       written()
     }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { FindSpec } from '@orden/editor'
+  import { UNFINISHED } from '@orden/scan/search/query'
   import { cubicOut } from 'svelte/easing'
   import CaseSensitive from 'lucide/dist/esm/icons/case-sensitive.mjs'
   import ChevronDown from 'lucide/dist/esm/icons/chevron-down.mjs'
@@ -65,7 +66,7 @@
   })
   const tally = $derived.by(() => {
     if (!query) return ''
-    if (slow) return 'Pattern too slow to search'
+    if (slow) return UNFINISHED.slow
     if (!count) return 'No matches'
     const of = capped ? `${count}+` : `${count}`
     return `${current < 0 ? 1 : current + 1} of ${of}`

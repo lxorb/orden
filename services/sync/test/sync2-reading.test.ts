@@ -110,6 +110,8 @@ describe('the search', () => {
     await made('Other.md', '# Other\n\nnothing here\n')
     const answer = searchAnswerOf((await search({ q: 'garden', limit: 10 })).json)
     expect(answer?.after).toBeNull()
+    expect(answer?.ended).toBe('whole')
+    expect(searchAnswerOf((await search({ q: '/(a+)+b/', limit: 10 })).json)?.ended).toBe('slow')
     expect(answer?.hits).toEqual([
       expect.objectContaining({
         id: plans,

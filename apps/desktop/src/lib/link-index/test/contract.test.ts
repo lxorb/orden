@@ -74,7 +74,7 @@ describe('the link index', () => {
       search: (_root, _query, _terms, _limit, found, excluded) => {
         asked.push(excluded)
         found({ hits: [] })
-        return Promise.resolve()
+        return Promise.resolve('whole')
       },
     })
     await expect(queryRowsHtml('tag:#plan', 'Nothing found')).resolves.toContain('Nothing found')

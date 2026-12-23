@@ -38,9 +38,9 @@ self.onmessage = (event: MessageEvent<unknown>) => {
     told.excluded,
     (relative) => post({ kind: 'at', id: told.id, relative }),
   )
-    .then(() => {
-      post({ kind: 'done', id: told.id })
+    .then((ended) => {
+      post({ kind: 'done', id: told.id, ended })
       warmth()
     })
-    .catch(() => post({ kind: 'done', id: told.id }))
+    .catch(() => post({ kind: 'done', id: told.id, ended: 'unread' }))
 }

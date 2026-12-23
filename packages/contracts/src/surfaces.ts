@@ -183,6 +183,7 @@ export interface SearchOrdering {
 }
 export interface SearchPanel {
   readonly running: boolean
+  readonly ended: 'whole' | 'unread' | 'slow'
   readonly hits: readonly SearchHit[]
   readonly ordering: SearchOrdering
   ask(text: string): void

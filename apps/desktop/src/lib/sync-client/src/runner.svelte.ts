@@ -69,7 +69,7 @@ import { type Apart, type Joined, Mirrors } from './mirrors'
 import { LiveRelay } from './relay'
 import { kindOfName } from './create'
 import { Engine, type AwayFile } from './engine'
-import type { Query } from '@orden/scan/search/query'
+import { type Ended, isEnded, type Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
 import { forgetMadeDeviceId, hubDeviceOf, madeDeviceId } from './made-device'
@@ -1591,9 +1591,10 @@ class Runner {
         told += 1
         onFound(one as Found)
       })
-      if (!Array.isArray(found)) return false
+      if (!Array.isArray(found)) return 'unread'
       for (const one of found.slice(told)) onFound(one as Found)
-      return true
+      const last: unknown = found.at(-1)
+      return isRecord(last) && isEnded(last.ended) ? last.ended : 'whole'
     })
     if (back.length || files.length !== had) this.treeStale()
     for (const path of back) void workspace().arrived(path)
@@ -1926,7 +1927,10 @@ owes('last', () => runner.flushing())
 owes('end', () => runner.parting())
 const SENDING_ROUNDS = 4
 const SETTLING = 1_500
-async function searchedAway(args: unknown, part: (found: Found) => void): Promise<Found[] | null> {
+async function searchedAway(
+  args: unknown,
+  part: (found: Found) => void,
+): Promise<(Found & { ended?: Ended })[] | null> {
   const asked = (args ?? {}) as {
     root?: string
     query?: Query
@@ -1936,7 +1940,7 @@ async function searchedAway(args: unknown, part: (found: Found) => void): Promis
   }
   if (!asked.query || typeof asked.root !== 'string') return []
   const found: Found[] = []
-  const whole = await keptAway.search(
+  const ended = await keptAway.search(
     asked.root,
     asked.query,
     asked.terms ?? [],
@@ -1947,7 +1951,7 @@ async function searchedAway(args: unknown, part: (found: Found) => void): Promis
     },
     asked.excluded ?? [],
   )
-  return whole ? found : null
+  return ended === 'unread' ? null : [...found, { hits: [], loose: [], ended }]
 }
 function isAway(value: unknown): value is { id: string; path: string; size: number; modified: number } {
   if (typeof value !== 'object' || value === null) return false

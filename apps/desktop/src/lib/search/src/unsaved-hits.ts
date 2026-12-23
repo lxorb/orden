@@ -1,10 +1,8 @@
 import { workspace } from '../../workspace/src/api'
 import { type NoteDoc, isDraft } from '../../documents/src/api'
-import { type Hit, Matcher } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import type { Hit, Matcher } from '@orden/scan/search/match'
 
-export function unsavedHits(query: Query, space: string | null, most: number): Hit[] {
-  const matcher = new Matcher(query)
+export function unsavedHits(matcher: Matcher, space: string | null, most: number): Hit[] {
   const seen = new Set<NoteDoc>()
   const out: Hit[] = []
   for (const tab of workspace.tabs) {

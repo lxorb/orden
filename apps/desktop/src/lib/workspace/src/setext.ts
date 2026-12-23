@@ -49,13 +49,13 @@ async function readable(root: string, how: Rewrite): Promise<((path: string) => 
   const { keptAway } = await import('../../away/src/api')
   if (!keptAway.under(root).length) return () => true
   const underlined = new Set<string>()
-  const whole = await keptAway.search(root, how.query, [], MOST_UNDERLINED, (found) => {
+  const ended = await keptAway.search(root, how.query, [], MOST_UNDERLINED, (found) => {
     for (const hit of found.hits) {
       const away = keptAway.at(hit.path)
       if (away) underlined.add(away.id)
     }
   })
-  if (!whole) return null
+  if (ended !== 'whole') return null
   return (path) => {
     const away = keptAway.at(path)
     return away === null || underlined.has(away.id)

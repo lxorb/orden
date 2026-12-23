@@ -2,7 +2,7 @@ import type { OpenNote } from '@orden/contracts'
 import type { FileDrawing, NoteIndex } from '@orden/editor'
 import type { Canvas } from '@orden/markdown/canvas'
 import type { Hit } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import type { Ended, Query } from '@orden/scan/search/query'
 
 type BaseAsk = Parameters<NonNullable<NoteIndex['mountBase']>>[1]
 type FileDrawer = (card: HTMLElement, file: FileDrawing & { root: string }) => () => void
@@ -17,7 +17,7 @@ type SpaceSearch = (
   limit: number,
   found: (batch: { hits: Hit[] }) => void,
   excluded: readonly string[],
-) => Promise<void>
+) => Promise<Ended>
 interface LinkServices {
   readonly html: (text: string, path: string | null) => Promise<string>
   readonly files: () => Promise<FileDrawer>
@@ -31,7 +31,7 @@ let served: LinkServices = {
   files: () => Promise.resolve(nothing),
   bases: () => Promise.resolve(nothing),
   plane: () => Promise.resolve(null),
-  search: () => Promise.resolve(),
+  search: () => Promise.resolve('whole'),
 }
 export function serveLinks(part: Partial<LinkServices>): void {
   served = { ...served, ...part }

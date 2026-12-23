@@ -5,7 +5,7 @@
   import { Mascot } from '../../mascot/src/api'
   import { ARCHIVE_MARK, roving, SEARCH_MARK, viewport } from '../../ui-kit/src/api'
   import { hitKey, search } from './panel.svelte'
-  import { OPERATORS } from '@orden/scan/search/query'
+  import { OPERATORS, toldOf } from '@orden/scan/search/query'
   import { searchWarmth, type Warming } from './api'
   import { chosen, completing, naming, nearest, offered } from '@orden/scan/search/suggest'
   import type { Hit, Range } from '@orden/scan/search/match'
@@ -77,6 +77,7 @@
     active = asking?.field === 'name' ? -1 : 0
   })
   const searchMark = $derived(search.asks ? workspace.bookmarks.forSearch(search.text) : null)
+  const unfinished = $derived(toldOf(search.ended, search.hits.length > 0))
   const groups = $derived.by(() => {
     const out: { path: string; name: string; loose: boolean; archived: boolean; hits: Hit[] }[] = []
     for (const hit of search.hits) {
@@ -301,6 +302,12 @@
   {/if}
 </div>
 
+{#if search.asks && !search.running && (unfinished !== null || !groups.length)}
+  <div class="none">
+    {#if !groups.length}<Mascot mood="shrug" size={32} />{/if}
+    <p class="empty-text">{unfinished ?? 'Nothing found'}</p>
+  </div>
+{/if}
 {#if groups.length}
   <ul
     use:roving={{
@@ -365,11 +372,6 @@
       </li>
     {/each}
   </ul>
-{:else if search.asks && !search.running}
-  <div class="none">
-    <Mascot mood="shrug" size={32} />
-    <p class="empty-text">Nothing found</p>
-  </div>
 {:else if !search.text.trim() && tags.length}
   <TagTree nodes={tags} />
 {/if}

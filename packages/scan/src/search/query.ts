@@ -14,6 +14,17 @@ export type Query =
   | { kind: 'tag'; tag: string }
   | { kind: 'property'; name: string; value: string | null; compare: Compare; upto?: string }
   | { kind: 'scope'; unit: Unit; of: Query }
+export type Ended = 'whole' | 'unread' | 'slow'
+export const isEnded = (value: unknown): value is Ended => value === 'whole' || value === 'unread' || value === 'slow'
+export const endedAs = (...all: Ended[]): Ended =>
+  all.includes('slow') ? 'slow' : all.includes('unread') ? 'unread' : 'whole'
+export const UNFINISHED = {
+  whole: null,
+  unread: 'That file could not be read',
+  slow: 'Pattern too slow to search',
+}
+export const toldOf = (ended: Ended, found: boolean): string | null =>
+  ended === 'unread' && found ? null : UNFINISHED[ended]
 const NOTHING: Query = { kind: 'all', of: [] }
 export const isEmpty = (query: Query): boolean => query.kind === 'all' && query.of.length === 0
 const VALUED = ['path', 'file', 'tag', 'content'] as const

@@ -1,4 +1,4 @@
-import type { Query } from '@orden/scan/search/query'
+import type { Ended, Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import type { IndexedNote } from '@orden/scan/wire'
 import { SvelteSet } from 'svelte/reactivity'
@@ -17,7 +17,7 @@ type SearchAway = (
   limit: number,
   onFound: (found: Found) => void,
   excluded: readonly string[],
-) => Promise<boolean>
+) => Promise<Ended>
 export const NOT_HERE = 'that note is not on this device, and the account could not be reached'
 class KeptAway {
   private files = $state.raw(new Map<string, Away>())
@@ -60,9 +60,9 @@ class KeptAway {
     limit: number,
     onFound: (found: Found) => void,
     excluded: readonly string[] = [],
-  ): Promise<boolean> {
-    if (!this.under(root).length || limit <= 0) return true
-    if (!this.searching) return false
+  ): Promise<Ended> {
+    if (!this.under(root).length || limit <= 0) return 'whole'
+    if (!this.searching) return 'unread'
     return await this.searching(root, query, terms, limit, onFound, excluded)
   }
   went(path: string) {

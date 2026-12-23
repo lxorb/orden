@@ -285,8 +285,12 @@ vi.mock('../src/lib/link-index/src/api', () => {
   }
   return { links: new Links(), spaceLinks: () => new Links() }
 })
-vi.mock('@orden/scan/search/query', () => ({ parseQuery: (text: string) => ({ text }) }))
+vi.mock('@orden/scan/search/query', async (original) => ({
+  ...(await original<typeof import('@orden/scan/search/query')>()),
+  parseQuery: (text: string) => ({ text }),
+}))
 const searched: string[] = []
+let ended = 'whole'
 vi.mock('../src/lib/search/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/search/src/api')>()),
   searchSpace: async (
@@ -303,6 +307,7 @@ vi.mock('../src/lib/search/src/api', async (original) => ({
       .filter(([, text]) => text.toLowerCase().includes(query.text.toLowerCase()))
       .map(([at, text]) => ({ path: at, name: '', line: 0, text: text.split('\n')[0] ?? '', ranges: [] }))
     found({ hits })
+    return ended
   },
 }))
 interface At {
@@ -896,6 +901,19 @@ describe('the tree', () => {
     expect(await resultOf('create_folder', { path: 'Ideas' })).toMatchObject({ made: true })
     expect(await resultOf('create_folder', { path: 'Ideas' })).toMatchObject({ made: false })
     expect(workspace.fileCame.mock.calls).toEqual([['/s/Work/Ideas', 'folder']])
+  })
+  test('a search that did not read everything says so after what it found, and is no answer without', async () => {
+    try {
+      ended = 'slow'
+      const rows = await resultOf<unknown[]>('search_notes', { query: 'diary', space: 'Home' })
+      expect(rows.length).toBeGreaterThan(1)
+      expect(rows.at(-1)).toBe('Pattern too slow to search')
+      expect(await code('search_notes', { query: 'no such words' })).toBe('bad_arguments')
+      ended = 'unread'
+      expect(await code('search_notes', { query: 'no such words' })).toBe('failed')
+    } finally {
+      ended = 'whole'
+    }
   })
   test('a search or bookmark is at most 1000 characters; a line of a protected note is no backlink', async () => {
     const query = 'soup '.repeat(201)

@@ -70,6 +70,7 @@ struct Needs {
     tags: bool,
     front: bool,
     units: [bool; UNITS],
+    refused: bool,
 }
 struct Facts<'a> {
     body: &'a str,
@@ -208,11 +209,11 @@ fn front_matter(body: &str) -> HashMap<String, Vec<String>> {
     }
     out
 }
-fn literals(hay: &str, needle: &str, region: Region) -> Option<Vec<Span>> {
-    if needle.is_empty() {
-        return None;
-    }
+fn literals(hay: &str, needle: &str, region: Region) -> Vec<Span> {
     let mut out = Vec::new();
+    if needle.is_empty() {
+        return out;
+    }
     let mut at = region.from;
     while at <= region.to {
         let Some(found) = hay.get(at..region.to).and_then(|rest| rest.find(needle)) else {
@@ -222,21 +223,12 @@ fn literals(hay: &str, needle: &str, region: Region) -> Option<Vec<Span>> {
         at = from + needle.len();
         out.push(Span { from, to: at });
     }
-    (!out.is_empty()).then_some(out)
+    out
 }
-fn patterned(
-    pattern: &Pattern,
-    body: &str,
-    region: Region,
-    budget: &Cell<usize>,
-) -> Option<Vec<Span>> {
-    let found = pattern.spans(body.get(region.from..region.to)?, budget);
-    let out: Vec<Span> = found
-        .into_iter()
-        .filter(|hit| !hit.is_empty())
-        .map(|hit| Span { from: region.from + hit.start, to: region.from + hit.end })
-        .collect();
-    (!out.is_empty()).then_some(out)
+fn patterned(pattern: &Pattern, body: &str, region: Region, budget: &Cell<usize>) -> Vec<Span> {
+    let text = body.get(region.from..region.to).unwrap_or_default();
+    let found = pattern.spans(text, budget).into_iter().filter(|hit| !hit.is_empty());
+    found.map(|hit| Span { from: region.from + hit.start, to: region.from + hit.end }).collect()
 }
 fn is_space(c: char) -> bool {
     c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
@@ -249,16 +241,29 @@ fn clip(one: Region, other: Region) -> Option<Region> {
 pub(crate) fn utf16_at(text: &str, byte: usize) -> usize {
     text.get(..byte).unwrap_or_default().chars().map(char::len_utf16).sum()
 }
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Ended {
+    Whole,
+    Unread,
+    Slow,
+}
 pub struct Matcher {
     root: Term,
     needs: Needs,
+    ended: Cell<Ended>,
 }
 impl Matcher {
     #[must_use]
     pub fn new(query: Query) -> Self {
         let mut needs = Needs::default();
         let root = compile(query, &mut needs);
-        Self { root, needs }
+        let ended = if needs.refused { Ended::Slow } else { Ended::Whole };
+        Self { root, needs, ended: Cell::new(ended) }
+    }
+    #[must_use]
+    pub fn ended(&self) -> Ended {
+        self.ended.get()
     }
     #[must_use]
     pub fn hits(&self, note: &Note, most: usize) -> Vec<Hit> {
@@ -267,7 +272,11 @@ impl Matcher {
         }
         let facts = self.facts(note.body);
         let whole = Region { from: 0, to: note.body.len() };
-        let Some(mut spans) = walk(&self.root, note, &facts, whole) else {
+        let spans = walk(&self.root, note, &facts, whole);
+        if facts.budget.get() == 0 {
+            self.ended.set(Ended::Slow);
+        }
+        let Found::Yes(mut spans) = spans else {
             return Vec::new();
         };
         if spans.is_empty() {
@@ -336,84 +345,113 @@ impl Matcher {
         }
     }
 }
-fn patterned_in(term: &Term) -> bool {
-    match term {
-        Term::Regex(_) => true,
-        Term::All(of) | Term::Any(of) => of.iter().any(patterned_in),
-        Term::Not(of) | Term::Scope { of, .. } => patterned_in(of),
-        _ => false,
+enum Found {
+    No,
+    Unsure,
+    Yes(Vec<Span>),
+}
+impl Found {
+    fn said(yes: bool) -> Found {
+        if yes {
+            Found::Yes(Vec::new())
+        } else {
+            Found::No
+        }
+    }
+    fn at(spans: Vec<Span>) -> Found {
+        if spans.is_empty() {
+            Found::No
+        } else {
+            Found::Yes(spans)
+        }
+    }
+    fn or(self, other: Found) -> Found {
+        match (self, other) {
+            (Found::Yes(mut spans), Found::Yes(mut more)) => {
+                spans.append(&mut more);
+                Found::Yes(spans)
+            }
+            (Found::Yes(spans), _) | (_, Found::Yes(spans)) => Found::Yes(spans),
+            (Found::Unsure, _) | (_, Found::Unsure) => Found::Unsure,
+            (Found::No, Found::No) => Found::No,
+        }
+    }
+    fn and(self, other: Found) -> Found {
+        match (self, other) {
+            (Found::No, _) | (_, Found::No) => Found::No,
+            (Found::Unsure, _) | (_, Found::Unsure) => Found::Unsure,
+            (Found::Yes(mut spans), Found::Yes(mut more)) => {
+                spans.append(&mut more);
+                Found::Yes(spans)
+            }
+        }
+    }
+    fn not(self) -> Found {
+        match self {
+            Found::No => Found::Yes(Vec::new()),
+            Found::Unsure => Found::Unsure,
+            Found::Yes(_) => Found::No,
+        }
     }
 }
-fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Option<Vec<Span>> {
+fn walk(term: &Term, note: &Note, facts: &Facts, region: Region) -> Found {
     match term {
         Term::All(of) => {
-            let mut out = Vec::new();
+            let mut out = Found::Yes(Vec::new());
             for one in of {
-                out.append(&mut walk(one, note, facts, region)?);
-            }
-            Some(out)
-        }
-        Term::Any(of) => {
-            let mut out = Vec::new();
-            let mut answered = false;
-            for one in of {
-                if let Some(mut found) = walk(one, note, facts, region) {
-                    answered = true;
-                    out.append(&mut found);
+                out = out.and(walk(one, note, facts, region));
+                if matches!(out, Found::No) {
+                    break;
                 }
             }
-            answered.then_some(out)
+            out
         }
-        Term::Not(of) => {
-            let found = walk(of, note, facts, region);
-            let undecided = facts.budget.get() == 0 && patterned_in(of);
-            (found.is_none() && !undecided).then(Vec::new)
+        Term::Any(of) => {
+            of.iter().fold(Found::No, |out, one| out.or(walk(one, note, facts, region)))
         }
+        Term::Not(of) => walk(of, note, facts, region).not(),
         Term::Text { needle, folded, body } => {
-            let within = if *body {
-                clip(Region { from: words_in(note.body), to: note.body.len() }, region)?
-            } else {
-                region
-            };
-            literals(if *folded { note.folded() } else { note.body }, needle, within)
+            let words = if *body { words_in(note.body) } else { 0 };
+            let hay = if *folded { note.folded() } else { note.body };
+            clip(Region { from: words, to: note.body.len() }, region)
+                .map_or(Found::No, |within| Found::at(literals(hay, needle, within)))
         }
-        Term::Regex(pattern) => patterned(pattern.as_ref()?, note.body, region, &facts.budget),
-        Term::Path { needle, folded } => holds(note.relative, needle, *folded).then(Vec::new),
-        Term::File { needle, folded } => holds(note.name, needle, *folded).then(Vec::new),
+        Term::Regex(pattern) => {
+            let spans =
+                pattern.as_ref().map(|one| patterned(one, note.body, region, &facts.budget));
+            match spans {
+                Some(spans) if !spans.is_empty() || facts.budget.get() > 0 => Found::at(spans),
+                _ => Found::Unsure,
+            }
+        }
+        Term::Path { needle, folded } => Found::said(holds(note.relative, needle, *folded)),
+        Term::File { needle, folded } => Found::said(holds(note.name, needle, *folded)),
         Term::Tag(wanted) => {
-            facts.tags.iter().any(|tag| tag == wanted || under(tag, wanted)).then(Vec::new)
+            Found::said(facts.tags.iter().any(|tag| tag == wanted || under(tag, wanted)))
         }
         Term::Property { name, value, compare, upto } => {
             let held = facts.front.get(name);
-            if matches!(compare, Compare::Null) {
-                return held.is_none_or(|all| all.iter().all(|one| says_null(one))).then(Vec::new);
-            }
-            let held = held?;
-            match value {
-                None => Some(Vec::new()),
-                Some(wanted) => held
-                    .iter()
-                    .any(|one| held_against(one, wanted, *compare, upto.as_deref()))
-                    .then(Vec::new),
-            }
+            Found::said(match (compare, held, value) {
+                (Compare::Null, held, _) => {
+                    held.is_none_or(|all| all.iter().all(|one| says_null(one)))
+                }
+                (_, None, _) => false,
+                (_, Some(_), None) => true,
+                (_, Some(held), Some(wanted)) => {
+                    held.iter().any(|one| held_against(one, wanted, *compare, upto.as_deref()))
+                }
+            })
         }
         Term::Scope { unit, of, bare } => {
-            let mut out = Vec::new();
-            let mut answered = false;
-            for one in facts.units_of(*unit) {
-                let Some(within) = clip(one, region) else {
-                    continue;
-                };
-                if let Some(mut found) = walk(of, note, facts, within) {
-                    answered = true;
-                    if *bare {
-                        out.push(Span { from: within.from, to: within.from });
-                    } else {
-                        out.append(&mut found);
+            let within = facts.units_of(*unit).filter_map(|one| clip(one, region));
+            within.fold(Found::No, |out, within| {
+                out.or(match walk(of, note, facts, within) {
+                    Found::Yes(_) if *bare => {
+                        Found::Yes(vec![Span { from: within.from, to: within.from }])
                     }
-                }
-            }
-            answered.then_some(out)
+                    found => found,
+                })
+            })
         }
     }
 }
@@ -545,7 +583,9 @@ fn compile(query: Query, needs: &mut Needs) -> Term {
             Term::Text { needle: if folded { fold(&text) } else { text }, folded, body: true }
         }
         Query::Regex { source, fold, refused } => {
-            Term::Regex(if refused { None } else { Pattern::compile(&source, fold) })
+            let made = if refused { None } else { Pattern::compile(&source, fold) };
+            needs.refused |= made.is_none();
+            Term::Regex(made)
         }
         Query::Path { text, fold: folded } => {
             Term::Path { needle: if folded { text.to_lowercase() } else { text }, folded }
@@ -570,7 +610,7 @@ fn compile(query: Query, needs: &mut Needs) -> Term {
 }
 #[cfg(test)]
 mod tests {
-    use super::{line_at, line_starts, Matcher, Note};
+    use super::{line_at, line_starts, Ended, Matcher, Note};
     use crate::query::Query;
 
     const NOTE: &str = "---\nstatus: done\nproject: Orden\n---\n\n# Meeting notes #work/2026\n\nAlpha met Beta on Monday.\nGamma was away.\n\n## Later\n\nBeta wrote it up. #done\n\n```\n#notatag\n```\n";
@@ -581,6 +621,15 @@ mod tests {
     }
     fn note(body: &str) -> Note<'_> {
         Note::new("/space/Work/Meeting.md", "Work/Meeting.md", "Meeting.md", body)
+    }
+    #[test]
+    fn a_search_that_ran_out_of_steps_in_one_note_did_not_end_whole() {
+        let costly = matcher(r#"{"kind":"regex","source":"a{0,999}!","fold":false}"#);
+        assert!(costly.hits(&note("a short one"), 50).is_empty());
+        assert_eq!(costly.ended(), Ended::Whole);
+        assert!(costly.hits(&note(&"a".repeat(300_000)), 50).is_empty());
+        assert_eq!(costly.hits(&note("aa!"), 50).len(), 1);
+        assert_eq!(costly.ended(), Ended::Slow);
     }
     #[test]
     fn a_note_folds_itself_once() {
@@ -636,12 +685,23 @@ mod tests {
         format!(r#"{{"kind":"regex","source":"{source}","fold":{fold}}}"#)
     }
     #[test]
-    fn a_pattern_the_page_refused_finds_nothing() {
+    fn a_pattern_that_was_not_searched_decides_no_note_alone() {
         let refused = r#"{"kind":"regex","source":"(\\d+\\.?)+","fold":false,"refused":true}"#;
-        assert!(!answers(refused, "Version 1.2.3 shipped"));
-        assert!(answers(&pattern(r"(\\d+\\.?)+", false), "Version 1.2.3 shipped"));
-        let not = format!(r#"{{"kind":"not","of":{refused}}}"#);
-        assert!(answers(&not, "Version 1.2.3 shipped"));
+        let shipped = "Version 1.2.3 shipped";
+        assert!(answers(&pattern(r"(\\d+\\.?)+", false), shipped));
+        for (query, found) in [
+            (refused.to_owned(), false),
+            (without(refused), false),
+            (without(&without(refused)), false),
+            (without(&scope("line", refused)), false),
+            (all(&[text("shipped"), without(refused)]), false),
+            (without(&all(&[text("gone"), refused.to_owned()])), true),
+            (any(&[refused.to_owned(), text("shipped")]), true),
+        ] {
+            let matcher = matcher(&query);
+            assert_eq!(!matcher.hits(&note(shipped), 50).is_empty(), found, "{query}");
+            assert_eq!(matcher.ended(), Ended::Slow, "{query}");
+        }
     }
     #[test]
     fn a_section_and_a_task_stop_at_nothing_inside_a_code_fence() {

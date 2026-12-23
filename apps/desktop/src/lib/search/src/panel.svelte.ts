@@ -5,7 +5,7 @@ import { taskAt } from '@orden/markdown/tasks'
 import { revealPanel, workspace } from '../../workspace/src/api'
 import { isScratchpad, scratchpadHits } from '../../scratchpad/src/api'
 import type { Hit } from '@orden/scan/search/match'
-import { isEmpty, parseQuery } from '@orden/scan/search/query'
+import { type Ended, endedAs, isEmpty, parseQuery } from '@orden/scan/search/query'
 import type { SearchOrdering, SearchSort } from '@orden/contracts'
 import { asWritten, selectedWords } from './seed'
 import { searchSpace } from './space'
@@ -31,6 +31,7 @@ class Search {
   found = $state.raw<Hit[]>([])
   loose = $state.raw<Hit[]>([])
   running = $state(false)
+  ended = $state<Ended>('whole')
   replacing = $state(false)
   replacement = $state('')
   archived = $state(false)
@@ -124,6 +125,7 @@ class Search {
   private empty() {
     this.found = []
     this.loose = []
+    this.ended = 'whole'
   }
   forSpace(root: string | null) {
     if (this.about !== root) this.clear()
@@ -139,15 +141,23 @@ class Search {
     this.empty()
     if (this.anew) this.skipped.clear()
     this.anew = false
+    const ended = await this.walk(root, round).catch((): Ended => 'unread')
+    if (round !== this.round) return
+    this.ended = ended
+    this.running = false
+  }
+  private async walk(root: string, round: number): Promise<Ended> {
     const leftOut = new Set(this.skipped.values())
     const { fuzzyTerms } = await import('@orden/scan/search/fuzzy')
     const terms = this.replacing ? [] : fuzzyTerms(this.query)
     const excluded = this.archived ? workspace.excluded.of(root) : workspace.leftOutOf(root)
+    const { Matcher } = await import('@orden/scan/search/match')
+    const matcher = new Matcher(this.query)
     const { unsavedHits } = await import('./unsaved-hits')
-    const unsaved = unsavedHits(this.query, workspace.activeSpaceId, MOST)
-    const pad = this.replacing ? [] : await scratchpadHits(this.query, MOST)
+    const unsaved = unsavedHits(matcher, workspace.activeSpaceId, MOST)
+    const pad = this.replacing ? [] : await scratchpadHits(matcher, MOST)
     if (round === this.round && (unsaved.length || pad.length)) this.found = [...unsaved, ...pad]
-    await searchSpace(
+    const ended = await searchSpace(
       root,
       this.query,
       terms,
@@ -160,7 +170,7 @@ class Search {
       },
       excluded,
     )
-    if (round === this.round) this.running = false
+    return endedAs(matcher.ended, ended)
   }
   async replace() {
     const root = workspace.activeSpace?.root

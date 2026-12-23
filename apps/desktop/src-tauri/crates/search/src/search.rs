@@ -7,12 +7,12 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::fuzzy::{without_words, Fuzzy, FuzzyHit};
-use crate::matcher::{Hit, Matcher, Note};
+use crate::matcher::{Ended, Hit, Matcher, Note};
 use crate::query::Query;
 use crate::tags::tags_in;
 use orden_base::paths::{is_markdown, is_shortcut, relative_to, walked_in_spaces};
 use orden_notes::notes::words_of;
-use orden_notes::space_watch::{mark_of, space_files};
+use orden_notes::space_watch::{mark_of, says_gone, space_files};
 
 const CAP: usize = 24_000_000;
 struct Kept {
@@ -97,25 +97,29 @@ fn cache() -> &'static Mutex<Warm> {
 fn held() -> MutexGuard<'static, Warm> {
     cache().held()
 }
-fn body_of(path: &Path) -> Option<Arc<str>> {
-    let meta = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file)?;
+fn body_of(path: &Path) -> Result<Option<Arc<str>>, String> {
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) if meta.is_file() => meta,
+        Err(error) if !says_gone(&error) => return Err(error.to_string()),
+        _ => return Ok(None),
+    };
     let mark = mark_of(&meta);
     if mark.is_some() {
         let warm = held();
         if let Some(kept) = warm.notes.get(path).filter(|kept| kept.mark == mark) {
-            return Some(Arc::clone(&kept.body));
+            return Ok(Some(Arc::clone(&kept.body)));
         }
     }
-    let body: Arc<str> = Arc::from(words_of(path).ok()?);
+    let body: Arc<str> = Arc::from(words_of(path)?);
     let mut warm = held();
     warm.read += 1;
     warm.keep(path, mark, &body);
-    Some(body)
+    Ok(Some(body))
 }
 #[tauri::command(async)]
 pub fn warm_search(app: AppHandle, root: String) -> Result<Warmth, String> {
     let dir = walked_in_spaces(&app, &root)?;
-    let paths = notes_in(&dir);
+    let (paths, _) = notes_in(&dir)?;
     {
         let mut warm = held();
         if warm.root.as_deref() != Some(dir.as_path()) {
@@ -154,7 +158,7 @@ pub fn search_space(
     limit: usize,
     id: u32,
     excluded: Vec<String>,
-) -> Result<(), String> {
+) -> Result<Ended, String> {
     let app = window.app_handle();
     let dir = walked_in_spaces(app, &root)?;
     let left: HashSet<&str> = excluded.iter().map(String::as_str).collect();
@@ -164,7 +168,8 @@ pub fn search_space(
     let mut pending: Vec<Hit> = Vec::new();
     let mut loose: Vec<FuzzyHit> = Vec::new();
     let mut found = 0;
-    for path in notes_in(&dir) {
+    let (paths, mut ended) = notes_in(&dir)?;
+    for path in paths {
         if found >= limit {
             break;
         }
@@ -172,8 +177,13 @@ pub fn search_space(
         if left_out(&relative, &left) {
             continue;
         }
-        let Some(body) = body_of(&path) else {
-            continue;
+        let body = match body_of(&path) {
+            Ok(Some(body)) => body,
+            Ok(None) => continue,
+            Err(_) => {
+                ended = Ended::Unread;
+                continue;
+            }
         };
         let shown = path.to_string_lossy();
         let name =
@@ -202,7 +212,7 @@ pub fn search_space(
         }
     }
     send(&window, id, &mut pending, best(loose, limit));
-    Ok(())
+    Ok(matcher.ended().max(ended))
 }
 fn best(mut loose: Vec<FuzzyHit>, most: usize) -> Vec<FuzzyHit> {
     loose.sort_by_key(|hit| Reverse(hit.score()));
@@ -223,8 +233,8 @@ fn send(window: &tauri::Window, id: u32, pending: &mut Vec<Hit>, loose: Vec<Fuzz
 pub fn space_tags(app: AppHandle, root: String) -> Result<Vec<Tag>, String> {
     let dir = walked_in_spaces(&app, &root)?;
     let mut counts: HashMap<String, usize> = HashMap::new();
-    for path in notes_in(&dir) {
-        let Some(body) = body_of(&path) else {
+    for path in notes_in(&dir)?.0 {
+        let Ok(Some(body)) = body_of(&path) else {
             continue;
         };
         for tag in tags_in(&body) {
@@ -245,20 +255,17 @@ fn left_out(relative: &str, excluded: &HashSet<&str>) -> bool {
     let above = std::iter::successors(Some(relative), |one| Some(one.rsplit_once('/')?.0));
     above.skip(1).take_while(|one| !one.is_empty()).any(|one| excluded.contains(one))
 }
-fn notes_in(dir: &Path) -> Vec<PathBuf> {
-    let mut notes: Vec<PathBuf> = space_files(dir)
-        .map(|walked| walked.files)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|one| dir.join(one.rel))
-        .filter(|path| is_markdown(path) || is_shortcut(path))
-        .collect();
+fn notes_in(dir: &Path) -> Result<(Vec<PathBuf>, Ended), String> {
+    let walked = space_files(dir)?;
+    let paths = walked.files.into_iter().map(|one| dir.join(one.rel));
+    let mut notes: Vec<PathBuf> =
+        paths.filter(|path| is_markdown(path) || is_shortcut(path)).collect();
     notes.sort();
-    notes
+    Ok((notes, if walked.unread { Ended::Unread } else { Ended::Whole }))
 }
 #[cfg(test)]
 mod tests {
-    use super::{body_of, left_out, notes_in, Warm};
+    use super::{body_of, left_out, notes_in, Ended, Warm};
     use orden_notes::notes::MOST_NOTE_BYTES;
     use std::collections::HashSet;
     use std::fs;
@@ -277,7 +284,7 @@ mod tests {
         fs::write(work.join("One.md"), "words").expect("a note");
         fs::write(home.join("secret.md"), "words").expect("a note of the other space");
         assert!(orden_base::paths::file_link(&home.join("secret.md"), &work.join("x.md")));
-        assert_eq!(notes_in(&work), [work.join("One.md")]);
+        assert_eq!(notes_in(&work), Ok((vec![work.join("One.md")], Ended::Whole)));
     }
     #[test]
     fn what_is_held_is_counted_once_per_note() {
@@ -322,18 +329,19 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("Plan.md");
         fs::write(&note, "the quarter plan").expect("the note written");
-        let first = body_of(&note).expect("the words");
+        let read = || body_of(&note).expect("a note that can be read");
+        let first = read().expect("the words");
         assert_eq!(&*first, "the quarter plan");
-        assert!(Arc::ptr_eq(&first, &body_of(&note).expect("the words")), "read twice");
+        assert!(Arc::ptr_eq(&first, &read().expect("the words")), "read twice");
         fs::write(&note, "the quarter plan, rewritten").expect("the rewrite");
-        assert_eq!(&*body_of(&note).expect("the words"), "the quarter plan, rewritten");
+        assert_eq!(read().as_deref(), Some("the quarter plan, rewritten"));
         fs::remove_file(&note).expect("the note removed");
-        assert!(body_of(&note).is_none());
+        assert_eq!(read(), None);
         let huge = dir.path().join("Dump.md");
         fs::File::create(&huge)
             .and_then(|file| file.set_len(MOST_NOTE_BYTES + 1))
             .expect("a file past the ceiling");
-        assert!(body_of(&huge).is_none());
+        assert!(body_of(&huge).is_err(), "a note left unread is not one without the words");
     }
     #[test]
     fn a_rewrite_of_the_same_size_in_the_same_millisecond_is_read_again() {
@@ -350,9 +358,10 @@ mod tests {
         };
         let at = UNIX_EPOCH + Duration::new(1_700_000_000, 500_000_100);
         written("plan one", at);
-        assert_eq!(&*body_of(&note).expect("the words"), "plan one");
+        let read = || body_of(&note).expect("a note that can be read");
+        assert_eq!(read().as_deref(), Some("plan one"));
         written("plan two", at + Duration::from_micros(100));
-        assert_eq!(&*body_of(&note).expect("the words"), "plan two");
+        assert_eq!(read().as_deref(), Some("plan two"));
     }
     #[test]
     fn a_space_leaves_out_a_note_and_everything_in_a_folder_it_leaves_out() {

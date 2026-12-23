@@ -95,8 +95,8 @@ describe('a search that sticks on one note', () => {
       hits: [hit('/space/one.md'), hit('/space/two.md')],
       loose: [],
     })
-    second.tell({ kind: 'done', id: again })
-    await done
+    second.tell({ kind: 'done', id: again, ended: 'whole' })
+    expect(await done).toBe('slow')
     expect(found).toEqual(['/space/one.md', '/space/two.md'])
   })
   test('is left alone while the worker fills its space before the first note', async () => {

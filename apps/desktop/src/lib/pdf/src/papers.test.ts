@@ -43,11 +43,13 @@ const {
   searchPapers,
   writePapers,
 } = await import('./papers')
+const { Matcher } = await import('@orden/scan/search/match')
 const { parseQuery } = await import('@orden/scan/search/query')
 const { shownName } = await import('@orden/markdown/note-name')
 const ROOT = '/space'
 const page = (text: string) => text.split(' ')
-const found = (source: string, excluded: readonly string[] = []) => searchPapers(ROOT, parseQuery(source), 20, excluded)
+const found = (source: string, excluded: readonly string[] = [], root = ROOT) =>
+  searchPapers(root, new Matcher(parseQuery(source)), 20, excluded)
 beforeEach(() => {
   forgetPapers()
   store.records.clear()
@@ -306,7 +308,7 @@ describe('the paper a notebook holds', () => {
   test('follows the note into another space', () => {
     paperMoved(NOTE, '/other/shelf/Lecture.pages')
     expect(found('entropy')).toEqual([])
-    const there = searchPapers('/other', parseQuery('entropy'), 20)
+    const there = found('entropy', [], '/other')
     expect(there.map((hit) => hit.path)).toEqual(['/other/shelf/Lecture.pages.pdf'])
   })
   test('goes with the note deleted, in memory and in the store', async () => {
@@ -351,7 +353,7 @@ describe('the paper a notebook holds', () => {
     paperOpened('/other/Talk.pages.pdf', 'h2', 1)
     paperRead('/other/Talk.pages.pdf', 1, page('entropy again'))
     papersListed(ROOT, new Map(), walked([NOTE]))
-    expect(searchPapers('/other', parseQuery('entropy'), 20)).toHaveLength(1)
+    expect(found('entropy', [], '/other')).toHaveLength(1)
   })
   test('is kept where the list still has its note', async () => {
     forgetPapers()
@@ -419,6 +421,6 @@ describe('papers inside a folder or a space', () => {
     await writePapers()
     await settled()
     expect([...store.records.keys()].sort()).toEqual(['/renamed/Week/Ink.pdf', '/renamed/Week/Optics.pages.pdf'])
-    expect(searchPapers('/renamed', parseQuery('ink'), 20)).toHaveLength(1)
+    expect(found('ink', [], '/renamed')).toHaveLength(1)
   })
 })

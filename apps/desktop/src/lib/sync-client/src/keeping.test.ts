@@ -728,10 +728,11 @@ function readingOf(account: ReferenceAccount, how: { missing?: boolean; skipless
         )
         .sort((a, b) => (a.id < b.id ? -1 : 1))
       const one = notes[0]
-      if (!one) return { hits: [], loose: [], after: null }
+      if (!one) return { hits: [], loose: [], after: null, ended: 'whole' }
       const note = { path: one.name, relative: one.name, name: one.name, body: texts[one.id] ?? '' }
-      const hits = new Matcher(request.query).hits(note, request.limit).map((hit) => ({ ...hit, id: one.id }))
-      return { hits, loose: [], after: notes.length > 1 ? one.id : null }
+      const matcher = new Matcher(request.query)
+      const hits = matcher.hits(note, request.limit).map((hit) => ({ ...hit, id: one.id }))
+      return { hits, loose: [], after: notes.length > 1 ? one.id : null, ended: matcher.ended }
     },
   }
   return { reading, asked }

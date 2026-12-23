@@ -1,6 +1,6 @@
 import { Fuzzy, type FuzzyHit, withoutWords } from './fuzzy'
 import { type Hit, Matcher, type SearchNote } from './match'
-import type { Query } from './query'
+import type { Ended, Query } from './query'
 
 const BATCH = 24
 export interface Found {
@@ -22,7 +22,7 @@ export async function walkSearch(
   limit: number,
   onFound: (found: Found) => void,
   excluded: readonly string[] = [],
-): Promise<void> {
+): Promise<Ended> {
   const matcher = new Matcher(query)
   const fuzzy = new Fuzzy(terms)
   const narrowed = terms.length ? new Matcher(withoutWords(query)) : null
@@ -50,5 +50,6 @@ export async function walkSearch(
     return true
   })
   onFound({ hits, loose: best(loose, limit) })
+  return matcher.ended
 }
 const best = (loose: FuzzyHit[], most: number): FuzzyHit[] => loose.sort((a, b) => b.score - a.score).slice(0, most)

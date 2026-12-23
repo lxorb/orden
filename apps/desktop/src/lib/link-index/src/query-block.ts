@@ -3,7 +3,7 @@ import { escapeAll } from '@orden/markdown/html'
 import { shownName } from '../../platform/src/api'
 import type { Hit } from '@orden/scan/search/match'
 import { taskOf, taskWordsOf } from '@orden/scan/search/task'
-import { parseQuery } from '@orden/scan/search/query'
+import { type Ended, parseQuery, toldOf } from '@orden/scan/search/query'
 import { services } from './services'
 
 const MOST = 40
@@ -51,10 +51,12 @@ export async function queryRowsHtml(code: string, nothing: string, root: string 
   if (!root) return null
   const query = parseQuery(said)
   const hits: Hit[] = []
-  await services()
+  const ended = await services()
     .search(root, query, [], MOST, (batch) => hits.push(...batch.hits), workspaceNotes().leftOut(root))
-    .catch(() => undefined)
-  if (!hits.length) return `<div class="orden-query"><p class="orden-query-none">${escapeAll(nothing)}</p></div>`
+    .catch((): Ended => 'unread')
+  const told = toldOf(ended, hits.length > 0) ?? (hits.length ? null : nothing)
+  const none = told === null ? '' : `<p class="orden-query-none">${escapeAll(told)}</p>`
+  if (!hits.length) return `<div class="orden-query">${none}</div>`
   const { taskHash } = await import('@orden/bases')
   const groups = grouped(hits)
     .map((group) => {
@@ -62,7 +64,7 @@ export async function queryRowsHtml(code: string, nothing: string, root: string 
       return `<p class="orden-section">${escapeAll(shownName(group.name))}<span>${group.hits.length}</span></p>${rows}`
     })
     .join('')
-  return `<div class="orden-query">${groups}</div>`
+  return `<div class="orden-query">${none}${groups}</div>`
 }
 export function pressRow(target: EventTarget | null): boolean {
   const found = target instanceof Element ? target.closest('[data-path]') : null
