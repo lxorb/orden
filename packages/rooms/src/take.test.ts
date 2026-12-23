@@ -195,6 +195,24 @@ test.each([
   expect(readPlane(shown).edges.map((edge) => edge.label)).toEqual(['new'])
   expect(readPlane(shown).nodes.map((node) => node.id)).toHaveLength(2)
 })
+test('what the room writes into a card after putting another back lands where it belongs', () => {
+  const start = new Y.Doc()
+  seedPlane(start, { ...emptyCanvas(), nodes: [card('base'), { ...card('alpha bravo charlie echo'), id: 'b' }] })
+  const [room, writer, away] = [2, 3, 4].map((client) => opened(Y.encodeStateAsUpdate(start), client))
+  if (!room || !writer || !away) throw new Error('nobody is there')
+  const said = (doc: Y.Doc, first: TextNode[], text: string) => {
+    const [before, sv] = [readPlane(doc), Y.encodeStateVector(doc)]
+    const nodes = [...first, { ...card(text), id: 'b' }]
+    doc.transact(() => pushPlane(doc, before, stamped(before, { ...before, nodes }, 1000)), 'here')
+    return Y.encodeStateAsUpdate(doc, sv)
+  }
+  rule(room, said(writer, [card('base mine')], 'alpha bravo charlie echo'), 'writer')
+  said(room, [card('base mine')], 'alpha bravo charlie new echo')
+  rule(room, said(away, [], 'first words here alpha bravo charlie echo'), 'away')
+  said(room, [card('base mine')], 'first words here alpha bravo charlie new later echo')
+  const shown = readPlane(room).nodes.map((node) => (node.type === 'text' ? node.text : ''))
+  expect(shown.sort()).toEqual(['base mine', 'first words here alpha bravo charlie new later echo'])
+})
 test.each([100, 300])(
   'what two people type letter by letter while a third deletes the card is there whole, or the card is gone: %i ms away',
   (away) => {
