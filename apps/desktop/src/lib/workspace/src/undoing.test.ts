@@ -629,7 +629,7 @@ describe('a merge and a carve put back', () => {
     expect(sent.filter((one) => one.command === 'delete_note')).toEqual([])
     expect(told).toEqual(['saved /s/a.md'])
   })
-  test('and a carved note that will not go does not stop the note coming back', async () => {
+  test('and a carved note that will not go does not stop the note coming back, and can be tried again', async () => {
     refused.add('delete_note /s/b.md')
     disk.set('/s/a.md', '[[b]]')
     disk.set('/s/b.md', '')
@@ -642,8 +642,12 @@ describe('a merge and a carve put back', () => {
       createdContent: '',
     })
     await undoLastFileAction(ws)
+    expect(ws.undone.last?.kind).toBe('extract')
+    expect(told).toEqual(['saved /s/a.md'])
+    refused.clear()
+    await undoLastFileAction(ws)
     expect(ws.undone.stack).toEqual([])
-    expect(told).toEqual(['saved /s/a.md', 'gone /s/b.md'])
+    expect(told.at(-1)).toBe('gone /s/b.md')
   })
 })
 describe('an archiving put back', () => {

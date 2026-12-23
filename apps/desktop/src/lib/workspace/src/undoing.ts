@@ -11,6 +11,7 @@ import {
   within,
   invoke,
   log,
+  look,
   quietly,
   readText,
   removeTaking,
@@ -19,7 +20,7 @@ import {
 import type { Retargeting } from '../../link-index/src/api'
 import type { HoldCheck } from '@orden/sync-core'
 import { keptAway } from '../../away/src/api'
-import type { Bookmark, Entry } from '@orden/contracts'
+import type { Bookmark, Entry, Read } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
 import { unixLines } from '../../documents/src/api'
 import { changeText, type HoldsOpen, Unwritten, writeNewNote } from '../../file-writes/src/api'
@@ -268,12 +269,12 @@ async function freeBeside(path: string): Promise<string> {
     found.push(at)
   }
 }
-async function stillSays(ws: PutsBack, path: string, words: string): Promise<boolean> {
+async function stillSaying(ws: PutsBack, path: string, words: string): Promise<Read | null> {
+  const read = await look(path)
   const open = ws.documentAt(path)
-  if (open) open.flush()
-  const now = open?.text ?? (await readText(path))
-  if (now === null) return false
-  return now.replace(/\r\n/g, '\n') === words.replace(/\r\n/g, '\n')
+  open?.flush()
+  const says = (now: string) => unixLines(now) === unixLines(words)
+  return read.kind === 'text' && says(read.text) && says(open?.text ?? words) ? read : null
 }
 export async function heldIn(path: string): Promise<Pick<Kept, 'notes' | 'folders'> | null> {
   const away = keptAway.under(path)
@@ -436,15 +437,16 @@ async function unmerge(ws: PutsBack, action: Extract<FileAction, { kind: 'merge'
   if (!rest || rest.length) await ws.retarget(action.into, from, rest ? { only: rest } : {})
 }
 async function uncarve(ws: PutsBack, action: Extract<FileAction, { kind: 'split' | 'extract' }>) {
-  const untouched = await stillSays(ws, action.created, action.createdContent)
+  const untouched = await stillSaying(ws, action.created, action.createdContent)
   if (!(await saysAgain(ws, action.from, action.fromAfter, action.fromContent))) {
     throw new Error(`${action.from} has been written in since it was carved`)
   }
-  if (untouched) {
-    await removeTaking(action.created).catch(quietly)
-    await ws.fileGone(action.created, 'file')
-  }
   const others = (path: string) => !samePath(path, action.from) && !samePath(path, action.created)
   const relinks = (action.relinks ?? []).filter((one) => others(one.path))
-  return linksBack(ws, relinks)
+  const left = await linksBack(ws, relinks)
+  if (untouched) {
+    await removeTaking(action.created, untouched)
+    await ws.fileGone(action.created, 'file')
+  }
+  return left
 }
