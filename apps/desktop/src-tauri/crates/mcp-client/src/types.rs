@@ -138,11 +138,7 @@ impl ToolInfo {
             .or_else(|| notes.and_then(|notes| notes.get("title")))
             .and_then(Value::as_str)
             .map(str::to_owned);
-        let permission = chosen.get(&name).copied().unwrap_or(if read_only {
-            Permission::Allow
-        } else {
-            Permission::Ask
-        });
+        let permission = chosen.get(&name).copied().unwrap_or(Permission::Ask);
         Some(Self {
             title,
             description: tool.get("description").and_then(Value::as_str).unwrap_or("").to_owned(),

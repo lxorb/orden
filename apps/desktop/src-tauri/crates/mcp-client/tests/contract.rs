@@ -302,7 +302,7 @@ fn a_saved_server_keeps_its_secret_apart_starts_and_offers_its_tools() {
     assert_eq!(view.secrets_set, ["FAKE_SECRET"]);
     let permission =
         |name: &str| view.listed.iter().find(|tool| tool.name == name).map(|tool| tool.permission);
-    assert_eq!(permission("echo"), Some(Permission::Allow));
+    assert_eq!(permission("echo"), Some(Permission::Ask));
     assert_eq!(permission("shout"), Some(Permission::Ask));
     assert!(!serde_json::to_string(&view).expect("json").contains("s3cret-value"));
     hub.permission("fake-tools", "shout", Permission::Off).expect("set");
