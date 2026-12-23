@@ -5,7 +5,7 @@
   import Rewind from './Rewind.svelte'
   import { review, type ReviewPanel } from '../chat-parts'
 
-  const { thread, panel = null }: { thread: Thread; panel?: ReviewPanel | null } = $props()
+  const { thread, panel }: { thread: Thread; panel: ReviewPanel } = $props()
   const sheet = $derived(review.sheet?.thread.id === thread.id ? review.sheet : null)
   const redo = $derived(review.canRedo(thread))
 </script>

@@ -253,10 +253,10 @@ describe('a rewind', () => {
   })
   test('a second rewind leaves alone the note the reader made at the name', async () => {
     const thread = await madeNote('c-again')
-    await review.rewind(thread, 'make', 'notes', null)
+    await review.rewind(thread, 'make', 'notes', panelOf())
     expect(fake.removed).toEqual(['/space/Made.md'])
     fake.removed = []
-    await review.rewind(thread, 'make', 'notes', null)
+    await review.rewind(thread, 'make', 'notes', panelOf())
     expect(fake.removed).toEqual([])
   })
   test('a summary from here of turns that read others’ words still counts as having read them', async () => {
@@ -285,7 +285,7 @@ describe('a rewind', () => {
     )
     const { readOutside } = await import('../chat/transcript')
     expect(readOutside(thread.turns)).toBe(true)
-    await review.rewind(thread, 'second', 'summarize-from', null)
+    await review.rewind(thread, 'second', 'summarize-from', panelOf())
     expect(thread.turns.some((one) => one.id === 'second-answer')).toBe(false)
     expect(readOutside(thread.turns)).toBe(true)
   })
@@ -297,17 +297,17 @@ describe('a rewind', () => {
     await message(thread, 'second', [], [])
     const compaction = { upTo: 'second', kind: 'summary', model: 'm', summary: 'short' } as const
     thread.compaction = compaction
-    await review.rewind(thread, 'second', 'conversation', null)
+    await review.rewind(thread, 'second', 'conversation', panelOf())
     expect(thread.compaction).toBeUndefined()
-    await review.putBack(thread, null)
+    await review.putBack(thread, panelOf())
     expect(thread.compaction).toEqual(compaction)
   })
   test('sends a note the thread made since to Recently deleted', async () => {
     const thread = await madeNote()
     expect(review.plan(thread, 'make')?.choices).toContain('notes')
-    await review.rewind(thread, 'make', 'notes', null)
+    await review.rewind(thread, 'make', 'notes', panelOf())
     expect(fake.removed).toEqual(['/space/Made.md'])
-    await review.putBack(thread, null)
+    await review.putBack(thread, panelOf())
     expect(fake.desk.fileOf('Made.md')).toBe('new words')
   })
   test.each<[string, () => unknown]>([
@@ -330,13 +330,13 @@ describe('a rewind', () => {
   })
   test('and puts back nothing in a folder shared to be read, telling so', async () => {
     const thread = await madeNote()
-    await review.rewind(thread, 'make', 'notes', null)
+    await review.rewind(thread, 'make', 'notes', panelOf())
     fake.desk.disk.delete('/space/Made.md')
     const said: string[] = []
     const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
     fake.shared.add('/space/Made.md')
     try {
-      await review.putBack(thread, null)
+      await review.putBack(thread, panelOf())
     } finally {
       fake.shared.clear()
       told()
@@ -347,11 +347,11 @@ describe('a rewind', () => {
   })
   test('and puts it back only where nothing is at its name', async () => {
     const thread = await madeNote()
-    await review.rewind(thread, 'make', 'notes', null)
+    await review.rewind(thread, 'make', 'notes', panelOf())
     fake.desk.disk.set('/space/Made.md', 'latin-1 bytes')
     fake.unreadable.add('/space/Made.md')
     try {
-      await review.putBack(thread, null)
+      await review.putBack(thread, panelOf())
     } finally {
       fake.unreadable.clear()
     }
@@ -359,10 +359,10 @@ describe('a rewind', () => {
   })
   test('and never over a note that lands at its name after it looked', async () => {
     const thread = await madeNote()
-    await review.rewind(thread, 'make', 'notes', null)
+    await review.rewind(thread, 'make', 'notes', panelOf())
     fake.arriving.set('/space/Made.md', 'theirs')
     try {
-      await review.putBack(thread, null)
+      await review.putBack(thread, panelOf())
     } finally {
       fake.arriving.clear()
     }
@@ -389,7 +389,7 @@ describe('a rewind', () => {
       ],
     )
     expect(review.plan(thread, 'make')?.made).toEqual([])
-    await review.rewind(thread, 'make', 'both', null)
+    await review.rewind(thread, 'make', 'both', panelOf())
     expect(fake.removed).toEqual([])
     expect(fake.desk.fileOf('Projects.md')).toBe('my own words')
   })
@@ -408,7 +408,7 @@ describe('a local session', () => {
     const thread = aThread()
     await message(thread, 'first', [])
     await message(thread, 'second', [])
-    await review.rewind(thread, 'second', 'conversation', null)
+    await review.rewind(thread, 'second', 'conversation', panelOf())
     await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id]))
   })
   test('is told of an edit and a Redo', async () => {
@@ -425,8 +425,8 @@ describe('a local session', () => {
     expect(panel.send).toHaveBeenCalledExactlyOnceWith('again', thread)
     expect(fake.rewound).toEqual([thread.id])
     await message(thread, 'third', [])
-    await review.rewind(thread, 'third', 'conversation', null)
-    await review.putBack(thread, null)
+    await review.rewind(thread, 'third', 'conversation', panelOf())
+    await review.putBack(thread, panelOf())
     await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id, thread.id, thread.id]))
   })
   test('is told of a switch to another branch', async () => {
@@ -521,25 +521,25 @@ describe('a rewind over a thread that did things in any order', () => {
   test('moved aside and a new note made at the name: back as it was, and Redo again', async () => {
     const thread = aThread()
     await running(thread, [() => acts.move('A.md', 'B.md'), () => acts.make('A.md', 'new')])
-    await review.rewind(thread, 'go', 'notes', null)
+    await review.rewind(thread, 'go', 'notes', panelOf())
     expect(files()).toEqual({ 'A.md': 'original' })
     expect(busy.trouble).toBeNull()
-    await review.putBack(thread, null)
+    await review.putBack(thread, panelOf())
     expect(files()).toEqual({ 'A.md': 'new', 'B.md': 'original' })
   })
   test('deleted and a new note made at the name: back as it was, and Redo again', async () => {
     const thread = aThread()
     await running(thread, [() => acts.trash('A.md'), () => acts.make('A.md', 'new')])
-    await review.rewind(thread, 'go', 'notes', null)
+    await review.rewind(thread, 'go', 'notes', panelOf())
     expect(files()).toEqual({ 'A.md': 'original' })
     expect(busy.trouble).toBeNull()
-    await review.putBack(thread, null)
+    await review.putBack(thread, panelOf())
     expect(files()).toEqual({ 'A.md': 'new' })
   })
   test('edited and then deleted: back with the words it had before', async () => {
     const thread = await editedThenTrashed(false)
     expect(files()).toEqual({})
-    await review.rewind(thread, 'go', 'notes', null)
+    await review.rewind(thread, 'go', 'notes', panelOf())
     expect(files()).toEqual({ 'A.md': 'original' })
     expect(busy.trouble).toBeNull()
   })
@@ -596,10 +596,10 @@ describe('a rewind over a thread that did things in any order', () => {
   test('the reader’s own note at the name: a rewind comes back beside it, and Redo deletes that', async () => {
     const thread = await editedThenTrashed()
     fake.desk.disk.set('/space/A.md', 'mine')
-    await review.rewind(thread, 'go', 'notes', null)
+    await review.rewind(thread, 'go', 'notes', panelOf())
     expect(files()['A.md']).toBe('mine')
     expect(files()['A 2.md']).toBeDefined()
-    await review.putBack(thread, null)
+    await review.putBack(thread, panelOf())
     expect(files()['A.md']).toBe('mine')
     expect(files()['A 2.md']).toBeUndefined()
   })
@@ -611,10 +611,10 @@ describe('a rewind over a thread that did things in any order', () => {
       () => acts.move('A.md', 'B.md'),
       () => acts.edit(thread, 'B.md', 'two', 'TWO'),
     ])
-    await review.rewind(thread, 'go', 'notes', null)
+    await review.rewind(thread, 'go', 'notes', panelOf())
     expect(files()).toEqual({ 'A.md': 'one two' })
     expect(busy.trouble).toBeNull()
-    await review.putBack(thread, null)
+    await review.putBack(thread, panelOf())
     expect(files()).toEqual({ 'B.md': 'ONE TWO' })
   })
   test('edited and then moved: conversation cut too', async () => {
@@ -638,10 +638,10 @@ describe('a rewind over a thread that did things in any order', () => {
     fake.desk = deskWith({})
     const thread = aThread()
     await running(thread, [() => acts.make('A.md', 'new'), () => acts.move('A.md', 'B.md')])
-    await review.rewind(thread, 'go', 'notes', null)
+    await review.rewind(thread, 'go', 'notes', panelOf())
     expect(fake.removed).toEqual(['/space/A.md'])
     expect(files()).toEqual({})
-    await review.putBack(thread, null)
+    await review.putBack(thread, panelOf())
     expect(files()).toEqual({ 'B.md': 'new' })
   })
   test('a note that has gone: the rest goes back, the conversation is cut, and it says so', async () => {
@@ -663,7 +663,7 @@ describe('a rewind over a thread that did things in any order', () => {
     const thread = aThread()
     await running(thread, [() => acts.move('A.md', 'B.md')])
     fake.desk.disk.set('/space/A.md', 'the reader’s own')
-    await review.rewind(thread, 'go', 'notes', null)
+    await review.rewind(thread, 'go', 'notes', panelOf())
     expect(files()).toEqual({ 'A.md': 'the reader’s own', 'B.md': 'original' })
     expect(busy.trouble).toBeTruthy()
   })
@@ -708,7 +708,7 @@ describe('a call made in the space in front, not the thread’s', () => {
       [],
       tool('create_note', { path: 'Made' }, '{"path":"Made.md","created":true,"space":"s2"}'),
     )
-    await review.rewind(thread, 'make', 'notes', null)
+    await review.rewind(thread, 'make', 'notes', panelOf())
     expect(fake.removed).toEqual(['/other/Made.md'])
     expect(fake.desk.fileOf('Made.md')).toBe('the reader’s own words')
   })
@@ -738,7 +738,7 @@ describe('a call made in the space in front, not the thread’s', () => {
       [],
       tool('create_note', { path: 'Made' }, '{"path":"Made.md","created":true,"space":"s3"}'),
     )
-    await review.rewind(thread, 'by id', 'notes', null)
+    await review.rewind(thread, 'by id', 'notes', panelOf())
     expect(fake.removed).toEqual(['/space2/Made.md'])
     fake.desk.disk.set('/space2/Made.md', 'the agent’s words')
     fake.removed = []
@@ -748,7 +748,7 @@ describe('a call made in the space in front, not the thread’s', () => {
       [],
       tool('create_note', { path: 'Made', space: 'space' }, '{"path":"Made.md","created":true}'),
     )
-    await review.rewind(thread, 'by name', 'notes', null)
+    await review.rewind(thread, 'by name', 'notes', panelOf())
     expect(fake.removed).toEqual(['/space2/Made.md'])
     expect(fake.desk.fileOf('Made.md')).toBe('the reader’s own words')
   })
@@ -764,7 +764,7 @@ describe('a call made in the space in front, not the thread’s', () => {
       [],
       tool('create_note', { path: 'Made', space: 'other' }, '{"path":"Made.md","created":true}'),
     )
-    await review.rewind(thread, 'make', 'notes', null)
+    await review.rewind(thread, 'make', 'notes', panelOf())
     expect(fake.removed).toEqual(['/other/Made.md'])
   })
 })
@@ -776,7 +776,7 @@ describe('two threads of one provider at once', () => {
     await message(thread, 'mine', [{ path: 'a.md', at: { quote: 'one' }, replace: 'ONE' }])
     await message(thread, 'while', [{ path: 'b.md', at: { quote: 'two' }, replace: 'TWO' }], [], 'another-thread')
     expect(review.notes(thread).map((one) => one.path)).toEqual(['/space/a.md'])
-    await review.rewind(thread, 'mine', 'both', null)
+    await review.rewind(thread, 'mine', 'both', panelOf())
     expect(fake.desk.panes['a.md']?.text).toBe('one')
     expect(fake.desk.panes['b.md']?.text).toBe('TWO')
   })
@@ -908,7 +908,7 @@ describe('each permission mode (lxorb/orden-issues#1871)', () => {
     })
     test(`${mode}: a change made without review can still be rewound`, async () => {
       const { thread, name } = await worked(mode, [])
-      await review.rewind(thread, 'go', 'notes', null)
+      await review.rewind(thread, 'go', 'notes', panelOf())
       expect(fake.desk.panes[name]?.text).toBe('one two')
     })
   }

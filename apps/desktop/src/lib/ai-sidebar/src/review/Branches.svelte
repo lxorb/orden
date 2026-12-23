@@ -3,10 +3,10 @@
   import { forkAt, switchBranch } from '../chat-parts'
   import type { ReviewPanel } from '../chat-parts'
 
-  const { thread, turn, panel = null }: { thread: Thread; turn: string; panel?: ReviewPanel | null } = $props()
+  const { thread, turn, panel }: { thread: Thread; turn: string; panel: ReviewPanel } = $props()
   const fork = $derived(forkAt(thread, turn))
   function step(by: number) {
-    if (switchBranch(thread, turn, by)) panel?.touched?.(thread)
+    if (switchBranch(thread, turn, by)) panel.touched(thread)
   }
 </script>
 

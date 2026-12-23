@@ -8,7 +8,7 @@
   import type { Choice } from '../chat-parts'
   import Tally from './Tally.svelte'
 
-  const { sheet }: { sheet: { thread: Thread; panel: ReviewPanel | null; turn: string | null } } = $props()
+  const { sheet }: { sheet: { thread: Thread; panel: ReviewPanel; turn: string | null } } = $props()
   const thread = $derived(sheet.thread)
   const messages = $derived(checkpoints(thread.turns))
   let picked = $state<string | null>(null)

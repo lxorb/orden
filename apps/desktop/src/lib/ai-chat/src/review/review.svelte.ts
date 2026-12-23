@@ -36,7 +36,7 @@ export interface ReviewPanel {
   send(text: string, thread: Thread): void
   alone(thread: Thread, work: (signal: AbortSignal) => Promise<'end'>): Promise<unknown>
   fill(thread: Thread, text: string): void
-  touched?(thread: Thread): void
+  touched(thread: Thread): void
 }
 type Taken =
   | { kind: 'edits'; token: string; agents: string[] }
@@ -69,7 +69,7 @@ class Review {
   readonly filesDone = new SvelteSet<string>()
   private readonly fading = new SvelteSet<string>()
   listing = $state<string | null>(null)
-  sheet = $state.raw<{ thread: Thread; panel: ReviewPanel | null; turn: string | null } | null>(null)
+  sheet = $state.raw<{ thread: Thread; panel: ReviewPanel; turn: string | null } | null>(null)
   redo = $state.raw<Redo | null>(null)
   said = $state<string | null>(null)
   readonly following = new SvelteSet<string>()
@@ -289,14 +289,14 @@ class Review {
       else this.marked.delete(note)
     }
   }
-  openRewind(thread: Thread, panel: ReviewPanel | null, turn: string | null = null): void {
+  openRewind(thread: Thread, panel: ReviewPanel, turn: string | null = null): void {
     this.listing = null
     this.sheet = { thread, panel, turn }
   }
   closeRewind(): void {
     this.sheet = null
   }
-  async rewind(thread: Thread, turn: string, choice: Choice, panel: ReviewPanel | null): Promise<void> {
+  async rewind(thread: Thread, turn: string, choice: Choice, panel: ReviewPanel): Promise<void> {
     await alone(thread, panel, (signal) => this.back(thread, turn, choice, panel, signal))
     this.sheet = null
   }
@@ -304,7 +304,7 @@ class Review {
     thread: Thread,
     turn: string,
     choice: Choice,
-    panel: ReviewPanel | null,
+    panel: ReviewPanel,
     signal: AbortSignal,
   ): Promise<void> {
     const plan = this.plan(thread, turn)
@@ -345,17 +345,17 @@ class Review {
       }
       thread.turns.splice(place, 0, marker)
       thread.compaction = { upTo: marker.id, kind: 'summary', model: thread.model, summary }
-      panel?.touched?.(thread)
+      panel.touched(thread)
     }
     if (redo.taken.length || redo.turns) this.redo = redo
   }
-  private cut(thread: Thread, panel: ReviewPanel | null, turn: Turn): void {
+  private cut(thread: Thread, panel: ReviewPanel, turn: Turn): void {
     const upTo = thread.compaction?.upTo
     if (upTo && !thread.turns.some((one) => one.id === upTo)) delete thread.compaction
     thread.updated = Date.now()
     void rewound(thread)
-    panel?.fill(thread, wordsOf(turn))
-    panel?.touched?.(thread)
+    panel.fill(thread, wordsOf(turn))
+    panel.touched(thread)
   }
   private async stepsBack(thread: Thread, steps: readonly Step[]): Promise<{ taken: Taken[]; short: boolean }> {
     const taken: Taken[] = []
@@ -402,10 +402,10 @@ class Review {
   canRedo(thread: Pick<Thread, 'id'> | null): boolean {
     return !!thread && this.redo?.thread === thread.id
   }
-  async putBack(thread: Thread, panel: ReviewPanel | null): Promise<void> {
+  async putBack(thread: Thread, panel: ReviewPanel): Promise<void> {
     await alone(thread, panel, () => this.again(thread, panel))
   }
-  private async again(thread: Thread, panel: ReviewPanel | null): Promise<void> {
+  private async again(thread: Thread, panel: ReviewPanel): Promise<void> {
     const redo = this.redo
     if (redo?.thread !== thread.id) return
     let short = false
@@ -420,8 +420,8 @@ class Review {
         thread.turns.push(...redo.turns)
         if (redo.compaction) thread.compaction = redo.compaction
         unawaited(rewound(thread))
-        panel?.fill(thread, '')
-        panel?.touched?.(thread)
+        panel.fill(thread, '')
+        panel.touched(thread)
       }
       this.redo = null
       if (short) saidShort()
@@ -479,19 +479,14 @@ class Review {
       const upTo = thread.compaction?.upTo
       if (upTo && !thread.turns.some((one) => one.id === upTo)) delete thread.compaction
       await rewound(thread)
-      panel.touched?.(thread)
+      panel.touched(thread)
     })
     if (thread.turns.some((one) => one.id === turn)) panel.fill(thread, text)
     else panel.send(text, thread)
   }
 }
-async function alone(
-  thread: Thread,
-  panel: ReviewPanel | null,
-  work: (signal: AbortSignal) => Promise<void>,
-): Promise<void> {
-  if (panel) await panel.alone(thread, (signal) => work(signal).then(() => 'end'))
-  else await work(new AbortController().signal)
+async function alone(thread: Thread, panel: ReviewPanel, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  await panel.alone(thread, (signal) => work(signal).then(() => 'end'))
 }
 async function rewound(thread: Thread): Promise<void> {
   const { ai } = await import('../../../ai-providers/src/api')
