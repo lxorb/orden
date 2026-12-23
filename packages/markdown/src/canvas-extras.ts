@@ -28,7 +28,14 @@ export interface Extras {
   generations: Map<string, number>
   buried: Map<string, number>
 }
-type Kind = 'node' | 'edge' | 'ink' | 'shape' | 'field' | 'top' | 'orden'
+const LISTS = [
+  ['node', 'nodes'],
+  ['edge', 'edges'],
+  ['ink', 'ink'],
+  ['shape', 'shapes'],
+  ['field', 'fields'],
+] as const
+type Kind = (typeof LISTS)[number][0] | 'top' | 'orden'
 const named = (kind: Kind, id: string): string => `${kind}:${id}`
 const FORMER_OWN = 'nib:'
 function carriedNames<T>(entries: readonly (readonly [string, T])[]): [string, T][] {
@@ -86,11 +93,7 @@ function everyOf(extras: Extras): Map<string, unknown> {
   const out = new Map<string, unknown>()
   for (const [key, held] of Object.entries(extras.top)) out.set(named('top', key), held)
   for (const [key, held] of Object.entries(extras.orden)) out.set(named('orden', key), held)
-  for (const [id, held] of extras.nodes) out.set(named('node', id), held)
-  for (const [id, held] of extras.edges) out.set(named('edge', id), held)
-  for (const [id, held] of extras.ink) out.set(named('ink', id), held)
-  for (const [id, held] of extras.shapes) out.set(named('shape', id), held)
-  for (const [id, held] of extras.fields) out.set(named('field', id), held)
+  for (const [kind, list] of LISTS) for (const [id, held] of extras[list]) out.set(named(kind, id), held)
   return out
 }
 function entryOf(entry: unknown): { print: string | null; generation: number } | null {
@@ -114,28 +117,24 @@ export function extrasFrom(
   }
   const own = ownOf(parsed)
   if (own) out.orden = beyond(own, ORDEN_FIELDS) ?? {}
-  const unreadIn = (list: unknown, read: ReadonlySet<string>, known: ReadonlySet<string>) => {
+  const unreadIn = (list: unknown, read: ReadonlySet<string>, known?: ReadonlySet<string>) => {
     const unread = new Map<string, Fields>()
-    if (!Array.isArray(list)) return unread
-    for (const entry of list) {
-      if (!isRecord(entry)) continue
+    for (const entry of Array.isArray(list) ? list.filter(isRecord) : []) {
       const id = idOf(entry)
       if (id === null) continue
       if (!read.has(id)) {
         if (!unread.has(id)) unread.set(id, entry)
         continue
       }
-      const more = beyond(entry, known)
+      const more = known && beyond(entry, known)
       if (more && !out.fields.has(id)) out.fields.set(id, more)
     }
     return unread
   }
   out.nodes = unreadIn(parsed.nodes, nodes, NODE_FIELDS)
   out.edges = unreadIn(parsed.edges, edges, EDGE_FIELDS)
-  if (own) {
-    out.ink = unreadOnly(own.ink, ink)
-    out.shapes = unreadOnly(own.shapes, nodes)
-  }
+  out.ink = unreadIn(own?.ink, ink)
+  out.shapes = unreadIn(own?.shapes, nodes)
   const record = own?.[RECORD]
   const said = isRecord(record) ? Object.fromEntries(carriedNames(Object.entries(record))) : {}
   const now = everyOf(out)
@@ -152,85 +151,60 @@ export function extrasFrom(
   }
   return out
 }
-function unreadOnly(list: unknown, read: ReadonlySet<string>): Map<string, Fields> {
-  const unread = new Map<string, Fields>()
-  if (!Array.isArray(list)) return unread
-  for (const entry of list) {
-    if (!isRecord(entry)) continue
-    const id = idOf(entry)
-    if (id !== null && !read.has(id) && !unread.has(id)) unread.set(id, entry)
-  }
-  return unread
-}
-export function holdsExtras(extras: Extras | undefined): extras is Extras {
-  if (!extras) return false
-  return (
-    Object.keys(extras.top).length > 0 ||
-    Object.keys(extras.orden).length > 0 ||
-    extras.nodes.size > 0 ||
-    extras.edges.size > 0 ||
-    extras.ink.size > 0 ||
-    extras.shapes.size > 0 ||
-    extras.fields.size > 0 ||
-    extras.buried.size > 0
-  )
-}
+export const holdsExtras = (extras: Extras | undefined): extras is Extras =>
+  !!extras &&
+  (extras.buried.size > 0 ||
+    LISTS.some(([, list]) => extras[list].size > 0) ||
+    [extras.top, extras.orden].some((fields) => Object.keys(fields).length > 0))
 const either = (ours: unknown, theirs: unknown): unknown =>
   JSON.stringify(ours) <= JSON.stringify(theirs) ? ours : theirs
 export function mergedExtras(ours: Extras = none(), theirs: Extras = none()): Extras {
   const mine = everyOf(ours)
   const yours = everyOf(theirs)
   const out = none()
-  const names = new Set([...mine.keys(), ...yours.keys(), ...ours.buried.keys(), ...theirs.buried.keys()])
+  const names = new Set(
+    [
+      [...mine.keys(), ...ours.buried.keys()],
+      [...yours.keys(), ...theirs.buried.keys()],
+    ]
+      .sort((one, other) => (JSON.stringify(one) < JSON.stringify(other) ? -1 : 1))
+      .flat(),
+  )
   for (const name of names) {
     const one = mine.get(name)
     const other = yours.get(name)
-    const oneAt = ours.generations.get(name) ?? 0
-    const otherAt = theirs.generations.get(name) ?? 0
+    const oneAt = mine.has(name) ? (ours.generations.get(name) ?? 0) : -1
+    const otherAt = yours.has(name) ? (theirs.generations.get(name) ?? 0) : -1
     const buried = Math.max(ours.buried.get(name) ?? -1, theirs.buried.get(name) ?? -1)
-    let value: unknown
-    let at: number
-    if (one !== undefined && other !== undefined) {
-      value = oneAt === otherAt ? either(one, other) : oneAt > otherAt ? one : other
-      at = Math.max(oneAt, otherAt)
-    } else {
-      value = one ?? other
-      at = one !== undefined ? oneAt : otherAt
-    }
-    if (value === undefined || buried > at) {
+    const value = oneAt === otherAt ? either(one, other) : oneAt > otherAt ? one : other
+    const at = Math.max(oneAt, otherAt)
+    if (at < 0 || buried > at) {
       if (buried >= 0) out.buried.set(name, buried)
       continue
     }
     out.generations.set(name, at)
     const split = name.indexOf(':')
-    const kind = name.slice(0, split) as Kind
+    const kind = name.slice(0, split)
     const id = name.slice(split + 1)
-    if (kind === 'top') out.top[id] = value
-    else if (kind === 'orden') out.orden[id] = value
-    else if (isRecord(value)) {
-      mapOf(out, kind).set(id, value)
-    }
+    const list = LISTS.find(([one]) => one === kind)?.[1]
+    if (kind === 'top' || kind === 'orden') out[kind][id] = value
+    else if (list && isRecord(value)) out[list].set(id, value)
   }
   return out
-}
-function mapOf(extras: Extras, kind: Kind): Map<string, Fields> {
-  if (kind === 'node') return extras.nodes
-  if (kind === 'edge') return extras.edges
-  if (kind === 'ink') return extras.ink
-  if (kind === 'shape') return extras.shapes
-  return extras.fields
 }
 export function withExtras(text: string, extras: Extras | undefined): string {
   if (!holdsExtras(extras)) return text
   const file = JSON.parse(text) as Fields
   const nodes = Array.isArray(file.nodes) ? (file.nodes as Fields[]) : []
   const edges = Array.isArray(file.edges) ? (file.edges as Fields[]) : []
+  const written: Extras = { ...extras, nodes: new Map(), edges: new Map(), fields: new Map() }
   const placed = new Set(nodes.map((node) => idOf(node)))
   for (const node of nodes) Object.assign(node, extras.fields.get(idOf(node) ?? '') ?? {})
   for (const [id, node] of extras.nodes) {
     if (placed.has(id)) continue
     nodes.push(node)
     placed.add(id)
+    written.nodes.set(id, node)
   }
   const joined = new Set(edges.map((edge) => idOf(edge)))
   for (const edge of edges) Object.assign(edge, extras.fields.get(idOf(edge) ?? '') ?? {})
@@ -239,6 +213,7 @@ export function withExtras(text: string, extras: Extras | undefined): string {
     if (!placed.has(edge.fromNode as string) || !placed.has(edge.toNode as string)) continue
     edges.push(edge)
     joined.add(id)
+    written.edges.set(id, edge)
   }
   file.nodes = nodes
   file.edges = edges
@@ -252,18 +227,9 @@ export function withExtras(text: string, extras: Extras | undefined): string {
     own[key] = list
   }
   if (Object.keys(own).length) keptOwn(file, own)
-  for (const [key, held] of Object.entries(extras.top)) {
-    if (!TOP_FIELDS.has(key)) file[key] = held
-  }
-  const written = none()
-  written.top = Object.fromEntries(Object.entries(extras.top).filter(([key]) => !TOP_FIELDS.has(key)))
-  written.orden = extras.orden
-  for (const [id, node] of extras.nodes) if (nodes.includes(node)) written.nodes.set(id, node)
-  for (const [id, edge] of extras.edges) if (edges.includes(edge)) written.edges.set(id, edge)
-  written.ink = extras.ink
-  written.shapes = extras.shapes
-  const present = new Set([...placed, ...joined])
-  for (const [id, more] of extras.fields) if (present.has(id)) written.fields.set(id, more)
+  written.top = beyond(extras.top, TOP_FIELDS) ?? {}
+  Object.assign(file, written.top)
+  for (const [id, more] of extras.fields) if (placed.has(id) || joined.has(id)) written.fields.set(id, more)
   const record: Fields = {}
   for (const [name, held] of everyOf(written)) {
     record[name] = `${fingerprint(held)}.${String(extras.generations.get(name) ?? 0)}`
@@ -280,7 +246,7 @@ export function withExtras(text: string, extras: Extras | undefined): string {
   return `${JSON.stringify(file, null, '\t')}\n`
 }
 export function extrasText(extras: Extras): string {
-  const sorted = (map: Map<string, Fields>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const sorted = (map: Map<string, unknown>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   return JSON.stringify({
     top: extras.top,
     orden: extras.orden,
@@ -289,8 +255,8 @@ export function extrasText(extras: Extras): string {
     ink: sorted(extras.ink),
     shapes: sorted(extras.shapes),
     fields: sorted(extras.fields),
-    generations: [...extras.generations].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-    buried: [...extras.buried].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    generations: sorted(extras.generations),
+    buried: sorted(extras.buried),
   })
 }
 export function extrasRead(text: unknown): Extras {
