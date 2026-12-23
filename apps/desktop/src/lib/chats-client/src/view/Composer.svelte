@@ -75,11 +75,11 @@
     const words = text()
     dropped = linkedNote(words) ?? (words.trim() ? offered : null)
   }, 600)
-  const kept = () => store().draft(place) || (rewriting?.post.body ?? '')
+  const kept = () => store().drafts.of(place) || (rewriting?.post.body ?? '')
   function written(words: string) {
     empty = !words
     if (words) page.view.typed(parent)
-    store().keepDraft(place, words === rewriting?.post.body ? '' : words)
+    store().drafts.keep(place, words === rewriting?.post.body ? '' : words)
     lookForNote()
   }
   const aside = $derived(parent ? null : page.aside)
@@ -145,10 +145,10 @@
       offered = offer?.note ?? null
       if (offered) dropped = offered
     }
-    take(store().takeOffer(page.id, parent))
-    const unoffer = store().offers((offer) => {
+    take(store().drafts.take(page.id, parent))
+    const unoffer = store().drafts.offers((offer) => {
       if (offer.chat !== page.id || offer.parent !== parent) return
-      take(store().takeOffer(page.id, parent))
+      take(store().drafts.take(page.id, parent))
       setText(kept())
       focus()
     })
@@ -392,7 +392,7 @@
     setText(kept())
   }
   function stopRewriting() {
-    store().keepDraft(place, '')
+    store().drafts.keep(place, '')
     turnTo(null)
   }
   function changed(held: Scheduled, change: Partial<Scheduled> | null) {

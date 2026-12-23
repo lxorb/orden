@@ -36,18 +36,20 @@ vi.mock('./http', async (importOriginal) => ({
     return account.ended ? Promise.reject(new ApiError(404, 'no such chat')) : []
   },
 }))
-vi.mock('./pointers', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./pointers')>()),
-  findPointers: () => {
-    if (disk.fails > 0) {
-      disk.fails -= 1
-      return Promise.reject(new Error('the disk did not answer'))
-    }
-    return Promise.resolve(new Map([...disk.pointers].map(([path, chat]) => [chat, { root: '/space', path }])))
-  },
-  readPointer: (path: string) => Promise.resolve(disk.pointers.get(path) ?? null),
-}))
+const find = () => {
+  if (disk.fails > 0) {
+    disk.fails -= 1
+    return Promise.reject(new Error('the disk did not answer'))
+  }
+  return Promise.resolve(new Map([...disk.pointers].map(([path, chat]) => [chat, { root: '/space', path }])))
+}
+vi.mock('./where', async () => {
+  const { placesHere } = await import('./places-here.svelte')
+  const read = (path: string) => Promise.resolve(disk.pointers.get(path) ?? null)
+  return { places: () => Promise.resolve({ ...placesHere, find, read, follow: () => undefined }) }
+})
 const { chats } = await import('./store.svelte')
+const heard = chats.placesHeard
 const { workspace } = await import('../../workspace/src/api')
 const listed = () => chats.list.map((one) => [one.id, one.name])
 beforeEach(async () => {
@@ -65,15 +67,15 @@ test('a chat with its pointer is listed by the pointer’s name', () => {
 })
 test('its pointer deleted, the chat is not listed, though the account still lists it', async () => {
   disk.pointers.delete(POINTER)
-  await chats.pointerMoved(POINTER, null)
+  await heard.moved(POINTER, null)
   expect(account.chats).toEqual([CHAT])
   expect(listed()).toEqual([])
 })
 test('put back from Recently deleted, the pointer brings its chat back', async () => {
   disk.pointers.delete(POINTER)
-  await chats.pointerMoved(POINTER, null)
+  await heard.moved(POINTER, null)
   disk.pointers.set(POINTER, CHAT)
-  await chats.pointerMoved(null, POINTER)
+  await heard.moved(null, POINTER)
   expect(listed()).toEqual([[CHAT, 'Plans']])
 })
 test('a chat whose pointer has not come yet is not listed, a nameless row nobody can open, until it comes (#2321)', async () => {
@@ -82,7 +84,7 @@ test('a chat whose pointer has not come yet is not listed, a nameless row nobody
   await vi.waitFor(() => expect(chats.entry(OTHER)).toBeNull())
   expect(listed()).toEqual([[CHAT, 'Plans']])
   disk.pointers.set('/space/Launch.chat', OTHER)
-  chats.pointersSeen('/space', [POINTER, '/space/Launch.chat'])
+  heard.seen('/space', [POINTER, '/space/Launch.chat'])
   await vi.waitFor(() =>
     expect(listed()).toEqual([
       [CHAT, 'Plans'],
@@ -98,10 +100,10 @@ test('a chat whose pointer was deleted elsewhere is not listed after a reload, t
 })
 test('its pointer deleted by the sync, which tells the file operations nothing, it goes too', async () => {
   disk.pointers.delete(POINTER)
-  chats.pointersSeen('/space', [])
+  heard.seen('/space', [])
   await vi.waitFor(() => expect(listed()).toEqual([]))
   disk.pointers.set(POINTER, CHAT)
-  chats.pointersSeen('/space', [POINTER])
+  heard.seen('/space', [POINTER])
   await vi.waitFor(() => expect(listed()).toEqual([[CHAT, 'Plans']]))
 })
 test('a chat whose pointer comes late is named when it comes, though a look for it failed on the way (#2269)', async () => {
@@ -127,7 +129,7 @@ test('a chat ended elsewhere while this device was offline leaves the list on re
   disk.pointers.set('/space/Launch.chat', OTHER)
   account.chats = [CHAT, OTHER]
   await chats.reconnected()
-  chats.pointersSeen('/space', [POINTER, '/space/Launch.chat'])
+  heard.seen('/space', [POINTER, '/space/Launch.chat'])
   await vi.waitFor(() =>
     expect(listed()).toEqual([
       [CHAT, 'Plans'],

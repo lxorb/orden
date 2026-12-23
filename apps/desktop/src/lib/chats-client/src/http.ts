@@ -47,15 +47,8 @@ export const changeCategory = (id: string, change: { name?: string; place?: numb
 export const dropCategory = (id: string) => answered(categoryPath(id), { method: 'DELETE' })
 export const fileChat = (chat: string, category: string | null, place: number | null) =>
   answered(chatPath(chat), { method: 'PATCH', body: { category, place } })
-export async function eventsOf(
-  chat: string,
-  where: { after?: number; before?: number; around?: number },
-  limit = 500,
-): Promise<EventsPage | null> {
-  const query = new URLSearchParams({ limit: String(limit) })
-  for (const [key, value] of Object.entries(where)) query.set(key, String(value))
-  return eventsPageOf(await ask(`${chatPath(chat)}/events?${query.toString()}`))
-}
+export const eventsOf = async (chat: string, after: number): Promise<EventsPage | null> =>
+  eventsPageOf(await ask(`${chatPath(chat)}/events?limit=500&after=${String(after)}`))
 export async function stateOf(chat: string, before?: number): Promise<StatePage | null> {
   const query = before === undefined ? '' : `?before=${String(before)}`
   return statePageOf(await ask(`${chatPath(chat)}/state${query}`))

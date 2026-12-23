@@ -1,7 +1,6 @@
 import { type Event, type FileRef, ulid } from '@orden/chats'
 import { owed } from '../../held-database/src/api'
 import { log } from '../../platform/src/api'
-import { putBlob } from './http'
 import { drop } from './kept-cache'
 import { postedIn } from './shapes'
 
@@ -67,7 +66,7 @@ class HeldFiles {
     }
     return null
   }
-  async up(event: Event, other: () => boolean): Promise<boolean | null> {
+  async up(event: Event, put: (hash: string, bytes: Uint8Array) => Promise<boolean | null>): Promise<boolean | null> {
     const message = postedIn(event)
     for (const { ref, blob, preview } of this.list.filter((one) => message !== null && one.message === message)) {
       for (const [hash, part] of [
@@ -76,7 +75,7 @@ class HeldFiles {
       ] as const) {
         if (!hash || !part || this.there.has(part)) continue
         const bytes = new Uint8Array(await part.arrayBuffer())
-        const went = other() ? null : await putBlob(hash, bytes)
+        const went = await put(hash, bytes)
         if (!went) return went
         this.there.add(part)
       }

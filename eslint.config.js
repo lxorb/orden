@@ -601,7 +601,7 @@ export default tseslint.config(
       'apps/desktop/src/lib/accounts/**',
       'apps/desktop/src/lib/accounts-ui/src/DeleteAccount.svelte',
       'apps/desktop/src/lib/ai-providers/src/vault/test-device.ts',
-      'apps/desktop/src/lib/chats-client/src/store.svelte.ts',
+      'apps/desktop/src/lib/chats-client/src/server.ts',
       'apps/desktop/src/lib/collab/src/rooms.svelte.ts',
       'apps/desktop/src/lib/space-kept/src/pushing.ts',
       'apps/desktop/src/lib/sync-base-ports.ts',

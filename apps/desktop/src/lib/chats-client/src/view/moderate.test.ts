@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { DIVIDER, type MenuEntry, prompt } from '../../../ui-kit/src/api'
 import { messageMenu } from './message-menu'
 import { blockPerson, moderationRows, reportMessage, told } from './moderate.svelte'
-import { LUCILE, seeded } from './seed'
+import { conversation, LUCILE } from './seed'
 import { pulledBy, replies } from './swipe'
 
 const GESTURES = { reply: () => undefined, quote: () => undefined, edit: () => undefined, forward: () => undefined }
@@ -12,8 +12,8 @@ afterEach(() => {
   told.clear()
 })
 describe('report and block, from a message (#2286)', () => {
-  test('sit last in the menu of somebody else’s message, and nowhere on one’s own', () => {
-    const { page, theirs, mine } = seeded()
+  test('sit last in the menu of somebody else’s message, and nowhere on one’s own', async () => {
+    const { page, theirs, mine } = await conversation()
     const rows = labels(messageMenu(page, theirs, page.view.role, GESTURES))
     expect(rows.slice(-2)).toEqual(['Report', 'Block Lucile'])
     expect(labels(messageMenu(page, mine, page.view.role, GESTURES))).not.toContain('Report')
@@ -22,7 +22,7 @@ describe('report and block, from a message (#2286)', () => {
     page.close()
   })
   test('offer the six reasons, send the one picked at once and thank, and send nothing when let go', async () => {
-    const { store, page, theirs } = seeded()
+    const { store, page, theirs } = await conversation()
     const sent = vi.spyOn(store, 'report').mockResolvedValue(true)
     const asked = vi.spyOn(prompt, 'choose').mockResolvedValueOnce('harassment').mockResolvedValueOnce(null)
     await reportMessage(page, theirs)
@@ -43,7 +43,7 @@ describe('report and block, from a message (#2286)', () => {
     page.close()
   })
   test('say so when a report or a block did not reach the account', async () => {
-    const { store, page, theirs } = seeded()
+    const { store, page, theirs } = await conversation()
     vi.spyOn(store, 'report').mockResolvedValue(false)
     vi.spyOn(prompt, 'choose').mockResolvedValue('spam')
     await reportMessage(page, theirs)
@@ -55,7 +55,7 @@ describe('report and block, from a message (#2286)', () => {
     page.close()
   })
   test('block only once confirmed', async () => {
-    const { store, page } = seeded()
+    const { store, page } = await conversation()
     const blocked = vi.spyOn(store, 'block').mockResolvedValue(true)
     const sure = vi.spyOn(prompt, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     await blockPerson(page.id, LUCILE, 'Lucile')

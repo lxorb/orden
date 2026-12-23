@@ -29,7 +29,6 @@ vi.mock('./http', async (importOriginal) => ({
 }))
 const { chats } = await import('./store.svelte')
 const { workspace } = await import('../../workspace/src/api')
-const { FixtureChats } = await import('./view/fixture.svelte')
 
 test('a web page is never shared into a chat: nothing asks the server, and Share is never offered for it (#2475)', async () => {
   workspace.changeSpaces(() => [{ id: 'space-1', name: 'Space', root: '/space' }])
@@ -40,6 +39,4 @@ test('a web page is never shared into a chat: nothing asks the server, and Share
   expect(await chats.shareNote('c1', '/space/Plan.md')).toBe(true)
   expect(asked.shared).toEqual(['note:/space/Plan.md'])
   expect((await chats.noteReach('c1', '/space/Plan.md'))?.share).toBe(true)
-  const fixture = new FixtureChats('user:me')
-  expect(await fixture.shareNote('c1', '/space/Docs.url')).toBe(false)
 })

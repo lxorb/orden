@@ -48,9 +48,7 @@ test('every chat of the account is listed by the name the server gives it, with 
   ])
 })
 test('nothing looks for pointer files, reads one or makes one', async () => {
-  await chats.lookAgain()
-  chats.pointersSeen('/space', ['/space/Plans.chat'])
-  await chats.pointerMoved(null, '/space/Plans.chat')
+  expect(chats.pointed).toBeNull()
   expect(await chats.chatAt('/space/Plans.chat')).toBeNull()
   expect(await chats.make('/space', 'New')).toBeNull()
   expect(await chats.noteReach(CHAT, '/space/Note.md')).toBeNull()

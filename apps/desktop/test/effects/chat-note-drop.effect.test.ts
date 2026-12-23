@@ -11,14 +11,14 @@ vi.stubGlobal(
   },
 )
 await import('../../src/lib/chats-client/src/view/host-here')
-const { FixtureChats } = await import('../../src/lib/chats-client/src/view/fixture.svelte')
+const { MemoryServer } = await import('../../src/lib/chats-client/src/memory-server')
 const { useStore } = await import('../../src/lib/chats-client/src/view/source.svelte')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const ChatTab = (await import('../../src/lib/chats-client/src/view/ChatTab.svelte')).default
 test('a note dropped on a chat is linked in the composer', async () => {
-  const chats = new FixtureChats('user:me')
-  chats.add('General', [{ who: 'user:me', role: 'owner' }] as never)
-  useStore(chats)
+  const server = new MemoryServer('user:me')
+  server.add('/spaces/Team/General.chat', [{ who: 'user:me', name: 'Me', role: 'owner' }])
+  useStore(await server.store())
   workspace.changeSpaces(() => [{ id: 'team', name: 'Team', root: '/spaces/Team' }])
   workspace.activeSpaceId = 'team'
   const tab = { path: '/spaces/Team/General.chat', note: { shared: null, text: '' } } as never

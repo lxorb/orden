@@ -33,10 +33,9 @@ vi.mock('../../../sharing/src/api', () => ({
 vi.mock('./source.svelte', () => ({
   store: () => ({
     history: () => Promise.resolve([]),
-    fileUrl: () => Promise.resolve('blob:picture'),
+    files: { blob: () => Promise.resolve(new Blob(['picture'])) },
   }),
 }))
-vi.stubGlobal('fetch', () => Promise.resolve(new Response(new ArrayBuffer(4))))
 const { saveAsNote } = await import('./keep')
 const { messageMenu } = await import('./message-menu')
 const page = {

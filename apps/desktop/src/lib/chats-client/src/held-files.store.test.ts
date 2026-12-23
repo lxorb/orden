@@ -50,7 +50,7 @@ test('a message never goes without its files: they wait with it, and all go once
   const view = chats.open(CHAT)
   const refused = () => view.pending.map((one) => [one.body, one.refused])
   await vi.waitFor(() => expect(refused()).toContainEqual(['Look', 'large']), 5000)
-  expect(await chats.fileBlob(CHAT, ref.hash)).not.toBeNull()
+  expect(await chats.files.blob(CHAT, ref.hash)).not.toBeNull()
   server.blobs = 200
   await chats.retry(CHAT, message)
   await vi.waitFor(() => expect(server.sent.at(-1)).toMatchObject({ message, files }))
@@ -59,12 +59,12 @@ test('a message never goes without its files: they wait with it, and all go once
 test('words and files of a draft are there after the page closed and after a sign-out, until the account is gone', async () => {
   const drafts = async () => {
     const { chats, held } = await begun()
-    return ['d1', 'd2'].map((draft) => [chats.draft(draft), held(draft).list.length])
+    return ['d1', 'd2'].map((draft) => [chats.drafts.of(draft), held(draft).list.length])
   }
   const first = await begun()
   await first.photo('d1')
   await first.photo('d2', 'm2')
-  first.chats.keepDraft('d1', 'Half a thought')
+  first.chats.drafts.keep('d1', 'Half a thought')
   const kept = [
     ['Half a thought', 1],
     ['', 1],

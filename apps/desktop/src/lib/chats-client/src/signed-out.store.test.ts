@@ -98,7 +98,7 @@ async function wroteOffline() {
   await signedIn('ana')
   world.online = false
   await post('written offline')
-  chats.keepDraft(CHAT, 'half a thought')
+  chats.drafts.keep(CHAT, 'half a thought')
 }
 beforeEach(async () => {
   await chats.forget()
@@ -126,11 +126,11 @@ describe('signing out (lxorb/orden-issues#2158)', () => {
     world.online = true
     await signedIn('bo')
     await chats.reconnected()
-    expect([world.sent, chats.draft(CHAT)]).toEqual([[], ''])
+    expect([world.sent, chats.drafts.of(CHAT)]).toEqual([[], ''])
     await chats.forget()
     await signedIn('ana')
     await vi.waitFor(() => expect(world.sent).toEqual(['written offline']))
-    expect(chats.draft(CHAT)).toBe('half a thought')
+    expect(chats.drafts.of(CHAT)).toBe('half a thought')
   })
   test('with nothing waiting to be sent, leaves no chat store of the account behind', async () => {
     await signedIn('ana')
@@ -219,17 +219,14 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
         await chats.reconnected()
         expect([leaving, world.sent, [...(world.files.get('bo')?.outbox.keys() ?? [])]]).toEqual([leaving, [], []])
         const kept = world.files.get(as)?.drafts.get(chat)?.text ?? null
-        expect([leaving, kept]).toEqual([
-          leaving,
-          leaving === 'deleted' || typed === 'kept elsewhere' ? null : 'Cy’s',
-        ])
+        expect([leaving, kept]).toEqual([leaving, leaving === 'deleted' || typed === 'kept elsewhere' ? null : 'Cy’s'])
         await chats.forget()
       }
     },
   )
   test('kept as a draft join what that account had begun in the chat, and are written once (lxorb/orden-issues#2194)', async () => {
     await signedIn('eve')
-    chats.keepDraft(CHAT, 'half a thought')
+    chats.drafts.keep(CHAT, 'half a thought')
     for (let round = 0; round < 2; round++) {
       world.asking = true
       const posting = post('Forwarded')
@@ -246,7 +243,7 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
   })
   test('kept as a draft go to the composer they were typed in, a thread’s or the chat’s (lxorb/orden-issues#2194)', async () => {
     await signedIn('gil')
-    chats.keepDraft(CHAT, 'unfinished essay')
+    chats.drafts.keep(CHAT, 'unfinished essay')
     world.asking = true
     const posting = post('a reply in the thread', { parent: 'm0' })
     await vi.waitFor(() => expect(world.asked).toHaveLength(1))
@@ -291,11 +288,11 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
   })
   test('sent from anywhere but the composer leave the draft that account has begun (lxorb/orden-issues#2194)', async () => {
     await signedIn('ivy')
-    chats.keepDraft(CHAT, 'unfinished essay')
+    chats.drafts.keep(CHAT, 'unfinished essay')
     await post('Forwarded')
     await post('in the thread', { parent: 'm0' })
     await vi.waitFor(() => expect(world.sent).toEqual(['Forwarded', 'in the thread']))
-    expect(chats.draft(CHAT)).toBe('unfinished essay')
+    expect(chats.drafts.of(CHAT)).toBe('unfinished essay')
     await chats.forget()
     expect(world.files.get('ivy')?.drafts.get(CHAT)?.text).toBe('unfinished essay')
   })

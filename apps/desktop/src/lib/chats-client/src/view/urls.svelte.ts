@@ -1,6 +1,6 @@
 import { createSubscriber } from 'svelte/reactivity'
 import { giveOut } from '../../../downloads/src/api'
-import type { Chats } from '../shapes'
+import type { ChatFiles } from '../files.svelte'
 import { store } from './source.svelte'
 
 const FIRST_WAIT = 2_000
@@ -49,23 +49,23 @@ class DrawnFile {
   }
 }
 interface Session {
-  from: Chats
+  from: ChatFiles
   me: string | null
   epoch: number
-  files: Record<string, DrawnFile>
+  drawn: Record<string, DrawnFile>
 }
 let session: Session | null = null
 export function fileUrl(chat: string, hash: string): string | null {
-  const from = store()
-  const { me, fileEpoch: epoch } = from
-  if (session?.from !== from || session.me !== me || session.epoch !== epoch) session = { from, me, epoch, files: {} }
-  return (session.files[`${chat}/${hash}`] ??= new DrawnFile(() => from.fileUrl(chat, hash))).url
+  const { me, files: from } = store()
+  const { epoch } = from
+  if (session?.from !== from || session.me !== me || session.epoch !== epoch) session = { from, me, epoch, drawn: {} }
+  return (session.drawn[`${chat}/${hash}`] ??= new DrawnFile(() => from.url(chat, hash))).url
 }
 export function saveFile(event: MouseEvent, chat: string, file: { name: string; hash: string }): void {
   event.preventDefault()
   const element = event.currentTarget instanceof Element ? event.currentTarget : null
   const blob = async (): Promise<Blob> => {
-    const one = await store().fileBlob(chat, file.hash)
+    const one = await store().files.blob(chat, file.hash)
     if (!one) throw new Error(`${file.name} did not come`)
     return one
   }

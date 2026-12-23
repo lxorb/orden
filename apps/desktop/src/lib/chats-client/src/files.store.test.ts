@@ -13,7 +13,6 @@ vi.mock('./http', async (importOriginal) => ({
     server.asked++
     return Promise.resolve(server.answers.shift() ?? null)
   },
-  putBlob: () => Promise.resolve(true),
 }))
 const { chats } = await import('./store.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
@@ -22,35 +21,21 @@ beforeEach(async () => {
   server.answers = []
   server.asked = 0
 })
-test('a failed fetch is not kept, a landed one is', async () => {
+test('a file the server does not know yet is asked again, a post naming it before it lands, and one that landed is not', async () => {
   server.answers = [null, new Blob(['x'])]
-  expect(await chats.fileUrl('c1', 'h1')).toBeNull()
-  const url = await chats.fileUrl('c1', 'h1')
+  expect(await chats.files.url('c1', 'h1')).toBeNull()
+  const url = await chats.files.url('c1', 'h1')
   expect(url).toMatch(/^blob:/)
-  expect(await chats.fileUrl('c1', 'h1')).toBe(url)
-  expect(server.asked).toBe(2)
-})
-test('signing out forgets the addresses', async () => {
-  server.answers = [new Blob(['a']), new Blob(['b'])]
-  const first = await chats.fileUrl('c2', 'h1')
-  await chats.forget()
-  const second = await chats.fileUrl('c2', 'h1')
-  expect(second).not.toBe(first)
-  expect(server.asked).toBe(2)
-})
-test('a file the server does not know yet is asked again: a post names it before it lands', async () => {
-  server.answers = [null, new Blob(['x'])]
-  expect(await chats.fileUrl('c3', 'h1')).toBeNull()
-  expect(await chats.fileUrl('c3', 'h1')).toMatch(/^blob:/)
+  expect(await chats.files.url('c1', 'h1')).toBe(url)
   expect(server.asked).toBe(2)
 })
 test("a reader who just signed in is never handed the last one's address", async () => {
   server.answers = [new Blob(['guest']), new Blob(['user'])]
   account.guest = { id: 'g1' } as typeof account.guest
-  const before = await chats.fileUrl('c6', 'h1')
+  const before = await chats.files.url('c6', 'h1')
   account.guest = null
   account.user = { id: 'u1' } as typeof account.user
-  const after = await chats.fileUrl('c6', 'h1')
+  const after = await chats.files.url('c6', 'h1')
   expect(after).not.toBe(before)
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   await chats.start('user:u1')
@@ -60,15 +45,13 @@ test("a reader who just signed in is never handed the last one's address", async
   revoke.mockRestore()
   account.user = null
 })
-test('signing out lets go of the files it drew', async () => {
-  server.answers = [new Blob(['a'])]
-  const url = await chats.fileUrl('c4', 'h1')
+test('signing out lets go of the files it drew, and is told, so a view asks again', async () => {
+  server.answers = [new Blob(['a']), new Blob(['b'])]
+  const url = await chats.files.url('c4', 'h1')
+  const was = chats.files.epoch
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   await chats.forget()
   expect(revoke).toHaveBeenCalledWith(url)
-})
-test('letting go of the addresses is told, so a view asks again', async () => {
-  const was = chats.fileEpoch
-  await chats.forget()
-  expect(chats.fileEpoch).toBeGreaterThan(was)
+  expect(chats.files.epoch).toBeGreaterThan(was)
+  expect(await chats.files.url('c4', 'h1')).not.toBe(url)
 })

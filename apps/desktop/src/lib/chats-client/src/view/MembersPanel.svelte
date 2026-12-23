@@ -162,25 +162,24 @@
               <span class="group-name">{RANK_WORDS[line.rank]}</span>
               <span class="group-count">{localNumber(line.count)}</span>
             </h3>
-          {:else}
-            {@const member = line.member}
+          {:else if line.kind === 'member'}
             <button
               type="button"
               role="listitem"
               class="member"
-              data-who={member.who}
+              data-who={line.member.who}
               style:top="{top}px"
               style:height="{HEIGHTS.member}px"
-              onclick={(event) => press(event, member)}
-              oncontextmenu={(event) => showMenu(event, member)}
+              onclick={(event) => press(event, line.member)}
+              oncontextmenu={(event) => showMenu(event, line.member)}
             >
               <Avatar
-                face={faceOf(member.who, page.members, space)}
+                face={faceOf(line.member.who, page.members, space)}
                 size={32}
-                status={statusOf(member.who, member.presence)}
+                status={statusOf(line.member.who, line.member.presence)}
               />
               <span class="words">
-                <span class="name">{member.name}</span>
+                <span class="name">{line.member.name}</span>
               </span>
             </button>
           {/if}

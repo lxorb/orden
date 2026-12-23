@@ -19,8 +19,8 @@ vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
   canWriteAt: () => !held.readOnly,
 }))
 vi.mock('../src/lib/chats-client/src/store.svelte', async () => {
-  const { makePointer } = await import('../src/lib/chats-client/src/pointers')
-  const make = async (folder: string, name: string) => (await makePointer(folder, name))?.path ?? null
+  const { placesHere } = await import('../src/lib/chats-client/src/places-here.svelte')
+  const make = async (folder: string, name: string) => (await placesHere.make(folder, name))?.path ?? null
   return { chats: { ready: true, make } }
 })
 const { Disk, memoryStorage } = await import('./disk')

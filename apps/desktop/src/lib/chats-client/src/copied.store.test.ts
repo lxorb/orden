@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import type { Entry } from '@orden/contracts'
+import type { ChatPlace, ChatPlaces, Entry } from '@orden/contracts'
 import { serveSyncStore } from '../../../../test/sync-store'
 import { comesBack, goesAway } from '../../../../test/away'
 import { elapse } from '../../../../test/effects/settle'
@@ -46,29 +46,27 @@ vi.mock('../../sharing/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../sharing/src/sharing.svelte')>()),
   roleOf: () => 'owner',
 }))
-vi.mock('./pointers', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./pointers')>()),
-  findPointers: async (
-    rank: (chat: string, place: { root: string; path: string }) => number = () => 0,
-    unread: (root: string) => void = () => undefined,
-  ) => {
-    const found = new Map<string, { root: string; path: string }>()
-    for (const space of workspace.spaces) {
-      if (disk.unreadable.includes(space.root)) {
-        unread(space.root)
-        continue
-      }
-      for (const [path, chat] of [...disk.pointers].sort()) {
-        if (!path.startsWith(`${space.root}/`)) continue
-        const place = { root: space.root, path }
-        const held = found.get(chat)
-        if (!held || rank(chat, place) > rank(chat, held)) found.set(chat, place)
-      }
+const find: ChatPlaces['find'] = async (rank, unread) => {
+  const found = new Map<string, ChatPlace>()
+  for (const space of workspace.spaces) {
+    if (disk.unreadable.includes(space.root)) {
+      unread(space.root)
+      continue
     }
-    return found
-  },
-  readPointer: (path: string) => Promise.resolve(disk.pointers.get(path) ?? null),
-}))
+    for (const [path, chat] of [...disk.pointers].sort()) {
+      if (!path.startsWith(`${space.root}/`)) continue
+      const place = { root: space.root, path }
+      const held = found.get(chat)
+      if (!held || rank(chat, place) > rank(chat, held)) found.set(chat, place)
+    }
+  }
+  return found
+}
+vi.mock('./where', async () => {
+  const { placesHere } = await import('./places-here.svelte')
+  const read = (path: string) => Promise.resolve(disk.pointers.get(path) ?? null)
+  return { places: () => Promise.resolve({ ...placesHere, find, read, follow: () => undefined }) }
+})
 function treeOf(path: string): Entry {
   const under = [...disk.pointers.keys()].filter((one) => one.startsWith(`${path}/`))
   const names = new Set(under.map((one) => one.slice(path.length + 1).split('/')[0]))
@@ -97,20 +95,22 @@ beforeEach(async () => {
   await chats.start('account-1')
 })
 const paths = () => chats.list.map((one) => one.path)
-const rescan = () => chats.lookAgain()
+const heard = chats.placesHeard
+const placed = () => chats.pointed?.at(CHAT)?.path
+const rescan = () => heard.lookAgain()
 const OTHER_FIRST = [1, 0, 2].flatMap((at) => SPACES.slice(at, at + 1))
 async function came(path: string) {
   disk.pointers.set(path, CHAT)
-  await chats.pointerMoved(null, path)
+  await heard.moved(null, path)
 }
 async function went(path: string) {
   disk.pointers.delete(path)
-  await chats.pointerMoved(path, null)
+  await heard.moved(path, null)
 }
 async function moved(from: string, to: string) {
   disk.pointers.delete(from)
   disk.pointers.set(to, CHAT)
-  await chats.pointerMoved(from, to)
+  await heard.moved(from, to)
 }
 test('a chat whose pointer has not come asks the sync no more while the phone has the app in the background, and once when it is back', async () => {
   vi.useFakeTimers()
@@ -175,7 +175,7 @@ test('the original put back after a scan placed the chat at a copy is its place 
   await went(POINTER)
   await rescan()
   await came(POINTER)
-  expect(chats.placedAt(CHAT)).toBe(POINTER)
+  expect(placed()).toBe(POINTER)
   expect(paths()).toEqual([POINTER])
 })
 test("the chat's own pointer moved is listed where it went, and the file op moves nothing", async () => {
@@ -212,7 +212,7 @@ test('after a relaunch, a duplicate beside its original carried away moves nothi
   await chats.forget()
   await chats.start('account-1')
   expect((await carried('/space/Plans copy.chat', '/other', 'chat')).asked).toBeNull()
-  expect(chats.placedAt(CHAT)).toBe(POINTER)
+  expect(placed()).toBe(POINTER)
   expect(moves).toEqual([])
 })
 test('after a relaunch, the original beside a duplicate carried away carries its chat', async () => {
@@ -241,7 +241,7 @@ test('a chat the listing had not heard of yet is carried by its pointer', async 
   await chats.start('account-1')
   disk.pointers.set('/space/New.chat', CHAT)
   account.chats = [CHAT]
-  await chats.pointerMoved(null, '/space/New.chat')
+  await heard.moved(null, '/space/New.chat')
   expect((await carried('/space/New.chat', '/other', 'chat')).asked).not.toBeNull()
   expect(moves).toEqual([`${CHAT} space-2`])
 })
@@ -307,7 +307,7 @@ test('the own pointer not known, the owner telling it to, the chat goes with the
   const { asked } = await carried(POINTER, '/other', 'chat')
   expect(asked).toBe(QUESTION)
   expect(moves).toEqual([`${CHAT} space-2`])
-  expect(chats.placedAt(CHAT)).not.toBeNull()
+  expect(placed()).toBeDefined()
 })
 test('the own pointer not known and the question put away, nothing moves', async () => {
   await freshDevice()
@@ -400,10 +400,10 @@ test('a folder renamed in its space takes the own pointer along, and a copy in i
     ['/space/G/Plans.chat', CHAT],
     ['/space/G/Plans copy.chat', CHAT],
   ])
-  chats.folderMoved('/space/F', '/space/G')
+  heard.folderMoved('/space/F', '/space/G')
   await rescan()
   const { asked } = await carried('/space/G/Plans copy.chat', '/other', 'chat')
-  expect(chats.placedAt(CHAT)).toBe('/space/G/Plans.chat')
+  expect(placed()).toBe('/space/G/Plans.chat')
   expect(asked).toBeNull()
   expect(moves).toEqual([])
 })

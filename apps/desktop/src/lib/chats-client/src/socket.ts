@@ -17,6 +17,11 @@ export interface Heard {
   state(open: boolean): void
   ended(): void
 }
+export interface Live {
+  typing(parent?: string): boolean
+  read(seq: number): boolean
+  close(): void
+}
 export interface Wire {
   send(text: string): void
   close(): void
@@ -43,7 +48,7 @@ const dialWebSocket: Dial = (url, protocols, on) => {
     },
   }
 }
-export class ChatSocket {
+export class ChatSocket implements Live {
   private wire: Wire | null = null
   private greeted = false
   private stopped = false

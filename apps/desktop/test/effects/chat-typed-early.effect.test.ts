@@ -11,18 +11,19 @@ vi.stubGlobal(
   },
 )
 await import('../../src/lib/chats-client/src/view/host-here')
-const { FixtureChats } = await import('../../src/lib/chats-client/src/view/fixture.svelte')
+const { MemoryServer } = await import('../../src/lib/chats-client/src/memory-server')
 const { useStore } = await import('../../src/lib/chats-client/src/view/source.svelte')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const ChatTab = (await import('../../src/lib/chats-client/src/view/ChatTab.svelte')).default
 const { menu } = await import('../../src/lib/ui-kit/src/api')
 let drawn: ReturnType<typeof mount> | undefined
 let target: HTMLElement
-let chats: InstanceType<typeof FixtureChats>
+let chats: Awaited<ReturnType<InstanceType<typeof MemoryServer>['store']>>
 let chat: string
-beforeEach(() => {
-  chats = new FixtureChats('user:me')
-  chat = chats.add('General', [{ who: 'user:me', role: 'owner' }] as never)
+beforeEach(async () => {
+  const server = new MemoryServer('user:me')
+  chat = server.add('/spaces/Team/General.chat', [{ who: 'user:me', name: 'Me', role: 'owner' }])
+  chats = await server.store()
   useStore(chats)
   workspace.changeSpaces(() => [{ id: 'team', name: 'Team', root: '/spaces/Team' }])
   workspace.activeSpaceId = 'team'
@@ -103,11 +104,11 @@ test('the draft, a scheduled message and a sent one each keep the words written 
   await rewriteScheduled()
   expect(editorText()).toBe('Later')
   write('Much later')
-  chats.offer(chat, '[[Plan]]')
+  chats.drafts.offer(chat, '[[Plan]]')
   expect(editorText()).toBe('Much later')
   open()
   await vi.waitFor(() => expect(editorText()).toBe('Half a thought\n\n[[Plan]]'))
-  chats.offer(chat, '[[Budget]]')
+  chats.drafts.offer(chat, '[[Budget]]')
   expect(editorText()).toBe('Half a thought\n\n[[Plan]]\n\n[[Budget]]')
   await rewriteScheduled()
   expect(editorText()).toBe('Much later')

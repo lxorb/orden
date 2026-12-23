@@ -59,6 +59,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     spaces: [] as { id: string; name: string; root: string }[],
+    fileOps: { follow: () => undefined },
     spacesKnown() {
       this.spaces = [{ id: 'space-1', name: 'Space', root: '/space' }]
       return Promise.resolve()

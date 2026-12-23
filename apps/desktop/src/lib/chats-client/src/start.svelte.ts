@@ -4,27 +4,12 @@ import { account } from '../../accounts/src/api'
 import { hub } from '../../hub/src/api'
 import { chatsOn } from '../../gates/src/api'
 import { isMobile, log } from '../../platform/src/api'
-import { places } from './where'
 import { chats } from './store.svelte'
 import { unreadIn } from './unread'
 import { holdsIn } from './view/here'
 
 const who = () => (chatsOn() ? (account.user?.id ?? account.guest?.id ?? null) : null)
-let followed = false
-async function begin(): Promise<void> {
-  const where = await places()
-  if (where && !followed) {
-    followed = true
-    where.follow({
-      seen: (root, paths) => chats.pointersSeen(root, paths),
-      moved: (from, to) => void chats.pointerMoved(from, to),
-      folderMoved: (from, to) => chats.folderMoved(from, to),
-      lookAgain: () => void chats.lookAgain(),
-    })
-  }
-  await chats.start(who())
-}
-const again = () => begin().catch((error: unknown) => log('warn', `chats: ${String(error)}`))
+const again = () => chats.start(who()).catch((error: unknown) => log('warn', `chats: ${String(error)}`))
 const reached = () => void again().then(() => chats.reconnected())
 $effect.root(() => {
   $effect(() => {

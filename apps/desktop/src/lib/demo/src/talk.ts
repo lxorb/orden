@@ -92,10 +92,7 @@ export function talkScene(you: () => Pointer): LoopScene {
       if (!inside || !ride || !chats || staging) return
       compose(ms < TIMES.typing || ms >= sent ? '' : typedAt(reply, ms - TIMES.typing))
       const now = chatAt(ms, during, reactions)
-      if (now.typing !== talked.typing) {
-        if (talked.typing) chats.typing(ride.path, talked.typing, false)
-        if (now.typing) chats.typing(ride.path, now.typing, true)
-      }
+      if (now.typing && now.typing !== talked.typing) chats.typing(ride.path, now.typing)
       for (let at = talked.said; at < now.said; at++) {
         const line = during[at]
         if (!line) continue

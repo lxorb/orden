@@ -14,7 +14,7 @@ export async function drop<T>(
 export async function cacheOf(id: string, user: boolean): Promise<ChatCache> {
   return isNative && user ? (await import('./native-cache')).nativeCache(id) : new KeptCache(id)
 }
-export class KeptCache extends MemoryCache {
+class KeptCache extends MemoryCache {
   constructor(private readonly who: string) {
     super()
   }

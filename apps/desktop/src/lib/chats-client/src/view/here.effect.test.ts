@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
 
 const { workspace } = await import('../../../workspace/src/api')
-const { FixtureChats } = await import('./fixture.svelte')
+const { MemoryServer } = await import('../memory-server')
 const { useStore } = await import('./source.svelte')
 const { chats } = await import('../store.svelte')
 const { chatsView } = await import('./chats-view.svelte')
@@ -20,13 +20,13 @@ test('the Chats list holds the chats of the space worked in alone, and its searc
     { id: 'home', name: 'Home', root: '/spaces/Home' },
   ])
   workspace.activeSpaceId = 'lab'
-  const store = new FixtureChats('user:me')
+  const server = new MemoryServer('user:me')
   const me = [{ who: 'user:me' as const, name: 'Me', role: 'owner' as const }]
-  const lab = store.add('Lab talk', me, { root: '/spaces/Lab', path: '/spaces/Lab/Lab talk.chat' })
-  const home = store.add('Home talk', me, { root: '/spaces/Home', path: '/spaces/Home/Home talk.chat' })
-  store.speak(lab, 'user:me', 'the launch plan for the lab')
-  store.speak(home, 'user:me', 'the launch plan for home')
-  useStore(store)
+  const lab = server.add('/spaces/Lab/Lab talk.chat', me)
+  const home = server.add('/spaces/Home/Home talk.chat', me)
+  server.speak(lab, 'user:me', 'the launch plan for the lab')
+  server.speak(home, 'user:me', 'the launch plan for home')
+  useStore(await server.store())
   const target = document.createElement('div')
   document.body.append(target)
   const panel = mount(ChatsPanel, { target })

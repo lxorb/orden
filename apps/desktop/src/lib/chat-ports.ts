@@ -13,7 +13,7 @@ if (__ORDEN_APP__ === 'orden') {
     part: (chat, wanted) =>
       import('./chats-client/src/api').then((one) => one.chatContext()).then(({ chatPart }) => chatPart(chat, wanted)),
     offer: async (chat, text, parent) => {
-      ;(await chatsStore()).offer(chat, text, parent ? { parent } : {})
+      ;(await chatsStore()).drafts.offer(chat, text, parent ? { parent } : {})
     },
     openLink: async (uri, how) => {
       const { openChatLink } = await (await import('./chats-client/src/api')).chatOpening()

@@ -1,10 +1,9 @@
-import type { Chats } from '../shapes'
-import { chats } from '../store.svelte'
+import { chats, type ChatsStore } from '../store.svelte'
 
-let current = $state.raw<Chats>(chats)
-export function store(): Chats {
+let current = $state.raw<ChatsStore>(chats)
+export function store(): ChatsStore {
   return current
 }
-export function useStore(next: Chats): void {
+export function useStore(next: ChatsStore): void {
   current = next
 }

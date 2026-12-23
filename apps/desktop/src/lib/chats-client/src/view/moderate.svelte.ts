@@ -7,7 +7,7 @@ import { people } from '../../../accounts/src/api'
 import { accountOf, nameOf } from './people'
 import { store } from './source.svelte'
 
-export const REASONS: readonly { id: string; label: string }[] = [
+const REASONS: readonly { id: string; label: string }[] = [
   { id: 'spam', label: 'Spam' },
   { id: 'harassment', label: 'Harassment or bullying' },
   { id: 'hate', label: 'Hate' },

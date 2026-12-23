@@ -3,7 +3,8 @@ import { chatLink } from '@orden/chats/links'
 import { copyText } from '../../../ui-controls/src/api'
 import { host } from './host'
 import { chatsView } from './chats-view.svelte'
-import { type ChatEntry, type ChatView, type Draft, editKeyOf, type Shown, unlessOtherAccount } from '../shapes'
+import { type ChatEntry, type Draft, editKeyOf, type Shown, unlessOtherAccount } from '../shapes'
+import type { View } from '../view.svelte'
 import { trimmed } from './compose'
 import { type Item, rowsOf } from './rows'
 import { quickReactions } from './quick-reactions.svelte'
@@ -18,7 +19,7 @@ export interface Editing {
 }
 export class ChatPage {
   readonly id: string
-  readonly view: ChatView
+  readonly view: View
   replying = $state<string | null>(null)
   aside = $state.raw<Aside>(null)
   editing = $state.raw<Editing | null>(null)
@@ -108,10 +109,10 @@ export class ChatPage {
     return store().unsend(this.id)
   }
   editedWords(message: Message): string {
-    return store().draft(editKeyOf(this.id, message.id)) || message.body
+    return store().drafts.of(editKeyOf(this.id, message.id)) || message.body
   }
   keepEdited(message: Message, words: string): void {
-    store().keepDraft(editKeyOf(this.id, message.id), words)
+    store().drafts.keep(editKeyOf(this.id, message.id), words)
   }
   stopEditing(message: Message): void {
     this.keepEdited(message, '')

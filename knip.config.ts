@@ -13,7 +13,11 @@ function svelte(text: string): string {
   const loaded = [...markup.matchAll(LOADED)].map(([, , path = '']) => `void import('${path}').then(Object.keys)`)
   return [...scripts, ...loaded].join(';\n')
 }
-const loadedByPath = ['scripts/ratchets/*.ts', 'apps/desktop/src/lib/pass-sync/src/test-device.ts']
+const loadedByPath = [
+  'scripts/ratchets/*.ts',
+  'apps/desktop/src/lib/pass-sync/src/test-device.ts',
+  'apps/desktop/src/lib/chats-client/src/view/seed.ts',
+]
 const loadedByWorkers = [
   'apps/desktop/src/lib/showcase/src/site-worker.ts',
   'apps/desktop/src/lib/showcase/src/preview-worker.ts',

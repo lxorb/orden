@@ -39,7 +39,7 @@ export async function sendToChat(note: string, quote?: { text: string; heading?:
   }
   if (!path || !chat) return
   openChat(path)
-  chats.offer(chat, sentWords(shownName(nameOf(note)), quote), { note })
+  chats.drafts.offer(chat, sentWords(shownName(nameOf(note)), quote), { note })
 }
 export function sendSelection(note: string, text: string, from: number, to: number): Promise<void> {
   return sendToChat(note, { text: text.slice(from, to), heading: headingAbove(text, from) })

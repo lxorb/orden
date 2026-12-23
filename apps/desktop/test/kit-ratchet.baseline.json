@@ -638,7 +638,7 @@
     "shadow": 1,
     "spacing": 6
   },
-  "apps/desktop/src/lib/chats-client/src/view/fixture.svelte.ts": {
+  "apps/desktop/src/lib/chats-client/src/view/seed.ts": {
     "colour": 4,
     "icon": 3
   },

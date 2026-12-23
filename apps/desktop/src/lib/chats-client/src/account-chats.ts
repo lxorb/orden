@@ -1,5 +1,6 @@
 import { CHAT_EXTENSION, chatText } from '@orden/chats'
 import { account, api, ApiError } from '../../accounts/src/api'
+import { waited } from '../../platform/src/api'
 import { makeChat } from './http'
 import type { ChatEntry } from './shapes'
 import { chats } from './store.svelte'
@@ -22,7 +23,7 @@ async function placed(write: (name: string) => Promise<unknown>, named: string):
 }
 async function settled(): Promise<void> {
   chats.relisted()
-  await new Promise((done) => setTimeout(done, 0))
+  await waited()
 }
 export async function makeIn(space: string, named: string): Promise<string | null> {
   const token = account.signIn

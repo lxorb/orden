@@ -108,7 +108,7 @@
     if (id) return onScreen(id)
   })
   $effect(() =>
-    store().offers((offer) => {
+    store().drafts.offers((offer) => {
       if (page?.id === offer.chat && offer.parent) page.replying = offer.parent
     }),
   )

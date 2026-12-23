@@ -63,7 +63,7 @@ async function settle(devices: readonly Device[]): Promise<void> {
   }
 }
 async function expectOneState(account: Account, devices: readonly Device[]): Promise<void> {
-  const truth = new Map([...account.state()].filter(([, message]) => keepsRow(message)))
+  const truth = new Map([...account.messages()].filter(([, message]) => keepsRow(message)))
   for (const one of devices) {
     expect(await kept(one), one.who).toEqual(truth)
     const left = one.engine.pending(CHAT).map((row) => row.refused)
@@ -465,7 +465,7 @@ describe('a message taken back on its way (lxorb/orden-issues#2172)', () => {
           await engine.sync(CHAT)
         }
       }
-      const left = account.state().get(message)
+      const left = account.messages().get(message)
       return [left?.deleted ?? true, first.pending(CHAT), second.pending(CHAT), await cache.outbox()]
     }
     return { next, account, flights, takeBack, deliver, answer, ended }
@@ -612,7 +612,7 @@ describe('an event about a message still on its way (lxorb/orden-issues#2179)', 
       await engine.flush(CHAT)
       await engine.sync(CHAT)
       expect([about, engine.pending(CHAT)]).toEqual([about, []])
-      const state = account.state()
+      const state = account.messages()
       expect([about, state.get('m1')?.body]).toEqual([about, about === 'edit' ? 'first, mended' : 'first'])
       if (about === 'reply') expect(state.get('m2')?.parent).toBe('m1')
     }
@@ -671,7 +671,7 @@ describe('an event about a message still on its way (lxorb/orden-issues#2179)', 
     online = true
     await engine.flush(CHAT)
     expect(engine.pending(CHAT).map((row) => [row.id, row.refused])).toEqual([['e1', 'invalid']])
-    expect(account.state().get('m1')?.body).toBe('first, mended')
+    expect(account.messages().get('m1')?.body).toBe('first, mended')
   })
   test('goes once the author’s post of the message was already placed (Send now after the alarm)', async () => {
     const account = new Account()

@@ -1,5 +1,5 @@
 import { account } from '../../accounts/src/api'
-import { isString, Kept, recordOf, withOrWithout } from '../../platform/src/api'
+import { isString, joinPath, Kept, recordOf, within, withOrWithout } from '../../platform/src/api'
 
 const KEY = 'orden:chat-own-pointers'
 let current: string | null = null
@@ -25,6 +25,12 @@ export function ownPointers(): [string, string][] {
 }
 export function keepOwnPointer(chat: string, path: string | null): void {
   if (ownPointer(chat) !== path) owned()?.change((held) => withOrWithout(held, chat, path))
+}
+export function ownMoved(from: string, to: string): void {
+  for (const [chat, path] of ownPointers()) {
+    const inside = within(from, path)
+    if (inside !== null) keepOwnPointer(chat, inside ? joinPath(to, inside) : to)
+  }
 }
 const moves = new Map<string, string>()
 export function movedHere(chat: string, space: string): void {

@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Who } from '@orden/chats'
-import type { Chats } from '../shapes'
+import type { ChatsStore } from '../store.svelte'
 import { computed, root, watch } from '../../../../../test/effects/runes.svelte'
 import { elapse as wait } from '../../../../../test/effects/settle'
 
@@ -16,9 +16,9 @@ const { useStore } = await import('./source.svelte')
 const { fileUrl, saveFile } = await import('./urls.svelte')
 type Ask = (chat: string, hash: string) => Promise<string | null>
 function use(ask: Ask, me: Who = 'user:a') {
-  const chats = { me, fileEpoch: 0, fileUrl: ask }
-  useStore(chats as unknown as Chats)
-  return chats
+  const files = { epoch: 0, url: ask }
+  useStore({ me, files } as unknown as ChatsStore)
+  return files
 }
 function row(hash: string): { shown: () => string | null; close: () => void } {
   let shown: string | null = null
@@ -114,10 +114,10 @@ test('another account starts from nothing, and the last one asks no more', async
 })
 test('signing out and back in as the same reader asks again: the last addresses were let go', async () => {
   const ask = vi.fn<Ask>().mockResolvedValueOnce('blob:1').mockResolvedValue('blob:2')
-  const chats = use(ask)
+  const files = use(ask)
   row('h1').close()
   await wait(0)
-  chats.fileEpoch++
+  files.epoch++
   const after = row('h1')
   await wait(0)
   expect(after.shown()).toBe('blob:2')
@@ -127,8 +127,8 @@ test("a chat file saved on the desktop is handed out from the store's own bytes,
   const bytes = new Blob(['chat file'])
   useStore({
     me: 'user:a',
-    fileBlob: (_chat: string, hash: string) => Promise.resolve(hash === 'h1' ? bytes : null),
-  } as unknown as Chats)
+    files: { blob: (_chat: string, hash: string) => Promise.resolve(hash === 'h1' ? bytes : null) },
+  } as unknown as ChatsStore)
   for (const hash of ['h1', 'gone']) {
     const event = new MouseEvent('click', { cancelable: true })
     saveFile(event, 'c1', { name: 'Notes.txt', hash })

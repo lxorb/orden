@@ -35,12 +35,7 @@ export async function saveAsNote(page: ChatPage, message: Message, space: string
   for (const one of [message, ...replies.filter((reply) => !reply.deleted)]) {
     const files: string[] = []
     for (const file of one.files) {
-      const url = await store().fileUrl(page.id, file.hash)
-      const bytes = url
-        ? await fetch(url)
-            .then((answer) => answer.arrayBuffer())
-            .catch(() => null)
-        : null
+      const bytes = await (await store().files.blob(page.id, file.hash))?.arrayBuffer()
       const kept = bytes ? await storeBeside(bytes, wanted, file.name) : null
       if (kept) files.push(kept)
     }

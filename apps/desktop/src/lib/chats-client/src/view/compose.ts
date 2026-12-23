@@ -43,8 +43,7 @@ export function mentionChoices(
   const starts = named.filter((one) => names(one).some((name) => name.startsWith(wanted)))
   const inside = named.filter(
     (one) =>
-      !starts.includes(one) &&
-      names(one).some((name) => name.split(/\s+/).some((word) => word.startsWith(wanted))),
+      !starts.includes(one) && names(one).some((name) => name.split(/\s+/).some((word) => word.startsWith(wanted))),
   )
   const specials = (['orden', 'here', 'everyone'] as const).filter(
     (one) => one.startsWith(wanted) && (first || one !== 'orden'),

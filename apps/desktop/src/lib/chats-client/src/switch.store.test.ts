@@ -17,6 +17,7 @@ vi.mock('./http', async (importOriginal) => {
     eventsOf: () => Promise.resolve(null),
     stateOf: () => Promise.resolve(null),
     postRead: () => Promise.resolve(true),
+    membersOf: () => Promise.resolve([]),
     sendEvents: (_chat: string, events: { id: string }[]) => {
       if (!sent.online) return Promise.resolve(null)
       sent.by.push(account.user?.id ?? '')
@@ -37,14 +38,14 @@ test('what one account queued is not sent while another account is signed in', a
   signedIn('ana')
   await chats.start('ana')
   signedIn('bo')
-  await chats.send(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'from ana' })
+  await chats.post(CHAT, { body: 'from ana', account: 'ana' })
   expect(sent.by).toEqual([])
 })
 test('what the signed-in account queued is sent, also when the page closed before it could be', async () => {
   signedIn('ana')
   await chats.start('ana')
   sent.online = false
-  await chats.send(CHAT, { kind: 'post', id: 'e1', message: 'm1', body: 'from ana' })
+  await chats.post(CHAT, { body: 'from ana', account: 'ana' })
   await chats.start(null)
   sent.online = true
   await chats.start('ana')

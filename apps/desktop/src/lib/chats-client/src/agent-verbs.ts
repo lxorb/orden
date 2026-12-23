@@ -3,7 +3,8 @@ import { MOST_BODY } from '@orden/chats/limits'
 import { chatsText, hitsText, type Listed, messagesText, oneLine, type Reading } from '@orden/chats/agent'
 import type { AgentAnswer } from '@orden/contracts'
 import { threadSpaceOf } from '../../automation/src/api'
-import type { ChatEntry, Chats } from './shapes'
+import type { ChatEntry } from './shapes'
+import type { ChatsStore } from './store.svelte'
 import { chatsOn } from '../../gates/src/api'
 import { rootedAt, until } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
@@ -26,7 +27,7 @@ import {
 
 const MOST_READ = 200
 const MOST_FOUND = 50
-async function chatsStore(): Promise<Chats> {
+async function chatsStore(): Promise<ChatsStore> {
   if (!chatsOn()) {
     throw new Refused(
       'not_found',
@@ -44,7 +45,7 @@ interface Seen {
   space: string
   account: string | null
 }
-function seenBy(call: Call, store: Chats): Seen[] {
+function seenBy(call: Call, store: ChatsStore): Seen[] {
   const spaces = reachable(call)
   return store.list.flatMap((entry) => {
     const space = rootedAt(spaces, entry.root)
@@ -54,7 +55,7 @@ function seenBy(call: Call, store: Chats): Seen[] {
       : []
   })
 }
-function chatFor(call: Call, store: Chats): Seen {
+function chatFor(call: Call, store: ChatsStore): Seen {
   const named = need(call, 'chat')
   const folded = named.replace(/^#/, '').trim().toLowerCase()
   const seen = seenBy(call, store)
@@ -74,7 +75,7 @@ function chatFor(call: Call, store: Chats): Seen {
   }
   return found
 }
-async function readingOf(store: Chats, chats: readonly string[]): Promise<Reading> {
+async function readingOf(store: ChatsStore, chats: readonly string[]): Promise<Reading> {
   const names = new Map<Who, string>()
   for (const chat of chats) {
     for (const member of await store.members(chat).catch(() => [])) {
@@ -101,7 +102,7 @@ export async function listChats(call: Call): Promise<AgentAnswer> {
     }))
   return done(chatsText(listed))
 }
-async function seqOf(store: Chats, chat: Seen, message: string): Promise<number> {
+async function seqOf(store: ChatsStore, chat: Seen, message: string): Promise<number> {
   const [found] = await store.history(chat.entry.id, { around: message, limit: 1 })
   if (!found) throw new Refused('not_found', `#${chat.name} has no message ${message}`)
   return found.seq
@@ -169,7 +170,7 @@ function viaOf(call: Call): { via: { agent: string } } | Record<string, never> {
 export async function draftMessage(call: Call): Promise<AgentAnswer> {
   const { store, chat, words } = await writing(call)
   const parent = maybe(call, 'reply_to') ?? undefined
-  store.offer(chat.entry.id, words, parent ? { parent } : {})
+  store.drafts.offer(chat.entry.id, words, parent ? { parent } : {})
   if (chat.entry.path) {
     await import('./view/host-here')
     const { openChat } = await import('./view/open')

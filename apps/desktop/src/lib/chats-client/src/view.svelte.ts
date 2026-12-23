@@ -1,12 +1,12 @@
 import type { Message, Who } from '@orden/chats'
 import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
-import type { ChatEntry, ChatMember, ChatView, MessageList, Presence, RepliesView, Shown } from './shapes'
+import type { ChatEntry, ChatMember, Presence, Shown } from './shapes'
 import { type ChatCache, isMain, type OutboxRow } from './cache'
 import type { Change, ChatEngine } from './engine'
 import type { Kept } from './fold'
 import { type Filter, overlay } from './overlay'
 import type { Seen } from '@orden/chats/hidden'
-import { ChatSocket } from './socket'
+import type { Heard, Live } from './socket'
 
 const OPENING = 100
 const PAGE = 200
@@ -17,14 +17,13 @@ export interface Host {
   cache: ChatCache
   me(): Who
   entry(chat: string): ChatEntry | null
-  token(): string | null
-  device(): Promise<string | null>
+  live(chat: string, since: () => number, heard: Heard): Promise<Live | null>
   members(chat: string): Promise<ChatMember[]>
   profile(who: Who): void
   release(chat: string): boolean
   seen: Seen
 }
-class Listing implements MessageList {
+class Listing {
   messages = $state.raw<Shown[]>([])
   pending = $state.raw<Shown[]>([])
   atStart = $state(false)
@@ -176,7 +175,7 @@ class Listing implements MessageList {
     for (const listener of this.listeners) listener()
   }
 }
-class Replies extends Listing implements RepliesView {
+class Replies extends Listing {
   parent = $state.raw<Shown | null>(null)
   constructor(
     chat: string,
@@ -213,11 +212,11 @@ class Replies extends Listing implements RepliesView {
     this.done(this)
   }
 }
-export class View extends Listing implements ChatView {
+export class View extends Listing {
   members = $state.raw<ChatMember[]>([])
   presence = $state.raw<Presence>({ here: [], typing: [] })
   lineAt = $state(0)
-  private socket: ChatSocket | null = null
+  private socket: Live | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is told; nothing renders from it
   private readonly replying = new Set<Replies>()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- `presence` is what renders
@@ -286,7 +285,7 @@ export class View extends Listing implements ChatView {
     void this.draw()
     for (const one of this.replying) one.seenAgain()
   }
-  replies(parent: string): RepliesView {
+  replies(parent: string): Replies {
     const replies = new Replies(this.chat, this.host, parent, (one) => this.replying.delete(one))
     this.replying.add(replies)
     void replies.open()
@@ -322,12 +321,8 @@ export class View extends Listing implements ChatView {
     }, 500)
   }
   private async connect(): Promise<void> {
-    const token = this.host.token()
-    if (!token || this.socket || this.closed) return
-    const device = await this.host.device()
-    if (!this.alive()) return
     const engine = this.host.engine
-    this.socket = new ChatSocket(this.chat, token, device, () => engine.chats.get(this.chat)?.seq ?? 0, {
+    const live = await this.host.live(this.chat, () => engine.chats.get(this.chat)?.seq ?? 0, {
       events: (events) => void engine.heard(this.chat, events),
       behind: (seq) => engine.behind(this.chat, seq),
       typing: (who, parent) => this.typing(who, parent),
@@ -349,9 +344,8 @@ export class View extends Listing implements ChatView {
       },
       ended: () => void engine.refresh(),
     })
-  }
-  private alive(): boolean {
-    return !this.closed
+    if (this.closed) live?.close()
+    else this.socket = live
   }
   private typing(who: Who, parent: string | undefined): void {
     if (who === this.host.me()) return

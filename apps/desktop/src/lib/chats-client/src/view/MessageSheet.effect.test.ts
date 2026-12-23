@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 import { messageMenu } from './message-menu'
-import { seeded } from './seed'
+import { conversation } from './seed'
 
 const MessageSheet = (await import('./MessageSheet.svelte')).default
 let shown: ReturnType<typeof mount> | undefined
@@ -10,8 +10,8 @@ afterEach(() => {
   shown = undefined
   document.body.replaceChildren()
 })
-function held() {
-  const { page, theirs: message } = seeded()
+async function held() {
+  const { page, theirs: message } = await conversation()
   const ran: string[] = []
   const closed = vi.fn()
   const more = vi.fn()
@@ -35,8 +35,8 @@ function held() {
   return { page, message, ran, closed, more }
 }
 const buttons = (selector: string) => [...document.querySelectorAll<HTMLButtonElement>(`${selector} button`)]
-test('a held message opens a sheet: five quick reactions, the four most used actions as tiles, then its menu with an icon on every row, Report and Block last', () => {
-  const { page } = held()
+test('a held message opens a sheet: five quick reactions, the four most used actions as tiles, then its menu with an icon on every row, Report and Block last', async () => {
+  const { page } = await held()
   expect(document.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Message')
   const quick = buttons('[data-message-reactions]')
   expect(quick).toHaveLength(6)
@@ -56,8 +56,8 @@ test('a held message opens a sheet: five quick reactions, the four most used act
   ])
   page.close()
 })
-test('a quick reaction reacts and closes, a row closes and then runs, and the plus asks for the picker', () => {
-  const { page, message, ran, closed, more } = held()
+test('a quick reaction reacts and closes, a row closes and then runs, and the plus asks for the picker', async () => {
+  const { page, message, ran, closed, more } = await held()
   const reacted = vi.spyOn(page, 'react')
   buttons('[data-message-reactions]')[0]?.click()
   expect(reacted).toHaveBeenCalledWith(message, expect.any(String))

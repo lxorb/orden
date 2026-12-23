@@ -36,7 +36,7 @@ export interface ChatsDemo {
   say(path: string, from: string, body: string): string | null
   picture(path: string, from: string, url: string, size: ChatsDemoPicture): string | null
   react(path: string, message: string, who: string, emoji: string): void
-  typing(path: string, who: string, on: boolean): void
+  typing(path: string, who: string): void
   open(path: string, how?: OpenHow): void
 }
 export interface ChatsDemoPort {
