@@ -23,6 +23,10 @@ export function frontMatterFor(meta: Meta): string {
   const written = writeFrontMatter(rows)
   return written ? `${written}\n\n` : ''
 }
+export function numberIn(text: string): number | null {
+  const count = Number(text)
+  return Number.isFinite(count) && String(count) === text ? count : null
+}
 function said(value: Property): boolean {
   if (typeof value === 'string') return value.trim() !== ''
   if (typeof value === 'number' || typeof value === 'boolean') return true

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.util.Log
+import android.widget.Toast
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -60,6 +61,13 @@ object Shared {
       val copied = copy(context, uri, read.size, room) ?: continue
       room -= copied.file?.length() ?: 0L
       read.add(copied)
+    }
+    val missed = uris.size - read.count { it.file != null }
+    if (missed > 0) {
+      val words =
+        if (missed == 1) "1 file could not be read, so it was left out"
+        else "$missed files could not be read, so they were left out"
+      Toast.makeText(context, words, Toast.LENGTH_LONG).show()
     }
 
     items = read

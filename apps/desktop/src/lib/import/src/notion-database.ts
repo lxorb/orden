@@ -1,6 +1,6 @@
 import { type Base, type PropertyConfig, writeBase } from '@orden/bases'
 import { recordsOf } from './csv'
-import type { Property } from './meta'
+import { numberIn, type Property } from './meta'
 import { pageLink, safeName, withoutNotionId } from './names'
 
 export type Kind = 'text' | 'number' | 'checkbox' | 'date' | 'list' | 'pages'
@@ -9,7 +9,6 @@ export interface Database {
   rows: Record<string, string>[]
   kinds: Map<string, Kind>
 }
-const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/
 const CHECKBOX = /^(yes|no)$/i
 const NOTION_DATE =
   /^([A-Za-z]+) (\d{1,2}), (\d{4})(?: (\d{1,2}):(\d{2})(?: ?([AP]M))?)?(?: \(GMT[+-]\d{1,2}(?::\d{2})?\))?$/i
@@ -42,7 +41,7 @@ export function kindOf(values: readonly string[]): Kind {
   const said = values.map((one) => one.trim()).filter(Boolean)
   if (!said.length) return 'text'
   if (said.every((one) => CHECKBOX.test(one))) return 'checkbox'
-  if (said.every((one) => NUMBER.test(one))) return 'number'
+  if (said.every((one) => numberIn(one) !== null)) return 'number'
   if (said.every((one) => notionDate(one) !== null || isRange(one))) return 'date'
   if (said.every((one) => pagesIn(one) !== null)) return 'pages'
   const labels = said.map((one) => one.split(',').map((label) => label.trim()))
@@ -61,7 +60,7 @@ export function valueAs(kind: Kind, value: string): Property {
     case 'checkbox':
       return CHECKBOX.test(value) ? /^yes$/i.test(value) : value
     case 'number':
-      return NUMBER.test(value) ? Number(value) : value
+      return numberIn(value) ?? value
     case 'date':
       return notionDate(value) ?? value
     case 'pages':
