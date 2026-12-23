@@ -81,7 +81,6 @@ export function later(view: DocView, over?: SelectionRange, focuses = false): La
   let landed = false
   const write: Landing = (make) => {
     const held = place ? place.at : view.state.doc.eq(asked.doc) ? from : view.state.selection
-    if (!held) throw new TypeError('The note was replaced.')
     const shown = !note || documentOf(view) === note
     const whole = { from: 0, to: asked.doc.length }
     const now = shown ? view.state : asked.update({ changes: { ...whole, insert: note.text }, filter: false }).state

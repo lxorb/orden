@@ -79,7 +79,6 @@ describe('a shared note tells where its caret is', () => {
     const { heard } = shown(note, 7)
     note.replace('# Other\n\nwords')
     note.arrived([{ from: 0, to: 0, insert: 'x' }])
-    note.takeOn('fresh')
     expect(heard).toEqual([])
   })
   test('every listener hears, and one that stopped hears no more', () => {

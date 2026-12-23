@@ -39,7 +39,7 @@ const sharedField = StateField.define<SharedDoc | null>({
 export const sharedOf = (state: EditorState): SharedDoc | null => state.field(sharedField, false) ?? null
 export const documentOf = (view: Pick<DocView, 'state'>): SharedDoc | null => sharedOf(view.state)
 export interface HeldPlace {
-  at: EditorSelection | null
+  at: EditorSelection
 }
 function carriedPast(selection: EditorSelection, changes: ChangeDesc, side: number): EditorSelection {
   const ranges = selection.ranges.map((range) => {
@@ -52,8 +52,7 @@ function carriedPast(selection: EditorSelection, changes: ChangeDesc, side: numb
 }
 export function stillOn(view: Pick<DocView, 'state'>): () => boolean {
   const note = documentOf(view)
-  const turn = note?.turn
-  return () => documentOf(view) === note && note?.turn === turn
+  return () => documentOf(view) === note
 }
 export const letGo = (view: DocView) => documentOf(view)?.leave(view)
 export const COMPOSITION_SETTLES = 50
@@ -139,7 +138,7 @@ const documentState = (doc: string | Text): EditorState =>
 export interface Heard {
   changes: ChangeSet
   before: Text
-  by: Made | 'switch'
+  by: Made
   marks: readonly Mark[]
 }
 export interface Stepped {
@@ -166,7 +165,6 @@ export class SharedDoc {
   private readonly views = new Set<DocView>()
   onChange: ((doc: Text, arrived?: boolean) => void) | null = null
   onLocal: ((changes: ChangeSet) => void) | null = null
-  private taken = 0
   private recent: { before: Text; changes: ChangeSet; by: Made; at: number }[] = []
   private held: ChangeSet | null = null
   private readonly places = new Set<HeldPlace>()
@@ -196,31 +194,8 @@ export class SharedDoc {
   constructor(doc: string | Text = '') {
     this.state = documentState(doc)
   }
-  takeOn(text: string) {
-    this.taken++
-    const held = this.state.doc.toString()
-    if (held !== text) {
-      const change = fold(held, text) ?? { from: 0, to: held.length, insert: text }
-      const made = this.state.update({
-        changes: change,
-        annotations: Transaction.addToHistory.of(false),
-        filter: false,
-      })
-      this.carry(made.changes, null)
-      this.tell({ changes: made.changes, before: made.startState.doc, by: 'switch', marks: [] })
-    }
-    this.state = documentState(text)
-    this.held = null
-    this.recent = []
-    for (const place of this.places) place.at = null
-    this.places.clear()
-    this.onChange?.(this.state.doc)
-  }
   get text(): Text {
     return this.state.doc
-  }
-  get turn(): number {
-    return this.taken
   }
   get roomWords(): Text {
     return this.held ? this.held.apply(this.state.doc) : this.state.doc
@@ -423,7 +398,7 @@ export class SharedDoc {
   private took(made: Transaction, by: Made) {
     let side = -1
     for (const place of this.places) {
-      place.at = place.at && carriedPast(place.at, made.changes, side)
+      place.at = carriedPast(place.at, made.changes, side)
       if (place === this.landing) side = 1
     }
     this.landing = null
@@ -431,9 +406,7 @@ export class SharedDoc {
     if (this.recent.length > REMEMBERED * 2) this.recent = this.recent.slice(-REMEMBERED)
     if (!this.listeners.size) return
     const marks = made.effects.flatMap((effect) => (effect.is(marked) ? [effect.value] : []))
-    this.tell({ changes: made.changes, before: made.startState.doc, by, marks })
-  }
-  private tell(heard: Heard) {
+    const heard: Heard = { changes: made.changes, before: made.startState.doc, by, marks }
     for (const listener of [...this.listeners]) listener(heard)
   }
   private made(changes: ChangeSet) {
