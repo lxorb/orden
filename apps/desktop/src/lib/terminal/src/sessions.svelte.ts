@@ -28,7 +28,7 @@ import {
 import '@xterm/xterm/css/xterm.css'
 import { untrack } from 'svelte'
 import { copyText } from '../../ui-controls/src/api'
-import { identifier, invoke, localDate, platform, samePath } from '../../platform/src/api'
+import { identifier, invoke, localDate, platform, samePath, waited } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
 import { BY_ID, shortcuts } from '../../shortcuts/src/api'
@@ -626,13 +626,12 @@ class Session {
   ready(patience: number, signal: AbortSignal): Promise<void> {
     return new Promise((go) => {
       const done = () => {
-        clearTimeout(late)
         signal.removeEventListener('abort', done)
         stop()
         go()
       }
-      const late = setTimeout(done, signal.aborted ? 0 : patience)
       signal.addEventListener('abort', done)
+      void waited(signal.aborted ? 0 : patience).then(done)
       const stop = $effect.root(() => {
         $effect(() => {
           const blocked = this.agentBlocked()

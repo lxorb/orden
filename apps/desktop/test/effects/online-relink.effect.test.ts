@@ -122,7 +122,7 @@ Object.defineProperty(document, 'fonts', {
 })
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
-const { sessionEnded, shellRunning } = await import('../../src/lib/terminal/src/running')
+const { shellRunning } = await import('../../src/lib/terminal/src/api')
 const { openTerm } = await import('../../src/lib/terminal/src/online/open')
 const { statusLine } = await import('../../src/lib/terminal/src/online/arrival.svelte')
 let place: HTMLElement
@@ -229,7 +229,7 @@ test('a shell that ended offers Restart, until it prints again, whoever started 
 test('a session is ended once its shell exits or its machine says it is gone, and not while it runs', async () => {
   const session = await live()
   const { id } = session.tab
-  const states = () => [shellRunning(id), sessionEnded(id)]
+  const states = () => [shellRunning(id), session.finished]
   expect(states()).toEqual([true, false])
   said?.({ exit: 0 })
   expect(states()).toEqual([true, true])

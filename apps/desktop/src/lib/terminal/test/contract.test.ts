@@ -385,7 +385,7 @@ describe('closing a tab ends its shell, and asks first when something runs in it
     await vi.waitFor(() => expect(holder.asked('pty_spawn')).toHaveLength(2))
     type(page, later, 'x')
     close(page, tab)
-    await new Promise((next) => setTimeout(next))
+    await vi.waitFor(() => expect(page.desk.tabs).not.toContain(tab))
     release()
     await vi.waitFor(() => expect(holder.typed('orphan-2')).toBe('x'))
     await vi.waitFor(() => expect(holder.asked('pty_kill')).toHaveLength(1))
