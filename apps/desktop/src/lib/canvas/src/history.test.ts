@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { Canvas } from '@orden/markdown/canvas'
+import { type Canvas, readCanvas } from '@orden/markdown/canvas'
 import { CanvasHistory, KEPT } from './history'
 
 const step = (id: string): Canvas => ({
@@ -56,6 +56,17 @@ describe('the canvas undo stack', () => {
     }
     expect(count).toBe(KEPT)
     expect(at(canvas)).toBe('10')
+  })
+  test('carries what arrived into every step, also what only another app reads', () => {
+    const file = (ids: string[], look: string) =>
+      readCanvas(JSON.stringify({ nodes: ids.map((id) => ({ ...step(id).nodes[0], look })), edges: [] }))
+    const history = new CanvasHistory()
+    history.record(file(['a', 'gone'], 'old'))
+    const [ours, theirs] = [file(['a', 'gone', 'mine'], 'old'), file(['a', 'mine', 'new'], 'square')]
+    history.carry(ours, theirs)
+    const back = history.undo(theirs)
+    expect(back?.nodes.map((node) => node.id)).toEqual(['a', 'new'])
+    expect(back?.extras?.fields.get('a')).toEqual({ look: 'square' })
   })
   test('forgets everything when the canvas is replaced under it', () => {
     const history = new CanvasHistory()

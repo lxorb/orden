@@ -1,13 +1,12 @@
 import { type Canvas, noTimes, timeIn } from './canvas'
-import { keptFrom, type Touched, touchedBetween } from './canvas-diff'
+import { changeBetween, type Touched } from './canvas-diff'
 
 export const TOMBSTONE_KEPT = 90 * 24 * 60 * 60 * 1000
 const exact = new WeakSet<Record<string, number>>()
 const onward = (now: number, was = 0, gone = 0): number => Math.max(now, was + 1, gone + 1)
 export function stamped(before: Canvas, made: Canvas, now: number): Canvas {
-  const after = keptFrom(before, made)
+  const { after, touched } = changeBetween(before, made)
   if (after === before) return before
-  const touched = touchedBetween(before, after)
   const next = (id: string) => onward(now, timeIn(before.at, id), timeIn(before.gone, id))
   const at = noTimes()
   if (!touched.removed.length && exact.has(before.at)) Object.assign(at, before.at)

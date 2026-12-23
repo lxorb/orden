@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke, readCanvas, writeCanvas } from './canvas'
+import { equal } from './canvas-diff'
 import { mergeCanvasFiles, merged } from './canvas-merge'
 import { stamped, TOMBSTONE_KEPT } from './canvas-stamp'
 
@@ -97,6 +98,18 @@ describe('stamping an edit', () => {
   })
 })
 
+test('two things are the same only where every part of them can be compared and is', () => {
+  expect(equal({ a: [1, { b: 2 }], c: undefined }, { a: [1, { b: 2 }] })).toBe(true)
+  expect(equal(new Map([['a', { b: 1 }]]), new Map([['a', { b: 1 }]]))).toBe(true)
+  for (const [one, other] of [
+    [new Map([['a', 1]]), new Map([['a', 2]])],
+    [new Set([1]), new Set([2])],
+    [[], {}],
+    [[1], [1, 2]],
+    [null, {}],
+  ])
+    expect(equal(one, other)).toBe(false)
+})
 describe('merging two copies of a canvas, the same whichever side asks', () => {
   const shared = stamped(plane(), plane({ nodes: [card('a'), card('b')], ink: [stroke('s')] }), 100)
   test('keeps what each side added, cards and strokes', () => {
@@ -292,6 +305,11 @@ describe('what another app wrote in a canvas', () => {
       'y',
       'z',
     ])
+  })
+  test('is a change of its own when an earlier version is brought back', () => {
+    const [now, back] = [readCanvas(shifted), readCanvas(written)]
+    expect(writeCanvas({ ...stamped(now, back, 500), at: back.at })).toBe(written)
+    expect(stamped(now, readCanvas(shifted), 500)).toBe(now)
   })
   test('and goes with the card it hung on', () => {
     const merged = parse(both(written, file([drawing()], { orden: { version: 1, gone: { c: 250 } } })))

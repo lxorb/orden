@@ -1,69 +1,73 @@
 import type { Canvas, Thing } from './canvas'
 
-const isObject = (one: unknown): one is Record<string, unknown> => typeof one === 'object' && one !== null
+function fieldsOf(one: unknown): Record<string, unknown> | null {
+  if (typeof one !== 'object' || one === null) return null
+  if (one instanceof Map) return Object.fromEntries(one) as Record<string, unknown>
+  const kind = Object.getPrototypeOf(one) as object | null
+  return kind === null || kind === Object.prototype ? (one as Record<string, unknown>) : null
+}
 export function equal(one: unknown, other: unknown): boolean {
   if (one === other) return true
-  if (!isObject(one) || !isObject(other) || Array.isArray(one) !== Array.isArray(other)) return false
+  if (Array.isArray(one) && Array.isArray(other))
+    return one.length === other.length && one.every((item, at) => equal(item, other[at]))
+  const ours = fieldsOf(one)
+  const theirs = fieldsOf(other)
+  if (!ours || !theirs) return false
   return (
-    Object.keys(one).every((key) => equal(one[key], other[key])) &&
-    Object.keys(other).every((key) => key in one || other[key] === undefined)
+    Object.keys(ours).every((key) => equal(ours[key], theirs[key])) &&
+    Object.keys(theirs).every((key) => key in ours || theirs[key] === undefined)
   )
 }
 const UNSAID = { fromEnd: 'none', toEnd: 'arrow' }
-const means = (one: Thing, other: Thing) => equal({ ...UNSAID, ...one }, { ...UNSAID, ...other })
-function keptIn<T extends Thing>(before: T[], after: T[]): T[] {
-  const hunks = hunksOf(before, after)
-  const stay = new Set(hunks.flatMap((hunk) => hunk.is))
-  const left = hunks.flatMap((hunk) => hunk.was).filter((thing) => !stay.has(thing))
-  const held = new Map(left.map((thing) => [thing.id, thing]))
-  const kept = [...after]
-  for (const { at, is } of hunks) {
-    is.forEach((thing, index) => {
-      const was = held.get(thing.id)
-      if (was && means(was, thing)) kept[at + index] = was
-    })
-  }
-  return kept.length === before.length && kept.every((thing, at) => thing === before[at]) ? before : kept
-}
-export function keptFrom(before: Canvas, after: Canvas): Canvas {
-  const nodes = keptIn(before.nodes, after.nodes)
-  const edges = keptIn(before.edges, after.edges)
-  const ink = keptIn(before.ink, after.ink)
-  const same =
-    nodes === before.nodes && edges === before.edges && ink === before.ink && equal(lookOf(before), lookOf(after))
-  return same ? before : { ...after, nodes, edges, ink }
-}
-const lookOf = ({ icon = null, iconColor = null, extras }: Canvas) => ({ icon, iconColor, extras })
+const means = (one: Thing, other: Thing) =>
+  equal(one, other) || ('fromNode' in one && equal({ ...UNSAID, ...one }, { ...UNSAID, ...other }))
+export const LOOK = ['icon', 'iconColor', 'extras'] as const
 export interface Touched {
   changed: string[]
   removed: string[]
   shifted: string[]
 }
-export function touchedBetween(before: Canvas, after: Canvas): Touched {
+export function changeBetween(before: Canvas, made: Canvas): { after: Canvas; touched: Touched } {
   const touched: Touched = { changed: [], removed: [], shifted: [] }
-  diff(before.nodes, after.nodes, touched)
-  diff(before.edges, after.edges, touched)
-  diff(before.ink, after.ink, touched)
-  return touched
+  const after = {
+    ...made,
+    nodes: diff(before.nodes, made.nodes, touched),
+    edges: diff(before.edges, made.edges, touched),
+    ink: diff(before.ink, made.ink, touched),
+  }
+  const same =
+    Object.values(touched).every((ids: string[]) => !ids.length) &&
+    LOOK.every((name) => equal(before[name] ?? null, made[name] ?? null))
+  return { after: same ? before : after, touched }
 }
-function diff<T extends Thing>(before: readonly T[], after: readonly T[], touched: Touched): void {
-  const hunks = hunksOf(before, after)
-  if (!hunks.length) return
-  const [only] = hunks
-  if (only && hunks.length === 1) {
-    sorted(only.was, only.is, touched)
-    return
+function diff<T extends Thing>(before: T[], made: T[], touched: Touched): T[] {
+  const found = hunksOf(before, made)
+  if (!found.length) return before
+  const was = found.flatMap((hunk) => hunk.was)
+  const stay = new Set(found.flatMap((hunk) => hunk.is))
+  const left = new Map(was.filter((thing) => !stay.has(thing)).map((thing) => [thing.id, thing]))
+  const after = [...made]
+  const hunks = found.map((hunk) => ({
+    was: hunk.was,
+    is: hunk.is.map((thing, index) => {
+      const old = left.get(thing.id)
+      return old && means(old, thing) ? (after[hunk.at + index] = old) : thing
+    }),
+  }))
+  const is = hunks.flatMap((hunk) => hunk.is)
+  if (hunks.length === 1) {
+    sorted(was, is, touched)
+    return after
   }
   const sides = { was: new Map<T, number>(), is: new Map<T, number>() }
   hunks.forEach((hunk, at) => {
     for (const thing of hunk.was) sides.was.set(thing, at)
     for (const thing of hunk.is) sides.is.set(thing, at)
   })
-  const was = hunks.flatMap((hunk) => hunk.was)
-  const is = hunks.flatMap((hunk) => hunk.is)
-  if (sorted(was, is, touched, sides)) return
+  if (sorted(was, is, touched, sides)) return after
   const [span] = spanOf(before, after)
   if (span) sorted(span.was, span.is, touched)
+  return after
 }
 function sorted<T extends Thing>(
   wasMiddle: readonly T[],
