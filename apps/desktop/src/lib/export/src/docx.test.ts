@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import JSZip from 'jszip'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { paperTwips } from '../../files-out/src/api'

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
 import { DEFAULT_PAGE_SETUP } from '@orden/contracts'
 import { paperTwips } from '../../files-out/src/api'
