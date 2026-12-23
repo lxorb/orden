@@ -23,6 +23,7 @@ import {
   maybe,
   need,
   needScope,
+  oneOf,
   Refused,
   judged,
   onDisk,
@@ -87,7 +88,7 @@ const HELD: Record<Held, string> = {
 export async function pdfHighlights(call: Call): Promise<AgentAnswer> {
   const { relative, path } = await pdfOf(call)
   const sheet = await loadHighlights(path)
-  switch (need(call, 'op')) {
+  switch (oneOf('op', need(call, 'op'), ['list', 'add'])) {
     case 'list': {
       const held = frozen(sheet)
       if (held && held !== 'newer') throw new Refused('failed', HELD[held])
@@ -115,8 +116,6 @@ export async function pdfHighlights(call: Call): Promise<AgentAnswer> {
       marksWritten(path)
       return done({ id: mark.id, page: mark.page, text: mark.text })
     }
-    default:
-      throw new Refused('bad_arguments', 'op is one of list, add')
   }
 }
 function colourOf(said: unknown): number {
