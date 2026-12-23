@@ -2,10 +2,10 @@ import { newKey } from '@orden/pass/crypto'
 import { blank, newEnvelope } from '@orden/pass/envelope'
 import type { OpenedItem } from '@orden/pass/keys'
 import type { Attachment, Envelope } from '@orden/pass/types'
-import { unsentFiles, waitingFiles, type FileWaiting } from './file-queue'
+import { forgottenItemFiles, unsentFiles, waitingFiles, type FileWaiting } from './file-queue'
 import type { Change, ItemRow, VaultRow } from './local'
 import { heldWith, holdsAll, newId, openedRow, openedVersions, sealPuts, type Held, type Put } from './rows'
-import { vaultForNew } from './share-rules'
+import { isOwn, vaultForNew } from './share-rules'
 import type { SyncWorld } from './sync-world'
 import { itemBaseOf, type ItemBase } from './synced'
 import { newVaultRow } from './vault-made'
@@ -20,7 +20,7 @@ interface Copy {
 }
 async function ownVault({ defaultVault }: World, held: Held, gone: ReadonlySet<string>): Promise<[string, VaultRow[]]> {
   const all = [...held.vaults.values()].map((one) => one.vault)
-  const own = all.filter((one) => one.role === 'owner' && !one.shared && !gone.has(one.id))
+  const own = all.filter((one) => isOwn(one) && !gone.has(one.id))
   const found = vaultForNew(own, defaultVault?.() ?? null)
   if (found) return [found, []]
   const name = all.some((one) => one.name === 'Personal') ? 'Private' : 'Personal'
@@ -69,6 +69,11 @@ async function copyOf(world: World, item: string, { envelope, itemKey }: Written
   }
   copy.put.envelope = { ...envelope, folder: null, attachments }
   return copy
+}
+export async function keptAsOwn(world: World, held: Held, item: string, written: Written): Promise<Change> {
+  const copy = await copyOf(world, item, written)
+  const change = await intoOwnVault(world, held, new Set(), [], [copy])
+  return { ...change, ...(await forgottenItemFiles(world.rows, [item], copy.waiting)) }
 }
 function filesOnly({ content, attachments }: Envelope): Envelope {
   return { ...newEnvelope({ ...blank('note'), title: content.title }, Date.now()), attachments }

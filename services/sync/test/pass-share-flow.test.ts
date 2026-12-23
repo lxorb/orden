@@ -114,6 +114,47 @@ describe('sharing a vault', () => {
     expect((await Promise.all(said)).map((one) => (one as Login).password)).toContain('mine')
     await expect(b.create(vault, login('More'))).rejects.toThrow()
   })
+  test('an item moved out of it is not changed by a member, nor is an unsent edit moved into it (lxorb/orden-issues#2689)', async () => {
+    const { a, vault, id } = await family()
+    const b = await joined(a, vault, bob, 'editor')
+    const own = a.vaults.find((one) => one.name === 'Personal')!.id
+    const saying = (password: string) => (one: Item) => ({ ...one, content: { ...one.content, password } as Login })
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await a.move(id, own)
+    await b.change(id, saying('of the member'))
+    for (const [device, who] of [
+      [a, ada],
+      [b, bob],
+      [a, ada],
+      [again, ada],
+    ] as const)
+      await synced(device, who)
+    expect(content(b, id).password).toBe('of the member')
+    for (const one of [a, again]) expect(one.item(id)).toMatchObject({ vault: own, content: { password: 'one' } })
+    const work = await a.makeVault('Work')
+    await a.move(id, work)
+    for (const device of [a, again]) expect(await synced(device, ada)).toBe('synced')
+    for (const one of [a, again]) expect(one.item(id)).toMatchObject({ vault: work, content: { password: 'one' } })
+    await b.remove(id)
+    await synced(b, bob)
+    await synced(a, ada)
+    await synced(again, ada)
+    await again.move(id, vault)
+    await a.change(id, saying('unsent'))
+    for (const [device, who] of [
+      [again, ada],
+      [a, ada],
+      [b, bob],
+    ] as const)
+      expect(await synced(device, who)).toBe('synced')
+    expect(b.items.map((one) => (one.content as Login).password)).toEqual(['one'])
+    expect(a.items.map((one) => [one.vault === vault, (one.content as Login).password]).sort()).toEqual([
+      [false, 'unsent'],
+      [true, 'one'],
+    ])
+  })
   test('roles change, and the change reaches the member', async () => {
     const { a, vault } = await family()
     const b = await joined(a, vault, bob, 'editor')
