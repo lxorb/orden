@@ -2,7 +2,7 @@
   import { layer, toastDoor } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import { account } from '../../accounts/src/api'
-  import { joining } from '../../sharing/src/api'
+  import { joining, whatIsShared } from '../../sharing/src/api'
   import { settling } from '../../sync-mirror/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { trap } from '../../ui-controls/src/api'
@@ -55,9 +55,7 @@
     transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
   >
     {#if joining.invitation && !joining.invitation.signIn}
-      <p class="shared">
-        {joining.invitation.from ?? 'Somebody'} shared {joining.invitation.space} with you
-      </p>
+      <p class="shared">{whatIsShared(joining.invitation)}</p>
     {/if}
 
     {#if account.step === 'email'}

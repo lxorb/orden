@@ -906,7 +906,7 @@
   "apps/desktop/src/lib/share-sheet/src/ShareSheet.effect.test.ts": 2,
   "apps/desktop/src/lib/share-sheet/src/arrived.test.ts": 1,
   "apps/desktop/src/lib/share-sheet/src/kept.test.ts": 1,
-  "apps/desktop/src/lib/sharing/src/JoinSheet.effect.test.ts": 5,
+  "apps/desktop/src/lib/sharing/src/JoinSheet.effect.test.ts": 4,
   "apps/desktop/src/lib/sharing/src/joining.test.ts": 11,
   "apps/desktop/src/lib/sharing/src/protect/LockScreen.device.effect.test.ts": 3,
   "apps/desktop/src/lib/sharing/src/protect/LockScreen.effect.test.ts": 5,
