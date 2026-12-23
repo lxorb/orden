@@ -1,6 +1,7 @@
 <script lang="ts">
   import { documentOf, later, parsedOnScreen, typedOver } from '@orden/editor'
   import { firstScreen, type Kept, sameNote } from '../../first-screen/src/api'
+  import { pageLock } from '../../page-lock/src/api'
   import { mark } from '../../platform/src/api'
   import { views } from '../../panes/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -99,9 +100,10 @@
     )
     if (!tab) return
     firstScreen.typed = null
+    if (!pageLock.editable(tab.note)) return
     const view = views.of(workspace.panes.focusedId)
     if (view && documentOf(view) === tab.note.live) {
-      if (!view.state.readOnly) later(view, undefined, true)((state) => typedOver(state, typed.words, 'input.type'))
+      later(view, undefined, true)((state) => typedOver(state, typed.words, 'input.type'))
       return
     }
     const at = Math.min(tab.cursor ?? 0, tab.note.live.text.length)
