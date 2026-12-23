@@ -279,8 +279,9 @@
     if (thinking || sending) return
     const typed = text
     thinking = true
-    const { askedEntry } = await import('./ai-entry')
-    const made = await askedEntry(asked, text.trim(), tags).catch(() => null)
+    const made = await import('./ai-entry')
+      .then(({ askedEntry }) => askedEntry(asked, text.trim(), tags))
+      .catch(() => null)
     thinking = false
     if (!made) return submit(false)
     const own = { ...fields, ...made.fields, remind: fields.remind }
