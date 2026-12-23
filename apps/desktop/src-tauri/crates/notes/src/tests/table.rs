@@ -8,18 +8,22 @@ use std::fs;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
 use crate::highlights::{read_sidecar, sidecar_of, write_sidecar};
+use crate::history::{self, versions_of};
 use crate::notes::{self, held, Was};
 use crate::space_watch::folder_there;
 use crate::trash;
 use crate::tree::{tree_at, TreeOptions, MAX_ENTRIES};
 
 const TABLE: &str = include_str!("../../../../../src/lib/web-backend/test/file-commands.json");
-const FIELDS: [&str; 6] = ["token", "id", "from", "trashedAt", "modified", "created"];
+const FIELDS: [&str; 8] =
+    ["token", "id", "from", "path", "trashedAt", "taken_at", "modified", "created"];
 type Files = BTreeMap<String, Value>;
 
 #[derive(Deserialize)]
 struct Case {
     name: String,
+    #[serde(default)]
+    spaces: bool,
     given: Files,
     steps: Vec<Vec<Value>>,
     after: Files,
@@ -82,13 +86,21 @@ fn listed(root: &Path, folder: &Value, into: &mut Vec<String>) {
         listed(root, child, into);
     }
 }
-fn asked(base: &Path, root: &Path, command: &str, args: Value) -> Result<Value, String> {
+fn asked(
+    own: &Path,
+    base: &Path,
+    root: &Path,
+    command: &str,
+    args: Value,
+) -> Result<Value, String> {
     fn told(answer: impl Serialize) -> Result<Value, String> {
         serde_json::to_value(answer).map_err(|error| error.to_string())
     }
     let args: Args = serde_json::from_value(args).map_err(|error| error.to_string())?;
     let [path, from, to] = [&args.path, &args.from, &args.to].map(|rel| under(root, rel));
     let was = args.was.as_ref();
+    let [note, was_at, now_at] = [&path, &from, &to].map(|at| at.to_string_lossy());
+    let history = own.join("history");
     if let (Some(top), "write_note" | "write_bytes") = (&args.fresh, command) {
         let bytes = if command == "write_note" { &args.content } else { &args.bytes };
         let top = under(root, top);
@@ -125,23 +137,36 @@ fn asked(base: &Path, root: &Path, command: &str, args: Value) -> Result<Value, 
             told(trash::binned(base, &path, args.kind, args.alone, args.arrived, was, held)?)
         }
         "trash_words" => told(trash::words_kept(base, &path, &args.content)?),
+        "snapshot_note" => {
+            told(history::keep_in(&versions_of(&history, &note)?, &note, &args.content)?)
+        }
+        "list_snapshots" => told(history::listed(&versions_of(&history, &note)?)?),
+        "read_snapshot" => told(history::version_in(&history, &args.path)?),
+        "rehome_snapshots" => told(history::rehome_in(&history, &was_at, &now_at)),
         "restore_trash" => told(trash::tests::restored_now(base, &args.id)?),
         _ => panic!("{command} is not in the table's words"),
     }
 }
-fn bare(root: &Path, mut said: Value) -> Value {
-    if let Value::Object(fields) = &mut said {
-        fields.retain(|name, _| !FIELDS.contains(&name.as_str()));
+fn bare(roots: [&Path; 2], said: Value) -> Value {
+    match said {
+        Value::Array(all) => all.into_iter().map(|one| bare(roots, one)).collect(),
+        Value::Object(mut fields) => {
+            fields.retain(|name, _| !FIELDS.contains(&name.as_str()));
+            Value::Object(fields)
+        }
+        said => roots.iter().find_map(|root| inside(root, &said)).map_or(said, Value::String),
     }
-    inside(root, &said).map_or(said, Value::String)
 }
 #[test]
 fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
     let cases: Vec<Case> = serde_json::from_str(TABLE).expect("the table");
-    for Case { name, given, steps, after, trash } in cases {
+    for Case { name, spaces, given, steps, after, trash } in cases {
         let dir = tempfile::tempdir().expect("a temp folder");
-        let (base, root) = (dir.path(), dir.path().join("Space"));
-        fs::create_dir(&root).expect("the space");
+        let own = tempfile::tempdir().expect("a folder of settings");
+        fs::create_dir(own.path().join("history")).expect("a folder of settings");
+        let base = dir.path();
+        let root = if spaces { base.to_path_buf() } else { base.join("Space") };
+        fs::create_dir_all(&root).expect("the space");
         for (rel, words) in given {
             let at = under(&root, &rel);
             if rel.ends_with('/') {
@@ -155,7 +180,7 @@ fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
             };
             orden_base::paths::put(at, bytes).expect("a file");
         }
-        let (mut token, mut binned) = (Value::Null, Value::Null);
+        let (mut token, mut binned, mut versions) = (Value::Null, Value::Null, Value::Null);
         for step in steps {
             let command = step[0].as_str().expect("a command");
             let mut args = step[1].clone();
@@ -165,17 +190,29 @@ fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
             if args["id"] == "binned" {
                 args["id"] = binned.clone();
             }
-            let said = asked(base, &root, command, args.clone())
+            if let Some(at) = args["path"].as_u64() {
+                args["path"] = versions[usize::try_from(at).expect("a place")]["path"].clone();
+            }
+            for (_, value) in args.as_object_mut().into_iter().flatten() {
+                if let (Some(part), Some(times)) = (value[0].as_str(), value[1].as_u64()) {
+                    *value = part.repeat(usize::try_from(times).expect("a count")).into();
+                }
+            }
+            let said = asked(own.path(), base, &root, command, args.clone())
                 .unwrap_or_else(|_| json!({ "refused": true }));
             token = said.get("token").cloned().unwrap_or(token);
             if said.get("trashedAt").is_some() {
                 binned = said["id"].clone();
             }
+            if command == "list_snapshots" {
+                versions = said.clone();
+            }
             let answer = step.get(2).cloned().unwrap_or_default();
-            assert_eq!(bare(&root, said), answer, "{name}: {command} {args}");
+            assert_eq!(bare([&root, own.path()], said), answer, "{name}: {command} {args}");
         }
         let mut left = Files::new();
         files_in(&root, "", &mut left);
+        left.retain(|rel, _| !rel.starts_with(TRASH));
         assert_eq!(left, after, "{name}");
         let mut held = Files::new();
         for slot in fs::read_dir(base.join(TRASH)).into_iter().flatten().flatten() {

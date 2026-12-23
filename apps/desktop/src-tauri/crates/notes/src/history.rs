@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager as _};
 
-use orden_base::carry::entries_of;
+use orden_base::carry::{entries_of, rename_new};
 use orden_base::clock;
 use orden_base::one_app::DataFolder;
 use orden_base::paths::{
@@ -24,10 +24,7 @@ pub struct Snapshot {
 const OLD_SOURCE: &str = "by";
 #[tauri::command(async)]
 pub fn snapshot_note(app: AppHandle, path: String, content: String) -> Result<(), String> {
-    if content.trim().is_empty() {
-        return Ok(());
-    }
-    keep_in(&history_root(&app, &path)?, &path, &content)
+    keep_in(&versions_of(&history_dir(&app)?, &path)?, &path, &content)
 }
 const WRITTEN_BY_HAND: [fn(&Path) -> bool; 8] = [
     paths::is_markdown,
@@ -61,17 +58,17 @@ pub fn finish_pours(app: &AppHandle) {
     }
     orden_base::lane::aside(|| pours::finish(&pours::left(|_| true)));
 }
-fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
+pub(crate) fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
+    if content.trim().is_empty() {
+        return Ok(());
+    }
     let mut existing = snapshot_files(dir)?;
-    if let Some(last) = existing.last() {
-        if fs::read_to_string(last).is_ok_and(|body| body == content) {
-            return Ok(());
-        }
+    let last = existing.last();
+    if last.is_some_and(|one| fs::read_to_string(one).is_ok_and(|body| body == content)) {
+        return Ok(());
     }
-    let mut taken_at = clock::now();
-    while dir.join(format!("{taken_at}.md")).exists() {
-        taken_at += 1;
-    }
+    let after = last.and_then(|one| moment(one)).map_or(0, |at| at.saturating_add(1));
+    let taken_at = clock::now().max(after);
     let origin = dir.join(ORIGIN);
     if fs::read_to_string(&origin).ok().as_deref() != Some(path) {
         write_atomically(&origin, path.as_bytes())?;
@@ -92,9 +89,9 @@ fn drop_version(snapshot: &Path) -> bool {
 }
 #[tauri::command(async)]
 pub fn list_snapshots(app: AppHandle, path: String) -> Result<Vec<Snapshot>, String> {
-    listed(&history_root(&app, &path)?)
+    listed(&versions_of(&history_dir(&app)?, &path)?)
 }
-fn listed(dir: &Path) -> Result<Vec<Snapshot>, String> {
+pub(crate) fn listed(dir: &Path) -> Result<Vec<Snapshot>, String> {
     let mut snapshots: Vec<Snapshot> = snapshot_files(dir)?
         .into_iter()
         .filter_map(|file| {
@@ -154,7 +151,7 @@ pub fn purge_snapshots(app: AppHandle, days: u64) -> Result<usize, String> {
 pub fn rehome_snapshots(app: AppHandle, from: String, to: String) -> Result<usize, String> {
     Ok(rehome_in(&history_dir(&app)?, &from, &to))
 }
-fn rehome_in(root: &Path, from: &str, to: &str) -> usize {
+pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> usize {
     let Ok(entries) = fs::read_dir(root) else {
         return 0;
     };
@@ -171,43 +168,37 @@ fn rehome_in(root: &Path, from: &str, to: &str) -> usize {
         }
         let now = format!("{to}{rest}");
         let there = kept_folder(root, &now);
+        let whole = there == note || rename_new(&note, &there).is_ok();
         if there.exists() {
-            if joined(&note, &there) {
-                moved += 1;
-            }
-            continue;
-        }
-        if orden_base::carry::rename_new(&note, &there).is_ok() {
             let _ = write_atomically(&there.join(ORIGIN), now.as_bytes());
-            moved += 1;
+            moved += usize::from(whole || joined(&note, &there));
         }
     }
     moved
 }
 fn joined(note: &Path, there: &Path) -> bool {
-    let Ok(versions) = entries_of(note) else {
-        return false;
-    };
-    for version in versions.iter().map(fs::DirEntry::path) {
-        let Some(name) = version.file_name() else {
+    for version in snapshot_files(note).unwrap_or_default() {
+        let Some(mut at) = moment(&version) else {
             continue;
         };
-        if name == OsStr::new(ORIGIN) {
-            continue;
+        let mut to = there.join(format!("{at}.md"));
+        while rename_new(&version, &to).is_err() && to.exists() {
+            at += 1;
+            to = there.join(format!("{at}.md"));
         }
-        let _ = orden_base::carry::rename_new(&version, &there.join(name));
     }
-    let emptied = entries_of(note)
-        .is_ok_and(|left| left.iter().all(|entry| entry.file_name() == OsStr::new(ORIGIN)));
-    emptied && fs::remove_dir_all(note).is_ok()
+    snapshot_files(note).is_ok_and(|left| left.is_empty()) && fs::remove_dir_all(note).is_ok()
 }
 fn moment(file: &Path) -> Option<u64> {
     file.file_stem().and_then(OsStr::to_str).and_then(|stem| stem.parse::<u64>().ok())
 }
 #[tauri::command(async)]
 pub fn read_snapshot(app: AppHandle, path: String) -> Result<String, String> {
-    let kept = folded(Path::new(&path));
-    match lies(&history_dir(&app)?, &kept) {
+    version_in(&history_dir(&app)?, &path)
+}
+pub(crate) fn version_in(root: &Path, path: &str) -> Result<String, String> {
+    let kept = folded(Path::new(path));
+    match lies(root, &kept) {
         Place::In => fs::read_to_string(&kept).map_err(|error| cannot("read", &kept, &error)),
         Place::Out | Place::Unsure => Err(format!("{path} is not a kept version of a note")),
     }
@@ -215,8 +206,8 @@ pub fn read_snapshot(app: AppHandle, path: String) -> Result<String, String> {
 fn history_dir(app: &AppHandle) -> Result<PathBuf, String> {
     made_private(config_dir(app)?.join("history"))
 }
-fn history_root(app: &AppHandle, note_path: &str) -> Result<PathBuf, String> {
-    let dir = kept_folder(&history_dir(app)?, note_path);
+pub(crate) fn versions_of(root: &Path, path: &str) -> Result<PathBuf, String> {
+    let dir = kept_folder(root, path);
     made(&dir)?;
     Ok(dir)
 }
@@ -232,79 +223,39 @@ fn snapshot_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{keep_in, listed, rehome_in, snapshot_files, stale, DAY, HOUR, KEEP};
-    use orden_base::paths::{folder_key, ORIGIN};
+    use super::{
+        clock, keep_in, listed, rehome_in, snapshot_files, stale, versions_of, DAY, HOUR, KEEP,
+    };
     use std::fs;
+    use std::path::Path;
 
-    const OLD: &str = "/var/mobile/Containers/Data/Application/03742EE0/Documents/Orden";
-    const NEW: &str = "/var/mobile/Containers/Data/Application/853E8E51/Documents/Orden";
-    fn kept_at(root: &std::path::Path, note: &str) -> std::path::PathBuf {
-        let dir = root.join(folder_key(note));
-        fs::create_dir_all(&dir).expect("a history folder");
-        orden_base::paths::put(dir.join(ORIGIN), note).expect("its origin");
-        orden_base::paths::put(dir.join("1773500400000.md"), "a version").expect("a version");
-        dir
-    }
     #[test]
-    fn a_history_follows_its_note_when_the_spaces_folder_moves() {
+    fn versions_stand_in_the_order_they_were_kept_whatever_the_clock_or_another_note_says() {
         let root = tempfile::tempdir().expect("a temp folder");
-        let before = kept_at(root.path(), &format!("{OLD}/Notes/Read me.md"));
-        assert_eq!(rehome_in(root.path(), OLD, NEW), 1);
-        let now = format!("{NEW}/Notes/Read me.md");
-        let after = root.path().join(folder_key(&now));
-        assert!(!before.exists());
-        assert_eq!(fs::read_to_string(after.join(ORIGIN)).expect("the origin"), now);
-        assert!(after.join("1773500400000.md").exists());
-    }
-    #[test]
-    fn a_history_follows_its_note_when_the_note_is_renamed() {
-        let root = tempfile::tempdir().expect("a temp folder");
-        let was = format!("{OLD}/Notes/Draft.md");
-        let before = kept_at(root.path(), &was);
-        let beside = kept_at(root.path(), &format!("{OLD}/Notes/Draft.md 2"));
-        let now = format!("{OLD}/Notes/Diary.md");
-        assert_eq!(rehome_in(root.path(), &was, &now), 1);
-        assert!(!before.exists());
-        assert!(beside.exists());
-        assert!(root.path().join(folder_key(&now)).join("1773500400000.md").exists());
-    }
-    #[test]
-    fn a_history_outside_the_old_folder_stays_where_it_is() {
-        let root = tempfile::tempdir().expect("a temp folder");
-        let beside = kept_at(root.path(), &format!("{OLD}2/Notes/a.md"));
-        let elsewhere = kept_at(root.path(), "/somewhere/else/a.md");
-        assert_eq!(rehome_in(root.path(), OLD, NEW), 0);
-        assert!(beside.exists());
-        assert!(elsewhere.exists());
-    }
-    #[test]
-    fn a_history_already_kept_at_the_new_path_is_not_written_over() {
-        let root = tempfile::tempdir().expect("a temp folder");
-        let before = kept_at(root.path(), &format!("{OLD}/Notes/a.md"));
-        let already = kept_at(root.path(), &format!("{NEW}/Notes/a.md"));
-        assert_eq!(rehome_in(root.path(), OLD, NEW), 0);
-        assert!(before.exists());
-        assert!(already.exists());
-        assert_eq!(
-            fs::read_to_string(already.join("1773500400000.md")).expect("its version"),
-            "a version"
-        );
-    }
-    #[test]
-    fn a_history_joins_one_already_kept_at_the_new_path() {
-        let root = tempfile::tempdir().expect("a temp folder");
-        let before = kept_at(root.path(), &format!("{OLD}/Notes/a.md"));
-        orden_base::paths::put(before.join("1773500500000.md"), "a later version")
-            .expect("a version");
-        fs::remove_file(before.join("1773500400000.md")).expect("one version only");
-        let already = kept_at(root.path(), &format!("{NEW}/Notes/a.md"));
-        assert_eq!(rehome_in(root.path(), OLD, NEW), 1);
-        assert!(!before.exists());
-        assert!(already.join("1773500400000.md").exists());
-        assert_eq!(
-            fs::read_to_string(already.join("1773500500000.md")).expect("the moved version"),
-            "a later version"
-        );
+        let [was, now] = ["/notes/a.md", "/notes/b.md"].map(|note| {
+            let dir = versions_of(root.path(), note).expect("a history");
+            let later = clock::now() + DAY;
+            orden_base::paths::put(dir.join(format!("{later}.md")), note).expect("a version");
+            keep_in(&dir, note, "words").expect("kept");
+            dir
+        });
+        let words = |dir: &Path| {
+            let files = snapshot_files(dir).expect("the files");
+            files.iter().map(|one| fs::read_to_string(one).expect("it")).collect::<Vec<_>>()
+        };
+        assert_eq!(words(&was), ["/notes/a.md", "words"]);
+        let moments = [
+            now.join("1000000000001.md"),
+            was.join("1000000000001.md"),
+            was.join("1000000000002.md"),
+        ];
+        for at in &moments {
+            orden_base::paths::put(at, at.to_string_lossy().as_bytes()).expect("a version");
+        }
+        assert_eq!(rehome_in(root.path(), "/notes/a.md", "/notes/b.md"), 1);
+        assert_eq!(words(&now)[..3], moments.map(|at| at.to_string_lossy().into_owned()));
+        assert_eq!(words(&now).len(), 7);
+        assert!(!was.exists());
     }
     const NOW: u64 = 1_773_500_400_000;
     fn kept(taken: &[u64], days: u64) -> Vec<u64> {

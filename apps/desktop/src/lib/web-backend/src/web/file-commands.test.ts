@@ -16,6 +16,7 @@ type Files = Record<string, Body>
 type Step = [command: string, args: Record<string, unknown>, answer?: unknown]
 interface Case {
   name: string
+  spaces?: true
   given: Files
   steps: Step[]
   after: Files
@@ -54,7 +55,7 @@ async function filesUnder(invoke: Invoke, root: string): Promise<Files> {
   await walk(await invoke<Listed>('read_tree', { root, options }))
   return out
 }
-const FIELDS = new Set(['token', 'id', 'from', 'trashedAt', 'modified', 'created'])
+const FIELDS = new Set(['token', 'id', 'from', 'path', 'trashedAt', 'taken_at', 'modified', 'created'])
 const lines = (folder: Listed, root: string): string[] =>
   folder.children.flatMap((one) => [
     `${one.path.slice(root.length + 1)}${one.is_dir ? '/' : one.paper ? ' with its paper' : ''}`,
@@ -63,6 +64,7 @@ const lines = (folder: Listed, root: string): string[] =>
 function told(answer: unknown, root: string): unknown {
   if (typeof answer === 'string') return answer.startsWith(`${root}/`) ? answer.slice(root.length + 1) : answer
   if (typeof answer !== 'object' || answer === null) return answer ?? null
+  if (Array.isArray(answer)) return answer.map((one) => told(one, root))
   if ('children' in answer) return lines(answer as Listed, root).join(', ')
   return Object.fromEntries(Object.entries(answer).filter(([key]) => !FIELDS.has(key)))
 }
@@ -73,9 +75,12 @@ async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
   }
   let token: unknown
   let id: unknown
+  let versions: { path: string }[] = []
   for (const [command, args, answer = null] of steps) {
     const sent = Object.entries(args).map(([key, value]) => {
-      if (PATHS.has(key)) return [key, `${root}/${String(value)}`]
+      if (Array.isArray(value)) return [key, String(value[0]).repeat(Number(value[1]))]
+      if (key === 'path' && typeof value === 'number') return [key, versions[value]?.path]
+      if (PATHS.has(key) && command !== 'read_theme') return [key, `${root}/${String(value)}`]
       if (key === 'bytes') return [key, encoder.encode(String(value))]
       if (value === 'read') return [key, { token }]
       return [key, value === 'binned' ? id : value]
@@ -85,6 +90,7 @@ async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
     }))
     expect(told(said, root), `${command} ${JSON.stringify(args)}`).toEqual(answer)
     if (typeof said !== 'object' || said === null) continue
+    if (command === 'list_snapshots') versions = said as typeof versions
     if ('token' in said) ({ token } = said)
     if ('trashedAt' in said && 'id' in said) ({ id } = said)
   }
@@ -100,15 +106,17 @@ test('a space is called what the table the desktop is held to says', () => {
 })
 describe('the commands on files answer as the table the desktop is held to', () => {
   test.each(cases)('in the browser store: $name', async (one) => {
-    await webInvoke('create_folder', { path: '/Space' })
-    await follow(webInvoke, one, '/Space')
-    expect(await filesUnder(webInvoke, '/Space')).toEqual(one.after)
+    const root = one.spaces ? '' : '/Space'
+    if (root) await webInvoke('create_folder', { path: root })
+    await follow(webInvoke, one, root)
+    const left = Object.entries(await filesUnder(webInvoke, root)).filter(([rel]) => !rel.startsWith('.trash/'))
+    expect(Object.fromEntries(left)).toEqual(one.after)
     const trash: Files = {}
     for (const [path, body] of Object.entries(await filesUnder(webInvoke, '/.trash').catch(() => ({}))))
       trash[path.replace(/^[^/]+\//, '')] = body
     expect(trash).toEqual(one.trash ?? {})
   })
-  test.each(cases)('in a space Orden keeps: $name', async (one) => {
+  test.each(cases.filter((one) => !one.spaces))('in a space Orden keeps: $name', async (one) => {
     const bytes = new MemoryBytes()
     let moment = 0
     const world = { now: () => (moment += 1), key: () => crypto.randomUUID(), foldsCase: true }

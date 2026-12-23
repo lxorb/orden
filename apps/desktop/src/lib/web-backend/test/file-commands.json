@@ -482,5 +482,41 @@
       ["read_highlights", { "path": "p.pdf" }, ""]
     ],
     "after": { "p.pdf": "pdf", "odd.pdf": "pdf", "odd.pdf.highlights.json": { "base64": "//4=" }, "a.md": "one" }
+  },
+  {
+    "name": "a note keeps the versions its words went through, newest first, none twice in a row and none blank",
+    "spaces": true,
+    "given": { "Work/a.md": "one" },
+    "steps": [
+      ["list_snapshots", { "path": "Work/a.md" }, []],
+      ["snapshot_note", { "path": "Work/a.md", "content": "one" }],
+      ["snapshot_note", { "path": "Work/a.md", "content": "two é" }],
+      ["snapshot_note", { "path": "Work/a.md", "content": "two é" }],
+      ["snapshot_note", { "path": "Work/a.md", "content": " \n" }],
+      ["snapshot_note", { "path": "Work/a.md", "content": "one" }],
+      ["list_snapshots", { "path": "Work/a.md" }, [{ "size": 3 }, { "size": 6 }, { "size": 3 }]],
+      ["read_snapshot", { "path": 1 }, "two é"],
+      ["read_snapshot", { "path": "gone" }, { "refused": true }]
+    ],
+    "after": { "Work/a.md": "one" }
+  },
+  {
+    "name": "a History goes with its note, its folder and its space, joins the one already there, and goes on from there",
+    "spaces": true,
+    "given": {},
+    "steps": [
+      ["snapshot_note", { "path": "Work/Trip/a.md", "content": "trip" }],
+      ["snapshot_note", { "path": "Work/Trip 2/b.md", "content": "beside" }],
+      ["snapshot_note", { "path": "Work/Later/a.md", "content": "late" }],
+      ["rehome_snapshots", { "from": "Work/Trip", "to": "Work/Later" }, 1],
+      ["list_snapshots", { "path": "Work/Plan.md" }, []],
+      ["rehome_snapshots", { "from": "Work/Later/a.md", "to": "Work/Plan.md" }, 1],
+      ["rehome_snapshots", { "from": "Work", "to": "Ideas" }, 2],
+      ["rehome_snapshots", { "from": "Work", "to": "Ideas" }, 0],
+      ["list_snapshots", { "path": "Ideas/Plan.md" }, [{ "size": 4 }, { "size": 4 }]],
+      ["list_snapshots", { "path": "Ideas/Trip 2/b.md" }, [{ "size": 6 }]],
+      ["list_snapshots", { "path": "Work/Trip/a.md" }, []]
+    ],
+    "after": {}
   }
 ]
