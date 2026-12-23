@@ -232,6 +232,12 @@ describe('addy.io', () => {
       note: 'for shop',
     })
   })
+  test('keeps the alias it made when naming its sender fails', async () => {
+    const { fetcher } = fake({ 'POST /api/v1/aliases': [201, ADDY_ALIAS], 'PATCH /api/v1/aliases/50c9e585': [500, {}] })
+    const ask = { prefix: 'shop', suffix: 'anonaddy.me', mailboxes: [], name: 'Shop', note: '' }
+    const made = await aliasClient('addy', 'k', fetcher).create(ask)
+    expect(made).toMatchObject({ remoteId: '50c9e585', name: '' })
+  })
   test('makes a random alias on the default domain', async () => {
     const { fetcher, asked } = fake({
       'GET /api/v1/domain-options': ADDY_DOMAINS,

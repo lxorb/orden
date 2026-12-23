@@ -85,10 +85,10 @@ export function addy(key: string, fetcher: AliasFetcher): AliasClient {
       if (ask.mailboxes.length) body.recipient_ids = ask.mailboxes
       const alias = await made(body)
       if (ask.name === '') return alias
-      await asked(`/aliases/${encodeURIComponent(alias.remoteId)}`, 'PATCH', {
-        from_name: ask.name,
-      })
-      return { ...alias, name: ask.name }
+      return await asked(`/aliases/${encodeURIComponent(alias.remoteId)}`, 'PATCH', { from_name: ask.name }).then(
+        () => ({ ...alias, name: ask.name }),
+        () => alias,
+      )
     },
     async random(note: string): Promise<AliasMade> {
       const { fallback } = await domains()
