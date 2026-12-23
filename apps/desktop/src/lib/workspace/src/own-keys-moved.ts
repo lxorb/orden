@@ -62,8 +62,10 @@ async function keepingTimes(paths: readonly string[], change: () => Promise<unkn
     const read = await readDisk('file_stamp', { path })
     if (read.kind === 'there') stamps.set(path, read.value)
   }
-  await change()
-  for (const [path, { modified, created }] of stamps) {
-    await invoke('set_file_times', { path, modified, ...(created ? { created } : {}) }).catch(quietly)
+  try {
+    await change()
+  } finally {
+    for (const [path, { modified, created }] of stamps)
+      await invoke('set_file_times', { path, modified, ...(created ? { created } : {}) }).catch(quietly)
   }
 }
