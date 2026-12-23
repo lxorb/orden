@@ -1,26 +1,31 @@
 import { account, AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinutes } from '../../snapshots/src/api'
-import { heardElsewhere, invoke, isRecord, keepJson, keepVersion, stored } from '../../platform/src/api'
+import { invoke, isRecord, Kept, keepVersion } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 
 export const STORAGE_KEY = 'orden:recovery'
 const OWED_KEY = 'orden:recovery-owed'
 const MINUTE = 60 * 1000
 const DAY = 24 * 60 * MINUTE
+const recoveryIn = (saved: unknown) =>
+  isRecord(saved)
+    ? { every: snapshotMinutes(saved.every), days: keepDays(saved.days) }
+    : { every: DEFAULT_MINUTES as number, days: DEFAULT_DAYS as number }
 class Recovery {
-  every = $state<number>(DEFAULT_MINUTES)
-  days = $state<number>(DEFAULT_DAYS)
+  private readonly kept = new Kept(STORAGE_KEY, recoveryIn, () => this.heard())
   private ticker: ReturnType<typeof setInterval> | undefined
   private sweeper: ReturnType<typeof setInterval> | undefined
   private taken: Record<string, number> = {}
-  restore() {
-    const saved = stored(STORAGE_KEY)
-    if (!isRecord(saved)) return
-    this.every = snapshotMinutes(saved.every)
-    this.days = keepDays(saved.days)
+  get every(): number {
+    return this.kept.value.every
   }
-  heard() {
-    this.restore()
+  get days(): number {
+    return this.kept.value.days
+  }
+  restore() {
+    this.kept.reread()
+  }
+  private heard() {
     if (this.sweeper === undefined) return
     this.retime()
     void this.sweep()
@@ -30,9 +35,7 @@ class Recovery {
     this.retime()
     void this.sweep()
     this.sweeper = setInterval(() => void this.sweep(), DAY)
-    const unheard = heardElsewhere([STORAGE_KEY], () => this.heard())
     return () => {
-      unheard()
       clearInterval(this.ticker)
       clearInterval(this.sweeper)
       this.ticker = undefined
@@ -42,16 +45,14 @@ class Recovery {
   setEvery(minutes: number) {
     const wanted = SNAPSHOT_MINUTES.find((one) => one === minutes)
     if (wanted === undefined || wanted === this.every) return
-    this.every = wanted
-    this.persist()
+    this.change({ every: wanted })
     this.retime()
     this.share({ recoveryEvery: wanted })
   }
   setDays(days: number) {
     const wanted = keepDays(days)
     if (wanted === this.days) return
-    this.days = wanted
-    this.persist()
+    this.change({ days: wanted })
     void this.sweep()
     this.share({ recoveryDays: wanted })
   }
@@ -63,14 +64,12 @@ class Recovery {
     }
     const every = remote.recoveryEvery
     if (typeof every === 'number' && snapshotMinutes(every) === every && every !== this.every) {
-      this.every = every
-      this.persist()
+      this.change({ every })
       this.retime()
     }
     const days = remote.recoveryDays
     if (typeof days === 'number' && keepDays(days) === days && days !== this.days) {
-      this.days = days
-      this.persist()
+      this.change({ days })
       void this.sweep()
     }
   }
@@ -96,16 +95,14 @@ class Recovery {
   }
   private readonly owed = new AccountOwed(OWED_KEY, undefined, (owed) => this.backToDefaults(owed))
   private backToDefaults(owed: AccountSettings) {
-    this.every = snapshotMinutes(owed.recoveryEvery)
-    this.days = keepDays(owed.recoveryDays)
-    this.persist()
+    this.change({ every: snapshotMinutes(owed.recoveryEvery), days: keepDays(owed.recoveryDays) })
     if (this.sweeper !== undefined) this.retime()
   }
   private share(patch: AccountSettings) {
     this.owed.send(patch)
   }
-  private persist() {
-    keepJson(STORAGE_KEY, { every: this.every, days: this.days })
+  private change(patch: Partial<{ every: number; days: number }>) {
+    this.kept.change((now) => ({ ...now, ...patch }))
   }
 }
 export const recovery = new Recovery()

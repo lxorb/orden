@@ -167,11 +167,16 @@ describe('another window', () => {
     const stop = recovery.start()
     sent.calls = []
     localStorage.setItem('orden:recovery', JSON.stringify({ every: 0, days: 30 }))
-    recovery.heard()
+    recovery.restore()
     stop()
     expect(recovery.days).toBe(30)
     expect(recovery.every).toBe(0)
     expect(sent.calls).toContainEqual({ command: 'purge_snapshots', args: { days: 30 } })
+  })
+  test('keeps what it chose when this one chooses the other half', () => {
+    localStorage.setItem('orden:recovery', JSON.stringify({ every: DEFAULT_MINUTES, days: 30 }))
+    recovery.setEvery(1)
+    expect(JSON.parse(localStorage.getItem('orden:recovery') ?? '')).toEqual({ every: 1, days: 30 })
   })
 })
 describe('another account in the same window (#2344)', () => {
