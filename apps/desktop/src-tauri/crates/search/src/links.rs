@@ -10,11 +10,12 @@ use crate::code_blocks::{code_spans, CodeBlocks, CodeLine};
 use crate::tags::tags_in;
 use crate::tasks::task_at;
 use crate::{front_matter, written, Written};
+use orden_base::mark::mark_of;
 use orden_base::paths::{
     is_canvas, is_markdown, is_pages, is_shortcut, relative_to, walked_in_spaces, HIGHLIGHTS,
 };
 use orden_notes::notes::words_stamped;
-use orden_notes::space_watch::{mark_of, space_files};
+use orden_notes::space_watch::space_files;
 use std::path::Path;
 
 const LINE: usize = 200;
