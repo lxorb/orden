@@ -185,7 +185,6 @@ export class InternalFolder {
     if (gen > this.gen) this.news += 1
   }
   private async load() {
-    if (this.unsaved) throw new ChangedSince(this.name)
     const { paths, news } = this
     const read = await Promise.all([this.bytes.slot(0), this.bytes.slot(1)]).then(
       (slots) => slots.map(readIndex),
@@ -196,6 +195,7 @@ export class InternalFolder {
       },
     )
     if (!read || this.paths !== paths) return
+    if (this.unsaved) throw new ChangedSince(this.name)
     const [a = null, b = null] = read.map((slot) => (slot === 'torn' || slot === 'foreign' ? null : slot))
     if (read.includes('foreign') || (!a && !b && read.includes('torn'))) {
       this.become({ kind: 'unreadable', why: 'its index is not one this build can read' })
