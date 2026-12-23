@@ -15,7 +15,7 @@ export function equal(one: unknown, other: unknown): boolean {
   if (!ours || !theirs) return false
   return (
     Object.keys(ours).every((key) => equal(ours[key], theirs[key])) &&
-    Object.keys(theirs).every((key) => key in ours || theirs[key] === undefined)
+    Object.keys(theirs).every((key) => Object.hasOwn(ours, key) || theirs[key] === undefined)
   )
 }
 const UNSAID = { fromEnd: 'none', toEnd: 'arrow' }
