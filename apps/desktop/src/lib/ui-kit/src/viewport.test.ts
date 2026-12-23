@@ -52,7 +52,7 @@ function stubWindow(width = 390, height = 844, finger = false) {
       matches: query.includes('pointer: coarse') ? finger : false,
       addEventListener: () => undefined,
     }),
-    addEventListener: (kind: string, run: () => void) => void (kind.startsWith('key') || turned.push(run)),
+    addEventListener: (kind: string, run: () => void) => !kind.startsWith('key') && turned.push(run),
     scrolled: null as [number, number] | null,
     scrollTo(x: number, y: number) {
       this.scrolled = [x, y]
