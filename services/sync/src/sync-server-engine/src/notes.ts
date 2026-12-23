@@ -41,7 +41,6 @@ import {
   writesUnder,
   writeFront,
 } from '../../sync-server/src/api'
-import { mergeCanvasFiles } from '@orden/markdown/canvas-merge'
 import { metaText, isName, type ItemMeta } from '@orden/sync-core'
 import { isPagesTarget } from '@orden/markdown/links'
 import { freePath, keptBeside } from '@orden/markdown/paths'
@@ -534,18 +533,12 @@ notes.put('/notes/:id', async (context) => {
   if (there && there.id !== note.id && !(await madeByAnother(context.env, there, context.get('who')))) {
     return context.json({ error: 'a note already lives there', note: presentNote(there) }, 409)
   }
-  let content = sent ?? ''
-  let base = baseVersion
+  const content = sent ?? ''
   if (baseVersion !== undefined && baseVersion !== note.version) {
-    if (noteKind({ path, kind: note.kind, epoch: note.epoch }) !== 'plane') {
+    if (readsAs(noteKind({ path, kind: note.kind, epoch: note.epoch }), content)) {
       return await conflict(context, note.id)
     }
-    if (!readsAs('plane', content)) return context.json({ error: NOT_A_CANVAS }, 422)
-    content = mergeCanvasFiles(content, await noteText(context.env, note.space_id, note))
-    if (byteLength(content) > MAX_NOTE_BYTES) {
-      return context.json({ error: TOO_LARGE }, 413)
-    }
-    base = note.version
+    return context.json({ error: NOT_A_CANVAS }, 422)
   }
   if (!(await fits(context.env, space.user_id, byteLength(content), note.size))) {
     return context.json({ error: OUT_OF_SPACE }, 507)
@@ -558,7 +551,7 @@ notes.put('/notes/:id', async (context) => {
       device,
       vouches: !found.only,
       who: whoIs(context.get('who')),
-      ...(base === undefined ? {} : { base }),
+      ...(baseVersion === undefined ? {} : { base: baseVersion }),
     })
   } catch (error) {
     const won = await noteAt(context.env, space.id, lands)

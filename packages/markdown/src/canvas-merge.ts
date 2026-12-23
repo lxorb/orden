@@ -42,8 +42,9 @@ export function stamped(before: Canvas, after: Canvas, now: number): Canvas {
 }
 const sameTimes = (one: Record<string, number> = {}, other: Record<string, number> = {}): boolean =>
   [...Object.keys(one), ...Object.keys(other)].every((id) => timeIn(one, id) === timeIn(other, id))
+const thingsOf = ({ nodes, edges, ink }: Canvas) => byId<Thing>([...nodes, ...edges, ...ink])
 export function stampedArrival(was: Canvas, arrived: Canvas, now = Date.now()): Canvas {
-  const held = byId<Thing>([...was.nodes, ...was.edges, ...was.ink])
+  const held = thingsOf(was)
   const same = <T extends Thing>(thing: T): T => {
     const one = held.get(thing.id)
     return one && JSON.stringify(one) === JSON.stringify(thing) ? (one as T) : thing
@@ -385,14 +386,23 @@ function keptIcon(ours: string | null, theirs: string | null): string | null {
   if (theirs === null) return ours
   return ours <= theirs ? ours : theirs
 }
-export function mergeCanvasFiles(ours: string, theirs: string, now = Date.now()): string {
+export function mergeCanvasFiles(base: string, ours: string, theirs: string, now = Date.now()): string | null {
   if (ours === theirs) return ours
-  const mine = readCanvas(ours)
-  const yours = readCanvas(theirs)
+  const [was, mine, yours] = [readCanvas(base), readCanvas(ours), readCanvas(theirs)]
   if (!weighs(mine) && !weighs(yours)) return later(ours, ours.length, theirs, theirs.length)
   if (!weighs(mine)) return theirs
   if (!weighs(yours)) return ours
-  return writeCanvas(merged(mine, yours, now))
+  const [one, other] = [stampedArrival(was, mine, now), stampedArrival(was, yours, now)]
+  return contested(was, one, other, now) ? null : writeCanvas(merged(one, other, now))
+}
+function contested(was: Canvas, one: Canvas, other: Canvas, now: number): boolean {
+  const when = (canvas: Canvas, id: string) => timeIn(canvas.at, id) ?? timeIn(canvas.gone, id)
+  const [mine, yours] = [thingsOf(one), thingsOf(other)]
+  return [...mine.keys(), ...yours.keys()].some((id) => {
+    const times = [when(one, id), when(other, id)]
+    if (!times.includes(now) || times.includes(when(was, id))) return false
+    return JSON.stringify(mine.get(id)) !== JSON.stringify(yours.get(id))
+  })
 }
 export const weighs = (canvas: Canvas): boolean =>
   holdsExtras(canvas.extras) ||

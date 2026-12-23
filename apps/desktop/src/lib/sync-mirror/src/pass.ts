@@ -68,12 +68,14 @@ async function settled(
   ours: string,
   theirs: string,
   theirsNewer: () => Promise<boolean>,
+  shared: () => Promise<string | null> | null | undefined,
 ): Promise<string | null> {
-  if (isCanvasTarget(path) || isPagesTarget(path)) {
-    return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(ours, theirs)
-  }
   if (isWebTarget(path)) return settleShortcuts(path, ours, theirs, await theirsNewer())
-  return null
+  const drawn = isCanvasTarget(path) || isPagesTarget(path)
+  const base = await (shared() ?? (drawn ? '' : null))
+  if (base === null) return null
+  if (drawn) return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, ours, theirs)
+  return (await import('./merging')).mergedCleanly(base, unixLines(ours), theirs)
 }
 async function theirsIsNewer(path: string, updatedAt: number): Promise<boolean> {
   const stamp = await fileStamp(path)
@@ -384,15 +386,15 @@ async function pulled(there: Root, mirror: Mirror, token: string, joined: Joined
           continue
         }
         if (diverged && local !== content) {
-          const together = await settled(remote.path, local, content, () => theirsIsNewer(target, remote.updatedAt))
+          const together = await settled(
+            remote.path,
+            local,
+            content,
+            () => theirsIsNewer(target, remote.updatedAt),
+            () => tracked && baseOf(token, target, remote.id, tracked.hash),
+          )
           if (together !== null) {
             await there.write(target, together, seen)
-            wrote()
-            continue
-          }
-          const merged = tracked ? await mergedOver(token, target, remote.id, tracked.hash, local, content) : null
-          if (merged !== null) {
-            await there.write(target, merged, seen)
             wrote()
             continue
           }
@@ -631,19 +633,6 @@ async function onlyBehind(token: string, id: string, local: string): Promise<boo
     hashes.map((hash) => ({ id, hash })),
   )
   return found.has(id)
-}
-async function mergedOver(
-  token: string,
-  path: string,
-  id: string,
-  base: string,
-  local: string,
-  remote: string,
-): Promise<string | null> {
-  const ancestor = await baseOf(token, path, id, base)
-  if (ancestor === null) return null
-  const { mergedCleanly } = await import('./merging')
-  return mergedCleanly(ancestor, unixLines(local), remote)
 }
 async function deletedThere(
   there: Root,
@@ -1348,22 +1337,21 @@ async function keepBoth(
   if (seen.kind !== 'text') throw new ChangedSince(here)
   const ours = seen.text
   const place = theirs.id === tracked.id && isString(theirs.path) ? theirs.path : path
-  const together = await settled(path, ours, sent, () => Promise.resolve(false))
-  if (together !== null) {
-    await there.write(here, together, seen)
-    const { note } = await api.writeNote(token, tracked.id, place, together, theirs.version)
-    mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
-    return
-  }
   if (base === null && isString(theirs.hash) && (await onlyBehind(token, tracked.id, ours))) {
     await there.write(here, sent, seen)
     mirror.notes[path] = { id: tracked.id, version: theirs.version, hash: theirs.hash }
     return
   }
-  const merged = base === null ? null : await mergedOver(token, here, tracked.id, base, ours, sent)
-  if (merged !== null) {
-    await there.write(here, merged, seen)
-    const { note } = await api.writeNote(token, tracked.id, place, merged, theirs.version)
+  const together = await settled(
+    path,
+    ours,
+    sent,
+    () => Promise.resolve(false),
+    () => (base === null ? null : baseOf(token, here, tracked.id, base)),
+  )
+  if (together !== null) {
+    await there.write(here, together, seen)
+    const { note } = await api.writeNote(token, tracked.id, place, together, theirs.version)
     mirror.notes[path] = { id: note.id, version: note.version, hash: note.hash }
     return
   }

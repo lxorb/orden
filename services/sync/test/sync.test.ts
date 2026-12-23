@@ -480,14 +480,12 @@ describe('notes', () => {
       const created = await addNote('Plan.canvas', '{"nodes":[],"edges":[]}')
       canvasId = created.json.note.id
     })
-    test('keeps what both of them drew rather than refusing the second', async () => {
+    test('hands the second what the first drew, to put the two together over what both began with', async () => {
       await drawn('theirs', 1000, 1)
       const mine = await drawn('mine', 1010, 1)
-      expect(mine.status).toBe(200)
-      expect(mine.json.note.version).toBe(3)
-      const held = await call(env, `/v1/notes/${canvasId}`, { token })
-      const canvas = JSON.parse(held.json.content) as { nodes: { id: string }[] }
-      expect(canvas.nodes.map((node) => node.id).sort()).toEqual(['mine', 'theirs'])
+      expect(mine.status).toBe(409)
+      expect(JSON.parse(mine.json.content)).toEqual(card('theirs', 1000))
+      expect(mine.json.note.version).toBe(2)
     })
     test('still refuses a stale write to a note beside it', async () => {
       const created = await addNote('a.md', 'one')

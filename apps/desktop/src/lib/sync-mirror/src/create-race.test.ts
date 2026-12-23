@@ -373,6 +373,35 @@ describe('a machine whose note is open in a room', () => {
     expect(mirror.notes['plan.md']?.version).toBe(2)
   })
 })
+describe('a canvas nobody has open, changed on two machines by a program that writes no times', () => {
+  const BOARD = `${ROOT}/board.canvas`
+  const drawn = (...cards: string[]) =>
+    JSON.stringify({
+      nodes: cards.map((id) => ({ id, type: 'text', text: id, x: 0, y: 0, width: 90, height: 40 })),
+      edges: [],
+    })
+  const cards = (text = '') => (JSON.parse(text) as { nodes: { id: string }[] }).nodes.map((node) => node.id).sort()
+  test.each(['down', 'up'])('holds what each added and nothing either deleted, met on the way %s', async (met) => {
+    const me = await person('k@example.com')
+    const spaceId = await spaceOf(me.token)
+    const [one, two] = [new world.Device(), new world.Device()]
+    const [first, second] = [newMirror(spaceId, ROOT), newMirror(spaceId, ROOT)]
+    one.disk.set(BOARD, drawn('a', 'b', 'c'))
+    await pass(one, first, me.token)
+    await pass(two, second, me.token)
+    one.disk.set(BOARD, drawn('b', 'c', 'x'))
+    two.disk.set(BOARD, drawn('a', 'c', 'y'))
+    await pass(two, second, me.token)
+    world.use(one)
+    if (met === 'up') await push(first, me.token, NOBODY)
+    await pass(one, first, me.token)
+    await pass(two, second, me.token)
+    for (const device of [one, two]) {
+      expect(cards(device.disk.get(BOARD))).toEqual(['c', 'x', 'y'])
+      expect(copies(device)).toEqual([])
+    }
+  })
+})
 describe('a canvas open in a room', () => {
   const BOARD = `${ROOT}/board.canvas`
   const drawn = (text: string) =>

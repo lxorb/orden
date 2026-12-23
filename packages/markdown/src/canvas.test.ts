@@ -769,7 +769,7 @@ describe('something locked in place (#643)', () => {
     const free = canvas.nodes.map(({ locked: _locked, ...node }) => node)
     const ours = writeCanvas({ ...canvas, at: { photo: 100, card: 100, box: 100 } })
     const theirs = writeCanvas({ ...canvas, nodes: free, at: { photo: 200, card: 100, box: 200 } })
-    const both = mergeCanvasFiles(ours, theirs, 300)
+    const both = mergeCanvasFiles(ours, ours, theirs, 300) ?? ''
     expect(readCanvas(both).nodes.some((node) => node.locked)).toBe(false)
     expect(JSON.parse(both).orden).not.toHaveProperty('locked')
   })
@@ -854,7 +854,7 @@ describe('a canvas holding another app’s things', () => {
     const again = JSON.parse(writeCanvas(readCanvas(edited))) as typeof back
     expect(again.orden.ink.map((one) => one.id).sort()).toEqual(['known', 'later', 'mine'])
     expect(again.orden.shapes.map((one) => one.id).sort()).toEqual(['box', 'star'])
-    const merged = JSON.parse(mergeCanvasFiles(text, edited, 0)) as typeof back
+    const merged = JSON.parse(mergeCanvasFiles(text, text, edited, 300) ?? '') as typeof back
     expect(merged.orden.ink.map((one) => one.id).sort()).toEqual(['known', 'later', 'mine'])
     expect(merged.orden.shapes.map((one) => one.id).sort()).toEqual(['box', 'star'])
   })

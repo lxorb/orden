@@ -38,6 +38,7 @@ const fake = vi.hoisted(() => {
   const readsLeft = new Map<string, number>()
   const blobs = new Set<string>()
   const blobsPut: string[] = []
+  const said: string[] = []
   const trash = new Map<string, { path: string; content: string }>()
   let seq = 0
   const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -224,7 +225,10 @@ const fake = vi.hoisted(() => {
       return Promise.resolve({ ok: true as const })
     },
     said: () => Promise.resolve({ said: [] as string[] }),
-    saidAs: () => Promise.reject(new ApiError(404, 'no such version')),
+    saidAs: async (_token: string, _id: string, hash: string) => {
+      for (const content of said) if ((await hashOf(content)) === hash) return { content }
+      throw new ApiError(404, 'no such version')
+    },
   }
   function addRemote(path: string, content: string): string {
     const note: Remote = { id: `n-${path}`, path, content, version: 1, seq: ++seq, deleted: false }
@@ -256,6 +260,7 @@ const fake = vi.hoisted(() => {
     readsLeft.clear()
     blobs.clear()
     blobsPut.length = 0
+    said.length = 0
     refusing.delete = null
     refusing.moving.clear()
     renamed.hook = null
@@ -282,6 +287,7 @@ const fake = vi.hoisted(() => {
     renameRemote,
     renamed,
     reset,
+    said,
     trash,
     unreadable,
   }
@@ -1026,6 +1032,7 @@ describe('a canvas both sides drew on', () => {
     `{\n\t"nodes": [],\n\t"edges": [],\n\t"orden": {\n\t\t"version": 1,\n\t\t"ink": [{ "id": "${id}", "tool": "pen", "color": "1", "size": 6, "points": [0, 0, 0.5, 0, 0, 0, 4, 4, 0.5, 0, 0, 8] }],\n\t\t"at": { "${id}": 1000 }\n\t}\n}\n`
   test('is merged rather than copied when it is in no room', async () => {
     const { mirror, id } = await paired('Board.canvas', plane('base'))
+    fake.said.push(plane('base'))
     fake.disk.set(`${ROOT}/Board.canvas`, plane('here'))
     fake.editRemote(id, plane('there'))
     await pull(mirror, 'token', NOBODY)
@@ -1083,6 +1090,7 @@ describe('a notebook', () => {
   })
   test('is merged rather than copied when both sides drew on it', async () => {
     const { mirror, id } = await paired('Journal.pages', paper('base'))
+    fake.said.push(paper('base'))
     fake.disk.set(`${ROOT}/Journal.pages`, paper('here'))
     fake.editRemote(id, paper('there'))
     await pull(mirror, 'token', NOBODY)
@@ -1154,6 +1162,7 @@ describe('words arriving from the account', () => {
     const drawn = (mark: string) =>
       `{\n\t"nodes": [],\n\t"edges": [],\n\t"orden": {\n\t\t"version": 1,\n\t\t"ink": [{ "id": "${mark}", "tool": "pen", "color": "1", "size": 6, "points": [0, 0, 0.5, 0, 0, 0, 4, 4, 0.5, 0, 0, 8] }],\n\t\t"at": { "${mark}": 1000 }\n\t}\n}\n`
     const { mirror, id } = await paired('Board.canvas', drawn('base'))
+    fake.said.push(drawn('base'))
     fake.disk.set(`${ROOT}/Board.canvas`, drawn('here'))
     fake.editRemote(id, drawn('there'))
     await pull(mirror, 'token', NOBODY)
