@@ -5,6 +5,7 @@ import { stripFrontMatter } from '@orden/markdown/front-matter'
 import { embedKind, embedWords, shownText, sizedAlt, withoutBlockIds } from '@orden/markdown/links'
 import type { Token, Tokens } from 'marked'
 import { stemOf } from '../../files-out/src/api'
+import { paragraphsOf, parsed, pictureOf, unseen } from './html-words'
 
 export interface Span {
   text: string
@@ -60,36 +61,30 @@ export interface Doc {
   notes: Footnote[]
 }
 const PAGE_BREAK = /page-break-(?:after|before)\s*:\s*always/i
-interface Marks {
-  bold?: boolean
-  italic?: boolean
-  strike?: boolean
-  mark?: boolean
-  tone?: number
-  sup?: boolean
-  sub?: boolean
-  href?: string
-}
+type Marks = Omit<Span, 'text'>
+const VOID = /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/
+const flowed = (span: Span): Span =>
+  span.text === '\n' || span.display === true ? span : { ...span, text: span.text.replace(/[ \t]*\n[ \t]*/gu, '\n') }
 function spansOf(tokens: readonly Token[] | undefined, marks: Marks = {}): Span[] {
   const out: Span[] = []
   let passing: string | null = null
   for (const token of tokens ?? []) {
-    if (token.type === 'html') {
-      const [, closing, written] = /^<(\/?)([a-z][\w-]*)/i.exec(token.raw.trim()) ?? []
-      const name = written?.toLowerCase()
-      if (passing !== null) {
-        if (closing && name === passing) passing = null
-        continue
-      }
-      const opens = name && !closing && !VOID.test(name) && !token.raw.trimEnd().endsWith('/>')
-      if (opens && (NOT_SHOWN.test(name) || HIDDEN.test(token.raw))) {
-        passing = name
-        continue
-      }
+    if (token.type !== 'html') {
+      if (passing === null) for (const span of spansOfToken(token, marks)) out.push(span)
+      continue
     }
-    if (passing === null) for (const span of spansOfToken(token, marks)) out.push(span)
+    if (passing !== null) {
+      if (/^<\/([a-z][\w-]*)/i.exec(token.raw.trim())?.[1]?.toLowerCase() === passing) passing = null
+      continue
+    }
+    const tag = parsed(token.raw).firstElementChild
+    if (!tag) continue
+    const name = tag.localName
+    if (unseen(tag)) passing = VOID.test(name) ? null : name
+    else if (name === 'br') out.push({ ...marks, text: '\n' })
+    else if (name === 'img') out.push(...pictureOf(tag).map((one) => ({ ...marks, ...one })))
   }
-  return out.filter((span) => span.text !== '' || span.picture !== undefined || span.note !== undefined)
+  return out.filter((span) => span.text !== '' || span.picture !== undefined || span.note !== undefined).map(flowed)
 }
 function spansOfToken(token: Token, marks: Marks): Span[] {
   const inner = (extra: Marks = {}) => spansOf((token as Tokens.Generic).tokens, { ...marks, ...extra })
@@ -136,10 +131,6 @@ function spansOfToken(token: Token, marks: Marks): Span[] {
     }
     case 'br':
       return [{ ...marks, text: '\n' }]
-    case 'html': {
-      if (/^<br\s*\/?>$/i.test(token.raw.trim())) return [{ ...marks, text: '\n' }]
-      return picturesOfHtml(token.raw).map((one) => ({ ...marks, ...one }))
-    }
     case 'text':
     case 'escape':
     case 'emoji': {
@@ -313,7 +304,7 @@ function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
       case 'html': {
         const html = String((token as Tokens.Generic).text ?? '')
         if (PAGE_BREAK.test(html)) out.push({ kind: 'break' })
-        for (const spans of paragraphsOfHtml(html)) out.push({ kind: 'paragraph', spans })
+        for (const spans of paragraphsOf(html)) out.push({ kind: 'paragraph', spans })
         break
       }
       default:
@@ -323,120 +314,6 @@ function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
   }
   return out
 }
-const NOT_SHOWN =
-  /^(?:script|style|template|head|title|noscript|textarea|select|svg|canvas|object|video|audio|iframe|embed|dialog)$/i
-const HIDDEN = /\shidden(?:[\s=/>])|\sstyle\s*=\s*(?:"[^"]*display\s*:\s*none[^"]*"|'[^']*display\s*:\s*none[^']*')/i
-const VOID = /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i
-const STARTS_LINE =
-  /^(?:address|article|aside|blockquote|center|dd|details|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|menu|nav|ol|p|pre|section|summary|table|tbody|tfoot|thead|tr|ul)$/i
-const LATIN =
-  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'
-const ENTITIES = new Map<string, string>([
-  ...LATIN.split(' ').map((name, at): [string, string] => [name, String.fromCodePoint(160 + at)]),
-  ['nbsp', ' '],
-  ['amp', '&'],
-  ['lt', '<'],
-  ['gt', '>'],
-  ['quot', '"'],
-  ['apos', "'"],
-  ['ndash', '–'],
-  ['mdash', '\u2014'],
-  ['lsquo', '‘'],
-  ['rsquo', '’'],
-  ['sbquo', '‚'],
-  ['ldquo', '“'],
-  ['rdquo', '”'],
-  ['bdquo', '„'],
-  ['hellip', '…'],
-  ['bull', '•'],
-  ['euro', '€'],
-  ['trade', '™'],
-  ['larr', '←'],
-  ['rarr', '→'],
-  ['uarr', '↑'],
-  ['darr', '↓'],
-  ['minus', '−'],
-  ['ne', '≠'],
-  ['le', '≤'],
-  ['ge', '≥'],
-  ['dagger', '†'],
-])
-function entitiesRead(text: string): string {
-  return text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (whole, ten, hex, name: string) => {
-    if (name) return ENTITIES.get(name) ?? whole
-    const code = ten ? Number(ten) : Number.parseInt(String(hex), 16)
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
-  })
-}
-function linesOf(text: string): Span[] {
-  return text
-    .split('\n')
-    .flatMap((part, at) => (at ? [{ text: '\n' }, { text: part }] : [{ text: part }]))
-    .filter((span) => span.text !== '')
-}
-function trimmedEnds(spans: readonly Span[]): Span[] {
-  const said = spans.map((span) =>
-    span.picture === undefined ? { text: span.text.replace(/[ \t]*\n[ \t]*/g, '\n') } : span,
-  )
-  const first = said[0]
-  if (first?.picture === undefined && first) said[0] = { text: first.text.trimStart() }
-  const last = said.at(-1)
-  if (last?.picture === undefined && last) said[said.length - 1] = { text: last.text.trimEnd() }
-  return said.flatMap((span) => (span.picture === undefined ? linesOf(span.text) : [span]))
-}
-function paragraphsOfHtml(source: string): Span[][] {
-  const out: Span[][] = []
-  let line = ''
-  let spans: Span[] = []
-  let skipping: { name: string; depth: number } | null = null
-  let pre = 0
-  let at = 0
-  const read = (raw: string) => {
-    if (skipping !== null) return
-    line += entitiesRead(pre ? raw : raw.replace(/\s+/g, ' '))
-  }
-  const words = () => {
-    if (line) spans.push({ text: line })
-    line = ''
-  }
-  const end = () => {
-    words()
-    const said = trimmedEnds(spans)
-    if (said.length) out.push(said)
-    spans = []
-  }
-  const comment = source.lastIndexOf('<!--')
-  const html = comment !== -1 && !source.includes('-->', comment) ? source.slice(0, comment) : source
-  for (const found of html
-    .slice(0, html.lastIndexOf('>') + 1)
-    .matchAll(/<!--[\s\S]*?(?:-->|$)|<[!?][^>]*>|<(\/?)([a-z][\w-]*)(?:"[^"]*"|'[^']*'|[^'">])*>/gi)) {
-    read(html.slice(at, found.index))
-    at = found.index + found[0].length
-    const [tag, closing, written = ''] = found
-    if (!written) continue
-    const name = written.toLowerCase()
-    const alone = VOID.test(name) || tag.endsWith('/>')
-    if (skipping !== null) {
-      if (name === skipping.name && !alone) skipping.depth += closing ? -1 : 1
-      if (skipping.depth === 0) skipping = null
-      continue
-    }
-    const drawn = name === 'dialog' && /\sopen[\s=/>]/i.test(tag)
-    if (!closing && (HIDDEN.test(tag) || (NOT_SHOWN.test(name) && !drawn))) {
-      if (!alone) skipping = { name, depth: 1 }
-    } else if (name === 'br') line += '\n'
-    else if (name === 'img' && !closing) {
-      words()
-      spans.push(...picturesOfHtml(tag))
-    } else if (STARTS_LINE.test(name)) {
-      end()
-      if (name === 'pre') pre += closing ? -1 : 1
-    } else if (/^t[dh]$/.test(name) && !closing && line.trim()) line += ' '
-  }
-  read(html.slice(at))
-  end()
-  return out
-}
 export const titleOf = (source: string, name: string): string =>
   frontMatterValue(source, 'title') ?? documentTitle(source) ?? stemOf(name)
 export function documentOf(source: string, name: string): Doc {
@@ -444,7 +321,7 @@ export function documentOf(source: string, name: string): Doc {
   const body = withoutComments(withoutBlockIds(stripFrontMatter(source)))
   const cover = coverOf(source)
   const banner: Block[] = cover ? [{ kind: 'paragraph', spans: [{ text: '', picture: cover.src }] }] : []
-  const blocks = [...banner, ...flowed(blocksOf(lexMarkdown(body), notes))]
+  const blocks = [...banner, ...blocksOf(lexMarkdown(body), notes)]
   return {
     title: titleOf(source, name),
     named: frontMatterValue(source, 'title') !== null || documentTitle(source) !== null,
@@ -452,68 +329,7 @@ export function documentOf(source: string, name: string): Doc {
     lang: frontMatterValue(source, 'lang') ?? 'en',
     date: frontMatterValue(source, 'date'),
     blocks,
-    notes: notes.map((note) => ({ ...note, spans: flowedSpans(note.spans) })),
-  }
-}
-const flowedSpans = (spans: Span[]): Span[] =>
-  spans.map((span) => (span.text === '\n' ? span : { ...span, text: span.text.replace(/[ \t]*\n[ \t]*/gu, '\n') }))
-function flowed(blocks: Block[]): Block[] {
-  return blocks.map((block): Block => {
-    switch (block.kind) {
-      case 'heading':
-      case 'paragraph':
-        return { ...block, spans: flowedSpans(block.spans) }
-      case 'quote':
-        return { ...block, blocks: flowed(block.blocks) }
-      case 'list':
-        return {
-          ...block,
-          items: block.items.map((item) => ({
-            ...item,
-            spans: flowedSpans(item.spans),
-            blocks: flowed(item.blocks),
-          })),
-        }
-      case 'table':
-        return {
-          ...block,
-          head: block.head.map(flowedSpans),
-          rows: block.rows.map((row) => row.map(flowedSpans)),
-        }
-      case 'terms':
-        return {
-          ...block,
-          entries: block.entries.map((entry) => ({
-            term: flowedSpans(entry.term),
-            details: entry.details.map(flowedSpans),
-          })),
-        }
-      case 'code':
-      case 'maths':
-      case 'rule':
-      case 'break':
-        return block
-    }
-  })
-}
-const IMG_TAG = /<img\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi
-function attributeOf(tag: string, name: string): string | null {
-  const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i').exec(tag)
-  return found ? (found[1] ?? found[2] ?? '') : null
-}
-const ZOOM = /(?:^|;)\s*zoom\s*:\s*(\d+(?:\.\d+)?)%/i
-function pixelsOf(tag: string, name: string): number | undefined {
-  const written = /^\s*(\d+)\s*(?:px)?\s*$/i.exec(attributeOf(tag, name) ?? '')?.[1]
-  return written ? Number(written) || undefined : undefined
-}
-function htmlSizeOf(tag: string): Pick<Span, 'width' | 'height' | 'zoom'> {
-  const width = pixelsOf(tag, 'width')
-  const height = pixelsOf(tag, 'height')
-  const zoom = Number(ZOOM.exec(attributeOf(tag, 'style') ?? '')?.[1]) || undefined
-  return {
-    ...(width ? { width } : {}),
-    ...(height ? { height } : {}),
-    ...(zoom && !width && !height ? { zoom } : {}),
+    notes,
   }
 }
 function sizeOf(size: { width: number; height: number | null } | null): Pick<Span, 'width' | 'height'> {
@@ -541,55 +357,11 @@ export function sizedPicture(natural: Size, span: Span): Size {
   }
   return natural
 }
-function picturesOfHtml(html: string): Span[] {
-  return [...html.matchAll(IMG_TAG)].flatMap((tag) => {
-    const src = attributeOf(tag[0], 'src')
-    return src
-      ? [
-          {
-            text: decodeEntities(attributeOf(tag[0], 'alt') ?? ''),
-            picture: decodeEntities(src),
-            ...htmlSizeOf(tag[0]),
-          },
-        ]
-      : []
-  })
-}
-function decodeEntities(text: string): string {
-  return text
-    .replaceAll('&quot;', '"')
-    .replaceAll('&#39;', "'")
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&amp;', '&')
-}
 export function picturesIn(doc: Doc): string[] {
   const found = new Set<string>()
-  const walk = (blocks: readonly Block[]) => {
-    for (const block of blocks) {
-      if (block.kind === 'quote') walk(block.blocks)
-      else if (block.kind === 'list') {
-        for (const item of block.items) {
-          take(item.spans)
-          walk(item.blocks)
-        }
-      } else if (block.kind === 'table') {
-        block.head.forEach(take)
-        for (const row of block.rows) row.forEach(take)
-      } else if (block.kind === 'terms') {
-        for (const entry of block.entries) {
-          take(entry.term)
-          entry.details.forEach(take)
-        }
-      } else if ('spans' in block) take(block.spans)
-    }
-  }
-  const take = (spans: readonly Span[]) => {
-    for (const span of spans) {
-      if (span.picture !== undefined) found.add(span.picture)
-    }
-  }
-  walk(doc.blocks)
-  for (const note of doc.notes) take(note.spans)
+  JSON.stringify(doc, (key, value: unknown) => {
+    if (key === 'picture') found.add(String(value))
+    return value
+  })
   return [...found]
 }

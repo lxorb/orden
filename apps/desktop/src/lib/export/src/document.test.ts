@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
 import { CORPUS, CORPUS_NAME } from './corpus.fixture'
 import { type Block, documentOf, picturesIn, type Span, titleOf } from './document'
@@ -18,6 +19,7 @@ describe('a block of raw HTML', () => {
     expect(said('<details><summary>w1</summary>w2</details>\n')).toEqual(['w1', 'w2'])
     expect(said('<table><tr><td>w1</td><td>w2</td></tr><tr><td>w3</td></tr></table>\n')).toEqual(['w1 w2', 'w3'])
     expect(said('<ul><li>w1</li><li>w2</li></ul>\n')).toEqual(['w1', 'w2'])
+    expect(said('<table>\n\n<tr><td>w1</td><td>w2</td></tr>\n\n</table>\n')).toEqual(['w1 w2'])
     expect(said('<center>w1</center>\n')).toEqual(['w1'])
     expect(said('<h2>w1</h2>\n')).toEqual(['w1'])
     expect(said('<blockquote>w1 &amp; w2</blockquote>\n')).toEqual(['w1 & w2'])
@@ -60,8 +62,8 @@ describe('a block of raw HTML', () => {
     }
     expect(said('<div <p>w1</p>\n')).toEqual(['w1'])
   })
-  test('words after the last tag stay, and a comment that never closes goes', () => {
-    expect(said('<div>w1</div>w2 <a b\n')).toEqual(['w1', 'w2 <a b'])
+  test('words after the last tag stay, and a tag or a comment that never closes goes, as on the page', () => {
+    expect(said('<div>w1</div>w2 <a b\n')).toEqual(['w1', 'w2'])
     expect(said('<div>w1</div><!-- w2 > w3\n')).toEqual(['w1'])
   })
   test('reads the entities a note holds', () => {

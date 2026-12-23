@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
 import { CORPUS, CORPUS_NAME } from './corpus.fixture'
 import { documentOf } from './document'

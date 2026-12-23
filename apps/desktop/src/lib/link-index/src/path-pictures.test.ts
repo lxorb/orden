@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { EVERYWHERE, type Reach } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { renderMarkdown } from '@orden/markdown'
