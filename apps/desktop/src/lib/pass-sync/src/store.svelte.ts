@@ -25,7 +25,7 @@ import { rank } from '@orden/pass/urls'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
-import { deviceCan, deviceSays } from '../../protect/src/api'
+import { deviceCan, deviceSays, Relock } from '../../protect/src/api'
 import { passOn } from '../../gates/src/api'
 import { forget, heardElsewhere, secrets, storedText } from '../../platform/src/api'
 import { adoptedChange } from './adopt'
@@ -50,7 +50,6 @@ import {
   writeMeta,
 } from './local'
 import { ownVaults } from './own-vaults'
-import { Relock } from './relock.svelte'
 import type { Held, HeldVault, Put } from './rows'
 import {
   emptyHeld,

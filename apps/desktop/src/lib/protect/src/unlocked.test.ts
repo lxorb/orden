@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Lock } from './protection.svelte'
-import { unlocks } from './unlocked.svelte'
+import { Relock, unlocks } from './unlocked.svelte'
 
 const NOTE: Lock = { root: '/space', key: 'Plans.md', way: 'password' }
 const FOLDER: Lock = { root: '/space', key: 'Inside', way: 'device' }
+const MINUTE = 60_000
+const later = (time: number) => vi.advanceTimersByTime(time)
 beforeEach(() => {
   vi.useFakeTimers()
   unlocks.lockAll()
@@ -42,34 +44,58 @@ describe('a lock', () => {
     expect(unlocks.agentsMay([{ ...moved, root: '/renamed' }])).toBe(true)
   })
 })
-describe('locking again', () => {
-  test('waits five minutes once the window is away (#1855)', () => {
-    unlocks.unlock([NOTE])
-    unlocks.away()
-    vi.advanceTimersByTime(5 * 60_000 - 1)
-    expect(unlocks.any).toBe(true)
-    vi.advanceTimersByTime(1)
-    expect(unlocks.any).toBe(false)
+describe('locking after time away', () => {
+  let minutes = 10
+  let locked = 0
+  let relock: Relock
+  beforeEach(() => {
+    locked = 0
+    relock = new Relock(
+      () => minutes,
+      () => locked++,
+    )
   })
-  test('does not happen when the window is back in time', () => {
-    unlocks.unlock([NOTE])
-    unlocks.away()
-    vi.advanceTimersByTime(60_000)
-    unlocks.back()
-    vi.advanceTimersByTime(60 * 60_000)
-    expect(unlocks.any).toBe(true)
+  test('comes once the minutes chosen when leaving have passed, counted from the last time', () => {
+    minutes = 2
+    relock.away()
+    later(MINUTE)
+    relock.away()
+    later(2 * MINUTE - 1)
+    expect(locked).toBe(0)
+    later(1)
+    expect(locked).toBe(1)
+  })
+  test('does not come for a reader back in time, whatever is chosen then', () => {
+    minutes = 5
+    relock.away()
+    later(4 * MINUTE)
+    relock.back()
+    minutes = 1
+    relock.rearm()
+    later(10 * MINUTE)
+    expect(locked).toBe(0)
+  })
+  test('never comes at 0, until another time is chosen while away', () => {
+    minutes = 0
+    relock.away()
+    later(24 * 60 * MINUTE)
+    expect(locked).toBe(0)
+    minutes = 1
+    relock.rearm()
+    later(MINUTE)
+    expect(locked).toBe(1)
   })
 })
 describe('a proof of who reads', () => {
   test('opens every other lock without asking for five minutes', () => {
     unlocks.unlock([NOTE])
-    vi.advanceTimersByTime(5 * 60_000 - 1)
+    later(5 * MINUTE - 1)
     expect(unlocks.stillProven([FOLDER])).toBe(true)
     expect(unlocks.shut([FOLDER])).toBe(false)
   })
   test('asks again once the minutes are over, while what it opened stays open', () => {
     unlocks.unlock([NOTE])
-    vi.advanceTimersByTime(5 * 60_000)
+    later(5 * MINUTE)
     expect(unlocks.stillProven([FOLDER])).toBe(false)
     expect(unlocks.shut([FOLDER])).toBe(true)
     expect(unlocks.shut([NOTE])).toBe(false)

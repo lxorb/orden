@@ -149,7 +149,6 @@
   "apps/desktop/src/lib/pass-links/src/link-page.ts": 2,
   "apps/desktop/src/lib/pass-sync/src/autofill.ts": 1,
   "apps/desktop/src/lib/pass-sync/src/new-items.ts": 1,
-  "apps/desktop/src/lib/pass-sync/src/relock.svelte.ts": 1,
   "apps/desktop/src/lib/pass-sync/src/syncing.svelte.ts": 1,
   "apps/desktop/src/lib/pass-ui/src/PassLock.svelte": 1,
   "apps/desktop/src/lib/pass-ui/src/ShareSheet.svelte": 1,
