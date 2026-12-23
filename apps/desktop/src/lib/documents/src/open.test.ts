@@ -154,6 +154,15 @@ describe('making a document', () => {
   })
 })
 describe('an arrangement being read', () => {
+  test('knows a file by its new name when it is renamed before its panes are in the window', async () => {
+    const { documents } = open()
+    await documents.arranging(() => {
+      const note = documents.make(noteStart('/s/a.md', '# a'))
+      documents.follow({ op: 'moved', from: '/s/a.md', to: '/s/b.md', kind: 'file', root: '/s' }, () => undefined)
+      expect([note.path, note.name, documents.at('/s/b.md')]).toEqual(['/s/b.md', 'b.md', note])
+      return Promise.resolve()
+    })
+  })
   test('holds what it makes open until its panes are in the window', async () => {
     const { documents, made } = open()
     await documents.arranging(async () => {
