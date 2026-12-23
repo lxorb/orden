@@ -180,7 +180,8 @@ export class Machine implements DurableObject {
   private readonly lastDevice = new Map<string, string>()
   private opens = { minute: 0, count: 0 }
   private callbacks = { minute: 0, count: 0 }
-  private pending = { cpuS: 0, egressBytes: 0, homeBytes: -1 }
+  private readonly pending = { cpuS: 0, egressBytes: 0 }
+  private homeBytes: number | null = null
   private saved: (() => void) | null = null
   private readonly inTurn = turns()
   private changing = false
@@ -725,7 +726,7 @@ export class Machine implements DurableObject {
     await this.ctx.storage.put(RECENT, recent, { allowUnconfirmed: true })
     this.pending.cpuS += one.cpu * SMALL.vcpu * 30
     this.pending.egressBytes += one.net
-    this.pending.homeBytes = one.homeBytes
+    this.homeBytes = one.homeBytes
     if (one.disk) this.diskIs(one.disk)
   }
   private diskIs(disk: Disk): void {
@@ -1031,7 +1032,7 @@ export class Machine implements DurableObject {
       await this.recover()
       if ((await this.state()) !== 'awake') return
     }
-    await this.meterNow()
+    await this.change(() => this.meterNow())
     await this.recheck()
     const down = await this.decide(me, now)
     if (down) {
@@ -1152,31 +1153,32 @@ export class Machine implements DurableObject {
       await this.failed(me, 'stop', error)
     }
     await this.meterNow()
+    await this.ctx.storage.delete(METERED)
   }
   private async meterNow(): Promise<void> {
     const me = await this.me()
-    if (!me) return
+    const from = await this.ctx.storage.get<number>(METERED)
+    if (!me || from === undefined) return
     const now = Date.now()
-    const from = (await this.ctx.storage.get<number>(METERED)) ?? now
     const host = await this.host()
     const said = await host.usage(me.id, from).catch(() => ({ cpuS: 0, egressBytes: 0 }))
-    const used = {
-      awakeS: Math.max(0, (now - from) / 1000),
-      cpuS: Math.max(said.cpuS, this.pending.cpuS),
-      egressBytes: Math.max(said.egressBytes, this.pending.egressBytes),
+    const { cpuS, egressBytes } = this.pending
+    if (!host.alwaysOn) {
+      await meter(this.env, me.user, now, {
+        awakeS: Math.max(0, (now - from) / 1000),
+        cpuS: Math.max(said.cpuS, cpuS),
+        egressBytes: Math.max(said.egressBytes, egressBytes),
+      })
     }
-    const home = this.pending.homeBytes
-    this.pending = { cpuS: 0, egressBytes: 0, homeBytes: -1 }
-    if (!host.alwaysOn) await meter(this.env, me.user, now, used)
     await this.ctx.storage.put(METERED, now)
-    if (this.disk) {
-      await this.env.DB.prepare('update machines set disk_used = ?2, disk_total = ?3 where id = ?1')
-        .bind(me.id, this.disk.used, this.disk.total)
-        .run()
-    }
-    if (home >= 0) {
-      await this.env.DB.prepare('update machines set home_bytes = ?2 where id = ?1').bind(me.id, home).run()
-    }
+    this.pending.cpuS -= cpuS
+    this.pending.egressBytes -= egressBytes
+    await this.env.DB.prepare(
+      `update machines set disk_used = coalesce(?2, disk_used), disk_total = coalesce(?3, disk_total),
+         home_bytes = coalesce(?4, home_bytes) where id = ?1`,
+    )
+      .bind(me.id, this.disk?.used ?? null, this.disk?.total ?? null, this.homeBytes)
+      .run()
   }
   private async recheck(): Promise<void> {
     const me = await this.me()

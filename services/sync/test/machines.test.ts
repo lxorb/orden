@@ -1019,6 +1019,40 @@ describe('a machine', () => {
     ).map((one) => one.kind)
     expect(kinds).toEqual(expect.arrayContaining(['open', 'wake', 'backup', 'snapshot', 'sleep']))
   })
+  test('every second awake is counted once, when a stop meets the minute and when the database is away', async () => {
+    const running = await machine(env, ID, user)
+    await ownerIn(running)
+    const used = () => env.db.prepare('select awake_s, cpu_s from machine_usage where user_id = ?').get(user)
+    const working = () =>
+      ordend(running, {
+        t: 'activity',
+        activity: { at: Date.now(), output: 10, cpu: 0.5, net: 0, homeBytes: 4096 },
+      })
+    await working()
+    await aMinute(running)
+    const one = used() as { awake_s: number; cpu_s: number }
+    expect(one).toEqual({ awake_s: 60, cpu_s: expect.any(Number) })
+    await working()
+    env.justBefore(/insert into machine_usage/, () => {
+      throw new Error('the database is away')
+    })
+    await aMinute(running)
+    expect(used()).toEqual(one)
+    await aMinute(running)
+    expect(used()).toEqual({ awake_s: 180, cpu_s: 2 * one.cpu_s })
+    const stopped: Promise<void>[] = []
+    const usage = running.host.usage.bind(running.host)
+    running.host.usage = async () => {
+      running.host.usage = usage
+      stopped.push(running.machine.sleep('stopped'))
+      for (let people = 0; people < 20; people++) await join(running, { who: idOf(READER), role: 'read' })
+      return await usage()
+    }
+    await aMinute(running)
+    await Promise.all(stopped)
+    expect(await running.machine.state()).toBe('asleep')
+    expect(used()).toEqual({ awake_s: 240, cpu_s: 2 * one.cpu_s })
+  })
   test('wakes from its snapshot when it is good, and from the backup when it is not', async () => {
     const running = await machine(env, ID, user)
     await ownerIn(running)
