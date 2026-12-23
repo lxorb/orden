@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import type { EditorState, StateCommand } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
+import { Direction, type EditorView } from '@codemirror/view'
 import '@orden/markdown/eager'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
 import { noteState, noteView, press, shown, typed } from '../test/notes'
 import {
@@ -242,6 +242,17 @@ describe('a folded block', () => {
     view.dispatch(view.state.replaceSelection(words), { userEvent })
     expect(shown(view.state)).toBe(wanted)
     expect(foldLines(view.state)).toEqual([])
+  })
+  test.each<[string, Direction, boolean, string]>([
+    ['ArrowLeft', Direction.RTL, false, '# Plan\n‸hidden\n\n# Later'],
+    ['ArrowLeft', Direction.RTL, true, '# Plan\nhidden\n‸\n# Later'],
+    ['ArrowRight', Direction.LTR, false, '# Plan\n‸hidden\n\n# Later'],
+    ['ArrowRight', Direction.LTR, true, '# Plan\nhidden\n‸\n# Later'],
+  ])('%s goes on from the end of a folded line that reads %i, Ctrl held: %s', (arrow, direction, ctrlKey, wanted) => {
+    const view = foldedAt('# Plan‸\nhidden\n\n# Later')
+    vi.spyOn(view, 'textDirectionAt').mockReturnValue(direction)
+    press(view, arrow, { ctrlKey })
+    expect(shown(view.state)).toBe(wanted)
   })
   test('opens when undo puts the caret at its hidden end', () => {
     const view = noteView('# Plan\nhidden‸\n# Later')

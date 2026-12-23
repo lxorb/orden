@@ -18,7 +18,16 @@ import {
   Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import {
+  type Command,
+  Decoration,
+  type DecorationSet,
+  Direction,
+  EditorView,
+  keymap,
+  ViewPlugin,
+  type ViewUpdate,
+} from '@codemirror/view'
 import { calloutHead } from '@orden/markdown/callouts'
 import { CHEVRON } from '@orden/markdown/icons'
 import { isHeading } from '@orden/markdown/lead'
@@ -350,20 +359,28 @@ const caretInSight = [
       .map((range) => unfoldEffect.of(range))
     return effects.length ? { effects } : null
   }),
-  keymap.of([
-    {
-      key: 'Ctrl-ArrowRight',
-      mac: 'Alt-ArrowRight',
-      run: (view) => {
-        const fold = foldAfterCaret(view.state)
-        if (!fold) return false
-        const anchor = fold.to < view.state.doc.length ? fold.to + 1 : fold.from
-        view.dispatch({ selection: { anchor }, scrollIntoView: true, userEvent: 'select' })
-        return true
-      },
-    },
-  ]),
+  keymap.of(
+    [Direction.LTR, Direction.RTL].flatMap((toward) => {
+      const arrow = toward === Direction.LTR ? 'ArrowRight' : 'ArrowLeft'
+      return [
+        { key: arrow, run: onwards(toward, ({ from }) => from + 1) },
+        {
+          key: `Ctrl-${arrow}`,
+          mac: `Alt-${arrow}`,
+          run: onwards(toward, ({ from, to }, { doc }) => (to < doc.length ? to + 1 : from)),
+        },
+      ]
+    }),
+  ),
 ]
+function onwards(toward: Direction, past: (fold: FoldRange, state: EditorState) => number): Command {
+  return (view) => {
+    const fold = foldAfterCaret(view.state)
+    if (!fold || view.textDirectionAt(fold.from) !== toward) return false
+    view.dispatch({ selection: { anchor: past(fold, view.state) }, scrollIntoView: true, userEvent: 'select' })
+    return true
+  }
+}
 const OVERWRITES = ['input.type', 'input.paste', 'delete.selection', 'delete.forward', 'delete.backward']
 const hiddenKept = EditorState.transactionFilter.of((made) => {
   const overwrites = OVERWRITES.some((event) => made.isUserEvent(event))
