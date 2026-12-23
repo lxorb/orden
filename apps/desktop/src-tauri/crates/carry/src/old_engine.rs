@@ -329,29 +329,28 @@ fn unsnappy(input: &[u8]) -> Option<Vec<u8>> {
     (out.len() == length).then_some(out)
 }
 fn webkit(dir: &Path) -> Values {
-    let mut found = Vec::new();
-    webkit_stores(dir, 0, &mut found);
-    found.sort_by_key(|path| fs::metadata(path).and_then(|meta| meta.modified()).ok());
+    let found = oldest_first(dir, &|path| {
+        path.ends_with(WEBKIT_LEGACY)
+            || (path.ends_with(WEBKIT_STORE)
+                && path.parent().and_then(Path::parent).is_some_and(webkit_app_origin))
+    });
     found.last().and_then(|path| webkit_values(path).ok()).unwrap_or_default()
 }
-fn webkit_stores(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
-    if depth > 8 {
-        return;
-    }
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            webkit_stores(&path, depth + 1, found);
-            continue;
-        }
-        let name = entry.file_name();
-        if name == WEBKIT_LEGACY
-            || (name == WEBKIT_STORE
-                && path.parent().and_then(Path::parent).is_some_and(webkit_app_origin))
-        {
-            found.push(path);
+fn oldest_first(dir: &Path, wanted: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
+    fn below(dir: &Path, depth: usize, wanted: &dyn Fn(&Path) -> bool, found: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                found.extend(wanted(&path).then_some(path));
+            } else if depth < 8 {
+                below(&path, depth + 1, wanted, found);
+            }
         }
     }
+    let mut found = Vec::new();
+    below(dir, 0, wanted, &mut found);
+    found.sort_by_key(|path| fs::metadata(path).and_then(|meta| meta.modified()).ok());
+    found
 }
 fn webkit_app_origin(origin: &Path) -> bool {
     let first_party = origin.parent().and_then(Path::file_name) == origin.file_name();

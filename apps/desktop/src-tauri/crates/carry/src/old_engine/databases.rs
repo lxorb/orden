@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
@@ -49,9 +49,8 @@ fn copied(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 pub(super) fn webkit(root: &Path) -> Vec<Value> {
-    let mut found = Vec::new();
-    webkit_databases(root, 0, &mut found);
-    found.sort_by_key(|path| fs::metadata(path).and_then(|meta| meta.modified()).ok());
+    let found =
+        super::oldest_first(root, &|path| path.ends_with(WEBKIT_DATABASE) && of_the_app(path));
     let mut named: Vec<Value> = Vec::new();
     for path in found.iter().rev() {
         let Some(database) = webkit_database(path) else {
@@ -62,19 +61,6 @@ pub(super) fn webkit(root: &Path) -> Vec<Value> {
         }
     }
     named
-}
-fn webkit_databases(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) {
-    if depth > 8 {
-        return;
-    }
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            webkit_databases(&path, depth + 1, found);
-        } else if entry.file_name() == WEBKIT_DATABASE && of_the_app(&path) {
-            found.push(path);
-        }
-    }
 }
 fn of_the_app(database: &Path) -> bool {
     let folder = database.parent().and_then(Path::parent);
