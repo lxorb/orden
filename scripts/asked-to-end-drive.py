@@ -196,6 +196,49 @@ def hung(it: Drive) -> list[str]:
     if not wrong:
         print(f"{how}: the app was ended after {took:.2f} s, said so in its log and had marked itself leaving", flush=True)
     return wrong
+def once_asked(app: App, does: str) -> None:
+    heard = f"const own = window.__TAURI_INTERNALS__; await own.invoke('plugin:event|listen', {{ event: 'orden://quit', target: {{ kind: 'Any' }}, handler: own.transformCallback(() => {{ {does} }}) }}); return true"
+    if app.eval(heard, 20) is not True:
+        raise Stop("the page could not listen for the quit")
+def opened_late(it: Drive) -> list[str]:
+    how = "a quit in which a window opens"
+    app = it.start()
+    assert it.process is not None
+    once_asked(app, "void own.invoke('new_window')")
+    at = time.monotonic()
+    it.process.send_signal(signal.SIGTERM)
+    code = it.end(WITHIN + 25)
+    took = time.monotonic() - at
+    it.stop()
+    if code != 0 or took > WITHIN - 2 or CUT in it.logged():
+        return [f"{how}: ended with {code} after {took:.2f} s, waiting for the window it did not know"]
+    print(f"{how}: ended with 0 after {took:.2f} s", flush=True)
+    return []
+def restart_cut(it: Drive) -> list[str]:
+    how = "a restart whose page hangs"
+    app = it.start()
+    assert it.process is not None
+    pid = it.process.pid
+    once_asked(app, "const until = Date.now() + 120000; while (Date.now() < until);")
+    at = time.monotonic()
+    app.eval("void window.__TAURI_INTERNALS__.invoke('restart'); return true", 5)
+    code = it.end(WITHIN + 25)
+    took = time.monotonic() - at
+    def next_one() -> int | None:
+        try:
+            up = int(json.loads((it.config / "automation.json").read_text(encoding="utf-8")).get("pid") or 0)
+        except (OSError, ValueError):
+            return None
+        return up if up not in (0, pid) else None
+    up = waited(next_one, 60)
+    it.stop()
+    if up:
+        os.kill(up, signal.SIGTERM)
+    stayed = left(pid, WITHIN + 5)
+    if code != 0 or CUT not in it.logged() or not up or stayed:
+        return [f"{how}: ended with {code} after {took:.2f} s, the next Orden is {up}, stayed {stayed}"]
+    print(f"{how}: cut after {took:.2f} s, and Orden started again", flush=True)
+    return []
 def again(it: Drive) -> list[str]:
     for one in range(AGAIN):
         try:
@@ -237,6 +280,8 @@ def main() -> int:
             if sys.platform.startswith("linux"):
                 wrong += scoped(it)
                 wrong += hung(it)
+                wrong += opened_late(it)
+                wrong += restart_cut(it)
                 wrong += again(it)
     except Stop as stop:
         wrong.append(str(stop))
