@@ -146,12 +146,12 @@ export async function deleteSpace(space: Space) {
   if (!sure) return
   const { mayEndSpace } = await spaceChanges()
   if (!(await mayEndSpace(workspace, space.id))) return
-  const root = space.root
-  await workspace.deleteSpace(space.id)
+  const deleted = await workspace.deleteSpace(space.id)
+  if (!deleted) return
   const open = workspace.activeSpace
   if (open && workspace.archivedSpaces.has(open.root)) await (await spaceArchiving()).unarchiveSpace(open)
   const { sync } = await import('../../sync-store/src/api')
-  await sync.forget(root, role)
+  await sync.forget(deleted.gone, role)
 }
 export { default as SpaceBadge } from './SpaceBadge.svelte'
 export const spaceSound = latched(() => import('./SpaceSound.svelte'), true)

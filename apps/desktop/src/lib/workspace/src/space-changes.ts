@@ -1,6 +1,8 @@
+import { sayNotice } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import {
   identifier,
+  log,
   isNative,
   isRecord,
   keepJson,
@@ -18,15 +20,16 @@ import type { Space } from './workspace.svelte'
 import { firstShown, type HoldsSpaces, sameName, selectSpace, tabSets } from './spaces'
 import { services } from './services'
 
-export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, home?: string): Promise<string | null> {
+function refused(error: unknown): null {
+  sayNotice(error instanceof Error ? error.message : String(error))
+  return null
+}
+export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, home?: string): Promise<string> {
   const existing = fresh ? undefined : ws.spaces.find((space) => space.name === name)
   if (existing) return existing.root
   const created =
     (fresh && home === undefined ? null : await keptFolder(name.trim(), fresh ? home : undefined)) ??
-    (await invoke<{ name: string; path: string }>('create_space', {
-      name: name.trim(),
-    }).catch(() => null))
-  if (!created) return null
+    (await invoke<{ name: string; path: string }>('create_space', { name: name.trim() }))
   if (!ws.spaces.some((space) => samePath(space.root, created.path))) {
     const asked = name.trim()
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
@@ -63,7 +66,7 @@ export async function addSpace(ws: HoldsSpaces, name: string) {
   if (!name.trim()) return
   const created = await invoke<{ name: string; path: string }>('create_space', {
     name: name.trim(),
-  }).catch(() => null)
+  }).catch(refused)
   if (!created) return
   forgetHome(created.path)
   const space = listedAt(ws, created.name, created.path)
@@ -79,7 +82,7 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
     const renamed = await invoke<{ name: string; path: string }>('rename_space', {
       from: space.root,
       name: name.trim(),
-    }).catch(() => null)
+    }).catch(refused)
     if (!renamed) return
     const from = space.root
     ws.changeSpaces((all) =>
@@ -101,9 +104,9 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
   if (ws.activeSpaceId === id) await ws.loadTree()
   ws.persist()
 }
-export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false) {
+export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false): Promise<{ gone: string } | null> {
   const space = ws.spaces.find((entry) => entry.id === id)
-  if (!space) return
+  if (!space) return null
   const toAccount = account.signedIn && (await accountHoldsSpace(space.root, keep))
   const gone = await (
     toAccount
@@ -111,10 +114,15 @@ export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false) {
       : invoke<{ id: string }>('trash_item', { path: space.root, kind: 'space' }).then((entry) => ({
           back: entry.id,
         }))
-  ).catch(() => null)
-  if (!gone) return
+  ).catch((error: unknown) => {
+    if (!keep) return refused(error)
+    log('warn', `space not deleted: ${space.root} - ${String(error)}`)
+    return null
+  })
+  if (!gone) return null
   if (toAccount) leftGone(space.root)
   await spaceGone(ws, space, gone.back)
+  return { gone: space.root }
 }
 export function cameBack(spaces: readonly Space[], from: string, at: string): void {
   const saved = stored(GONE_KEY)
@@ -132,9 +140,9 @@ export async function dropSpace(ws: HoldsSpaces, id: string) {
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space) return
   const trash = await mustRead('list_trash')
-  await invoke('delete_space', { path: space.root })
   const ids = (trash ?? []).filter((one) => within(space.root, one.from) !== null).map((one) => one.id)
-  await invoke('purge_trash', { ids }).catch(() => undefined)
+  await invoke('purge_trash', { ids })
+  await invoke('delete_space', { path: space.root })
   leftGone(space.root)
   await spaceGone(ws, space)
 }

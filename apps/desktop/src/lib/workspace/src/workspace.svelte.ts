@@ -1436,7 +1436,7 @@ class Workspace {
       () => false,
     )
   }
-  async draftHome(home: string | null = null): Promise<string | null> {
+  async draftHome(home: string | null = null): Promise<string> {
     if (!this.activeSpace) await this.loadSpaces()
     const here = (this.spaces.find((one) => one.id === home) ?? this.activeSpace)?.root
     if (here !== undefined) return here
@@ -1948,7 +1948,6 @@ class Workspace {
     this.keeping.add(tab.id)
     try {
       const dir = folder ?? (await this.draftHome(tab.note.home))
-      if (dir === null) return null
       const { canWriteAt } = await import('../../sharing/src/api')
       if (!(unasked ? canWriteAt(dir) : await this.takesWritesAt(dir))) return null
       await this.nestFor(dir, [])
@@ -1966,6 +1965,7 @@ class Workspace {
       return saved
     } catch (error) {
       log('error', `save: ${tab.path ?? 'a draft'} - ${String(error)}`)
+      if (!unasked) busy.failed(error instanceof Error ? error.message : String(error))
       return null
     } finally {
       this.keeping.delete(tab.id)
@@ -2111,7 +2111,7 @@ class Workspace {
     await spaces.loadSpaces(this)
     mark('spaces listed')
   }
-  async adoptSpace(name: string, fresh = false, home?: string): Promise<string | null> {
+  async adoptSpace(name: string, fresh = false, home?: string): Promise<string> {
     return (await changes()).adoptSpace(this, name, fresh, home)
   }
   async addSpace(name: string) {
@@ -2140,7 +2140,7 @@ class Workspace {
     else this.archivedSpaces.set(open.root, false)
   }
   async deleteSpace(id: string, keep = false) {
-    await (await changes()).deleteSpace(this, id, keep)
+    return (await changes()).deleteSpace(this, id, keep)
   }
   async dropSpace(id: string) {
     await (await changes()).dropSpace(this, id)

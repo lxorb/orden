@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 
 const sent: { command: string; args: Record<string, unknown> }[] = []
@@ -53,7 +54,7 @@ vi.mock('../../left-spaces/src/api', async (importOriginal) => ({
 vi.stubGlobal('localStorage', memoryStorage())
 const { applySpaceOrder, loadSpaces, moveSpace } = await import('./spaces')
 const { keepHomes } = await import('../../left-spaces/src/api')
-const { adoptSpace, deleteSpace, renameSpace } = await import('./space-changes')
+const { addSpace, adoptSpace, deleteSpace, renameSpace } = await import('./space-changes')
 const { ArchivedSpaces } = await import('../../space-kept/src/api')
 type HoldsSpaces = import('./spaces').HoldsSpaces
 type Space = import('./workspace.svelte').Space
@@ -263,12 +264,18 @@ describe('a space deleted', () => {
     await deleteSpace(ws, 'w')
     expect(sent.map((one) => one.command)).toEqual(['trash_item'])
   })
-  test('and a folder that will not go leaves the list alone', async () => {
-    const { ws } = store([WORK, HOME])
-    refuses = true
-    await deleteSpace(ws, 'w')
-    expect(ws.spaces.map((one) => one.id)).toEqual(['w', 'h'])
-  })
+})
+test('a space the disk will not make, rename or delete is told with the disk’s reason and changes no list (lxorb/orden-issues#2528)', async () => {
+  const { ws, told } = store([WORK, HOME])
+  const said: string[] = []
+  onTestFinished(providePort('shell.notice', { say: (words) => said.push(words) }))
+  refuses = true
+  expect(await addSpace(ws, 'New')).toBeUndefined()
+  await renameSpace(ws, 'w', 'Studio')
+  expect(await deleteSpace(ws, 'w')).toBeNull()
+  expect(said).toEqual(Array(3).fill('the disk said no'))
+  expect([ws.spaces, told]).toEqual([[WORK, HOME], []])
+  await expect(adoptSpace(ws, 'Notes', true)).rejects.toThrow('the disk said no')
 })
 describe('a space of the account taken in', () => {
   test('lands in the folder of its name the window has not listed yet, not in a copy beside it', async () => {

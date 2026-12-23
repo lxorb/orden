@@ -115,7 +115,7 @@ async function pairOnce(token: string, pairing: SyncPairing, made: string[]): Pr
         (one) =>
           one.name === space.name && (theirs(one.root) || paired().some((pair) => samePath(pair.root, one.root))),
       )
-    const root = await workspace.adoptSpace(space.name, taken, space.id)
+    const root = await workspace.adoptSpace(space.name, taken, space.id).catch(() => null)
     if (root) pairing.pair(root, space.id, shared(space.id))
     if (root && who) leaveSpaces(who, [root])
   }
