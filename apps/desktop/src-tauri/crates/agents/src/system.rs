@@ -3,9 +3,9 @@ use std::collections::BTreeMap;
 use tauri::AppHandle;
 
 use crate::approvals::{self, Asking};
-use crate::grants::{Grant, Scope, SiteRule};
+use crate::grants::{Grant, Scope};
 use crate::verbs::{
-    Answer, Category, Code, Display, FilesOp, System, SystemDone, SystemInfo, SystemOp,
+    Answer, Category, Code, Display, FilesOp, Store, System, SystemDone, SystemInfo, SystemOp,
 };
 use crate::{files, policy, Caller};
 
@@ -23,10 +23,7 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &System) -> Answer {
     match asked.op {
         SystemOp::Open | SystemOp::Reveal => handed(app, caller, asked),
         SystemOp::Env => {
-            let full = match caller {
-                Caller::Reader => true,
-                Caller::Agent(grant) => grant.asks_nothing(),
-            };
+            let full = caller.grant().is_none_or(Grant::asks_nothing);
             let (env, withheld) = environment(std::env::vars(), full);
             Answer::ok(SystemDone { env, withheld, ..SystemDone::default() })
         }
@@ -120,28 +117,20 @@ fn site_refused(grant: &Grant, target: &Target) -> Option<Answer> {
     let Target::Url(url) = target else {
         return None;
     };
-    let host = policy::host_of(url)?;
-    let site = policy::site_of(&host);
-    let why = match policy::rule_for(grant, &host)? {
-        SiteRule::Allow => return None,
-        SiteRule::Deny => format!("{site} is denied to this agent"),
-        SiteRule::AgentStore => format!(
-            "{site} is only for this agent's own store, and the system's browser is the reader's"
-        ),
-    };
-    Some(Answer::error(Code::SiteDenied, why))
+    let hint = ", and the system's browser is the reader's";
+    policy::allowed_on(grant, &policy::host_of(url)?, Store::Reader, hint)
+        .map_err(|why| Answer::error(Code::SiteDenied, why))
+        .err()
 }
 fn question(app: &AppHandle, grant: &Grant, op: SystemOp, target: &Target) -> Option<Answer> {
     if !grant.asks(Category::Terminal) {
         return None;
     }
-    let word = if op == SystemOp::Reveal { "reveal" } else { "open" };
-    let key = approvals::key("system", &[word, &target.to_string()]);
-    let summary = if op == SystemOp::Reveal {
-        format!("Show {target} in the file manager")
-    } else {
-        format!("Open {target}")
+    let (word, summary) = match op {
+        SystemOp::Reveal => ("reveal", format!("Show {target} in the file manager")),
+        _ => ("open", format!("Open {target}")),
     };
+    let key = approvals::key("system", &[word, &target.to_string()]);
     approvals::unless_allowed(app, Asking::of(grant, Category::Terminal, summary, key))
 }
 fn secret(name: &str) -> bool {
@@ -191,6 +180,7 @@ fn info(app: &AppHandle) -> SystemInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::grants::SiteRule;
 
     #[test]
     fn a_secret_is_left_out_by_its_name_unless_the_grant_is_full() {

@@ -91,7 +91,12 @@ pub fn site_allowed(grant: &Grant, url: &str, store: Store) -> Result<(), String
     host_of(&made_by(url))
         .map_or(Ok(()), |host| allowed_on(grant, &host, store, ": open it with store \"agent\""))
 }
-fn allowed_on(grant: &Grant, host: &str, store: Store, hint: &str) -> Result<(), String> {
+pub(crate) fn allowed_on(
+    grant: &Grant,
+    host: &str,
+    store: Store,
+    hint: &str,
+) -> Result<(), String> {
     match rule_for(grant, host) {
         Some(SiteRule::Deny) => Err(format!("{} is denied to this agent", site_of(host))),
         Some(SiteRule::AgentStore) if store != Store::Agent => {
