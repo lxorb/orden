@@ -415,8 +415,8 @@ export async function exportCanvasPng(drawing: Drawing, answer: DialogAnswer | u
   }
   return deliver(`${stem(drawing.name)}.png`, 'png', 'PNG', { pieces: blob }, answer)
 }
-function sheetOf(drawing: Drawing, faces: Faces) {
-  const drawn = canvasSvg(drawing.canvas, paletteOf('light'), drawing.path, drawing.root, false, drawing.trusted, faces)
+function sheetOf(drawing: Drawing, faces: Faces, palette: Palette) {
+  const drawn = canvasSvg(drawing.canvas, palette, drawing.path, drawing.root, false, drawing.trusted, faces)
   const reader = drawing.reach === EVERYWHERE
   const svg = reader ? drawn : inlinedOnly(drawn)
   const policy = reader ? SHEET_POLICY : INLINED_POLICY
@@ -424,9 +424,9 @@ function sheetOf(drawing: Drawing, faces: Faces) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>${escapeAll(stem(drawing.name))}</title><style>@page{size:${width}px ${height}px;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`
   return { html, page: { width: width / 96, height: height / 96, margin: 0, landscape: false } }
 }
-async function printSheet(drawing: Drawing, faces: Faces) {
+async function printSheet(drawing: Drawing, faces: Faces, palette: Palette) {
   if (!printsInFrame()) {
-    const { html, page } = sheetOf(drawing, faces)
+    const { html, page } = sheetOf(drawing, faces, palette)
     await printWithPictures(html, assetWithin(drawing.reach), page)
     return
   }
@@ -436,14 +436,14 @@ async function printSheet(drawing: Drawing, faces: Faces) {
       const bytes = await decoded(face)
       links.set(key, URL.createObjectURL(new Blob([bytes.slice()], { type: 'image/png' })))
     }
-    const { html, page } = sheetOf(drawing, links)
+    const { html, page } = sheetOf(drawing, links, palette)
     await printWithPictures(html, assetWithin(drawing.reach), page)
   } finally {
     for (const link of links.values()) URL.revokeObjectURL(link)
   }
 }
 export async function printCanvas(drawing: Drawing) {
-  await printSheet(drawing, await facesOf(drawing))
+  await printSheet(drawing, await facesOf(drawing), paletteOf('light'))
 }
 export async function exportCanvasPdf(drawing: Drawing, answer: DialogAnswer | undefined) {
   const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
@@ -451,10 +451,10 @@ export async function exportCanvasPdf(drawing: Drawing, answer: DialogAnswer | u
   if (native && !target) return
   const faces = await facesOf(drawing)
   if (target) {
-    const { html, page } = sheetOf(drawing, faces)
+    const { html, page } = sheetOf(drawing, faces, chosenPalette(drawing))
     const written = await writtenPdf(await wholeSheet(html, assetWithin(drawing.reach)), target, page)
     if (written !== false) return written ? target : undefined
   }
   printingInstead(target, answer)
-  await printSheet(drawing, faces)
+  await printSheet(drawing, faces, chosenPalette(drawing))
 }

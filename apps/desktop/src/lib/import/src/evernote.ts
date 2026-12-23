@@ -10,6 +10,7 @@ import { encodeTarget } from '@orden/markdown/links'
 import type { Source } from './sources'
 import { closingOf, element, elements, plainText, textOf, textsOf } from './xml'
 import { counted } from './counted'
+import { attachmentsMissing } from '../../ui-kit/src/api'
 
 const ASSETS = 'assets'
 const EXTENSIONS: Readonly<Record<string, string>> = {
@@ -118,13 +119,7 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
   if (reminders) {
     lost.push(counted(reminders, 'note', 'notes') + ' had a reminder, which the export does not carry')
   }
-  if (missing) {
-    lost.push(
-      missing === 1
-        ? '1 attachment was missing from the export or could not be read'
-        : `${missing} attachments were missing from the export or could not be read`,
-    )
-  }
+  if (missing) lost.push(attachmentsMissing(missing))
   return { format: 'evernote', files: written, lost }
 }
 function bytesOf(inner: string): Uint8Array | null {

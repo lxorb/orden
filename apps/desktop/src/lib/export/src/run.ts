@@ -14,8 +14,7 @@ import {
   fileNameFor,
   pageWith,
   type Payload,
-  printWithPictures,
-  wholeSheet,
+  printInFrame,
   withKeptPictures,
   writtenPdf,
   printingInstead,
@@ -26,9 +25,10 @@ import { nameOf, invoke, isDesktop, isKeptPicture } from '../../platform/src/api
 import { documentOf, picturesIn } from './document'
 import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/api'
 import { toMarkdown } from './markdown'
-import { type Picture, readPictures, sourcesIn } from './pictures'
+import { isRemote, type Picture, readPictures, sourcesIn } from './pictures'
 import { toPlainText } from './text'
 import { bundleFiles, packEntries } from './textbundle'
+import { attachmentsMissing, busy } from '../../ui-kit/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type PdfPreview, previewOf } from './pdf-preview'
 
@@ -43,6 +43,7 @@ export interface RunOptions extends HtmlOptions {
   background?: string
   now?: string
 }
+type Running = RunOptions & { missing: Set<string> }
 const MOST_PIXELS = 16384
 function labelFor(id: Exportable): string {
   const format = EXPORT_FORMATS.find((one) => one.id === id)
@@ -57,8 +58,13 @@ async function partsOf(note: Note, options: RunOptions) {
   const body = buildBody(note.source, { ...options, ...prepared })
   return { body, css: buildStyles(body, note.source, options) }
 }
-const picturesOf = (sources: readonly string[], options: RunOptions) =>
-  readPictures(sources, options.resolveImage ?? ((src) => Promise.resolve(src)))
+async function picturesOf(sources: readonly string[], options: Running): Promise<Picture[]> {
+  const read = await readPictures(sources, options.resolveImage ?? ((src) => Promise.resolve(src)))
+  const found = new Set(read.map((one) => one.src))
+  for (const src of sources) if (!found.has(src)) options.missing.add(src)
+  return read
+}
+const asPaper = (options: RunOptions) => ({ ...options, paper: options.scheme ?? 'light' })
 function paperFor(note: Note, options: RunOptions, title: string): PaperTwips {
   const setup = pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP)
   return paperTwips(setup, title, runningDate(note.source, options.date))
@@ -67,27 +73,26 @@ export async function pdfPreview(given: Note, options: RunOptions): Promise<PdfP
   const note = await withKept(given)
   await loadFor(note.source)
   const page = paperInches(pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP))
-  return previewOf(await pageOf(note, { ...options, scheme: 'light' }), page)
+  return previewOf(await pageOf(note, asPaper(options)), page)
 }
-async function exportPdf(note: Note, options: RunOptions, answer: DialogAnswer | undefined): Promise<string | null> {
+async function exportPdf(note: Note, options: Running, answer: DialogAnswer | undefined): Promise<string | null> {
   const native = isDesktop && (await invoke<boolean>('pdf_supported').catch(() => false))
   const target = native ? await chooseTarget(note.name, 'pdf', 'PDF', answer) : null
   if (native && !target) return null
-  const { resolveImage, ...plain } = options
-  const html = await pageOf(note, { ...plain, scheme: 'light' })
+  const sheet = pageWith(await pageOf(note, asPaper(options), []), await picturesFor(note, options, true))
   const page = paperInches(pageSetupFor(note.source, options.page ?? DEFAULT_PAGE_SETUP))
   if (target) {
-    const written = await writtenPdf(await wholeSheet(html, resolveImage), target, page)
+    const written = await writtenPdf(sheet, target, page)
     if (written !== false) return written && target
   }
   printingInstead(target, answer)
-  await printWithPictures(html, resolveImage, page)
-  return null
+  await printInFrame(sheet, page)
+  return fileNameFor(note.name, 'pdf')
 }
 async function exportPicture(
   id: 'jpg' | 'png',
   note: Note,
-  options: RunOptions,
+  options: Running,
   answer: DialogAnswer | undefined,
 ): Promise<string | null> {
   const mime = id === 'png' ? 'image/png' : 'image/jpeg'
@@ -107,7 +112,7 @@ async function exportPicture(
   return deliver(note.name, id, labelFor(id), { files, folder: false }, answer)
 }
 export async function notePng(note: Note, options: RunOptions, width: number): Promise<Uint8Array | null> {
-  const html = await pageOf(note, options, await picturesFor(note, options, true))
+  const html = await pageOf(note, options, await picturesFor(note, { ...options, missing: new Set() }, true))
   const { toImages } = await import('./image')
   const [first] = await toImages(html, {
     mime: 'image/png',
@@ -118,12 +123,12 @@ export async function notePng(note: Note, options: RunOptions, width: number): P
   })
   return first ?? null
 }
-async function picturesFor(note: Note, options: RunOptions, whole: boolean): Promise<Picture[]> {
+async function picturesFor(note: Note, options: Running, whole: boolean): Promise<Picture[]> {
   if (!whole) return picturesOf(picturesIn(documentOf(note.source, note.name)), options)
   const html = await pageOf(note, { ...options, bare: true })
   return picturesOf(sourcesIn(html), options)
 }
-async function exportBundle(note: Note, options: RunOptions, answer: DialogAnswer | undefined): Promise<string | null> {
+async function exportBundle(note: Note, options: Running, answer: DialogAnswer | undefined): Promise<string | null> {
   const pictures = await picturesFor(note, options, false)
   const files = bundleFiles(note.source, pictures, options.link ? { link: options.link } : {})
   if (isDesktop) {
@@ -135,7 +140,7 @@ async function exportBundle(note: Note, options: RunOptions, answer: DialogAnswe
 }
 async function exportMarkdownWithPictures(
   note: Note,
-  options: RunOptions,
+  options: Running,
   answer: DialogAnswer | undefined,
 ): Promise<string | null> {
   const pictures = await picturesFor(note, options, false)
@@ -159,7 +164,7 @@ async function exportMarkdownWithPictures(
   return deliver(note.name, 'zip', labelFor('md-assets'), { bytes, mime: 'application/zip' }, answer)
 }
 type OneFile = Exclude<Exportable, 'pdf' | 'jpg' | 'png' | 'textbundle' | 'md-assets'>
-async function payloadFor(id: OneFile, note: Note, options: RunOptions): Promise<Payload> {
+async function payloadFor(id: OneFile, note: Note, options: Running): Promise<Payload> {
   switch (id) {
     case 'txt':
       return { text: toPlainText(documentOf(note.source, note.name)), mime: 'text/plain' }
@@ -222,13 +227,12 @@ function picturesWrittenIn(note: Note, options: RunOptions): Note {
 }
 const keepsPictures = (note: Note): boolean =>
   picturesIn(documentOf(note.source, note.name)).some((src) => isKeptPicture(src))
-export async function runExport(
+async function exported(
   id: Exportable,
-  given: Note,
-  options: RunOptions,
+  note: Note,
+  options: Running,
   answer: DialogAnswer | undefined,
 ): Promise<string | null> {
-  const note = await withKept(given)
   await loadFor(note.source)
   if (id === 'pdf') return exportPdf(note, options, answer)
   if (id === 'jpg' || id === 'png') return exportPicture(id, note, options, answer)
@@ -238,4 +242,17 @@ export async function runExport(
     return exportMarkdownWithPictures(written, options, answer)
   const payload = await payloadFor(id, written, options)
   return deliver(note.name, extensionFor(id), labelFor(id), payload, answer)
+}
+const KEEPS_ADDRESSES = new Set<Exportable>(['pdf', 'html', 'md', 'textbundle', 'md-assets'])
+export async function runExport(
+  id: Exportable,
+  given: Note,
+  options: RunOptions,
+  answer: DialogAnswer | undefined,
+): Promise<string | null> {
+  const missing = new Set<string>()
+  const out = await exported(id, await withKept(given), { ...options, missing }, answer)
+  const gone = [...missing].filter((src) => !KEEPS_ADDRESSES.has(id) || !isRemote(src) || isKeptPicture(src))
+  if (out !== null && gone.length) busy.failed(attachmentsMissing(gone.length))
+  return out
 }

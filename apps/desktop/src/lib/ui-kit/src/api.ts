@@ -108,7 +108,7 @@ export {
   textFieldOf,
   trim,
 } from './menu.svelte'
-export { Left, message } from './message'
+export { attachmentsMissing, Left, message } from './message'
 export { overlays } from './overlays'
 export { hang, layerHolds, partView, portal } from './portal'
 export { prompt } from './prompt.svelte'

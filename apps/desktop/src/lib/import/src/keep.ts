@@ -5,6 +5,7 @@ import { Names, safeName, titleFrom } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
 import { counted } from './counted'
+import { attachmentsMissing } from '../../ui-kit/src/api'
 
 const ASSETS = 'assets'
 const ARCHIVE = 'Archive'
@@ -99,13 +100,7 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
         : `${unreadable} files could not be read, so they were left out`,
     )
   }
-  if (missing) {
-    lost.push(
-      missing === 1
-        ? '1 attachment was missing from the export or could not be read'
-        : `${missing} attachments were missing from the export or could not be read`,
-    )
-  }
+  if (missing) lost.push(attachmentsMissing(missing))
   if (colours) {
     lost.push('The colours a note had are not kept')
   }
