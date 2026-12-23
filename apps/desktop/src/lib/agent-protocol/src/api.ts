@@ -2,7 +2,6 @@ export { AGENT_WINDOW_VERBS, agentArguments, TOOL_NAMES, type ToolName, type Win
 export {
   ACTIVE_FOR,
   actOf,
-  AGENT_EVENT,
   type AgentEvent,
   type AgentTab,
   type Approval,

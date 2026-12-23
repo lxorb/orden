@@ -1,6 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { isDesktop } from '../../platform/src/api'
-import { AGENT_EVENT, type AgentEvent } from '../../agent-protocol/src/api'
+import type { AgentEvent } from '../../agent-protocol/src/api'
 
 const heard = new EventTarget()
 interface Verdict {
@@ -20,7 +20,7 @@ function verdictOf(id: string): Verdict {
 }
 const listening = door(async () => {
   const { listen } = await import('@tauri-apps/api/event')
-  return listen<AgentEvent>(AGENT_EVENT, ({ payload }) => {
+  return listen<AgentEvent>('orden://agent', ({ payload }) => {
     if (payload.kind === 'answered') {
       const { id, answer } = payload.approval
       verdictOf(id).say(answer === 'allowed' || answer === 'done')
