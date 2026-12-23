@@ -56,4 +56,9 @@ test('a time on a desktop is typed or stepped with the arrows, and the field sho
   input?.dispatchEvent(new FocusEvent('blur'))
   press('ArrowDown')
   expect(changed).toEqual(['09:35', '09:40', '09:25'])
+  if (input) input.value = 'soon'
+  input?.dispatchEvent(new Event('change', { bubbles: true }))
+  expect(input?.getAttribute('aria-invalid')).toBe('true')
+  press('ArrowUp')
+  expect(input?.hasAttribute('aria-invalid')).toBe(false)
 })
