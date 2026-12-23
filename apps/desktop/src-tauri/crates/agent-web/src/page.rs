@@ -2048,7 +2048,7 @@ const AX_TREE: &str = "Accessibility.getFullAXTree";
 const CALL: &str = "Runtime.callFunctionOn";
 const EVALUATE: &str = "Runtime.evaluate";
 const DESCRIBE: &str = "DOM.describeNode";
-const FRAMES: &str = "Page.getFrameTree";
+pub(crate) const FRAMES: &str = "Page.getFrameTree";
 const METRICS: &str = "Page.getLayoutMetrics";
 const UNSEEN: &str = "the element is not visible: nothing of it is on the page";
 fn calling(object: &str, function: &str, arguments: &[Value]) -> Value {
@@ -2075,20 +2075,20 @@ fn returned(said: &Value) -> Result<Value, Answer> {
     let why = text_in(details, "/exception/description").or_else(|| text_in(details, "/text"));
     Err(failed(engines::cut(why.unwrap_or_else(|| "the script threw".into()), 2_000)))
 }
-fn text_in(value: &Value, path: &str) -> Option<String> {
+pub(crate) fn text_in(value: &Value, path: &str) -> Option<String> {
     value.pointer(path)?.as_str().map(str::to_string)
 }
 fn id_in(value: &Value, path: &str) -> Option<u64> {
     value.pointer(path)?.as_u64()
 }
-fn list_in<'a>(value: &'a Value, path: &str) -> &'a [Value] {
+pub(crate) fn list_in<'a>(value: &'a Value, path: &str) -> &'a [Value] {
     value.pointer(path).and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 fn numbers(all: &[Value]) -> Vec<f64> {
     all.iter().filter_map(Value::as_f64).collect()
 }
-fn text(value: &Value, key: &str) -> String {
-    value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+pub(crate) fn text(value: &Value, key: &str) -> String {
+    value[key].as_str().unwrap_or_default().to_string()
 }
 fn joined_name(read: &str, engine: &str) -> String {
     let (read, engine) = (read.trim(), engine.trim());
@@ -2107,7 +2107,7 @@ fn cookie_fits(domain: &str, host: &str) -> bool {
     (domain == host || host.ends_with(&format!(".{domain}")))
         && (domain == site || domain.ends_with(&format!(".{site}")))
 }
-fn frames_in(said: &Value) -> Vec<(String, Vec<String>)> {
+pub(crate) fn frames_in(said: &Value) -> Vec<(String, Vec<String>)> {
     fn walk(tree: &Value, around: &[String], out: &mut Vec<(String, Vec<String>)>) {
         let at: Vec<String> =
             text_in(tree, "/frame/url").into_iter().chain(around.iter().cloned()).collect();
@@ -2119,7 +2119,7 @@ fn frames_in(said: &Value) -> Vec<(String, Vec<String>)> {
         }
     }
     let mut frames = Vec::new();
-    walk(said.get("frameTree").unwrap_or(&Value::Null), &[], &mut frames);
+    walk(&said["frameTree"], &[], &mut frames);
     frames
 }
 fn nodes_in_capture(capture: &Value) -> Vec<u64> {
