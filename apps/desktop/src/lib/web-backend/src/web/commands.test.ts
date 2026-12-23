@@ -238,6 +238,18 @@ describe('spaces', () => {
     expect(await names()).toEqual(['/Notes', '/Shots', '/Work'])
     expect(await webInvoke('create_space', { name: 'Notes' })).toEqual({ name: 'Notes 2', path: '/Notes 2' })
   })
+  test('are never two of one name, however its accents are spelled', async () => {
+    await webInvoke('create_folder', { path: '/Caf\u00e9' })
+    await webInvoke('create_folder', { path: '/Work' })
+    expect(await webInvoke('create_space', { name: 'Cafe\u0301' })).toMatchObject({ name: 'Cafe\u0301 2' })
+    await expect(webInvoke('rename_space', { from: '/Work', name: 'Cafe\u0301' })).rejects.toThrow()
+    expect(await webInvoke('rename_space', { from: '/Caf\u00e9', name: 'Cafe\u0301' })).toMatchObject({
+      name: 'Cafe\u0301',
+    })
+    const { id } = await webInvoke<{ id: string }>('trash_item', { path: '/Cafe\u0301', kind: 'space' })
+    await webInvoke('create_space', { name: 'Caf\u00e9' })
+    expect(await webInvoke('restore_trash', { id })).toBe('/Cafe\u0301 3')
+  })
   test('renamed, take along where their deleted notes go back to, unless the space was deleted since', async () => {
     await write('/Notes/Old.md', 'old')
     const old = await trash('/Notes/Old.md')

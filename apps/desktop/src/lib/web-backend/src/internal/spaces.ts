@@ -24,7 +24,8 @@ interface Listed {
   children?: Listed[]
 }
 export const foldsCase = () => ['windows', 'macos', 'ios', ''].includes(platform())
-const same = (one: string, other: string) => (foldsCase() ? one.toLowerCase() === other.toLowerCase() : one === other)
+const spelled = (name: string) => (foldsCase() ? name.normalize('NFC').toLowerCase() : name.normalize('NFC'))
+const same = (one: string, other: string) => spelled(one) === spelled(other)
 async function home(): Promise<string> {
   return joinPath(await crate<string>('spaces_root'), KEPT_HOME)
 }
