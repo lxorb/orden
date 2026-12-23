@@ -75,6 +75,18 @@ describe('locking after time away', () => {
     later(10 * MINUTE)
     expect(locked).toBe(0)
   })
+  test('comes on return, or on leaving once more, when the device slept and its timers with it', () => {
+    minutes = 5
+    relock.away()
+    vi.setSystemTime(Date.now() + 5 * MINUTE)
+    expect(locked).toBe(0)
+    relock.back()
+    expect(locked).toBe(1)
+    relock.away()
+    vi.setSystemTime(Date.now() + 5 * MINUTE)
+    relock.away()
+    expect(locked).toBe(2)
+  })
   test('never comes at 0, until another time is chosen while away', () => {
     minutes = 0
     relock.away()

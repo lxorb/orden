@@ -160,7 +160,7 @@
   "apps/desktop/src/lib/platform/src/shown.svelte.ts": 1,
   "apps/desktop/src/lib/platform/src/timing.ts": 5,
   "apps/desktop/src/lib/platform/src/trace.ts": 3,
-  "apps/desktop/src/lib/protect/src/unlocked.svelte.ts": 2,
+  "apps/desktop/src/lib/protect/src/unlocked.svelte.ts": 1,
   "apps/desktop/src/lib/quick-add/src/channel.ts": 1,
   "apps/desktop/src/lib/quitting/src/ask.ts": 1,
   "apps/desktop/src/lib/reader-verbs/src/bases.ts": 1,
