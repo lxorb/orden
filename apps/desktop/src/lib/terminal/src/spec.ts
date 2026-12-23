@@ -1,4 +1,4 @@
-import { folderOf, withinSpace, isRecord, isString } from '../../platform/src/api'
+import { asRecord, folderOf, withinSpace, isString, parsed } from '../../platform/src/api'
 
 export interface Spec {
   shell: string
@@ -16,36 +16,27 @@ export function hostShell(id: string): string {
 export function hostIdOf(shell: string): string | null {
   return shell.startsWith(SSH) && shell.length > SSH.length ? shell.slice(SSH.length) : null
 }
+export const filled = (value: unknown): string | null => (isString(value) && value ? value : null)
 export function readSpec(text: string): Spec | null {
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return null
-  }
-  if (!isRecord(value) || !isString(value.shell) || !value.shell) return null
+  const value = asRecord(parsed(text))
+  const shell = filled(value.shell)
+  if (shell === null) return null
+  const name = filled(value.name)
+  const icon = filled(value.icon)
+  const iconColor = icon && filled(value.iconColor)
+  const via = hostIdOf(shell) === null ? null : filled(value.via)
   return {
-    shell: value.shell,
-    folder: isString(value.folder) && value.folder ? value.folder : null,
-    key: isString(value.key) && value.key ? value.key : '',
-    name: isString(value.name) && value.name.trim() ? value.name : null,
-    ...(isString(value.icon) && value.icon ? { icon: value.icon } : {}),
-    ...(isString(value.icon) && value.icon && isString(value.iconColor) && value.iconColor
-      ? { iconColor: value.iconColor }
-      : {}),
-    ...(isString(value.via) && value.via && hostIdOf(value.shell) !== null ? { via: value.via } : {}),
+    shell,
+    folder: filled(value.folder),
+    key: filled(value.key) ?? '',
+    name: name?.trim() ? name : null,
+    ...(icon ? { icon } : {}),
+    ...(iconColor ? { iconColor } : {}),
+    ...(via ? { via } : {}),
   }
 }
-export function folderAsked(text: string): string | null {
-  try {
-    const value: unknown = JSON.parse(text)
-    return isRecord(value) && isString(value.folder) && value.folder ? value.folder : null
-  } catch {
-    return null
-  }
-}
-export function writeSpec(spec: Spec): string {
-  const { shell, folder, key, name, icon, iconColor, via } = spec
+export const folderAsked = (text: string): string | null => filled(asRecord(parsed(text)).folder)
+export function writeSpec({ shell, folder, key, name, icon, iconColor, via }: Spec): string {
   return JSON.stringify({
     shell,
     folder,

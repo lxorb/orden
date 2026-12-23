@@ -1,16 +1,16 @@
+import { fromBase64 } from '../../platform/src/api'
+
 export const MOST_COPY = 1024 * 1024
 export function clipboardWrite(data: string): string | null {
   const split = data.indexOf(';')
   if (split < 0) return null
   const where = data.slice(0, split)
-  const payload = data.slice(split + 1)
+  const payload = data.slice(split + 1).replace(/\s/g, '')
   if (!/^[cpqs0-7]*$/.test(where) || payload === '?' || payload === '') return null
   if (payload.length > Math.ceil((MOST_COPY * 4) / 3) + 4) return null
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(payload.replace(/\s/g, ''))) return null
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(payload)) return null
   try {
-    const binary = atob(payload.replace(/\s/g, ''))
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
-    return new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+    return new TextDecoder().decode(fromBase64(payload))
   } catch {
     return null
   }

@@ -26,7 +26,7 @@ export function restoredLine(words: string): string {
 export function restoredAbove(words: string, rows: number): string {
   return `\x1b[0m\r\n${'\r\n'.repeat(Math.max(0, rows - 1))}\x1b[H${dim(words)}`
 }
-function dim(words: string): string {
+export function dim(words: string): string {
   return `\x1b[2m${words}\x1b[22m\r\n`
 }
 function readHistory(value: unknown): History | null {
@@ -35,6 +35,9 @@ function readHistory(value: unknown): History | null {
   if (!isNumber(cols) || !isNumber(rows) || !isNumber(at) || !isString(text) || !text) return null
   return { cols, rows, at, text }
 }
+const read = async (place: Place) => readHistory(await invoke<unknown>('terminal_history_read', { ...place }))
+const write = (place: Place, history: History) => invoke('terminal_history_write', { ...place, history })
+const erase = (place: Place) => invoke('terminal_history_forget', { ...place })
 const closed = new Map<string, History>()
 const KEPT_CLOSED = 12
 const turns = new Map<string, Promise<void>>()
@@ -50,23 +53,22 @@ function inTurn(key: string, run: () => Promise<unknown>): Promise<void> {
   writing(mine)
   return mine
 }
-async function lastOf({ space, key }: Place, taken: boolean): Promise<History | null> {
-  if (!key) return null
-  await turns.get(key)
-  const kept = closed.get(key)
+async function lastOf(place: Place, taken: boolean): Promise<History | null> {
+  if (!place.key) return null
+  await turns.get(place.key)
+  const kept = closed.get(place.key)
   if (kept) {
-    if (taken) keepHistory({ space, key }, kept)
+    if (taken) keepHistory(place, kept)
     return kept
   }
-  const found = await invoke<unknown>('terminal_history_read', { space, key }).catch(() => null)
-  return readHistory(found)
+  return read(place).catch(() => null)
 }
 export const historyOf = (place: Place) => lastOf(place, true)
 export const peekHistory = (place: Place) => lastOf(place, false)
 export function keepHistory(place: Place, history: History): void {
   if (!place.key) return
   closed.delete(place.key)
-  void inTurn(place.key, () => invoke('terminal_history_write', { space: place.space, key: place.key, history }))
+  void inTurn(place.key, () => write(place, history))
 }
 export function keepReopened(open: () => readonly Place[]): void {
   if (!closed.size) return
@@ -87,23 +89,22 @@ function shelve(key: string, last: History | null): void {
 export function dropHistory(place: Place, last: History | null): void {
   if (!place.key) return
   shelve(place.key, last)
-  void inTurn(place.key, () => invoke('terminal_history_forget', { space: place.space, key: place.key }))
+  void inTurn(place.key, () => erase(place))
 }
-export function shelveHistory({ space, key }: Place): void {
+export function shelveHistory(place: Place): void {
+  const { key } = place
   if (!key) return
   void inTurn(key, async () => {
-    shelve(key, closed.get(key) ?? readHistory(await invoke<unknown>('terminal_history_read', { space, key })))
-    await invoke('terminal_history_forget', { space, key })
+    shelve(key, closed.get(key) ?? (await read(place)))
+    await erase(place)
   })
 }
 export function moveHistory(from: Place, to: Place): void {
   if (!from.key || from.space === to.space) return
   void inTurn(from.key, async () => {
-    const found = readHistory(await invoke<unknown>('terminal_history_read', { space: from.space, key: from.key }))
-    if (found) {
-      await invoke('terminal_history_write', { space: to.space, key: to.key, history: found })
-    }
-    await invoke('terminal_history_forget', { space: from.space, key: from.key })
+    const found = await read(from)
+    if (found) await write(to, found)
+    await erase(from)
   })
 }
 export function forgetHistories(): void {

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { prompt } from '../../../ui-kit/src/api'
   import { DetailHead, Select, Swatches, Switch } from '../../../ui-controls/src/api'
-  import { invoke } from '../../../platform/src/api'
   import HostMark from './HostMark.svelte'
   import {
     type About,
@@ -17,7 +16,8 @@
   } from './hosts'
   import { remote } from './hosts.svelte'
 
-  const { host, onback }: { host: Host; onback: () => void } = $props()
+  const { host, onback, onconfig }: { host: Host; onback: () => void; onconfig: () => void } = $props()
+  const address = $derived(host.hostname ? said({ user: host.user, hostname: host.hostname, port: host.port }) : '')
   const about = (change: Change<About>) => void remote.keep((kept) => withAbout(kept, host.id, change))
   const NEW = '\u0000new'
   const groups = $derived(groupsOf(remote.hosts, remote.kept))
@@ -47,7 +47,7 @@
     const wanted = destinationOf(typed)
     if (!wanted) {
       problem = 'Not an address'
-      field.value = host.hostname ? said({ user: host.user, hostname: host.hostname, port: host.port }) : ''
+      field.value = address
       return
     }
     problem = ''
@@ -95,7 +95,7 @@
     {#if host.own}
       <input
         class="orden-field is-value mono"
-        value={host.hostname ? said({ user: host.user, hostname: host.hostname, port: host.port }) : ''}
+        value={address}
         aria-label="Address"
         spellcheck="false"
         autocomplete="off"
@@ -158,9 +158,7 @@
   {#if host.own}
     <button class="orden-action is-danger" onclick={() => void remove()}>Remove</button>
   {:else if remote.file}
-    <button class="orden-action" onclick={() => void invoke('remote_config_open').catch(() => undefined)}
-      >Open config</button
-    >
+    <button class="orden-action" onclick={onconfig}>Open config</button>
   {/if}
 </div>
 

@@ -38,9 +38,6 @@ async function sessionFor(tab: Tab): Promise<Session> {
   const { sessionOf } = await import('../sessions.svelte')
   return sessionOf(tab)
 }
-function running(tab: Tab): boolean {
-  return shellRunning(tab.id)
-}
 const CONNECTING = 60_000
 async function readied(session: Session, signal: AbortSignal): Promise<void> {
   const patience = session.online ? CONNECTING : STARTING
@@ -71,14 +68,14 @@ async function started(tab: Tab, signal: AbortSignal): Promise<Session> {
   if (session.ended) session.startAgain()
   else if (!session.online && session.host.isConnected) session.reconnect()
   await readied(session, signal)
-  if (signal.aborted) throw stopRefused(`${tab.shown}: typed nothing`)
+  unlessStopped(signal, `${tab.shown}: typed nothing`)
   if (session.agentBlocked() !== null) throw refusedFor(tab, session)
   await atPrompt(session.term, signal)
-  if (halted(signal)) throw stopRefused(`${tab.shown}: typed nothing`)
+  unlessStopped(signal, `${tab.shown}: typed nothing`)
   return session
 }
-function halted(signal: AbortSignal): boolean {
-  return signal.aborted
+function unlessStopped(signal: AbortSignal, words: string): void {
+  if (signal.aborted) throw stopRefused(words)
 }
 async function atPrompt(term: Session['term'], signal: AbortSignal): Promise<void> {
   const until = Date.now() + PROMPT_WAIT
@@ -93,21 +90,21 @@ function unlocked(tab: Tab): void {
   )
 }
 function about(tab: Tab) {
-  return { tab: tab.id, title: tab.shown, running: running(tab) }
+  return { tab: tab.id, title: tab.shown, running: shellRunning(tab.id) }
 }
 export async function readTerminal(call: Call): Promise<AgentAnswer> {
   const { tab } = namedTab(call, ['terminal'], 'a terminal')
   unlocked(tab)
   const most = count(call, 'lines', LINES, MOST_LINES)
-  if (isOnlineTab(tab) && !running(tab)) {
+  if (isOnlineTab(tab) && !shellRunning(tab.id)) {
     return untilStopped(call, async (stopped) => {
       const session = await sessionFor(tab)
       await readied(session, stopped)
-      if (stopped.aborted) throw stopRefused(`${tab.shown}: read nothing`)
+      unlessStopped(stopped, `${tab.shown}: read nothing`)
       return screenOf(tab, session, most)
     })
   }
-  if (!running(tab)) {
+  if (!shellRunning(tab.id)) {
     const spec = readSpec(tab.doc)
     const kept = spec?.key ? await peekHistory({ space: tab.note.home, key: spec.key }) : null
     const lines = kept ? plainOf(kept.text).replace(/\r/g, '').split('\n') : []
@@ -139,7 +136,7 @@ function screenOf(tab: Tab, session: Session, most: number): AgentAnswer {
   )
 }
 export async function terminalSelection(tab: Tab, longest: number) {
-  if (!running(tab)) return { running: false }
+  if (!shellRunning(tab.id)) return { running: false }
   const { term } = await sessionFor(tab)
   const selected = term.getSelection()
   if (!selected) return { running: true }
@@ -188,16 +185,14 @@ async function typed(call: Call, text: string, patience: number, rest: number): 
     const since = linesFrom(term)
     const sent = keyBytes(keys, term.modes.applicationCursorKeysMode)
     const bytes = text + (enter ? '\r' : '') + ('bytes' in sent ? sent.bytes : '')
-    if (stopped.aborted) throw stopRefused(`${tab.shown}: typed nothing`)
+    unlessStopped(stopped, `${tab.shown}: typed nothing`)
     if (session.agentTyped(bytes) !== null) throw refusedFor(tab, session)
     const interrupt = () => {
       if (enter) session.agentTyped('\x03')
     }
     stopped.addEventListener('abort', interrupt, { once: true })
     await quiet(term, patience, rest * 2, rest, stopped)
-    if (halted(stopped)) {
-      throw stopRefused(`${tab.shown}: ${shown}${enter ? ', then Ctrl+C' : ''}`)
-    }
+    unlessStopped(stopped, `${tab.shown}: ${shown}${enter ? ', then Ctrl+C' : ''}`)
     const read = since(MOST_LINES)
     return done(
       {

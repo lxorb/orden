@@ -19,13 +19,11 @@ export function folderName(folder: string | null): string | null {
   return nameOf(trimmed) || trimmed
 }
 export function terminalName(parts: {
-  given: string | null
   title: string | null
   program: string | null
   shell: string
   folder: string | null
 }): string {
-  if (parts.given) return parts.given
   if (parts.title) return parts.title
   const what = parts.program ?? parts.shell
   const where = folderName(parts.folder)

@@ -1,4 +1,14 @@
-import { withOrWithout, isRecord, Kept, KeptSwitch, KeptText, invoke, isDesktop } from '../../platform/src/api'
+import {
+  withOrWithout,
+  isRecord,
+  isString,
+  Kept,
+  KeptSwitch,
+  KeptText,
+  invoke,
+  isDesktop,
+  recordOf,
+} from '../../platform/src/api'
 
 export interface Shell {
   id: string
@@ -6,12 +16,7 @@ export interface Shell {
 }
 export type Way = 'app' | 'shell'
 export function waysOf(value: unknown): Record<string, Way> {
-  if (!isRecord(value)) return {}
-  const ways: Record<string, Way> = {}
-  for (const [command, way] of Object.entries(value)) {
-    if (way === 'app' || way === 'shell') ways[command] = way
-  }
-  return ways
+  return recordOf(value, (way) => way === 'app' || way === 'shell')
 }
 export const SIZES = { least: 9, most: 28, initial: 13 } as const
 function sizeOf(value: unknown): number {
@@ -24,11 +29,9 @@ export function shellName(shell: Shell): string {
 }
 function readShells(value: unknown): Shell[] {
   if (!Array.isArray(value)) return []
-  return value.flatMap((one: unknown) => {
-    if (typeof one !== 'object' || one === null) return []
-    const { id, name } = one as { id?: unknown; name?: unknown }
-    return typeof id === 'string' && typeof name === 'string' ? [{ id, name }] : []
-  })
+  return value.flatMap((one: unknown) =>
+    isRecord(one) && isString(one.id) && isString(one.name) ? [{ id: one.id, name: one.name }] : [],
+  )
 }
 class Shells {
   list = $state.raw<Shell[]>([])

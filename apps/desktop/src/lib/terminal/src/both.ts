@@ -1,6 +1,13 @@
 import type { Combination, Platform } from '../../ui-kit/src/api'
 import type { Way } from './shells.svelte'
 
+export interface Keystroke {
+  key: string
+  ctrlKey: boolean
+  metaKey: boolean
+  altKey: boolean
+  shiftKey: boolean
+}
 export type Own = 'copy' | 'paste' | 'select-all' | 'clear'
 type Reading = 'control' | 'meta' | 'count' | 'moves' | 'pages' | 'function'
 export interface Both {
@@ -73,13 +80,7 @@ const READING_SAYS: Readonly<Record<Reading, string>> = {
   pages: 'read by vim, tmux and less',
   function: 'read by mc, htop and others',
 }
-export function keysOf(event: {
-  key: string
-  ctrlKey: boolean
-  metaKey: boolean
-  altKey: boolean
-  shiftKey: boolean
-}): Combination {
+export function keysOf(event: Keystroke): Combination {
   return {
     ctrl: event.ctrlKey,
     meta: event.metaKey,
@@ -88,26 +89,15 @@ export function keysOf(event: {
     key: event.key.length === 1 ? event.key.toLowerCase() : event.key,
   }
 }
+const ELSEWHERE: Readonly<Record<string, Own>> = { c: 'copy', v: 'paste', a: 'select-all' }
+const MAC: Readonly<Record<string, Own>> = { ...ELSEWHERE, k: 'clear' }
 export function ownOf(keys: Combination, platform: Platform): Own | null {
   const only = (ctrl: boolean, shift: boolean, meta = false) =>
     keys.ctrl === ctrl && keys.shift === shift && keys.meta === meta && !keys.alt
-  if (platform === 'mac') {
-    if (!only(false, false, true)) return null
-    return keys.key === 'c'
-      ? 'copy'
-      : keys.key === 'v'
-        ? 'paste'
-        : keys.key === 'a'
-          ? 'select-all'
-          : keys.key === 'k'
-            ? 'clear'
-            : null
-  }
-  if (only(true, true))
-    return keys.key === 'c' ? 'copy' : keys.key === 'v' ? 'paste' : keys.key === 'a' ? 'select-all' : null
-  if (only(false, true) && keys.key === 'Insert') return 'paste'
-  if (platform === 'win' && only(true, false) && keys.key === 'v') return 'paste'
-  return null
+  if (platform === 'mac') return only(false, false, true) ? (MAC[keys.key] ?? null) : null
+  if (only(true, true)) return ELSEWHERE[keys.key] ?? null
+  const pastes = keys.key === 'Insert' ? only(false, true) : platform === 'win' && keys.key === 'v' && only(true, false)
+  return pastes ? 'paste' : null
 }
 export function typedByAltGr(keys: Combination, platform: Platform): boolean {
   return platform !== 'mac' && keys.ctrl && keys.alt && !keys.meta && /^[^a-z0-9 ]$/.test(keys.key)
@@ -136,18 +126,11 @@ export function bothOf(id: string, keys: Combination, platform: Platform): Both 
   const reading = own ? null : readingOf(keys, platform)
   if (!own && !reading) return null
   const locked = reading === 'control' && keys.key === 'c'
-  const initial: Way =
-    locked || own
-      ? 'shell'
-      : ON_THE_TERMINAL.has(id)
-        ? 'app'
-        : reading === 'control' || reading === 'meta' || reading === 'moves'
-          ? 'shell'
-          : 'app'
+  const typed = reading === 'control' || reading === 'meta' || reading === 'moves'
   return {
     id,
     says: own ? OWN_SAYS[own] : saysOf(reading ?? 'control', keys, platform),
-    initial,
+    initial: locked || own || (typed && !ON_THE_TERMINAL.has(id)) ? 'shell' : 'app',
     locked,
     rank: RANKS.indexOf(own ? 'own' : (reading ?? 'control')),
   }
