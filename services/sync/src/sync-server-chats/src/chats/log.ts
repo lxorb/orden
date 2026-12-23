@@ -1,7 +1,7 @@
 import type { Event, Logged, Message, Post, Who } from '@orden/chats'
 import { hiddenEvent, seenBy } from '@orden/chats/hidden'
 import { MOST_BEHIND, MOST_PAGE, TYPING_EVERY } from '@orden/chats/limits'
-import { clientFrameOf, eventOf, isWho, messageOf, type Refusal, type ServerFrame } from '@orden/chats/wire'
+import { clientFrameOf, isWho, messageOf, type Refusal, type ServerFrame } from '@orden/chats/wire'
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
   amended,
@@ -38,6 +38,20 @@ import {
   setMeta,
 } from './placing'
 import { askChat } from './ask'
+import {
+  dueBy,
+  filesHeldBy,
+  filesOf,
+  heldAs,
+  heldBy,
+  type HeldRow,
+  hold,
+  letGo,
+  nextDue,
+  postIn,
+  settle,
+  tryLater,
+} from './held'
 import { pushPost } from './push'
 import { blockedBy, blockersOf, hubIdOf, reachAs, reachByToken, type Reacher, reaching } from './reach'
 import { SCHEMA } from './schema'
@@ -68,8 +82,6 @@ const MOST_PAGE_BYTES = 4 * 1024 * 1024
 const MOST_CANDIDATES = 1000
 const FLUSH_EVERY = 1000
 const POKE_EVERY = 2000
-const RETRY_FIRST = 30_000
-const RETRY_MOST = 3_600_000
 const NAMES_FILE = `select 1 from messages m
   where m.deleted = 0
     and (json_extract(m.json, '$.preview.picture') = ?1
@@ -78,12 +90,6 @@ const NAMES_FILE = `select 1 from messages m
                         or json_extract(f.value, '$.preview') = ?1))
   limit 1`
 const REACHERS_FOR = 60_000
-function filesOfHeld(post: Pick<Post, 'files' | 'preview'>): string[] {
-  return [
-    ...(post.files ?? []).flatMap((file) => (file.preview ? [file.hash, file.preview] : [file.hash])),
-    ...(post.preview?.picture ? [post.preview.picture] : []),
-  ]
-}
 function attachedTo(socket: WebSocket): Attached | null {
   const one: unknown = socket.deserializeAttachment()
   if (!isObject(one) || !isWho(one.who) || typeof one.id !== 'string') return null
@@ -111,10 +117,8 @@ function wholeIn(value: string | null): number | null {
   if (value === null || !/^\d{1,16}$/.test(value)) return null
   return Number(value)
 }
-function scheduledPost(text: string): Post | null {
-  const post = eventOf(JSON.parse(text))
-  return post?.kind === 'post' ? post : null
-}
+const placedAt = (id: string, seq: number, at: number): Answer => ({ t: 'placed', id, seq, at })
+const refusedAs = (id: string, error: Refusal): Answer => ({ t: 'refused', id, error })
 export class ChatLog implements DurableObject {
   private ready = false
   private signInsAskedAt = 0
@@ -144,7 +148,7 @@ export class ChatLog implements DurableObject {
       return await this.revoke(headers.get('x-orden-revoked') ?? '', headers.get('x-orden-role'))
     }
     if (ask === 'held-files') {
-      return Response.json({ hashes: this.heldFilesOf(headers.get('x-orden-held-by') ?? '') })
+      return Response.json({ hashes: filesHeldBy(this.sql, headers.get('x-orden-held-by') ?? '') })
     }
     await this.askSignIns()
     if (ask === 'profile') {
@@ -205,11 +209,7 @@ export class ChatLog implements DurableObject {
       server.close(1011, 'try again')
       throw error
     }
-    this.ctx.waitUntil(
-      this.sweep().catch((error: unknown) => {
-        note(`chat ${this.chatId()} sweep`, error, null)
-      }),
-    )
+    this.ctx.waitUntil(this.sweep().catch(this.failing('sweep')))
     this.sayHere()
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
@@ -253,10 +253,7 @@ export class ChatLog implements DurableObject {
   private async hello(socket: WebSocket, me: Attached, since: number): Promise<void> {
     amend(socket, { hello: true })
     await this.reachersNow().catch(() => [])
-    const hides = await blockedBy(this.env, me).catch((error: unknown) => {
-      note(`chat ${this.chatId()} blocks`, error, null)
-      return new Set<Who>()
-    })
+    const hides = (await blockedBy(this.env, me).catch(this.failing('blocks'))) ?? new Set<Who>()
     const head = this.head()
     if (since < head && head - since > MOST_BEHIND) {
       say(socket, { t: 'behind', seq: head })
@@ -328,21 +325,15 @@ export class ChatLog implements DurableObject {
     const sql = this.sql
     const at = Date.now()
     const had = placedEvent(sql, event.id)
-    if (had) return { t: 'placed', id: had.id, seq: had.seq, at: had.at }
-    const held = this.heldAnswer(event.id)
-    if (held) return held
-    if (event.kind === 'delete' && (await this.unschedule(person.who, event.target))) {
-      return { t: 'placed', id: event.id, seq: 0, at }
-    }
+    if (had) return placedAt(had.id, had.seq, had.at)
+    const held = heldAs(sql, event.id)
+    if (held) return placedAt(held.id, 0, held.send_at)
+    if (event.kind === 'delete' && (await this.unschedule(person.who, event.target))) return placedAt(event.id, 0, at)
     const refused = admit(sql, event, person, at)
-    if (refused === 'settled') return { t: 'placed', id: event.id, seq: 0, at }
-    if (refused) return { t: 'refused', id: event.id, error: refused }
-    if (!(await this.holds(person, event))) return { t: 'refused', id: event.id, error: INVALID }
-    if (event.kind === 'schedule' && event.sendAt > at + FLUSH_EVERY) {
-      return (await this.schedule(person, event)) === 'invalid'
-        ? { t: 'refused', id: event.id, error: INVALID }
-        : { t: 'placed', id: event.id, seq: 0, at: event.sendAt }
-    }
+    if (refused === 'settled') return placedAt(event.id, 0, at)
+    if (refused) return refusedAs(event.id, refused)
+    if (!(await this.holds(person, event))) return refusedAs(event.id, INVALID)
+    if (event.kind === 'schedule' && event.sendAt > at + FLUSH_EVERY) return await this.schedule(person, event)
     const now = event.kind === 'schedule' ? event.post : event
     const answer = await this.placeNow(person, now, at, from)
     if (now.kind === 'post') await this.unschedule(person.who, now.message, now)
@@ -356,20 +347,14 @@ export class ChatLog implements DurableObject {
   ): Promise<Answer> {
     const mentions = event.kind === 'post' ? (event.mentions ?? []) : []
     if (mentions.includes('here') || mentions.includes('everyone')) {
-      await this.reachersNow().catch((error: unknown) => {
-        note(`chat ${this.chatId()} reachers`, error, null)
-      })
+      await this.reachersNow().catch(this.failing('reachers'))
     }
-    const blockers = await blockersOf(this.env, person.who).catch((error: unknown) => {
-      note(`chat ${this.chatId()} blockers`, error, null)
-      return new Set<string>()
-    })
+    const blockers = (await blockersOf(this.env, person.who).catch(this.failing('blockers'))) ?? new Set<string>()
     const placed = this.ctx.storage.transactionSync((): Answer | (ReturnType<typeof place> & { called: Who[] }) => {
       const had = placedEvent(this.sql, event.id)
-      if (had) return { t: 'placed', id: had.id, seq: had.seq, at: had.at }
+      if (had) return placedAt(had.id, had.seq, had.at)
       const blocked = event.kind === 'post' ? blockedPost(this.sql, event, person.who) : null
-      if (blocked === 'settled') return { t: 'placed', id: event.id, seq: 0, at }
-      if (blocked) return { t: 'refused', id: event.id, error: INVALID }
+      if (blocked) return blocked === 'settled' ? placedAt(event.id, 0, at) : refusedAs(event.id, blocked)
       const placed = place(this.sql, event, person, at)
       return { ...placed, called: this.noted(placed.logged, placed.effects, blockers) }
     })
@@ -377,7 +362,7 @@ export class ChatLog implements DurableObject {
     const { logged, effects, called } = placed
     this.everyone({ t: 'events', events: [logged] }, from, hiddenEvent(logged, () => true) ? blockers : undefined)
     await this.after(logged, effects, called, blockers)
-    return { t: 'placed', id: logged.id, seq: logged.seq, at: logged.at }
+    return placedAt(logged.id, logged.seq, logged.at)
   }
   private noted(logged: Logged, effects: Effects, blockers: ReadonlySet<string>): Who[] {
     this.flushSoon()
@@ -412,26 +397,19 @@ export class ChatLog implements DurableObject {
     called: readonly Who[],
     blockers: ReadonlySet<string>,
   ): Promise<void> {
-    try {
-      await this.keepFiles(effects, logged.at)
-      await this.freeFiles(effects)
-    } catch (error) {
-      note(`chat ${this.chatId()} files`, error, null)
-    }
+    await this.keepFiles(effects, logged.at)
+      .then(() => this.freeFiles(effects))
+      .catch(this.failing('files'))
     if (logged.kind === 'post') {
       await this.poke(logged, called, blockers)
-      this.ctx.waitUntil(
-        this.push(logged, effects).catch((error: unknown) => {
-          note(`chat ${this.chatId()} push`, error, null)
-        }),
-      )
+      this.ctx.waitUntil(this.push(logged, effects).catch(this.failing('push')))
     }
     await this.plan()
   }
   private async holds(person: Person, event: Event): Promise<boolean> {
     const post = event.kind === 'schedule' ? event.post : event
     if (post.kind !== 'post' && post.kind !== 'edit') return true
-    const hashes = [...new Set(filesOfHeld(post))]
+    const hashes = [...new Set(filesOf(post))]
     if (hashes.length && person.guest) return false
     const held = await among(
       this.env,
@@ -441,164 +419,57 @@ export class ChatLog implements DurableObject {
     )
     return held.length === hashes.length
   }
-  private heldFilesOf(who: string): string[] {
-    const rows = this.sql.exec<{ post: string }>('select post from scheduled where author = ?', who)
-    return rows.toArray().flatMap((row) => filesOfHeld(JSON.parse(row.post) as Post))
-  }
   private async heldNoMore(who: Who, hashes: readonly string[]): Promise<void> {
     if (!hashes.length || who.startsWith('guest:')) return
-    await noteUnusedBy(this.env, hubIdOf(who), hashes, Date.now())
-      .run()
-      .catch((error: unknown) => {
-        note(`chat ${this.chatId()} held`, error, null)
-      })
+    await noteUnusedBy(this.env, hubIdOf(who), hashes, Date.now()).run().catch(this.failing('held'))
   }
-  private heldAnswer(id: string): Answer | null {
-    const row = this.sql.exec<{ send_at: number }>('select send_at from scheduled where id = ?', id).toArray()[0]
-    return row ? { t: 'placed', id, seq: 0, at: row.send_at } : null
-  }
-  private async schedule(
-    person: Person,
-    event: Extract<Event, { kind: 'schedule' }>,
-  ): Promise<'settled' | 'invalid' | null> {
-    const sql = this.sql
-    const before = sql
-      .exec<{ post: string }>(
-        'select post from scheduled where message = ? and author = ?',
-        event.post.message,
-        person.who,
-      )
-      .toArray()
-      .flatMap((row) => filesOfHeld(JSON.parse(row.post) as Post))
-    const blocked = this.ctx.storage.transactionSync(() => {
-      const blocked = blockedPost(sql, event.post, person.who)
-      if (blocked) return blocked
-      sql.exec(
-        `delete from scheduled_tries where id in (
-           select id from scheduled where message = ? and author = ?
-         )`,
-        event.post.message,
-        person.who,
-      )
-      sql.exec('delete from scheduled where message = ? and author = ?', event.post.message, person.who)
-      sql.exec(
-        `insert into scheduled (id, message, author, device, send_at, post)
-         values (?, ?, ?, ?, ?, ?)`,
-        event.id,
-        event.post.message,
-        person.who,
-        person.device ?? null,
-        event.sendAt,
-        JSON.stringify(event.post),
-      )
-      return null
-    })
-    if (blocked) return blocked
-    const still = new Set(filesOfHeld(event.post))
-    await this.heldNoMore(
-      person.who,
-      before.filter((hash) => !still.has(hash)),
+  private async schedule(person: Person, event: Extract<Event, { kind: 'schedule' }>): Promise<Answer> {
+    const freed = this.ctx.storage.transactionSync(
+      () => blockedPost(this.sql, event.post, person.who) ?? hold(this.sql, person, event),
     )
-    await this.plan()
-    return null
+    if (freed === 'invalid') return refusedAs(event.id, freed)
+    if (freed !== 'settled') {
+      await this.heldNoMore(person.who, freed)
+      await this.plan()
+    }
+    return placedAt(event.id, 0, event.sendAt)
   }
   private async unschedule(who: Who, message: string, still?: Post): Promise<boolean> {
-    const row = this.sql
-      .exec<{ id: string; post: string }>(
-        'select id, post from scheduled where message = ? and author = ?',
-        message,
-        who,
-      )
-      .toArray()[0]
-    if (row) {
-      this.sql.exec('delete from scheduled where id = ?', row.id)
-      this.sql.exec('delete from scheduled_tries where id = ?', row.id)
-      if (!still) withdraw(this.sql, message, who)
-      const kept = new Set(still ? filesOfHeld(still) : [])
-      await this.heldNoMore(
-        who,
-        filesOfHeld(JSON.parse(row.post) as Post).filter((hash) => !kept.has(hash)),
-      )
-    }
-    return row !== undefined
+    const freed = letGo(this.sql, who, message, still)
+    if (!freed) return false
+    if (!still) withdraw(this.sql, message, who)
+    await this.heldNoMore(who, freed)
+    return true
   }
   private scheduledOf(who: Who) {
-    return this.sql
-      .exec<{ id: string; send_at: number; post: string; refused: string | null }>(
-        'select id, send_at, post, refused from scheduled where author = ? order by send_at',
-        who,
-      )
-      .toArray()
-      .flatMap((one) => {
-        const post = scheduledPost(one.post)
-        if (!post) return []
-        return [{ id: one.id, sendAt: one.send_at, post, ...(one.refused ? { refused: one.refused as Refusal } : {}) }]
-      })
+    return heldBy(this.sql, who).flatMap((one) => {
+      const post = postIn(one)
+      if (!post) return []
+      return [{ id: one.id, sendAt: one.send_at, post, ...(one.refused ? { refused: one.refused as Refusal } : {}) }]
+    })
   }
   private async placeDue(now: number): Promise<void> {
     const chat = this.chatId()
     if (!chat) return
-    const due = this.sql
-      .exec<{ id: string; author: string; device: string | null; post: string }>(
-        `select s.id, s.author, s.device, s.post from scheduled s
-          left join scheduled_tries t on t.id = s.id
-          where s.send_at <= ? and s.refused is null and coalesce(t.next_at, 0) <= ?
-          order by s.send_at limit 50`,
-        now,
-        now,
-      )
-      .toArray()
-    for (const one of due) {
+    for (const one of dueBy(this.sql, now)) {
       try {
         await this.placeOne(chat, one, now)
       } catch (error) {
-        note(`chat ${chat} scheduled`, error, null)
-        const tries =
-          (this.sql.exec<{ tries: number }>('select tries from scheduled_tries where id = ?', one.id).toArray()[0]
-            ?.tries ?? 0) + 1
-        this.sql.exec(
-          `insert into scheduled_tries (id, tries, next_at) values (?, ?, ?)
-           on conflict (id) do update set tries = excluded.tries, next_at = excluded.next_at`,
-          one.id,
-          tries,
-          now + Math.min(RETRY_FIRST * 2 ** (tries - 1), RETRY_MOST),
-        )
+        this.failing('scheduled')(error)
+        tryLater(this.sql, one.id, now)
       }
     }
   }
-  private async placeOne(
-    chat: string,
-    one: { id: string; author: string; device: string | null; post: string },
-    now: number,
-  ): Promise<void> {
+  private async placeOne(chat: string, one: HeldRow, now: number): Promise<void> {
     const who = one.author as Who
     const id = hubIdOf(who)
     const guest = who.startsWith('guest:')
     const reached = await reachAs(this.env, { id, guest }, chat)
-    const post = scheduledPost(one.post)
+    const post = postIn(one)
     if (!post) throw new Error(`scheduled post ${one.id} does not read as a post, so it waits unplaced`)
-    const answer = reached
-      ? await this.take(
-          { who, id, guest, role: reached.role, ...(one.device ? { device: one.device } : {}) },
-          post,
-          null,
-        )
-      : ({ t: 'refused', id: post.id, error: ROLE } as const)
-    this.sql.exec('delete from scheduled where id = ?', one.id)
-    this.sql.exec('delete from scheduled_tries where id = ?', one.id)
-    if (answer.t === 'refused') {
-      this.sql.exec(
-        `insert into scheduled (id, message, author, device, send_at, post, refused)
-         values (?, ?, ?, ?, ?, ?, ?)`,
-        one.id,
-        post.message,
-        who,
-        one.device,
-        now,
-        one.post,
-        answer.error,
-      )
-    }
+    const author = reached && { who, id, guest, role: reached.role, ...(one.device ? { device: one.device } : {}) }
+    const answer = author ? await this.take(author, post, null) : refusedAs(post.id, ROLE)
+    settle(this.sql, one, now, answer.t === 'refused' ? answer.error : null)
   }
   private head(): number {
     return this.sql.exec<{ seq: number | null }>('select max(seq) as seq from events').one().seq ?? 0
@@ -766,6 +637,12 @@ export class ChatLog implements DurableObject {
   private chatId(): string | null {
     return readMeta(this.sql, 'chat')
   }
+  private failing(what: string): (error: unknown) => undefined {
+    return (error) => {
+      note(`chat ${this.chatId()} ${what}`, error, null)
+      return undefined
+    }
+  }
   private flushSoon(): void {
     const sql = this.sql
     if (readMeta(sql, 'flush_at') !== null) return
@@ -864,13 +741,8 @@ export class ChatLog implements DurableObject {
     )
   }
   private async poke(logged: Logged, called: readonly Who[], blockers: ReadonlySet<string>): Promise<void> {
-    let reachers: Reacher[]
-    try {
-      reachers = await this.reachersNow()
-    } catch (error) {
-      note(`chat ${this.chatId()} reachers`, error, null)
-      return
-    }
+    const reachers = await this.reachersNow().catch(this.failing('reachers'))
+    if (!reachers) return
     const open = new Set(this.here().map(hubIdOf))
     const named = new Set(called.map(hubIdOf))
     const now = Date.now()
@@ -925,44 +797,28 @@ export class ChatLog implements DurableObject {
     await this.askSignIns()
     const now = Date.now()
     const flushAt = Number(readMeta(this.sql, 'flush_at') ?? Number.NaN)
-    try {
-      if (flushAt <= now) await this.flush()
-    } catch (error) {
-      note(`chat ${this.chatId()} flush`, error, null)
-    }
-    try {
-      const owed = this.sql
-        .exec<{ id: string }>('select id from pokes where seq is not null and sent_at <= ?', now - POKE_EVERY)
-        .toArray()
-      await this.sendPokes(
-        owed.map((one) => one.id),
-        now,
-      )
-    } catch (error) {
-      note(`chat ${this.chatId()} pokes`, error, null)
-    }
-    try {
-      await this.placeDue(now)
-    } catch (error) {
-      note(`chat ${this.chatId()} scheduled`, error, null)
-    }
+    if (flushAt <= now) await this.flush().catch(this.failing('flush'))
+    await this.sendOwedPokes(now).catch(this.failing('pokes'))
+    await this.placeDue(now).catch(this.failing('scheduled'))
     await this.plan()
+  }
+  private async sendOwedPokes(now: number): Promise<void> {
+    const owed = this.sql
+      .exec<{ id: string }>('select id from pokes where seq is not null and sent_at <= ?', now - POKE_EVERY)
+      .toArray()
+    await this.sendPokes(
+      owed.map((one) => one.id),
+      now,
+    )
   }
   private async plan(): Promise<void> {
     const sql = this.sql
     const flushAt = readMeta(sql, 'flush_at')
     const poke = sql.exec<{ at: number | null }>('select min(sent_at) as at from pokes where seq is not null').one().at
-    const scheduled = sql
-      .exec<{ at: number | null }>(
-        `select min(max(s.send_at, coalesce(t.next_at, 0))) as at from scheduled s
-          left join scheduled_tries t on t.id = s.id
-          where s.refused is null`,
-      )
-      .one().at
     const times = [
       flushAt === null ? null : Number(flushAt),
       poke === null ? null : poke + POKE_EVERY,
-      scheduled,
+      nextDue(sql),
     ].filter((one): one is number => one !== null && Number.isFinite(one))
     if (!times.length) {
       await this.ctx.storage.deleteAlarm()

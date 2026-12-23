@@ -3,6 +3,7 @@ import type { Event, FileRef, Logged, Mention, Message, Meta, Post, Preview, Rol
 import { BURST_POSTS, BURST_SECONDS, EVENTS_A_MINUTE } from '@orden/chats/limits'
 import { fileNameOf } from '@orden/chats/file-name'
 import type { Refusal } from '@orden/chats/wire'
+import { heldByOther } from './held'
 
 export const INVALID: Refusal = 'invalid'
 export const ROLE: Refusal = 'role'
@@ -151,12 +152,7 @@ export function blockedPost(sql: SqlStorage, post: Post, who: Who): 'settled' | 
     )
     .toArray()[0]
   if (placed) return placed.author === who && samePost(JSON.parse(placed.body) as Post, post) ? 'settled' : 'invalid'
-  return heldFor(sql, post.message, who) === 'other' ? 'invalid' : null
-}
-function heldFor(sql: SqlStorage, message: string, who: Who): 'mine' | 'other' | null {
-  const row = sql.exec<{ author: string }>('select author from scheduled where message = ?', message).toArray()[0]
-  if (!row) return null
-  return row.author === who ? 'mine' : 'other'
+  return heldByOther(sql, post.message, who) ? 'invalid' : null
 }
 export function placedEvent(sql: SqlStorage, id: string): Logged | null {
   const row = sql.exec<EventRow>('select * from events where id = ?', id).toArray()[0]
@@ -167,15 +163,13 @@ export function place(
   event: Exclude<Event, { kind: 'schedule' }>,
   asker: Asker,
   at: number,
-  madeAt?: number,
 ): { logged: Logged; effects: Effects } {
   const target = targetOf(event)
   const before = target === null ? null : messageIn(sql, target)
-  const written = madeAt !== undefined && madeAt < at - 60_000 ? madeAt : null
   const { seq } = sql
     .exec<{ seq: number }>(
-      `insert into events (id, kind, target, message, parent, author, device, at, made_at, body)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning seq`,
+      `insert into events (id, kind, target, message, parent, author, device, at, body)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning seq`,
       event.id,
       event.kind,
       target,
@@ -184,13 +178,11 @@ export function place(
       asker.who,
       asker.device ?? null,
       at,
-      written,
       JSON.stringify(event),
     )
     .one()
   const logged: Logged = { ...event, seq, at, author: asker.who }
   if (asker.device) logged.device = asker.device
-  if (written !== null) logged.madeAt = written
   if (event.kind === 'meta') {
     if (event.topic !== undefined) setMeta(sql, 'topic', event.topic)
     if (event.posting !== undefined) setMeta(sql, 'posting', event.posting)
