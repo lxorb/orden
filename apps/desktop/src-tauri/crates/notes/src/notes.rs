@@ -14,9 +14,10 @@ pub mod icloud;
 use orden_base::carry::{copy_whole, into_itself, move_whole, rename_new, respell};
 use orden_base::clock;
 use orden_base::paths::{
-    at_most, at_most_stamped, below, cannot, chosen, claimed_as, copy_held, drop_held, in_spaces,
-    is_pdf, made, made_new, move_held, move_paper, named_for_every_machine, openable, opened_file,
-    opened_to_pour, paper_in_the_way, pour_into, same_entry, spaces_dir, write_in_place,
+    at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
+    drop_held, in_spaces, is_pdf, made, made_new, move_held, move_paper, named_for_every_machine,
+    openable, opened_file, opened_to_pour, paper_in_the_way, pour_into, same_entry, spaces_dir,
+    write_in_place,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -443,7 +444,7 @@ pub async fn delete_note(
 ) -> Result<Wrote<()>, String> {
     trees_of(&app, &[&path])
         .held_off(move || -> Result<Wrote<()>, String> {
-            deleted(&in_spaces(&app, &path)?, was.as_ref())
+            deleted(&below_spaces(&app, &path)?, was.as_ref())
         })
         .await
 }
@@ -481,8 +482,8 @@ pub async fn rename_note(
 ) -> Result<(), String> {
     trees_of(&app, &[&from, &to])
         .held_off(move || -> Result<(), String> {
-            let source = in_spaces(&app, &from)?;
-            let target = in_spaces(&app, &to)?;
+            let source = below_spaces(&app, &from)?;
+            let target = below_spaces(&app, &to)?;
             renamed_as(
                 &source,
                 &target,
@@ -540,7 +541,7 @@ pub async fn copy_path(app: AppHandle, from: String, to: String) -> Result<(), S
     trees_of(&app, &[&from, &to])
         .held_off(move || -> Result<(), String> {
             let source = in_spaces(&app, &from)?;
-            let target = in_spaces(&app, &to)?;
+            let target = below_spaces(&app, &to)?;
             copied(&source, &target)
         })
         .await
@@ -595,7 +596,7 @@ pub(crate) fn folder_made(target: &Path) -> Result<(), String> {
 #[tauri::command]
 pub async fn delete_folder(app: AppHandle, path: String) -> Result<(), String> {
     let (trees, base) = (trees_of(&app, &[&path]), spaces_dir(&app)?);
-    let target = move || orden_base::paths::below_spaces(&app, &path);
+    let target = move || below_spaces(&app, &path);
     crate::trash::folder_deleted(trees, base, target).await
 }
 #[tauri::command]
@@ -603,9 +604,7 @@ pub async fn remove_empty_folder(
     app: AppHandle,
     path: String,
 ) -> Result<Option<&'static str>, String> {
-    trees_of(&app, &[&path])
-        .held_off(move || emptied(&orden_base::paths::below_spaces(&app, &path)?))
-        .await
+    trees_of(&app, &[&path]).held_off(move || emptied(&below_spaces(&app, &path)?)).await
 }
 pub(crate) fn emptied(target: &Path) -> Result<Option<&'static str>, String> {
     match fs::remove_dir(target) {

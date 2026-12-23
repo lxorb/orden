@@ -13,8 +13,8 @@ use orden_base::clock;
 use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
-    below, cannot, folded, free_spot, in_spaces, is_reserved, made, move_held, move_paper,
-    not_thrown_away, rejoins_highlights, restore_held, spaces_dir, stays_in_space,
+    below, below_spaces, cannot, folded, free_spot, in_spaces, is_reserved, made, move_held,
+    move_paper, not_thrown_away, rejoins_highlights, restore_held, spaces_dir, stays_in_space,
     write_atomically, HIGHLIGHTS, TRASH,
 };
 use orden_base::trees::{trees_of, Trees};
@@ -54,7 +54,8 @@ pub async fn trash_item(
     }
     trees_of(&app, &[&path])
         .held_off(move || -> Result<Wrote<TrashEntry>, String> {
-            let source = in_spaces(&app, &path)?;
+            let place = if kind == "space" { in_spaces } else { below_spaces };
+            let source = place(&app, &path)?;
             let (alone, arrived) = (alone == Some(true), arrived == Some(true));
             binned(&spaces_dir(&app)?, &source, kind, alone, arrived, was.as_ref(), held)
         })

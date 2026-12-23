@@ -144,7 +144,7 @@ async function paperFree(source: string, target: string, hold = false) {
 }
 async function copyPath(from: string, to: string) {
   const source = normalise(from)
-  const target = normalise(to)
+  const target = inASpace(to)
   named(target)
   if (await held(target)) throw new Error(TAKEN)
   await paperFree(source, target)
@@ -170,6 +170,11 @@ async function taken(path: string): Promise<boolean> {
 async function pairedTaken(path: string): Promise<boolean> {
   const pair = holderOf(path) ?? (isPages(path) ? paperOf(path) : null)
   return pair !== null && (await held(pair))
+}
+export function inASpace(path: string): string {
+  const at = normalise(path)
+  if (at === spaceOf(at)) throw new Error(`${path} is not in a space`)
+  return at
 }
 function deletable(path: string): string {
   const source = normalise(path)
@@ -399,7 +404,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   },
   async rename_note({ from, to, hold, alone, arrived, raw }) {
     if (arrived !== true && basename(normalise(from)) !== basename(normalise(to))) named(to)
-    await renameNote(from, to, hold === true, alone === true, raw === true)
+    await renameNote(inASpace(from), inASpace(to), hold === true, alone === true, raw === true)
   },
   copy_path: ({ from, to }) => copyPath(from, to),
   async create_folder({ path, arrived }) {
@@ -411,9 +416,9 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     return normalise(`${parent(normalise(path))}/${name}`)
   },
   async delete_folder({ path }) {
-    await rowsAt(path).remove(normalise(path))
+    await rowsAt(path).remove(inASpace(path))
   },
-  remove_empty_folder: async ({ path }) => ((await rowsAt(path).remove(normalise(path), true)) ? null : 'filled'),
+  remove_empty_folder: async ({ path }) => ((await rowsAt(path).remove(inASpace(path), true)) ? null : 'filled'),
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
   path_exists: there,
   file_there: there,
@@ -456,7 +461,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const asked = askedOf(path, was)
     const seen = asked && (await seenAt(path, asked))
     if (seen === 'changed') return seen
-    return trashItem(path, kind, alone === true, arrived === true, seen)
+    return trashItem(kind === 'space' ? path : inASpace(path), kind, alone === true, arrived === true, seen)
   },
   trash_words: ({ path, content }) => {
     const source = deletable(path)

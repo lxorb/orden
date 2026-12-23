@@ -270,6 +270,21 @@ describe('spaces', () => {
     await webInvoke('rename_space', { from: '/Notes', name: 'Ideas' })
     expect([await restore(old.id), await restore(now.id)]).toEqual(['/Notes/Old.md', '/Ideas/New.md'])
   })
+  test('are refused, and so is a place in none, by every command for a note or a folder (lxorb/orden-issues#2552)', async () => {
+    await write('/Notes/Notes.md', 'home')
+    await write('/Notes/Work/Plan.md', 'ship it')
+    const before = await held()
+    for (const refused of [
+      () => rename('/Notes', '/Overview'),
+      () => rename('/Notes/Work', '/Work'),
+      () => copy('/Notes/Work', '/Work'),
+      () => webInvoke('delete_folder', { path: '/Notes' }),
+      () => webInvoke('remove_empty_folder', { path: '/Notes' }),
+      () => trash('/Notes', 'folder'),
+    ])
+      await expect(refused()).rejects.toThrow('is not in a space')
+    expect(await held()).toEqual(before)
+  })
 })
 describe('the trash', () => {
   test('gives nothing back that was deleted for good', async () => {
@@ -517,9 +532,9 @@ describe('a note kept away', () => {
   test('is fetched once before it is read, copied, written over, moved to another space or deleted, and offline each is refused', async () => {
     const acts: [string, () => Promise<unknown>][] = [
       ['read', () => read('/Notes/Plan.md')],
-      ['copy', () => copy('/Notes', '/Copied')],
+      ['copy', () => copy('/Notes', '/Work/Copied')],
       ['write', () => write('/Notes/Plan.md', 'Ship Friday')],
-      ['delete', () => trash('/Notes', 'folder')],
+      ['delete', () => trash('/Notes/Plan.md')],
     ]
     await write('/Notes/Idea.md', 'idea')
     for (const [name, act] of [...acts, ['move', () => rename('/Notes/Plan.md', '/Work/Plan.md')] as const]) {
