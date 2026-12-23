@@ -64,7 +64,7 @@ export async function readPdf(call: Call): Promise<AgentAnswer> {
     const pages: { page: number; text: string }[] = []
     let characters = 0
     let truncated = false
-    const kept = new Map((await paperText(path, undefined, held.hash))?.pages ?? [])
+    const kept = new Map((await paperText(path, held.hash))?.pages ?? [])
     for (const page of pagesAsked(maybe(call, 'pages'), count)) {
       const text = kept.get(page) ?? (await runsOn(held.doc, page)).map((run) => run.str).join('')
       if (characters + text.length > MOST_CHARACTERS) {

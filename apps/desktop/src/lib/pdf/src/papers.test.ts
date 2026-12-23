@@ -1,18 +1,18 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { Matcher } from '@orden/scan/search/match'
+import { parseQuery } from '@orden/scan/search/query'
+import type { PaperText } from './text-cache'
 
 const store = vi.hoisted(() => ({
   records: new Map<string, string>(),
-  reads: 0,
   reading: null as ((path: string) => void) | null,
 }))
-vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
-  platform: () => 'linux',
+vi.mock('../../platform/src/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     const at = args.path as string
     switch (command) {
       case 'read_paper_text': {
-        store.reads += 1
         const content = store.records.get(at) ?? ''
         store.reading?.(at)
         return Promise.resolve(content)
@@ -30,397 +30,171 @@ vi.mock('../../platform/src/tauri', () => ({
     }
   },
 }))
-const {
-  forgetPapers,
-  paperGone,
-  paperMoved,
-  paperOpened,
-  paperRead,
-  papersFor,
-  papersHeld,
-  papersListed,
-  papersRead,
-  searchPapers,
-  writePapers,
-} = await import('./papers')
-const { Matcher } = await import('@orden/scan/search/match')
-const { parseQuery } = await import('@orden/scan/search/query')
-const { shownName } = await import('@orden/markdown/note-name')
 const ROOT = '/space'
-const page = (text: string) => text.split(' ')
-const found = (source: string, excluded: readonly string[] = [], root = ROOT) =>
-  searchPapers(root, new Matcher(parseQuery(source)), 20, excluded)
-beforeEach(() => {
-  forgetPapers()
+const INK = `${ROOT}/papers/Ink.pdf`
+const NOTE = `${ROOT}/Lecture.pages`
+const LECTURE = `${ROOT}/Lecture.pages.pdf`
+let index: typeof import('./papers')
+async function restarted() {
+  vi.resetModules()
+  index = await import('./papers')
+}
+const found = (source: string, excluded: readonly string[] = [], root = ROOT, limit = 20) =>
+  index.searchPapers(root, new Matcher(parseQuery(source)), limit, excluded)
+const paths = (source: string, root = ROOT) => found(source, [], root).map((hit) => hit.path)
+const list = (files: Record<string, number>, root = ROOT) => index.papersListed(root, new Map(Object.entries(files)))
+const wordsOf = (path: string, modified: number, pages: [number, string][]): PaperText => ({
+  path,
+  hash: 'h',
+  modified,
+  pages,
+  characters: pages.reduce((sum, [, text]) => sum + text.length, 0),
+})
+async function read(pages: Record<string, [number, string][]>, root = ROOT) {
+  await list(Object.fromEntries(Object.keys(pages).map((path) => [path, 1])), root)
+  for (const paper of index.papersUnread(root)) {
+    await index.paperRead(paper, wordsOf(paper.path, 1, pages[paper.path] ?? []))
+  }
+}
+beforeEach(async () => {
   store.records.clear()
-  store.reads = 0
   store.reading = null
+  await restarted()
 })
-afterEach(() => {
-  forgetPapers()
-})
-describe('a paper that has been read', () => {
-  beforeEach(() => {
-    paperRead(`${ROOT}/papers/Ink.pdf`, 1, page('a study of ink on paper and its wear'))
-    paperRead(`${ROOT}/papers/Ink.pdf`, 4, page('the kestrel hangs on the wind above the field'))
+describe('a search in the papers of a space', () => {
+  beforeEach(() =>
+    read({
+      [INK]: [
+        [1, 'a study of ink on paper, ink and its wear'],
+        [2, '  '],
+        [4, 'the kestrel hangs on the wind above the field'],
+      ],
+      [LECTURE]: [[1, 'entropy of a closed system']],
+    }),
+  )
+  test('answers once for each page with the words, in the order of the pages', () => {
+    expect(found('ink').map((hit) => hit.page)).toEqual([1])
+    expect(found('file:Ink').map((hit) => hit.page)).toEqual([1, 4])
+    expect(found('kestrel -wind')).toEqual([])
+    expect(found('file:Ink', [], ROOT, 1)).toHaveLength(1)
   })
-  test('answers a query about its words', () => {
-    const hits = found('kestrel')
-    expect(hits).toHaveLength(1)
-    expect(hits[0]?.page).toBe(4)
-    expect(hits[0]?.name).toBe('Ink.pdf')
-    expect(hits[0]?.path).toBe(`${ROOT}/papers/Ink.pdf`)
-  })
-  test('and the row is the words around the match, with the match in it', () => {
+  test('shows the words around the match, with the match marked in them', () => {
     const [hit] = found('kestrel')
     const range = hit?.ranges[0]
-    expect(hit?.text).toContain('kestrel')
+    expect(hit).toMatchObject({ path: INK, name: 'Ink.pdf', page: 4 })
     expect(hit?.text.slice(range?.from, range?.to)).toBe('kestrel')
   })
-  test('and answers once per page rather than once per word', () => {
-    paperRead(`${ROOT}/papers/Ink.pdf`, 7, page('ink ink ink ink ink'))
-    expect(found('ink').map((hit) => hit.page)).toEqual([1, 7])
+  test('names the paper of a notebook as its note', () => {
+    expect(found('entropy')[0]?.name).toBe('Lecture.pages')
   })
-  test('and the paper a notebook holds is named as the note is (#400)', () => {
-    paperRead(`${ROOT}/papers/Kestrel study.pages.pdf`, 1, page('a kestrel study'))
-    const [hit] = found('study').filter((one) => one.path.endsWith('.pages.pdf'))
-    expect(hit?.name).toBe('Kestrel study.pages')
-    expect(shownName(hit?.name ?? '')).toBe('Kestrel study')
-    expect(hit?.page).toBe(1)
-  })
-  test('and its pages come in the order they are in the paper', () => {
-    paperRead(`${ROOT}/papers/Ink.pdf`, 2, page('wind again'))
-    expect(found('wind').map((hit) => hit.page)).toEqual([2, 4])
-  })
-  test('and a run is not joined to the next into a word neither says', () => {
-    paperRead(`${ROOT}/papers/Odd.pdf`, 1, ['some', 'thing'])
-    expect(found('something')).toEqual([])
-    expect(found('some thing')).toHaveLength(1)
-  })
-  test('and the operators mean what they mean in a note', () => {
-    expect(found('file:Ink').map((hit) => hit.page)).toEqual([1, 4])
-    expect(found('path:papers').length).toBeGreaterThan(0)
-    expect(found('kestrel -wind')).toEqual([])
-  })
-  test('and a paper the space leaves out answers nothing', () => {
+  test('leaves out what the space leaves out, and what another space holds', () => {
     expect(found('kestrel', ['papers'])).toEqual([])
     expect(found('kestrel', ['papers/Ink.pdf'])).toEqual([])
     expect(found('kestrel', ['paper'])).toHaveLength(1)
-  })
-  test('and a paper in another space is not this space s to answer', () => {
-    paperRead('/elsewhere/Other.pdf', 1, page('kestrel again'))
-    expect(found('kestrel').map((hit) => hit.path)).toEqual([`${ROOT}/papers/Ink.pdf`])
-  })
-  test('and one that has gone answers nothing', () => {
-    paperGone(`${ROOT}/papers/Ink.pdf`)
-    expect(found('kestrel')).toEqual([])
-    expect(papersRead()).toBe(0)
+    expect(found('kestrel', [], '/spa')).toEqual([])
   })
 })
-describe('a space where nothing has been read', () => {
-  test('answers nothing, and costs nothing to ask', () => {
-    expect(found('kestrel')).toEqual([])
-    expect(papersRead()).toBe(0)
+describe('the words of a paper after a restart', () => {
+  beforeEach(async () => {
+    await read({ [INK]: [[3, 'a study of ink']] })
+    await restarted()
   })
-  test('and a page with no words in it is not an answer', () => {
-    paperRead(`${ROOT}/Blank.pdf`, 1, ['', '  '])
-    expect(found('anything')).toEqual([])
+  test('answer before the files are listed, and after a list with the same file', async () => {
+    await index.papersFor(ROOT)
+    expect(paths('ink')).toEqual([INK])
+    await list({ [INK]: 1 })
+    expect(paths('ink')).toEqual([INK])
+    expect([...index.papersUnread(ROOT)]).toEqual([])
+  })
+  test('answer no more once the list says the file was written since, however the two cross', async () => {
+    await index.papersFor(ROOT)
+    await list({ [INK]: 2 })
+    expect(paths('ink')).toEqual([])
+    await restarted()
+    await list({ [INK]: 2 })
+    await index.papersFor(ROOT)
+    expect(paths('ink')).toEqual([])
+    await restarted()
+    store.reading = () => {
+      store.reading = null
+      void list({ [INK]: 2 })
+    }
+    await index.papersFor(ROOT)
+    expect(paths('ink')).toEqual([])
+    expect([...index.papersUnread(ROOT)].map((one) => one.path)).toEqual([INK])
+  })
+  test('are forgotten once the list has the file no more, those of another space stay', async () => {
+    await read({ '/other/Talk.pdf': [[1, 'ink again']] }, '/other')
+    await list({})
+    expect([...store.records.keys()]).toEqual(['/other/Talk.pdf'])
+    expect(paths('ink', '/other')).toEqual(['/other/Talk.pdf'])
+  })
+  test('answer in the space shown though the papers of another fill the memory', async () => {
+    const full = 'x'.repeat(1_900_000)
+    await read({ '/other/A.pdf': [[1, full]], '/other/B.pdf': [[1, full]], '/other/C.pdf': [[1, full]] }, '/other')
+    await index.papersFor(ROOT)
+    expect(paths('ink')).toEqual([INK])
   })
 })
-describe('a paper read in an earlier sitting', () => {
-  const PAPER = `${ROOT}/papers/Ink.pdf`
-  const listed = (modified: number) => new Map([[PAPER, modified]])
-  const readBack = async (modified: number) => {
-    papersListed(ROOT, listed(modified))
-    await papersFor(ROOT)
-  }
-  test('is written down and answers again after everything is forgotten', async () => {
-    paperOpened(PAPER, 'abc', 10)
-    paperRead(PAPER, 3, page('a study of ink on paper and its wear'))
-    await writePapers()
-    forgetPapers()
-    expect(found('ink')).toEqual([])
-    await readBack(10)
-    const hits = found('ink')
-    expect(hits).toHaveLength(1)
-    expect(hits[0]?.page).toBe(3)
-    expect(papersHeld().papers).toBe(1)
+describe('a paper moved or deleted', () => {
+  const WEEK = `${ROOT}/Week`
+  const pages: [number, string][] = [[1, 'entropy of a closed system']]
+  test.each([
+    ['renamed with its note', NOTE, `${ROOT}/Physics.pages`, `${ROOT}/Physics.pages.pdf`, ROOT],
+    ['moved to another space', NOTE, '/other/Lecture.pages', '/other/Lecture.pages.pdf', '/other'],
+    ['in a space renamed', ROOT, '/renamed', '/renamed/Lecture.pages.pdf', '/renamed'],
+  ])('%s is found where it went, at once and after a restart', async (_how, from, to, there, root) => {
+    await read({ [LECTURE]: pages })
+    index.paperMoved(from, to)
+    expect(paths('entropy', root)).toEqual([there])
+    await vi.waitFor(() => expect([...store.records.keys()]).toEqual([there]))
+    await restarted()
+    index.paperMoved(there, `${there}.pdf`)
+    await index.papersFor(root)
+    await vi.waitFor(() => expect(store.records.size).toBe(1))
+    await restarted()
+    await index.papersFor(root)
+    expect(paths('entropy', root)).toEqual([`${there}.pdf`])
   })
-  test('is read back once per space however often a search asks', async () => {
-    paperOpened(PAPER, 'abc', 10)
-    paperRead(PAPER, 1, page('ink again'))
-    await writePapers()
-    forgetPapers()
-    await readBack(10)
-    store.reads = 0
-    await papersFor(ROOT)
-    await papersFor(ROOT)
-    expect(store.reads).toBe(0)
-    expect(papersHeld().papers).toBe(1)
-  })
-  test('is not trusted when the file has been written since', async () => {
-    paperOpened(PAPER, 'abc', 10)
-    paperRead(PAPER, 1, page('ink as it was'))
-    await writePapers()
-    forgetPapers()
-    await readBack(11)
-    expect(found('ink')).toEqual([])
-  })
-  test('and a paper whose bytes are now something else loses the words that were its', () => {
-    paperOpened(PAPER, 'abc', 10)
-    paperRead(PAPER, 1, page('ink as it was'))
-    expect(found('ink')).toHaveLength(1)
-    paperOpened(PAPER, 'def', 12)
-    expect(found('ink')).toEqual([])
-  })
-  test('and a paper nobody has named is held for the sitting and written nowhere', async () => {
-    paperRead(PAPER, 1, page('ink from nowhere'))
-    await writePapers()
-    expect(found('ink')).toHaveLength(1)
-    expect(store.records.size).toBe(0)
-  })
-  test('and one that has gone takes its words out of the store as well', async () => {
-    paperOpened(PAPER, 'abc', 10)
-    paperRead(PAPER, 1, page('ink'))
-    await writePapers()
-    expect(store.records.size).toBe(1)
-    paperGone(PAPER)
+  test.each([
+    ['with its note', LECTURE, NOTE],
+    ['with its folder', `${WEEK}/Ink.pdf`, WEEK],
+  ])('deleted %s is found no more, and its words are gone from the store', async (_how, path, gone) => {
+    await read({ [path]: pages })
+    index.paperGone(gone)
+    expect(found('entropy')).toEqual([])
     await vi.waitFor(() => expect(store.records.size).toBe(0))
   })
-})
-describe('a paper that changes while the store is being read back', () => {
-  const PAPER = `${ROOT}/papers/Ink.pdf`
-  const listed = (modified: number) => new Map([[PAPER, modified]])
-  const readBack = async (modified: number) => {
-    papersListed(ROOT, listed(modified))
-    await papersFor(ROOT)
-  }
-  const takenDown = async () => {
-    paperOpened(PAPER, 'abc', 10)
-    paperRead(PAPER, 1, page('a study of ink on paper and its wear'))
-    await writePapers()
-    forgetPapers()
-  }
-  test('is not put back when it was deleted while the walk was in the air', async () => {
-    await takenDown()
-    store.reading = (path) => {
-      if (path === PAPER) paperGone(PAPER)
+  test('while its words are read back does not come back under the old name', async () => {
+    await read({ [LECTURE]: pages })
+    await restarted()
+    store.reading = () => {
+      store.reading = null
+      index.paperMoved(NOTE, `${ROOT}/Physics.pages`)
     }
-    await readBack(10)
-    expect(found('ink')).toEqual([])
-    expect(papersRead()).toBe(0)
+    await index.papersFor(ROOT)
+    await vi.waitFor(() => expect([...store.records.keys()]).toEqual([`${ROOT}/Physics.pages.pdf`]))
+    expect(paths('entropy')).not.toContain(LECTURE)
   })
-  test('and is not put back under the name a rename took away', async () => {
-    await takenDown()
-    store.reading = (path) => {
-      if (path === PAPER) paperMoved(PAPER, `${ROOT}/papers/Wear.pdf`)
-    }
-    await readBack(10)
-    expect(found('ink').map((one) => one.path)).toEqual([])
-  })
-  test('and not under it when the folder it sat in is what moved', async () => {
-    await takenDown()
-    store.reading = (path) => {
-      if (path === PAPER) paperMoved(`${ROOT}/papers`, `${ROOT}/shelf`)
-    }
-    await readBack(10)
-    expect(found('ink').map((one) => one.path)).toEqual([])
-  })
-  test('and a paper nothing touched still lands', async () => {
-    await takenDown()
-    store.reading = (path) => {
-      if (path === PAPER) paperGone(`${ROOT}/papers/Other.pdf`)
-    }
-    await readBack(10)
-    expect(found('ink')).toHaveLength(1)
-  })
-  test('and the next read-back of the space is not held to what the last one missed', async () => {
-    await takenDown()
-    store.reading = (path) => {
-      if (path === PAPER) paperGone(PAPER)
-    }
-    await readBack(10)
-    expect(found('ink')).toEqual([])
-    store.reading = null
-    paperOpened(PAPER, 'abc', 10)
-    paperRead(PAPER, 1, page('ink once more'))
-    expect(found('ink')).toHaveLength(1)
+  test('while it is read keeps its words under the new name, and deleted keeps none', async () => {
+    await list({ [LECTURE]: 1, [INK]: 1 })
+    const [lecture, ink] = [...index.papersUnread(ROOT)]
+    if (!lecture || !ink) throw new Error('not listed')
+    index.paperMoved(NOTE, `${ROOT}/Physics.pages`)
+    index.paperGone(INK)
+    await index.paperRead(lecture, wordsOf(LECTURE, 1, pages))
+    await index.paperRead(ink, wordsOf(INK, 1, pages))
+    expect(paths('entropy')).toEqual([`${ROOT}/Physics.pages.pdf`])
+    expect([...store.records.keys()]).toEqual([`${ROOT}/Physics.pages.pdf`])
   })
 })
-describe('a space read back before the file list has said anything', () => {
-  const PAPER = `${ROOT}/papers/Ink.pdf`
-  const listed = (modified: number) => new Map([[PAPER, modified]])
-  beforeEach(async () => {
-    paperOpened(PAPER, 'abc', 10)
-    paperRead(PAPER, 1, page('a study of ink on paper and its wear'))
-    await writePapers()
-    forgetPapers()
-  })
-  test('answers from the store, because nothing has said what the file looks like now', async () => {
-    await papersFor(ROOT)
-    expect(found('ink')).toHaveLength(1)
-  })
-  test('and lets go of the words once the listing says the file has been written since', async () => {
-    await papersFor(ROOT)
-    expect(found('ink')).toHaveLength(1)
-    papersListed(ROOT, listed(11))
-    expect(found('ink')).toEqual([])
-    await papersFor(ROOT)
-    expect(found('ink')).toEqual([])
-  })
-  test('and keeps them where the listing says the file is the one they came from', async () => {
-    await papersFor(ROOT)
-    papersListed(ROOT, listed(10))
-    await papersFor(ROOT)
-    expect(found('ink')).toHaveLength(1)
-  })
-  test('and the listing landing first is what the search is held to', async () => {
-    papersListed(ROOT, listed(11))
-    await papersFor(ROOT)
-    expect(found('ink')).toEqual([])
-  })
-  test('and one that lands while the walk is in the air is held against it too', async () => {
-    store.reading = (path) => {
-      if (path === PAPER) papersListed(ROOT, listed(11))
-    }
-    await papersFor(ROOT)
-    expect(found('ink')).toEqual([])
-  })
-})
-const settled = () => new Promise((done) => setTimeout(done, 0))
-const walked = (notes: string[], folders: string[] = [ROOT]) => ({ notes, folders })
-describe('the paper a notebook holds', () => {
-  const NOTE = `${ROOT}/Lecture.pages`
-  const PAPER = `${ROOT}/Lecture.pages.pdf`
-  beforeEach(async () => {
-    paperOpened(PAPER, 'h1', 1)
-    paperRead(PAPER, 1, page('entropy of a closed system'))
-    await writePapers()
-  })
-  test('follows the note renamed, in memory and in the store', async () => {
-    paperMoved(NOTE, `${ROOT}/Physics.pages`)
-    await writePapers()
-    await settled()
-    expect(found('entropy').map((hit) => hit.path)).toEqual([`${ROOT}/Physics.pages.pdf`])
-    expect(store.records.has(PAPER)).toBe(false)
-    expect(store.records.has(`${ROOT}/Physics.pages.pdf`)).toBe(true)
-  })
-  test('follows the note into another space', () => {
-    paperMoved(NOTE, '/other/shelf/Lecture.pages')
-    expect(found('entropy')).toEqual([])
-    const there = found('entropy', [], '/other')
-    expect(there.map((hit) => hit.path)).toEqual(['/other/shelf/Lecture.pages.pdf'])
-  })
-  test('goes with the note deleted, in memory and in the store', async () => {
-    paperGone(NOTE)
-    expect(found('entropy')).toEqual([])
-    await vi.waitFor(() => expect(store.records.has(PAPER)).toBe(false))
-  })
-  test('follows the note renamed while its words were only in the store', async () => {
-    forgetPapers()
-    paperMoved(NOTE, `${ROOT}/Physics.pages`)
-    await settled()
-    expect(store.records.has(PAPER)).toBe(false)
-    expect(store.records.has(`${ROOT}/Physics.pages.pdf`)).toBe(true)
-  })
-  test('does not come back under the old name from a walk in the air', async () => {
-    forgetPapers()
-    store.reading = (path) => {
-      if (path === PAPER) paperMoved(NOTE, `${ROOT}/Physics.pages`)
-    }
-    await papersFor(ROOT)
-    expect(found('entropy').map((hit) => hit.path)).not.toContain(PAPER)
-  })
-  test('left behind by an older build is dropped once the list says its note is gone', async () => {
-    forgetPapers()
-    papersListed(ROOT, new Map(), walked([]))
-    await papersFor(ROOT)
-    expect(found('entropy')).toEqual([])
-    await settled()
-    expect(store.records.has(PAPER)).toBe(false)
-  })
-  test('left behind and read back before the list said anything is dropped when it does', async () => {
-    forgetPapers()
-    await papersFor(ROOT)
-    expect(found('entropy')).toHaveLength(1)
-    papersListed(ROOT, new Map(), walked([]))
-    expect(found('entropy')).toEqual([])
-    await papersFor(ROOT)
-    expect(found('entropy')).toEqual([])
-    expect(store.records.has(PAPER)).toBe(false)
-  })
-  test('of another space is left alone by the list of this one', () => {
-    paperOpened('/other/Talk.pages.pdf', 'h2', 1)
-    paperRead('/other/Talk.pages.pdf', 1, page('entropy again'))
-    papersListed(ROOT, new Map(), walked([NOTE]))
-    expect(found('entropy', [], '/other')).toHaveLength(1)
-  })
-  test('is kept where the list still has its note', async () => {
-    forgetPapers()
-    papersListed(ROOT, new Map(), walked([NOTE]))
-    await papersFor(ROOT)
-    expect(found('entropy').map((hit) => hit.path)).toEqual([PAPER])
-    expect(store.records.has(PAPER)).toBe(true)
-  })
-  test('is kept where the list could not be read at all', async () => {
-    forgetPapers()
-    papersListed(ROOT, new Map(), null)
-    await papersFor(ROOT)
-    await settled()
-    expect(found('entropy')).toHaveLength(1)
-    expect(store.records.has(PAPER)).toBe(true)
-  })
-  test('is kept where the list did not read the folder it sits in', async () => {
-    const hidden = `${ROOT}/Locked/Optics.pages.pdf`
-    paperOpened(hidden, 'h3', 1)
-    paperRead(hidden, 1, page('optics of a lens'))
-    await writePapers()
-    forgetPapers()
-    papersListed(ROOT, new Map(), walked([NOTE]))
-    await papersFor(ROOT)
-    await settled()
-    expect(found('optics')).toHaveLength(1)
-    expect(store.records.has(hidden)).toBe(true)
-  })
-  test('is kept as a PDF of its own where the list has it as a file', async () => {
-    forgetPapers()
-    papersListed(ROOT, new Map([[PAPER, 1]]), walked([]))
-    await papersFor(ROOT)
-    await settled()
-    expect(found('entropy')).toHaveLength(1)
-    expect(store.records.has(PAPER)).toBe(true)
-  })
-})
-describe('papers inside a folder or a space', () => {
-  const PAPER = `${ROOT}/Week/Ink.pdf`
-  const NOTED = `${ROOT}/Week/Optics.pages.pdf`
-  beforeEach(async () => {
-    paperOpened(PAPER, 'h1', 1)
-    paperRead(PAPER, 1, page('ink on paper'))
-    paperOpened(NOTED, 'h2', 1)
-    paperRead(NOTED, 1, page('ink in a lens'))
-    await writePapers()
-  })
-  test('go with the folder deleted, in memory and in the store', async () => {
-    paperGone(`${ROOT}/Week`)
-    await settled()
-    expect(found('ink')).toEqual([])
-    expect(store.records.size).toBe(0)
-  })
-  test('go with the folder deleted while their words were only in the store', async () => {
-    forgetPapers()
-    paperGone(`${ROOT}/Week`)
-    await settled()
-    expect(store.records.size).toBe(0)
-  })
-  test('follow a space renamed, those only in the store too', async () => {
-    forgetPapers()
-    paperRead(PAPER, 1, page('ink on paper'))
-    paperOpened(PAPER, 'h1', 1)
-    paperMoved(ROOT, '/renamed')
-    await writePapers()
-    await settled()
-    expect([...store.records.keys()].sort()).toEqual(['/renamed/Week/Ink.pdf', '/renamed/Week/Optics.pages.pdf'])
-    expect(found('ink', [], '/renamed')).toHaveLength(1)
-  })
+test('what is held is told: how many papers, how many characters', async () => {
+  const told: unknown[] = []
+  await read({ [INK]: [[1, 'ink']] })
+  index.hearPapers((held) => told.push(held))
+  index.paperGone(INK)
+  expect(told).toEqual([
+    { papers: 1, characters: 3, cap: 4_000_000 },
+    { papers: 0, characters: 0, cap: 4_000_000 },
+  ])
 })

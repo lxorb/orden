@@ -1,86 +1,71 @@
-import { isPagesTarget, isPdfTarget } from '@orden/markdown/links'
-import { holderOf } from '@orden/markdown/pages'
-import { forReader, pathKey, invoke, breathe, mark } from '../../platform/src/api'
+import { isPdfTarget } from '@orden/markdown/links'
+import { forReader, invoke, breathe, mark, oneAtATime, waited } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import type { Entry } from '@orden/contracts'
-import { openDocument, textOf } from './document'
-import { paperOpened, paperRead, papersFor, papersListed, type Walked, writePapers } from './papers'
-import { paperText } from './text-cache'
+import { openDocument } from './document'
+import { textOnPaper } from './find'
+import { type Paper, paperFromStore, paperRead, papersFor, papersListed, papersUnread } from './papers'
+import type { PaperText } from './text-cache'
 
 const PAGES = 400
-let reading: string | null = null
-function sparing(): boolean {
-  const connection = (navigator as { connection?: { saveData?: boolean } }).connection
-  return connection?.saveData === true
+const A_PAPER = 2_000_000
+const SETTLE = 1500
+let asked: { root: string; seen: string } | null = null
+export async function readPapers(root: string, files: readonly Entry[]): Promise<void> {
+  const seen = files
+    .flatMap((one) => (isPdfTarget(one.name) || one.paper ? `${one.path} ${one.modified}` : []))
+    .join('\n')
+  if (asked?.root === root && asked.seen === seen) return
+  asked = { root, seen }
+  await pass()
 }
-export function walkedOf(root: string, tree: Entry): Walked {
-  const notes: string[] = []
-  const folders: string[] = [root]
-  const walk = (entry: Entry) => {
-    for (const child of entry.children) {
-      if (!child.is_dir) {
-        if (isPagesTarget(child.name)) notes.push(child.path)
-      } else if (!child.unlisted) {
-        folders.push(child.path)
-        walk(child)
-      }
-    }
-  }
-  walk(tree)
-  return { notes, folders }
+export async function papersChanged(): Promise<void> {
+  if (asked) await pass()
 }
-export async function readPapers(root: string, files: readonly Entry[], tree: Entry | null): Promise<void> {
-  reading = root
-  const papers = files.filter((one) => isPdfTarget(one.name))
-  const stamps = new Map(papers.map((one) => [one.path, one.modified]))
-  const notes = tree ? walkedOf(root, tree) : null
-  papersListed(root, stamps, notes)
+const pass = oneAtATime(async () => {
   await startup.turn('search')
-  if (reading !== root) return
-  if (files.some((one) => isPagesTarget(one.name))) {
-    const held = await heldPapers(root, files)
-    if (reading !== root) return
-    for (const one of held) stamps.set(one.path, one.modified)
-    if (held.length) papersListed(root, stamps, notes)
-    papers.push(...held)
+  if (!asked) return
+  const { root, seen } = asked
+  const here = () => asked?.root === root
+  const tree = seen ? await invoke<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null) : NOTHING
+  if (!here()) return
+  if (!tree) {
+    asked = null
+    return
   }
-  mark(`papers: ${papers.length} in the space`)
+  const listed = new Map(pdfsIn(tree))
+  mark(`papers: ${listed.size} in the space`)
+  await papersListed(root, listed)
   await papersFor(root)
-  if (reading !== root || sparing()) return
-  for (const paper of papers) {
-    if (reading !== root) return
-    if (await paperText(forReader(paper.path), paper.modified)) continue
-    await readOne(paper)
-    await writePapers()
+  const sparing = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
+  for (const paper of papersUnread(root)) {
+    if (!here()) return
+    await paperFromStore(paper.path)
+    if (paper.read || sparing) continue
+    await paperRead(paper, await wordsOf(paper))
     await breathe()
   }
   mark('papers read')
-}
-export async function heldPapers(root: string, files: readonly Entry[]): Promise<Entry[]> {
-  const notes = new Set(files.filter((one) => isPagesTarget(one.name)).map((one) => pathKey(one.path)))
-  const tree = await invoke<Entry>('read_tree', { root, options: { papers: true } }).catch(() => null)
-  const out: Entry[] = []
-  const walk = (entry: Entry) => {
-    for (const child of entry.children) {
-      const holder = holderOf(child.path)
-      if (holder && notes.has(pathKey(holder))) out.push(child)
-      if (child.is_dir) walk(child)
-    }
-  }
-  if (tree) walk(tree)
-  return out
-}
-async function readOne(paper: Entry): Promise<void> {
-  const held = await openDocument(forReader(paper.path)).catch(() => null)
-  if (!held) return
+  await waited(SETTLE)
+})
+const NOTHING: Pick<Entry, 'children'> = { children: [] }
+const pdfsIn = ({ children }: Pick<Entry, 'children'>): [string, number][] =>
+  children.flatMap((one) =>
+    one.is_dir ? pdfsIn(one) : isPdfTarget(one.name) ? [[one.path, one.modified] as const] : [],
+  )
+async function wordsOf({ path, modified }: Paper): Promise<PaperText | null> {
+  const held = await openDocument(forReader(path)).catch(() => null)
+  if (!held) return null
+  const words: PaperText = { path, hash: held.hash, modified, pages: [], characters: 0 }
   try {
-    paperOpened(paper.path, held.hash, paper.modified)
-    const pages = Math.min(held.doc.numPages, PAGES)
-    for (let number = 1; number <= pages; number++) {
-      if (reading === null) return
+    for (let number = 1; number <= Math.min(held.doc.numPages, PAGES); number++) {
       const page = await held.doc.getPage(number)
-      paperRead(paper.path, number, await textOf(page))
+      const { items } = await page.getTextContent()
       page.cleanup()
+      const text = textOnPaper(items)
+      if (words.characters + text.length > A_PAPER) break
+      words.pages.push([number, text])
+      words.characters += text.length
       await breathe()
     }
   } catch {
@@ -89,4 +74,5 @@ async function readOne(paper: Entry): Promise<void> {
   } finally {
     await held.close()
   }
+  return words
 }

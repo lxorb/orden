@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { locate, placesOf } from '@orden/scan/search/find'
-import { placesOnPaper, runsOfItems, spansOver, textOfRuns, wordsOfRuns } from './find'
+import { placesOnPaper, runsOfItems, spansOver, textOfRuns, textOnPaper, wordsOfRuns } from './find'
 
 const divs = (...runs: (string | null)[]): HTMLElement[] =>
   runs.map(
@@ -85,6 +85,15 @@ describe('a word broken across two lines with a hyphen', () => {
     const found = placesOnPaper(text, 'example')
     expect(found).toEqual([{ at: 4, length: 9 }])
     expect(text.slice(4, 13)).toBe('exam-\nple')
+  })
+  test('is one word to the search of the space, as is a word the PDF wrote in pieces', () => {
+    const items = [
+      { str: 'ki' },
+      { str: 'netic infor-', hasEOL: true },
+      { str: 'mation', hasEOL: true },
+      { str: 'flows' },
+    ]
+    expect(textOnPaper(items)).toBe('kinetic information flows')
   })
   test('as is a phrase that goes on past it, and the place after it keeps its offset', () => {
     expect(placesOnPaper(text, 'example, a')).toEqual([{ at: 4, length: 12 }])
