@@ -634,6 +634,15 @@ describe('a merge and a carve put back', () => {
     expect(sent.filter((one) => one.command === 'delete_note')).toEqual([])
     expect(told).toEqual(['saved /s/a.md'])
   })
+  test('and leaves both notes alone while the carved one will not read', async () => {
+    refused.add('read_note /s/b.md')
+    disk.set('/s/a.md', SPLIT.fromAfter)
+    disk.set('/s/b.md', SPLIT.createdContent)
+    const ws = store({ ...SPLIT })
+    await undoLastFileAction(ws)
+    expect(told).toEqual([])
+    expect(ws.undone.last?.kind).toBe('split')
+  })
   test('and a carved note that will not go does not stop the note coming back, and can be tried again', async () => {
     refused.add('delete_note /s/b.md')
     disk.set('/s/a.md', '[[b]]')

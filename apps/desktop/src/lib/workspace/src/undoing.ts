@@ -288,6 +288,7 @@ async function freeBeside(path: string): Promise<string> {
 }
 async function stillSaying(ws: PutsBack, path: string, words: string): Promise<Read | null> {
   const read = await look(path)
+  if (read.kind === 'unread') throw new Error(`${path} could not be read`)
   const open = ws.documentAt(path)
   open?.flush()
   const says = (now: string) => unixLines(now) === unixLines(words)
