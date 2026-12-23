@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { pressedByPointer } from './press'
+import { pressed as pressedAnyhow, pressedByPointer } from './press'
 
 const thrown: unknown[] = []
 const caught = (event: ErrorEvent) => {
@@ -32,6 +32,17 @@ function pointer(type: string, fields: { kind?: string; id?: number; x?: number;
   if (fields.id !== undefined) own.pointerId = { value: fields.id }
   return Object.defineProperties(event, own)
 }
+test('a button is pressed by the mouse, Enter and Space, and by no other key', () => {
+  const button = document.createElement('button')
+  const heard: string[] = []
+  pressedAnyhow(button, (event) => heard.push(event ? 'mouse' : 'key'))
+  button.dispatchEvent(new MouseEvent('mousedown', { cancelable: true }))
+  const taken = ['Enter', ' ', 'a', 'Tab'].filter(
+    (key) => !button.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true })),
+  )
+  expect(heard).toEqual(['mouse', 'key', 'key'])
+  expect(taken).toEqual(['Enter', ' '])
+})
 describe('a press by pointer', () => {
   test('a move or lift with no press before it does nothing and throws nothing', () => {
     const { node, pressed } = pressable()

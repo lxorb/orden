@@ -6,7 +6,7 @@ import { embedKind, embedSize, isTabFile, pageFragment, parseWikilink, sectionOf
 import { iconElement } from '../icon'
 import { followAnchors } from '../links'
 import { enclosing } from '../nodes'
-import { pressedByKey } from '../press'
+import { pressed } from '../press'
 import { BaseWidget } from '../live-preview/render'
 import { OrdenWidget, roomFor } from '../live-preview/widget'
 import { renderNote } from './preview'
@@ -59,16 +59,10 @@ export function embedOfBlock(state: EditorState, from: number, to: number): Link
 const linksAlike = (one: LinkSpan, other: LinkSpan): boolean =>
   one.target === other.target && one.heading === other.heading && one.block === other.block && one.alias === other.alias
 function opensLink(button: HTMLElement, view: EditorView, link: LinkSpan) {
-  const open = (press?: MouseEvent) => {
+  pressed(button, (press) => {
     const { state } = view
     state.facet(noteOpener)(jumpFor(state.facet(noteIndex), link, link.kind), press)
-  }
-  button.addEventListener('mousedown', (event) => {
-    event.preventDefault()
-    event.stopPropagation()
-    open(event)
   })
-  pressedByKey(button, () => open())
 }
 export class EmbedWidget extends OrdenWidget {
   constructor(

@@ -1,3 +1,4 @@
+import { glyph, gripDots } from '../icon'
 import { element } from './cells'
 import type { CellAddress } from './navigation'
 
@@ -20,15 +21,7 @@ export interface ChromeHost {
 }
 const A_DRAG = 4
 const SCREEN_EDGE = 8
-function glyph(path: string, box: string): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', box)
-  const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  shape.setAttribute('d', path)
-  svg.append(shape)
-  return svg
-}
-function pressable(className: string, said: string, drawn: SVGSVGElement): HTMLButtonElement {
+function pressable(className: string, said: string, drawn: SVGElement): HTMLButtonElement {
   const node = element('button', className)
   node.type = 'button'
   node.tabIndex = -1
@@ -37,8 +30,7 @@ function pressable(className: string, said: string, drawn: SVGSVGElement): HTMLB
   node.append(drawn)
   return node
 }
-const dots = () => glyph('M3 3h.01M3 7h.01M3 11h.01M7 3h.01M7 7h.01M7 11h.01', '0 0 10 14')
-const plus = () => glyph('M5 1.5v7M1.5 5h7', '0 0 10 10')
+const plus = () => glyph(['M5 1.5v7M1.5 5h7'], '0 0 10 10')
 export class TableChrome {
   private readonly grips: Record<Axis, HTMLButtonElement>
   private readonly adds: Record<Axis, HTMLButtonElement>
@@ -50,8 +42,8 @@ export class TableChrome {
   private carrying: (() => void) | null = null
   constructor(private readonly host: ChromeHost) {
     this.grips = {
-      row: pressable('orden-table-grip orden-table-grip-row', 'Row', dots()),
-      column: pressable('orden-table-grip orden-table-grip-column', 'Column', dots()),
+      row: pressable('orden-table-grip orden-table-grip-row', 'Row', gripDots()),
+      column: pressable('orden-table-grip orden-table-grip-column', 'Column', gripDots()),
     }
     this.adds = {
       row: pressable('orden-table-add orden-table-add-row', 'Add row', plus()),
