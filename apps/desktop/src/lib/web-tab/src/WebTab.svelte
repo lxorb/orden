@@ -156,15 +156,20 @@
         void look()
         return
       }
-      pages.typing(tab.id, false)
-      if (extensions.popped?.tab === tab.id) extensions.close()
-      if (page.filling) {
-        page.filling = false
-        void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
-      }
-      if (page.onScreen) pages.hide(tab.id)
+      left()
     })
   })
+  function left() {
+    const held = pages.peek(tab.id)
+    pages.typing(tab.id, false)
+    if (extensions.popped?.tab === tab.id) extensions.close()
+    if (held?.filling) {
+      held.filling = false
+      void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
+      void filling.give(tab.id)
+    }
+    if (held?.onScreen) pages.hide(tab.id)
+  }
   function heldOrLet(..._now: unknown[]) {
     untrack(now)
   }
@@ -209,7 +214,6 @@
     const { cut, shaded, held } = coverOf(box)
     const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
     if (shaded && hole && moving(hole)) follow()
-    page.space = space
     if (!page.live) page.own = apart
     const showing = pages.show(tab.id, address, box, { cut, shaded, frame: frameOf(), corner })
     stands(
@@ -230,7 +234,6 @@
       page.icon = null
     })
   })
-  const space = $derived(workspace.spaceOf(tab.note))
   const book = webData.history()
   const apart = $derived(apartOf(tab))
   $effect(() => {
@@ -296,14 +299,7 @@
       window.removeEventListener('pointerdown', pressed, true)
       window.removeEventListener('keydown', pressed, true)
       window.removeEventListener('keyup', released, true)
-      const held = pages.peek(tab.id)
-      pages.typing(tab.id, false)
-      if (held?.filling) {
-        held.filling = false
-        void invoke('web_unfill', { tab: tab.id }).catch(() => undefined)
-        void filling.give(tab.id)
-      }
-      if (held?.onScreen) pages.hide(tab.id)
+      left()
     }
   })
   $effect(() => {
@@ -409,9 +405,6 @@
   const passBubble = $derived(passOn() ? passBubbles.of(tab.id) : null)
   onMount(() => {
     if (extending) void extensions.start()
-    return () => {
-      if (extensions.popped?.tab === tab.id) extensions.close()
-    }
   })
   function under(anchor: HTMLElement): number {
     const bar = head?.getBoundingClientRect()

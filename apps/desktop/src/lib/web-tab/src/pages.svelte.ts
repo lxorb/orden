@@ -199,7 +199,6 @@ export class Page {
   at = $state<string | null>(null)
   landed: string | null = null
   titled = false
-  space: string | null = null
   own: string | null = null
   get home(): string | null {
     return this.inPrivate ? null : this.own
