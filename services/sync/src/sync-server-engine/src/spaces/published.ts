@@ -26,16 +26,15 @@ interface PublishedOptions {
   byline: boolean
   indexed: boolean
 }
+const ROW = 'slug, options, published_at as publishedAt, updated_at as updatedAt'
 interface Row {
-  note_id: string
   slug: string
   options: string
-  published_at: number
-  updated_at: number
+  publishedAt: number
+  updatedAt: number
 }
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 const STEM_LIMIT = 60
-const TRIES = 5
 function optionsOf(raw: string | null | undefined): PublishedOptions {
   const held = objectIn(raw) ?? {}
   return { byline: held.byline !== false, indexed: held.indexed === true }
@@ -67,17 +66,15 @@ function presented(env: Env, row: Row | null) {
   if (!row) return { published: null }
   return {
     published: {
-      slug: row.slug,
+      ...row,
       url: publishedUrl(env, row.slug),
       options: optionsOf(row.options),
       camera: cameraOf(objectIn(row.options)?.camera),
-      publishedAt: row.published_at,
-      updatedAt: row.updated_at,
     },
   }
 }
 function publishedRow(env: Env, spaceId: string, noteId: string): Promise<Row | null> {
-  return env.DB.prepare('select * from published_notes where note_id = ? and space_id = ?')
+  return env.DB.prepare(`select ${ROW} from published_notes where note_id = ? and space_id = ?`)
     .bind(noteId, spaceId)
     .first<Row>()
 }
@@ -148,26 +145,22 @@ published.put('/:id/publish/:note', manages(), async (context) => {
   const camera = viewOf(note.path, body.camera, cameraOf(objectIn(held?.options)?.camera))
   if (camera === undefined) return context.json({ error: CAMERA }, 400)
   const kept = JSON.stringify(camera ? { ...options, camera } : options)
-  const at = now()
-  if (held) {
-    await context.env.DB.prepare('update published_notes set options = ?, updated_at = ? where note_id = ?')
-      .bind(kept, at, note.id)
-      .run()
-  } else {
-    let made = false
-    for (let tries = 0; tries < TRIES && !made; tries++) {
-      const done = await context.env.DB.prepare(
-        `insert or ignore into published_notes (note_id, space_id, slug, options, published_at, updated_at)
-         values (?, ?, ?, ?, ?, ?)`,
-      )
-        .bind(note.id, space.id, slugFor(note.path), kept, at, at)
-        .run()
-      made = done.meta.changes > 0 || (await publishedRow(context.env, space.id, note.id)) !== null
-    }
-    if (!made) return context.json({ error: 'no free address for this page, try again' }, 503)
+  const slug = slugFor(note.path)
+  const row = await context.env.DB.prepare(
+    `insert into published_notes (note_id, space_id, slug, options, published_at, updated_at)
+     values (?1, ?2, ?3, ?4, ?5, ?5)
+     on conflict(note_id) do update set options = excluded.options, updated_at = excluded.updated_at
+      where published_notes.space_id = excluded.space_id
+     on conflict(slug) do nothing
+     returning ${ROW}`,
+  )
+    .bind(note.id, space.id, slug, kept, now())
+    .first<Row>()
+  if (!row) return context.json({ error: 'no free address for this page, try again' }, 503)
+  if (row.slug === slug) {
     await keepDone(context.env, [{ space: space.id, note: note.id, kind: 'published', by: byOf(context.get('who')) }])
   }
-  return context.json(presented(context.env, await publishedRow(context.env, space.id, note.id)))
+  return context.json(presented(context.env, row))
 })
 published.delete('/:id/publish/:note', manages(), async (context) => {
   const space = spaceOf(context)
