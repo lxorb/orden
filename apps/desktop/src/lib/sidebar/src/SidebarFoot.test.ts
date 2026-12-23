@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { render } from 'svelte/server'
 
-vi.mock('../../surfaces/src/api', () => ({ showFeedback: () => undefined }))
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { account } = await import('../../accounts/src/api')
 const SidebarFoot = (await import('./SidebarFoot.svelte')).default

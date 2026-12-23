@@ -3,17 +3,6 @@ import { render } from 'svelte/server'
 import { panels } from '../../session/src/api'
 
 vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, following: null } }))
-vi.mock('../../surfaces/src/api', () => ({
-  askPanel: () => new Promise(() => undefined),
-  linksPanel: () => new Promise(() => undefined),
-  pagesNavigator: () => new Promise(() => undefined),
-  searchPanel: () => new Promise(() => undefined),
-  tasksPanel: () => new Promise(() => undefined),
-  phoneTabsBar: () => new Promise(() => undefined),
-  phoneYou: () => new Promise(() => undefined),
-  showFeedback: () => undefined,
-  syncMark: () => new Promise(() => undefined),
-}))
 const { workspace } = await import('../../workspace/src/api')
 type Entry = import('../../workspace/src/api').Entry
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
