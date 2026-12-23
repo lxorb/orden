@@ -705,60 +705,6 @@
     },
     "annotations": { "openWorldHint": false, "destructiveHint": false }
   },
-  "list_tasks": {
-    "scope": "notes.read",
-    "description": "The account's todos, open ones unless `done` is true; `label` narrows to one label. Each todo's `id` is what update_task takes.",
-    "inputSchema": {
-      "type": "object",
-      "properties": { "label": { "type": "string" }, "done": { "type": "boolean" }, "limit": { "type": "integer" } }
-    },
-    "annotations": { "readOnlyHint": true, "openWorldHint": false }
-  },
-  "add_task": {
-    "scope": "notes.write",
-    "description": "Add a todo: `title`, and optionally `description`, `labels`, `start` and `deadline` as YYYY-MM-DD, `startTime` and `deadlineTime` on those days as HH:MM, `priority` 0 (none) to 3 (high), and `repeat`, a rule like `every 3 days`, `every month on the 1st` or `every! 10 days` to count from when it is done.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "title": { "type": "string" },
-        "description": { "type": "string" },
-        "labels": { "type": "array", "items": { "type": "string" } },
-        "start": { "type": "string" },
-        "startTime": { "type": "string" },
-        "deadline": { "type": "string" },
-        "deadlineTime": { "type": "string" },
-        "priority": { "type": "integer" },
-        "repeat": { "type": "string" }
-      },
-      "required": ["title"]
-    },
-    "annotations": { "openWorldHint": false, "destructiveHint": false }
-  },
-  "update_task": {
-    "scope": "notes.write",
-    "description": "Change one todo by its `id`: only the arguments you give. `labels` sets the list; `addLabels`/`removeLabels` keep other labels, also ones added since you read it (applied after `labels`, adds last). Days are YYYY-MM-DD, times HH:MM, `priority` 0 to 3, `repeat` a rule as in add_task. `null` takes off a day, a time or `repeat` (`\"\"` a time or `repeat`), and leaves any other argument as it was. Done on a repeating todo moves it on and keeps a done copy: pass the `deadline` (or `start`) you read as `occurrence`, empty without a date; rev_changed means it now has another date: do not tick it again with the old one.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "id": { "type": "string" },
-        "done": { "type": "boolean" },
-        "title": { "type": "string" },
-        "description": { "type": "string" },
-        "labels": { "type": "array", "items": { "type": "string" } },
-        "addLabels": { "type": "array", "items": { "type": "string" } },
-        "removeLabels": { "type": "array", "items": { "type": "string" } },
-        "occurrence": { "type": "string" },
-        "start": { "type": ["string", "null"] },
-        "startTime": { "type": ["string", "null"] },
-        "deadline": { "type": ["string", "null"] },
-        "deadlineTime": { "type": ["string", "null"] },
-        "priority": { "type": "integer" },
-        "repeat": { "type": ["string", "null"] }
-      },
-      "required": ["id"]
-    },
-    "annotations": { "openWorldHint": false, "destructiveHint": false }
-  },
   "query_base": {
     "scope": "notes.read",
     "description": "A view of a base as rows: its groups, the columns it shows and its summaries. `path` of a .base file, or the base as `yaml`.",
