@@ -50,11 +50,12 @@ export async function asShortcut(ws: Converts, path: string): Promise<string | n
   if (target === null) return null
   if (!already) ws.showEntry(ws.freshEntry(target, false))
   ws.protection.copied(path, target, ws.rootHolding(path), ws.rootHolding(target))
-  if (keptBody(text) === null) {
+  const now = await readText(path)
+  if (now !== null && webUrlOf(now) === url && keptBody(now) === null) {
     const binned = await oldNoteGone(ws, path)
     if (binned) await ws.fileGone(path, 'file', binned.back)
   } else {
-    const make = (now: string) => (webUrlOf(now) === url ? keptBody(now) : null)
+    const make = (held: string) => (webUrlOf(held) === url ? keptBody(held) : null)
     if ((await asked(() => changeText(ws, path, make))) === null) return null
   }
   await ws.loadTree()
