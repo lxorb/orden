@@ -1,4 +1,5 @@
-import { invoke as handedOn, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core'
+import type { Invoke } from '@orden/contracts'
+import { invoke as handedOn, type InvokeArgs } from '@tauri-apps/api/core'
 
 export { Channel } from '@tauri-apps/api/core'
 const ARGS_HEADER = 'Orden-Args'
@@ -11,7 +12,7 @@ const RAW = new Set([
   'print_page',
   'print_pdf',
 ])
-export function invoke<T>(command: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
+export const invoke: Invoke<InvokeArgs> = <T>(command: string, args?: InvokeArgs): Promise<T> => {
   if (RAW.has(command) && args && !Array.isArray(args) && !ArrayBuffer.isView(args)) {
     const { bytes, ...rest } = args as Record<string, unknown>
     if (bytes instanceof Uint8Array) {
@@ -20,5 +21,5 @@ export function invoke<T>(command: string, args?: InvokeArgs, options?: InvokeOp
       })
     }
   }
-  return handedOn<T>(command, args, options)
+  return handedOn<T>(command, args)
 }

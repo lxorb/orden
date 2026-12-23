@@ -16,7 +16,7 @@ import {
   vaultTemplates,
   asked,
 } from '../../platform/src/api'
-import { workspace } from '../../workspace/src/api'
+import { notices, workspace } from '../../workspace/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import { nowHere } from './days'
 
@@ -50,10 +50,10 @@ export function templatePath(link: string, space = workspace.activeSpace): strin
   const found = byPath ?? byName
   return found ? insideSpace(root, found.relative) : null
 }
-export async function templateWords(path: string, title: string): Promise<string> {
+export async function templateWords(path: string, title: string): Promise<string | null> {
   if (protection.locked(path)) return ''
-  const text = await workspace.noteText(path).catch(() => null)
-  if (text === null) return ''
+  const text = await workspace.noteText(path)
+  if (text === null) return (await (await notices()).unread.there(path)) ? null : ''
   const now = nowHere()
   return bodyFor(
     title,
@@ -70,6 +70,7 @@ export async function pickTemplate(): Promise<void> {
   const make = async (template: string) => {
     const name = await workspace.freeNameOnDisk(dir, 'Untitled.md')
     const words = await templateWords(template, shownName(name))
+    if (words === null) return
     const path = await asked(() => writeNewNote(joinPath(dir, name), words))
     if (path === null) return
     await workspace.loadTree()

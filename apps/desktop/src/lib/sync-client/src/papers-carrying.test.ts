@@ -11,7 +11,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   sha256: () => Promise.resolve('hash'),
   isNative: true,
   joinPath: (root: string, path: string) => `${root}/${path}`,
-  invokeArriving: () => Promise.resolve({ modified: 1, size: 3 }),
+  readDisk: () => Promise.resolve({ kind: 'there', value: { modified: 1, len: 3 } }),
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/api')>()),

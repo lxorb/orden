@@ -1,12 +1,7 @@
 import { account, api } from '../../accounts/src/api'
-import { sha256, invoke, type Reached } from '../../platform/src/api'
+import { sha256, invoke, mustRead, type Reached } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 
-interface Snapshot {
-  taken_at: number
-  size: number
-  path: string
-}
 export interface Version {
   at: number
   size: number
@@ -15,7 +10,7 @@ export interface Version {
 }
 const TOGETHER = 60 * 1000
 export async function versionsOf(path: string): Promise<Version[]> {
-  const mine = await invoke<Snapshot[]>('list_snapshots', { path }).catch(() => [])
+  const mine = (await mustRead('list_snapshots', { path })) ?? []
   const here: Version[] = mine.map((one) => ({
     at: one.taken_at,
     size: one.size,

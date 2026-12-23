@@ -1,6 +1,7 @@
 import { account, api } from '../../accounts/src/api'
 import {
   fileBytes,
+  readDisk,
   sha256,
   rootedAt,
   keepJson,
@@ -35,8 +36,8 @@ function how(token: string, whose: string): Carrying {
   return {
     exists: onDisk,
     async stamp(path) {
-      const stamp = await invokeArriving<unknown>('file_stamp', { path }).catch(() => null)
-      return stamp === null || stamp === undefined ? null : JSON.stringify(stamp)
+      const read = await readDisk('file_stamp', { path })
+      return read.kind === 'there' ? JSON.stringify(read.value) : null
     },
     async read(path) {
       return await fileBytes(path).catch(() => null)
@@ -59,10 +60,7 @@ function how(token: string, whose: string): Carrying {
   }
 }
 async function onDisk(path: string): Promise<boolean> {
-  if (isNative) {
-    const stamp = await invokeArriving<unknown>('file_stamp', { path }).catch(() => null)
-    return stamp !== null && stamp !== undefined
-  }
+  if (isNative) return (await readDisk('file_stamp', { path })).kind !== 'gone'
   return await invokeArriving<unknown>('read_asset', { path }).then(
     (held) => typeof held === 'string',
     () => false,

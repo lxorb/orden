@@ -1,4 +1,4 @@
-import { isNumber, isRecord, isString, invokeArriving, rootIdOf, type SeenRoot, within } from '../../platform/src/api'
+import { isNumber, isRecord, isString, readDisk, rootIdOf, type SeenRoot, within } from '../../platform/src/api'
 
 interface Marks {
   removed?: true
@@ -44,10 +44,8 @@ export interface Stamp {
   len: number
 }
 export async function fileStamp(path: string): Promise<Stamp | null> {
-  const found: unknown = await invokeArriving('file_stamp', { path }).catch(() => null)
-  return isRecord(found) && isNumber(found.modified) && isNumber(found.len)
-    ? { modified: found.modified, len: found.len }
-    : null
+  const read = await readDisk('file_stamp', { path })
+  return read.kind === 'there' ? { modified: read.value.modified, len: read.value.len } : null
 }
 export const MIRRORS_KEY = 'orden:mirrors'
 export interface Saved {

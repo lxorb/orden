@@ -1,7 +1,7 @@
 import { freeName as freeWhole } from '@orden/markdown/paths'
 import { invoke as crate } from '../../../crate/src/api'
 import { absurd } from '@orden/contracts'
-import { folderOf, joinPath, KEPT_HOME, lookThrough, platform, safeName } from '../../../platform/src/api'
+import { folderOf, joinPath, KEPT_HOME, lookThrough, platform, readDisk, safeName } from '../../../platform/src/api'
 import { mountOf } from './roots'
 
 interface Space {
@@ -63,7 +63,7 @@ async function find(): Promise<Space[]> {
   for (const one of tree?.children ?? []) {
     if (!one.is_dir) continue
     const converting = joinPath(one.path, CONVERTING)
-    if (await crate<unknown>('file_stamp', { path: converting }).catch(() => null)) continue
+    if ((await readDisk('file_stamp', { path: converting }, crate)).kind !== 'gone') continue
     const root = rootIn(one.path, one.name)
     if (!one.children?.some((child) => !child.is_dir && child.name === one.name)) {
       await crate('write_note', { path: root, content: '' }).catch(() => undefined)

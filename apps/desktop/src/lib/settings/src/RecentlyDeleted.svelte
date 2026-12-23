@@ -150,7 +150,7 @@
   <p class="hint bad">{trash.error}</p>
 {/if}
 
-{#if trash.loaded && !trash.items.length && trash.next === null}
+{#if trash.loaded && !trash.error && !trash.items.length && trash.next === null}
   <div class="card">
     <div class="empty">
       <Mascot mood="bored" size={40} />

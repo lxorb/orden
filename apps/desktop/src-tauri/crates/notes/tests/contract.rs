@@ -117,9 +117,10 @@ fn only_a_file_has_a_stamp() {
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
     std::fs::write(&note, "abc").expect("a note");
-    assert!(notes::stamp_of(&note).is_some());
-    assert!(notes::stamp_of(dir.path()).is_none());
-    assert!(notes::stamp_of(&dir.path().join("gone.md")).is_none());
+    let stamped = |path| notes::stamp_of(path).expect("read").is_some();
+    assert!(stamped(&note));
+    assert!(!stamped(dir.path()));
+    assert!(!stamped(&dir.path().join("gone.md")));
 }
 #[test]
 fn words_that_are_not_text_are_refused() {

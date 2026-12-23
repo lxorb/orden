@@ -1,8 +1,8 @@
-import { portOf, type WriteGate, WriteRefused } from '@orden/contracts'
-import { invoke as invokeArriving, joinPath } from './tauri'
+import { type Invoke, portOf, type WriteGate, WriteRefused } from '@orden/contracts'
+import { readDisk } from './read-disk'
+import { invoke as handedOn, joinPath } from './tauri'
 
-export { invokeArriving }
-
+export const invokeArriving: Invoke = handedOn
 type Args = Record<string, unknown>
 type Named = (args: Args, gate: WriteGate) => unknown
 const at =
@@ -12,11 +12,9 @@ const at =
 const moving = (args: Args) => args.how !== 'copy'
 const PLACED = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/
 async function trashedFrom(id: unknown): Promise<unknown> {
-  const listed: unknown = await invokeArriving('list_trash').catch(() => [])
-  const from = (Array.isArray(listed) ? (listed as { id?: unknown; from?: unknown }[]) : []).find(
-    (one) => one.id === id,
-  )?.from
-  if (typeof from !== 'string') return []
+  const listed = await readDisk('list_trash')
+  const from = listed.kind === 'there' ? listed.value.find((one) => one.id === id)?.from : undefined
+  if (from === undefined) return []
   return PLACED.test(from) ? from : joinPath(await invokeArriving<string>('spaces_root'), from)
 }
 export const WRITES: Readonly<Record<string, Named>> = {
@@ -79,7 +77,7 @@ function refusal(command: string, args: Args | undefined): WriteRefused | null |
   }
   return asked instanceof Promise ? asked.then(judge) : judge(asked)
 }
-export function invoke<T>(command: string, args?: Args): Promise<T> {
+export const invoke: Invoke = <T>(command: string, args?: Args): Promise<T> => {
   let refused: WriteRefused | null | Promise<WriteRefused | null>
   try {
     refused = refusal(command, args)

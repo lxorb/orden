@@ -1,5 +1,16 @@
 export type Read =
   { kind: 'text'; text: string; token?: string } | { kind: 'gone' } | { kind: 'unread'; token?: string }
+export type Found<T> = { kind: 'there'; value: T } | { kind: 'gone' } | { kind: 'unread'; why: string }
+export interface Findable {
+  file_stamp: { modified: number; created?: number; len: number }
+  list_snapshots: { taken_at: number; size: number; path: string }[]
+  list_trash: { id: string; kind: string; name: string; from: string; trashedAt: number; arrived?: boolean }[]
+}
+type NoAnswer = ReturnType<() => void>
+export interface Invoke<Args = Record<string, unknown>> {
+  <T>(command: keyof Findable, args?: Args): T extends never ? T : NoAnswer
+  <T>(command: string, args?: Args): Promise<T>
+}
 export type Was = Exclude<Read, { kind: 'gone' }> | 'none'
 export type WroteOver = null | 'changed'
 export function absurd(never: never): never {

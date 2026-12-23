@@ -43,7 +43,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       const { isCopying } = await import('../../web-tab/src/web-data.svelte')
       copyingSeen.push(isCopying(String(args?.from).replace(/^note_/, '')))
     }
-    if (command === 'file_stamp' && pathOf(args).startsWith('/elsewhere/')) {
+    if (command === 'file_there' && pathOf(args).startsWith('/elsewhere/')) {
       throw new Error(`${pathOf(args)} is outside the notes folder`)
     }
     if (command === 'write_note' && holding.write) await holding.write

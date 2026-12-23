@@ -4,6 +4,7 @@ import {
   isNative,
   isRecord,
   keepJson,
+  mustRead,
   samePath,
   stored,
   invoke,
@@ -122,9 +123,9 @@ export function cameBack(spaces: readonly Space[], from: string, at: string): vo
 export async function dropSpace(ws: HoldsSpaces, id: string) {
   const space = ws.spaces.find((entry) => entry.id === id)
   if (!space) return
+  const trash = await mustRead('list_trash')
   await invoke('delete_space', { path: space.root })
-  const trash = await invoke<{ id: string; from: string }[]>('list_trash').catch(() => [])
-  const ids = trash.filter((one) => within(space.root, one.from) !== null).map((one) => one.id)
+  const ids = (trash ?? []).filter((one) => within(space.root, one.from) !== null).map((one) => one.id)
   await invoke('purge_trash', { ids }).catch(() => undefined)
   leftGone(space.root)
   await spaceGone(ws, space)

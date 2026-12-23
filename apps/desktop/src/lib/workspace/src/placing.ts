@@ -1,5 +1,15 @@
 import { type Entry, webPages } from '@orden/contracts'
-import { asked, nameFromTitle, shownName, nameOf, invoke, isDesktop, joinPath, readText } from '../../platform/src/api'
+import {
+  asked,
+  nameFromTitle,
+  shownName,
+  nameOf,
+  invoke,
+  isDesktop,
+  joinPath,
+  readDisk,
+  readText,
+} from '../../platform/src/api'
 import { sameSite, settleShortcuts } from '@orden/scan/settle'
 import { readWebFile, writeShortcut } from '@orden/scan/shortcut'
 import type { Space } from './workspace.svelte'
@@ -143,9 +153,9 @@ export async function trashWords(ws: Places, note: NoteDoc): Promise<void> {
   ws.persist()
 }
 export async function untrash(id: string): Promise<boolean> {
-  const held = await invoke<unknown>('list_trash').catch(() => null)
-  if (!Array.isArray(held)) return true
-  if (!held.some((one: { id?: unknown }) => one.id === id)) return false
+  const held = await readDisk('list_trash')
+  if (held.kind === 'unread') return true
+  if (held.kind === 'gone' || !held.value.some((one) => one.id === id)) return false
   await invoke('purge_trash', { ids: [id] }).catch(() => undefined)
   return true
 }

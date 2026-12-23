@@ -11,6 +11,7 @@ import {
   log,
   joinPath,
   lookThrough,
+  readDisk,
   sha256,
 } from '../../../platform/src/api'
 import { writing } from '../../../parting/src/api'
@@ -487,11 +488,10 @@ function crateDisk(folder: string): WorkDisk {
     const rel = relOf(root, path)
     return rel ? joinPath(root, ordenPath(rel)) : path
   }
+  const stampAt = (rel: string) => readDisk('file_stamp', { path: at(rel) }, crate)
   const stamp = async (rel: string): Promise<Stamp | null> => {
-    const said = await crate<{ modified: number; len: number } | null>('file_stamp', {
-      path: at(rel),
-    }).catch(() => null)
-    return said ? { size: said.len, mtime: said.modified } : null
+    const read = await stampAt(rel)
+    return read.kind === 'there' ? { size: read.value.len, mtime: read.value.modified } : null
   }
   return {
     root,
@@ -506,7 +506,7 @@ function crateDisk(folder: string): WorkDisk {
       return stamp(rel)
     },
     stamp,
-    isDir: async (rel) => !(await stamp(rel)) && (await taken(at(rel))),
+    isDir: async (rel) => (await stampAt(rel)).kind === 'gone' && (await taken(at(rel))),
     rootThere: () =>
       crate<unknown>('root_there', { path: root }).then(
         (there) => there === true,

@@ -120,7 +120,7 @@ async function lookAtAll(): Promise<void> {
 let hearing: Promise<void> = Promise.resolve()
 let deaf: readonly string[] = []
 export function heardNews(news: SpaceNews): Promise<void> {
-  hearing = hearing.then(async () => {
+  const heard = async () => {
     if (news.unwatched) {
       log('warn', `not all of ${news.root} can be watched: ${news.unwatched}`)
       if (!deaf.includes(news.root)) deaf = [...deaf, news.root]
@@ -139,7 +139,8 @@ export function heardNews(news: SpaceNews): Promise<void> {
       await lookAtAll()
       unawaited(links.catchUp(news.root))
     }
-  })
+  }
+  hearing = hearing.then(heard).catch((error: unknown) => log('error', `outside: ${news.root} - ${String(error)}`))
   return hearing
 }
 const engineWatches = () => account.user !== null && sync.version === 2

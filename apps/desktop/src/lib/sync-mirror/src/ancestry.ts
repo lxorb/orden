@@ -1,5 +1,5 @@
 import { api } from '../../accounts/src/api'
-import { sha256, invokeArriving } from '../../platform/src/api'
+import { sha256, invokeArriving, readDisk } from '../../platform/src/api'
 
 const AT_ONCE = 100
 const LOOKED_AT = 12
@@ -14,13 +14,10 @@ export async function behind(token: string, copies: readonly { id: string; hash:
   }
   return found
 }
-interface Snapshot {
-  path: string
-}
 export async function baseOf(token: string, path: string, id: string, hash: string): Promise<string | null> {
   if (!hash) return null
-  const kept = await invokeArriving<Snapshot[]>('list_snapshots', { path }).catch(() => [])
-  for (const one of kept.slice(0, LOOKED_AT)) {
+  const kept = await readDisk('list_snapshots', { path })
+  for (const one of kept.kind === 'there' ? kept.value.slice(0, LOOKED_AT) : []) {
     const text = await invokeArriving<string>('read_snapshot', { path: one.path, notePath: path }).catch(() => null)
     if (text !== null && (await sha256(text)) === hash) return text
   }

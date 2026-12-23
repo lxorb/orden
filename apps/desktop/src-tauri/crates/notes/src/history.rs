@@ -27,7 +27,7 @@ pub fn snapshot_note(app: AppHandle, path: String, content: String) -> Result<()
     keep_in(&history_root(&app, &path)?, &path, &content)
 }
 fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
-    let mut existing = snapshot_files(dir);
+    let mut existing = snapshot_files(dir)?;
     if let Some(last) = existing.last() {
         if fs::read_to_string(last).is_ok_and(|body| body == content) {
             return Ok(());
@@ -39,7 +39,7 @@ fn keep_in(dir: &Path, path: &str, content: &str) -> Result<(), String> {
     }
     let file = dir.join(format!("{taken_at}.md"));
     write_atomically(&file, content.as_bytes())?;
-    existing = snapshot_files(dir);
+    existing = snapshot_files(dir)?;
     if existing.len() > KEEP {
         for old in &existing[..existing.len() - KEEP] {
             drop_version(old);
@@ -54,10 +54,10 @@ fn drop_version(snapshot: &Path) -> bool {
 }
 #[tauri::command(async)]
 pub fn list_snapshots(app: AppHandle, path: String) -> Result<Vec<Snapshot>, String> {
-    Ok(listed(&history_root(&app, &path)?))
+    listed(&history_root(&app, &path)?)
 }
-fn listed(dir: &Path) -> Vec<Snapshot> {
-    let mut snapshots: Vec<Snapshot> = snapshot_files(dir)
+fn listed(dir: &Path) -> Result<Vec<Snapshot>, String> {
+    let mut snapshots: Vec<Snapshot> = snapshot_files(dir)?
         .into_iter()
         .filter_map(|file| {
             let taken_at = moment(&file)?;
@@ -69,7 +69,7 @@ fn listed(dir: &Path) -> Vec<Snapshot> {
         })
         .collect();
     snapshots.reverse();
-    snapshots
+    Ok(snapshots)
 }
 const HOUR: u64 = 60 * 60 * 1000;
 const DAY: u64 = 24 * HOUR;
@@ -96,17 +96,16 @@ pub fn purge_snapshots(app: AppHandle, days: u64) -> Result<usize, String> {
     let now = clock::now();
     let mut dropped = 0;
     for note in entries.flatten().map(|entry| entry.path()) {
-        if !note.is_dir() {
+        let Ok(files) = snapshot_files(&note) else {
             continue;
-        }
-        let files = snapshot_files(&note);
+        };
         let taken: Vec<u64> = files.iter().filter_map(|file| moment(file)).collect();
         for at in stale(&taken, now, days) {
             if drop_version(&note.join(format!("{at}.md"))) {
                 dropped += 1;
             }
         }
-        if snapshot_files(&note).is_empty() {
+        if snapshot_files(&note).is_ok_and(|left| left.is_empty()) {
             let _ = fs::remove_file(note.join(ORIGIN));
             let _ = fs::remove_dir(&note);
         }
@@ -183,17 +182,15 @@ fn history_root(app: &AppHandle, note_path: &str) -> Result<PathBuf, String> {
     made(&dir)?;
     Ok(dir)
 }
-fn snapshot_files(dir: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut files: Vec<PathBuf> = entries
-        .flatten()
-        .map(|entry| entry.path())
+fn snapshot_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files: Vec<PathBuf> = entries_of(dir)
+        .map_err(|error| cannot("read", dir, &error))?
+        .iter()
+        .map(fs::DirEntry::path)
         .filter(|path| path.extension().and_then(OsStr::to_str) == Some("md"))
         .collect();
     files.sort();
-    files
+    Ok(files)
 }
 #[cfg(test)]
 mod tests {
@@ -299,10 +296,10 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
         keep_in(here, "/notes/a.md", "before the agent").expect("kept");
-        let first = snapshot_files(here).remove(0);
+        let first = snapshot_files(here).expect("the files").remove(0);
         fs::write(first.with_extension("by"), "Claude Code").expect("an old name");
         keep_in(here, "/notes/a.md", "saved").expect("a save");
-        let said = serde_json::to_string(&listed(here)).expect("the listing");
+        let said = serde_json::to_string(&listed(here).expect("read")).expect("the listing");
         assert!(!said.contains("Claude Code"));
         assert!(!said.contains("source"));
     }
@@ -311,7 +308,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temp folder");
         let here = dir.path();
         keep_in(here, "/notes/a.md", "first").expect("kept");
-        let first = snapshot_files(here).remove(0);
+        let first = snapshot_files(here).expect("the files").remove(0);
         fs::write(first.with_extension("by"), "Claude Code").expect("an old name");
         for at in 0..KEEP {
             keep_in(here, "/notes/a.md", &format!("save {at}")).expect("a save");
@@ -322,7 +319,7 @@ mod tests {
             .filter(|entry| entry.path().extension().is_some_and(|one| one == "by"))
             .count();
         assert_eq!(left, 0);
-        assert_eq!(listed(here).len(), KEEP);
+        assert_eq!(listed(here).expect("read").len(), KEEP);
     }
     #[test]
     fn snapshots_come_back_oldest_first_and_nothing_else_does() {
@@ -331,7 +328,7 @@ mod tests {
         std::fs::write(here.join("1700000000002.md"), "second").expect("a snapshot");
         std::fs::write(here.join("1700000000001.md"), "first").expect("an older snapshot");
         std::fs::write(here.join("origin.txt"), "/notes/a.md").expect("the origin");
-        let files = snapshot_files(here);
+        let files = snapshot_files(here).expect("the files");
         let names: Vec<String> = files
             .iter()
             .filter_map(|path| path.file_name())

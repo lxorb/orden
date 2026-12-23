@@ -2,7 +2,7 @@ import type { DialogAnswer } from '@orden/contracts'
 import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
-import { invoke, joinPath } from '../../../platform/src/api'
+import { invoke, joinPath, mustRead } from '../../../platform/src/api'
 import { mountOf } from './roots'
 
 interface Listed {
@@ -48,7 +48,7 @@ async function filesOf(root: string): Promise<{ path: string; read: () => Promis
   }
   walk(tree)
   const inbox = joinPath(root, '.Inbox.md')
-  if (await crate<unknown>('file_stamp', { path: inbox }).catch(() => null)) {
+  if (await mustRead('file_stamp', { path: inbox }, crate)) {
     out.push({
       path: '.Inbox.md',
       read: async () => new Uint8Array(await crate<ArrayBuffer>('read_file', { path: inbox })),

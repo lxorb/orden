@@ -250,6 +250,7 @@ async function makeRepeats(turn: Turn) {
       const title = `${row.file.basename} ${due.day}`
       const at = joinPath(to, `${title}.md`)
       const words = await templateWords(path, title)
+      if (words === null) return
       const listed = workspace.freeName(to, `${title}.md`) !== `${title}.md`
       if (
         !listed &&

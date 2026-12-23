@@ -15,6 +15,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
       const text = files.get(String(args.path))
       return text === undefined ? Promise.reject(new Error('missing')) : Promise.resolve(text)
     }
+    if (command === 'file_there') return Promise.resolve(String(args.path) === '/s/Locked.url')
     if (command === 'write_note') files.set(String(args.path), String(args.content))
     if (command === 'web_clear') cleared.push(args.stores)
     return Promise.resolve(undefined)
@@ -102,6 +103,12 @@ test('a note set back to Global leaves a store another listed note still names',
   await setGlobal('/s/B.url')
   expect(cleared).toEqual([])
   expect(asked).toEqual([])
+})
+test('a note set back to Global leaves a store that a note which cannot be read may name', async () => {
+  files.set('/s/A.url', SEPARATE)
+  listed.push({ path: '/s/A.url', name: 'A.url' }, { path: '/s/Locked.url', name: 'Locked.url' })
+  await setGlobal('/s/A.url')
+  expect(cleared).toEqual([])
 })
 test('a note set back to Global leaves a store a note open in a tab still names', async () => {
   files.set('/s/A.url', SEPARATE)

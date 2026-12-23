@@ -1,4 +1,4 @@
-import { invoke } from '../../platform/src/api'
+import { invoke, readDisk } from '../../platform/src/api'
 import type { Planned } from './plan'
 
 const encoder = new TextEncoder()
@@ -26,7 +26,7 @@ export async function verified(file: Planned, path: string): Promise<string | nu
   if (same === null) return 'Could not be read back after it was written.'
   if (!same) return 'What was written differs from the source.'
   if (!file.times) return null
-  const stamp = await invoke<{ modified: number } | null>('file_stamp', { path }).catch(() => null)
-  if (stamp && Math.abs(stamp.modified - file.times.modified) > SAME_TIME) return 'Lost the date it was last changed.'
-  return null
+  const read = await readDisk('file_stamp', { path })
+  const lost = read.kind === 'there' && Math.abs(read.value.modified - file.times.modified) > SAME_TIME
+  return lost ? 'Lost the date it was last changed.' : null
 }

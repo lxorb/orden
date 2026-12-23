@@ -1,10 +1,11 @@
+import type { Invoke } from '@orden/contracts'
 import { PDF_SIDECAR } from '@orden/markdown/links'
-import { joinPath, normalise } from '../../../platform/src/api'
+import { joinPath, mustRead, normalise } from '../../../platform/src/api'
 import type { Trashed } from '../web/store'
 import type { Piece } from './folder'
 import { type Mounted, mountOf, mounts as mounted, PATH_ARGS } from './roots'
 
-async function crate<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+const crate: Invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
   const { invoke } = await import('../../../crate/src/api')
   return invoke<T>(command, args)
 }
@@ -49,7 +50,7 @@ function trashedOut(entry: Trashed, mounts: readonly Mounted[]): Trashed {
 async function trash<T>(command: string, args: Record<string, unknown>, mounts: readonly Mounted[]): Promise<T> {
   const kept = (await web<Trashed[]>('list_trash')).map((one) => trashedOut(one, mounts))
   if (command === 'list_trash') {
-    const all = [...(await crate<Trashed[]>('list_trash')), ...kept]
+    const all = [...((await mustRead('list_trash', undefined, crate)) ?? []), ...kept]
     return all.sort((a, b) => b.trashedAt - a.trashedAt) as T
   }
   if (command !== 'restore_trash') {
@@ -80,10 +81,10 @@ async function what(path: string): Promise<{ rest: string; dir: boolean }[]> {
     }
     return out
   }
-  if (await crate<unknown>('file_stamp', { path }).catch(() => null)) {
+  if (await mustRead('file_stamp', { path }, crate)) {
     const out = [{ rest: '', dir: false }]
     for (const end of beside) {
-      if (await crate<unknown>('file_stamp', { path: `${path}${end}` }).catch(() => null)) {
+      if (await mustRead('file_stamp', { path: `${path}${end}` }, crate)) {
         out.push({ rest: end, dir: false })
       }
     }

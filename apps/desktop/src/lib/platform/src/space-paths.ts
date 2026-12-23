@@ -1,6 +1,7 @@
 import { insideOnly } from './inside'
 import { endingOf } from '@orden/markdown/note-name'
-import { invoke, isNative, joinPath, platform } from './tauri'
+import { readDisk } from './read-disk'
+import { isNative, joinPath, platform } from './tauri'
 import { MARKDOWN } from './web-paths'
 
 const folding = new Map<string, boolean>()
@@ -91,8 +92,8 @@ export async function askCase(root: string, files: readonly string[]): Promise<v
   const probe = files.find((path) => turned(nameOf(path)) !== nameOf(path))
   if (probe === undefined) return
   const other = joinPath(folderOf(probe), turned(nameOf(probe)))
-  const found = await invoke<unknown>('file_stamp', { path: other }).catch(() => null)
-  folding.set(root, found !== null && found !== undefined)
+  const { kind } = await readDisk('file_stamp', { path: other })
+  if (kind !== 'unread') folding.set(root, kind === 'there')
 }
 const turned = (name: string) =>
   name.replace(/\p{L}/gu, (one) => (one === one.toLowerCase() ? one.toUpperCase() : one.toLowerCase()))

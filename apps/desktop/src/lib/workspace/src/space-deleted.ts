@@ -1,4 +1,4 @@
-import { invoke, isRecord, keepJson, samePath, stored } from '../../platform/src/api'
+import { isRecord, keepJson, readDisk, samePath, stored } from '../../platform/src/api'
 
 const KEY = 'orden:spaces-deleted'
 interface Deleted {
@@ -26,11 +26,9 @@ export async function undeleted<T extends { path: string }>(
     (one) =>
       found.some((entry) => samePath(entry.path, one.root)) && !spaces.some((space) => samePath(space.root, one.root)),
   )
-  const trashed = listed.some((one) => one.back !== undefined)
-    ? await invoke<{ id: string }[]>('list_trash').catch(() => null)
-    : null
+  const trashed = listed.some((one) => one.back !== undefined) ? await readDisk('list_trash') : null
   const still = listed.filter(
-    (one) => one.back === undefined || !trashed || trashed.some((held) => held.id === one.back),
+    (one) => one.back === undefined || trashed?.kind !== 'there' || trashed.value.some((held) => held.id === one.back),
   )
   keepJson(KEY, still.length ? still : null)
   return found.filter((entry) => !still.some((one) => samePath(one.root, entry.path)))

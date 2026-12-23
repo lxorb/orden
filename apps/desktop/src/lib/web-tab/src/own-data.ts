@@ -1,9 +1,10 @@
 import Box from 'lucide/dist/esm/icons/box.mjs'
 import Globe from 'lucide/dist/esm/icons/globe.mjs'
 import type { IconNode } from 'lucide'
+import type { Read } from '@orden/contracts'
 import { menu, prompt } from '../../ui-kit/src/api'
-import { asked, samePath, invoke, readText } from '../../platform/src/api'
-import { workspace } from '../../workspace/src/api'
+import { asked, samePath, invoke, look } from '../../platform/src/api'
+import { notices, workspace } from '../../workspace/src/api'
 import { changeText } from '../../file-writes/src/api'
 import { sitesSince } from './clearing'
 import { keepNow } from './keep'
@@ -14,10 +15,9 @@ import { freshOwn, isCopying, ownStore, webData } from './web-data.svelte'
 
 type Where = 'global' | 'separate'
 const WHERE: readonly Where[] = ['global', 'separate']
-async function textOf(path: string): Promise<string | null> {
+async function textOf(path: string): Promise<Read> {
   const open = workspace.documentAt(path)
-  if (open) return open.text
-  return readText(path)
+  return open ? { kind: 'text', text: open.text } : look(path)
 }
 async function namedElsewhere(path: string, own: string): Promise<boolean> {
   if (isCopying(own)) return true
@@ -28,13 +28,18 @@ async function namedElsewhere(path: string, own: string): Promise<boolean> {
   for (const one of workspace.files) if (/\.url$/i.test(one.path)) others.add(one.path)
   for (const other of others) {
     if (samePath(other, path)) continue
-    if (readWebFile(other, await textOf(other))?.own === own) return true
+    const read = await textOf(other)
+    if (read.kind === 'unread' || (read.kind === 'text' && readWebFile(other, read.text)?.own === own)) return true
   }
   return false
 }
 export async function showWebData(path: string): Promise<void> {
-  const text = await textOf(path)
-  const now: Where = readWebFile(path, text)?.own ? 'separate' : 'global'
+  const read = await textOf(path)
+  if (read.kind !== 'text') {
+    await (await notices()).unread.there(path)
+    return
+  }
+  const now: Where = readWebFile(path, read.text)?.own ? 'separate' : 'global'
   const said: Record<Where, string> = { global: 'Global', separate: 'Separate' }
   const marks: Record<Where, IconNode> = { global: Globe, separate: Box }
   menu.replace(
@@ -49,9 +54,9 @@ export async function showWebData(path: string): Promise<void> {
 async function choose(path: string, where: Where): Promise<void> {
   if (!(await workspace.takesWritesAt(path))) return
   keepNow(path)
-  const text = await textOf(path)
-  if (text === null) return
-  const was = readWebFile(path, text)?.own ?? null
+  const read = await textOf(path)
+  if (read.kind !== 'text') return
+  const was = readWebFile(path, read.text)?.own ?? null
   if ((was !== null) === (where === 'separate')) return
   const shared = was !== null && where === 'global' && (await namedElsewhere(path, was))
   if (where === 'global' && !shared) {

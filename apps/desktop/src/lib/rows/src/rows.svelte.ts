@@ -3,7 +3,7 @@ import type { Row } from '@orden/bases'
 import { untrack } from 'svelte'
 import { links } from '../../link-index/src/api'
 import type { SpaceLinks } from '@orden/scan/note'
-import { insideSpace, invoke, isVault, breathe, readText } from '../../platform/src/api'
+import { insideSpace, invoke, isVault, breathe, readDisk, readText } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type RowsListener, RowsStore } from './store'
 import { type RowChange, writeRow } from './write'
@@ -19,8 +19,8 @@ const store = new RowsStore({
   breathe,
   now: () => Date.now(),
   stamp: async (path) => {
-    const said = await invoke<{ modified: number; created?: number } | null>('file_stamp', { path })
-    return said ? { mtime: said.modified, ctime: said.created ?? 0 } : null
+    const read = await readDisk('file_stamp', { path })
+    return read.kind === 'there' ? { mtime: read.value.modified, ctime: read.value.created ?? 0 } : null
   },
   vault: isVault,
   meta: (root, path) => workspace.itemMeta.itemsOf(root)[path] ?? null,

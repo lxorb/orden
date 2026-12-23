@@ -165,6 +165,7 @@ export {
   writeTaking,
 } from './note-files'
 export type { Taken } from './note-files'
+export { mustRead, readDisk } from './read-disk'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
 export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, region, systemLocale } from './region'

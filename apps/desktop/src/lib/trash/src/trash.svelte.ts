@@ -1,7 +1,7 @@
 import { account, api } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { folderOf, insideSpace, rowName, samePath, within, invoke } from '../../platform/src/api'
+import { folderOf, insideSpace, readDisk, rowName, samePath, within, invoke } from '../../platform/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 
 const KEPT_DAYS = 14
@@ -18,14 +18,6 @@ export interface TrashItem {
   by?: string
   from?: string
   note?: { spaceId: string; path: string }
-  arrived?: boolean
-}
-interface DeviceEntry {
-  id: string
-  kind: string
-  name: string
-  from: string
-  trashedAt: number
   arrived?: boolean
 }
 const ROUNDS = 40
@@ -82,7 +74,7 @@ class Trash {
     this.error = null
     const token = account.accountToken
     const [found, remote] = await Promise.all([
-      this.fromDevice(),
+      this.fromDevice(asked),
       token ? this.fromAccount(token, asked) : Promise.resolve({ items: [], next: null }),
     ])
     if (asked !== this.asked) return
@@ -125,9 +117,10 @@ class Trash {
     this.error = null
   }
   private remoteNotes: { spaceId: string; path: string; deletedAt: number }[] = []
-  private async fromDevice(): Promise<TrashItem[]> {
-    const entries = await invoke<DeviceEntry[]>('list_trash').catch(() => [] as DeviceEntry[])
-    return entries.map((entry) => ({
+  private async fromDevice(asked: number): Promise<TrashItem[]> {
+    const read = await readDisk('list_trash')
+    if (read.kind === 'unread' && asked === this.asked) this.error = 'Recently deleted could not be read'
+    return (read.kind === 'there' ? read.value : []).map((entry) => ({
       id: `device:${entry.id}`,
       ref: entry.id,
       kind: kindOf(entry.kind),

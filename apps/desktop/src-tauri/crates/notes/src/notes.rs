@@ -676,7 +676,7 @@ fn times_set(target: &Path, modified: u64, created: Option<u64>) -> Result<(), S
 }
 #[tauri::command(async)]
 pub fn file_stamp(app: AppHandle, path: String) -> Result<Option<Stamp>, String> {
-    Ok(stamp_of(&openable(&app, &path)?))
+    stamp_of(&openable(&app, &path)?)
 }
 fn may_arrive(arrived: Option<bool>) -> bool {
     arrived == Some(true) && !cfg!(windows)
@@ -709,17 +709,17 @@ pub fn path_taken(app: AppHandle, path: String) -> Result<bool, String> {
 fn taken(target: &Path) -> bool {
     fs::symlink_metadata(target).is_ok()
 }
-#[must_use]
-pub fn stamp_of(target: &Path) -> Option<Stamp> {
-    let data = fs::metadata(target).ok()?;
-    if !data.is_file() {
-        return None;
-    }
-    Some(Stamp {
+pub fn stamp_of(target: &Path) -> Result<Option<Stamp>, String> {
+    let data = match fs::metadata(target) {
+        Ok(data) => data,
+        Err(error) if crate::space_watch::says_gone(&error) => return Ok(None),
+        Err(error) => return Err(cannot("read", target, &error)),
+    };
+    Ok(data.is_file().then(|| Stamp {
         modified: clock::of(data.modified().ok()),
         created: clock::of(data.created().ok()),
         len: data.len(),
-    })
+    }))
 }
 #[cfg(test)]
 mod tests {
@@ -1079,12 +1079,13 @@ mod tests {
             fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).expect("locked");
             if fs::read_dir(&shut).is_err() {
                 assert!(super::there_or_unsure(&shut.join("note.md")));
+                assert!(super::stamp_of(&shut.join("note.md")).is_err());
             }
             fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).expect("opened");
         }
     }
     fn file_stamp(path: &str) -> Option<Stamp> {
-        super::stamp_of(Path::new(path))
+        super::stamp_of(Path::new(path)).expect("a place that can be read")
     }
     #[test]
     fn a_name_is_taken_by_a_file_or_a_folder_and_free_otherwise() {

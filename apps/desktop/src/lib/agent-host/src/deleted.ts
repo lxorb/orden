@@ -61,6 +61,7 @@ function sourceOf(rows: readonly { space: Space | null }[]): string | null {
 async function listed(call: Call) {
   const { trash } = await import('../../trash/src/api')
   await trash.load()
+  if (trash.error && !trash.items.length) throw new Refused('failed', trash.error)
   return trash.items.flatMap((item) => {
     const where = whereOf(call, item)
     return where === null

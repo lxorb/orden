@@ -1427,7 +1427,7 @@ class Workspace {
   }
   private async opens(path: string): Promise<boolean> {
     if (!this.outside(path)) return true
-    return invoke('file_stamp', { path }).then(
+    return invoke('file_there', { path }).then(
       () => true,
       () => false,
     )

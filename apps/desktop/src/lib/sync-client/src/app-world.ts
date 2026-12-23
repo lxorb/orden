@@ -11,6 +11,7 @@ import {
   onDisk,
   answered,
   oneWriteAt,
+  readDisk,
   removedOver,
   rootIdentity,
   writeArrivedOver,
@@ -222,8 +223,8 @@ export function appWorld(
         return await fileBytes(path).catch(() => null)
       },
       async size(path) {
-        const stamp = await invoke<{ len: number } | null>('file_stamp', { path }).catch(() => null)
-        return stamp?.len ?? null
+        const read = await readDisk('file_stamp', { path }, invoke)
+        return read.kind === 'there' ? read.value.len : null
       },
       async write(path, bytes, was) {
         await writeBytesOver(invoke, path, bytes, wasOf(was), { arrived: true, ...raw() })

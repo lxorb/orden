@@ -93,6 +93,7 @@ export async function addNote(
   const link = made.template === undefined ? (view?.orden.template ?? base.orden.template) : made.template
   const template = link ? templatePath(link, space) : null
   const words = template === null ? '' : await templateWords(template, name.replace(/.md$/i, ''))
+  if (words === null) return null
   const props = withTemplate(
     words,
     joinedProperties(place.properties, groupProperties(group), askedProperties(made.properties)),

@@ -2,6 +2,7 @@ import { nameKey } from '@orden/sync-core'
 import { busy } from '../../../ui-kit/src/api'
 import {
   absentFrom,
+  mustRead,
   rootIdentity,
   locksHere,
   locksWork,
@@ -62,7 +63,7 @@ async function contents(root: string): Promise<{ path: string; dir: boolean }[]>
   }
   walk(tree)
   for (const own of [INBOX, ...VAULT]) {
-    if (await crate<Stamp | null>('file_stamp', { path: joinPath(root, own) }).catch(() => null)) {
+    if (await mustRead('file_stamp', { path: joinPath(root, own) }, crate)) {
       out.push({ path: own, dir: false })
     }
   }
@@ -101,7 +102,7 @@ async function copied(
     }
     seen.add(fold(one.path))
     const at = joinPath(root, one.path)
-    stamps.set(one.path, await crate<Stamp | null>('file_stamp', { path: at }).catch(() => null))
+    stamps.set(one.path, await mustRead('file_stamp', { path: at }, crate))
     const bytes = await bytesAt(at)
     const had = into.atNow(one.path)
     if (only || had?.size !== bytes.byteLength || !same(bytes, await into.read(one.path))) {
@@ -222,7 +223,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
       for (const one of now) {
         if (one.dir) continue
         const was = stamps.get(one.path)
-        const is = await crate<Stamp | null>('file_stamp', { path: joinPath(from, one.path) })
+        const is = await mustRead('file_stamp', { path: joinPath(from, one.path) }, crate)
         if (!is || is.modified !== was?.modified || is.len !== was.len) changed.add(one.path)
       }
       for (const one of now) if (one.dir && !(await into.at(one.path))) changed.add(one.path)
