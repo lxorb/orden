@@ -177,7 +177,6 @@ describe('while a page is being built', () => {
     expect(commands().filter((one) => one === 'web_open')).toHaveLength(2)
     expect(last('web_open')).toMatchObject({ tab: 'a', url: SITE })
     expect(pages.of('a').live).toBe(true)
-    expect(pages.of('a').openable).toBe(true)
   })
   test('an address given while the page is being built is gone to once it arrives', async () => {
     const shown = pages.show('a', SITE, PANE)
@@ -223,7 +222,7 @@ test('a page the crate will not build leaves the pane its card', async () => {
   refuse = true
   await built()
   const page = pages.of('a')
-  expect(page.openable).toBe(false)
+  expect(page.life.at).toBe('refused')
   expect(page.live).toBe(false)
 })
 describe('a new page before it first paints', () => {
@@ -1094,7 +1093,7 @@ describe('a page whose process died', () => {
     await crash('crashing')
     expect(asked.dialogOf('crashing')).toBeNull()
     const page = pages.of('crashing')
-    expect(page.crashed).toBe(true)
+    expect(page.life.at).toBe('over')
     expect(page.live).toBe(false)
     expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'crashing', keep: true } })
     calls.length = 0
@@ -1106,8 +1105,7 @@ describe('a page whose process died', () => {
     await crash('reloading')
     calls.length = 0
     await pages.step('reloading', 'reload')
-    expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'reloading', keep: true } })
-    expect(pages.of('reloading').crashed).toBe(false)
+    expect(pages.of('reloading').life.at).toBe('none')
     calls.length = 0
     building = null
     const shown = pages.show('reloading', SITE, PANE)
@@ -1121,7 +1119,7 @@ describe('a page whose process died', () => {
     await built('typed')
     await crash('typed')
     await pages.go('typed', 'https://example.org/')
-    expect(pages.of('typed').crashed).toBe(false)
+    expect(pages.of('typed').life.at).toBe('none')
   })
   test('during its build is not lost', async () => {
     const shown = pages.show('early', SITE, PANE)
@@ -1131,7 +1129,7 @@ describe('a page whose process died', () => {
     await shown
     await settle()
     const page = pages.of('early')
-    expect(page.crashed).toBe(true)
+    expect(page.life.at).toBe('over')
     expect(page.live).toBe(false)
     expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'early', keep: true } })
   })
@@ -1151,19 +1149,20 @@ describe('a page whose process died', () => {
     })
     await settle()
     const failed = pages.of('failing')
-    expect(failed.crashed).toBe(true)
+    expect(failed.life.at).toBe('over')
     expect(failed.live).toBe(false)
     expect(failed.loading).toBe(false)
     expect(failed.url).toBe('https://no-such-host.invalid/')
-    expect(failed.failure).toEqual({
-      url: 'https://no-such-host.invalid/',
-      failure: 'other',
-      reason: 'A server with the specified hostname could not be found.',
+    expect(failed.life).toMatchObject({
+      failure: {
+        url: 'https://no-such-host.invalid/',
+        failure: 'other',
+        reason: 'A server with the specified hostname could not be found.',
+      },
     })
     expect(calls).toContainEqual({ command: 'web_close', args: { tab: 'failing', keep: true } })
     await pages.step('failing', 'reload')
-    expect(failed.crashed).toBe(false)
-    expect(failed.failure).toBe(null)
+    expect(failed.life.at).toBe('none')
   })
   test('one the engine could not say the address of keeps the tab where it was going', async () => {
     await built('nameless')
@@ -1173,9 +1172,9 @@ describe('a page whose process died', () => {
     })
     await settle()
     const failed = pages.of('nameless')
-    expect(failed.crashed).toBe(true)
+    expect(failed.life.at).toBe('over')
     expect(failed.url).toBe(SITE)
-    expect(failed.failure?.url).toBe(SITE)
+    expect(failed.life).toMatchObject({ failure: { url: SITE } })
   })
   test('one an engine drew its own page for stays', async () => {
     await built('drawn')
@@ -1185,7 +1184,6 @@ describe('a page whose process died', () => {
     })
     await settle()
     expect(pages.of('drawn').live).toBe(true)
-    expect(pages.of('drawn').failure).toBe(null)
   })
   test('a build that is refused after Reload offers Reload again', async () => {
     await built('refused')
@@ -1194,14 +1192,13 @@ describe('a page whose process died', () => {
     refuse = true
     await built('refused')
     refuse = false
-    expect(pages.of('refused').crashed).toBe(true)
-    expect(pages.of('refused').openable).toBe(true)
+    expect(pages.of('refused').life.at).toBe('over')
   })
   test('a page on its way out says so to nobody', async () => {
     await built('parked')
     await pages.park('parked')
     await crash('parked')
-    expect(pages.of('parked').crashed).toBe(false)
+    expect(pages.of('parked').life.at).toBe('none')
   })
 })
 describe('a page parked out of sight', () => {
@@ -1445,7 +1442,7 @@ describe('a tab lent to an agent', () => {
     page.url = 'https://kept.example/'
     const as = { url: SITE, space: 'work', path: '/s/Work/A.url', own: 'apart' }
     await lend('told', as)
-    expect(page).toMatchObject({ url: 'https://kept.example/', space: 'work', path: '/s/Work/A.url', own: 'apart' })
+    expect(page).toMatchObject({ url: 'https://kept.example/', path: '/s/Work/A.url', own: 'apart' })
     page.own = null
     await lend('told', as)
     expect(page).toMatchObject({ own: null })

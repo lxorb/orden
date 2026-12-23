@@ -45,12 +45,12 @@ export function rest(pages: Held, tabId: string, refused = false): void {
   if (again !== null) page.resting = setTimeout(() => void pages.rest(tabId), again)
 }
 export function lull(pages: Held, tabId: string, page: Page, paused: boolean): Promise<void> {
-  page.frozen = paused
+  page.become({ to: 'frozen', on: paused })
   page.lulling = page.lulling.then(async () => {
     if (paused) await page.shooting
     const done = await invoke<boolean | undefined>('web_pause', { tab: tabId, paused }).catch(() => false)
     if (!paused || done !== false || !page.frozen) return
-    page.frozen = false
+    page.become({ to: 'frozen', on: false })
     rest(pages, tabId, true)
   })
   return page.lulling

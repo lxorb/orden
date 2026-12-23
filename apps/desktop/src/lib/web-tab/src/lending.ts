@@ -11,7 +11,7 @@ export async function lend(tabId: string, as: WebLent): Promise<void> {
   if (!page.live) page.own = as.own
   page.lent = true
   while (page.opening) await page.opening
-  if (page.onScreen || page.url === null) return
+  if (page.onScreen || page.url === null || page.life.at === 'over') return
   page.room ??= UNSEEN
   if (!page.live) return pages.build(tabId, page)
   await pages.thaw(tabId)
