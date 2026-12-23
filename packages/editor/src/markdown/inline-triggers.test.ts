@@ -3,6 +3,7 @@ import { type Tree } from '@lezer/common'
 import { InlineContext, type MarkdownParser } from '@lezer/markdown'
 import { describe, expect, test } from 'vitest'
 import { ordenMarkdownExtensions, ordenMarkdownParser } from './extensions'
+import { seeded } from '../../test/random'
 
 type Inline = ((cx: InlineContext, next: number, pos: number) => number) & { triggers?: string }
 type Inside = MarkdownParser & {
@@ -73,17 +74,10 @@ const PIECES = [
   '!',
   '|',
 ]
-function random(seed: number): () => number {
-  let state = seed
-  return () => {
-    state = (state * 1103515245 + 12345) % 2147483648
-    return state / 2147483648
-  }
-}
 function texts(count: number, seed: number): string[] {
-  const next = random(seed)
+  const next = seeded(seed)
   return Array.from({ length: count }, () =>
-    Array.from({ length: 1 + Math.floor(next() * 40) }, () => PIECES[Math.floor(next() * PIECES.length)]).join(''),
+    Array.from({ length: 1 + next(40) }, () => PIECES[next(PIECES.length)]).join(''),
   )
 }
 function shape(parser: MarkdownParser, text: string): string {

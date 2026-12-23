@@ -5,25 +5,20 @@ import { ChangeSet, EditorState, type Transaction } from '@codemirror/state'
 import { ViewUpdate } from '@codemirror/view'
 import { describe, expect, test } from 'vitest'
 import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
+import { seeded } from '../test/random'
 
-const seeded =
-  (seed: number): (() => number) =>
-  () => {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff
-    return seed / 0x80000000
-  }
-function edits(count: number, random: () => number): Transaction[] {
+function edits(count: number, random: (below: number) => number): Transaction[] {
   let state = EditorState.create({ doc: 'abc\n'.repeat(400) })
   const out: Transaction[] = []
   for (let at = 0; at < count; at++) {
     const length = state.doc.length
-    const from = Math.floor(random() * (length + 1))
-    const to = Math.min(length, from + Math.floor(random() * 3))
+    const from = random(length + 1)
+    const to = Math.min(length, from + random(3))
     const tr = state.update({
       changes: {
         from,
         to,
-        insert: random() < 0.3 ? '' : 'xy\n'.slice(0, 1 + Math.floor(random() * 3)),
+        insert: random(10) < 3 ? '' : 'xy\n'.slice(0, 1 + random(3)),
       },
     })
     out.push(tr)
@@ -45,7 +40,7 @@ describe('an update of many transactions at once', () => {
   test('holds the changes of them all, composed in order', () => {
     const random = seeded(5)
     for (let round = 0; round < 200; round++) {
-      const transactions = edits(1 + Math.floor(random() * 40), random)
+      const transactions = edits(1 + random(40), random)
       const one = transactions.reduce(
         (all, tr) => all.compose(tr.changes),
         ChangeSet.empty(transactions[0]?.startState.doc.length ?? 0),
