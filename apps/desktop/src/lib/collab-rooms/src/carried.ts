@@ -1,15 +1,13 @@
-import { setPeers, type SharedDoc } from '@orden/editor'
-import { readSync, receive, syncStep1Of, syncStep2Of, take, TEXT } from '@orden/rooms'
+import type { SharedDoc } from '@orden/editor'
+import { readSync, receive, syncStep1Of, syncStep2Of, take } from '@orden/rooms'
 import { DEVICE_PROTOCOL, NEW_EPOCH, roomNews, ROOM_V2 } from '@orden/sync-core'
-import type { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { type InkStroke, writeCanvas } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
 import { readPlane } from '@orden/rooms/plane'
 import { type Opening, ROOM, RoomDoor } from './door'
 import { Hands } from './hands'
-import { type Entering, JoinedRoom } from './joined'
-import { peersIn, relative } from './peers'
+import { type Entering, JoinedRoom, WordsRoom } from './joined'
 
 export interface Carrying {
   doc: Y.Doc
@@ -101,46 +99,11 @@ export interface Carried extends Entering {
   note: Pick<SharedDoc, 'announce'>
   carrying: Carrying
 }
-export class CarriedRoom extends JoinedRoom {
-  constructor(private readonly carried: Carried) {
-    super(carried)
-  }
-  protected override opened(entering: Entering, opening: Opening): RoomDoor {
-    return new CarryingDoor(opening, (entering as Carried).carrying)
-  }
-  get settled(): boolean {
-    return this.door.caughtUp
-  }
-  get words(): string {
-    return this.door.doc.getText(TEXT).toJSON()
-  }
-  get awareness(): Awareness {
-    return this.door.awareness
-  }
-  moved(anchor: number, head: number) {
-    if (!this.holds()) return
-    const text = this.door.doc.getText(TEXT)
-    this.cursor.moved('caret', () => ({
-      anchor: relative(text, anchor),
-      head: relative(text, head),
-    }))
-  }
-  leave() {
-    this.left = true
-    this.door.leave()
-    this.carried.note.announce([setPeers.of([])])
-    this.carried.onPeers(0)
-  }
-  protected together() {
-    return undefined
-  }
-  shown() {
-    this.showPresent()
-  }
-  protected showPresent() {
-    const { present, carets, seen } = peersIn(this.door.awareness, this.door.doc, this.scheme, this.theirs)
-    this.carried.note.announce([setPeers.of(this.holds() ? carets : [])])
-    this.carried.onPeers(present, seen)
+export class CarriedRoom extends WordsRoom {
+  protected readonly note: Carried['note']
+  constructor(carried: Carried) {
+    super(carried, (opening) => new CarryingDoor(opening, carried.carrying))
+    this.note = carried.note
   }
 }
 export interface CarriedPlane extends Entering {
@@ -148,18 +111,9 @@ export interface CarriedPlane extends Entering {
   carrying: Carrying
 }
 export class CarriedPlaneRoom extends JoinedRoom {
-  private readonly hands = new Hands(this.door.awareness, this.door.doc, this.cursor, this.theirs)
+  private readonly hands = new Hands(this.awareness, this.door.doc, this.cursor, this.theirs)
   constructor(private readonly carried: CarriedPlane) {
-    super(carried)
-  }
-  protected override opened(entering: Entering, opening: Opening): RoomDoor {
-    return new CarryingDoor(opening, (entering as CarriedPlane).carrying)
-  }
-  get settled(): boolean {
-    return this.door.caughtUp
-  }
-  get awareness(): Awareness {
-    return this.door.awareness
+    super(carried, (opening) => new CarryingDoor(opening, carried.carrying))
   }
   get words(): string {
     return writeCanvas(readPlane(this.door.doc))
@@ -170,14 +124,8 @@ export class CarriedPlaneRoom extends JoinedRoom {
   moved() {
     return undefined
   }
-  leave() {
-    this.left = true
-    this.door.leave()
+  protected nobody() {
     this.carried.surface.handsAre([])
-    this.carried.onPeers(0)
-  }
-  protected together() {
-    return undefined
   }
   protected showPresent() {
     const { present, hands, seen } = this.hands.seen(this.scheme)

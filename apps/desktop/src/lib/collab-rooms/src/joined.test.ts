@@ -19,11 +19,8 @@ class Probe extends JoinedRoom {
   asks(): boolean {
     return this.holds()
   }
-  leave() {
-    this.left = true
-  }
-  protected together() {
-    // Holds nothing to bring together.
+  protected nobody() {
+    this.drawn.push('nobody')
   }
   protected showPresent() {
     this.drawn.push(this.scheme)
