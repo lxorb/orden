@@ -190,7 +190,7 @@ def at_the_same_time(browser) -> None:
     ann, ivo = WORKER.people("Hedy", "Ivo")
     long = "# Long\n\n" + "".join(f"Paragraph {at} of a long note.\n\n" for at in range(200))
     space, _ = WORKER.space(ann, "Office", {"together.md": OPENING, "long.md": long})
-    WORKER.member(space, "Ivo")
+    WORKER.member(ann, space, ivo)
     one, two = (WORKER.at(browser, token, "Office", "together.md") for token in (ann, ivo))
     beside(one, two)
     for page, keys in ((one, "Control+End"), (two, "Control+Home")):
@@ -215,7 +215,7 @@ def at_the_same_time(browser) -> None:
 def one_note(browser) -> None:
     ann, dora = WORKER.people("Cleo", "Dora")
     space, notes = WORKER.space(ann, "Solo", {"one.md": "# One\n\nshared alone\n", "next.md": "# Next\n\nprivate\n"})
-    WORKER.member(space, "Dora", notes["one.md"])
+    WORKER.member(ann, space, dora, notes["one.md"])
     owner = WORKER.at(browser, ann, "Solo", "one.md")
     sheet = note_share(owner)
     picks(owner, sheet, "General access", "Anyone with the link")
@@ -367,7 +367,7 @@ def listing(page) -> list[str]:
 def same_tree(browser) -> None:
     ann, hana = WORKER.people("Hugo", "Hana")
     space, _ = WORKER.space(ann, "Tree", {"Links/Links.md": "# Links\n", "Plan.md": "# Plan\n"})
-    WORKER.member(space, "Hana")
+    WORKER.member(ann, space, hana)
     owner, member = WORKER.at(browser, ann, "Tree"), WORKER.at(browser, hana, "Tree")
     paper = kit.pdf([["A sheet"]])
     digest = hashlib.sha256(paper).hexdigest()

@@ -24,11 +24,13 @@ def start() -> None:
         f" values ('{space}', '{address(who)}', '', '{role}', {admin}, {now}, {now});"
         for who, (role, admin) in ROLES.items()
     )
+    WORKER.stop()
     WORKER.sql(
         f"{rows} insert into guests (id, name, created_at) values ('guest1', 'Windows wren', {now});"
         "insert into guest_members (space_id, guest_id, item, role, joined_at, created_at)"
         f" values ('{space}', 'guest1', '', 'write', {now}, {now});"
     )
+    WORKER.start()
 def opened(browser: Any, who: str) -> Any:
     page = WORKER.page(browser, TOKENS[who], **kit.DESK)
     DRIVE.wait_for(page, HERE, f"the shared space for the {who}", 60)

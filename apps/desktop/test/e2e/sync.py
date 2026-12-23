@@ -40,7 +40,7 @@ def offline(page) -> None:
 def live(browser) -> None:
     token, other = WORKER.people("Ann", "Bob")
     space, _ = WORKER.space(token, "Live", {"Seed.md": "# Seed\n\nthe seed\n"})
-    WORKER.member(space, "Bob")
+    WORKER.member(token, space, other)
     desk, laptop = (WORKER.at(browser, token, "Live", "Seed.md") for _ in range(2))
     WORKER.does(desk, "await ws.noteFrom('# Made\\n\\nmade here\\n', ws.activeSpace.root)")
     listed(laptop, "/Live/Made.md")
@@ -87,7 +87,9 @@ def with_no_live_line(browser) -> None:
 def versions(browser) -> None:
     [token] = WORKER.people("Cleo")
     space, _ = WORKER.space(token, "Drafts", {"Draft.md": "# Draft\n\nthe first thought\n"})
+    WORKER.stop()
     WORKER.sql("update note_versions set at = at - 600000;")
+    WORKER.start()
     desk, laptop = (WORKER.at(browser, token, "Drafts", "Draft.md") for _ in range(2))
     WORKER.types(laptop, "a second thought")
     WORKER.keeps(laptop, token, space, "a second thought")
@@ -192,7 +194,7 @@ def changed_under_an_offline_writer(browser) -> None:
     owner, member = WORKER.people("Gus", "Hana")
     names = ["renamed.md", "deleted.md", "moved.md"]
     space, _ = WORKER.space(owner, "Shared", {name: f"# {name}\n\nthe start\n" for name in names})
-    WORKER.member(space, "Hana")
+    WORKER.member(owner, space, member)
     away, other = WORKER.at(browser, owner, "Shared"), WORKER.at(browser, member, "Shared")
     WORKER.agreed(owner, space, away, other)
     offline(away)
