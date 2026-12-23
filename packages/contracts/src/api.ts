@@ -98,9 +98,7 @@ export {
 } from './tab-kinds'
 export {
   askSheet,
-  flushHeldEdits,
   focusEditorRegion,
-  holdEdits,
   type PortMap,
   type PortName,
   needPort,

@@ -1,4 +1,4 @@
-import { BUSY, flushHeldEdits, type Saved } from '@orden/contracts'
+import { BUSY, type Saved } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { freePath } from '@orden/markdown/paths'
 import {
@@ -108,7 +108,6 @@ export class Saving {
   }
   wordsNow() {
     flushTableEdits()
-    flushHeldEdits()
     surfacesToWords()
     this.flush()
   }
@@ -132,7 +131,6 @@ export class Saving {
   }
   async writeNow(): Promise<void> {
     flushTableEdits()
-    flushHeldEdits()
     writeOwed()
     const tab = this.ws.active
     if (tab) this.ws.keep(tab.id)

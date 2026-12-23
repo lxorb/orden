@@ -71,17 +71,6 @@ export function whenPortProvided<Name extends PortName>(name: Name, use: (port: 
     waiting.set(name, uses)
   }
 }
-const heldEdits = new Set<() => void>()
-export function holdEdits(flush: () => void): () => void {
-  const held = () => flush()
-  heldEdits.add(held)
-  return () => {
-    heldEdits.delete(held)
-  }
-}
-export function flushHeldEdits(): void {
-  for (const flush of [...heldEdits]) flush()
-}
 const NO_SETTINGS_WINDOW: SettingsWindowPort = {
   open: false,
   at: null,

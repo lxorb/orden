@@ -9,8 +9,6 @@ import {
   runAgentVerb,
   commandRows,
   commandRowsLoaded,
-  flushHeldEdits,
-  holdEdits,
   NO_TAB_KIND,
   NO_VISITS,
   paletteKind,
@@ -199,19 +197,6 @@ describe('ports', () => {
     expect(needPort('sync.clock').now()).toBe(2)
     second()
     expect(portProvided('sync.clock')).toBe(false)
-  })
-  it('asks every writer still holding words for them, and leaves the others when one lets go', () => {
-    const asked: string[] = []
-    const first = holdEdits(() => asked.push('first'))
-    const second = holdEdits(() => asked.push('second'))
-    flushHeldEdits()
-    expect(asked).toEqual(['first', 'second'])
-    second()
-    flushHeldEdits()
-    expect(asked).toEqual(['first', 'second', 'first'])
-    first()
-    flushHeldEdits()
-    expect(asked).toEqual(['first', 'second', 'first'])
   })
 })
 describe('agent verbs', () => {
