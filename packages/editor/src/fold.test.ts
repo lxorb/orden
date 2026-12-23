@@ -1,135 +1,88 @@
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { EditorSelection, EditorState, type StateCommand } from '@codemirror/state'
+// @vitest-environment jsdom
+import type { EditorState, StateCommand } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
+import '@orden/markdown/eager'
 import { describe, expect, test } from 'vitest'
+import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
+import { noteState, noteView, shown } from '../test/notes'
 import {
+  foldAtCaret,
   foldHeadings,
   foldLess,
   type FoldLines,
   foldLines,
   foldMore,
-  foldOpenedBy,
-  folding,
-  sameFolds,
   toggleFold,
   unfoldEverything,
   withFolds,
 } from './fold'
-import { ordenMarkdownExtensions } from './markdown/extensions'
-import { parsed } from '../test/parsed'
-import { GROWS_AT_MOST, measuredGrowth, spent } from '../../../scripts/growth'
+import { moveLineOver } from './list-keys'
 
-function state(doc: string, cursor = 0): EditorState {
-  return parsed(
-    EditorState.create({
-      doc,
-      selection: EditorSelection.cursor(cursor),
-      extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), folding()],
-    }),
-  )
-}
-function ran(command: StateCommand, from: EditorState): { ok: boolean; state: EditorState } {
-  let next = from
-  const ok = command({
-    state: from,
-    dispatch: (transaction) => {
-      next = transaction.state
-    },
-  })
-  return { ok, state: next }
-}
 const CHAPTER = '# One\n\nfirst\n\n## Under one\n\nnested\n\n# Two\n\nsecond\n'
-describe('folding what the caret is in', () => {
-  test('folds the heading the caret is on, and opens it again', () => {
-    const first = ran(toggleFold, state(CHAPTER, 2))
-    expect(first.ok).toBe(true)
-    expect(foldLines(first.state)).toEqual([[1, 7]])
-    const back = ran(toggleFold, first.state)
-    expect(back.ok).toBe(true)
-    expect(foldLines(back.state)).toEqual([])
-  })
-  test('folds the section the caret is inside, from a line that owns nothing', () => {
-    const inside = CHAPTER.indexOf('nested') + 2
-    const folded = ran(toggleFold, state(CHAPTER, inside))
-    expect(folded.ok).toBe(true)
-    expect(foldLines(folded.state)).toEqual([[5, 7]])
-  })
-  test('never folds the caret out of sight: it comes up to the line that owns the fold', () => {
-    const inside = CHAPTER.indexOf('nested') + 2
-    const folded = ran(toggleFold, state(CHAPTER, inside))
-    const head = folded.state.selection.main.head
-    expect(folded.state.doc.lineAt(head).number).toBe(5)
-    expect(folded.state.doc.lineAt(head).text).toBe('## Under one')
-  })
-  test('leaves the caret where it was when the fold does not reach it', () => {
-    const on = state(CHAPTER, 2)
-    const folded = ran(toggleFold, on)
-    expect(folded.state.selection.main.head).toBe(2)
-  })
-  test('folds a list item that has children', () => {
-    const list = '- one\n  - deeper\n  - deeper still\n- two\n'
-    const folded = ran(toggleFold, state(list, 2))
-    expect(folded.ok).toBe(true)
-    expect(foldLines(folded.state)).toEqual([[1, 3]])
-  })
-  test('folds an indented block under the line that holds it', () => {
-    const indented = 'A paragraph.\n\n- item\n\n      indented code\n      more of it\n'
-    const folded = ran(toggleFold, state(indented, indented.indexOf('- item') + 2))
-    expect(folded.ok).toBe(true)
-    expect(foldLines(folded.state).length).toBe(1)
-  })
-  test('answers no on a line with nothing under it', () => {
-    const flat = 'just a paragraph\n'
-    expect(ran(toggleFold, state(flat, 3)).ok).toBe(false)
-  })
-})
-describe('folding everything', () => {
-  test('folds the top-level sections and leaves the ones inside them alone', () => {
-    const folded = ran(foldHeadings, state(CHAPTER, 0))
-    expect(folded.ok).toBe(true)
-    expect(foldLines(folded.state)).toEqual([
-      [1, 7],
-      [9, 11],
-    ])
-  })
-  test('brings the caret up to the section that swallowed it', () => {
-    const inside = CHAPTER.indexOf('second') + 2
-    const folded = ran(foldHeadings, state(CHAPTER, inside))
-    const head = folded.state.selection.main.head
-    expect(folded.state.doc.lineAt(head).text).toBe('# Two')
-  })
-  test('leaves the lists and the callouts alone: an outline is headings', () => {
-    const mixed = '# One\n\n- item\n  - deeper\n\n> [!note]\n> something\n'
-    const folded = ran(foldHeadings, state(mixed, 0))
-    expect(foldLines(folded.state)).toEqual([[1, 7]])
-  })
-  test('answers no in a note with no headings to fold', () => {
-    expect(ran(foldHeadings, state('a\n\nb\n', 0)).ok).toBe(false)
-  })
-  test('opens all of it again, whatever was folded', () => {
-    const folded = ran(foldHeadings, state(CHAPTER, 0))
-    const open = ran(unfoldEverything, folded.state)
-    expect(open.ok).toBe(true)
-    expect(foldLines(open.state)).toEqual([])
-  })
-  test('answers no when there was nothing folded', () => {
-    expect(ran(unfoldEverything, state(CHAPTER, 0)).ok).toBe(false)
-  })
-})
-function pressed(command: StateCommand, times: number, from: EditorState): FoldLines[][] {
-  const seen: FoldLines[][] = []
-  let now = from
-  for (let at = 0; at < times; at++) {
-    const step = ran(command, now)
-    if (!step.ok) break
-    now = step.state
-    seen.push(foldLines(now))
-  }
-  return seen
+const INDENTED = '# Notes\n\nPlain.\n\n  an indented block\n  a second line\n  a third\n\nAfter.\n'
+const at = (note: string, words: string) => note.replace(words, `‸${words}`)
+function ran(command: StateCommand, state: EditorState): EditorState | null {
+  let next = state
+  return command({ state, dispatch: (transaction) => (next = transaction.state) }) ? next : null
 }
-describe('folding one level more', () => {
-  test.each([
+function pressed(command: StateCommand, from: EditorState): { seen: FoldLines[][]; last: EditorState } {
+  const seen: FoldLines[][] = []
+  let last = from
+  for (let next = ran(command, last); next && seen.length < 9; next = ran(command, last)) {
+    last = next
+    seen.push(foldLines(last))
+  }
+  return { seen, last }
+}
+describe('folding what the caret is in', () => {
+  test.each<[string, FoldLines, string]>([
+    [at(CHAPTER, 'One'), [1, 7], at(CHAPTER, 'One')],
+    [at(CHAPTER, 'sted'), [5, 7], CHAPTER.replace('Under one', 'Under one‸')],
+    ['- ‸one\n  - deeper\n  - deeper still\n- two\n', [1, 3], '- ‸one\n  - deeper\n  - deeper still\n- two\n'],
+    [at(INDENTED, 'an indented'), [5, 7], at(INDENTED, 'an indented')],
+    [at(INDENTED, 'a third'), [5, 7], INDENTED.replace('indented block', 'indented block‸')],
+    ['# Notes\n\n\t‸code one\n\tcode two\n\nAfter.\n', [3, 4], '# Notes\n\n\t‸code one\n\tcode two\n\nAfter.\n'],
+  ])('%j folds %j, the caret in sight, and opens again', (marked, lines, caret) => {
+    const folded = ran(toggleFold, noteState(marked))
+    expect(folded && foldLines(folded)).toEqual([lines])
+    expect(folded && shown(folded)).toBe(caret)
+    const opened = folded && ran(toggleFold, folded)
+    expect(opened && foldLines(opened)).toEqual([])
+  })
+  test('a line with nothing under it has nothing to fold', () => {
+    expect(ran(toggleFold, noteState('just a‸ paragraph\n'))).toBe(null)
+  })
+})
+describe('folding a whole note', () => {
+  test.each<[string, FoldLines[], string]>([
     [
-      foldMore,
+      `‸${CHAPTER}`,
+      [
+        [1, 7],
+        [9, 11],
+      ],
+      `‸${CHAPTER}`,
+    ],
+    [
+      at(CHAPTER, 'cond'),
+      [
+        [1, 7],
+        [9, 11],
+      ],
+      CHAPTER.replace('# Two', '# Two‸'),
+    ],
+    ['‸# One\n\n- item\n  - deeper\n\n> [!note]\n> something\n', [[1, 7]], ''],
+    [`‸${INDENTED}`, [[1, 9]], ''],
+  ])('%j folds its top headings alone and opens again', (marked, lines, caret) => {
+    const folded = ran(foldHeadings, noteState(marked))
+    expect(folded && foldLines(folded)).toEqual(lines)
+    if (caret) expect(folded && shown(folded)).toBe(caret)
+    const opened = folded && ran(unfoldEverything, folded)
+    expect(opened && foldLines(opened)).toEqual([])
+  })
+  test.each<[string, FoldLines[][]]>([
+    [
+      `‸${CHAPTER}`,
       [
         [[5, 7]],
         [
@@ -138,11 +91,9 @@ describe('folding one level more', () => {
           [9, 11],
         ],
       ],
-      4,
-      state(CHAPTER, 0),
     ],
     [
-      foldMore,
+      '‸# One\n\n### Deep\n\nwords\n',
       [
         [[3, 5]],
         [
@@ -150,209 +101,121 @@ describe('folding one level more', () => {
           [3, 5],
         ],
       ],
-      3,
-      state('# One\n\n### Deep\n\nwords\n', 0),
     ],
-  ])('%j', (input, wanted, extra, last) => expect(pressed(input, extra, last)).toEqual(wanted))
-  test('answers no once everything on screen is folded', () => {
-    const all = ran(foldMore, ran(foldMore, state(CHAPTER, 0)).state)
-    expect(ran(foldMore, all.state).ok).toBe(false)
-  })
-  test('answers no in a note with nothing to fold at all', () => {
-    expect(ran(foldMore, state('a paragraph\n\nand another\n', 0)).ok).toBe(false)
-  })
-  test('a list item goes before the section holding it', () => {
-    const list = '# One\n\n- item\n  - child\n\nafter\n'
-    const walk = pressed(foldMore, 3, state(list, 0))
-    expect(walk[0]).toEqual([[3, 4]])
-    expect(walk[1]).toEqual([
-      [1, 6],
-      [3, 4],
-    ])
-  })
-  test('never folds the caret out of sight', () => {
-    const inside = CHAPTER.indexOf('nested') + 2
-    const folded = ran(foldMore, state(CHAPTER, inside))
-    const head = folded.state.selection.main.head
-    expect(folded.state.doc.lineAt(head).text).toBe('## Under one')
-  })
-})
-describe('folding one level less', () => {
-  test('opens the shallowest level that is folded, one press at a time', () => {
-    const shut = ran(foldMore, ran(foldMore, state(CHAPTER, 0)).state)
-    expect(pressed(foldLess, 3, shut.state)).toEqual([[[5, 7]], []])
-  })
-  test('walks back exactly as many presses as folded the note', () => {
-    const open = state(CHAPTER, 0)
-    const down = pressed(foldMore, 6, open)
-    const shut = ran(foldMore, ran(foldMore, open).state)
-    const up = pressed(foldLess, 6, shut.state)
-    expect(down.length).toBe(up.length)
-    expect(up.at(-1)).toEqual([])
-  })
-  test('answers no when nothing is folded', () => {
-    expect(ran(foldLess, state(CHAPTER, 0)).ok).toBe(false)
-  })
-  test('opens what was folded by hand as readily as what it folded itself', () => {
-    const byHand = ran(toggleFold, state(CHAPTER, 2))
-    expect(foldLines(byHand.state)).toEqual([[1, 7]])
-    const open = ran(foldLess, byHand.state)
-    expect(open.ok).toBe(true)
-    expect(foldLines(open.state)).toEqual([])
-  })
-})
-describe('folds written down and put back', () => {
-  test('come out in document order, however they were made', () => {
-    const nested = ran(toggleFold, state(CHAPTER, CHAPTER.indexOf('nested') + 2))
-    const all = ran(foldHeadings, nested.state)
-    expect(foldLines(all.state)).toEqual([
-      [1, 7],
-      [5, 7],
-      [9, 11],
-    ])
-  })
-  test('come back even when they were written down out of order', () => {
-    const jumbled: FoldLines[] = [
-      [9, 11],
-      [1, 7],
-    ]
-    expect(foldLines(withFolds(state(CHAPTER, 0), jumbled))).toEqual([
-      [1, 7],
-      [9, 11],
-    ])
-  })
-  test('come back on the same note', () => {
-    const folded = ran(foldHeadings, state(CHAPTER, 0))
-    const written = foldLines(folded.state)
-    expect(foldLines(withFolds(state(CHAPTER, 0), written))).toEqual(written)
-  })
-  test('are dropped where the note no longer has the lines', () => {
-    const shorter = state('# One\n\nfirst\n', 0)
-    expect(foldLines(withFolds(shorter, [[1, 40]]))).toEqual([])
-  })
-  test('are dropped where the pair says nothing', () => {
-    const lines = [
-      [0, 3],
-      [4, 4],
-      [6, 2],
-    ] as unknown as FoldLines[]
-    expect(foldLines(withFolds(state(CHAPTER, 0), lines))).toEqual([])
-  })
-  test('never come back over the caret', () => {
-    const inside = CHAPTER.indexOf('first') + 2
-    expect(foldLines(withFolds(state(CHAPTER, inside), [[1, 7]]))).toEqual([])
-  })
-  test('a note with nothing folded is the state itself', () => {
-    const plain = state(CHAPTER, 0)
-    expect(withFolds(plain, [])).toBe(plain)
-  })
-})
-describe('a callout the note says is shut', () => {
-  const SHUT = [
-    '# One',
-    '',
-    '> [!warning]- Mind the gap',
-    '> Between the two.',
-    '> And below it.',
-    '',
-    'After.',
-    '',
-  ].join('\n')
-  test.each([
-    [withFolds(state(SHUT, 0), []), [[3, 5]]],
     [
-      withFolds(state(SHUT, 0), [[1, 6]]),
+      '‸# One\n\n- item\n  - child\n\nafter\n',
+      [
+        [[3, 4]],
+        [
+          [1, 6],
+          [3, 4],
+        ],
+      ],
+    ],
+    [
+      `‸${INDENTED}`,
+      [
+        [[5, 7]],
+        [
+          [1, 9],
+          [5, 7],
+        ],
+      ],
+    ],
+    ['‸a paragraph\n\nand another\n', []],
+  ])('%j folds a level a press, and opens one a press the way back', (marked, levels) => {
+    const { seen, last } = pressed(foldMore, noteState(marked))
+    expect(seen).toEqual(levels)
+    expect(pressed(foldLess, last).seen).toEqual(levels.length ? [...levels.slice(0, -1).reverse(), []] : [])
+  })
+  test('says no where there is nothing to do', () => {
+    expect(ran(foldHeadings, noteState('a\n\nb\n'))).toBe(null)
+    for (const command of [unfoldEverything, foldLess]) expect(ran(command, noteState(CHAPTER))).toBe(null)
+  })
+  test('takes time that grows with the headings, one level more or less', () => {
+    const note = (count: number) =>
+      Array.from({ length: count }, (_, index) => `${'#'.repeat((index % 3) + 1)} H${index}\n\ntext\n`).join('\n')
+    const step = (count: number) => {
+      const folded = ran(foldMore, noteState(note(count)))!
+      return spent(() => ran(foldLess, ran(foldMore, folded)!))
+    }
+    expect(measuredGrowth(step, 1_500)).toBeLessThan(GROWS_AT_MOST)
+  }, 60_000)
+})
+describe('folds kept with a note', () => {
+  const SHUT = '# One\n\n> [!warning]- Mind the gap\n> Between the two.\n> And below it.\n\nAfter.\n'
+  test.each<[string, FoldLines[], FoldLines[]]>([
+    [
+      CHAPTER,
+      [
+        [9, 11],
+        [5, 7],
+        [1, 7],
+      ],
+      [
+        [1, 7],
+        [5, 7],
+        [9, 11],
+      ],
+    ],
+    [INDENTED, [[5, 7]], [[5, 7]]],
+    ['# One\n\nfirst\n', [[1, 40]], []],
+    [
+      CHAPTER,
+      [
+        [0, 3],
+        [4, 4],
+        [6, 2],
+      ],
+      [],
+    ],
+    [at(CHAPTER, 'first'), [[1, 7]], []],
+    [SHUT, [], [[3, 5]]],
+    [
+      SHUT,
+      [[1, 6]],
       [
         [1, 6],
         [3, 5],
       ],
     ],
-  ])('%j', (input, wanted) => expect(foldLines(input)).toEqual(wanted))
+    [SHUT.replace(']-', ']+'), [], []],
+    [SHUT.replace(']-', ']'), [], []],
+    [at(SHUT, 'Between'), [], []],
+    ['A sentence with [!note]- in it.\n\nMore.\n', [], []],
+  ])('%j kept with %j opens with %j', (marked, kept, wanted) => {
+    expect(foldLines(withFolds(noteState(marked), kept))).toEqual(wanted)
+  })
+  test('a callout written shut opens folded, however far down the note it is', () => {
+    const lead = `${'Some words about the plan for the week. '.repeat(8)}\n\n`.repeat(20)
+    expect(foldLines(noteView(`${lead}${SHUT}`).state)).toHaveLength(1)
+  })
+})
+describe('a folded block', () => {
+  const foldedAt = (marked: string): EditorView => {
+    const view = noteView(marked)
+    foldAtCaret(view)
+    return view
+  }
   test.each([
-    [withFolds(state(SHUT.replace(']-', ']+'), 0), []), []],
-    [withFolds(state(SHUT.replace(']-', ']'), 0), []), []],
-    [withFolds(state(SHUT, SHUT.indexOf('Between') + 2), []), []],
-  ])('%j', (input, wanted) => expect(foldLines(input)).toEqual(wanted))
-  test('is not a sign inside the words of a line', () => {
-    const written = ['A sentence with [!note]- in it.', '', 'More.', ''].join('\n')
-    expect(foldLines(withFolds(state(written, 0), []))).toEqual([])
+    ['intro\n\n> [!tip] Read‸ me\n> hidden words\n> more words\n\nafter', '.orden-callout-label'],
+    ['intro\n\n- call the shop‸ [by:: Ann]\n  - ask about hours\n\nafter', '.orden-comment-chips'],
+    ['intro\n\n```js‸\nconst a = 1\nconst b = 2\n```\n\nafter', '.orden-fence-header'],
+  ])('%j draws %s once', async (marked, drawn) => {
+    const view = foldedAt(marked)
+    view.dispatch({ selection: { anchor: view.state.doc.length } })
+    await expect.poll(() => view.contentDOM.querySelectorAll(drawn).length).toBe(1)
+    expect(view.dom.querySelectorAll('.orden-folded')).toHaveLength(1)
   })
-})
-describe('two sets of folds', () => {
-  const TWO: FoldLines[] = [
-    [1, 4],
-    [6, 9],
-  ]
-  test.each<[FoldLines[] | undefined, boolean, FoldLines[]]>([
-    [TWO, true, TWO.map(([head, last]) => [head, last] as const)],
-    [undefined, true, []],
-    [[[1, 4]], false, [[1, 5]]],
-    [[[1, 4]], false, []],
-    [TWO, false, [...TWO].reverse()],
-  ])('%j', (input, wanted, extra) => expect(sameFolds(input, extra)).toEqual(wanted))
-})
-describe('an indented block', () => {
-  const INDENTED = '# Notes\n\nPlain.\n\n  an indented block\n  a second line\n  a third\n\nAfter.\n'
-  const TABBED = '# Notes\n\n\tcode one\n\tcode two\n\nAfter.\n'
-  test('owns a fold, so the chevron in the margin has one to draw', () => {
-    const built = state(INDENTED)
-    expect(foldOpenedBy(built, built.doc.line(5))).toEqual({
-      from: built.doc.line(5).to,
-      to: built.doc.line(7).to,
-    })
-    expect(foldOpenedBy(built, built.doc.line(6))).toBe(null)
-    expect(foldOpenedBy(built, built.doc.line(3))).toBe(null)
+  test.each<[string, string, 1 | -1, string, FoldLines[]]>([
+    ['- one\n- two‸\n  - child\n- three', 'three', -1, '- one\n- three\n- two\n  - child', [[3, 4]]],
+    ['- one\n- two‸\n  - child', 'two', 1, '- one\n- two\n  - child', [[2, 3]]],
+    ['# A\nintro\n\n# B‸\nend words', 'B', 1, '# A\nintro\n\n# B\nend words', [[4, 5]]],
+  ])('%j keeps what it hides when the line of %j moves by %i', (marked, words, by, wanted, folds) => {
+    const view = foldedAt(marked)
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf(words) }, userEvent: 'select' })
+    moveLineOver(by)(view)
+    expect(view.state.doc.toString()).toBe(wanted)
+    expect(foldLines(view.state)).toEqual(folds)
   })
-  test('folds from the caret on its first line, and opens again', () => {
-    const on = state(INDENTED, INDENTED.indexOf('an indented'))
-    const folded = ran(toggleFold, on)
-    expect(folded.ok).toBe(true)
-    expect(foldLines(folded.state)).toEqual([[5, 7]])
-    const back = ran(toggleFold, folded.state)
-    expect(foldLines(back.state)).toEqual([])
-  })
-  test('folds from a caret anywhere inside it', () => {
-    const inside = state(INDENTED, INDENTED.indexOf('a third'))
-    expect(foldLines(ran(toggleFold, inside).state)).toEqual([[5, 7]])
-  })
-  test('folds when it is a tab in, which is a run of code', () => {
-    const on = state(TABBED, TABBED.indexOf('code one'))
-    expect(foldLines(ran(toggleFold, on).state)).toEqual([[3, 4]])
-  })
-  test('is a level of its own for fold more and fold less', () => {
-    const more = ran(foldMore, state(INDENTED))
-    expect(more.ok).toBe(true)
-    expect(foldLines(more.state)).toEqual([[5, 7]])
-    const less = ran(foldLess, more.state)
-    expect(foldLines(less.state)).toEqual([])
-  })
-  test('is content rather than map, so folding everything leaves it alone', () => {
-    const all = ran(foldHeadings, state(INDENTED))
-    expect(foldLines(all.state)).toEqual([[1, 9]])
-  })
-  test('is written down and put back like any other fold', () => {
-    const folded = ran(toggleFold, state(INDENTED, INDENTED.indexOf('an indented')))
-    const again = withFolds(state(INDENTED), foldLines(folded.state))
-    expect(foldLines(again)).toEqual([[5, 7]])
-  })
-  test('leaves an unindented paragraph alone', () => {
-    const plain = state('# Notes\n\none line\nand another\n\nAfter.\n')
-    expect(foldOpenedBy(plain, plain.doc.line(3))).toBe(null)
-  })
-  test('leaves what a list item already folds alone', () => {
-    const listed = state('- item\n  continued\n- another\n')
-    expect(foldOpenedBy(listed, listed.doc.line(2))).toBe(null)
-  })
-})
-describe('folding a note of thousands of headings', () => {
-  test('folds one level more or less in time that grows with the headings', () => {
-    const note = (count: number) =>
-      Array.from({ length: count }, (_, at) => `${'#'.repeat((at % 3) + 1)} H${at}\n\ntext\n`).join('\n')
-    const step = (count: number) => {
-      let folded = ran(foldHeadings, state(note(count))).state
-      folded = ran(foldMore, folded).state
-      return spent(() => ran(foldLess, ran(foldMore, folded).state))
-    }
-    expect(measuredGrowth(step, 1_500)).toBeLessThan(GROWS_AT_MOST)
-  }, 60_000)
 })

@@ -1,5 +1,6 @@
+import { EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
-import { setextEdits, withoutSetext } from './setext'
+import { setextEdits } from './setext'
 
 describe('a note written with underlined headings', () => {
   test.each([
@@ -13,7 +14,8 @@ describe('a note written with underlined headings', () => {
     ['Ends in a hash #\n===', '# Ends in a hash \\#'],
     ['**Bold** title\n---', '## **Bold** title'],
   ])('%j reads the same with hashes', (before, after) => {
-    expect(withoutSetext(before)).toBe(after)
+    const state = EditorState.create({ doc: before })
+    expect(state.update({ changes: setextEdits(before) }).newDoc.toString()).toBe(after)
   })
   test.each([
     '# Already\n\nbody',

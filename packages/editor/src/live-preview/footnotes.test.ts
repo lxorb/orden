@@ -1,89 +1,66 @@
 // @vitest-environment jsdom
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { EditorSelection, EditorState } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, test } from 'vitest'
-import { parsed } from '../../test/parsed'
-import { ordenMarkdownExtensions } from '../markdown/extensions'
+import { foldable, foldedRanges, foldEffect } from '@codemirror/language'
+import type { EditorView } from '@codemirror/view'
+import '@orden/markdown/eager'
+import { describe, expect, test } from 'vitest'
+import { noteView, shown } from '../../test/notes'
 import { definitionOf, definitionWords, followFootnote, footnoteAt } from './footnotes'
-import { livePreview } from '.'
 
-const NOTE = ['First[^a] and again[^a], then[^2].', '', '[^a]: What a says.', '[^2]: **Bold** words.', ''].join('\n')
-const SECOND = NOTE.indexOf('[^a]', NOTE.indexOf('[^a]') + 1)
-let views: EditorView[] = []
-afterEach(() => {
-  for (const view of views) view.destroy()
-  views = []
-})
-function viewOf(doc: string, cursor = doc.length) {
-  const parent = document.createElement('div')
-  document.body.append(parent)
-  const view = new EditorView({
-    parent,
-    state: parsed(
-      EditorState.create({
-        doc,
-        selection: EditorSelection.cursor(cursor),
-        extensions: [markdown({ base: markdownLanguage, extensions: ordenMarkdownExtensions }), livePreview()],
-      }),
-    ),
-  })
-  views.push(view)
-  return view
+const NOTE = 'First[^a] and again[^a], then[^2].\n\n[^a]: What a says.\n[^2]: **Bold** words.\n'
+function press(view: EditorView, at: number) {
+  const number = view.dom.querySelectorAll('.orden-footnote-number')[at]
+  number?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
 }
-const press = (element: Element) =>
-  element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
 describe('a footnote', () => {
-  test('is read as a mark or a definition, with the label it names', () => {
-    const state = viewOf(NOTE).state
-    expect(footnoteAt(state, NOTE.indexOf('[^2]') + 2)).toMatchObject({ kind: 'ref', label: '2' })
-    expect(footnoteAt(state, NOTE.indexOf('[^a]:') + 2)).toMatchObject({ kind: 'def', label: 'a' })
-    expect(footnoteAt(state, 2)).toBeNull()
-  })
-  test('says its words without the label', () => {
-    const state = viewOf(NOTE).state
-    const definition = definitionOf(state, 'a')
-    expect(definition && definitionWords(state, definition)).toBe('What a says.')
-    expect(definitionOf(state, 'missing')).toBeNull()
-  })
-  test('finds its definition whatever case the label is written in', () => {
-    const doc = 'See [^Note].\n\n[^note]: The words.\n'
-    const state = viewOf(doc).state
-    const definition = definitionOf(state, 'Note')
-    expect(definition && definitionWords(state, definition)).toBe('The words.')
-  })
-  test('goes from the mark to the definition, and back to the mark it left', () => {
-    const view = viewOf(NOTE)
-    const second = footnoteAt(view.state, SECOND + 2)
-    expect(second && followFootnote(view, second)).toBe(true)
-    expect(view.state.selection.main.head).toBe(NOTE.indexOf('What a says'))
-    const definition = footnoteAt(view.state, NOTE.indexOf('[^a]:') + 2)
-    expect(definition && followFootnote(view, definition)).toBe(true)
-    expect(view.state.selection.main.head).toBe(SECOND + 4)
-  })
-  test('goes back to the first mark when the reader did not come from one', () => {
-    const view = viewOf(NOTE)
-    const definition = footnoteAt(view.state, NOTE.indexOf('[^2]:') + 2)
-    expect(definition && followFootnote(view, definition)).toBe(true)
-    expect(view.state.selection.main.head).toBe(NOTE.indexOf('[^2]') + 4)
-  })
-  test('goes nowhere when the note never defined it', () => {
-    const view = viewOf('Words[^gone].\n')
-    const mark = footnoteAt(view.state, 7)
-    expect(mark && followFootnote(view, mark)).toBe(false)
-  })
-  test('is followed by a press on its number, drawn as one', () => {
-    const view = viewOf(NOTE)
-    const numbers = [...view.dom.querySelectorAll('.orden-footnote-number')]
-    expect(numbers.map((one) => one.textContent)).toEqual(['a', 'a', '2', 'a', '2'])
-    const [, , two] = numbers
-    if (two) press(two)
-    expect(view.state.selection.main.head).toBe(NOTE.indexOf('**Bold**'))
+  test.each([false, true])(
+    'is followed by a press on its number and back to the mark it left, read-only %s',
+    (readOnly) => {
+      const view = noteView(`${NOTE}‸`, { readOnly })
+      expect([...view.dom.querySelectorAll('.orden-footnote-number')].map((one) => one.textContent)).toEqual([
+        ...['a', 'a', '2'],
+        ...['a', '2'],
+      ])
+      press(view, 1)
+      expect(shown(view.state)).toBe(NOTE.replace('What', '‸What'))
+      const definition = footnoteAt(view.state, NOTE.indexOf('[^a]:') + 2)
+      expect(definition && followFootnote(view, definition)).toBe(true)
+      expect(shown(view.state)).toBe(NOTE.replace('again[^a]', 'again[^a]‸'))
+    },
+  )
+  test('goes back to its first mark when the reader did not come from one', () => {
+    const view = noteView(`${NOTE}‸`)
+    press(view, 4)
+    expect(shown(view.state)).toBe(NOTE.replace('[^2]', '[^2]‸'))
   })
   test('leaves a press alone where the caret already shows the mark as written', () => {
-    const view = viewOf(NOTE, NOTE.indexOf('[^2]') + 1)
-    const two = [...view.dom.querySelectorAll('.orden-footnote-number')][2]
-    if (two) press(two)
-    expect(view.state.selection.main.head).not.toBe(NOTE.indexOf('**Bold**'))
+    const view = noteView(NOTE.replace('[^2]', '[‸^2]'))
+    press(view, 2)
+    expect(shown(view.state)).not.toContain('‸**Bold**')
+  })
+  test('goes nowhere when the note never defined it', () => {
+    const { state, ...view } = { state: noteView('Words[^gone].\n').state, dispatch: () => undefined }
+    const mark = footnoteAt(state, 7)
+    expect(mark && followFootnote({ ...view, state } as unknown as EditorView, mark)).toBe(false)
+  })
+  test.each([
+    [NOTE, 'a', 'What a says.'],
+    ['See [^Note].\n\n[^note]: The words.\n', 'Note', 'The words.'],
+    ['This claim needs a source.[^1]\n[^1]: Smith, 2020.\n\nend\n', '1', 'Smith, 2020.'],
+    [NOTE, 'missing', null],
+  ])('in %j says of %s: %j', (note, label, words) => {
+    const { state } = noteView(note)
+    const definition = definitionOf(state, label)
+    expect(definition && definitionWords(state, definition)).toBe(words)
+  })
+  test('opens the fold its mark sits in on the way back', () => {
+    const doc = '## Intro\n\nSome claim.[^1]\n\n## Notes\n\n[^1]: The source.'
+    const view = noteView(`${doc}‸`)
+    const section = foldable(view.state, 0, '## Intro'.length)
+    if (section) view.dispatch({ effects: foldEffect.of(section) })
+    expect(foldedRanges(view.state).size).toBe(1)
+    const definition = footnoteAt(view.state, doc.lastIndexOf('[^1]') + 2)
+    expect(definition && followFootnote(view, definition)).toBe(true)
+    expect(shown(view.state)).toBe(doc.replace('[^1]', '[^1]‸'))
+    expect(foldedRanges(view.state).size).toBe(0)
   })
 })

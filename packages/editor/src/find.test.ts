@@ -1,210 +1,147 @@
-import { getSearchQuery, SearchQuery, setSearchQuery } from '@codemirror/search'
-import { EditorSelection, EditorState, type StateEffect, type TransactionSpec } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
+// @vitest-environment jsdom
+import { EditorView } from '@codemirror/view'
+import '@orden/markdown/eager'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { noteState, noteView, shown, typed } from '../test/notes'
 import {
   type FindAsk,
   findExtensions,
+  findNext,
+  findReady,
   type FindSpec,
   findTally,
+  gotoLine,
   loadFind,
   NO_FIND,
+  NO_TALLY,
   openFind,
   replaceEverywhere,
+  replaceHere,
   selectEveryMatch,
+  selectNextOccurrence,
+  selectSelectionMatches,
+  setFind,
   termAt,
 } from './find'
-import { queryFor } from './finding'
+import { foldHeadings, foldLines } from './fold'
+import { ordenBindings, standardBindings } from './keymap'
 
-beforeAll(async () => {
-  await loadFind()
-})
-const stateOf = (doc: string, selection?: { anchor: number; head: number }): EditorState =>
-  EditorState.create({
-    doc,
-    ...(selection ? { selection: EditorSelection.single(selection.anchor, selection.head) } : {}),
-    extensions: [findExtensions()],
-  })
-function looking(state: EditorState, spec: Partial<typeof NO_FIND> & { query: string }) {
-  const { query, ...rest } = { ...NO_FIND, ...spec }
-  return state.update({
-    effects: setSearchQuery.of(new SearchQuery({ search: query, ...rest })),
-  }).state
-}
 const NOTE = 'the wind came up, and the Wind dropped. a windmill turned. wind.'
-describe('counting the matches', () => {
-  test('is nothing at all until something is being looked for', () => {
-    expect(findTally(stateOf(NOTE))).toEqual({ count: 0, current: -1, capped: false })
-  })
-  test('counts every one of them', () => {
-    const found = findTally(looking(stateOf(NOTE), { query: 'wind' }))
-    expect(found.count).toBe(4)
-    expect(found.capped).toBe(false)
-  })
-  test('and says which one the caret is sitting on', () => {
-    const at = NOTE.indexOf('windmill')
-    const state = looking(stateOf(NOTE, { anchor: at, head: at + 4 }), { query: 'wind' })
-    expect(findTally(state).current).toBe(2)
-  })
-  test('and says nothing about where the caret is when it is on none of them', () => {
-    expect(findTally(looking(stateOf(NOTE), { query: 'wind' })).current).toBe(-1)
-  })
-  test('minds the case when it is asked to', () => {
-    const state = stateOf(NOTE)
-    expect(findTally(looking(state, { query: 'wind' })).count).toBe(4)
-    expect(findTally(looking(state, { query: 'wind', caseSensitive: true })).count).toBe(3)
-  })
-  test('and whole words when it is asked to', () => {
-    const state = stateOf(NOTE)
-    expect(findTally(looking(state, { query: 'wind', wholeWord: true })).count).toBe(3)
-  })
-  test('reads a regular expression as one', () => {
-    const state = looking(stateOf(NOTE), { query: 'w[a-z]+d', regexp: true })
-    expect(findTally(state).count).toBe(4)
-  })
-  test('and refuses a regular expression that is not one', () => {
-    const state = looking(stateOf(NOTE), { query: 'w(ind', regexp: true })
-    expect(getSearchQuery(state).valid).toBe(false)
-    expect(findTally(state)).toEqual({ count: 0, current: -1, capped: false })
-  })
-  test('stops counting past a point, and says so', () => {
-    const many = findTally(looking(stateOf('a '.repeat(500)), { query: 'a' }))
-    expect(many.count).toBe(300)
-    expect(many.capped).toBe(true)
+async function looking(marked: string, spec: Partial<FindSpec>, readOnly = false): Promise<EditorView> {
+  const view = noteView(marked, { readOnly })
+  await setFind(view, { ...NO_FIND, ...spec })
+  return view
+}
+const key = (id: string) => [...ordenBindings, ...standardBindings].find((one) => one.id === id)
+const picked = ({ state }: EditorView) => state.selection.ranges.map(({ from, to }) => state.sliceDoc(from, to))
+describe('before the engine is here', () => {
+  test('its keys ask for the bar, or spend the press', () => {
+    const asked: FindAsk[] = []
+    const view = new EditorView({
+      doc: 'see a.b(c) and axbc',
+      selection: { anchor: 4, head: 10 },
+      extensions: findExtensions((ask) => asked.push(ask)),
+    })
+    expect(findTally(view.state)).toEqual(NO_TALLY)
+    for (const id of ['edit.find', 'edit.find-next', 'edit.goto-line']) expect(key(id)?.run(view), id).toBe(true)
+    expect(asked).toEqual(Array(2).fill({ replace: false, seed: 'a.b(c)', pattern: 'a\\.b\\(c\\)' }))
+    view.destroy()
   })
 })
-describe('the term the bar opens on', () => {
-  test('is the words the caret is sitting on', () => {
-    const at = NOTE.indexOf('windmill')
-    expect(termAt(stateOf(NOTE, { anchor: at, head: at + 8 }))).toBe('windmill')
+describe('with the engine here', () => {
+  beforeAll(loadFind)
+  test.each<[string, Partial<FindSpec>, number, number]>([
+    [NOTE, { query: '' }, 0, -1],
+    [NOTE, { query: 'wind' }, 4, -1],
+    [NOTE.replace('windmill', '«wind»mill'), { query: 'wind' }, 4, 2],
+    [NOTE, { query: 'wind', caseSensitive: true }, 3, -1],
+    [NOTE, { query: 'wind', wholeWord: true }, 3, -1],
+    [NOTE, { query: 'w[a-z]+d', regexp: true }, 4, -1],
+    [NOTE, { query: 'w(ind', regexp: true }, 0, -1],
+    ['a '.repeat(500), { query: 'a' }, 300, -1],
+  ])('in %j, %j is found %i times, the one picked being %i', async (marked, spec, count, current) => {
+    const { state } = await looking(marked, spec)
+    expect(findTally(state)).toEqual({ count, current, capped: count === 300 })
   })
-  test('is nothing where the caret is a caret rather than a selection', () => {
-    expect(termAt(stateOf(NOTE, { anchor: 4, head: 4 }))).toBe('')
+  test.each([
+    ['say «"\\n"» then a\nnew line', '"\\n"'],
+    ['«C:\\\\Users» or C:\\Users', 'C:\\\\Users'],
+    ['C:\\\\Users «or C:\\Users»', 'or C:\\Users'],
+    ['«a.b(c)» and axbc', 'a.b(c)'],
+    ['«one\ntwo», one two', 'one\ntwo'],
+    ['the« wind »came', 'wind'],
+  ])('the bar opens on the words picked in %j and finds just them', async (marked, words) => {
+    for (const regexp of [false, true]) {
+      const view = await looking(marked, { query: termAt(noteState(marked), regexp), regexp })
+      expect(selectEveryMatch(view)).toBe(true)
+      expect(picked(view)).toEqual([words])
+    }
   })
-  test('loses the space a word-wise selection brings with it', () => {
-    const at = NOTE.indexOf(' wind')
-    expect(termAt(stateOf(NOTE, { anchor: at, head: at + 5 }))).toBe('wind')
+  test('the bar opens empty on a caret, or on half the note', () => {
+    for (const marked of ['the ‸wind', `«${'x'.repeat(200)}»`]) expect(termAt(noteState(marked))).toBe('')
   })
-  test('is nothing where the selection is half the note', () => {
-    const long = 'x'.repeat(200)
-    expect(termAt(stateOf(long, { anchor: 0, head: 200 }))).toBe('')
+  test.each<[string, Partial<FindSpec>, string]>([
+    ['one\ntwo', { query: 'one\\ntwo', replace: 'x' }, 'x'],
+    ['the wind', { query: 'wind', replace: 'C:\\new\\table' }, 'the C:\\new\\table'],
+    ['the wind', { query: 'wind', replace: 'a\\\\b' }, 'the a\\\\b'],
+    ['the wind', { query: 'w(i)nd', regexp: true, replace: '$1\\n' }, 'the i\n'],
+    ['10px and 20 wide', { query: '(\\d+)(px)?', regexp: true, replace: '[$1$2]' }, '[10px] and [20] wide'],
+    ['Anna Smith', { query: '(Mr\\. )?(\\w+) Smith', regexp: true, replace: '$1$2 Jones' }, 'Anna Jones'],
+  ])('in %j, %j writes %j, all at once or one by one', async (marked, spec, wanted) => {
+    const all = await looking(`‸${marked}`, spec)
+    expect(replaceEverywhere(all)).toBe(true)
+    expect(all.state.doc.toString()).toBe(wanted)
+    const one = await looking(`‸${marked}`, spec)
+    for (let left = findTally(one.state).count; left >= 0; left--) {
+      replaceHere(one)
+      await findReady(one)
+    }
+    expect(one.state.doc.toString()).toBe(wanted)
   })
-  test('and a selection over two lines comes out as one line can hold it', () => {
-    expect(termAt(stateOf('one\ntwo', { anchor: 0, head: 7 }))).toBe('one\\ntwo')
+  test('nothing asked for is nothing to select', async () => {
+    expect(selectEveryMatch(await looking(NOTE, { query: '' }))).toBe(false)
   })
-})
-describe('selecting every match', () => {
-  function selected(state: EditorState): string[] | false {
-    let after = state
-    const view = {
-      get state() {
-        return after
-      },
-      dispatch: (spec: TransactionSpec) => {
-        after = after.update(spec).state
-      },
-    } as unknown as EditorView
-    if (!selectEveryMatch(view)) return false
-    return after.selection.ranges.map((range) => after.sliceDoc(range.from, range.to))
-  }
-  test('puts a selection on each of them', () => {
-    const state = looking(
-      EditorState.create({
-        doc: NOTE,
-        extensions: [findExtensions(), EditorState.allowMultipleSelections.of(true)],
-      }),
-      { query: 'wind', wholeWord: true },
-    )
-    expect(selected(state)).toEqual(['wind', 'Wind', 'wind'])
+  test.each([
+    ['‸Fruit list\n\n| name | price |\n| --- | --- |\n| apple | 3 |\n\nend', 'apple', 'table'],
+    ['‸Our setup\n\n![architecture sketch](sketch.png)\n\nend', 'architecture', 'img:not(.cm-widgetBuffer)'],
+  ])('in %j read-only, the next %j is shown as written', async (marked, query, drawn) => {
+    const view = await looking(marked, { query }, true)
+    expect(view.contentDOM.querySelector(drawn)).not.toBeNull()
+    expect(findNext(view)).toBe(true)
+    expect(picked(view)).toEqual([query])
+    expect(view.contentDOM.querySelector(drawn)).toBeNull()
   })
-  test('does nothing where nothing is being looked for', () => {
-    expect(selected(stateOf(NOTE))).toBe(false)
+  const FOLDED = '# Intro\n\n«target» first\n\n# Plan\n\nsome words then target\n\n# Next\n\nend'
+  test.each([
+    ['the next match', findNext, 1],
+    ['the next occurrence', selectNextOccurrence, 2],
+    ['every occurrence', selectSelectionMatches, 2],
+    ['every match', selectEveryMatch, 2],
+  ])('%s opens the fold it lands in', async (_name, command, count) => {
+    const view = await looking(FOLDED, { query: 'target' })
+    const { selection } = view.state
+    foldHeadings(view)
+    view.dispatch({ selection })
+    expect(foldLines(view.state)).toContainEqual([5, 7])
+    expect(command(view)).toBe(true)
+    expect(picked(view)).toEqual(Array(count).fill('target'))
+    expect(foldLines(view.state)).not.toContainEqual([5, 7])
   })
-})
-function viewOn(state: EditorState) {
-  let now = state
-  const sent: TransactionSpec[] = []
-  const view = {
-    get state() {
-      return now
-    },
-    dispatch: (spec: TransactionSpec) => {
-      sent.push(spec)
-      now = now.update(spec).state
-    },
-  } as unknown as EditorView
-  return { view, sent }
-}
-function asking(state: EditorState, spec: Partial<FindSpec>) {
-  return state.update({ effects: setSearchQuery.of(queryFor({ ...NO_FIND, ...spec })) }).state
-}
-function matched(state: EditorState): string[] {
-  const texts: string[] = []
-  const cursor = getSearchQuery(state).getCursor(state)
-  for (let step = cursor.next(); !step.done; step = cursor.next())
-    texts.push(state.sliceDoc(step.value.from, step.value.to))
-  return texts
-}
-function seededOn(doc: string, selected: string, regexp: boolean): string[] {
-  const at = doc.indexOf(selected)
-  const state = stateOf(doc, { anchor: at, head: at + selected.length })
-  return matched(asking(state, { query: termAt(state, regexp), regexp }))
-}
-describe('the term the bar opens on finds just what was selected', () => {
-  const FORMULA = 'a.b(c) and axbc'
-  const QUOTED = 'say "\\n" then a\nnew line'
-  const PATH = 'C:\\\\Users or C:\\Users'
-  for (const regexp of [false, true]) {
-    const mode = regexp ? 'as a regular expression' : 'as plain text'
-    test(`a backslash and an n, ${mode}`, () => {
-      expect(seededOn(QUOTED, '"\\n"', regexp)).toEqual(['"\\n"'])
-    })
-    test(`two backslashes, ${mode}`, () => {
-      expect(seededOn(PATH, 'C:\\\\Users', regexp)).toEqual(['C:\\\\Users'])
-    })
-    test(`one backslash, ${mode}`, () => {
-      expect(seededOn(PATH, 'or C:\\Users', regexp)).toEqual(['or C:\\Users'])
-    })
-    test(`characters a pattern would read as its own, ${mode}`, () => {
-      expect(seededOn(FORMULA, 'a.b(c)', regexp)).toEqual(['a.b(c)'])
-    })
-    test(`a selection over two lines, ${mode}`, () => {
-      expect(seededOn('one\ntwo, one two', 'one\ntwo', regexp)).toEqual(['one\ntwo'])
-    })
-  }
-  test('a pattern seeded from a selection replaces only that selection', () => {
-    const at = FORMULA.indexOf('a.b(c)')
-    const state = stateOf(FORMULA, { anchor: at, head: at + 6 })
-    const { view } = viewOn(asking(state, { query: termAt(state, true), regexp: true, replace: 'y' }))
-    expect(replaceEverywhere(view)).toBe(true)
-    expect(view.state.doc.toString()).toBe('y and axbc')
+  test.each([
+    ['‸# Plan\n\n- first\n- second\n', '# Plan\n\n- first\n- x‸second\n'],
+    ['‸# Plan\n\n- [ ] first\n- [ ] second\n', '# Plan\n\n- [ ] first\n- [ ] x‸second\n'],
+  ])('going to line 4 of %j types into its words', async (marked, wanted) => {
+    const view = noteView(marked)
+    gotoLine(view)
+    const field = view.dom.querySelector<HTMLInputElement>('.cm-goto-line input[type=text]')!
+    field.value = '4'
+    field.form!.requestSubmit()
+    await expect.poll(() => view.state.selection.main.head).toBeGreaterThan(0)
+    typed(view, 'x')
+    expect(shown(view.state)).toBe(wanted)
   })
-  test('the ask that opens the bar carries the term for either mode', () => {
-    const at = FORMULA.indexOf('a.b(c)')
-    const { view, sent } = viewOn(stateOf(FORMULA, { anchor: at, head: at + 6 }))
-    expect(openFind(view)).toBe(true)
-    const effects = sent.flatMap((spec) => spec.effects ?? []) as StateEffect<FindAsk>[]
-    expect(effects.map((effect) => effect.value)).toEqual([{ replace: false, seed: 'a.b(c)', pattern: 'a\\.b\\(c\\)' }])
-  })
-})
-describe('a typed query and replacement', () => {
-  test('still read a typed \\n as a new line when looking', () => {
-    const state = asking(stateOf('one\ntwo'), { query: 'one\\ntwo' })
-    expect(matched(state)).toEqual(['one\ntwo'])
-  })
-  test('write a plain replacement exactly as it was typed', () => {
-    const { view } = viewOn(asking(stateOf('the wind'), { query: 'wind', replace: 'C:\\new\\table' }))
-    expect(replaceEverywhere(view)).toBe(true)
-    expect(view.state.doc.toString()).toBe('the C:\\new\\table')
-  })
-  test('and two typed backslashes as two', () => {
-    const { view } = viewOn(asking(stateOf('the wind'), { query: 'wind', replace: 'a\\\\b' }))
-    expect(replaceEverywhere(view)).toBe(true)
-    expect(view.state.doc.toString()).toBe('the a\\\\b')
-  })
-  test('while a pattern replacement still writes \\n as a new line', () => {
-    const { view } = viewOn(asking(stateOf('the wind'), { query: 'w(i)nd', regexp: true, replace: '$1\\n' }))
-    expect(replaceEverywhere(view)).toBe(true)
-    expect(view.state.doc.toString()).toBe('the i\n')
+  test('opening the bar again is no edit', async () => {
+    const view = await looking(NOTE, { query: 'wind' })
+    expect([openFind(view), openFind(view), view.state.doc.toString()]).toEqual([true, true, NOTE])
   })
 })

@@ -23,7 +23,7 @@ function viewOf(doc: string, at: number): EditorView {
     state: EditorState.create({
       doc,
       selection: EditorSelection.cursor(at),
-      extensions: [markdown({ base: markdownLanguage }), modalEditing(true)],
+      extensions: [markdown({ base: markdownLanguage }), modalEditing],
     }),
     parent: document.body,
   })
@@ -99,7 +99,7 @@ describe('a command over many lines', () => {
     const view = new EditorView({
       state: EditorState.create({
         doc,
-        extensions: [markdown({ base: markdownLanguage }), modalEditing(true), history()],
+        extensions: [markdown({ base: markdownLanguage }), modalEditing, history()],
       }),
       parent: document.body,
     })
@@ -123,7 +123,7 @@ describe('a command over many lines', () => {
       const view = new EditorView({
         state: EditorState.create({
           doc,
-          extensions: [markdown({ base: markdownLanguage }), modalEditing(true), history()],
+          extensions: [markdown({ base: markdownLanguage }), modalEditing, history()],
         }),
         parent: document.body,
       })

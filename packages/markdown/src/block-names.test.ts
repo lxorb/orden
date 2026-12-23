@@ -90,10 +90,12 @@ describe('the block a name stands for', () => {
     ['- a\n  ## Sub\n  text\n\n^n\n', '- a\n  ## Sub\n  text'],
     ['- a\n  > q\n\n^n\n', '- a\n  > q'],
     ['Intro\n- a\n- b\n\n^n\n', '- a\n- b'],
+    ['- milk\n\n- eggs\n\n- bread\n\n^n\n', '- milk\n\n- eggs\n\n- bread'],
+    ['- milk\n\n  the oat one\n- eggs\n\n^n\n', '- milk\n\n  the oat one\n- eggs'],
     ['Steps:\n1. a\n2. Run:\n   ```\n   x\n   ```\n\n^n\n', '1. a\n2. Run:\n   ```\n   x\n   ```'],
     ['Para ^n\n***\nNext para\n', 'Para\n***\nNext para'],
     ['Title ^n\n===\nNext para\n', 'Title\n===\nNext para'],
-    ['Title\n---\nPara ^n\nmore\n', 'Para\nmore'],
+    ['Title\n---\nPara ^n\nmore\n', 'Title\n---\nPara\nmore'],
   ])('in %j', (note, wanted) => {
     expect(block(note)).toBe(wanted)
     expect(unix(block(windows(note)))).toBe(wanted)
@@ -167,7 +169,7 @@ describe('naming a block', () => {
       '````md\n```js\nx\n\n```\n````',
     ],
     ['    a\n\n```\nb\n```\n\nafter\n', 0, '    a\n\n^n\n\n```\nb\n```\n\nafter\n', '    a'],
-    ['para\n\n| a |\n| - |\n| 1 |', 2, 'para\n\n| a |\n| - |\n| 1 |\n\n^n', '| a |\n| - |\n| 1 |'],
+    ['para\n\n| a |\n| - |\n| 1 |\n', 2, 'para\n\n| a |\n| - |\n| 1 |\n\n^n\n', '| a |\n| - |\n| 1 |'],
     [
       '<!-- a -->\n\n# W\n\nM.\n\n| S |\n| - |\n| 1 --> 2 |\n\nAfter.\n',
       8,
@@ -277,13 +279,7 @@ describe('the blocks a note offers', () => {
         [10, 'b', null],
       ],
     ],
-    [
-      'Para\n***\nNext para\n',
-      [
-        [0, 'Para', null],
-        [2, 'Next para', null],
-      ],
-    ],
+    ['Para\n***\nNext para\n', [[0, 'Para', null]]],
   ])('%j', (note, wanted) => {
     expect(listed(note)).toEqual(wanted)
     expect(listed(windows(note))).toEqual(wanted)

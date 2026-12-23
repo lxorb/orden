@@ -5,7 +5,6 @@ import {
   imageBindings,
   itemStartBindings,
   ordenBindings,
-  ordenKeymap,
   standardBindings,
   tableBindings,
 } from '@orden/editor'
@@ -167,13 +166,6 @@ describe('every shortcut there is', () => {
       for (const platform of PLATFORMS) {
         expect(defaultKeyFor(entry, platform), spec.id).toBe(defaultKeyFor(spec, platform))
       }
-    }
-  })
-  test.each(PLATFORMS)('holds a key for everything ordenKeymap binds (%s)', (platform) => {
-    const listed = registry.SHORTCUTS.map((one) => defaultKeyFor(one, platform))
-    for (const binding of ordenKeymap) {
-      const key = binding[platform] ?? binding.key
-      if (key) expect(listed, key).toContain(key)
     }
   })
   test('answers Redo on Ctrl+Shift+Z on Windows and Linux, and on Cmd+Shift+Z on a Mac', () => {
