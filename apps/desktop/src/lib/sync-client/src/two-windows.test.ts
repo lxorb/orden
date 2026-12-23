@@ -1,20 +1,18 @@
 import { CALM, simulate } from '@orden/sync-core/sim'
 import { describe, expect, test, vi } from 'vitest'
 import type { Engine } from './engine'
-import { Owed, type Owing, takeOwed } from './owed'
+import { type Owing, takeOwed } from './owed'
 import { EngineDevice } from '../test/sim-device'
 
 class TwoWindows extends EngineDevice {
-  private unheard: Owing[] = []
-  private readonly owed = new Owed((item) => this.unheard.push(item))
+  private readonly owing: Owing[] = []
   private async hear(engine: Engine) {
-    for (const item of this.unheard.splice(0)) {
-      await takeOwed(engine, item, async (op) => {
+    for (const what of this.owing.splice(0)) {
+      await takeOwed(engine, what, async (op) => {
         if (op.op === 'created') {
           await engine.created(op.path, false, (await this.disk.read(op.path)) ?? '')
         }
       })
-      this.owed.done(item.id)
     }
   }
   override async act(action: Parameters<EngineDevice['act']>[0]) {
@@ -24,22 +22,15 @@ class TwoWindows extends EngineDevice {
       const path = `${this.root}/${name}`
       const text = `${(await this.disk.read(path)) ?? ''}\n${action.words}`
       await this.disk.typed(path, text)
-      this.owed.add({ kind: 'wrote', path })
+      this.owing.push({ kind: 'wrote', path })
       if (engine && !action.words.startsWith('B-unheard')) await this.hear(engine)
       return
     }
     if (action.t === 'create' && action.name.startsWith('B-') && engine) {
       const path = `${this.root}/${action.name}`
       await this.disk.typed(path, action.words)
-      this.owed.add({
-        kind: 'op',
-        op: { op: 'created', path, kind: 'file', root: this.root },
-      })
-      await this.hear(engine)
-      this.owed.add({
-        kind: 'op',
-        op: { op: 'created', path, kind: 'file', root: this.root },
-      })
+      const made: Owing = { kind: 'op', op: { op: 'created', path, kind: 'file', root: this.root } }
+      this.owing.push(made, made)
       await this.hear(engine)
       return
     }
@@ -127,44 +118,12 @@ describe('one engine across two windows', () => {
     expect(report.failures).toEqual([])
   })
 })
-describe('what a window with no engine owes', () => {
-  test('is kept until answered, said again to the next, and run where the engine lands', () => {
-    const said: string[] = []
-    const owed = new Owed((item) => said.push(item.id))
-    owed.add({ kind: 'wrote', path: '/a' })
-    owed.add({ kind: 'wrote', path: '/b' })
-    expect(said).toEqual(['0', '1'])
-    owed.done('0')
-    owed.resend()
-    expect(said).toEqual(['0', '1', '1'])
-    expect(owed.drain().map((one) => one.what)).toEqual([{ kind: 'wrote', path: '/b' }])
-    expect(owed.size).toBe(0)
-  })
-})
-describe('a thing said again', () => {
-  const engine = (id: string | null) => ({
-    foreign: () => Promise.resolve(),
-    entryAt: () => (id === null ? null : { id }),
-  })
-  const removed = (id?: string): Owing => ({
-    id: '0',
-    what: {
-      kind: 'op',
-      op: { op: 'removed', path: '/s/a.md', kind: 'file', root: '/s' },
-      ...(id ? { entry: id } : {}),
-    },
-  })
-  test('takes away the note it was said of, and not a new one at that path', async () => {
-    const follow = vi.fn()
-    await takeOwed(engine('new'), removed('old'), follow)
-    expect(follow).not.toHaveBeenCalled()
-    await takeOwed(engine('old'), removed('old'), follow)
-    expect(follow).toHaveBeenCalledTimes(1)
-  })
-  test('a file written by its bytes in a window without the engine is read again by the window that has it', async () => {
-    const told: string[] = []
-    const one = { ...engine(null), foreign: (path: string) => Promise.resolve(void told.push(`foreign ${path}`)) }
-    await takeOwed(one, { id: '1', what: { kind: 'changed', path: '/s/assets/minutes.pdf' } }, vi.fn())
-    expect(told).toEqual(['foreign /s/assets/minutes.pdf'])
-  })
+test('a deletion said late takes away the note it was said of, and not a new one at that path', async () => {
+  const engine = (id: string) => ({ foreign: () => Promise.resolve(), entryAt: () => ({ id }) })
+  const op = { op: 'removed', path: '/s/a.md', kind: 'file', root: '/s' } as const
+  const follow = vi.fn()
+  await takeOwed(engine('new'), { kind: 'op', op, entry: 'old' }, follow)
+  expect(follow).not.toHaveBeenCalled()
+  await takeOwed(engine('old'), { kind: 'op', op, entry: 'old' }, follow)
+  expect(follow).toHaveBeenCalledTimes(1)
 })

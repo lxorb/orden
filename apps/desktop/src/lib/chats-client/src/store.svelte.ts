@@ -33,7 +33,8 @@ import {
   type Scheduled,
   draftKeyOf,
 } from './shapes'
-import { type ChatCache, isMain, leave, MemoryCache } from './cache'
+import { type ChatCache, isMain, leave } from './cache'
+import { KeptCache } from './kept-cache'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ChatEngine, type Remote } from './engine'
 import * as http from './http'
@@ -124,7 +125,7 @@ class ChatsStore implements Chats {
     this.account = id
     this.where = where
     startedFor(id)
-    const cache = native?.nativeCache(id) ?? new MemoryCache()
+    const cache = native?.nativeCache(id) ?? new KeptCache(id)
     if (native) this.held.add(id)
     const engine = new ChatEngine(
       cache,

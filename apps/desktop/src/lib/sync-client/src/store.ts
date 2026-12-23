@@ -1,3 +1,4 @@
+import { owedSync } from './owed'
 import { isNative } from './ports'
 
 type MetaValue = string | number | Uint8Array | null
@@ -269,6 +270,7 @@ export async function deviceOfSyncStore(account: string): Promise<string | null>
   return deviceWeb(account)
 }
 export async function forgetSyncStore(account: string): Promise<void> {
+  await owedSync.paid(await owedSync.of(account))
   if (isNative()) {
     const { forgetNative } = await import('./native-sync-store')
     return forgetNative(account)

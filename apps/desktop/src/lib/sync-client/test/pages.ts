@@ -8,6 +8,7 @@ import { type Windows, windows } from '../../platform/src/api'
 import { acrossStarting, workspace } from '../../workspace/src/api'
 import { get, MemoryDisk, MemoryStore, runner } from '../src/api'
 import { memoryStorage } from './memory-storage'
+import { owesWords, settled } from './owes'
 import { locksOf } from './window-pair'
 
 const { Across } = await acrossStarting()
@@ -64,7 +65,8 @@ class Page {
     this.owes = false
     const written = await this.across.writing(this.note, PATH, write)
     if (written) this.note.landedAt(written.revision)
-    if (written) await runner.wrote(PATH)
+    if (written && this.line === windows) await runner.wrote(PATH)
+    else if (written) await owesWords(this.line, 'a', PATH).then(() => settled('a'))
   }
 }
 const engine = () => runner.engine!

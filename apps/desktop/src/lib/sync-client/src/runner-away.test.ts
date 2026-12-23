@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { hash32, frame, unframe } from '@orden/sync-core'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { memoryStorage } from '../test/memory-storage'
+import { owesWords } from '../test/owes'
 import { locksOf } from '../test/window-pair'
 import { Engine } from './engine'
 import { wantedRow } from './records'
-import type { World } from './world'
+import type { World } from './api'
 
 vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
@@ -20,6 +21,10 @@ vi.mock('./store', async (original) => ({
   forgetSyncStore: () => Promise.resolve(),
 }))
 vi.mock('./app-world', () => ({ appWorld: () => given.world() }))
+vi.mock('./index-store', async (original) => ({
+  ...(await original<object>()),
+  openIndex: () => Promise.reject(new Error('no index here')),
+}))
 vi.stubGlobal('localStorage', memoryStorage())
 const channel = await import('../../platform/src/windows')
 const { other } = channel as unknown as { other: typeof channel.windows }
@@ -210,10 +215,7 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     const engine = await leading('a')
     let written: () => void = () => undefined
     const saving = vi.spyOn(engine, 'foreign').mockImplementation(() => new Promise((done) => (written = done)))
-    other.say('sync-owed', {
-      account: 'a',
-      item: { id: '1', what: { kind: 'wrote', path: `${ROOT}/b.md`, text: 'b' } },
-    })
+    await owesWords(other, 'a', `${ROOT}/b.md`)
     await vi.waitFor(() => expect(saving).toHaveBeenCalled())
     keptAway.keep([away('a.md')], () => Promise.resolve(true))
     keptAway.answeredBy(new Map(), (_root, _query, _terms, _limit, onFound) => {

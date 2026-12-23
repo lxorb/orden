@@ -6,6 +6,7 @@ import type { NoteDoc } from '../../documents/src/api'
 import type { Said } from '../../platform/src/api'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { memoryStorage } from '../test/memory-storage'
+import { forgiven, owesWords, settled } from '../test/owes'
 import { freshDevice } from '../test/sim-device'
 import { locksOf } from '../test/window-pair'
 
@@ -29,9 +30,13 @@ vi.mock('./store', async (importOriginal) => ({
 }))
 const worlds = vi.hoisted(() => ({ made: (): unknown => null }))
 vi.mock('./app-world', () => ({ appWorld: () => worlds.made() }))
+vi.mock('./index-store', async (original) => ({
+  ...(await original<object>()),
+  openIndex: () => Promise.reject(new Error('no index here')),
+}))
 const leaving = vi.hoisted(() => ({ asked: 0 }))
 vi.mock('./left', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./left')>()),
+  ...(await importOriginal<object>()),
   leaveUnsent: () => {
     leaving.asked += 1
     return Promise.resolve(false)
@@ -128,20 +133,18 @@ beforeEach(() => {
 afterEach(async () => {
   for (const stop of stops.splice(0)) stop()
   await runner.stop()
+  await forgiven('a')
   vi.unstubAllGlobals()
   vi.stubGlobal('localStorage', memoryStorage())
 })
 describe('a window with no engine and nobody who has one', () => {
-  test('after an engine that would not start, a pass answers at once and nothing is owed', async () => {
+  test('after an engine that would not start, a pass answers at once', async () => {
     signedInAs('a')
     await runner.start().catch(() => undefined)
     let answer: boolean | undefined
     void runner.passNow().then((said) => (answer = said))
     await flush()
     expect(answer).toBe(false)
-    const owed = heardByOther('sync-owed')
-    await runner.wrote('/s/a.md')
-    expect(owed).toEqual([])
   })
   test('while its own engine is starting, too', async () => {
     signedInAs('a')
@@ -158,54 +161,33 @@ describe('a window with no engine and nobody who has one', () => {
   })
 })
 describe('what a window owes', () => {
-  test('is bounded, and one note is owed once', async () => {
-    signedInAs('a')
-    locks.busy('orden-sync:a')
-    void runner.start()
-    await flush()
-    const owedToALeader = async () => {
-      const owed = heardByOther('sync-owed')
-      other.say('sync-leader', { account: 'a' })
-      await vi.waitFor(() => expect(owed.length).toBeGreaterThan(0))
-      return owed.length
-    }
-    for (let at = 0; at < 5; at += 1) await runner.wrote('/s/one.md')
-    expect(await owedToALeader()).toBe(1)
-    for (let at = 0; at < 5_000; at += 1) await runner.wrote(`/s/${String(at)}.md`)
-    const owed = await owedToALeader()
-    expect(owed).toBeGreaterThan(1)
-    expect(owed).toBeLessThanOrEqual(1_000)
-  })
-  test('goes with the account: nothing of A is said once B is here', async () => {
-    signedInAs('a')
-    locks.busy('orden-sync:a')
-    locks.busy('orden-sync:b')
-    void runner.start()
-    await flush()
-    await runner.wrote('/s/secret.md')
+  test('is taken by the next window that syncs, though every window quit in between (lxorb/orden-issues#2351)', async () => {
+    const store = new MemoryStore('device-a')
+    const { engine, disk } = await leading('a', store)
+    await engine.core.commit([...engine.core.addSpace('s1', '/s', 'owner'), ...engine.core.firstDone('s1')])
+    await disk.typed('/s/a.md', 'words')
+    const id = await engine.created('/s/a.md', false, 'words')
     await runner.stop()
-    signedInAs('b')
-    void runner.start()
-    await flush()
-    const owed = heardByOther('sync-owed')
-    other.say('sync-leader', { account: 'b' })
-    await flush()
-    expect(owed).toEqual([])
-    other.say('sync-leader', { account: 'a' })
-    await flush()
-    expect(owed).toEqual([])
+    await following('a', {})
+    await disk.typed('/s/a.md', 'words typed')
+    await runner.wrote('/s/a.md')
+    await disk.move('/s/a.md', '/s/b.md')
+    await runner.follow({ op: 'moved', from: '/s/a.md', to: '/s/b.md', kind: 'file', root: '/s' })
+    await runner.stop()
+    locks.free('orden-sync:a')
+    const next = await leading('a', store, worlds.made())
+    expect(next.engine.entryAt('/s/b.md')?.id).toBe(id)
+    expect((await next.engine.core.doc(id ?? ''))?.text()).toBe('words typed')
   })
 })
 describe('the engine’s window', () => {
   test('takes what its own account owes and nothing of another’s', async () => {
     const { engine } = await leading('b')
     const read = vi.spyOn(engine, 'foreign').mockResolvedValue()
-    const took = heardByOther('sync-took')
-    const item = (id: string) => ({ id, what: { kind: 'wrote', path: '/s/a.md' } })
-    other.say('sync-owed', { account: 'a', item: item('1') })
-    other.say('sync-owed', { account: 'b', item: item('2') })
-    await vi.waitFor(() => expect(took.map((one) => one.id)).toEqual(['2']))
-    expect(read.mock.calls).toEqual([['/s/a.md']])
+    await owesWords(other, 'a', '/s/of-a.md')
+    await owesWords(other, 'b', '/s/of-b.md')
+    await settled('b')
+    expect(read.mock.calls).toEqual([['/s/of-b.md']])
   })
   test('answers another window asking what id sync gave a file', async () => {
     const { engine, disk } = await leading('a')
@@ -449,10 +431,9 @@ describe('a note open in the engine’s window', () => {
     expect(disk.files.get('/s/a.md')).toBe('words typed')
   }
   test('gets the words another window saved while its relay was being held', async () => {
-    const what = { kind: 'wrote', path: '/s/a.md' }
     await reaches(
       await heldMeanwhile(
-        () => other.say('sync-owed', { account: 'a', item: { id: 'o', what } }),
+        () => owesWords(other, 'a', '/s/a.md'),
         (id) => other.say('live-want', { account: 'a', ids: [], meeting: [id] }),
       ),
     )

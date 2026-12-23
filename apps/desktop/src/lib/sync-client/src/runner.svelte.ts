@@ -73,7 +73,7 @@ import type { Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
 import { forgetMadeDeviceId, hubDeviceOf, madeDeviceId } from './made-device'
-import { Owed, type Owing, takeOwed } from './owed'
+import { owedSync, type Owing, takeOwed } from './owed'
 import { DeviceNames } from './device-names'
 import { placesOf } from './placing'
 import { manages } from './manages'
@@ -204,7 +204,6 @@ class Runner {
       else if (this.lead === lead) this.letGoLead()
     } catch (error) {
       this.letGoLead()
-      this.owed.clear()
       throw error
     }
   }
@@ -408,6 +407,7 @@ class Runner {
     rooms.drawn = () => this.rebind()
     this.stops.push(() => (rooms.drawn = null))
     this.stops.push(engine.on('placed', () => this.rebind()))
+    await this.settleOwed(engine)
     if (isDesktop()) {
       const { watchFolders } = await import('./watching')
       const watched = await watchFolders({
@@ -494,7 +494,6 @@ class Runner {
     this.giving?.abort()
     this.giving = null
     this.stopHolding()
-    this.owed.clear()
     this.seen = { spaces: [], notes: [] }
     this.seenAt = new Map()
     this.noLeader()
@@ -723,6 +722,7 @@ class Runner {
   }
   async passNow(): Promise<boolean> {
     if (!this.current) {
+      await this.owing
       return this.leaderId ? (await this.ask('pass', {})) === true : false
     }
     const before = this.lastSyncedAt
@@ -1112,12 +1112,9 @@ class Runner {
   follow(op: SyncFileOp): Promise<void> | undefined {
     const engine = this.current
     if (!engine) {
-      if (this.owedTo) {
-        const at = op.op === 'moved' ? op.from : op.op === 'removed' ? op.path : null
-        const entry = at === null ? undefined : this.seenAt.get(pathKey(at))?.id
-        this.owed.add({ kind: 'op', op: withoutKey(op), ...(entry ? { entry } : {}) })
-      }
-      return undefined
+      const at = op.op === 'moved' ? op.from : op.op === 'removed' ? op.path : null
+      const entry = at === null ? undefined : this.seenAt.get(pathKey(at))?.id
+      return this.owe(crypto.randomUUID(), { kind: 'op', op: withoutKey(op), ...(entry ? { entry } : {}) })
     }
     const key = op.op === 'moved' ? `moved:${op.from}` : op.op === 'removed' ? `removed:${op.path}` : ''
     if (key && this.own.has(key)) return undefined
@@ -1166,10 +1163,7 @@ class Runner {
   }
   async wrote(path: string): Promise<void> {
     const engine = this.current
-    if (!engine) {
-      if (this.owedTo) this.owed.add({ kind: 'wrote', path })
-      return
-    }
+    if (!engine) return this.owe(`wrote:${path}`, { kind: 'wrote', path })
     await engine.foreign(path).catch((error: unknown) => {
       log('error', `sync: saved ${path} - ${String(error)}`)
     })
@@ -1272,12 +1266,8 @@ class Runner {
     who: whoHere,
     scheme: () => theme.current,
   })
-  private readonly owed = new Owed((item) => this.say('sync-owed', { item }))
   private leaderId: string | null = null
   private beat: ReturnType<typeof setInterval> | undefined
-  private get owedTo(): boolean {
-    return !!this.giving || !!this.lead || !!this.leaderId
-  }
   private say(kind: string, what: Record<string, unknown> = {}) {
     windows.say(kind, { ...what, account: this.accountId })
   }
@@ -1350,10 +1340,7 @@ class Runner {
   }
   async changed(path: string): Promise<void> {
     const engine = this.current
-    if (!engine) {
-      if (this.owedTo) this.owed.add({ kind: 'changed', path })
-      return
-    }
+    if (!engine) return this.owe(`changed:${path}`, { kind: 'changed', path })
     if (!engine.placed(path)) return
     await engine.foreign(path).catch((error: unknown) => {
       log('error', `sync: changed ${path} - ${String(error)}`)
@@ -1381,7 +1368,6 @@ class Runner {
       }),
       this.hear('sync-leader', (said) => {
         this.leaderIs(said.from)
-        this.owed.resend()
         this.say('sync-hello')
         this.mirrors.restart()
       }),
@@ -1398,9 +1384,6 @@ class Runner {
         if (!this.engine) this.mirrors.hello(said.id)
       }),
       this.followMirrored(),
-      this.hear('sync-took', (said) => {
-        if (said.to === windows.me && typeof said.id === 'string') this.owed.done(said.id)
-      }),
       this.hear('sync-said', (said) => {
         if (said.to === windows.me && typeof said.id === 'string') {
           this.asked.get(said.id)?.(said.value)
@@ -1459,13 +1442,7 @@ class Runner {
         this.mirrors.free(id)
         this.say('live-free', { id })
       }),
-      this.hear('sync-owed', (said) => {
-        const item = said.item as Owing
-        this.inTurn(async () => {
-          await this.took(engine, item)
-          this.say('sync-took', { id: item.id, to: said.from })
-        })
-      }),
+      this.hear('sync-owed', () => void this.settleOwed(engine)),
       this.hear('sync-kick', (said) => {
         this.kick(typeof said.space === 'string' ? said.space : undefined)
       }),
@@ -1486,11 +1463,7 @@ class Runner {
     )
     this.say('sync-leader')
     this.sayAll()
-    for (const item of this.owed.drain()) {
-      await this.took(engine, item).catch((error: unknown) => {
-        log('error', `sync: ${String(error)}`)
-      })
-    }
+    await this.settleOwed(engine)
   }
   private heardAsk(said: Said) {
     const beat = setInterval(() => {
@@ -1515,9 +1488,38 @@ class Runner {
       log('error', `sync: another window's - ${String(error)}`)
     })
   }
-  private async took(engine: Engine, item: Owing): Promise<void> {
-    await takeOwed(engine, item, (op) => this.follow(op))
-    if (item.what.kind === 'wrote') this.nudge()
+  private owing: Promise<unknown> = Promise.resolve()
+  private owe(key: string, what: Owing): Promise<void> {
+    const who = this.accountId
+    if (who === null) return Promise.resolve()
+    const told = owedSync
+      .owe(who, key, what)
+      .then(() => {
+        if (this.current) void this.settleOwed(this.current)
+        else this.say('sync-owed')
+      })
+      .catch((error: unknown) => log('error', `sync: not kept for the window that syncs - ${String(error)}`))
+    this.owing = Promise.all([this.owing, told])
+    writing(told)
+    return told
+  }
+  private settleOwed(engine: Engine): Promise<unknown> {
+    const who = this.accountId
+    this.inTurn(async () => {
+      if (who === null) return
+      for (const one of await owedSync.of(who)) {
+        if (this.current !== engine) return
+        await this.took(engine, one.value).then(
+          () => owedSync.paid([one]),
+          (error: unknown) => log('error', `sync: another window's - ${String(error)}`),
+        )
+      }
+    })
+    return this.taking
+  }
+  private async took(engine: Engine, what: Owing): Promise<void> {
+    await takeOwed(engine, what, (op) => this.follow(op))
+    if (what.kind === 'wrote') this.nudge()
     else this.push()
   }
   private async answering(said: Said): Promise<unknown> {

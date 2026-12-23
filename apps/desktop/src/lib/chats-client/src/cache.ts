@@ -86,6 +86,7 @@ function wordsOf(text: string): string[] {
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
 }
+export const bySending = (a: OutboxRow, b: OutboxRow) => a.madeAt - b.madeAt || (a.id < b.id ? -1 : 1)
 export class MemoryCache implements ChatCache {
   private readonly chatRows = new Map<string, CachedChat>()
   private readonly rows = new Map<string, Map<string, Kept>>()
@@ -143,7 +144,7 @@ export class MemoryCache implements ChatCache {
     return Promise.resolve(count)
   }
   outbox(): Promise<OutboxRow[]> {
-    return Promise.resolve([...this.queued.values()].sort((a, b) => a.madeAt - b.madeAt || (a.id < b.id ? -1 : 1)))
+    return Promise.resolve([...this.queued.values()].sort(bySending))
   }
   drafts(): Promise<DraftRow[]> {
     return Promise.resolve([...this.drafted.values()])
