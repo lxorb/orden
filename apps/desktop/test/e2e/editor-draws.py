@@ -121,15 +121,23 @@ def marks_alone(page) -> None:
     note = Note(DRIVE, page)
     page.evaluate("() => window.ordenApp.modes.set('quietMarks', true)")
     tall = "() => [...document.querySelectorAll('.cm-content > .cm-line')].map((one) => one.offsetHeight)"
-    note.write("# w\n\n## w\n\n> w\n\nend§")
+    note.write("# w\n\n## w\n\n> w\n\n> w\n> w\n> w\n\n> ```js\n> w\n> w\n> ```\n\nend§")
     wanted = page.evaluate(tall)
-    note.write("# \n\n## \n\n> \n\nend§")
+    note.write("# \n\n## \n\n> \n\n> w\n>\n> w\n\n> ```js\n> w\n>\n> ```\n\nend§")
     got = page.evaluate(tall)
     check(got == wanted, f"lines of marks alone are {got} tall, not {wanted}")
     for lead in ("# ", "## ", "> "):
         note.write(f"{lead}§\n\nend")
         caret = page.evaluate("() => { const box = window.orden.coordsAtPos(window.orden.state.selection.main.head); return box ? box.bottom - box.top : 0 }")
         check(caret > 10, f"the caret after {lead!r} is {caret} tall")
+    word = "W" * 200
+    for line in (word, f"# {word}", f"**{word}**", f"# **{word}**", f"> **{word}**"):
+        note.write("w".join(line.split(word)) + "\n\nend§")
+        top = "() => { const at = window.orden.state.doc.toString().toLowerCase().indexOf('w'); return window.orden.coordsAtPos(at + 1, -1).top - document.querySelector('.cm-content > .cm-line').getBoundingClientRect().top }"
+        wanted = page.evaluate(top)
+        note.write(f"{line}\n\nend§")
+        got = page.evaluate(top)
+        check(abs(got - wanted) < 2, f"the wide first word of {line[:6]!r} stands {got} below the top of its line, not {wanted}")
 @DRIVE.part(**kit.DESK)
 def arrows_open_blocks(page) -> None:
     note = Note(DRIVE, page)
