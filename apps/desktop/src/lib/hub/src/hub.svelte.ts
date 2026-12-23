@@ -1,9 +1,10 @@
 import type { SyncSignIn } from '@orden/contracts'
 import { CLOSES_PROTOCOL, DEVICE_PROTOCOL, shutOut, TOKEN_PROTOCOL, turnedAway } from '@orden/sync-core'
 import { untrack } from 'svelte'
+import { account, BASE } from '../../accounts/src/api'
 import { BEAT_EVERY, heldForLife, inFront, linkDelay, retrying } from '../../platform/src/api'
 import { hubDeviceOf, madeDeviceId } from './made-device'
-import { account, engine, invoke, isDesktop, platform, remote } from './ports'
+import { engine, invoke, isDesktop, platform } from './ports'
 import { BEAT, readHubFrame, type FromDevice, type FromHub, type HubFrame, type HubType } from './hub-frames'
 
 export type HubState = 'off' | 'connecting' | 'open'
@@ -59,7 +60,7 @@ export class Hub {
     if (typeof window !== 'undefined') window.addEventListener('online', back)
     const stop = $effect.root(() => {
       $effect(() => {
-        const signIn = account().signedIn ? account().signIn : null
+        const signIn = account.signedIn ? account.signIn : null
         untrack(() => this.follow(signIn))
       })
     })
@@ -151,7 +152,7 @@ export class Hub {
     )
   }
   private open(signIn: SyncSignIn, device: string): void {
-    const url = `${remote().base.replace(/^http/, 'ws')}/v2/hub`
+    const url = `${BASE.replace(/^http/, 'ws')}/v2/hub`
     let socket: HubSocket | null = null
     try {
       const protocols = signIn.lend((token) => [
@@ -256,11 +257,9 @@ export class Hub {
   }
   private shut(): void {
     const { signIn } = this
-    void account()
-      .recheck()
-      .then(() => {
-        if (signIn && this.signIn === signIn && signIn.stands()) this.again(true)
-      })
+    void account.recheck().then(() => {
+      if (signIn && this.signIn === signIn && signIn.stands()) this.again(true)
+    })
   }
   private again(shut = false): void {
     if (!this.signIn) return
@@ -273,7 +272,7 @@ export class Hub {
   }
 }
 export async function deviceId(): Promise<string> {
-  const user = account().user
+  const { user } = account
   if (user) {
     const kept = await engine()
       ?.deviceOf(user.id)

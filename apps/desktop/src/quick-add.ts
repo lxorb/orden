@@ -1,6 +1,5 @@
 import './lib/backend-ports'
 import './lib/platform/src/api'
-import './lib/sync-base-ports'
 import './lib/no-workspace-ports'
 import './lib/theme-ports'
 import '@orden/themes'

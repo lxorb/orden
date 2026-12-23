@@ -71,12 +71,11 @@ function sources(folder: string): string[] {
 }
 describe('the module stands on its own', () => {
   test('its api loads with no port bound, and binds nothing itself', () => {
-    expect(portProvided('sync.account')).toBe(false)
     expect(portProvided('sync.workspace')).toBe(false)
     expect(new MemoryStore('d').rows('spaces')).toEqual([])
     expect(new MemoryDisk().files.size).toBe(0)
   })
-  test('reaches the shell, the account and the host only through ports', () => {
+  test('reaches the shell and the host only through ports', () => {
     const reaching: string[] = []
     for (const file of sources(join(import.meta.dirname, '../src'))) {
       const text = readFileSync(file, 'utf8')

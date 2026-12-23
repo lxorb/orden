@@ -2,10 +2,7 @@ import { account, api, type By, turnedDown } from '../../accounts/src/api'
 import { isRecord, amend, recordOf, stored, without, withOrWithout } from '../../platform/src/api'
 
 const MOST = 200
-export function holder(): string | null {
-  if (account.user) return account.user.id
-  return account.guest ? `guest:${account.guest.id}` : (account.known?.id ?? null)
-}
+export const holder = (): string | null => account.who
 type Ending = 'delete' | 'leave'
 interface Icon {
   icon: string | null

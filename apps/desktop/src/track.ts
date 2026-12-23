@@ -1,5 +1,4 @@
 import './lib/backend-ports'
-import './lib/sync-base-ports'
 import './lib/no-workspace-ports'
 import '@orden/themes'
 import { account } from './lib/accounts/src/api'

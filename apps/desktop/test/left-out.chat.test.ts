@@ -3,14 +3,13 @@ import { expect, test, vi } from 'vitest'
 import { memoryStorage } from './disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
-await import('../src/lib/sync-base-ports')
 await import('../src/lib/no-workspace-ports')
 const { chatsOn } = await import('../src/lib/gates/src/api')
 const chats = await import('../src/lib/chats-client/src/api')
 
-test('Orden Chat has chats on, no files to place one in and no space to pair', () => {
+test('Orden Chat has chats on and no files to place one in', () => {
   expect(chatsOn()).toBe(true)
-  for (const port of ['chats.places', 'chats', 'chats.demo', 'hub.device', 'sync.pairing'] as const)
+  for (const port of ['chats.places', 'chats', 'chats.demo', 'hub.device'] as const)
     expect(portProvided(port), port).toBe(false)
 })
 test('what needs chats in files is refused by name', async () => {

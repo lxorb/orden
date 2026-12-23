@@ -1,11 +1,11 @@
-import { remote } from './ports'
+import { ApiError, fromServer } from '../../accounts/src/api'
 import { Refused } from './transport'
 
 function statusOf(error: unknown): number | null {
-  return error instanceof Refused ? error.status : remote().statusOf(error)
+  return error instanceof Refused || error instanceof ApiError ? error.status : null
 }
 function outOfReach(error: unknown): boolean {
-  const said = error instanceof Refused ? error.told : remote().saidByServer(error)
+  const said = error instanceof Refused ? error.told : fromServer(error)
   const status = statusOf(error)
   return said && (status === 403 || status === 404)
 }

@@ -1,5 +1,9 @@
 import type { SyncSignIn } from '@orden/contracts'
-import { remote } from './ports'
+import { request } from '../../accounts/src/api'
+
+interface Devices {
+  devices?: readonly { id: string; name: string }[]
+}
 
 export class DeviceNames {
   private held: { account: string; asked: Promise<Map<string, string>> } | null = null
@@ -14,7 +18,7 @@ export class DeviceNames {
     let held = this.held
     if (held?.account !== owner) {
       const asked = (async () => {
-        const listed = await remote().devices(signIn)
+        const listed = await request<Devices>('/v2/devices', { token: signIn })
         return new Map((listed.devices ?? []).map((one) => [one.id, one.name]))
       })()
       const fresh = { account: owner, asked }

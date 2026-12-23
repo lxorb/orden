@@ -1,5 +1,5 @@
 {
   "name": "hub",
   "layer": "foundation",
-  "dependsOn": ["contracts", "sync-core", "platform"]
+  "dependsOn": ["contracts", "sync-core", "platform", "accounts"]
 }

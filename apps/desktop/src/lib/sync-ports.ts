@@ -1,4 +1,3 @@
-import './sync-base-ports'
 import { protection } from './protect/src/api'
 import { providePort, unawaited } from '@orden/contracts'
 import { folderOf, within } from './platform/src/api'
@@ -15,6 +14,9 @@ protection.seesFiles((path) =>
 providePort('hub.device', {
   deviceOf: async (account) => (await import('./sync-client/src/api')).runner.deviceOf(account),
   name: async () => (await import('./collab/src/api')).deviceName('Browser'),
+})
+providePort('sync.pairing', {
+  pairSpaces: async (by, pairing) => (await import('./space-pairing/src/api')).pairSpaces(by, pairing),
 })
 providePort('sync.workspace', {
   get spaces() {
