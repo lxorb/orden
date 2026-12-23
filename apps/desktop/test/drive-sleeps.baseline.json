@@ -23,7 +23,7 @@
   "apps/desktop/test/e2e/apps_kit.py": 1,
   "apps/desktop/test/e2e/canvas-view.py": 1,
   "apps/desktop/test/e2e/canvas_kit.py": 1,
-  "apps/desktop/test/e2e/chat-phone.py": 14,
+  "apps/desktop/test/e2e/chat-phone.py": 13,
   "apps/desktop/test/e2e/chat_kit.py": 1,
   "apps/desktop/test/e2e/drags.py": 19,
   "apps/desktop/test/e2e/drawing.py": 4,
