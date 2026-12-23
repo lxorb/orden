@@ -3,7 +3,9 @@ import './host-here'
 import { afterEach, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
 
+const { prompt } = await import('../../../ui-kit/src/api')
 const { workspace } = await import('../../../workspace/src/api')
+const { chatHosting } = await import('../api')
 const { MemoryServer } = await import('../memory-server')
 const { useStore } = await import('./source.svelte')
 const { chats } = await import('../store.svelte')
@@ -44,6 +46,30 @@ test('the Chats list holds the chats of the space worked in alone, and its searc
       .map((one) => one.textContent)
       .filter((line) => line.includes('launch plan'))
   await vi.waitFor(() => expect(found()).toEqual(['the launch plan for home']))
+  await unmount(panel)
+  target.remove()
+})
+test('a chat made for a category stands in it, also where the account made it without one (lxorb/orden-issues#2606)', async () => {
+  const server = new MemoryServer('user:me')
+  const made = await server.store()
+  useStore(made)
+  const category = await made.makeCategory('/spaces/Lab', 'Trips')
+  await made.make('/spaces/Lab', 'Rome', category)
+  const makeIn = (space: string, name: string) => {
+    const chat = server.add(`${space}/${name}.chat`, [{ who: 'user:me', name: 'Me', role: 'owner' }])
+    made.relisted()
+    return Promise.resolve(chat)
+  }
+  const remote = { makeIn, rename: vi.fn(), remove: vi.fn() }
+  const undo = (await chatHosting()).hostChats({ remote, makesIn: () => '/spaces/Lab' })
+  vi.spyOn(prompt, 'ask').mockResolvedValue('Oslo')
+  const target = document.createElement('div')
+  document.body.append(target)
+  const panel = mount(ChatsPanel, { target })
+  await settle()
+  target.querySelector<HTMLElement>('[aria-label="New chat in Trips"]')?.click()
+  await vi.waitFor(() => expect(made.list.map((one) => one.category)).toEqual([category, category]))
+  undo()
   await unmount(panel)
   target.remove()
 })

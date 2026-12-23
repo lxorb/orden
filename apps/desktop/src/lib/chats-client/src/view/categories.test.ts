@@ -1,10 +1,6 @@
-import { describe, expect, test, vi } from 'vitest'
-import { prompt } from '../../../ui-kit/src/api'
-import { MemoryServer } from '../memory-server'
+import { describe, expect, test } from 'vitest'
 import type { ChatEntry } from '../shapes'
-import { grouped, inSpace, makeChatIn, placeBefore } from './categories.svelte'
-import { hostChats } from './host'
-import { useStore } from './source.svelte'
+import { grouped, inSpace, placeBefore } from './categories.svelte'
 
 const kind = (id: string, place: number, space = 's1') => ({ id, space, name: id, place })
 const chat = (id: string, category: string | null = null) => ({ id, category }) as ChatEntry
@@ -26,24 +22,5 @@ describe('chat categories', () => {
     expect(placeBefore(all, 'a', null)).toBe(4)
     expect(placeBefore(all, 'a', 'c')).toBe(2.5)
     expect(inSpace([], null)).toEqual([])
-  })
-  test('a chat made for a category stands in it, also where the account made it without one', async () => {
-    const server = new MemoryServer('user:me')
-    const chats = await server.store()
-    useStore(chats)
-    const category = await chats.makeCategory('/space', 'Trips')
-    await chats.make('/space', 'Rome', category)
-    const makeIn = (space: string, name: string) => {
-      const chat = server.add(`${space}/${name}.chat`, [{ who: 'user:me', name: 'Me', role: 'owner' }])
-      chats.relisted()
-      return Promise.resolve(chat)
-    }
-    const remote = { makeIn, rename: vi.fn(), remove: vi.fn() }
-    const undo = hostChats({ remote, makesIn: () => '/space', openEntry: () => undefined })
-    vi.spyOn(prompt, 'ask').mockResolvedValue('Oslo')
-    makeChatIn(category)
-    await vi.waitFor(() => expect(chats.list.map((one) => one.category)).toEqual([category, category]))
-    undo()
-    await chats.forget()
   })
 })
