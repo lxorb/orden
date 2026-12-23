@@ -1,7 +1,7 @@
 import type { StateEffect } from '@codemirror/state'
 import { type EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import type { RunnableFence } from './door'
-import { addRunLines, closeRun, dropRun, openRun, runPanels } from './panel'
+import { addRunLines, closeRun, openRun, runPanels } from './panel'
 import { FRAME_SCRIPT } from '../frame-text'
 import { parseRunMessage, runnerDocument } from './protocol'
 
@@ -13,15 +13,12 @@ interface Sandbox {
   timer: number
   listener: (event: MessageEvent) => void
   started: boolean
-  finished: boolean
 }
 const live = new Map<number, Sandbox>()
 let counter = 0
 export function runFence(view: EditorView, fence: RunnableFence): boolean {
-  const panels = view.state.field(runPanels, false)
   const script = FRAME_SCRIPT
-  if (!panels || script === null) return false
-  for (const panel of panels) if (panel.from === fence.from) teardown(panel.run)
+  if (!view.state.field(runPanels, false) || script === null) return false
   const run = ++counter
   const startedAt = Date.now()
   view.dispatch({ effects: openRun.of({ run, from: fence.from, to: fence.to, startedAt }) })
@@ -49,10 +46,7 @@ export function runFence(view: EditorView, fence: RunnableFence): boolean {
     }
     const effects: StateEffect<unknown>[] = []
     if (message.lines.length) effects.push(addRunLines.of({ run, lines: message.lines }))
-    if (message.done) {
-      sandbox.finished = true
-      effects.push(closeRun.of({ run, status: 'done', elapsed: Date.now() - startedAt }))
-    }
+    if (message.done) effects.push(closeRun.of({ run, status: 'done', elapsed: Date.now() - startedAt }))
     if (effects.length) view.dispatch({ effects })
   }
   window.addEventListener('message', listener)
@@ -62,7 +56,6 @@ export function runFence(view: EditorView, fence: RunnableFence): boolean {
     listener,
     timer: window.setTimeout(expire, RUN_START_LIMIT),
     started: false,
-    finished: false,
   })
   frame.srcdoc = runnerDocument(fence.code, run, script)
   document.body.append(frame)
@@ -78,17 +71,10 @@ function teardown(run: number) {
 }
 const runSandboxes = ViewPlugin.define((view) => ({
   update(update: ViewUpdate) {
-    for (const transaction of update.transactions) {
-      for (const effect of transaction.effects) {
-        if (effect.is(dropRun)) teardown(effect.value)
-        else if (effect.is(closeRun) && effect.value.status !== 'done') teardown(effect.value.run)
-      }
-    }
-    const panels = update.state.field(runPanels, false)
-    if (!panels || panels === update.startState.field(runPanels, false)) return
-    const shown = new Set(panels.map((panel) => panel.run))
-    for (const [run, sandbox] of [...live])
-      if (sandbox.view === view && !sandbox.finished && !shown.has(run)) teardown(run)
+    const panels = update.state.field(runPanels)
+    if (panels === update.startState.field(runPanels)) return
+    const heard = panels.filter(({ status }) => status === 'running' || status === 'done').map(({ run }) => run)
+    for (const [run, sandbox] of [...live]) if (sandbox.view === view && !heard.includes(run)) teardown(run)
   },
   destroy() {
     for (const [run, sandbox] of [...live]) if (sandbox.view === view) teardown(run)

@@ -1,3 +1,4 @@
+import { createContext, runInContext, runInNewContext } from 'node:vm'
 import { describe, expect, test } from 'vitest'
 import { parseRunMessage, runnerDocument } from './protocol'
 
@@ -60,26 +61,44 @@ describe('the document the sandbox runs', () => {
     expect(html).toContain(`<script>${SCRIPT}</script>`)
     expect(html.indexOf('orden-frame')).toBeLessThan(html.indexOf(`<script>${SCRIPT}`))
   })
-  test('runs the code in a worker of its own, which its policy allows', () => {
-    const html = made('while (true) {}')
-    expect(html).toContain('worker-src blob:')
-    expect(programOf(html)).toContain('new Worker(')
-    const runner = /var RUNNER = (".*")\n/.exec(programOf(html) ?? '')?.[1]
-    expect(runner).toBeDefined()
-    const source = JSON.parse((runner ?? '""').replace(/\\u003c/g, '<')) as string
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- compiling the worker is how a broken one is caught
-    expect(() => new Function(source)).not.toThrow()
-    expect(source).not.toContain('while (true) {}')
-  })
-  test('carries the run number, so its output can be told apart', () => {
-    expect(made('1', 42)).toContain('var RUN = 42')
-  })
-  test('is JavaScript that compiles, embedded formatter and all', () => {
-    const body = programOf(made("console.log('hi')"))
-    expect(body).toBeDefined()
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- compiling the script is how a stray backtick is caught
-    expect(() => new Function(body ?? '')).not.toThrow()
-  })
+  function ran(code: string): Promise<string[]> {
+    class Blob {
+      constructor(readonly parts: string[]) {}
+    }
+    class Worker {
+      onmessage?: (event: object) => void
+      constructor(private readonly source: Blob) {}
+      postMessage(data: unknown) {
+        const postMessage = (out: unknown) => this.onmessage?.({ data: out })
+        const self = { postMessage, MessageChannel, performance, console: {}, addEventListener: () => undefined }
+        const context = createContext(self) as { onmessage: (event: object) => void }
+        runInContext(`var self = globalThis\n${this.source.parts.join('')}`, context)
+        context.onmessage({ data })
+      }
+    }
+    return new Promise((settle) => {
+      const said: string[] = []
+      const postMessage = (data: unknown) => {
+        const message = parseRunMessage(data, 42)
+        said.push(...(message?.lines ?? []).map(({ level, text }) => `${level} ${text}`))
+        if (message?.done) settle(said)
+      }
+      const page = { parent: { postMessage }, Blob, URL: { createObjectURL: (blob: Blob) => blob }, Worker }
+      runInNewContext(programOf(made(code, 42)) ?? '', page)
+    })
+  }
+  test.each([
+    ["console.log('hi', 1)\n2 + 2", ['log hi 1', 'result 4']],
+    ['let a = 1', []],
+    ['await 3', ['result 3']],
+    ['await 3; 4', []],
+    ["throw new Error('no')", ['exception Error: no']],
+    ["await 1; throw new Error('no')", ['exception Error: no']],
+    ['let a =', ["exception SyntaxError: Unexpected token '}'"]],
+    ["({ get a() { throw new Error('no') } })", ['result [Object]']],
+  ])('runs %j in a worker, says what came of it and ends', async (code, wanted) =>
+    expect(await ran(code)).toEqual(wanted),
+  )
   test('cannot be escaped from by code that closes the script element', () => {
     const html = made('const tag = "</script><script>alert(1)</script>"')
     expect(html.match(/<\/script>/g)).toHaveLength(2)

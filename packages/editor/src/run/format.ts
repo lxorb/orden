@@ -14,6 +14,13 @@ export function formatRunValues(values: unknown[], quoteStrings = false): string
   }
   const key = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : quote(name))
   const describe = (value: unknown, depth: number): string => {
+    try {
+      return read(value, depth)
+    } catch {
+      return '[Object]'
+    }
+  }
+  const read = (value: unknown, depth: number): string => {
     if (value === null) return 'null'
     if (value === undefined) return 'undefined'
     if (typeof value === 'string') return quote(value)
