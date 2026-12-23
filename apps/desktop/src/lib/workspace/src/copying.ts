@@ -37,7 +37,7 @@ export interface Copies extends HoldsOpen {
   heardGone(path: string): void
   freshEntry(path: string, isFolder: boolean): Entry
   freeNameOnDisk(dir: string, wanted: string): Promise<string>
-  fileCame(path: string, kind: 'file' | 'folder'): Promise<void>
+  fileCame(path: string, kind: 'file' | 'folder', back: null): Promise<void>
   pageNoteForPdf(path: string): Promise<string | null>
   savingSettled(): Promise<void>
 }
@@ -111,7 +111,7 @@ async function copyEntry(ws: Copies, entry: Entry, path: string): Promise<void> 
     ws.itemMeta.moved(own.from, own.to)
     ws.protection.moved(own.from, own.to, ws.rootHolding(own.to))
   }
-  await ws.fileCame(path, entry.is_dir ? 'folder' : 'file')
+  await ws.fileCame(path, entry.is_dir ? 'folder' : 'file', null)
 }
 async function notesCopied(ws: HoldsOpen, entry: Entry, path: string) {
   const { numbersAt, withoutIds } = await services().rowsCopied()

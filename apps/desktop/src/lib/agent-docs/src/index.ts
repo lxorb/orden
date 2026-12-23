@@ -24,7 +24,7 @@ workspace.fileOps.follow((op) => {
   if (op.op === 'removed') tracksRemoved(op.path)
   if (op.op !== 'created') return undefined
   if (op.key) tracksMoved(`unsaved:${op.key}`, op.path)
-  return tracksCame(op.path, (path) => readText(path), op.putBack === true)
+  return tracksCame(op.path, (path) => readText(path), op.back !== undefined)
 })
 export interface NoteDocs {
   readNote(at: NoteAt, reached: Reached | null, include?: unknown): Promise<NoteRead>

@@ -1,10 +1,12 @@
 import { BOOKMARK_KINDS, type Bookmark, type BookmarkKind, type SyncStorePort, syncStore } from '@orden/contracts'
-import { relativeTo, samePath, within, isRecord, isString, listTurned, pathKey } from '../../platform/src/api'
+import { isNumber, isRecord, isString, listTurned, pathKey, relativeTo, samePath, within } from '../../platform/src/api'
 import { carried, moving } from '../../file-ops/src/api'
+import { Buried } from './item-meta.svelte'
 import type { By, Calls, Said } from './pushing'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:bookmarks'
+const BURIED_KEY = 'orden:bookmarks-buried'
 export const MOST_BOOKMARKS = 60
 const POINTS_AT_A_FILE: ReadonlySet<BookmarkKind> = new Set(['note', 'folder', 'heading', 'block'])
 const LONGEST_ID = 64
@@ -67,11 +69,10 @@ export function located(
   const found = list.map((mark) => {
     if (!POINTS_AT_A_FILE.has(mark.kind)) return mark
     const file = fileOf(mark)
+    const there = mark.id ? ids.entryPathOf(root, mark.id) : null
+    if (there !== null) return there === file || !moves ? mark : refiled(mark, there)
     const here = ids.entryIdAt(root, file)
-    if (here !== null) return here === mark.id ? mark : { ...mark, id: here }
-    if (!mark.id || !moves) return mark
-    const there = ids.entryPathOf(root, mark.id)
-    return there === null || there === file ? mark : { ...mark, path: there + mark.path.slice(file.length) }
+    return here === null || here === mark.id ? mark : { ...mark, id: here }
   })
   return found.filter((one, at) => found.findIndex((other) => sameBookmark(one, other)) === at)
 }
@@ -81,6 +82,23 @@ export function isTile(mark: Bookmark): boolean {
 function fileOf(mark: Bookmark): string {
   const cut = mark.kind === 'block' ? mark.path.indexOf('#') : -1
   return cut === -1 ? mark.path : mark.path.slice(0, cut)
+}
+const refiled = (mark: Bookmark, file: string): Bookmark => ({
+  ...mark,
+  path: file + mark.path.slice(fileOf(mark).length),
+})
+interface Grave {
+  at: number
+  rest: string
+  mark: Bookmark
+}
+function gravesOf(saved: unknown): Grave[] | null {
+  if (!Array.isArray(saved)) return null
+  const kept = saved.flatMap((one: unknown) => {
+    const [mark] = isRecord(one) ? bookmarkList([one.mark]) : []
+    return mark && isRecord(one) && isNumber(one.at) && isString(one.rest) ? [{ at: one.at, rest: one.rest, mark }] : []
+  })
+  return kept.length ? kept : null
 }
 export function sameBookmark(one: Bookmark, other: Bookmark): boolean {
   return one.kind === other.kind && samePath(one.path, other.path) && one.text === other.text
@@ -113,6 +131,7 @@ export class Bookmarks extends SharedBySpace<List> {
   private get ids(): SyncStorePort | null {
     return syncStore()
   }
+  private readonly buried = new Buried(BURIED_KEY, gravesOf)
   constructor(
     private readonly root: () => string | null,
     changed?: () => void,
@@ -170,21 +189,43 @@ export class Bookmarks extends SharedBySpace<List> {
     const move = moving(from, to, root, into)
     if (!move.was) return
     const pathOf = (one: Bookmark) => (POINTS_AT_A_FILE.has(one.kind) ? fileOf(one) : null)
-    const at = (one: Bookmark, file: string) => ({ ...one, path: file + one.path.slice(fileOf(one).length) })
     if (!move.across) {
       this.edit(root, (list) => {
-        const next = list.map((one) => carried([one], move, pathOf, at).went[0] ?? one)
+        const next = list.map((one) => carried([one], move, pathOf, refiled).went[0] ?? one)
         return sameList(list, next) ? list : mergeBookmarks([], next)
       })
       return
     }
     let gone: Bookmark[] = []
     this.edit(root, (list) => {
-      const { left, went } = carried(list, move, pathOf, at)
+      const { left, went } = carried(list, move, pathOf, refiled)
       gone = went
       return left.length < list.length ? left : list
     })
     if (gone.length) this.edit(move.there, (list) => mergeBookmarks(list, gone))
+  }
+  gone(path: string, root = this.root(), back?: string) {
+    if (root === null || !back) return
+    const top = relativeTo(root, path)
+    const graves = this.of(root).flatMap((mark, at) => {
+      const rest = top && POINTS_AT_A_FILE.has(mark.kind) ? within(top, fileOf(mark), root) : null
+      return rest === null ? [] : [{ at, rest, mark }]
+    })
+    if (!graves.length) return
+    this.buried.put(back, graves)
+    this.edit(root, (list) => list.filter((one) => !graves.some(({ mark }) => sameBookmark(one, mark))))
+  }
+  cameBack(path: string, root = this.root(), back?: string) {
+    if (root === null || !back) return
+    const top = relativeTo(root, path)
+    const graves = this.buried.take(back) ?? []
+    if (!top || !graves.length) return
+    this.edit(root, (list) =>
+      graves.reduce((held, { at, rest, mark }) => {
+        const one = refiled(mark, rest ? `${top}/${rest}` : top)
+        return holds(held, one) || held.length >= MOST_BOOKMARKS ? held : [...held.slice(0, at), one, ...held.slice(at)]
+      }, list),
+    )
   }
   override forget() {
     return undefined

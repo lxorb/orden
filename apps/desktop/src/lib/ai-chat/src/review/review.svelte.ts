@@ -438,7 +438,7 @@ class Review {
     if (one.kind === 'made') {
       if ((await workspace.noteText(one.path).catch(() => null)) !== null) return true
       if (!(await asked(() => writeIfAbsent(one.path, one.words)))) return true
-      await workspace.fileCame(one.path, 'file')
+      await workspace.fileCame(one.path, 'file', null)
       await workspace.loadTree()
       this.filesDone.delete(one.id)
       return false

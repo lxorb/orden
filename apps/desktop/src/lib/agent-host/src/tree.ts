@@ -159,7 +159,7 @@ export async function createFolder(call: Call): Promise<AgentAnswer> {
   writableAt(place, path)
   await permitted(call, null, `Make the folder ${shownPath(relative)} in ${place.space.name}`)
   await invoke('create_folder', { path })
-  await workspace.fileCame(path, 'folder')
+  await workspace.fileCame(path, 'folder', null)
   if (place.open) await workspace.loadTree()
   return done({ path: relative, made: true })
 }

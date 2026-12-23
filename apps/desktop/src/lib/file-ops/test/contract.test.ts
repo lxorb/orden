@@ -60,7 +60,7 @@ describe('a store kept by path', () => {
     })
     follow({ op: 'moved', from: '/s/A.md', to: '/s/B.md', kind: 'file', root: '/s' })
     follow({ op: 'removed', path: '/s/B.md', kind: 'file', root: '/s', back: 'k' })
-    follow({ op: 'created', path: '/s/B.md', kind: 'file', root: '/s', back: 'k', putBack: true })
+    follow({ op: 'created', path: '/s/B.md', kind: 'file', root: '/s', back: 'k' })
     follow({ op: 'moved', from: '/s', to: '/t', kind: 'space', root: null })
     follow({ op: 'removed', path: '/t', kind: 'space', root: null })
     expect(said).toEqual([

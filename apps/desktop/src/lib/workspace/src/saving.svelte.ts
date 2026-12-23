@@ -50,7 +50,7 @@ interface Writes {
   nameTaken(folder: string): (name: string) => boolean
   born(path: string): void
   touched(path: string): void
-  fileCame(path: string, kind: 'file' | 'folder', key?: string): Promise<void>
+  fileCame(path: string, kind: 'file' | 'folder', back: null, key: string): Promise<void>
   keepPaper(note: NoteDoc, path: string): Promise<void>
 }
 const saveRetryDelay = (tries: number): number => Math.min(2_000 * 2 ** Math.max(0, tries - 1), 60_000)
@@ -341,7 +341,7 @@ export class Saving {
     }
     if (made) {
       await this.ws.loadTree()
-      if (note.path !== null) await this.ws.fileCame(note.path, 'file', note.key)
+      if (note.path !== null) await this.ws.fileCame(note.path, 'file', null, note.key)
     } else {
       this.ws.touched(path)
     }

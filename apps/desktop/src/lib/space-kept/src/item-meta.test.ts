@@ -106,7 +106,6 @@ describe('a note or folder deleted and put back', () => {
       kind: 'file',
       root: ROOT,
       back: 'b1',
-      putBack: true,
     })
     expect(meta.of('/space/Groceries 2.md')).toEqual({ 'todo-list': 'yes', icon: 'cart' })
   })

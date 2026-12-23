@@ -13,7 +13,7 @@ const fake = vi.hoisted(() => ({
   unreadable: new Set<string>(),
   away: false,
   moves: [] as string[][],
-  undone: { stack: [] as { kind: string; path: string; content: string }[] },
+  undone: { stack: [] as { kind: string; path: string; content: string; back: string }[] },
   unwritable: new Set<string>(),
   shared: new Set<string>(),
   arriving: new Map<string, string>(),
@@ -44,12 +44,12 @@ vi.mock('../../../workspace/src/api', () => ({
   fileUndoing: () =>
     Promise.resolve({
       putBack: async (
-        ws: { fileCame(path: string, kind: 'file', key?: string, back?: string, putBack?: boolean): Promise<void> },
-        step: { path: string; content: string },
+        ws: { fileCame(path: string, kind: 'file', back: string | null): Promise<void> },
+        step: { path: string; content: string; back?: string },
       ) => {
         const path = fake.desk.disk.has(step.path) ? step.path.replace('.md', ' 2.md') : step.path
         fake.desk.disk.set(path, step.content)
-        await ws.fileCame(path, 'file', undefined, undefined, true)
+        await ws.fileCame(path, 'file', step.back ?? null)
         return path
       },
     }),
@@ -66,16 +66,16 @@ vi.mock('../../../workspace/src/api', () => ({
     remove: (path: string) => {
       if (fake.shared.has(path)) return Promise.resolve()
       fake.removed.push(path)
-      fake.undone.stack.push({ kind: 'delete', path, content: fake.desk.disk.get(path) ?? '' })
+      fake.undone.stack.push({ kind: 'delete', path, content: fake.desk.disk.get(path) ?? '', back: 't1' })
       fake.desk.disk.delete(path)
       return Promise.resolve()
     },
     get undone() {
       return fake.undone
     },
-    fileCame: async (path: string, _kind: string, _key?: string, _back?: string, putBack?: boolean) => {
+    fileCame: async (path: string, _kind: string, back: string | null) => {
       const { tracksCame } = await import('../../../agent-docs/src/tracks')
-      await tracksCame(path, (at) => Promise.resolve(fake.desk.disk.get(at) ?? null), putBack)
+      await tracksCame(path, (at) => Promise.resolve(fake.desk.disk.get(at) ?? null), back !== null)
     },
     open: (path: string) => {
       fake.opened.push(path)
@@ -500,6 +500,7 @@ describe('a rewind over a thread that did things in any order', () => {
         kind: 'delete',
         path: `/space/${path}`,
         content: fake.desk.written.at(-1)?.changes[0]?.after ?? 'original',
+        back: 't1',
       })
       return [row(`t${String(clock)}`, 'trash_file', { path }, { trashed: true, path })]
     },

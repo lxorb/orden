@@ -73,7 +73,7 @@ export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, f
   return kept === tab.note ? tab.note.path : null
 }
 export async function keepTerm(
-  ws: Places & { fileCame(path: string, kind: 'file'): Promise<void> },
+  ws: Places & { fileCame(path: string, kind: 'file', back: null): Promise<void> },
   claim: Claim,
   tab: Tab,
   dir: string,
@@ -99,7 +99,7 @@ export async function keepTerm(
     tab.note.name = nameOf(made)
     ws.remember(made)
     ws.showEntry(ws.freshEntry(made, false))
-    await ws.fileCame(made, 'file')
+    await ws.fileCame(made, 'file', null)
     await ws.loadTree()
     return tab.note
   })

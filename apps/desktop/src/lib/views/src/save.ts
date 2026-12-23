@@ -25,6 +25,6 @@ export async function copyToBase(yaml: string, name: string, home: string | null
   )
   if (path === null) return
   await workspace.loadTree()
-  await workspace.fileCame(path, 'file')
+  await workspace.fileCame(path, 'file', null)
   openBaseFile(path)
 }

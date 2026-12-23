@@ -10,6 +10,8 @@ import {
   spacesOf,
   Kept,
   KeptBySpace,
+  readEach,
+  withNewest,
   without,
   withOrWithout,
 } from '../../platform/src/api'
@@ -18,6 +20,21 @@ import { carriedKeys, keysOutside, type Moving, moving, rekeyed } from '../../fi
 const STORAGE_KEY = 'orden:item-meta'
 const BURIED_KEY = 'orden:item-meta-buried'
 const MOST_BURIED = 200
+export class Buried<T> {
+  private readonly kept: Kept<Record<string, T>>
+  constructor(key: string, read: (saved: unknown) => T | null) {
+    this.kept = new Kept(key, (saved) => readEach(saved, read))
+  }
+  put(back: string, one: T): void {
+    this.kept.change((all) => withNewest(all, back, one, MOST_BURIED))
+  }
+  take(back: string): T | null {
+    const one = this.kept.now[back]
+    if (one === undefined) return null
+    this.kept.change((all) => without(all, back))
+    return one
+  }
+}
 export interface Describing {
   describedIn(root: string): Readonly<Record<string, ItemMeta>> | null
   describe(root: string, patches: Readonly<Record<string, MetaPatch>>): Promise<string[] | null>
@@ -60,20 +77,14 @@ function whole(meta: ItemMeta): MetaPatch {
 function merged(one: MetaPatch | undefined, other: MetaPatch): MetaPatch {
   return { ...one, ...other }
 }
-type Buried = Record<string, Record<string, ItemMeta>>
-function buriedOf(saved: unknown): Buried {
-  if (!isRecord(saved)) return {}
-  const out: Buried = {}
-  for (const [back, items] of Object.entries(saved)) {
-    if (!isRecord(items)) continue
-    const kept: Record<string, ItemMeta> = {}
-    for (const [at, one] of Object.entries(items)) {
-      const meta = at === '' || insideItsSpace(at) ? metaOf(one) : null
-      if (meta && Object.keys(meta).length) kept[at] = meta
-    }
-    if (Object.keys(kept).length) out[back] = kept
+function buriedOf(saved: unknown): Record<string, ItemMeta> | null {
+  if (!isRecord(saved)) return null
+  const kept: Record<string, ItemMeta> = {}
+  for (const [at, one] of Object.entries(saved)) {
+    const meta = at === '' || insideItsSpace(at) ? metaOf(one) : null
+    if (meta && Object.keys(meta).length) kept[at] = meta
   }
-  return out
+  return Object.keys(kept).length ? kept : null
 }
 function itemsUnder(items: Record<string, ItemMeta>, at: string, root: string) {
   const out: Record<string, ItemMeta> = {}
@@ -85,7 +96,7 @@ function itemsUnder(items: Record<string, ItemMeta>, at: string, root: string) {
 }
 const EMPTY: Held = { items: {}, unsent: {}, adopted: false, moved: false, account: null }
 export class ItemMetaStore extends KeptBySpace<Held> {
-  private buried = new Kept(BURIED_KEY, buriedOf)
+  private buried = new Buried(BURIED_KEY, buriedOf)
   private describing: Describing | null = null
   private hearing: ((path: string) => void)[] = []
   constructor(private readonly rootOf: (path: string | null) => string | null) {
@@ -242,27 +253,17 @@ export class ItemMetaStore extends KeptBySpace<Held> {
       under = itemsUnder(held.items, at, root)
       return { ...held, items: keysOutside(at, held.items, root), unsent: keysOutside(at, held.unsent, root) }
     })
-    if (back) this.bury(back, under)
+    if (back && Object.keys(under).length) this.buried.put(back, under)
   }
   cameBack(path: string, root = this.rootOf(path), back?: string) {
     if (root === null || !back) return
-    this.buried.reread()
-    const items = this.buried.value[back]
-    if (!items) return
     const at = relativeTo(root, path)
     if (!at) return
     const patches: Record<string, MetaPatch> = {}
-    for (const [rest, meta] of Object.entries(items)) {
+    for (const [rest, meta] of Object.entries(this.buried.take(back) ?? {})) {
       const landed = rest ? `${at}/${rest}` : at
       if (insideItsSpace(landed) && !this.itemsOf(root)[landed]) patches[landed] = whole(meta)
     }
-    this.buried.change((buried) => without(buried, back))
     this.setMany(root, patches)
-  }
-  private bury(back: string, items: Record<string, ItemMeta>) {
-    if (!Object.keys(items).length) return
-    this.buried.change((buried) =>
-      Object.fromEntries(Object.entries({ ...without(buried, back), [back]: items }).slice(-MOST_BURIED)),
-    )
   }
 }

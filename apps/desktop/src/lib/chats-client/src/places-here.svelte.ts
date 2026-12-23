@@ -22,7 +22,7 @@ async function make(folder: string, name: string): Promise<ChatPlace | null> {
   const at = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}${CHAT_EXTENSION}`))
   const path = await asked(() => writeNewNote(at, text))
   if (path === null) return null
-  await workspace.fileCame(path, 'file')
+  await workspace.fileCame(path, 'file', null)
   sync.wrote(path)
   unawaited(sync.pass().catch(() => false))
   return { root: space.root, path }

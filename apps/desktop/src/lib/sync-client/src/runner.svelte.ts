@@ -979,7 +979,12 @@ class Runner {
       workspace().fileWritten(path)
       if (fresh) {
         const roots = workspace().spaces.map((one) => one.root)
-        void revived(path, (one) => this.tracked(one)?.id, roots).catch(() => undefined)
+        void revived(
+          path,
+          (one) => this.tracked(one)?.id,
+          roots,
+          (at, id) => workspace().revived(at, id),
+        ).catch(() => undefined)
       }
     },
     said: saidElsewhere,
@@ -1325,7 +1330,7 @@ class Runner {
   private hearsWrites(): () => void {
     const hearing = {
       there: async (path: string) => (await onDisk(path)) === 'there',
-      made: (path: string) => workspace().fileCame(path, 'file'),
+      made: (path: string) => workspace().fileCame(path, 'file', null),
       wrote: (path: string) => void this.wrote(path),
       changed: (path: string) => this.changed(path),
     }
