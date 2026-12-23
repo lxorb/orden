@@ -50,8 +50,8 @@
   } = $props()
   let text = $state(untrack(() => prefill.text ?? ''))
   let description = $state<string | null>(untrack(() => prefill.description ?? null))
-  let keep = $state<Spot[]>(untrack(() => [...(prefill.keep ?? [])]))
-  let escaped = $state<Spot[]>(untrack(() => [...(prefill.escaped ?? [])]))
+  let keep = $state.raw<Spot[]>(untrack(() => [...(prefill.keep ?? [])]))
+  let escaped = $state.raw<Spot[]>(untrack(() => [...(prefill.escaped ?? [])]))
   let picked = $state<{
     due?: string | null
     time?: string | null
@@ -64,7 +64,7 @@
   }>({})
   let input = $state<HTMLInputElement>()
   let words = $state<HTMLTextAreaElement>()
-  let asking = $state<{ rows: MenuEntry[]; at: DOMRect } | null>(null)
+  let asking = $state.raw<{ rows: MenuEntry[]; at: DOMRect } | null>(null)
   let pasted = $state<string[] | null>(null)
   const today = $derived(todayOf())
   const read = $derived(smart ? parseTodo(text, langs, new Date(), { keep, escaped }) : plainTodo(text))
@@ -146,7 +146,7 @@
     asking = { rows, at: target.getBoundingClientRect() }
   }
   const anchor = () => asking?.at ?? input?.getBoundingClientRect() ?? new DOMRect()
-  let choosing = $state<{
+  let choosing = $state.raw<{
     kind: 'date' | 'time'
     value: string
     at: DOMRect

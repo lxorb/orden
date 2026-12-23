@@ -17,7 +17,7 @@ interface Anchor {
 const NOTHING: Pointed = { id: null, scheme: null, accent: null }
 class Picking {
   open = $state(false)
-  at = $state<Anchor | null>(null)
+  at = $state.raw<Anchor | null>(null)
   query = $state('')
   pointed = $state<Pointed>({ ...NOTHING })
   constructor() {

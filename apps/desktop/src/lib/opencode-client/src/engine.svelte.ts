@@ -34,7 +34,7 @@ function troubleOf(said: unknown): Trouble {
   return TROUBLES.find((one) => one === kind) ?? 'failed'
 }
 class Engine {
-  status = $state<EngineStatus | null>(null)
+  status = $state.raw<EngineStatus | null>(null)
   received = $state<number | null>(null)
   trouble = $state<Trouble | null>(null)
   get usable(): boolean {

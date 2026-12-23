@@ -19,7 +19,7 @@ class Setup {
   step = $state<Step>('account')
   answers = $state<Answers>(blank())
   forward = $state(true)
-  issues = $state<Issue[]>([])
+  issues = $state.raw<Issue[]>([])
   here = $state<ReadonlySet<Importer>>(new Set())
   signedIn = $state(false)
   signIns = $state(false)

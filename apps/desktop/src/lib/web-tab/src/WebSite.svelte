@@ -49,7 +49,7 @@
   }
   const role = (link: Link, index: number): Role => (index === 0 ? 'site' : link.root ? 'root' : 'intermediate')
   const https = $derived(url?.startsWith('https:') === true)
-  let certificate = $state<Certificate | null>(null)
+  let certificate = $state.raw<Certificate | null>(null)
   let asked = $state(false)
   $effect(() => {
     certificate = null

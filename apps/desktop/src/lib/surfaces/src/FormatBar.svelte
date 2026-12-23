@@ -17,7 +17,7 @@
     view?: EditorView | undefined
     context?: (() => AppContext) | undefined
   } = $props()
-  let at = $state<{ x: number; y: number } | null>(null)
+  let at = $state.raw<{ x: number; y: number } | null>(null)
   let over: EditorView | null = null
   let bar = $state<HTMLElement>()
   let colouring = $state(false)

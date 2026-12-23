@@ -305,10 +305,10 @@ export function looksLikeAddress(one: string): boolean {
 }
 class Share {
   open = $state(false)
-  space = $state<WorkspaceSpace | null>(null)
+  space = $state.raw<WorkspaceSpace | null>(null)
   spaceId = $state<string | null>(null)
-  item = $state<{ id: string; path: string } | null>(null)
-  who = $state<Sharing | null>(null)
+  item = $state.raw<{ id: string; path: string } | null>(null)
+  who = $state.raw<Sharing | null>(null)
   working = $state<string | null>(null)
   private sheet = 0
   error = $state<string | null>(null)
@@ -593,8 +593,8 @@ interface SharedCrumb {
   id: string | null
 }
 class SharedWithYou {
-  items = $state<SharedItem[]>([])
-  trees = $state<Record<string, SharedTree>>({})
+  items = $state.raw<SharedItem[]>([])
+  trees = $state.raw<Record<string, SharedTree>>({})
   opening = $state<string | null>(null)
   rootOf(id: string): SharedItem | null {
     const own = this.items.find((one) => one.id === id)

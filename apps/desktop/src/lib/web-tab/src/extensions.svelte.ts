@@ -112,13 +112,13 @@ function saidBy(error: unknown): string {
   return typeof error === 'string' ? error : error instanceof Error ? error.message : 'that did not work'
 }
 class Extensions {
-  list = $state<Extension[]>([])
+  list = $state.raw<Extension[]>([])
   read = $state(false)
   installing = $state<string | null>(null)
   failed = $state<string | null>(null)
   shownIn = $state<string | null>(null)
-  asking = $state<Asking | null>(null)
-  popped = $state<Popped | null>(null)
+  asking = $state.raw<Asking | null>(null)
+  popped = $state.raw<Popped | null>(null)
   private asked = 0
   private moves = 0
   private moving: Promise<unknown> = Promise.resolve()

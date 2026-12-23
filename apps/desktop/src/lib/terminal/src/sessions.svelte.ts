@@ -1268,7 +1268,7 @@ class Session {
     this.act(route)
     return false
   }
-  keyAsk = $state<Asking | null>(null)
+  keyAsk = $state.raw<Asking | null>(null)
   answer(way: Way | null) {
     const asked = this.keyAsk
     this.keyAsk = null

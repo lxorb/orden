@@ -20,8 +20,8 @@ export class ChatPage {
   readonly id: string
   readonly view: ChatView
   replying = $state<string | null>(null)
-  aside = $state<Aside>(null)
-  editing = $state<Editing | null>(null)
+  aside = $state.raw<Aside>(null)
+  editing = $state.raw<Editing | null>(null)
   flashed = $state<string | null>(null)
   constructor(id: string) {
     this.id = id

@@ -37,7 +37,7 @@
   const open = $derived(nav.open === null ? null : todos.todo(nav.open))
   const page = $derived(pageOf(nav, beside))
   const filtered = $derived(shown.filter.label !== null || shown.showDone || shown.travelled !== null)
-  let held = $state<Todo | null>(null)
+  let held = $state.raw<Todo | null>(null)
   $effect.pre(() => {
     if (open) held = open
   })

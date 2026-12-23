@@ -45,7 +45,7 @@ function toneDial(): Tone {
   return toneOf(dials())
 }
 class Wallpaper {
-  held = $state<Record<Slot, Held | null>>({ main: heldWallpaper(), dark: heldDark() })
+  held = $state.raw<Record<Slot, Held | null>>({ main: heldWallpaper(), dark: heldDark() })
   private sources: Record<Slot, Drawable | null> = { main: null, dark: null }
   private asked = 0
   private sharpAddress: string | null = null

@@ -13,7 +13,7 @@
     loud?: boolean
     children: Snippet<[T]>
   } = $props()
-  let got = $state<{ one: T } | null>(null)
+  let got = $state.raw<{ one: T } | null>(null)
   let asking = false
   function lost() {
     asking = false

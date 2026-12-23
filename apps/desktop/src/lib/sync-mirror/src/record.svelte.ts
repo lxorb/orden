@@ -24,7 +24,7 @@ function isClash(value: unknown): value is Clash {
   return typeof one.path === 'string' && typeof one.id === 'string' && typeof one.at === 'number'
 }
 class Record {
-  clashes = $state<Clash[]>([])
+  clashes = $state.raw<Clash[]>([])
   readonly waiting = $derived(this.clashes.length)
   restore() {
     const held: unknown = stored(STORAGE_KEY)

@@ -17,7 +17,7 @@ import { folderIn } from './twin'
 
 export class ExplorerView {
   readonly tab: Tab
-  spec = $state<Spec | null>(null)
+  spec = $state.raw<Spec | null>(null)
   listing = $state.raw<Listing | null>(null)
   wrong = $state<string | null>(null)
   picked = $state<Picked>(NOTHING)

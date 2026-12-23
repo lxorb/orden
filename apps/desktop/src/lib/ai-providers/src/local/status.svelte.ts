@@ -25,7 +25,7 @@ const unasked = (): Plan => ({
   home: null,
 })
 class Plans {
-  private logins = $state<Record<string, Plan>>({})
+  private logins = $state.raw<Record<string, Plan>>({})
   private watching = new Set<string>()
   at(login: string): Plan {
     return this.logins[login] ?? unasked()

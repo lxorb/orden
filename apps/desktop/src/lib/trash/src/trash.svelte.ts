@@ -69,7 +69,7 @@ function fromListing(listing: TrashListing): TrashItem[] {
   return [...spaces, ...entries('note', listing.notes), ...entries('folder', listing.folders ?? [])]
 }
 class Trash {
-  items = $state<TrashItem[]>([])
+  items = $state.raw<TrashItem[]>([])
   busy = $state(false)
   error = $state<string | null>(null)
   loaded = $state(false)

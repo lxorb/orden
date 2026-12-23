@@ -61,7 +61,7 @@ export function watchWidgets(): () => void {
   if (!push) return () => undefined
   let last = ''
   let gone = false
-  let today = $state<TodayRow[]>([])
+  let today = $state.raw<TodayRow[]>([])
   const read = async () => {
     if (__ORDEN_APP__ !== 'orden') return
     const { listed } = await import('../../tasks-model/src/api')

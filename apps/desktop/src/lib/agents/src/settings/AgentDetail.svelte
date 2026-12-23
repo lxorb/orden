@@ -76,7 +76,7 @@
     onback()
     await pane.remove(grant.id)
   }
-  let moving = $state<{ limit: Limit; value: number } | null>(null)
+  let moving = $state.raw<{ limit: Limit; value: number } | null>(null)
   const limitOf = (limit: Limit) => (moving?.limit === limit ? moving.value : grant.limits[limit])
   const fraction = (limit: Limit) =>
     ((limitOf(limit) - LIMITS[limit].min) / (LIMITS[limit].max - LIMITS[limit].min)) * 100

@@ -18,7 +18,7 @@
     { value: 'dark', label: 'Dark' },
     { value: 'app', label: 'Match the app' },
   ]
-  let preview = $state<PdfPreview | null>(null)
+  let preview = $state.raw<PdfPreview | null>(null)
   let boxWidth = $state(0)
   let boxHeight = $state(0)
   let drawn = 0

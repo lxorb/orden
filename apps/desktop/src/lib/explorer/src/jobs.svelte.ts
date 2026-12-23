@@ -13,7 +13,7 @@ interface Running {
 }
 const SHOWN_AFTER = 400
 class Jobs {
-  list = $state<Running[]>([])
+  list = $state.raw<Running[]>([])
   #hearing = door(() =>
     import('@tauri-apps/api/event').then(({ listen }) =>
       listen<{ job: string; bytes: number; total: number; items: number; count: number }>(PROGRESS, ({ payload }) => {

@@ -30,10 +30,10 @@
 
   const user = $derived(account.user)
   const status = $derived(user && stands(user.status, Date.now()) ? (user.status ?? null) : null)
-  let source = $state<{ file: Blob } | { camera: true } | null>(null)
+  let source = $state.raw<{ file: Blob } | { camera: true } | null>(null)
   let clears = $state<Clears>('today')
   let wrong = $state<string | null>(null)
-  let picking = $state<Box | null>(null)
+  let picking = $state.raw<Box | null>(null)
   let over = $state(false)
   const camera = typeof navigator !== 'undefined' && (viewport.touch || !!navigator.mediaDevices)
   const CLEAR_WORDS: Record<Clears, string> = {

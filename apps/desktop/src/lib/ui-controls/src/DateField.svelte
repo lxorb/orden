@@ -38,7 +38,7 @@
   let pop = $state<HTMLElement>()
   let wrong = $state<'unread' | 'passed' | null>(null)
   const timed = $derived(time !== undefined)
-  let draft = $state<{ iso: string; clock: string } | null>(null)
+  let draft = $state.raw<{ iso: string; clock: string } | null>(null)
   const moment = $derived(draft ?? { iso: value, clock: time ?? '' })
   const shown = $derived(momentShown(moment.iso, moment.clock))
   const popId = `date-${Math.random().toString(36).slice(2, 8)}`

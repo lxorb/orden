@@ -25,7 +25,7 @@
   const prefixOf = (id: string) => id.slice(0, Math.max(0, id.indexOf('/')))
   const groups = $derived(openCode ? [...new Set(listed.map((one) => prefixOf(one.id)).filter(Boolean))] : [])
   const said = (one: ModelInfo): string => `${one.keeps ?? ''} ${policySource}.`
-  let asking = $state<ModelInfo | null>(null)
+  let asking = $state.raw<ModelInfo | null>(null)
   let agree = $state<HTMLElement>()
   let named = $state<Record<string, string>>({})
   let chosen = $state<string | null>(null)

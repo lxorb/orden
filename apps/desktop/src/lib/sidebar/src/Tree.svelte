@@ -87,7 +87,7 @@
   let wrong = $state(false)
   const isOpen = (path: string) => host.isExpanded(path)
   const live = $derived(flatRows(tree, isOpen))
-  let frozen = $state<FlatRow[] | null>(null)
+  let frozen = $state.raw<FlatRow[] | null>(null)
   const flat = $derived(frozen ?? live)
   const at = $derived(rowIndex(flat))
   const ids = $derived(flat.map((row) => rowIds.idOf(row.entry.path)))
@@ -111,7 +111,7 @@
   $effect(() => {
     where.refresh(tokenRow(viewport.touch))
   })
-  let fold = $state<Fold | null>(null)
+  let fold = $state.raw<Fold | null>(null)
   let standing = $state<string | null>(null)
   let reaching = $state<string | null>(null)
   let standingAt = -1
@@ -397,7 +397,7 @@
   }
   let carrying = $state<string[]>([])
   const cloudMark = retried(() => import('./CloudMark.svelte'))
-  let lift = $state<typeof import('./tree-lift') | null>(null)
+  let lift = $state.raw<typeof import('./tree-lift') | null>(null)
   const liftCode = door(() => import('./tree-lift').then((code) => (lift = code)))
   $effect(() => {
     if (host.own) void liftCode()

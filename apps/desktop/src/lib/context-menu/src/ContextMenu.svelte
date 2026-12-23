@@ -38,7 +38,7 @@
     from: number
     title: string
   }
-  let sides = $state<Side[]>([])
+  let sides = $state.raw<Side[]>([])
   const aims: Submenu<number>[] = []
   let asking = 0
   let entering: { level: number; keys: boolean } | null = null

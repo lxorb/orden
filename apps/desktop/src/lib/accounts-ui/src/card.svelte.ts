@@ -7,7 +7,7 @@ interface Anchor {
   bottom: number
 }
 class Card {
-  shown = $state<{ id: string; space: string | null; at: Anchor } | null>(null)
+  shown = $state.raw<{ id: string; space: string | null; at: Anchor } | null>(null)
   close(): void {
     this.shown = null
   }

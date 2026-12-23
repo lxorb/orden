@@ -50,7 +50,7 @@
   let gliding = false
   let glideEnds: ReturnType<typeof setTimeout> | undefined
   let shownItems: readonly Item[] = []
-  let hovered = $state<{ id: string; top: number } | null>(null)
+  let hovered = $state.raw<{ id: string; top: number } | null>(null)
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- measurements, read when a window is built
   const measured = new Map<string, number>()
   let anchor: Anchor | null = null
@@ -373,8 +373,8 @@
     hovered = { id, top: (slot?.offsetTop ?? 0) + (row.classList.contains('head') ? 12 : 2) }
   }
   const hoveredMessage = $derived(hovered ? messages.find((one) => one.id === hovered?.id) : null)
-  let held = $state<Message | null>(null)
-  let swiping = $state<Swiping | null>(null)
+  let held = $state.raw<Message | null>(null)
+  let swiping = $state.raw<Swiping | null>(null)
   const heldRows = $derived.by(() => {
     const one = held
     return one

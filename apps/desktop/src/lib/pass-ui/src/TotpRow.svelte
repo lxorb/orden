@@ -8,7 +8,7 @@
 
   const { secret, label = '2FA code' }: { secret: string; label?: string } = $props()
   const totp = $derived(totpIn(secret))
-  let now = $state<TotpCode | null>(null)
+  let now = $state.raw<TotpCode | null>(null)
   function tick(asked = totp) {
     if (!asked) {
       now = null

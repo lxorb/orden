@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, relative, resolve, sep } from 'node:path'
 import { check as checkModules, moduleOf, ROOT } from './scripts/modules.mjs'
 import { floatingCommand } from './scripts/floating-command.mjs'
+import { deepLists } from './scripts/deep-lists.mjs'
 import { privateReach } from './scripts/private-reach.mjs'
 
 const DIRECTIVE =
@@ -634,6 +635,7 @@ export default tseslint.config(
           'turn-writes': turnWrites,
           'private-reach': privateReach,
           'floating-command': floatingCommand,
+          'deep-lists': deepLists,
         },
       },
     },
@@ -647,6 +649,7 @@ export default tseslint.config(
       'orden/caught-awaits': 'error',
       'orden/turn-writes': 'error',
       'orden/floating-command': 'error',
+      'orden/deep-lists': 'error',
     },
   },
   {

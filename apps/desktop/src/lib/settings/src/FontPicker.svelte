@@ -23,7 +23,7 @@
   let typed = $state<string | null>(null)
   let open = $state(false)
   let active = $state(-1)
-  let families = $state<Family[]>([])
+  let families = $state.raw<Family[]>([])
   const MOST = 200
   const shown = $derived(offered(families, typed ?? '', mono).slice(0, MOST))
   const missing = $derived(value !== '' && !isInstalled(value))

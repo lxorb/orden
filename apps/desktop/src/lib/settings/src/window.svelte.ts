@@ -11,9 +11,9 @@ class SettingsWindow {
   historyOpen = $state(false)
   error = $state<string | null>(null)
   at = $state<'access' | null>(null)
-  private held = $state<{ id: string } | { root: string } | null>(null)
+  private held = $state.raw<{ id: string } | { root: string } | null>(null)
   asked = $state(0)
-  paged = $state<{ section: SettingsSectionId | null; search: boolean } | null>(null)
+  paged = $state.raw<{ section: SettingsSectionId | null; search: boolean } | null>(null)
   get space(): string | null {
     const held = this.held
     if (held === null || 'root' in held) return held?.root ?? null

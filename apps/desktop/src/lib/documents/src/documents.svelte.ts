@@ -245,7 +245,7 @@ export class Tab {
   anchor = $state<number | undefined>(undefined)
   spot: { readonly line: number; readonly lift: number } | undefined = undefined
   line = $state<number | undefined>(undefined)
-  folds = $state<readonly FoldLines[] | undefined>(undefined)
+  folds = $state.raw<readonly FoldLines[] | undefined>(undefined)
   trail = $state<readonly string[]>([])
   at = $state(0)
   get canGoBack(): boolean {
@@ -257,7 +257,7 @@ export class Tab {
   essential = $state<string | null>(null)
   reading = $state(false)
   source = $state(opening.source)
-  camera = $state<Camera | undefined>(undefined)
+  camera = $state.raw<Camera | undefined>(undefined)
   zoomChosen = false
   cameraHeight = 0
   address = $state<string | undefined>(undefined)
@@ -266,7 +266,7 @@ export class Tab {
   inPrivate = false
   page = $state<number | undefined>(undefined)
   zoom = $state<number | undefined>(undefined)
-  running = $state<{
+  running = $state.raw<{
     name: string | null
     program: string | null
     host: string | null

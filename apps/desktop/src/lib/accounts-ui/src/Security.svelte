@@ -6,7 +6,7 @@
   import MonitorX from 'lucide/dist/esm/icons/monitor-x.mjs'
   import { localDate } from '../../platform/src/api'
 
-  let sessions = $state<RemoteSession[]>([])
+  let sessions = $state.raw<RemoteSession[]>([])
   const still = (token: string) => account.accountToken === token
   async function look() {
     const token = account.accountToken

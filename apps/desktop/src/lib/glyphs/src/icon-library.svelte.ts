@@ -3,10 +3,10 @@ import type { IconShape, LoadedSet } from '../../icons/src/api'
 import { startup } from '../../launch/src/api'
 
 class IconLibrary {
-  loaded = $state<Record<string, LoadedSet>>({})
+  loaded = $state.raw<Record<string, LoadedSet>>({})
   absent = $state<Record<string, true>>({})
   private asked = new Set<string>()
-  set = $state<Record<string, IconNode>>({})
+  set = $state.raw<Record<string, IconNode>>({})
   load(id: string = LUCIDE) {
     if (this.asked.has(id)) return
     this.asked.add(id)

@@ -53,7 +53,7 @@
   let title = $state<string | null>(named ? shared.title : null)
   let picked = $state<string | null>(null)
   let picks = $state<Record<string, string>>({})
-  let trees = $state<Record<string, Entry | null>>({})
+  let trees = $state.raw<Record<string, Entry | null>>({})
   const space = $derived(spaceFor(spaces, picked, last.space, workspace.activeSpaceId))
   const here = $derived(spaces.find((one) => one.id === space) ?? null)
   $effect(() => {

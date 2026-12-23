@@ -183,14 +183,14 @@ class Themes {
   private readonly pickers = new Set<() => void>()
   private readonly wearers = new Set<() => void>()
   private listed: Promise<void> = Promise.resolve()
-  private chosen = $state<ChosenSettings>({})
+  private chosen = $state.raw<ChosenSettings>({})
   private trying = $state<Record<string, ThemeValue>>({})
   private sheet = $state('')
-  private declared = $state<ThemeSetting[]>([])
-  private owned = $state<{ id: string; list: () => ThemeSetting[] } | null>(null)
+  private declared = $state.raw<ThemeSetting[]>([])
+  private owned = $state.raw<{ id: string; list: () => ThemeSetting[] } | null>(null)
   private loaded = $state<Record<string, string>>({})
   private owns = true
-  files = $state<ThemeInfo[]>([])
+  files = $state.raw<ThemeInfo[]>([])
   private preferred = $state<Scheme>('dark')
   offerContrast = $state(false)
   readonly accents = ACCENTS

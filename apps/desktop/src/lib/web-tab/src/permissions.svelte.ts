@@ -62,7 +62,7 @@ function readTable(read: unknown): Table {
 class Grants {
   private readonly kept = new Shared(STORAGE_KEY, readTable)
   private changed = $state(0)
-  private privately = $state<Table>({})
+  private privately = $state.raw<Table>({})
   constructor() {
     heardElsewhere([STORAGE_KEY], () => this.changed++)
   }

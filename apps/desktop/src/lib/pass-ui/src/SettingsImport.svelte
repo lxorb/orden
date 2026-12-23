@@ -6,13 +6,13 @@
 
   let source = $state<SourceId>('proton')
   let asked = $state(false)
-  let file = $state<{ name: string; bytes: Uint8Array } | null>(null)
+  let file = $state.raw<{ name: string; bytes: Uint8Array } | null>(null)
   let passphrase = $state('')
   let imported = $state.raw<Imported | null>(null)
   let into = $state('new')
   let wrong = $state('')
   let busy = $state(false)
-  let done = $state<{ added: number; skipped: Imported['skipped'] } | null>(null)
+  let done = $state.raw<{ added: number; skipped: Imported['skipped'] } | null>(null)
   const shown = $derived(SOURCES.find((one) => one.id === source))
   let latest = 0
   function pick(id: SourceId) {

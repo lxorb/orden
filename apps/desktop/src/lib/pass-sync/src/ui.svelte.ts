@@ -25,7 +25,7 @@ export type PassSheet =
 export class PassUi {
   view = $state.raw<PassView>(viewIn(''))
   query = $state('')
-  editing = $state<Editing | null>(null)
+  editing = $state.raw<Editing | null>(null)
   dirty = $state(false)
   sheet = $state.raw<PassSheet>(null)
   picked = $state.raw<string[] | null>(null)

@@ -5,8 +5,8 @@ import { BY_ID } from '../../shortcuts/src/api'
 
 export class Rebind {
   listening = $state<string | null>(null)
-  clash = $state<{ id: string; key: string; holders: Shortcut[] } | null>(null)
-  turnedDown = $state<{ id: string; reason: string } | null>(null)
+  clash = $state.raw<{ id: string; key: string; holders: Shortcut[] } | null>(null)
+  turnedDown = $state.raw<{ id: string; reason: string } | null>(null)
   listen(id: string) {
     const same = this.listening === id
     this.forget()

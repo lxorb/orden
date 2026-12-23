@@ -32,7 +32,7 @@
   } = $props()
   let writing = $state(false)
   let topic = $state('')
-  let showing = $state<{ at: Box } | null>(null)
+  let showing = $state.raw<{ at: Box } | null>(null)
   let pinned = $state.raw<Message[]>([])
   let wide = $state(0)
   const TIGHT = 520

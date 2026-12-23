@@ -62,7 +62,7 @@
   let field = $state<HTMLInputElement>()
   let editing = $state(false)
   let typed = $state('')
-  let rows = $state<Offer[]>([])
+  let rows = $state.raw<Offer[]>([])
   let active = $state(-1)
   let shut = $state(false)
   let composing = false

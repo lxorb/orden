@@ -5,7 +5,7 @@
   import { extensions, type Popped } from './extensions.svelte'
 
   const { popped, right, from }: { popped: Popped; right: number; from?: HTMLElement | null } = $props()
-  let size = $state<{ width: number; height: number } | null>(null)
+  let size = $state.raw<{ width: number; height: number } | null>(null)
   let inside = $state<HTMLElement>()
   let bubble = $state<HTMLElement>()
   let label: string | null = null

@@ -66,7 +66,7 @@
   )
   const canPost = $derived(may(page.view.role, 'post', page.view.meta.posting))
   $effect(() => closeOnBack(!pushed, onclose))
-  let held = $state<Message | null>(null)
+  let held = $state.raw<Message | null>(null)
   const rowsFor = (message: Message) =>
     messageMenu(
       page,

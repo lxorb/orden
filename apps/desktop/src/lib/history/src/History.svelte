@@ -14,11 +14,11 @@
   import { hearAsked, takeAsked } from './api'
 
   let { open = $bindable(false) }: { open?: boolean } = $props()
-  let listed = $state<Listed[]>([])
+  let listed = $state.raw<Listed[]>([])
   let loaded = $state(false)
   let key = $state<string | null>(null)
   let wanted: number | null = null
-  let shown = $state<{ text: string; blocks: Block[]; of: Tab | null } | null>(null)
+  let shown = $state.raw<{ text: string; blocks: Block[]; of: Tab | null } | null>(null)
   let list = $state<HTMLElement>()
   const shut = $derived(protection.locked(workspace.active?.path))
   const path = $derived(workspace.active?.path ?? null)

@@ -14,11 +14,11 @@
   )
   const path = $derived(entry ? view.pathOf(entry.name) : (view.listing?.path ?? null))
   const same = $derived(entry ? [entry.name, entry.folder, entry.size, entry.modified].join('\u0000') : null)
-  let facts = $state<Facts | null>(null)
+  let facts = $state.raw<Facts | null>(null)
   const SETTLED_MS = 150
-  let media = $state<{ shown: 'picture' | 'sound' | 'film'; url: string } | null>(null)
-  let text = $state<{ words: string; cut: boolean } | null>(null)
-  let count = $state<Count | null>(null)
+  let media = $state.raw<{ shown: 'picture' | 'sound' | 'film'; url: string } | null>(null)
+  let text = $state.raw<{ words: string; cut: boolean } | null>(null)
+  let count = $state.raw<Count | null>(null)
   let counting = $state<string | null>(null)
   $effect(() => {
     const at = path

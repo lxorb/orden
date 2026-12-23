@@ -27,7 +27,7 @@ export const placeName = (place: Place): string =>
   place.kind === 'disk' ? (place.name ?? place.path) : SHOWN[place.kind].name()
 export const placeMark = (place: Place): IconNode => SHOWN[place.kind].mark
 class Places {
-  list = $state<Place[]>([])
+  list = $state.raw<Place[]>([])
   #asked: Promise<Place[]> | null = null
   get pinned(): string[] {
     return pins.list

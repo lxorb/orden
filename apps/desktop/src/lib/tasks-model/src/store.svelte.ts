@@ -59,7 +59,7 @@ function checked(patch: TodoPatch, [{ parseRule, ruleText }]: Tools, was?: Todo)
   return rule ? ok({ ...timed, repeat: ruleText(rule) }) : refused(RULE)
 }
 export class TodoStore {
-  todos = $state<readonly Todo[]>([])
+  todos = $state.raw<readonly Todo[]>([])
   board = $state<Board>(boardOf(null))
   openedFor = $state<string | null | undefined>(undefined)
   private records: TodoRecords | null = null

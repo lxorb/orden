@@ -5,9 +5,9 @@ import { warmInternal, warmSpace } from '../../web-backend/src/api'
 import { isWarmth, type PapersHeld, said, type Warmth } from '@orden/scan/search/warmth'
 
 class Warm {
-  private held = $state<Warmth | null>(null)
+  private held = $state.raw<Warmth | null>(null)
   private root: string | null = null
-  private papers = $state<PapersHeld | null>(null)
+  private papers = $state.raw<PapersHeld | null>(null)
   private readonly hearing = door(() =>
     import('../../pdf/src/api')
       .then((pdf) => pdf.papers())

@@ -24,14 +24,14 @@
   } = $props()
   /* eslint-enable prefer-const */
   let text = $state('')
-  let kept = $state<Spot[]>([])
+  let kept = $state.raw<Spot[]>([])
   const readOf = (words: string) => parseTodo(words, [region()], new Date(shown.now), { keep: kept })
   const read = $derived(readOf(text))
   const offers = (token: Token) =>
     shown.labels
       .filter((one) => one.toLowerCase().startsWith(token.query.toLowerCase()))
       .map((one) => ({ value: one, label: one, kind: 'tag' }))
-  let refusal = $state<{ text: string; why: string } | null>(null)
+  let refusal = $state.raw<{ text: string; why: string } | null>(null)
   let asked = ''
   let adding: Promise<boolean> | null = null
   const without = (words: string, sent: string) => (words.startsWith(sent) ? words.slice(sent.length) : words)

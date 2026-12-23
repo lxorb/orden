@@ -71,11 +71,11 @@ export class ImportRun {
   readonly id = identifier()
   phase = $state<Phase>('reading')
   format = $state<FormatId | null>(null)
-  space = $state<Space | null>(null)
+  space = $state.raw<Space | null>(null)
   current = $state('')
   done = $state(0)
   total = $state(0)
-  rows = $state<Row[]>([])
+  rows = $state.raw<Row[]>([])
   error = $state<string | null>(null)
   noAccess = $state(false)
   now = $state(Date.now())
@@ -230,10 +230,10 @@ export class ImportRun {
         onLanded: (file, path) => {
           landed.push([file, path])
           this.paths.push(path)
-          this.rows.push({ kind: file.kind === 'note' ? 'notes' : 'files', path: file.path })
+          this.rows = [...this.rows, { kind: file.kind === 'note' ? 'notes' : 'files', path: file.path }]
           this.current = file.path
         },
-        onFailed: (file, why) => this.rows.push({ kind: 'failed', path: file.path, why }),
+        onFailed: (file, why) => (this.rows = [...this.rows, { kind: 'failed', path: file.path, why }]),
         onWritten: (done) => (this.done = done),
       },
     )

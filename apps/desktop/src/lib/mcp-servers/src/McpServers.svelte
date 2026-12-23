@@ -22,7 +22,7 @@
     if (page.at === 'server' && !view && mcp.read) page = { at: 'list' }
   })
   let importing = $state(false)
-  let found = $state<Found[] | null>(null)
+  let found = $state.raw<Found[] | null>(null)
   let scanProblem = $state('')
   async function scan() {
     importing = true

@@ -15,7 +15,7 @@ class ContextMenu {
   open = $state(false)
   x = $state(0)
   y = $state(0)
-  items = $state<MenuEntry[]>([])
+  items = $state.raw<MenuEntry[]>([])
   title = $state<string | null>(null)
   near = $state(false)
   keepFocus = $state(false)

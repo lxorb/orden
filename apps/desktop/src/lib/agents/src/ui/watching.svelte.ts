@@ -2,7 +2,7 @@ import type { Picture } from '../../../agent-protocol/src/api'
 
 export const LOOK_EVERY = 2000
 export class Watching {
-  picture = $state<Picture | null>(null)
+  picture = $state.raw<Picture | null>(null)
   failed = $state(false)
   private busy = false
   private again = false

@@ -190,7 +190,7 @@ export class Page {
   loading = $state(false)
   openable = $state(true)
   crashed = $state(false)
-  failure = $state<NotArrived | null>(null)
+  failure = $state.raw<NotArrived | null>(null)
   rebuilding = false
   framing = $state<Framing>('card')
   live = $state(false)

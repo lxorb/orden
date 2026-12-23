@@ -42,7 +42,7 @@ export function weeklyIn(kind: ProviderKind, said: unknown): Weekly | null {
   return null
 }
 class Usage {
-  weeks = $state<Record<string, Weekly | null>>({})
+  weeks = $state.raw<Record<string, Weekly | null>>({})
   private asked = new Map<string, number>()
   of(id: string): Weekly | null {
     return this.weeks[ai.logins[id] ?? ''] ?? null

@@ -63,7 +63,7 @@
   )
   const picking = new Selection()
   let open = $state(false)
-  let asking = $state<Asking | null>(null)
+  let asking = $state.raw<Asking | null>(null)
   let list = $state<HTMLElement | null>(null)
   let selecting = $state(false)
   const land = lander()

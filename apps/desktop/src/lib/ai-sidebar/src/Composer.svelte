@@ -39,7 +39,7 @@
   let field = $state<HTMLTextAreaElement>()
   let caret = $state(0)
   let hushed = $state('')
-  let commands = $state<readonly PanelCommand[]>([])
+  let commands = $state.raw<readonly PanelCommand[]>([])
   const here = hostHere()
   const voiceField: Dictates = {
     field: () => field,

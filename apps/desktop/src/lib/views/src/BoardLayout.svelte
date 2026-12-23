@@ -72,8 +72,8 @@
   const phone = $derived(viewport.device === 'phone')
   const options = $derived(base && property ? optionsAt(base, property) : [])
   const lists = $derived(property?.startsWith('note.') ? holdsLists(live.rows, property) : false)
-  let pending = $state<Pending[]>([])
-  let shuffled = $state<{ column: string; order: string[] } | null>(null)
+  let pending = $state.raw<Pending[]>([])
+  let shuffled = $state.raw<{ column: string; order: string[] } | null>(null)
   const answered = $derived(
     days
       ? withinDays(withEveryDay(live.answer?.groups ?? [], days.from, days.through), days.from, days.through)
@@ -383,7 +383,7 @@
       { title: titleOf(row) },
     )
   }
-  let focus = $state<{ column: string; lane: string | null; card: string } | null>(null)
+  let focus = $state.raw<{ column: string; lane: string | null; card: string } | null>(null)
   const columns: Record<string, { reveal: (index: number) => void } | undefined> = {}
   let asked = $state<Record<string, number>>({})
   function askNew(column: string, lane: string | null) {

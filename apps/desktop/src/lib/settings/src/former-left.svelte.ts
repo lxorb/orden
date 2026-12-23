@@ -4,7 +4,7 @@ import { formerLeftDoor } from '../../launch/src/api'
 type Said = Awaited<ReturnType<typeof formerLeftDoor>>['formerLeft']['said']
 class Left {
   left = $state<readonly string[]>([])
-  said = $state<Said | null>(null)
+  said = $state.raw<Said | null>(null)
   private readonly look = door(async () => {
     const { formerLeft } = await formerLeftDoor()
     await formerLeft.look()

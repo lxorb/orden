@@ -520,11 +520,11 @@ class Workspace {
   private besideLast: { opener: string; tab: string } | null = null
   private choosing: { id: string; used: readonly string[] } | null = null
   readonly essentialsComing: string[] = []
-  naming = $state<Naming | null>(null)
+  naming = $state.raw<Naming | null>(null)
   treeOptions = $state<TreeOptions>(readTreeOptions())
   readonly undone = new FileActions()
   readonly closed = new ClosedTabs()
-  tags = $state<SpaceTag[]>([])
+  tags = $state.raw<SpaceTag[]>([])
   readonly device = new DeviceView()
   readonly bookmarks = new Bookmarks(
     () => this.activeSpace?.root ?? null,
@@ -2022,7 +2022,7 @@ class Workspace {
     await this.loadTree()
     this.persist()
   }
-  gotoPage = $state<{ path: string; page: number } | null>(null)
+  gotoPage = $state.raw<{ path: string; page: number } | null>(null)
   titling = $state<string | null>(null)
   async leaveTheWelcomeNote(): Promise<void> {
     const only = this.tabs.length === 1 ? this.tabs[0] : null
@@ -3465,7 +3465,7 @@ class Workspace {
     const line = lineOfTarget(doc, jump)
     if (line !== null) this.goto = { path, line }
   }
-  goto = $state<{ path: string; line: number } | null>(null)
+  goto = $state.raw<{ path: string; line: number } | null>(null)
   private async linkedOrMade(jump: NoteJump, root: string, source: string | null): Promise<string | null> {
     const kind = jump.kind ?? 'wikilink'
     const known = await links.targetWhenRead(source, { kind, target: jump.target })

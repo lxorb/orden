@@ -76,7 +76,7 @@
     return bar && bar.height > 0 ? Math.max(0, bar.bottom) : 0
   }
   const roomTop = $derived((barBottom > 0 ? barBottom : ROW) + MARGIN / 2)
-  let panes = $state<Record<string, { w: number; h: number }>>({})
+  let panes = $state.raw<Record<string, { w: number; h: number }>>({})
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- written as the layer comes up, read once a frame
   const panesAsWindows = new Map<
     string,
@@ -320,7 +320,7 @@
     const own = cellBoxes.filter((one) => one.key === spaceKey)
     flyTo(lookingAt(wholeOf(own), screenRoom), false, () => (fading = []))
   }
-  let sets = $state<{ frameOf: (key: string) => Frame | null } | null>(null)
+  let sets = $state.raw<{ frameOf: (key: string) => Frame | null } | null>(null)
   $effect(() => {
     if (shown && !sets) return whenLoaded(spaceSets, (one) => (sets = one.sets))
   })
@@ -370,7 +370,7 @@
       taken.push(shifted(outline, spot.x, spot.y))
     }
   }
-  let held = $state<{
+  let held = $state.raw<{
     id: string
     fx: number
     fy: number
@@ -432,7 +432,7 @@
       return by ? { ...slot, x: slot.x + by.x, y: slot.y + by.y } : slot
     })
   })
-  let aside = $state<Record<string, Point>>({})
+  let aside = $state.raw<Record<string, Point>>({})
   const offsetOf = (key: string): Point | null => aside[key] ?? null
   const laid = $derived({
     slots,
@@ -1381,7 +1381,7 @@
     if (key === spaceKey) close()
     else void workspace.showSpace(key).then(close)
   }
-  let carrying = $state<{
+  let carrying = $state.raw<{
     key: string
     pointer: number
     x: number
@@ -1394,7 +1394,7 @@
     const dx = event.clientX - one.x
     const dy = event.clientY - one.y
     if (!one.moving && !isDrag(dx, dy)) return
-    one.moving = true
+    carrying = { ...one, moving: true }
     const by = { x: dx / camera.zoom, y: dy / camera.zoom }
     const outline = outlineAt(one.key)
     if (!outline) return

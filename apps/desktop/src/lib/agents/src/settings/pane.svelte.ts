@@ -6,14 +6,14 @@ import { type Call, readCall } from '../ui/session'
 import { lastActive } from './sessions'
 
 export class AgentsPane {
-  grants = $state<Grant[]>([])
+  grants = $state.raw<Grant[]>([])
   ready = $state(false)
   error = $state<string | null>(null)
   program = $state<string | null>(null)
   calls = $state.raw<Call[]>([])
   readonly last = new SvelteMap<string, number>()
   earlier = $state(false)
-  minted = $state<Minted | null>(null)
+  minted = $state.raw<Minted | null>(null)
   private unread: string[] = []
   private writing: Promise<unknown> = Promise.resolve()
   private pending = 0

@@ -36,8 +36,8 @@ const STILL_TALL = 144
 const FACTS_TALL = 48
 const runsTerminals = () => hiddenKinds.offers('terminal') || hiddenKinds.offers('remote')
 class Hovering {
-  card = $state<Shown | null>(null)
-  facts = $state<string[][]>([])
+  card = $state.raw<Shown | null>(null)
+  facts = $state.raw<string[][]>([])
   private unwatch: { id: string; stop: () => void } | null = null
   private aim: Aim | null = null
   private timer: ReturnType<typeof setTimeout> | undefined

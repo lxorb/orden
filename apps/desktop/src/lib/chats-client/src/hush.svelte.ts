@@ -8,7 +8,7 @@ export const WEEKDAYS = [1, 2, 3, 4, 5]
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 export const WORKING_HOURS: Hours = { days: WEEKDAYS, from: 9 * 60, to: 18 * 60 }
 class Hush {
-  hours = $state<Hours | null>(null)
+  hours = $state.raw<Hours | null>(null)
   previews = $state(true)
   sound = $state(false)
   private readonly owed = new AccountOwed(

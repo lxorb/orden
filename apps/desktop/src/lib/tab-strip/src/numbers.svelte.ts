@@ -15,7 +15,7 @@ export interface Worn {
   y: number
 }
 class Numbers {
-  worn = $state<Worn[]>([])
+  worn = $state.raw<Worn[]>([])
   private readonly hold = new AltHold()
   private frame = 0
   private following = 0

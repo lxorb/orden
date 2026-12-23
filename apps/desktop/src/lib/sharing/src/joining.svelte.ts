@@ -22,14 +22,14 @@ function refused(error: unknown): boolean {
   return fromServer(error) && error.status >= 400 && !passing(error.status)
 }
 class Joining {
-  invitation = $state<Invitation | null>(null)
+  invitation = $state.raw<Invitation | null>(null)
   step = $state<Step | null>(null)
   told = $state('')
   busy = $state(false)
   error = $state<string | null>(null)
   closed = $state(false)
   arriving = $state(typeof location !== 'undefined' && PATH.test(location.pathname))
-  link = $state<{ token: string; root: string } | null>(null)
+  link = $state.raw<{ token: string; root: string } | null>(null)
   private opened = $state(false)
   private landing = $state(false)
   get covering(): boolean {
@@ -179,7 +179,7 @@ class Joining {
     else if (joined.guest) account.guest = joined.guest
     if (joined.user) await (await settling()).settleLocalNotes()
     if (joined.waiting) {
-      if (joined.from && this.invitation) this.invitation.from = joined.from
+      if (joined.from && this.invitation) this.invitation = { ...this.invitation, from: joined.from }
       this.wait()
       return
     }

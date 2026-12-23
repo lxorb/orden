@@ -3,7 +3,7 @@ import { prompt } from '../../ui-kit/src/api'
 import { type Permission, type Pick, type Secrets, type Server, type ServerView, type State, said } from './mcp'
 
 class McpServers {
-  list = $state<ServerView[]>([])
+  list = $state.raw<ServerView[]>([])
   read = $state(false)
   problem = $state('')
   signing = $state<string | null>(null)

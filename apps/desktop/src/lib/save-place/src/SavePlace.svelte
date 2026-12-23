@@ -27,7 +27,7 @@
   let name = $state(offeredName(tab.note, title))
   const places = placesFor(workspace.tree, workspace.shownSpaces, workspace.activeSpace?.root ?? null, canWriteAt)
   const home = workspace.spaces.find((one) => one.id === workspace.spaceOf(tab.note))?.root
-  let place = $state(startingPlace(places, home ?? null))
+  let place = $state.raw(startingPlace(places, home ?? null))
   let named = $state<HTMLInputElement>()
   let choosing = $state(false)
   let query = $state('')

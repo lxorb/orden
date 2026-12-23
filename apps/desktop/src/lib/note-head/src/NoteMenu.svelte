@@ -36,7 +36,7 @@
     'view.unfold-all': ListChevronsUpDown,
   }
   const VIEW_IDS = Object.keys(VIEW_ICONS)
-  let updates = $state<readonly Update[] | null>(null)
+  let updates = $state.raw<readonly Update[] | null>(null)
   let element = $state<HTMLElement>()
   let viewRow = $state<HTMLElement>()
   type Opened = 'view' | 'activity'
@@ -69,7 +69,7 @@
     onclose()
     showUpdates(at)
   }
-  let viewing = $state<readonly CommandExtension[] | null>(null)
+  let viewing = $state.raw<readonly CommandExtension[] | null>(null)
   function done(run: () => void) {
     return () => {
       onclose()

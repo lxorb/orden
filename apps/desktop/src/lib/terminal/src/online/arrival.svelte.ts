@@ -37,7 +37,7 @@ function downWords(reason: DownReason | undefined): string {
 export class Arrival {
   failure = $state<string | null>(null)
   gone = $state(false)
-  holder = $state<Holder | null>(null)
+  holder = $state.raw<Holder | null>(null)
   private linked = $state(false)
   private state = $state<Machine | null>(null)
   private booted = $state(false)

@@ -2,7 +2,7 @@ import { hub } from '../../../sync-client/src/api'
 import { endSession, type Listed, listed } from './calls'
 
 class OnlineSessions {
-  list = $state<Listed[] | null>(null)
+  list = $state.raw<Listed[] | null>(null)
   failed = $state(false)
   private asked = 0
   async refresh(): Promise<void> {

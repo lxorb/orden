@@ -19,7 +19,7 @@
     readIcon(lane === 'app' ? (appIcon(place) ?? appIcon(name)) : lane === 'site' ? siteIcon(place) : null),
   )
   const drawn = $derived(iconLibrary.drawing(brand) !== null)
-  let sites = $state<SiteIconsHeld | null>(null)
+  let sites = $state.raw<SiteIconsHeld | null>(null)
   $effect(() => {
     if (lane !== 'site') return
     const port = portOf('web.siteIcons')

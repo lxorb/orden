@@ -1,4 +1,34 @@
 {
+  "apps/desktop/src/lib/accounts/src/account.svelte.ts": {
+    "orden/deep-lists": {
+      "count": 3
+    }
+  },
+  "apps/desktop/src/lib/accounts/src/connectors.svelte.ts": {
+    "orden/deep-lists": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/lib/accounts/src/people.svelte.ts": {
+    "orden/deep-lists": {
+      "count": 2
+    }
+  },
+  "apps/desktop/src/lib/canvas/src/CanvasNode.svelte": {
+    "orden/deep-lists": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/canvas/src/pens.svelte.ts": {
+    "orden/deep-lists": {
+      "count": 1
+    }
+  },
+  "apps/desktop/src/lib/session/src/closed.svelte.ts": {
+    "orden/deep-lists": {
+      "count": 1
+    }
+  },
   "apps/desktop/src/lib/sync-client/src/browser-store.ts": {
     "orden/floating-command": {
       "count": 1

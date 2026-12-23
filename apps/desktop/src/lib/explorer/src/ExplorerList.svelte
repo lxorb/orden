@@ -172,7 +172,7 @@
     else if (event.target === event.currentTarget || event.target === room) view.pickNone()
   }
   let room = $state<HTMLElement>()
-  let band = $state<{
+  let band = $state.raw<{
     from: number
     to: number
     fromX: number

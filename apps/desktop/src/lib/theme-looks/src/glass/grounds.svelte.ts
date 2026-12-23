@@ -18,7 +18,7 @@ function read(): Map<string, Kept> {
   return held
 }
 class Grounds {
-  private live = $state<Record<string, { at: string | null; colour: string | null }>>({})
+  private live = $state.raw<Record<string, { at: string | null; colour: string | null }>>({})
   private kept: Map<string, Kept> | null = null
   private index(): Map<string, Kept> {
     this.kept ??= read()

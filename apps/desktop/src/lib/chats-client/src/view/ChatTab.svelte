@@ -47,8 +47,8 @@
     addNotes: (paths: readonly string[]) => void
     insert: (words: string) => void
   }>()
-  let picking = $state<{ at: Box; pick: (emoji: string) => void } | null>(null)
-  let looking = $state<{ files: FileRef[]; start: number } | null>(null)
+  let picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
+  let looking = $state.raw<{ files: FileRef[]; start: number } | null>(null)
   let polling = $state<((poll: Poll) => void) | null>(null)
   let dropping = $state(false)
   let sheetFor = $state<string | null>(null)

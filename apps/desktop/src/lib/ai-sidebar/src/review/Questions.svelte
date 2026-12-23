@@ -5,7 +5,11 @@
   import type { Question } from '../../../ai-providers/src/api'
 
   const { id, questions }: { id: string; questions: Question[] } = $props()
-  const said = $state(untrack(() => questions.map(() => ({ picked: [] as string[], typed: '' }))))
+  class Said {
+    picked = $state<string[]>([])
+    typed = $state('')
+  }
+  const said = untrack(() => questions.map(() => new Said()))
   let answering = $state(false)
   const given = $derived(said.map(({ picked, typed }) => (typed.trim() ? [...picked, typed.trim()] : [...picked])))
   const complete = $derived(given.every((one) => one.length))

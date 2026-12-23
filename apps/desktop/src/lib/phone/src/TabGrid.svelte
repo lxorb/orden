@@ -14,7 +14,7 @@
   const PREVIEW = 600
   const tabs = $derived(workspace.tabsIn(workspace.panes.focusedId))
   const count = $derived(tabs.length === 1 ? '1 tab' : `${tabs.length} tabs`)
-  let held = $state<{ id: string; x: number; dx: number; wide: number } | null>(null)
+  let held = $state.raw<{ id: string; x: number; dx: number; wide: number } | null>(null)
   let slid = false
   let flung = 0
   $effect(() => closeOnBack(true, onclose))
@@ -37,7 +37,7 @@
   }
   function moved(event: PointerEvent) {
     if (!held) return
-    held.dx = event.clientX - held.x
+    held = { ...held, dx: event.clientX - held.x }
     if (Math.abs(held.dx) > 8) slid = true
   }
   function up(tab: Tab) {

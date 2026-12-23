@@ -38,7 +38,7 @@ export interface Attachment {
 }
 let made = 0
 export class Attachments {
-  list = $state<Attachment[]>([])
+  list = $state.raw<Attachment[]>([])
   get ready(): boolean {
     return this.list.every((one) => one.ref !== null || one.failed)
   }

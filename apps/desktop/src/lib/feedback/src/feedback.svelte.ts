@@ -47,8 +47,8 @@ interface Kept {
 }
 class Feedback {
   open = $state(false)
-  received = $state<{ url: string | null } | null>(null)
-  past = $state<Past[]>([])
+  received = $state.raw<{ url: string | null } | null>(null)
+  past = $state.raw<Past[]>([])
   get signedIn(): boolean {
     return !!account.token
   }

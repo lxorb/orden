@@ -24,7 +24,7 @@ const TOLD_KEY = 'orden:update-told'
 const QUIET = 5000
 class Updates {
   ready = $state<string | null>(null)
-  news = $state<News | null>(null)
+  news = $state.raw<News | null>(null)
   managed = $state(false)
   system = $state(false)
   channel = $state<Channel>(__APP_VERSION__.includes('-') ? 'unstable' : asChannel(storedText(CHANNEL_KEY)))

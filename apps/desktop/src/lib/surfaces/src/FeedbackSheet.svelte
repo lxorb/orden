@@ -9,7 +9,7 @@
   import { chooseFiles, Hint } from '../../ui-controls/src/api'
 
   let text = $state('')
-  let pictures = $state<Picture[]>([])
+  let pictures = $state.raw<Picture[]>([])
   let sending = $state(false)
   let error = $state<string | null>(null)
   let pictureError = $state<string | null>(null)

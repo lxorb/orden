@@ -30,8 +30,8 @@ function readOrdering(): SearchOrdering {
 }
 class Search {
   text = $state('')
-  found = $state<Hit[]>([])
-  loose = $state<Hit[]>([])
+  found = $state.raw<Hit[]>([])
+  loose = $state.raw<Hit[]>([])
   running = $state(false)
   replacing = $state(false)
   replacement = $state('')

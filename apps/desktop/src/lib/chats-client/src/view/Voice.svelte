@@ -15,7 +15,7 @@
   let at = $state(0)
   let length = $state(0)
   let rate = $state<(typeof RATES)[number]>(1)
-  let heard = $state<{ words: string } | { failed: string } | null>(null)
+  let heard = $state.raw<{ words: string } | { failed: string } | null>(null)
   let hearing = $state(false)
   let dragging = $state(false)
   let bars = $state<HTMLElement>()

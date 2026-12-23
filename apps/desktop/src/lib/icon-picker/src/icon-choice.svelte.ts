@@ -5,7 +5,7 @@ export type IconTarget =
   | { kind: 'terminal'; tab: string }
   | { kind: 'pass'; worn: string | null; take: (icon: string | null) => void }
 class IconChoice {
-  target = $state<IconTarget | null>(null)
+  target = $state.raw<IconTarget | null>(null)
   space(id: string) {
     this.target = { kind: 'space', id }
   }

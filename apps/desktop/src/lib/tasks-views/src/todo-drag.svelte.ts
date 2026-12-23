@@ -22,10 +22,10 @@ export function previewed(list: readonly Todo[], column: string, drag: TodoDrag)
   return [...without.slice(0, at), carried, ...without.slice(at)]
 }
 export class TodoDrag {
-  todo = $state<Todo | null>(null)
-  group = $state<readonly Carried[]>([])
+  todo = $state.raw<Todo | null>(null)
+  group = $state.raw<readonly Carried[]>([])
   grouping = $state<Grouping | null>(null)
-  spot = $state<Spot | null>(null)
+  spot = $state.raw<Spot | null>(null)
   column = $state<string | null>(null)
   columnAt = $state<number | null>(null)
   private landing: Promise<unknown> | null = null

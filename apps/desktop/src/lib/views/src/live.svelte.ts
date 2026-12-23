@@ -39,7 +39,7 @@ export class LiveView {
   today = $state(todayHere())
   failed = $state(false)
   rows = $state.raw<readonly Row[]>([])
-  builder = $state<Builder | null>(null)
+  builder = $state.raw<Builder | null>(null)
   refused = $state(0)
   private readonly stops: (() => void)[] = []
   private once = false

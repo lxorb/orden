@@ -2,7 +2,7 @@ import { type MachineState, near } from '@orden/online'
 import { type Online, online, refusedOf, type Refused, startStop } from './calls'
 
 class OnlineMachine {
-  known = $state<Online | null>(null)
+  known = $state.raw<Online | null>(null)
   refused = $state<Refused | null>(null)
   busy = $state(false)
   get near(): boolean {
@@ -17,8 +17,8 @@ class OnlineMachine {
     }
   }
   heard(state: MachineState) {
-    const machine = this.known?.machine
-    if (machine && machine.state !== state) machine.state = state
+    const { known } = this
+    if (known?.machine) this.known = { ...known, machine: { ...known.machine, state } }
   }
   async startStop(start: boolean): Promise<void> {
     this.busy = true

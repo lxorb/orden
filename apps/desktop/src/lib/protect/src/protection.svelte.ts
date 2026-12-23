@@ -144,9 +144,9 @@ function covers(key: string, at: string, root: string): boolean {
   return key === SPACE || within(key, at, root) !== null
 }
 export class Protection {
-  private spaces = $state<Record<string, Kept>>(read())
+  private spaces = $state.raw<Record<string, Kept>>(read())
   private revision = $state(0)
-  private passwords = $state<Record<string, Hashed>>(readPasswords())
+  private passwords = $state.raw<Record<string, Hashed>>(readPasswords())
   private heard = JSON.stringify(this.spaces)
   constructor(private readonly who: () => string | null = signedInAs) {
     heardElsewhere([STORAGE_KEY, PASSWORDS_KEY], (key) => {

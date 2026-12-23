@@ -142,8 +142,8 @@ export function menuRows(asked: MenuAsked, pick: (command: number) => void, own:
   return rows(asked.items)
 }
 class Asked {
-  dialogs = $state<DialogAsked[]>([])
-  permissions = $state<PermissionAsked[]>([])
+  dialogs = $state.raw<DialogAsked[]>([])
+  permissions = $state.raw<PermissionAsked[]>([])
   private menuOpen: { tab: string; id: number; which: number } | null = null
   private watching = false
   dialogOf(tab: string): DialogAsked | null {

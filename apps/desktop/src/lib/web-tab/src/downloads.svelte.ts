@@ -50,7 +50,7 @@ export function progressOf(list: readonly Download[]): number | 'unknown' | null
   return received / total
 }
 class Downloads {
-  list = $state<Download[]>([])
+  list = $state.raw<Download[]>([])
   private stopped: Record<number, true> = {}
   heard(one: Download): boolean {
     if (this.stopped[one.id]) return false

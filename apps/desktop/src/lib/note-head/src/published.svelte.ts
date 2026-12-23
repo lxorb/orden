@@ -7,7 +7,7 @@ interface Held {
   known: boolean
 }
 class Publishing {
-  held = $state<Record<string, Held>>({})
+  held = $state.raw<Record<string, Held>>({})
   working = $state<string | null>(null)
   error = $state<string | null>(null)
   of(note: string): Published | null {

@@ -19,10 +19,10 @@ import { type ZenProfile, zenProfiles } from './zen-profiles'
 const PAGES = { notes: 'pages', files: 'other files' }
 class Migrating {
   working = $state(false)
-  vaults = $state<Vault[] | null>(null)
-  profiles = $state<ZenProfile[] | null>(null)
-  browsers = $state<FoundBrowser[]>([])
-  browserProfiles = $state<BrowserProfile[] | null>(null)
+  vaults = $state.raw<Vault[] | null>(null)
+  profiles = $state.raw<ZenProfile[] | null>(null)
+  browsers = $state.raw<FoundBrowser[]>([])
+  browserProfiles = $state.raw<BrowserProfile[] | null>(null)
   async obsidian() {
     if (this.working) return
     const found = isDesktop ? await vaults() : []

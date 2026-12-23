@@ -94,7 +94,7 @@ export class Arranged {
   private set spaces(value: Record<string, Held>) {
     this.keeping.value = value
   }
-  private showing = $state<Showing | null>(null)
+  private showing = $state.raw<Showing | null>(null)
   private positioned: Positioned | null = null
   private placings = $state(0)
   private placing = $state.raw<Record<string, readonly string[]>>({})

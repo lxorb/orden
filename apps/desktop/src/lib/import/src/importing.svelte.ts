@@ -19,7 +19,7 @@ class Importing {
   open = $state(false)
   stage = $state<Stage>('waiting')
   format = $state<FormatId | null>(null)
-  plan = $state<ImportPlan | null>(null)
+  plan = $state.raw<ImportPlan | null>(null)
   error = $state<string | null>(null)
   root = $state<string | null>(null)
   folder = $state('')

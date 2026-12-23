@@ -31,8 +31,8 @@ export class Panes {
   used: string[] = []
   sliding = $state<string | null>(null)
   steady = $state<number | null>(null)
-  dragging = $state<Dragging | null>(null)
-  landing = $state<Landing | null>(null)
+  dragging = $state.raw<Dragging | null>(null)
+  landing = $state.raw<Landing | null>(null)
   dragged(what: Dragging, ended?: () => void) {
     this.settled()
     this.dragging = what

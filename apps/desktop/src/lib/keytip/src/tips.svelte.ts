@@ -10,7 +10,7 @@ interface Shown {
   over: Element
 }
 class Showing {
-  shown = $state<Shown | null>(null)
+  shown = $state.raw<Shown | null>(null)
 }
 export const tip = new Showing()
 let mounted = false

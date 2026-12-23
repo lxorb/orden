@@ -31,7 +31,7 @@ class Store {
   query = $state('')
   order = $state<Order>('newest')
   opened = $state<string | null>(null)
-  themes = $state<StoreTheme[]>([])
+  themes = $state.raw<StoreTheme[]>([])
   loading = $state(false)
   error = $state<string | null>(null)
   refused = $state<{ id: string; notes: string[] }>({ id: '', notes: [] })

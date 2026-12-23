@@ -25,7 +25,7 @@
   let query = $state('')
   let keying = $state(false)
   let typed = $state('')
-  let target = $state<Compatible | null>(null)
+  let target = $state.raw<Compatible | null>(null)
   let field = $state<HTMLInputElement>()
   let keyTimer: ReturnType<typeof setTimeout> | undefined
   const keyOffered = offersApiKey(setup.answers.code)

@@ -49,7 +49,7 @@ interface Asked {
 class Prompt {
   open = $state(false)
   mode = $state<'text' | 'confirm' | 'choose' | 'find'>('text')
-  options = $state<Choice[]>([])
+  options = $state.raw<Choice[]>([])
   title = $state('')
   detail = $state('')
   value = $state('')

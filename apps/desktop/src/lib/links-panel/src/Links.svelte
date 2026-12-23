@@ -37,7 +37,7 @@
     return neighbourhood(without(links.pictureOf(attachments), left), centre, depth)
   })
   const follows = (_value: unknown) => undefined
-  let mentions = $state<Reference[]>([])
+  let mentions = $state.raw<Reference[]>([])
   $effect(() => {
     const note = path
     const space = root

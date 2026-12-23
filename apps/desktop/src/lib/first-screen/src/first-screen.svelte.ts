@@ -85,7 +85,7 @@ export function frontOf(state: Session): Draft | null {
   return front?.kind === 'note' && front.reading !== true ? front : null
 }
 class FirstScreen {
-  showing = $state<Kept | null>(null)
+  showing = $state.raw<Kept | null>(null)
   pressed: { x: number; y: number } | null = null
   typed = ''
   private risen = false

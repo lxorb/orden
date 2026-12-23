@@ -68,11 +68,11 @@
   let empty = $state(true)
   let recording = $state(false)
   let alsoToChat = $state(false)
-  let mention = $state<{ from: number; query: string } | null>(null)
+  let mention = $state.raw<{ from: number; query: string } | null>(null)
   const attachments = new Attachments()
   let offered: string | null = null
   let dropped = $state<string | null>(null)
-  let rewriting = $state<{ held: Scheduled; before: string } | null>(null)
+  let rewriting = $state.raw<{ held: Scheduled; before: string } | null>(null)
   function linkedNote(words: string): string | null {
     const target = /\[\[([^\]|#^]+)/.exec(words)?.[1]?.trim()
     const root = chatsHost().rootHolding(path)
@@ -388,7 +388,7 @@
           ]),
     ])
   }
-  let custom = $state<{ at: number; pick: (at: number) => void } | null>(null)
+  let custom = $state.raw<{ at: number; pick: (at: number) => void } | null>(null)
   function whenRows(pick: (at: number) => void, from = tomorrowMorning(Date.now())): MenuEntry[] {
     return [
       ...laterChoices(Date.now()).map((one) => ({ label: one.label, icon: Clock, run: () => pick(one.at) })),

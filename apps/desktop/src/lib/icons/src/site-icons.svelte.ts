@@ -70,7 +70,7 @@ async function draws(picture: string): Promise<boolean> {
   }
 }
 class SiteIcons {
-  list = $state<HeldSite[]>(readList(stored(KEY)))
+  list = $state.raw<HeldSite[]>(readList(stored(KEY)))
   constructor() {
     void this.dropBroken()
   }

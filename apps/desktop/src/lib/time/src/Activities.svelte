@@ -23,7 +23,7 @@
   let named = $state('')
   let adder = $state<HTMLInputElement | null>(null)
   let showArchived = $state(false)
-  let colouring = $state<{ id: string; from: HTMLElement } | null>(null)
+  let colouring = $state.raw<{ id: string; from: HTMLElement } | null>(null)
   let swatchLayer = $state<HTMLElement | null>(null)
   const live = $derived(time.activities.filter((one) => !one.archived))
   const archived = $derived(time.activities.filter((one) => one.archived))

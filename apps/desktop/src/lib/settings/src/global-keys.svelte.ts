@@ -42,7 +42,7 @@ export function noteFor(keys: GlobalKeys | null, id: string, shown: string | nul
   return { text: `From other apps: ${given}`, change: keys.change }
 }
 class Global {
-  keys = $state<GlobalKeys | null>(null)
+  keys = $state.raw<GlobalKeys | null>(null)
   readonly #read = door(() => invoke<GlobalKeys>('global_keys').then((keys) => (this.keys = keys)))
   readonly #heard = door(() =>
     import('@tauri-apps/api/event').then(({ listen }) =>
