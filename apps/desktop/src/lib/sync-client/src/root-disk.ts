@@ -138,7 +138,7 @@ export class RootDisk implements Required<Disk> {
     return this.does([path], () => this.bare.disk.remove(path, was))
   }
   rmdir(folder: string): Promise<void> {
-    return this.remove(folder, 'folder')
+    return this.does([folder], () => this.bare.disk.rmdir(folder))
   }
   mkdir(path: string): Promise<void> {
     return this.does([path], () => this.bare.disk.mkdir(path), false)

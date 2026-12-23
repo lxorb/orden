@@ -75,6 +75,9 @@ vi.mock('../../platform/src/tauri', () => ({
       if (path.endsWith('.pdf') && (args as { alone?: boolean }).alone !== true) notes.delete(`${path}.highlights.json`)
       return Promise.resolve({ id: `trash:${path}` })
     }
+    if (command === 'remove_empty_folder') {
+      return Promise.resolve([...notes.keys()].some((one) => one.startsWith(`${path}/`)) ? 'filled' : null)
+    }
     if (command === 'put_back_note') {
       if (aside.has(path)) notes.set(path, 'back')
       return Promise.resolve()
@@ -404,6 +407,13 @@ describe('a note removed for good', () => {
     await disk.remove('/s/Latin.md', await disk.look('/s/Latin.md'))
     expect(deleted).toEqual(['/s/Plan.md'])
     expect(trashed).toEqual([{ path: '/s/Latin.md', kind: 'note', alone: true, arrived: true }])
+  })
+  test('leaves a folder that is no longer empty where it is, and nothing of it goes to Recently deleted', async () => {
+    const { disk } = appWorld(() => null, telling)
+    await expect(disk.rmdir('/s')).rejects.toThrow(ChangedSince)
+    await disk.rmdir('/s/Empty')
+    expect(notes.has('/s/Plan.md')).toBe(true)
+    expect(trashed).toEqual([])
   })
   test('goes to Recently deleted when no version of its words could be kept', async () => {
     const { disk } = appWorld(() => null, telling)

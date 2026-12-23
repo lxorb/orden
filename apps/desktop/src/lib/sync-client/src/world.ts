@@ -15,6 +15,7 @@ export interface Disk {
   move(from: string, to: string, kind: FileKind): Promise<void>
   remove(path: string, was: Read | 'folder'): Promise<void>
   mkdir(path: string): Promise<void>
+  rmdir(path: string): Promise<void>
   exists(path: string): Promise<boolean>
   evicted(path: string): Promise<boolean>
   holds?(folder: string): Promise<readonly string[] | null>
