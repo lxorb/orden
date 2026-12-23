@@ -7,6 +7,7 @@ const QuickAdd = (await import('./QuickAdd.svelte')).default
 let target: HTMLDivElement
 let drawn: ReturnType<typeof mount> | undefined
 let handed: Entry[] = []
+let keeps: (entry: Entry) => unknown = () => true
 function shown(text = '') {
   target = document.createElement('div')
   document.body.append(target)
@@ -19,7 +20,7 @@ function shown(text = '') {
       dictates: false,
       onsubmit: (entry: Entry) => {
         handed.push(entry)
-        return true
+        return keeps(entry)
       },
       onclose: () => undefined,
     },
@@ -69,6 +70,7 @@ async function add(): Promise<Entry | undefined> {
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(2026, 10, 19, 10, 0), toFake: ['Date'] })
   handed = []
+  keeps = () => true
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -185,6 +187,111 @@ test('a label offered after # is taken with Enter, which adds nothing yet', asyn
   expect(handed).toEqual([])
   expect(field().value).toBe('Buy bread #home ')
   expect((await add())?.labels).toEqual(['home'])
+})
+const titles = () => handed.map((one) => one.title)
+function slowly() {
+  const answers: ((ok: boolean) => void)[] = []
+  keeps = () => new Promise<boolean>((done) => answers.push(done))
+  return async (ok: boolean) => {
+    answers.shift()?.(ok)
+    await new Promise((done) => setTimeout(done, 0))
+    flushSync()
+  }
+}
+test('words typed while the todo before is being kept are a todo of their own', async () => {
+  const answer = slowly()
+  shown()
+  type('Buy milk p1')
+  press('Enter')
+  press('Enter')
+  type('Buy milk p1Call Ann')
+  press('Enter')
+  type('Buy milk p1Call Ann and Bo')
+  await answer(true)
+  expect(titles()).toEqual(['Buy milk', 'Call Ann'])
+  expect(handed[1]?.priority).toBeUndefined()
+  expect(field().value).toBe('Call Ann and Bo')
+  await answer(true)
+  expect(field().value).toBe(' and Bo')
+  expect(handed).toHaveLength(2)
+})
+test('a todo that was not kept stays typed, and nothing typed after it is added with it', async () => {
+  const answer = slowly()
+  shown()
+  type('Buy milk')
+  await pick('Priority', 'Priority 1')
+  press('Enter')
+  type('Buy milk and bread')
+  press('Enter')
+  await answer(false)
+  expect(titles()).toEqual(['Buy milk'])
+  expect(field().value).toBe('Buy milk and bread')
+  press('Enter')
+  expect(handed[1]).toMatchObject({ title: 'Buy milk and bread', priority: 3 })
+})
+test('a chip given back as words stays so in its own todo and in no other', async () => {
+  const answer = slowly()
+  shown()
+  type('Read p1')
+  press('Backspace')
+  press('Enter')
+  type('Read p1Read p1 tomorrow')
+  press('Backspace')
+  press('Enter')
+  await answer(true)
+  expect(titles()).toEqual(['Read p1', 'Read tomorrow'])
+  type('Read p1 tomorrowp1 Read p1')
+  press('Backspace')
+  press('Enter')
+  await answer(true)
+  expect(handed[2]).toMatchObject({ title: 'Read p1', priority: 3 })
+})
+test('what was picked for one todo is not picked for the next, and marks alone are no todo', async () => {
+  const answer = slowly()
+  shown('Buy milk')
+  await pick('Priority', 'Priority 1')
+  press('Enter')
+  await pick('Start date', 'Tomorrow')
+  type('Buy milkCall Ann')
+  press('Enter')
+  await answer(true)
+  expect(handed[1]).toEqual({ title: 'Call Ann', labels: [], start: '2026-11-20' })
+  type('Call Ann #home')
+  press('Enter')
+  await answer(true)
+  expect(field().value).toBe(' #home')
+  expect(handed).toHaveLength(2)
+})
+function eachLine(lines: string) {
+  pasted(lines)
+  ;[...target.querySelectorAll('button')].find((one) => one.textContent === 'One per line')?.click()
+  flushSync()
+}
+test('one per line leaves every word in the field, before and after a refusal', async () => {
+  const answer = slowly()
+  shown()
+  type('Buy milk')
+  press('Enter')
+  eachLine('One\nTwo')
+  expect(titles()).toEqual(['Buy milk', 'One'])
+  await answer(false)
+  await answer(false)
+  expect(field().value).toBe('Buy milk')
+  type('Buy milk and Call Ann')
+  ;[...target.querySelectorAll('button')].find((one) => one.textContent === 'One per line')?.click()
+  flushSync()
+  await answer(true)
+  await answer(true)
+  expect(titles()).toEqual(['Buy milk', 'One', 'One', 'Two'])
+  expect(field().value).toBe('Buy milk and Call Ann')
+})
+test('marks alone in the field go to every pasted line', async () => {
+  shown()
+  type('p1 ')
+  eachLine('One\nTwo')
+  await vi.waitFor(() => expect(handed).toHaveLength(2))
+  expect(handed.map((one) => one.priority)).toEqual([3, 3])
+  await vi.waitFor(() => expect(field().value).toBe(''))
 })
 test('a very long paste goes to the description, and one of many lines offers a task a line', () => {
   const long = 'The heron stands still in the shallows. '.repeat(3_000)

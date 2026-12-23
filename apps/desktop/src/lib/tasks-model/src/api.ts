@@ -40,6 +40,7 @@ export { TodoStore, type StoreWorld } from './store.svelte'
 export type { TodoServer } from './records'
 export { startTodos, todos } from './start.svelte'
 export { addEntry, addTask, listed, tickTask } from './actions'
+export { handing } from './handing'
 export {
   type Board,
   type BoardChange,

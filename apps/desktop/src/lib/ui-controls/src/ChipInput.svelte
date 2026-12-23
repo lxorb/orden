@@ -44,17 +44,18 @@
   let caret = $state(-1)
   let dismissed = $state(-1)
   let active = $state(0)
+  function carry() {
+    kept = carried(kept, seen, value)
+    seen = value
+  }
   $effect.pre(() => {
-    const now = value
-    if (now === seen) return
-    const before = seen
-    seen = now
-    kept = carried(
-      untrack(() => kept),
-      before,
-      now,
-    )
+    if (value !== seen) untrack(carry)
   })
+  export function cut(length: number): void {
+    carry()
+    kept = kept.filter((one) => one.from >= length).map(({ from, to }) => ({ from: from - length, to: to - length }))
+    value = seen = value.slice(length)
+  }
   const pieces = $derived(piecesOf(value, chips))
   const token = $derived(caret >= 0 && signs.length ? tokenAt(value, caret, signs) : null)
   const offered = $derived(token && token.from !== dismissed ? offers(token) : [])
