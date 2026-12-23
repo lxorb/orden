@@ -31,6 +31,8 @@ export async function exchange(
     const standing = new Map(answer.entries.map((one) => [keyOf(one), entered(one)]))
     const answered = sending.map((row, index) => standing.get(keyOf(row)) ?? { ...row, seq: before + index + 1 })
     const next = (was: Row | null, row: Row) => heard(was, row, standing.has(keyOf(row)))
-    landed(await disk.put(answered, next, before === since ? { since, cursor: answer.cursor } : undefined))
+    const moved = await disk.put(answered, next, before === since ? { since, cursor: answer.cursor } : undefined)
+    if (!moved.length) return
+    landed(moved)
   }
 }

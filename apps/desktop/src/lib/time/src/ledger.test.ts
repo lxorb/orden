@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { FakeTimeServer, memoryDisk, OLD_SERVER } from './fake-server'
 import { exchange, type TimeServer } from './exchange'
-import { changedFrom, entered, isWaiting, Ledger, type Row, type Value } from './ledger'
+import { changedFrom, entered, heard, isWaiting, Ledger, type Row, type Value } from './ledger'
 import { activityOf, spanOf } from './records'
 
 const row = (value: Value, base?: Value, id = 'a'): Row => changedFrom(base, { kind: 'span', id, value, at: 0 })
@@ -184,6 +184,15 @@ describe('trading time records with the account', () => {
     server.push = push
     await traded(disk, server)
     expect([server.entries.get('span:a')?.value, (await disk.rows())[0]?.value]).toEqual([null, null])
+  })
+  test('a change to an account that was set back to an older state is sent once each time, not over and over', async () => {
+    const server = new FakeTimeServer()
+    const disk = memoryDisk('one')
+    await disk.put([entered({ kind: 'span', id: 'a', value: V, seq: 300, at: 0 })], heard, { since: 0, cursor: 300 })
+    await disk.put([row({ ...V, note: 'mine' }, V)])
+    await traded(disk, server)
+    expect(server.pushes).toBe(1)
+    expect(server.entries.get('span:a')?.value).toEqual({ ...V, note: 'mine' })
   })
   test('keeps everything on the device when the account has no time records yet', async () => {
     const disk = memoryDisk('old')
