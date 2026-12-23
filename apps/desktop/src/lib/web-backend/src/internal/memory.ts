@@ -106,6 +106,7 @@ interface Node {
   name: string
   path: string
   is_dir: boolean
+  unlisted: boolean
   children: Node[]
 }
 const under = (root: string, path: string) => path === root || path.startsWith(`${root}/`)
@@ -119,6 +120,7 @@ export async function insideOf(folder: InternalFolder): Promise<Record<string, s
 export class MemoryCrate {
   readonly files = new Map<string, string | Uint8Array>()
   readonly dirs = new Set<string>()
+  readonly shut = new Set<string>()
   readonly times = new Map<string, { modified: number; created: number }>()
   readonly calls: { command: string; args: Args }[] = []
   readonly trash: { id: string; kind: string; name: string; from: string; trashedAt: number }[] = []
@@ -137,7 +139,7 @@ export class MemoryCrate {
     }
   }
   clear() {
-    for (const held of [this.files, this.dirs, this.times]) held.clear()
+    for (const held of [this.files, this.dirs, this.shut, this.times]) held.clear()
     for (const held of [this.calls, this.trash]) held.length = 0
   }
   put(path: string, what: Held) {
@@ -167,13 +169,10 @@ export class MemoryCrate {
     return [...this.dirs, ...this.files.keys()].filter((one) => parentsOf(one)[0] === folder).sort()
   }
   private tree(path: string, hidden: boolean): Node {
-    const shown = this.children(path).filter((one) => hidden || !nameOf(one).startsWith('.'))
-    return {
-      name: nameOf(path),
-      path,
-      is_dir: this.dirs.has(path),
-      children: shown.map((one) => this.tree(one, hidden)),
-    }
+    const unlisted = this.shut.has(path)
+    const shown = unlisted ? [] : this.children(path).filter((one) => hidden || !nameOf(one).startsWith('.'))
+    const children = shown.map((one) => this.tree(one, hidden))
+    return { name: nameOf(path), path, is_dir: this.dirs.has(path), unlisted, children }
   }
   private drop(path: string) {
     for (const held of [this.files, this.dirs, this.times])
