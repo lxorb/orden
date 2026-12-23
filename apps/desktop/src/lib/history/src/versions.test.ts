@@ -6,10 +6,10 @@ const held = vi.hoisted(() => ({
   words: new Map<string, string>(),
   account: [] as { at: number; size: number; by: string; hash?: string }[],
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+  mustRead: () => Promise.resolve(held.snapshots),
   invoke: (command: string, args: { path: string }) => {
-    if (command === 'list_snapshots') return Promise.resolve(held.snapshots)
     if (command === 'read_snapshot' && held.words.has(args.path)) return Promise.resolve(held.words.get(args.path))
     return Promise.reject(new Error(command))
   },

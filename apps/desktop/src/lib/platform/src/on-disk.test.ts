@@ -16,7 +16,7 @@ vi.mock('./tauri', () => ({
       : Promise.reject(new Error(`nothing at ${key}`))
   },
 }))
-const { isVault, onDisk, vaultTemplates } = await import('./on-disk')
+const { isVault, onDisk, vaultTemplates } = await import('./api')
 beforeEach(() => state.answers.clear())
 describe('a file on the disk', () => {
   test('on the desktop, is what the crate stamps', async () => {

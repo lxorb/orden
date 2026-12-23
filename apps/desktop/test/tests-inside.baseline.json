@@ -829,7 +829,7 @@
   "apps/desktop/src/lib/platform/src/naming.test.ts": 1,
   "apps/desktop/src/lib/platform/src/note-files.test.ts": 3,
   "apps/desktop/src/lib/platform/src/note-name.test.ts": 2,
-  "apps/desktop/src/lib/platform/src/on-disk.test.ts": 2,
+  "apps/desktop/src/lib/platform/src/on-disk.test.ts": 1,
   "apps/desktop/src/lib/platform/src/openable-address.test.ts": 1,
   "apps/desktop/src/lib/platform/src/pictures-out.test.ts": 5,
   "apps/desktop/src/lib/platform/src/records.test.ts": 1,

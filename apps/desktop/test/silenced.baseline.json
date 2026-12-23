@@ -45,6 +45,7 @@
   "apps/desktop/src-tauri/crates/import/src/lib.rs": 1,
   "apps/desktop/src-tauri/crates/mcp-client/src/family.rs": 4,
   "apps/desktop/src-tauri/crates/notes/src/space_watch/identity.rs": 1,
+  "apps/desktop/src-tauri/crates/notes/src/space_watch/known.rs": 3,
   "apps/desktop/src-tauri/crates/notes/src/tree.rs": 1,
   "apps/desktop/src-tauri/crates/opencode/src/commands.rs": 1,
   "apps/desktop/src-tauri/crates/opencode/src/engine.rs": 1,

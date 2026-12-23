@@ -1,8 +1,8 @@
 import { type Invoke, portOf, type WriteGate, WriteRefused } from '@orden/contracts'
-import { readDisk } from './read-disk'
+import { readDisk } from './on-disk'
 import { invoke as handedOn, joinPath } from './tauri'
 
-export const invokeArriving: Invoke = handedOn
+export const invokeArriving: Invoke = <T>(command: string, args?: Args): Promise<T> => handedOn<T>(command, args)
 type Args = Record<string, unknown>
 type Named = (args: Args, gate: WriteGate) => unknown
 const at =

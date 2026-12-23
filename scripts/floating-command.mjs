@@ -28,8 +28,8 @@ function dropped(node) {
   return [one]
 }
 const isSender = (declaration) =>
-  ts.isFunctionDeclaration(declaration) &&
-  declaration.name?.text === 'invoke' &&
+  (ts.isFunctionDeclaration(declaration) || ts.isVariableDeclaration(declaration)) &&
+  SENDS.has(declaration.name?.text) &&
   SENDER.test(declaration.getSourceFile().fileName)
 const rootOf = (declaration) => {
   if (ts.isFunctionLike(declaration)) return declaration

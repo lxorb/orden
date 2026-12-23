@@ -56,8 +56,7 @@ export {
   shownName,
   TITLE_CHARS,
 } from '@orden/markdown/note-name'
-export { isVault, onDisk, VAULT_MARK, vaultTemplates } from './on-disk'
-export { oneAtATime } from './one-at-a-time'
+export { mustRead, onDisk, readDisk, VAULT_MARK } from './on-disk'
 export { filledIn, meet, readSpaces, spacesOf, withOrWithout, without } from './records'
 export { Kept, merged } from './kept.svelte'
 export type { Folded, Folding } from './records'
@@ -130,7 +129,17 @@ export {
   platform,
   whenScreenGivenBack,
 } from './tauri'
-export { afterQuiet, BYTES_WITHIN, everyInFront, fetchInTime, inFront, onceAFrame, waited, whenQuiet } from './timing'
+export {
+  afterQuiet,
+  BYTES_WITHIN,
+  everyInFront,
+  fetchInTime,
+  inFront,
+  onceAFrame,
+  oneAtATime,
+  waited,
+  whenQuiet,
+} from './timing'
 export type { Later } from './timing'
 export {
   basename,
@@ -165,7 +174,6 @@ export {
   writeTaking,
 } from './note-files'
 export type { Taken } from './note-files'
-export { mustRead, readDisk } from './read-disk'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
 export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, region, systemLocale } from './region'
@@ -229,3 +237,5 @@ export {
   UNTOLD_ROOT,
 } from './root-there'
 export { invoke, invokeArriving, WRITES } from './writes'
+export const isVault = async (root: string) => (await import('./vault')).isVault(root)
+export const vaultTemplates = async (root: string) => (await import('./vault')).vaultTemplates(root)

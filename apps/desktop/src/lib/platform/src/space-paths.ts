@@ -1,6 +1,6 @@
 import { insideOnly } from './inside'
 import { endingOf } from '@orden/markdown/note-name'
-import { readDisk } from './read-disk'
+import { readDisk } from './on-disk'
 import { isNative, joinPath, platform } from './tauri'
 import { MARKDOWN } from './web-paths'
 
