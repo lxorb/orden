@@ -16,6 +16,11 @@
   border-radius: 0;
   vertical-align: text-top;
 }
+#write :is(.orden-block-slot, .orden-fold) + img.cm-widgetBuffer,
+#write :is(.orden-block-slot, .orden-fold) + img + img:has(+ span:empty:not([class])),
+#write :is(.orden-block-slot, .orden-fold) + img + img + span:empty:not([class]) + img {
+  position: absolute;
+}
 @property --box-gap {
   syntax: '<length>';
   inherits: true;
