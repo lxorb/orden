@@ -191,13 +191,27 @@ describe('on a canvas', () => {
       flushSync()
     }
   }
-  test('two taps of a finger write on an empty canvas, as its hint says', () => {
-    store.edit((canvas) => ({ ...canvas, ink: [] }))
+  const doubleClick = () => {
+    plane().dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 300, clientY: 300 }))
     flushSync()
-    expect(host.querySelector('.hint')).not.toBeNull()
-    twice()
-    expect(store.canvas.ink).toEqual([])
-    expect(store.canvas.nodes).toMatchObject([{ type: 'text', id: store.editing }])
+  }
+  test.each([
+    ['select', false, true],
+    ['select', true, false],
+    ['hand', false, false],
+    ['lasso', false, false],
+  ] as const)('an empty canvas, %s in hand, read only %s, says two presses write: %s', (tool, readOnly, writes) => {
+    for (const pressed of [doubleClick, twice]) {
+      store.edit(() => emptyCanvas())
+      store.editing = null
+      tools.choose(tool)
+      store.readOnly = readOnly
+      flushSync()
+      const hint = host.querySelector<HTMLElement>('.hint')
+      expect(hint !== null && !hint.inert).toBe(writes)
+      pressed()
+      expect(store.canvas.nodes.map((node) => node.type)).toEqual(writes ? ['text'] : [])
+    }
   })
   test('two quick dots of a finger both stay, and two taps that draw nothing are an undo', () => {
     tools.choose('draw')
