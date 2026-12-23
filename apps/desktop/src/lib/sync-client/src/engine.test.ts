@@ -2700,22 +2700,49 @@ describe('a change to the disk is written down before it is made (lxorb/orden-is
     await start()
     expect(at()).toBe('Ideas.md')
     here.there = true
+    const space = here.engine.core.spaces.get(SPACE)
+    await here.engine.core.ended(space)
     const last = `${ROOT}/Final.md`
     await here.engine.moving(TO, last, () => here.disk.move(TO, last))
     expect(at()).toBe('Final.md')
   })
-  test('and one cut short that cannot be judged keeps its paths until it can be', async () => {
+  test('and one cut short is not judged on an answer that is not sure, and keeps its paths until one is', async () => {
     const { here, at, start } = await cutShort()
-    const exists = here.disk.exists.bind(here.disk)
-    here.disk.exists = () => Promise.reject(new Error('no answer'))
+    const [exists, look] = [here.disk.exists.bind(here.disk), here.disk.look.bind(here.disk)]
+    here.disk.exists = (path) => (path === FROM ? Promise.resolve(true) : exists(path))
+    here.disk.look = () => Promise.resolve({ kind: 'unread' })
     await start()
     const space = here.engine.core.spaces.get(SPACE)
-    const taken = space?.changes(':Moved.md', { t: 'make', to: 'Moved.md' }, () => Promise.resolve())
-    await expect(taken).rejects.toThrow(ChangedSince)
-    await expect(here.engine.moving(FROM, `${ROOT}/Final.md`, () => Promise.resolve())).rejects.toThrow(ChangedSince)
-    here.disk.exists = exists
-    await here.engine.core.ended()
+    await here.engine.core.ended(space)
+    await expect(here.engine.moving(TO, `${ROOT}/Final.md`, () => Promise.resolve())).rejects.toThrow(ChangedSince)
+    await expect(here.engine.making(TO, () => Promise.resolve())).rejects.toThrow(ChangedSince)
+    await here.engine.created(TO, false, 'words')
+    await here.engine.removed(FROM)
+    expect(at()).toBe('Ideas.md')
+    here.disk.look = look
+    await here.engine.core.ended(space)
     expect(at()).toBe('Moved.md')
     expect(space?.doing.size).toBe(0)
+    here.disk.exists = exists
+  })
+  test('and one cut short in a space whose disk never answers keeps no other space waiting', async () => {
+    const { here, at, start } = await cutShort()
+    const store = here.store.open()
+    await store.write([
+      put('spaces', { space_id: 'other', root: '/away', cursor: 0, role: 'owner', store: null }),
+      put('meta', { key: rootKey('other'), value: 'disk' }),
+      put('meta', { key: doingKey('other', ':New'), value: '{"t":"make","to":"New"}' }),
+    ])
+    const look = here.disk.look.bind(here.disk)
+    here.disk.look = (path) => (path.startsWith('/away') ? new Promise(() => undefined) : look(path))
+    await start()
+    const last = `${ROOT}/Final.md`
+    await here.engine.moving(TO, last, () => here.disk.move(TO, last))
+    expect(at()).toBe('Final.md')
+    await here.engine.making(`${ROOT}/New.md`, () => here.disk.typed(`${ROOT}/New.md`, 'new'))
+    await here.engine.removing(last, () => here.disk.remove(last))
+    await here.engine.pass(SPACE)
+    expect(at()).toBe('')
+    expect(here.engine.core.spaces.get('other')?.doing.size).toBe(1)
   })
 })

@@ -206,15 +206,20 @@ export class SpaceState {
   leftOver(): [string, Doing][] {
     return [...this.doing].filter(([id]) => !this.ending.has(id))
   }
+  private meet(a: string, b: string): boolean {
+    const [one, other] = [`${this.key(a)}${SEP}`, `${this.key(b)}${SEP}`]
+    return one.startsWith(other) || other.startsWith(one)
+  }
+  unjudged(path: string): boolean {
+    return this.leftOver().some(([, one]) => touched(one).some((at) => this.meet(at, path)))
+  }
   private inTheWay(as: string, doing: Doing, own: ReadonlySet<string>): string | undefined {
-    const mine = touched(doing).map((path) => `${this.key(path)}${SEP}`)
     for (const [id, one] of this.doing) {
       if (own.has(id)) continue
       if (id === as) return id
-      const theirs = touched(one).map((path) => `${this.key(path)}${SEP}`)
       const apart = adds(one) && adds(doing)
-      const meet = (a: string, b: string) => (apart ? a === b : a.startsWith(b) || b.startsWith(a))
-      if (mine.some((a) => theirs.some((b) => meet(a, b)))) return id
+      const meet = (a: string, b: string) => (apart ? this.key(a) === this.key(b) : this.meet(a, b))
+      if (touched(doing).some((a) => touched(one).some((b) => meet(a, b)))) return id
     }
     return undefined
   }

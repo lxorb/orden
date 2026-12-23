@@ -25,8 +25,9 @@ export async function endedDoings(core: Core, space: SpaceState): Promise<void> 
   space.changed()
 }
 async function unmade(space: SpaceState, path: string): Promise<void> {
-  const there = space.at(path) ? null : await space.disk.holds(space.full(path))
-  if (there?.length === 0) await space.disk.rmdir(space.full(path)).catch(() => undefined)
+  const full = space.full(path)
+  if (space.at(path) || !(await space.disk.there(full))) return
+  if ((await space.disk.holds(full))?.length === 0) await space.disk.rmdir(full).catch(() => undefined)
 }
 async function ended(
   core: Core,
@@ -34,14 +35,14 @@ async function ended(
   entry: EntryRow,
   one: Exclude<Doing, { t: 'make' }>,
 ): Promise<void> {
-  const full = (path: string) => space.full(path)
+  const there = (path: string) => space.disk.there(space.full(path))
   if (one.t === 'move') {
-    if (entry.local_path !== one.from || space.at(one.to) || (await space.disk.exists(full(one.from)))) return
-    if (await space.disk.exists(full(one.to))) carry(space, entry, one.to, new Set())
+    if (entry.local_path !== one.from || space.at(one.to) || (await there(one.from))) return
+    if (await there(one.to)) carry(space, entry, one.to, new Set())
     return
   }
   if (one.t === 'remove') {
-    if (await space.disk.exists(full(one.from))) {
+    if (await there(one.from)) {
       if (!entry.local_path && !space.at(one.from)) space.put(entry, { local_path: one.from })
       return
     }
@@ -50,19 +51,17 @@ async function ended(
       space.put(gone, { local_path: '' })
     return
   }
-  if (entry.local_path === one.to) {
-    const there = (await space.disk.exists(full(one.to))) || (await space.disk.evicted(full(one.to)))
-    if (!there) space.put(entry, { local_path: '' })
-  }
-  if (entry.local_path || space.at(one.to)) return
+  if (entry.local_path && entry.local_path !== one.to) return
+  const seen = await there(one.to)
+  if (!seen && entry.local_path === one.to) space.put(entry, { local_path: '' })
+  if (!seen || entry.local_path || space.at(one.to)) return
   if (!holdsDocument(entry.kind)) {
-    const bytes = await space.disk.readBytes(full(one.to))
-    if (!bytes) return
+    const bytes = await space.disk.readBytes(space.full(one.to))
+    if (!bytes) throw new Error(`${one.to} did not read`)
     space.put(entry, { local_path: one.to, file_key: one.hash, written_hash: one.hash, size: bytes.byteLength })
     if ((await core.world.blobs?.hash(bytes)) !== one.hash) core.touched.add(entry.id)
     return
   }
-  const seen = await space.disk.look(full(one.to))
   if (seen.kind !== 'text') return
   const file = unixLines(seen.text)
   if ((await core.world.digest(file)) === one.hash) {
