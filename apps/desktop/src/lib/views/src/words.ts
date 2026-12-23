@@ -64,7 +64,6 @@ export const propertyChoices = (base: Base | null, properties: readonly string[]
     value,
     label: propertyName(value, base),
   }))
-const priorityName = (priority: number): string => `p${priority}`
 export type NoteNames = ReadonlyMap<string, number>
 const nameOf = (path: string) => shownName(path.split('/').pop() ?? path)
 export function noteNames(keys: readonly Value[]): NoteNames {
@@ -87,7 +86,7 @@ export function groupLabel(property: string | undefined, value: Value, today: st
   }
   if (value === null || value === '') return 'None'
   if (property === 'task.status' && typeof value === 'string') return held(STATUS_NAMES, value) ?? value
-  if (property === 'task.priority' && typeof value === 'number') return priorityName(value)
+  if (property === 'task.priority' && typeof value === 'number') return `p${value}`
   if (typeof value === 'boolean') return value ? '✓' : '–'
   if ((property === 'file.path' || property === 'file.basename') && typeof value === 'string')
     return noteLabel(value, names)
@@ -120,19 +119,9 @@ const MEASURE_NAMES: Record<Measure, string> = {
 }
 export const measureName = (measure: Measure): string => MEASURE_NAMES[measure]
 const SUMMARY_NAMES: Record<string, string> = {
-  Average: 'Average',
-  Min: 'Min',
-  Max: 'Max',
-  Sum: 'Sum',
-  Range: 'Range',
-  Median: 'Median',
-  Stddev: 'Stddev',
-  Earliest: 'Earliest',
-  Latest: 'Latest',
   Checked: 'Ticked',
   Unchecked: 'Not ticked',
   Empty: 'Without a value',
   Filled: 'With a value',
-  Unique: 'Unique',
 }
 export const summaryName = (name: string): string => held(SUMMARY_NAMES, name) ?? name

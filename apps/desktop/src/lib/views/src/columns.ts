@@ -45,20 +45,34 @@ export type Editor =
 export { bare, isNoteProperty }
 export const isWhen = (property: string | undefined): boolean =>
   property === 'formula.when' || property === 'formula.ordenWhen'
-const TASK_EDITORS: Partial<Record<string, Editor>> = Object.fromEntries([
-  ['text', 'words'],
-  ['status', 'status'],
-  ['done', 'checkbox'],
-  ['due', 'date'],
-  ['scheduled', 'date'],
-  ['start', 'date'],
-  ['deadline', 'date'],
-  ['time', 'time'],
-  ['duration', 'duration'],
-  ['priority', 'priority'],
-  ['tags', 'list'],
-  ['assignee', 'text'],
-] satisfies [string, Editor][])
+const TASK_FIELDS: readonly [name: string, editor: Editor, holds: Holds][] = [
+  ['text', 'words', 'other'],
+  ['status', 'status', 'other'],
+  ['due', 'date', 'other'],
+  ['scheduled', 'date', 'other'],
+  ['start', 'date', 'other'],
+  ['deadline', 'date', 'other'],
+  ['time', 'time', 'other'],
+  ['duration', 'duration', 'number'],
+  ['priority', 'priority', 'number'],
+  ['tags', 'list', 'other'],
+  ['assignee', 'text', 'other'],
+  ['section', 'none', 'other'],
+  ['recurrence', 'none', 'other'],
+  ['completed', 'none', 'other'],
+]
+const FILE_FIELDS = ['name', 'basename', 'folder', 'tags', 'mtime', 'ctime', 'size', 'space']
+const FILE_UNLISTED = ['path', 'ext', 'links', 'embeds']
+const EDITORS = new Map<string, Editor>([
+  ['task.done', 'checkbox'],
+  ...TASK_FIELDS.map(([name, editor]): [string, Editor] => [`task.${name}`, editor]),
+])
+const FIELD_HOLDS = new Map<string, Holds>([
+  ...TASK_FIELDS.map(([name, , holds]): [string, Holds] => [`task.${name}`, holds]),
+  ...[...FILE_FIELDS, ...FILE_UNLISTED].map((name): [string, Holds] => [`file.${name}`, 'other']),
+  ['task.done', 'truth'],
+  ['file.size', 'number'],
+])
 function defaultColumns(kinds: RowKinds, rows: readonly Row[]): string[] {
   if (kinds === 'tasks') return ['task.text', 'file.basename', 'task.due', 'task.priority']
   const seen: string[] = []
@@ -97,29 +111,6 @@ function noteKind(key: string, rows: readonly Row[]): Editor {
   }
   return 'text'
 }
-const TASK_OTHER = [
-  'text',
-  'status',
-  'due',
-  'scheduled',
-  'start',
-  'deadline',
-  'time',
-  'tags',
-  'assignee',
-  'section',
-  'recurrence',
-  'completed',
-]
-const FILE_OTHER = ['name', 'basename', 'path', 'folder', 'ext', 'tags', 'links', 'embeds', 'mtime', 'ctime', 'space']
-const FIELD_HOLDS: Partial<Record<string, Holds>> = Object.fromEntries([
-  ...TASK_OTHER.map((one): [string, Holds] => [`task.${one}`, 'other']),
-  ['task.done', 'truth'],
-  ['task.priority', 'number'],
-  ['task.duration', 'number'],
-  ...FILE_OTHER.map((one): [string, Holds] => [`file.${one}`, 'other']),
-  ['file.size', 'number'],
-] satisfies [string, Holds][])
 function noteHolds(base: Base, key: string, rows: readonly Row[]): Holds | undefined {
   const format = base.orden.properties[key]?.format ?? ''
   if (/^(number|percent|progress|currency)/.test(format)) return 'number'
@@ -144,7 +135,7 @@ export function holdsOf(base: Base, rows: readonly Row[]): HoldsOf {
     if (known.has(property)) return known.get(property)
     const holds =
       property.startsWith('task.') || property.startsWith('file.')
-        ? FIELD_HOLDS[property]
+        ? FIELD_HOLDS.get(property)
         : isNoteProperty(property)
           ? noteHolds(base, bare(property), rows)
           : undefined
@@ -190,7 +181,7 @@ export function valuesAt(base: Base, rows: readonly Row[], places: readonly Plac
   )
 }
 export function editorOf(base: Base, property: string, rows: readonly Row[]): Editor {
-  if (property.startsWith('task.')) return TASK_EDITORS[property.slice(5)] ?? 'none'
+  if (property.startsWith('task.')) return EDITORS.get(property) ?? 'none'
   if (isButton(property)) return 'button'
   if (!isNoteProperty(property)) return 'none'
   if (base.orden.id?.property === bare(property)) return 'none'
@@ -201,9 +192,7 @@ export const typedIn = (editor: Editor): boolean => !['none', 'button', 'checkbo
 export function changeOf(row: Row, property: string, value: Value | null): RowChange | null {
   if (property.startsWith('task.')) {
     if (row.kind !== 'task' || !row.task) return null
-    const field = property.slice(5)
-    if (!(field in TASK_EDITORS)) return null
-    const task = taskChange(row.task, field, value)
+    const task = taskChange(row.task, property.slice(5), value)
     return task ? { task } : null
   }
   if (!isNoteProperty(property)) return null
@@ -294,32 +283,6 @@ function taskChange(task: TaskRow, field: string, value: Value | null): TaskChan
       return null
   }
 }
-const TASK_FIELDS = [
-  'task.text',
-  'task.status',
-  'task.due',
-  'task.scheduled',
-  'task.start',
-  'task.deadline',
-  'task.time',
-  'task.duration',
-  'task.priority',
-  'task.tags',
-  'task.assignee',
-  'task.section',
-  'task.recurrence',
-  'task.completed',
-]
-const FILE_FIELDS = [
-  'file.name',
-  'file.basename',
-  'file.folder',
-  'file.tags',
-  'file.mtime',
-  'file.ctime',
-  'file.size',
-  'file.space',
-]
 export function knownProperties(base: Base, kinds: RowKinds, rows: readonly Row[]): string[] {
   const keys = new Set<string>()
   for (const row of rows) {
@@ -328,8 +291,8 @@ export function knownProperties(base: Base, kinds: RowKinds, rows: readonly Row[
     if (keys.size > 200) break
   }
   return [
-    ...(kinds === 'notes' ? [] : TASK_FIELDS),
-    ...FILE_FIELDS,
+    ...(kinds === 'notes' ? [] : TASK_FIELDS.map(([name]) => `task.${name}`)),
+    ...FILE_FIELDS.map((name) => `file.${name}`),
     ...[...keys].sort(),
     ...Object.keys(base.formulas).map((name) => `formula.${name}`),
     ...readButtons(base).map((button) => `button.${button.name}`),
