@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { comesBack, goesAway } from '../../../../test/away'
 import { elapse, settle } from '../../../../test/effects/settle'
 import { serveSyncStore } from '../../../../test/sync-store'
@@ -364,23 +364,22 @@ describe('the colour somebody wears in the list', () => {
   })
 })
 describe('what may be done in a space', () => {
-  test('is the account holder’s own until the account says otherwise', () => {
-    expect(roleOf('Notes')).toBe('owner')
-    expect(isShared('Notes')).toBe(false)
-    expect(canWriteAt('Notes/plan.md')).toBe(true)
-  })
-  test('is whatever the account says for a space somebody shared', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'read', true)]
-    expect(roleOf('Notes')).toBe('read')
-    expect(isShared('Notes')).toBe(true)
-    expect(canWriteAt('Notes/plan.md')).toBe(false)
-  })
-  test('lets a writer write, and still marks the space as shared', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'write', true)]
-    expect(canWriteAt('Notes/plan.md')).toBe(true)
-    expect(isShared('Notes')).toBe(true)
+  type Role = Parameters<typeof remote>[1]
+  test.each<[string, { listed?: Role; kept?: Role; paired?: false }, Role | null]>([
+    ['everything, in a folder that mirrors nothing', { paired: false }, 'owner'],
+    ['what the account says of one shared to read', { listed: 'read' }, 'read'],
+    ['what the account says of one shared to write', { listed: 'write' }, 'write'],
+    ['what was kept of one shared to read, before the listing', { kept: 'read' }, 'read'],
+    ['what was kept of one shared to write, before the listing', { kept: 'write' }, 'write'],
+    ['what was kept of the reader’s own, before the listing', { kept: 'owner' }, 'owner'],
+    ['nothing, in a paired one whose role nobody kept', {}, null],
+  ])('is %s', (_what, { listed, kept, paired = true }, role) => {
+    if (paired) world.mirrors = { Notes: 'space-1' }
+    if (kept) world.kept = { Notes: kept }
+    if (listed) account.spaces = [remote('space-1', listed, true)]
+    expect(roleOf('Notes')).toBe(role)
+    expect(isShared('Notes')).toBe(listed !== undefined)
+    for (const at of ['Notes', 'Notes/plan.md']) expect(canWriteAt(at)).toBe(role === 'owner' || role === 'write')
   })
   test('is what the one write gate answers, which every write into a space asks', () => {
     world.mirrors = { Theirs: 'space-1', Mine: 'space-2' }
@@ -393,25 +392,6 @@ describe('what may be done in a space', () => {
   })
 })
 describe('what may be done before the account has listed its spaces', () => {
-  test('is what the sync store kept for a space shared to read', () => {
-    world.mirrors = { Theirs: 'space-1' }
-    world.kept = { Theirs: 'read' }
-    expect(roleOf('Theirs')).toBe('read')
-    expect(canWriteAt('Theirs/plan.md')).toBe(false)
-  })
-  test('and the same for a space shared to write, and for one of the reader’s own', () => {
-    world.mirrors = { Theirs: 'space-1', Mine: 'space-2' }
-    world.kept = { Theirs: 'write', Mine: 'owner' }
-    expect(canWriteAt('Theirs/plan.md')).toBe(true)
-    expect(roleOf('Mine')).toBe('owner')
-    expect(canWriteAt('Mine/plan.md')).toBe(true)
-  })
-  test('is nothing for a paired space whose role nobody kept', () => {
-    world.mirrors = { Notes: 'space-1' }
-    expect(roleOf('Notes')).toBe(null)
-    expect(canWriteAt('Notes/plan.md')).toBe(false)
-    expect(canWriteAt('Notes')).toBe(false)
-  })
   test('and the write gate says it does not know, not that the space is shared to read, and knows a whole space by its root', () => {
     world.mirrors = { Notes: 'space-1', Theirs: 'space-2' }
     world.kept = { Theirs: 'read' }
@@ -420,11 +400,6 @@ describe('what may be done before the account has listed its spaces', () => {
     expect(gate.refuses('Theirs/plan.md')).toBe('read')
     expect(gate.holdsSpaceAt('Theirs')).toBe(true)
     expect(gate.holdsSpaceAt('Theirs/plan.md')).toBe(false)
-  })
-  test('leaves a folder that mirrors nothing the reader’s own', () => {
-    world.locals = ['Local']
-    expect(roleOf('Local')).toBe('owner')
-    expect(canWriteAt('Local/plan.md')).toBe(true)
   })
   test('changes once the listing comes back', async () => {
     world.mirrors = { Theirs: 'space-1', Mine: 'space-2' }
@@ -619,53 +594,47 @@ describe('the people mark on a sidebar row (lxorb/orden-issues#1924)', () => {
 describe('where a document’s words came from', () => {
   const document = (path: string | null, pasted = false, shared: string | null = null) =>
     ({ path, key: 'k1', pasted, shared }) as unknown as NoteDoc
-  test('is the reader’s own, for a note in a space nobody else is in', () => {
+  const paired = (...listed: Parameters<typeof remote> | []) => {
     world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'owner')]
-    expect(originOfDocument(document('Notes/plan.md'))).toBe('own')
-    expect(trustsHtmlIn(document('Notes/plan.md'))).toBe(true)
-  })
-  test('is the reader’s own, for a note in no space at all', () => {
-    expect(originOfDocument(document('/elsewhere/loose.md'))).toBe('own')
-    expect(originOfDocument(document(null))).toBe('own')
-  })
-  test('is the space, once somebody else is in it', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'owner', true)]
-    expect(originOfDocument(document('Notes/plan.md'))).toBe('space')
-    expect(trustsHtmlIn(document('Notes/plan.md'))).toBe(false)
-  })
-  test('is the space, for one somebody shared with the reader', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'read')]
-    expect(originOfDocument(document('Notes/plan.md'))).toBe('space')
-  })
-  test('is the space, for one file somebody shared with the reader on its own', () => {
-    expect(originOfDocument(document(null, false, 'item-1'))).toBe('space')
-    expect(trustsHtmlIn(document(null, false, 'item-1'))).toBe(false)
-  })
-  test('is a paste, once markup has been put in from outside', () => {
-    expect(originOfDocument(document('/elsewhere/loose.md', true))).toBe('paste')
-    expect(trustsHtmlIn(document('/elsewhere/loose.md', true))).toBe(false)
-  })
-  test('is a guest, for a session a link let in', () => {
-    account.guest = { id: 'g1', name: 'Someone' }
-    try {
-      expect(originOfDocument(document('/elsewhere/loose.md'))).toBe('guest')
-      expect(trustsHtmlIn(document('/elsewhere/loose.md'))).toBe(false)
-    } finally {
+    if (listed.length) account.spaces = [remote(...listed)]
+  }
+  const NOTE = document('Notes/plan.md')
+  const LOOSE = document('/elsewhere/loose.md')
+  test.each<[string, NoteDoc, ReturnType<typeof originOfDocument>, () => void]>([
+    ['the reader’s own, in a space nobody else is in', NOTE, 'own', () => paired('space-1', 'owner')],
+    ['the reader’s own, in no space', LOOSE, 'own', () => undefined],
+    ['the reader’s own, on no disk', document(null), 'own', () => undefined],
+    ['the space, once somebody else is in it', NOTE, 'space', () => paired('space-1', 'owner', true)],
+    ['the space, for one shared with the reader', NOTE, 'space', () => paired('space-1', 'read')],
+    ['the space, for one file shared with the reader', document(null, false, 'item-1'), 'space', () => undefined],
+    ['a paste, once markup was put in', document('/elsewhere/loose.md', true), 'paste', () => undefined],
+    ['a guest, where a link let one in', LOOSE, 'guest', () => (account.guest = { id: 'g1', name: 'Someone' })],
+    [
+      'the room, while somebody else is in the file',
+      NOTE,
+      'room',
+      () => {
+        paired('space-1', 'owner', true)
+        rooms.present = { k1: 1 }
+      },
+    ],
+    [
+      'the reader’s own, with a second device in an unshared space',
+      NOTE,
+      'own',
+      () => {
+        paired('space-1', 'owner')
+        rooms.present = { k1: 1 }
+      },
+    ],
+  ])('is %s', (_what, note, origin, arrange) => {
+    arrange()
+    onTestFinished(() => {
       account.guest = null
-    }
-  })
-  test('is the room, while somebody else is in the file', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'owner', true)]
-    rooms.present = { k1: 1 }
-    try {
-      expect(originOfDocument(document('Notes/plan.md'))).toBe('room')
-    } finally {
       rooms.present = {}
-    }
+    })
+    expect(originOfDocument(note)).toBe(origin)
+    expect(trustsHtmlIn(note)).toBe(origin === 'own')
   })
   test('is the space, for a note of the reader’s own shared on its own', () => {
     world.mirrors = { Notes: 'space-1' }
@@ -691,16 +660,6 @@ describe('where a document’s words came from', () => {
   test('is the reader’s own, for a folder that mirrors nothing, before any listing', () => {
     world.locals = ['Local']
     expect(reachedByOthers('Local/plan.md')).toBe(false)
-  })
-  test('is still the reader’s own with a second device in an unshared space', () => {
-    world.mirrors = { Notes: 'space-1' }
-    account.spaces = [remote('space-1', 'owner')]
-    rooms.present = { k1: 1 }
-    try {
-      expect(originOfDocument(document('Notes/plan.md'))).toBe('own')
-    } finally {
-      rooms.present = {}
-    }
   })
 })
 describe('a space somebody has left', () => {
@@ -1180,18 +1139,16 @@ describe('whether a file can be shared from here', () => {
     world.notes = { 'Notes/plan.md': 'note-1', 'Theirs/plan.md': 'note-2' }
     account.spaces = [remote('space-1', 'owner'), remote('space-2', 'write')]
   })
-  test('yes, for a file of the account own space that the account holds', () => {
-    expect(canShareItem('Notes/plan.md')).toBe(true)
-  })
-  test('no, for a file of a space somebody else owns', () => {
-    expect(canShareItem('Theirs/plan.md')).toBe(false)
-  })
-  test('no, for a file the account has never been handed: a share names an id', () => {
-    expect(canShareItem('Notes/fresh.md')).toBe(false)
-  })
-  test('yes, for a file of a space the account is an admin of', () => {
-    account.spaces = [remote('space-1', 'owner'), { ...remote('space-2', 'write', true), admin: true }]
-    expect(canShareItem('Theirs/plan.md')).toBe(true)
+  test.each([
+    ['yes, in the reader’s own space', 'Notes/plan.md', false, true],
+    ['no, in a space somebody else owns', 'Theirs/plan.md', false, false],
+    ['yes, in a space the reader is an admin of', 'Theirs/plan.md', true, true],
+    ['no, for a file the account was never handed', 'Notes/fresh.md', false, false],
+    ['no, for a file in no space', '/elsewhere/loose.md', false, false],
+    ['no, for nothing', null, false, false],
+  ] as const)('%s', (_what, path, admin, may) => {
+    account.spaces = [remote('space-1', 'owner'), { ...remote('space-2', 'write', true), admin }]
+    expect(canShareItem(path)).toBe(may)
   })
   test('never, for a web page, whose site profile stays with the one who made it (#2475)', async () => {
     world.notes = { ...world.notes, 'Notes/Docs.url': 'note-3', 'Notes/Mail.URL': 'note-4' }
@@ -1201,10 +1158,6 @@ describe('whether a file can be shared from here', () => {
     const was = share.item
     await shareThisFile('Notes/Docs.url')
     expect(share.item).toBe(was)
-  })
-  test('and no, for nothing at all', () => {
-    expect(canShareItem(null)).toBe(false)
-    expect(canShareItem('/elsewhere/loose.md')).toBe(false)
   })
 })
 describe('the files other people shared with you', () => {
