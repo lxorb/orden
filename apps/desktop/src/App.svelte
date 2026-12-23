@@ -586,7 +586,6 @@
   }
   function onKeydown(event: KeyboardEvent) {
     if (macMenuKey(event)) return
-    if (event.key === 'Escape' && overlays.escape(event)) return
     if (event.key === 'Escape' && fullscreen.hides) {
       const holder = document.activeElement
       queueMicrotask(() => {
@@ -653,12 +652,7 @@
     if (!keepsSystemMenu(event.target, platform())) event.preventDefault()
   }}
   onmousedown={onMouse}
-  onpointerdowncapture={(event: PointerEvent) => {
-    overlays.pressed(event)
-    used(event.target)
-  }}
-  onclickcapture={(event: MouseEvent) => overlays.clicked(event)}
-  onblur={() => overlays.away()}
+  onpointerdowncapture={(event: PointerEvent) => used(event.target)}
   onpointermove={() => fullscreen.stir()}
   onpointerdown={() => fullscreen.stir()}
 />
