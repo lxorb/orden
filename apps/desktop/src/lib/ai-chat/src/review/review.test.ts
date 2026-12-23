@@ -172,6 +172,9 @@ const panelOf = () => {
     fill: (_: Thread, text: string) => {
       panel.text = text
     },
+    unfill: vi.fn((_: Thread, _text: string) => {
+      panel.text = ''
+    }),
   }
   return panel
 }
@@ -426,7 +429,9 @@ describe('a local session', () => {
     expect(fake.rewound).toEqual([thread.id])
     await message(thread, 'third', [])
     await review.rewind(thread, 'third', 'conversation', panelOf())
-    await review.putBack(thread, panelOf())
+    const redoing = panelOf()
+    await review.putBack(thread, redoing)
+    expect(redoing.unfill).toHaveBeenCalledExactlyOnceWith(thread, 'third')
     await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id, thread.id, thread.id]))
   })
   test('is told of a switch to another branch', async () => {

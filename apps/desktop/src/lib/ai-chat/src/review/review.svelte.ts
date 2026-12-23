@@ -36,6 +36,7 @@ export interface ReviewPanel {
   send(text: string, thread: Thread): void
   alone(thread: Thread, work: (signal: AbortSignal) => Promise<'end'>): Promise<unknown>
   fill(thread: Thread, text: string): void
+  unfill(thread: Thread, text: string): void
   touched(thread: Thread): void
 }
 type Taken =
@@ -420,7 +421,8 @@ class Review {
         thread.turns.push(...redo.turns)
         if (redo.compaction) thread.compaction = redo.compaction
         unawaited(rewound(thread))
-        panel.fill(thread, '')
+        const [back] = redo.turns
+        if (back) panel.unfill(thread, wordsOf(back))
         panel.touched(thread)
       }
       this.redo = null
@@ -469,7 +471,7 @@ class Review {
     }
   }
   async edit(thread: Thread, turn: string, text: string, panel: ReviewPanel): Promise<void> {
-    await alone(thread, panel, async () => {
+    const done = await alone(thread, panel, async () => {
       const plan = this.plan(thread, turn)
       if (!plan) return
       this.forgetRedo()
@@ -480,13 +482,26 @@ class Review {
       if (upTo && !thread.turns.some((one) => one.id === upTo)) delete thread.compaction
       await rewound(thread)
       panel.touched(thread)
+    }).catch((error: unknown) => {
+      panel.fill(thread, text)
+      throw error
     })
-    if (thread.turns.some((one) => one.id === turn)) panel.fill(thread, text)
-    else panel.send(text, thread)
+    if (done && !thread.turns.some((one) => one.id === turn)) panel.send(text, thread)
+    else panel.fill(thread, text)
   }
 }
-async function alone(thread: Thread, panel: ReviewPanel, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
-  await panel.alone(thread, (signal) => work(signal).then(() => 'end'))
+async function alone(
+  thread: Thread,
+  panel: ReviewPanel,
+  work: (signal: AbortSignal) => Promise<void>,
+): Promise<boolean> {
+  return (
+    'end' ===
+    (await panel.alone(thread, async (signal) => {
+      if (!signal.aborted) await work(signal)
+      return 'end'
+    }))
+  )
 }
 async function rewound(thread: Thread): Promise<void> {
   const { ai } = await import('../../../ai-providers/src/api')

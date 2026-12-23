@@ -729,10 +729,12 @@ class Chat implements Panel {
     void editMessage(thread, turn, words, this)
   }
   fill(thread: Thread, text: string): void {
-    if (thread !== this.open) return
-    this.editing = null
-    this.holding = null
-    this.text = text
+    if (thread === this.open) this.editing = this.holding = null
+    if (text.trim()) this.giveBack(thread, queuedWords(text))
+  }
+  unfill(thread: Thread, text: string): void {
+    if (thread === this.open && `${this.text}\n\n`.startsWith(`${text}\n\n`))
+      this.text = this.text.slice(text.length + 2)
   }
   taken(): void {
     this.text = ''
@@ -843,13 +845,13 @@ class Chat implements Panel {
   private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): boolean {
     if (stop !== 'error' || turn || !error) return false
     if (thread === this.open) this.trouble = error
-    if (!send || send.settle) return false
-    if (thread !== this.open) {
-      this.queued = { ...this.queued, [thread.id]: [send, ...(this.queued[thread.id] ?? [])] }
-      return true
-    }
-    this.backInField(send)
-    return false
+    return !!send && !send.settle && this.giveBack(thread, send)
+  }
+  private giveBack(thread: Thread, send: Queued): boolean {
+    const away = thread !== this.open
+    if (away) this.queueFirst(thread, [{ ...send, back: true }])
+    else this.backInField(send)
+    return away
   }
   private backInField({ text, chips }: { text: string; chips: readonly Mention[] }): void {
     const now = this.text.trim()
@@ -1352,8 +1354,8 @@ class Chat implements Panel {
       stop = await work(stopper.signal)
     } catch (error) {
       if (!stopper.signal.aborted) throw error
-      stop = 'stopped'
     } finally {
+      if (stopper.signal.aborted) stop = 'stopped'
       await this.ended(thread, stopper, { stop, turn: null, usage: null }, !held, false)
     }
     return stop

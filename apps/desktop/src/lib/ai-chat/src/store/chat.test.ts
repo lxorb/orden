@@ -790,7 +790,7 @@ describe('the field while a message is changed', () => {
     const chat = await asked()
     await heldAfterAnswer(chat)
     chat.fill(chat.thread!, 'first')
-    expect([chat.holding, chat.text]).toEqual([null, 'first'])
+    expect([chat.holding, chat.text]).toEqual([null, 'first\n\nmy draft'])
     expect(chat.queue.map((one) => one.text)).toEqual(['second'])
     await settled()
     expect(sentWords()).toEqual(['first'])
