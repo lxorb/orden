@@ -7,12 +7,11 @@
   import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
   import UserRound from 'lucide/dist/esm/icons/user-round.mjs'
   import { settingsWindow, syncStore, workspaceView } from '@orden/contracts'
-  import { account, type GivenRole, type MemberRole } from '../../accounts/src/api'
-  import { MemberRows, ROLES } from '../../accounts-ui/src/api'
+  import { account } from '../../accounts/src/api'
+  import { InviteForm, LinkAccess, MemberRows } from '../../accounts-ui/src/api'
   import { spaceHolding } from '../../platform/src/api'
   import { canShareItem, share, shareThisFile, syncedIds } from '../../sharing/src/api'
   import { nameOf, shownName } from '../../platform/src/api'
-  import { Copied, Select } from '../../ui-controls/src/api'
   import Icon from './Icon.svelte'
 
   const { path }: { path: string } = $props()
@@ -24,7 +23,6 @@
   const may = $derived(!starting && canShareItem(path))
   let looked = $state(false)
   const who = $derived(looked ? share.who : null)
-  const link = $derived(who?.link ?? null)
   const subnotes = $derived(who?.subnotes ?? 0)
   const inherited = $derived(who?.inherited ?? [])
   const ROLE_WORDS: Record<string, string> = { read: 'Can view', write: 'Can edit' }
@@ -32,9 +30,7 @@
     const at = syncStore()?.pathOf(id)
     if (at) void shareThisFile(at)
   }
-  const anyone = $derived(link?.mode === 'open')
-  const said = new Copied()
-  $effect(() => () => said.stop())
+  const anyone = $derived(who?.link?.mode === 'open')
   function lookAt(note: string) {
     const here = spaceHolding(workspaceView().spaces, note)
     if (here) void share.look(here, note)
@@ -47,18 +43,6 @@
       looked = true
     })
   })
-  const ACCESS = [
-    { value: 'approval', label: 'Only people invited' },
-    { value: 'open', label: 'Anyone with the link' },
-  ]
-  function access(mode: string) {
-    void share.setLink(link?.role ?? 'read', mode === 'open' ? 'open' : 'approval')
-  }
-  async function copy() {
-    const url = await share.linkUrl()
-    if (!url) return
-    await said.copy(url, true)
-  }
 </script>
 
 {#if account.unreached}
@@ -106,36 +90,7 @@
       {/if}
     </p>
   {/if}
-  <form
-    class="orden-field compose"
-    class:bad={share.wrongAddress}
-    onsubmit={(event) => {
-      event.preventDefault()
-      void share.invite()
-    }}
-  >
-    <input
-      bind:value={share.email}
-      oninput={() => (share.wrongAddress = false)}
-      type="text"
-      inputmode="email"
-      placeholder="Add people by email"
-      aria-label="Add people by email"
-      spellcheck="false"
-      autocapitalize="off"
-      autocomplete="off"
-    />
-    <Select
-      value={share.role === 'admin' ? 'write' : share.role}
-      options={ROLES}
-      onchange={(role: string) => (share.role = role as MemberRole)}
-      label="Role"
-      plain
-    />
-    {#if share.email.trim()}
-      <button type="submit" class="invite" disabled={share.busy}>Invite</button>
-    {/if}
-  </form>
+  <InviteForm store={share} />
   <MemberRows store={share} manages />
   {#each inherited as one (one.via.id)}
     <div class="via">
@@ -159,29 +114,13 @@
   <p class="label">General access</p>
   <div class="access">
     <span class="orden-badge" class:is-on={anyone}><Icon icon={anyone ? Globe : Lock} size="md" /></span>
-    <div class="pick">
-      <Select
-        value={anyone ? 'open' : 'approval'}
-        options={ACCESS}
-        onchange={access}
-        label="General access"
-        plain
-        disabled={share.busy}
-      />
-    </div>
-    {#if anyone && link}
-      <Select
-        value={link.role}
-        options={ROLES}
-        onchange={(role: string) => void share.setLink(role as GivenRole, 'open')}
-        label="Role"
-        plain
-        disabled={share.busy}
-      />
-    {/if}
-    <button class="share-link" type="button" onclick={() => void copy()} disabled={share.busy}>
-      <Icon icon={Link} />{said.what ? 'Link copied' : 'Copy link'}
-    </button>
+    <LinkAccess store={share}>
+      {#snippet button(copy, label)}
+        <button class="share-link" type="button" onclick={copy} disabled={share.busy}>
+          <Icon icon={Link} />{label}
+        </button>
+      {/snippet}
+    </LinkAccess>
   </div>
   {#if subnotes > 0}
     <p class="subnotes">Includes {subnotes} {subnotes === 1 ? 'subnote' : 'subnotes'}</p>
@@ -266,26 +205,6 @@
     color: var(--danger);
     font-size: var(--text-sm);
   }
-  .compose {
-    padding: 3px 3px 3px var(--space-3);
-    gap: var(--space-1);
-  }
-  .compose.bad {
-    border-color: var(--danger);
-  }
-  .invite {
-    flex: none;
-    height: 26px;
-    padding: 0 10px;
-    border: none;
-    border-radius: var(--radius-row);
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    cursor: default;
-  }
   .label {
     margin: var(--space-3) 0 var(--space-1);
     color: var(--muted);
@@ -299,10 +218,8 @@
     gap: var(--space-2);
     min-height: 40px;
   }
-  .pick {
+  .access :global(.pick) {
     flex: 1;
-    min-width: 0;
-    display: flex;
   }
   .share-link {
     flex: none;

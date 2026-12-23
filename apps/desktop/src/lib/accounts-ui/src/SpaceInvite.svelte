@@ -1,111 +1,24 @@
 <script lang="ts">
   import type { share as shareStore } from '../../sharing/src/api'
-  import type { GivenRole, MemberRole } from '../../accounts/src/api'
-  import { Copied, Select } from '../../ui-controls/src/api'
-  import { ADMIN, ROLES } from './roles'
+  import InviteForm from './InviteForm.svelte'
+  import LinkAccess from './LinkAccess.svelte'
 
   const { store }: { store: typeof shareStore } = $props()
-  const link = $derived(store.who?.link ?? null)
-  const anyone = $derived(link?.mode === 'open')
-  const said = new Copied()
-  $effect(() => () => said.stop())
-  const ACCESS = [
-    { value: 'approval', label: 'Only people invited' },
-    { value: 'open', label: 'Anyone with the link' },
-  ]
-  function edited() {
-    store.wrongAddress = false
-  }
-  async function copy() {
-    const url = await store.linkUrl()
-    if (!url) return
-    await said.copy(url, true)
-  }
 </script>
 
-<div class="orden-setting invite">
-  <form
-    class="orden-field compose"
-    class:bad={store.wrongAddress}
-    onsubmit={(event) => {
-      event.preventDefault()
-      void store.invite()
-    }}
-  >
-    <input
-      bind:value={store.email}
-      disabled={store.full}
-      oninput={edited}
-      type="text"
-      inputmode="email"
-      placeholder="Add people by email"
-      aria-label="Add people by email"
-      spellcheck="false"
-      autocapitalize="off"
-      autocomplete="off"
-    />
-    <Select
-      value={store.role}
-      options={[...ROLES, ADMIN]}
-      onchange={(role: string) => (store.role = role as MemberRole)}
-      label="Role"
-      plain
-    />
-    {#if store.email.trim()}
-      <button type="submit" class="send orden-button" disabled={store.busy || store.full}>Invite</button>
-    {/if}
-  </form>
+<div class="orden-setting">
+  <InviteForm {store} />
 </div>
 <div class="orden-setting access">
   <span class="name">General access</span>
-  <Select
-    value={anyone ? 'open' : 'approval'}
-    options={ACCESS}
-    onchange={(mode: string) => void store.setLink(link?.role ?? 'read', mode === 'open' ? 'open' : 'approval')}
-    label="General access"
-    plain
-    disabled={store.busy}
-  />
-  {#if anyone && link}
-    <Select
-      value={link.role}
-      options={ROLES}
-      onchange={(role: string) => void store.setLink(role as GivenRole, 'open')}
-      label="Role"
-      plain
-      disabled={store.busy}
-    />
-  {/if}
-  <button class="share-link orden-chip" type="button" onclick={() => void copy()} disabled={store.busy}>
-    {said.what ? 'Link copied' : 'Copy link'}
-  </button>
+  <LinkAccess {store}>
+    {#snippet button(copy, label)}
+      <button class="share-link orden-chip" type="button" onclick={copy} disabled={store.busy}>{label}</button>
+    {/snippet}
+  </LinkAccess>
 </div>
 
 <style>
-  .compose {
-    flex: 1;
-    gap: var(--space-1);
-    padding: 3px 3px 3px var(--space-3);
-  }
-  :global([data-device='phone']) .compose {
-    flex-wrap: wrap;
-    height: auto;
-  }
-  :global([data-device='phone']) .compose input {
-    flex: 1 0 100%;
-    min-height: var(--touch-target);
-  }
-  .compose.bad {
-    border-color: var(--danger);
-  }
-  .send {
-    flex: none;
-    min-height: 0;
-    height: 26px;
-    padding: 0 10px;
-    border-radius: var(--radius-row);
-    font-size: var(--text-sm);
-  }
   .access {
     gap: var(--space-2);
   }
