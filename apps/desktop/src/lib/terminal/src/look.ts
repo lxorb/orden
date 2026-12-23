@@ -1,5 +1,5 @@
 import type { ITheme } from '@xterm/xterm'
-import { TERMINAL_CONTRAST, AA, hexOf, ratio, type Rgb, rgbOf } from '../../ui-controls/src/api'
+import { TERMINAL_CONTRAST, AA, hexOf, over, ratio, type Rgb, rgbOf } from '../../ui-controls/src/api'
 
 const ANSI = {
   red: '--canvas-1',
@@ -18,9 +18,6 @@ function resolver(): (value: string, fallback: string) => string {
     return context.fillStyle
   }
 }
-function mix(resolve: (value: string, fallback: string) => string, a: string, b: string, part: number) {
-  return resolve(`color-mix(in srgb, ${a} ${part}%, ${b})`, a)
-}
 function seeThrough(style: CSSStyleDeclaration): boolean {
   const said = style.getPropertyValue('--content-alpha').trim()
   return said.endsWith('%') && Number.parseFloat(said) < 100
@@ -28,10 +25,8 @@ function seeThrough(style: CSSStyleDeclaration): boolean {
 export function terminalContrast(root: Element = document.documentElement): number {
   return seeThrough(getComputedStyle(root)) ? TERMINAL_CONTRAST : 4.5
 }
-function clear(colour: string): string {
-  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(opaque(colour).slice(at, at + 2), 16))
-  return `rgba(${String(r)}, ${String(g)}, ${String(b)}, 0)`
-}
+const VIOLET: Rgb = [124, 107, 245]
+const clear = (colour: string) => `rgba(${(rgbOf(colour) ?? VIOLET).join(', ')}, 0)`
 export function terminalGround(theme: ITheme): string | null {
   const ground = theme.background?.trim()
   if (!ground || /,\s*0(\.0*)?\)$/.test(ground) || ground === 'transparent') return null
@@ -65,14 +60,9 @@ export interface TerminalTokens {
 }
 const HUE_FLOOR = AA
 const QUIET_FLOOR = 3
-const mixed = ([r, g, b]: Rgb, [r0, g0, b0]: Rgb, part: number): Rgb => [
-  r * part + r0 * (1 - part),
-  g * part + g0 * (1 - part),
-  b * part + b0 * (1 - part),
-]
 function legible(colour: Rgb, ground: Rgb, ink: Rgb, floor: number): Rgb {
   for (let part = 1; part > 0; part -= 0.05) {
-    const one = mixed(colour, ink, part)
+    const one = over(colour, part, ink)
     if (ratio(one, ground) >= floor) return one
   }
   return ink
@@ -88,9 +78,9 @@ export function terminalPalette(tokens: TerminalTokens): ITheme {
   const out: Record<string, string> = {}
   for (const [name, said] of Object.entries(tokens.hues)) {
     const hue = legible(read(said, ink), ground, ink, HUE_FLOOR)
-    let bright = legible(mixed(hue, strong, 0.75), ground, strong, HUE_FLOOR)
+    let bright = legible(over(hue, 0.75, strong), ground, strong, HUE_FLOOR)
     for (let push = 0.6; ratio(bright, hue) < 1.15 && push > 0; push -= 0.15)
-      bright = legible(mixed(hue, strong, push), ground, strong, HUE_FLOOR)
+      bright = legible(over(hue, push, strong), ground, strong, HUE_FLOOR)
     out[name] = hexOf(hue)
     out[brightOf(name)] = hexOf(bright)
   }
@@ -165,33 +155,23 @@ export function terminalTheme(root: Element = document.documentElement, fixed = 
     own,
   })
   const paper = palette.background ?? background
+  const selected = palette.selectionBackground ?? accent
   return {
     ...palette,
     background: seeThrough(style) ? clear(paper) : paper,
-    selectionInactiveBackground: mix(resolve, palette.selectionBackground ?? accent, paper, 60),
+    selectionInactiveBackground: resolve(`color-mix(in srgb, ${selected} 60%, ${paper})`, selected),
     scrollbarSliderBackground: token('--scrollbar', muted),
     scrollbarSliderHoverBackground: token('--scrollbar-hover', muted),
     scrollbarSliderActiveBackground: token('--scrollbar-hover', muted),
   }
 }
-export function findColours(root: Element = document.documentElement): {
-  match: string
-  here: string
-} {
+export function findColours(root: Element = document.documentElement): { match: string; here: string } {
   const style = getComputedStyle(root)
   const resolve = resolver()
-  const background = resolve(style.getPropertyValue('--bg'), '#0e1013')
-  const accent = resolve(style.getPropertyValue('--accent'), '#7c6bf5')
-  return { match: opaque(mix(resolve, accent, background, 30)), here: opaque(accent) }
-}
-function opaque(colour: string): string {
-  if (/^#[0-9a-f]{6}$/i.test(colour)) return colour
-  const parts = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(colour)
-  if (!parts) return '#7c6bf5'
-  return `#${parts
-    .slice(1, 4)
-    .map((one) => Number(one).toString(16).padStart(2, '0'))
-    .join('')}`
+  const token = (name: string, fallback: string) => rgbOf(resolve(style.getPropertyValue(name), fallback))
+  const here = token('--accent', '#7c6bf5') ?? VIOLET
+  const ground = token('--bg', '#0e1013') ?? [14, 16, 19]
+  return { match: hexOf(over(here, 0.3, ground)), here: hexOf(here) }
 }
 export function monospace(root: Element = document.documentElement): string {
   return (
