@@ -1,6 +1,7 @@
-import { type AgentScope, type AgentTool, refusedArguments, withoutNulls } from '@orden/contracts'
-import table from './tools.json'
+import { type AgentScope, type AgentTool, refusedArguments, TODO_TOOLS, withoutNulls } from '@orden/contracts'
+import own from './tools.json'
 
+const table = { ...own, ...TODO_TOOLS }
 type Table = typeof table
 export type ToolName = keyof Table
 export type WindowVerb = { [Name in ToolName]: Table[Name] extends { scope: unknown } ? Name : never }[ToolName]

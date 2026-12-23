@@ -17,6 +17,7 @@ import {
   type TodoTimes,
 } from '@orden/bases'
 import { linkContext } from '@orden/bases/links'
+import { TODO_TOOLS } from '@orden/contracts'
 import { PROTECTED, shutFor, objectIn, type Shut, type Env, type Note } from '../../../sync-server/src/api'
 import {
   baseRowsOf,
@@ -43,53 +44,14 @@ import {
 import { type InboxChange, inboxFits, inboxStamp, mergedInbox, newer } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { askedSpace, HIDDEN, hiddenPath, marked, putNote, type Space, spaceSource, wordsAt } from './tools'
-import { boolean, clearable, integer, object, string, strings, tool } from './tool'
+import { object, string, tool } from './tool'
 import type { TokenRow } from './tokens'
 import { zoneOf } from './zone'
 
 const MOST_READ = 2000
 export const TASK_TOOLS = [
-  tool(
-    'list_tasks',
-    "The account's todos, open ones unless `done` is true; `label` narrows to one label. Each todo's `id` is what update_task takes.",
-    { label: string, done: boolean, limit: integer },
-  ),
-  tool(
-    'add_task',
-    'Add a todo: `title`, and optionally `description`, `labels`, `start` and `deadline` as YYYY-MM-DD, `startTime` and `deadlineTime` on those days as HH:MM, `priority` 0 (none) to 3 (high), `repeat` as a rule like "every month on the 1st" or "every! 10 days" to count from when it is done.',
-    {
-      title: string,
-      description: string,
-      labels: strings,
-      start: string,
-      startTime: string,
-      deadline: string,
-      deadlineTime: string,
-      priority: integer,
-      repeat: string,
-    },
-    ['title'],
-  ),
-  tool(
-    'update_task',
-    'Change one todo by its `id`: `done`, `title`, `description`, `labels` (sets the list), `addLabels`/`removeLabels` (keep other labels, also ones added since you read it; applied after `labels`, adds last), `start`, `deadline` (`""` takes a day off), `startTime`, `deadlineTime` as HH:MM (`""` takes a time off), `priority` 0 to 3, `repeat` (`""` stops it repeating). A repeating todo marked done moves to its next dates, and a done copy is kept; pass the `deadline` (or `start`) you read as `occurrence`: then a tick for a date it no longer has is refused, so do not tick it again. `null` takes off a day, a time or `repeat`, and leaves any other argument as it was. A repeating todo without a date is named by an empty `occurrence`.',
-    {
-      id: string,
-      done: boolean,
-      title: string,
-      description: string,
-      labels: strings,
-      addLabels: strings,
-      removeLabels: strings,
-      occurrence: string,
-      start: clearable,
-      startTime: clearable,
-      deadline: clearable,
-      deadlineTime: clearable,
-      priority: integer,
-      repeat: clearable,
-    },
-    ['id'],
+  ...Object.entries(TODO_TOOLS).map(([name, { description, inputSchema }]) =>
+    tool(name, description, inputSchema.properties, 'required' in inputSchema ? inputSchema.required : []),
   ),
   tool(
     'query_base',

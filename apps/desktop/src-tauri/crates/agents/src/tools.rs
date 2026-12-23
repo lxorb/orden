@@ -6,7 +6,10 @@ use serde_json::Value;
 
 use crate::grants::Scope;
 
-const TABLE: &str = include_str!("../../../../src/lib/agent-protocol/src/tools.json");
+const TABLES: [&str; 2] = [
+    include_str!("../../../../src/lib/agent-protocol/src/tools.json"),
+    include_str!("../../../../../../packages/contracts/src/todo-tools.json"),
+];
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnsweredBy {
     #[default]
@@ -29,13 +32,16 @@ pub struct Tool {
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub annotations: Value,
 }
-fn read(table: &str) -> serde_json::Result<Vec<Tool>> {
-    let rows: BTreeMap<String, Tool> = serde_json::from_str(table)?;
+fn read(tables: &[&str]) -> serde_json::Result<Vec<Tool>> {
+    let mut rows = BTreeMap::<String, Tool>::new();
+    for table in tables {
+        rows.append(&mut serde_json::from_str(table)?);
+    }
     Ok(rows.into_iter().map(|(name, row)| Tool { name, ..row }).collect())
 }
 pub fn table() -> &'static [Tool] {
     static READ: OnceLock<Vec<Tool>> = OnceLock::new();
-    READ.get_or_init(|| read(TABLE).unwrap_or_default())
+    READ.get_or_init(|| read(&TABLES).unwrap_or_default())
 }
 pub fn find(name: &str) -> Option<&'static Tool> {
     table().iter().find(|tool| tool.name == name)
@@ -48,8 +54,9 @@ mod tests {
 
     #[test]
     fn the_table_reads_whole_and_the_crate_answers_exactly_the_rows_without_a_scope() {
-        let rows = read(TABLE).expect("tools.json reads");
-        assert_eq!(rows.len(), TABLE.matches("\"inputSchema\":").count(), "a name is there twice");
+        let rows = read(&TABLES).expect("the tables read");
+        let written = TABLES.concat().matches("\"inputSchema\":").count();
+        assert_eq!(rows.len(), written, "a name is there twice");
         let own: BTreeSet<&str> = rows
             .iter()
             .filter(|tool| tool.by == AnsweredBy::Crate)
@@ -65,7 +72,7 @@ mod tests {
     #[test]
     fn a_scope_nobody_knows_is_never_read_as_none() {
         let row = |scope: &str| {
-            read(&format!(r#"{{"x":{{{scope}"description":"","inputSchema":{{}}}}}}"#))
+            read(&[&format!(r#"{{"x":{{{scope}"description":"","inputSchema":{{}}}}}}"#)])
                 .map(|rows| rows[0].by)
                 .ok()
         };
