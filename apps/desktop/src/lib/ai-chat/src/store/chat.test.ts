@@ -1434,23 +1434,24 @@ describe('an answer on its way', () => {
       ])
     })
   })
-  test('is written with the thread’s own mode and model, not a one-shot send’s', async () => {
+  test('is written with the thread’s own mode and model, not a one-shot send’s, and a mode chosen meanwhile stays', async () => {
     const chat = await opened()
     const { newThread, readThread } = await import('../chat/threads')
     const thread = newThread('work', 'p', 'm', 'auto', 'approve')
     const model: Turn = { id: 'answer', role: 'model', at: 2, parts: [] }
-    const engaged: ((event: EngineEvent) => void)[] = []
+    const engaged: (() => void)[] = []
     engine.send.mockImplementation(
       (one: Thread, draft: Draft, on: (event: EngineEvent) => void) =>
-        new Promise<void>(() => {
+        new Promise<void>((resolve) => {
           const you: Turn = { id: 'message', role: 'you', at: 1, parts: [], draft }
           one.turns.push(you, model)
           on({ type: 'turn', turn: you })
           on({ type: 'turn', turn: model })
-          engaged.push(on)
+          engaged.push(resolve)
         }),
     )
-    void chat.turn(thread, 'Review this', { mode: 'auto', model: 'other', effort: 'high' })
+    chat.adopt(thread, true)
+    const ended = chat.turn(thread, 'Review this', { mode: 'auto', model: 'other', effort: 'high' })
     await waitFor(() => expect(engaged).toHaveLength(1))
     await waitFor(async () => {
       const again = await readThread('work', thread.id)
@@ -1458,6 +1459,12 @@ describe('an answer on its way', () => {
       expect(again).toMatchObject({ mode: 'approve', model: 'm', effort: 'auto' })
     })
     expect(thread).toMatchObject({ mode: 'auto', model: 'other', effort: 'high' })
+    chat.setMode('plan')
+    expect(await readThread('work', thread.id)).toMatchObject({ mode: 'plan', model: 'm' })
+    engaged[0]?.()
+    await ended
+    expect(thread).toMatchObject({ mode: 'plan', model: 'm', effort: 'auto' })
+    expect(thread).not.toHaveProperty('own')
   })
   test('is written again while nothing arrives, so another window knows it is alive', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })

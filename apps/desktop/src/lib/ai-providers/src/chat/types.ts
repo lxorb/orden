@@ -129,7 +129,7 @@ export interface Thread {
   answered?: number
   seen?: number
   answering?: string
-  own?: Pick<Thread, 'mode' | 'model' | 'effort'>
+  own?: Partial<Pick<Thread, 'mode' | 'model' | 'effort'>>
   elsewhere?: boolean
   provider: string
   model: string

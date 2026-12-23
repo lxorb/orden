@@ -35,6 +35,7 @@ import {
   keepOwed,
   keepThread,
   latestThread,
+  lend,
   listEveryThread,
   type Listed,
   newThread,
@@ -44,8 +45,10 @@ import {
   otherWindowWrote,
   owedThread,
   paid,
+  putFields,
   sayStopped,
   storedThread,
+  takeBack,
   unclaimAnswer,
   writeThread,
 } from '../chat/threads'
@@ -800,9 +803,7 @@ class Chat implements Panel {
     const stop = () => stopper.abort()
     once?.signal?.addEventListener('abort', stop)
     if (once?.signal?.aborted) stop()
-    const before = { mode: thread.mode, model: thread.model, effort: thread.effort }
-    if (once) thread.own = before
-    Object.assign(thread, {
+    lend(thread, {
       ...(once?.mode ? { mode: once.mode } : {}),
       ...(once?.model ? { model: once.model } : {}),
       ...(once?.effort ? { effort: once.effort } : {}),
@@ -824,8 +825,7 @@ class Chat implements Panel {
       ended = failed(message(error, 'The model did not answer.'))
     } finally {
       once?.signal?.removeEventListener('abort', stop)
-      if (once) Object.assign(thread, before)
-      if (once) delete thread.own
+      takeBack(thread)
       const onward = !stopper.signal.aborted
       await this.finish(thread, onward, onward ? ended.stop : 'stopped', onward)
     }
@@ -1197,7 +1197,7 @@ class Chat implements Panel {
     const thread = this.open
     rememberMode(mode)
     if (!thread) return
-    thread.mode = mode
+    putFields(thread, { mode })
     this.changedHead(thread)
   }
   nextMode(): void {
@@ -1252,11 +1252,9 @@ class Chat implements Panel {
     if (!thread) return
     const changed = thread.provider !== provider
     if (changed) this.closeSession(thread)
-    thread.provider = provider
-    thread.model = model
     rememberModel(provider, model)
     const info = this.models[provider]?.find((one) => one.id === model)
-    thread.effort = within(effortFor(provider, model), info?.efforts ?? ['auto'])
+    putFields(thread, { provider, model, effort: within(effortFor(provider, model), info?.efforts ?? ['auto']) })
     if (changed) thread.usage = noUsage(info?.window ?? null)
     else if (info) thread.usage = { ...thread.usage, window: info.window ?? thread.usage.window }
     if (!info?.fast) delete thread.fast
@@ -1280,7 +1278,7 @@ class Chat implements Panel {
     const model = this.model
     if (!thread || !model) return
     const level = effort === 'next' ? nextEffort(thread.effort, model.efforts) : within(effort, model.efforts)
-    thread.effort = level
+    putFields(thread, { effort: level })
     rememberEffort(thread.provider, thread.model, level)
     this.changedHead(thread)
   }

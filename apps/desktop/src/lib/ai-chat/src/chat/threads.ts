@@ -103,8 +103,7 @@ export function branchThread(thread: Thread, upTo: string, title?: string): Thre
   delete copy.goal
   delete (copy as Thread & { helpers?: string[] }).helpers
   delete copy.parent
-  Object.assign(copy, copy.own)
-  delete copy.own
+  takeBack(copy)
   delete copy.answering
   delete copy.elsewhere
   const now = Date.now()
@@ -302,11 +301,21 @@ interface Asked {
   done: Promise<void>
 }
 const asked = new Map<string, Asked>()
-function putFields(thread: Thread, fields: Fields): void {
+export function putFields(thread: Thread, fields: Fields): void {
   for (const [name, value] of Object.entries(fields)) {
+    if (thread.own) Reflect.deleteProperty(thread.own, name)
     if (value === null) Reflect.deleteProperty(thread, name)
     else Object.assign(thread, { [name]: value })
   }
+}
+export function lend(thread: Thread, fields: NonNullable<Thread['own']>): void {
+  const names = Object.keys(fields) as (keyof typeof fields)[]
+  thread.own = Object.fromEntries(names.map((name) => [name, thread[name]]))
+  Object.assign(thread, fields)
+}
+export function takeBack(thread: Thread): void {
+  Object.assign(thread, thread.own)
+  delete thread.own
 }
 function askFields({ id, space }: Thread, fields: Fields): void {
   let one = asked.get(id)
