@@ -21,7 +21,7 @@ export interface Segment {
   label: string
   disabled?: boolean
 }
-export type { PairField, SwatchOption }
+export type { PairField }
 export type Field = Common &
   (
     | SettingControl
