@@ -2665,6 +2665,9 @@ describe('a chat not written yet', () => {
     chat.send('What do herons eat?')
     await waitFor(() => expect(chat.busy).toBe(false))
     await waitFor(() => expect(says(chat.thread)).toContain('Herons fish.'))
+    chat.send('And egrets?')
+    await waitFor(() => expect(says(chat.thread)).toContain('And egrets?'))
+    await waitFor(() => expect(chat.busy).toBe(false))
     fromWindowB('thread-written', { id: thread.id })
     await settled()
     expect(says(chat.thread)).toContain('Herons fish.')
@@ -2673,6 +2676,8 @@ describe('a chat not written yet', () => {
     kept.get('work')?.set(thread.id, { head: older?.head, body: JSON.stringify(newer) })
     fromWindowB('thread-written', { id: thread.id })
     await waitFor(() => expect(says(chat.thread)).toContain('from B'))
+    await settled()
+    expect(chat.queue.map((one) => one.text)).toEqual(['What do herons eat?', 'And egrets?'])
   })
   test('whose delete was refused keeps the answer that ended meanwhile', async () => {
     const chat = await asked()
