@@ -28,8 +28,8 @@ test('an option renamed in the filters only comparisons of the renamed property 
   const numbered = readBase(`filters: 'prio == 1 || [1, 2].contains(size) || prio == "1"'`)
   expect(renamedGroup(numbered, 'prio', '1', '4').filters).toBe('prio == 4 || [1, 2].contains(size) || prio == "4"')
   expect(renamedGroup(numbered, 'prio', '1', 'low').filters).toMatch(/^prio == "low" /)
-  const minus = readBase('filters: prio == -1 || [-1, 2].contains(prio)')
-  expect(renamedGroup(minus, 'prio', '-1', '3').filters).toBe('prio == 3 || [3, 2].contains(prio)')
+  const minus = readBase('filters: prio == -1 || [-1, 2].contains(prio) || prio == -(1)')
+  expect(renamedGroup(minus, 'prio', '-1', '3').filters).toBe('prio == 3 || [3, 2].contains(prio) || prio == -(1)')
 })
 test('a change made to a list on the screen lands on the thing that was shown, wherever the file holds it now', () => {
   const sort = (property: string) => ({ property, direction: 'ASC' as const })
@@ -64,14 +64,15 @@ views:
   const before = readBase(said('formula.Pages', 'formula.Pages', 'Pages'))
   const after = readBase(said('formula.Two times', 'formula["Two times"]', 'Two times'))
   expect(renameFormula(before, 'Pages', 'Two times').base).toEqual(after)
-  const written = readBase(
-    'formulas: { A: "1", A-2: "2" }\nviews: [{ type: table, order: [\'formula["A"]\', formula.A + 1, formula.A-2] }]',
-  )
-  expect(renameFormula(written, 'A', 'B').base.views[0]?.order).toEqual([
-    'formula["B"]',
-    'formula.B + 1',
-    'formula.A-2',
-  ])
+  const written = readBase(`formulas: { A: '1', A-2: '2' }
+views:
+  - type: table
+    order: ['formula["A"]', formula.A + 1, formula.A-2]
+    orden: { order: { x: [notes/formula.A.md] } }
+`)
+  const [view] = renameFormula(written, 'A', 'B').base.views
+  expect(view?.order).toEqual(['formula["B"]', 'formula.B + 1', 'formula.A-2'])
+  expect(view?.orden.order).toEqual({ x: ['notes/formula.A.md'] })
 })
 test('a formula that gets a name in use keeps what is called so already', () => {
   const taken = readBase(`formulas: { A: '(formula).B', B: '2' }
