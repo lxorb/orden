@@ -1,11 +1,4 @@
-import {
-  EditorSelection,
-  type EditorState,
-  type Extension,
-  type Range,
-  StateEffect,
-  StateField,
-} from '@codemirror/state'
+import { EditorSelection, type EditorState, type Extension, StateEffect, StateField } from '@codemirror/state'
 import {
   BlockType,
   Decoration,
@@ -33,55 +26,33 @@ interface Present {
   marks: DecorationSet
 }
 const nobody: Present = { peers: [], agents: [], marks: Decoration.none }
-function marksFor(state: EditorState, peers: readonly Peer[], agents: readonly Peer[]): DecorationSet {
-  const length = state.doc.length
-  const marks: Range<Decoration>[] = []
-  for (const peer of [...peers, ...agents]) {
-    const head = Math.min(Math.max(0, peer.head), length)
-    const anchor = Math.min(Math.max(0, peer.anchor), length)
-    if (head !== anchor) {
-      marks.push(
-        Decoration.mark({
-          class: 'cm-orden-caret-range',
-          attributes: { style: `--peer: ${peer.colour}` },
-        }).range(Math.min(anchor, head), Math.max(anchor, head)),
-      )
-    }
-  }
-  return Decoration.set(marks, true)
-}
+const marksFor = ({ peers, agents }: Present): DecorationSet =>
+  Decoration.set(
+    [...peers, ...agents]
+      .filter(({ head, anchor }) => head !== anchor)
+      .map(({ head, anchor, colour }) =>
+        Decoration.mark({ class: 'cm-orden-caret-range', attributes: { style: `--peer: ${colour}` } }).range(
+          Math.min(anchor, head),
+          Math.max(anchor, head),
+        ),
+      ),
+    true,
+  )
+const putAt = (peers: readonly Peer[], place: (at: number) => number): Peer[] =>
+  peers.map((peer) => ({ ...peer, head: place(peer.head), anchor: place(peer.anchor) }))
 const present = StateField.define<Present>({
   create: () => nobody,
-  update: (held, transaction) => {
+  update: (held, { changes, docChanged, effects, newDoc }) => {
     let told = held
-    const within = (at: number, length: number) => Math.max(0, Math.min(at, length))
-    const before = transaction.startState.doc.length
-    const moved = (peers: readonly Peer[]) =>
-      peers.map((peer) => ({
-        ...peer,
-        head: transaction.changes.mapPos(within(peer.head, before), 1),
-        anchor: transaction.changes.mapPos(within(peer.anchor, before), 1),
-      }))
-    const placed = (peers: readonly Peer[]) => {
-      const length = transaction.state.doc.length
-      return peers.map((peer) => ({
-        ...peer,
-        head: within(peer.head, length),
-        anchor: within(peer.anchor, length),
-      }))
-    }
-    if (transaction.docChanged && (held.peers.length || held.agents.length)) {
-      told = {
-        peers: moved(held.peers),
-        agents: moved(held.agents),
-        marks: held.marks.map(transaction.changes),
-      }
-    }
-    for (const effect of transaction.effects) {
-      if (effect.is(setPeers)) told = { ...told, peers: placed(effect.value) }
-      else if (effect.is(setAgents)) told = { ...told, agents: placed(effect.value) }
+    const moved = (at: number) => changes.mapPos(at, 1)
+    const within = (at: number) => Math.max(0, Math.min(at, newDoc.length))
+    if (docChanged && (held.peers.length || held.agents.length))
+      told = { peers: putAt(held.peers, moved), agents: putAt(held.agents, moved), marks: held.marks.map(changes) }
+    for (const effect of effects) {
+      if (effect.is(setPeers)) told = { ...told, peers: putAt(effect.value, within) }
+      else if (effect.is(setAgents)) told = { ...told, agents: putAt(effect.value, within) }
       else continue
-      told = { ...told, marks: marksFor(transaction.state, told.peers, told.agents) }
+      told = { ...told, marks: marksFor(told) }
     }
     return told
   },
@@ -95,15 +66,8 @@ export interface Shown {
 export function caretsAt(state: EditorState): Shown[] {
   const held = state.field(present, false)
   if (!held) return []
-  const length = state.doc.length
-  const agents = new Set(held.agents)
-  return [...held.peers, ...held.agents]
-    .map((peer) => ({
-      peer,
-      head: Math.min(Math.max(0, peer.head), length),
-      passing: agents.has(peer),
-    }))
-    .sort((one, two) => one.head - two.head)
+  const shown = (passing: boolean) => (peer: Peer) => ({ peer, head: peer.head, passing })
+  return [...held.peers.map(shown(false)), ...held.agents.map(shown(true))].sort((one, two) => one.head - two.head)
 }
 export type Side = 'above' | 'below'
 export function sideFor(room: boolean, above: boolean, below: boolean): Side {
@@ -123,77 +87,63 @@ export function inkOn(colour: string): string {
 }
 const NAME_TALL = 16
 const NAME_GAP = 4
+interface Drawn {
+  id: number
+  name: string
+  colour: string
+  face: string | undefined
+  passing: boolean
+  head: number
+  left: number
+  top: number
+  tall: number
+  side: Side
+  shift: number
+}
 class CaretMarker implements LayerMarker {
-  constructor(
-    readonly key: number,
-    readonly name: string,
-    readonly colour: string,
-    readonly face: string | undefined,
-    readonly passing: boolean,
-    readonly head: number,
-    readonly left: number,
-    readonly top: number,
-    readonly tall: number,
-    readonly side: Side,
-    readonly shift: number,
-  ) {}
+  constructor(readonly drawn: Drawn) {}
+  private same(other: CaretMarker, of = Object.keys(this.drawn) as (keyof Drawn)[]): boolean {
+    return of.every((key) => other.drawn[key] === this.drawn[key])
+  }
   eq(other: CaretMarker): boolean {
-    return (
-      other.key === this.key &&
-      other.name === this.name &&
-      other.colour === this.colour &&
-      other.face === this.face &&
-      other.passing === this.passing &&
-      other.head === this.head &&
-      other.left === this.left &&
-      other.top === this.top &&
-      other.tall === this.tall &&
-      other.side === this.side &&
-      other.shift === this.shift
-    )
+    return this.same(other)
   }
   draw(): HTMLElement {
+    const { name, face: picture, passing } = this.drawn
     const caret = document.createElement('div')
     caret.className = 'cm-orden-caret'
-    if (this.passing) caret.classList.add('is-passing')
+    if (passing) caret.classList.add('is-passing')
     const tag = caret.appendChild(document.createElement('span'))
     tag.className = 'cm-orden-caret-name'
-    if (this.face) {
+    if (picture) {
       const face = tag.appendChild(document.createElement('img'))
       face.className = 'cm-orden-caret-face'
       face.alt = ''
       face.draggable = false
       face.onerror = () => face.remove()
-      face.src = this.face
+      face.src = picture
     }
-    tag.append(this.name)
+    tag.append(name)
     this.place(caret)
     return caret
   }
   update(dom: HTMLElement, was: CaretMarker): boolean {
-    if (
-      !(was instanceof CaretMarker) ||
-      was.key !== this.key ||
-      was.name !== this.name ||
-      was.face !== this.face ||
-      was.passing !== this.passing ||
-      (this.passing && was.head !== this.head)
-    ) {
+    if (!this.same(was, ['id', 'name', 'face', 'passing', ...(this.drawn.passing ? (['head'] as const) : [])]))
       return false
-    }
     this.place(dom)
     return true
   }
   private place(caret: HTMLElement) {
-    caret.style.left = `${this.left}px`
-    caret.style.top = `${this.top}px`
-    caret.style.height = `${this.tall}px`
-    caret.style.setProperty('--peer', this.colour)
-    caret.style.setProperty('--peer-ink', inkOn(this.colour))
-    caret.classList.toggle('is-below', this.side === 'below')
-    caret.classList.toggle('is-shifted', this.shift < 0)
+    const { left, top, tall, colour, side, shift } = this.drawn
+    caret.style.left = `${left}px`
+    caret.style.top = `${top}px`
+    caret.style.height = `${tall}px`
+    caret.style.setProperty('--peer', colour)
+    caret.style.setProperty('--peer-ink', inkOn(colour))
+    caret.classList.toggle('is-below', side === 'below')
+    caret.classList.toggle('is-shifted', shift < 0)
     const tag = caret.firstElementChild as HTMLElement | null
-    if (tag) tag.style.left = `${this.shift}px`
+    if (tag) tag.style.left = `${shift}px`
   }
 }
 let ruler: CanvasRenderingContext2D | null | undefined
@@ -257,19 +207,19 @@ function caretMarkers(view: EditorView): CaretMarker[] {
       crowded(view, from, to, top + tall + NAME_TALL / 2),
     )
     markers.push(
-      new CaretMarker(
-        peer.id,
-        peer.name,
-        peer.colour,
-        peer.face,
+      new CaretMarker({
+        id: peer.id,
+        name: peer.name,
+        colour: peer.colour,
+        face: peer.face,
         passing,
         head,
-        Math.round(at.left - base.left),
-        Math.round(top - base.top),
-        Math.round(tall),
+        left: Math.round(at.left - base.left),
+        top: Math.round(top - base.top),
+        tall: Math.round(tall),
         side,
-        Math.round(shift),
-      ),
+        shift: Math.round(shift),
+      }),
     )
   }
   return markers
@@ -409,11 +359,10 @@ function heldCarets(): Extension {
             const dom = view.dom.getBoundingClientRect()
             const top = Math.max(box.top, 0)
             const bottom = Math.min(box.bottom, window.innerHeight)
-            const length = view.state.doc.length
             const sides = outOfSight(
               people,
               (at) => {
-                const line = view.lineBlockAt(Math.min(Math.max(0, at), length))
+                const line = view.lineBlockAt(at)
                 return {
                   top: view.documentTop + line.top,
                   bottom: view.documentTop + line.bottom,
@@ -435,8 +384,7 @@ function heldCarets(): Extension {
           const one = peersOf(this.view.state).find((peer) => String(peer.id) === id)
           if (!one) return
           event.preventDefault()
-          const at = Math.min(Math.max(0, one.head), this.view.state.doc.length)
-          this.view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'center' }) })
+          this.view.dispatch({ effects: EditorView.scrollIntoView(one.head, { y: 'center' }) })
         }
         private readonly keep = (event: MouseEvent) => event.preventDefault()
         constructor(private readonly view: EditorView) {

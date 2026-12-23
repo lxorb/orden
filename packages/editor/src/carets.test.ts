@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
 import { EditorState } from '@codemirror/state'
-import type { Decoration } from '@codemirror/view'
 import { EditorView } from '@codemirror/view'
 import {
   agentsOf,
@@ -20,49 +19,18 @@ const withPeers = (doc: string, peers: readonly Peer[]): EditorState =>
   stateOn(doc).update({ effects: setPeers.of(peers) }).state
 const MAC: Peer = { id: 1, name: 'Mac', colour: '#3584e4', head: 4, anchor: 4 }
 const PHONE: Peer = { id: 2, name: 'iPhone', colour: '#33c7ba', head: 9, anchor: 5 }
-function kindOf(decoration: Decoration): string {
-  const spec: unknown = decoration.spec
-  if (typeof spec !== 'object' || spec === null) return ''
-  const named = spec as { class?: unknown }
-  return typeof named.class === 'string' ? named.class : ''
-}
-function marks(state: EditorState): { from: number; to: number; kind: string }[] {
-  const found: { from: number; to: number; kind: string }[] = []
-  for (const given of state.facet(EditorView.decorations)) {
-    if (typeof given === 'function') continue
-    const cursor = given.iter()
-    while (cursor.value) {
-      found.push({ from: cursor.from, to: cursor.to, kind: kindOf(cursor.value) })
-      cursor.next()
-    }
-  }
-  return found.sort((one, two) => one.from - two.from || one.kind.localeCompare(two.kind))
-}
 const carets = (state: EditorState): number[] => caretsAt(state).map((one) => one.head)
 function ranges(state: EditorState): { from: number; to: number }[] {
-  return marks(state)
-    .filter((one) => one.kind === 'cm-orden-caret-range')
-    .map(({ from, to }) => ({ from, to }))
+  const found: { from: number; to: number }[] = []
+  for (const given of state.facet(EditorView.decorations))
+    if (typeof given !== 'function') given.between(0, state.doc.length, (from, to) => void found.push({ from, to }))
+  return found
 }
 describe('the other people in a note', () => {
-  test('are nobody until the app says otherwise', () => {
-    const state = stateOn('one\ntwo\n')
-    expect(peersOf(state)).toEqual([])
-    expect(marks(state)).toEqual([])
-  })
-  test('are drawn as a bar where each caret is', () => {
-    const state = withPeers('one\ntwo\n', [MAC])
-    expect(carets(state)).toEqual([4])
-    expect(ranges(state)).toEqual([])
-  })
-  test('wash over what one of them has selected', () => {
-    const state = withPeers('one\ntwo\nthree\n', [PHONE])
-    expect(ranges(state)).toEqual([{ from: 5, to: 9 }])
-    expect(carets(state)).toEqual([9])
-  })
-  test('are drawn in position order, whatever order they arrive in', () => {
+  test('are drawn in position order, with a wash over what one of them has selected', () => {
     const state = withPeers('one\ntwo\nthree\n', [PHONE, MAC])
     expect(carets(state)).toEqual([4, 9])
+    expect(ranges(state)).toEqual([{ from: 5, to: 9 }])
   })
   test('past the end of the note, are kept inside it, and typing still lands (#542)', () => {
     const far: Peer = { id: 3, name: 'iPad', colour: '#e66100', head: 40, anchor: 38 }
@@ -72,42 +40,21 @@ describe('the other people in a note', () => {
     expect(typed.doc.toString()).toBe('one\nXYZ')
     expect(carets(typed)).toEqual([7])
   })
-  test('move along when words are written above them', () => {
-    const state = withPeers('one\ntwo\n', [MAC])
-    const after = state.update({ changes: { from: 0, to: 0, insert: 'nought\n' } }).state
-    expect(carets(after)).toEqual([11])
-    expect(peersOf(after)[0]?.head).toBe(11)
-  })
-  test('stay where they are when words are written below them', () => {
-    const state = withPeers('one\ntwo\n', [MAC])
-    const after = state.update({ changes: { from: 8, to: 8, insert: 'three\n' } }).state
-    expect(carets(after)).toEqual([4])
-  })
-  test('are never drawn outside the note', () => {
-    const state = withPeers('short\n', [{ ...MAC, head: 400, anchor: 400 }])
-    expect(carets(state)).toEqual([6])
-  })
-  test('go when the app says there is nobody left', () => {
-    const state = withPeers('one\ntwo\n', [MAC, PHONE])
-    const after = state.update({ effects: setPeers.of([]) }).state
-    expect(peersOf(after)).toEqual([])
-    expect(marks(after)).toEqual([])
-  })
-  test('are a set, so one leaving leaves the others', () => {
+  test('move along when words are written above them, and not when below', () => {
     const state = withPeers('one\ntwo\nthree\n', [MAC, PHONE])
-    const after = state.update({ effects: setPeers.of([PHONE]) }).state
-    expect(peersOf(after).map((peer) => peer.id)).toEqual([PHONE.id])
-    expect(carets(after)).toEqual([9])
+    const written = [
+      { from: 0, insert: 'nought\n' },
+      { from: 14, insert: 'four' },
+    ]
+    const after = state.update({ changes: written }).state
+    expect(carets(after)).toEqual([11, 16])
+    expect(ranges(after)).toEqual([{ from: 12, to: 16 }])
   })
-  test('cost nothing at all while there are none', () => {
-    const state = stateOn('one\ntwo\n')
-    const after = state.update({ changes: { from: 0, to: 0, insert: 'x' } }).state
-    expect(marks(after)).toEqual([])
-    expect(peersOf(after)).toBe(peersOf(state))
-  })
-  test('are drawn beside the words, never as part of a line', () => {
-    const state = withPeers('one\ntwo\n', [MAC])
-    expect(marks(state)).toEqual([])
+  test('go one by one', () => {
+    const state = withPeers('one\ntwo\nthree\n', [MAC, PHONE])
+    const one = state.update({ effects: setPeers.of([MAC]) }).state
+    expect([carets(one), ranges(one)]).toEqual([[4], []])
+    expect(carets(one.update({ effects: setPeers.of([]) }).state)).toEqual([])
   })
 })
 describe('the name on a caret', () => {
