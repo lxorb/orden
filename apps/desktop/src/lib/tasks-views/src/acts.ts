@@ -45,7 +45,7 @@ export async function tickTodos(shown: Shown, seen: readonly Todo[], done: boole
   if (!done || !acted.length) return
   undoToast.offer('done', () => Promise.all(acted.map((one) => patchTodo(one.id, { done: false }))))
 }
-export async function patchTodos(ids: readonly string[], patch: TodoPatch): Promise<void> {
+export async function patchTodos(ids: readonly string[], patch: TodoChange): Promise<void> {
   await Promise.all(ids.map((id) => patchTodo(id, patch)))
 }
 export async function removeTodo(id: string): Promise<void> {

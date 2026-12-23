@@ -12,10 +12,18 @@ import Target from 'lucide/dist/esm/icons/target.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import type { IconNode } from 'lucide'
 import { keyHint, keyPressed } from '@orden/contracts'
-import { dayAfter, dueOn, PRIORITIES, PRIORITY_NAMES, type Todo, type TodoPatch } from '../../tasks-model/src/api'
+import {
+  dayAfter,
+  dueOn,
+  labelsChanged,
+  PRIORITIES,
+  PRIORITY_NAMES,
+  type Todo,
+  type TodoChange,
+} from '../../tasks-model/src/api'
 import { Selection } from '../../tree/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
-import { patchTodo, patchTodos, removeTodos, tickTodos } from './acts'
+import { patchTodos, removeTodos, tickTodos } from './acts'
 import type { Shown } from './shown.svelte'
 
 export interface RowsHost {
@@ -87,12 +95,11 @@ export class TodoRows {
     const many = going.length > 1
     const chosen = this.drawn(going)
     const done = !chosen.every((one) => one.done)
-    const set = (patch: TodoPatch) => () => void patchTodos(going, patch)
+    const set = (patch: TodoChange) => () => void patchTodos(going, patch)
     const { today } = this.host.shown
     const { now } = this.host.shown.filter
-    const move = (key: 'start' | 'deadline', day: string | null) => () => {
-      for (const one of chosen) void patchTodo(one.id, key === 'start' ? { start: day } : dueOn(one, day, now))
-    }
+    const move = (key: 'start' | 'deadline', day: string | null) =>
+      set((held) => (key === 'start' ? { start: day } : dueOn(held, day, now)))
     const days = (key: 'start' | 'deadline') => (): Promise<MenuEntry[]> =>
       Promise.resolve(
         DAYS.map(([label, ahead, icon]) => ({
@@ -120,7 +127,16 @@ export class TodoRows {
         run: () => undefined,
         more: () =>
           Promise.resolve([
-            ...this.host.shown.labels.map((label) => ({ label, icon: Tag, run: set({ labels: [label] }) })),
+            ...this.host.shown.labels.map((label) => {
+              const checked = chosen.every((one) => one.labels.includes(label))
+              const change = checked ? { remove: [label] } : { add: [label] }
+              return {
+                label,
+                icon: Tag,
+                checked,
+                run: set(({ labels }) => ({ labels: labelsChanged(labels, change) })),
+              }
+            }),
             { label: 'No label', icon: CircleOff, run: set({ labels: [] }) },
           ]),
       },
