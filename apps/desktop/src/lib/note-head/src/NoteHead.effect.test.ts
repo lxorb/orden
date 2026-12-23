@@ -187,13 +187,17 @@ describe('a dropdown opened inside the Share popover', () => {
 })
 
 describe('the Share popover says plainly what is possible', () => {
-  test('in a space that is not synced, and stays open', async () => {
-    world.remote = null
-    await draw()
+  test.each<[string, string, () => void, string?]>([
+    ['in a space that is not synced', 'Turn on sync to share', () => (world.remote = null)],
+    ['for a note that has not synced yet', 'This note has not synced yet', () => undefined, `${ROOT}/Fresh.md`],
+    ['to a member who cannot share', 'Only the owner and admins can share', () => owner('write')],
+  ])('%s, stays open and does not ask the server', async (_where, says, given, path) => {
+    given()
+    await draw(path)
     await press()
-    expect(popover()?.textContent).toContain('Turn on sync to share')
+    expect(popover()?.textContent).toContain(says)
     await settle()
-    expect(popover()?.textContent).toContain('Turn on sync to share')
+    expect(popover()?.textContent).toContain(says)
     expect(world.asked).toEqual([])
   })
   test('while sync is still starting, instead of asking to turn it on', async () => {
@@ -203,20 +207,6 @@ describe('the Share popover says plainly what is possible', () => {
     await press()
     expect(popover()?.textContent).toContain('Checking sync')
     expect(popover()?.textContent).not.toContain('Turn on sync')
-  })
-  test('for a note that has not synced yet', async () => {
-    await draw(`${ROOT}/Fresh.md`)
-    await press()
-    expect(popover()?.textContent).toContain('This note has not synced yet')
-    expect(world.asked).toEqual([])
-  })
-  test('to a member who cannot share, without asking the server', async () => {
-    owner('write')
-    await draw()
-    await press()
-    expect(popover()?.textContent).toContain('Only the owner and admins can share')
-    await settle()
-    expect(world.asked).toEqual([])
   })
 })
 

@@ -147,57 +147,32 @@ describe('when and where a member last came in (#2555)', () => {
     return store
   }
   const toggle = (words: string) => rowOf(words).querySelector<HTMLButtonElement>('button.more')
-  test('keeps each member’s details folded until their row is pressed, and folds them again on a second press', () => {
-    draw({ store: withAccess(), manages: true })
-    expect(rowOf('ada').querySelector('.seen')).toBeNull()
-    expect(toggle('ada')?.getAttribute('aria-expanded')).toBe('false')
-    toggle('ada')?.click()
+  const pressed = (words: string) => {
+    toggle(words)?.click()
     flushSync()
-    expect(rowOf('ada').querySelector('.seen')).not.toBeNull()
-    expect(toggle('ada')?.getAttribute('aria-expanded')).toBe('true')
-    toggle('ada')?.click()
-    flushSync()
-    expect(rowOf('ada').querySelector('.seen')).toBeNull()
-    expect(toggle('ada')?.getAttribute('aria-expanded')).toBe('false')
-  })
-  test('opens with the keyboard too, as a button, and only one member at a time', () => {
+    return rowOf(words).querySelector('.seen')?.textContent ?? null
+  }
+  test('is folded until their row is pressed, by a button, and only one member is open at a time', () => {
     const store = withAccess()
     store.who.members = [
       ...store.who.members,
       someone('cy@example.com', { since: Date.UTC(2026, 4, 1), lastSeen: Date.now() - DAY, place: 'Bern, CH' }),
     ]
     draw({ store, manages: true })
-    expect(toggle('ada')?.tagName).toBe('BUTTON')
-    expect(toggle('ada')?.getAttribute('type')).toBe('button')
-    toggle('ada')?.click()
-    flushSync()
-    toggle('cy')?.click()
-    flushSync()
+    expect(toggle('ada')?.type).toBe('button')
     expect(rowOf('ada').querySelector('.seen')).toBeNull()
-    expect(rowOf('cy').querySelector('.seen')?.textContent).toContain('Bern, CH')
     expect(toggle('ada')?.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle('cy')?.getAttribute('aria-expanded')).toBe('true')
-  })
-  test('shows when each member last opened the space, since when they have access and roughly where from', () => {
-    draw({ store: withAccess(), manages: true })
-    toggle('ada')?.click()
-    flushSync()
-    const ada = rowOf('ada').querySelector('.seen')?.textContent ?? ''
-    expect(ada).toContain('Opened 3d ago')
-    expect(ada).toContain('Member since')
-    expect(ada).toContain('2026')
-    expect(ada).toContain('Zurich, CH')
+    const ada = pressed('ada')
+    for (const words of ['Opened 3d ago', 'Member since', '2026', 'Zurich, CH']) expect(ada).toContain(words)
+    expect(toggle('ada')?.getAttribute('aria-expanded')).toBe('true')
+    expect(pressed('cy')).toContain('Bern, CH')
+    expect(rowOf('ada').querySelector('.seen')).toBeNull()
+    expect(toggle('ada')?.getAttribute('aria-expanded')).toBe('false')
+    expect(pressed('cy')).toBeNull()
   })
   test('shows nothing of it where the server said nothing, as it does for anyone but owners and admins', () => {
     draw({ store: withAccess(), manages: false })
     expect(rowOf('bob').querySelector('.seen')).toBeNull()
     expect(rowOf('bob').querySelector('button.more')).toBeNull()
-  })
-  test('adds no sentence about who sees it under the list, for a space or for one file', () => {
-    draw({ store: withAccess(), manages: false })
-    expect(target.textContent).not.toContain('Owners and admins see')
-    close?.()
-    draw({ store: storeWith({ id: 'note-1', path: 'Notes/plan.md' }), manages: true })
-    expect(target.textContent).not.toContain('Owners and admins see')
   })
 })

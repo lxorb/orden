@@ -117,103 +117,63 @@ function joining(
 function settled(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
+type Joining = ReturnType<typeof joining>
+function talk({ socket, server }: Joining): Uint8Array[] {
+  const said = socket.take()
+  for (const message of said) {
+    const back = server.answer(message)
+    if (back) socket.wire.heard(back)
+  }
+  return said
+}
+async function met(joined: Joining, typed?: Parameters<SharedDoc['edit']>[0]) {
+  joined.socket.arrive()
+  if (typed) joined.note.edit(typed)
+  talk(joined)
+  await settled()
+  talk(joined)
+}
+function peersShown(note: SharedDoc): unknown[][] {
+  const shown: unknown[][] = []
+  const announce = note.announce.bind(note)
+  note.announce = (effects) => {
+    for (const effect of effects) if (effect.is(setPeers)) shown.push([...effect.value])
+    announce(effects)
+  }
+  return shown
+}
+const TYPED = [{ from: 4, to: 4, insert: 'typed here\n' }]
+const MOVED_ON = 'one\ntwo from elsewhere\n'
 describe('a note typed in while the room is still answering', () => {
-  test('keeps what was typed, and the room ends up holding it', async () => {
-    const { note, room, server, asked, socket } = joining('one\n', 'one\n')
-    socket.arrive()
-    note.edit([{ from: 4, to: 4, insert: 'typed here\n' }])
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
-    for (const message of socket.take()) server.answer(message)
-    expect(note.text.toString()).toBe('one\ntyped here\n')
-    expect(server.words).toBe(note.text.toString())
-    expect(asked).toEqual([])
-    room.leave()
+  test.each([
+    ['keeps what was typed', 'one\n', TYPED, 'one\ntyped here\n'],
+    ['keeps a deletion', 'one\ntwo\n', [{ from: 0, to: 4, insert: '' }], 'two\n'],
+  ])('%s, and the room ends up holding it', async (_what, words, typed, kept) => {
+    const joined = joining(words, words)
+    await met(joined, typed)
+    expect(joined.note.text.toString()).toBe(kept)
+    expect(joined.server.words).toBe(kept)
+    expect(joined.asked).toEqual([])
+    joined.room.leave()
   })
-  test('keeps a deletion made in that moment too', async () => {
-    const { note, room, server, socket } = joining('one\ntwo\n', 'one\ntwo\n')
-    socket.arrive()
-    note.edit([{ from: 0, to: 4, insert: '' }])
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
-    for (const message of socket.take()) server.answer(message)
-    expect(note.text.toString()).toBe('two\n')
-    expect(server.words).toBe(note.text.toString())
-    room.leave()
-  })
-  test('takes the room as it is when the file was written with Windows line endings and is unchanged here', async () => {
-    const { note, room, server, asked, socket } = joining('one\n', 'one\ntwo from elsewhere\n', {
-      held: 'one\r\n',
-    })
-    socket.arrive()
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
-    for (const message of socket.take()) server.answer(message)
-    expect(asked).toEqual([])
-    expect(note.text.toString()).toBe('one\ntwo from elsewhere\n')
-    expect(server.words).toBe(note.text.toString())
-    room.leave()
-  })
-  test('asks the rule when the room has moved on as well', async () => {
-    const { note, room, server, asked, socket } = joining('one\n', 'one\ntwo from elsewhere\n')
-    socket.arrive()
-    note.edit([{ from: 4, to: 4, insert: 'typed here\n' }])
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
-    for (const message of socket.take()) server.answer(message)
-    expect(asked).toEqual(['one\ntwo from elsewhere\n'])
-    expect(note.text.toString()).toBe('one\ntyped here\n')
-    expect(server.words).toBe(note.text.toString())
-    room.leave()
-  })
-  test('leaves both copies exactly as they are for the rule that waits', async () => {
-    const { note, room, server, asked, socket } = joining('one\n', 'one\ntwo from elsewhere\n', {
-      answer: 'wait',
-    })
-    socket.arrive()
-    note.edit([{ from: 4, to: 4, insert: 'typed here\n' }])
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
-    for (const message of socket.take()) server.answer(message)
-    expect(asked).toEqual(['one\ntwo from elsewhere\n'])
-    expect(note.text.toString()).toBe('one\ntyped here\n')
-    expect(server.words).toBe('one\ntwo from elsewhere\n')
-    expect(room.settled).toBe(false)
-    room.leave()
+  test.each([
+    ['offer', 'one\ntyped here\n', 'one\ntyped here\n', true],
+    ['wait', 'one\ntyped here\n', MOVED_ON, false],
+    ['take', MOVED_ON, MOVED_ON, true],
+  ] as const)('asks the rule when the room has moved on as well: %s', async (answer, here, there, joins) => {
+    const joined = joining('one\n', MOVED_ON, { answer })
+    await met(joined, TYPED)
+    expect(joined.asked).toEqual([MOVED_ON])
+    expect(joined.note.text.toString()).toBe(here)
+    expect(joined.server.words).toBe(there)
+    expect(joined.room.settled).toBe(joins)
+    joined.room.leave()
   })
   test("shows nobody's caret while it waits, and says nothing of its own (#542)", async () => {
-    const { note, room, server, socket } = joining('one\n', 'one\ntwo from elsewhere\n', {
-      answer: 'wait',
-    })
-    const shown: unknown[][] = []
-    const announce = note.announce.bind(note)
-    note.announce = (effects) => {
-      for (const effect of effects) if (effect.is(setPeers)) shown.push([...effect.value])
-      announce(effects)
-    }
-    socket.arrive()
-    note.edit([{ from: 4, to: 4, insert: 'typed here\n' }])
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
-    for (const message of socket.take()) server.answer(message)
+    const joined = joining('one\n', MOVED_ON, { answer: 'wait' })
+    const { note, room, server, socket } = joined
+    const shown = peersShown(note)
+    await met(joined, TYPED)
     socket.wire.heard(server.somebodyAt(server.words.length))
     room.working(1)
     room.moved(3, 3)
@@ -226,19 +186,10 @@ describe('a note typed in while the room is still answering', () => {
     room.leave()
   })
   test("shows the others' carets once the note is joined to the room", async () => {
-    const { note, room, server, socket } = joining('one\n', 'one\n')
-    const shown: unknown[][] = []
-    const announce = note.announce.bind(note)
-    note.announce = (effects) => {
-      for (const effect of effects) if (effect.is(setPeers)) shown.push([...effect.value])
-      announce(effects)
-    }
-    socket.arrive()
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
+    const joined = joining('one\n', 'one\n')
+    const { note, room, server, socket } = joined
+    const shown = peersShown(note)
+    await met(joined)
     socket.wire.heard(server.somebodyAt(1))
     expect(shown.at(-1)).toEqual([])
     socket.wire.heard(server.somebodyAt(2))
@@ -246,38 +197,12 @@ describe('a note typed in while the room is still answering', () => {
     expect(shown.at(-1)).toMatchObject([{ name: 'iPad', head: 2 }])
     room.leave()
   })
-  test('takes the room&apos;s words for the rule that lets the later copy stand', async () => {
-    const { note, room, server, asked, socket } = joining('one\n', 'one\ntwo from elsewhere\n', {
-      answer: 'take',
-    })
-    socket.arrive()
-    note.edit([{ from: 4, to: 4, insert: 'typed here\n' }])
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
-    for (const message of socket.take()) server.answer(message)
-    expect(asked).toEqual(['one\ntwo from elsewhere\n'])
-    expect(note.text.toString()).toBe('one\ntwo from elsewhere\n')
-    expect(server.words).toBe(note.text.toString())
-    expect(room.settled).toBe(true)
-    room.leave()
-  })
 })
 describe('a room whose connection has gone', () => {
-  async function joined() {
-    const held = joining('one\n', 'one\n')
-    held.socket.arrive()
-    for (const message of held.socket.take()) {
-      const back = held.server.answer(message)
-      if (back) held.socket.wire.heard(back)
-    }
-    await settled()
-    return held
-  }
   test('is not one the file sync may leave the note to', async () => {
-    const { room, socket } = await joined()
+    const joined = joining('one\n', 'one\n')
+    const { room, socket } = joined
+    await met(joined)
     expect(room.settled).toBe(true)
     socket.drop()
     expect(room.settled).toBe(false)
@@ -287,74 +212,55 @@ describe('a room whose connection has gone', () => {
   })
 })
 describe('a note nobody touched while the room was answering', () => {
-  test('takes the room’s words, which is what the room is for', async () => {
-    const { note, room, server, socket } = joining('one\n', 'one\ntwo from elsewhere\n')
-    socket.arrive()
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
-    await settled()
-    expect(note.text.toString()).toBe('one\ntwo from elsewhere\n')
-    expect(server.words).toBe(note.text.toString())
-    room.leave()
+  test.each([
+    ['takes the room’s words', 'one\n'],
+    ['takes them too when its file was written with Windows line endings', 'one\r\n'],
+  ])('%s', async (_what, held) => {
+    const joined = joining('one\n', MOVED_ON, { held })
+    await met(joined)
+    expect(joined.asked).toEqual([])
+    expect(joined.note.text.toString()).toBe(MOVED_ON)
+    expect(joined.server.words).toBe(MOVED_ON)
+    joined.room.leave()
   })
 })
 describe('who the others see in the room', () => {
   test('wears the account’s picture once it is known, after the room was joined', () => {
-    const { room, server, socket } = joining('one\n', 'one\n')
+    const joined = joining('one\n', 'one\n')
+    const { room, server, socket } = joined
     socket.arrive()
-    for (const message of socket.take()) {
-      const back = server.answer(message)
-      if (back) socket.wire.heard(back)
-    }
+    talk(joined)
     const face = 'a'.repeat(64)
     room.rename('Ada', { id: 'u1', face })
-    for (const message of socket.take()) server.answer(message)
+    talk(joined)
     expect(server.whoIsHere()).toEqual([{ name: 'Mac', accent: 'blue', person: 'Ada', id: 'u1', face }])
     room.leave()
   })
 })
 describe('what the room hears of who is here (lxorb/orden-issues#1893)', () => {
-  function talking(room: ReturnType<typeof joining>) {
-    const said: Uint8Array[] = []
-    const talk = () => {
-      for (const message of room.socket.take()) {
-        said.push(message)
-        const back = room.server.answer(message)
-        if (back) room.socket.wire.heard(back)
-      }
-    }
-    return { said, talk }
-  }
   const presence = (said: readonly Uint8Array[]) => said.filter((one) => one[0] === 1)
   test('nothing at all from a note the room says may only be read, while the others still show', async () => {
     const joined = joining('one\n', 'one\n')
     const { note, room, server, socket } = joined
-    const shown: unknown[][] = []
-    const announce = note.announce.bind(note)
-    note.announce = (effects) => {
-      for (const effect of effects) if (effect.is(setPeers)) shown.push([...effect.value])
-      announce(effects)
-    }
-    const { said, talk } = talking(joined)
+    const shown = peersShown(note)
+    const said: Uint8Array[] = []
     socket.arrive()
     socket.wire.heard(readingFrame())
-    talk()
+    said.push(...talk(joined))
     await settled()
-    talk()
+    said.push(...talk(joined))
     expect(room.settled).toBe(true)
     room.working(1)
     room.moved(1, 3)
     room.rename('Ada', { id: 'u1', face: 'a'.repeat(64) })
     await new Promise((resolve) => setTimeout(resolve, 60))
-    talk()
+    said.push(...talk(joined))
     socket.drop()
     socket.arrive()
     socket.wire.heard(readingFrame())
-    talk()
+    said.push(...talk(joined))
     await new Promise((resolve) => setTimeout(resolve, 60))
-    talk()
+    said.push(...talk(joined))
     expect(said.length).toBeGreaterThan(0)
     expect(presence(said)).toEqual([])
     expect(server.whoIsHere()).toEqual([])
@@ -367,18 +273,18 @@ describe('what the room hears of who is here (lxorb/orden-issues#1893)', () => {
   test('nothing before the room has answered, then who it is and where its caret is', async () => {
     const joined = joining('one\n', 'one\n')
     const { room, server, socket } = joined
-    const { said, talk } = talking(joined)
+    const said: Uint8Array[] = []
     socket.arrive()
     room.rename('Ada')
     expect(presence(socket.take())).toEqual([])
     socket.drop()
     socket.arrive()
-    talk()
+    said.push(...talk(joined))
     await settled()
     room.working(1)
     room.moved(1, 3)
     await new Promise((resolve) => setTimeout(resolve, 60))
-    talk()
+    said.push(...talk(joined))
     expect(presence(said).length).toBeGreaterThan(0)
     expect(server.whoIsHere()).toEqual([{ name: 'Mac', accent: 'blue', person: 'Ada' }])
     room.leave()

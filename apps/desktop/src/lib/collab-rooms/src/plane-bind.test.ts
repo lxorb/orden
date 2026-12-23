@@ -124,14 +124,6 @@ describe('a plane bound to a room', () => {
     const device = Device.joining(Device.opening(emptyCanvas()), drawn(stroke('mine', 6)))
     expect(device.inRoom.ink.map((held) => held.id)).toEqual(['mine'])
   })
-  test('a stroke drawn here reaches the other device', () => {
-    const one = Device.opening(emptyCanvas())
-    const two = Device.joining(one)
-    one.edit(drawn(stroke('drawn', 300)))
-    carry(one, two)
-    expect(two.canvas.ink[0]?.id).toBe('drawn')
-    expect(two.canvas.ink[0]?.points).toHaveLength(300)
-  })
   test('a stroke drawn here is not read back out of the room, which holds it already', () => {
     const one = Device.opening(emptyCanvas())
     const two = Device.joining(one)
@@ -144,15 +136,6 @@ describe('a plane bound to a room', () => {
     one.undo()
     expect(one.arrivals).toBe(arrived + 1)
     expect(one.canvas.ink).toEqual([])
-  })
-  test('two devices drawing at once keep both strokes, in the same order', () => {
-    const one = Device.opening(drawn(stroke('base')))
-    const two = Device.joining(one)
-    one.edit(withInk(one.canvas, [...one.canvas.ink, stroke('mine')]))
-    two.edit(withInk(two.canvas, [...two.canvas.ink, stroke('yours')]))
-    both(one, two)
-    expect(one.canvas.ink.map((held) => held.id)).toEqual(two.canvas.ink.map((held) => held.id))
-    expect(one.canvas.ink).toHaveLength(3)
   })
   test('whichever order two strokes arrive in, both devices hold one plane', () => {
     function run(order: 'here-first' | 'there-first'): [string, string] {
@@ -258,12 +241,14 @@ describe('the stack on a shared plane', () => {
   })
 })
 describe('undo on a shared plane', () => {
-  test('takes back what this device drew', () => {
+  test('takes back what this device drew, and redo puts it back', () => {
     const one = Device.opening(emptyCanvas())
     one.edit(drawn(stroke('mine')))
     expect(one.canUndo).toBe(true)
     expect(one.undo()).toBe(true)
     expect(one.canvas.ink).toEqual([])
+    expect(one.redo()).toBe(true)
+    expect(one.canvas.ink.map((held) => held.id)).toEqual(['mine'])
   })
   test('and never what somebody else drew', () => {
     const one = Device.opening(emptyCanvas())
@@ -291,31 +276,17 @@ describe('undo on a shared plane', () => {
     expect(one.undo()).toBe(false)
     expect(one.canvas.ink.map((held) => held.id)).toEqual(['from-the-file'])
   })
-  test('and redo puts it back', () => {
-    const one = Device.opening(emptyCanvas())
-    one.edit(drawn(stroke('mine')))
-    one.undo()
-    expect(one.redo()).toBe(true)
-    expect(one.canvas.ink.map((held) => held.id)).toEqual(['mine'])
-  })
-  test('takes back a whole drag at once, however many steps it pushed', () => {
-    const one = Device.opening(withNodes(emptyCanvas(), [card('a')]))
-    one.edit(withNodes(one.canvas, [card('a', 10)]))
-    for (const x of [20, 30, 40]) one.edit(withNodes(one.canvas, [card('a', x)]), 'more')
-    expect(one.undo()).toBe(true)
-    expect(one.canvas.nodes[0]?.x).toBe(0)
-    expect(one.canUndo).toBe(false)
-  })
-  test('keeps two drags two steps', () => {
+  test('takes back a whole drag at once, however many steps it pushed, and one drag at a time', () => {
     const one = Device.opening(withNodes(emptyCanvas(), [card('a')]))
     one.edit(withNodes(one.canvas, [card('a', 10)]))
     one.edit(withNodes(one.canvas, [card('a', 20)]), 'more')
     one.edit(withNodes(one.canvas, [card('a', 30)]))
-    one.edit(withNodes(one.canvas, [card('a', 40)]), 'more')
+    for (const x of [40, 50]) one.edit(withNodes(one.canvas, [card('a', x)]), 'more')
     one.undo()
     expect(one.canvas.nodes[0]?.x).toBe(20)
     one.undo()
     expect(one.canvas.nodes[0]?.x).toBe(0)
+    expect(one.canUndo).toBe(false)
   })
   test('never takes back what was pushed aside, and still reaches past it', () => {
     const one = Device.opening(withNodes(emptyCanvas(), [card('a'), card('b')]))

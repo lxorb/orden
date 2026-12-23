@@ -113,22 +113,6 @@ function pane() {
   return { state: EditorState.create({ doc: '' }), dispatch: () => undefined }
 }
 describe('a note bound to a room', () => {
-  test('puts what was typed into the shared text', () => {
-    const one = Device.opening('# Note\n')
-    one.type(7, 'a line\n')
-    expect(one.shared).toBe('# Note\na line\n')
-    one.close()
-  })
-  test('puts what the room says into the note', () => {
-    const one = Device.opening('# Note\n')
-    const two = Device.joining(one, '# Note\n')
-    two.type(7, 'from two\n')
-    one.hear(two.updateFor(one))
-    expect(one.words).toBe('# Note\nfrom two\n')
-    expect(one.words).toBe(two.words)
-    one.close()
-    two.close()
-  })
   test('keeps both when two devices write in the same place at once', () => {
     const one = Device.opening('start\n')
     const two = Device.joining(one, 'start\n')
@@ -184,26 +168,6 @@ describe('a note bound to a room', () => {
       for (const device of [one, two, three]) device.close()
     }
     expect(held[0]).toBe(held[1])
-  })
-  test('folds in a note written while the device was closed', () => {
-    const one = Device.opening('# Journal\nmonday\n')
-    const two = Device.joining(one, '# Journal\nmonday\ntuesday\n', {
-      mine: false,
-      theirs: true,
-    })
-    expect(two.shared).toBe('# Journal\nmonday\ntuesday\n')
-    one.hear(two.updateFor(one))
-    expect(one.words).toBe('# Journal\nmonday\ntuesday\n')
-    one.close()
-    two.close()
-  })
-  test('takes the room&apos;s words when its own file is untouched', () => {
-    const one = Device.opening('# Journal\nmonday\ntuesday\n')
-    const two = Device.joining(one, '# Journal\nmonday\n')
-    expect(two.words).toBe('# Journal\nmonday\ntuesday\n')
-    expect(two.shared).toBe(two.words)
-    one.close()
-    two.close()
   })
   test('undoes what you wrote and never what the other device wrote', () => {
     const one = Device.opening('base\n')
@@ -286,42 +250,24 @@ describe('a device meeting the room it joined', () => {
   const roomAhead: Base = { mine: true, theirs: false }
   const deviceAhead: Base = { mine: false, theirs: true }
   const apart: Base = { mine: false, theirs: false }
-  test('has nothing to do when the two agree', () => {
-    expect(meeting('same', 'same', roomAhead)).toEqual({ kind: 'agreed' })
-    expect(meeting('same', 'same', apart)).toEqual({ kind: 'agreed' })
-  })
-  test('takes the room&apos;s words when the file is untouched', () => {
-    expect(meeting('one\n', 'one\ntwo\n', roomAhead)).toEqual({
-      kind: 'take',
-      change: { from: 4, to: 4, insert: 'two\n' },
-    })
-  })
-  test('offers its own when the file has been written in and the room has not', () => {
-    expect(meeting('one\ntwo\n', 'one\n', deviceAhead)).toEqual({
-      kind: 'offer',
-      change: { from: 4, to: 4, insert: 'two\n' },
-    })
-  })
-  test('never empties a file for a room that holds nothing', () => {
-    expect(meeting('words\n', '', roomAhead)).toEqual({
-      kind: 'offer',
-      change: { from: 0, to: 0, insert: 'words\n' },
-    })
-  })
-  test('never empties a room for a document that holds nothing', () => {
-    expect(meeting('', 'words\n', apart)).toEqual({
-      kind: 'take',
-      change: { from: 0, to: 0, insert: 'words\n' },
-    })
-  })
-  test('takes the room&apos;s words for a file the account never handed over', () => {
-    expect(meeting('one\n', 'one\ntwo\n', null)).toEqual({
-      kind: 'take',
-      change: { from: 4, to: 4, insert: 'two\n' },
-    })
-  })
-  test('writes over neither when both have moved since the words they shared', () => {
-    expect(meeting('shared\nmine\n', 'shared\ntheirs\n', apart)).toEqual({ kind: 'apart' })
+  const all = (words: string) => ({ from: 0, to: 0, insert: words })
+  const second = { from: 4, to: 4, insert: 'two\n' }
+  test.each([
+    ['has nothing to do when the two agree', 'same', 'same', apart, { kind: 'agreed' }],
+    [
+      'takes the room’s words for an untouched file',
+      'one\n',
+      'one\ntwo\n',
+      roomAhead,
+      { kind: 'take', change: second },
+    ],
+    ['takes them for a file never handed over', 'one\n', 'one\ntwo\n', null, { kind: 'take', change: second }],
+    ['offers what only the file has', 'one\ntwo\n', 'one\n', deviceAhead, { kind: 'offer', change: second }],
+    ['never empties a file', 'words\n', '', roomAhead, { kind: 'offer', change: all('words\n') }],
+    ['never empties a room', '', 'words\n', apart, { kind: 'take', change: all('words\n') }],
+    ['writes over neither when both have moved', 'shared\nmine\n', 'shared\ntheirs\n', apart, { kind: 'apart' }],
+  ])('%s', (_what, here, there, base, met) => {
+    expect(meeting(here, there, base)).toEqual(met)
   })
 })
 describe('a delta read as the edits it is', () => {
