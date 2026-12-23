@@ -75,8 +75,9 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     draining = true
     try {
       while (queue.length && !stopped) {
-        const batch = queue.splice(0, BATCH)
+        const heard = Math.min(queue.length, BATCH)
         await how.told?.()
+        const batch = queue.splice(0, heard)
         for (const one of batch) await one.run().catch(() => undefined)
         how.changed(batch.some((one) => one.tree))
         await new Promise((resolve) => setTimeout(resolve, 0))
@@ -271,7 +272,7 @@ export async function scanned(how: Watching, root: string): Promise<void> {
     if (one.unlisted && !one.dir) {
       if (entry) await engine.foreign(one.path)
     } else if (!entry) {
-      if (await engine.isNews(one.path)) await made(engine, space, one.path, one.dir)
+      await came(engine, one.path, one.dir)
     } else if ((entry.mtime !== one.mtime || entry.size !== one.size) && !one.dir) {
       await engine.foreign(one.path)
       await engine.stamped(one.path, one.mtime, one.size)

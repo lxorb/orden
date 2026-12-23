@@ -10,10 +10,13 @@ vi.mock('../../platform/src/tauri', async (original) => ({
   isDesktop: true,
   isNative: true,
 }))
-const disk = vi.hoisted(() => ({ heard: (_news: SpaceNews): void => undefined }))
+const disk = vi.hoisted(() => ({
+  heard: (_news: SpaceNews): void => undefined,
+  listed: (): Promise<unknown[]> => Promise.resolve([]),
+}))
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
-  scanSpace: () => Promise.resolve([]),
+  scanSpace: () => disk.listed(),
   watchSpaces: (_roots: string[], heard: (news: SpaceNews) => void) => {
     disk.heard = heard
     return Promise.resolve()
@@ -54,12 +57,13 @@ const note = { kind: 'file', root: '/s' } as const
 test('what another window does to a note keeps its id, however early the disk is heard of (lxorb/orden-issues#2670)', async () => {
   const store = new MemoryStore('device-a')
   opening.store = () => store.open()
-  opening.world = () => testWorld(files)
+  opening.world = () => testWorld(files, { rootIdentity: () => Promise.resolve('disk') })
   account.user = { id: 'a', email: 'a@example.com' } as never
   await runner.start()
   const { engine } = runner
   if (!engine) throw new Error('the window did not take the engine')
   engine.core.addSpace('s1', '/s', 'owner')
+  Object.assign(engine.core.spaces.get('s1') ?? {}, { rootId: 'disk' })
   engine.core.firstDone('s1')
   await engine.core.commit()
   await files.typed('/s/Plan.md', 'words')
@@ -100,4 +104,26 @@ test('a note to be one with other devices’ is that still when another window m
       ?.outbox.flatMap(({ record }) => (record.t === 'op' && record.op.t === 'create' ? [record.op] : []))
     expect(makes?.find((one) => one.id === id)?.mergeable).toEqual({ text: '' })
   })
+})
+test('a folder another window renames while the space is looked at does not come back under its old name', async () => {
+  await files.mkdir('/s/Old')
+  const id = await runner.engine?.created('/s/Old', true)
+  let looked = (): void => undefined
+  const looking = new Promise<void>((started) => {
+    disk.listed = async () => {
+      started()
+      await new Promise<void>((done) => (looked = done))
+      return [{ path: '/s/Old', dir: true, size: 0, mtime: 1, id: null }]
+    }
+  })
+  disk.heard({ root: '/s', changes: [], scan: true, gone: false })
+  await looking
+  await second.doer({ op: 'moved', from: '/s/Old', to: '/s/New', kind: 'folder', root: '/s' }, async () => {
+    await files.move('/s/Old', '/s/New')
+    looked()
+  })
+  await hears()
+  await vi.waitFor(() => expect(runner.engine?.entryAt('/s/New')?.id).toBe(id))
+  await hears()
+  expect(runner.engine?.entryAt('/s/Old')).toBeNull()
 })
