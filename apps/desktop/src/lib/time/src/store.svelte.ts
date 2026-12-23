@@ -1,7 +1,7 @@
 import { accentIdFor } from '../../theme/src/api'
 import { sayNotice, turned, unawaited, unlike } from '@orden/contracts'
 import { log, oneAtATime, sentQuiet } from '../../platform/src/api'
-import { lastUsedOf } from './counted'
+import { lastUsedOf, ruleKey } from './counted'
 import { openTimeDisk, type TimeDisk } from './disk'
 import { exchange, type TimeServer } from './exchange'
 import { carried, type Key, Ledger, type Row } from './ledger'
@@ -169,7 +169,7 @@ export class TimeStore {
   private shown(): void {
     this.activities = this.ledger.read('activity', activityOf).sort(byOrder)
     this.spans = this.ledger.read('span', spanOf).sort(byStart)
-    this.rules = this.ledger.read('rule', ruleOf)
+    this.rules = Object.values(Object.fromEntries(this.allRules().map((one) => [ruleKey(one.lane, one.place), one])))
     this.recording = recordingOf(this.ledger.get('pref', TRACKING)?.value)
     const place: Record<string, number> = Object.fromEntries(this.activities.map((one, index) => [one.id, index]))
     const placeOf = (goal: Goal) => place[goal.activity] ?? 0
@@ -178,6 +178,9 @@ export class TimeStore {
       .filter((one) => Object.hasOwn(place, one.activity))
       .sort((one, other) => placeOf(one) - placeOf(other) || one.per.localeCompare(other.per))
     this.reminding = this.ledger.get('pref', REMINDERS)?.value?.on !== false
+  }
+  private allRules(): Rule[] {
+    return this.ledger.read('rule', ruleOf).sort((one, other) => (one.id < other.id ? 1 : -1))
   }
   private async load(records: Records, disk: TimeDisk): Promise<void> {
     const { ledger, channel } = records
@@ -338,9 +341,12 @@ export class TimeStore {
   }
   removeActivity(id: string): void {
     const its = (one: { activity: string | null }) => one.activity === id
+    const places = this.rules.filter(its).map((one) => ruleKey(one.lane, one.place))
     this.did(() => [
       this.write('activity', id, null),
-      ...this.rules.filter(its).map((rule) => this.write('rule', rule.id, null)),
+      ...this.allRules()
+        .filter((one) => its(one) || places.includes(ruleKey(one.lane, one.place)))
+        .map((rule) => this.write('rule', rule.id, null)),
       ...this.goals.filter(its).map((goal) => this.write('goal', goal.id, null)),
       ...this.spans.filter(its).map((span) => this.writeSpan({ ...span, activity: null })),
     ])
@@ -474,13 +480,12 @@ export class TimeStore {
     return this.rules.find((one) => one.lane === lane && one.place === place) ?? null
   }
   countAs(lane: Lane, place: string, activity: string | null): void {
-    const was = this.ruleFor(lane, place)
-    if (activity === null) {
-      if (was) this.written([this.write('rule', was.id, null)])
-      return
-    }
-    const rule: Rule = { id: was?.id ?? crypto.randomUUID(), activity, lane, place }
-    this.written([this.write('rule', rule.id, ruleValue(rule))])
+    const its = this.allRules().filter((one) => ruleKey(one.lane, one.place) === ruleKey(lane, place))
+    const id = its.at(-1)?.id ?? crypto.randomUUID()
+    this.written([
+      ...its.filter((one) => activity === null || one.id !== id).map((one) => this.write('rule', one.id, null)),
+      ...(activity === null ? [] : [this.write('rule', id, ruleValue({ id, activity, lane, place }))]),
+    ])
   }
   readonly exchange = oneAtATime(() => this.exchanged())
   private async exchanged(): Promise<void> {
