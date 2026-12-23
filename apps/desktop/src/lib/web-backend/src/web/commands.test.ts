@@ -258,6 +258,8 @@ describe('what goes with a file', () => {
     await expect(highlight('/Notes/Idea.md', '{}')).rejects.toThrow()
     await highlight(paper, '')
     expect(await held()).not.toHaveProperty(marks)
+    await put(marks, '\u00ff\u00fe')
+    await expect(highlights(paper)).rejects.toThrow('not words')
   })
 })
 describe('spaces', () => {
@@ -281,6 +283,7 @@ describe('spaces', () => {
     const now = await trash('/Notes/New.md')
     await webInvoke('create_folder', { path: '/Notes' })
     await webInvoke('rename_space', { from: '/Notes', name: 'Ideas' })
+    await expect(webInvoke('rename_space', { from: '/Notes', name: 'Plans' })).rejects.toThrow('not a space')
     expect([await restore(old.id), await restore(now.id)]).toEqual(['/Notes/Old.md', '/Ideas/New.md'])
   })
   test.each<[string, () => Promise<unknown>]>([
@@ -364,7 +367,8 @@ describe('the tree', () => {
       await write(`/Notes/${name}`, '{}')
     }
     await webInvoke('create_folder', { path: '/Notes/Work' })
-    for (const name of ['.private.md', 'Site.html']) await write(`/Notes/${name}`)
+    for (const name of ['.private.md', 'Site.html', '.git/a.md']) await write(`/Notes/${name}`)
+    await webInvoke('create_folder', { path: '/Notes/.git/refs' })
     await put('/Notes/paper.pdf', 'pdf')
     await put('/Notes/shot.png', 'png')
     const names = async (options = {}) => (await treeOf({ options })).children.map((one) => one.name)
@@ -380,11 +384,13 @@ describe('the tree', () => {
       'Team.chat',
     ]
     expect(await names()).toEqual(shown)
-    expect(await names({ showHidden: true })).toEqual(['Work', '.private.md', ...shown.slice(1)])
+    expect(await names({ showHidden: true })).toEqual(['.git', 'Work', '.private.md', ...shown.slice(1)])
     expect(await names({ every: true })).toContain('shot.png')
     desk.yes = true
     expect(await names()).toContain('Site.html')
     desk.yes = false
+    for (const root of ['/Notes/Gone', '/Notes/a.md', '/Gone'])
+      await expect(treeOf({ root })).rejects.toThrow('not a folder')
   })
 })
 describe('a pasted picture', () => {
@@ -423,7 +429,7 @@ test('an installed theme is listed, read back, replaced and taken away, and its 
   for (const id of ['../custom', 'Mono', 'a b', ''])
     await expect(webInvoke('write_theme', { id, css: 'x' })).rejects.toThrow()
   await webInvoke('remove_theme', { id: 'warm-paper' })
-  expect(await webInvoke('read_theme', { path })).toBe('')
+  for (const gone of [path, 'identity']) await expect(webInvoke('read_theme', { path: gone })).rejects.toThrow()
 })
 test('a command the browser lacks hides its feature, and one nobody stood in for says so', async () => {
   expect(await webInvoke('has_pandoc')).toBe(false)

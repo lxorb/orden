@@ -92,7 +92,7 @@ describe('the commands on files answer as the table the desktop is held to', () 
     await follow(webInvoke, one, '/Space')
     expect(await filesUnder(webInvoke, '/Space')).toEqual(one.after)
     const trash: Files = {}
-    for (const [path, body] of Object.entries(await filesUnder(webInvoke, '/.trash')))
+    for (const [path, body] of Object.entries(await filesUnder(webInvoke, '/.trash').catch(() => ({}))))
       trash[path.replace(/^[^/]+\//, '')] = body
     expect(trash).toEqual(one.trash ?? {})
   })

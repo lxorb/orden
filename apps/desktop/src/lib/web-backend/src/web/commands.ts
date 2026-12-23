@@ -448,6 +448,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const name = spaceNamed(args.name)
     const path = `/${name}`
     const from = normalise(args.from)
+    if (!(await held(from))) throw new Error(`${args.from} is not a space`)
     if (from === path) return { name, path }
     if (await held(path)) throw new Error(TAKEN)
     await rowsAt(from).move(from, path, [])
@@ -502,7 +503,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_highlights({ path }) {
     aPdf(path)
     const row = await rowAt(sidecarOf(path))
-    return row && 'content' in row ? unmarked(row.content) : ''
+    if (row && !('content' in row)) throw new Error(`the highlights of ${path} are not words`)
+    return row ? unmarked(row.content) : ''
   },
   async write_highlights({ path, content }) {
     aPdf(path)
@@ -542,7 +544,11 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   rehome_snapshots: ({ from, to }) => snapshots.rehome(normalise(from), normalise(to)),
   purge_snapshots: ({ days }) => snapshots.prune((taken) => staleSnapshots(taken, now(), days)),
   list_themes: listThemes,
-  read_theme: async ({ path }) => (await meta.get(path)) ?? '',
+  async read_theme({ path }) {
+    const css = path.startsWith(THEMES) ? await meta.get(path) : undefined
+    if (css === undefined) throw new Error(`${path} is not one of Orden's own stylesheets`)
+    return css
+  },
   async write_theme({ id, css }) {
     const key = themeKey(id)
     await meta.put(key, css)
