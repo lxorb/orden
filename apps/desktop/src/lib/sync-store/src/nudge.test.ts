@@ -16,7 +16,7 @@ vi.stubGlobal('document', page)
 vi.stubGlobal('window', new EventTarget())
 let engine: ReturnType<typeof firstEngineFor>
 beforeEach(() => {
-  engine = firstEngineFor({ id: 'u1', email: 'one@example.com', name: 'One' })
+  engine = firstEngineFor({ id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 1 })
 })
 afterEach(() => {
   void engine.rest()

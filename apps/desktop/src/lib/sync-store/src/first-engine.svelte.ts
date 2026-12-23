@@ -40,6 +40,8 @@ import { owing } from './owing'
 import type { Status } from './status'
 
 const NUDGE_DELAY = 2_000
+type OnFirst = Account & { syncVersion: 1 }
+export const onFirst = (user: Account): user is OnFirst => user.syncVersion === 1
 const workspace = (): SyncWorkspacePort => needPort('sync.workspace')
 class FirstEngine {
   status = $state<Status>('off')
@@ -60,7 +62,7 @@ class FirstEngine {
   private first = true
   private seen = false
   private readonly owner: string
-  constructor({ id }: Account) {
+  constructor({ id }: OnFirst) {
     this.owner = id
     const saved = savedRecord(stored(MIRRORS_KEY))
     if (!saved || (saved.whose !== null && saved.whose !== id)) return
@@ -82,6 +84,9 @@ class FirstEngine {
     window.removeEventListener('focus', this.onReturn)
     this.status = 'off'
     return this.going.size ? Promise.allSettled(this.going) : null
+  }
+  private get signIn() {
+    return account.user?.id === this.owner ? account.signIn : null
   }
   get passing(): boolean {
     return this.running
@@ -165,7 +170,7 @@ class FirstEngine {
     mirror.root = to
     this.mirrors = { ...without(this.mirrors, key), [to]: mirror }
     this.save()
-    const { signIn } = account
+    const { signIn } = this
     const listed = account.spaces.find((one) => one.id === mirror.spaceId)
     const { manages } = await import('../../sync-client/src/api')
     if (listed && !manages(listed)) return
@@ -173,7 +178,7 @@ class FirstEngine {
     if (owes) await owes.sendName(owes.signIn, owes.who, mirror.spaceId, name)
   }
   async moved(from: string, to: string) {
-    const { signIn } = account
+    const { signIn } = this
     if (!signIn) return
     const moving = this.movingFrom(from, to)
     if (moving.length) this.moving = [...this.moving, ...moving]
@@ -277,7 +282,7 @@ class FirstEngine {
     }
   }
   private async reconcile() {
-    const { signIn } = account
+    const { signIn } = this
     if (!signIn) return
     this.respell()
     const held = new Set(Object.values(this.mirrors).map((one) => one.spaceId))
@@ -380,8 +385,8 @@ class FirstEngine {
   }
   async run(): Promise<boolean> {
     if (this.running) this.owed = true
-    const { signIn } = account
-    if (this.running || !signIn) return false
+    const { signIn } = this
+    if (this.running || this.rested || !signIn) return false
     const joined: Joined = { has: (id) => rooms.carries(id), words: (id) => rooms.wordsOf(id) }
     this.running = true
     this.status = 'syncing'
@@ -463,7 +468,7 @@ class FirstEngine {
     return amend(MIRRORS_KEY, () => ({ account: this.owner, seen: this.seen, mirrors }))
   }
 }
-export const firstEngineFor = (user: Account) => new FirstEngine(user)
+export const firstEngineFor = (user: OnFirst) => new FirstEngine(user)
 function withoutCaches(mirrors: Record<string, Mirror>): Record<string, Mirror> {
   const out: Record<string, Mirror> = {}
   for (const [root, mirror] of Object.entries(mirrors)) {

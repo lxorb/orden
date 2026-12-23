@@ -26,8 +26,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 const { sync } = await import('../../sync-store/src/api')
-const { firstEngineFor } = await import('../../sync-store/src/first-engine.svelte')
-const first = vi.spyOn(sync, 'first', 'get')
+const engine = vi.spyOn(sync, 'engine', 'get')
 const { onUnwatched, unwatchSpaces } = await import('../../crate/src/api')
 const { hearsUnwatched, TheWatch, hearOutside, heardNews } = await import('./outside.svelte')
 const { links } = await import('../../link-index/src/api')
@@ -38,7 +37,7 @@ beforeEach(() => {
   watching.roots.length = 0
   watching.stops = 0
   account.user = null
-  first.mockReturnValue(firstEngineFor({ id: 'u', email: 'u@example.com', name: null }))
+  engine.mockReturnValue(null)
   workspace.changeSpaces(() => [])
 })
 describe('the watch of the spaces', () => {
@@ -64,7 +63,7 @@ describe('the watch of the spaces', () => {
     const watch = new TheWatch()
     const stop = onUnwatched(() => watch.letGoOfByEngine())
     account.user = { id: 'u', syncVersion: 2 } as NonNullable<typeof account.user>
-    first.mockReturnValue(null)
+    engine.mockReturnValue({} as NonNullable<typeof sync.engine>)
     watch.settle()
     await settle()
     expect(watching.roots).toEqual([])
@@ -80,6 +79,14 @@ describe('the watch of the spaces', () => {
       ['/s', '/t'],
     ])
     stop()
+  })
+  test('it runs signed in for as long as no engine has started', async () => {
+    workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
+    const watch = new TheWatch()
+    account.user = { id: 'u' } as NonNullable<typeof account.user>
+    watch.settle()
+    await settle()
+    expect(watching.roots).toEqual([['/s']])
   })
   test('the engine letting go in another window is heard here', async () => {
     workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])

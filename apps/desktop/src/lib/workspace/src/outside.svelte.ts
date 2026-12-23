@@ -147,7 +147,7 @@ export function heardNews(news: SpaceNews): Promise<void> {
   hearing = hearing.then(heard).catch((error: unknown) => log('error', `outside: ${news.root} - ${String(error)}`))
   return hearing
 }
-const engineWatches = () => account.user !== null && !sync.first
+const engineWatches = () => account.user !== null && sync.engine !== null
 export class TheWatch {
   private giving: AbortController | null = null
   private lead: Leadership | null = null

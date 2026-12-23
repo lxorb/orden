@@ -42,7 +42,7 @@ describe('the first sync engine', () => {
     reachable = false
     account.spaces = []
     account.token = 'session'
-    account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
+    account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 1 }
   })
   afterEach(() => {
     sync.stop()

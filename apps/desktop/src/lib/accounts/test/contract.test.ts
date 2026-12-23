@@ -463,12 +463,14 @@ describe('settings owed when the account signs out', () => {
 })
 describe('the account a sign-in leaves', () => {
   const user = { id: 'uv', email: 'ver@example.org', name: 'Ver' }
+  let reached = true
   beforeEach(() => {
+    reached = true
     vi.stubGlobal('localStorage', memoryStorage())
     vi.stubGlobal('fetch', (url: string) => {
       if (url.endsWith('/v1/auth/verify'))
         return Promise.resolve(new Response(JSON.stringify({ token: 'coded', user })))
-      if (url.endsWith('/v1/me'))
+      if (reached && url.endsWith('/v1/me'))
         return Promise.resolve(new Response(JSON.stringify({ user: { ...user, syncVersion: 2 } })))
       return Promise.reject(new Error('offline'))
     })
@@ -481,6 +483,16 @@ describe('the account a sign-in leaves', () => {
     account.email = 'ver@example.org'
     expect(await account.verify('123456')).toBe(true)
     expect(account.user?.syncVersion).toBe(2)
+  })
+  test('and asks again for it when /v1/me could not be reached', async () => {
+    vi.useFakeTimers()
+    reached = false
+    await account.arrive('coded', { user })
+    expect(account.user?.syncVersion).toBeUndefined()
+    reached = true
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(account.user?.syncVersion).toBe(2)
+    vi.useRealTimers()
   })
   test('and through a link or a token handed over', async () => {
     await account.arrive('coded', { user })

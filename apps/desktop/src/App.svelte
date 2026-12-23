@@ -350,7 +350,7 @@
       stop?.()
     }
   })
-  const syncing = $derived(account.syncable ? `${account.user?.id ?? ''}:${account.user?.syncVersion === 2}` : null)
+  const syncing = $derived(account.syncable ? `${account.user?.id ?? ''}:${account.user?.syncVersion}` : null)
   $effect(() => {
     if (syncing !== null) {
       untrack(() => {

@@ -131,7 +131,7 @@ const fake = vi.hoisted(() => {
     blog: { enabled: false, subdomain: null, domain: null, title: null, note: null, dns: [] },
   })
   const found = (id: string) => remote.notes.find((one) => one.id === id)!
-  const user = { id: 'u1', email: 'me@example.com', name: null }
+  const user = { id: 'u1', email: 'me@example.com', name: null, syncVersion: 1 }
   const ok = async () => ({ ok: true as const })
   const add = (spaceId: string, path: string, content: string) => {
     const note = { id: `n-${path}`, spaceId, path, content, version: 1, seq: ++remote.seq, deleted: false }

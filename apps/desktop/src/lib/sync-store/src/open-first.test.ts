@@ -22,7 +22,7 @@ vi.stubGlobal('document', { ...listening, hidden: false })
 vi.stubGlobal('window', listening)
 test('a pass fetches the file of a tab that waits for its words first', async () => {
   account.token = 'session'
-  account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
+  account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 1 }
   sync.start()
   await sync.first?.run()
   expect(pull).toHaveBeenCalledOnce()
