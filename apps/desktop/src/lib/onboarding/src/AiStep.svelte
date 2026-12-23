@@ -26,7 +26,6 @@
   let target = $state.raw<Compatible | null>(null)
   let field = $state<HTMLInputElement>()
   let keyTimer: ReturnType<typeof setTimeout> | undefined
-  let taking = false
   const keyOffered = offersApiKey(setup.answers.code)
   const connected = $derived(Object.keys(rows).some((id) => standing(id) === 'in'))
   const more = $derived(matching(MORE_AI, query))
@@ -71,13 +70,12 @@
     const key = typed.trim()
     const to = target
     const kind = keyKindOf(key)
-    if (taking || !key || !(to ?? kind)) return
-    taking = true
-    const taken = to
-      ? await connecting(to.id, () => connectCompatible(to, key))
-      : kind && (await connecting(FROM_KEY[kind], () => connectKey(kind, key)))
-    taking = false
-    if (!taken || target !== to) return
+    const via = to
+      ? { id: to.id, how: () => connectCompatible(to, key) }
+      : kind && { id: FROM_KEY[kind], how: () => connectKey(kind, key) }
+    if (!key || !via || rows[via.id]?.state === 'busy') return
+    const taken = await connecting(via.id, via.how)
+    if (!taken || target !== to || typed.trim() !== key) return
     typed = ''
     keying = false
     target = null

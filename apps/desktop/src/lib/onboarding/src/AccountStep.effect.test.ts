@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
 
 const { account } = await import('../../accounts/src/api')
-const { gate } = await import('./gate.svelte')
+const { gate } = await import('./api')
 const { setup } = await import('./setup-state.svelte')
 const AccountStep = (await import('./AccountStep.svelte')).default
 const AppearanceStep = (await import('./AppearanceStep.svelte')).default

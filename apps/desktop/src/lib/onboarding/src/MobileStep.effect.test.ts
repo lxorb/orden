@@ -7,7 +7,7 @@ vi.mock('../../platform/src/api', async (original) => ({
   deviceName: () => machine.name,
 }))
 const { viewport } = await import('../../ui-kit/src/api')
-const { gate } = await import('./gate.svelte')
+const { gate } = await import('./api')
 const { setup } = await import('./setup-state.svelte')
 const Setup = (await import('./Setup.svelte')).default
 let close: (() => void) | undefined

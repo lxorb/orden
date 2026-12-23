@@ -16,7 +16,7 @@ const mcpPort = () =>
     picker: () => import('../test/FakeMcpImport.svelte'),
   })
 let unprovide = mcpPort()
-const { gate } = await import('./gate.svelte')
+const { gate } = await import('./api')
 const { setup } = await import('./setup-state.svelte')
 const { stepAfter } = await import('./flow')
 const McpStep = (await import('./McpStep.svelte')).default

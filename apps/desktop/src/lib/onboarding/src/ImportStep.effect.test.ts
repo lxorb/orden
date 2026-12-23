@@ -1,6 +1,7 @@
 import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
+import { elapse } from '../../../../test/effects/settle'
 
 const { setup } = await import('./setup-state.svelte')
 const ImportStep = (await import('./ImportStep.svelte')).default
@@ -42,15 +43,14 @@ test('an import that breaks off can be tried again, and one that ends after Back
   }
   press()
   fail()
-  await vi.runAllTimersAsync()
-  flushSync()
+  await elapse(1000)
   expect(setup.issues.map((one) => one.text)).toEqual(['The profile is locked'])
   expect(setup.step).toBe('import')
   press()
   setup.back()
   expect(setup.step).toBe('browser')
   finish()
-  await vi.runAllTimersAsync()
+  await elapse(1000)
   expect(setup.step).toBe('browser')
   void unmount(shown)
   target.remove()
