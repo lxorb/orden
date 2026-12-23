@@ -6,6 +6,7 @@ import {
   isTabFile,
   wikilinkCannotName,
 } from '@orden/markdown/links'
+import { appliedEdits, type TextEdit as Edit } from '@orden/markdown/edits'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { formatLink } from '../../link-format/src/api'
 import { shownName, folderOf, nameOf, relativePath } from '../../platform/src/api'
@@ -50,7 +51,7 @@ export function retargetLinks(
   }
   if (!edits.length) return null
   edits.sort((one, other) => one.from - other.from)
-  return applied(text, quotedInMatter(text, plainInMatter(text, edits)))
+  return appliedEdits(text, quotedInMatter(text, plainInMatter(text, edits)))
 }
 const OTHER_WIKILINKS = /\[\[[^\]\n]*\]\]/g
 function inTableRow(text: string, from: number, to: number): boolean {
@@ -58,20 +59,6 @@ function inTableRow(text: string, from: number, to: number): boolean {
   const end = text.indexOf('\n', to)
   const around = text.slice(start, from) + text.slice(to, end === -1 ? undefined : end)
   return around.replace(OTHER_WIKILINKS, '').includes('|')
-}
-interface Edit {
-  from: number
-  to: number
-  insert: string
-}
-function applied(text: string, edits: readonly Edit[]): string {
-  let out = ''
-  let at = 0
-  for (const edit of edits) {
-    out += text.slice(at, edit.from) + edit.insert
-    at = edit.to
-  }
-  return out + text.slice(at)
 }
 interface Scalar {
   open: number
@@ -163,7 +150,7 @@ function plainInMatter(text: string, edits: readonly Edit[]): Edit[] {
       continue
     }
     const before = text.slice(from, to)
-    const after = applied(
+    const after = appliedEdits(
       before,
       line.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
     )

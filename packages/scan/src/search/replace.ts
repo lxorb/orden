@@ -1,11 +1,8 @@
+import { appliedEdits as applied, type TextEdit as Edit } from '@orden/markdown/edits'
 import { lineAt, lineStarts } from './lines'
 import type { Span } from './match'
 
-export interface Edit {
-  from: number
-  to: number
-  insert: string
-}
+export { applied, type Edit }
 export interface Change {
   path: string
   before: string
@@ -43,15 +40,6 @@ export function replaceIn(
     reached = span.to
   }
   return edits.length ? edits : null
-}
-export function applied(body: string, edits: readonly Edit[]): string {
-  let text = ''
-  let at = 0
-  for (const edit of edits) {
-    text += body.slice(at, edit.from) + edit.insert
-    at = edit.to
-  }
-  return text + body.slice(at)
 }
 export const changeOf = (path: string, before: string, edits: Edit[]): Change => ({
   path,

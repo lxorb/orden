@@ -15,6 +15,7 @@ import { type Placed, retargetLinks } from './link-rewrite'
 import {
   BREATHE_EVERY,
   comparable,
+  grouped,
   hearing,
   namesOf,
   nothing,
@@ -91,16 +92,7 @@ export async function retargetIn(
   let namedAfter: Map<string, NoteRef[]> | null = null
   const unionsAfter = new Map<string, NoteRef[]>()
   const calledAfterMove = (written: string): NoteRef[] => {
-    if (!namedAfter) {
-      namedAfter = new Map<string, NoteRef[]>()
-      for (const ref of afterMove().notes) {
-        for (const key of namesOf(ref)) {
-          const held = namedAfter.get(key)
-          if (held) held.push(ref)
-          else namedAfter.set(key, [ref])
-        }
-      }
-    }
+    namedAfter ??= grouped(afterMove().notes, namesOf)
     const whole = comparable(written)
     const last = whole.split('/').at(-1) ?? ''
     const byLast = namedAfter.get(last) ?? []

@@ -1,4 +1,5 @@
 import type { Canvas } from '@orden/markdown/canvas'
+import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { type FoundLink, isPagesTarget, paperOf } from '@orden/markdown/links'
 import { folderOf } from '../../platform/src/api'
 import { skim, type Span } from '@orden/scan/json-skim'
@@ -13,7 +14,7 @@ export function retargetCanvas(
 ): string | null {
   const nodes = nodeStrings(text)
   if (!nodes) return null
-  const edits: Edit[] = []
+  const edits: TextEdit[] = []
   const changed: string[] = []
   for (const node of nodes) {
     const type = node.get('type')?.value
@@ -34,11 +35,10 @@ export function retargetCanvas(
   }
   if (!edits.length) return null
   edits.push(...timesOf(text, changed, now))
-  let out = text
-  for (const edit of edits.sort((one, other) => other.from - one.from)) {
-    out = out.slice(0, edit.from) + edit.insert + out.slice(edit.to)
-  }
-  return out
+  return appliedEdits(
+    text,
+    edits.sort((one, other) => one.from - other.from),
+  )
 }
 export function retargetPlane(
   canvas: Canvas,
@@ -69,17 +69,12 @@ export function cardsMoving(
     return there === own ? null : there
   }
 }
-interface Edit {
-  from: number
-  to: number
-  insert: string
-}
-function timesOf(text: string, ids: readonly string[], now: number): Edit[] {
+function timesOf(text: string, ids: readonly string[], now: number): TextEdit[] {
   const own = skim(text, ['orden'])?.get('orden')
   const at: Span | undefined = own ? skim(text, ['at'], own)?.get('at') : undefined
   const held = at ? skim(text, ids, at) : null
   if (!at || !held) return []
-  const edits: Edit[] = []
+  const edits: TextEdit[] = []
   const missing: string[] = []
   for (const id of new Set(ids)) {
     const time = held.get(id)

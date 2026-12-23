@@ -77,8 +77,14 @@ const MOST_MENTIONS = 200
 const NOTHING: ReadonlySet<string> = new Set()
 const CACHED = 24
 const OWN = /\.(md|markdown|mdown|mkd|url|webloc)$/i
-export const readsWords = (path: string): boolean =>
-  isMarkdownPath(path) || isCanvasTarget(path) || isPagesTarget(path) || isWebTarget(path)
+export const readsWords = (path: string): boolean => ['note', 'plane', 'web'].includes(heldAs(path))
+async function scanner(): Promise<(path: string, content: string) => ScannedNote> {
+  const { scanCanvas } = await import('@orden/scan/canvas')
+  return (path, content) => {
+    const as = heldAs(path)
+    return (as === 'plane' ? scanCanvas : as === 'web' ? scanShortcut : scanNote)(path, content)
+  }
+}
 export function comparable(path: string): string {
   return foldName(path.replace(/\\/g, '/').replace(OWN, ''))
 }
@@ -110,7 +116,7 @@ interface OtherSpace {
 }
 function asWritten<Link extends { kind: LinkKind; target: string }>(source: string | null, link: Link): Link {
   if (source === null || link.target.startsWith('/')) return link
-  if (!isCanvasTarget(source) && !isPagesTarget(source)) return link
+  if (heldAs(source) !== 'plane') return link
   return { ...link, target: `/${link.target}` }
 }
 function resolvedIn(index: NoteIndex, link: { kind: LinkKind; target: string }): string | null {
@@ -185,38 +191,30 @@ export const BREATHE_EVERY = 500
 interface FilesNamed {
   whole: ReadonlyMap<string, readonly string[]>
   last: ReadonlyMap<string, readonly string[]>
+  keyed: ReadonlyMap<string, readonly string[]>
 }
 const byFiles = new WeakMap<readonly string[], FilesNamed>()
-const byKey = new WeakMap<readonly string[], ReadonlyMap<string, readonly string[]>>()
-function filesByKey(files: readonly string[]): ReadonlyMap<string, readonly string[]> {
-  const known = byKey.get(files)
-  if (known) return known
-  const keyed = new Map<string, string[]>()
-  const add = (map: Map<string, string[]>, key: string, path: string) => {
-    const held = map.get(key)
-    if (held) held.push(path)
-    else map.set(key, [path])
+export function grouped<Item>(items: readonly Item[], keysOf: (item: Item) => Iterable<string>): Map<string, Item[]> {
+  const groups = new Map<string, Item[]>()
+  for (const item of items) {
+    for (const key of keysOf(item)) {
+      const held = groups.get(key)
+      if (held) held.push(item)
+      else groups.set(key, [item])
+    }
   }
-  for (const path of files) add(keyed, pathKeyAs(path, true), path)
-  byKey.set(files, keyed)
-  return keyed
+  return groups
 }
 function filesByName(files: readonly string[]): FilesNamed {
   const known = byFiles.get(files)
   if (known) return known
-  const whole = new Map<string, string[]>()
-  const last = new Map<string, string[]>()
-  const add = (map: Map<string, string[]>, key: string, path: string) => {
-    const held = map.get(key)
-    if (held) held.push(path)
-    else map.set(key, [path])
+  const named = {
+    whole: grouped(files, (path) => [foldName(path)]),
+    last: grouped(files, (path) => [foldName(nameOf(path))]),
+    keyed: grouped(files, (path) => [pathKeyAs(path, true)]),
   }
-  for (const path of files) {
-    add(whole, foldName(path), path)
-    add(last, foldName(nameOf(path)), path)
-  }
-  byFiles.set(files, { whole, last })
-  return { whole, last }
+  byFiles.set(files, named)
+  return named
 }
 function fileNamed(
   all: readonly string[],
@@ -389,90 +387,37 @@ class Links {
   rootOf(): string | null {
     return this.root
   }
-  private readonly icons = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const map = new Map<string, string>()
-    for (const note of this.notes) {
-      if (note.icon) map.set(note.path, note.icon)
-    }
-    return map
-  })
-  private readonly tints = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const map = new Map<string, string>()
-    for (const note of this.notes) {
-      if (note.icon && note.iconColor) map.set(note.path, note.iconColor)
-    }
-    return map
-  })
-  private readonly addresses = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const map = new Map<string, string>()
-    for (const note of this.notes) {
-      if (note.url) map.set(note.path, note.url)
-    }
-    return map
-  })
-  private readonly websites = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const map = new Map<string, { address: string | null; favicon: string | null }>()
-    for (const note of this.notes) {
-      if (note.favicon || note.address) {
-        map.set(note.path, { address: note.address, favicon: note.favicon })
-      }
-    }
-    return map
-  })
-  private readonly covers = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const map = new Map<string, string>()
-    for (const note of this.notes) {
-      if (note.cover) map.set(note.path, note.cover)
-    }
-    return map
-  })
-  private readonly bare = $derived.by(() => {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const set = new Set<string>()
-    for (const note of this.notes) {
-      if (note.bare) set.add(note.path)
-    }
-    return set
-  })
+  private readonly notesByPath = $derived.by(() => new Map(this.notes.map((one) => [one.path, one])))
+  private noteAt(path: string): ScannedNote | undefined {
+    return this.notesByPath.get(this.relative(path) ?? path.replace(/\\/g, '/'))
+  }
   saysNothing(path: string): boolean {
-    const relative = this.relative(path) ?? path.replace(/\\/g, '/')
-    return this.bare.has(relative)
+    return this.noteAt(path)?.bare === true
   }
   iconOf(path: string): string | null {
-    const relative = this.relative(path) ?? path.replace(/\\/g, '/')
-    return this.icons.get(relative) ?? null
+    return this.noteAt(path)?.icon || null
   }
   coverOf(path: string): string | null {
-    const relative = this.relative(path) ?? path.replace(/\\/g, '/')
-    return this.covers.get(relative) ?? null
+    return this.noteAt(path)?.cover || null
   }
   tintOf(path: string): string | null {
-    const relative = this.relative(path) ?? path.replace(/\\/g, '/')
-    return this.tints.get(relative) ?? null
+    const note = this.noteAt(path)
+    return (note?.icon && note.iconColor) || null
   }
   urlOf(path: string): string | null {
-    const relative = this.relative(path) ?? path.replace(/\\/g, '/')
-    return this.addresses.get(relative) ?? null
+    return this.noteAt(path)?.url || null
   }
   faviconOf(path: string): string | null {
-    const relative = this.relative(path) ?? path.replace(/\\/g, '/')
-    return this.websites.get(relative)?.favicon ?? null
+    return this.noteAt(path)?.favicon ?? null
   }
   shortcutOf(path: string): string | null {
-    const relative = this.relative(path) ?? path.replace(/\\/g, '/')
-    return this.websites.get(relative)?.address ?? null
+    return this.noteAt(path)?.address ?? null
   }
-  get websitesHere(): ReadonlyMap<string, { address: string | null; favicon: string | null }> {
-    return this.websites
-  }
-  get websiteNotes(): boolean {
-    return this.addresses.size > 0
-  }
+  readonly websitesHere = $derived.by(
+    (): ReadonlyMap<string, { address: string | null; favicon: string | null }> =>
+      new Map(this.notes.filter((one) => one.favicon || one.address).map((one) => [one.path, one])),
+  )
+  readonly websiteNotes = $derived.by(() => this.notes.some((one) => !!one.url))
   clear() {
     this.begin(null)
   }
@@ -518,9 +463,7 @@ class Links {
       case 'web':
         return found({ notes: [scanShortcut(relative, content)], files })
       case 'plane':
-        return import('@orden/scan/canvas').then(({ scanCanvas }) =>
-          found({ notes: [scanCanvas(relative, content)], files }),
-        )
+        return scanner().then((scan) => found({ notes: [scan(relative, content)], files }))
       case 'elsewhere':
         elsewhere.saved(path, content)
         return found({ files })
@@ -555,11 +498,11 @@ class Links {
   }
   canvasRead(path: string, content: string) {
     const relative = this.relative(path)
-    if (!relative || isHiddenPath(relative) || !(isCanvasTarget(relative) || isPagesTarget(relative))) return
+    if (!relative || isHiddenPath(relative) || heldAs(relative) !== 'plane') return
     unawaited(
       this.arrive(async () => {
-        const { scanCanvas } = await import('@orden/scan/canvas')
-        return found({ notes: [scanCanvas(relative, content)] })
+        const scan = await scanner()
+        return found({ notes: [scan(relative, content)] })
       }),
     )
   }
@@ -807,19 +750,9 @@ class Links {
   }
   private readonly byName = $derived.by(() => {
     this.namesBuilt++
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
-    const map = new Map<string, NoteRef[]>()
-    for (const ref of this.refs) {
-      for (const key of namesOf(ref)) {
-        const held = map.get(key)
-        if (held) held.push(ref)
-        else map.set(key, [ref])
-      }
-    }
-    return map
+    return grouped(this.refs, namesOf)
   })
   private readonly resolved = $derived(noAnswersYet(this.byName, this.files))
-  private readonly notesByPath = $derived.by(() => new Map(this.notes.map((one) => [one.path, one])))
   async rebased(text: string, from: string, to: string, along?: string): Promise<string | null> {
     const was = this.otherHolding(from) === null ? this.relative(from) : null
     const now = this.otherHolding(to) === null ? this.relative(to) : null
@@ -923,8 +856,7 @@ class Links {
     return names.has(whole.split('/').pop() ?? '') || names.has(whole)
   }
   private namesFor(relative: string): ReadonlySet<string> {
-    const note = this.notes.find((one) => one.path === relative)
-    return namesOf(note ?? { path: relative, aliases: [] })
+    return namesOf(this.notesByPath.get(relative) ?? { path: relative, aliases: [] })
   }
   backlinks(path: string): Reference[] {
     const relative = this.relative(path)
@@ -944,7 +876,7 @@ class Links {
   }
   takesOver(path: string): boolean {
     const relative = this.relative(path)
-    if (!relative || this.notes.some((one) => one.path === relative)) return false
+    if (!relative || this.notesByPath.has(relative)) return false
     const name = comparable(nameOf(relative))
     const arriving: NoteRef = {
       path: relative,
@@ -975,7 +907,7 @@ class Links {
   }
   outgoing(path: string): Outgoing[] {
     const relative = this.relative(path)
-    const note = this.notes.find((one) => one.path === relative)
+    const note = relative ? this.notesByPath.get(relative) : undefined
     if (!relative || !note) return []
     if (this.root && this.lockedAt(insideSpace(this.root, relative))) return []
     return note.links
@@ -995,7 +927,7 @@ class Links {
   async unlinked(path: string, root: string): Promise<Reference[]> {
     const relative = this.relative(path)
     if (!relative) return []
-    const note = this.notes.find((one) => one.path === relative)
+    const note = this.notesByPath.get(relative)
     const written = [shownName(nameOf(relative)), ...(note?.aliases ?? [])]
       .map((one) => one.trim())
       .filter((one) => one.length >= 2)
@@ -1070,10 +1002,8 @@ class Links {
             listed: (path) => this.notesByPath.get(path),
           },
         )
-        const { scanCanvas } = await import('@orden/scan/canvas')
-        return found({
-          notes: [...rescanned].map(([path, after]) => (heldAs(path) === 'plane' ? scanCanvas : scanNote)(path, after)),
-        })
+        const scan = await scanner()
+        return found({ notes: [...rescanned].map(([path, after]) => scan(path, after)) })
       })
       if (touched) this.changed()
       return touched
@@ -1172,13 +1102,11 @@ class Links {
   }
   private async readEach(rows: readonly OnDisk[]): Promise<({ note: ScannedNote; read: boolean } | 'gone')[]> {
     const root = this.root
-    const { scanCanvas } = await import('@orden/scan/canvas')
+    const scan = await scanner()
     const read = async ({ path, stamp }: OnDisk): Promise<{ note: ScannedNote; read: boolean } | 'gone'> => {
       const got = root === null ? null : await look(insideSpace(root, path))
       if (got?.kind === 'gone') return 'gone'
-      const text = got?.kind === 'text' ? got.text : ''
-      const plane = isCanvasTarget(path) || isPagesTarget(path)
-      const note = plane ? scanCanvas(path, text) : isWebTarget(path) ? scanShortcut(path, text) : scanNote(path, text)
+      const note = scan(path, got?.kind === 'text' ? got.text : '')
       const read = got?.kind === 'text'
       const opened = read || (got?.kind === 'unread' && got.token !== undefined)
       return { note: { ...note, ...(read ? {} : { bare: false }), ...(opened && stamp ? { stamp } : {}) }, read }
@@ -1292,7 +1220,7 @@ class Links {
     const at = root === null ? null : within(root, path)
     if (root === null || at === null) return false
     const files = other === null ? this.files : this.otherIndex(other, path).files
-    return (filesByKey(files).get(pathKeyAs(at, true)) ?? []).some((one) => samePath(one, at))
+    return (filesByName(files).keyed.get(pathKeyAs(at, true)) ?? []).some((one) => samePath(one, at))
   }
   private filesFound = new Map<string, string | null>()
   fileFor(name: string, notePath: string | null, kind: LinkKind = 'wikilink'): string | null {
