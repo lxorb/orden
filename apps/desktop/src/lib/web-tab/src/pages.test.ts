@@ -11,11 +11,12 @@ vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('window', {})
 const turn = (): Promise<void> => new Promise((go) => setTimeout(go, 0))
 vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))
+let tall = 1200
 vi.stubGlobal(
   'Image',
   class {
     naturalWidth = 1600
-    naturalHeight = 1200
+    naturalHeight = tall
     decode = () => Promise.resolve()
   },
 )
@@ -307,6 +308,17 @@ describe('a page under something', () => {
     photo = null
     void pages.go('a', 'https://example.org/')
     await settle()
+    expect(last('web_place')?.cut).toEqual(FLOATS)
+  })
+  test('whose next picture does not fill its pane is no longer cut round the shadow, which would show through', async () => {
+    photo = 'data:image/jpeg;base64,AAAA'
+    await built('a', SITE, PANE, LAYER)
+    await vi.waitFor(() => expect(last('web_place')?.cut).toEqual(SHADED))
+    tall = 900
+    const drew = await hearing('orden://web-drew')
+    drew({ payload: { tab: 'a', picture: 'data:image/jpeg;base64,short' } })
+    await settle()
+    tall = 1200
     expect(last('web_place')?.cut).toEqual(FLOATS)
   })
   test('with only the shadow of a layer beside it falling on it, stays whole until its picture lies under it', async () => {

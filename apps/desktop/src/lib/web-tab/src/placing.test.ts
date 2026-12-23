@@ -8,6 +8,7 @@ const COVERS: Record<string, Over> = {
   nothing: { cut: null, shaded: null, frame: null },
   shadow: { cut: null, shaded: wider, frame: null },
   layer: { cut, shaded: wider, frame: null },
+  shade: { cut, shaded: ALL, frame: null },
   scrim: { cut: ALL, shaded: ALL, frame: null },
 }
 const both = [false, true]
@@ -52,7 +53,8 @@ describe('where a page stands, in every state it can be in', () => {
       if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
       else {
         expect(said).toMatchObject({ pane, visible: true, away: false })
-        expect(said?.cut).toEqual(covered ? ALL : one.grounded ? one.room?.shaded : one.room?.cut)
+        const lies = one.grounded && !one.room?.shaded?.all
+        expect(said?.cut).toEqual(covered ? ALL : lies ? one.room?.shaded : one.room?.cut)
       }
     }
   })
