@@ -30,7 +30,7 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 sys.path.append(str(ROOT / "scripts"))
-import tab_press  # noqa: E402
+import fresh_app, tab_press  # noqa: E401, E402
 APP = ROOT / "apps" / "desktop"
 DIST = APP / os.environ.get("ORDEN_DIST", "dist")
 OWN_BUILD = "ORDEN_DIST" not in os.environ
@@ -225,11 +225,16 @@ def off_the_live_server(context: Any) -> None:
     with_sockets = getattr(context, "route_web_socket", None)
     if with_sockets:
         with_sockets(LIVE_SOCKETS, lambda socket: socket.close(code=1006))
+def said_broken(message: Any) -> None:
+    said, name, rule = message.text.partition("invariant broken: ")
+    if name and not said:
+        fresh_app.BROKEN.add(rule)
 def answering(browser: Any) -> Any:
     made_context = browser.new_context
     made_page = browser.new_page
     def answered(context: Any, first_look: bool) -> None:
         off_the_live_server(context)
+        context.on("console", said_broken)
         if not first_look:
             context.add_init_script(BUILT_IN)
     def new_context(*args: Any, first_look: bool = False, **options: Any) -> Any:

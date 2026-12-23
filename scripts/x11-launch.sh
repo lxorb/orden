@@ -124,4 +124,5 @@ if grep -nE 'SIGABRT|Aborted|core dumped|Check failed|FATAL' "$out/orden.log"; t
   echo "::error::Orden or its engine aborted"
   status=1
 fi
+python3 "$here/fresh_app.py" || status=1
 exit $status

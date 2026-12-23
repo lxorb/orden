@@ -1,16 +1,21 @@
 import { log } from './log'
 import { invoke, isDesktop } from './tauri'
 
-type Literal<N extends string> = Record<never, never> extends Record<N, true> ? never : N
-
-const said = new Set<string>()
-export function stands<N extends string>(holds: boolean, name: Literal<N>): boolean {
+export type Invariant =
+  | 'a kept space has an index this build can read'
+  | 'a layer is hidden only by itself or by leaving'
+  | 'a write names its place plainly'
+  | 'everything over a web page that shows is a layer'
+const said = new Set<Invariant>()
+export function stands(holds: boolean, name: Invariant): boolean {
   if (holds) return true
+  const broken = `invariant broken: ${name}`
   if (!said.has(name)) {
     said.add(name)
+    log('error', broken)
     if (isDesktop) void invoke('crash_report_invariant', { name }).catch(() => undefined)
-    else log('error', `invariant broken: ${name}`)
+    else console.error(broken)
   }
-  if (import.meta.env.DEV) throw new Error(`invariant broken: ${name}`)
+  if (import.meta.env.DEV) throw new Error(broken)
   return false
 }

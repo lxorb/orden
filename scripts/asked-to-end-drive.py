@@ -1,6 +1,5 @@
 from __future__ import annotations
 import argparse
-import importlib
 import json
 import os
 import pathlib
@@ -13,9 +12,8 @@ import tempfile
 import threading
 import time
 from typing import Any
-from fresh_app import ended, fresh
+from fresh_app import emptied, ended, fresh, reports_of
 from native_app import App, config_of, endpoint, quit_as_a_person, waited
-said = importlib.import_module("said-invariants")
 ASKED = ["nl-NL"]
 WITHIN = 10
 SAID = "lifecycle: asked to end by the system, quitting"
@@ -26,7 +24,7 @@ class Stop(Exception):
 class Drive:
     def __init__(self, exe: pathlib.Path, identifier: str) -> None:
         self.exe, self.config = exe, config_of(identifier)
-        self.reports = said.logs_of(identifier) / "crash-reports"
+        self.reports = reports_of(identifier)
         self.spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-asked-to-end-spaces-"))
         self.process: subprocess.Popen[bytes] | None = None
         self.log: pathlib.Path | None = None
@@ -34,8 +32,7 @@ class Drive:
     def start(self, under: list[str] | None = None) -> App:
         self.stop()
         fresh(self.config)
-        shutil.rmtree(self.reports, ignore_errors=True)
-        self.reports.mkdir(parents=True, exist_ok=True)
+        emptied(self.reports)
         secret = secrets.token_hex(32)
         (self.config / "automation.json").write_text(json.dumps({"port": 0, "secret": secret, "eval": True}), encoding="utf-8")
         self.process = subprocess.Popen(
@@ -226,9 +223,6 @@ def main() -> int:
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     it = Drive(args.exe, args.identifier)
-    aside = pathlib.Path(tempfile.mkdtemp(prefix="orden-asked-to-end-reports-"))
-    if it.reports.is_dir():
-        shutil.copytree(it.reports, aside, dirs_exist_ok=True)
     wrong: list[str] = []
     try:
         if sys.platform == "win32":
@@ -249,10 +243,7 @@ def main() -> int:
     finally:
         it.stop()
         shutil.rmtree(it.spaces, ignore_errors=True)
-        shutil.rmtree(it.reports, ignore_errors=True)
-        it.reports.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(aside, it.reports, dirs_exist_ok=True)
-        shutil.rmtree(aside, ignore_errors=True)
+        emptied(it.reports)
     for one in wrong:
         print(f"::error::{one}", flush=True)
     return 1 if wrong else 0

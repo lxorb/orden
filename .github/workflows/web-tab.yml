@@ -29,7 +29,6 @@ on:
       - scripts/native_app.py
       - scripts/fresh_app.py
       - scripts/fresh-app-check.py
-      - scripts/said-invariants.py
       - scripts/quit-drive.py
       - scripts/asked-to-end-drive.py
       - scripts/quit-slow-drive.py
@@ -563,12 +562,4 @@ jobs:
               ;;
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
-          esac
-
-      - name: The rules the app found broken
-        if: ${{ !cancelled() && env.EXE != '' }}
-        run: |
-          case "$RUNNER_OS" in
-            Windows) python scripts/said-invariants.py --identifier "$IDENTIFIER" ;;
-            *) python3 scripts/said-invariants.py --identifier "$IDENTIFIER" ;;
           esac

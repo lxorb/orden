@@ -1,5 +1,5 @@
 use orden_base::Held as _;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -22,7 +22,6 @@ const FOLDER: &str = "crash-reports";
 const TOLD: &str = "orden://crash-report";
 const CLAIM: Duration = Duration::from_secs(120);
 const MOST_JS: usize = 10;
-const MOST_PAGE_INVARIANTS: usize = 10;
 const INVARIANT: &str = "invariant";
 const ALIVE_EVERY: Duration = Duration::from_secs(30);
 const DRILL: &str = "ORDEN_CRASH_DRILL";
@@ -30,7 +29,7 @@ const QUIET: [&str; 4] = ["write_log", "crash_alive", "crash_context", "crash_re
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static CLAIMED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 static JS_SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
-static PAGE_INVARIANTS_SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static INVARIANTS_SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static ALIVE_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static REFUSED: Mutex<u64> = Mutex::new(0);
 pub struct Engine {
@@ -250,20 +249,12 @@ pub fn crash_report_js(message: String, stack: String) {
         report::keep(&report, false);
     }
 }
-pub fn invariant_report(name: &str) -> Report {
-    report::fresh(INVARIANT, name)
-}
-pub fn page_invariant_report(name: &str) -> Option<Report> {
-    let plain: String =
-        name.chars().filter(|one| one.is_alphanumeric() || " .,_'-".contains(*one)).collect();
-    let name: String = plain.trim().chars().take(200).collect();
-    let first =
-        !name.is_empty() && first_seen(&PAGE_INVARIANTS_SEEN, MOST_PAGE_INVARIANTS, name.clone());
-    first.then(|| invariant_report(&name))
+pub fn invariant_report(name: &str) -> Option<Report> {
+    INVARIANTS_SEEN.held().insert(name.to_owned()).then(|| report::fresh(INVARIANT, name))
 }
 #[tauri::command(async)]
 pub fn crash_report_invariant(name: String) {
-    if let Some(report) = page_invariant_report(&name) {
+    if let Some(report) = invariant_report(&name) {
         report::keep(&report, false);
     }
 }

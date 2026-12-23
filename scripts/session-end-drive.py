@@ -1,7 +1,6 @@
 from __future__ import annotations
 import argparse
 import ctypes
-import importlib
 import json
 import os
 import pathlib
@@ -13,9 +12,8 @@ import threading
 import time
 from ctypes import wintypes
 from typing import Any, NamedTuple
-from fresh_app import ended, fresh
+from fresh_app import emptied, ended, fresh, reports_of
 from native_app import App, config_of, endpoint, waited
-said = importlib.import_module("said-invariants")
 ASKED = ["nl-NL"]
 WITHIN = 5
 OWED = "Typed just before the session ended"
@@ -93,7 +91,7 @@ def kept_words(exe: pathlib.Path, config: pathlib.Path, spaces: pathlib.Path, no
     finally:
         ended(process)
 def ending(exe: pathlib.Path, config: pathlib.Path, folder: pathlib.Path, spaces: pathlib.Path, way: Way) -> list[str]:
-    shutil.rmtree(folder, ignore_errors=True)
+    emptied(folder)
     process, app = started(exe, config, spaces)
     wrong: list[str] = []
     try:
@@ -167,7 +165,7 @@ def leaving(folder: pathlib.Path) -> Any:
         return str(error)
 def cut_short(exe: pathlib.Path, config: pathlib.Path, folder: pathlib.Path, spaces: pathlib.Path) -> list[str]:
     how = "with a page that hangs"
-    shutil.rmtree(folder, ignore_errors=True)
+    emptied(folder)
     process, app = started(exe, config, spaces)
     wrong: list[str] = []
     try:
@@ -196,11 +194,8 @@ def main() -> int:
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     config = config_of(args.identifier)
-    folder = said.logs_of(args.identifier) / "crash-reports"
-    aside = pathlib.Path(tempfile.mkdtemp(prefix="orden-session-end-reports-"))
+    folder = reports_of(args.identifier)
     spaces = pathlib.Path(tempfile.mkdtemp(prefix="orden-session-end-spaces-"))
-    if folder.is_dir():
-        shutil.copytree(folder, aside, dirs_exist_ok=True)
     wrong: list[str] = []
     try:
         for way in WAYS:
@@ -208,10 +203,7 @@ def main() -> int:
         wrong += cut_short(args.exe, config, folder, pathlib.Path(tempfile.mkdtemp(prefix="space-", dir=spaces)))
     finally:
         shutil.rmtree(spaces, ignore_errors=True)
-        shutil.rmtree(folder, ignore_errors=True)
-        folder.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(aside, folder, dirs_exist_ok=True)
-        shutil.rmtree(aside, ignore_errors=True)
+        emptied(folder)
     for one in wrong:
         print(f"::error::{one}", flush=True)
     if not wrong:

@@ -398,6 +398,10 @@ describe('a folder that covers a path', () => {
 })
 describe('an invariant, stated by its name alone', () => {
   type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>
+  const ONE = 'a kept space has an index this build can read'
+  const OTHER = 'a write names its place plainly'
+  const shown = vi.spyOn(console, 'error')
+  beforeEach(() => void shown.mockReset().mockReturnValue())
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()
@@ -412,71 +416,37 @@ describe('an invariant, stated by its name alone', () => {
     return import('../src/api')
   }
   const reported = (invoke: ReturnType<typeof vi.fn<Invoke>>) =>
-    invoke.mock.calls.filter(([command]) => command === 'crash_report_invariant').map(([, args]) => args)
-  const logged = (lines: readonly string[]) => lines.filter((line) => line.includes('invariant broken'))
-  test('one that holds answers true and says nothing, under test and released', async () => {
-    expect(stands(true, 'a pane holds its tab')).toBe(true)
+    invoke.mock.calls.filter(([command]) => command === 'crash_report_invariant').map(([, args]) => args?.name)
+  const logged = (lines: readonly string[]) =>
+    lines.filter((line) => line.includes(' error invariant broken: ')).map((line) => line.split('broken: ')[1])
+  test('takes only a name of its list, so no data can be put into a report', () => {
+    expectTypeOf<string>().not.toExtend<Parameters<typeof stands>[1]>()
+  })
+  test('one that holds answers true and says nothing', async () => {
     for (const os of [null, 'macos', 'ios']) {
       const invoke = vi.fn<Invoke>(() => Promise.resolve())
       const app = await released(os, invoke)
-      expect(app.stands(true, 'a pane holds its tab')).toBe(true)
+      expect(app.stands(true, ONE)).toBe(true)
       expect(invoke).not.toHaveBeenCalled()
       expect(logged(app.recentLog())).toEqual([])
     }
   })
-  test('takes only a literal as its name, so no data can be put into a report', () => {
-    expectTypeOf<Parameters<typeof stands<'a pane holds its tab'>>[1]>().toEqualTypeOf<'a pane holds its tab'>()
-    expectTypeOf<Parameters<typeof stands<'a pane holds its tab' | 'a tab has one owner'>>[1]>().toEqualTypeOf<
-      'a pane holds its tab' | 'a tab has one owner'
-    >()
-    expectTypeOf<Parameters<typeof stands<string>>[1]>().toBeNever()
-    expectTypeOf<Parameters<typeof stands<`tab ${string}`>>[1]>().toBeNever()
-    expectTypeOf<Parameters<typeof stands<`${number}`>>[1]>().toBeNever()
-  })
-  test('a broken one throws with its name under test and in development', () => {
-    expect(() => stands(false, 'a pane holds its tab')).toThrow('a pane holds its tab')
-  })
-  test('a broken one in development is reported before it throws, so a catch around it does not hide it', async () => {
-    for (const os of [null, 'linux']) {
-      const invoke = vi.fn<Invoke>(() => Promise.resolve())
-      const app = await released(os, invoke, true)
-      expect(() => app.stands(false, 'a pane holds its tab')).toThrow('a pane holds its tab')
-      await Promise.resolve()
-        .then(() => app.stands(false, 'a tab has one owner'))
-        .catch(() => undefined)
-      const said = () =>
-        os === null
-          ? logged(app.recentLog()).map((line) => line.split('invariant broken: ')[1])
-          : reported(invoke).map((args) => args?.name)
-      await vi.waitFor(() => expect(said()).toEqual(['a pane holds its tab', 'a tab has one owner']))
-    }
-  })
-  test('a broken one in a desktop release answers false and is reported by its name, once per name and run', async () => {
-    const invoke = vi.fn<Invoke>(() => Promise.resolve())
-    const app = await released('macos', invoke)
-    expect(app.stands(false, 'a pane holds its tab')).toBe(false)
-    expect(app.stands(false, 'a pane holds its tab')).toBe(false)
-    expect(app.stands(false, 'a tab has one owner')).toBe(false)
-    expect(app.stands(false, 'a tab has one owner')).toBe(false)
-    await vi.waitFor(() =>
-      expect(reported(invoke)).toEqual([{ name: 'a pane holds its tab' }, { name: 'a tab has one owner' }]),
-    )
-    expect(logged(app.recentLog())).toEqual([])
-  })
-  test('a report the desktop refuses throws nothing, then or later, and the answer is still false', async () => {
-    const invoke = vi.fn<Invoke>(() => Promise.reject(new Error('no such command')))
-    const app = await released('windows', invoke)
-    expect(app.stands(false, 'a pane holds its tab')).toBe(false)
-    await vi.waitFor(() => expect(reported(invoke)).toHaveLength(1))
-  })
-  test('without crash reports, in the browser and on a phone, a broken one goes to the error log once', async () => {
-    for (const os of [null, 'ios', 'android']) {
-      const invoke = vi.fn<Invoke>(() => Promise.resolve())
-      const app = await released(os, invoke)
-      expect(app.stands(false, 'a pane holds its tab')).toBe(false)
-      expect(app.stands(false, 'a pane holds its tab')).toBe(false)
-      expect(logged(app.recentLog())).toEqual([expect.stringMatching(/ error invariant broken: a pane holds its tab$/)])
-      expect(reported(invoke)).toEqual([])
+  test('a broken one is logged once, and reported by a desktop or shown in the console elsewhere, before a catch could hide it', async () => {
+    for (const dev of [false, true]) {
+      for (const os of ['linux', 'macos', 'windows', 'ios', 'android', null]) {
+        shown.mockClear()
+        const invoke = vi.fn<Invoke>(() => Promise.reject(new Error('no such command')))
+        const app = await released(os, invoke, dev)
+        for (const name of [ONE, ONE, OTHER] as const) {
+          if (dev) expect(() => app.stands(false, name)).toThrow(`invariant broken: ${name}`)
+          else expect(app.stands(false, name)).toBe(false)
+        }
+        const desktop = os !== null && !['ios', 'android'].includes(os)
+        expect(logged(app.recentLog())).toEqual([ONE, OTHER])
+        await vi.waitFor(() => expect(reported(invoke)).toEqual(desktop ? [ONE, OTHER] : []))
+        const said = [ONE, OTHER].map((name) => [`invariant broken: ${name}`])
+        expect(shown.mock.calls).toEqual(desktop ? [] : said)
+      }
     }
   })
 })

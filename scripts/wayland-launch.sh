@@ -680,4 +680,5 @@ if grep -nE 'EGL_BAD_PARAMETER|Could not create default EGL display|Error 71|Pro
   status=1
 fi
 
+python3 "$here/fresh_app.py" || status=1
 exit $status

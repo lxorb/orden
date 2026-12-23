@@ -23,7 +23,7 @@ export { breathe, idle } from './breathe'
 export { decoded, fileBytes, fromBase64, pageBytes, parseDataUri, sha256, toBase64, wordsHash } from './bytes'
 export { appleHandheld, deviceName, speechRecogniser } from './device'
 export { insideOnly, namesByShortName } from './inside'
-export { stands } from './invariant'
+export { stands, type Invariant } from './invariant'
 export { asked, quietly } from './asked'
 export {
   answerFor,

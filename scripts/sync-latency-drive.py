@@ -391,7 +391,7 @@ def main() -> int:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     args.out.mkdir(parents=True, exist_ok=True)
     home = pathlib.Path(tempfile.mkdtemp(prefix="orden-sync-latency-"))
-    os.environ["XDG_CONFIG_HOME"] = str(home / "config")
+    os.environ.update(XDG_CONFIG_HOME=str(home / "config"), XDG_DATA_HOME=str(home / "data"))
     config = config_of(args.identifier)
     fresh(config)
     spaces = home / "spaces"
@@ -415,7 +415,6 @@ def main() -> int:
             **os.environ,
             "ORDEN_SPACES_DIR": str(spaces),
             "APPIMAGE": "/nonexistent/x.AppImage",
-            "XDG_DATA_HOME": str(home / "data"),
             "XDG_CACHE_HOME": str(home / "cache"),
         }
         process = subprocess.Popen([str(args.exe)], env=environment, cwd=str(args.exe.parent), stdout=log, stderr=subprocess.STDOUT)

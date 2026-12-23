@@ -3,6 +3,7 @@ import os
 import pathlib
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import fresh_app
@@ -105,7 +106,7 @@ def table(system: str) -> None:
     logs = [one for one in files if one.is_relative_to(kept["logs"])]
     for one in files:
         if one in logs and not one.exists():
-            wrong.append(f"{system}: fresh() removed {one.relative_to(home)}, which the job's invariant check reads")
+            wrong.append(f"{system}: fresh() removed {one.relative_to(home)}, which the end of a drive reads")
         if one not in logs and one.exists():
             wrong.append(f"{system}: fresh() left {one.relative_to(home)} for the next drive")
     if inner.exists() or inner.is_symlink():
@@ -118,6 +119,23 @@ def table(system: str) -> None:
         wrong.append(f"{system}: fresh() of a probe app touched the real app's folders")
     print(f"{system}: fresh() clears {', '.join(sorted({str(path.relative_to(home)) for kind, path in kept.items() if kind != 'logs'}))}, keeps {kept['logs'].relative_to(home)}")
     shutil.rmtree(home, ignore_errors=True)
+BREAKS = f"""import fresh_app
+kept = fresh_app.reports_of({PROBE!r}) / ("a" * 32 + ".json")
+kept.parent.mkdir(parents=True, exist_ok=True)
+kept.write_text('{{"kind": "invariant", "summary": "a rule"}}', encoding="utf-8")
+"""
+def judged() -> None:
+    home = room()
+    for how, asked, due in (
+        ("a drive during which a rule broke", ["-c", BREAKS], 1),
+        ("the next drive", ["-c", "import fresh_app"], 0),
+        ("a launcher that asks at its end", ["fresh_app.py"], 1),
+    ):
+        code = subprocess.run([sys.executable, *asked], cwd=pathlib.Path(__file__).parent, capture_output=True, check=False, timeout=60).returncode
+        if code != due:
+            wrong.append(f"{how} ended with {code}, not {due}")
+    shutil.rmtree(home, ignore_errors=True)
+judged()
 for system in ("linux", "darwin", "win32"):
     table(system)
 for one in wrong:

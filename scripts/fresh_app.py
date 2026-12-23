@@ -1,5 +1,8 @@
 from __future__ import annotations
+import atexit
 import contextlib
+import glob
+import json
 import os
 import pathlib
 import re
@@ -37,6 +40,31 @@ def places(identifier: str) -> dict[str, pathlib.Path]:
         }
         logs = data / identifier / "logs"
     return {**{kind: root / identifier for kind, root in roots.items()}, "logs": logs}
+def reports_of(identifier: str) -> pathlib.Path:
+    return places(identifier)["logs"] / "crash-reports"
+def _kept() -> set[str]:
+    return set(glob.glob(str(reports_of("so.orden.*") / f"{'[0-9a-f]' * 32}.json")))
+BROKEN: set[str] = set()
+_told = set() if __name__ == "__main__" else _kept()
+def heard() -> None:
+    for path in sorted(_kept() - _told):
+        _told.add(path)
+        with contextlib.suppress(FileNotFoundError):
+            report = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+            print(f"the app kept a report of kind {report['kind']}: {report['summary']}", flush=True)
+            if report["kind"] == "invariant":
+                BROKEN.add(report["summary"])
+def emptied(reports: pathlib.Path) -> None:
+    heard()
+    shutil.rmtree(reports, ignore_errors=True)
+    reports.mkdir(parents=True, exist_ok=True)
+@atexit.register
+def _judged() -> None:
+    heard()
+    for name in sorted(BROKEN):
+        print(f"::error::the app found an invariant broken: {name}", flush=True)
+    if BROKEN:
+        os._exit(1)
 def _linked(path: pathlib.Path) -> bool:
     return path.is_symlink() or getattr(os.path, "isjunction", lambda _: False)(path)
 def _owned(folder: pathlib.Path, real: bool) -> tuple[list[pathlib.Path], pathlib.Path]:
