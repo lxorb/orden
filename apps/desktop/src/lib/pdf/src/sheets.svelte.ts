@@ -2,20 +2,21 @@ import { SvelteMap } from 'svelte/reactivity'
 import { pathKey, windows } from '../../platform/src/api'
 import { SIDECAR } from './highlights'
 
-const SAID = 'marks-written'
 const written = new SvelteMap<string, number>()
-function heard(path: string): void {
+export function inEveryWindow(kind: string, heard: (path: string) => void): (path: string) => void {
+  windows.hear(kind, ({ path }) => {
+    if (typeof path === 'string') heard(path)
+  })
+  return (path) => {
+    heard(path)
+    if (!windows.alone) windows.say(kind, { path })
+  }
+}
+export const marksWritten = inEveryWindow('marks-written', (path) => {
   const key = pathKey(path)
   written.set(key, (written.get(key) ?? 0) + 1)
-}
-export function marksWritten(path: string): void {
-  heard(path)
-  if (!windows.alone) windows.say(SAID, { path })
-}
+})
 export function sheetArrived(path: string): void {
   if (path.endsWith(SIDECAR)) marksWritten(path.slice(0, -SIDECAR.length))
 }
 export const marksFromOutside = (path: string): number => written.get(pathKey(path)) ?? 0
-windows.hear(SAID, ({ path }) => {
-  if (typeof path === 'string') heard(path)
-})
