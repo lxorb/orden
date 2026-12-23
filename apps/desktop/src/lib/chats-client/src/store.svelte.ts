@@ -1,13 +1,4 @@
-import {
-  type Event,
-  type FileRef,
-  type Message,
-  type Meta,
-  mentionsIn,
-  type Notify,
-  type Post,
-  type Who,
-} from '@orden/chats'
+import type { Event, Message, Meta, Notify, Post, Who } from '@orden/chats'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
 import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
@@ -31,12 +22,10 @@ import {
   type ChatEntry,
   type ChatMember,
   type Draft,
-  draftKeyOf,
+  editKeyOf,
   type HistoryAsk,
   type Hit,
-  joined,
   OtherAccount,
-  postedIn,
   type Scheduled,
   unlessOtherAccount,
 } from './shapes'
@@ -56,13 +45,13 @@ interface Here {
   readonly cache: ChatCache
   readonly counts: Counts
   readonly pointed: Pointed | null
+  readonly drafts: Drafts
 }
 class Store {
   list = $state.raw<ChatEntry[]>([])
   categories = $state.raw<readonly ChatCategory[]>([])
   ready = $state(false)
   blocked = $state.raw<readonly Who[]>([])
-  readonly drafts = new Drafts(() => this.here?.cache ?? null)
   readonly files: ChatFiles
   private hidden = new Set<Who>()
   private readonly seen: Seen = seenBy((who) => this.hidden.has(who))
@@ -70,7 +59,7 @@ class Store {
   private account: string | null = null
   private wanted: string | null = null
   private followed = false
-  private readonly held = new Set<string>()
+  private readonly held = new Map<string, Drafts>()
   private readonly views = new Map<string, { view: View; holds: number }>()
   private readonly people = new Once<ChatMember[]>()
   private readonly listeners = new Set<() => void>()
@@ -86,6 +75,13 @@ class Store {
   }
   get pointed(): Pointed | null {
     return this.here?.pointed ?? null
+  }
+  private get started(): Here {
+    if (!this.here) throw new Error('chats have not started')
+    return this.here
+  }
+  get drafts(): Drafts {
+    return this.started.drafts
   }
   readonly placesHeard = {
     seen: (root: string | null, paths: readonly string[]) => this.pointed?.seen(root, paths),
@@ -107,7 +103,6 @@ class Store {
     if (this.wanted !== id || this.account !== null) return
     this.account = id
     startedFor(id)
-    if (user) this.held.add(id)
     if (where && !this.followed) where.follow(this.placesHeard)
     this.followed ||= where !== null
     const engine = new ChatEngine(
@@ -121,33 +116,29 @@ class Store {
     )
     await engine.load().catch(() => undefined)
     await heldFiles.read(id)
+    const kept = await cache.drafts().catch(() => null)
     if (this.account !== id) return
-    heldFiles.takeBack(id, (message) => !engine.owes(message))
+    heldFiles.stand(id, engine.rows)
+    const drafts = this.held.get(id) ?? new Drafts(cache)
+    this.held.set(id, drafts)
+    if (kept) drafts.read(kept)
+    for (const { chat } of kept ?? []) if (where?.retired(chat)) drafts.keep(chat, '')
     const refresh = () => engine.refresh().catch(() => false)
     const row = (chat: string) => engine.chats.get(chat)?.row ?? null
     const draw = () => this.drawList()
     const counts = new Counts(cache, { row, draw, me: () => this.me, hidden: () => this.hidden })
     const pointed = where && new Pointed(where, { row, refresh, draw })
-    const here: Here = { engine, cache, counts, pointed }
+    const here: Here = { engine, cache, counts, pointed, drafts }
     this.here = here
     this.takeBlocks(keptBlocks(id), false)
     unawaited(this.loadBlocks())
-    const kept = await cache.drafts().catch(() => [])
-    const retired = kept.filter((one) => where?.retired(one.chat))
-    if (retired.length) {
-      void cache.write(retired.map((one) => ({ t: 'undraft', chat: one.chat }))).catch(() => undefined)
-    }
-    this.drafts.read(kept.filter((one) => !retired.includes(one)))
     engine.listen((change) => {
       if (this.here !== here) return
+      if (change.t === 'outbox') heldFiles.follow(id, engine.rows)
       if (change.t === 'messages') {
         counts.again(change.chat)
         const arrived = change.arrived.filter((one) => !this.hidden.has(one.author))
         if (arrived.length) for (const hear of this.arrivals) hear(change.chat, arrived)
-      }
-      if (change.t === 'outbox') {
-        const over = change.over?.map(postedIn) ?? []
-        heldFiles.letGo((one) => one.message !== null && over.includes(one.message))
       }
       if (change.t === 'list') this.drawList()
     })
@@ -165,7 +156,7 @@ class Store {
       this.held.delete(who)
       heldFiles.letGo((one) => one.who === who)
     }
-    const saved = this.drafts.save()
+    const saved = this.here?.drafts.save()
     this.wanted = null
     this.stop()
     this.files.forget(true)
@@ -173,7 +164,7 @@ class Store {
     if (cache) await leave(cache, accountGone).catch(() => undefined)
   }
   private stop(): void {
-    this.drafts.clear()
+    void this.here?.drafts.save()
     for (const held of [...this.views.values()]) {
       held.holds = 1
       held.view.close()
@@ -308,8 +299,7 @@ class Store {
     return view
   }
   private host(): Host {
-    if (!this.here) throw new Error('chats have not started')
-    const { engine, cache } = this.here
+    const { engine, cache } = this.started
     return {
       engine,
       cache,
@@ -331,17 +321,17 @@ class Store {
       },
     }
   }
-  private async send(chat: string, event: Event): Promise<void> {
-    if (!this.here) throw new Error('chats have not started')
-    await this.here.engine.queue(chat, event)
+  private outboxOf(as: string | null): ChatEngine {
+    if (!this.here || as !== this.account) throw new OtherAccount()
+    return this.here.engine
   }
-  private async postOf(chat: string, draft: Draft): Promise<Post> {
+  private async send(chat: string, event: Event, as: string | null, from?: string): Promise<void> {
+    const engine = this.outboxOf(as)
+    if (from === undefined) await engine.queue(chat, event)
+    else await this.drafts.hand(from, () => engine.queue(chat, event, from))
+  }
+  private postOf(draft: Draft): Post {
     const { body, message = newId(), parent, quote, files, poll, preview, via } = draft
-    const members = await this.members(chat)
-    const mentions = mentionsIn(
-      body,
-      members.map((one) => ({ who: one.who, name: one.name ?? '' })),
-    )
     return {
       kind: 'post',
       id: newId(),
@@ -354,24 +344,11 @@ class Store {
       ...(preview ? { preview } : {}),
       ...(via ? { via } : {}),
       ...(parent && draft.alsoToChat ? { alsoToChat: true } : {}),
-      ...(mentions.length ? { mentions } : {}),
     }
-  }
-  private async keepFor(as: string, key: string, words: string): Promise<void> {
-    if (!this.held.has(as)) return
-    const theirs = await this.on.cache(as, true)
-    const before = (await theirs.drafts()).find((one) => one.chat === key)?.text ?? ''
-    const text = joined(before, words)
-    if (text !== before) await theirs.write([{ t: 'draft', draft: { chat: key, text, at: Date.now() } }])
   }
   private async written(chat: string, draft: Draft, eventOf: (post: Post) => Event): Promise<string> {
-    const post = await this.postOf(chat, draft)
-    const { account: as, kept, body, parent } = draft
-    if (as === null || as !== this.account) {
-      if (as !== null && !kept && body) await this.keepFor(as, draftKeyOf(chat, parent), body)
-      throw new OtherAccount()
-    }
-    await this.send(chat, eventOf(post))
+    const post = this.postOf(draft)
+    await this.send(chat, eventOf(post), draft.account, draft.from)
     return post.message
   }
   post(chat: string, draft: Draft): Promise<string> {
@@ -384,6 +361,8 @@ class Store {
     return this.post(chat, draft).then(
       () => true,
       (error: unknown) => {
+        const { account: as, body, parent } = draft
+        this.held.get(as ?? '')?.offer(chat, body, parent ? { parent } : {})
         unlessOtherAccount(error)
         return false
       },
@@ -392,25 +371,23 @@ class Store {
   async scheduled(chat: string): Promise<Scheduled[]> {
     return (await this.on.server.scheduledOf(chat)) ?? []
   }
-  edit(chat: string, message: string, body: string, files?: FileRef[]): Promise<void> {
-    return this.send(chat, { kind: 'edit', id: newId(), target: message, body, ...(files ? { files } : {}) })
+  edit(chat: string, message: string, body: string, as: string | null): Promise<void> {
+    return this.send(chat, { kind: 'edit', id: newId(), target: message, body }, as, editKeyOf(chat, message))
   }
-  async remove(chat: string, message: string): Promise<void> {
-    if (!this.here) throw new Error('chats have not started')
-    await this.here.engine.takeBack(chat, { kind: 'delete', id: newId(), target: message })
+  async remove(chat: string, message: string, as: string | null): Promise<void> {
+    await this.outboxOf(as).takeBack(chat, { kind: 'delete', id: newId(), target: message })
   }
   react(chat: string, message: string, emoji: string, on: boolean, as: string | null): Promise<void> {
-    if (as !== this.account) return Promise.reject(new OtherAccount())
-    return this.send(chat, { kind: 'react', id: newId(), target: message, emoji, on })
+    return this.send(chat, { kind: 'react', id: newId(), target: message, emoji, on }, as)
   }
-  pin(chat: string, message: string, on: boolean): Promise<void> {
-    return this.send(chat, { kind: 'pin', id: newId(), target: message, on })
+  pin(chat: string, message: string, on: boolean, as: string | null): Promise<void> {
+    return this.send(chat, { kind: 'pin', id: newId(), target: message, on }, as)
   }
-  vote(chat: string, message: string, answers: number[], close = false): Promise<void> {
-    return this.send(chat, { kind: 'vote', id: newId(), target: message, answers, ...(close ? { close } : {}) })
+  vote(chat: string, message: string, answers: number[], close: boolean, as: string | null): Promise<void> {
+    return this.send(chat, { kind: 'vote', id: newId(), target: message, answers, ...(close ? { close } : {}) }, as)
   }
-  setMeta(chat: string, meta: Partial<Meta>): Promise<void> {
-    return this.send(chat, { kind: 'meta', id: newId(), ...meta })
+  setMeta(chat: string, meta: Partial<Meta>, as: string | null): Promise<void> {
+    return this.send(chat, { kind: 'meta', id: newId(), ...meta }, as)
   }
   async unsend(chat: string): Promise<string | null> {
     const { me, here, account: as } = this
@@ -422,8 +399,9 @@ class Store {
       .at(-1)
     if (waiting?.event.kind === 'post') {
       const { body, message } = waiting.event
-      if (as) heldFiles.takeBack(as, (one) => one === message)
-      await this.remove(chat, message)
+      const others = here.engine.rows.filter((one) => one !== waiting)
+      if (as) heldFiles.stand(as, others)
+      await this.remove(chat, message, as)
       return body
     }
     const last = (await here.cache.window({ chat, limit: 20 }))
@@ -431,7 +409,7 @@ class Store {
       .filter((one) => one.author === me && !one.deleted && now - one.at <= UNSEND_WITHIN)
       .at(-1)
     if (!last || as !== this.account) return null
-    await this.remove(chat, last.id)
+    await this.remove(chat, last.id, as)
     return last.body
   }
   owes(message: string): boolean {
@@ -445,9 +423,9 @@ class Store {
     await this.here?.engine.discard(chat, message)
   }
   async notifyFor(chat: string, notify: Notify | null, mutedUntil: number | null): Promise<void> {
-    if (await this.on.server.putMe(chat, notify, mutedUntil).catch(() => false)) {
-      this.changeRow(chat, { notify, mutedUntil })
-    }
+    const { here } = this
+    const took = await this.on.server.putMe(chat, notify, mutedUntil).catch(() => false)
+    if (took && this.here === here) this.changeRow(chat, { notify, mutedUntil })
   }
   async members(chat: string): Promise<ChatMember[]> {
     return (await this.people.get(chat, () => this.on.server.membersOf(chat))) ?? []

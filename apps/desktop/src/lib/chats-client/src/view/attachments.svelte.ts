@@ -24,21 +24,22 @@ export async function described(ready: Prepared): Promise<Pick<HeldFile, 'ref' |
   }
   return { ref, blob, ...(preview ? { preview } : {}) }
 }
-export async function hold(ready: Prepared, at: Pick<HeldFile, 'who' | 'draft' | 'message'>): Promise<FileRef> {
-  const file = await described(ready)
-  heldFiles.add({ ...file, ...at })
-  return file.ref
+export async function hold(
+  ready: readonly Prepared[],
+  at: Pick<HeldFile, 'who' | 'draft'>,
+): Promise<readonly HeldFile[]> {
+  const files = await Promise.all(ready.map(described))
+  return heldFiles.add(files.map((one) => ({ ...one, ...at })))
 }
 export async function sendFiles(
   chat: string,
   draft: Pick<Draft, 'body' | 'account'>,
   files: readonly File[],
 ): Promise<string> {
-  const message = ulid(Date.now(), Math.random)
-  const at = { who: draft.account, draft: chat, message }
-  const refs: FileRef[] = []
-  for (const file of files) refs.push(await hold(await prepared(file), at))
-  return store().post(chat, { ...draft, message, files: refs })
+  const ready: Prepared[] = []
+  for (const file of files) ready.push(await prepared(file))
+  const held = await hold(ready, { who: draft.account, draft: chat })
+  return store().post(chat, { ...draft, files: held.map((one) => one.ref) })
 }
 interface Attachment {
   readonly id: string
@@ -49,30 +50,32 @@ interface Attachment {
 }
 export class Attachments {
   private reading = $state.raw<readonly Attachment[]>([])
-  constructor(private readonly draft: () => string) {}
+  constructor(
+    private readonly who: string | null,
+    private readonly draft: () => string,
+  ) {}
   get list(): readonly Attachment[] {
-    const held = heldFiles.ofDraft(store().accountId, this.draft())
+    const held = heldFiles.ofDraft(this.who, this.draft())
     return [...held.map(({ id, ref }) => ({ id, name: ref.name, type: ref.type, ref, failed: false })), ...this.reading]
   }
   get ready(): boolean {
     return !this.reading.length
   }
   async add(files: readonly File[]): Promise<boolean> {
-    const who = store().accountId
     const draft = this.draft()
     const coming = files
       .slice(0, MOST_FILES - this.list.length)
       .map((file) => ({ file, id: ulid(Date.now(), Math.random), name: file.name, type: file.type }))
     this.reading = [...this.reading, ...coming.map((one) => ({ ...one, ref: null, failed: false }))]
     for (const { file, id } of coming) {
-      const ready = await prepared(file)
-        .then(described)
+      const made = await prepared(file)
+        .then((ready) => hold([ready], { who: this.who, draft }))
         .catch(() => null)
-      if (!this.reading.some((one) => one.id === id)) continue
-      if (ready) {
-        this.remove(id)
-        heldFiles.add({ ...ready, who, draft, message: null })
-      } else this.reading = this.reading.map((one) => (one.id === id ? { ...one, failed: true } : one))
+      const wanted = this.reading.some((one) => one.id === id)
+      if (made && !wanted) heldFiles.letGo((one) => made.includes(one))
+      this.reading = made
+        ? this.reading.filter((one) => one.id !== id)
+        : this.reading.map((one) => (one.id === id ? { ...one, failed: true } : one))
     }
     return coming.length === files.length && this.ready
   }
@@ -80,9 +83,7 @@ export class Attachments {
     this.reading = this.reading.filter((one) => one.id !== id)
     heldFiles.letGo((one) => one.id === id)
   }
-  send(): Pick<Draft, 'message' | 'files'> {
-    const message = ulid(Date.now(), Math.random)
-    const files = heldFiles.send(store().accountId, this.draft(), message)
-    return files.length ? { message, files } : {}
+  get files(): FileRef[] {
+    return heldFiles.ofDraft(this.who, this.draft()).map((one) => one.ref)
   }
 }

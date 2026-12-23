@@ -50,11 +50,11 @@ function typed(words: string): HTMLElement {
   early.dispatchEvent(new Event('input', { bubbles: true }))
   return early
 }
-const editor = () => {
-  const field = target.querySelector<HTMLElement>('.composer .cm-editor')
+const editor = (within = target) => {
+  const field = within.querySelector<HTMLElement>('.composer .cm-editor')
   return field ? EditorView.findFromDOM(field) : null
 }
-const editorText = () => editor()?.state.doc.toString() ?? null
+const editorText = (within = target) => editor(within)?.state.doc.toString() ?? null
 const write = (words: string) =>
   editor()?.dispatch({ changes: { from: 0, to: editor()?.state.doc.length ?? 0, insert: words } })
 test('a message typed and sent before the composer’s editor has loaded is sent', async () => {
@@ -71,9 +71,10 @@ test('words typed before the composer’s editor has loaded carry into it', asyn
   await vi.waitFor(() => expect(editorText()).toBe('Half a thought'))
   expect(target.querySelector('.composer .first')).toBeNull()
 })
-test('a chat open while its reader signs out and in again goes on showing what is said in it', async () => {
+test('a chat open while its reader signs out is off the screen until somebody is signed in, and then goes on', async () => {
   await vi.waitFor(() => expect(editorText()).toBe(''))
   await chats.forget()
+  expect(target.querySelector('.composer, .message')).toBeNull()
   await chats.start('me')
   await chats.post(chat, { body: 'Back again', account: 'me' })
   await vi.waitFor(() => expect(target.querySelector('.message .body')?.textContent).toContain('Back again'))
@@ -116,11 +117,27 @@ test('the draft, a scheduled message and a sent one each keep the words written 
   open()
   await vi.waitFor(() => expect(editorText()).toBe('Half a thought\n\n[[Plan]]'))
   chats.drafts.offer(chat, '[[Budget]]')
+  flushSync()
   expect(editorText()).toBe('Half a thought\n\n[[Plan]]\n\n[[Budget]]')
   await rewriteScheduled()
   expect(editorText()).toBe('Much later')
   target.querySelector<HTMLElement>('.composer .aside button')?.click()
+  flushSync()
   expect(editorText()).toBe('Half a thought\n\n[[Plan]]\n\n[[Budget]]')
   write('')
   expect((await editSent()).value).toBe('Sent, and more')
+})
+test('two composers of one chat show one draft, which leaves both when either sends it', async () => {
+  const [other, there] = [drawn, target]
+  drawn = undefined
+  open()
+  await vi.waitFor(() => expect([editorText(), editorText(there)]).toEqual(['', '']))
+  write('Half a thought')
+  flushSync()
+  expect(editorText(there)).toBe('Half a thought')
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  editor(there)?.contentDOM.dispatchEvent(enter)
+  await vi.waitFor(() => expect([editorText(), editorText(there)]).toEqual(['', '']))
+  expect(target.querySelector('.message .body')?.textContent).toContain('Half a thought')
+  if (other) void unmount(other)
 })

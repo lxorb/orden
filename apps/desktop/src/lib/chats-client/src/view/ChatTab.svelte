@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { chatOf, type FileRef, type Message, type Poll } from '@orden/chats'
+  import { chatOf, type Message, type Poll } from '@orden/chats'
   import { onDestroy, untrack } from 'svelte'
   import { carriesFiles, closeOnBack, dropOver, filesCarried, isTreeDrag, viewport } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
@@ -10,7 +10,7 @@
   import { ChatPage } from './chat.svelte'
   import ChatHead from './ChatHead.svelte'
   import Composer from './Composer.svelte'
-  import { Float, Glyph, type Box } from '../../../chat-kit/src/api'
+  import { Float, Glyph } from '../../../chat-kit/src/api'
   import Lightbox from './Lightbox.svelte'
   import MembersPanel from './MembersPanel.svelte'
   import PhoneChatHead from './PhoneChatHead.svelte'
@@ -47,9 +47,6 @@
     addNotes: (paths: readonly string[]) => void
     insert: (words: string) => void
   }>()
-  let picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
-  let looking = $state.raw<{ files: FileRef[]; start: number } | null>(null)
-  let polling = $state<((poll: Poll) => void) | null>(null)
   let dropping = $state(false)
   let sheetFor = $state<string | null>(null)
   const space = $derived(page?.entry?.space ?? null)
@@ -76,13 +73,14 @@
   $effect(() => {
     const at = path
     const lent = tab?.note.shared ? (chatOf(tab.note.text)?.chat ?? null) : chat
+    if (!store().ready) page = null
     if ((!at && !lent) || !store().ready) return
     let over = false
     untrack(() => {
       void (at ? store().chatAt(at) : Promise.resolve(lent)).then((id) => {
         if (over) return
         missing = !id
-        if (!id || (page?.id === id && !page.view.closed)) return
+        if (!id || page?.id === id) return
         page?.close()
         page = new ChatPage(id)
       })
@@ -110,11 +108,12 @@
     const id = page?.id
     if (id) return onScreen(id)
   })
-  $effect(() =>
-    store().drafts.offers((offer) => {
-      if (page?.id === offer.chat && offer.parent) page.replying = offer.parent
-    }),
-  )
+  $effect(() => {
+    const open = page
+    return open?.drafts.offers((offer) => {
+      if (open.id === offer.chat && offer.parent) open.replying = offer.parent
+    })
+  })
   let wasEditing = false
   $effect(() => {
     const now = !!page?.editing
@@ -122,15 +121,11 @@
     wasEditing = now
   })
   onDestroy(() => page?.close())
-  function reactPicker(message: Message, from: HTMLElement) {
-    picking = { at: boxOf(from), pick: (emoji) => page?.react(message, emoji) }
+  function pickFor(open: ChatPage, from: HTMLElement, pick: (emoji: string) => void) {
+    open.picking = { at: boxOf(from), pick }
   }
-  function composePicker(from: HTMLElement, insert: (emoji: string) => void) {
-    picking = { at: boxOf(from), pick: insert }
-  }
-  function openFiles(message: Message, index: number) {
-    const shown = message.files.filter((one) => isPicture(one) || isVideo(one))
-    looking = { files: shown, start: index }
+  function openFiles(open: ChatPage, message: Message, start: number) {
+    open.looking = { files: message.files.filter((one) => isPicture(one) || isVideo(one)), start }
   }
   function onKey(event: KeyboardEvent) {
     if (!page) return
@@ -188,8 +183,8 @@
         open.replying = null
         if (!stacked) composer?.focus()
       }}
-      onpicker={composePicker}
-      onfiles={openFiles}
+      onpicker={(from: HTMLElement, insert: (emoji: string) => void) => pickFor(open, from, insert)}
+      onfiles={(message: Message, index: number) => openFiles(open, message, index)}
     />
   {/key}
 {/snippet}
@@ -228,8 +223,8 @@
           composer?.focus()
         }}
         onedit={(message: Message) => (open.editing = { id: message.id, replies: false })}
-        onpicker={reactPicker}
-        onfiles={openFiles}
+        onpicker={(message: Message, from: HTMLElement) => pickFor(open, from, (emoji) => open.react(message, emoji))}
+        onfiles={(message: Message, index: number) => openFiles(open, message, index)}
         oncompose={() => composer?.focus()}
       />
     {:else}
@@ -250,8 +245,8 @@
         {path}
         onrows={() => timeline?.focusRows()}
         onescape={() => void timeline?.toBottom()}
-        onpicker={composePicker}
-        onpoll={(send: (poll: Poll) => void) => (polling = send)}
+        onpicker={(from: HTMLElement, insert: (emoji: string) => void) => pickFor(open, from, insert)}
+        onpoll={(send: (poll: Poll) => void) => (open.polling = send)}
       />
     {/if}
   </div>
@@ -271,8 +266,7 @@
   }}
   ondrop={dropped}
 >
-  {#if page}
-    {@const open = page}
+  {#each page ? [page] : [] as open (open)}
     {#if stacked}
       <PushStack shown={deeper} onback={shallower} name="deeper">
         {#snippet under()}{@render room(open)}{/snippet}
@@ -285,35 +279,40 @@
       {#if open.replying}{@render replies(open, open.replying)}{/if}
       {#if membersShown}{@render members(open)}{/if}
     {/if}
-  {:else if missing}
+  {/each}
+  {#if !page && missing}
     <p class="missing"><Glyph name="hash" /></p>
   {/if}
 </div>
 
-<Float at={picking?.at ?? null} end label="Emoji" onclose={() => (picking = null)}>
-  <EmojiPicker
-    onpick={(emoji: string) => {
-      picking?.pick(emoji)
-      picking = null
-    }}
-  />
-</Float>
-
-{#if page}<Told chat={page.id} />{/if}
-
-{#if looking && page}
-  <Lightbox chat={page.id} files={looking.files} start={looking.start} onclose={() => (looking = null)} />
-{/if}
-
-{#if polling}
-  <PollSheet
-    onsend={(poll: Poll) => {
-      polling?.(poll)
-      polling = null
-    }}
-    onclose={() => (polling = null)}
-  />
-{/if}
+{#each page ? [page] : [] as open (open)}
+  <Float at={open.picking?.at ?? null} end label="Emoji" onclose={() => (open.picking = null)}>
+    <EmojiPicker
+      onpick={(emoji: string) => {
+        open.picking?.pick(emoji)
+        open.picking = null
+      }}
+    />
+  </Float>
+  <Told chat={open.id} />
+  {#if open.looking}
+    <Lightbox
+      chat={open.id}
+      files={open.looking.files}
+      start={open.looking.start}
+      onclose={() => (open.looking = null)}
+    />
+  {/if}
+  {#if open.polling}
+    <PollSheet
+      onsend={(poll: Poll) => {
+        open.polling?.(poll)
+        open.polling = null
+      }}
+      onclose={() => (open.polling = null)}
+    />
+  {/if}
+{/each}
 
 <style>
   .chat-tab {

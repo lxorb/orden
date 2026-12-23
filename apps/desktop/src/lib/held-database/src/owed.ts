@@ -18,18 +18,35 @@ async function within<T>(mode: IDBTransactionMode, run: (rows: IDBObjectStore) =
     tx.onabort = () => reject(tx.error ?? new Error('what is owed could not be kept'))
   })
 }
+export interface Owing {
+  readonly by: readonly [kind: string, who: string, key: string]
+  readonly next: (was: unknown) => unknown
+}
+export async function oweTogether(owing: readonly Owing[]): Promise<void> {
+  await within('readwrite', (rows) => {
+    const from = (at: number) => {
+      const one = owing[at]
+      if (!one) return
+      const { by, next } = one
+      const was = rows.index(BY).get([...by]) as IDBRequest<OwedRow<unknown> | undefined>
+      was.onsuccess = () => {
+        const value = next(was.result?.value)
+        if (was.result) rows.delete(was.result.at)
+        if (value !== undefined) rows.add({ by, value })
+        from(at + 1)
+      }
+    }
+    from(0)
+  })
+}
 export function owed<T>(kind: string) {
+  const owing = (who: string, key: string, next: (was: T | undefined) => T | undefined): Owing => ({
+    by: [kind, who, key],
+    next: (was) => next(was as T | undefined),
+  })
   return {
-    owe: async (who: string, key: string, value: T): Promise<void> => {
-      const by = [kind, who, key]
-      await within('readwrite', (rows) => {
-        const was = rows.index(BY).getKey(by)
-        was.onsuccess = () => {
-          if (was.result !== undefined) rows.delete(was.result)
-          rows.add({ by, value })
-        }
-      })
-    },
+    owing,
+    owe: (who: string, key: string, value: T): Promise<void> => oweTogether([owing(who, key, () => value)]),
     of: async (who: string): Promise<OwedRow<T>[]> => {
       const range = IDBKeyRange.bound([kind, who], [kind, who, []])
       const found = await within('readonly', (rows) => rows.index(BY).getAll(range) as IDBRequest<OwedRow<T>[]>)

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import { grow } from './grow'
 
   const {
@@ -13,14 +12,13 @@
     onsend: (text: string) => void
     oncancel: () => void
   } = $props()
-  let words = $state(untrack(() => text))
-  const empty = $derived(!words.trim())
+  const empty = $derived(!text.trim())
   function focused(field: HTMLTextAreaElement) {
     field.focus()
     field.setSelectionRange(field.value.length, field.value.length)
   }
   function send() {
-    if (!empty) onsend(words)
+    if (!empty) onsend(text)
   }
   function onKey(event: KeyboardEvent) {
     if (event.isComposing) return
@@ -37,8 +35,8 @@
 
 <div class="edit orden-field">
   <textarea
-    bind:value={() => words, (typed: string) => onkeep((words = typed))}
-    use:grow={words}
+    bind:value={() => text, onkeep}
+    use:grow={text}
     use:focused
     data-entry
     rows="1"

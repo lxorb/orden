@@ -187,7 +187,6 @@ export async function postMessage(call: Call): Promise<AgentAnswer> {
   const id = await store.post(chat.entry.id, {
     body: words,
     account: chat.account,
-    kept: true,
     ...(parent !== null ? { parent } : {}),
     ...(quote !== null ? { quote } : {}),
     ...viaOf(call),

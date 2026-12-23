@@ -1,4 +1,4 @@
-import type { Event, Who } from '@orden/chats'
+import { type Event, mentionsIn, type Post, type Who } from '@orden/chats'
 import type { ChatList, Result } from '@orden/chats/wire'
 import type { ChatPlaces } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
@@ -6,6 +6,7 @@ import type { Remote } from './engine'
 import { heldFiles } from './held-files.svelte'
 import * as http from './http'
 import { cacheOf } from './kept-cache'
+import { type ChatMember, postIn } from './shapes'
 import { ChatSocket, type Heard, type Live } from './socket'
 import { places } from './where'
 
@@ -35,6 +36,18 @@ function me(): Who | null {
 export const onAccount: Grounds = { server: { ...http, live }, me, places, cache: cacheOf }
 export const idOf = (who: Who): string => who.slice(who.indexOf(':') + 1)
 
+async function named(event: Event, membersOf: () => Promise<readonly ChatMember[] | null>): Promise<Event | null> {
+  const post = postIn(event)
+  if (!post?.body.includes('@')) return event
+  const members = await membersOf()
+  if (!members) return null
+  const mentions = mentionsIn(
+    post.body,
+    members.map((one) => ({ who: one.who, name: one.name ?? '' })),
+  )
+  const told: Post = { ...post, ...(mentions.length ? { mentions } : {}) }
+  return event.kind === 'schedule' ? { ...event, post: told } : told
+}
 export function remoteFor({ server, me }: Grounds, id: string, heard: (listed: ChatList) => void): Remote {
   const other = () => {
     const who = me()
@@ -53,8 +66,12 @@ export function remoteFor({ server, me }: Grounds, id: string, heard: (listed: C
     post: async (chat, events) => {
       const whole: Event[] = []
       const refused: Result[] = []
-      for (const event of events) {
-        const went = await heldFiles.up(event, (hash, bytes) => asked(() => server.putBlob(hash, bytes)))
+      let members: Promise<ChatMember[] | null> | undefined
+      const membersOf = () => (members ??= asked(() => server.membersOf(chat).catch(() => [])))
+      for (const said of events) {
+        const event = await named(said, membersOf)
+        if (!event) break
+        const went = await heldFiles.up(id, event, (hash, bytes) => asked(() => server.putBlob(hash, bytes)))
         if (went) whole.push(event)
         else if (went === false) refused.push({ id: event.id, refused: 'large' })
       }

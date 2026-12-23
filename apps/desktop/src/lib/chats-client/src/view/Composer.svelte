@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Member, Poll } from '@orden/chats'
+  import type { FileRef, Member, Poll } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import type * as Kit from '@orden/editor'
   import CalendarClock from 'lucide/dist/esm/icons/calendar-clock.mjs'
@@ -15,7 +15,7 @@
   import { DIVIDER, Lit, longPress, menu, type MenuEntry, held, Unloaded } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
-  import { type Draft, draftKeyOf, editKeyOf, type Scheduled } from '../shapes'
+  import { draftKeyOf, editKeyOf, type Scheduled, without } from '../shapes'
   import { firstLine } from './body'
   import { host as chatsHost } from './host'
   import type { ChatPage } from './chat.svelte'
@@ -62,7 +62,10 @@
   let recording = $state(false)
   let alsoToChat = $state(false)
   let mention = $state.raw<{ from: number; query: string } | null>(null)
-  const attachments = new Attachments(() => draftKey)
+  const attachments = new Attachments(
+    untrack(() => page.account),
+    () => draftKey,
+  )
   let offered: string | null = null
   let dropped = $state<string | null>(null)
   function linkedNote(words: string): string | null {
@@ -75,13 +78,20 @@
     const words = text()
     dropped = linkedNote(words) ?? (words.trim() ? offered : null)
   }, 600)
-  const kept = () => store().drafts.of(place) || (rewriting?.post.body ?? '')
+  const unwritten = $derived(rewriting?.post.body ?? '')
+  const kept = $derived(page.drafts.of(place, unwritten))
   function written(words: string) {
     empty = !words
-    if (words) page.view.typed(parent)
-    store().drafts.keep(place, words === rewriting?.post.body ? '' : words)
+    if (words && words !== kept) page.view.typed(parent)
+    page.drafts.keep(place, words, unwritten)
     lookForNote()
   }
+  $effect(() => {
+    const words = kept
+    untrack(() => {
+      if (text() !== words) setText(words)
+    })
+  })
   const aside = $derived(parent ? null : page.aside)
   const choices = $derived(mention ? mentionChoices(mention.query, page.members, page.me, mention.from === 0) : [])
   const lit = new Lit(
@@ -94,8 +104,6 @@
   onMount(() => {
     let gone = false
     let stop: (() => void) | undefined
-    firstWords = untrack(kept)
-    empty = !firstWords
     void import('@orden/editor').then((loaded) => {
       if (gone || !host) return
       kit = loaded
@@ -113,7 +121,7 @@
     const writeLink = chatsHost().writeLink()
     const keys = chatsHost().editorKeys()
     const held = !!first && document.activeElement === first
-    const doc = kept()
+    const doc = kept
     const made = createEditor({
       parent: into,
       doc,
@@ -145,11 +153,10 @@
       offered = offer?.note ?? null
       if (offered) dropped = offered
     }
-    take(store().drafts.take(page.id, parent))
-    const unoffer = store().drafts.offers((offer) => {
+    take(page.drafts.take(page.id, parent))
+    const unoffer = page.drafts.offers((offer) => {
       if (offer.chat !== page.id || offer.parent !== parent) return
-      take(store().drafts.take(page.id, parent))
-      setText(kept())
+      take(page.drafts.take(page.id, parent))
       focus()
     })
     return () => {
@@ -197,12 +204,19 @@
     editor.dispatch(editor.state.replaceSelection(words))
     editor.focus()
   }
+  let sending = false
   async function send() {
-    let words = text()
+    if (sending) return
+    sending = true
+    await sent().finally(() => (sending = false))
+  }
+  async function sent() {
+    const words = text()
     if (rewriting) {
       const held = rewriting
       if (!words.trim() && !held.post.files?.length && !held.post.poll) return
-      page.reschedule(held.post, words, held.sendAt)
+      await page.reschedule(held.post, words, held.sendAt, place)
+      rewriting = null
       changed(held, { post: { ...held.post, body: words } })
       return
     }
@@ -211,16 +225,15 @@
     const long = asFile(words, 'Text')
     if (long) {
       if (!(await attachments.add([long]))) return
-      setText('')
-      words = ''
+      setText(without(words, text()))
     }
-    const question = __AI__ ? ordenAsked(words) : null
+    const question = __AI__ && !long ? ordenAsked(words) : null
     if (question !== null && !attachments.list.length) {
       setText('')
-      await chatsHost().askOrden?.(page.id, question, parent)
+      void chatsHost().askOrden?.(page.id, question, parent)
       return
     }
-    if (/(?:^|\s)@(?:here|everyone)\b/.test(words) && page.members.length > ASK_EVERYONE_PAST) {
+    if (!long && /(?:^|\s)@(?:here|everyone)\b/.test(words) && page.members.length > ASK_EVERYONE_PAST) {
       const { prompt } = await import('../../../ui-kit/src/api')
       const said = await prompt.choose({
         title: 'Send',
@@ -232,10 +245,10 @@
       })
       if (said !== 'send') return
     }
-    page.post(words, { ...(parent ? { parent, alsoToChat } : {}), ...attachments.send() })
+    const more = { ...(parent ? { parent, alsoToChat } : {}), files: attachments.files }
+    await (long ? page.post('', more) : page.post(text(), { ...more, from: place }))
     offered = null
     dropped = null
-    setText('')
     alsoToChat = false
   }
   function seat(into: HTMLElement) {
@@ -346,7 +359,7 @@
         run: () => void chooseFiles({ multiple: true }).then((files) => attachments.add(files)),
       },
       ...(onpoll && !parent
-        ? [{ label: 'Create poll', icon: ChartColumn, run: () => onpoll((poll) => page.post('', { poll })) }]
+        ? [{ label: 'Create poll', icon: ChartColumn, run: () => onpoll((poll) => void page.post('', { poll })) }]
         : []),
       ...(parent
         ? []
@@ -371,8 +384,7 @@
   }
   function scheduleAt(when: number) {
     if (!schedulable()) return
-    page.schedule(text(), when, attachments.send())
-    setText('')
+    void page.schedule(text(), when, { files: attachments.files, from: place })
     setTimeout(() => void lookWaiting(), 300)
   }
   function later(event: MouseEvent) {
@@ -387,13 +399,9 @@
         .catch(() => [])
   }
   onMount(() => void lookWaiting())
-  function turnTo(held: Scheduled | null) {
-    rewriting = held
-    setText(kept())
-  }
   function stopRewriting() {
-    store().drafts.keep(place, '')
-    turnTo(null)
+    page.drafts.keep(place, unwritten, unwritten)
+    rewriting = null
   }
   function changed(held: Scheduled, change: Partial<Scheduled> | null) {
     waiting = change
@@ -404,7 +412,7 @@
   }
   function heldRows(held: Scheduled): MenuEntry[] {
     return [
-      { label: 'Edit', icon: Pencil, run: () => (turnTo(held), focus()) },
+      { label: 'Edit', icon: Pencil, run: () => ((rewriting = held), focus()) },
       {
         label: 'Change time',
         icon: Clock,
@@ -412,7 +420,7 @@
         more: () =>
           Promise.resolve(
             whenRows((at) => {
-              page.reschedule(held.post, held.post.body, at)
+              void page.reschedule(held.post, held.post.body, at)
               changed(held, { sendAt: at })
             }, held.sendAt),
           ),
@@ -421,7 +429,7 @@
         label: 'Send now',
         icon: Send,
         run: () => {
-          page.reschedule(held.post, held.post.body, null)
+          void page.reschedule(held.post, held.post.body, null)
           changed(held, null)
         },
       },
@@ -517,8 +525,9 @@
   <div class="box orden-field">
     {#if recording}
       <Recorder
+        who={page.account}
         draft={draftKey}
-        onsend={(voice: Partial<Draft>) => page.post('', { ...(parent ? { parent } : {}), ...voice })}
+        onsend={(files: FileRef[]) => void page.post('', { ...(parent ? { parent } : {}), files })}
         ondone={() => ((recording = false), focus())}
       />
     {:else}

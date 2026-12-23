@@ -17,6 +17,7 @@ export async function sendToChat(note: string, quote?: { text: string; heading?:
   await import('./view/host-here')
   const chats = store()
   await until(() => chats.ready)
+  const { drafts } = chats
   const space = spaceHolding(workspace.spaces, note)
   const ours = (root: string | null) => (space && samePath(root, space.root) ? 0 : 1)
   const open = chats.list
@@ -39,7 +40,7 @@ export async function sendToChat(note: string, quote?: { text: string; heading?:
   }
   if (!path || !chat) return
   openChat(path)
-  chats.drafts.offer(chat, sentWords(shownName(nameOf(note)), quote), { note })
+  drafts.offer(chat, sentWords(shownName(nameOf(note)), quote), { note })
 }
 export function sendSelection(note: string, text: string, from: number, to: number): Promise<void> {
   return sendToChat(note, { text: text.slice(from, to), heading: headingAbove(text, from) })

@@ -15,7 +15,7 @@ export interface Remote {
 }
 export type Change =
   | { t: 'messages'; chat: string; kept: Kept[]; gone: string[]; arrived: Message[] }
-  | { t: 'outbox'; chat: string; over?: readonly Event[] }
+  | { t: 'outbox'; chat: string }
   | { t: 'list' }
 const BATCH = 50
 const PAGES_A_TURN = 20
@@ -261,7 +261,7 @@ export class ChatEngine {
     const held = this.chats.get(chat)?.seq ?? 0
     return this.outbox.filter((row) => row.chat === chat && !((this.placed.get(row.id) ?? Infinity) <= held))
   }
-  async queue(chat: string, event: Event): Promise<void> {
+  async queue(chat: string, event: Event, draft?: string): Promise<void> {
     const checked = eventOf(event)
     if (!checked) throw new Error(`a ${event.kind} the account would not read`)
     const row: OutboxRow = {
@@ -272,7 +272,7 @@ export class ChatEngine {
       tries: 0,
       refused: null,
     }
-    await this.cache.write([{ t: 'queue', row }])
+    await this.cache.write([{ t: 'queue', row }, ...(draft ? [{ t: 'undraft', chat: draft } as const] : [])])
     this.outbox.push(row)
     this.say({ t: 'outbox', chat })
     void this.flush(chat)
@@ -299,12 +299,13 @@ export class ChatEngine {
     const dropped = this.outbox.filter((row) => gone.has(row.id))
     this.outbox = this.outbox.filter((row) => !gone.has(row.id))
     await this.cache.write(ids.map((id): CacheChange => ({ t: 'unqueue', id })))
-    for (const chat of new Set(dropped.map((row) => row.chat))) {
-      this.say({ t: 'outbox', chat, over: dropped.map((row) => row.event) })
-    }
+    for (const chat of new Set(dropped.map((row) => row.chat))) this.say({ t: 'outbox', chat })
   }
   owes(message: string): boolean {
     return this.outbox.some((row) => postedIn(row.event) === message)
+  }
+  get rows(): readonly OutboxRow[] {
+    return this.outbox
   }
   async retry(ids: readonly string[]): Promise<void> {
     const again = new Set(ids)

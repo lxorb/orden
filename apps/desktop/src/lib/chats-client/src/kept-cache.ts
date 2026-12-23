@@ -1,5 +1,5 @@
-import { owed } from '../../held-database/src/api'
-import { isNative, log } from '../../platform/src/api'
+import { owed, oweTogether, type Owing } from '../../held-database/src/api'
+import { isNative } from '../../platform/src/api'
 import { bySending, type CacheChange, type ChatCache, type DraftRow, MemoryCache, type OutboxRow } from './cache'
 
 const unsent = owed<OutboxRow>('chat')
@@ -27,26 +27,30 @@ class KeptCache extends MemoryCache {
       () => super.drafts(),
     )
   }
-  private async keepDrafts(changes: readonly CacheChange[]): Promise<void> {
-    const written = changes.flatMap((one) => (one.t === 'draft' ? [one.draft] : []))
-    for (const draft of written) await drafts.owe(this.who, draft.chat, draft)
-    const kept = new Set(written.map((one) => one.chat))
-    const gone = new Set(changes.flatMap((one) => (one.t === 'undraft' || one.t === 'forget' ? [one.chat] : [])))
-    if (gone.size) await drop(drafts, this.who, ({ chat }) => gone.has(chat) && !kept.has(chat))
+  private owing(change: CacheChange): Owing[] {
+    switch (change.t) {
+      case 'queue':
+        return [unsent.owing(this.who, change.row.id, () => change.row)]
+      case 'unqueue':
+        return [unsent.owing(this.who, change.id, () => undefined)]
+      case 'mark': {
+        const { id, tries, refused } = change
+        return [unsent.owing(this.who, id, (was) => was && { ...was, tries, refused })]
+      }
+      case 'draft':
+        return [drafts.owing(this.who, change.draft.chat, () => change.draft)]
+      case 'undraft':
+        return [drafts.owing(this.who, change.chat, () => undefined)]
+      case 'chat':
+      case 'message':
+      case 'unmessage':
+      case 'forget':
+        return []
+    }
   }
   override async write(changes: readonly CacheChange[]): Promise<void> {
-    await this.keepDrafts(changes).catch((error: unknown) =>
-      log('warn', `chats: a draft could not be kept: ${String(error)}`),
-    )
-    for (const change of changes) {
-      if (change.t === 'queue') await unsent.owe(this.who, change.row.id, change.row)
-      else if (change.t === 'unqueue') await drop(unsent, this.who, (row) => row.id === change.id)
-      else if (change.t === 'mark') {
-        const { id, tries, refused } = change
-        const marked = (await unsent.of(this.who)).filter((one) => one.value.id === id)
-        for (const { value } of marked) await unsent.owe(this.who, id, { ...value, tries, refused })
-      }
-    }
+    const owing = changes.flatMap((one) => this.owing(one))
+    if (owing.length) await oweTogether(owing)
     await super.write(changes)
   }
   override async forget(): Promise<void> {

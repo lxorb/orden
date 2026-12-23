@@ -46,7 +46,7 @@ export interface Draft {
   alsoToChat?: boolean
   via?: { agent: string }
   account: string | null
-  kept?: boolean
+  from?: string
 }
 export const draftKeyOf = (chat: string, parent?: string): string => (parent ? `${chat}/${parent}` : chat)
 export const editKeyOf = (chat: string, message: string): string => `${chat}/edit/${message}`
@@ -54,8 +54,11 @@ export function joined(before: string, text: string): string {
   if (!before) return text
   return before === text || before.endsWith(`\n\n${text}`) ? before : `${before}\n\n${text}`
 }
-export const postedIn = (event: Event): string | null =>
-  event.kind === 'post' ? event.message : event.kind === 'schedule' ? event.post.message : null
+export const without = (gone: string, words: string): string =>
+  words.startsWith(gone) ? words.slice(gone.length) : words
+export const postIn = (event: Event): Post | null =>
+  event.kind === 'post' ? event : event.kind === 'schedule' ? event.post : null
+export const postedIn = (event: Event): string | null => postIn(event)?.message ?? null
 export class OtherAccount extends Error {
   constructor() {
     super('written as another account')

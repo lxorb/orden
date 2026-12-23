@@ -25,23 +25,28 @@ async function begun() {
   account.user = { id: 'ana', email: 'ana@example.com', name: null }
   const [{ chats }, { Attachments, hold }] = await Promise.all([chatStore(), chatFiles()])
   await chats.start('ana')
-  const photo = (draft: string, message: string | null = null) =>
-    hold(
-      { blob: new Blob(['photo']), preview: new Blob(['small']), name: 'photo.webp', type: 'image/webp' },
-      { who: 'ana', draft, message },
-    )
-  return { chats, photo, held: (draft: string) => new Attachments(() => draft) }
+  const photo = (draft: string) =>
+    hold([{ blob: new Blob(['photo']), preview: new Blob(['small']), name: 'photo.webp', type: 'image/webp' }], {
+      who: 'ana',
+      draft,
+    }).then(([one]) => one?.ref)
+  return { chats, photo, held: (draft: string) => new Attachments('ana', () => draft) }
 }
 beforeEach(() => {
   Object.assign(server, { blobs: 200, up: [], sent: [] })
 })
-test('a message never goes without its files: they wait with it, and all go once they can', async () => {
+test('a message never goes without its files: they wait with it, through a sign-out too, all go once they can, and the same file in the draft stays there', async () => {
   const { chats, photo, held } = await begun()
   const ref = await photo(CHAT)
+  if (!ref) throw new Error('the photo was not held')
   server.blobs = 503
-  const { message = '', files = [] } = held(CHAT).send()
+  const { files } = held(CHAT)
   expect(files).toEqual([ref])
-  await chats.post(CHAT, { body: 'Look', message, files, account: 'ana' })
+  const message = await chats.post(CHAT, { body: 'Look', files, account: 'ana' })
+  await photo(CHAT)
+  await chats.forget()
+  await chats.start('ana')
+  expect(held(CHAT).list).toHaveLength(1)
   await chats.post(CHAT, { body: 'Words alone', account: 'ana' })
   void chats.reconnected()
   await vi.waitFor(() => expect(server.sent.map((one) => 'body' in one && one.body)).toEqual(['Words alone']))
@@ -55,6 +60,18 @@ test('a message never goes without its files: they wait with it, and all go once
   await chats.retry(CHAT, message)
   await vi.waitFor(() => expect(server.sent.at(-1)).toMatchObject({ message, files }))
   expect(server.up).toEqual([ref.hash, ref.preview])
+  expect(held(CHAT).list).toHaveLength(1)
+})
+test('a file this device has no room for never becomes a file of the draft, and says that it failed', async () => {
+  const { held } = await begun()
+  const refusing = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore) {
+    this.transaction.abort()
+    return {} as IDBRequest<IDBValidKey>
+  })
+  const draft = held('d0')
+  expect(await draft.add([new File(['words'], 'notes.txt', { type: 'text/plain' })])).toBe(false)
+  refusing.mockRestore()
+  expect([draft.files, draft.ready, draft.list.map((one) => one.failed)]).toEqual([[], false, [true]])
 })
 test('words and files of a draft are there after the page closed and after a sign-out, until the account is gone', async () => {
   const drafts = async () => {
@@ -63,7 +80,7 @@ test('words and files of a draft are there after the page closed and after a sig
   }
   const first = await begun()
   await first.photo('d1')
-  await first.photo('d2', 'm2')
+  await first.photo('d2')
   first.chats.drafts.keep('d1', 'Half a thought')
   const kept = [
     ['Half a thought', 1],

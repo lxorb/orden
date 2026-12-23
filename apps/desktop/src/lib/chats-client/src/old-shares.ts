@@ -24,7 +24,7 @@ async function take({ id, account, chat, body, files }: Share): Promise<void> {
   for (const [at, { name, type, bytes }] of files.entries()) {
     const file = await described(await prepared(new File([new Uint8Array(bytes)], name, { type })))
     const row = `${id}-${String(at)}`
-    await kept.owe(account, row, { ...file, id: row, who: account, draft: chat, message: id })
+    await kept.owe(account, row, { ...file, id: row, who: account, draft: chat })
     refs.push(file.ref)
   }
   const event: Post = { kind: 'post', id, message: id, body, ...(refs.length ? { files: refs } : {}) }

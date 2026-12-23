@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { FileRef } from '@orden/chats'
-  import { ulid } from '@orden/chats/ids'
   import { host } from './host'
   import { elapsed } from '../../../platform/src/api'
   import { MOST_VOICE_SECONDS } from '@orden/chats/limits'
@@ -9,14 +8,21 @@
   import type { VoiceRecording } from '@orden/contracts'
   import { recordVoice } from '../voice'
   import { Glyph } from '../../../chat-kit/src/api'
-  import type { Draft } from '../shapes'
   import { hold } from './attachments.svelte'
   import { sound } from './prepare'
-  import { store } from './source.svelte'
 
-  const { draft, onsend, ondone }: { draft: string; onsend: (voice: Partial<Draft>) => void; ondone: () => void } =
-    $props()
-  const at = { who: store().accountId, draft: untrack(() => draft) }
+  const {
+    who,
+    draft,
+    onsend,
+    ondone,
+  }: {
+    who: string | null
+    draft: string
+    onsend: (files: FileRef[]) => void
+    ondone: () => void
+  } = $props()
+  const at = untrack(() => ({ who, draft }))
   let recording: VoiceRecording | null = null
   let started = $state(0)
   let now = $state(0)
@@ -50,15 +56,15 @@
       gone = true
       window.removeEventListener('keydown', keys, true)
       clearInterval(ticking)
-      if (recording) void keep(recording, null).catch(() => undefined)
+      if (recording) void keep(recording).catch(() => undefined)
     }
   })
-  async function keep(one: VoiceRecording, message: string | null): Promise<FileRef> {
+  async function keep(one: VoiceRecording): Promise<FileRef[]> {
     const { bytes, seconds } = await one.stop()
     const type = `audio/${one.extension === 'm4a' ? 'mp4' : one.extension}`
     const heard = await sound(bytes).catch(() => ({}))
     const voice = { blob: new Blob([bytes], { type }), name: `voice.${one.extension}`, type, seconds, ...heard }
-    return hold(voice, { ...at, message })
+    return (await hold([voice], at)).map((one) => one.ref)
   }
   export async function send(): Promise<void> {
     const one = recording
@@ -66,9 +72,7 @@
     sending = true
     recording = null
     try {
-      const message = ulid(Date.now(), Math.random)
-      const files = [await keep(one, message)]
-      onsend({ message, files, account: at.who })
+      onsend(await keep(one))
     } catch (error) {
       refused = errorWords(error, 'Record')
       return

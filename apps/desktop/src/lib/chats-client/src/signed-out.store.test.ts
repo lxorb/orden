@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { writeOwed } from '../../parting/src/api'
 
 type Row = Record<string, unknown>
 interface File {
@@ -20,6 +21,7 @@ const world = vi.hoisted(() => ({
   read: [] as (() => void)[],
   reading: false,
   sent: [] as string[],
+  full: false,
   files: new Map<string, File>(),
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => ({
@@ -69,6 +71,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       )
     }
     if (command !== 'chat_store_write') return Promise.resolve()
+    if (world.full && asked.changes?.some((one) => one.t === 'queue')) return Promise.reject(new Error('disk full'))
     world.files.set(asked.account, file)
     for (const { t, ...change } of asked.changes ?? []) {
       const id = String(change.id)
@@ -79,7 +82,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       const waiting = file.outbox.get(id)
       if (t === 'mark' && waiting) file.outbox.set(id, { ...waiting, tries: change.tries, refused: change.refused })
       if (t === 'draft') file.drafts.set(chat, change)
-      if (t === 'undraft' || t === 'forget') file.drafts.delete(chat)
+      if (t === 'undraft') file.drafts.delete(chat)
       if (t === 'forget') file.chats.delete(chat)
     }
     return Promise.resolve()
@@ -92,7 +95,7 @@ async function signedIn(id: string) {
   account.user = { id, email: `${id}@example.com`, name: null }
   await chats.start(id)
 }
-const post = (body: string, more: { parent?: string } = {}) =>
+const post = (body: string, more: { parent?: string; from?: string } = {}) =>
   chats.post(CHAT, { body, account: chats.accountId, ...more })
 async function wroteOffline() {
   await signedIn('ana')
@@ -115,6 +118,7 @@ beforeEach(async () => {
     read: [],
     reading: false,
     sent: [],
+    full: false,
   })
   world.files = new Map()
 })
@@ -192,71 +196,68 @@ describe('a chat the account stops listing (lxorb/orden-issues#2158)', () => {
     await vi.waitFor(() => expect(world.sent).toEqual(['written while away']))
   })
 })
+describe('words and the draft they were written in change places in one write (lxorb/orden-issues#2500)', () => {
+  const onDisk = () => {
+    const file = world.files.get('kim')
+    const outbox = [...(file?.outbox.values() ?? [])].map((one) => (JSON.parse(String(one.event)) as Row).body)
+    return [outbox, Object.fromEntries([...(file?.drafts ?? [])].map(([key, one]) => [key, one.text]))]
+  }
+  test('so a message waits in the outbox while nobody answers who it names, and holds up no other draft nor a sign-out', async () => {
+    await signedIn('kim')
+    chats.drafts.keep(CHAT, 'Dear @Lea')
+    world.asking = true
+    await post('Dear @Lea', { from: CHAT })
+    expect([chats.drafts.of(CHAT), ...onDisk()]).toEqual(['', ['Dear @Lea'], {}])
+    await vi.waitFor(() => expect(world.asked).toHaveLength(1))
+    chats.drafts.keep('elsewhere', 'Half a thought')
+    writeOwed()
+    await vi.waitFor(() => expect(onDisk()).toEqual([['Dear @Lea'], { elsewhere: 'Half a thought' }]))
+    await chats.forget()
+    expect(onDisk()).toEqual([['Dear @Lea'], { elsewhere: 'Half a thought' }])
+    world.asking = false
+    await signedIn('kim')
+    await vi.waitFor(() => expect(world.sent).toEqual(['Dear @Lea']))
+  })
+  test('so words the outbox refuses stay the draft they were, a message as an edit', async () => {
+    await signedIn('kim')
+    const edited = `${CHAT}/edit/m1`
+    chats.drafts.keep(CHAT, 'Dear all')
+    chats.drafts.keep(edited, 'Rewritten')
+    writeOwed()
+    world.full = true
+    await expect(post('Dear all', { from: CHAT })).rejects.toThrow('disk full')
+    await expect(chats.edit(CHAT, 'm1', 'Rewritten', 'kim')).rejects.toThrow('disk full')
+    expect([chats.drafts.of(CHAT), chats.drafts.of(edited)]).toEqual(['Dear all', 'Rewritten'])
+    expect(onDisk()).toEqual([[], { [CHAT]: 'Dear all', [edited]: 'Rewritten' }])
+  })
+})
+test('nothing done on a page of one account enters the outbox of another (lxorb/orden-issues#2512)', async () => {
+  await signedIn('bo')
+  const done = await Promise.allSettled([
+    chats.post(CHAT, { body: 'Lea’s', account: 'lea' }),
+    chats.schedule(CHAT, { body: 'Lea’s', account: 'lea' }, Date.now() + 3_600_000),
+    chats.edit(CHAT, 'm1', 'Lea’s', 'lea'),
+    chats.remove(CHAT, 'm1', 'lea'),
+    chats.pin(CHAT, 'm1', true, 'lea'),
+    chats.vote(CHAT, 'm1', [0], false, 'lea'),
+    chats.setMeta(CHAT, { topic: 'Lea’s' }, 'lea'),
+  ])
+  expect(done.map((one) => one.status)).toEqual(done.map(() => 'rejected'))
+  expect([...(world.files.get('bo')?.outbox.keys() ?? [])]).toEqual([])
+})
 describe('words written as one account (lxorb/orden-issues#2175)', () => {
-  const sends = [
-    ['kept elsewhere', (chat: string, account: string) => chats.post(chat, { body: 'Cy’s', account, kept: true })],
-    ['typed here', (chat: string, account: string) => chats.post(chat, { body: 'Cy’s', account })],
-    [
-      'scheduled here',
-      (chat: string, account: string) => chats.schedule(chat, { body: 'Cy’s', account }, Date.now() + 3_600_000),
-    ],
-  ] as const
-  test.each(sends)(
-    'are never sent as another that signed in while they were on their way to the outbox, and kept as its draft when typed here (%s)',
-    async (typed, write) => {
-      for (const [at, leaving] of (['signed out', 'deleted'] as const).entries()) {
-        const as = `cy-${String(sends.findIndex((one) => one[0] === typed))}-${String(at)}`
-        await signedIn(as)
-        world.asking = true
-        const chat = `c_${String(at + 2)}${'1'.repeat(31)}`
-        const posting = write(chat, as)
-        await vi.waitFor(() => expect(world.asked).toHaveLength(1))
-        await chats.forget(leaving === 'deleted')
-        await signedIn('bo')
-        world.asking = false
-        for (const go of world.asked.splice(0)) go()
-        await expect(posting, leaving).rejects.toThrow('written as another account')
-        await chats.reconnected()
-        expect([leaving, world.sent, [...(world.files.get('bo')?.outbox.keys() ?? [])]]).toEqual([leaving, [], []])
-        const kept = world.files.get(as)?.drafts.get(chat)?.text ?? null
-        expect([leaving, kept]).toEqual([leaving, leaving === 'deleted' || typed === 'kept elsewhere' ? null : 'Cy’s'])
-        await chats.forget()
-      }
-    },
-  )
-  test('kept as a draft join what that account had begun in the chat, and are written once (lxorb/orden-issues#2194)', async () => {
+  test('and answered from outside while another is in join the draft that account had begun there, once, a thread’s or the chat’s (lxorb/orden-issues#2194)', async () => {
     await signedIn('eve')
     chats.drafts.keep(CHAT, 'half a thought')
-    for (let round = 0; round < 2; round++) {
-      world.asking = true
-      const posting = post('Forwarded')
-      await vi.waitFor(() => expect(world.asked).toHaveLength(1))
-      await chats.forget()
-      await signedIn('bo')
-      world.asking = false
-      for (const go of world.asked.splice(0)) go()
-      await expect(posting).rejects.toThrow('written as another account')
-      await chats.forget()
-      await signedIn('eve')
-    }
-    expect(world.files.get('eve')?.drafts.get(CHAT)?.text).toBe('half a thought\n\nForwarded')
-  })
-  test('kept as a draft go to the composer they were typed in, a thread’s or the chat’s (lxorb/orden-issues#2194)', async () => {
-    await signedIn('gil')
-    chats.drafts.keep(CHAT, 'unfinished essay')
-    world.asking = true
-    const posting = post('a reply in the thread', { parent: 'm0' })
-    await vi.waitFor(() => expect(world.asked).toHaveLength(1))
     await chats.forget()
     await signedIn('bo')
-    world.asking = false
-    for (const go of world.asked.splice(0)) go()
-    await expect(posting).rejects.toThrow('written as another account')
-    const drafts = world.files.get('gil')?.drafts
-    expect([drafts?.get(CHAT)?.text, drafts?.get(`${CHAT}/m0`)?.text]).toEqual([
-      'unfinished essay',
-      'a reply in the thread',
-    ])
+    for (const parent of [undefined, undefined, 'm0'])
+      expect(await chats.answer(CHAT, { body: 'Yes', account: 'eve', ...(parent ? { parent } : {}) })).toBe(false)
+    writeOwed()
+    const text = (key: string) => world.files.get('eve')?.drafts.get(key)?.text
+    await vi.waitFor(() => expect([text(CHAT), text(`${CHAT}/m0`)]).toEqual(['half a thought\n\nYes', 'Yes']))
+    await chats.reconnected()
+    expect([world.sent, [...(world.files.get('bo')?.outbox.keys() ?? [])]]).toEqual([[], []])
   })
   test('are not taken back by Unsend as another account that signed in while it read them (lxorb/orden-issues#2194)', async () => {
     await signedIn('dee')
@@ -301,17 +302,5 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     expect(await chats.answer(`c_8${'1'.repeat(31)}`, { body: 'forged', account: 'stranger' })).toBe(false)
     await chats.reconnected()
     expect([world.files.has('stranger'), world.sent]).toEqual([false, []])
-  })
-  test('answered as sent or not, another account signed in meaning not (lxorb/orden-issues#2198)', async () => {
-    await signedIn('jo')
-    expect(await chats.answer(CHAT, { body: 'here', account: 'jo' })).toBe(true)
-    world.asking = true
-    const answering = chats.answer(`c_9${'1'.repeat(31)}`, { body: 'away', account: 'jo' })
-    await vi.waitFor(() => expect(world.asked).toHaveLength(1))
-    await chats.forget()
-    await signedIn('bo')
-    world.asking = false
-    for (const go of world.asked.splice(0)) go()
-    expect(await answering).toBe(false)
   })
 })

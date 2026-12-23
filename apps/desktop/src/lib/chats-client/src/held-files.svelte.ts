@@ -1,54 +1,54 @@
 import { type Event, type FileRef, ulid } from '@orden/chats'
-import { owed } from '../../held-database/src/api'
+import { owed, oweTogether } from '../../held-database/src/api'
 import { log } from '../../platform/src/api'
+import type { OutboxRow } from './cache'
 import { drop } from './kept-cache'
-import { postedIn } from './shapes'
+import { draftKeyOf, postIn } from './shapes'
 
 export interface HeldFile {
   readonly id: string
   readonly who: string | null
   readonly draft: string
-  readonly message: string | null
   readonly ref: FileRef
   readonly blob: Blob
   readonly preview?: Blob
 }
 export const kept = owed<HeldFile>('chat-file')
-const unkept = (error: unknown) => log('warn', `chats: a file to send could not be kept: ${String(error)}`)
 class HeldFiles {
   private list = $state.raw<readonly HeldFile[]>([])
+  private posted = $state.raw<ReadonlySet<string>>(new Set())
   private readonly there = new WeakSet<Blob>()
   async read(who: string): Promise<void> {
     const found = await kept.of(who).catch(() => [])
     const here = new Set(this.list.map((one) => one.id))
     this.list = [...found.map((one) => one.value).filter((one) => !here.has(one.id)), ...this.list]
   }
+  stand(who: string, rows: readonly OutboxRow[]): void {
+    const left = this.list.filter((one) => one.who === who)
+    const posted: string[] = []
+    for (const { chat, event } of rows) {
+      const post = postIn(event)
+      const draft = draftKeyOf(chat, post?.parent)
+      for (const { hash } of post?.files ?? []) {
+        const at = left.findIndex((one) => one.draft === draft && one.ref.hash === hash)
+        if (at >= 0) posted.push(...left.splice(at, 1).map((one) => one.id))
+      }
+    }
+    this.posted = new Set(posted)
+  }
+  follow(who: string, rows: readonly OutboxRow[]): void {
+    const was = this.posted
+    this.stand(who, rows)
+    this.letGo((one) => one.who === who && was.has(one.id) && !this.posted.has(one.id))
+  }
   ofDraft(who: string | null, draft: string): readonly HeldFile[] {
-    return this.list.filter((one) => one.who === who && one.draft === draft && one.message === null)
+    return this.list.filter((one) => one.who === who && one.draft === draft && !this.posted.has(one.id))
   }
-  add(made: Omit<HeldFile, 'id'>): void {
-    const file = { ...made, id: ulid(Date.now(), Math.random) }
-    this.list = [...this.list, file]
-    this.keep(file)
-  }
-  private keep(file: HeldFile): void {
-    if (file.who !== null) kept.owe(file.who, file.id, file).catch(unkept)
-  }
-  private name(which: (one: HeldFile) => boolean, message: string | null): void {
-    this.list = this.list.map((one) => {
-      if (!which(one)) return one
-      const named = { ...one, message }
-      this.keep(named)
-      return named
-    })
-  }
-  send(who: string | null, draft: string, message: string): FileRef[] {
-    const files = this.ofDraft(who, draft)
-    this.name((one) => files.includes(one), message)
-    return files.map((one) => one.ref)
-  }
-  takeBack(who: string, unsent: (message: string) => boolean): void {
-    this.name((one) => one.who === who && one.message !== null && unsent(one.message), null)
+  async add(made: readonly Omit<HeldFile, 'id'>[]): Promise<readonly HeldFile[]> {
+    const files = made.map((one) => ({ ...one, id: ulid(Date.now(), Math.random) }))
+    await oweTogether(files.flatMap((one) => (one.who === null ? [] : [kept.owing(one.who, one.id, () => one)])))
+    this.list = [...this.list, ...files]
+    return files
   }
   letGo(which: (one: HeldFile) => boolean): void {
     const files = this.list.filter(which)
@@ -56,7 +56,10 @@ class HeldFiles {
     const gone = new Set(files.map((one) => one.id))
     this.list = this.list.filter((one) => !gone.has(one.id))
     for (const who of new Set(files.map((one) => one.who))) {
-      if (who !== null) drop(kept, who, (one) => gone.has(one.id)).catch(unkept)
+      if (who === null) continue
+      drop(kept, who, (one) => gone.has(one.id)).catch((error: unknown) =>
+        log('warn', `chats: a file no longer needed stays: ${String(error)}`),
+      )
     }
   }
   blobOf(hash: string): Blob | null {
@@ -66,16 +69,19 @@ class HeldFiles {
     }
     return null
   }
-  async up(event: Event, put: (hash: string, bytes: Uint8Array) => Promise<boolean | null>): Promise<boolean | null> {
-    const message = postedIn(event)
-    for (const { ref, blob, preview } of this.list.filter((one) => message !== null && one.message === message)) {
-      for (const [hash, part] of [
-        [ref.hash, blob],
-        [ref.preview, preview],
+  async up(
+    who: string,
+    event: Event,
+    put: (hash: string, bytes: Uint8Array) => Promise<boolean | null>,
+  ): Promise<boolean | null> {
+    for (const { hash, preview } of postIn(event)?.files ?? []) {
+      const file = this.list.find((one) => one.who === who && one.ref.hash === hash)
+      for (const [name, part] of [
+        [hash, file?.blob],
+        [preview, file?.preview],
       ] as const) {
-        if (!hash || !part || this.there.has(part)) continue
-        const bytes = new Uint8Array(await part.arrayBuffer())
-        const went = await put(hash, bytes)
+        if (!name || !part || this.there.has(part)) continue
+        const went = await put(name, new Uint8Array(await part.arrayBuffer()))
         if (!went) return went
         this.there.add(part)
       }

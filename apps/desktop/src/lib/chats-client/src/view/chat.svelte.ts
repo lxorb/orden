@@ -1,5 +1,6 @@
-import type { Member, Message, Post, Who } from '@orden/chats'
+import type { FileRef, Member, Message, Poll, Post, Who } from '@orden/chats'
 import { chatLink } from '@orden/chats/links'
+import type { Box } from '../../../chat-kit/src/api'
 import { copyText } from '../../../ui-controls/src/api'
 import { host } from './host'
 import { chatsView } from './chats-view.svelte'
@@ -20,10 +21,15 @@ export interface Editing {
 export class ChatPage {
   readonly id: string
   readonly view: View
+  readonly account = store().accountId
+  readonly drafts = store().drafts
   replying = $state<string | null>(null)
   aside = $state.raw<Aside>(null)
   editing = $state.raw<Editing | null>(null)
   flashed = $state<string | null>(null)
+  picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
+  looking = $state.raw<{ files: FileRef[]; start: number } | null>(null)
+  polling = $state.raw<((poll: Poll) => void) | null>(null)
   constructor(id: string) {
     this.id = id
     this.view = store().open(id)
@@ -80,72 +86,75 @@ export class ChatPage {
   markUnread(message: Message): void {
     this.view.markUnread(message.seq)
   }
-  post(text: string, more: Partial<Omit<Draft, 'body' | 'quote' | 'via'>> = {}): void {
+  private do(asked: Promise<unknown>): void {
+    void asked.catch(unlessOtherAccount)
+  }
+  async post(text: string, more: Omit<Partial<Draft>, 'body' | 'quote' | 'via' | 'account'> = {}): Promise<void> {
     const body = trimmed(text)
     if (!body && !more.files?.length && !more.poll) return
-    const quote = this.aside?.kind === 'quote' && !more.parent ? this.aside.message.id : undefined
-    void store()
-      .post(this.id, { account: store().accountId, ...more, body, ...(quote ? { quote } : {}) })
-      .catch(unlessOtherAccount)
-    if (!more.parent) this.aside = null
+    const aside = more.parent ? null : this.aside
+    const quote = aside ? { quote: aside.message.id } : {}
+    const draft: Draft = { ...more, body, account: this.account, ...quote }
+    await store().post(this.id, draft).catch(unlessOtherAccount)
+    if (this.aside === aside) this.aside = null
   }
-  schedule(text: string, sendAt: number, more: Pick<Draft, 'message' | 'files'> = {}): void {
+  async schedule(text: string, sendAt: number, more: Pick<Draft, 'files' | 'from'> = {}): Promise<void> {
     const body = trimmed(text)
-    if (body || more.files?.length) {
-      void store()
-        .schedule(this.id, { ...more, body, account: store().accountId }, sendAt)
-        .catch(unlessOtherAccount)
-    }
+    if (!body && !more.files?.length) return
+    const draft: Draft = { ...more, body, account: this.account }
+    await store().schedule(this.id, draft, sendAt).catch(unlessOtherAccount)
   }
-  reschedule(held: Post, text: string, sendAt: number | null): void {
+  async reschedule(held: Post, text: string, sendAt: number | null, from?: string): Promise<void> {
     const body = trimmed(text)
     if (!body && !held.files?.length && !held.poll) return
-    const draft: Draft = { ...held, body, account: store().accountId }
-    void (sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt)).catch(
-      unlessOtherAccount,
-    )
+    const draft: Draft = { ...held, body, account: this.account, ...(from ? { from } : {}) }
+    const asked = sendAt === null ? store().post(this.id, draft) : store().schedule(this.id, draft, sendAt)
+    await asked.catch(unlessOtherAccount)
   }
   unsend(): Promise<string | null> {
     return store().unsend(this.id)
   }
   editedWords(message: Message): string {
-    return store().drafts.of(editKeyOf(this.id, message.id)) || message.body
+    return this.drafts.of(editKeyOf(this.id, message.id), message.body)
   }
   keepEdited(message: Message, words: string): void {
-    store().drafts.keep(editKeyOf(this.id, message.id), words)
+    this.drafts.keep(editKeyOf(this.id, message.id), words, message.body)
   }
   stopEditing(message: Message): void {
-    this.keepEdited(message, '')
+    this.keepEdited(message, message.body)
     this.editing = null
   }
   edit(message: Message, text: string): void {
-    this.stopEditing(message)
     const body = trimmed(text)
-    if (body === message.body) return
-    if (!body) this.remove(message.id)
-    else void store().edit(this.id, message.id, body)
+    if (!body || body === message.body) {
+      this.stopEditing(message)
+      if (!body) this.remove(message.id)
+      return
+    }
+    this.editing = null
+    this.do(store().edit(this.id, message.id, body, this.account))
   }
   remove(message: string): void {
-    void store().remove(this.id, message)
+    this.do(store().remove(this.id, message, this.account))
   }
   react(message: Message, emoji: string): void {
     const me = this.me
     const on = !(me && message.reactions[emoji]?.includes(me))
     if (on) quickReactions.reacted(emoji)
-    void store().react(this.id, message.id, emoji, on, store().accountId)
+    this.do(store().react(this.id, message.id, emoji, on, this.account))
   }
   pin(message: Message): void {
-    void store().pin(this.id, message.id, !message.pinned)
+    this.do(store().pin(this.id, message.id, !message.pinned, this.account))
   }
   vote(message: Message, answers: number[]): void {
-    void store().vote(this.id, message.id, answers)
+    this.do(store().vote(this.id, message.id, answers, false, this.account))
   }
   closePoll(message: Message): void {
     const mine = this.me ? (message.poll?.votes[this.me] ?? []) : []
-    void store().vote(this.id, message.id, mine, true)
+    this.do(store().vote(this.id, message.id, mine, true, this.account))
   }
   topic(topic: string): void {
-    void store().setMeta(this.id, { topic })
+    this.do(store().setMeta(this.id, { topic }, this.account))
   }
   retry(message: string): void {
     void store().retry(this.id, message)
