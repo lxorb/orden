@@ -2,12 +2,6 @@ use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-mod icons;
-#[cfg(target_os = "windows")]
-pub(super) mod shell;
-#[cfg(target_os = "linux")]
-mod theme;
-
 pub fn icon(ending: &str) -> Option<String> {
     static KNOWN: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
     let ending = ending.to_ascii_lowercase();
@@ -40,7 +34,7 @@ fn drawn(ending: &str) -> Option<String> {
     };
     use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
 
-    let _com = shell::Com::start();
+    let _com = crate::com::Com::start();
     let named = if ending.is_empty() { "file".to_owned() } else { format!("file.{ending}") };
     let name = HSTRING::from(named.as_str());
     let size = u32::try_from(std::mem::size_of::<SHFILEINFOW>()).ok()?;
@@ -81,102 +75,27 @@ fn drawn(ending: &str) -> Option<String> {
         }
         info.hIcon
     };
-    let read = icon_rgba(icon);
+    let drawn = crate::icons::drawn(icon);
     unsafe {
         let _ = DestroyIcon(icon);
     }
-    let (rgba, width, height) = read?;
-    Some(icons::data_url(
-        "image/png",
-        &icons::rgba_png_within(&rgba, width, height, icons::KIND_SIDE)?,
-    ))
-}
-#[cfg(target_os = "windows")]
-#[allow(unsafe_code)]
-fn icon_rgba(icon: windows::Win32::UI::WindowsAndMessaging::HICON) -> Option<(Vec<u8>, u32, u32)> {
-    use windows::Win32::Graphics::Gdi::DeleteObject;
-    use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, ICONINFO};
-
-    let mut info = ICONINFO::default();
-    unsafe { GetIconInfo(icon, &raw mut info) }.ok()?;
-    let color = (!info.hbmColor.is_invalid()).then(|| shell::bitmap_rgba(info.hbmColor)).flatten();
-    let mask = (!info.hbmMask.is_invalid()).then(|| shell::bitmap_rgba(info.hbmMask)).flatten();
-    unsafe {
-        let _ = DeleteObject(info.hbmColor);
-        let _ = DeleteObject(info.hbmMask);
-    }
-    let (mut rgba, width, height) = color?;
-    if let Some((holes, mask_width, mask_height)) = mask {
-        masked(&mut rgba, (width, height), &holes, (mask_width, mask_height));
-    }
-    Some((rgba, width, height))
-}
-#[cfg(any(target_os = "windows", test))]
-fn masked(rgba: &mut [u8], size: (u32, u32), holes: &[u8], hole_size: (u32, u32)) {
-    if size != hole_size || rgba.len() != holes.len() {
-        return;
-    }
-    if !rgba.as_chunks::<4>().0.iter().all(|one| one[3] == u8::MAX) {
-        return;
-    }
-    for (pixel, hole) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(holes.as_chunks::<4>().0) {
-        if hole[0] > 127 {
-            *pixel = [0, 0, 0, 0];
-        }
-    }
+    drawn
 }
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
 fn drawn(ending: &str) -> Option<String> {
-    use objc2::AllocAnyThread as _;
-    use objc2_app_kit::{
-        NSBitmapImageFileType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace,
-        NSGraphicsContext, NSWorkspace,
-    };
-    use objc2_foundation::{NSDictionary, NSPoint, NSRect, NSSize, NSString};
-
-    let kind = NSString::from_str(if ending.is_empty() { "public.data" } else { ending });
+    let kind = if ending.is_empty() { "public.data" } else { ending };
     #[allow(deprecated)]
-    let image = NSWorkspace::sharedWorkspace().iconForFileType(&kind);
-    let pixels = isize::try_from(icons::KIND_SIDE).ok()?;
-    let bitmap = unsafe {
-        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
-            NSBitmapImageRep::alloc(),
-            std::ptr::null_mut(),
-            pixels,
-            pixels,
-            8,
-            4,
-            true,
-            false,
-            NSDeviceRGBColorSpace,
-            pixels * 4,
-            32,
-        )
-    }?;
-    let context = NSGraphicsContext::graphicsContextWithBitmapImageRep(&bitmap)?;
-    let side = f64::from(icons::KIND_SIDE);
-    NSGraphicsContext::saveGraphicsState_class();
-    NSGraphicsContext::setCurrentContext(Some(&context));
-    image.drawInRect_fromRect_operation_fraction(
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(side, side)),
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0)),
-        NSCompositingOperation::SourceOver,
-        1.0,
-    );
-    context.flushGraphics();
-    NSGraphicsContext::restoreGraphicsState_class();
-    let data = unsafe {
-        bitmap.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
-    }?;
-    let bytes = data.to_vec();
-    (!bytes.is_empty()).then(|| icons::data_url("image/png", &bytes))
+    let image = objc2_app_kit::NSWorkspace::sharedWorkspace()
+        .iconForFileType(&objc2_foundation::NSString::from_str(kind));
+    crate::icons::drawn(&image)
 }
 #[cfg(target_os = "linux")]
 fn drawn(ending: &str) -> Option<String> {
-    static FOUND: OnceLock<(Mime, theme::Icons)> = OnceLock::new();
-    let (mime, icons) = FOUND.get_or_init(|| {
-        let folders = theme::data_dirs();
+    use crate::icon_theme::{data_dirs, Themes, KINDS};
+
+    static FOUND: OnceLock<(Mime, Themes)> = OnceLock::new();
+    let (mime, themes) = FOUND.get_or_init(|| {
+        let folders = data_dirs();
         let read = |file: &str| -> Vec<String> {
             folders
                 .iter()
@@ -184,10 +103,9 @@ fn drawn(ending: &str) -> Option<String> {
                 .collect()
         };
         let mime = Mime::read(&read("globs2"), &read("icons"), &read("generic-icons"));
-        let icons = theme::Icons::kinds(&folders, &theme::current_theme());
-        (mime, icons)
+        (mime, Themes::of_this_computer(&folders, &KINDS))
     });
-    mime.names(ending).iter().find_map(|name| icons.find(name))
+    mime.names(ending).iter().find_map(|name| themes.find(name))
 }
 #[cfg(any(target_os = "linux", test))]
 #[derive(Default)]
@@ -311,14 +229,5 @@ mod tests {
         );
         assert_eq!(python.names("nothing"), ["application-octet-stream", "application-x-generic"]);
         assert_eq!(python.names(""), ["application-octet-stream", "application-x-generic"]);
-    }
-    #[test]
-    fn an_old_icon_without_alpha_is_cut_out_by_its_mask() {
-        let mut solid = [10, 20, 30, 255, 40, 50, 60, 255].to_vec();
-        masked(&mut solid, (2, 1), &[255, 255, 255, 255, 0, 0, 0, 255], (2, 1));
-        assert_eq!(solid, [0, 0, 0, 0, 40, 50, 60, 255]);
-        let mut soft = [10, 20, 30, 128, 40, 50, 60, 255].to_vec();
-        masked(&mut soft, (2, 1), &[255, 255, 255, 255, 0, 0, 0, 255], (2, 1));
-        assert_eq!(soft, [10, 20, 30, 128, 40, 50, 60, 255]);
     }
 }

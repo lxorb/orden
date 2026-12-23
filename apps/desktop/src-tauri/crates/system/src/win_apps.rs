@@ -91,14 +91,6 @@ fn rank(stem: &str, file: &str) -> Option<(u8, u32)> {
     };
     Some((class, distance))
 }
-pub(crate) fn drawn_side(header: &[u8]) -> Option<u32> {
-    if header.get(..8)? != b"\x89PNG\r\n\x1a\n" || header.get(12..16)? != b"IHDR" {
-        return None;
-    }
-    let width = u32::from_be_bytes(header.get(16..20)?.try_into().ok()?);
-    let height = u32::from_be_bytes(header.get(20..24)?.try_into().ok()?);
-    Some(width.min(height))
-}
 pub(crate) fn best_logo<'a>(stem: &str, files: &'a [String]) -> Option<&'a String> {
     files
         .iter()
@@ -122,8 +114,7 @@ mod native {
         GetApplicationUserModelId, GetPackageFullName, GetPackagePathByFullName,
     };
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
-        COINIT_APARTMENTTHREADED, STGM_READ,
+        CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ,
     };
     use windows::Win32::System::ProcessStatus::K32EnumProcesses;
     use windows::Win32::System::Threading::{
@@ -135,7 +126,7 @@ mod native {
         EnumChildWindows, GetWindowTextW, GetWindowThreadProcessId,
     };
 
-    use super::{best_logo, drawn_side, hosted, manifest_app, named, resource};
+    use super::{best_logo, hosted, manifest_app, named, resource};
     use crate::app_icon::Source;
 
     #[derive(Clone)]
@@ -223,7 +214,8 @@ mod native {
         let chosen = dir.join(best_logo(&stem, &files)?);
         let mut header = [0u8; 24];
         std::io::Read::read_exact(&mut std::fs::File::open(&chosen).ok()?, &mut header).ok()?;
-        drawn_side(&header).filter(|side| *side >= 16).map(|_| chosen)
+        let (width, height) = crate::icons::png_size(&header)?;
+        (width.min(height) >= 16).then_some(chosen)
     }
     fn packaged(full: &str, app: Option<&str>) -> Packaged {
         let key = format!("{full}!{}", app.unwrap_or_default());
@@ -387,7 +379,6 @@ mod native {
         let path = PathBuf::from(String::from_utf16_lossy(&buffer[..end]));
         path.is_file().then_some(path)
     }
-    #[allow(unsafe_code)]
     fn started(name: &str) -> Option<Source> {
         let mut found = Vec::new();
         for root in ["ProgramData", "APPDATA"] {
@@ -397,7 +388,7 @@ mod native {
             }
         }
         found.truncate(600);
-        let opened = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+        let _com = crate::com::Com::start();
         let named_so = |link: &PathBuf| {
             link.file_stem()
                 .and_then(|one| one.to_str())
@@ -411,9 +402,6 @@ mod native {
                     file.eq_ignore_ascii_case(name).then_some(path)
                 })
             });
-        if opened {
-            unsafe { CoUninitialize() };
-        }
         path.map(|path| Source { path: Some(path), class: None })
     }
     pub fn find(name: &str) -> Option<Source> {
@@ -428,16 +416,8 @@ mod native {
 pub(crate) use native::{find, front};
 #[cfg(test)]
 mod tests {
-    use super::{best_logo, drawn_side, hosted, manifest_app, named, resource};
+    use super::{best_logo, hosted, manifest_app, named, resource};
 
-    #[test]
-    fn a_logo_too_small_to_draw_is_told_by_its_header() {
-        let mut header = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
-        header.extend_from_slice(&64u32.to_be_bytes());
-        header.extend_from_slice(&48u32.to_be_bytes());
-        assert_eq!(drawn_side(&header), Some(48));
-        assert_eq!(drawn_side(b"GIF89a"), None);
-    }
     #[test]
     fn a_frame_hosts_the_first_child_of_another_process() {
         assert_eq!(hosted(10, &[10, 10, 42, 7]), Some(42));

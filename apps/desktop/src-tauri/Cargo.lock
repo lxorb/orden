@@ -3293,14 +3293,10 @@ dependencies = [
 name = "orden-explorer"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
- "dirs",
  "notify",
- "objc2",
- "objc2-app-kit",
  "objc2-foundation",
  "orden-base",
- "png 0.18.1",
+ "orden-system",
  "serde",
  "tauri",
  "tempfile",

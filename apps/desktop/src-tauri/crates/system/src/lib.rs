@@ -3,6 +3,8 @@ pub mod address;
 pub mod app_icon;
 pub mod app_place;
 pub mod appearance;
+#[cfg(target_os = "windows")]
+pub mod com;
 pub mod default_browser;
 mod device;
 pub mod document_window;
@@ -16,6 +18,10 @@ pub mod front_x;
 pub mod full_screen;
 pub mod gpu;
 pub mod ground;
+#[cfg(any(target_os = "linux", test))]
+mod icon_theme;
+mod icons;
+pub mod kinds;
 #[cfg(target_os = "macos")]
 pub mod lights;
 pub mod link_preview;

@@ -37,8 +37,10 @@ block2.workspace = true
 objc2-foundation.workspace = true
 objc2-app-kit.workspace = true
 
-[target.'cfg(target_os = "windows")'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 png.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
 windows-registry.workspace = true
 windows = { workspace = true, features = [
   "Win32_Devices_HumanInterfaceDevice",
@@ -58,6 +60,7 @@ windows = { workspace = true, features = [
   "Win32_System_StationsAndDesktops",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
+  "Win32_UI_Controls",
   "Win32_UI_Input",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
@@ -65,6 +68,7 @@ windows = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+png.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

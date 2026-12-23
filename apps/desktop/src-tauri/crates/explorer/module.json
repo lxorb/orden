@@ -2,5 +2,5 @@
   "name": "explorer",
   "layer": "native",
   "lang": "rust",
-  "dependsOn": ["base"]
+  "dependsOn": ["base", "system"]
 }
