@@ -4,51 +4,11 @@ import { EditorState } from '@orden/editor'
 import { receive, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
+import * as sockets from '../../../../test/room-sockets'
 
-const sockets = vi.hoisted(() => {
-  interface Wire {
-    opened: () => void
-    heard: (message: Uint8Array) => void
-    closed: (code: number) => void
-  }
-  class FakeSocket {
-    private sent: Uint8Array[] = []
-    private up = false
-    constructor(
-      readonly noteId: string,
-      readonly signIn: unknown,
-      readonly wire: Wire,
-    ) {
-      opened.push(this)
-    }
-    get open(): boolean {
-      return this.up
-    }
-    arrive() {
-      this.up = true
-      this.wire.opened()
-    }
-    take(): Uint8Array[] {
-      const said = this.sent
-      this.sent = []
-      return said
-    }
-    start() {
-      // The real one connects here; this one waits to be told it is up.
-    }
-    send(message: Uint8Array): boolean {
-      if (!this.up) return false
-      this.sent.push(message)
-      return true
-    }
-    stop() {
-      this.up = false
-    }
-  }
-  const opened: FakeSocket[] = []
-  return { FakeSocket, opened }
-})
-vi.mock('./socket', () => ({ RoomSocket: sockets.FakeSocket }))
+vi.mock('./socket', async () => ({
+  RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
+}))
 const { Room } = await import('./room')
 const { NoteDoc } = await import('../../documents/src/api')
 class Server {
@@ -81,11 +41,6 @@ function paneOn(note: InstanceType<typeof NoteDoc>) {
   note.live.join(view)
   return view
 }
-function socketOf(): InstanceType<typeof sockets.FakeSocket> {
-  const socket = sockets.opened.at(-1)
-  if (!socket) throw new Error('the room opened no socket')
-  return socket
-}
 function settled(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
@@ -111,9 +66,9 @@ function joining(note: InstanceType<typeof NoteDoc>, server: Server, hash: strin
     shut: () => undefined,
     apart: () => Promise.resolve('take' as const),
   })
-  return { room, socket: socketOf() }
+  return { room, socket: sockets.latest() }
 }
-function carry(socket: InstanceType<typeof sockets.FakeSocket>, server: Server) {
+function carry(socket: sockets.FakeSocket, server: Server) {
   for (const message of socket.take()) {
     const back = server.answer(message)
     if (back) socket.wire.heard(back)

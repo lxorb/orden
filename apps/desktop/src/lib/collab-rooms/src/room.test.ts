@@ -5,55 +5,11 @@ import { awarenessUpdate, readingFrame, receive, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { Settling } from './apart'
+import * as sockets from '../../../../test/room-sockets'
 
-const sockets = vi.hoisted(() => {
-  interface Wire {
-    opened: () => void
-    heard: (message: Uint8Array) => void
-    closed: () => void
-  }
-  class FakeSocket {
-    private sent: Uint8Array[] = []
-    private up = false
-    constructor(
-      readonly noteId: string,
-      readonly signIn: unknown,
-      readonly wire: Wire,
-    ) {
-      opened.push(this)
-    }
-    get open(): boolean {
-      return this.up
-    }
-    arrive() {
-      this.up = true
-      this.wire.opened()
-    }
-    take(): Uint8Array[] {
-      const said = this.sent
-      this.sent = []
-      return said
-    }
-    start() {
-      // The real one connects here; this one waits to be told it is up.
-    }
-    send(message: Uint8Array): boolean {
-      if (!this.up) return false
-      this.sent.push(message)
-      return true
-    }
-    drop() {
-      this.up = false
-      this.wire.closed()
-    }
-    stop() {
-      this.up = false
-    }
-  }
-  const opened: FakeSocket[] = []
-  return { FakeSocket, opened }
-})
-vi.mock('./socket', () => ({ RoomSocket: sockets.FakeSocket }))
+vi.mock('./socket', async () => ({
+  RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
+}))
 const { Room } = await import('./room')
 class Server {
   readonly doc = new Y.Doc()
@@ -82,11 +38,6 @@ class Server {
       .map(([, state]) => (state as { who?: unknown }).who)
   }
 }
-function socketOf(): InstanceType<typeof sockets.FakeSocket> {
-  const socket = sockets.opened.at(-1)
-  if (!socket) throw new Error('the room opened no socket')
-  return socket
-}
 function joining(
   file: string,
   words: string,
@@ -113,7 +64,7 @@ function joining(
     refused: () => undefined,
     shut: () => undefined,
   })
-  return { note, room, server, asked, socket: socketOf() }
+  return { note, room, server, asked, socket: sockets.latest() }
 }
 function settled(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
@@ -205,7 +156,7 @@ describe('a room whose connection has gone', () => {
     const { room, socket } = joined
     await met(joined)
     expect(room.settled).toBe(true)
-    socket.drop()
+    socket.went(1006)
     expect(room.settled).toBe(false)
     socket.arrive()
     expect(room.settled).toBe(true)
@@ -256,7 +207,7 @@ describe('what the room hears of who is here (lxorb/orden-issues#1893)', () => {
     room.rename('Ada', { id: 'u1', face: 'a'.repeat(64) })
     await new Promise((resolve) => setTimeout(resolve, 60))
     said.push(...talk(joined))
-    socket.drop()
+    socket.went(1006)
     socket.arrive()
     socket.wire.heard(readingFrame())
     said.push(...talk(joined))
@@ -278,7 +229,7 @@ describe('what the room hears of who is here (lxorb/orden-issues#1893)', () => {
     socket.arrive()
     room.rename('Ada')
     expect(presence(socket.take())).toEqual([])
-    socket.drop()
+    socket.went(1006)
     socket.arrive()
     said.push(...talk(joined))
     await settled()

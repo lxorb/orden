@@ -6,51 +6,11 @@ import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { type Canvas, type CanvasNode, emptyCanvas } from '@orden/markdown/canvas'
 import type { Hand, PlaneSurface, Reachable, SharedPlane } from '@orden/markdown/plane'
+import * as sockets from '../../../../test/room-sockets'
 
-const sockets = vi.hoisted(() => {
-  interface Wire {
-    opened: () => void
-    heard: (message: Uint8Array) => void
-    closed: (code: number) => void
-  }
-  class FakeSocket {
-    private sent: Uint8Array[] = []
-    private up = false
-    constructor(
-      readonly noteId: string,
-      readonly signIn: unknown,
-      readonly wire: Wire,
-    ) {
-      opened.push(this)
-    }
-    get open(): boolean {
-      return this.up
-    }
-    arrive() {
-      this.up = true
-      this.wire.opened()
-    }
-    take(): Uint8Array[] {
-      const said = this.sent
-      this.sent = []
-      return said
-    }
-    start() {
-      // The real one connects here; this one waits to be told it is up.
-    }
-    send(message: Uint8Array): boolean {
-      if (!this.up) return false
-      this.sent.push(message)
-      return true
-    }
-    stop() {
-      this.up = false
-    }
-  }
-  const opened: FakeSocket[] = []
-  return { FakeSocket, opened }
-})
-vi.mock('./socket', () => ({ RoomSocket: sockets.FakeSocket }))
+vi.mock('./socket', async () => ({
+  RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
+}))
 const { CarriedPlaneRoom, LentPlane } = await import('./api')
 class Server {
   readonly doc = new Y.Doc()
@@ -61,7 +21,7 @@ class Server {
   answer(message: Uint8Array): Uint8Array | null {
     return receive(message, this.doc, this.awareness, 'socket')
   }
-  elsewhere(canvas: Canvas, socket: InstanceType<typeof sockets.FakeSocket>) {
+  elsewhere(canvas: Canvas, socket: sockets.FakeSocket) {
     const before = Y.encodeStateVector(this.doc)
     this.doc.transact(() => seedPlane(this.doc, canvas), 'socket')
     socket.wire.heard(syncUpdate(Y.encodeStateAsUpdate(this.doc, before)))
@@ -90,18 +50,13 @@ class Surface implements PlaneSurface {
     this.reachable = reachable
   }
 }
-function socketOf(): InstanceType<typeof sockets.FakeSocket> {
-  const socket = sockets.opened.at(-1)
-  if (!socket) throw new Error('the room opened no socket')
-  return socket
-}
 function card(id: string, x = 0): CanvasNode {
   return { id, type: 'text', x, y: 0, width: 250, height: 60, text: id }
 }
 function drawn(...nodes: CanvasNode[]): Canvas {
   return { ...emptyCanvas(), nodes }
 }
-function carry(socket: InstanceType<typeof sockets.FakeSocket>, server: Server) {
+function carry(socket: sockets.FakeSocket, server: Server) {
   for (const message of socket.take()) {
     const back = server.answer(message)
     if (back) socket.wire.heard(back)
@@ -131,7 +86,7 @@ function joining(file: Canvas, theirs: Canvas) {
     surface,
     server,
     room,
-    socket: socketOf(),
+    socket: sockets.latest(),
     moveOn: () => {
       arrivals += 1
     },

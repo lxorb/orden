@@ -13,53 +13,11 @@ import { rooms } from '../../src/lib/collab/src/api'
 import { account } from '../../src/lib/accounts/src/api'
 import { NoteDoc, Tab } from '../../src/lib/documents/src/api'
 import { idle } from './settle'
+import * as sockets from '../room-sockets'
 
-const sockets = vi.hoisted(() => {
-  interface Wire {
-    opened: () => void
-    heard: (message: Uint8Array) => void
-    closed: (code: number, said: string) => void
-  }
-  class FakeSocket {
-    private sent: Uint8Array[] = []
-    private up = false
-    stopped = false
-    constructor(
-      readonly noteId: string,
-      readonly signIn: unknown,
-      readonly wire: Wire,
-    ) {
-      opened.push(this)
-    }
-    get open(): boolean {
-      return this.up
-    }
-    arrive() {
-      this.up = true
-      this.wire.opened()
-    }
-    take(): Uint8Array[] {
-      const said = this.sent
-      this.sent = []
-      return said
-    }
-    start() {
-      // The real one connects here; this one waits to be told it is up.
-    }
-    send(message: Uint8Array): boolean {
-      if (!this.up) return false
-      this.sent.push(message)
-      return true
-    }
-    stop() {
-      this.up = false
-      this.stopped = true
-    }
-  }
-  const opened: FakeSocket[] = []
-  return { FakeSocket, opened }
-})
-vi.mock('../../src/lib/collab-rooms/src/socket', () => ({ RoomSocket: sockets.FakeSocket }))
+vi.mock('../../src/lib/collab-rooms/src/socket', async () => ({
+  RoomSocket: (await import('../room-sockets')).FakeSocket,
+}))
 Element.prototype.animate = () =>
   ({
     cancel: () => undefined,
@@ -67,7 +25,7 @@ Element.prototype.animate = () =>
     effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
   }) as unknown as Animation
 Element.prototype.hasPointerCapture = () => false
-type Socket = InstanceType<typeof sockets.FakeSocket>
+type Socket = sockets.FakeSocket
 const surfaces = {
   canvas: { shown: Canvas, path: '/space/Board.canvas', text: writeCanvas(emptyCanvas()) },
   pages: { shown: Pages, path: '/space/Notes.pages', text: writeCanvas(emptyPages('a4')) },
@@ -106,8 +64,7 @@ async function onThePlane(kind: keyof typeof surfaces): Promise<{ socket: Socket
   const mounted = mount(shown, { target: host, props: { tab, focused: true } })
   close = () => void unmount(mounted)
   flushSync()
-  const socket = sockets.opened.at(-1)
-  if (!socket) throw new Error('the plane did not join its room')
+  const socket = sockets.latest()
   const doc = new Y.Doc()
   const server = new Awareness(doc)
   socket.arrive()
