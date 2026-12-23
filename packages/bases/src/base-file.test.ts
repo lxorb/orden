@@ -279,14 +279,58 @@ views:
     name: Board
     sort:
       - property: name # then by name
-        direction: ASC
-      - property: due
-        direction: ASC
+      # at the top
+      - due # soonest
   # shown first
   - type: table # all of them
     name: All
 `)
   })
+})
+test('what this version cannot read stays as it is written, beside whatever changes', () => {
+  const source = `formulas:
+  half: [ a, b ]
+views:
+  - name: A
+    sort:
+      - direction: DESC # which one?
+      - property: due
+        nulls: last
+    groupBy: [ status ]
+    orden:
+      rows: files # from a newer Orden
+      cardSize: huge
+      order: none
+orden:
+  properties:
+    status:
+      options:
+        - tone: '3'
+        - value: Todo
+          group: blocked
+`
+  const base = readBase(source)
+  const [view] = base.views
+  if (!view) throw new Error('no view')
+  view.sort = []
+  expect(writeBase(base, source)).toBe(source.replace('      - property: due\n        nulls: last\n', ''))
+  view.sort = [{ property: 'due', direction: 'ASC' }]
+  view.name = 'B'
+  view.sort.push({ property: 'name', direction: 'ASC' })
+  view.orden.lines = 2
+  base.orden.properties.status?.options?.push({ value: 'Done' })
+  expect(writeBase(base, source)).toBe(
+    source
+      .replace('name: A', 'name: B')
+      .replace('      - direction: DESC # which one?\n', '')
+      .replace(
+        '        nulls: last\n',
+        '        nulls: last\n      - property: name\n        direction: ASC\n      - direction: DESC # which one?\n',
+      )
+      .replace('order: none\n', 'order: none\n      lines: 2\n')
+      .replace("        - tone: '3'\n", '')
+      .replace('group: blocked\n', "group: blocked\n        - value: Done\n        - tone: '3'\n"),
+  )
 })
 describe('keys this version does not know', () => {
   test('stay on an option and on the id when the base is written again', () => {

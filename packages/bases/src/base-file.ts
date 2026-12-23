@@ -1,7 +1,7 @@
 import { isCollection, isMap, isNode, isPair, isScalar, isSeq, type Document, parseDocument, type YAMLMap } from 'yaml'
 import { BasesError } from './errors'
 import { readFilter } from './filter'
-import { isPlain, type Plain, present, rest, word, wordsAt } from './plain'
+import { held, isPlain, type Plain, present, rest, word, wordsAt } from './plain'
 import type {
   Base,
   CardSize,
@@ -260,8 +260,7 @@ const basePlain = (base: Base): Plain =>
     ['orden', ordenBasePlain(base.orden)],
   ])
 const keyText = (key: unknown): string => (isScalar(key) ? String(key.value) : String(key))
-function renamed(node: YAMLMap, value: Plain): void {
-  if (!('orden' in value) || 'nib' in value) return
+function renamed(node: YAMLMap): void {
   if (node.items.some((item) => keyText(item.key) === 'orden')) return
   const old = node.items.find((item) => keyText(item.key) === 'nib')
   if (!old) return
@@ -280,40 +279,63 @@ function commentToFirst(node: unknown): void {
   owner.commentBefore = [node.commentBefore, owner.commentBefore].filter((one) => one != null).join('\n')
   node.commentBefore = null
 }
-function merged(document: Document, node: unknown, value: unknown): unknown {
-  if (isPlain(value) && isMap(node)) {
-    renamed(node, value)
-    for (const [key, one] of Object.entries(value)) {
+const same = (was: unknown, now: unknown): boolean => JSON.stringify(was) === JSON.stringify(now)
+function emptied(was: unknown): unknown {
+  if (Array.isArray(was)) return []
+  return isPlain(was) && was.property === undefined ? {} : undefined
+}
+function changed(document: Document, node: unknown, was: unknown, now: unknown): unknown {
+  if (same(was, now)) return node
+  if (isPlain(now) && isMap(node)) {
+    const read = isPlain(was) ? was : {}
+    for (const key of new Set([...Object.keys(read), ...Object.keys(now)])) {
+      const [before, after] = [held(read, key), held(now, key)]
+      if (same(before, after)) continue
       const pair = node.items.find((item) => keyText(item.key) === key)
       commentToFirst(pair?.value)
-      if (pair) pair.value = merged(document, pair.value, one)
-      else node.items.push(document.createPair(key, one))
+      if (pair) pair.value = changed(document, pair.value, before, after ?? emptied(before))
+      else if (after !== undefined) node.items.push(document.createPair(key, after))
+      if (after === undefined && !(isCollection(pair?.value) && pair.value.items.length))
+        node.items = node.items.filter((one) => one !== pair)
     }
-    node.items = node.items.filter((pair) => Object.hasOwn(value, keyText(pair.key)))
     return node
   }
-  if (Array.isArray(value) && isSeq(node)) {
-    const left = node.items.map((item) => ({ item, name: itemName(isNode(item) ? item.toJS(document) : item) }))
-    const held = value.map((one) => {
+  if (Array.isArray(now) && isSeq(node)) {
+    const read: unknown[] = Array.isArray(was) ? was : []
+    const unread = [...node.items]
+    const whole = unread.length === read.length
+    const left = read.map((one) => {
+      const name = itemName(one)
+      const at = whole ? 0 : unread.findIndex((item) => itemName(isNode(item) ? item.toJS(document) : item) === name)
+      return { was: one, name, node: at === -1 ? undefined : unread.splice(at, 1)[0] }
+    })
+    const named = now.map((one: unknown) => {
       const at = left.findIndex(({ name }) => name === itemName(one))
       return at === -1 ? undefined : left.splice(at, 1)[0]
     })
-    node.items = value.map((one, at) => merged(document, (held[at] ?? left.shift())?.item, one))
+    const items = now.map((one: unknown, at) => {
+      const from = named[at] ?? left.shift()
+      return changed(document, from?.node, from?.was, one)
+    })
+    node.items = [...items, ...unread]
     return node
   }
-  if (isScalar(node) && !isPlain(value) && !Array.isArray(value)) {
-    if (node.value !== value) node.value = value
+  if (isScalar(node) && !isPlain(now) && !Array.isArray(now)) {
+    node.value = now
     return node
   }
-  return document.createNode(value)
+  return document.createNode(now)
 }
 const OUTPUT = { lineWidth: 0, singleQuote: true } as const
 export function writeBase(base: Base, before = ''): string {
-  const plain = basePlain(base)
+  const now = basePlain(base)
   const document = documentOf(before)
   if (isMap(document.contents)) {
-    if (JSON.stringify(basePlain(readBase(before))) === JSON.stringify(plain)) return before
-    merged(document, document.contents, plain)
-  } else document.contents = document.createNode(plain)
+    const was = basePlain(readBase(before))
+    if (same(was, now)) return before
+    const views = document.contents.get('views')
+    for (const one of [document.contents, ...(isSeq(views) ? views.items : [])]) if (isMap(one)) renamed(one)
+    changed(document, document.contents, was, now)
+  } else document.contents = document.createNode(now)
   return document.toString(OUTPUT)
 }
