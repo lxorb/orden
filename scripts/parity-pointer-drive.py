@@ -968,7 +968,7 @@ class Drive:
     def doc(self, tab: str) -> Any:
         return self.js("return (orden.workspace.tabs.find((one) => one.id === @T@) || {}).doc || ''", T=tab)
     def put_back(self, tab: str, text: str) -> None:
-        self.js("const tab = orden.workspace.tabs.find((one) => one.id === @T@); if (tab) orden.workspace.replace(@B@, tab); return true", T=tab, B=text)
+        self.js("const tab = orden.workspace.tabs.find((one) => one.id === @T@); if (tab) tab.note.replace(@B@); return true", T=tab, B=text)
     def drags(self, dropper: Any, pdf_of: Callable[[str], pathlib.Path]) -> None:
         self.sidebar(True)
         got: dict[str, dict[str, Any]] = {}

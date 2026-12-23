@@ -112,10 +112,6 @@ export class Saving {
     surfacesToWords()
     this.flush()
   }
-  replace(text: string, target?: Tab) {
-    const note = (target ?? this.ws.active)?.note
-    note?.replace(text)
-  }
   restoreVersion(text: string, target?: Tab) {
     const note = (target ?? this.ws.active)?.note
     if (!note) return

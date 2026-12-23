@@ -1247,7 +1247,7 @@ return true
         self.focus_note("Firstline")
         asked = self.js(
             "orden.workspace.openBlank('Asked', ''); const id = orden.workspace.activeTabId;"
-            " const tab = orden.workspace.tabs.find((one) => one.id === id); orden.workspace.replace('words to keep', tab); return id"
+            " const tab = orden.workspace.tabs.find((one) => one.id === id); tab.note.replace('words to keep'); return id"
         )
         time.sleep(1)
         self.focus_note("Firstline")
