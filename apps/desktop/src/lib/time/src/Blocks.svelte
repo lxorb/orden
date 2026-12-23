@@ -6,7 +6,7 @@
   import Split from 'lucide/dist/esm/icons/split.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import { untrack } from 'svelte'
-  import { midnightOf } from '../../platform/src/api'
+  import { dayOf, instantAt, midnightOf } from '../../platform/src/api'
   import { localDate } from '../../platform/src/api'
   import { BackLayer, DIVIDER, longPress, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { BottomSheet, tick } from '../../ui-controls/src/api'
@@ -14,7 +14,7 @@
   import ActivityLayer from './ActivityLayer.svelte'
   import BlockEditor from './BlockEditor.svelte'
   import Chip from './Chip.svelte'
-  import { atClock, daysAfter, MINUTE, ticking } from './days'
+  import { daysAfter, MINUTE, ticking } from './days'
   import { edited } from './edit'
   import { lander } from './landing'
   import { clock, length } from './look'
@@ -139,7 +139,9 @@
     const last = [...rows].reverse().find((one) => one.kind === 'block')
     const today = day === midnightOf(now)
     const end =
-      today && !last ? round(now) : Math.min(round((last?.to ?? atClock(day, 9)) + 30 * MINUTE), daysAfter(day, 1))
+      today && !last
+        ? round(now)
+        : Math.min(round((last?.to ?? instantAt(dayOf(day), '09:00')) + 30 * MINUTE), daysAfter(day, 1))
     fill(anchor, last?.to ?? end - 30 * MINUTE, end)
   }
   function split(id: string) {

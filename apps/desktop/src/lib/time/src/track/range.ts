@@ -1,60 +1,61 @@
+import { addDays, dayNumber } from '@orden/bases/dates'
 import type { TimeRange } from '@orden/contracts'
-import { dayOf, localDate, midnightOf } from '../../../platform/src/api'
-import { daysAfter, endOf, startOf, stepped } from '../days'
+import { instantAt, localDate } from '../../../platform/src/api'
+import { firstDay, stepped } from '../days'
 
-export type StatsRange = TimeRange
 type Custom = Extract<TimeRange, { kind: 'custom' }>
-export const dayIso = (day: number): string => dayOf(day)
-export function isoDay(iso: string): number | null {
-  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  if (!found) return null
-  const at = new Date(Number(found[1]), Number(found[2]) - 1, Number(found[3]))
-  return Number.isNaN(at.getTime()) ? null : midnightOf(at.getTime())
-}
-export function withinRange(range: Custom, moved: 'from' | 'to', today: number): Custom {
-  const from = Math.min(range.from, today)
-  const to = Math.min(range.to, today)
+const earlier = (one: string, other: string): string => (one < other ? one : other)
+export function withinRange(range: Custom, moved: 'from' | 'to', today: string): Custom {
+  const from = earlier(range.from, today)
+  const to = earlier(range.to, today)
   if (from <= to) return { kind: 'custom', from, to }
   return moved === 'from' ? { kind: 'custom', from, to: from } : { kind: 'custom', from: to, to }
 }
-export function spanOf(range: TimeRange, today: number): [number, number] {
-  if (range.kind === 'custom') return [range.from, daysAfter(range.to, 1)]
-  const from = startOf(range.kind, range.at ?? today)
-  return [from, endOf(range.kind, from)]
+export function daysIn(range: TimeRange, today: string): [first: string, last: string] {
+  if (range.kind === 'custom') return [range.from, range.to]
+  const first = firstDay(range.kind, range.at ?? today)
+  return [first, addDays(stepped(range.kind, first, 1), -1)]
 }
-export const holdsToday = (range: TimeRange, today: number): boolean => {
-  const [from, to] = spanOf(range, today)
-  return from <= today && today < to
+export function spanOf(range: TimeRange, today: string): [number, number] {
+  const [first, last] = daysIn(range, today)
+  return [instantAt(first), instantAt(addDays(last, 1))]
 }
-export function steppedRange(range: TimeRange, by: -1 | 1, today: number): TimeRange {
+export function holdsToday(range: TimeRange, today: string): boolean {
+  const [first, last] = daysIn(range, today)
+  return first <= today && today <= last
+}
+export function shifted(range: Custom, by: number): Custom {
+  const days = by * (dayNumber(range.to) - dayNumber(range.from) + 1)
+  return { kind: 'custom', from: addDays(range.from, days), to: addDays(range.to, days) }
+}
+function rangeAt(kind: Exclude<TimeRange['kind'], 'custom'>, at: string, today: string): TimeRange {
+  return { kind, at: holdsToday({ kind, at }, today) ? null : at }
+}
+export function steppedRange(range: TimeRange, by: -1 | 1, today: string): TimeRange {
   if (range.kind === 'custom') {
-    const days = Math.round((daysAfter(range.to, 1) - range.from) / 86_400_000)
-    const to = Math.min(daysAfter(range.to, days * by), today)
-    return { kind: 'custom', from: daysAfter(to, 1 - days), to }
+    const next = shifted(range, by)
+    const over = Math.max(0, dayNumber(next.to) - dayNumber(today))
+    return { kind: 'custom', from: addDays(next.from, -over), to: addDays(next.to, -over) }
   }
-  const from = stepped(range.kind, startOf(range.kind, range.at ?? today), by)
-  if (from > today) return range
-  return { kind: range.kind, at: from <= today && today < endOf(range.kind, from) ? null : from }
+  const from = stepped(range.kind, daysIn(range, today)[0], by)
+  return from > today ? range : rangeAt(range.kind, from, today)
 }
-export function rangeOf(kind: TimeRange['kind'], range: TimeRange, today: number): TimeRange {
+export function rangeOf(kind: TimeRange['kind'], range: TimeRange, today: string): TimeRange {
   if (kind === range.kind) return range
-  const at = range.kind === 'custom' ? range.to : (range.at ?? today)
-  if (kind === 'custom') {
-    const to = Math.min(daysAfter(spanOf(range, today)[1], -1), today)
-    return { kind, from: daysAfter(to, -6), to }
-  }
-  return { kind, at: startOf(kind, at) <= today && today < endOf(kind, startOf(kind, at)) ? null : at }
+  if (kind !== 'custom') return rangeAt(kind, range.kind === 'custom' ? range.to : (range.at ?? today), today)
+  const to = earlier(daysIn(range, today)[1], today)
+  return { kind, from: addDays(to, -6), to }
 }
-export function titleOf(range: TimeRange, today: number): string {
-  const [from, to] = spanOf(range, today)
-  const last = daysAfter(to, -1)
-  const short = (at: number) => localDate(at, { day: 'numeric', month: 'short' })
+export const dayWords = (day: string, options: Intl.DateTimeFormatOptions): string => localDate(instantAt(day), options)
+export const shortDay = (day: string): string => dayWords(day, { day: 'numeric', month: 'short' })
+export function titleOf(range: TimeRange, today: string): string {
+  const [first, last] = daysIn(range, today)
   if (range.kind === 'day') {
-    if (from === today) return 'Today'
-    if (from === daysAfter(today, -1)) return 'Yesterday'
-    return localDate(from, { weekday: 'short', day: 'numeric', month: 'short' })
+    if (first === today) return 'Today'
+    if (first === addDays(today, -1)) return 'Yesterday'
+    return dayWords(first, { weekday: 'short', day: 'numeric', month: 'short' })
   }
-  if (range.kind === 'month') return localDate(from, { month: 'long', year: 'numeric' })
-  if (range.kind === 'year') return localDate(from, { year: 'numeric' })
-  return last === from ? short(from) : `${short(from)} to ${short(last)}`
+  if (range.kind === 'month') return dayWords(first, { month: 'long', year: 'numeric' })
+  if (range.kind === 'year') return dayWords(first, { year: 'numeric' })
+  return last === first ? shortDay(first) : `${shortDay(first)} to ${shortDay(last)}`
 }

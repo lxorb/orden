@@ -1,14 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { dayOf, dur, fly, localDate, midnightOf } from '../../platform/src/api'
+  import { dayOf, dur, fly } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { DateField } from '../../ui-controls/src/api'
   import { hang, layer, segmented, tabKeys } from '../../ui-kit/src/api'
-  import type { TimeTabHeld } from '@orden/contracts'
+  import type { TimeRange, TimeTabHeld } from '@orden/contracts'
   import Activities from './Activities.svelte'
   import Blocks from './Blocks.svelte'
-  import { daysAfter, startOf, stepped } from './days'
+  import { firstDay, stepped } from './days'
   import { undone } from './edit'
   import { length } from './look'
   import { managing } from './manage.svelte'
@@ -20,16 +20,18 @@
   import Summary from './Summary.svelte'
   import { time } from './time.svelte'
   import TimelineView from './TimelineView.svelte'
-  import { isoDay, spanOf } from './track/range'
+  import { daysIn, dayWords, holdsToday, shifted, shortDay, spanOf } from './track/range'
   import { ticking, watchedMinutes } from './watched.svelte'
 
   const { tab, focused }: { tab: TimeTabHeld; focused: boolean } = $props()
   const me = crypto.randomUUID()
   const first = untrack(() => readSpec(tab.doc))
   let kind = $state<Kind>(first.range)
-  let custom = $state<[number, number] | null>(first.from !== null && first.to !== null ? [first.from, first.to] : null)
+  let custom = $state.raw<Extract<TimeRange, { kind: 'custom' }> | null>(
+    first.from !== null && first.to !== null ? { kind: 'custom', from: first.from, to: first.to } : null,
+  )
   let untracked = $state(first.untracked)
-  let chosen = $state<number | null>(first.day)
+  let chosen = $state<string | null>(first.day)
   let timeline = $state(first.timeline)
   let customOpen = $state(false)
   let customChip = $state<HTMLElement | null>(null)
@@ -37,12 +39,13 @@
   let draft = $state<[string, string]>(['', ''])
   const ticker = ticking()
   const now = $derived(ticker.now)
-  const day = $derived(chosen ?? midnightOf(now))
+  const today = $derived(dayOf(now))
+  const day = $derived(chosen ?? today)
   $effect(() => {
     const text = writeSpec({
       range: kind,
-      from: kind === 'custom' ? (custom?.[0] ?? null) : null,
-      to: kind === 'custom' ? (custom?.[1] ?? null) : null,
+      from: kind === 'custom' ? (custom?.from ?? null) : null,
+      to: kind === 'custom' ? (custom?.to ?? null) : null,
       untracked,
       day: chosen,
       timeline,
@@ -55,51 +58,42 @@
     void time.exchange()
   })
   const shownKind = $derived<Kind>(timeline ? 'day' : kind)
-  const span = $derived.by(() => {
-    if (shownKind !== 'custom') return spanOf({ kind: shownKind, at: chosen }, midnightOf(now))
-    const [from, to] = custom ?? [day, day]
-    return spanOf({ kind: 'custom', from, to }, day)
-  })
+  const range = $derived<TimeRange>(
+    shownKind === 'custom' ? (custom ?? { kind: 'custom', from: day, to: day }) : { kind: shownKind, at: day },
+  )
+  const [from, to] = $derived(daysIn(range, today))
+  const span = $derived(spanOf(range, today))
   const minutes = watchedMinutes(() => span)
   const totals = $derived(rangeTotals(time.spans, minutes.list, span[0], span[1], now, { untracked }))
-  const single = $derived(span[1] === daysAfter(span[0], 1))
-  const holdsToday = $derived(span[0] <= now && now < span[1])
-  const short = (at: number) => localDate(at, { day: 'numeric', month: 'short' })
+  const single = $derived(from === to)
   const titled = $derived.by(() => {
-    const last = daysAfter(span[1], -1)
-    if (shownKind === 'day') return localDate(day, { weekday: 'long', day: 'numeric', month: 'long' })
-    if (kind === 'month') return localDate(span[0], { month: 'long', year: 'numeric' })
-    if (kind === 'year') return localDate(span[0], { year: 'numeric' })
-    if (kind === 'custom') return `${short(span[0])} to ${short(last)}`
-    const sameMonth = new Date(span[0]).getMonth() === new Date(last).getMonth()
-    const end = sameMonth ? localDate(last, { day: 'numeric' }) : short(last)
-    return `${short(span[0])} to ${end}, ${String(new Date(last).getFullYear())}`
+    if (shownKind === 'day') return dayWords(day, { weekday: 'long', day: 'numeric', month: 'long' })
+    if (kind === 'month') return dayWords(from, { month: 'long', year: 'numeric' })
+    if (kind === 'year') return dayWords(from, { year: 'numeric' })
+    if (kind === 'custom') return `${shortDay(from)} to ${shortDay(to)}`
+    const end = from.slice(0, 7) === to.slice(0, 7) ? dayWords(to, { day: 'numeric' }) : shortDay(to)
+    return `${shortDay(from)} to ${end}, ${to.slice(0, 4)}`
   })
   const manage = () => managing.open(me)
-  function choose(one: number) {
-    chosen = one === midnightOf(now) ? null : one
+  function choose(one: string) {
+    chosen = one === today ? null : one
   }
   function step(by: number) {
-    if (shownKind === 'day') choose(daysAfter(day, by))
-    else if (kind !== 'custom') choose(stepped(kind, startOf(kind, day), by))
-    else if (custom) {
-      const days = Math.round((daysAfter(custom[1], 1) - custom[0]) / 86_400_000)
-      custom = [daysAfter(custom[0], days * by), daysAfter(custom[1], days * by)]
-    }
+    if (shownKind !== 'custom') choose(stepped(shownKind, firstDay(shownKind, day), by))
+    else if (custom) custom = shifted(custom, by)
   }
   function pick(next: Kind) {
     if (next === 'custom') {
-      draft = [dayOf(custom?.[0] ?? span[0]), dayOf(custom?.[1] ?? daysAfter(span[1], -1))]
+      draft = [custom?.from ?? from, custom?.to ?? to]
       customOpen = true
       return
     }
     kind = next
   }
   function apply() {
-    const from = isoDay(draft[0])
-    const to = isoDay(draft[1])
-    if (from === null || to === null) return
-    custom = from <= to ? [from, to] : [to, from]
+    const [first, last] = [...draft].sort()
+    if (!first || !last) return
+    custom = { kind: 'custom', from: first, to: last }
     kind = 'custom'
     customOpen = false
   }
@@ -155,7 +149,7 @@
         <button type="button" class="orden-glyph step" aria-label="Next" title="Next" onclick={() => step(1)}
           ><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button
         >
-        {#if !holdsToday && shownKind !== 'custom'}
+        {#if shownKind !== 'custom' && !holdsToday(range, today)}
           <button type="button" class="orden-chip" onclick={() => (chosen = null)}>Today</button>
         {/if}
       </div>

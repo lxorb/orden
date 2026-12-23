@@ -1,12 +1,13 @@
+import { dayNumber } from '@orden/bases/dates'
+import { dayOf } from '../../platform/src/api'
 import { daysAfter } from './days'
 import type { Minute } from './minutes'
 
 const MOST = 16
-const DAY = 86_400_000
 const NEAR_DAYS = 7
 const keyOf = (from: number, to: number): string => `${String(from)}-${String(to)}`
 export function besideOf(from: number, to: number): [number, number][] {
-  const days = Math.round((to - from) / DAY)
+  const days = dayNumber(dayOf(to)) - dayNumber(dayOf(from))
   if (days < 1 || days > NEAR_DAYS || daysAfter(from, days) !== to) return []
   return [
     [daysAfter(from, -days), from],

@@ -169,7 +169,18 @@ export {
 } from './note-files'
 export { oneWriteAt, windows } from './windows'
 export type { Said, Windows } from './windows'
-export { dayOf, elapsed, localDate, localNumber, midnightOf, nearestLanguage, region, systemLocale } from './region'
+export {
+  clockOf,
+  dayOf,
+  elapsed,
+  instantAt,
+  localDate,
+  localNumber,
+  midnightOf,
+  nearestLanguage,
+  region,
+  systemLocale,
+} from './region'
 export { giveTabShown, heldWhileShown, onceHidden, until, whileShown } from './shown.svelte'
 export { mountInTab, tabRoom } from './tab-room'
 export {

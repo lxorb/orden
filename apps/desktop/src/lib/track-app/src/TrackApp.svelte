@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { addDays } from '@orden/bases/dates'
   import { providePort } from '@orden/contracts'
   import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { BACK_MARK, NEXT_MARK, PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
-  import { localDate, midnightOf } from '../../platform/src/api'
+  import { dayOf, instantAt, localDate } from '../../platform/src/api'
   import { BackLayer, pulls, Unloaded } from '../../ui-kit/src/api'
   import { followLinks } from './links'
   import { type Drill, type Screen, type Span, TrackNav, type TrackParts, WIDE } from './nav.svelte'
@@ -16,28 +17,27 @@
     { id: 'day', label: 'Day', mark: 'M2.5 3.5h8M2.5 6.5h8M2.5 9.5h5' },
     { id: 'stats', label: 'Stats', mark: 'M6.5 1.5a5 5 0 1 0 5 5h-5zM8.5 1.9a5 5 0 0 1 2.6 2.6H8.5z' },
   ]
-  const DAY = 86_400_000
   let wide = $state(0)
   let picking = $state(false)
   const beside = $derived(wide >= WIDE)
   const signed = $derived(signedIn())
   const ticker = $derived(screens.ticking())
   const now = $derived(ticker.now)
-  const today = $derived(midnightOf(now))
+  const today = $derived(dayOf(now))
   const left = $derived<Screen>(beside && nav.screen === 'day' ? 'now' : nav.screen)
   const dated = $derived(
     nav.day === today
       ? 'Today'
-      : nav.day === midnightOf(today - DAY / 2)
+      : nav.day === addDays(today, -1)
         ? 'Yesterday'
-        : localDate(nav.day, { weekday: 'short', day: 'numeric', month: 'short' }),
+        : localDate(instantAt(nav.day), { weekday: 'short', day: 'numeric', month: 'short' }),
   )
   $effect(() => providePort('time.open', { show: (spec) => nav.open(screens.readSpec(spec)) }))
   const tabs = $derived(beside ? SCREENS.filter((one) => one.id !== 'day') : SCREENS)
   $effect(() => (signed ? screens.watchTrack() : undefined))
   $effect(() => (signed ? followLinks((screen) => nav.show(screen)) : undefined))
   function turn(by: -1 | 1) {
-    const next = midnightOf(nav.day + by * DAY + DAY / 2)
+    const next = addDays(nav.day, by)
     if (next <= today) nav.day = next
   }
   const manage = () => (nav.activities = true)
@@ -83,7 +83,7 @@
     {#if left !== 'day'}
       <main class="pane" data-track-pane={left} use:pulls={() => screens.refreshed()}>
         {#if left === 'now'}
-          <Now {now} onday={(at) => nav.showDay(at ?? now)} onedit={(activity) => (nav.activity = activity)} />
+          <Now {now} onday={(day) => nav.showDay(day ?? today)} onedit={(activity) => (nav.activity = activity)} />
         {:else}
           <Stats
             {now}
@@ -126,7 +126,7 @@
                         name="timeline"
                       >
                         {#snippet under()}{@render root()}{/snippet}
-                        {#snippet over(day: number)}
+                        {#snippet over(day: string)}
                           {#await screens.loadTimeline() then { default: Timeline }}
                             <Timeline {day} title={dated} {now} />
                           {:catch}

@@ -1,16 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { screenOf, specOf, TrackNav, WIDE } from '../src/api'
+import { dayOf } from '../../platform/src/api'
+import { screenOf, TrackNav, WIDE } from '../src/api'
 
 const DAY = new Date(2026, 10, 19).getTime()
 describe('the Orden Track shell', () => {
   test('is doors and its own navigation, so loading the api draws nothing', async () => {
-    expect(Object.keys(await import('../src/api')).sort()).toEqual([
-      'TrackNav',
-      'WIDE',
-      'loadTrackApp',
-      'screenOf',
-      'specOf',
-    ])
+    expect(Object.keys(await import('../src/api')).sort()).toEqual(['TrackNav', 'WIDE', 'loadTrackApp', 'screenOf'])
     expect(WIDE).toBe(600)
   })
   test('follows its own links to a screen, and no other app’s', () => {
@@ -32,31 +27,21 @@ describe('the Orden Track shell', () => {
     expect(pages.filter((one) => nav[one] !== rest[one])).toEqual([])
     expect(nav.screen).toBe('stats')
   })
-  test('opens the tracker where a time spec points: a day, a range of the stats, else today', () => {
-    expect(specOf({ range: 'day', from: null, to: null, day: DAY + 5 })).toEqual({
-      screen: 'day',
-      day: DAY,
-      range: null,
-    })
-    expect(specOf({ range: 'week', from: null, to: null, day: null })).toEqual({
-      screen: 'stats',
-      day: null,
-      range: { kind: 'week', at: null },
-    })
-    expect(specOf({ range: 'custom', from: DAY, to: DAY + 86_400_000 * 2, day: null }).range).toEqual({
-      kind: 'custom',
-      from: DAY,
-      to: new Date(2026, 10, 21).getTime(),
-    })
-    expect(specOf({ range: 'year', from: null, to: null, day: DAY + 5 })).toEqual({
-      screen: 'stats',
-      day: null,
-      range: { kind: 'year', at: DAY },
-    })
-    expect(specOf({ range: 'day', from: null, to: null, day: null })).toEqual({ screen: 'day', day: null, range: null })
-    expect(specOf({ range: 'custom', from: null, to: null, day: null }).screen).toBe('day')
+  test.each([
+    [{ range: 'day', from: null, to: null, day: '2026-11-19' }, 'day', '2026-11-19', { kind: 'day', at: null }],
+    [{ range: 'day', from: null, to: null, day: null }, 'day', dayOf(), { kind: 'day', at: null }],
+    [{ range: 'custom', from: null, to: null, day: null }, 'day', dayOf(), { kind: 'day', at: null }],
+    [{ range: 'week', from: null, to: null, day: null }, 'stats', dayOf(), { kind: 'week', at: null }],
+    [{ range: 'year', from: null, to: null, day: '2026-11-19' }, 'stats', dayOf(), { kind: 'year', at: '2026-11-19' }],
+    [
+      { range: 'custom', from: '2026-11-19', to: '2026-11-21', day: null },
+      'stats',
+      dayOf(),
+      { kind: 'custom', from: '2026-11-19', to: '2026-11-21' },
+    ],
+  ] as const)('opens %j on %s', (spec, screen, day, range) => {
     const nav = new TrackNav()
-    nav.open({ range: 'month', from: null, to: null, day: null })
-    expect([nav.screen, nav.range]).toEqual(['stats', { kind: 'month', at: null }])
+    nav.open(spec)
+    expect([nav.screen, nav.day, nav.range]).toEqual([screen, day, range])
   })
 })

@@ -1,22 +1,22 @@
-import { describe, expect, test } from 'vitest'
+import { addDays } from '@orden/bases/dates'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { growth, GROWS_AT_MOST } from '../../../../../../scripts/growth'
 import {
-  clockOf,
   daysAfter,
   edgeAt,
-  endOf,
+  firstDay,
   HOUR,
   lasting,
   MINUTE,
   near,
   piecesIn,
-  startOf,
+  spanAt,
   stepped,
   ticking,
   wholeOf,
 } from './days'
 import type { Span } from './records'
-import { midnightOf } from '../../platform/src/api'
+import { dayOf, instantAt, midnightOf } from '../../platform/src/api'
 import { chooseWeekStart } from '../../week/src/api'
 
 const at = (day: number, hours: number, minutes = 0) => new Date(2026, 10, day, hours, minutes).getTime()
@@ -34,29 +34,31 @@ const span = (id: string, start: number, end: number | null, activity: string | 
     device: null,
   }) satisfies Span
 describe('the days time is counted in', () => {
-  test('a week starts on the day chosen and a month on its first', () => {
-    const thursday = at(5, 15)
-    chooseWeekStart(0)
-    expect(startOf('week', thursday)).toBe(at(1, 0))
-    expect(startOf('week', at(1, 9))).toBe(at(1, 0))
-    chooseWeekStart(1)
-    expect(startOf('week', thursday)).toBe(at(2, 0))
-    expect(startOf('week', at(8, 9))).toBe(at(2, 0))
-    expect(new Date(startOf('month', thursday)).getDate()).toBe(1)
-    expect(startOf('day', thursday)).toBe(at(5, 0))
-  })
-  test('a range ends where the next one starts, and steps by its own length', () => {
-    const week = startOf('week', at(5, 15))
-    expect(endOf('week', week)).toBe(stepped('week', week, 1))
-    expect(endOf('day', at(5, 0))).toBe(at(6, 0))
-    expect(new Date(endOf('month', startOf('month', at(5, 1)))).getMonth()).toBe(11)
-    expect(stepped('month', startOf('month', at(5, 1)), -1)).toBe(new Date(2026, 9, 1).getTime())
-  })
-  test('a day after a day is the next midnight, whatever the clock did between', () => {
-    for (let day = 0; day < 400; day += 1) {
-      const next = daysAfter(at(1, 0), day)
-      expect(midnightOf(next)).toBe(next)
-    }
+  afterEach(() => vi.unstubAllEnvs())
+  test.each(['Europe/Zurich', 'America/New_York', 'America/Havana', 'Australia/Lord_Howe'])(
+    'every day, week, month and year in %s holds its days and ends where the next one starts',
+    (zone) => {
+      vi.stubEnv('TZ', zone)
+      for (const first of [0, 1] as const) {
+        chooseWeekStart(first)
+        for (const range of ['day', 'week', 'month', 'year'] as const) {
+          for (let day = '2026-01-01'; day < '2028-01-02'; day = addDays(day, 1)) {
+            const [from, to] = spanAt(range, day)
+            const noon = instantAt(day, '12:00')
+            expect(from <= noon && noon < to).toBe(true)
+            expect(spanAt(range, dayOf(to))[0]).toBe(to)
+            expect(spanAt(range, dayOf(from))).toEqual([from, to])
+            if (range === 'week') expect(new Date(from).getDay()).toBe(first)
+            if (range === 'day') expect(daysAfter(noon, 1)).toBe(to)
+          }
+        }
+      }
+    },
+  )
+  test('steps by its own length', () => {
+    expect(stepped('month', firstDay('month', '2026-11-05'), -1)).toBe('2026-10-01')
+    expect(stepped('year', firstDay('year', '2026-11-05'), -1)).toBe('2025-01-01')
+    expect(stepped('week', '2026-03-23', 1)).toBe('2026-03-30')
   })
   test('a clock typed for one edge of a block is the moment nearest to that edge that keeps the block whole', () => {
     const late = [at(4, 23, 40), at(5, 1, 30)] as const
@@ -68,7 +70,6 @@ describe('the days time is counted in', () => {
     expect(edgeAt('start', '22:00', at(5, 9), at(5, 9, 30))).toBeNull()
     expect(edgeAt('end', '09:00', at(5, 9), at(5, 9, 5))).toBeNull()
     expect(edgeAt('start', '', ...late)).toBeNull()
-    expect(clockOf(at(5, 7, 5))).toBe('07:05')
   })
 })
 describe('the time spans add up to', () => {
@@ -162,14 +163,5 @@ describe('a long history of recorded time', () => {
       64,
     )
     expect(ratio).toBeLessThan(GROWS_AT_MOST)
-  })
-})
-describe('a year', () => {
-  test('starts on the first of January, ends a year on, and steps by years', () => {
-    const at = new Date(2026, 10, 19, 15).getTime()
-    const start = startOf('year', at)
-    expect(start).toBe(new Date(2026, 0, 1).getTime())
-    expect(endOf('year', start)).toBe(new Date(2027, 0, 1).getTime())
-    expect(stepped('year', start, -1)).toBe(new Date(2025, 0, 1).getTime())
   })
 })
