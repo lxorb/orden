@@ -1,18 +1,25 @@
 <script lang="ts">
-  import { readReverse, readRollup, type Rollup, ROLLUPS, rollupFormula } from '@orden/bases'
+  import {
+    type Base,
+    held,
+    readReverse,
+    readRollup,
+    type Rollup,
+    ROLLUPS,
+    type RollupSpec,
+    rollupFormula,
+  } from '@orden/bases'
+  import { untrack } from 'svelte'
   import { Select } from '../../ui-controls/src/api'
-  import { relationsOf } from './columns'
-  import { addFormula, renameFormula, setFormula } from './edit'
+  import { noteKeys, relationsOf } from './columns'
+  import { putFormula, renameFormula } from './edit'
+  import { followedName } from './followed-name.svelte'
   import type { Kit } from './kit'
   import { propertyName, summaryName } from './words'
 
   const { kit, column }: { kit: Kit; column?: string | undefined } = $props()
   const live = $derived(kit.live)
   const base = $derived(live.base)
-  let made = $state<string | undefined>(undefined)
-  const target = $derived(made ?? column)
-  const editing = $derived(target?.startsWith('formula.') && base ? (base.formulas[target.slice(8)] ?? null) : null)
-  const was = $derived(editing === null ? null : readRollup(editing))
   const relations = $derived([
     ...Object.entries(base?.formulas ?? {})
       .filter(([, source]) => readReverse(source) !== null)
@@ -22,15 +29,7 @@
       label: propertyName(one),
     })),
   ])
-  const keys = $derived.by(() => {
-    const seen: Record<string, true> = {}
-    for (const row of live.rows) {
-      if (row.kind !== 'note') continue
-      for (const key of Object.keys(row.note)) seen[key] = true
-      if (Object.keys(seen).length > 200) break
-    }
-    return Object.keys(seen).sort()
-  })
+  const keys = $derived(noteKeys(base, live.rows))
   const NAMES: Record<Rollup, string> = {
     count: 'Count',
     filled: summaryName('Filled'),
@@ -44,32 +43,33 @@
     checked: summaryName('Checked'),
     percent: 'Percent ticked',
   }
+  const formula = untrack(() => followedName(kit, column?.slice(8)))
   let uncounted = $state('')
-  const relation = $derived(was?.relation ?? relations[0]?.value ?? '')
-  const property = $derived(was?.property ?? uncounted)
-  const calc = $derived(was?.calc ?? 'count')
-  const autoName = (spec: { relation: string; property?: string | undefined; calc: Rollup }) =>
+  interface Choice {
+    relation: string
+    property: string
+    calc: Rollup
+  }
+  const rollupIn = (one: Base | null, name = '') => readRollup(held(one?.formulas, name) ?? '')
+  const choice = (one: Base | null, name?: string): Choice => ({
+    relation: relations[0]?.value ?? '',
+    property: uncounted,
+    calc: 'count',
+    ...rollupIn(one, name),
+  })
+  const { relation, property, calc } = $derived(choice(base, formula.now))
+  const autoName = (spec: RollupSpec) =>
     [propertyName(spec.relation), spec.property, NAMES[spec.calc]].filter(Boolean).join(' ')
-  function pick(next: { relation?: string; property?: string; calc?: Rollup }) {
-    const all = { relation, property, calc, ...next }
-    uncounted = all.property
-    if (!all.relation) return
-    const spec = all.property && all.calc !== 'count' ? all : { relation: all.relation, calc: 'count' as const }
-    const source = rollupFormula(spec)
-    const old = target?.startsWith('formula.') && editing !== null ? target.slice(8) : null
-    if (old !== null && (was === null || old !== autoName(was))) {
-      kit.change((one) => setFormula(one, old, source))
-      return
-    }
-    const wanted = autoName(spec)
+  function pick(next: Partial<Choice>) {
     const rows = live.rows
-    kit.change((one, at) => {
-      const done =
-        old === null
-          ? addFormula(one, at, rows, wanted, source)
-          : renameFormula(setFormula(one, old, source), old, wanted)
-      made = `formula.${done.name}`
-      return done.base
+    formula.write((one, at, name) => {
+      const { relation, property, calc } = { ...choice(one, name), ...next }
+      uncounted = property
+      if (!relation) return null
+      const spec: RollupSpec = property && calc !== 'count' ? { relation, property, calc } : { relation, calc: 'count' }
+      const was = rollupIn(one, name)
+      const put = putFormula(one, at, rows, name, autoName(spec), rollupFormula(spec))
+      return was && put.name === autoName(was) ? renameFormula(put.base, put.name, autoName(spec)) : put
     })
   }
 </script>

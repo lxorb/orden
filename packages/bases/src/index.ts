@@ -29,7 +29,7 @@ export {
 } from './todo-changes'
 export { DEFAULT_SUMMARIES } from './summaries'
 export { fromTodoist } from './todoist'
-export { readRollup, readReverse, reverseFormula, type Rollup, rollupFormula, ROLLUPS } from './rollup'
+export { readRollup, readReverse, reverseFormula, type Rollup, rollupFormula, ROLLUPS, type RollupSpec } from './rollup'
 export { idNumber, idRepairs, idText, nextId } from './ids'
 export { type ColourRule, colourExpression, colourRules, priorityTone } from './colour'
 export { fillTemplate, type Filling, repeatDue, withoutTemplateKeys } from './templates'

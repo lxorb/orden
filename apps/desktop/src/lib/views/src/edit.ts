@@ -178,8 +178,17 @@ export interface Named {
   base: Base
   name: string
 }
-export function addFormula(base: Base, at: number, rows: readonly Row[], wanted: string, source: string): Named {
-  const name = freeFormulaName(base, wanted)
+export function putFormula(
+  base: Base,
+  at: number,
+  rows: readonly Row[],
+  known: string | undefined,
+  wanted: string,
+  source: string,
+): Named {
+  if (known !== undefined && held(base.formulas, known) !== undefined)
+    return { base: setFormula(base, known, source), name: known }
+  const name = freeFormulaName(base, known ?? wanted)
   return { base: showColumn(setFormula(base, name, source), at, rows, `formula.${name}`), name }
 }
 export function renameFormula(base: Base, from: string, wanted: string): Named {

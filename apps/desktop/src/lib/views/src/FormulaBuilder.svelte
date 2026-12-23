@@ -1,16 +1,18 @@
 <script lang="ts">
-  import { type Base, cellValue, compile, GLOBALS } from '@orden/bases'
+  import { cellValue, compile, GLOBALS } from '@orden/bases'
+  import { untrack } from 'svelte'
   import { valueText } from './chips'
   import { knownProperties } from './columns'
-  import { addFormula, type Named, renameFormula, setFormula } from './edit'
+  import { putFormula, renameFormula, setFormula } from './edit'
+  import { followedName } from './followed-name.svelte'
   import type { Kit } from './kit'
 
   const { kit, column }: { kit: Kit; column?: string | undefined } = $props()
   const EXAMPLE = 'pages > 400'
   const live = $derived(kit.live)
   const base = $derived(live.base)
-  let made = $state<string | undefined>(undefined)
-  const name = $derived(made ?? (column?.startsWith('formula.') ? column.slice(8) : undefined))
+  const formula = untrack(() => followedName(kit, column?.slice(8)))
+  const name = $derived(formula.now)
   let typed = $derived(name !== undefined ? (base?.formulas[name] ?? '') : '')
   let caret = $state(0)
   const reads = $derived.by(() => {
@@ -49,25 +51,15 @@
       field?.setSelectionRange(caret, caret)
     })
   }
-  function named(done: Named): Base {
-    made = done.name
-    return done.base
-  }
   function write() {
-    if (!base || !typed.trim() || !reads) return
     const source = typed.trim()
-    if (name !== undefined) {
-      kit.change((one) => setFormula(one, name, source))
-      return
-    }
+    if (!source || !reads) return
     const rows = live.rows
-    kit.change((one, at) => named(addFormula(one, at, rows, 'Formula', source)))
+    formula.write((one, at, now) => putFormula(one, at, rows, now, 'Formula', source))
   }
   function rename(words: string) {
     const next = words.trim()
-    if (name === undefined || !next || next === name) return
-    const old = name
-    kit.change((one) => named(renameFormula(one, old, next)))
+    if (next && next !== name) formula.write((one, _at, now) => renameFormula(one, now ?? '', next))
   }
 </script>
 
