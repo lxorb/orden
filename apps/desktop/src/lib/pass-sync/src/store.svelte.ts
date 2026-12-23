@@ -19,7 +19,7 @@ import {
   withSigner,
 } from '@orden/pass/keys'
 import { activeLogins } from '@orden/pass/monitor'
-import type { Content, Envelope, Item, Vault, VaultMeta } from '@orden/pass/types'
+import type { Content, Envelope, Folder, Item, Vault, VaultMeta } from '@orden/pass/types'
 import type { Invite, Member, MemberState } from '@orden/pass/wire'
 import { rank } from '@orden/pass/urls'
 import { untrack } from 'svelte'
@@ -367,8 +367,14 @@ export class PassStore {
   createVault(meta: Partial<VaultMeta>): Promise<Vault> {
     return this.serial(() => this.makeVault(meta))
   }
-  updateVault(id: string, meta: Partial<VaultMeta>): Promise<void> {
+  updateVault(id: string, meta: Partial<Omit<VaultMeta, 'folders'>>): Promise<void> {
     return this.serial(() => this.changeVault(id, meta))
+  }
+  changeFolders(id: string, change: (folders: Folder[]) => Folder[]): Promise<void> {
+    return this.serial(() => {
+      const folders = this.vaults.find((one) => one.id === id)?.folders ?? []
+      return this.changeVault(id, { folders: change(folders) })
+    })
   }
   deleteVault(id: string): Promise<void> {
     return this.serial(async () => {
