@@ -1,8 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
-import { signedIn } from '../../../../test/signed-in'
 import { SharedDoc, setPeers } from '@orden/editor'
-import { awarenessUpdate, readingFrame, receive, TEXT } from '@orden/rooms'
-import { Awareness } from 'y-protocols/awareness'
+import { awarenessUpdate, readingFrame, TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 import type { Settling } from './apart'
 import * as sockets from '../../../../test/room-sockets'
@@ -11,15 +9,7 @@ vi.mock('./socket', async () => ({
   RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
 }))
 const { Room } = await import('./room')
-class Server {
-  readonly doc = new Y.Doc()
-  private readonly awareness = new Awareness(this.doc)
-  constructor(words: string) {
-    if (words) this.doc.getText(TEXT).insert(0, words)
-  }
-  answer(message: Uint8Array): Uint8Array | null {
-    return receive(message, this.doc, this.awareness, 'socket')
-  }
+class Server extends sockets.Server {
   somebodyAt(at: number): Uint8Array {
     const text = this.doc.getText(TEXT)
     const place = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, at))
@@ -28,9 +18,6 @@ class Server {
       caret: { anchor: place, head: place },
     })
     return awarenessUpdate(this.awareness, [this.doc.clientID])
-  }
-  get words(): string {
-    return this.doc.getText(TEXT).toJSON()
   }
   whoIsHere(): unknown[] {
     return [...this.awareness.getStates()]
@@ -47,21 +34,14 @@ function joining(
   const server = new Server(words)
   const asked: string[] = []
   const room = new Room({
-    noteId: 'n1',
-    signIn: signedIn('session'),
+    ...sockets.entering(),
     note,
     hash: held,
-    who: { name: 'Mac', accent: 'blue' },
-    scheme: 'dark',
-    onPeers: () => undefined,
     digest: (text: string) => Promise.resolve(text),
     apart: (theirs: string) => {
       asked.push(theirs)
       return Promise.resolve(answer)
     },
-    gone: () => undefined,
-    refused: () => undefined,
-    shut: () => undefined,
   })
   return { note, room, server, asked, socket: sockets.latest() }
 }
