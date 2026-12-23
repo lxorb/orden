@@ -33,7 +33,7 @@
   const fresh = $derived.by(() => {
     const said = activityName(typed)
     const wanted = said.toLocaleLowerCase()
-    return said && !time.activities.some((one) => one.name.toLocaleLowerCase() === wanted) ? said : null
+    return said && !shown.some((one) => one.name.toLocaleLowerCase() === wanted) ? said : null
   })
   const NEW = ''
   const rows = $derived([...shown.map((one) => one.id), ...(fresh ? [NEW] : [])])

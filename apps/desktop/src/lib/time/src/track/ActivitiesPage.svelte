@@ -21,10 +21,7 @@
   async function add() {
     const said = await prompt.ask({ title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
     const name = said?.trim()
-    if (!name) return
-    const same = time.activities.find((one) => one.name.toLocaleLowerCase() === name.toLocaleLowerCase())
-    if (same?.archived) time.changeActivity(same.id, { archived: false })
-    else if (!same) time.addActivity(name, accentIdFor(name))
+    if (name) time.addActivity(name, accentIdFor(name))
   }
   function more(event: MouseEvent, id: string) {
     const one = time.activity(id)

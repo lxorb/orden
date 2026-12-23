@@ -41,10 +41,7 @@
   )
   function added() {
     const name = named.trim()
-    if (!name) return
-    const same = time.activities.find((one) => one.name.toLocaleLowerCase() === name.toLocaleLowerCase())
-    if (same?.archived) time.changeActivity(same.id, { archived: false })
-    else if (!same) time.addActivity(name, accentIdFor(name))
+    if (name) time.addActivity(name, accentIdFor(name))
     named = ''
   }
   function renamed(activity: Activity, field: HTMLInputElement) {

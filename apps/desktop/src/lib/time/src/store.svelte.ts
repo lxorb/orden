@@ -296,6 +296,13 @@ export class TimeStore {
     parent: string | null = null,
     icon: string | null = null,
   ): Activity {
+    const folded = activityName(name).toLocaleLowerCase()
+    const named = this.activities.filter((one) => one.name.toLocaleLowerCase() === folded)
+    const known = named.find((one) => !one.archived) ?? named[0]
+    if (known) {
+      if (known.archived) this.changeActivity(known.id, { archived: false })
+      return { ...known, archived: false }
+    }
     const activity: Activity = {
       id: crypto.randomUUID(),
       name: activityName(name),
