@@ -119,60 +119,44 @@ export function guestMayReach(method: string, path: string): boolean {
   return OPEN_TO_GUESTS.some((one) => one.method === method && one.path.test(path))
 }
 export async function claimGuest(env: Env, guestId: string, user: User): Promise<void> {
-  const { results } = await env.DB.prepare(
-    `select space_id, item, role from guest_members
-      where guest_id = ? and joined_at is not null limit 200`,
-  )
-    .bind(guestId)
-    .all<{ space_id: string; item: string; role: string }>()
-  for (const held of results) {
-    await env.DB.prepare(
-      `insert into space_members (space_id, email, item, role, joined_at, created_at)
-       select ?1, ?2, ?3, ?4, ?5, ?5
-        where not exists (select 1 from spaces where id = ?1 and user_id = ?6)
-       on conflict(space_id, email, item)
-         do update set ${arrived('?5')}`,
-    )
-      .bind(held.space_id, user.email, held.item, held.role, now(), user.id)
-      .run()
-    await env.DB.prepare('delete from guest_members where guest_id = ? and space_id = ? and item = ?')
-      .bind(guestId, held.space_id, held.item)
-      .run()
-  }
-  await env.DB.prepare(
-    `insert into space_requests (space_id, email, item, role, created_at)
-     select g.space_id, ?2, '', g.role, g.created_at from guest_members g
-      where g.guest_id = ?1 and g.item = '' and g.joined_at is null and g.declined_at is null
-        and not exists (select 1 from spaces where id = g.space_id and user_id = ?3)
-        and not exists (select 1 from space_members m
-                         where m.space_id = g.space_id and m.email = ?2 and m.item = '')
-     on conflict(space_id, email, item) do nothing`,
-  )
-    .bind(guestId, user.email, user.id)
-    .run()
-  await env.DB.prepare(
-    `delete from guest_members
-      where guest_id = ? and item = '' and joined_at is null and declined_at is null`,
-  )
-    .bind(guestId)
-    .run()
-  await env.DB.prepare(
-    `update or ignore space_bookmarks set holder = 'user:' || ?2
-      where holder = 'guest:' || ?1 and space_id in (select space_id from space_members where email = ?3)`,
-  )
-    .bind(guestId, user.id, user.email)
-    .run()
-  await forgetEmptyGuest(env, guestId)
-}
-export async function forgetEmptyGuest(env: Env, guestId: string): Promise<void> {
   await env.DB.batch([
     env.DB.prepare(
-      'delete from guests where id = ? and not exists (select 1 from guest_members where guest_id = ?)',
-    ).bind(guestId, guestId),
+      `insert into space_members (space_id, email, item, role, joined_at, created_at)
+       select g.space_id, ?2, g.item, g.role, ?4, ?4 from guest_members g
+        where g.guest_id = ?1 and g.joined_at is not null
+          and not exists (select 1 from spaces where id = g.space_id and user_id = ?3)
+       on conflict(space_id, email, item) do update set ${arrived('?4')}`,
+    ).bind(guestId, user.email, user.id, now()),
     env.DB.prepare(
-      "delete from space_bookmarks where holder = 'guest:' || ?1 and not exists (select 1 from guests where id = ?1)",
+      `insert into space_requests (space_id, email, item, role, created_at)
+       select g.space_id, ?2, '', g.role, g.created_at from guest_members g
+        where g.guest_id = ?1 and g.item = '' and g.joined_at is null and g.declined_at is null
+          and not exists (select 1 from spaces where id = g.space_id and user_id = ?3)
+          and not exists (select 1 from space_members m
+                           where m.space_id = g.space_id and m.email = ?2 and m.item = '')
+       on conflict(space_id, email, item) do nothing`,
+    ).bind(guestId, user.email, user.id),
+    env.DB.prepare(
+      `delete from guest_members
+        where guest_id = ? and (joined_at is not null or item = '' and declined_at is null)`,
     ).bind(guestId),
+    env.DB.prepare(
+      `update or ignore space_bookmarks set holder = 'user:' || ?2
+        where holder = 'guest:' || ?1 and space_id in (select space_id from space_members where email = ?3)`,
+    ).bind(guestId, user.id, user.email),
+    ...emptyGuestGone(env, guestId),
   ])
+}
+const emptyGuestGone = (env: Env, guestId: string): D1PreparedStatement[] => [
+  env.DB.prepare(
+    'delete from guests where id = ?1 and not exists (select 1 from guest_members where guest_id = ?1)',
+  ).bind(guestId),
+  env.DB.prepare(
+    "delete from space_bookmarks where holder = 'guest:' || ?1 and not exists (select 1 from guests where id = ?1)",
+  ).bind(guestId),
+]
+export async function forgetEmptyGuest(env: Env, guestId: string): Promise<void> {
+  await env.DB.batch(emptyGuestGone(env, guestId))
 }
 const WAITED_FOR = 30 * 24 * 60 * 60 * 1000
 export async function expireGuests(env: Env, at: number): Promise<number> {
