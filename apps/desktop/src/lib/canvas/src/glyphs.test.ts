@@ -7,7 +7,7 @@ test('the key the bar teaches for a tool is the one the registry holds, under th
   for (const mark of TOOLS) {
     const entry = BY_ID.get(mark.key ?? '')
     expect(entry, mark.id).toMatchObject({ category: 'canvas', contextual: true })
-    expect(entry?.label(), mark.id).toBe(mark.title())
+    expect(entry?.label(), mark.id).toBe(mark.title)
   }
 })
 test('no two buttons look alike', () => {

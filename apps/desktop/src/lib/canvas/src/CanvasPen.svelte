@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { CanvasColours, Glyph, tick } from '../../ui-controls/src/api'
+  import { CanvasColours, CanvasKey } from '../../ui-controls/src/api'
   import CanvasDial from './CanvasDial.svelte'
   import { MARKS, PEN_ICONS, PEN_NAMES } from './glyphs'
-  import { INK_TOOLS, type InkTool } from '@orden/markdown/canvas'
+  import { INK_TOOLS } from '@orden/markdown/canvas'
   import { hand } from './hand.svelte'
   import { INK_STYLES, DEFAULT_INK, shownInk } from '../../plane/src/api'
   import { samplePath } from './nibs'
@@ -15,14 +15,6 @@
   const ink = $derived(shownInk(nib.colour))
   const multiply = $derived(INK_STYLES[nib.tool].multiply)
   const shown = $derived(nib.colour === 'ink' ? null : nib.colour)
-  function setTool(tool: InkTool) {
-    tick()
-    pens.set(nibFor(tool, nib.colour))
-  }
-  function setColour(colour: string | null) {
-    tick()
-    pens.set({ colour: colour ?? DEFAULT_INK })
-  }
 </script>
 
 <div class="pen">
@@ -39,17 +31,13 @@
 
   <div class="kinds">
     {#each INK_TOOLS as tool (tool)}
-      <button
-        type="button"
-        class:on={nib.tool === tool}
-        title={PEN_NAMES[tool]()}
-        aria-label={PEN_NAMES[tool]()}
-        aria-pressed={nib.tool === tool}
-        onclick={() => setTool(tool)}
-      >
-        <Glyph node={PEN_ICONS[tool]} />
-        <span>{PEN_NAMES[tool]()}</span>
-      </button>
+      <CanvasKey
+        kind="row"
+        name={PEN_NAMES[tool]}
+        icon={PEN_ICONS[tool]}
+        on={nib.tool === tool}
+        onpress={() => pens.set(nibFor(tool, nib.colour))}
+      />
     {/each}
   </div>
 
@@ -77,40 +65,26 @@
     colour={shown}
     recent={pens.held.recent}
     bare={{ css: 'var(--text-strong)', title: 'The ink of the page' }}
-    oncolour={setColour}
+    oncolour={(colour: string | null) => pens.set({ colour: colour ?? DEFAULT_INK })}
   />
 
   <div class="rest">
-    <button
-      type="button"
-      class:on={pens.held.straighten}
-      title="Straighten"
-      aria-label="Straighten"
-      aria-pressed={pens.held.straighten}
-      onclick={() => {
-        tick()
-        pens.keep({ straighten: !pens.held.straighten })
-      }}
-    >
-      <Glyph node={MARKS.straight} />
-      <span>Straighten</span>
-    </button>
+    <CanvasKey
+      kind="row"
+      name="Straighten"
+      icon={MARKS.straight}
+      on={pens.held.straighten}
+      onpress={() => pens.keep({ straighten: !pens.held.straighten })}
+    />
 
     {#if hand.penSeen}
-      <button
-        type="button"
-        class:on={hand.fingerDraws}
-        title="Finger draws"
-        aria-label="Finger draws"
-        aria-pressed={hand.fingerDraws}
-        onclick={() => {
-          tick()
-          hand.toggleFinger()
-        }}
-      >
-        <Glyph node={MARKS.finger} />
-        <span>Finger draws</span>
-      </button>
+      <CanvasKey
+        kind="row"
+        name="Finger draws"
+        icon={MARKS.finger}
+        on={hand.fingerDraws}
+        onpress={() => hand.toggleFinger()}
+      />
     {/if}
   </div>
 </div>
@@ -138,45 +112,10 @@
     grid-template-columns: 1fr 1fr;
     gap: 1px;
   }
-  button {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 34px;
-    padding: 0 var(--space-2);
-    border: none;
-    border-radius: var(--radius-md);
-    background: none;
-    color: var(--muted-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    text-align: start;
-    cursor: default;
-    transition:
-      background var(--dur-instant) var(--ease-out),
-      color var(--dur-instant) var(--ease-out);
-  }
-  button span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  button:active:not(:disabled) {
-    background: var(--press);
-  }
-  button.on {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
   .rest {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
     gap: 1px;
-  }
-  :global([data-touch]) button {
-    --mark: var(--touch-icon);
-    min-height: var(--touch-target);
-    font-size: var(--touch-text);
   }
 </style>

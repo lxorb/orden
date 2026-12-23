@@ -2,7 +2,7 @@
   import type { IconNode } from 'lucide'
   import type { Snippet } from 'svelte'
   import CanvasCatch from './CanvasCatch.svelte'
-  import { CanvasColours, Glyph, tick } from '../../ui-controls/src/api'
+  import { CanvasColours, CanvasKey, Glyph, tick } from '../../ui-controls/src/api'
   import CanvasPen from './CanvasPen.svelte'
   import CanvasPlace from './CanvasPlace.svelte'
   import CanvasRub from './CanvasRub.svelte'
@@ -77,7 +77,6 @@
     return null
   }
   function pressTool(mark: ToolMark, event: Event) {
-    tick()
     const panel = panelFor(mark.id)
     if (tools.which === mark.id && panel) {
       toggle(panel, event)
@@ -87,7 +86,6 @@
     tools.choose(mark.id)
   }
   function pressPen(index: number, event: Event) {
-    tick()
     if (drawing && pens.held.at === index) {
       toggle('pen', event)
       return
@@ -183,7 +181,8 @@
       bottom?.leave()
     }
   })
-  const swatch = $derived(shownInk(nib.colour))
+  const undoTip = shortcuts.tip('Undo', 'edit.undo')
+  const redoTip = shortcuts.tip('Redo', 'edit.redo')
 </script>
 
 {#if grab && carried}
@@ -207,18 +206,13 @@
   oncontextmenu={(event) => event.stopPropagation()}
 >
   {#if pens.held.shut}
-    <button
-      type="button"
-      class="tab"
-      title="The pens"
-      aria-label="The pens"
-      onclick={() => {
-        tick()
-        pens.keep({ shut: false })
-      }}
-    >
-      <Glyph node={PEN_ICONS[nib.tool]} />
-    </button>
+    <CanvasKey
+      kind="bar"
+      look="tab"
+      name="The pens"
+      icon={PEN_ICONS[nib.tool]}
+      onpress={() => pens.keep({ shut: false })}
+    />
   {:else}
     {#if open}
       <div class="orden-layer panel" style:--pop="{popAt}px">
@@ -255,31 +249,8 @@
 
       <div class="scroller" {@attach fades(standing)}>
         {#snippet arrows()}
-          <button
-            type="button"
-            {@attach shortcuts.tip('Undo', 'edit.undo')}
-            aria-label="Undo"
-            disabled={!canundo}
-            onclick={() => {
-              tick()
-              onundo()
-            }}
-          >
-            <Glyph node={MARKS.undo} />
-          </button>
-
-          <button
-            type="button"
-            {@attach shortcuts.tip('Redo', 'edit.redo')}
-            aria-label="Redo"
-            disabled={!canredo}
-            onclick={() => {
-              tick()
-              onredo()
-            }}
-          >
-            <Glyph node={MARKS.redo} />
-          </button>
+          <CanvasKey kind="bar" name="Undo" icon={MARKS.undo} hint={undoTip} disabled={!canundo} onpress={onundo} />
+          <CanvasKey kind="bar" name="Redo" icon={MARKS.redo} hint={redoTip} disabled={!canredo} onpress={onredo} />
         {/snippet}
 
         {#if early}
@@ -288,17 +259,15 @@
         {/if}
 
         {#snippet holding(mark: ToolMark)}
-          <button
-            type="button"
-            class:on={tools.which === mark.id}
-            class:deeper={tools.which === mark.id && panelFor(mark.id) !== null}
-            {@attach hinted(mark)}
-            aria-label={mark.title()}
-            aria-pressed={tools.which === mark.id}
-            onclick={(event) => pressTool(mark, event)}
-          >
-            <Glyph node={mark.icon} />
-          </button>
+          <CanvasKey
+            kind="bar"
+            look={tools.which === mark.id && panelFor(mark.id) ? 'deeper' : ''}
+            name={mark.title}
+            icon={mark.icon}
+            hint={hinted(mark)}
+            on={tools.which === mark.id}
+            onpress={(event: MouseEvent) => pressTool(mark, event)}
+          />
         {/snippet}
 
         {#each ABOUT as one (one.id)}
@@ -309,19 +278,16 @@
 
         {#each pens.held.pens as one, index (index)}
           {@const out = drawing && pens.held.at === index}
-          <button
-            type="button"
-            class="pen"
-            class:on={out}
-            class:deeper={out}
-            {@attach hinted({ title: PEN_NAMES[one.tool], key: out ? 'canvas.tool.draw' : null })}
-            aria-label={PEN_NAMES[one.tool]()}
-            aria-pressed={out}
-            style:--ink={shownInk(one.colour)}
-            onclick={(event) => pressPen(index, event)}
-          >
-            <Glyph node={PEN_ICONS[one.tool]} />
-          </button>
+          <CanvasKey
+            kind="bar"
+            look={out ? 'pen deeper' : 'pen'}
+            name={PEN_NAMES[one.tool]}
+            icon={PEN_ICONS[one.tool]}
+            ink={shownInk(one.colour)}
+            hint={shortcuts.tip(PEN_NAMES[one.tool], out ? 'canvas.tool.draw' : null)}
+            on={out}
+            onpress={(event: MouseEvent) => pressPen(index, event)}
+          />
         {/each}
 
         {#each RUBBING as one (one.id)}
@@ -333,51 +299,37 @@
         {@render holding(WORDS)}
 
         {#if sheet}
-          <button
-            type="button"
-            class:on={open === 'sheet'}
-            {@attach hinted({ title: () => sheet.title, key: null })}
-            aria-label={sheet.title}
-            aria-pressed={open === 'sheet'}
-            onclick={(event) => {
-              tick()
-              toggle('sheet', event)
-            }}
-          >
-            <Glyph node={sheet.icon} />
-          </button>
+          <CanvasKey
+            kind="bar"
+            name={sheet.title}
+            icon={sheet.icon}
+            hint={shortcuts.tip(sheet.title)}
+            on={open === 'sheet'}
+            onpress={(event: MouseEvent) => toggle('sheet', event)}
+          />
         {/if}
 
         {#if places}
-          <button
-            type="button"
-            class:on={open === 'put' || putting !== undefined}
-            class:deeper={putting !== undefined}
-            {@attach putting ? hinted(putting) : hinted({ title: () => 'Add', key: null })}
-            aria-label={putting ? putting.title() : 'Add'}
-            aria-pressed={open === 'put'}
-            onclick={(event) => {
-              tick()
-              toggle('put', event)
-            }}
-          >
-            <Glyph node={putting?.icon ?? MARKS.put} />
-          </button>
+          <CanvasKey
+            kind="bar"
+            look={putting ? 'deeper' : ''}
+            name={putting?.title ?? 'Add'}
+            icon={putting?.icon ?? MARKS.put}
+            hint={hinted(putting ?? { title: 'Add', key: null })}
+            on={open === 'put' || putting !== undefined}
+            pressed={open === 'put'}
+            onpress={(event: MouseEvent) => toggle('put', event)}
+          />
         {/if}
 
-        <button
-          type="button"
-          class="swatch"
-          class:on={open === 'colour'}
-          title="Colour"
-          aria-label="Colour"
-          aria-pressed={open === 'colour'}
-          style:--dot={swatch}
-          onclick={(event) => {
-            tick()
-            toggle('colour', event)
-          }}
-        ></button>
+        <CanvasKey
+          kind="bar"
+          look="swatch"
+          name="Colour"
+          ink={shownInk(nib.colour)}
+          on={open === 'colour'}
+          onpress={(event: MouseEvent) => toggle('colour', event)}
+        />
 
         {#if !early}
           <span class="split"></span>
@@ -385,18 +337,7 @@
         {/if}
 
         {#if zoomed}
-          <button
-            type="button"
-            class="actual"
-            title="Actual size"
-            aria-label="Actual size"
-            onclick={() => {
-              tick()
-              onactual?.()
-            }}
-          >
-            {zoomed}
-          </button>
+          <CanvasKey kind="bar" look="actual" name="Actual size" text={zoomed} onpress={() => onactual?.()} />
         {/if}
       </div>
     </div>
@@ -417,7 +358,7 @@
     animation: rise var(--dur-stage) var(--ease-out);
     pointer-events: none;
   }
-  .cluster > * {
+  .cluster > :global(*) {
     pointer-events: auto;
   }
   .cluster.top {
@@ -543,10 +484,6 @@
     margin-left: 0;
     margin-top: clamp(0px, calc(var(--pop) - 6rem), max(0px, calc(100% - 12rem)));
   }
-  .cluster.standing .tab {
-    margin-left: 0;
-    margin-top: var(--space-5);
-  }
   :global([data-touch]) .cluster.standing .grip {
     width: auto;
     height: 30px;
@@ -564,39 +501,6 @@
   .scroller::-webkit-scrollbar {
     display: none;
   }
-  button {
-    position: relative;
-    flex: none;
-    display: grid;
-    place-items: center;
-    min-width: 32px;
-    min-height: 32px;
-    padding: 0;
-    border: none;
-    border-radius: var(--radius-md);
-    background: none;
-    color: var(--muted-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-    cursor: default;
-    transition:
-      background var(--dur-instant) var(--ease-out),
-      color var(--dur-instant) var(--ease-out);
-  }
-  @media (hover: hover) {
-    button:hover:not(:disabled):not(.on) {
-      background: var(--surface-hover);
-      color: var(--text-strong);
-    }
-  }
-  button:active:not(:disabled) {
-    background: var(--surface-press);
-  }
-  button.on {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
   .split {
     flex: none;
     width: 1px;
@@ -604,49 +508,6 @@
     height: 20px;
     margin: 0 var(--space-1);
     background: var(--line-strong);
-  }
-  .deeper::before {
-    content: '';
-    position: absolute;
-    right: 3px;
-    bottom: 3px;
-    border: 3px solid transparent;
-    border-right-color: currentColor;
-    border-bottom-color: currentColor;
-    border-radius: 1px;
-  }
-  .pen::after {
-    content: '';
-    position: absolute;
-    left: 20%;
-    right: 20%;
-    bottom: 4px;
-    height: 2.5px;
-    border-radius: 2px;
-    background: var(--ink);
-    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--text) 30%, transparent);
-  }
-  .actual {
-    width: auto;
-    min-width: 0;
-    padding-inline: var(--space-2);
-    font-family: var(--font-ui);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-  }
-  .swatch::after {
-    content: '';
-    display: block;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--dot);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
-    transition: scale var(--dur-fast) var(--ease-spring);
-  }
-  .swatch:active::after {
-    scale: 1.08;
   }
   .grip {
     flex: none;
@@ -663,9 +524,8 @@
     background-color: var(--accent-soft);
     color: var(--accent);
   }
-  .tab {
+  .cluster > :global(.tab) {
     align-self: flex-start;
-    min-width: 58px;
     margin-left: var(--space-5);
     padding-bottom: var(--inset-bottom);
     border-radius: var(--radius-md) var(--radius-md) 0 0;
@@ -674,24 +534,25 @@
     border-bottom: none;
     box-shadow: var(--shadow-md);
   }
-  .cluster.top .tab {
+  .cluster.top > :global(.tab) {
     padding: var(--inset-top) 0 0;
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     border-bottom: 1px solid var(--line-strong);
     border-top: none;
   }
-  .cluster.left .tab,
-  .cluster.right .tab {
+  .cluster.standing > :global(.tab) {
+    margin-left: 0;
+    margin-top: var(--space-5);
     padding: 0;
     min-width: 32px;
     min-height: 58px;
     border: 1px solid var(--line-strong);
   }
-  .cluster.left .tab {
+  .cluster.left > :global(.tab) {
     border-left: none;
     border-radius: 0 var(--radius-md) var(--radius-md) 0;
   }
-  .cluster.right .tab {
+  .cluster.right > :global(.tab) {
     border-right: none;
     border-radius: var(--radius-md) 0 0 var(--radius-md);
   }
@@ -718,21 +579,8 @@
       translate: 0 -6px;
     }
   }
-  :global([data-touch]) button {
-    --mark: var(--touch-icon);
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    font-size: var(--touch-text);
-  }
-  :global([data-touch]) .swatch::after {
-    width: var(--touch-icon);
-    height: var(--touch-icon);
-  }
   :global([data-touch]) .grip {
     --mark: var(--touch-icon);
     width: 30px;
-  }
-  :global([data-touch]) .tab {
-    min-height: var(--touch-target);
   }
 </style>
