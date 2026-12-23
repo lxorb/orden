@@ -288,6 +288,13 @@ describe('the markup of an Evernote note', () => {
       '<div>&nbsp;&nbsp;*x* = 1<br/></div><div><br/></div><div>}</div></div><div>After</div>'
     expect(await body(code)).toBe('```\nif (a < b) {\n  *x* = 1\n\n}\n```\n\nAfter')
   })
+  test('a tag that is not closed, or holds a > in its words, takes no words with it', async () => {
+    const gone = (rest: string) =>
+      `w1 <en-media hash="0123456789abcdef0123456789abcdef"${rest}<div>w2</div><div>w3</div>`
+    expect(await body(gone(' alt="a -> b"/>'))).toBe('w1\n\nw2\n\nw3')
+    expect(await body(gone('>'))).toBe('w1\n\nw2\n\nw3')
+    expect(await body('<div><en-todo>One</div><div>two</div>')).toBe('- [ ] One\n\ntwo')
+  })
   test('an encrypted passage in a sentence leaves the sentence whole', async () => {
     expect(await body('<div>Before <en-crypt cipher="AES">abc</en-crypt> after</div>')).toBe('Before … after')
   })

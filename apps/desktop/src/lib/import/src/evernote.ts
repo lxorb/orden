@@ -247,7 +247,7 @@ function withoutEvernote(
   inFolder: boolean,
 ): Body {
   const page = pageOf(
-    enml.replace(/<([A-Za-z][\w:.-]*)([^<>]*)\/>/g, (whole, name: string, said: string) =>
+    enml.replace(/<([A-Za-z][\w:.-]*)((?:"[^"]*"|'[^']*'|[^"'<>])*)\/>/g, (whole, name: string, said: string) =>
       VOID.test(name) ? whole : `<${name}${said}></${name}>`,
     ),
   )
@@ -263,7 +263,7 @@ function withoutEvernote(
     if (!says(place, /(--en-task-group:\s*true)/i)) continue
     const group = says(place, /--en-id:\s*([^;]+)/i) ?? ''
     if (!groups.has(group) || order.includes(group)) continue
-    place.prepend(`${PLACE}${order.length}${PLACE}`)
+    place.before(made(page, 'div', {}, `${PLACE}${order.length}${PLACE}`))
     order.push(group)
   }
   const pointAt = (attachment: Attachment, type: string): Element => {
@@ -276,11 +276,10 @@ function withoutEvernote(
   for (const media of page.querySelectorAll('en-media')) {
     const hash = media.getAttribute('hash')?.trim().toLowerCase() ?? ''
     const attachment = attachments.get(hash)
-    if (attachment) media.replaceWith(pointAt(attachment, media.getAttribute('type')?.toLowerCase() ?? attachment.mime))
-    else {
-      media.remove()
-      missing += 1
-    }
+    const type = (media.getAttribute('type') ?? '').toLowerCase()
+    const shown = attachment ? [pointAt(attachment, type || attachment.mime)] : []
+    media.replaceWith(...shown, ...media.childNodes)
+    if (!attachment) missing += 1
     loose.delete(hash)
   }
   for (const attachment of loose.values()) page.append(made(page, 'div', {}, pointAt(attachment, attachment.mime)))
@@ -321,11 +320,11 @@ function placeBoxes(page: Element): void {
     let first: Node | null = todo
     while (first && WRAPS.has(first.nodeName) && !beforeIt(first)) first = first.parentNode
     if (first?.nodeName === 'LI') {
-      todo.remove()
+      todo.replaceWith(...todo.childNodes)
       ;(first as Element).prepend(box(checked))
     } else if (first?.nodeName === 'DIV') {
       const line = first as Element
-      todo.remove()
+      todo.replaceWith(...todo.childNodes)
       withoutLastBreaks(line)
       const item = made(page, 'li', {}, box(checked), ...line.childNodes)
       const list = beforeIt(line)
@@ -333,6 +332,6 @@ function placeBoxes(page: Element): void {
         list.appendChild(item)
         line.remove()
       } else line.replaceWith(made(page, 'ul', {}, item))
-    } else todo.replaceWith(checked ? '[x] ' : '[ ] ')
+    } else todo.replaceWith(checked ? '[x] ' : '[ ] ', ...todo.childNodes)
   }
 }
