@@ -9,17 +9,18 @@ pub struct Pending(pub Mutex<Given<String>>);
 #[cfg(mobile)]
 pub fn watch(app: &AppHandle) {
     use tauri_plugin_deep_link::DeepLinkExt as _;
-    let opened = app.clone();
     let schemes = schemes_of(app);
-    let hearing = schemes.clone();
+    let (opened, hearing) = (app.clone(), schemes.clone());
     app.deep_link().on_open_url(move |event| {
-        let urls = said(event.urls(), &hearing);
-        if !urls.is_empty() {
-            let _ = opened.emit_to("main", OPENED, urls);
-        }
+        opened.state::<Pending>().0.held().add(said(event.urls(), &hearing), None);
+        let _ = opened.emit_to("main", OPENED, ());
     });
     let launched = said(app.deep_link().get_current().ok().flatten().unwrap_or_default(), &schemes);
-    app.state::<Pending>().0.held().add(launched, None);
+    let pending = app.state::<Pending>();
+    let mut given = pending.0.held();
+    if !given.waits() {
+        given.add(launched, None);
+    }
 }
 #[cfg(desktop)]
 pub fn watch(app: &AppHandle) {

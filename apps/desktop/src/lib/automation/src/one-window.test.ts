@@ -127,12 +127,7 @@ describe('with two windows open', () => {
     world.steps = []
     await openWindow('orden-3')
     const linked = ['listen orden://open-url', 'automation_listening', 'take_startup_uris']
-    expect(world.steps.filter((step) => linked.includes(step))).toEqual([
-      'take_startup_uris',
-      'listen orden://open-url',
-      'automation_listening',
-      'take_startup_uris',
-    ])
+    expect(world.steps.filter((step) => linked.includes(step))).toEqual(linked)
   })
   test('a link runs once, in the window it was sent to', async () => {
     world.links = ['orden://new?title=x']

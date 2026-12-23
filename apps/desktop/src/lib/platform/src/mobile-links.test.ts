@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const hearing = vi.hoisted(() => ({
-  then: (payload: string[]): unknown => payload,
+  then: (): unknown => undefined,
   unlistened: 0,
   startup: [] as string[],
+  meanwhile: [] as string[],
 }))
 vi.mock('./tauri', () => ({
   isNative: true,
@@ -14,9 +15,10 @@ vi.mock('./tauri', () => ({
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
-    listen: (event: string, then: (event: { payload: string[] }) => void) => {
+    listen: (event: string, then: () => void) => {
       expect(event).toBe('orden://open-url')
-      hearing.then = (payload) => then({ payload })
+      hearing.then = then
+      hearing.startup.push(...hearing.meanwhile.splice(0))
       return Promise.resolve(() => {
         hearing.unlistened += 1
       })
@@ -26,7 +28,7 @@ vi.mock('@tauri-apps/api/window', () => ({
 const { heardLinks } = await import('./mobile-bridge')
 const settled = () => new Promise((done) => setTimeout(done, 0))
 beforeEach(() => {
-  hearing.then = (payload) => payload
+  hearing.then = () => undefined
   hearing.unlistened = 0
   hearing.startup.length = 0
 })
@@ -38,19 +40,31 @@ describe('the links a phone app is opened with', () => {
     const stop = heardLinks((link) => heard.push(link))
     await settled()
     expect(heard).toEqual(['orden-chat://chat/c_1'])
-    hearing.then(['orden-chat://chat/c_2', 'orden-chat://chat/c_3'])
+    hearing.startup.push('orden-chat://chat/c_2', 'orden-chat://chat/c_3')
+    hearing.then()
+    await settled()
     expect(heard).toEqual(['orden-chat://chat/c_1', 'orden-chat://chat/c_2', 'orden-chat://chat/c_3'])
     stop()
     expect(hearing.unlistened).toBe(1)
-    hearing.then(['orden-chat://chat/c_4'])
+    hearing.startup.push('orden-chat://chat/c_4')
+    hearing.then()
+    await settled()
     expect(heard).toHaveLength(3)
+  })
+  test('reach it when they come before it hears them', async () => {
+    hearing.meanwhile.push('orden-todo://board')
+    const heard: string[] = []
+    const stop = heardLinks((link) => heard.push(link))
+    await settled()
+    expect(heard).toEqual(['orden-todo://board'])
+    stop()
   })
   test('are not handed on once it stopped before the phone answered', async () => {
     hearing.startup.push('orden-track://day')
     const heard: string[] = []
     heardLinks((link) => heard.push(link))()
     await settled()
-    expect(heard).toEqual([])
+    expect([heard, hearing.startup]).toEqual([[], ['orden-track://day']])
     expect(hearing.unlistened).toBe(1)
   })
 })

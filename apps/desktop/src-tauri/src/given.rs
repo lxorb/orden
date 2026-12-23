@@ -39,12 +39,12 @@ impl<T: Clone> Given<T> {
         self.with.push((self.last, page.to_owned(), item, again));
         Some(One { id: self.last, what })
     }
-}
-#[cfg(desktop)]
-impl<T> Given<T> {
     pub fn waits(&self) -> bool {
         !self.back.is_empty() || !self.waiting.is_empty()
     }
+}
+#[cfg(desktop)]
+impl<T> Given<T> {
     pub fn page_gone(&mut self, page: &str) {
         let gone = self.with.extract_if(.., |(_, at, ..)| *at == page);
         self.back.extend(gone.filter(|(.., again)| !again).map(|(_, _, item, _)| item));
