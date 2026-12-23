@@ -37,6 +37,7 @@ import { askChat, asking, CHAT_AWAY, chatsMoved, NO_SUCH_CHAT, NOT_THAT } from '
 import { categoriesFor, changeCategory, dropCategory, fileChat, makeCategory, writable } from './categories'
 import { turnChats } from './turned'
 import { INVALID, RATE } from './placing'
+import { opens } from './pointer'
 import { askingOf, hubIdOf, peopleIn, reachChat, type Reached } from './reach'
 import { reminders } from './reminders'
 import { safety } from './safety'
@@ -85,14 +86,13 @@ select ch.id as id, ch.space_id as space,
        r.notify as notify, r.muted_until as muted_until,
        pointer.id as file, pointer.path as path, ch.category_id as category, ch.place as place
   from found got cross join chats ch on ch.id = got.id
-  left join notes pointer on pointer.id = ch.file_id and pointer.space_id = ch.space_id and pointer.deleted = 0
+  left join notes pointer on pointer.id = coalesce(
+    (select f.id from notes f where f.id = ch.file_id and f.space_id = ch.space_id and f.deleted = 0),
+    (select min(f.id) from notes f where f.deleted = 0 and ${opens('f', 'ch')}))
   left join chat_reads r on r.chat_id = ch.id
                         and r.who = (select coalesce(user_id, guest_id) from me)
  where ch.ended_at is null and (?4 is null or ch.space_id = ?4)
-   -- Its pointer in Recently deleted: the chat is not listed while it is there, and is
-   -- again once it is put back (#375). Still reached by id, so a pointer restored opens
-   -- the chat as it was.
-   and not exists (select 1 from notes n where n.id = ch.file_id and n.deleted = 1)
+   and (ch.file_id is null or pointer.id is not null)
  group by ch.id
  order by coalesce(ch.last_at, ch.created_at) desc
  limit ?5`

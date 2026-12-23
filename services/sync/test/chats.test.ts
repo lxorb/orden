@@ -1456,6 +1456,28 @@ describe('chats', () => {
       expect(env.db.prepare('select what from leftovers').all()).toEqual([])
       expect(logs.of(chat).state.db.prepare("select name from sqlite_master where type = 'table'").all()).toEqual([])
     })
+    test('a chat stands while any file of its space opens it, whatever becomes of the first one', async () => {
+      const chat = await newChat()
+      const first = await pointer('Thesis', chat)
+      await send('owner', chat, postOf('kept'))
+      const copy = await noteFile('Projects/Copied.chat', chatText({ v: 1, chat, icon: 'lucide:book' }))
+      await noteFile('Quoted.md', chatText({ v: 1, chat }))
+      const row = { id: chat, name: 'Copied', file: copy }
+      await deleteFile(first)
+      for (const who of ['owner', 'reader'] as const) expect(await list(who), who).toMatchObject([row])
+      await ask('owner', `/v1/trash/notes/${first}`, undefined, 'DELETE')
+      await sweepChats(env, T0 + A_DAY)
+      expect(await sweepChats(env, T0 + 32 * A_DAY)).toBe(0)
+      expect(await list('owner')).toMatchObject([row])
+      expect(await events(chat)).toHaveLength(1)
+      await deleteFile(copy)
+      expect(await list('owner')).toEqual([])
+      await sweepChats(env, T0 + 33 * A_DAY)
+      expect(rowOf(chat)).toMatchObject({ ended_at: null })
+      await ask('owner', `/v1/trash/notes/${copy}`, undefined, 'DELETE')
+      await sweepChats(env, T0 + 34 * A_DAY)
+      expect(rowOf(chat)).toMatchObject({ ended_at: T0 + 34 * A_DAY })
+    })
     test('a pointer is never a room', async () => {
       const file = await pointer('Thesis', await newChat())
       const knock = await call(env, `/rooms/${file}`, {

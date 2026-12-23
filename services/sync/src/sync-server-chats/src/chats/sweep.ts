@@ -1,15 +1,17 @@
 import type { Env } from '../../../sync-server/src/api'
 import { noteChatFiles } from '../../../sync-server-engine/src/api'
+import { opens } from './pointer'
 
 const AT_ONCE = 80
 const KEPT_FOR = 30 * 24 * 60 * 60 * 1000
 const ORPHANED_AFTER = 7 * 24 * 60 * 60 * 1000
+const NONE_KEPT = 'not exists (select 1 from notes n where (n.deleted = 0 or n.deleted_at is not null) and'
 export async function sweepChats(env: Env, at: number): Promise<number> {
   await env.DB.prepare(
     `update chats set ended_at = ?1
       where ended_at is null
-        and ((file_id is not null and not exists (select 1 from notes n where n.id = chats.file_id
-                                                     and not (n.deleted = 1 and n.deleted_at is null)))
+        and ((file_id is not null and ${NONE_KEPT} n.id = chats.file_id)
+                                  and ${NONE_KEPT} ${opens('n', 'chats')}))
              or exists (select 1 from spaces s where s.id = chats.space_id
                            and s.deleted = 1 and s.deleted_at is null)
              or (file_id is null and coalesce(last_at, created_at) < ?2))`,
