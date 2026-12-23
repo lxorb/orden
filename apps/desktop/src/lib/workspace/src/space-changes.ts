@@ -1,5 +1,6 @@
 import { sayNotice } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
+import { roleAsked } from '../../sharing/src/api'
 import {
   identifier,
   log,
@@ -101,14 +102,11 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
   if (ws.activeSpaceId === id) await ws.loadTree()
   ws.persist()
 }
-export async function deleteSpace(
-  ws: HoldsSpaces,
-  id: string,
-  keep = false,
-  ended?: () => void,
-): Promise<{ gone: string } | null> {
+export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false, ended?: () => void): Promise<boolean> {
   const space = ws.spaces.find((entry) => entry.id === id)
-  if (!space) return null
+  if (!space) return false
+  const { sync } = await import('../../sync-store/src/api')
+  const tellAccount = keep ? null : sync.ending(space.root, await roleAsked(space.root))
   const toAccount = account.signedIn && (await accountHoldsSpace(space.root, keep))
   const gone = await (
     toAccount
@@ -121,10 +119,11 @@ export async function deleteSpace(
     log('warn', `space not deleted: ${space.root} - ${String(error)}`)
     return null
   })
-  if (!gone) return null
+  if (!gone) return false
   if (toAccount) leftGone(space.root)
   await spaceGone(ws, space, gone.back, ended)
-  return { gone: space.root }
+  await tellAccount?.()
+  return true
 }
 export function cameBack(saved: unknown, spaces: readonly Space[], from: string, at: string): unknown[] {
   const gone: unknown[] = Array.isArray(saved) ? saved : []

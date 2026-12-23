@@ -1,4 +1,5 @@
-import { folderOf, invoke, quietly, spaceHolding, withinSpace } from '../../platform/src/api'
+import type { Entry } from '@orden/contracts'
+import { folderOf, invoke, quietly, spaceHolding, VAULT_MARK, within, withinSpace } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import type { Imported, Landed } from './apply'
 
@@ -7,6 +8,14 @@ export function handedOn(mine: Imported, landed: readonly Landed[]): string[] {
   const paths = mine.paths.filter((path) => standing.has(path))
   mine.paths = mine.paths.filter((path) => !standing.has(path))
   return paths
+}
+export async function isEmpty(root: string): Promise<boolean> {
+  await workspace.savedUnder([root])
+  const options = { papers: true, every: true, showHidden: true }
+  const bare = ({ path, is_dir, unlisted, children }: Entry): boolean =>
+    within(root, path) === VAULT_MARK || (is_dir && !unlisted && children.every(bare))
+  const tree = await invoke<Entry>('read_tree', { root, options }).catch(() => null)
+  return tree !== null && bare(tree)
 }
 export async function takenBack(mine: Imported, under: string): Promise<void> {
   const folders = new Set<string>()

@@ -18,6 +18,7 @@ export {
   reachedByOthers,
   reachedByOthersIn,
   rememberRoles,
+  roleAsked,
   roleOf,
   share,
   sharedFromVault,
