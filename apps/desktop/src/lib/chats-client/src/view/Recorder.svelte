@@ -25,16 +25,21 @@
   let now = $state(0)
   let refused = $state<string | null>(null)
   let sending = $state(false)
+  let ticking = $state.raw<ReturnType<typeof setInterval>>()
+  const stopTicking = () => {
+    clearInterval(ticking)
+    ticking = undefined
+  }
   onMount(() => {
     let gone = false
-    recordVoice(at)
+    recordVoice(at, stopTicking)
       .then((one) => {
         if (gone) {
           void one.drop()
           return
         }
         recording = one
-        started = performance.now()
+        started = now = performance.now()
       })
       .catch((error: unknown) => (refused = errorWords(error, 'Record')))
     const keys = (event: KeyboardEvent) => {
@@ -45,14 +50,14 @@
       event.stopPropagation()
     }
     window.addEventListener('keydown', keys, true)
-    const ticking = setInterval(() => {
+    ticking = setInterval(() => {
       now = performance.now()
       if (started && (now - started) / 1000 >= MOST_VOICE_SECONDS) void send()
     }, 250)
     return () => {
       gone = true
       window.removeEventListener('keydown', keys, true)
-      clearInterval(ticking)
+      stopTicking()
       if (recording) void recording.keep().catch(() => undefined)
     }
   })
@@ -84,7 +89,7 @@
     <span class="refused">{refused}</span>
     <button type="button" class="orden-glyph" aria-label="Close" onclick={ondone}><Glyph name="close" /></button>
   {:else}
-    <span class="dot" aria-hidden="true"></span>
+    {#if ticking !== undefined}<span class="dot" aria-hidden="true"></span>{/if}
     <span class="time">{elapsed(started ? (now - started) / 1000 : 0)}</span>
     <span class="grow"></span>
     <button type="button" class="orden-glyph" aria-label="Delete" onclick={cancel}><Glyph name="close" /></button>

@@ -40,7 +40,7 @@ async function filed(taken: readonly Piece[]): Promise<readonly Filed[]> {
   const voice = { blob, name: `voice.${extension}`, type, seconds, ...heard }
   return hold([voice], last, owing(taken, false))
 }
-export async function recordVoice(into: Pick<HeldFile, 'who' | 'draft'>): Promise<Voice> {
+export async function recordVoice(into: Pick<HeldFile, 'who' | 'draft'>, over: () => void): Promise<Voice> {
   const voice = portOf('voice')
   if (!voice.ok) throw new Error(voice.error.message)
   const recording = ulid(Date.now(), Math.random)
@@ -57,7 +57,7 @@ export async function recordVoice(into: Pick<HeldFile, 'who' | 'draft'>): Promis
       const seconds = (performance.now() - started) / 1000
       taken.push({ ...into, recording, at: taken.length, seconds, extension, bytes })
       void land()
-    })
+    }, over)
     const ended = async <T>(work: () => Promise<T>) => {
       try {
         await microphone.stop()

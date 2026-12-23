@@ -233,7 +233,7 @@ test('a voice message the page died with is a file of its draft at the next star
       record: (piece) => ((hand = piece), Promise.resolve({ stop: () => Promise.resolve() })),
       wordsIn: () => Promise.resolve(''),
     })
-    const voice = await recordVoice({ who: 'ana', draft })
+    const voice = await recordVoice({ who: 'ana', draft }, () => undefined)
     for (const said of ['one ', 'two ']) hand(new TextEncoder().encode(said).buffer, 'webm')
     return voice
   }

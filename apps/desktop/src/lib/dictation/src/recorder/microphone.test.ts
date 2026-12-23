@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
+import { settle } from '../../../../../test/effects/settle'
 import { listen, MOST_BYTES } from './microphone'
 
 const QUARTER = MOST_BYTES / 4
@@ -7,6 +8,7 @@ class FakeRecorder {
   static last: FakeRecorder | null = null
   state = 'recording'
   mimeType = 'audio/webm'
+  owes = 0
   ondataavailable: ((event: { data: Blob }) => void) | null = null
   onstop: (() => void) | null = null
   constructor() {
@@ -17,6 +19,7 @@ class FakeRecorder {
   }
   stop() {
     this.state = 'inactive'
+    if (this.owes) this.hand(this.owes)
     this.onstop?.()
   }
   hand(size: number) {
@@ -46,33 +49,26 @@ test('a microphone taken away ends the recording, and the last piece it still ow
   if (!recorder) throw new Error('no recorder was made')
   recorder.state = 'inactive'
   const stopped = held.stop().then(() => kept)
-  await new Promise((done) => setTimeout(done))
+  await settle()
   recorder.hand(3)
   recorder.stop()
-  expect(await stopped).toBe(3)
+  expect([await stopped, tracks.stopped]).toEqual([3, 1])
   expect(over).toHaveBeenCalledWith('')
 })
-describe('a recording that grows past what one may hold', () => {
-  test('says so while it runs, keeps every piece and lets go of the microphone when stopped', async () => {
-    stubbed()
-    const full = vi.fn()
-    let kept = 0
-    const held = await listen((piece) => (kept += piece.size), full)
-    const recorder = FakeRecorder.last
-    if (!recorder) throw new Error('no recorder was made')
-    recorder.hand(QUARTER)
-    recorder.hand(QUARTER)
-    recorder.hand(QUARTER)
-    expect(full).not.toHaveBeenCalled()
-    recorder.hand(QUARTER)
-    expect(full).toHaveBeenCalledTimes(1)
-    const stopping = held.stop()
-    recorder.hand(1)
-    await stopping
-    expect(full.mock.calls.filter(([why]) => why)).toHaveLength(1)
-    expect(kept).toBe(4 * QUARTER + 1)
-    expect(tracks.stopped).toBe(1)
-  })
+test('a recording as large as one may be ends by itself, keeps every piece and lets go of the microphone', async () => {
+  stubbed()
+  const over = vi.fn()
+  let kept = 0
+  const held = await listen((piece) => (kept += piece.size), over)
+  const recorder = FakeRecorder.last
+  if (!recorder) throw new Error('no recorder was made')
+  recorder.owes = 1
+  for (let one = 0; one < 3; one++) recorder.hand(QUARTER)
+  expect([recorder.state, over.mock.calls]).toEqual(['recording', []])
+  recorder.hand(QUARTER)
+  expect([kept, tracks.stopped]).toEqual([4 * QUARTER + 1, 1])
+  await held.stop()
+  expect(over.mock.calls).toEqual([['That is as much as one recording may hold.']])
 })
 test('a microphone whose recorder does not start is closed again', async () => {
   stubbed()
