@@ -53,6 +53,7 @@ async function limitReached(): Promise<void> {
 export interface Watching {
   engine: Engine
   ready(spaceId: string): boolean
+  told?(): Promise<unknown>
   changed(tree: boolean): void
   moved?(from: string, to: string, kind: 'file' | 'folder'): Promise<void>
 }
@@ -75,6 +76,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     try {
       while (queue.length && !stopped) {
         const batch = queue.splice(0, BATCH)
+        await how.told?.()
         for (const one of batch) await one.run().catch(() => undefined)
         how.changed(batch.some((one) => one.tree))
         await new Promise((resolve) => setTimeout(resolve, 0))
@@ -252,6 +254,7 @@ export async function scanned(how: Watching, root: string): Promise<void> {
     async () => (await mounts.listInternal(root)) ?? (keptShaped(root) ? null : await scanSpace(root)),
   )
   if (look?.now !== space.rootId) return
+  await how.told?.()
   const listed = look.seen.flatMap((one) => {
     const inside = relative(root, one.path, engine.core.world.foldsCase)
     return inside === null ? [] : [{ one, inside }]
