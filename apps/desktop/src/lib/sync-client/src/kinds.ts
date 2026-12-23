@@ -72,7 +72,7 @@ export function turn(shape: Shape, doc: Y.Doc, from: string, to: string, origin:
   const [was, next, live] = [unixLines(from), unixLines(to), unixLines(now)]
   textops(doc.getText(TEXT), now, was === live || shape === 'link' ? next : mergedOn(was, next, live), origin)
 }
-export function mergedOf(base: string, local: string, remote: string): string {
+function mergedOf(base: string, local: string, remote: string): string {
   const seed = new Y.Doc()
   seed.clientID = 1
   seed.getText(TEXT).insert(0, unixLines(base))

@@ -1067,7 +1067,7 @@
   "apps/desktop/src/lib/sync-client/src/two-windows.test.ts": 2,
   "apps/desktop/src/lib/sync-client/src/unsynced.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/v1-pairs.test.ts": 1,
-  "apps/desktop/src/lib/sync-client/src/watching.test.ts": 2,
+  "apps/desktop/src/lib/sync-client/src/watching.test.ts": 4,
   "apps/desktop/src/lib/sync-client/src/web-notes.test.ts": 1,
   "apps/desktop/src/lib/sync-client/test/contract.test.ts": 9,
   "apps/desktop/src/lib/sync-client/test/fake-engine.svelte.ts": 2,

@@ -244,6 +244,7 @@
   "apps/desktop/src/lib/workspace/src/pictures-mended.test.ts": 2,
   "apps/desktop/src/lib/workspace/src/pictures-owed.test.ts": 8,
   "apps/desktop/src/lib/workspace/src/restore-fails.store.test.ts": 4,
+  "apps/desktop/src/lib/workspace/src/restored-owed.store.test.ts": 2,
   "apps/desktop/src/lib/workspace/src/saving.test.ts": 17,
   "apps/desktop/src/lib/workspace/src/shared-reload.store.test.ts": 2,
   "apps/desktop/src/lib/workspace/src/sorting.test.ts": 1,
