@@ -1,10 +1,10 @@
 import type { Invoke, Read, WroteOver } from '@orden/contracts'
-import { folderOf, joinPath, log, mustRead } from '../../../platform/src/api'
+import { folderOf, joinPath, log, mustRead, normalise, samePath, withinSpace } from '../../../platform/src/api'
 import { besideOf, named } from '../web/commands'
 import { TAKEN } from '../web/store'
 import { fromDisk } from './bytes'
 import type { Coming } from './folder'
-import { mountOf } from './roots'
+import { mountOf, mounts } from './roots'
 
 interface Going {
   rest: string
@@ -99,11 +99,21 @@ function diskSide(call: Invoke, path: string): Side {
     },
   }
 }
+function inNoSpace(path: string): boolean {
+  const at = normalise(path)
+  const roots = mounts().map(({ root }) => normalise(root))
+  if (roots.some((root) => withinSpace(root, at) !== null)) return false
+  return roots.some((root) => {
+    const orden = folderOf(folderOf(root))
+    return samePath(root, at) || withinSpace(orden, at) !== null || samePath(folderOf(at), folderOf(orden))
+  })
+}
 export async function across(command: string, args: Record<string, unknown>, web: Invoke, crate: Invoke) {
   if (command !== 'rename_note' && command !== 'copy_path') {
     throw new Error(`${command} cannot reach a space Orden keeps and a folder at once`)
   }
   const [from, to] = [String(args.from), String(args.to)]
+  for (const path of [from, to]) if (inNoSpace(path)) throw new Error(`${path} is not in a space`)
   const [kept, into] = [mountOf(from), mountOf(to)]
   const source = kept ? keptSide(web, kept) : diskSide(crate, from)
   const target = into ? keptSide(web, into) : diskSide(crate, to)

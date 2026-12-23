@@ -644,8 +644,8 @@ fn judged_below(root: &Path, path: &str) -> Result<PathBuf, String> {
         Place::In => true,
         Place::Out | Place::Unsure => false,
     });
-    if holds {
-        return Err(format!("{path} is not a folder to take away"));
+    if holds || judged_space(root, path).is_ok() {
+        return Err(format!("{path} is not in a space"));
     }
     Ok(target)
 }
@@ -1571,7 +1571,7 @@ mod tests {
         assert!(judged(&root, "").is_err());
     }
     #[test]
-    fn neither_the_spaces_folder_nor_its_own_folder_is_taken_away_whole() {
+    fn neither_a_space_nor_what_holds_the_spaces_is_moved_or_taken_away_as_a_folder() {
         let root = path(&["Documents", "Orden"]);
         let said = |one: &[&str]| judged_below(&root, &path(one).to_string_lossy());
         assert!(said(&["Documents", "Orden"]).is_err());
@@ -1579,8 +1579,10 @@ mod tests {
         assert!(said(&["Documents", "Orden", ".orden"]).is_err());
         assert!(said(&["Documents", "Orden", ".orden", "Work", "Work"]).is_ok());
         assert!(said(&["Documents", "Orden", ".orden", ".work", "Work"]).is_ok());
-        assert!(said(&["Documents", "Orden", "Work"]).is_ok());
+        assert!(said(&["Documents", "Orden", "Work"]).is_err());
+        assert!(said(&["Documents", "Orden", "Work", "Old", ".."]).is_err());
         assert!(said(&["Documents", "Orden", "Work", "Old"]).is_ok());
+        assert!(said(&["Documents", "Orden", ".moving"]).is_ok());
     }
     #[test]
     fn the_gate_refuses_a_path_that_climbs_out_of_the_spaces_folder() {
@@ -1674,7 +1676,8 @@ mod tests {
                 |one: &str| judged_as(Naming::Win32, root, &format!(r"{}\{one}", root.display()));
             assert!(said(r"Work\Plan.md").is_ok(), "{}", root.display());
             assert!(said(r".trash\1-0\a.md").is_err(), "{}", root.display());
-            assert!(judged_below(root, &root.join("Work").to_string_lossy()).is_ok());
+            assert!(judged_below(root, &root.join(r"Work\Old").to_string_lossy()).is_ok());
+            assert!(judged_below(root, &root.join("Work").to_string_lossy()).is_err());
         }
     }
     #[test]

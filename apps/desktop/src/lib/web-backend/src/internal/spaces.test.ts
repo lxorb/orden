@@ -374,6 +374,21 @@ describe('a new space', () => {
     expect(await call('path_exists', { path: `${made.path}/Paper.pdf` })).toBe(false)
   })
 })
+test('a kept space is never moved or taken away as a folder, and nothing in it leaves the spaces (lxorb/orden-issues#2552)', async () => {
+  const { path } = await call<{ path: string }>('create_space', { name: 'Notes' })
+  await put(`${path}/Notes.md`, 'home')
+  for (const [command, args] of [
+    ['rename_note', { from: path, to: '/spaces/.orden/Notes/Overview' }],
+    ['rename_note', { from: `${path}/Notes.md`, to: '/spaces/.orden/Notes/Notes.md' }],
+    ['rename_note', { from: `${path}/Notes.md`, to: '/spaces/Disk/../Notes.md' }],
+    ['delete_folder', { path }],
+    ['remove_empty_folder', { path }],
+    ['trash_item', { path, kind: 'folder' }],
+  ] as const) {
+    await expect(call(command, args)).rejects.toThrow('is not in a space')
+  }
+  expect(await read(`${path}/Notes.md`)).toBe('home')
+})
 describe('a note carried in from a folder', () => {
   test('in a folder deeper than the listing reaches leaves what it could not carry where it was', async () => {
     disk.dirs.add('/spaces/Disk')
