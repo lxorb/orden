@@ -13,7 +13,7 @@ import {
   writeBase,
 } from '@orden/bases/agent'
 import type { AgentAnswer } from '../../automation/src/api'
-import { folderOf, nameOf } from '../../platform/src/api'
+import { folderOf, isRecord, nameOf } from '../../platform/src/api'
 import {
   permitted,
   stopRefused,
@@ -36,7 +36,6 @@ import { made, noteWriting } from './notes'
 import { freshPath } from './new-files'
 import { fileChanged, noteChanged, writing } from './written'
 
-type Refusing = (error: unknown) => never
 async function baseAt(call: Call, name = 'path') {
   const place = placeOf(call)
   return (await readerBases()).baseAt(call, place, need(call, name))
@@ -64,6 +63,10 @@ export async function updateTask(call: Call): Promise<AgentAnswer> {
   await permitted(call, null, `Change the todo ${was.title}`)
   return done(await updateTodo(call.args, was))
 }
+function propertiesOf(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new Refused('bad_arguments', 'properties is an object of property names and values')
+  return value
+}
 function writableNote(call: Call, path: string) {
   return noteWriting({ ...call, args: { ...call.args, tab: null, path } })
 }
@@ -83,79 +86,47 @@ async function templateAt(call: Call, place: Place, link: string, rows: readonly
 }
 export async function addRow(call: Call): Promise<AgentAnswer> {
   const { place, relative, base } = await baseAt(call, 'base')
-  const properties = call.args.properties ?? {}
-  if (typeof properties !== 'object' || Array.isArray(properties)) {
-    throw new Refused('bad_arguments', 'properties is an object of property names and values')
-  }
-  const bases = await readerBases()
-  const refused: Refusing = bases.refused
-  const where = rowPlace(
-    base,
-    answered(() => viewNamed(base, maybe(call, 'view') ?? undefined), refused),
-  )
+  const properties = propertiesOf(call.args.properties ?? {})
+  const where = rowPlace(base, viewNamed(base, maybe(call, 'view') ?? undefined))
   const looksIn = (where.folder ?? folderOf(relative)).trim().replace(/^\/+/, '')
   const folder = looksIn === '' || looksIn === '.' ? '' : judgedForWriting(looksIn)
-  const rows = await bases.rowsStore()
-  const template = await rowTemplate(where.template, (link) =>
-    templateAt(call, place, link, rows.of(place.space.root)),
-  ).catch(refused)
+  const rows = await (await readerBases()).rowsStore()
+  const template = await rowTemplate(where.template, (link) => templateAt(call, place, link, rows.of(place.space.root)))
   const name = judgedForWriting(noteName(maybe(call, 'title') ?? 'Untitled'))
   const path = await freshPath(place, folder, name)
   unlocked(onDisk(place, path), path)
   writableAt(place, onDisk(place, path))
   await permitted(call, null, `Make ${shownPath(path)} in ${place.space.name}`)
-  try {
-    const words = rowWords(
-      filledTemplate(template, stemOf(nameOf(path)), clockOf(new Date())),
-      where.properties,
-      properties as Record<string, unknown>,
-    )
-    return done(await made(place, path, words, null))
-  } catch (error) {
-    refused(error)
-  }
+  const filled = filledTemplate(template, stemOf(nameOf(path)), clockOf(new Date()))
+  return done(await made(place, path, rowWords(filled, where.properties, properties), null))
 }
 export async function editRows(call: Call): Promise<AgentAnswer> {
   const paths = call.args.paths
-  const properties = call.args.properties
   if (!Array.isArray(paths) || !paths.length || paths.length > 200 || !paths.every((one) => typeof one === 'string')) {
     throw new Refused('bad_arguments', 'paths is a list of up to 200 note paths')
   }
-  if (typeof properties !== 'object' || properties === null || Array.isArray(properties)) {
-    throw new Refused('bad_arguments', 'properties is an object of property names and values')
-  }
-  const refused: Refusing = (await readerBases()).refused
+  const properties = propertiesOf(call.args.properties)
   const named = await Promise.all(paths.map((path) => writableNote(call, path)))
   await permitted(call, null, `Set properties on ${named.length} notes`)
   const changed: string[] = []
   await untilStopped(call, async (stopped) => {
     for (const note of named) {
       if (stopped.aborted) throw stopRefused(`changed ${changed.length ? changed.join(', ') : 'none'}`)
-      const wrote = await noteChanged(call, note, (text) =>
-        withProperties(text, properties as Record<string, unknown>),
-      ).catch(refused)
+      const wrote = await noteChanged(call, note, (text) => withProperties(text, properties))
       if (wrote.edits) changed.push(wrote.path)
     }
   })
   return done({ changed })
 }
-function answered<T>(ask: () => T, refused: Refusing): T {
-  try {
-    return ask()
-  } catch (error) {
-    refused(error)
-  }
-}
 export async function editBase(call: Call): Promise<AgentAnswer> {
   const { place, relative, base } = await baseAt(call)
-  const { baseOf, ...bases } = await readerBases()
-  const refused: Refusing = bases.refused
+  const { baseOf } = await readerBases()
   const note = await writing(call, { place, relative })
-  answered(() => editedBase(base, call.args.ops), refused)
+  editedBase(base, call.args.ops)
   await permitted(call, null, `Edit ${shownPath(nameOf(relative))} in ${place.space.name}`)
   let views: string[] = []
   const wrote = await fileChanged(note, (now) => {
-    const next = answered(() => editedBase(baseOf(now, relative), call.args.ops), refused)
+    const next = editedBase(baseOf(now, relative), call.args.ops)
     views = next.views.map((view) => view.name)
     return writeBase(next, now)
   })

@@ -12,4 +12,4 @@ export {
 } from './bases'
 export { clockOf } from './clock'
 export { plainValue, queryBase } from './listing'
-export { AgentError } from './tasks'
+export { AgentError } from './error'
