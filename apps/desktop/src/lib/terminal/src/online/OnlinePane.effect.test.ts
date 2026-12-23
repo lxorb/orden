@@ -66,6 +66,19 @@ test('Settings > Online terminal shows its one machine and asks for no machine t
   await unmount(pane)
   target.remove()
 })
+test('a machine that may not start says why, and goes on saying it once its state is read again', async () => {
+  const target = document.createElement('div')
+  document.body.append(target)
+  const pane = mount(OnlinePane, { target })
+  await vi.waitFor(() => expect(target.querySelector('.online button')?.textContent.trim()).toBe('Start'))
+  asked.length = 0
+  target.querySelector<HTMLButtonElement>('.online button')?.click()
+  await vi.waitFor(() => expect(asked).toEqual(['/v2/online/machine/start', '/v2/online/machine']))
+  await settle()
+  expect(target.textContent).toContain('Online terminals are paused for now')
+  await unmount(pane)
+  target.remove()
+})
 test('the disk is a quiet row of the Machine card, warning only when nearly full (lxorb/orden-issues#1917)', async () => {
   for (const [used, near] of [
     [1e9, false],

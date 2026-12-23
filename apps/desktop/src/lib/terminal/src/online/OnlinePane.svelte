@@ -8,6 +8,7 @@
   import { opens, rowsOf, type SessionRow } from './listing'
   import { machine } from './machine.svelte'
   import { sessions } from './sessions.svelte'
+  import type { Refused } from './calls'
   import { refusalWords } from './words'
 
   $effect(() => {
@@ -42,8 +43,8 @@
     if (sure) await sessions.end(row.listed)
   }
   const known = $derived(machine.known)
-  const state = $derived(known?.machine?.state ?? null)
-  const awake = $derived(state === 'awake' || state === 'starting')
+  const stands = $derived(known?.machine?.state ?? null)
+  const awake = $derived(stands === 'awake' || stands === 'starting')
   const server = $derived(known?.machine?.host === 'hetzner')
   function bytes(value: number): string {
     const [amount, unit] = value >= 1e9 ? [value / 1e9, 'GB'] : [value / 1e6, 'MB']
@@ -57,7 +58,7 @@
     starting: 'Starting',
     stopping: 'Stopping',
   }
-  const stateWords = $derived(STATES[state ?? ''] ?? 'Asleep')
+  const stateWords = $derived(STATES[stands ?? ''] ?? 'Asleep')
   const hours = (seconds: number) =>
     localNumber(Math.round(seconds / (seconds < 36_000 ? 360 : 3600)) / (seconds < 36_000 ? 10 : 1))
   const share = $derived(known ? shares(known.used, known.limit) : null)
@@ -80,9 +81,15 @@
       meter('Web', share.egressBytes, room(used.egressBytes, limit.egressBytes)),
     ]
   })
-  const refusal = $derived(
-    machine.known?.allowed === false ? refusalWords('list') : machine.refused ? refusalWords(machine.refused) : null,
-  )
+  let unturned = $state<Refused | null>(null)
+  async function turn(on: boolean) {
+    unturned = null
+    unturned = await machine.startStop(on)
+  }
+  const refusal = $derived.by(() => {
+    const why = machine.known?.allowed === false ? 'list' : (machine.refused ?? unturned)
+    return why && refusalWords(why)
+  })
 </script>
 
 <div class="online">
@@ -116,8 +123,8 @@
           <span class="hint">{stateWords}</span>
           <button
             class="orden-chip"
-            disabled={machine.busy || state === 'stopping' || (server && state === 'starting')}
-            onclick={() => void machine.startStop(!awake)}>{awake ? (server ? 'Restart' : 'Stop') : 'Start'}</button
+            disabled={machine.busy || stands === 'stopping' || (server && stands === 'starting')}
+            onclick={() => void turn(!awake)}>{awake ? (server ? 'Restart' : 'Stop') : 'Start'}</button
           >
         </div>
       </div>
