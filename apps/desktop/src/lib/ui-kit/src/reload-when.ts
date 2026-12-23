@@ -1,5 +1,5 @@
 import { overlays } from './overlays'
-import { keep, storedText, isNative, whenQuiet } from '../../platform/src/api'
+import { keep, storedText, isNative, reload, whenQuiet } from '../../platform/src/api'
 
 const HANDS_OFF = 3000
 const RELOADED_FOR = 'orden:reloaded-for'
@@ -38,7 +38,7 @@ export async function answer(page: Missing): Promise<boolean> {
       await handsOff(page)
     } while (!(await page.settled()))
     keep(RELOADED_FOR, served)
-    location.reload()
+    await reload()
   }
   return true
 }

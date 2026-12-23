@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { log } from './lib/platform/src/api'
+  import { log, reload } from './lib/platform/src/api'
 
   const { name, children }: { name: string; children: Snippet } = $props()
   const SETTLE = 1000
@@ -25,7 +25,7 @@
 
 {#if lost}
   <div class="lost" role="alert" data-lost={name}>
-    <button class="orden-button" onclick={() => location.reload()}>Reload</button>
+    <button class="orden-button" onclick={() => void reload()}>Reload</button>
   </div>
 {:else}
   <svelte:boundary onerror={failed}>

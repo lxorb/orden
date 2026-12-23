@@ -1,4 +1,5 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+import { reload } from '../../platform/src/api'
 
 const PRESSES = ['pointerdown', 'pointerup', 'pointercancel']
 const UNLOADED = ['dynamically imported module', 'Importing a module script failed', 'Unable to preload CSS']
@@ -76,7 +77,7 @@ class Reloading {
     this.leaving = true
     while (this.holding() || (this.settled && !(await this.settled())))
       await new Promise((resolve) => setTimeout(resolve, SETTLING))
-    location.reload()
+    await reload()
   }
   private holding(): boolean {
     return [...this.holders].some((one) => one())

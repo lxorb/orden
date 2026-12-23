@@ -13,7 +13,8 @@ export const webChannel: Channel | null = isNative
   : import.meta.env.VITE_ORDEN_CHANNEL === 'unstable'
     ? 'unstable'
     : 'stable'
-export function switchWebChannel(to: Channel): void {
+export async function switchWebChannel(to: Channel): Promise<void> {
+  await settled()
   if (to === webChannel) return
   location.href = `?channel=${to}`
 }
