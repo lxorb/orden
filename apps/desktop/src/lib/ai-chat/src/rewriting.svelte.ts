@@ -22,19 +22,19 @@ class Rewriting {
     const range = view.state.selection.main
     if (range.empty || view.state.readOnly) return
     void askSheet('rewrite')
+    this.close()
     this.view = view
     this.shows = documentOf(view)
     this.place = { from: range.from, to: range.to }
     this.before = view.state.doc.sliceString(range.from, range.to)
-    this.after = ''
-    this.verb = null
-    this.running = false
-    this.trouble = null
     this.language = defaultLanguage(systemLocale())
     this.open = true
   }
   run(verb: Verb) {
     const provider = ai.providerFor('rewrite')
+    this.stopper?.abort()
+    this.stopper = null
+    this.running = false
     this.verb = verb
     this.after = ''
     this.trouble = null
@@ -46,7 +46,6 @@ class Rewriting {
       this.trouble = SHUT_TO_AGENTS
       return
     }
-    this.stopper?.abort()
     const stopper = new AbortController()
     this.stopper = stopper
     this.running = true

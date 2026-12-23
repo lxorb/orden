@@ -1,12 +1,13 @@
 import { EditorState, EditorView, SharedDoc, sharing } from '@orden/editor'
 import { expect, test, vi } from 'vitest'
 
-const completed = vi.hoisted(() => ({ count: 0 }))
+const completed = vi.hoisted(() => ({ count: 0, stream: (_: string): void => undefined }))
 vi.mock('../../ai-providers/src/api', async (original) => ({
   ...(await original<typeof import('../../ai-providers/src/api')>()),
-  complete: () => {
+  complete: ({ stream }: { stream: (piece: string) => void }) => {
     completed.count++
-    return Promise.resolve('A heron waits.')
+    completed.stream = stream
+    return new Promise(() => undefined)
   },
   ai: { providerFor: () => ({ id: 'p', model: 'm' }) },
 }))
@@ -48,6 +49,18 @@ test('a rewrite whose words are gone from the note replaces nothing, and says so
   expect(view.state.doc.toString()).toBe('Notes. An egret flew off. The end.')
   expect(rewriting.open).toBe(true)
   expect(rewriting.trouble).toContain('no longer in the note')
+  rewriting.close()
+  view.destroy()
+})
+test('a rewrite still being written for other words is not offered for these', () => {
+  const view = viewOf('Notes. A heron stands still. The end.', 7, 28)
+  rewriting.show(view)
+  rewriting.run('shorter')
+  completed.stream('A heron')
+  view.dispatch({ selection: { anchor: 0, head: 6 } })
+  rewriting.show(view)
+  completed.stream(' waits.')
+  expect([rewriting.before, rewriting.after]).toEqual(['Notes.', ''])
   rewriting.close()
   view.destroy()
 })
