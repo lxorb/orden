@@ -41,6 +41,7 @@ import {
   PUSHER_HEADER,
   type Note,
   note as noted,
+  objectIn,
   onAlarm,
   OPEN_HEADER,
   openAnswer,
@@ -166,14 +167,8 @@ interface Remembered {
   seq: number
   sv: Uint8Array
 }
-function rememberedIn(value: unknown): Remembered[] {
-  if (!Array.isArray(value)) return []
-  return value.filter((one: unknown): one is Remembered => {
-    if (typeof one !== 'object' || one === null) return false
-    const { push, seq, sv } = one as Partial<Remembered>
-    return typeof push === 'string' && typeof seq === 'number' && sv instanceof Uint8Array
-  })
-}
+const isRemembered = (one: unknown): one is Remembered =>
+  isObject(one) && typeof one.push === 'string' && typeof one.seq === 'number' && one.sv instanceof Uint8Array
 interface Pushed {
   push: string
   epoch: number
@@ -183,18 +178,11 @@ interface Pushed {
   device?: string
 }
 function pushedIn(value: unknown): Pushed | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { push, epoch, seq, base, update, device } = value as Record<string, unknown>
+  if (!isObject(value)) return null
+  const { push, epoch, seq, base, update, device } = value
   if (typeof push !== 'string' || typeof epoch !== 'number' || typeof seq !== 'number') return null
   if (!(base instanceof Uint8Array) || !(update instanceof Uint8Array)) return null
-  return {
-    push,
-    epoch,
-    seq,
-    base,
-    update,
-    ...(typeof device === 'string' ? { device } : {}),
-  }
+  return { push, epoch, seq, base, update, ...(typeof device === 'string' ? { device } : {}) }
 }
 type Unnamed<T> = T extends unknown ? Omit<T, 'id'> : never
 type RoomAnswer = Unnamed<PushAnswer>
@@ -205,14 +193,7 @@ interface Ingesting {
   device?: string
 }
 function ingestIn(body: Uint8Array): Ingesting | null {
-  let value: unknown
-  try {
-    value = JSON.parse(new TextDecoder().decode(body))
-  } catch {
-    return null
-  }
-  if (typeof value !== 'object' || value === null) return null
-  const { text, base, device } = value as Record<string, unknown>
+  const { text, base, device } = objectIn(new TextDecoder().decode(body)) ?? {}
   if (typeof text !== 'string') return null
   return {
     text,
@@ -944,7 +925,7 @@ export class NoteRoom implements DurableObject {
     if (pushed.epoch !== (held.epoch ?? 0)) {
       return frame({ epoch: held.epoch ?? 0 } satisfies RoomAnswer)
     }
-    const remembered = rememberedIn(await this.ctx.storage.get('pushes'))
+    const remembered = ((await this.ctx.storage.get<unknown[]>('pushes')) ?? []).filter(isRemembered)
     const before = remembered.find((one) => one.push === pushed.push)
     if (before) return frame({ ok: true, seq: before.seq, sv: before.sv } satisfies RoomAnswer)
     if (pushed.update.length > MOST_UPDATE_BYTES || this.state.full()) {
