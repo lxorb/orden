@@ -1,11 +1,11 @@
 import { sayNotice, type Scheme } from '@orden/contracts'
 import { theme, type ThemeValue } from '../../../theme/src/api'
 import { chooseFiles, PICTURES } from '../../../ui-controls/src/api'
-import { fileBytes, forget, heardElsewhere, keepJson, afterQuiet, onceAFrame } from '../../../platform/src/api'
+import { fileBytes, forget, heardElsewhere, inTurn, keepJson, afterQuiet, onceAFrame } from '../../../platform/src/api'
 import { message } from '../../../ui-kit/src/api'
 import { writing } from '../../../parting/src/api'
 import { DARK_KEY, type Held, heldDark, heldWallpaper, WALLPAPER_KEY, WALLPAPER_THEME } from './held'
-import { forgetSource, keepSource, keptSource } from './kept'
+import { forgetOthers, forgetSource, keepSource, keptSource } from './kept'
 import { sharpBelow, sharpSide } from './pixels'
 import { copyOf, decode, type Drawable, made, sharp, type Tone, toneKey } from './render'
 import { toneOf } from './settings'
@@ -17,7 +17,8 @@ const KEYS: Record<Slot, string> = { main: WALLPAPER_KEY, dark: DARK_KEY }
 const STORED: Record<Slot, () => Held | null> = { main: heldWallpaper, dark: heldDark }
 const UNNAMED: Record<Slot, string> = { main: 'source', dark: 'source-dark' }
 const nameOf = (slot: Slot, held: Held | null) => held && (held.source ?? UNNAMED[slot])
-const UNKEPT = 'That image does not fit in your storage.'
+const UNKEPT = 'That file could not be kept.'
+const ORIGINALS = () => 'orden:wallpaper-originals'
 interface Named<T> {
   name: string
   picture: T
@@ -80,29 +81,29 @@ class Wallpaper {
     return scheme === 'dark' && this.held.dark ? 'dark' : 'main'
   }
   take(picture: Blob, scheme: Scheme = 'light'): Promise<boolean> {
-    const slot: Slot = scheme === 'dark' ? 'dark' : 'main'
-    return this.inTurn(async () => {
-      const name = crypto.randomUUID()
-      try {
-        const copy = await copyOf(await decode(picture))
-        const source = { name, picture: await decode(copy) }
-        await keepSource(copy, name).catch(() => {
-          throw new Error(UNKEPT)
-        })
-        const { held, crisp } = await this.make(source, true)
-        this.name(slot, { ...held, focus: [0.5, 0.5] })
-        this.sources[slot] = source
-        this.sharpened[slot] = crisp
-        await this.wearSharp()
-        theme.rewear(WALLPAPER_THEME)
-        if (theme.id !== WALLPAPER_THEME) theme.select(WALLPAPER_THEME)
-        return true
-      } catch (error) {
-        if (this.named(slot) !== name) await forgetSource(name)
-        sayNotice(message(error, 'That picture could not be read.'))
-        return false
-      }
-    })
+    return this.inTurn(() => inTurn(ORIGINALS, () => this.taken(picture, scheme === 'dark' ? 'dark' : 'main')))
+  }
+  private async taken(picture: Blob, slot: Slot): Promise<boolean> {
+    const name = crypto.randomUUID()
+    try {
+      const copy = await copyOf(await decode(picture))
+      const source = { name, picture: await decode(copy) }
+      await keepSource(copy, name).catch(() => {
+        throw new Error(UNKEPT)
+      })
+      const { held, crisp } = await this.make(source, true)
+      this.name(slot, { ...held, focus: [0.5, 0.5] })
+      this.sources[slot] = source
+      this.sharpened[slot] = crisp
+      await this.wearSharp()
+      theme.rewear(WALLPAPER_THEME)
+      if (theme.id !== WALLPAPER_THEME) theme.select(WALLPAPER_THEME)
+      return true
+    } catch (error) {
+      if (this.named(slot) !== name) await forgetSource(name)
+      sayNotice(message(error, 'That picture could not be read.'))
+      return false
+    }
   }
   async choose(scheme: Scheme = 'light'): Promise<void> {
     const [file] = await chooseFiles({ accept: PICTURES })
@@ -144,6 +145,7 @@ class Wallpaper {
       const held = this.held[slot]
       return held !== null && (held.span === undefined || held.tone !== toneKey(toneDial()))
     })
+    void inTurn(ORIGINALS, () => forgetOthers(SLOTS.map((slot) => this.named(slot))))
     await this.inTurn(() => (stale ? this.keepMade() : this.wearSharp()))
   }
   async redial(): Promise<void> {
@@ -234,9 +236,7 @@ class Wallpaper {
     return nameOf(slot, STORED[slot]())
   }
   private name(slot: Slot, held: Held): void {
-    const was = this.named(slot)
     if (!keepJson(KEYS[slot], held, undefined, true)) throw new Error(UNKEPT)
-    if (was) void forgetSource(was)
     this.held = { ...this.held, [slot]: held }
     showPicture(SAID[slot], undefined)
   }

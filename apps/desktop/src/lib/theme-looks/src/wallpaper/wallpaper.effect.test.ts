@@ -61,6 +61,9 @@ vi.mock('./kept', () => ({
   },
   keptSource: async (name: string) => faked.sources.get(name) ?? null,
   forgetSource: async (name: string) => void faked.sources.delete(name),
+  forgetOthers: async (named: (string | null)[]) => {
+    for (const name of faked.sources.keys()) if (!named.includes(name)) faked.sources.delete(name)
+  },
 }))
 vi.mock('./settings', () => ({
   toneOf: () => ({ saturation: 1 }),
@@ -137,6 +140,9 @@ test('what names a picture always names its own original, whichever window or fa
   expect([worn().source, faked.sources.has(first)]).toEqual([first, true])
   faked.full = false
   expect(await wallpaper.take(new Blob(['three']), 'light')).toBe(true)
+  expect([faked.sources.has(first), faked.sources.has(worn().source)]).toEqual([true, true])
+  await wallpaper.wake()
+  await settle()
   expect([faked.sources.has(first), faked.sources.has(worn().source)]).toEqual([false, true])
   const theirs = JSON.stringify({ ...worn(), source: 'theirs' })
   localStorage.setItem('orden:wallpaper', theirs)
