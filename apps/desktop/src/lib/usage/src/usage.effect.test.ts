@@ -21,6 +21,11 @@ async function aWindow() {
   const { ApiError } = await import('../../accounts/src/api')
   return { usageChoice, ...tally, ...queue, ApiError }
 }
+const asRelease = () =>
+  vi.doMock('./queue', async (actual) => ({
+    ...(await actual<typeof import('./queue')>()),
+    release: () => 'unstable' as const,
+  }))
 const today = () => dayOf(Date.now())
 const written = () => elapse(2000)
 const kept = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
@@ -180,6 +185,26 @@ describe('the queue', () => {
     expect(MOST_QUEUED).toBe(62)
   })
 })
+test('a minute counts while the window is in front, though a website in it has the keyboard', async () => {
+  let front = true
+  const invoke = (command: string) => Promise.resolve(command === 'window_in_front' && front)
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke, metadata: { currentWindow: { label: 'main' } } })
+  vi.stubGlobal('__TAURI_OS_PLUGIN_INTERNALS__', { platform: 'linux' })
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  vi.resetModules()
+  asRelease()
+  const { workspace } = await import('../../workspace/src/api')
+  const { watchUsage } = await import('../src/api')
+  workspace.panel = 'tree'
+  const stop = await watchUsage(true)
+  await elapse(2 * 60 * 1000 + 5000)
+  front = false
+  await elapse(5 * 60 * 1000)
+  stop()
+  vi.doUnmock('./queue')
+  vi.unstubAllGlobals()
+  expect(kept(DAYS)).toMatchObject({ [today()]: { features: { 'panel-tree': 2 } } })
+})
 describe('which builds send', () => {
   test('only a build made as a release that nothing holds back', async () => {
     const { sendable, release } = await aWindow()
@@ -203,10 +228,7 @@ describe('which builds send', () => {
     expect(localStorage.getItem(QUEUE)).toBeNull()
     vi.stubGlobal('__ORDEN_RELEASE__', 'unstable')
     localStorage.setItem('orden:channel', 'stable')
-    vi.doMock('./queue', async (actual) => ({
-      ...(await actual<typeof import('./queue')>()),
-      release: () => 'unstable' as const,
-    }))
+    asRelease()
     vi.doMock('./system', async (actual) => {
       const real = await actual<typeof import('./system')>()
       return {

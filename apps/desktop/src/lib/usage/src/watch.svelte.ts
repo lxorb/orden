@@ -1,7 +1,17 @@
 import type { Entry } from '@orden/contracts'
 import { dayOf, sizeOf, startupOfMs, usageEventOf, type UsageEvent } from '@orden/sync-core'
 import { account, request } from '../../accounts/src/api'
-import { systemLocale, log, amend, oneAtATime, stored, isMobile, isNative, invoke } from '../../platform/src/api'
+import {
+  systemLocale,
+  log,
+  amend,
+  oneAtATime,
+  stored,
+  isDesktop,
+  isMobile,
+  isNative,
+  invoke,
+} from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Tally, usageChoice } from './choice.svelte'
 import { enqueue, flush, release, sendable } from './queue'
@@ -68,8 +78,10 @@ function roll(): void {
   if (pings.length) amend(USAGE_PINGED, () => today)
 }
 const sendQueued = oneAtATime(() => flush((events) => request('/v1/usage', { body: { events } })))
-function tick(): void {
-  if (document.visibilityState === 'visible' && document.hasFocus()) {
+const inFront = (): Promise<boolean> =>
+  isDesktop ? invoke<boolean>('window_in_front').catch(() => false) : Promise.resolve(document.hasFocus())
+async function tick(): Promise<void> {
+  if (document.visibilityState === 'visible' && (await inFront())) {
     const kind = workspace.active?.kind
     if (kind) spent('tabs', kind)
     if (workspace.panel) spent('features', `panel-${workspace.panel}`)
@@ -97,7 +109,7 @@ export async function watchUsage(sending: boolean): Promise<() => void> {
       roll()
       if (!metered()) void sendQueued()
     })
-  const minutes = setInterval(() => idle(tick), A_MINUTE)
+  const minutes = setInterval(() => idle(() => void tick()), A_MINUTE)
   const first = setTimeout(send, FIRST_SEND)
   const hourly = setInterval(send, AN_HOUR)
   window.addEventListener('online', send)
