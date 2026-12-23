@@ -487,8 +487,8 @@ export const slugify = (text: string): string =>
     .trim()
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s+/g, '-') || 'section'
-const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]/
-const HEADING_LINE = /^[ \t]{0,3}#{1,6}((?:[ \t].*)?)\r?$/
+const HEADING = /^ {0,3}(#{1,6})[ \t]/
+const HEADING_LINE = /^ {0,3}#{1,6}((?:[ \t].*)?)\r?$/
 const CLOSING_HASHES = /[ \t]+#+[ \t]*$/
 export const isHeading = (line: string): boolean => HEADING.test(line)
 export function headingText(written: string): string {
@@ -517,37 +517,15 @@ export interface HeadingRow {
   line: number
   from: number
 }
-const UNDERLINE = /^ {0,3}(=+|-+)[ \t]*\r?$/
-const NOT_PROSE =
-  /^(?: {4}|\t|[ \t]*(?:[>|]|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\r?$))| {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*\r?$)/
 export function headingRows(text: string): HeadingRow[] {
-  const found: HeadingRow[] = []
-  let prose: Row[] | null = []
   const rows = rowsOf(text)
   const hidden = hiddenLines(text, rows)
-  for (const row of rows) {
-    if (row.code || row.matter || hidden.has(row.line)) {
-      prose = []
-      continue
-    }
-    const atx = HEADING.exec(row.text)
-    const under = UNDERLINE.exec(row.text)
-    const first = prose?.[0]
-    if (atx) {
-      const level = atx[1]?.length ?? 1
-      found.push({ level, text: headingText(row.text), line: row.line, from: row.from })
-    } else if (under && prose && first) {
-      const words = prose.map((one) => one.text.trim()).join(' ')
-      const level = under[1]?.startsWith('=') ? 1 : 2
-      found.push({ level, text: words, line: first.line, from: first.from })
-    } else if (row.text.trim() !== '') {
-      if (prose === null || NOT_PROSE.test(row.text)) prose = null
-      else prose.push(row)
-      continue
-    }
-    prose = []
-  }
-  return found
+  const held = heldBlocks(rows)
+  return rows.flatMap((row) => {
+    const skipped = row.code || row.matter || hidden.has(row.line) || held.has(row.line)
+    const mark = skipped ? undefined : HEADING.exec(row.text)?.[1]
+    return mark ? [{ level: mark.length, text: headingText(row.text), line: row.line, from: row.from }] : []
+  })
 }
 export const headingsOf = (text: string): string[] => headingRows(text).map((one) => one.text)
 export function sectionOf(source: string, link: Pick<Wikilink, 'heading' | 'block'>): string | null {

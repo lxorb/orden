@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { linearly } from '../../../scripts/growth'
+import headingTable from './heading-table.json'
 import { renderMarkdown } from './index'
 import {
   blocksOf,
@@ -10,7 +11,7 @@ import {
   findLinks,
   foldName,
   formatWikilink,
-  headingsOf,
+  headingRows,
   isAudioTarget,
   isCanvasTarget,
   isImageTarget,
@@ -269,15 +270,15 @@ describe('a markdown target', () => {
   })
 })
 describe('the part of a note a link points into', () => {
-  test.each([
-    ['# One\n\ntext\n\n## Two ##\n', ['One', 'Two']],
-    ['## ##\n', ['']],
-    ['# C# and F#\n', ['C# and F#']],
-    ['---\n# my comment\ntitle: x\n---\n# Real\n', ['Real']],
-    ['```\n# Not one\n```\n- a\n  ```\n  # Not one\n  ```\n\n# One\r\n', ['One']],
-    ['a\r\n#\r\nb\r\n#\u00a0Title\n', []],
-  ])('the headings of %j', (note, wanted) => {
-    expect(headingsOf(note)).toEqual(wanted)
+  test.each(headingTable as [string, [string, number][]][])(
+    'the headings of %j are %j, and the page draws them',
+    (note, rows) => {
+      expect(headingRows(note).map((one) => [one.text, one.line])).toEqual(rows)
+      expect(renderMarkdown(note).match(/<h\d/g) ?? []).toHaveLength(rows.length)
+    },
+  )
+  test('a hash with no space after it, or a space of another kind, opens no heading', () => {
+    expect(headingRows('a\r\n#\r\nb\r\n#\u00a0Title\n')).toEqual([])
   })
   test.each([
     ['# One\n\nfirst\n\n# Two\n\nsecond\n', 'Two', '# Two\n\nsecond'],

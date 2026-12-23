@@ -1,11 +1,12 @@
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs::Metadata;
 use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
-use crate::code_blocks::{code_spans, thematic_break, CodeBlocks, CodeLine};
+use crate::code_blocks::{code_spans, CodeBlocks, CodeLine};
 use crate::tags::tags_in;
 use crate::tasks::task_at;
 use crate::{front_matter, written, Written};
@@ -364,8 +365,8 @@ fn prose(body: &str, words_from: usize) -> Prose {
     let mut tasks: Vec<Task> = Vec::new();
     let mut section: Vec<(usize, String)> = Vec::new();
     let mut open: Vec<Open> = Vec::new();
-    let mut paragraph = Paragraph::default();
     let held = held_lines(body, words_from);
+    let hidden = hidden_lines(body, words_from);
     let mut group: Vec<(usize, &str)> = Vec::new();
     prose_lines(body, words_from, |index, line, fence_name| {
         let joins = fence_name.is_none()
@@ -391,7 +392,8 @@ fn prose(body: &str, words_from: usize) -> Prose {
             }
             return;
         }
-        if let Some((level, text)) = paragraph.heading(index, line) {
+        let drawn = !held.contains(&index) && !hidden.contains(&index);
+        if let Some((level, text)) = heading_of(line).filter(|_| drawn) {
             while section.last().is_some_and(|(above, _)| *above >= level) {
                 section.pop();
             }
@@ -458,61 +460,74 @@ fn says_nothing(body: &str, name: &str) -> bool {
     heading_of(first).is_some_and(|(_, words)| !name.is_empty() && loose(&words) == name)
 }
 fn heading_of(line: &str) -> Option<(usize, String)> {
-    static HEADING: Written = Written::new(|| written(r"^ {0,3}(#{1,6})([ \t].*)$"));
+    static HEADING: Written = Written::new(|| written(r"^ {0,3}(#{1,6})[ \t]"));
     static CLOSING: Written = Written::new(|| written(r"[ \t]#+[ \t]*$"));
-    let found = HEADING.captures(line)?;
-    Some((found[1].len(), CLOSING.replace(&found[2], "").trim().to_string()))
+    let level = HEADING.captures(line)?[1].len();
+    let shown = without_hidden(line, &mut None);
+    let words = BLOCK_ID.replace(shown.trim_start().trim_start_matches('#'), "");
+    Some((level, CLOSING.replace(&words, "").trim().to_string()))
 }
-#[derive(Default)]
-struct Paragraph {
-    words: String,
-    last: Option<usize>,
-    blocked: bool,
-}
-impl Paragraph {
-    fn heading(&mut self, index: usize, line: &str) -> Option<(usize, String)> {
-        let follows = self.last.is_some_and(|last| last + 1 == index);
-        if !follows {
-            self.words.clear();
-            self.blocked = false;
+fn without_hidden(line: &str, inside: &mut Option<&'static str>) -> String {
+    static NEXT: Written = Written::new(|| written(r"\\.|`+|<!--|%%"));
+    let mut shown = String::new();
+    let mut rest = line;
+    loop {
+        if let Some(close) = *inside {
+            let Some((_, after)) = rest.split_once(close) else {
+                return shown;
+            };
+            *inside = None;
+            rest = after;
         }
-        self.last = Some(index);
-        let found = heading_of(line).or_else(|| {
-            underline_level(line)
-                .filter(|_| !self.words.is_empty())
-                .map(|level| (level, self.words.clone()))
-        });
-        let words = line.trim();
-        if found.is_some() || words.is_empty() {
-            self.words.clear();
-            self.blocked = false;
-        } else if self.blocked || not_prose(line) {
-            self.words.clear();
-            self.blocked = true;
-        } else {
-            if !self.words.is_empty() {
-                self.words.push(' ');
+        let Some(next) = NEXT.find(rest) else {
+            return shown + rest;
+        };
+        let mark = next.as_str();
+        let (before, after) = rest.split_once(mark).unwrap_or_default();
+        shown.push_str(before);
+        rest = after;
+        match mark {
+            "<!--" => *inside = Some("-->"),
+            "%%" => *inside = Some("%%"),
+            _ => {
+                let (code, words) =
+                    after.split_at_checked(code_end(mark, after)).unwrap_or_default();
+                shown.extend([mark, code]);
+                rest = words;
             }
-            self.words.push_str(words);
         }
-        found
     }
+}
+fn code_end(mark: &str, after: &str) -> usize {
+    static TICKS: Written = Written::new(|| written("`+"));
+    TICKS.find_iter(after).find(|one| one.as_str() == mark).map_or(0, |one| one.end())
+}
+fn hidden_lines(body: &str, words_from: usize) -> HashSet<usize> {
+    let mut hidden = HashSet::new();
+    if !body.contains("<!--") && !body.contains("%%") {
+        return hidden;
+    }
+    let mut code = CodeBlocks::default();
+    let mut inside = None;
+    for (index, line) in body.lines().enumerate().skip(words_from) {
+        let started = inside.is_some();
+        if code.line(line) != CodeLine::Words && !started {
+            continue;
+        }
+        let shown = without_hidden(line, &mut inside);
+        if started || (shown.trim().is_empty() && !line.trim().is_empty()) {
+            hidden.insert(index);
+        }
+    }
+    hidden
 }
 fn opens_base(line: &str) -> bool {
     static BASE: Written = Written::new(|| written(r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*base(?:\s|$)"));
     BASE.is_match(line)
 }
-fn underline_level(line: &str) -> Option<usize> {
-    static UNDERLINE: Written = Written::new(|| written(r"^ {0,3}(?:(=+)|-+)[ \t]*$"));
-    UNDERLINE.captures(line).map(|found| if found.get(1).is_some() { 1 } else { 2 })
-}
-fn not_prose(line: &str) -> bool {
-    static OTHER: Written = Written::new(|| written(r"^(?:    |\t|[ \t]*[>|])"));
-    OTHER.is_match(line) || is_list_item(line) || thematic_break(line.trim_start())
-}
+static BLOCK_ID: Written = Written::new(|| written(r"(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$"));
 fn block_id_of(line: &str) -> Option<String> {
-    static ID: Written = Written::new(|| written(r"(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$"));
-    Some(ID.captures(line)?[1].to_string())
+    Some(BLOCK_ID.captures(line)?[1].to_string())
 }
 fn without_code(text: &str) -> String {
     let part = |span: Range<usize>| text.get(span).unwrap_or_default();
@@ -673,14 +688,14 @@ fn maths_end(letters: &[char], at: usize) -> Option<usize> {
         && !letters.get(close + 1).is_some_and(char::is_ascii_digit);
     fits.then_some(close + 1)
 }
-fn held_lines(body: &str, words_from: usize) -> std::collections::HashSet<usize> {
+fn held_lines(body: &str, words_from: usize) -> HashSet<usize> {
     let mut rows: Vec<(usize, &str)> = Vec::new();
     prose_lines(body, words_from, |index, line, fence_name| {
         if index >= words_from && fence_name.is_none() {
             rows.push((index, line));
         }
     });
-    let mut held = std::collections::HashSet::new();
+    let mut held = HashSet::new();
     let mut missing: Vec<String> = Vec::new();
     let mut at = 0;
     while let Some((_, line)) = rows.get(at) {
@@ -906,9 +921,8 @@ fn decode(target: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        block_id_of, canvas_note, decode, favicon_of, heading_of, note_at, note_tags, prose,
-        shortcut_note, stamp_of, without_code, words_stamped, Link, LONGEST_DESCRIPTION,
-        LONGEST_TASK,
+        block_id_of, canvas_note, decode, favicon_of, note_at, note_tags, prose, shortcut_note,
+        stamp_of, without_code, words_stamped, Link, LONGEST_DESCRIPTION, LONGEST_TASK,
     };
     use crate::front_matter::{self, Block};
     use crate::fuzzy::Fuzzy;
@@ -1290,24 +1304,15 @@ mod tests {
         assert_eq!(links[0].text, "second [[Note]] third");
     }
     #[test]
-    fn finds_the_headings_and_nothing_else() {
-        assert_eq!(headings_in("# One\ntext\n## Two ##"), vec!["One", "Two"]);
-        assert_eq!(headings_in("#notatag\n####### too many"), Vec::<String>::new());
-        assert_eq!(headings_in("```\n# In code\n```"), Vec::<String>::new());
-    }
-    #[test]
-    fn a_hash_that_ends_a_heading_word_stays_in_the_heading() {
-        assert_eq!(heading_of("# C#"), Some((1, "C#".to_string())));
-        assert_eq!(heading_of("## Notes on F#"), Some((2, "Notes on F#".to_string())));
-        assert_eq!(heading_of("## Closed ##"), Some((2, "Closed".to_string())));
-        assert_eq!(heading_of("# #"), Some((1, String::new())));
-    }
-    #[test]
-    fn a_comment_in_the_front_matter_is_no_heading() {
-        let read = note_at("A.md".to_string(), "---\n# my comment\ntitle: x\n---\n# Real\n");
-        assert_eq!(read.headings, vec!["Real".to_string()]);
-        assert_eq!(heading_of("   # Three"), Some((1, "Three".to_string())));
-        assert_eq!(heading_of("    # Four"), None);
+    fn the_headings_of_a_note_are_the_table_both_sides_read() {
+        let table: Vec<(String, Vec<(String, usize)>)> = serde_json::from_str(include_str!(
+            "../../../../../../packages/markdown/src/heading-table.json"
+        ))
+        .expect("the table parses");
+        for (note, rows) in table {
+            let wanted: Vec<String> = rows.into_iter().map(|(text, _)| text).collect();
+            assert_eq!(note_at("Note.md".to_string(), &note).headings, wanted, "{note:?}");
+        }
     }
     #[test]
     fn a_shortcut_to_an_address_that_is_not_a_web_page_points_nowhere() {
@@ -1351,21 +1356,6 @@ mod tests {
         assert!(holds("> ~~~~ base\n> views: []\n> ~~~~\n"));
         assert!(!holds("# Dash\n\n```baseball\n```\n"));
         assert!(!holds("# Dash\n\nbase\n"));
-    }
-    #[test]
-    fn a_heading_underlined_with_equals_or_dashes_is_a_heading_too() {
-        let body = "---\ntitle: x\n---\n\nIntro\n=====\n\n- [ ] first\n\nPlan for\nthe week\n--------\n\n- [ ] second\n\n## Done ##\n\n- [ ] third\n\ntext\n\n---\n\n- item\n---\n\n> quoted\nlazy\n===\n\n```\nCode\n===\n```\n";
-        let read = prose(body, 3);
-        assert_eq!(read.headings, ["Intro", "Plan for the week", "Done"]);
-        let sections: Vec<Vec<String>> = read.tasks.iter().map(|one| one.section.clone()).collect();
-        assert_eq!(
-            sections,
-            [
-                vec!["Intro".to_string()],
-                vec!["Intro".to_string(), "Plan for the week".to_string()],
-                vec!["Intro".to_string(), "Done".to_string()],
-            ]
-        );
     }
     #[test]
     fn a_block_name_ends_a_line_and_starts_a_word() {

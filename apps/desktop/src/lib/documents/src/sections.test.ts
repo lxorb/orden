@@ -66,10 +66,6 @@ describe('moving one', () => {
     expect(moved(note, 1, 0)).toBe('# Two\nsecond\n\n# One\nfirst')
     expect(moved(note, 0, 1)).toBe('# Two\nsecond\n\n# One\nfirst')
   })
-  test('so an underlined heading is not taken into the words it lands behind', () => {
-    const out = moved('One\n===\nfirst\n\n# Two\nsecond', 0, 1) ?? ''
-    expect(scanHeadings(out).map((one) => one.text)).toEqual(['Two', 'One'])
-  })
   test('as two edits, so nothing outside them is rewritten', () => {
     const headings = scanHeadings(NOTE)
     const made = moveSection(NOTE, headings, 0, 2)

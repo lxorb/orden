@@ -1,0 +1,41 @@
+[
+  [
+    "# One\ntext\n## Two ##\n",
+    [
+      ["One", 0],
+      ["Two", 2]
+    ]
+  ],
+  ["#notatag\n####### too many\n", []],
+  [
+    "# C#\n## Notes on F#\n# #\n",
+    [
+      ["C#", 0],
+      ["Notes on F#", 1],
+      ["", 2]
+    ]
+  ],
+  ["   # Three\n    # Four\n", [["Three", 0]]],
+  ["words\n\t# not one\n", []],
+  ["Intro\n=====\n\nPlan for\nthe week\n---\n\n# Done ##\n", [["Done", 7]]],
+  ["```\n# In code\n```\n# Out\n", [["Out", 3]]],
+  ["- a\n  ```\n  # In code\n  ```\n\n# Out\r\n", [["Out", 5]]],
+  ["> ```\n> # x\n# Out\n", [["Out", 2]]],
+  ["---\n# a comment\ntitle: x\n---\n# Real ^idea\n", [["Real", 4]]],
+  ["---\r\ntitle: x\r\n---\r\n# Real ## ^idea\r\n", [["Real", 3]]],
+  ["%%\n# Hidden\n%%\n# Shown\n", [["Shown", 3]]],
+  ["a %% b\n# Hidden\nc %% d\n# Shown\n", [["Shown", 3]]],
+  ["<!--\n# Hidden\n-->\n# Shown\n", [["Shown", 3]]],
+  ["a <!-- b\n# Hidden\nc --> d\n# Shown\n", [["Shown", 3]]],
+  ["# A %%said%% word <!-- too -->\n", [["A  word", 0]]],
+  [
+    "# A `%%` word \\%% too\n# B %% open\n# Hidden\n",
+    [
+      ["A `%%` word \\%% too", 0],
+      ["B", 1]
+    ]
+  ],
+  ["```\n%%\n```\n# Shown\n", [["Shown", 3]]],
+  ["<pre>\n# In a block\n</pre>\n# Out\n", [["Out", 3]]],
+  ["$$\n# In maths\n$$\n# Out\n", [["Out", 3]]]
+]
