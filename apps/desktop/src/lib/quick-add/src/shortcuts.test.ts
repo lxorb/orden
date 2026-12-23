@@ -62,7 +62,7 @@ vi.mock('../../web-backend/src/api', async (importOriginal) => ({
         : null,
     ),
 }))
-const { takeAdded, tasksSince, TAKEN } = await import('./shortcuts')
+const { takeAdded, TAKEN } = await import('./shortcuts')
 const added: string[] = []
 const add = (text: string) => {
   added.push(text)
@@ -142,7 +142,15 @@ describe('a task an older build wrote into the folder a space was moved out of',
     expect(await takeAdded(add)).toBe(0)
     expect(added).toEqual([])
   })
-  test('counts a line written twice as two', () => {
-    expect(tasksSince('- [ ] a\n', '- [ ] a\n- [ ] a\n* [ ] b\nnot a task\n')).toEqual(['a', 'b'])
+  test('is not added again where the one after it could not be, and one written twice is two', async () => {
+    disk.left = OLD
+    disk.kept.set('.Inbox.md', '- [ ] a\n')
+    disk.notes.set(OLD, '- [ ] a\n- [ ] a\n* [ ] b\nnot a task\n- [ ] c\n')
+    let room = 2
+    const fills = (text: string) => (room-- > 0 ? add(text) : Promise.resolve(false))
+    expect(await takeAdded(fills)).toBe(2)
+    expect(await takeAdded(add)).toBe(1)
+    expect(await takeAdded(add)).toBe(0)
+    expect(added).toEqual(['a', 'b', 'c'])
   })
 })
