@@ -11,6 +11,8 @@ export type Status =
   | { failed: string; gone?: true }
   | { held: string; taken: boolean }
   | { press: 'Reconnect' | 'Restart' }
+type At =
+  { is: 'waiting' } | { is: 'here' } | { is: 'held'; holder: Holder } | { is: 'failed'; words: string; gone: boolean }
 interface Clock {
   after(ms: number, run: () => void): () => void
 }
@@ -35,58 +37,57 @@ function downWords(reason: DownReason | undefined): string {
   return (refused ? refusalWords(reason) : null) ?? 'Your machine could not start'
 }
 export class Arrival {
-  failure = $state<string | null>(null)
-  gone = $state(false)
-  holder = $state.raw<Holder | null>(null)
+  private at = $state.raw<At>({ is: 'waiting' })
   private linked = $state(false)
   private state = $state<Machine | null>(null)
   private booted = $state(false)
-  private relinking = $state(false)
-  private here = false
+  private link = $state<'up' | 'down' | 'starting'>('up')
   private giveUp: (() => void) | null = null
   constructor(private readonly clock: Clock = timers) {}
+  get here(): boolean {
+    return this.at.is === 'here'
+  }
+  get holder(): Holder | null {
+    return this.at.is === 'held' ? this.at.holder : null
+  }
+  get failure(): string | null {
+    return this.at.is === 'failed' ? this.at.words : null
+  }
+  get gone(): boolean {
+    return this.at.is === 'failed' && this.at.gone
+  }
+  get relinking(): boolean {
+    return this.link !== 'up'
+  }
   get status(): Status {
-    if (this.holder !== null) return { held: heldLine(this.holder), taken: this.holder.taken }
-    if (this.failure !== null) return this.gone ? { failed: this.failure, gone: true } : { failed: this.failure }
-    if (this.relinking) return { waiting: 'connecting' }
+    if (this.at.is === 'held') return { held: heldLine(this.at.holder), taken: this.at.holder.taken }
+    if (this.at.is === 'failed') return this.at.gone ? { failed: this.at.words, gone: true } : { failed: this.at.words }
+    if (this.link === 'down') return { waiting: 'connecting' }
     if (this.linked && this.state === 'starting') return { waiting: 'starting' }
     if (this.linked && this.booted) return { waiting: 'restoring' }
     return { waiting: 'connecting' }
   }
   begin(): void {
-    this.failure = null
-    this.gone = false
     this.linked = false
     this.state = null
-    this.booted = false
-    this.relinking = false
-    this.here = false
-    this.holder = null
-    this.wait()
+    this.link = 'up'
+    this.lost()
   }
   held(holder: Holder): void {
     this.stop()
-    this.here = false
-    this.failure = null
-    this.gone = false
-    this.holder = holder
+    this.at = { is: 'held', holder }
   }
   unheld(): void {
-    if (this.holder === null) return
-    this.holder = null
-    this.wait()
+    if (this.at.is === 'held') this.wait()
   }
-  relink(down: boolean): void {
-    this.relinking = down
+  relink(link: 'up' | 'down' | 'starting'): void {
+    this.link = link
     this.heard()
   }
   linkedNow(open: boolean): void {
     this.linked = open
-    if (!open) {
-      this.here = false
-      this.holder = null
-    }
-    this.heard()
+    if (!open && this.at.is !== 'failed') this.wait()
+    else this.heard()
   }
   machine(state: Machine, reason?: DownReason): void {
     this.state = state
@@ -99,27 +100,20 @@ export class Arrival {
     this.heard()
   }
   lost(): void {
-    this.here = false
     this.booted = false
-    this.failure = null
-    this.gone = false
     this.wait()
   }
   fail(words: string, gone = false): void {
     this.stop()
-    this.failure = words || (refusalWords('other') ?? '')
-    this.gone = gone
+    this.at = { is: 'failed', words: words || (refusalWords('other') ?? ''), gone }
   }
   heard(): void {
-    if (!this.here && this.failure === null && this.holder === null) this.wait()
+    if (this.at.is === 'waiting') this.wait()
   }
   arrived(): void {
-    this.here = true
-    this.booted = false
     this.stop()
-    this.failure = null
-    this.gone = false
-    this.holder = null
+    this.booted = false
+    this.at = { is: 'here' }
   }
   stop(): void {
     this.giveUp?.()
@@ -127,10 +121,10 @@ export class Arrival {
   }
   private wait(): void {
     this.stop()
-    const patience = this.booted ? BOOT_PATIENCE : PATIENCE
-    this.giveUp = this.clock.after(patience, () => {
+    if (this.at.is !== 'waiting') this.at = { is: 'waiting' }
+    this.giveUp = this.clock.after(this.booted ? BOOT_PATIENCE : PATIENCE, () => {
       this.giveUp = null
-      this.fail(refusalWords('other') ?? '')
+      this.fail('')
     })
   }
 }

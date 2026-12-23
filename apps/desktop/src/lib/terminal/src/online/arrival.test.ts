@@ -167,6 +167,13 @@ describe('an online terminal another device holds (issue 1055)', () => {
     arrival.arrived()
     expect(arrival.holder).toBeNull()
   })
+  test('gone while it is held is said, rather than who held it', () => {
+    const { arrival } = arriving()
+    arrival.held({ by: 'Laptop', since: 1, taken: false })
+    arrival.fail('This terminal is gone', true)
+    expect(arrival.status).toEqual({ failed: 'This terminal is gone', gone: true })
+    expect(arrival.holder).toBeNull()
+  })
   test('a device with no name is another device, and a drop forgets who held it', () => {
     const { arrival } = arriving()
     arrival.held({ by: '', since: 1, taken: true })

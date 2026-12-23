@@ -143,12 +143,10 @@ class Session {
   private readonly notes: string[] = []
   private mayType = $state(true)
   private applying = false
-  private relinking = $state(false)
   private relinkSlow: ReturnType<typeof setTimeout> | undefined
   private stillHeld = false
   private tries = 0
   private retrying: ReturnType<typeof setTimeout> | undefined
-  live = $state(true)
   machine = $state<Machine | null>(null)
   readonly arrival = new Arrival()
   resumable = $state<string | null>(null)
@@ -204,6 +202,9 @@ class Session {
   private get closed(): boolean {
     return this.shell.is === 'closed'
   }
+  get live(): boolean {
+    return !this.online || this.arrival.here
+  }
   get offline(): boolean {
     return this.shell.is === 'away'
   }
@@ -230,7 +231,6 @@ class Session {
   found = $state({ count: 0, at: -1 })
   constructor(readonly tab: Tab) {
     this.online = isOnlineTab(tab)
-    this.live = !this.online
     this.host.className = 'orden-terminal'
     const conpty = windowsPty()
     this.term = new Terminal({
@@ -614,7 +614,7 @@ class Session {
       }
     }
     if (this.arrival.failure !== null) return { why: this.arrival.failure, lasting: true }
-    if (this.offline || !this.live || this.relinking) {
+    if (this.offline || !this.live || this.arrival.relinking) {
       return { why: 'it is not connected to its machine', lasting: false }
     }
     if (this.ended) return { why: 'its shell ended', lasting: false }
@@ -908,7 +908,7 @@ class Session {
     } else if ('machine' in what) {
       this.machine = what.machine
       if (this.online) {
-        if (what.machine === 'starting' && this.live) this.linkDown(true)
+        if (what.machine === 'starting' && this.live) this.linkDown('starting')
         else {
           if (what.machine !== 'starting') this.linkUp()
           this.arrival.machine(what.machine, what.reason)
@@ -917,56 +917,44 @@ class Session {
       this.named()
     } else if ('link' in what) {
       if (what.link) this.linkUp()
-      else this.linkDown(false)
+      else this.linkDown('down')
     } else if ('connected' in what) {
       this.arrival.linkedNow(what.connected)
       if (what.connected && this.screened) this.landed()
-      else this.live = false
     } else if ('typing' in what) this.mayType = what.typing
     else if ('writer' in what) this.writer = what.writer
     else if ('held' in what) {
-      if (what.held) {
-        this.live = false
-        this.arrival.held(what.held)
-      } else this.arrival.unheld()
+      if (what.held) this.arrival.held(what.held)
+      else this.arrival.unheld()
     } else if ('note' in what) {
       if (this.live) this.say(what.note)
       else this.notes.push(what.note)
     } else if (this.online && (!this.live || what.gone === true)) {
-      this.live = false
       this.arrival.fail(what.refused, what.gone === true)
     } else {
       this.say(what.refused)
       this.wait()
     }
   }
-  private linkDown(starting: boolean) {
-    this.relinking = true
-    if (!this.live) {
-      if (starting) this.arrival.machine('starting')
-      else this.arrival.relink(true)
-      return
-    }
+  private linkDown(link: 'down' | 'starting') {
+    this.arrival.relink(link)
+    if (!this.live) return
     clearTimeout(this.relinkSlow)
     this.relinkSlow = setTimeout(() => {
-      if (!this.relinking || !this.live) return
-      this.live = false
+      if (!this.arrival.relinking || !this.live) return
       this.arrival.lost()
-      if (starting) this.arrival.machine('starting')
-      else this.arrival.relink(true)
+      if (link === 'starting') this.arrival.machine('starting')
     }, RELINK_GRACE)
   }
   private linkUp() {
     clearTimeout(this.relinkSlow)
-    this.arrival.relink(false)
-    if (!this.relinking) return
-    this.relinking = false
-    void this.send()
+    const { relinking } = this.arrival
+    this.arrival.relink('up')
+    if (relinking) void this.send()
   }
   private landed() {
     this.linkUp()
     this.screened = true
-    this.live = true
     this.arrival.arrived()
     for (const note of this.notes.splice(0)) this.say(note)
   }
@@ -1145,7 +1133,7 @@ class Session {
     this.sending = true
     let seen: unknown
     while (seen !== this.spawning) await (seen = this.spawning)
-    while (this.outgoing.length && this.source && !this.relinking) {
+    while (this.outgoing.length && this.source && !this.arrival.relinking) {
       const binary = this.outgoing[0]?.binary ?? false
       let end = 1
       while (this.outgoing[end]?.binary === binary) end++
@@ -1155,7 +1143,7 @@ class Session {
         .join('')
       await this.source.write(data, binary)
     }
-    if (!this.relinking) this.outgoing = []
+    if (!this.arrival.relinking) this.outgoing = []
     this.sending = false
   }
   private sized(cols: number, rows: number) {
