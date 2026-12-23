@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { providePort } from '@orden/contracts'
 import { rootIdentity } from '../../platform/src/api'
+import { keptOf, noneKept, removes } from '../test/early-acts'
 import { firstPass, freshDevice, mirrorsFrom, restarted, type V1Space } from '../test/sim-device'
 import { watchFolders } from './api'
 
@@ -244,7 +245,9 @@ describe('a first pass over what v1 knew', () => {
     for (const [index, name] of names.entries()) {
       notes[name] = { id: `n${String(index)}`, version: 1, hash: await core.world.digest(words(name)) }
     }
-    const run = () => firstPass(core, made.here.space(), { cursor: 100, notes, ...v1 })
+    await noneKept(made.here)
+    const known = { cursor: 100, notes, ...v1 }
+    const run = () => firstPass(core, made.here.space(), known, new Map(), keptOf(made.here))
     return { ...made, notes, run }
   }
   test('reads no feed while the root is not the one v1 saw, empty or with a folder in it', async () => {
@@ -266,11 +269,11 @@ describe('a first pass over what v1 knew', () => {
   })
   test('sends what a person deleted under v1 or before the pass, and nothing else that is missing', async () => {
     const all = ['A.md', 'B.md', 'Kept.md', 'Stays.md']
-    const { engine, driveOf, mount, run, names, pass, notes, root, disk } = await moving(all)
+    const { here, driveOf, mount, run, names, pass, notes } = await moving(all)
     mount(driveOf('copy', ['B.md', 'Kept.md', 'Other.md']))
     const { 'A.md': first } = notes
     if (first) notes['A.md'] = { ...first, removed: true }
-    await engine.removing(`${root}/B.md`, () => disk.remove(`${root}/B.md`))
+    await removes(here, 'B.md')
     expect(await run()).toBe(true)
     await pass()
     expect(await names()).toEqual(['Kept.md', 'Other.md', 'Stays.md'])
@@ -294,15 +297,16 @@ test('a folder a person deleted before the first pass goes with its notes, whate
   }
   for (let round = 0; round < 3; round += 1) await other.engine.pass('sim')
   const here = await freshDevice(account, 'here', { 'Other.md': words('Other.md') })
-  const { root } = here.space().row
-  await here.engine.removing(`${root}/Trip`, () => Promise.resolve())
+  await noneKept(here)
+  await removes(here, 'Trip', () => Promise.resolve())
   const notes: Record<string, V1Space['notes'][string]> = {}
   for (const { id, kind, name } of (await account.view()).entries) {
     if (kind === 'folder' || name === 'Stays.md') continue
     const hash = await here.engine.core.world.digest(words(`Trip/${name}`))
     notes[`Trip/${name}`] = { id, version: 1, hash }
   }
-  expect(await firstPass(here.engine.core, here.space(), { cursor: 100, notes })).toBe(true)
+  const v1 = { cursor: 100, notes }
+  expect(await firstPass(here.engine.core, here.space(), v1, new Map(), keptOf(here))).toBe(true)
   for (let round = 0; round < 3; round += 1) await here.engine.pass('sim')
   expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Other.md', 'Stays.md'])
 })

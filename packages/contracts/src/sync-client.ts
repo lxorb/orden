@@ -91,6 +91,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   readonly openPaths: ReadonlySet<string>
   entryAt(path: string): Entry | null
   rootHolding(path: string | null): string | null
+  listedSpaceAt(root: string): Promise<string | null>
   locked(path: string): boolean
   copied(from: string, to: string, root: string | null, into: string | null): void
   open(path: string): Promise<unknown>
@@ -109,7 +110,6 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   revived(path: string, back: string): void
   undoneMoved(from: string, to: string): Promise<unknown>
   holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T>
-  doneBy(doer: SyncFileDoer): () => void
   placeBy(positioned: SyncPositioned): () => void
   placesFrom(root: string): void
   repositioned(): void

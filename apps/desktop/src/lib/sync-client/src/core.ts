@@ -46,12 +46,8 @@ import {
   binnedKey,
   binnedOf,
   carriedKey,
-  earlyKey,
-  earlyOf,
-  earlyRow,
   firstKey,
   firstOf,
-  type Early,
 } from './records'
 import {
   clear,
@@ -122,7 +118,6 @@ export class Core {
   private readonly sent = new Map<string, readonly string[]>()
   readonly wants = new Map<string, Wants>()
   readonly firsts = new Set<string>()
-  readonly early = new Map<string, ReadonlyMap<string, Early>>()
   readonly by = new Map<string, string>()
   readonly mine = new Set<string>()
   readonly carried = new Set<string>()
@@ -194,8 +189,6 @@ export class Core {
       if (binned) core.binned.set(binned.id, binned.numbers)
       const first = firstOf(row)
       if (first !== null) core.firsts.add(first)
-      const early = earlyOf(row)
-      if (early) core.early.set(early.space, early.early)
       if (row.key.startsWith(GEN)) {
         core.generations.set(row.key.slice(GEN.length), Number(row.value) || 0)
       }
@@ -344,31 +337,20 @@ export class Core {
     this.wants.get(spaceId)?.clear()
     this.spaces.delete(spaceId)
     this.wants.delete(spaceId)
-    this.early.delete(spaceId)
     for (const table of ['entries', 'outbox'] as const) this.owed(`${table} of ${spaceId}`, () => clear(table, spaceId))
     this.owe('spaces', spaceId)
-    for (const key of [orderKey, goneKey, unsureKey, keepKey, rootKey, earlyKey]) this.owe('meta', key(spaceId))
+    for (const key of [orderKey, goneKey, unsureKey, keepKey, rootKey]) this.owe('meta', key(spaceId))
   }
   startOver(spaceId: string): void {
     const row = this.spaces.get(spaceId)?.row
     if (!row) return
-    const early = this.early.get(spaceId)
     this.forgetSpace(spaceId)
     this.addSpace(spaceId, row.root, row.role)
-    if (early) this.goes(spaceId, () => early)
   }
   firstDone(spaceId: string): void {
     this.firsts.add(spaceId)
-    this.early.delete(spaceId)
     this.owe('meta', firstKey(spaceId), () => ({ key: firstKey(spaceId), value: 1 }))
-    this.owe('meta', earlyKey(spaceId))
     this.owe('meta', carriedKey(this.spaces.get(spaceId)?.row.root ?? ''))
-  }
-  goes(spaceId: string, next: (was: Map<string, Early>) => ReadonlyMap<string, Early>): void {
-    if (this.firsts.has(spaceId) || !this.spaces.has(spaceId)) return
-    const early = next(new Map(this.early.get(spaceId)))
-    this.early.set(spaceId, early)
-    this.owe('meta', earlyKey(spaceId), () => earlyRow(spaceId, early))
   }
   rootSeen(space: SpaceState, { rootId, left }: RootMark): void {
     Object.assign(space, { rootId, left })
@@ -487,6 +469,10 @@ export class Core {
     if (sent.length) this.sent.set(id, sent)
     else if (!this.sent.delete(id)) return
     this.owe('meta', sentKey(id), () => (sent.length ? sentRow(id, sent) : null))
+  }
+  handOn(normed: string): boolean {
+    const folded = (one: string) => (this.world.foldsCase ? one.toLowerCase() : one)
+    return this.handPaths.some((one) => `${folded(normed)}/`.startsWith(`${folded(one)}/`))
   }
   forget(id: string): void {
     this.closed(id)

@@ -8,6 +8,7 @@ import {
   nameOf,
   pathKey,
   samePath,
+  within,
   oneWriteAt,
   type Said,
   windows,
@@ -61,6 +62,7 @@ import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
 import { forgetMadeDeviceId, hubDeviceOf, madeDeviceId } from './made-device'
 import { changesDone, changing } from './changing'
+import { actOf, doing, earlyOf, earlyOver } from './early'
 import { owedSync, type Owing, takeOwed } from './owed'
 import { DeviceNames } from './device-names'
 import { placesOf } from './placing'
@@ -443,7 +445,6 @@ class Runner {
     this.carriedFrom = null
     if (from !== null) carriedKept(engine.core, carried, from)
     await engine.core.commit()
-    this.stops.push(workspace().doneBy(this.doer))
     if (!isDesktop()) this.stops.push(this.hearsWrites())
     if (isDesktop()) await this.watch(engine)
     this.kick()
@@ -790,12 +791,16 @@ class Runner {
           } else if (!(await this.firstDone(engine, id))) {
             const v1 = await wholeV1(space.row.root, this.accountId ? (v1Spaces(this.accountId).get(id) ?? null) : null)
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried), space))) {
+            const listed = () => workspace().listedSpaceAt(engine.core.spaces.get(id)?.row.root ?? '')
+            const early = async () => earlyOf(await listed())
+            if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried, early), space))) {
               offline = true
               engine.core.startOver(id)
               await engine.core.commit()
               return
             }
+            await earlyOver([await listed()])
+            this.sayRows()
             this.watched?.follow()
             this.watched?.caughtUp(id)
           }
@@ -891,6 +896,7 @@ class Runner {
     if (!signIn.stands()) return
     this.reconciledAt = Date.now()
     const core = engine.core
+    const paired = new Set(core.spaces.keys())
     const pairing: SyncPairing = {
       pairs: () =>
         [...core.spaces.values()].map((space) => ({
@@ -921,14 +927,15 @@ class Runner {
       },
     }
     if (this.accountId) {
-      const paired = pairing.pairs()
       const local = workspace().spaces.map((space) => space.root)
       const remote = account.spaces.map((space) => ({ id: space.id, role: space.role }))
-      for (const one of pairsFromV1(stored(MIRRORS_KEY), this.accountId, local, remote, paired)) {
+      for (const one of pairsFromV1(stored(MIRRORS_KEY), this.accountId, local, remote, pairing.pairs())) {
         core.addSpace(one.spaceId, one.root, one.role)
       }
     }
     await spacePairing().pairSpaces(signIn, pairing)
+    const met = [...core.spaces.values()].filter(({ id }) => !paired.has(id))
+    await earlyOver(await Promise.all(met.map(({ row }) => workspace().listedSpaceAt(row.root))))
     await core.commit()
     if (!signIn.stands()) return
     this.watched?.follow()
@@ -989,7 +996,25 @@ class Runner {
     clearTimeout(this.treeTimer)
     this.treeTimer = setTimeout(() => void workspace().loadTree(), 200)
   }
-  readonly doer: SyncFileDoer = async (op, run) => {
+  private firstOver(root: string): boolean {
+    const engine = this.current
+    if (!engine) return this.seen.spaces.some((one) => one.done && samePath(one.root, root))
+    const space = spaceRooted(engine.core.spaces.values(), root)
+    return space !== undefined && engine.core.firsts.has(space.id)
+  }
+  readonly doer: SyncFileDoer = (op, run) => this.does(op, () => this.recorded(op, run))
+  private async recorded(op: SyncFileOp, run: () => Promise<unknown>): Promise<unknown> {
+    const { root } = op
+    const from = root && op.op !== 'created' ? within(root, op.op === 'moved' ? op.from : op.path) : null
+    if (!root || !from || op.kind === 'space' || !account.signIn || this.firstOver(root)) return run()
+    const space = await workspace().listedSpaceAt(root)
+    if (space === null) return run()
+    const to = op.op === 'moved' ? within(root, op.to) : null
+    const idAt = (path: string) => this.tracked(path)?.id ?? null
+    const world = appWorld(() => null, this.telling)
+    return doing(space, root, await actOf(world, root, from, to, idAt), run)
+  }
+  private async does(op: SyncFileOp, run: () => Promise<unknown>): Promise<void> {
     const engine = this.current
     if (op.kind === 'space') {
       await run()
@@ -1372,7 +1397,6 @@ class Runner {
       })
     }
     this.hearings.push(
-      workspace().doneBy(this.doer),
       windows.hear('bye', (said) => {
         if (said.from === this.leaderId) this.noLeader()
       }),
@@ -1614,7 +1638,8 @@ class Runner {
     if (!engine || windows.alone) return
     const rows: Rows = { spaces: [], notes: [] }
     for (const space of engine.core.spaces.values()) {
-      rows.spaces.push({ id: space.id, root: space.row.root, role: space.row.role })
+      const { root, role } = space.row
+      rows.spaces.push({ id: space.id, root, role, done: engine.core.firsts.has(space.id) })
       for (const entry of space.entries.values()) {
         if (entry.seq === null || !entry.local_path || !space.isLive(entry.id)) continue
         rows.notes.push({
@@ -1859,7 +1884,7 @@ class Runner {
   }
 }
 interface Rows {
-  spaces: { id: string; root: string; role: string | null }[]
+  spaces: { id: string; root: string; role: string | null; done: boolean }[]
   notes: { path: string; id: string; version: number; hash: string }[]
 }
 function spaceRooted<T extends { row: { root: string } }>(
