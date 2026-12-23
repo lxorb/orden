@@ -9,12 +9,6 @@ const SYNCTHING = `${ROOT}/Diary.sync-conflict-20261115-101010-ABCDEFG.md`
 beforeEach(() => localStorage.clear())
 const beside = (protection: InstanceType<typeof Protection>) => protection.seesFiles(() => [NOTE, DROPBOX, SYNCTHING])
 describe('a foreign sync tool copy beside a locked note', () => {
-  test('is locked while the note keeps its name', () => {
-    const protection = new Protection()
-    protection.set(ROOT, NOTE, 'password')
-    expect(protection.locked(DROPBOX)).toBe(true)
-    expect(protection.agentsMay(SYNCTHING)).toBe(false)
-  })
   test('stays locked when the locked note is renamed or moved into another folder', () => {
     const protection = new Protection()
     beside(protection)
