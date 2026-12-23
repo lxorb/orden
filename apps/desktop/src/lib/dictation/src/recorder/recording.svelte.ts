@@ -2,7 +2,6 @@ import { account } from '../../../accounts/src/api'
 import { log } from '../../../platform/src/api'
 import { busy, message, reloading } from '../../../ui-kit/src/api'
 import { askSheet, sayNotice, unawaited } from '@orden/contracts'
-import { canRecordHere } from './container'
 import { dropOf, finish } from './finish'
 import { later } from '@orden/editor'
 import { noteToRecordInto, onOwnLine, viewFor } from './note'
@@ -16,9 +15,6 @@ class Recorder {
   readonly saving = $derived(this.now.at === 'saving')
   elapsed = $state(0)
   private ticking: ReturnType<typeof setInterval> | undefined
-  get available(): boolean {
-    return canRecordHere()
-  }
   toggle() {
     if (this.on) {
       void this.stop()
@@ -35,11 +31,7 @@ class Recorder {
     try {
       const note = await noteToRecordInto()
       if (!note?.path) throw new Error('Open a space to record into.')
-      const held = await take(
-        note,
-        note.path,
-        () => void this.stop().then(() => busy.failed('That is as much as one recording may hold.')),
-      )
+      const held = await take(note, note.path, (why) => void this.stop().then(() => busy.failed(why)))
       const stopAsked = this.stopWasAsked()
       this.now = { at: 'recording', take: held }
       const at = performance.now()

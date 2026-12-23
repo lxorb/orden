@@ -37,8 +37,23 @@ function stubbed() {
     },
   })
 }
+test('a microphone taken away ends the recording, and the last piece it still owes is waited for', async () => {
+  stubbed()
+  const over = vi.fn()
+  let kept = 0
+  const held = await listen((piece) => (kept += piece.size), over)
+  const recorder = FakeRecorder.last
+  if (!recorder) throw new Error('no recorder was made')
+  recorder.state = 'inactive'
+  const stopped = held.stop().then(() => kept)
+  await new Promise((done) => setTimeout(done))
+  recorder.hand(3)
+  recorder.stop()
+  expect(await stopped).toBe(3)
+  expect(over).toHaveBeenCalledWith('')
+})
 describe('a recording that grows past what one may hold', () => {
-  test('says so once, keeps what fit and lets go of the microphone when stopped', async () => {
+  test('says so while it runs, keeps every piece and lets go of the microphone when stopped', async () => {
     stubbed()
     const full = vi.fn()
     let kept = 0
@@ -48,12 +63,14 @@ describe('a recording that grows past what one may hold', () => {
     recorder.hand(QUARTER)
     recorder.hand(QUARTER)
     recorder.hand(QUARTER)
-    recorder.hand(QUARTER + 1)
-    recorder.hand(1)
+    expect(full).not.toHaveBeenCalled()
     recorder.hand(QUARTER)
     expect(full).toHaveBeenCalledTimes(1)
-    await held.stop()
-    expect(kept).toBe(3 * QUARTER)
+    const stopping = held.stop()
+    recorder.hand(1)
+    await stopping
+    expect(full.mock.calls.filter(([why]) => why)).toHaveLength(1)
+    expect(kept).toBe(4 * QUARTER + 1)
     expect(tracks.stopped).toBe(1)
   })
 })
