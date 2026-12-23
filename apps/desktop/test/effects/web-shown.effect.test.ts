@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
-import type { Cut } from '../../src/lib/web-tab/src/covers'
+import type { Cut } from '../../src/lib/web-tab/src/placing'
 import type { Tab } from '../../src/lib/workspace/src/api'
 import { brokeAsMeant } from '../invariants'
 import { kept } from './kept.svelte'
@@ -66,7 +66,8 @@ let over: Element | null = null
 document.elementFromPoint = () => over ?? document.querySelector('.hole')
 document.hasFocus = () => true
 const { startup } = await import('../../src/lib/launch/src/api')
-const { OUT_OF_THE_WAY, pages } = await import('../../src/lib/web-tab/src/pages.svelte')
+const { pages } = await import('../../src/lib/web-tab/src/pages.svelte')
+const { OUT_OF_THE_WAY } = await import('../../src/lib/web-tab/src/placing')
 const { default: WebTab } = await import('../../src/lib/web-tab/src/WebTab.svelte')
 const { workspace } = await import('../../src/lib/workspace/src/api')
 await Promise.all([
@@ -169,7 +170,7 @@ test('a page that arrives after its pane has gone is never shown', async () => {
 test('a page the window gave up on is opened and shown again, with nothing else to set it going', async () => {
   const { tab } = await opened()
   world.refuses = 'web_place'
-  await pages.place(tab.id, ROOM, true)
+  await pages.show(tab.id, 'https://example.com/', { ...ROOM, y: 41 })
   world.refuses = ''
   expect(pages.of(tab.id).live).toBe(false)
   await frames()
@@ -197,7 +198,7 @@ test.each([
     for (const stays of [0, 5_000]) {
       const shown = layer(kind)
       await frames()
-      if (cuts) expect(cut()).toMatchObject(hollow)
+      if (cuts || kind === 'orden-layer') expect(cut()).toMatchObject(hollow)
       else expect(away()).toBe(true)
       await frames(stays)
       shown.remove()

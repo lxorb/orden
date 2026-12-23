@@ -3,7 +3,8 @@ import { unawaited } from '@orden/contracts'
 import { invoke, isRecord, isString, takeKeyboard } from '../../platform/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { ASKS, grants, siteOf, type Ask } from './permissions.svelte'
-import { pages, type Rect } from './pages.svelte'
+import { pages } from './pages.svelte'
+import type { Rect } from './placing'
 
 type Listen = (name: string, tell: (event: { payload: unknown }) => void) => Promise<unknown>
 interface MenuItemAsked {

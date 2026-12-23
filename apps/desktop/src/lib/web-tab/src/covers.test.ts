@@ -8,7 +8,6 @@ import {
   coverOver,
   hushArrivals,
   HOLDS_AT_MOST,
-  layersOver,
   strangerOver,
   moving,
   noticeRows,
@@ -19,6 +18,7 @@ import {
   type Layer,
 } from './covers'
 
+const layersOver = (hole: HTMLElement): Layer[] => coverOver(hole).layers
 const PAGE = { x: 300, y: 100, width: 900, height: 600 }
 function float(x: number, y: number, width: number, height: number, radius = 8): Layer {
   return { box: { x, y, width, height }, radius }

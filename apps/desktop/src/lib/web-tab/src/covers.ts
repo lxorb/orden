@@ -1,12 +1,5 @@
-import type { Rect } from './pages.svelte'
+import type { Cut, Rect } from './placing'
 
-interface Hollow extends Rect {
-  radius: number
-}
-export interface Cut {
-  all: boolean
-  hollows: Hollow[]
-}
 export interface Layer {
   box: Rect
   radius: number
@@ -75,7 +68,6 @@ export function dims(hole: HTMLElement): boolean {
   }
   return false
 }
-export const ALL: Cut = { all: true, hollows: [] }
 export function boxOf(node: Element): Rect {
   const box = node.getBoundingClientRect()
   return { x: box.x, y: box.y, width: box.width, height: box.height }
@@ -173,7 +165,6 @@ export function coverOver(hole: HTMLElement): { layers: Layer[]; held: Element |
   }
   return { layers, held }
 }
-export const layersOver = (hole: HTMLElement): Layer[] => coverOver(hole).layers
 function radiusOf(node: Element): number {
   return parseFloat(getComputedStyle(node).borderTopLeftRadius) || 0
 }

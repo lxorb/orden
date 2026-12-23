@@ -156,7 +156,8 @@ describe('a page’s context menu', () => {
     expect(calls).toEqual([{ command: 'web_menu_pick', args: { tab: 'nowhere', id: 7, command: null } }])
   })
   test('with no row to show is dismissed, and showing it is done once the page has its answer', async () => {
-    pages.of('under').sent = { pane: { x: 0, y: 0, width: 800, height: 600 }, visible: true, frame: null, cut: null }
+    const pane = { x: 0, y: 0, width: 800, height: 600 }
+    pages.of('under').sent = { pane, visible: true, away: false, frame: null, cut: null }
     const menu = readMenu({ ...said, tab: 'under', items: [] })
     if (!menu) throw new Error('no menu')
     expect(await doneBeforeAnswered(menu)).toBe(false)

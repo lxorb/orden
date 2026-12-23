@@ -29,7 +29,6 @@ export interface WebClip {
   readonly html: string
 }
 export interface WebPagesPort {
-  readonly cuts: boolean
   of(tab: string): WebPageSeen
   tabs(): readonly string[]
   addressOf(tab: string): string | null
@@ -117,7 +116,6 @@ const BLANK: WebPageSeen = {
   muted: false,
 }
 export const NO_WEB_PAGES: WebPagesPort = {
-  cuts: false,
   of: () => BLANK,
   tabs: () => [],
   addressOf: () => null,

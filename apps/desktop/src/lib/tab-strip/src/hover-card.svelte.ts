@@ -105,20 +105,8 @@ class Hovering {
     const facts = runsTerminals() ? FACTS_TALL : 0
     const tall = WORDS_TALL + (still ? STILL_TALL : 0) + facts
     const sliding = this.card !== null
-    const over = await this.cover({
-      left: at.x,
-      top: at.y,
-      right: at.x + width,
-      bottom: at.y + tall,
-    })
-    if (this.aim !== aim) {
-      if (!this.card) this.hide(false)
-      return
-    }
-    if (!over) {
-      this.hide(false)
-      return
-    }
+    if (this.aim !== aim) return
+    this.cover({ left: at.x, top: at.y, right: at.x + width, bottom: at.y + tall })
     this.card = {
       id: tab.id,
       title: tab.shown,
@@ -174,19 +162,14 @@ class Hovering {
     this.uncover?.()
     this.uncover = null
   }
-  private async cover(box: Box): Promise<boolean> {
-    const under = workspace.panes.all
-      .map((pane) => workspace.tabs.find((one) => one.id === pane.activeTabId))
-      .filter((one): one is Tab => one?.kind === 'web')
-      .filter((one) => webPages().of(one.id).live && webPages().of(one.id).shown)
-      .filter((one) => overlaps(one.paneId, box))
-    if (under.length === 0) return true
-    if (!webPages().cuts) {
-      await Promise.all(under.map((one) => webPages().shoot(one.id)))
-      if (under.some((one) => webPages().of(one.id).shot === null)) return false
-    }
-    this.uncover ??= overlays.peek(() => this.hush())
-    return true
+  private cover(box: Box): void {
+    const over = workspace.panes.all.some((pane) => {
+      const tab = workspace.tabs.find((one) => one.id === pane.activeTabId)
+      if (tab?.kind !== 'web') return false
+      const { live, shown } = webPages().of(tab.id)
+      return live && shown && overlaps(pane.id, box)
+    })
+    if (over) this.uncover ??= overlays.peek(() => this.hush())
   }
 }
 const WALKING = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])

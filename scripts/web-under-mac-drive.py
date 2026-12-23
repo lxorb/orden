@@ -521,13 +521,8 @@ def main() -> int:
             wrong.append(f"the app's layer is not drawn over the page: {colour_at(image, middle, ratio)}")
         if not near(colour_at(image, beside, ratio), COLOUR):
             wrong.append(f"the page is not drawn beside the app's layer: {colour_at(image, beside, ratio)}")
-        cuts = app.eval("orden.pages.cuts") is True
-        still = app.eval("!!document.querySelector('.hole.still')") is True
-        print(f"the engine cuts layers out of pages: {cuts}; the page is held as a still under the layer: {still}", flush=True)
-        if cuts and app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible)") is not True:
+        if app.eval("orden.pages.each().some(([, one]) => one.live && one.sent && one.sent.visible && !one.sent.away)") is not True:
             wrong.append("the page steps behind its picture for a layer over part of it, though the engine cuts the layer out of the page")
-        if not cuts and not still:
-            wrong.append("the page is hidden under the app's layer with no still of it in its place")
         press(at(500, 120))
         before = len(heard(0.6).get("log", []))
         press(middle)
@@ -543,10 +538,8 @@ def main() -> int:
             beside = (hole[0] + right + 24, middle[1])
         press(beside)
         reached = any(one[0] == "click" for one in heard().get("log", [])[before:])
-        if cuts and not reached:
+        if not reached:
             wrong.append("a click on the page beside the app's layer was not heard by the page")
-        if not cuts and reached:
-            wrong.append("a click beside the app's layer reached the page held still under it")
         app.eval("document.getElementById('drive-layer')?.remove(); return true")
         time.sleep(1)
         low = pane["height"] - 90

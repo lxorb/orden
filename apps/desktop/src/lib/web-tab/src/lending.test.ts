@@ -1,153 +1,89 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
 
-interface Held {
-  live: boolean
-  onScreen: boolean
-  opening: boolean
-  lent: boolean
-  url: string | null
-  space?: string | null
-  path?: string | null
-  own?: string | null
-  pane: { x: number; y: number; width: number; height: number } | null
-  shown: boolean
-}
-const held = new Map<string, Held>()
-const done: string[] = []
-const pages = {
-  of: (id: string) => {
-    const found = held.get(id)
-    if (found) return found
-    const made: Held = {
-      live: false,
-      onScreen: false,
-      opening: false,
-      lent: false,
-      url: null,
-      pane: null,
-      shown: false,
+vi.stubGlobal('localStorage', memoryStorage())
+vi.stubGlobal('window', {})
+const calls: { command: string; args: Record<string, unknown> }[] = []
+const heard = new Map<string, (event: { payload: unknown }) => void>()
+let answer: Promise<void> | null = null
+vi.mock('../../platform/src/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+  isDesktop: true,
+  invoke: async (command: string, args: Record<string, unknown> = {}) => {
+    calls.push({ command, args })
+    if (command === 'web_open') {
+      await answer
+      heard.get('orden://web-painted')?.({ payload: { tab: args.tab } })
     }
-    held.set(id, made)
-    return made
+    return command === 'web_place' || command === 'web_open' ? 'hollows' : undefined
   },
-  each: () => [...held.entries()],
-  thaw: vi.fn((id: string) => {
-    done.push(`thaw ${id}`)
-    return Promise.resolve()
-  }),
-  put: vi.fn((id: string, _page: Held, at: { pane: { x: number } }) => {
-    done.push(`aside ${id} ${String(at.pane.x)}`)
-    return Promise.resolve()
-  }),
-  place: vi.fn((id: string) => {
-    done.push(`place ${id}`)
-    return Promise.resolve()
-  }),
-  build: vi.fn((id: string, page: Held, pane: { x: number; width: number }) => {
-    done.push(`build ${id} ${String(pane.x)} ${String(pane.width)}`)
-    page.live = true
-    page.shown = true
-    page.pane = { ...pane, y: pane.x, height: 800 }
-    return Promise.resolve()
-  }),
-  hide: vi.fn((id: string) => done.push(`hide ${id}`)),
-}
-vi.mock('./pages.svelte', () => ({
-  pages,
-  OUT_OF_THE_WAY: 20_000,
-  awayFrom: (pane: { x: number }) => ({ pane }),
-  inSight: (page: Held) => page.onScreen,
 }))
+vi.mock('../../windows/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+  hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
+    heard.set(name, tell)
+    return Promise.resolve(() => undefined)
+  },
+}))
+const { pages } = await import('./pages.svelte')
+const { OUT_OF_THE_WAY } = await import('./placing')
 const { lend, unlend } = await import('./lending')
 const NOTHING = { url: null, space: null, path: null, own: null }
+const SITE = 'https://a.example/'
+const PANE = { x: 40, y: 0, width: 900, height: 600 }
+const AWAY = { x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY }
+const placed = () => calls.filter((one) => one.command === 'web_place').at(-1)?.args
+const seen = () => calls.filter((one) => one.args.visible && (one.args.pane as typeof PANE).x === PANE.x)
+await pages.show('warm', SITE, PANE)
 beforeEach(() => {
-  held.clear()
-  done.length = 0
+  answer = null
+  calls.length = 0
 })
 describe('a tab lent to an agent', () => {
   test('takes what its pane would tell its page: the address and space only where it has none', async () => {
-    const page = pages.of('t1')
+    const page = pages.of('told')
     page.url = 'https://kept.example/'
-    const as = { url: 'https://a.example/', space: 'work', path: '/s/Work/A.url', own: 'apart' }
-    await lend('t1', as)
-    expect(page).toMatchObject({
-      url: 'https://kept.example/',
-      space: 'work',
-      path: '/s/Work/A.url',
-      own: 'apart',
-    })
+    const as = { url: SITE, space: 'work', path: '/s/Work/A.url', own: 'apart' }
+    await lend('told', as)
+    expect(page).toMatchObject({ url: 'https://kept.example/', space: 'work', path: '/s/Work/A.url', own: 'apart' })
     page.own = null
-    await lend('t1', as)
+    await lend('told', as)
     expect(page).toMatchObject({ own: null })
   })
-  test('with no page is built outside the window, and keeps the pane it had', async () => {
-    const page = pages.of('t1')
-    page.url = 'https://a.example/'
-    await lend('t1', NOTHING)
-    expect(done).toEqual(['build t1 -20000 1280'])
-    expect(page).toMatchObject({ lent: true, shown: false, pane: { x: 0, width: 1280 } })
-  })
-  test('with a page out of sight is thawed and put out of the way, never hidden', async () => {
-    const page = pages.of('t1')
-    Object.assign(page, {
-      live: true,
-      url: 'https://a.example/',
-      pane: { x: 40, y: 0, width: 900, height: 600 },
-    })
-    await lend('t1', NOTHING)
-    expect(done).toEqual(['thaw t1', 'aside t1 40'])
-  })
-  test('brought on screen while it thaws is the reader’s, never put out of the way', async () => {
-    const page = pages.of('t1')
-    Object.assign(page, {
-      live: true,
-      url: 'https://a.example/',
-      pane: { x: 40, y: 0, width: 900, height: 600 },
-    })
-    pages.thaw.mockImplementationOnce((id: string) => {
-      done.push(`thaw ${id}`)
-      page.onScreen = true
-      return Promise.resolve()
-    })
-    await lend('t1', NOTHING)
-    expect(done).toEqual(['thaw t1'])
-  })
-  test('brought on screen while it is built keeps the place the reader gave it', async () => {
-    const page = pages.of('t1')
-    page.url = 'https://a.example/'
-    pages.build.mockImplementationOnce((id: string, built: Held) => {
-      done.push(`build ${id}`)
-      Object.assign(built, {
-        live: true,
-        shown: true,
-        onScreen: true,
-        pane: { x: 300, y: 0, width: 500, height: 600 },
-      })
-      return Promise.resolve()
-    })
-    await lend('t1', NOTHING)
-    expect(page).toMatchObject({ shown: true, pane: { x: 300, width: 500 } })
-  })
-  test('on screen is the reader’s to place, and is left as it is', async () => {
-    Object.assign(pages.of('t1'), { live: true, onScreen: true, url: 'https://a.example/' })
-    await lend('t1', NOTHING)
-    expect(done).toEqual([])
-    expect(pages.of('t1').lent).toBe(true)
-  })
-  test('is hidden again once the agent is done, if nobody is looking at it', async () => {
-    Object.assign(pages.of('t1'), {
-      live: true,
-      url: 'https://a.example/',
-      pane: { x: 0, y: 0, width: 1, height: 1 },
-    })
-    await lend('t1', NOTHING)
-    done.length = 0
-    unlend('t1')
-    expect(done).toEqual(['hide t1'])
-    expect(pages.of('t1').lent).toBe(false)
-    unlend('t1')
+  test('with no page is built and drawn outside the window, and is hidden once the agent is done', async () => {
+    await lend('new', { ...NOTHING, url: SITE })
+    expect(placed()).toMatchObject({ tab: 'new', visible: true, pane: { ...AWAY, width: 1280 } })
+    expect(pages.of('new').shown).toBe(false)
+    unlend('new')
+    await vi.waitFor(() => expect(placed()).toMatchObject({ tab: 'new', visible: false }))
+    calls.length = 0
+    unlend('new')
     unlend('a-note')
-    expect(done).toEqual(['hide t1'])
-    expect(held.has('a-note')).toBe(false)
+    expect(calls).toEqual([])
+    expect(pages.peek('a-note')).toBeUndefined()
+  })
+  test('left by its reader stays drawn, and never over the tab that took its place', async () => {
+    await pages.show('left', SITE, PANE)
+    await lend('left', NOTHING)
+    expect(placed()).toMatchObject({ tab: 'left', visible: true, pane: PANE })
+    calls.length = 0
+    pages.hide('left')
+    await vi.waitFor(() => expect(placed()).toMatchObject({ tab: 'left', visible: true, pane: AWAY }))
+    expect(seen()).toEqual([])
+    await pages.show('left', SITE, PANE)
+    expect(placed()).toMatchObject({ tab: 'left', visible: true, pane: PANE })
+  })
+  test('opened by its reader and left again while it is still being built is built once, and never shown', async () => {
+    let land = (): void => undefined
+    answer = new Promise((go) => (land = go))
+    void pages.show('slow', SITE, PANE)
+    await vi.waitFor(() => expect(calls.map((one) => one.command)).toContain('web_open'))
+    const lent = lend('slow', NOTHING)
+    pages.hide('slow')
+    land()
+    await lent
+    await vi.waitFor(() => expect(placed()).toMatchObject({ tab: 'slow', visible: true, pane: AWAY }))
+    expect(calls.filter((one) => one.command === 'web_open')).toHaveLength(1)
+    expect(seen()).toEqual([])
   })
 })

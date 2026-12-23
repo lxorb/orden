@@ -1,5 +1,5 @@
 import { isNumber, isRecord, isString } from '../../platform/src/api'
-import type { Rect } from './pages.svelte'
+import type { Rect } from './placing'
 
 const share = (one: unknown): one is number => isNumber(one) && one >= 0 && one <= 1
 export function pointedAt(
