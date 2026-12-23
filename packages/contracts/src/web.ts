@@ -67,7 +67,6 @@ export interface WebLent {
   readonly own: string | null
 }
 export interface WebLendingPort {
-  adopt(tab: string, handing: () => Promise<void>): Promise<void>
   lend(tab: string, as: WebLent): Promise<void>
   unlend(tab: string): void
   readerStore(): Promise<string | null>

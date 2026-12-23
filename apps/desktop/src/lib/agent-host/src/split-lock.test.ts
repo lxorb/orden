@@ -44,8 +44,7 @@ providePort('web.lending', {
   },
   unlend: () => undefined,
   readerStore: () => Promise.resolve(null),
-  adopt: (_tab: string, handing: () => unknown) => handing(),
-} as never)
+})
 const { writeShortcut } = await import('@orden/scan/shortcut')
 const { callerOf } = await import('../../automation/src/api')
 const { noteBehind, protection } = await import('../../protect/src/api')

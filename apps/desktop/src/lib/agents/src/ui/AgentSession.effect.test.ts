@@ -3,9 +3,6 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { elapse, settle } from '../../../../../test/effects/settle'
 
 const opened = vi.hoisted(() => ({ pages: [] as string[] }))
-vi.mock('../../../web-tab/src/pages.svelte', () => ({
-  pages: { adopt: (_id: string, handing: () => Promise<void>) => handing() },
-}))
 const { workspace } = await import('../../../workspace/src/api')
 vi.spyOn(workspace, 'openPage').mockImplementation((url: string) => {
   opened.pages.push(url)

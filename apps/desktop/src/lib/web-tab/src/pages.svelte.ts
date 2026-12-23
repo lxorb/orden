@@ -290,29 +290,6 @@ class Pages {
     page.opening = work.then(opened, opened)
     return page.opening
   }
-  async adopt(tabId: string, handing: () => Promise<void>): Promise<void> {
-    this.gone.delete(tabId)
-    const page = this.of(tabId)
-    if (!isDesktop) {
-      await handing()
-      return
-    }
-    await this.opens(
-      page,
-      this.listen()
-        .then(handing)
-        .then(() => {
-          page.live = true
-          page.openable = true
-          void this.bound()
-        }),
-    )
-    const goingTo = this.goingTo.get(page)
-    this.goingTo.delete(page)
-    if (!page.live) return page.room ? this.build(tabId, page) : undefined
-    if (goingTo) unawaited(this.go(tabId, goingTo, page.upgrade))
-    await this.settle(tabId, page)
-  }
   async build(tabId: string, page: Page): Promise<void> {
     if (!page.room) return
     const tried = page.url

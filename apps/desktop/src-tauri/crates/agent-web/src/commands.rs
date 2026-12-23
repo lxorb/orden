@@ -46,7 +46,8 @@ pub fn agents_adopt(
     tab: String,
 ) -> Result<(), String> {
     orden_base::labels::from_the_app(&webview)?;
-    tabs::adopt(&app, &agent_tab, &tab)
+    tabs::adopt(&app, &agent_tab, &tab);
+    Ok(())
 }
 #[tauri::command(async)]
 pub fn agents_peek(

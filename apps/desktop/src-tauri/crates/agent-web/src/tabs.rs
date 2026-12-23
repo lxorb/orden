@@ -304,13 +304,12 @@ static SHOWN: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 pub fn shown_as(id: &str) -> Option<String> {
     SHOWN.held().iter().find(|(agent_tab, _)| agent_tab == id).map(|(_, reader)| reader.clone())
 }
-pub fn adopt(app: &AppHandle, id: &str, reader: &str) -> Result<(), String> {
+pub fn adopt(app: &AppHandle, id: &str, reader: &str) {
     if held(id).is_none() {
-        return Err("there is no such agent tab".into());
+        return;
     }
     SHOWN.held().push((id.to_string(), reader.to_string()));
     close(app, id);
-    Err("an agent's page on Orden's own Chromium has no window: the tab loads its address".into())
 }
 fn start_ticking(app: &AppHandle) {
     TICKING.call_once(|| {

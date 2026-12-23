@@ -84,7 +84,6 @@ if (__ORDEN_APP__ === 'orden') {
     ;(await webLending()).unlend(tab)
   }
   providePort('web.lending', {
-    adopt: (tab, handing) => import('./web-tab/src/api').then(({ pages }) => pages.adopt(tab, handing)),
     lend: async (tab, as) => {
       const { webLending } = await import('./web-tab/src/api')
       await (await webLending()).lend(tab, as)

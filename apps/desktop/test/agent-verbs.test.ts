@@ -423,7 +423,6 @@ vi.mock('../src/lib/settings/src/declarations', () => ({
 }))
 const lend = vi.fn((_tab: string, _as: WebLent) => Promise.resolve())
 providePort('web.lending', {
-  adopt: () => Promise.resolve(),
   lend,
   unlend: () => undefined,
   readerStore: () => Promise.resolve(null),

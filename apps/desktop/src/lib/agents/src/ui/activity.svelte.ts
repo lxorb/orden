@@ -1,6 +1,5 @@
 import { accentFor, theme } from '../../../theme/src/api'
 import type { TabAct } from '../../../workspace/src/api'
-import { portOf } from '@orden/contracts'
 import { workspace } from '../../../workspace/src/api'
 import type { AgentEvent, Approval, Grant, Picture } from '../../../agent-protocol/src/api'
 import { agentDocs, touchedBy } from '../../../agent-docs/src/api'
@@ -132,9 +131,7 @@ export class Activity {
       if (id === null) return
       const touch = this.seen.acting[agentTab]
       if (touch) this.seen.acting[id] = touch
-      const handing = () => this.source.adopt(agentTab, id)
-      const lending = portOf('web.lending')
-      await (lending.ok ? lending.value.adopt(id, handing) : handing())
+      await this.source.adopt(agentTab, id)
     } finally {
       this.shown.delete(agentTab)
     }
