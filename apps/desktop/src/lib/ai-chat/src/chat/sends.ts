@@ -50,10 +50,6 @@ export function heldThread(id: string): Thread | null {
   }
   return null
 }
-export function answering(): Thread[] {
-  const threads = sends.flatMap((send) => (send.to === null && send.held ? [send.held] : []))
-  return [...new Set(threads)]
-}
 export function watching(engine: Engine): Engine {
   return Object.assign(Object.create(engine) as Engine, {
     async send(...[thread, message, on, signal]: Parameters<Engine['send']>) {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/disk'
+import { elapse } from '../../../../../test/effects/settle'
 
 const disk = new Map<string, { head: unknown; body: string }>()
 const writes: string[] = []
@@ -470,7 +471,7 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
       const told: Record<string, unknown>[] = []
       onTestFinished(other.hear('thread-fields', (said) => told.push(said)))
       const reading = readThread('work', thread.id)
-      await vi.advanceTimersByTimeAsync(2_000)
+      await elapse(2_000)
       const read = await reading
       if (!read) throw new Error('no thread')
       expect(read.elsewhere).toBe(true)
@@ -478,17 +479,17 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
       const { pinned, ...unpinned } = { ...read, title: 'Herons' }
       expect(pinned).toBe(7)
       await keepThread(unpinned)
-      await vi.advanceTimersByTimeAsync(5_000)
+      await elapse(5_000)
       expect(writes).toHaveLength(before)
       expect(told.map((one) => one.fields)).toEqual([{ title: 'Herons', pinned: null }])
       expect(keepOwed()).toHaveLength(1)
       if (how === 'keeps the change') {
         other.say('thread-fields-kept', { id: thread.id, change: told[0]?.change })
-        await vi.advanceTimersByTimeAsync(5_000)
+        await elapse(5_000)
         expect(writes).toHaveLength(before)
       } else {
         unclaimAnswer(thread.id)
-        await vi.advanceTimersByTimeAsync(5_000)
+        await elapse(5_000)
         const kept = JSON.parse(writes.at(-1) ?? '{}') as Record<string, unknown>
         expect(kept.title).toBe('Herons')
         expect(kept).not.toHaveProperty('pinned')

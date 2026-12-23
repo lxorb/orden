@@ -26,7 +26,7 @@ interface Picture {
   mime: string
   data: string
 }
-export type Say =
+type Say =
   | { kind: 'turn'; text: string; images: Picture[] }
   | { kind: 'steer'; text: string }
   | { kind: 'interrupt' }

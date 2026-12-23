@@ -1,4 +1,5 @@
 import { type AgentAsked, portOf, unawaited } from '@orden/contracts'
+import { door } from '@orden/markdown/door'
 import { actOf } from '../../../agent-protocol/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import type { Part, Question, ToolOutput } from '../../../ai-providers/src/api'
@@ -93,25 +94,18 @@ function verdictOf(id: string): Verdict {
   }
   return one
 }
-let listening: Promise<unknown> | null = null
-function listens(): Promise<unknown> {
-  if (!isDesktop) return Promise.resolve()
-  listening ??= import('@tauri-apps/api/event')
-    .then(({ listen }) =>
-      listen<unknown>('orden://agent', ({ payload }) => {
-        const { kind, approval } = questionIn(payload)
-        if (typeof approval.id !== 'string') return
-        if (kind === 'asked') for (const ask of askers) ask(approval.id, approval)
-        else if (kind === 'answered')
-          verdictOf(approval.id).say(approval.answer === 'allowed' || approval.answer === 'done')
-      }),
-    )
-    .catch((error: unknown) => {
-      listening = null
-      throw error
-    })
-  return listening
-}
+const listening = door(() =>
+  import('@tauri-apps/api/event').then(({ listen }) =>
+    listen<unknown>('orden://agent', ({ payload }) => {
+      const { kind, approval } = questionIn(payload)
+      if (typeof approval.id !== 'string') return
+      if (kind === 'asked') for (const ask of askers) ask(approval.id, approval)
+      else if (kind === 'answered')
+        verdictOf(approval.id).say(approval.answer === 'allowed' || approval.answer === 'done')
+    }),
+  ),
+)
+const listens = (): Promise<unknown> => (isDesktop ? listening() : Promise.resolve())
 const aborted = (signal: AbortSignal) =>
   new Promise<false>((resolve) => {
     if (signal.aborted) resolve(false)

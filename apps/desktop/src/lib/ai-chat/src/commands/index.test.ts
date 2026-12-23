@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { newThread } from '../chat/threads'
-import type { Thread } from '../../../ai-providers/src/chat/types'
+import type { Thread } from '../../../ai-providers/src/api'
 import type { NoteCommand } from '../commands/notes'
 import type { Ended, Panel, PanelCommand } from '../commands/types'
 
@@ -14,8 +14,8 @@ vi.mock('../commands/found', () => ({
   rootOfSpace: (space: string) => (space === 'space' ? '/space' : null),
   wordsOf: (note: NoteCommand | null) => Promise.resolve(note?.body ?? ''),
 }))
-vi.mock('../../../ai-providers/src/complete', async (original) => ({
-  ...(await original<typeof import('../../../ai-providers/src/complete')>()),
+vi.mock('../../../ai-providers/src/api', async (original) => ({
+  ...(await original<typeof import('../../../ai-providers/src/api')>()),
   complete: () => Promise.resolve('Hovering birds'),
 }))
 const { ai } = await import('../../../ai-providers/src/api')

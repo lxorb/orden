@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import type { Draft, EngineEvent, Part, Thread, Turn } from '../../../ai-providers/src/chat/types'
+import type { Draft, EngineEvent, Part, Thread, Turn } from '../../../ai-providers/src/api'
 
 const { memoryStorage } = await import('../../../../../test/disk')
 const { waitFor } = vi
