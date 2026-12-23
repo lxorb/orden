@@ -37,6 +37,8 @@ export function used(core: Core, space: SpaceState, id: string, size?: number): 
   space.keeping.used.set(id, { at: core.world.now(), size: size ?? was?.size ?? 0 })
 }
 function mayLetGo(core: Core, space: SpaceState, entry: EntryRow): boolean {
+  const binned = core.binned.get(entry.id)
+  if (binned) return !binned.pending
   if (!FEW.has(entry.kind) || entry.seq === null || !entry.local_path) return false
   if (!core.hasDoc(entry.id) || alwaysKept(space, entry)) return false
   const { id } = entry
@@ -68,7 +70,8 @@ export async function trim(core: Core, budget: number, how: LettingGo): Promise<
     if (!space.keepsFew) continue
     await finishGoing(core, space, how)
     for (const entry of space.entries.values()) {
-      if (!FEW.has(entry.kind) || !core.hasDoc(entry.id) || !entry.local_path) continue
+      const here = core.hasDoc(entry.id) && entry.local_path
+      if (!FEW.has(entry.kind) || !(here || core.binned.has(entry.id))) continue
       const used = space.keeping.used.get(entry.id)
       const size = used?.size ?? entry.size ?? 0
       total += size
@@ -88,6 +91,12 @@ export async function trim(core: Core, budget: number, how: LettingGo): Promise<
   return went
 }
 async function letGo(core: Core, space: SpaceState, entry: EntryRow, how: LettingGo): Promise<boolean> {
+  if (core.binned.has(entry.id)) {
+    core.forget(entry.id)
+    space.keeping.used.delete(entry.id)
+    await core.commit()
+    return true
+  }
   const full = core.world.join(space.row.root, entry.local_path)
   const run = (turn: Writes) => lettingGo(core, space, entry, how, full, turn)
   return how.turn ? await how.turn(full, run) : await run(atOnce)

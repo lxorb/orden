@@ -38,12 +38,11 @@ export async function undoFile(change: FileChange, thread: Pick<Thread, 'space'>
     const step = deletion(insideSpace(root, change.path))
     if (!step) return false
     const { putBack } = await fileUndoing()
-    const back = await putBack(step)
+    const back = await putBack(workspace, step)
     workspace.undone.stack = workspace.undone.stack.flatMap((one): FileAction[] =>
       one === step ? [] : one.kind === 'many' ? [{ ...one, steps: one.steps.filter((x) => x !== step) }] : [one],
     )
     cameBackAt.set(change, back)
-    await workspace.fileCame(back, 'file', undefined, undefined, true)
     await workspace.loadTree()
     if (!samePath(back, insideSpace(root, change.path))) {
       busy.failed(`Back as ${shownName(nameOf(back))}`)
