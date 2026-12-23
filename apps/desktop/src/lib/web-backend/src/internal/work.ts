@@ -1,9 +1,10 @@
 import { diskPath, ordenPath } from '@orden/markdown/disk-names'
 import { copyName } from '@orden/markdown/note-name'
 import { numbered } from '@orden/markdown/paths'
-import type { Read } from '@orden/contracts'
+import { ChangedSince, contentsOf, type Read, wasOf } from '@orden/contracts'
 import {
   afterQuiet,
+  deletedOver,
   heldForLife,
   ifFree,
   locksHere,
@@ -14,6 +15,7 @@ import {
   readDisk,
   sha256,
   tooMany,
+  writeBytesOver,
 } from '../../../platform/src/api'
 import { writing } from '../../../parting/src/api'
 import {
@@ -24,7 +26,7 @@ import {
   unwatchWorking,
   watchWorking,
 } from '../../../crate/src/api'
-import type { InternalChange, InternalFolder } from './folder'
+import type { Check, InternalChange, InternalFolder } from './folder'
 import { type Mounted, mountOf, mounts } from './roots'
 
 export const WORK = '.work'
@@ -46,13 +48,14 @@ export interface WorkDisk {
   readonly root: string
   list(): Promise<Listed[]>
   read(rel: string): Promise<Uint8Array | null>
-  write(rel: string, bytes: Uint8Array): Promise<Stamp | null>
+  write(rel: string, bytes: Uint8Array, over: string | null): Promise<unknown>
   stamp(rel: string): Promise<Stamp | null>
   isDir(rel: string): Promise<boolean>
   rootThere(): Promise<boolean>
   maybeThere(rel: string): Promise<boolean>
   mkdir(rel: string): Promise<void>
-  remove(rel: string, dir: boolean): Promise<void>
+  remove(rel: string, over: string | null): Promise<unknown>
+  rmdir(rel: string): Promise<void>
   rename(from: string, to: string): Promise<Stamp | null>
   watch(heard: (news: SpaceNews) => void): Promise<() => void>
   loadSeen(): Promise<Read>
@@ -71,16 +74,23 @@ function relOf(root: string, path: string): string | null {
   return at.startsWith(`${base}/`) ? at.slice(base.length + 1) : null
 }
 const encoder = new TextEncoder()
-function same(one: Uint8Array | null, other: Uint8Array | null): boolean {
-  if (one?.byteLength !== other?.byteLength || !one || !other) return one === other
-  for (let at = 0; at < one.byteLength; at += 1) if (one[at] !== other[at]) return false
-  return true
+interface Words {
+  bytes: Uint8Array | null
+  hash: string | null
 }
-const sameStamp = (one: Stamp | null, other: Stamp | null) =>
-  one === other || (!!one && !!other && one.size === other.size && one.mtime === other.mtime)
-function once<T>(read: () => Promise<T>): () => Promise<T> {
-  let got: Promise<T> | undefined
-  return () => (got ??= read())
+async function wordsIn(side: string, there: unknown, read: () => Promise<Uint8Array | null>): Promise<Words> {
+  if (!there) return { bytes: null, hash: null }
+  const bytes = await read()
+  if (!bytes) throw new Error(`it could not be read in ${side}`)
+  return { bytes, hash: await sha256(bytes) }
+}
+type Step = 'none' | 'to store' | 'to work' | 'both'
+function next(base: string | null, store: string | null, work: string | null): Step {
+  if (store === work) return 'none'
+  if (work === base) return 'to work'
+  if (store === base) return 'to store'
+  if (work === null) return 'to work'
+  return store === null ? 'to store' : 'both'
 }
 function parsed(text: string): unknown {
   try {
@@ -125,11 +135,11 @@ function parentsOf(rel: string): string[] {
 export class Mirror {
   private seen: Seen = {}
   private turn: Promise<unknown> = Promise.resolve()
-  private readonly saving = afterQuiet(() => writing(this.save()), SAVE_AFTER)
+  private readonly saving = afterQuiet(() => writing(this.save()), SAVE_AFTER, 5 * SAVE_AFTER)
   private stops: (() => void)[] = []
   private stopped = false
   private unknown: { all: boolean; rels: Set<string> } | null = null
-  private told = new Set<string>()
+  private told = new Map<string, string>()
   constructor(
     private readonly folder: InternalFolder,
     private readonly disk: WorkDisk,
@@ -185,29 +195,22 @@ export class Mirror {
     this.saving.cancel()
     await this.disk.saveSeen(JSON.stringify(this.seen)).catch(() => undefined)
   }
-  private storeBytes(rel: string): Promise<Uint8Array | null> {
-    return this.folder.read(rel).catch(() => null)
-  }
   private failed(rel: string) {
-    return (error: unknown) => this.warn(`${rel} was left as it is: ${String(error)}`)
+    return (error: unknown) => this.warn(`${rel} was left as it is: ${String(error)}`, rel)
   }
-  private intoStore(rel: string, bytes: Uint8Array, was: number | null) {
-    return this.folder.write(rel, bytes, was)
+  private warn(said: string, about = said) {
+    if (this.told.get(about) !== said) log('warn', `working folder ${this.disk.root}: ${said}`)
+    this.told.set(about, said)
   }
-  private warn(said: string) {
-    if (!this.told.has(said)) log('warn', `working folder ${this.disk.root}: ${said}`)
-    this.told.add(said)
+  private over(hash: string | null): Check {
+    return async (there) => {
+      const bytes = there?.key ? await this.folder.bytes.read(there.key) : null
+      return (bytes && (await sha256(bytes))) === hash
+    }
   }
-  private async noted(rel: string, read: Promise<Uint8Array | null>) {
-    const bytes = await read
-    if (!bytes) this.warn(`${rel} could not be read`)
-    return bytes
-  }
-  private async still(rel: string, work: Stamp | null, modified: number | null) {
-    return sameStamp(await this.disk.stamp(rel), work) && (this.folder.atNow(rel)?.modified ?? null) === modified
-  }
-  private record(rel: string, stamp: Stamp, modified: number, hash: string) {
-    this.seen[rel] = { ...stamp, modified, hash }
+  private record(rel: string, hash: string | null, stamps = { size: -1, mtime: 0, modified: 0 }) {
+    if (hash === null) Reflect.deleteProperty(this.seen, rel)
+    else this.seen[rel] = { ...stamps, hash }
     this.keep()
   }
   private forget(rel: string) {
@@ -219,12 +222,6 @@ export class Mirror {
     if (entry) this.seen[rel] = { size: 0, mtime: 0, modified: entry.modified, dir: true }
     else Reflect.deleteProperty(this.seen, rel)
     this.keep()
-  }
-  private async unchanged(was: Was | undefined, stamped: boolean, bytes: () => Promise<Uint8Array | null>) {
-    if (!was) return false
-    if (stamped) return true
-    const now = was.hash ? await bytes() : null
-    return !!now && (await sha256(now)) === was.hash
   }
   private async settle(only: ReadonlySet<string> | null, aligned = false): Promise<void> {
     const held = this.unknown
@@ -260,7 +257,9 @@ export class Mirror {
       ),
     )
     const files = [...paths].filter((rel) => !(store.get(rel)?.dir ?? work.get(rel)?.dir ?? this.seen[rel]?.dir))
-    for (const rel of files.sort()) await this.file(rel, store.get(rel), work.get(rel)).catch(this.failed(rel))
+    for (const rel of files.sort()) {
+      await this.file(rel, store.get(rel), work.get(rel)).then(() => this.told.delete(rel), this.failed(rel))
+    }
     const left = new Set<string>()
     for (const { path, entry } of await this.folder.list()) if (entry.key) left.add(path)
     for (const rel of Object.keys(this.seen)) if (!this.seen[rel]?.dir) left.add(rel)
@@ -326,42 +325,17 @@ export class Mirror {
   }
   private async file(rel: string, store: { modified: number } | undefined, work: Stamp | undefined): Promise<void> {
     const was = this.seen[rel]
-    const theirs = once(() => this.noted(rel, this.disk.read(rel)))
-    const mine = once(() => this.noted(rel, this.storeBytes(rel)))
-    const workSame = () => this.unchanged(was, sameStamp(work ?? null, was ?? null), theirs)
-    const storeSame = () => this.unchanged(was, store?.modified === was?.modified, mine)
-    if (store && work) {
-      const [workKept, storeKept] = [await workSame(), await storeSame()]
-      if (workKept && storeKept) return
-      if (storeKept) return this.toStore(rel, work, store.modified, theirs)
-      if (workKept) return this.toWork(rel, work, store.modified, mine)
-      const [ours, held] = await Promise.all([mine(), theirs()])
-      if (!ours || !held) return
-      if (same(ours, held)) {
-        this.record(rel, work, store.modified, await sha256(ours))
-        return
-      }
-      const stuck = `${rel} changed on both sides, and its copy beside did not read back as written, so both are left as they are`
-      if (this.told.has(stuck)) return
-      if (await this.keepBeside(rel, held)) return this.toWork(rel, work, store.modified, mine)
-      this.warn(stuck)
-      return
-    }
-    if (store) {
-      if (!(await storeSame())) return this.toWork(rel, null, store.modified, mine)
-      if (!(await this.still(rel, null, store.modified))) return
-      await this.folder.remove(rel, store.modified)
-      if (!this.folder.atNow(rel)) this.forget(rel)
-      return
-    }
-    if (work) {
-      if (!(await workSame())) return this.toStore(rel, work, null, theirs)
-      if (!(await this.still(rel, work, null))) return
-      await this.disk.remove(rel, false)
-      this.forget(rel)
-      return
-    }
-    this.forget(rel)
+    const storeKept = store?.modified === was?.modified
+    const workKept = work?.size === was?.size && work?.mtime === was?.mtime
+    if (was && storeKept && workKept) return
+    const ours = await wordsIn('the store', store, () => this.folder.read(rel))
+    const theirs = await wordsIn('the working folder', work, () => this.disk.read(rel))
+    const unhashed = storeKept ? ours.hash : workKept ? theirs.hash : ''
+    const step = next(was ? (was.hash ?? unhashed) : null, ours.hash, theirs.hash)
+    if (step === 'to store') return this.toStore(rel, theirs, ours.hash, work)
+    if (step === 'both') await this.keepBeside(rel, theirs)
+    if (step !== 'none') return this.toWork(rel, ours, theirs.hash)
+    this.record(rel, ours.hash, store && work && { size: work.size, mtime: work.mtime, modified: store.modified })
   }
   private async dir(
     rel: string,
@@ -378,49 +352,35 @@ export class Mirror {
       if (was && !holding) await this.folder.remove(rel, store.modified)
       else await this.disk.mkdir(rel)
     } else if (work) {
-      if (was && !holding) await this.disk.remove(rel, true)
+      if (was && !holding) await this.disk.rmdir(rel)
       else await this.folder.mkdir(rel)
     }
     if (store || work) this.recordDir(rel)
     else this.forget(rel)
   }
-  private async keepBeside(rel: string, theirs: Uint8Array) {
+  private async keepBeside(rel: string, { bytes, hash }: Words) {
     const slash = rel.lastIndexOf('/')
     const name = rel.slice(slash + 1)
     const beside = `${rel.slice(0, slash + 1)}${copyName(name.startsWith('.') ? name.slice(1) : name)}`
-    for (let counter = 1; ; counter += 1) {
+    for (let counter = 1; bytes; counter += 1) {
       const at = numbered(beside, counter)
-      const there = await this.disk.stamp(at)
-      if (there ? !same(await this.disk.read(at), theirs) : await this.disk.isDir(at)) continue
-      const entry = this.folder.atNow(at)
-      if (entry && !same(await this.storeBytes(at), theirs)) continue
-      const modified = entry ? entry.modified : await this.intoStore(at, theirs, null)
-      if (modified === null) continue
-      if (!same(await this.storeBytes(at), theirs)) {
-        if (!entry) await this.folder.remove(at, modified)
-        return false
-      }
-      await this.toWork(at, there, modified, () => Promise.resolve(theirs))
-      return true
+      if (!(await this.disk.maybeThere(at)) && (await this.folder.write(at, bytes, null)) !== null) return
+      if (await this.over(hash)(this.folder.atNow(at))) return
     }
   }
-  private async toStore(rel: string, seen: Stamp, was: number | null, theirs: () => Promise<Uint8Array | null>) {
-    const bytes = await theirs()
-    if (!bytes) return
-    if (!(await this.still(rel, seen, was))) return
-    if (!same(bytes, await this.storeBytes(rel))) await this.intoStore(rel, bytes, was)
-    const modified = this.folder.atNow(rel)?.modified
-    if (modified === undefined || !same(await this.storeBytes(rel), bytes)) return
-    this.record(rel, seen, modified, await sha256(bytes))
+  private async toStore(rel: string, { bytes, hash }: Words, over: string | null, work: Stamp | undefined) {
+    if (work && bytes) {
+      const modified = await this.folder.write(rel, bytes, this.over(over))
+      if (modified === null) throw new ChangedSince(rel)
+      this.record(rel, hash, { size: work.size, mtime: work.mtime, modified })
+    } else if (!(await this.disk.maybeThere(rel))) {
+      if (!(await this.folder.remove(rel, this.over(over)))) throw new ChangedSince(rel)
+      this.forget(rel)
+    }
   }
-  private async toWork(rel: string, seen: Stamp | null, modified: number, mine: () => Promise<Uint8Array | null>) {
-    const bytes = await mine()
-    if (!bytes) return
-    const there = seen ? await this.disk.read(rel) : null
-    if (!(await this.still(rel, seen, modified)) || (seen && !there)) return
-    const stamp = same(bytes, there) ? seen : await this.disk.write(rel, bytes)
-    if (!stamp || !same(await this.disk.read(rel), bytes)) return
-    this.record(rel, stamp, modified, await sha256(bytes))
+  private async toWork(rel: string, { bytes, hash }: Words, over: string | null) {
+    await (bytes ? this.disk.write(rel, bytes, over) : this.disk.remove(rel, over))
+    this.record(rel, hash)
   }
   private async fromStore(changes: readonly InternalChange[]) {
     if (this.stopped) return
@@ -485,7 +445,8 @@ export class Mirror {
     const was = this.seen[from]
     if (!was || !carried(from) || !carried(to) || this.seen[to]) return false
     const entry = this.folder.atNow(from)
-    if (entry?.modified !== was.modified || (this.folder.atNow(to) ?? entry) !== entry) return false
+    const kept = entry?.modified === was.modified || (!!was.hash && (await this.over(was.hash)(entry)))
+    if (!kept || (this.folder.atNow(to) ?? entry) !== entry) return false
     await this.folder.move(from, to)
     this.moveSeen(from, to)
     return true
@@ -510,6 +471,11 @@ function crateDisk(folder: string): WorkDisk {
     const read = await stampAt(rel)
     return read.kind === 'there' ? { size: read.value.len, mtime: read.value.modified } : null
   }
+  const holding = async (rel: string, over: string | null) => {
+    const there = await lookThrough(crate, at(rel))
+    if (contentsOf(there) !== over) throw new ChangedSince(rel)
+    return wasOf(there)
+  }
   return {
     root,
     list: async () => (await scanWorking(root)).map((one) => ({ ...one, path: back(one.path) })),
@@ -518,10 +484,7 @@ function crateDisk(folder: string): WorkDisk {
         (bytes) => new Uint8Array(bytes),
         () => null,
       ),
-    async write(rel, bytes) {
-      await crate('write_bytes', { path: at(rel), bytes })
-      return stamp(rel)
-    },
+    write: async (rel, bytes, over) => writeBytesOver(crate, at(rel), bytes, await holding(rel, over)),
     stamp,
     isDir: async (rel) => (await stampAt(rel)).kind === 'gone' && (await taken(at(rel))),
     rootThere: () =>
@@ -531,8 +494,8 @@ function crateDisk(folder: string): WorkDisk {
       ),
     maybeThere: (rel) => crate<boolean>('file_there', { path: at(rel) }).catch(() => true),
     mkdir: (rel) => crate('create_folder', { path: at(rel) }),
-    remove: (rel, dir) =>
-      crate<undefined>(dir ? 'remove_empty_folder' : 'delete_note', { path: at(rel) }).catch(() => undefined),
+    remove: async (rel, over) => deletedOver(crate, at(rel), await holding(rel, over)),
+    rmdir: (rel) => crate<undefined>('remove_empty_folder', { path: at(rel) }).catch(() => undefined),
     async rename(from, to) {
       await crate('rename_note', { from: at(from), to: at(to) })
       return stamp(to)

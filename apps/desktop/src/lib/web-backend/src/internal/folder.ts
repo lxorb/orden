@@ -368,7 +368,7 @@ export class InternalFolder {
         const there = this.atNow(path)
         if (was !== undefined && !(await still(there, was))) return null
         if (there && !there.key) throw new Error(`${path} is a folder`)
-        const at = this.world.now()
+        const at = Math.max(this.world.now(), (there?.modified ?? 0) + 1)
         const size = typeof what === 'string' ? what.length : what.byteLength
         const key = there?.key ?? this.newKey(path)
         if (typeof what === 'string') await this.bytes.writeText(key, what)

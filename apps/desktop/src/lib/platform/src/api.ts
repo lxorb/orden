@@ -158,6 +158,7 @@ export {
 export {
   answered,
   asRead,
+  deletedOver,
   hearNoteWrites,
   keepVersion,
   landedAt,

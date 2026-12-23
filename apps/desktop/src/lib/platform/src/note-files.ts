@@ -78,6 +78,7 @@ export async function writeBytesOver(send: Call, path: string, bytes: Uint8Array
   if (was === 'none') await folderFor(send, path, how)
   return over<null>(send, 'write_bytes', { path, bytes, ...how }, was)
 }
+export const deletedOver = (send: Call, path: string, was: Was) => over<null>(send, 'delete_note', { path }, was)
 export async function writeArrivedOver(path: string, content: string, was: Was, how: Sent = {}): Promise<unknown> {
   if (was === 'none') await folderFor(invokeArriving, path, { arrived: true })
   return noteOver(invokeArriving, path, content, was, { ...how, arrived: true })
