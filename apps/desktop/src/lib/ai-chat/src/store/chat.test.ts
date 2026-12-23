@@ -2573,6 +2573,16 @@ describe('a chat not written yet', () => {
     await waitFor(() => expect(localStorage.getItem('orden:ask')).toBeNull())
     expect(kept.get('work')?.get('ask-work')?.body).toContain('"title":"Herons"')
   })
+  test('of the old ask panel is not written over a file that cannot be read', async () => {
+    const old = JSON.stringify({ spaces: { work: [{ role: 'you', text: 'What do herons eat?' }] } })
+    localStorage.setItem('orden:ask', old)
+    kept.set('work', new Map([['ask-work', { head: null, body: '{"title":"Her' }]]))
+    await opened()
+    await waitFor(() => expect(readIds.filter((one) => one === 'ask-work').length).toBeGreaterThan(1))
+    await settled()
+    expect(kept.get('work')?.get('ask-work')?.body).toBe('{"title":"Her')
+    expect(localStorage.getItem('orden:ask')).toBe(old)
+  })
   test('is deleted for good', async () => {
     const go = slowly('write')
     const { chat, thread, ended, over } = await quickly()

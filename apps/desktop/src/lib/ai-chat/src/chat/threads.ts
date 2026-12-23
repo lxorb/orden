@@ -651,18 +651,20 @@ function carryAlways(value: unknown, text: string, thread: Thread): void {
   const kinds = kept.map((one) => one.replace(OWN_PREFIX, ''))
   void invoke('agents_keep_always', { thread: thread.id, kinds })
     .then(async () => {
-      const now = await invoke<string | null>('ai_thread_read', { space: thread.space, id: thread.id })
+      const now = await threadText(thread.space, thread.id)
       const since = now !== text || owedThread(thread.id)
       if (!since) await keepThread(renewed(thread))
     })
     .catch(() => undefined)
 }
+export async function threadText(space: string, id: string): Promise<string | null> {
+  if (isNative) return await invoke<string | null>('ai_thread_read', { space, id })
+  const store = await web()
+  return (await store.meta.get(store.threadKey(space, id))) ?? null
+}
 export async function readThread(space: string, id: string): Promise<Thread | null> {
   const kept = keeps.get(id)
-  const store = isNative ? null : await web()
-  const text = store
-    ? await store.meta.get(store.threadKey(space, id))
-    : await invoke<string | null>('ai_thread_read', { space, id })
+  const text = await threadText(space, id)
   if (!text) return null
   let value: unknown
   try {

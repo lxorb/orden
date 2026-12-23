@@ -137,6 +137,20 @@ test('messages that waited and the words in the field are back after a start, an
   await vi.waitFor(() => expect(chat.busy).toBe(false))
   expect(engine.asked).toEqual(['first', 'first', 'go on', 'second', 'third'])
 })
+test('words a start could not read are read before the next ones are kept', async () => {
+  const before = await busyWith()
+  before.chat.text = 'half a thou'
+  await before.quit()
+  const known = vi.spyOn(place, 'spacesKnown').mockRejectedValueOnce(new Error('not yet'))
+  const { chat, quit } = await start()
+  await vi.waitFor(() => expect(known).toHaveBeenCalled())
+  await vi.waitFor(() => expect(chat.thread).not.toBeNull())
+  expect(chat.text).toBe('')
+  chat.text = 'and more'
+  await quit()
+  expect(chat.text).toBe('half a thou\n\nand more')
+  expect(await onDisk()).toEqual(['half a thou\n\nand more'])
+})
 test('words typed for a chat not begun yet come back to an empty chat', async () => {
   const before = await busyWith()
   before.chat.newThread()

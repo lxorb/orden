@@ -230,14 +230,18 @@ test('a rewound message goes before the draft in the field, and Redo takes only 
   expect(chat.text).toBe('my long draft')
   expect(thread.turns.map((one) => one.id)).toEqual(['u1'])
 })
-test('Ask again that brings no answer leaves the one that was there', async () => {
+const declining = 'data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}\n\ndata: [DONE]\n\n'
+test.each([
+  ['offline', () => Response.json({ error: { message: 'offline' } }, { status: 400 })],
+  ['Declined', () => new Response(declining)],
+])('Ask again that brings no answer leaves the one that was there and says why: %s', async (why, answer) => {
   const { chat, id, say, idle } = await start()
   say('What do herons eat?')
   await waitFor(() => expect(bodyOf(id)).toContain('Herons fish.'))
   await idle()
-  engine.answer = () => Promise.resolve(Response.json({ error: { message: 'offline' } }, { status: 400 }))
+  engine.answer = () => Promise.resolve(answer())
   chat.retry()
-  await waitFor(() => expect(chat.trouble).toBe('offline'))
+  await waitFor(() => expect(chat.trouble).toBe(why))
   await idle()
   expect(JSON.stringify(chat.turns)).toContain('Herons fish.')
   expect(bodyOf(id)).toContain('Herons fish.')

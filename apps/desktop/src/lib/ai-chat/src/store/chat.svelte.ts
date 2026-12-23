@@ -54,6 +54,7 @@ import {
   sayStopped,
   storedThread,
   takeBack,
+  threadText,
   unclaimAnswer,
   writeThread,
 } from '../chat/threads'
@@ -298,7 +299,8 @@ class Chat implements Panel {
       if (old === undefined || !provider) return
       const thread = threadFromAsk(old, space, provider.id, provider.model)
       const id = `ask-${space}`
-      if (thread && !(await readThread(space, id))) await writeThread({ ...thread, id })
+      if (thread && !(await threadText(space, id))) await writeThread({ ...thread, id })
+      else if (thread && !(await readThread(space, id))) return
       const rest = without(left(), space)
       if (Object.keys(rest).length) keepJson(OLD_KEY, { spaces: rest })
       else forget(OLD_KEY)
@@ -855,7 +857,7 @@ class Chat implements Panel {
     if (send && this.leaving[id] === send) this.leaving = without(this.leaving, id)
   }
   private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): void {
-    if (stop !== 'error' || turn || !error) return
+    if (stop === 'stopped' || turn || !error) return
     if (thread === this.open) this.trouble = error
     if (send && !send.settle && this.giveBack(thread, send)) this.hold(thread.id)
   }
@@ -884,15 +886,18 @@ class Chat implements Panel {
     return text.trim() || chips.length ? [...sends, field] : sends
   }
   readonly waitingSoon = afterQuiet(() => writing(this.keepWaiting()), KEEP_QUIET, KEEP_AT_MOST)
-  private keepWaiting(): Promise<void> {
+  private wordsLeft = false
+  private async keepWaiting(): Promise<void> {
+    if (this.wordsLeft) await this.wordsBack(this.every)
     const kept = this.waiting().map(({ around, ...one }) => {
       const root = workspace.spaces.find((space) => space.id === this.spaceOf(one.chat))?.root
       return { ...one, chips: chipsMay(one.chips), ...(around ? { around: aroundMay(around, root) } : {}) }
     })
-    return keepWaiting(workspace.windowSlot, $state.snapshot(kept))
+    await keepWaiting(workspace.windowSlot, $state.snapshot(kept))
   }
   private async wordsBack(heads: readonly Listed[]): Promise<string | undefined> {
     let from: string | undefined
+    this.wordsLeft = false
     try {
       await workspace.spacesKnown()
       for (const { id, chat, text, chips: held, around, once } of (await takeWaiting(workspace.windowSlot)).reverse()) {
@@ -907,6 +912,7 @@ class Chat implements Panel {
       }
       this.waitingSoon()
     } catch (error) {
+      this.wordsLeft = true
       log('warn', `ai: what waited to be sent could not be read: ${String(error)}`)
     }
     return from
@@ -1088,6 +1094,7 @@ class Chat implements Panel {
     if (thread.own?.turns) {
       if (ended.stop === 'end' && !stopper.signal.aborted) delete thread.own.turns
       else {
+        if (ended.stop === 'refusal') ended.error = declined(ended.turn)
         ended.turn = null
         engine.rewound?.(thread)
       }
@@ -1577,6 +1584,10 @@ const answerIn = (turns: readonly Turn[] = []): boolean => {
 }
 function refused(error: unknown): Ended {
   return { stop: 'error', error: message(error, 'The model did not answer.'), turn: null, usage: null }
+}
+function declined(turn: Turn | null): string {
+  const why = turn?.parts.flatMap((one) => (one.kind === 'notice' && one.code === 'refusal' ? one.text : [])).join('')
+  return why ? `Declined: ${why}` : 'Declined'
 }
 function stillAsking(thread: Thread, turn: string): boolean {
   const parts = thread.turns.find((one) => one.id === turn)?.parts ?? []
