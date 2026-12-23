@@ -35,8 +35,9 @@ function pagePermissions(): Promise<typeof import('./permissions.svelte')> {
 function leftPrivate(privateLeft: boolean): void {
   if (!privateLeft) void pagePermissions().then(({ grants }) => grants.leftPrivate())
 }
-function shut(tab: string, keep: boolean): Promise<unknown> {
-  return invoke('web_close', { tab, keep }).catch(() => undefined)
+async function shut(tab: string, keep: boolean): Promise<void> {
+  await invoke('web_close', { tab, keep }).catch(() => undefined)
+  ;(await import('./asked.svelte')).asked.forget(tab)
 }
 function still(): Promise<typeof import('./still')> {
   return import('./still')
@@ -485,7 +486,7 @@ class Pages {
     if (this.held.get(tabId)?.live !== true || !may(page)) return
     await this.closed(tabId, page)
   }
-  private closed(tabId: string, page: Page): Promise<unknown> {
+  private closed(tabId: string, page: Page): Promise<void> {
     page.live = false
     page.frozen = false
     page.loading = false
