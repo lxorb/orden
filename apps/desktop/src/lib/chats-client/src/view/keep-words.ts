@@ -1,5 +1,6 @@
 import { pictureWritten } from '@orden/markdown/pictures-written'
 import { isPicturePath } from '../../../platform/src/api'
+import { quoteOf } from '../sent-words'
 
 const firstLine = (body: string) => body.split('\n')[0] ?? ''
 const NAME_WORDS = 8
@@ -24,6 +25,5 @@ export function noteNameOf(body: string, fallback: string): string {
 }
 export function quoted(who: string, at: string, body: string, files: readonly string[]): string {
   const shown = files.map((one) => (isPicturePath(one) ? pictureWritten(one) : `![[${one}]]`))
-  const lines = [`**${who}** ${at}`, ...(body ? body.split('\n') : []), ...shown]
-  return lines.map((line) => (line ? `> ${line}` : '>')).join('\n')
+  return quoteOf([`**${who}** ${at}`, ...(body ? [body] : []), ...shown].join('\n'))
 }

@@ -1,5 +1,6 @@
 import { may, type Message } from '@orden/chats'
 import { prompt, said } from '../../../ui-kit/src/api'
+import { quoteOf } from '../sent-words'
 import type { ChatEntry } from '../shapes'
 import type { ChatPage } from './chat.svelte'
 import { host } from './host'
@@ -11,11 +12,7 @@ function forwardTargets(list: readonly ChatEntry[]): ChatEntry[] {
 }
 function forwarded(message: Message, author: string, from: string): string {
   const words = message.body.trim() || message.files.map((one) => one.name).join('\n')
-  const quoted = words
-    .split('\n')
-    .map((line) => (line ? `> ${line}` : '>'))
-    .join('\n')
-  return `${quoted}\n\nForwarded from ${author} in #${from}`
+  return `${quoteOf(words)}\n\nForwarded from ${author} in #${from}`
 }
 export async function forward(page: ChatPage, message: Message): Promise<void> {
   const account = store().accountId
