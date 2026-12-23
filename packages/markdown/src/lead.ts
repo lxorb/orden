@@ -1,0 +1,43 @@
+export interface Lead {
+  quotes: number
+  quote: number
+  indent: number
+  marker: string
+  item: number
+  words: number
+}
+const QUOTE = /[ \t]*>[ \t]?/y
+const ITEM = /^([ \t]*)(?:([-*+]|\d{1,9}[.)])([ \t]+|$)(?:\[[ xX]\][ \t]+)?)?/
+const HOLDERS = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)(?:\[[ xX]\][ \t]+)?))*[ \t]*/
+export function quoteEnd(text: string): number
+export function quoteEnd(text: string, quotes: number): number | null
+export function quoteEnd(text: string, quotes = Infinity): number | null {
+  let at = 0
+  for (let left = quotes; left > 0; left--) {
+    QUOTE.lastIndex = at
+    if (!QUOTE.test(text)) return quotes === Infinity ? at : null
+    at = QUOTE.lastIndex
+  }
+  return at
+}
+export const quoteOf = (text: string): string => text.slice(0, quoteEnd(text)).trimEnd()
+export const quotesIn = (quote: string): number => quote.split('>').length - 1
+export function leadOf(text: string, quote = quoteEnd(text)): Lead {
+  const [whole = '', space = '', marker = '', gap = ''] = ITEM.exec(text.slice(quote)) ?? []
+  const indent = quote + space.length
+  const item = indent + marker.length + gap.length
+  return { quotes: quotesIn(text.slice(0, quote)), quote, indent, marker, item, words: quote + whole.length }
+}
+export const isItem = (text: string): boolean => /^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(text)
+export const holdersEnd = (text: string): number => HOLDERS.exec(text)?.[0].length ?? 0
+export function columnOf(text: string): number {
+  let column = 0
+  for (const character of text) column += character === '\t' ? 4 - (column % 4) : 1
+  return column
+}
+export const indentOf = (text: string): number => columnOf(/^[ \t]*/.exec(text)?.[0] ?? '')
+export function offsetAt(text: string, column: number): number {
+  let at = 0
+  while (/[ \t]/.test(text.charAt(at)) && columnOf(text.slice(0, at)) < column) at++
+  return at
+}

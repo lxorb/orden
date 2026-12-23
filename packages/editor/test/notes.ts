@@ -1,0 +1,55 @@
+import { EditorSelection, type EditorState, type SelectionRange, type StateCommand } from '@codemirror/state'
+import { EditorView, runScopeHandlers } from '@codemirror/view'
+import { afterEach, beforeAll } from 'vitest'
+import { editorState, type StateOptions } from '../src/editor'
+import { parsed } from './parsed'
+import { noRects } from './views'
+
+const open: EditorView[] = []
+beforeAll(noRects)
+afterEach(() => {
+  for (const view of open.splice(0)) view.destroy()
+})
+function read(marked: string): { doc: string; ranges: SelectionRange[] } {
+  const ranges: SelectionRange[] = []
+  let doc = ''
+  for (const piece of marked.split(/(‸|«[^»]*»)/u)) {
+    const from = doc.length
+    const picked = piece === '‸' || piece.startsWith('«')
+    doc += picked ? piece.slice(1, -1) : piece
+    if (picked) ranges.push(EditorSelection.range(from, doc.length))
+  }
+  return { doc, ranges }
+}
+export function noteState(marked: string, options: StateOptions = {}): EditorState {
+  const { doc, ranges } = read(marked)
+  const state = editorState({ ...options, doc })
+  return parsed(ranges.length ? state.update({ selection: EditorSelection.create(ranges) }).state : state)
+}
+export function noteView(marked: string, options: StateOptions = {}): EditorView {
+  const view = new EditorView({ state: noteState(marked, options), parent: document.body })
+  open.push(view)
+  return view
+}
+export function shown({ doc, selection }: EditorState): string {
+  let at = 0
+  let out = ''
+  for (const { from, to } of selection.ranges) {
+    const words = doc.sliceString(from, to)
+    out += doc.sliceString(at, from) + (from === to ? '‸' : `«${words}»`)
+    at = to
+  }
+  return out + doc.sliceString(at)
+}
+export function after(marked: string, command: StateCommand, options: StateOptions = {}): string {
+  let state = noteState(marked, options)
+  command({ state, dispatch: (transaction) => (state = transaction.state) })
+  return shown(state)
+}
+export function press(view: EditorView, key: string, held: KeyboardEventInit = {}): boolean {
+  return runScopeHandlers(
+    view,
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held }),
+    'editor',
+  )
+}

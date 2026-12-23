@@ -82,7 +82,6 @@ interface PageNode extends NodeBase {
   page?: number
 }
 export type CanvasNode = TextNode | FileNode | LinkNode | GroupNode | ShapeNode | PageNode
-export type NodeKind = CanvasNode['type']
 export const isPage = (node: CanvasNode): node is PageNode => node.type === 'page'
 export type { PageNode }
 export interface CanvasEdge {
@@ -805,7 +804,4 @@ export function takeParsed(text: string): Canvas | null {
   const held = waiting?.text === text ? waiting.canvas : null
   if (held) waiting = null
   return held
-}
-export function forgetParsed(): void {
-  waiting = null
 }

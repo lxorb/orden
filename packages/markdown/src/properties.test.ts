@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { renderMarkdown } from './index'
 import { isPropertyName } from './front-matter'
-import { PROPERTIES_MODES, propertiesMode, propertiesTable, readProperties } from './properties'
+import { readProperties } from './properties'
 
 const said = (source: string) =>
   readProperties(source)?.map((one) => ({
@@ -169,57 +168,5 @@ describe('where each row came from', () => {
     const source = '---\naliases:\n  - One\n  - Two\n---\n'
     const rows = readProperties(source) ?? []
     expect(source.slice(rows[0]!.from, rows[0]!.to)).toBe('aliases:\n  - One\n  - Two')
-  })
-})
-describe('the rows as markup', () => {
-  const table = (source: string) => propertiesTable(readProperties(source) ?? [])
-  test('one row per key, wearing the row every list in the app wears', () => {
-    const html = table('---\ntitle: A plan\ntags: [one, two]\n---\n')
-    expect(html.match(/class="property orden-row is-short"/g)).toHaveLength(2)
-    expect(html).toContain('>title<')
-    expect(html).toContain('class="property-chip">one<')
-    expect(html).toContain('class="property-chip">two<')
-  })
-  test('a checkbox says which way it is; every row carries the line it was drawn from; nothing a note wrote can end an attribute or open a tag', () => {
-    expect(table('---\ndone: true\n---\n')).toContain('property-check is-on')
-    expect(table('---\ndone: false\n---\n')).not.toContain('is-on')
-    expect(table('---\ntitle: A plan\n---\n')).toContain('data-from="4" data-to="17"')
-    const html = table('---\ntitle: "a\\"><script>alert(1)</script>"\n---\n')
-    expect(html).not.toContain('<script')
-    expect(html).toContain('&quot;&gt;&lt;script&gt;')
-  })
-  test('and a hostile key cannot either', () => {
-    expect(table('---\ntags: ["<b>bold</b>"]\n---\n')).not.toContain('<b>')
-  })
-})
-describe('the three answers', () => {
-  const NOTE = '---\ntitle: A note\ntags: [one]\n---\n\n# Head\n'
-  test('are the words every reader of the setting knows; read a saved or shared answer, and nothing on the page for anything else', () => {
-    expect(PROPERTIES_MODES).toEqual(['properties', 'source', 'hidden'])
-    expect(propertiesMode('source')).toBe('source')
-    expect(propertiesMode('properties')).toBe('properties')
-    for (const said of [undefined, null, '', 'rows', true]) {
-      expect(propertiesMode(said), String(said)).toBe('hidden')
-    }
-  })
-  test('draw the rows, the block as typed, or neither', () => {
-    expect(renderMarkdown(NOTE, { properties: 'properties' })).toContain('class="property ')
-    expect(renderMarkdown(NOTE, { properties: 'source' })).toContain('<pre class="properties-source">')
-    const nothing = renderMarkdown(NOTE, { properties: 'hidden' })
-    expect(nothing).not.toContain('property')
-    expect(nothing).not.toContain('properties-source')
-  })
-  test('draw nothing at all where the caller did not ask; fall back to the source for a block the rows cannot read', () => {
-    expect(renderMarkdown(NOTE)).not.toContain('property')
-    const query = '---\ntitle: A note\n# a comment\n---\n\n# Head\n'
-    expect(readProperties(query)).toBeNull()
-    expect(renderMarkdown(query, { properties: 'properties' })).toContain('<pre class="properties-source">')
-  })
-  test('escape the block, because a note may hold anything; leave the block out of the note either way', () => {
-    const hostile = '---\ntitle: <script>bad()</script>\n---\n\n# Head\n'
-    expect(renderMarkdown(hostile, { properties: 'source' })).not.toContain('<script>')
-    for (const mode of PROPERTIES_MODES) {
-      expect(renderMarkdown(NOTE, { properties: mode }), mode).toContain('<h1>Head</h1>')
-    }
   })
 })

@@ -18,11 +18,10 @@ import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
 import { type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
+import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
 import { quietMarks } from './reveal'
 
 export const landInWords = Annotation.define<boolean>()
-const QUOTE = /^(?:[ \t]*>[ \t]?)*/
-const ITEM = /^[ \t]*(?:([-*+])|\d+[.)])[ \t]+(\[[ xX]\][ \t]+)?/
 const HEADING = /^#{1,6}[ \t]+/
 interface Run {
   from: number
@@ -33,25 +32,19 @@ function markAt(state: EditorState, pos: number, name: string): boolean {
 }
 function hiddenRun(state: EditorState, line: Line): Run | null {
   const quiet = state.facet(quietMarks)
-  const quote = QUOTE.exec(line.text)?.[0] ?? ''
+  const { quote, indent, marker, item, words } = leadOf(line.text)
   const first = line.from + (line.text.length - line.text.trimStart().length)
-  let start: number | null = quote && quiet && markAt(state, first, 'QuoteMark') ? 0 : null
-  let at = quote.length
-  const rest = line.text.slice(at)
-  const item = ITEM.exec(rest)
-  const heading = HEADING.exec(rest)
-  if (item) {
-    const mark = line.from + at + (rest.length - rest.trimStart().length)
-    if ((item[1] || item[2]) && markAt(state, mark, 'ListMark')) {
-      start ??= at
-      at += item[0].length
-    }
-  } else if (heading && quiet && markAt(state, line.from + at, 'HeaderMark')) {
-    start ??= at
-    at += heading[0].length
-  }
-  if (start === null || at <= start) return null
-  return { from: line.from + start, to: line.from + at }
+  const heading = HEADING.exec(line.text.slice(quote))?.[0].length ?? 0
+  const drawn = marker.length === 1 ? opensWords(line.text) : words > item
+  let to = quote
+  if (drawn && markAt(state, line.from + indent, 'ListMark')) to = words
+  else if (heading && quiet && markAt(state, line.from + quote, 'HeaderMark')) to = quote + heading
+  const from = quote && quiet && markAt(state, first, 'QuoteMark') ? 0 : quote
+  return to > from ? { from: line.from + from, to: line.from + to } : null
+}
+function opensWords(text: string): boolean {
+  const { indent, marker, item } = leadOf(text)
+  return marker !== '' && item > indent + marker.length
 }
 const caretAtWords = (run: Run): SelectionRange => EditorSelection.cursor(run.to, 1)
 function outward(state: EditorState, pos: number, side: -1 | 1): number {
@@ -115,13 +108,13 @@ function pushHeadingDown(view: EditorView): boolean {
   const main = state.selection.main
   if (state.selection.ranges.length > 1 || !main.empty) return false
   const line = state.doc.lineAt(main.head)
-  if (!HEADING.test(line.text.replace(QUOTE, ''))) return false
+  if (!HEADING.test(line.text.slice(quoteEnd(line.text)))) return false
   const run = hiddenRun(state, line)
   if (run?.to !== main.head || !state.sliceDoc(main.head, line.to).trim()) return false
-  const quote = QUOTE.exec(line.text)?.[0] ?? ''
+  const quote = quoteOf(line.text)
   view.dispatch({
-    changes: { from: line.from, insert: `${quote.trimEnd()}\n` },
-    selection: EditorSelection.cursor(main.head + quote.trimEnd().length + 1),
+    changes: { from: line.from, insert: `${quote}\n` },
+    selection: EditorSelection.cursor(main.head + quote.length + 1),
     scrollIntoView: true,
     userEvent: 'input',
   })
@@ -157,11 +150,6 @@ function pastMarks(state: EditorState, pos: number, side: -1 | 1): number {
   }
   return at
 }
-function itemWordsAt(line: Line): number | null {
-  const quote = QUOTE.exec(line.text)?.[0] ?? ''
-  const item = ITEM.exec(line.text.slice(quote.length))
-  return item ? line.from + quote.length + item[0].length : null
-}
 function soleLetterOfRun(state: EditorState, from: number, to: number): boolean {
   for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1); node; node = node.parent) {
     const inner = innerOf(node)
@@ -183,7 +171,8 @@ function deleteBesideMarks(side: -1 | 1) {
     const head = main.head
     const near = pastMarks(state, head, side)
     const line = state.doc.lineAt(near)
-    const edge = side < 0 ? [line.from, hiddenRun(state, line)?.to, itemWordsAt(line)] : [line.to]
+    const { marker, words } = leadOf(line.text)
+    const edge = side < 0 ? [line.from, hiddenRun(state, line)?.to, marker && line.from + words] : [line.to]
     if (edge.includes(near)) return near !== head && besideMarks(view, near, side)
     const far = line.from + findClusterBreak(line.text, near - line.from, side > 0)
     const beyond = pastMarks(state, far, side)
@@ -370,10 +359,6 @@ function hiddenNear(view: EditorView, from: number, to: number, side: -1 | 1): n
   }
   return edge
 }
-const MARKED_LEAD = /^(?:[ \t]*>)*[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/
-function markedLead(text: string): number {
-  return MARKED_LEAD.exec(text)?.[0].length ?? 0
-}
 function deleteWordOutside(view: EditorView, side: -1 | 1): boolean {
   const { state } = view
   const head = state.selection.main.head
@@ -397,7 +382,7 @@ function deleteWordOutside(view: EditorView, side: -1 | 1): boolean {
   const target = view.moveByGroup(EditorSelection.cursor(head), side > 0).head
   const [from, to] = side < 0 ? [target, head] : [head, target]
   const stop = from < to ? hiddenNear(view, from, to, side) : null
-  if (stop === null || stop === head || stop <= line.from + markedLead(line.text)) return false
+  if (stop === null || stop === head || stop <= line.from + leadOf(line.text).words) return false
   view.dispatch({
     changes: side < 0 ? { from: stop, to: head } : { from: head, to: stop },
     scrollIntoView: true,
@@ -420,7 +405,7 @@ const leadKept = EditorState.transactionFilter.of((transaction) => {
   if (startState.selection.ranges.length > 1 || !startState.selection.main.empty) return transaction
   const head = startState.selection.main.head
   const line = startState.doc.lineAt(head)
-  const lead = line.from + markedLead(line.text)
+  const lead = line.from + leadOf(line.text).words
   if (lead === line.from || head <= lead) return transaction
   const ranges: number[][] = []
   transaction.changes.iterChangedRanges((from, to) => ranges.push([from, to]))
@@ -434,12 +419,11 @@ const leadKept = EditorState.transactionFilter.of((transaction) => {
   }
 })
 const wholeItems = Facet.define<boolean, boolean>({ combine: (values) => values.some(Boolean) })
-const COVERED_LEAD = /^((?:[ \t]*>[ \t]?)*[ \t]*)(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?|#{1,6}[ \t]+)/
 function coveredLead(state: EditorState, line: Line): number | null {
-  const lead = COVERED_LEAD.exec(line.text)
-  if (!lead) return null
-  const mark = syntaxTree(state).resolveInner(line.from + (lead[1]?.length ?? 0), 1).name
-  return mark === 'ListMark' || mark === 'HeaderMark' ? lead[0].length : null
+  const { indent, words } = leadOf(line.text)
+  if (opensWords(line.text)) return markAt(state, line.from + indent, 'ListMark') ? words : null
+  const heading = HEADING.exec(line.text.slice(indent))
+  return heading && markAt(state, line.from + indent, 'HeaderMark') ? indent + heading[0].length : null
 }
 export function coveredLines(
   state: EditorState,

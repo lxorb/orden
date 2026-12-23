@@ -169,63 +169,6 @@
   background: color-mix(in srgb, var(--tag) 24%, transparent);
   color: var(--tag);
 }
-#write .properties {
-  margin: 0 0 1.6em;
-  padding-bottom: 0.6em;
-  border-bottom: 1px solid var(--line);
-}
-#write .property {
-  gap: var(--space-4);
-  align-items: baseline;
-  font-family: var(--font-ui);
-}
-#write .property-key {
-  flex: none;
-  width: 9rem;
-  color: var(--muted);
-}
-#write .property-value {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3em;
-  color: var(--text-strong);
-}
-#write .property-chip {
-  padding: 0.05em 0.5em;
-  border-radius: 999px;
-  background: var(--surface-2);
-  font-size: 0.92em;
-}
-#write .property-said[data-kind='number'],
-#write .property-said[data-kind='date'] {
-  font-variant-numeric: tabular-nums;
-}
-#write .property-check {
-  width: 0.95em;
-  height: 0.95em;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 3px;
-}
-#write .property-check.is-on {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-#write .property-empty::before {
-  content: '';
-}
-#write .properties-source {
-  margin: 0 0 1.6em;
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--muted-strong);
-  font-family: var(--font-mono);
-  font-size: 0.88em;
-  white-space: pre-wrap;
-}
 #write .chart {
   margin: 1.7em 0;
   padding: var(--space-4);

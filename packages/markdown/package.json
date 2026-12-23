@@ -35,7 +35,7 @@
     "./housekeeping": "./src/housekeeping.ts",
     "./html": "./src/html.ts",
     "./html-block": "./src/html-block.ts",
-    "./language-order": "./src/language-order.ts",
+    "./lead": "./src/lead.ts",
     "./line-diff": "./src/line-diff.ts",
     "./links": "./src/links.ts",
     "./note-name": "./src/note-name.ts",

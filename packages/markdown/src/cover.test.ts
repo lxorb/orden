@@ -55,10 +55,7 @@ describe('a rendered note', () => {
     expect(html).toContain('object-position: 50% 30%')
     expect(renderMarkdown(source)).not.toContain('orden-cover')
   })
-  test('puts the banner above the properties, which are above the note; leaves a note with no cover exactly as it was', () => {
-    const html = renderMarkdown(source, { cover: true, properties: 'properties' })
-    expect(html.indexOf('orden-cover')).toBeLessThan(html.indexOf('class="property'))
-    expect(html.indexOf('class="property')).toBeLessThan(html.indexOf('<h1'))
+  test('leaves a note with no cover exactly as it was', () => {
     const plain = '# Head\n\nWords.\n'
     expect(renderMarkdown(plain, { cover: true })).toBe(renderMarkdown(plain))
   })

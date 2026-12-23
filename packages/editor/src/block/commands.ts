@@ -11,15 +11,16 @@ import {
   ownLine,
   rowsOf,
 } from '@orden/markdown/links'
-import { columnOf } from '../code'
+import { columnOf, leadOf, quoteEnd } from '@orden/markdown/lead'
 import { indentItems, outdentItems } from '../list-keys'
 import { headingLevel, headingText } from '../headings'
 import { landInWords } from '../live-preview/item-start'
 import { enclosing } from '../nodes'
 import { copyBlock, cutBlock, moveBlock } from './move'
+import { indentOf } from './separation'
 import { verbatimLines } from './verbatim'
 import { type BlockShape, LISTED, shaped, wordsOf } from './shape'
-import { blockAt, type BlockKind, blocksIn, type BlockSpan, withListIds, writtenLine } from './span'
+import { blockAt, type BlockKind, blocksIn, type BlockSpan, isWritten, withListIds, writtenLine } from './span'
 
 export function blocksFor(view: EditorView, pos: number, named = true): BlockSpan[] {
   const range = view.state.selection.main
@@ -136,9 +137,9 @@ function itemIndent(state: EditorState, span: BlockSpan, last: Line): string {
   if (!item) return ''
   const line = state.doc.lineAt(item.from)
   const marked = (item.getChild('ListMark')?.to ?? item.from) - line.from
-  const space = INDENT.exec(line.text.slice(marked))?.[0].length ?? 0
+  const space = indentOf(line.text.slice(marked))
   const column = marked + (space >= 1 && space <= 4 ? space : 1)
-  return INDENT.exec(last.text.slice(0, column))?.[0] ?? ''
+  return last.text.slice(0, Math.min(column, indentOf(last.text)))
 }
 function ownEnd(state: EditorState, span: BlockSpan): number {
   if (span.kind !== 'list') return span.to
@@ -168,10 +169,6 @@ function nextIn(counts: number[], column: number): number {
   counts.push(nth)
   return nth
 }
-const INDENT = /^[ \t]*/
-const BARE_QUOTE = /^[ \t]*(?:>[ \t]*)+$/
-const QUOTE_MARKS = /^(?:[ \t]*>)*/
-const LINE_LEAD = /^(?:[ \t]*>)*[ \t]*/
 export function turnBlocksInto(view: EditorView, pos: number, shape: BlockShape): boolean {
   const spans = blocksFor(view, pos).filter(({ kind }) => PROSE.has(kind) && !(kind === 'quote' && shape === kind))
   if (!spans.length) return false
@@ -191,22 +188,21 @@ export function turnBlocksInto(view: EditorView, pos: number, shape: BlockShape)
       if (seen.has(number)) continue
       seen.add(number)
       const line = doc.line(number)
-      if (!line.text.trim() || (number > first && ownLine(line.text.replace(QUOTE_MARKS, '')))) continue
+      if (!line.text.trim() || (number > first && ownLine(line.text.slice(quoteEnd(line.text))))) continue
       const listed = startsAnItem(view.state, line)
       if (itemwise && number > first && !(listed && LISTED.has(shape))) {
-        const at = line.from + (LINE_LEAD.exec(line.text)?.[0].length ?? 0)
-        if (hang) changes.push({ from: at, insert: ' '.repeat(hang) })
+        if (hang) changes.push({ from: line.from + leadOf(line.text).indent, insert: ' '.repeat(hang) })
         continue
       }
       if (verbatim.has(number)) continue
-      const { indent, nested, words } = wordsOf(line.text, listed, quoted)
-      if (!words.trim()) {
-        if (!quoted && BARE_QUOTE.test(line.text)) changes.push({ from: line.from, to: line.to, insert: '' })
+      const words = wordsOf(line.text, listed, quoted)
+      if (!words.words.trim()) {
+        if (!quoted && !isWritten(view.state, number)) changes.push({ from: line.from, to: line.to, insert: '' })
         continue
       }
       const into: BlockShape = heading && number > first ? 'paragraph' : shape
-      const nth = into === 'numbered' ? nextIn(counts, columnOf(indent + nested)) : 1
-      const text = shaped(line.text, into, nth, listed, quoted)
+      const nth = into === 'numbered' ? nextIn(counts, columnOf(words.indent + words.nested)) : 1
+      const text = shaped(words, into, nth)
       if (itemwise && span.kind === 'paragraph') hang = text.length - line.text.length
       if (text === line.text) continue
       changes.push({ from: line.from, to: line.to, insert: text })
@@ -243,8 +239,8 @@ function beside(state: EditorState, run: BlockSpan, delta: -1 | 1): BlockSpan | 
   const at = nextWritten(state, delta < 0 ? run.from : run.to, delta)
   if (at === null) return null
   const text = state.doc.lineAt(at).text
-  const lead = /^(?:[ \t]*>)+[ \t]*/.exec(text)?.[0].length ?? 0
-  const found = blockAt(state, lead ? at + lead + 1 : at)
+  const { quotes, indent } = leadOf(text)
+  const found = blockAt(state, quotes ? at + indent + 1 : at)
   if (!found || found.from > run.from || found.to < run.to || !ownLine(text)) return found
   const line = state.doc.lineAt(at)
   return { from: line.from, to: line.to, kind: 'paragraph' }

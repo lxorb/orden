@@ -3,7 +3,6 @@ import { backpedal } from './backpedal'
 import type { Token, Tokens } from 'marked'
 import { chartFigure } from './chart'
 import { captionIn, languageIn } from './code'
-import { type PropertiesMode, propertiesSource, propertiesTable, readProperties } from './properties'
 import { keptWidths, withoutComments } from './comments'
 import { type Cover, coverFigure, coverOf } from './cover'
 import { stripFrontMatter } from './front-matter'
@@ -48,7 +47,6 @@ import { cellWords, place, placed } from './cell'
 
 export interface RenderOptions {
   footnotes?: boolean
-  properties?: PropertiesMode
   cover?: boolean | Cover
   escapeHtml?: boolean
   toc?: boolean
@@ -432,12 +430,6 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
       /(?:<li id="fn-[\s\S]*?<\/li>\n?)+/g,
       (block) => `<section class="footnotes"><ol>${block}</ol></section>`,
     )
-  }
-  if (options.properties === 'properties') {
-    const rows = readProperties(source)
-    html = (rows === null ? propertiesSource(source) : propertiesTable(rows)) + html
-  } else if (options.properties === 'source') {
-    html = propertiesSource(source) + html
   }
   if (!options.cover) return html
   return coverFigure(options.cover === true ? coverFound(source, options) : options.cover) + html

@@ -10,10 +10,10 @@ import {
   type Transaction,
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { columnOf, leadOf, quoteEnd } from '@orden/markdown/lead'
 import { ownLine } from '@orden/markdown/links'
 import { isWritten, ownIdEnd } from './block/span'
 import {
-  columnOf,
   heldTo,
   inCode,
   type Item,
@@ -21,7 +21,6 @@ import {
   itemOf,
   movedLead,
   placeOf,
-  quoteEnd,
   TAB_STOP,
   tooDeep,
   verbatimBlockAt,
@@ -29,18 +28,14 @@ import {
 import { ENDS_AT_A_BLANK, type Lines, linesOf, selectedLines } from './commands'
 import { rowsOf } from './lines'
 
-function marksOf(item: Item, line: Line): number {
-  return line.text.slice(0, item.quote).split('>').length - 1
-}
 const itemLines = (state: EditorState): boolean =>
   selectedLines(state).some((line) => itemOf(line.text) !== null && !inCode(state, line.from))
 function hanging(state: EditorState, line: Line, item: Item): Line[] {
   const held: Line[] = []
   let blanks: Line[] = []
-  const marks = marksOf(item, line)
   for (let at = line.number + 1; at <= state.doc.lines; at++) {
     const below = state.doc.line(at)
-    const quote = quoteEnd(below.text, marks)
+    const quote = quoteEnd(below.text, item.quotes)
     if (quote === null) break
     const words = below.text.slice(quote)
     if (!words.trim()) {
@@ -87,10 +82,10 @@ function placeLines(
     const landing = to(line, item)
     step = Math.abs(landing - item.indent)
     changes.push(...shifted(line, landing - item.indent, Infinity, Infinity, item.tabs))
-    const marks = marksOf(item, line)
     for (const held of hanging(state, line, item)) {
       done.add(held.number)
-      changes.push(...shifted(held, landing - item.indent, heldTo(state, held, marks), marks, item.tabs))
+      const least = heldTo(state, held, item.quotes)
+      changes.push(...shifted(held, landing - item.indent, least, item.quotes, item.tabs))
     }
   }
   return changes
@@ -284,17 +279,13 @@ function settling(target: Parameters<StateCommand>[0], passed?: Beside): Paramet
       for (const numbers of groups.sort(([one = 0], [other = 0]) => one - other)) {
         if (!numbers[0]) continue
         const line = state.doc.line(numbers[0])
-        const item = itemOf(line.text)
-        const quote = line.text.slice(0, quoteEnd(line.text) ?? 0)
-        const words = line.text.slice(quote.length)
-        const indent = columnOf(words.slice(0, words.length - words.trimStart().length))
+        const { quotes, quote, indent: space } = leadOf(line.text)
+        const indent = columnOf(line.text.slice(quote, space))
         const by = landingIn(state.doc, line, indent) - indent
-        const marks = quote.split('>').length - 1
+        const tabs = itemOf(line.text)?.tabs
         const now = state
         const lines = numbers.map((at) => now.doc.line(at))
-        const settled = now.changes(
-          lines.flatMap((one) => shifted(one, by, heldTo(now, one, marks), marks, item?.tabs)),
-        )
+        const settled = now.changes(lines.flatMap((one) => shifted(one, by, heldTo(now, one, quotes), quotes, tabs)))
         if (settled.empty) continue
         changes = changes.compose(settled)
         state = state.update({ changes: settled, filter: false }).state

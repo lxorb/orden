@@ -68,7 +68,7 @@ const PLACES: ((words: string) => string)[] = [
 const OPTIONS = [
   { escapeHtml: true },
   { escapeHtml: true, blockAnchors: true },
-  { escapeHtml: true, toc: true, footnotes: true, cover: true, properties: 'properties' as const },
+  { escapeHtml: true, toc: true, footnotes: true, cover: true },
 ]
 const OURS = new Set(
   (

@@ -1,5 +1,5 @@
 import { oneEdit, type TextEdit } from './edits'
-import { frontMatterBlock, frontMatterEdit, isPropertyName } from './front-matter'
+import { frontMatterEdit } from './front-matter'
 import { type Property, type PropertyKind, keyCalled, readProperties } from './properties'
 import { flowItem, scalar } from './yaml'
 
@@ -73,31 +73,4 @@ export function withoutItem(property: Property, item: string): ListItem[] | null
   if (!property.items.includes(item)) return null
   const items = listItems(property)
   return items.filter((_, at) => property.items[at] !== item)
-}
-export function renameProperty(source: string, key: string, next: string): TextEdit | null {
-  const name = next.trim()
-  if (!isPropertyName(name) || name === key) return null
-  const rows = readProperties(source) ?? []
-  const found = rows.find((one) => one.key === key)
-  const taken = rows.some((one) => one !== found && one.key.toLowerCase() === name.toLowerCase())
-  if (!found || taken) return null
-  return { from: found.from, to: found.from + key.length, insert: name }
-}
-export function propertyNamed(source: string, name: string): Property | null {
-  const wanted = name.trim().toLowerCase()
-  return readProperties(source)?.find((one) => one.key.toLowerCase() === wanted) ?? null
-}
-export function addProperty(source: string, name: string): TextEdit | null {
-  const key = name.trim()
-  if (!isPropertyName(key) || propertyNamed(source, key)) return null
-  return writeProperty(source, key, '')
-}
-export function removeProperty(source: string, key: string): TextEdit | null {
-  const found = readProperties(source)?.find((one) => one.key === key)
-  if (!found) return null
-  const past = source.startsWith('\r\n', found.to) ? found.to + 2 : found.to + 1
-  const after = source.slice(0, found.from) + source.slice(Math.min(past, source.length))
-  const block = frontMatterBlock(after)
-  if (!block || after.slice(block.body.from, block.body.to).trim()) return oneEdit(source, after)
-  return oneEdit(source, after.slice(block.to).replace(/^(?:\r?\n)+/, ''))
 }

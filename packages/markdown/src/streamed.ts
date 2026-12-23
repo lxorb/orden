@@ -185,7 +185,7 @@ export function settled(text: string): string {
     const start = at
     at += line.length + 1
     last = line
-    const lead = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/.exec(line)?.[0].length ?? 0
+    const lead = LINE_LEAD.exec(line)?.[0].length ?? 0
     const rest = line.slice(lead)
     if (fence) {
       const marks = /^(`+|~+)[ \t]*$/.exec(rest.replace(/^[ \t>]*/, ''))?.[1]

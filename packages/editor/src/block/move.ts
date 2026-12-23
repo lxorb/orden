@@ -3,9 +3,10 @@ import { calloutOf } from '@orden/markdown/callouts'
 import type { ChangeSpec, EditorState, Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { frontMatterSpan } from '../live-preview/front-matter'
-import { quoteEnd, TAB_STOP, verbatimBlockAt } from '../code'
+import { leadOf, quoteEnd, quotesIn } from '@orden/markdown/lead'
+import { TAB_STOP, verbatimBlockAt } from '../code'
 import { enclosing } from '../nodes'
-import { above, below, gap, indentOf, itemsAround, holderQuote, leadOf, type Side } from './separation'
+import { above, below, gap, indentOf, itemsAround, holderQuote, type Side } from './separation'
 import type { BlockSpan } from './span'
 import { writtenLine } from './span'
 
@@ -51,7 +52,7 @@ function strangerAt(state: EditorState, block: Measured, at: number): SyntaxNode
 }
 function opensCalloutAt(state: EditorState, block: Measured, at: number): boolean {
   const doc = state.doc
-  const inside = block.first.from + leadOf(block.first.text)
+  const inside = block.first.from + leadOf(block.first.text).indent
   for (const node of enclosing(syntaxTree(state).resolveInner(inside, 1))) {
     if (node.name !== 'Blockquote' || node.from >= inside) continue
     const first = doc.lineAt(node.from)
@@ -83,9 +84,8 @@ function bodyAt(
   leaving: SyntaxNode | undefined,
 ): { text: string; taken: number[] } {
   const doc = state.doc
-  const marks = block.holder.split('>').length - 1
   const parted = (line: string) => {
-    const at = quoteEnd(line, marks) ?? 0
+    const at = quoteEnd(line, quotesIn(block.holder)) ?? 0
     return { quote: line.slice(0, at), rest: line.slice(at) }
   }
   const { quote, rest } = parted(block.first.text)

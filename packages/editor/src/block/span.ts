@@ -1,6 +1,7 @@
 import { foldable, syntaxTree } from '@codemirror/language'
 import type { EditorState, Line, Text } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { leadOf } from '@orden/markdown/lead'
 import { ownLine } from '@orden/markdown/links'
 import { headingLevel } from '../headings'
 import { enclosing } from '../nodes'
@@ -137,14 +138,14 @@ export function blockAt(state: EditorState, pos: number): BlockSpan | null {
   }
   return null
 }
-const UNWRITTEN = /^(?:[ \t]*>)*[ \t]*$/
+const isBare = (text: string): boolean => leadOf(text).indent === text.length
 export function writtenLine(state: EditorState, number: number, delta: -1 | 1): Line | null {
   const doc = state.doc
   for (let at = number; at >= 1 && at <= doc.lines; at += delta) {
     const line = doc.line(at)
-    if (line.text.replace(UNWRITTEN, '')) return line
+    if (!isBare(line.text)) return line
   }
   return null
 }
-export const isWritten = (state: EditorState, number: number): boolean =>
-  writtenLine(state, number, 1)?.number === number
+export const isWritten = ({ doc }: Pick<EditorState, 'doc'>, number: number): boolean =>
+  number >= 1 && number <= doc.lines && !isBare(doc.line(number).text)

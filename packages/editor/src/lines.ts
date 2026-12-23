@@ -8,6 +8,7 @@ import {
   type StateCommand,
 } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
+import { leadOf } from '@orden/markdown/lead'
 import { isWritten } from './block/span'
 import { placeOf, verbatimBlockAt } from './code'
 import { type Lines, linesOf } from './commands'
@@ -159,11 +160,10 @@ function blocksOf(state: EditorState, around: boolean): Run[] {
   }
   return merged
 }
-const LEAD = /^[ \t]*(?:>[ \t]?)*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/
 let collator: Intl.Collator | null = null
 function compare(one: string, other: string): number {
   collator ??= new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-  return collator.compare(one.replace(LEAD, ''), other.replace(LEAD, ''))
+  return collator.compare(one.slice(leadOf(one).words), other.slice(leadOf(other).words))
 }
 function entriesOf(run: Run): readonly Lines[] {
   if (run.items) return run.items
@@ -236,7 +236,7 @@ export const deleteLine: StateCommand = ({ state, dispatch }) => {
   return true
 }
 const MARKERS = new Set(['QuoteMark', 'ListMark', 'TaskMarker', 'HeaderMark'])
-function leadOf(state: EditorState, line: Line): number {
+function marksEnd(state: EditorState, line: Line): number {
   const tree = syntaxTree(state)
   let at = line.from
   for (;;) {
@@ -269,7 +269,7 @@ export const joinLines: StateCommand = ({ state, dispatch }) => {
         carets.push(line.from)
         continue
       }
-      const lead = leadOf(state, next)
+      const lead = marksEnd(state, next)
       const spaced = /\s$/.test(line.text) || next.text.length === lead || !line.text ? '' : ' '
       changes.push({ from: line.to, to: next.from + lead, insert: spaced })
       carets.push(line.to)
