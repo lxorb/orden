@@ -58,7 +58,9 @@ export type Resolve = (src: string) => Promise<string | null>
 export async function readPictures(sources: readonly string[], resolve?: Resolve): Promise<Picture[]> {
   const read = await Promise.all(
     sources.map(async (src): Promise<Omit<Picture, 'name'> | null> => {
-      const inline = parseDataUri(src)
+      const inline = await Promise.resolve(src)
+        .then(parseDataUri)
+        .catch(() => null)
       if (inline) return { src, ...inline, mime: declaredMime(inline.mime) ?? mimeOf(src) }
       if (isRemote(src) && assetPath(src) === null) {
         const fetched = await remoteBytes(src)

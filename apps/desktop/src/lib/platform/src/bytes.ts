@@ -27,9 +27,10 @@ export function parseDataUri(uri: string): { mime: string; bytes: Uint8Array } |
   const match = /^data:([^;,]*)([^,]*),([\s\S]*)$/i.exec(uri)
   if (!match) return null
   const [, mime = '', how = '', body = ''] = match
+  const binary = unescaped(body)
   return {
     mime: mime === '' ? UNKNOWN_TYPE : mime,
-    bytes: /;base64$/i.test(how) ? fromBase64(body) : fromBinary(unescaped(body)),
+    bytes: /;\s*base64\s*$/i.test(how) ? fromBase64(binary) : fromBinary(binary),
   }
 }
 const unescaped = (text: string): string =>

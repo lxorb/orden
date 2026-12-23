@@ -133,3 +133,8 @@ describe('naming the pictures inside a package', () => {
     expect(read.map((one) => one.mime)).toEqual(['image/png', 'image/gif'])
   })
 })
+test('a damaged picture written into the note is left out and the others are carried', async () => {
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('not a picture')))
+  const read = await readPictures(['data:image/png;base64,*', 'data:image/png;base64,aGk='])
+  expect(read.map((one) => one.src)).toEqual(['data:image/png;base64,aGk='])
+})
