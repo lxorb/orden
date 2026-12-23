@@ -1,12 +1,16 @@
 <script lang="ts">
   import { Facts, Lit, segmented } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
-  import { cubicOut } from 'svelte/easing'
-  import { region, dur, fly } from '../../platform/src/api'
+  import Eye from 'lucide/dist/esm/icons/eye.mjs'
+  import { region, fly } from '../../platform/src/api'
+  import { Glyph } from '../../ui-controls/src/api'
   import { ordered, chat, tokens } from './chat-parts'
   import { usable, ProviderMark, ai, type Effort, type ModelInfo } from '../../ai-providers/src/api'
   import { keeping, policySource } from '../../opencode-client/src/api'
   import { hostHere } from './host'
+  import Mark from './Mark.svelte'
+  import { rise } from './motion'
+  import { CARET } from './paths'
   import { effortWord } from './words'
   import { opencodeOn } from '../../gates/src/api'
 
@@ -64,12 +68,8 @@
     if (!open) return
     untrack(() => {
       query = ''
-      lit.set(
-        Math.max(
-          0,
-          shown.findIndex((one) => one.id === head?.model),
-        ),
-      )
+      const at = shown.findIndex((one) => one.id === head?.model)
+      lit.set(Math.max(0, at))
       if (provider) void chat.loadModels(provider)
       chosen = null
       if (openCode) void nameGroups()
@@ -119,11 +119,11 @@
     title="Model and effort"
     onclick={() => (chat.popover = open ? null : 'model')}
   >
-    {#if model?.keeps}<span class="kept" title={said(model)}>{@render eye()}</span>{/if}
+    {#if model?.keeps}<span class="kept" title={said(model)}><Glyph node={Eye} /></span>{/if}
     <span dir="auto"
       >{#if label.some(Boolean)}<Facts line parts={label} />{:else}Model{/if}</span
     >
-    <svg viewBox="0 0 13 13"><path d="M3.8 5.2l2.7 2.7 2.7-2.7" /></svg>
+    <Mark path={CARET} />
   </button>
   {#if open && head}
     <div
@@ -132,7 +132,7 @@
       aria-label="Model and effort"
       tabindex="-1"
       onkeydown={onKey}
-      transition:fly={{ y: 6, duration: dur(150), easing: cubicOut }}
+      transition:fly={rise(6)}
     >
       {#if openCode && groups.length > 1}
         <div class="providers">
@@ -175,14 +175,14 @@
           {#if index === firstKept}<div class="kept-line" role="presentation">May keep or train on your data</div>{/if}
           <button
             class="orden-row model"
-            class:lit={index === lit.at}
+            class:is-lit={index === lit.at}
             role="option"
             aria-selected={one.id === head.model}
             onpointermove={() => lit.set(index)}
             onclick={() => pick(one.id)}
             title={one.keeps ? said(one) : undefined}
           >
-            {#if one.keeps}<span class="kept">{@render eye()}</span>{/if}
+            {#if one.keeps}<span class="kept"><Glyph node={Eye} /></span>{/if}
             <span class="orden-row-label">{one.name}</span>
             {#if one.window}<span class="window">{tokens(one.window, region())}</span>{/if}
             <span class="tick" aria-hidden="true">{one.id === head.model ? '✓' : ''}</span>
@@ -231,9 +231,9 @@
         asked = null
         chat.focus()
       }}
-      transition:fly={{ y: 6, duration: dur(150), easing: cubicOut }}
+      transition:fly={rise(6)}
     >
-      <span class="kept">{@render eye()}</span>
+      <span class="kept"><Glyph node={Eye} /></span>
       <div class="words">
         <strong>{asking.name} may keep what you send</strong>
         <span>{asking.keeps} Leave private notes, passwords and keys out of chats with it.</span>
@@ -247,19 +247,8 @@
   {/if}
 </div>
 
-{#snippet eye()}
-  <svg class="eye" viewBox="0 0 24 24" aria-hidden="true"
-    ><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0" /><circle
-      cx="12"
-      cy="12"
-      r="3"
-    /></svg
-  >
-{/snippet}
-
 <style>
   .picker {
-    position: static;
     min-width: 0;
   }
   .chip {
@@ -274,9 +263,7 @@
     border-radius: var(--radius-sm);
     background: none;
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
-    cursor: default;
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -285,16 +272,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .chip svg {
-    flex: none;
-    width: 11px;
-    height: 11px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   @media (hover: hover) {
     .chip:hover:not(:disabled) {
@@ -343,12 +320,10 @@
     overflow-y: auto;
   }
   .model {
-    color: var(--text);
     white-space: nowrap;
   }
-  .model.lit {
-    background: var(--surface-hover);
-    color: var(--item-hover-text-color);
+  .model:not(.is-lit) {
+    color: var(--text);
   }
   .window {
     flex: none;
@@ -366,18 +341,10 @@
     text-align: end;
   }
   .kept {
+    --mark: 13px;
     display: inline-flex;
     flex: none;
     color: var(--muted);
-  }
-  .eye {
-    width: 13px;
-    height: 13px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .kept-line {
     margin: var(--space-1) var(--space-2) 2px;
@@ -397,10 +364,9 @@
     padding: var(--space-2) var(--space-3);
     outline: none;
   }
-  .notice .eye {
-    width: 15px;
-    height: 15px;
-    margin-top: 2px;
+  .notice .kept {
+    --mark: 15px;
+    padding-top: 2px;
   }
   .words {
     display: flex;
@@ -434,9 +400,7 @@
     border-top: 1px solid var(--line);
     background: none;
     color: var(--text);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
-    cursor: default;
   }
   .what {
     flex: none;
@@ -461,14 +425,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    border: 0;
     background: none;
-    color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
-    cursor: default;
-  }
-  .levels button.on {
-    color: var(--text-strong);
   }
 </style>

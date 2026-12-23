@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { shownPath } from '@orden/markdown/shown'
-  import { cubicOut } from 'svelte/easing'
   import Thinking from './Thinking.svelte'
   import { Attached } from '../../chat-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
@@ -21,7 +20,10 @@
   import ChangesCard from './review/ChangesCard.svelte'
   import Reply from './Reply.svelte'
   import EditMessage from './EditMessage.svelte'
+  import Held from './Held.svelte'
   import HelperAsks from './HelperAsks.svelte'
+  import Mark from './Mark.svelte'
+  import { rise } from './motion'
   import Queue from './Queue.svelte'
   import { keepsSize, measureAgain } from './kept-size'
   import { enlarge, pictureSrc } from './enlarge'
@@ -162,15 +164,6 @@
   })
   let looked = $state(0)
   $effect(() => {
-    const look = () => looked++
-    window.addEventListener('focus', look)
-    document.addEventListener('visibilitychange', look)
-    return () => {
-      window.removeEventListener('focus', look)
-      document.removeEventListener('visibilitychange', look)
-    }
-  })
-  $effect(() => {
     follows(looked, turns)
     if (!id || !chat.unread.has(id) || !atEnd) return
     if (document.visibilityState !== 'visible' || !document.hasFocus()) return
@@ -178,6 +171,9 @@
     void chat.saw(id)
   })
 </script>
+
+<svelte:window onfocus={() => looked++} />
+<svelte:document onvisibilitychange={() => looked++} />
 
 {#snippet tools(turn: Turn, words: string)}
   {#if thread && !turn.steered}
@@ -202,7 +198,7 @@
     {#if !ready}
       <p class="empty-text">
         Add an AI provider in Settings first.
-        <button class="link" onclick={() => settingsWindow().show('ai')}>Settings › AI</button>
+        <button class="orden-text link" onclick={() => settingsWindow().show('ai')}>Settings › AI</button>
       </p>
     {/if}
     {#if parent}
@@ -252,26 +248,20 @@
         {@const words = turn.draft?.text ?? ''}
         {@const editing = !!thread && !running && chat.editing === turn.id}
         {@const attached = attachedOf(turn.draft)}
-        <div
-          class="said"
-          class:steered={turn.steered}
-          class:editing
-          in:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
-          {@attach keepsSize}
-        >
+        <div class="said" class:steered={turn.steered} class:editing in:fly={rise()} {@attach keepsSize}>
           {#if attached.length}
-            <div class="held bare">
+            <Held bare>
               <Attached mine items={attached} onopen={enlarge} />
               {#if !words && !editing}{@render tools(turn, words)}{/if}
-            </div>
+            </Held>
           {/if}
           {#if editing}
             <EditMessage text={words} onsend={(text: string) => chat.resend(text)} oncancel={() => chat.cancelEdit()} />
           {:else if words || !attached.length}
-            <div class="held">
+            <Held>
               <p class="bubble" dir="auto">{words}</p>
               {@render tools(turn, words)}
-            </div>
+            </Held>
           {/if}
           {#if thread && !turn.steered && !editing}
             <Branches {thread} turn={turn.id} panel={chat} />
@@ -293,7 +283,7 @@
       {@const sending = attachedOf(pending)}
       <div class="said is-pending">
         {#if sending.length}
-          <div class="held bare"><Attached mine items={sending} onopen={enlarge} /></div>
+          <Held bare><Attached mine items={sending} onopen={enlarge} /></Held>
         {/if}
         {#if pending.text}<p class="bubble" dir="auto">{pending.text}</p>{/if}
       </div>
@@ -318,9 +308,9 @@
       title="Scroll to the end"
       aria-label="Scroll to the end"
       onclick={down}
-      transition:fly={{ y: 6, duration: dur(130), easing: cubicOut }}
+      transition:fly={rise(6, 130)}
     >
-      <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 2.4v8M3.2 7.1l3.3 3.3 3.3-3.3" /></svg>
+      <Mark path="M6.5 2.4v8M3.2 7.1l3.3 3.3 3.3-3.3" size="14px" />
     </button>
   {/if}
 </div>
@@ -366,7 +356,6 @@
     margin: 0;
     padding: 0 var(--row-pad) var(--space-1);
     color: var(--muted);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
     font-weight: var(--weight-row);
   }
@@ -397,9 +386,7 @@
     padding-inline: var(--space-2);
     margin-inline: calc(var(--space-2) * -1);
   }
-  .held,
   .said > .bubble {
-    position: relative;
     max-width: min(70%, 36rem);
     min-width: 0;
   }
@@ -409,15 +396,10 @@
     border-radius: var(--radius-lg);
     background: var(--ink-wash);
     color: var(--text-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-  .held.bare {
-    align-self: flex-end;
-    max-width: min(85%, 100% - 2 * var(--row-height-sm));
   }
   .said.editing {
     align-items: stretch;
@@ -427,21 +409,6 @@
   }
   .said.is-pending {
     opacity: 0.6;
-  }
-  .tools {
-    position: absolute;
-    top: 50%;
-    inset-inline-end: 100%;
-    display: flex;
-    padding-inline-end: 2px;
-    translate: 0 -50%;
-    opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
-  }
-  .said:hover .tools,
-  .tools:focus-within,
-  :global([data-touch]) .tools {
-    opacity: 1;
   }
   .down {
     position: absolute;
@@ -456,16 +423,6 @@
     border-radius: 50%;
     box-shadow: var(--shadow-md);
     color: var(--text);
-    cursor: default;
-  }
-  .down svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   @media (hover: hover) {
     .down:hover {
@@ -473,22 +430,12 @@
     }
   }
   .link {
-    padding: 0;
-    border: 0;
-    background: none;
     color: var(--accent);
-    font: inherit;
-    cursor: default;
-  }
-  @media (hover: hover) {
-    .link:hover {
-      text-decoration: underline;
-    }
+    text-underline-offset: auto;
   }
   .empty-text,
   .wrong {
     margin: 0;
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     color: var(--muted);
   }

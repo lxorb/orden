@@ -1,13 +1,15 @@
 <script lang="ts">
   import { dropOver, Cross } from '../../ui-kit/src/api'
   import { Attached } from '../../chat-kit/src/api'
-  import { cubicOut } from 'svelte/easing'
   import { flip } from 'svelte/animate'
   import { dur, fly } from '../../platform/src/api'
   import { shownPath } from '@orden/markdown/shown'
   import { chat, type Mention } from './chat-parts'
   import { enlarge, pictureSrc } from './enlarge'
   import EditMessage from './EditMessage.svelte'
+  import Held from './Held.svelte'
+  import Mark from './Mark.svelte'
+  import { rise } from './motion'
   import { EDIT, SEND } from './paths'
   import Tool from './Tool.svelte'
 
@@ -50,10 +52,9 @@
 {/snippet}
 
 {#if queue.length}
-  <section class="waiting" aria-label="Queued messages" transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}>
+  <section class="waiting" aria-label="Queued messages" transition:fly={rise()}>
     <p class="heading">
-      <svg viewBox="0 0 13 13" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.6" /><path d="M6.5 4v2.7l1.7 1" /></svg
-      >
+      <Mark path="M1.9 6.5a4.6 4.6 0 1 0 9.2 0 4.6 4.6 0 1 0-9.2 0M6.5 4v2.7l1.7 1" size="13px" weight={1.3} />
       <span>{heading}</span>
     </p>
     <ol>
@@ -73,13 +74,13 @@
           }}
           ondrop={(event) => onDrop(event, index)}
           animate:flip={{ duration: dur(150) }}
-          transition:fly={{ y: 8, duration: dur(150), easing: cubicOut }}
+          transition:fly={rise()}
         >
           {#if one.chips.length}
-            <div class="held bare">
+            <Held bare>
               <Attached mine items={one.chips.map(attachedChip)} onopen={enlarge} />
               {#if !one.text && !editing}{@render tools(one)}{/if}
-            </div>
+            </Held>
           {/if}
           {#if editing}
             <EditMessage
@@ -89,12 +90,12 @@
               oncancel={() => chat.letQueuedGo()}
             />
           {:else if one.text}
-            <div class="held">
+            <Held>
               <button class="bubble" dir="auto" title="Edit" onclick={() => chat.holdQueued(one.id)}>
                 <span class="words">{one.text}</span>
               </button>
               {@render tools(one)}
-            </div>
+            </Held>
           {/if}
         </li>
       {/each}
@@ -116,18 +117,10 @@
     gap: 6px;
     margin: 0;
     color: var(--muted-strong);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
   }
-  .heading svg {
-    flex: none;
-    width: 13px;
-    height: 13px;
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 1.3;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+  .heading > :global(svg) {
+    color: var(--accent);
   }
   ol {
     display: flex;
@@ -148,10 +141,6 @@
     min-width: 0;
     transition: opacity var(--dur-fast) var(--ease-out);
   }
-  .held.bare {
-    align-self: flex-end;
-    max-width: min(85%, 100% - 2 * var(--row-height-sm));
-  }
   .queued.editing {
     align-items: stretch;
   }
@@ -165,11 +154,6 @@
     border-color: var(--accent);
     border-style: solid;
   }
-  .held {
-    position: relative;
-    max-width: min(70%, 36rem);
-    min-width: 0;
-  }
   .bubble {
     display: block;
     max-width: 100%;
@@ -179,7 +163,6 @@
     border-radius: var(--radius-lg);
     background: none;
     color: var(--text);
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     line-height: 1.5;
     text-align: start;
@@ -203,26 +186,11 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .tools {
-    position: absolute;
-    top: 50%;
-    inset-inline-end: 100%;
-    display: flex;
-    padding-inline-end: 2px;
-    translate: 0 -50%;
-    opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out);
-  }
-  .queued:hover .tools,
-  .tools:focus-within {
-    opacity: 1;
-  }
-  :global([data-touch]) .tools {
+  :global([data-touch]) .queued .tools {
     position: static;
     justify-content: flex-end;
     padding: 2px 0 0;
     translate: none;
-    opacity: 1;
   }
   :global([data-touch]) .bubble {
     font-size: var(--text-base);
