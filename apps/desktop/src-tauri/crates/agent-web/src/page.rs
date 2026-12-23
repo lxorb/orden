@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::cdp::{self, Heard, Whence};
-use crate::engines::{self, failed, Gate, Page, Tree, SETTLED, UNREAD};
+use crate::engines::{self, bad, failed, Gate, Page, Tree, SETTLED, UNREAD};
 use crate::scripts::{self, paint_over, png_size, CARET_ALL, CARET_END};
 use crate::snapshot::{self, Part};
 use orden_agents::grants::Grant;
@@ -244,11 +244,9 @@ fn facts_script() -> String {
 const MOST_LISTENED_ROUND: usize = 6;
 const PRESS_EVENTS: [&str; 5] = ["click", "mousedown", "mouseup", "pointerdown", "pointerup"];
 fn hears_a_press(said: &Value) -> bool {
-    said.get("listeners").and_then(Value::as_array).is_some_and(|all| {
-        all.iter().any(|one| {
-            one.get("type").and_then(Value::as_str).is_some_and(|kind| PRESS_EVENTS.contains(&kind))
-        })
-    })
+    list_in(said, "/listeners")
+        .iter()
+        .any(|one| one["type"].as_str().is_some_and(|kind| PRESS_EVENTS.contains(&kind)))
 }
 const SECRETS: &str = "orden-agent-secrets";
 const DESCRIBED: &str = "const value = read(this, 'value'); return Object.assign(describe(this), { filled: String((value === undefined ? read(this, 'innerText') : value) || '').trim() !== '' })";
@@ -390,23 +388,14 @@ impl FrameMap {
         (parallel && map.determinant().abs() > 1e-6).then_some(map)
     }
     fn nothing_drawn(quad: &[f64], width: f64, height: f64) -> bool {
-        if quad.len() != 8 || width <= 0.0 || height <= 0.0 {
-            return true;
-        }
-        let area = (quad[0] * quad[3] - quad[2] * quad[1])
-            + (quad[2] * quad[5] - quad[4] * quad[3])
-            + (quad[4] * quad[7] - quad[6] * quad[5])
-            + (quad[6] * quad[1] - quad[0] * quad[7]);
-        area.abs() < 1e-6
+        quad.len() != 8 || width <= 0.0 || height <= 0.0 || area(quad) < 1e-6
     }
     fn within(self, outer: Self) -> Self {
-        let step = |(x, y): (f64, f64)| {
-            (outer.across.0 * x + outer.down.0 * y, outer.across.1 * x + outer.down.1 * y)
-        };
+        let turned = Self { origin: (0.0, 0.0), ..outer };
         Self {
             origin: outer.to_page(self.origin),
-            across: step(self.across),
-            down: step(self.down),
+            across: turned.to_page(self.across),
+            down: turned.to_page(self.down),
         }
     }
     fn determinant(self) -> f64 {
@@ -435,6 +424,14 @@ pub struct Element {
     session: Option<String>,
     frame: Option<String>,
     pub backend: u64,
+}
+impl Element {
+    fn of_page(backend: u64) -> Self {
+        Self { session: None, frame: None, backend }
+    }
+    fn of_frame(frame: cdp::Frame, backend: u64) -> Self {
+        Self { session: Some(frame.session), frame: Some(frame.id), backend }
+    }
 }
 impl Page<'_> {
     pub(crate) fn heard(&self) -> Arc<Watched<Heard>> {
@@ -476,24 +473,17 @@ impl Page<'_> {
         self.view.url()
     }
     pub(crate) fn element(&self, reference: &str) -> Result<Element, Answer> {
-        let Some((frame, backend)) = snapshot::parse_ref(reference) else {
-            return Err(Answer::error(
-                Code::NoSuchRef,
-                format!("{reference} is not a ref: refs look like e12 or f2e17"),
-            ));
-        };
+        let none = |why: String| Answer::error(Code::NoSuchRef, why);
+        let (frame, backend) = snapshot::parse_ref(reference).ok_or_else(|| {
+            none(format!("{reference} is not a ref: refs look like e12 or f2e17"))
+        })?;
         let Some(number) = frame else {
-            return Ok(Element { session: None, frame: None, backend });
+            return Ok(Element::of_page(backend));
         };
         let found = self.heard().seen().frame(number);
         found
-            .map(|one| Element { session: Some(one.session), frame: Some(one.id), backend })
-            .ok_or_else(|| {
-                Answer::error(
-                    Code::NoSuchRef,
-                    format!("the frame of {reference} is gone: take a snapshot again"),
-                )
-            })
+            .map(|one| Element::of_frame(one, backend))
+            .ok_or_else(|| none(format!("the frame of {reference} is gone: take a snapshot again")))
     }
     fn object(&self, element: &Element) -> Result<String, Answer> {
         self.handle_in_world(element.session.as_deref(), element.backend, WORLD)
@@ -707,7 +697,7 @@ impl Page<'_> {
         let Some(frame) = self.frame_held(None, &object) else {
             return Ok(Some(facts));
         };
-        let session = self.frame_session(&frame);
+        let session = self.frame_by_id(&frame).map(|one| one.session);
         let session = session.as_deref();
         let inner = match self.world_of_frame(session, &frame) {
             Ok(world) => self.active_in(session, world)?,
@@ -761,9 +751,9 @@ impl Page<'_> {
         let said = call(CALL, &calling(&object, &facts_script(), &[]))?;
         Ok(value_in(&said).map(|value| (facts_read(&value), object)))
     }
-    fn frame_session(&self, frame: &str) -> Option<String> {
+    fn frame_by_id(&self, id: &str) -> Option<cdp::Frame> {
         let frames = self.heard().seen().frames();
-        frames.into_iter().find(|(_, one)| one.id == frame).map(|(_, one)| one.session)
+        frames.into_iter().map(|(_, one)| one).find(|one| one.id == id)
     }
     pub fn isolated(&self, expression: &str) -> Result<Value, Answer> {
         let run = |world: i64| self.call(EVALUATE, &evaluating(expression, world));
@@ -911,26 +901,24 @@ impl Page<'_> {
         self.element_of(backend, point)
     }
     fn element_of(&self, backend: u64, point: (f64, f64)) -> Result<Element, Answer> {
-        let element = Element { session: None, frame: None, backend };
-        let described = self.call(DESCRIBE, &json!({ "backendNodeId": backend }))?;
-        let node = described.get("node").cloned().unwrap_or_default();
-        let Some(frame) = frame_of_holder(&node) else {
-            return Ok(element);
-        };
-        if node.get("contentDocument").is_some() {
-            return Ok(element);
+        let said = self.call(DESCRIBE, &json!({ "backendNodeId": backend }))?;
+        let node = &said["node"];
+        match frame_of_holder(node).filter(|_| node.get("contentDocument").is_none()) {
+            None => Ok(Element::of_page(backend)),
+            Some(frame) => self.element_in_frame(&frame, point).ok_or_else(|| {
+                failed(
+                    "that point is in a frame Orden cannot read: take a snapshot and press by ref",
+                )
+            }),
         }
-        self.element_in_frame(&frame, point).ok_or_else(|| {
-            failed("that point is in a frame Orden cannot read: take a snapshot and press by ref")
-        })
     }
-    fn element_in_frame(&self, frame: &str, (x, y): (f64, f64)) -> Option<Element> {
-        let session = self.frame_session(frame)?;
-        let inner =
-            Element { session: Some(session.clone()), frame: Some(frame.to_string()), backend: 0 };
-        let backend = self.hit(Some(&session), self.frame_map(&inner).ok()?.to_frame((x, y))?)?;
-        let held = self.asked_in(Some(&session), DESCRIBE, &json!({ "backendNodeId": backend }))?;
-        held.get("node").and_then(frame_of_holder).is_none().then_some(Element { backend, ..inner })
+    fn element_in_frame(&self, frame: &str, point: (f64, f64)) -> Option<Element> {
+        let mut found = Element::of_frame(self.frame_by_id(frame)?, UNREAD);
+        let session = found.session.as_deref();
+        let backend = self.hit(session, self.frame_map(&found).ok()?.to_frame(point)?)?;
+        let held = self.asked_in(session, DESCRIBE, &json!({ "backendNodeId": backend }))?;
+        found.backend = backend;
+        frame_of_holder(&held["node"]).is_none().then_some(found)
     }
     fn frame_map(&self, element: &Element) -> Result<FrameMap, Answer> {
         let Some(frame) = &element.frame else {
@@ -967,55 +955,36 @@ impl Page<'_> {
         }
     }
     fn frame_holding(&self, frame: &str) -> Result<Option<Element>, Answer> {
-        let frames = self.heard().seen().frames();
-        let parent = frames
-            .iter()
-            .find(|(_, one)| one.id == frame)
-            .map(|(_, one)| one.parent.as_str())
-            .unwrap_or_default();
-        if parent.is_empty() {
+        let within = self.frame_by_id(frame).map(|one| one.parent);
+        let Some(parent) = within.filter(|one| !one.is_empty()) else {
             return Ok(None);
-        }
+        };
+        let frames = self.heard().seen().frames();
         frames
-            .iter()
+            .into_iter()
             .find(|(_, one)| one.session == parent)
-            .map(|(_, one)| {
-                Some(Element {
-                    session: Some(one.session.clone()),
-                    frame: Some(one.id.clone()),
-                    backend: UNREAD,
-                })
-            })
+            .map(|(_, one)| Some(Element::of_frame(one, UNREAD)))
             .ok_or_else(|| stale("the frame round it is gone"))
     }
     fn lands_on(&self, element: &Element, point: (f64, f64)) -> Result<(), Answer> {
         let covered = if element.session.is_some() {
-            match self.element_at(point) {
-                Ok(hit) if hit.session == element.session => hit,
-                _ => return Ok(()),
-            }
+            self.element_at(point).ok().filter(|hit| hit.session == element.session)
         } else {
-            let Some(hit) = self.node_at(point) else {
-                return Ok(());
-            };
-            Element { session: None, frame: None, backend: hit }
+            self.node_at(point).map(Element::of_page)
         };
-        let hit = covered.backend;
-        if hit == element.backend {
+        let Some(covered) = covered.filter(|hit| hit.backend != element.backend) else {
             return Ok(());
-        }
+        };
         let target = self.object(element)?;
-        if self.frame_held(element.session.as_deref(), &target).is_some() {
-            return Ok(());
-        }
-        if self.inside(element, &self.object(&covered)?, &target) {
+        if self.frame_held(element.session.as_deref(), &target).is_some()
+            || self.inside(element, &self.object(&covered)?, &target)
+        {
             return Ok(());
         }
         let what = self
             .run_on(&covered, "function () { const el = this.nodeType === 1 ? this : this.parentElement; return el ? el.tagName.toLowerCase() : '' }", &[])
-            .ok()
-            .and_then(|value| value.as_str().map(str::to_string))
             .unwrap_or_default();
+        let (hit, what) = (covered.backend, what.as_str().unwrap_or_default());
         Err(failed(format!("e{} is covered by e{hit} (a {what}) where it would be pressed: deal with that first, or, where the element is what shows there, press there with browser_click's x and y", element.backend)))
     }
     fn paused(&self, time: Duration) -> Result<(), Answer> {
@@ -1064,10 +1033,10 @@ impl Page<'_> {
             self.acting();
         }
         let buttons = match (kind, button) {
-            ("mousePressed", "left") => 1,
-            ("mousePressed", "right") => 2,
-            ("mousePressed", "middle") => 4,
-            _ => 0,
+            ("mouseReleased", _) | (_, "none") => 0,
+            (_, "left") => 1,
+            (_, "right") => 2,
+            _ => 4,
         };
         self.call(
             "Input.dispatchMouseEvent",
@@ -1087,19 +1056,19 @@ impl Page<'_> {
         gate: Gate<'_>,
     ) -> Result<(), Answer> {
         let aim = self.aim(element)?;
-        gate(&aim.on)?;
-        self.refuse_picker(&aim.on)?;
+        self.judge(&aim.on, gate)?;
         if !self.own {
             self.light(element)?;
         }
         self.press_judged(aim.point, &aim.on, button, count, modifiers, gate)
     }
+    fn judge(&self, element: &Element, gate: Gate<'_>) -> Result<(), Answer> {
+        gate(element)?;
+        self.refuse_picker(element)
+    }
     fn refuse_picker(&self, element: &Element) -> Result<(), Answer> {
         if self.facts(element)?.picker() {
-            return Err(Answer::error(
-                Code::BadArguments,
-                "that opens a list of the engine's own: set it with browser_select or browser_fill_form",
-            ));
+            return Err(bad("that opens a list of the engine's own: set it with browser_select or browser_fill_form"));
         }
         Ok(())
     }
@@ -1114,13 +1083,10 @@ impl Page<'_> {
     ) -> Result<(), Answer> {
         let (width, height, _, _) = self.viewport()?;
         if !(0.0..width).contains(&point.0) || !(0.0..height).contains(&point.1) {
-            return Err(Answer::error(
-                Code::BadArguments,
-                format!(
-                    "{}, {} is outside the tab, which is {width} by {height}",
-                    point.0, point.1
-                ),
-            ));
+            return Err(bad(format!(
+                "{}, {} is outside the tab, which is {width} by {height}",
+                point.0, point.1
+            )));
         }
         self.refuse_picker(judged)?;
         self.press_judged(point, judged, button, count, modifiers, gate)
@@ -1144,14 +1110,12 @@ impl Page<'_> {
                 Err(refused) => return Err(refused),
             };
             if press == 1 || now != last {
-                gate(&now)?;
-                self.refuse_picker(&now)?;
+                self.judge(&now, gate)?;
                 last = now.clone();
             }
             if let Some(over) = self.pointer_over(&now).filter(|over| !self.same_press(over, &now))
             {
-                gate(&over)?;
-                self.refuse_picker(&over)?;
+                self.judge(&over, gate)?;
             }
             self.mouse("mousePressed", point, button, press, modifiers)?;
             self.mouse("mouseReleased", point, button, press, modifiers)?;
@@ -1161,11 +1125,11 @@ impl Page<'_> {
     }
     fn pointer_over(&self, element: &Element) -> Option<Element> {
         const OVER: &str = "(() => { const all = [...document.querySelectorAll(':hover')]; const over = all.filter((one) => !all.some((label) => label.tagName === 'LABEL' && label.control === one && !label.contains(one))); return over[over.length - 1] || null })()";
-        let (session, frame) = (element.session.as_deref()?, element.frame.as_deref()?);
-        let world = self.world_of_frame(Some(session), frame).ok()?;
+        let (session, frame) = (element.session.as_deref(), element.frame.as_deref()?);
+        let world = self.world_of_frame(session, frame).ok()?;
         let asked = json!({ "expression": OVER, "contextId": world });
-        let said = self.asked_in(Some(session), EVALUATE, &asked)?;
-        let backend = self.backend_of(Some(session), &text_in(&said, "/result/objectId")?)?;
+        let said = self.asked_in(session, EVALUATE, &asked)?;
+        let backend = self.backend_of(session, &text_in(&said, "/result/objectId")?)?;
         Some(Element { backend, ..element.clone() })
     }
     fn same_press(&self, one: &Element, other: &Element) -> bool {
@@ -1186,31 +1150,32 @@ impl Page<'_> {
         let point = self.point(element)?;
         self.mouse("mouseMoved", point, "none", 0, 0)
     }
+    fn facts_to_write(&self, element: &Element) -> Result<Facts, Answer> {
+        let facts = self.facts(element)?;
+        self.refuse_secret(&facts)?;
+        if facts.sensitive() {
+            orden_agents::log::sensitive();
+        }
+        Ok(facts)
+    }
     pub(crate) fn type_text(
         &self,
         element: &Element,
         text: &str,
         replace: bool,
     ) -> Result<(), Answer> {
-        let facts = self.facts(element)?;
-        self.refuse_secret(&facts)?;
-        if facts.sensitive() {
-            orden_agents::log::sensitive();
-        }
+        let facts = self.facts_to_write(element)?;
         if facts.tag == "select" {
-            return Err(Answer::error(Code::BadArguments, "that is a list: use browser_select"));
+            return Err(bad("that is a list: use browser_select"));
         }
         if facts.kind == "file" {
-            return Err(Answer::error(Code::BadArguments, "that takes files: use browser_upload"));
+            return Err(bad("that takes files: use browser_upload"));
         }
         if facts.picker() {
             return self.set_value(element, text);
         }
         if !facts.editable {
-            return Err(Answer::error(
-                Code::BadArguments,
-                "that is not a field words can be typed into",
-            ));
+            return Err(bad("that is not a field words can be typed into"));
         }
         let placing = if replace { CARET_ALL } else { CARET_END };
         if !self.own && !text.is_empty() {
@@ -1239,14 +1204,10 @@ impl Page<'_> {
             "function (value) { const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(this), 'value').set; setter.call(this, value); this.dispatchEvent(new Event('input', { bubbles: true })); this.dispatchEvent(new Event('change', { bubbles: true })); return this.value }",
             &[json!(text)],
         )?;
-        if said.as_str() == Some(text) || text.is_empty() {
-            Ok(())
-        } else {
-            Err(Answer::error(
-                Code::BadArguments,
-                format!("the field did not take {text:?}: a date is written 2026-09-30, a time 14:30, a colour #336699"),
-            ))
+        if said == text || text.is_empty() {
+            return Ok(());
         }
+        Err(bad(format!("the field did not take {text:?}: a date is written 2026-09-30, a time 14:30, a colour #336699")))
     }
     pub(crate) fn select(
         &self,
@@ -1270,10 +1231,10 @@ impl Page<'_> {
 }",
             &[json!(values)],
         )?;
-        if let Some(error) = said.get("error").and_then(Value::as_str) {
-            return Err(Answer::error(Code::BadArguments, error));
+        match said["error"].as_str() {
+            Some(error) => Err(bad(error)),
+            None => Ok(serde_json::from_value(said["chosen"].clone()).unwrap_or_default()),
         }
-        Ok(list_in(&said, "/chosen").iter().filter_map(Value::as_str).map(str::to_string).collect())
     }
     pub(crate) fn fill(
         &self,
@@ -1281,18 +1242,11 @@ impl Page<'_> {
         value: &FieldValue,
         gate: Gate<'_>,
     ) -> Result<(), Answer> {
-        let facts = self.facts(element)?;
-        self.refuse_secret(&facts)?;
-        if facts.sensitive() {
-            orden_agents::log::sensitive();
-        }
+        let facts = self.facts_to_write(element)?;
         match value {
             FieldValue::Ticked(wanted) => {
                 if !matches!(facts.kind.as_str(), "checkbox" | "radio") {
-                    return Err(Answer::error(
-                        Code::BadArguments,
-                        "true and false are for a checkbox or a radio button",
-                    ));
+                    return Err(bad("true and false are for a checkbox or a radio button"));
                 }
                 if self.tick_changes(element, *wanted)? {
                     self.click(element, "left", 1, 0, gate)?;
@@ -1394,10 +1348,7 @@ impl Page<'_> {
             for step in 1..=8u8 {
                 let at = f64::from(step) / 8.0;
                 let point = (start.0 + (end.0 - start.0) * at, start.1 + (end.1 - start.1) * at);
-                self.call(
-                    "Input.dispatchMouseEvent",
-                    &json!({ "type": "mouseMoved", "x": point.0, "y": point.1, "button": "left", "buttons": 1 }),
-                )?;
+                self.mouse("mouseMoved", point, "left", 0, 0)?;
                 std::thread::sleep(Duration::from_millis(16));
             }
             if let Some(data) = self.heard().change(|heard| heard.dragged.take()) {
@@ -1481,7 +1432,7 @@ impl Page<'_> {
             (None, true) => {
                 let metrics = self.call(METRICS, &json!({}))?;
                 let content = |side: &str, seen: f64| {
-                    metrics["cssContentSize"].get(side).and_then(Value::as_f64).unwrap_or(seen)
+                    metrics["cssContentSize"][side].as_f64().unwrap_or(seen)
                 };
                 (0.0, 0.0, content("width", width), content("height", height).min(TALLEST))
             }
@@ -1664,9 +1615,7 @@ impl Page<'_> {
         let backend = self.frame_owner(None, frame).ok()??;
         let part = parts.iter().position(|part| {
             part.prefix.is_empty()
-                && part.nodes.iter().any(|node| {
-                    node.get("backendDOMNodeId").and_then(Value::as_u64) == Some(backend)
-                })
+                && part.nodes.iter().any(|node| node["backendDOMNodeId"] == backend)
         })?;
         Some((part, backend))
     }
@@ -1716,8 +1665,7 @@ impl Page<'_> {
         Ok(all
             .iter()
             .enumerate()
-            .filter(|(_, one)| one.get("filled").and_then(Value::as_bool) == Some(true))
-            .filter(|(_, one)| secret_as_said(one))
+            .filter(|(_, one)| one["filled"] == true && secret_as_said(one))
             .map(|(at, _)| at)
             .collect())
     }
@@ -1745,10 +1693,7 @@ impl Page<'_> {
         Ok(scripts::words(app, shape, &said))
     }
     pub(crate) fn title(&self) -> String {
-        self.isolated("document.title")
-            .ok()
-            .and_then(|one| one.as_str().map(str::to_string))
-            .unwrap_or_default()
+        self.isolated("document.title").ok().and_then(|one| text_in(&one, "")).unwrap_or_default()
     }
     pub fn clip(&self) -> Result<(String, String, String), Answer> {
         let said = self.read_hiding(clipped_hiding)?;
@@ -1781,35 +1726,37 @@ impl Page<'_> {
             .filter(|data| !data.is_empty())
             .ok_or_else(|| failed("the engine printed nothing"))
     }
+    fn come_to(&self, until: &Until) -> bool {
+        match until {
+            Until::Moment(Moment::Load) => {
+                self.isolated("document.readyState").is_ok_and(|state| state == "complete")
+            }
+            Until::Moment(Moment::NetworkIdle) => {
+                self.heard().seen().idle_for(Duration::from_millis(500))
+            }
+            Until::Text { text } => {
+                let asked = format!(
+                    "(document.body ? document.body.innerText : '').includes({})",
+                    json!(text)
+                );
+                self.isolated(&asked).is_ok_and(|found| found == true)
+                    && self
+                        .secret_regions()
+                        .and_then(|hidden| self.isolated(&text_hiding(&hidden)))
+                        .is_ok_and(|said| self::text(&said, "text").contains(text.as_str()))
+            }
+            Until::Element { element } => self
+                .element(element)
+                .and_then(|element| self.quads(&element))
+                .is_ok_and(|said| !list_in(&said, "/quads").is_empty()),
+            Until::Url { url } => self.url().contains(url.as_str()),
+        }
+    }
     pub(crate) fn wait(&self, until: &Until, most: Duration) -> Result<u64, Answer> {
         let started = Instant::now();
         loop {
-            let done = match until {
-                Until::Moment(Moment::Load) => self
-                    .isolated("document.readyState")
-                    .is_ok_and(|state| state.as_str() == Some("complete")),
-                Until::Moment(Moment::NetworkIdle) => {
-                    self.heard().seen().idle_for(Duration::from_millis(500))
-                }
-                Until::Text { text } => {
-                    self.isolated(&format!(
-                        "(document.body ? document.body.innerText : '').includes({})",
-                        json!(text)
-                    ))
-                    .is_ok_and(|found| found.as_bool() == Some(true))
-                        && self
-                            .secret_regions()
-                            .and_then(|hidden| self.isolated(&text_hiding(&hidden)))
-                            .is_ok_and(|said| self::text(&said, "text").contains(text.as_str()))
-                }
-                Until::Element { element } => self.element(element).is_ok_and(|element| {
-                    self.quads(&element).is_ok_and(|said| !list_in(&said, "/quads").is_empty())
-                }),
-                Until::Url { url } => self.url().contains(url.as_str()),
-            };
-            let spent = orden_base::clock::millis(started.elapsed());
-            if done {
-                return Ok(spent);
+            if self.come_to(until) {
+                return Ok(orden_base::clock::millis(started.elapsed()));
             }
             if crate::quiet::dialog_of(&self.label).is_some() {
                 return Err(failed("the page is holding a dialog: answer it with browser_dialog"));
@@ -1855,15 +1802,13 @@ impl Page<'_> {
             self.call("Page.reload", &json!({}))?;
         } else {
             let history = self.call("Page.getNavigationHistory", &json!({}))?;
-            let at = history.get("currentIndex").and_then(Value::as_i64).unwrap_or_default() + by;
+            let at = history["currentIndex"].as_i64().unwrap_or_default() + by;
             let (found, entry) = usize::try_from(at)
                 .ok()
                 .and_then(|at| list_in(&history, "/entries").get(at))
                 .and_then(|found| Some((found, found.get("id")?)))
-                .ok_or_else(|| Answer::error(Code::BadArguments, "there is nowhere to step to"))?;
-            if let (Some((grant, store)), Some(url)) =
-                (&self.limits, found.get("url").and_then(Value::as_str))
-            {
+                .ok_or_else(|| bad("there is nowhere to step to"))?;
+            if let (Some((grant, store)), Some(url)) = (&self.limits, found["url"].as_str()) {
                 policy::site_allowed(grant, url, *store)
                     .map_err(|why| Answer::error(Code::SiteDenied, why))?;
             }
@@ -1892,9 +1837,9 @@ impl Page<'_> {
                 value: text(one, "value"),
                 domain: Some(text(one, "domain")),
                 path: Some(text(one, "path")),
-                expires: one.get("expires").and_then(Value::as_f64).filter(|at| *at > 0.0),
-                http_only: one.get("httpOnly").and_then(Value::as_bool).unwrap_or_default(),
-                secure: one.get("secure").and_then(Value::as_bool).unwrap_or_default(),
+                expires: one["expires"].as_f64().filter(|at| *at > 0.0),
+                http_only: one["httpOnly"] == true,
+                secure: one["secure"] == true,
             })
             .collect())
     }
@@ -1919,7 +1864,7 @@ impl Page<'_> {
             params["expires"] = json!(expires);
         }
         let said = self.call("Network.setCookie", &params)?;
-        if said.get("success").and_then(Value::as_bool) == Some(false) {
+        if said["success"] == false {
             return Err(failed("the engine refused that cookie"));
         }
         Ok(())
@@ -1965,13 +1910,9 @@ impl Page<'_> {
         let heard = self.heard();
         let held = heard.seen();
         let (requests, _) = held.requests(None, None);
-        let mut hosts: HashSet<String> =
-            requests.iter().filter_map(|(one, _)| policy::host_of(&one.url)).collect();
-        for (_, frame) in held.frames() {
-            if let Some(host) = policy::host_of(&frame.url) {
-                hosts.insert(host);
-            }
-        }
+        let framed = held.frames().into_iter().map(|(_, frame)| frame.url);
+        let urls = requests.into_iter().map(|(one, _)| one.url).chain(framed);
+        let hosts: HashSet<String> = urls.filter_map(|url| policy::host_of(&url)).collect();
         hosts.into_iter().collect()
     }
     pub(crate) fn console(&self, since: Option<u64>, level: Option<&str>) -> ConsoleLines {
@@ -2025,57 +1966,36 @@ fn whole(value: f64) -> i64 {
     value.round() as i64
 }
 fn stale(why: &str) -> Answer {
-    let gone = why.contains("No node")
-        || why.contains("Could not find node")
-        || why.contains("does not belong")
-        || why.contains("No object")
-        || why.contains("The parameter is incorrect");
-    if gone {
-        Answer::error(Code::NoSuchRef, "that element is gone: take a snapshot again")
-    } else {
-        failed(why)
+    const GONE: [&str; 5] = [
+        "No node",
+        "Could not find node",
+        "does not belong",
+        "No object",
+        "The parameter is incorrect",
+    ];
+    if GONE.iter().any(|one| why.contains(one)) {
+        return Answer::error(Code::NoSuchRef, "that element is gone: take a snapshot again");
     }
-}
-fn thrown(answered: &Value) -> Result<(), Answer> {
-    let Some(details) = answered.get("exceptionDetails") else {
-        return Ok(());
-    };
-    let said = details
-        .pointer("/exception/description")
-        .and_then(Value::as_str)
-        .or_else(|| details.get("text").and_then(Value::as_str))
-        .unwrap_or("the script threw");
-    Err(failed(engines::cut(said.to_string(), 2_000)))
+    failed(why)
 }
 fn frame_of_holder(node: &Value) -> Option<String> {
-    let name = node.get("nodeName").and_then(Value::as_str)?;
-    matches!(
-        name.to_ascii_uppercase().as_str(),
-        "IFRAME" | "FRAME" | "OBJECT" | "EMBED" | "FENCEDFRAME"
-    )
-    .then(|| node.get("frameId").and_then(Value::as_str))
-    .flatten()
-    .map(str::to_string)
+    let name = node["nodeName"].as_str()?.to_ascii_uppercase();
+    ["IFRAME", "FRAME", "OBJECT", "EMBED", "FENCEDFRAME"]
+        .contains(&name.as_str())
+        .then(|| text_in(node, "/frameId"))
+        .flatten()
 }
 fn control_in_tree(nodes: &[Value]) -> Option<String> {
     let by_id: HashMap<&str, &Value> =
-        nodes.iter().filter_map(|node| Some((node.get("nodeId")?.as_str()?, node))).collect();
-    let mut at = nodes.first();
-    let mut steps = 0;
-    while let Some(node) = at {
-        let role = node.pointer("/role/value").and_then(Value::as_str).unwrap_or_default();
-        let name = node.pointer("/name/value").and_then(Value::as_str).unwrap_or_default();
-        if matches!(role, "button" | "link" | "menuitem") && !name.trim().is_empty() {
-            return Some(name.to_string());
-        }
-        steps += 1;
-        at = node
-            .get("parentId")
-            .and_then(Value::as_str)
-            .and_then(|parent| by_id.get(parent).copied())
-            .filter(|_| steps < 64);
-    }
-    None
+        nodes.iter().filter_map(|node| Some((node["nodeId"].as_str()?, node))).collect();
+    let pressed = |node: &&Value| {
+        matches!(node["role"]["value"].as_str(), Some("button" | "link" | "menuitem"))
+    };
+    std::iter::successors(nodes.first(), |node| by_id.get(node["parentId"].as_str()?).copied())
+        .take(64)
+        .filter(pressed)
+        .filter_map(|node| text_in(node, "/name/value"))
+        .find(|name| !name.trim().is_empty())
 }
 fn undrawn(message: &str) -> bool {
     message.contains("Could not compute box model")
@@ -2149,8 +2069,11 @@ fn value_in(said: &Value) -> Option<Value> {
     said.pointer("/result/value").cloned()
 }
 fn returned(said: &Value) -> Result<Value, Answer> {
-    thrown(said)?;
-    Ok(value_in(said).unwrap_or_default())
+    let Some(details) = said.get("exceptionDetails") else {
+        return Ok(value_in(said).unwrap_or_default());
+    };
+    let why = text_in(details, "/exception/description").or_else(|| text_in(details, "/text"));
+    Err(failed(engines::cut(why.unwrap_or_else(|| "the script threw".into()), 2_000)))
 }
 fn text_in(value: &Value, path: &str) -> Option<String> {
     value.pointer(path)?.as_str().map(str::to_string)
@@ -2200,84 +2123,47 @@ fn frames_in(said: &Value) -> Vec<(String, Vec<String>)> {
     frames
 }
 fn nodes_in_capture(capture: &Value) -> Vec<u64> {
-    capture
-        .get("documents")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|document| document.pointer("/nodes/backendNodeId")?.as_array())
-        .flatten()
+    list_in(capture, "/documents")
+        .iter()
+        .flat_map(|document| list_in(document, "/nodes/backendNodeId"))
         .filter_map(Value::as_u64)
         .collect()
 }
 fn gone_fields(parts: &[Part], seen: &HashSet<(String, u64)>) -> Vec<(String, u64)> {
-    parts
-        .iter()
-        .flat_map(|part| {
-            let holders: HashSet<&str> = part
-                .nodes
-                .iter()
-                .filter(|node| snapshot::holds_words(node))
-                .filter_map(|node| node.get("nodeId")?.as_str())
-                .collect();
-            part.nodes
-                .iter()
-                .filter(|node| snapshot::holds_words(node))
-                .filter(move |node| {
-                    !node
-                        .get("parentId")
-                        .and_then(Value::as_str)
-                        .is_some_and(|parent| holders.contains(parent))
-                })
-                .filter_map(|node| node.get("backendDOMNodeId").and_then(Value::as_u64))
-                .map(|backend| (part.prefix.clone(), backend))
-                .filter(|one| !seen.contains(one))
-        })
-        .collect()
+    let mut gone = Vec::new();
+    for part in parts {
+        let holders: Vec<&Value> =
+            part.nodes.iter().filter(|node| snapshot::holds_words(node)).collect();
+        let ids: HashSet<&str> = holders.iter().filter_map(|one| one["nodeId"].as_str()).collect();
+        let outermost = holders
+            .iter()
+            .filter(|one| one["parentId"].as_str().is_none_or(|parent| !ids.contains(parent)));
+        gone.extend(
+            outermost
+                .filter_map(|one| Some((part.prefix.clone(), one["backendDOMNodeId"].as_u64()?)))
+                .filter(|one| !seen.contains(one)),
+        );
+    }
+    gone
 }
 fn fields_in_capture(capture: &Value, under: Option<u64>) -> Vec<u64> {
-    let strings: Vec<&str> = capture
-        .get("strings")
-        .and_then(Value::as_array)
-        .map(|all| all.iter().map(|one| one.as_str().unwrap_or_default()).collect())
-        .unwrap_or_default();
-    let string = |at: Option<&Value>| {
-        at.and_then(Value::as_u64)
-            .and_then(|at| strings.get(usize::try_from(at).ok()?).copied())
-            .unwrap_or_default()
-    };
+    let index = |at: &Value| usize::try_from(at.as_u64()?).ok();
+    let string =
+        |at: &Value| index(at).and_then(|at| capture["strings"][at].as_str()).unwrap_or_default();
     let mut out = Vec::new();
-    for document in capture.get("documents").and_then(Value::as_array).into_iter().flatten() {
-        let Some(nodes) = document.get("nodes") else {
-            continue;
-        };
-        let list = |key: &str| nodes.get(key).and_then(Value::as_array);
-        let (Some(parents), Some(names), Some(backends)) =
-            (list("parentIndex"), list("nodeName"), list("backendNodeId"))
-        else {
-            continue;
-        };
-        let mut roots: HashMap<u64, &str> = HashMap::new();
-        if let Some(rare) = nodes.get("shadowRootType") {
-            let at = rare.get("index").and_then(Value::as_array);
-            let kind = rare.get("value").and_then(Value::as_array);
-            for (at, kind) in at.into_iter().flatten().zip(kind.into_iter().flatten()) {
-                if let Some(at) = at.as_u64() {
-                    roots.insert(at, string(Some(kind)));
-                }
-            }
-        }
-        let empty = Vec::new();
-        let attributes = list("attributes").unwrap_or(&empty);
-        let mut seen: Vec<(bool, bool, bool)> = Vec::with_capacity(backends.len());
-        for (at, backend) in backends.iter().enumerate() {
-            let parent = parents
-                .get(at)
-                .and_then(Value::as_i64)
-                .and_then(|one| usize::try_from(one).ok())
+    for document in list_in(capture, "/documents") {
+        let nodes = &document["nodes"];
+        let rare = |key: &str| list_in(&nodes["shadowRootType"], key).iter();
+        let roots: HashMap<usize, &str> = rare("/index")
+            .zip(rare("/value"))
+            .filter_map(|(at, kind)| Some((index(at)?, string(kind))))
+            .collect();
+        let mut seen: Vec<(bool, bool, bool)> = Vec::new();
+        for (at, backend) in list_in(nodes, "/backendNodeId").iter().enumerate() {
+            let parent = index(&nodes["parentIndex"][at])
                 .and_then(|one| seen.get(one).copied())
-                .unwrap_or((false, false, false));
-            let kind = roots.get(&(at as u64)).copied().unwrap_or_default();
+                .unwrap_or_default();
+            let kind = roots.get(&at).copied().unwrap_or_default();
             let backend = backend.as_u64().unwrap_or_default();
             let here = (
                 parent.0 || kind == "closed",
@@ -2288,12 +2174,9 @@ fn fields_in_capture(capture: &Value, under: Option<u64>) -> Vec<u64> {
             if here.1 || (under.is_some() && !(here.0 && here.2)) {
                 continue;
             }
-            let said: Vec<&str> = attributes
-                .get(at)
-                .and_then(Value::as_array)
-                .map(|all| all.iter().map(|one| string(Some(one))).collect())
-                .unwrap_or_default();
-            let name = local_name(string(names.get(at)));
+            let said: Vec<&str> =
+                list_in(&nodes["attributes"][at], "").iter().map(string).collect();
+            let name = local_name(string(&nodes["nodeName"][at]));
             if (matches!(name.as_str(), "INPUT" | "TEXTAREA") && takes_words(&said))
                 || edited(&name, &said)
             {
@@ -2318,9 +2201,8 @@ fn takes_words(attributes: &[&str]) -> bool {
         .chunks(2)
         .find(|pair| pair[0].eq_ignore_ascii_case("type"))
         .and_then(|pair| pair.get(1))
-        .copied()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
+        .map(|kind| kind.to_ascii_lowercase())
+        .unwrap_or_default();
     !["hidden", "submit", "button", "image", "reset", "checkbox", "radio", "file", "range", "color"]
         .contains(&kind.as_str())
 }
@@ -2362,23 +2244,18 @@ fn still_in_flight(limits: Option<&(Grant, Store)>, rows: Vec<(Request, Whence)>
         .collect()
 }
 fn line_readable(limits: Option<&(Grant, Store)>, line: &ConsoleLine, whence: &Whence) -> bool {
-    match whence {
-        Whence::Orden => true,
-        Whence::Frame(at) => {
-            engines::from_allowed(limits, at).is_ok()
-                && line
-                    .source
-                    .as_ref()
-                    .is_none_or(|url| engines::frame_readable(limits, std::slice::from_ref(url)))
-        }
-    }
+    let Whence::Frame(at) = whence else {
+        return true;
+    };
+    let readable = |url| engines::frame_readable(limits, std::slice::from_ref(url));
+    engines::from_allowed(limits, at).is_ok() && line.source.as_ref().is_none_or(readable)
 }
 fn request_readable(limits: Option<&(Grant, Store)>, row: &Request, from: &Whence) -> bool {
-    engines::frame_readable(limits, std::slice::from_ref(&row.url))
-        && match from {
-            Whence::Orden => true,
-            Whence::Frame(at) => engines::from_allowed(limits, at).is_ok(),
-        }
+    let placed = match from {
+        Whence::Orden => true,
+        Whence::Frame(at) => engines::from_allowed(limits, at).is_ok(),
+    };
+    placed && engines::frame_readable(limits, std::slice::from_ref(&row.url))
 }
 #[cfg(test)]
 mod tests {
