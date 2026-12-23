@@ -78,6 +78,7 @@ import {
 } from './kind'
 import { RoomState, TOO_LARGE_IN_A_ROOM } from './state'
 import { accessOf } from './access'
+import { tellRoom } from '.'
 
 const SETTLE_DELAY = 1_200
 const SETTLES_WITHIN = 15_000
@@ -416,8 +417,10 @@ export class NoteRoom implements DurableObject {
       .run()
   }
   private async sweep(held: Held): Promise<void> {
-    await sweepOpened(this.env, { name: 'room_sockets', key: 'note_id' }, (noteId, them) =>
-      noteId === held.noteId ? Promise.resolve(this.hasSocketOf(them)) : roomHolds(this.env, noteId, them),
+    await sweepOpened(this.env, { name: 'room_sockets', key: 'note_id' }, async (noteId, them) =>
+      noteId === held.noteId
+        ? this.hasSocketOf(them)
+        : await openIn(await tellRoom(this.env, noteId, { [OPEN_HEADER]: them })),
     )
   }
   private hasSocketOf(who: string): boolean {
@@ -1036,16 +1039,4 @@ interface AwarenessChange {
 }
 function isSocket(value: unknown): value is WebSocket {
   return typeof value === 'object' && value !== null && 'serializeAttachment' in value
-}
-async function roomHolds(env: Env, noteId: string, who: string): Promise<boolean | null> {
-  const namespace = env.ROOMS
-  if (!namespace) return null
-  try {
-    const room = namespace.get(namespace.idFromName(noteId))
-    return await openIn(
-      await room.fetch(new Request(`https://rooms.invalid/${noteId}`, { headers: { [OPEN_HEADER]: who } })),
-    )
-  } catch {
-    return null
-  }
 }

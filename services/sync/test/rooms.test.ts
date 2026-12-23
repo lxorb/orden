@@ -2110,6 +2110,13 @@ describe('telling the rooms somebody has been taken out of a space', () => {
       expect(headers.get('x-orden-role')).toBe('none')
     }
   })
+  test('reaches a room whose object was replaced as it was told', async () => {
+    const door = doorway(1)
+    told = testEnv({ ROOMS: door.ROOMS })
+    holding(1)
+    await roomsRevoked(told, 's1', 'u1', 'none')
+    expect(door.asked.map((headers) => headers.get('x-orden-revoked'))).toEqual(['u1', 'u1'])
+  })
   test('and only the one file, where a share was about one file', async () => {
     const door = doorway()
     told = testEnv({ ROOMS: door.ROOMS })
@@ -2138,6 +2145,18 @@ describe('ending a session', () => {
     expect(door.asked).toHaveLength(1)
     expect(door.asked[0]?.get('x-orden-revoked')).toBe(who)
     expect(door.asked[0]?.get('x-orden-role')).toBe('none')
+  })
+  test('in however many spaces they are', async () => {
+    const door = doorway()
+    const { token, who } = await signedIn(door)
+    const more = 130
+    for (let at = 0; at < more; at++) {
+      out.db
+        .prepare('insert into room_sockets (note_id, space_id, who, opened_at) values (?, ?, ?, ?)')
+        .run(`note-${at}`, `space-${at}`, who, Date.now())
+    }
+    await call(out, '/v1/auth/signout', { method: 'POST', token })
+    expect(door.asked).toHaveLength(more + 1)
   })
   test('and so does ending every session but this one', async () => {
     const door = doorway()

@@ -25,7 +25,7 @@ import {
   type Whoever,
   whoIs,
 } from '../../../sync-server/src/api'
-import { askRoom, ROOM_PATIENCE } from '../rooms'
+import { askRoom } from '../rooms'
 import { seedOf, seedsAnything, snapshotKey } from '../rooms/epoch'
 import { noteKind } from '../rooms/kind'
 import { allows, reachedItem, reachedSpace } from '../spaces/space'
@@ -209,7 +209,6 @@ async function pushed(
       at: doc.at,
       device,
     }),
-    ROOM_PATIENCE,
     found.whole,
     pusher,
   )

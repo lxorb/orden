@@ -5,13 +5,14 @@ export async function askObject(
   namespace: DurableObjectNamespace | undefined,
   id: string,
   request: () => Request,
+  failed: (error: unknown) => void = () => undefined,
 ): Promise<Response | null> {
   if (!namespace) return null
   for (let asked = 0; asked < 2; asked++) {
     try {
       return await namespace.get(namespace.idFromName(id)).fetch(request())
-    } catch {
-      // A reset object: the loop asks the one that replaced it.
+    } catch (error) {
+      failed(error)
     }
   }
   return null
