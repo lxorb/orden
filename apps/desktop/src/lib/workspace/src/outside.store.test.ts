@@ -77,7 +77,12 @@ describe('the watch of the spaces', () => {
     const stop = second.heardBy(heard)
     await settle()
     watching.tell(NEWS)
-    expect(heard).toHaveBeenCalledWith(NEWS)
+    const third = opened()
+    third.follow()
+    first.follow()
+    await settle()
+    watching.tell(NEWS)
+    expect(heard.mock.calls).toEqual([[NEWS], [NEWS]])
     stop()
     const armed = watching.roots.length
     workspace.changeSpaces(() => [{ id: 'T', name: 't', root: '/t' }])
@@ -88,7 +93,7 @@ describe('the watch of the spaces', () => {
     await settle()
     expect(watching.roots.at(-1)).toEqual(['/t'])
     watching.tell({ ...NEWS, root: '/t' })
-    expect(heard).toHaveBeenCalledTimes(1)
+    expect(heard).toHaveBeenCalledTimes(2)
   })
 })
 describe('the link index of a watched space', () => {
