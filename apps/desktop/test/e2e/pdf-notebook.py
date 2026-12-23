@@ -3,8 +3,7 @@ import canvas_kit as ck
 import kit
 from harness import Drive
 
-KEPT = "a click beside the words kept the whole page chosen after Ctrl+A"
-DRIVE = Drive(__file__, known={KEPT: "Pages.svelte asks chosenIn, which misses a choice that begins at the layer"})
+DRIVE = Drive(__file__)
 WORDS = [f"Line {at}: the kestrel hangs above the field." for at in range(1, 41)]
 MARKS = {"version": 1, "highlights": [
     {"id": "m", "page": 1, "text": "Go to", "quads": [[40, 794, 240, 794, 240, 778, 40, 778]], "colour": 0, "created": 1},
@@ -107,11 +106,14 @@ def words(page) -> None:
     beside = sheet["x"] + sheet["width"] - 40, along(span(page, "Line 3:"))[0][1]
     page.mouse.click(*beside)
     DRIVE.check(not page.evaluate(CHOSEN).strip(), "a click beside the words kept the line chosen by a drag")
-    page.keyboard.press("Control+a")
-    whole = page.evaluate(CHOSEN).strip()
-    DRIVE.check(whole.startswith(WORDS[0]) and whole.endswith(WORDS[39]), "Ctrl+A did not choose the page's words")
-    page.mouse.click(*beside)
-    DRIVE.check(not page.evaluate(CHOSEN).strip(), KEPT)
+    for tool in ("v", "e"):
+        page.keyboard.press("Control+a")
+        whole = page.evaluate(CHOSEN).strip()
+        DRIVE.check(whole.startswith(WORDS[0]) and whole.endswith(WORDS[39]), "Ctrl+A did not choose the page's words")
+        page.keyboard.press(tool)
+        page.mouse.click(*beside)
+        page.keyboard.press("v")
+        DRIVE.check(not page.evaluate(CHOSEN).strip(), f"with {tool} in hand a click beside the words kept the page chosen")
     ck.pen(page, *along(span(page, "Line 5:")))
     page.locator(COPY, has_text="Copy").first.wait_for()
     chosen = page.evaluate(CHOSEN)

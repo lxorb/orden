@@ -41,9 +41,12 @@ export function chooseTo(selection: Selection, held: Chosen, at: Caret): void {
       : [held.from, held.to]
   selection.setBaseAndExtent(base.node, base.offset, extent.node, extent.offset)
 }
-export function chosenIn(root: Element | undefined): string {
+function choiceIn(root: Element | undefined): Selection | null {
   const selection = root?.ownerDocument.getSelection()
-  if (!root || !selection || selection.isCollapsed || !selection.rangeCount) return ''
+  if (!root || !selection || selection.isCollapsed) return null
   const anchor = selection.anchorNode
-  return anchor && root.contains(anchor) && wordsText(anchor) ? selection.toString() : ''
+  const layer = (anchor instanceof Element ? anchor : anchor?.parentElement)?.closest('.words')
+  return layer && root.contains(layer) ? selection : null
 }
+export const chosenIn = (root: Element | undefined): string => choiceIn(root)?.toString() ?? ''
+export const letGo = (root: Element | undefined): void => choiceIn(root)?.removeAllRanges()
