@@ -22,8 +22,8 @@ const turned = (path: string, text: string, from: RegExp, to: string): string =>
   )
 const asFiled = (path: string, text: string): string => turned(path, text, ADDRESS, 'assets')
 export const asRead = (path: string, filed: string): string => turned(path, filed, COPY, `${BASE}/i`)
-function copiesIn(path: string, text: string): string[] {
-  const found = [...asFiled(path, text).matchAll(COPY)]
+function copiesIn(path: string, filed: string): string[] {
+  const found = [...filed.matchAll(COPY)]
   if (!found.length || !hasFilesBeside(path)) return []
   return [...new Set(found.map(([, hash = '', ending = '']) => `${hash.toLowerCase()}${ending}`))]
 }
@@ -54,8 +54,9 @@ async function over<T>(send: Call, command: string, args: Sent & { path: string 
 const seenOf = (read: Read): Was | undefined =>
   read.kind === 'unread' && read.token === undefined ? undefined : wasOf(read)
 async function noteOver(send: Call, path: string, content: string, was?: Was, how: Sent = {}): Promise<unknown> {
-  const landed = await over<unknown>(send, 'write_note', { path, content: asFiled(path, content), ...how }, was)
-  if (landed !== null || how.taken === undefined) unawaited(picturesBeside(path, content, send))
+  const filed = asFiled(path, content)
+  const landed = await over<unknown>(send, 'write_note', { path, content: filed, ...how }, was)
+  if (landed !== null || how.taken === undefined) unawaited(copiesBeside(path, filed, send))
   return landed
 }
 export const writeNoteOver = (path: string, content: string, was: Was): Promise<unknown> =>
@@ -83,8 +84,10 @@ async function pictureBeside(send: Call, target: string, name: string): Promise<
   const how = send === invokeArriving ? { arrived: true } : {}
   await writeBytesOver(send, target, new Uint8Array(await bytes.arrayBuffer()), 'none', how)
 }
-export async function picturesBeside(path: string, text: string, send: Call = invoke): Promise<void> {
-  for (const name of copiesIn(path, text)) {
+export const picturesBeside = (path: string, text: string): Promise<void> =>
+  copiesBeside(path, asFiled(path, text), invoke)
+async function copiesBeside(path: string, filed: string, send: Call): Promise<void> {
+  for (const name of copiesIn(path, filed)) {
     const target = joinPath(folderOf(path), `assets/${name}`)
     if (beside.has(target)) continue
     beside.add(target)
