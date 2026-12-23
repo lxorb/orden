@@ -1,3 +1,4 @@
+import { providePort, workspaceNotes } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 import { scanNote } from '@orden/scan/note'
 import { withLook } from './look'
@@ -37,6 +38,15 @@ vi.mock('@orden/markdown/links', async (importOriginal) => {
 const { links } = await import('../src/lib/link-index/src/api')
 const { startup } = await import('../src/lib/launch/src/api')
 void startup.shown()
+providePort('workspace.notes', {
+  ...workspaceNotes(),
+  changeText: (path, make) => {
+    const before = notes[path.slice(ROOT.length + 1)] ?? ''
+    const after = make(before) ?? before
+    notes[path.slice(ROOT.length + 1)] = after
+    return Promise.resolve({ kind: 'written', before, after })
+  },
+})
 const MANY = 1000
 const each = <T>(make: (one: number) => T) => Array.from({ length: MANY }, (_, one) => make(one))
 async function space(now: [string, string][], others: string[] = []) {

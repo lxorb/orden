@@ -14,7 +14,7 @@ import {
   labelOf,
   offeredBy,
 } from './offer'
-import { memoryStorage } from '../../../../test/disk'
+import { freshAnswer, memoryStorage } from '../../../../test/disk'
 
 const TEN = EXPORT_FORMATS.map((format) => format.id)
 const VARIANTS = EXPORT_VARIANTS.map((variant) => variant.id)
@@ -108,7 +108,10 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: withLook((command: string, args?: { path?: string; content?: string }) => {
     const path = args?.path ?? ''
-    if (command === 'write_note') written.set(path, args?.content ?? '')
+    if (command === 'write_note') {
+      written.set(path, args?.content ?? '')
+      return Promise.resolve(freshAnswer(args))
+    }
     if (command === 'read_tree') return Promise.resolve({ children: [{ path: '/space/paper.pdf', is_dir: false }] })
     if (command !== 'read_note') return Promise.resolve(undefined)
     const held = written.get(path) ?? (/(\.(pages|pdf)|\/\.keep)$/.test(path) ? undefined : CANVAS)

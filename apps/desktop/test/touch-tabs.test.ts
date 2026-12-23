@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { freshAnswer, memoryStorage } from './disk'
 import { withLook } from './look'
 
 const notes = new Map<string, string>()
@@ -15,7 +15,10 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
   isNative: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const path = text(args?.path)
-    if (command === 'write_note') notes.set(path, text(args?.content))
+    if (command === 'write_note') {
+      notes.set(path, text(args?.content))
+      return freshAnswer(args)
+    }
     if (command === 'file_stamp') return notes.has(path) || path === '/space/Paper.pdf' ? { modified: 1, len: 1 } : null
     if (command === 'read_note') return notes.get(path) ?? ''
     if (command === 'list_spaces') return [{ name: 'space', path: '/space' }]

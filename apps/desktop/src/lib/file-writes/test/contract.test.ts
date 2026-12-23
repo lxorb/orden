@@ -89,7 +89,6 @@ test('a free name is only a first try: no file both picks a name and writes plai
   const lib = join(import.meta.dirname, '../..')
   const allowed: Record<string, string> = {
     'sync-mirror/src/write-down.ts': 'keepBeside writes only where nothing is, and steps on when refused',
-    'web-backend/src/web/commands.ts': 'is the browser store, whose claim is the one this rule leans on',
     'workspace/src/saving.svelte.ts': 'the save of a draft writes only where nothing is, and steps on when refused',
   }
   const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\b(conflictPath|keptBeside)\(/
