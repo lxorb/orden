@@ -1,61 +1,20 @@
-import { flushSync, mount, unmount } from 'svelte'
-import { fromStore, writable } from 'svelte/store'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { flushSync } from 'svelte'
+import { describe, expect, test, vi } from 'vitest'
+import { draw, listed, panel, press } from '../test/stage.svelte'
 
-const panel = vi.hoisted(() => ({
-  head: null as { id: string } | null,
-  heads: [] as unknown[],
-  unread: new Set<string>(),
-  states: new Map<string, string>(),
-  listQuery: '',
-  listing: false,
-  openThread: vi.fn(),
-  newThread: vi.fn(),
-  focus: vi.fn(),
-}))
-vi.mock('../../ai-chat/src/store/chat.svelte', () => ({ chat: panel }))
-vi.stubGlobal(
-  'ResizeObserver',
-  class {
-    observe = vi.fn()
-    unobserve = vi.fn()
-    disconnect = vi.fn()
-  },
-)
+vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 const Threads = (await import('./Threads.svelte')).default
-const listed = (id: string, updated: number) => ({ id, title: id, updated, state: 'done', provider: 'p', model: 'm' })
-let close: (() => void) | undefined
-afterEach(() => {
-  close?.()
-  close = undefined
-  panel.openThread.mockClear()
-})
 function rail() {
-  const target = document.createElement('div')
-  document.body.append(target)
-  const shown = mount(Threads, { target, props: { rail: true } })
-  flushSync()
-  close = () => void unmount(shown).then(() => target.remove())
-  const lit = () => [...target.querySelectorAll('.row.lit')].map((one) => one.textContent.trim())
-  const field = target.querySelector('input')
-  if (!field) throw new Error('no field')
-  return { target, lit, field }
-}
-const key = (field: HTMLInputElement, name: string) => {
-  field.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
-  flushSync()
+  const { target, texts } = draw(Threads, { rail: true })
+  return { target, lit: () => texts('.row.lit'), field: target.querySelector('input') }
 }
 describe('the chats beside a chat (#2413)', () => {
-  test('light no chat of their own: only the open one is marked, and a new chat leaves none marked', () => {
-    panel.heads = [listed('Gey', 3), listed('Garden', 2), listed('Herons', 1)]
+  test('light no row of their own, only the one the pointer is over, and none once it leaves the list', () => {
+    panel.heads = [listed('Gey', 3), listed('Garden', 2)]
     panel.head = { id: 'fresh' }
     const { target, lit } = rail()
     expect(lit()).toEqual([])
     expect(target.querySelectorAll('.row.open')).toHaveLength(0)
-  })
-  test('light the row the pointer is over, and none once it leaves the list', () => {
-    panel.heads = [listed('Gey', 3), listed('Garden', 2)]
-    const { target, lit } = rail()
     target.querySelectorAll('.row')[1]?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }))
     flushSync()
     expect(lit()).toHaveLength(1)
@@ -63,31 +22,21 @@ describe('the chats beside a chat (#2413)', () => {
     flushSync()
     expect(lit()).toEqual([])
   })
-  test('are walked from the first by the arrow keys, and Enter with none lit opens the first', () => {
-    panel.heads = [listed('Gey', 3), listed('Garden', 2)]
+  test('are walked by the arrow keys, and Enter opens the lit one though another moved above it, and nothing once it is gone', () => {
+    panel.heads = [listed('Gey', 3), listed('Garden', 2), listed('Herons', 1)]
     const { lit, field } = rail()
-    key(field, 'Enter')
-    expect(panel.openThread).toHaveBeenCalledWith('Gey')
-    key(field, 'ArrowDown')
-    expect(lit()).toHaveLength(1)
+    press(field, 'Enter')
+    expect(panel.openThread).toHaveBeenLastCalledWith('Gey')
+    press(field, 'ArrowDown')
     expect(lit()[0]).toContain('Gey')
-  })
-})
-test('Enter opens the chat that is lit though another chat moved above it, and nothing once it is gone', () => {
-  const store = writable([listed('Gey', 3), listed('Garden', 2), listed('Herons', 1)])
-  const read = fromStore(store)
-  Object.defineProperty(panel, 'heads', { get: () => read.current })
-  const heads = (next: ReturnType<typeof listed>[]) => {
-    store.set(next)
+    press(field, 'ArrowDown')
+    panel.heads = [listed('Herons', 4), listed('Gey', 3), listed('Garden', 2)]
     flushSync()
-  }
-  const { field } = rail()
-  key(field, 'ArrowDown')
-  key(field, 'ArrowDown')
-  heads([listed('Herons', 4), listed('Gey', 3), listed('Garden', 2)])
-  key(field, 'Enter')
-  expect(panel.openThread.mock.calls).toEqual([['Garden']])
-  heads([listed('Herons', 4), listed('Gey', 3)])
-  key(field, 'Enter')
-  expect(panel.openThread).toHaveBeenCalledTimes(1)
+    press(field, 'Enter')
+    expect(panel.openThread).toHaveBeenLastCalledWith('Garden')
+    panel.heads = [listed('Herons', 4), listed('Gey', 3)]
+    flushSync()
+    press(field, 'Enter')
+    expect(panel.openThread).toHaveBeenCalledTimes(2)
+  })
 })

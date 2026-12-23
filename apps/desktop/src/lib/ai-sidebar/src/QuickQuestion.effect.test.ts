@@ -1,8 +1,8 @@
-import { flushSync, mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
+import { draw } from '../test/stage.svelte'
 
 const world = vi.hoisted(() => ({
-  followed: [] as { path: string | null; target: string }[],
+  followed: [] as (string | null)[],
   hrefs: [] as string[],
   closed: 0,
 }))
@@ -26,9 +26,6 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
     context: null,
     texts: [],
     close: () => world.closed++,
-    ask: () => undefined,
-    stop: () => undefined,
-    drop: () => undefined,
   },
 }))
 vi.mock('../../link-index/src/api', async (original) => ({
@@ -41,36 +38,24 @@ vi.mock('../../link-index/src/api', async (original) => ({
 }))
 vi.mock('../../workspace/src/api', async (original) => ({
   ...(await original<typeof import('../../workspace/src/api')>()),
-  followNote: (jump: { path: string | null; target: string }) => world.followed.push(jump),
+  followNote: (jump: { path: string | null }) => world.followed.push(jump.path),
   followHref: (href: string) => world.hrefs.push(href),
 }))
 const QuickQuestion = (await import('./QuickQuestion.svelte')).default
 const { quick } = await import('../../ai-chat/src/quick.svelte')
-test('a note an answer names opens from the quick question, as from the side chat', () => {
-  const target = document.createElement('div')
-  document.body.append(target)
-  const drawn = mount(QuickQuestion, { target, props: {} })
-  flushSync()
-  const anchors = [...target.querySelectorAll<HTMLAnchorElement>('.talk a')]
+test('a note an answer names opens from the quick question, which closes', () => {
+  const anchors = [...draw(QuickQuestion).target.querySelectorAll<HTMLAnchorElement>('.talk a')]
   expect(anchors.map((one) => one.textContent)).toEqual(['Birds', 'the list', 'a page'])
   for (const one of anchors) one.click()
-  expect(world.followed.map((one) => one.path)).toEqual(['Birds.md', 'Lists/Nests.md'])
+  expect(world.followed).toEqual(['Birds.md', 'Lists/Nests.md'])
   expect(world.hrefs).toEqual(['https://example.com'])
   expect(world.closed).toBe(3)
-  void unmount(drawn)
-  target.remove()
 })
 test('what the AI asks is answered in the quick question (lxorb/orden-issues#2026)', () => {
   const questions = [{ question: 'Which nest?', header: '', options: [{ label: 'Reeds', description: '' }] }]
   const result = { text: '', images: [], error: false, approval: 'ask_1', questions }
   quick.asked.push({ kind: 'tool', id: 'c1', verb: 'ask_reader', args: {}, state: 'asking', result })
-  const target = document.createElement('div')
-  document.body.append(target)
-  const drawn = mount(QuickQuestion, { target, props: {} })
-  flushSync()
+  const { target, button } = draw(QuickQuestion)
   expect(target.textContent).toContain('Which nest?')
-  expect([...target.querySelectorAll('button')].some((one) => one.textContent.includes('Reeds'))).toBe(true)
-  void unmount(drawn)
-  target.remove()
-  quick.asked.length = 0
+  expect(button('Reeds')).toBeDefined()
 })

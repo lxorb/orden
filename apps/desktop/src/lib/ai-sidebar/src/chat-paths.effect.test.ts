@@ -1,11 +1,9 @@
-import { flushSync, mount, unmount } from 'svelte'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
+import { draw, model, panel } from '../test/stage.svelte'
 
 const ROOT = '/Users/me/Work'
-const world = vi.hoisted(() => ({
-  revealed: [] as string[],
-  closed: 0,
-}))
+const revealed = vi.hoisted(() => [] as string[])
+vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: () => Promise.resolve('/Users/me') }))
 vi.mock('../../platform/src/api', async (actual) => ({
   ...(await actual<typeof import('../../platform/src/api')>()),
@@ -14,39 +12,13 @@ vi.mock('../../platform/src/api', async (actual) => ({
 }))
 vi.mock('../../files-out/src/api', async (actual) => ({
   ...(await actual<typeof import('../../files-out/src/api')>()),
-  reveal: (path: string) => Promise.resolve(void world.revealed.push(path)),
+  reveal: (path: string) => Promise.resolve(void revealed.push(path)),
   showLabel: () => 'Show in Finder',
-}))
-vi.mock('../../ai-chat/src/store/chat.svelte', () => ({
-  chat: { unfolded: false, root: '/Users/me/Work', head: null, provider: null, models: {}, resets: {} },
-}))
-const SAID = 'Open `Plans/Roadmap.md`, then see /Users/me/Downloads/report.zip and Herons.'
-vi.mock('../../ai-chat/src/quick.svelte', () => ({
-  side: { open: false, of: null },
-  quick: {
-    open: true,
-    ready: true,
-    question: '',
-    turns: [
-      { role: 'you', text: 'Where is it?' },
-      { role: 'model', text: 'Open `Plans/Roadmap.md`, then see /Users/me/Downloads/report.zip and Herons.' },
-    ],
-    running: false,
-    asked: [],
-    trouble: null,
-    context: null,
-    texts: [],
-    close: () => world.closed++,
-    ask: () => undefined,
-    stop: () => undefined,
-    drop: () => undefined,
-  },
 }))
 const { workspace } = await import('../../workspace/src/api')
 const { links } = await import('../../link-index/src/api')
 const { menu } = await import('../../ui-kit/src/api')
 const Reply = (await import('./Reply.svelte')).default
-const QuickQuestion = (await import('./QuickQuestion.svelte')).default
 const opened: string[] = []
 const menus: string[][] = []
 vi.spyOn(links, 'holdsFile').mockImplementation((path) => path === `${ROOT}/Plans/Roadmap.md`)
@@ -56,62 +28,23 @@ vi.spyOn(menu, 'show').mockImplementation((event, rows) => {
   menus.push(rows.flatMap((row) => (row ? [row.label] : [])))
   return menus.length
 })
-workspace.changeSpaces(() => [{ root: ROOT, name: 'Work' } as never])
-Object.defineProperty(workspace, 'activeSpace', { configurable: true, get: () => ({ root: ROOT }) })
-const settled = () => new Promise((done) => setTimeout(done, 0))
-function press(node: Element | null | undefined, type: 'click' | 'contextmenu', button = type === 'click' ? 0 : 2) {
-  if (!node) throw new Error(`nothing to ${type}`)
-  return node.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button }))
-}
-function shown(target: HTMLElement): { paths: (string | undefined)[]; spans: HTMLElement[] } {
-  const spans = [...target.querySelectorAll<HTMLElement>('.words .chat-path')]
-  return { paths: spans.map((one) => one.dataset.path), spans }
-}
-beforeEach(() => {
-  opened.length = 0
-  menus.length = 0
-  world.revealed.length = 0
-  world.closed = 0
-})
-describe('a path in an AI answer (#2217)', () => {
-  test('in the side chat is marked, opens as a tab or in the file manager, and has a menu', async () => {
-    const target = document.createElement('div')
-    document.body.append(target)
-    const turn = { id: 't1', role: 'model', parts: [{ kind: 'text', text: SAID }] }
-    const drawn = mount(Reply, { target, props: { turn: turn as never, sources: [], last: true, live: false } })
-    flushSync()
-    const { paths, spans } = shown(target)
-    expect(paths).toEqual(['Plans/Roadmap.md', '/Users/me/Downloads/report.zip'])
-    const [note, elsewhere] = spans
-    expect(press(note, 'click')).toBe(false)
-    await settled()
-    expect(opened).toEqual([`${ROOT}/Plans/Roadmap.md`])
-    press(elsewhere, 'click')
-    await settled()
-    expect(world.revealed).toEqual(['/Users/me/Downloads/report.zip'])
-    expect(opened).toHaveLength(1)
-    expect(press(note, 'contextmenu')).toBe(false)
-    expect(press(elsewhere, 'contextmenu')).toBe(true)
-    expect(menus).toEqual([['Open in a new tab']])
-    expect(press(target.querySelector('.words p'), 'contextmenu')).toBe(true)
-    expect(menus).toHaveLength(1)
-    void unmount(drawn)
-    target.remove()
-  })
-  test('in a quick question is marked and opens from the active space, closing the sheet', async () => {
-    const target = document.createElement('div')
-    document.body.append(target)
-    const drawn = mount(QuickQuestion, { target, props: {} })
-    flushSync()
-    const { paths, spans } = shown(target)
-    expect(paths).toEqual(['Plans/Roadmap.md', '/Users/me/Downloads/report.zip'])
-    press(spans[0], 'click')
-    await settled()
-    expect(opened).toEqual([`${ROOT}/Plans/Roadmap.md`])
-    expect(world.closed).toBe(1)
-    expect(press(spans[1], 'contextmenu')).toBe(true)
-    expect(menus).toEqual([])
-    void unmount(drawn)
-    target.remove()
-  })
+const press = (node: Element | null | undefined, type: 'click' | 'contextmenu') =>
+  node?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: type === 'click' ? 0 : 2 }))
+test('a path in an AI answer is marked, opens as a tab or in the file manager, and has a menu (#2217)', async () => {
+  panel.root = ROOT
+  workspace.changeSpaces(() => [{ root: ROOT, name: 'Work' } as never])
+  const text = 'Open `Plans/Roadmap.md`, then see /Users/me/Downloads/report.zip and Herons.'
+  const { target } = draw(Reply, { turn: model('t1', { kind: 'text', text }), sources: [], last: true, live: false })
+  const paths = [...target.querySelectorAll<HTMLElement>('.words .chat-path')]
+  expect(paths.map((one) => one.dataset.path)).toEqual(['Plans/Roadmap.md', '/Users/me/Downloads/report.zip'])
+  const [note, elsewhere] = paths
+  expect(press(note, 'click')).toBe(false)
+  await vi.waitFor(() => expect(opened).toEqual([`${ROOT}/Plans/Roadmap.md`]))
+  press(elsewhere, 'click')
+  await vi.waitFor(() => expect(revealed).toEqual(['/Users/me/Downloads/report.zip']))
+  expect(opened).toHaveLength(1)
+  expect(press(note, 'contextmenu')).toBe(false)
+  expect(press(elsewhere, 'contextmenu')).toBe(true)
+  expect(press(target.querySelector('.words p'), 'contextmenu')).toBe(true)
+  expect(menus).toEqual([['Open in a new tab']])
 })

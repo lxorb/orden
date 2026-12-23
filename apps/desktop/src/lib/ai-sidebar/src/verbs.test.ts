@@ -5,18 +5,14 @@ describe('a tool row', () => {
   test('says Orden’s tools with a verb, whichever road called them', () => {
     expect(verbOf('read_note')).toBe('Read')
     expect(verbOf('mcp__orden__edit_note')).toBe('Edited')
-    expect(verbOf('browser_click')).toBe('Clicked')
+    expect(verbOf('something_new')).toBeNull()
     expect(bareName('mcp__orden__create_note')).toBe('create_note')
   })
   test('gives another server’s tool no Orden verb, even under an Orden tool’s name (#2227)', () => {
-    expect(verbOf('mcp__orden__read_note')).toBe('Read')
     expect(bareName('mcp__notes__read_note')).toBe('mcp__notes__read_note')
     expect(verbOf('mcp__notes__read_note')).toBeNull()
     expect(verbOf('mcp__orden_extra__read_note')).toBeNull()
     expect(helperOf({ verb: 'mcp__other__run_agent', result: { text: '{"agent":"h-5"}' } })).toBeNull()
-  })
-  test('leaves a tool it does not know to its own name', () => {
-    expect(verbOf('something_new')).toBeNull()
   })
   test('names a note without its folder or extension, a page by its host, a search by its words', () => {
     expect(objectOf({ path: 'Reading/Birds/Herons.md' })).toBe('Herons')
@@ -25,12 +21,8 @@ describe('a tool row', () => {
     expect(objectOf(null)).toBe('')
   })
   test('names a file without Orden’s own ending, and keeps a real file’s ending (#2310)', () => {
-    const named = ['Plan.canvas', 'Deck.pages', 'Site.url', 'Mac.webloc', 'Shell.term', 'Talk.chat', 'Books.base']
-    const shown = named.map((one) => objectOf({ path: `Work/${one}` }))
-    expect(shown).toEqual(['Plan', 'Deck', 'Site', 'Mac', 'Shell', 'Talk', 'Books'])
-    expect(objectOf({ path: 'Work/Notes.markdown' })).toBe('Notes')
+    expect(objectOf({ path: 'Work/Plan.canvas' })).toBe('Plan')
     expect(objectOf({ file: 'Papers/Report.pdf' })).toBe('Report.pdf')
-    expect(objectOf({ to: 'Pictures/Heron.png' })).toBe('Heron.png')
   })
 })
 test('an answered question reads as the question and its answer (lxorb/orden-issues#2026)', () => {

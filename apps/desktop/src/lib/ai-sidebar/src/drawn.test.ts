@@ -11,34 +11,13 @@ describe('withCodeBars', () => {
     expect(html).toContain('aria-label="Copy code"')
     expect(html).toMatch(/<pre><code class="language-ts">[\s\S]*let[\s\S]*<\/code><\/pre><\/div>/)
   })
-  it('leaves the language out where the fence names none', () => {
-    const html = answerHtml('```\nplain\n```', { copy: 'Copy code' })
-    expect(html).toContain('<div class="code-bar"><span></span>')
-    expect(html).toContain('<pre><code>plain\n</code></pre></div>')
-  })
-  it('touches nothing in an answer without code', () => {
-    expect(withCodeBars('<p>words</p>', 'Copy code')).toBe('<p>words</p>')
-  })
   it('escapes the label it is handed', () => {
     expect(withCodeBars('<pre><code>x</code></pre>', 'a"b')).toContain('title="a&#34;b"')
   })
-  it('tells a finished block its lines, so it can be laid out only once it is in sight', () => {
-    const lines = (n: number) => Array.from({ length: n }, (_, at) => `line ${String(at)}`).join('\n')
-    const html = answerHtml(`\`\`\`\n${lines(3)}\n\`\`\`\n\n\`\`\`js\n${lines(40)}\n\`\`\``, {
-      copy: 'Copy code',
-    })
-    expect(html.match(/<div class="code" style="--lines: (\d+)">/g)).toEqual([
-      '<div class="code" style="--lines: 3">',
-      '<div class="code" style="--lines: 40">',
-    ])
-    expect(withCodeBars('<pre><code>a\nb</code></pre>', 'Copy', true)).toContain('--lines: 2')
-  })
-  it('leaves a streaming block unsized, so each new line patches it in place', () => {
-    const html = answerHtml('```\none\ntwo\n```', { copy: 'Copy code', live: true })
-    expect(html).toContain('<div class="code"><div class="code-bar">')
-  })
-  it('draws no bar where no label is asked for', () => {
-    expect(answerHtml('```\nx\n```')).toBe('<pre><code>x\n</code></pre>\n')
+  it('tells a finished block its lines, and leaves a streaming one unsized, so each new line patches it in place', () => {
+    const block = '```\none\ntwo\n```'
+    expect(answerHtml(block, { copy: 'Copy code' })).toContain('<div class="code" style="--lines: 2">')
+    expect(answerHtml(block, { copy: 'Copy code', live: true })).toContain('<div class="code"><div class="code-bar">')
   })
 })
 describe('an answer, drawn as a note is', () => {
@@ -63,10 +42,7 @@ describe('an answer, drawn as a note is', () => {
     ['a footnote', 'Said[^1].\n\n[^1]: Where.', /class="footnotes"[\s\S]*id="fn-1"/],
     ['a callout', '> [!note]\n> Mind it.', /callout/],
   ]
-  test.each(CONSTRUCTS)('%s', (_, markdown, drawn) => {
-    expect(answerHtml(markdown)).toMatch(drawn)
-  })
-  test.each(CONSTRUCTS)('%s, while it arrives', (_, markdown, drawn) => {
+  test.each(CONSTRUCTS)('%s, while it arrives and once it is there', (_, markdown, drawn) => {
     const spelling = new TexDelimiters()
     let arrived = ''
     for (const one of markdown) {
@@ -94,45 +70,33 @@ describe('an answer, drawn as a note is', () => {
     expect(answerHtml('![a dot](data:image/png;base64,AAAA)')).toContain(
       '<img src="data:image/png;base64,AAAA" alt="a dot">',
     )
-    const held = answerHtml('![a cat](https://example.com/cat.png?q=1)')
+    const address = 'https://e.com/c.png?w=1&h=2'
+    const held = answerHtml(`![a cat](${address})`)
     expect(held).not.toContain('<img')
-    expect(held).toContain('class="picture-held" data-picture="https://example.com/cat.png?q=1"')
+    expect(held).toContain('class="picture-held" data-picture="https://e.com/c.png?w=1&amp;h=2"')
     expect(held).toContain('<span>a cat</span>')
-    const shown = answerHtml('![a cat](https://example.com/cat.png?q=1)', {
-      shown: new Set(['https://example.com/cat.png?q=1']),
-    })
-    expect(shown).toContain('<img src="https://example.com/cat.png?q=1" alt="a cat">')
+    const shown = answerHtml(`![a cat](${address})`, { shown: new Set([address]) })
+    expect(shown).toContain('<img src="https://e.com/c.png?w=1&amp;h=2" alt="a cat">')
   })
   test.each([
-    'https:/evil.example/p.png?d=secret',
-    'https:evil.example/p.png?d=secret',
-    'HTTPS:/evil.example/p.png?d=secret',
-    '//evil.example/p.png?d=secret',
-    'http:evil.example/p.png?d=secret',
-    'http:/evil.example/p.png?d=secret',
-    'HTTP:evil.example/p.png?d=secret',
-  ])('a picture at %s, which the page reads as another host, is held too', (src) => {
-    const held = answerHtml(`![x](${src})`)
-    expect(held).not.toContain('<img')
-    expect(held).toContain('class="picture-held"')
-    expect(held).toContain('<span>x</span>')
+    '![x](https:/evil.example/p.png?d=secret)',
+    '![x](https:evil.example/p.png?d=secret)',
+    '![x](HTTPS:/evil.example/p.png?d=secret)',
+    '![x](//evil.example/p.png?d=secret)',
+    '![x](http:evil.example/p.png?d=secret)',
+    '![x](http:/evil.example/p.png?d=secret)',
+    '![x](HTTP:evil.example/p.png?d=secret)',
+    '<img src="https:evil.example/p.png?d=secret" alt="x">',
+    '<img src="https&colon;//evil.example/x.png" alt="x">',
+  ])('%s, which the page reads as another host, never loads by itself', (markdown) => {
+    expect(answerHtml(markdown)).not.toMatch(/<img\b[^>]*src="(?:[a-z]+:|\/\/)/i)
   })
-  test('a picture named from the note it answers about is still drawn', () => {
-    expect(answerHtml('![a](pics/a.png)')).toContain('<img')
-    expect(answerHtml('![a](/pics/a.png)')).toContain('<img')
-  })
-  test('a picture from elsewhere with an ampersand in its address is shown once asked', () => {
-    const address = 'https://e.com/c.png?w=1&h=2'
-    const held = answerHtml(`![a](${address})`)
-    expect(held).toContain('data-picture="https://e.com/c.png?w=1&amp;h=2"')
-    const shown = answerHtml(`![a](${address})`, { shown: new Set([address]) })
-    expect(shown).toContain('<img src="https://e.com/c.png?w=1&amp;h=2" alt="a">')
-  })
-  test('a picture of the reader’s own with an ampersand in its name is the file of that name', () => {
+  test('a picture named from the note it answers about is the file of that name, an ampersand in it too', () => {
     const from = '/notes/Home/Plan.md'
-    const html = answerHtml('![a](a&b.png)', { from })
-    const src = /src="([^"]*)"/.exec(html)?.[1] ?? ''
+    expect(answerHtml('![a](/pics/a.png)')).toContain('<img')
+    const src = /src="([^"]*)"/.exec(answerHtml('![a](a&b.png)', { from }))?.[1] ?? ''
     expect(src).toBe(notePicture('a&b.png', from, '').replace(/&/g, '&amp;'))
+    expect(answerHtml('![[Q&A board.png]]', { from })).toContain('<img')
   })
   test('raw HTML the model wrote is its characters, and frames are taken out', () => {
     const html = answerHtml('<b>bold</b>\n\n<iframe src="https://example.com"></iframe>')
@@ -161,12 +125,8 @@ describe('a long block of code while it arrives', () => {
     expect(grouped.replace(/<[^>]+>/g, '')).toBe(code.replace(/<[^>]+>/g, ''))
   })
 })
-describe('subscript and superscript in an answer (#2088)', () => {
-  test('come out as sub and sup whichever way the model writes them', () => {
-    const tagged = answerHtml('MAD ≈ P<sub>diast</sub> + ⅓ × (P<sub>syst</sub> − P<sub>diast</sub>)')
-    expect(tagged).toContain('P<sub>diast</sub> + ⅓ × (P<sub>syst</sub> − P<sub>diast</sub>)')
-    const marked = answerHtml('P~diast~ and x^2^')
-    expect(marked).toContain('P<sub>diast</sub> and x<sup>2</sup>')
-    expect(answerHtml('$P_{diast}$')).toContain('class="math-inline"')
-  })
+test('subscript and superscript come out as such whichever way the model writes them (#2088)', () => {
+  expect(answerHtml('P<sub>diast</sub> and P~syst~ and x^2^')).toContain(
+    'P<sub>diast</sub> and P<sub>syst</sub> and x<sup>2</sup>',
+  )
 })

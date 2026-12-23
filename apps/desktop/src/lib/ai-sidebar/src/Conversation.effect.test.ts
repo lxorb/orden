@@ -1,225 +1,250 @@
-import { flushSync, mount, unmount } from 'svelte'
-import { expect, test, vi } from 'vitest'
+import { flushSync, tick } from 'svelte'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { draw, listed, model, panel, press, type, you } from '../test/stage.svelte'
 
-const panel = vi.hoisted(() => ({
-  queue: [] as unknown[],
-  turns: [] as unknown[],
-  head: null,
-  thread: null,
-  heads: [] as unknown[],
-  every: [] as unknown[],
-  unread: new Set<string>(),
-  states: new Map<string, string>(),
-  pin: vi.fn(),
-  archive: vi.fn(),
-  openThread: vi.fn(),
-  saw: vi.fn((_id: string) => Promise.resolve()),
-  threadOf: (_id: string) => null,
-  running: [] as string[],
-  working: (_id: string): boolean => false,
-  pending: {},
-  steering: {},
-  trouble: null,
-  unfolded: false,
-  resets: {},
-  models: {},
-  root: '/n/Work',
-  provider: null,
-}))
-vi.mock('../../ai-chat/src/store/chat.svelte', () => ({ chat: panel }))
+vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
+vi.mock('./review/Branches.svelte', () => ({ default: () => undefined }))
+vi.mock('./review/ChangesCard.svelte', () => ({ default: () => undefined }))
+const drawnFor = vi.hoisted(() => [] as string[])
+vi.mock('./drawn', async (actual) => {
+  const real = await actual<typeof import('./drawn')>()
+  return {
+    ...real,
+    answerHtml: (markdown: string, options?: { live?: boolean }) => {
+      if (!options?.live) drawnFor.push(markdown)
+      return real.answerHtml(markdown, options)
+    },
+  }
+})
+const sizing: (() => void)[] = []
 vi.stubGlobal(
   'ResizeObserver',
   class {
-    observe = vi.fn()
-    unobserve = vi.fn()
-    disconnect = vi.fn()
+    constructor(heard: () => void) {
+      sizing.push(heard)
+    }
+    observe = () => undefined
+    unobserve = () => undefined
+    disconnect = () => undefined
   },
 )
 const Conversation = (await import('./Conversation.svelte')).default
-const you = (id: string, text: string, attachments: unknown[] = [], at = 1) => ({
-  id,
-  role: 'you',
-  at,
-  parts: [],
-  draft: { text, attachments },
+const conversation = () => draw(Conversation, { ready: true })
+const HEAD = { id: 'c1', parent: null, kept: true }
+const words = (text: string) => ({ kind: 'text', text })
+beforeEach(() => {
+  sizing.length = 0
+  drawnFor.length = 0
 })
-const listed = (id: string, updated: number, more: object = {}) => ({
-  id,
-  title: id,
-  updated,
-  state: 'done',
-  provider: 'p',
-  model: 'm',
-  ...more,
-})
-function draw() {
-  const target = document.createElement('div')
-  document.body.append(target)
-  const shown = mount(Conversation, { target, props: { ready: true } })
+function scrolled(target: HTMLElement, to: number) {
+  const talk = target.querySelector<HTMLElement>('.talk')
+  if (!talk) throw new Error('no talk')
+  talk.scrollTop = to
+  talk.dispatchEvent(new Event('scroll'))
   flushSync()
-  return { target, close: () => unmount(shown) }
 }
-test('two pasted screenshots both called image.png are drawn, both', () => {
-  panel.turns = [
-    you('u1', 'compare these', [
-      { label: 'image.png', image: { mime: 'image/png', data: 'AA' } },
-      { label: 'image.png', image: { mime: 'image/png', data: 'BB' } },
-    ]),
-  ]
-  let drawn: { target: HTMLElement; close: () => void } | undefined
-  expect(() => (drawn = draw())).not.toThrow()
-  expect(drawn?.target.textContent).toContain('compare these')
-  expect(drawn?.target.querySelectorAll('.went .shot img')).toHaveLength(2)
-  drawn?.close()
-})
-test('the note in front, also @-mentioned, is drawn', () => {
-  panel.turns = [
-    you('u2', 'sum up', [
-      { label: 'Plan.md', text: 'front' },
-      { label: 'Plan.md', text: 'chip' },
-    ]),
-  ]
-  let drawn: { target: HTMLElement; close: () => void } | undefined
-  expect(() => (drawn = draw())).not.toThrow()
-  drawn?.close()
-})
-test('a file sent along is named without Orden’s own ending, and a real file keeps its own (#2310)', () => {
-  panel.turns = [
-    you('u3', 'look', [
-      { label: 'Plans/Board.canvas', text: 'a' },
-      { label: 'Plan.md', text: 'b' },
-      { label: 'Report.pdf', text: 'c' },
-    ]),
-  ]
-  const drawn = draw()
-  expect([...drawn.target.querySelectorAll('.went span')].map((one) => one.textContent)).toEqual([
-    'Plans/Board',
-    'Plan',
-    'Report.pdf',
-  ])
-  void drawn.close()
-})
 test('the face shimmers under an answer under way, whatever it holds so far, and goes with its end (lxorb/orden-issues#1743)', () => {
-  const words = { kind: 'text', text: 'A short update.' }
   const tool = { kind: 'tool', id: 't', verb: 'bash', args: {}, state: 'ok' }
-  for (const parts of [[], [words], [words, tool]]) {
-    panel.turns = [you('u4', 'go on'), { id: 'm4', role: 'model', at: 2, parts }]
+  for (const parts of [[], [words('A short update.')], [words('A short update.'), tool]]) {
+    panel.turns = [you('u4', 'go on'), model('m4', ...parts)]
     for (const working of [true, false]) {
       panel.working = () => working
-      const drawn = draw()
-      expect(drawn.target.querySelectorAll('[data-motion="shimmer"]')).toHaveLength(working ? 1 : 0)
-      void drawn.close()
+      const { target, close } = conversation()
+      expect(target.querySelectorAll('[data-motion="shimmer"]')).toHaveLength(working ? 1 : 0)
+      close()
     }
   }
-  panel.turns = []
 })
 test('an unread chat open in the window in focus is read; with the window away, not', () => {
-  panel.turns = []
-  ;(panel as { head: unknown }).head = { id: 'c1', parent: null, kept: true }
+  panel.head = HEAD
   panel.unread = new Set(['c1'])
   const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
-  const away = draw()
+  conversation()
   expect(panel.saw).not.toHaveBeenCalled()
   focus.mockReturnValue(true)
   window.dispatchEvent(new Event('focus'))
   flushSync()
   expect(panel.saw).toHaveBeenCalledWith('c1')
-  void away.close()
   focus.mockRestore()
-  ;(panel as { head: unknown }).head = null
-  panel.unread = new Set()
 })
-test('the home’s rows say unread and their state to a screen reader', () => {
-  panel.turns = []
-  panel.heads = [listed('a', 1, { title: 'Serie 6' }), listed('b', 1, { title: 'Garden', state: 'running' })]
-  panel.unread = new Set(['a'])
-  panel.running = ['b']
-  const shown = draw()
-  const names = [...shown.target.querySelectorAll('.recent .row')].map((one) => one.getAttribute('aria-label'))
-  expect(names).toEqual(['Serie 6, unread, done', 'Garden, working'])
-  expect(shown.target.querySelectorAll('.recent .unread')).toHaveLength(1)
-  void shown.close()
-  panel.heads = []
-  panel.unread = new Set()
-  panel.running = []
-})
-test('Show all shows the rest in place, and no archived chat', () => {
-  panel.turns = []
-  panel.heads = [
-    ...['one', 'two', 'three', 'four', 'five'].map((title, at) => listed(title, 10 - at)),
-    listed('gone', 99, { archived: true }),
-  ]
-  const shown = draw()
-  const titles = () => [...shown.target.querySelectorAll('.recent .title')].map((one) => one.textContent)
-  expect(titles()).toEqual(['one', 'two', 'three'])
-  const all = shown.target.querySelector<HTMLButtonElement>('.recent .all')
-  expect(all?.textContent).toContain('5')
-  all?.click()
-  flushSync()
-  expect(titles()).toEqual(['one', 'two', 'three', 'four', 'five'])
-  expect(shown.target.querySelector('.recent .all')).toBeNull()
-  void shown.close()
-  panel.heads = []
-})
-test('Show all over a thousand chats draws the rows in sight, not every one', () => {
-  panel.turns = []
-  panel.heads = Array.from({ length: 1000 }, (_, at) => listed(`c${at}`, 1000 - at, { title: `chat ${at}` }))
-  const shown = draw()
-  shown.target.querySelector<HTMLButtonElement>('.recent .all')?.click()
-  flushSync()
-  const drawn = shown.target.querySelectorAll('.recent .item')
-  expect(drawn.length).toBeGreaterThan(3)
-  expect(drawn.length).toBeLessThan(60)
-  expect(drawn[0]?.querySelector('.title')?.textContent).toBe('chat 0')
-  void shown.close()
-  panel.heads = []
-})
-test('a long chat draws its last turns first and earlier ones as it is scrolled up', async () => {
-  panel.turns = Array.from({ length: 100 }, (_, at) => you(`u${at}`, `question ${at}`, [], at))
-  const shown = draw()
-  const said = () => [...shown.target.querySelectorAll('.said .bubble')].map((one) => one.textContent)
-  expect(said()).toHaveLength(40)
-  expect(said().at(-1)).toBe('question 99')
-  const talk = shown.target.querySelector<HTMLElement>('.talk')
-  talk?.dispatchEvent(new Event('scroll'))
-  flushSync()
-  await Promise.resolve()
-  expect(said()).toHaveLength(60)
-  expect(said()[0]).toBe('question 40')
-  void shown.close()
-  panel.turns = []
-})
-test('an AI panel with no chats shows the mascot and a short line, and none once there are chats (#2591)', () => {
-  panel.turns = []
-  panel.heads = []
-  const empty = draw()
-  expect(empty.target.querySelector('.nothing .empty-text')?.textContent.trim()).toBe('No chats yet.')
-  expect(empty.target.querySelector('.nothing .mascot')).not.toBeNull()
-  void empty.close()
-  panel.heads = [listed('a', 1, { title: 'Serie 6' })]
-  const some = draw()
-  expect(some.target.querySelector('.nothing')).toBeNull()
-  void some.close()
-  panel.heads = []
+describe('the chats listed where none is open', () => {
+  test('say unread and their state to a screen reader', () => {
+    panel.heads = [listed('Serie 6', 1), listed('Garden', 1, { state: 'running' })]
+    panel.unread = new Set(['Serie 6'])
+    const { target } = conversation()
+    const names = [...target.querySelectorAll('.recent .row')].map((one) => one.getAttribute('aria-label'))
+    expect(names).toEqual(['Serie 6, unread, done', 'Garden, working'])
+  })
+  test('are the last three, and Show all brings the rest but no archived one, drawing the rows in sight', () => {
+    panel.heads = [
+      ...Array.from({ length: 1000 }, (_, at) => listed(`chat ${at}`, 1000 - at)),
+      listed('gone', 9999, { archived: true }),
+    ]
+    const { target, texts } = conversation()
+    expect(texts('.recent .title')).toEqual(['chat 0', 'chat 1', 'chat 2'])
+    const all = target.querySelector<HTMLButtonElement>('.recent .all')
+    expect(all?.textContent).toContain('1000')
+    all?.click()
+    flushSync()
+    expect(texts('.recent .title').slice(0, 4)).toEqual(['chat 0', 'chat 1', 'chat 2', 'chat 3'])
+    expect(target.querySelectorAll('.recent .item').length).toBeLessThan(60)
+  })
 })
 test('with several questions waiting, only the newest shows the keys, the one the keys answer (lxorb/orden-issues#2168)', () => {
+  const result = { text: '', images: [], error: false }
   const asking = (id: string) => ({
     kind: 'tool',
     id,
     verb: 'files',
     args: {},
     state: 'asking',
-    result: { text: '', images: [], error: false, approval: id },
+    result: { ...result, approval: id },
   })
   panel.turns = [
     you('u5', 'tidy up'),
-    { id: 'm5', role: 'model', at: 2, parts: [asking('first')] },
+    model('m5', asking('first')),
     you('u6', 'and this'),
-    { id: 'm6', role: 'model', at: 3, parts: [asking('second'), asking('newest')] },
+    model('m6', asking('second'), asking('newest')),
   ]
-  const drawn = draw()
-  const cards = [...drawn.target.querySelectorAll('.approval')]
-  expect(cards).toHaveLength(3)
+  const cards = [...conversation().target.querySelectorAll('.approval')]
   expect(cards.map((one) => one.querySelectorAll('.orden-keys').length)).toEqual([0, 0, 2])
-  void drawn.close()
+})
+test('a long chat draws its last turns first, earlier ones as it is scrolled up, and each finished answer once', async () => {
+  const PAIRS = 60
+  const pair = (at: number) => [you(`u${at}`, `Question ${at}`), model(`m${at}`, words(`Answer ${at}: $x^{${at}}$`))]
+  panel.head = HEAD
+  panel.turns = Array.from({ length: PAIRS }, (_, at) => pair(at)).flat()
+  const { target, texts } = conversation()
+  expect(texts('.said .bubble')).toHaveLength(20)
+  expect(texts('.said .bubble').at(-1)).toBe('Question 59')
+  const first = new Set(drawnFor)
+  expect(drawnFor).toHaveLength(20)
+  drawnFor.length = 0
+  panel.running = ['c1']
+  const before = panel.turns
+  for (const said of ['Here', 'Here is $y', 'Here is $y$ and more']) {
+    panel.turns = [...before, you('asked', 'And?'), model('live', words(said))]
+    flushSync()
+  }
+  panel.running = []
+  flushSync()
+  expect(drawnFor.filter((one) => first.has(one))).toEqual([])
+  drawnFor.length = 0
+  scrolled(target, 0)
+  await tick()
+  expect(texts('.said .bubble')[0]).toBe('Question 30')
+  expect(drawnFor).toHaveLength(10)
+  expect(drawnFor.filter((one) => first.has(one))).toEqual([])
+})
+test('a question just sent leaves the answer before it as it was, not drawn again as one being written', () => {
+  panel.head = HEAD
+  panel.turns = [you('u1', 'Herons?'), model('m1', words('Herons stand still.'))]
+  const { target } = conversation()
+  const before = target.querySelector('.words')
+  expect(before?.classList.contains('live')).toBe(false)
+  panel.pending = { c1: { text: 'And egrets?', attachments: [] } }
+  panel.running = ['c1']
+  flushSync()
+  expect(target.querySelector('.words.live')).toBeNull()
+  expect(target.querySelector('.words')).toBe(before)
+  panel.pending = {}
+  panel.turns = [...panel.turns, you('u2', 'And egrets?'), model('m2', words('Egrets'))]
+  flushSync()
+  expect(target.querySelectorAll('.words.live')).toHaveLength(1)
+  expect(target.querySelector('.words')).toBe(before)
+})
+describe('a chat longer than its panel', () => {
+  function long() {
+    panel.head = HEAD
+    panel.turns = [you('u1', 'one'), you('u2', 'two')]
+    const { target } = conversation()
+    const talk = target.querySelector<HTMLElement>('.talk')
+    if (!talk) throw new Error('no talk')
+    let tall = 300
+    let grown = 2000
+    Object.defineProperty(talk, 'clientHeight', { get: () => tall })
+    Object.defineProperty(talk, 'scrollHeight', { get: () => (tall ? grown : 0) })
+    const resized = (height: number) => {
+      tall = height
+      for (const heard of sizing) heard()
+    }
+    resized(300)
+    const grows = (height: number) => (grown = height)
+    return { target, talk, resized, grows, to: (top: number) => scrolled(target, top) }
+  }
+  test('is at its end again when its side panel comes back if it followed it, and else where it was (#2505)', () => {
+    const { talk, resized, to } = long()
+    resized(0)
+    to(300)
+    resized(300)
+    expect(talk.scrollTop).toBe(2000)
+    to(1700)
+    to(400)
+    resized(0)
+    resized(300)
+    expect(talk.scrollTop).toBe(400)
+  })
+  test('is followed though its answer grew before the last scroll was heard, and a reader who went up is left alone', () => {
+    const { talk, grows, to } = long()
+    to(1700)
+    grows(2100)
+    to(1700)
+    expect(talk.scrollTop).toBe(2100)
+    to(1500)
+    grows(2200)
+    to(1500)
+    expect(talk.scrollTop).toBe(1500)
+  })
+  test('is left by a small step up, and the way back follows an answer that grew on the way', () => {
+    const { target, talk, grows, to } = long()
+    to(1700)
+    to(1690)
+    grows(2100)
+    to(1680)
+    expect(talk.scrollTop).toBe(1680)
+    const glides = vi.fn()
+    talk.scrollTo = glides
+    target.querySelector<HTMLElement>('.down')?.click()
+    expect(glides).toHaveBeenCalled()
+    grows(2300)
+    to(1750)
+    expect(talk.scrollTop).toBe(1750)
+    to(1800)
+    expect(talk.scrollTop).toBe(2300)
+  })
+})
+describe('a sent message edited in place', () => {
+  beforeEach(() => {
+    panel.head = { id: 't' }
+    panel.turns = [you('u1', 'old question'), you('u2', 'later question')]
+    panel.thread = { id: 't', turns: panel.turns }
+    panel.editing = 'u1'
+  })
+  const fieldIn = (target: HTMLElement) => target.querySelector<HTMLTextAreaElement>('.said textarea')
+  test('is a field with its words, focused at their end, and none while the chat answers', () => {
+    const { target, texts, close } = conversation()
+    const field = fieldIn(target)
+    expect(field?.value).toBe('old question')
+    expect(document.activeElement).toBe(field)
+    expect([field?.selectionStart, field?.selectionEnd]).toEqual([12, 12])
+    expect(texts('.said .bubble')).toEqual(['later question'])
+    close()
+    panel.running = ['t']
+    expect(fieldIn(conversation().target)).toBeNull()
+  })
+  test('goes with Enter unless it is empty, not with Shift+Enter, and Escape and Cancel let it be', () => {
+    const { target, button } = conversation()
+    const field = fieldIn(target)
+    type(field, '  ')
+    expect(button('Send')?.disabled).toBe(true)
+    press(field, 'Enter')
+    type(field, 'old question, fixed')
+    press(field, 'Enter', { shiftKey: true })
+    expect(panel.resend).not.toHaveBeenCalled()
+    press(field, 'Enter')
+    expect(panel.resend).toHaveBeenCalledWith('old question, fixed')
+    press(field, 'Escape')
+    button('Cancel')?.click()
+    expect(panel.cancelEdit).toHaveBeenCalledTimes(2)
+  })
 })

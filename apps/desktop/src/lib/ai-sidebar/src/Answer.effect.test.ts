@@ -1,25 +1,26 @@
-import { flushSync, mount, unmount } from 'svelte'
-import { expect, test } from 'vitest'
-import Answer from './Answer.svelte'
-import { FRESH } from './patch-html'
+import { expect, test, vi } from 'vitest'
+import { draw } from '../test/stage.svelte'
 
-test('an answer reads in the direction of its own words, not the app’s', () => {
-  const target = document.createElement('div')
-  document.body.append(target)
-  for (const live of [false, true]) {
-    const drawn = mount(Answer, { target, props: { html: '<p>Herons stand still.</p>', live } })
-    flushSync()
+let still = false
+vi.stubGlobal('matchMedia', (media: string) => ({
+  media,
+  get matches() {
+    return still && media.includes('reduce')
+  },
+}))
+const { FRESH } = await import('./patch-html')
+const Answer = (await import('./Answer.svelte')).default
+test('an answer reads in the direction of its own words, and fades in while it is written unless less motion is asked for', () => {
+  for (const [live, less, fading] of [
+    [false, false, 0],
+    [true, false, 1],
+    [true, true, 0],
+  ] as const) {
+    still = less
+    const { target, texts, close } = draw(Answer, { html: '<p>Herons stand still.</p>', live })
     expect(target.querySelector('.words')?.getAttribute('dir')).toBe('auto')
-    void unmount(drawn)
+    expect(target.querySelectorAll(`.${FRESH}`)).toHaveLength(fading)
+    expect(texts('.words p')).toEqual(['Herons stand still.'])
+    close()
   }
-  target.remove()
-})
-test('the words of an answer being written fade in', () => {
-  const target = document.createElement('div')
-  document.body.append(target)
-  const drawn = mount(Answer, { target, props: { html: '<p>Herons stand still.</p>', live: true } })
-  flushSync()
-  expect(target.querySelector(`.words.live .${FRESH}`)?.textContent).toBe('Herons stand still.')
-  void unmount(drawn)
-  target.remove()
 })

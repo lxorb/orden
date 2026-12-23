@@ -5,9 +5,6 @@
 
   const size = $derived(Math.round((engine.status?.bytes ?? 0) / 1e6))
   const share = $derived(Math.floor((100 * (engine.received ?? 0)) / Math.max(1, engine.status?.bytes ?? 1)))
-  $effect(() => {
-    if (!engine.status) void engine.look()
-  })
 </script>
 
 <div class="offer">
