@@ -42,7 +42,7 @@ const toggle = (line: number) => {
 const ticked = () => search.chosen.map((hit) => hit.line)
 beforeEach(async () => {
   write.mockImplementation(async (changes) => {
-    for (const change of changes) lines = change.after.split('\n')
+    for (const change of changes) if ('after' in change) lines = change.after.split('\n')
     return changes.length
   })
   workspace.changeSpaces(() => [{ id: 'a', name: 'A', root: '/space' }])
@@ -69,7 +69,7 @@ test('of two lines that say the same, only the one left out stays, even when Rep
   const ends: ((count: number) => void)[] = []
   const closing = new Promise<number>((done) => ends.push(done))
   write.mockImplementationOnce((changes) => {
-    for (const change of changes) lines = change.after.split('\n')
+    for (const change of changes) if ('after' in change) lines = change.after.split('\n')
     return closing
   })
   const first = search.replace()
