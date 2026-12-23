@@ -6,7 +6,7 @@ import { filledValues, fillTemplate, type Filling } from './templates'
 import type { Base, Context, Row, Value } from './types'
 import { text } from './expr/runtime'
 
-export type Trigger = { added: true } | { property: string; is?: string }
+type Trigger = { added: true } | { property: string; is?: string }
 export interface Automation {
   when: Trigger
   set: Record<string, string>
