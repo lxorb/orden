@@ -2170,6 +2170,41 @@ describe('a note another device renames', () => {
       expect(core.entry(PLAN)?.local_path).toBe('Renamed.md')
     },
   )
+  test('or this one is not written again at its old name, when the account takes no words from here (lxorb/orden-issues#2530)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const reader = await device(account, 'd0')
+    const { account: talk } = reader.engine.core.world
+    const ask = talk.ask.bind(talk)
+    const [from, to] = [`${ROOT}/Plan.md`, `${ROOT}/Renamed.md`]
+    let ended: () => void = () => undefined
+    const ending = new Promise<void>((go) => (ended = go))
+    const moves: Promise<unknown>[] = []
+    talk.ask = async (route, body, space) => {
+      if (route !== 'push') return await ask(route, body, space)
+      if (!moves.length) {
+        await new Promise<void>((moved) => {
+          moves.push(
+            reader.engine.moving(from, to, async () => {
+              await reader.disk.move(from, to)
+              moved()
+              await ending
+            }),
+          )
+        })
+      }
+      return { docs: (body as PushRequest).docs.map((doc) => ({ id: doc.id, refused: 'role' })) }
+    }
+    reader.disk.files.set(from, 'Changed in another editor.\n')
+    await reader.engine.foreign(from)
+    await reader.engine.pass(SPACE)
+    ended()
+    await Promise.all(moves)
+    await reader.engine.pass(SPACE)
+    expect(moves).toHaveLength(1)
+    expect([...reader.disk.files.keys()].sort()).toEqual([`${ROOT}/Ideas.md`, to])
+    expect(reader.disk.files.get(to)).toBe(SEEDED[0]?.text)
+    expect(reader.disk.trashed).toEqual([{ path: to, text: 'Changed in another editor.\n' }])
+  })
   test('or deletes comes back with the words typed in it here while sync takes its file (lxorb/orden-issues#2530)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')

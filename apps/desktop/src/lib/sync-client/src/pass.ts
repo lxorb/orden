@@ -808,11 +808,14 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
   return pushed
 }
 async function readOnly(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
-  const local = doc.text()
-  doc.letPendingGo(core.freshClient())
-  const theirs = doc.text()
-  const lost = entry.local_path !== '' && local.trim() !== '' && local !== theirs
-  if (lost) await space.placing([entry.id], () => setAside(core, space, entry.local_path, local, theirs))
+  await space.placing([entry.id], async () => {
+    if (core.inHand.has(entry.id)) return
+    const local = doc.text()
+    doc.letPendingGo(core.freshClient())
+    const theirs = doc.text()
+    const lost = entry.local_path !== '' && local.trim() !== '' && local !== theirs
+    if (lost) await setAside(core, space, entry.local_path, local, theirs)
+  })
   await project(core, space, entry, doc)
 }
 async function newEpoch(core: Core, space: SpaceState, entry: EntryRow, doc: Doc, epoch: number): Promise<void> {
