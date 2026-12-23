@@ -41,7 +41,9 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'read_file') {
       const held = disk.get(path)
-      return held === undefined ? Promise.reject(new Error('gone')) : Promise.resolve(new TextEncoder().encode(held))
+      return held === undefined || !args?.most
+        ? Promise.reject(new Error('gone or too large'))
+        : Promise.resolve(new TextEncoder().encode(held))
     }
     if (command === 'file_there') return Promise.resolve(![...trashed.values()].includes(path))
     if (command === 'read_note') return Promise.resolve(disk.get(path) ?? '')
