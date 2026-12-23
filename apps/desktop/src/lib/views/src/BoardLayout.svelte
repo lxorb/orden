@@ -59,7 +59,7 @@
   import { groupLabel, noteNames, propertyName, summaryName } from './words'
   import { reorderDrag } from './reorder-drag'
   import { ADD_MARK } from './marks'
-  import { focusSoon } from './focus-soon'
+  import NameField from './NameField.svelte'
   import { cardPlace, keepFocus } from './keep-focus'
 
   const { kit }: { kit: Kit } = $props()
@@ -492,8 +492,8 @@
     if (next) showing = groupName(next.key)
   }
   let naming = $state(false)
-  function addGroup(words: string) {
-    const value = words.trim()
+  function addGroup(words: string | null) {
+    const value = words?.trim()
     naming = false
     const by = property
     if (value && by) kit.change((one) => addOption(one, by, value))
@@ -524,24 +524,13 @@
   {@const name = groupName(group.key)}
   {#if renaming === name}
     <div class="head-field">
-      <input
-        class="orden-field"
+      <NameField
+        label="Rename"
         value={name}
-        aria-label="Rename"
-        onkeydown={(event) => {
-          if (event.key === 'Enter') event.currentTarget.blur()
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            renaming = null
-          }
-        }}
-        onblur={(event) => {
-          const words = event.currentTarget.value
-          if (renaming === name && property) renameOption(kit, property, name, words)
+        ondone={(words) => {
           renaming = null
+          if (words !== null && property) renameOption(kit, property, name, words)
         }}
-        use:focusSoon
       />
     </div>
   {:else}
@@ -670,23 +659,7 @@
   {#if groupable && !phone}
     {#if naming}
       <div class="add-column field">
-        <input
-          class="orden-field"
-          aria-label="New group"
-          placeholder="New group"
-          onkeydown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur()
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              event.stopPropagation()
-              naming = false
-            }
-          }}
-          onblur={(event) => {
-            if (naming) addGroup(event.currentTarget.value)
-          }}
-          use:focusSoon
-        />
+        <NameField label="New group" placeholder="New group" ondone={addGroup} />
       </div>
     {:else}
       <button type="button" class="add-column" onclick={() => (naming = true)}
@@ -834,7 +807,7 @@
     height: var(--row-height);
     padding: 0 var(--space-2);
   }
-  .head-field input {
+  .head-field :global(input) {
     width: 100%;
     min-height: var(--row-height-sm);
   }
@@ -860,7 +833,7 @@
   .add-column.field {
     padding: 0 var(--space-2);
   }
-  .add-column.field input {
+  .add-column.field :global(input) {
     width: 100%;
   }
   .add-column svg {

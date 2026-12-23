@@ -49,7 +49,7 @@
   import { templates } from './templates'
   import Popover from './Popover.svelte'
   import { copiesToBase, copyToBase } from './save'
-  import { focusSoon } from './focus-soon'
+  import NameField from './NameField.svelte'
   import { copyText } from '../../ui-controls/src/api'
   import { displayName } from './columns'
   import ViewSettings from './ViewSettings.svelte'
@@ -351,24 +351,14 @@
   </Popover>
 {/snippet}
 {#snippet nameField(value: string)}
-  <input
-    class="orden-field rename"
+  <NameField
+    label="Rename"
     {value}
-    aria-label="Rename"
-    use:focusSoon
-    onkeydown={(event) => {
-      if (event.key === 'Enter') event.currentTarget.blur()
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        renaming = null
-      }
-    }}
-    onblur={(event) => {
+    width={tabbed ? '12rem' : '30%'}
+    ondone={(words) => {
       const at = renaming?.() ?? -1
-      const name = event.currentTarget.value
       renaming = null
-      kit.change((b, here) => renameView(b, here, name), { at })
+      if (words !== null) kit.change((b, here) => renameView(b, here, words), { at })
     }}
   />
 {/snippet}
@@ -658,9 +648,6 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .rename {
-    max-width: 30%;
-  }
   .named {
     min-width: 0;
     max-width: 30%;
@@ -734,9 +721,6 @@
     .tab:hover {
       background: var(--surface-hover);
     }
-  }
-  .tabs .rename {
-    max-width: 12rem;
   }
   .head svg.lock {
     stroke-width: 2;
