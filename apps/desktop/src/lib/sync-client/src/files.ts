@@ -4,9 +4,8 @@ import type { Core, Refusal } from './core'
 import { shownName } from '../../platform/src/api'
 import { readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
 import { shapeOf } from './kinds'
-import { outgoingBytes } from './records'
 import type { Outboxed, SpaceState } from './places'
-import { put, type Change, type EntryRow } from './store'
+import type { EntryRow } from './store'
 import { ChangedSince } from './world'
 
 const LARGEST = 64 * 1024 * 1024
@@ -34,11 +33,11 @@ const ASKED_AT_ONCE = 90
 async function readBytes(
   core: Core,
   space: SpaceState,
-  entry: EntryRow,
+  path: string,
 ): Promise<{ bytes: Uint8Array; hash: string } | 'large' | 'unread' | null> {
   const blobs = core.world.blobs
-  if (!blobs || !entry.local_path) return null
-  const full = core.world.join(space.row.root, entry.local_path)
+  if (!blobs || !path) return null
+  const full = core.world.join(space.row.root, path)
   if (((await space.disk.sizeOf(full)) ?? 0) > LARGEST) return 'large'
   const bytes = await space.disk.readBytes(full)
   if (!bytes) return (await space.disk.exists(full)) ? 'unread' : null
@@ -72,10 +71,10 @@ export async function leaving(
 ): Promise<boolean> {
   const path = entry.local_path
   const at = async (local: string) => {
-    entry.local_path = local
+    space.put(entry, { local_path: local })
     space.changed()
     core.letGo(entry.id)
-    await core.commit(core.entryChanges([entry]))
+    await core.commit()
   }
   await at('')
   try {
@@ -91,17 +90,19 @@ export const tookAway = (core: Core, space: SpaceState, entry: EntryRow, was: Re
   leaving(core, space, entry, async (full) => {
     if (was.kind !== 'gone') await space.disk.remove(full, was)
   })
-function stampLanded(core: Core, entry: EntryRow): boolean {
-  const stamp = core.stampWaiting.get(entry.id)
-  if (!stamp || core.touched.has(entry.id)) return false
-  core.stampWaiting.delete(entry.id)
-  entry.mtime = stamp.mtime
-  return true
-}
-async function inStep(core: Core, entry: EntryRow, hash: string, size: number | null, mark: object | undefined) {
+async function inStep(
+  core: Core,
+  space: SpaceState,
+  entry: EntryRow,
+  { hash, size }: { hash: string; size: number | null },
+  mark: object | undefined,
+) {
   core.touched.settled(entry.id, mark)
-  const stamped = stampLanded(core, entry)
-  if (entry.written_hash !== hash || stamped) await written(core, entry, hash, size)
+  const stamp = core.touched.has(entry.id) ? undefined : core.stampWaiting.get(entry.id)
+  if (stamp) core.stampWaiting.delete(entry.id)
+  if (entry.written_hash === hash && !stamp) return
+  space.put(entry, { written_hash: hash, size: size ?? entry.size, mtime: stamp?.mtime ?? entry.mtime })
+  await core.commit()
 }
 function cannotJudge(core: Core, entry: EntryRow, how: 'large' | 'unread'): void {
   if (how === 'large') saidUnsynced(core, entry)
@@ -110,14 +111,10 @@ function cannotJudge(core: Core, entry: EntryRow, how: 'large' | 'unread'): void
 export async function fileMade(
   core: Core,
   space: SpaceState,
-  entry: EntryRow,
-): Promise<{ hash: string; size: number } | null> {
-  const read = await readBytes(core, space, entry)
-  if (!read || typeof read === 'string') return null
-  entry.file_key = null
-  entry.written_hash = read.hash
-  entry.size = read.bytes.byteLength
-  return { hash: read.hash, size: read.bytes.byteLength }
+  path: string,
+): Promise<{ written_hash: string; size: number } | null> {
+  const read = await readBytes(core, space, path)
+  return read && typeof read !== 'string' ? { written_hash: read.hash, size: read.bytes.byteLength } : null
 }
 export interface Room {
   full: boolean
@@ -222,7 +219,7 @@ export async function bringMade(
       continue
     }
     const entry = space.entries.get(op.id)
-    const read = entry ? await readBytes(core, space, entry) : null
+    const read = entry ? await readBytes(core, space, entry.local_path) : null
     if (!entry || !read) {
       making.ready.add(op.op)
       continue
@@ -243,12 +240,11 @@ export async function bringMade(
     if (!kept.has(read.hash)) sent += read.bytes.byteLength
     kept.add(read.hash)
     making.ready.add(op.op)
-    if (op.hash !== read.hash) {
-      op.hash = read.hash
-      entry.written_hash = read.hash
-      entry.size = read.bytes.byteLength
-      one.row = { ...one.row, op: outgoingBytes(one.record) }
-      await core.commit([put('outbox', one.row), put('entries', { ...entry })])
+    const now = makesFile(one)
+    if (now && now.hash !== read.hash) {
+      space.reword(one, { t: 'op', op: { ...now, hash: read.hash } })
+      space.put(entry, { written_hash: read.hash, size: read.bytes.byteLength })
+      await core.commit()
     }
   }
   return true
@@ -271,7 +267,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
   const sent = async (entry: EntryRow, hash: string): Promise<Replaced | null> => {
     if (stalled(room) || resting(core, entry.id, hash, room)) return null
     const kept = await keptOf(core, space, [hash])
-    const read = await readBytes(core, space, entry)
+    const read = await readBytes(core, space, entry.local_path)
     if (read === 'large') {
       saidUnsynced(core, entry)
       rest(core, entry.id, hash, 'refused')
@@ -279,7 +275,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
     if (!read || typeof read === 'string' || read.hash !== hash) return null
     if (!(await raised(core, space, entry, read, room, kept)) || !alive()) return null
     const answer = await blobs.replace(space.id, entry.id, hash, entry.file_key ?? '')
-    if (answer) entry.size = read.bytes.byteLength
+    if (answer) space.put(entry, { size: read.bytes.byteLength })
     else room.unanswered.set(entry.id, hash)
     return answer
   }
@@ -304,25 +300,25 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
     readFine(core, entry.id)
     const changedHere = here !== null && here.hash !== entry.written_hash
     if (here?.hash === entry.file_key) {
-      await inStep(core, entry, here.hash, here.size, mark)
+      await inStep(core, space, entry, here, mark)
       continue
     }
     if (changedHere && space.row.role === 'read') {
       if (!(await readOnlyHere(core, space, entry, here.was))) continue
     } else if (changedHere && changedThere) {
-      await core.commit(holdFile(core, entry, here.hash))
+      await holdFile(core, entry, here.hash)
     } else if (changedHere) {
       const answer = await sent(entry, here.hash)
       if (!alive()) return false
       if (!answer) continue
       if ('ok' in answer) {
         core.refusedBytes.delete(entry.id)
-        entry.file_key = here.hash
-        await written(core, entry, here.hash, entry.size)
+        space.put(entry, { file_key: here.hash, written_hash: here.hash })
+        await core.commit()
         if (heardGone) continue
         const since = core.touched.mark(entry.id)
         const now = await seen(core, space, entry)
-        if (typeof now === 'object' && now?.hash === here.hash) await inStep(core, entry, now.hash, now.size, since)
+        if (typeof now === 'object' && now?.hash === here.hash) await inStep(core, space, entry, now, since)
         continue
       }
       if ('lost' in answer) {
@@ -332,8 +328,8 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
         rest(core, entry.id, here.hash, 'refused')
         continue
       } else if ('moved' in answer) {
-        entry.file_key = answer.moved.hash
-        await core.commit(holdFile(core, entry, here.hash, answer.moved.at))
+        space.put(entry, { file_key: answer.moved.hash })
+        await holdFile(core, entry, here.hash, answer.moved.at)
       } else if ('refused' in answer && !(await readOnlyHere(core, space, entry, here.was))) continue
     }
     core.touched.settled(entry.id, mark)
@@ -358,6 +354,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       }
       core.refusedBytes.delete(entry.id)
       if (bytes === 'gone') continue
+      const hash = await blobs.hash(bytes)
       try {
         await space.disk.writeBytes(full, bytes, entry.local_path && here ? here.was : GONE)
       } catch (error) {
@@ -366,10 +363,9 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
         else await claimed(core, space, entry, path)
         continue
       }
-      entry.local_path = path
-      entry.file_key = await blobs.hash(bytes)
-      await written(core, entry, entry.file_key, bytes.byteLength)
+      space.put(entry, { local_path: path, file_key: hash, written_hash: hash, size: bytes.byteLength })
       space.changed()
+      await core.commit()
     }
   }
   return true
@@ -398,7 +394,7 @@ export async function recoverLost(core: Core, space: SpaceState, alive: () => bo
     if (kept === null) return true
     for (const entry of batch) {
       if (entry.file_key === null || kept.has(entry.file_key)) continue
-      const here = await readBytes(core, space, entry)
+      const here = await readBytes(core, space, entry.local_path)
       if (!here || typeof here === 'string' || here.hash !== entry.file_key) continue
       const stored = await blobs.up(here.hash, here.bytes, space.id)
       if (!alive() || stored === null) return false
@@ -467,20 +463,12 @@ function waitingCreate(space: SpaceState, id: string): boolean {
   return space.outbox.some((one) => one.record.t === 'op' && one.record.op.t === 'create' && one.record.op.id === id)
 }
 export async function claimed(core: Core, space: SpaceState, entry: EntryRow, path: string): Promise<boolean> {
-  entry.local_path = path
-  const here = await readBytes(core, space, entry)
-  if (!here || typeof here === 'string' || here.hash !== entry.file_key) {
-    entry.local_path = ''
-    return false
-  }
+  const here = await readBytes(core, space, path)
+  if (!here || typeof here === 'string' || here.hash !== entry.file_key) return false
+  space.put(entry, { local_path: path, written_hash: here.hash, size: here.bytes.byteLength })
   space.changed()
-  await written(core, entry, here.hash, here.bytes.byteLength)
+  await core.commit()
   return true
-}
-async function written(core: Core, entry: EntryRow, hash: string, size: number | null) {
-  entry.written_hash = hash
-  entry.size = size ?? entry.size
-  await core.commit([put('entries', { ...entry })])
 }
 async function readOnlyHere(core: Core, space: SpaceState, entry: EntryRow, was: Read): Promise<boolean> {
   const path = entry.local_path
@@ -488,8 +476,7 @@ async function readOnlyHere(core: Core, space: SpaceState, entry: EntryRow, was:
   if (went) readOnlyMoved(core, path)
   return went
 }
-function holdFile(core: Core, entry: EntryRow, mine: string, at = core.world.now()): Change[] {
-  const conflict = { t: 'blob', mine, theirs: entry.file_key ?? '', at } as const
-  core.holdBlob(entry.id, conflict)
-  return core.entryChanges([entry])
+function holdFile(core: Core, entry: EntryRow, mine: string, at = core.world.now()): Promise<void> {
+  core.holdBlob(entry.id, { t: 'blob', mine, theirs: entry.file_key ?? '', at })
+  return core.commit()
 }

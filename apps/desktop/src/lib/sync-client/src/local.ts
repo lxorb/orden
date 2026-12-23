@@ -2,11 +2,12 @@ import { applyOp, type Op } from '@orden/sync-core'
 import { holderOf } from '@orden/markdown/pages'
 import { judgeRoot } from '../../platform/src/api'
 import { Core } from './core'
-import { kindOfName, made } from './create'
+import { kindOfName, made, type Ready } from './create'
 import { holdsDocument, unixLines } from './kinds'
-import { madeAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
+import { madeAnew, readiedAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
 import type { SpaceState } from './places'
-import { get, put, remove, scan, type Change, type SyncStore } from './store'
+import { carriedKey } from './records'
+import { get, scan, type SyncStore } from './store'
 import { wordsToKeep } from './world'
 
 export const LOCAL_STORE = 'local'
@@ -33,7 +34,7 @@ export async function localFirst(
   const look = await space.disk.lookedAt((disk) => disk.list())
   const mark = look && judgeRoot(space.row.root, {}, look.now, 0, 0, true)
   if (!mark) return false
-  const seenRoot = core.rootSeen(space, mark)
+  core.rootSeen(space, mark)
   const everything = look.seen
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))
   const listing = everything
@@ -42,7 +43,6 @@ export async function localFirst(
       return holder === null || !notes.has(space.key(holder))
     })
     .sort((a, b) => a.path.split('/').length - b.path.split('/').length)
-  const changes: Change[] = []
   for (const one of listing) {
     if (core.life !== life) return false
     const full = core.world.join(space.row.root, one.path)
@@ -53,17 +53,16 @@ export async function localFirst(
       if (kept === null) return
       const text = kept.text
       const id = carried.get(space.key(one.path))
-      const madeHere = await made(core, space, {
+      await made(core, space, {
         path: one.path,
         folder: one.dir,
         ...(id === undefined || core.entry(id) ? {} : { id }),
         ...(text === undefined ? {} : { text: unixLines(text) }),
       })
-      changes.push(...madeHere.changes)
     })
   }
   if (!(await space.disk.here())) return false
-  await core.commit([...changes, ...seenRoot])
+  await core.commit()
   return core.life === life
 }
 export async function localPass(core: Core, space: SpaceState): Promise<Passed> {
@@ -74,64 +73,62 @@ export async function localPass(core: Core, space: SpaceState): Promise<Passed> 
   await core.commit()
   if (!alive()) return passed
   for (let round = 0; round < ROUNDS && space.outbox.some((one) => !round || one.record.t === 'op'); round += 1) {
-    await core.commit(await applied(core, space))
+    await applied(core, space)
+    await core.commit()
     if (!alive()) return passed
   }
   await settleDisk(core, space)
-  if (await space.disk.here()) await core.commit(await unfiled(core, space))
+  if (await space.disk.here()) await unfiled(core, space)
+  await core.commit()
   if (!alive()) return passed
   passed.pushed = await confirmed(core, space)
   passed.finished = alive()
   return passed
 }
-async function applied(core: Core, space: SpaceState): Promise<Change[]> {
+const makes = (op: Op) => op.t === 'create' || op.t === 'mkdir'
+function applying(core: Core, space: SpaceState) {
   const state = space.confirmed()
   const device = core.device
   for (const entry of state.entries.values()) entry.by = device
-  const changes: Change[] = []
   const refusals: [Op, string][] = []
-  for (const one of [...space.outbox]) {
-    if (one.record.t === 'keep') {
-      const path = space.paths().get(one.record.keep.id)
-      const full = path && core.world.join(space.row.root, path)
-      if (full && (await space.disk.keep(full, one.record.keep.text)) === false) continue
-    }
-    space.outbox = space.outbox.filter((other) => other !== one)
-    changes.push(remove('outbox', one.row.op_id))
-    if (one.record.t !== 'op') continue
-    const op = { ...one.record.op, seen: state.cursor }
+  for (const { record } of space.outbox) {
+    if (record.t !== 'op') continue
+    const op = { ...record.op, seen: state.cursor }
     if (op.t === 'create' || op.t === 'mkdir') delete op.mergeable
     const result = applyOp(state, op, { role: 'owner', device })
     if ('refused' in result) refusals.push([op, result.refused])
   }
-  for (const after of state.entries.values()) {
-    const entry = space.entries.get(after.id)
-    if (!entry) continue
-    if (
-      entry.seq === after.seq &&
-      entry.parent === after.parent &&
-      entry.name === after.name &&
-      entry.deleted === after.deleted
-    )
-      continue
-    entry.parent = after.parent
-    entry.name = after.name
-    entry.deleted = after.deleted
-    entry.seq = after.seq
-    changes.push(put('entries', { ...entry }))
-  }
-  space.row = { ...space.row, cursor: state.cursor }
-  changes.push(put('spaces', { ...space.row }))
-  space.changed()
-  for (const [op, why] of refusals) changes.push(...(await refusedHere(core, space, op, why)))
-  space.changed()
-  return changes
+  return { state, refusals }
 }
-async function refusedHere(core: Core, space: SpaceState, op: Op, why: string): Promise<Change[]> {
-  if ((op.t !== 'create' && op.t !== 'mkdir') || why !== 'gone') {
-    return await refused(core, space, op, why)
+async function applied(core: Core, space: SpaceState): Promise<void> {
+  for (const one of [...space.outbox]) {
+    if (one.record.t !== 'keep') continue
+    const path = space.paths().get(one.record.keep.id)
+    const full = path && core.world.join(space.row.root, path)
+    if (full && (await space.disk.keep(full, one.record.keep.text)) === false) continue
+    space.outbox = space.outbox.filter((other) => other !== one)
   }
-  return await madeAnew(core, space, op.id)
+  const ready = new Map<string, Ready | null>()
+  const unready = () =>
+    applying(core, space).refusals.find(
+      ([op, why]) => why === 'gone' && (makes(op) || op.t === 'restore') && !ready.has(op.op),
+    )
+  for (let next = unready(); next; next = unready()) ready.set(next[0].op, await readiedAnew(core, space, next[0]))
+  const { state, refusals } = applying(core, space)
+  space.outbox = space.outbox.filter(({ record }) => record.t === 'keep')
+  for (const { id, parent, name, deleted, seq } of state.entries.values()) {
+    const entry = space.entries.get(id)
+    if (!entry) continue
+    if (entry.seq === seq && entry.parent === parent && entry.name === name && entry.deleted === deleted) continue
+    space.put(entry, { parent, name, deleted, seq })
+  }
+  space.says({ cursor: state.cursor })
+  space.changed()
+  for (const [op, why] of refusals) {
+    if (why === 'gone' && makes(op)) madeAnew(core, space, op, ready.get(op.op) ?? null)
+    else refused(core, space, op, why, ready.get(op.op) ?? null)
+  }
+  space.changed()
 }
 async function confirmed(core: Core, space: SpaceState): Promise<number> {
   let count = 0
@@ -145,10 +142,9 @@ async function confirmed(core: Core, space: SpaceState): Promise<number> {
     doc.confirmFlight(doc.seq + 1)
     count += 1
   }
-  if (count) await core.commit([core.counterRow()])
+  await core.commit()
   return count
 }
-const CARRIED = 'carried:'
 const FROM = 'from:'
 const ID = /^[0-9A-Za-z-]{1,64}$/
 export async function carriedIds(
@@ -188,22 +184,21 @@ function fromOf(value: string): { account: string; ids: Set<string> } | null {
     return null
   }
 }
-export function carriedRows(carried: ReadonlyMap<string, string>, account?: string): Change[] {
-  const rows: Change[] = []
+export function carriedKept({ owe }: Pick<Core, 'owe'>, carried: ReadonlyMap<string, string>, account?: string): void {
+  const keeps = (key: string, value: string) => owe('meta', key, () => ({ key, value }))
   for (const [root, ids] of carried) {
-    rows.push(put('meta', { key: `${CARRIED}${root}`, value: ids }))
+    keeps(carriedKey(root), ids)
     if (account === undefined) continue
     const from = { account, ids: Object.values(JSON.parse(ids) as Record<string, string>) }
-    rows.push(put('meta', { key: `${FROM}${root}`, value: JSON.stringify(from) }))
+    keeps(`${FROM}${root}`, JSON.stringify(from))
   }
-  return rows
 }
 export async function carriedFor(
   store: Pick<SyncStore, 'read'>,
   root: string,
   key: (path: string) => string,
 ): Promise<Map<string, string>> {
-  const [row] = await store.read([get('meta', `${CARRIED}${root}`)])
+  const [row] = await store.read([get('meta', carriedKey(root))])
   const out = new Map<string, string>()
   if (typeof row?.value !== 'string') return out
   try {
@@ -216,7 +211,4 @@ export async function carriedFor(
     // Not what was written: nothing carried, and every stray is made under a new id.
   }
   return out
-}
-export function carriedGone(root: string): Change {
-  return remove('meta', `${CARRIED}${root}`)
 }

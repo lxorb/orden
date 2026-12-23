@@ -2,7 +2,7 @@ import type { Times } from '@orden/sync-core'
 import { SvelteMap } from 'svelte/reactivity'
 import { Doc } from './docs'
 import { holdsDocument, shapeOf, type Shape } from './kinds'
-import { SpaceState, Unsent, type Outboxed } from './places'
+import { type Owe, SpaceState, Unsent, type Outboxed } from './places'
 import {
   againstBytes,
   againstOf,
@@ -19,24 +19,18 @@ import {
   numbersOf,
   numbersRow,
   orderingOf,
-  orderingRow,
   orderKey,
   outgoingBytes,
   outgoingOf,
   sentKey,
   sentOf,
   sentRow,
-  wantKey,
   wantedOf,
   wantOneKey,
   wantOneOf,
   wantOneRow,
-  keepingRow,
   Tracked,
-  usedOneKey,
   usedOneOf,
-  usedOneRow,
-  type Wanted,
   type Wants,
   type Used,
   type Against,
@@ -44,11 +38,12 @@ import {
   type Conflict,
   type DocNumbers,
   type Gone,
-  type Keeping,
+  type Kept,
   type Ordering,
   type Outgoing,
   binnedKey,
   binnedOf,
+  carriedKey,
   earlyKey,
   earlyOf,
   earlyRow,
@@ -59,15 +54,16 @@ import {
 import {
   clear,
   get,
-  patch,
   put,
   remove,
   scan,
   type Change,
   type EntryRow,
   type HeldRow,
+  type Query,
+  type Rows,
+  type SpaceRow,
   type SyncStore,
-  type TableName,
 } from './store'
 import type { RootMark, SeenRoot } from '../../platform/src/api'
 import type { Diskless } from './root-disk'
@@ -143,7 +139,6 @@ export class Core {
   readonly unwrittenFor = new Map<string, number>()
   life = 0
   private writing: Promise<unknown> = Promise.resolve()
-  private refused: Change[] = []
   private readonly due = new Map<string, () => Change>()
   private counter = 0
   private lastMade = 0
@@ -170,12 +165,12 @@ export class Core {
     const gones = new Map<string, Gone>()
     const emptieds = new Map<string, string[]>()
     const unsures = new Map<string, string[]>()
-    const keepings = new Map<string, Keeping>()
+    const keepings = new Map<string, Kept>()
     const useds = new Map<string, [string, Used][]>()
     const roots = new Map<string, SeenRoot>()
     for (const row of meta) {
       const keeping = keepingOf(row)
-      if (keeping) keepings.set(keeping.space, keeping.keeping)
+      if (keeping) keepings.set(...keeping)
       const ordering = orderingOf(row)
       if (ordering) orderings.set(ordering.space, ordering.ordering)
       const gone = goneOf(row)
@@ -206,7 +201,7 @@ export class Core {
       if (wanted) {
         const wants = core.wanted(wanted.space)
         for (const [id, one] of wanted.wanted) wants.set(id, one)
-        wants.inOneRow = true
+        core.owe('meta', row.key)
       }
       const one = wantOneOf(row)
       if (one) core.wanted(one.space).took(one.id, one.wanted)
@@ -219,7 +214,8 @@ export class Core {
     }
     if (!store.opened.wasClean) {
       core.generation += 1
-      await core.commit([put('meta', { key: CLIENTS, value: core.generation })])
+      core.owe('meta', CLIENTS, () => ({ key: CLIENTS, value: core.generation }))
+      await core.commit()
     }
     for (const space of spaces) {
       const mine = entries.filter((entry) => entry.space_id === space.space_id)
@@ -230,22 +226,19 @@ export class Core {
         const record = outgoingOf(row.op)
         if (record) waiting.push({ row, record })
       }
-      const state = new SpaceState(
-        space,
-        mine,
-        waiting,
-        core.device,
-        world,
-        orderings.get(space.space_id),
-        core.lastByMe,
-      )
-      state.gone = gones.get(space.space_id) ?? state.gone
+      const state = core.spaced(space, mine, waiting, orderings.get(space.space_id))
+      for (const [key, went] of gones.get(space.space_id) ?? []) state.gone.set(key, went)
       for (const path of emptieds.get(space.space_id) ?? []) state.emptied.add(path)
       for (const id of unsures.get(space.space_id) ?? []) state.unsure.add(id)
       Object.assign(state, roots.get(space.space_id))
-      state.keeping = keepings.get(space.space_id) ?? state.keeping
-      for (const [id, one] of useds.get(space.space_id) ?? []) state.keeping.used.took(id, one)
+      const { going = [], used: old, ...keeping } = keepings.get(space.space_id) ?? {}
+      Object.assign(state.keeping, keeping)
+      for (const path of going) state.keeping.going.add(path)
+      const { used } = state.keeping
+      for (const [id, one] of useds.get(space.space_id) ?? []) used.set(id, one)
       core.spaces.set(space.space_id, state)
+      for (const [id, one] of old ?? []) if (!used.has(id)) used.set(id, one)
+      if (old) state.keeps({})
     }
     for (const row of held) {
       const against = againstOf(row.remote)
@@ -253,43 +246,34 @@ export class Core {
     }
     return core
   }
-  private owe(table: TableName, key: string, now: () => Change): void {
-    this.due.set(`${table}/${key}`, now)
-  }
-  private oweEntry(id: string): void {
-    this.owe('entries', id, () => {
-      const entry = this.entry(id)
-      return entry ? patch('entries', id, { written_hash: entry.written_hash }) : remove('entries', id)
+  readonly owe: Owe = (table, key, now = () => null) => {
+    this.owed(`${table}/${key}`, () => {
+      const row = now()
+      return row ? (put(table, row) as Change) : remove(table, key)
     })
   }
-  private entryNow(change: Change): Change {
-    if (change.t !== 'put' || change.table !== 'entries') return change
-    const entry = this.entry(change.row.id)
-    return entry ? put('entries', { ...entry }) : remove('entries', change.row.id)
+  private owed(at: string, now: () => Change): void {
+    this.due.delete(at)
+    this.due.set(at, now)
   }
-  commit(changes: readonly Change[] = []): Promise<void> {
-    const wanted = this.wantChanges()
-    if (!changes.length && !wanted.length && !this.refused.length && !this.due.size) {
-      return this.writing.then(() => undefined)
+  private spaced(row: SpaceRow, entries: EntryRow[] = [], outbox: Outboxed[] = [], ordering?: Ordering): SpaceState {
+    const owe: Owe = (table, key, now) => {
+      if (this.spaces.get(row.space_id) === space) this.owe(table, key, now)
     }
+    const space = new SpaceState(row, entries, outbox, this.device, this.whole, ordering, this.lastByMe, owe)
+    return space
+  }
+  commit(): Promise<void> {
     const next = this.writing.then(async () => {
-      const rows = [...this.refused, ...changes, ...wanted]
-      if (!rows.length && !this.due.size) return
+      if (!this.due.size) return
       if (this.clean) {
         await this.store.cleanExit(false)
         this.clean = false
       }
-      const handed = rows.map((one) => this.entryNow(one))
       const due = [...this.due]
-      const written = [...handed, ...due.map(([, now]) => now())]
-      this.refused = []
-      try {
-        await this.store.write(written)
-      } catch (error) {
-        this.refused = handed
-        throw error
-      }
-      for (const [row, now] of due) if (this.due.get(row) === now) this.due.delete(row)
+      const written = due.map(([, now]) => now())
+      await this.store.write(written)
+      for (const [at, now] of due) if (this.due.get(at) === now) this.due.delete(at)
       for (const one of written) {
         if (one.t === 'delete' && one.table === 'held' && !this.held.has(one.key)) this.events.free?.({ id: one.key })
       }
@@ -308,11 +292,9 @@ export class Core {
   }
   nextId(prefix: string): string {
     this.counter += 1
+    this.owe('meta', COUNTER, () => ({ key: COUNTER, value: this.counter }))
     const random = Math.floor(this.world.random() * 2 ** 32).toString(36)
     return `${this.device}.${prefix}${this.counter.toString(36)}.${random}`
-  }
-  counterRow(): Change {
-    return put('meta', { key: COUNTER, value: this.counter })
   }
   readonly lastByMe = (id: string): boolean => {
     const by = this.by.get(id)
@@ -321,62 +303,48 @@ export class Core {
   freshClient(): number {
     return (Math.floor(this.world.random() * 0xffffffff) >>> 0) + 1
   }
-  addSpace(spaceId: string, root: string, role: string | null): Change[] {
-    const row = { space_id: spaceId, root, cursor: 0, role, store: null }
-    const space = new SpaceState(row, [], [], this.device, this.whole, undefined, this.lastByMe)
+  addSpace(spaceId: string, root: string, role: string | null): void {
+    const space = this.spaced({ space_id: spaceId, root, cursor: 0, role, store: null })
     this.spaces.set(spaceId, space)
-    return [put('spaces', row)]
+    space.says({})
   }
-  forgetSpace(spaceId: string): Change[] {
+  forgetSpace(spaceId: string): void {
     const space = this.spaces.get(spaceId)
-    if (!space) return []
-    const changes: Change[] = []
-    for (const entry of space.entries.values()) {
-      this.letGo(entry.id)
-      if (this.hasDoc(entry.id) || this.binned.has(entry.id)) this.forget(entry.id)
+    if (!space) return
+    for (const { id } of [...space.entries.values()]) {
+      this.letGo(id)
+      if (this.hasDoc(id) || this.binned.has(id)) this.forget(id)
+      space.drop(id)
     }
+    space.outbox = []
+    space.keeping.used.clear()
+    this.wants.get(spaceId)?.clear()
     this.spaces.delete(spaceId)
-    for (const id of new Set([...space.keeping.used.keys(), ...space.keeping.used.dirty])) {
-      changes.push(remove('meta', usedOneKey(spaceId, id)))
-    }
-    const wants = this.wants.get(spaceId)
-    for (const id of new Set([...(wants?.keys() ?? []), ...(wants?.dirty ?? [])])) {
-      changes.push(remove('meta', wantOneKey(spaceId, id)))
-    }
     this.wants.delete(spaceId)
-    changes.push(
-      clear('entries', spaceId),
-      clear('outbox', spaceId),
-      remove('spaces', spaceId),
-      remove('meta', wantKey(spaceId)),
-      remove('meta', orderKey(spaceId)),
-      remove('meta', goneKey(spaceId)),
-      remove('meta', unsureKey(spaceId)),
-      remove('meta', keepKey(spaceId)),
-      remove('meta', rootKey(spaceId)),
-    )
-    return changes
+    for (const table of ['entries', 'outbox'] as const) this.owed(`${table} of ${spaceId}`, () => clear(table, spaceId))
+    this.owe('spaces', spaceId)
+    for (const key of [orderKey, goneKey, unsureKey, keepKey, rootKey]) this.owe('meta', key(spaceId))
   }
-  firstDone(spaceId: string): Change[] {
+  firstDone(spaceId: string): void {
     this.firsts.add(spaceId)
     this.early.delete(spaceId)
-    return [put('meta', { key: firstKey(spaceId), value: 1 }), remove('meta', earlyKey(spaceId))]
+    this.owe('meta', firstKey(spaceId), () => ({ key: firstKey(spaceId), value: 1 }))
+    this.owe('meta', earlyKey(spaceId))
+    this.owe('meta', carriedKey(this.spaces.get(spaceId)?.row.root ?? ''))
   }
-  removedEarly(spaceId: string, path: string, early: Early): Change[] {
-    if (this.firsts.has(spaceId)) return []
+  removedEarly(spaceId: string, path: string, early: Early): void {
+    if (this.firsts.has(spaceId)) return
     const known = this.early.get(spaceId) ?? new Map<string, Early>()
     this.early.set(spaceId, known.set(path, early))
-    return [put('meta', earlyRow(spaceId, known))]
+    this.owe('meta', earlyKey(spaceId), () => earlyRow(spaceId, known))
   }
-  rootSeen(space: SpaceState, { rootId, left }: RootMark): Change[] {
+  rootSeen(space: SpaceState, { rootId, left }: RootMark): void {
     Object.assign(space, { rootId, left })
-    return [put('meta', { key: rootKey(space.id), value: left ? `${rootId}\n${left}` : rootId })]
+    const key = rootKey(space.id)
+    this.owe('meta', key, () => ({ key, value: left ? `${rootId}\n${left}` : rootId }))
   }
-  rootMoved(spaceId: string, root: string): Change[] {
-    const space = this.spaces.get(spaceId)
-    if (!space) return []
-    space.row = { ...space.row, root }
-    return [put('spaces', { ...space.row })]
+  rootMoved(spaceId: string, root: string): void {
+    this.spaces.get(spaceId)?.says({ root })
   }
   spaceOf(id: string): SpaceState | null {
     for (const space of this.spaces.values()) if (space.entries.has(id)) return space
@@ -389,50 +357,18 @@ export class Core {
     const entry = this.entry(id)
     return entry ? shapeOf(entry.kind) : null
   }
-  entryChanges(rows: Iterable<EntryRow>): Change[] {
-    return [...rows].map((row) => put('entries', { ...row }))
-  }
-  reorders = 0
-  orderChanges(space: SpaceState): Change[] {
-    if (!space.repositioned) return []
-    space.repositioned = false
-    this.reorders += 1
-    return [put('meta', orderingRow(space.id, space.ordering))]
+  get reorders(): number {
+    return [...this.spaces.values()].reduce((sum, space) => sum + space.reorders, 0)
   }
   wanted(space: string): Wants {
-    let wanted = this.wants.get(space)
-    if (!wanted) {
-      wanted = new Tracked<Wanted>()
-      this.wants.set(space, wanted)
-    }
-    return wanted
-  }
-  private wantChanges(): Change[] {
-    const changes: Change[] = []
-    for (const [space, wants] of this.wants) {
-      if (wants.inOneRow) {
-        changes.push(remove('meta', wantKey(space)))
-        wants.inOneRow = false
-      }
-      for (const id of wants.dirty) {
-        const one = wants.get(id)
-        changes.push(one ? put('meta', wantOneRow(space, id, one)) : remove('meta', wantOneKey(space, id)))
-      }
-      wants.dirty.clear()
-    }
-    for (const space of this.spaces.values()) {
-      const used = space.keeping.used
-      if (used.inOneRow) {
-        changes.push(put('meta', keepingRow(space.id, space.keeping)))
-        used.inOneRow = false
-      }
-      for (const id of used.dirty) {
-        const one = used.get(id)
-        changes.push(one ? put('meta', usedOneRow(space.id, id, one)) : remove('meta', usedOneKey(space.id, id)))
-      }
-      used.dirty.clear()
-    }
-    return changes
+    const known = this.wants.get(space)
+    if (known) return known
+    const wants: Wants = new Tracked((id) => {
+      if (this.wants.get(space) !== wants) return
+      this.owe('meta', wantOneKey(space, id), () => wantOneRow(space, id, wants.get(id)))
+    })
+    this.wants.set(space, wants)
+    return wants
   }
   hasDoc(id: string): boolean {
     return this.docs.has(id) || this.numbers.has(id)
@@ -444,7 +380,7 @@ export class Core {
     const numbers = this.numbers.get(id)
     const shape = this.shapeOfEntry(id) ?? 'words'
     if (!numbers) return null
-    const [row] = await this.store.read([get('docs', id)])
+    const row = await this.kept('docs', id)
     const again = this.docs.get(id)
     if (again) return again
     if (!row) return null
@@ -471,18 +407,22 @@ export class Core {
     if (!this.current(doc)) return
     this.numbers.set(id, doc.numbers())
     const generation = this.generations.get(id) ?? 0
-    this.owe('docs', id, () => put('docs', doc.row()))
-    this.owe('meta', numbersKey(id), () => put('meta', numbersRow(id, doc.numbers())))
-    this.owe('meta', `${GEN}${id}`, () => put('meta', { key: `${GEN}${id}`, value: generation }))
+    this.owe('docs', id, () => doc.row())
+    this.owe('meta', numbersKey(id), () => numbersRow(id, doc.numbers()))
+    this.owe('meta', `${GEN}${id}`, () => ({ key: `${GEN}${id}`, value: generation }))
   }
   flush(): void {
     for (const doc of this.docs.values()) doc.flush()
   }
+  private async kept<T extends 'docs' | 'written'>(table: T, id: string): Promise<Rows[T] | null> {
+    const due = () => this.due.get(`${table}/${id}`)?.()
+    const [row] = due() ? [null] : await this.store.read([get(table, id) as Query])
+    const now = due()
+    if (!now) return row as Rows[T] | null
+    return now.t === 'put' ? (now.row as Rows[T]) : null
+  }
   async written(id: string): Promise<string | null> {
-    const [row] = await this.store.read([get('written', id)])
-    const due = this.due.get(`written/${id}`)?.()
-    if (!due) return row?.text ?? null
-    return due.t === 'put' && due.table === 'written' ? due.row.text : null
+    return (await this.kept('written', id))?.text ?? null
   }
   sentTo(id: string): readonly string[] {
     return this.sent.get(id) ?? []
@@ -494,8 +434,7 @@ export class Core {
   }
   landed(id: string, words: string): void {
     this.docs.get(id)?.filed(words)
-    this.owe('written', id, () => put('written', { id, text: words }))
-    this.oweEntry(id)
+    this.owe('written', id, () => ({ id, text: words }))
     const answer = this.answers.get(id)
     if (answer && words !== answer.asked) answer.landed = true
     const sent = this.sentTo(id)
@@ -505,19 +444,18 @@ export class Core {
   private sentNow(id: string, sent: readonly string[]): void {
     if (sent.length) this.sent.set(id, sent)
     else if (!this.sent.delete(id)) return
-    this.owe('meta', sentKey(id), () => (sent.length ? put('meta', sentRow(id, sent)) : remove('meta', sentKey(id))))
+    this.owe('meta', sentKey(id), () => (sent.length ? sentRow(id, sent) : null))
   }
   forget(id: string): void {
     this.closed(id)
-    this.owe('docs', id, () => remove('docs', id))
-    this.owe('written', id, () => remove('written', id))
+    this.owe('docs', id)
+    this.owe('written', id)
     this.sentNow(id, [])
-    if (this.binned.delete(id)) this.owe('meta', binnedKey(id), () => remove('meta', binnedKey(id)))
+    if (this.binned.delete(id)) this.owe('meta', binnedKey(id))
   }
   drop(space: SpaceState, id: string): void {
-    space.entries.delete(id)
+    space.drop(id)
     this.forget(id)
-    this.oweEntry(id)
   }
   private closed(id: string): void {
     this.docs.get(id)?.close()
@@ -525,8 +463,8 @@ export class Core {
     this.numbers.delete(id)
     this.generations.delete(id)
     this.pinned.delete(id)
-    this.owe('meta', numbersKey(id), () => remove('meta', numbersKey(id)))
-    this.owe('meta', `${GEN}${id}`, () => remove('meta', `${GEN}${id}`))
+    this.owe('meta', numbersKey(id))
+    this.owe('meta', `${GEN}${id}`)
   }
   bin(id: string): void {
     this.docs.get(id)?.flush()
@@ -537,17 +475,15 @@ export class Core {
     }
     this.closed(id)
     this.binned.set(id, numbers)
-    this.owe('meta', binnedKey(id), () => put('meta', { key: binnedKey(id), value: JSON.stringify(numbers) }))
+    this.owe('meta', binnedKey(id), () => ({ key: binnedKey(id), value: JSON.stringify(numbers) }))
   }
   async unbinned(id: string): Promise<Doc | null> {
-    if (!this.binned.has(id)) return null
-    await this.commit()
     const numbers = this.binned.get(id)
     if (!numbers || this.hasDoc(id)) return null
     this.binned.delete(id)
     this.numbers.set(id, numbers)
     const doc = await this.doc(id)
-    this.owe('meta', binnedKey(id), () => remove('meta', binnedKey(id)))
+    this.owe('meta', binnedKey(id))
     if (doc) this.changed(doc)
     else this.numbers.delete(id)
     return doc
@@ -590,7 +526,7 @@ export class Core {
       this.docs.delete(id)
     }
   }
-  outgoing(space: SpaceState, record: Outgoing, seen: number): { one: Outboxed; change: Change } {
+  queue(space: SpaceState, record: Outgoing, seen = space.row.cursor): void {
     this.lastMade = Math.max(this.world.now(), this.lastMade + 1)
     const row = {
       op_id: record.t === 'op' ? record.op.op : this.nextId(record.t),
@@ -599,15 +535,7 @@ export class Core {
       seen,
       made_at: this.lastMade,
     }
-    const one: Outboxed = { row, record }
-    return { one, change: put('outbox', row) }
-  }
-  keeping(space: SpaceState, record: Outgoing): void {
-    const { one } = this.outgoing(space, record, space.row.cursor)
-    const { op_id } = one.row
-    space.outbox.push(one)
-    this.owe('outbox', op_id, () => (space.outbox.includes(one) ? put('outbox', one.row) : remove('outbox', op_id)))
-    this.owe('meta', COUNTER, () => this.counterRow())
+    space.queue({ row, record })
   }
   hold(doc: Doc, conflict: Conflict, by: string | null): void {
     doc.flush()
@@ -620,12 +548,12 @@ export class Core {
     const row = { id, remote: againstBytes(against), remote_sv: new Uint8Array(), device, at: this.world.now() }
     this.held.set(id, { row, against })
     this.answers.delete(id)
-    this.owe('held', id, () => put('held', row))
+    this.owe('held', id, () => row)
     this.events.held?.()
   }
   letGo(id: string): void {
     if (!this.held.delete(id)) return
-    this.owe('held', id, () => remove('held', id))
+    this.owe('held', id)
     this.events.held?.()
   }
   isHeld(id: string): boolean {

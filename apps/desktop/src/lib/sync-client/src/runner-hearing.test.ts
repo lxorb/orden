@@ -40,7 +40,8 @@ async function engineHearing() {
   await runner.start()
   const engine = runner.engine
   if (!engine) throw new Error('the window did not take the engine')
-  await engine.core.commit(engine.core.addSpace('s1', '/s', 'owner'))
+  engine.core.addSpace('s1', '/s', 'owner')
+  await engine.core.commit()
   const told: string[] = []
   vi.spyOn(engine, 'created').mockImplementation((path, folder, text) => {
     told.push(`created ${path} ${String(folder)} ${String(text)}`)

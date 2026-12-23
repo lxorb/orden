@@ -2,8 +2,8 @@ import { uncounted } from '@orden/markdown/paths'
 import { nameKey, type Op } from '@orden/sync-core'
 import { folderOf, leftBehind, type Outboxed, type SpaceState } from './places'
 import type { Disk } from './world'
-import { emptiedRow, goneRow, type Outgoing, outgoingBytes } from './records'
-import { put, remove, type Change, type EntryRow } from './store'
+import type { Outgoing } from './records'
+import type { EntryRow } from './store'
 
 function movedOp(op: Op, mine: string, into: string): Op {
   let next = op
@@ -70,11 +70,9 @@ export function numberedApart(space: SpaceState, ops: readonly Op[]): Op[] {
     return op
   })
 }
-export function movedAs(one: Outboxed | undefined, name: string): Change[] {
-  if (one?.record.t !== 'op' || one.record.op.t !== 'move') return []
-  one.record = { t: 'op', op: { name, ...one.record.op } }
-  one.row = { ...one.row, op: outgoingBytes(one.record) }
-  return [put('outbox', one.row)]
+export function movedAs(space: SpaceState, one: Outboxed | undefined, name: string): void {
+  if (one?.record.t !== 'op' || one.record.op.t !== 'move') return
+  space.reword(one, { t: 'op', op: { name, ...one.record.op } })
 }
 export function lastPlaced(ops: readonly Op[]): ReadonlySet<string> {
   const last = new Map<string, string>()
@@ -93,54 +91,34 @@ export function madeApart(op: Op, as: string, seen: number): Extract<Outgoing, {
   delete own.mergeable
   return { t: 'op', op: own, sent: true }
 }
-export function foldedInto(space: SpaceState, mine: string, into: string): Change[] {
-  const changes: Change[] = []
+export function foldedInto(space: SpaceState, mine: string, into: string): void {
   for (const one of space.outbox) {
     const record = one.record
     if (record.t === 'op') {
-      const op = movedOp(record.op, mine, into)
-      if (op === record.op) continue
-      one.record = { ...record, op }
+      space.reword(one, { ...record, op: movedOp(record.op, mine, into) })
     } else if (record.t === 'merge' && record.merge.create.parent === mine) {
-      one.record = { t: 'merge', merge: { ...record.merge, create: { ...record.merge.create, parent: into } } }
-    } else {
-      continue
+      const create = { ...record.merge.create, parent: into }
+      space.reword(one, { t: 'merge', merge: { ...record.merge, create } })
     }
-    one.row = { ...one.row, op: outgoingBytes(one.record) }
-    changes.push(put('outbox', one.row))
   }
-  for (const entry of space.entries.values()) {
-    if (entry.parent !== mine) continue
-    entry.parent = into
-    changes.push(put('entries', { ...entry }))
-  }
+  for (const entry of space.entries.values()) if (entry.parent === mine) space.put(entry, { parent: into })
   const ours = space.entries.get(mine)
   const theirs = space.entries.get(into)
   if (ours) {
-    space.entries.delete(mine)
-    changes.push(remove('entries', mine))
-    if (!theirs) {
-      const moved = { ...ours, id: into, seq: ours.seq ?? 0 }
-      space.entries.set(into, moved)
-      changes.push(put('entries', moved))
-    } else if (!theirs.local_path) {
-      theirs.local_path = ours.local_path
-      changes.push(put('entries', { ...theirs }))
-    } else if (ours.local_path && ours.local_path !== theirs.local_path) {
-      space.emptied.add(ours.local_path)
-      changes.push(put('meta', emptiedRow(space.id, space.emptied)))
-    }
+    space.drop(mine)
+    if (!theirs) space.add({ ...ours, id: into, seq: ours.seq ?? 0 })
+    else if (!theirs.local_path) space.put(theirs, { local_path: ours.local_path })
+    else if (ours.local_path && ours.local_path !== theirs.local_path) space.emptied.add(ours.local_path)
   }
   const positioned = movedKey(space.ordering.positions, mine, into)
-  if (movedKey(space.ordering.meta, mine, into) || positioned) space.repositioned = true
+  if (movedKey(space.ordering.meta, mine, into) || positioned) space.reordered()
   const binned = [...space.gone.values()].filter((went) => movedKey(went.paths, mine, into))
   for (const went of binned) {
     movedKey(went.hashes, mine, into)
     if (went.id === mine) went.id = into
   }
-  if (binned.length) changes.push(put('meta', goneRow(space.id, space.gone)))
+  if (binned.length) space.goneChanged()
   space.changed()
-  return changes
 }
 export async function emptiedGone(space: SpaceState, disk: Disk, join: (root: string, path: string) => string) {
   const full = (path: string) => join(space.row.root, path)
@@ -151,8 +129,8 @@ export async function emptiedGone(space: SpaceState, disk: Disk, join: (root: st
       continue
     }
     if (held.length) continue
-    space.emptied.delete(path)
     await disk.remove(full(path), 'folder').catch(() => undefined)
+    space.emptied.delete(path)
     await leftBehind(space, disk, full, folderOf(path))
   }
 }

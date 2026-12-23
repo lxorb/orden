@@ -69,5 +69,5 @@ export function keepLosers(
   remote: string,
 ): void {
   const texts = [...(lost.local ? [local] : []), ...(lost.remote ? [remote] : [])]
-  for (const text of texts) core.keeping(space, { t: 'keep', keep: { id, text, device: core.device } })
+  for (const text of texts) core.queue(space, { t: 'keep', keep: { id, text, device: core.device } })
 }

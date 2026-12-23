@@ -624,7 +624,8 @@ describe('a root that was never written down, as after the update,', () => {
     const one = await world(NAMES, device)
     expect(await firstPass(one.engine().core, one.space(), null)).toBe(true)
     await one.pass()
-    if (!recorded) await one.engine().core.commit([{ t: 'delete', table: 'meta', key: 'root:sim' }])
+    if (!recorded) one.engine().core.owe('meta', 'root:sim')
+    await one.engine().core.commit()
     at.refuses = refuses
     await one.restart()
     expect(one.space().rootId).toBe(recorded ? 'drive' : null)
@@ -816,7 +817,7 @@ describe.each([
     Object.assign(both.drive, { id: ids.drive ?? 'drive' })
     one.mount(both[at])
     const { core } = one.engine()
-    if (id === LOCAL) await core.commit(core.firstDone(id))
+    if (id === LOCAL) core.firstDone(id)
     else expect(await firstPass(core, one.space(), null)).toBe(true)
     await one.pass()
     expect(one.space().rootId).toBe(rootIdOf(both[at].id))

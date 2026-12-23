@@ -49,10 +49,10 @@ test('a space paired after the sidebar asked which it is reaches the sidebar (#2
     await runner.start()
     const engine = runner.engine
     expect(engine).not.toBeNull()
-    await engine?.core.commit(engine.core.addSpace('s-team', '/Spaces/Team', 'write'))
+    engine?.core.addSpace('s-team', '/Spaces/Team', 'write')
     flushSync()
     expect(seen.at(-1)).toBe('s-team')
-    await engine?.core.commit(engine.core.forgetSpace('s-team'))
+    engine?.core.forgetSpace('s-team')
     flushSync()
     expect(seen.at(-1)).toBeNull()
   } finally {

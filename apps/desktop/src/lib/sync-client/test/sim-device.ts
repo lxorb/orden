@@ -495,8 +495,9 @@ export class EngineDevice implements DeviceAdapter {
       for (const id of typed) {
         const entry = space?.entries.get(id)
         const doc = space?.isLive(id) && !engine.core.isHeld(id) ? await engine.core.doc(id) : null
-        if (space && entry && doc) await engine.core.commit(await project(engine.core, space, entry, doc))
+        if (space && entry && doc) await project(engine.core, space, entry, doc)
       }
+      await engine.core.commit()
     })
   }
   private stopped() {
@@ -657,7 +658,8 @@ export async function freshDevice(
     },
   }
   const engine = await Engine.start(world, store.open())
-  await engine.core.commit(engine.core.addSpace(spaceId, root, 'owner'))
+  engine.core.addSpace(spaceId, root, 'owner')
+  await engine.core.commit()
   const space = () => {
     const found = engine.core.spaces.get(spaceId)
     if (!found) throw new Error('the space is gone')

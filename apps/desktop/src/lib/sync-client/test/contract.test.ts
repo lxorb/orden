@@ -986,7 +986,7 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
       await there.engine.pass('sim')
     }
     await writeThere('\nmk55w there\n')
-    const files: Record<string, string> = {}
+    const files: Record<string, string> = { 'Own.md': 'mk99s only here\n' }
     for (const one of SEEDED) files[one.name] = (await there.disk.read(`${there.space().row.root}/${one.name}`)) ?? ''
     if (theirs) await writeThere(theirs)
     const state = { points: 0, acted: false, failing: false, over: false }
@@ -1025,7 +1025,9 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
       if (ending === 'restarts') {
         engine = await restarted(here, engine)
       } else {
-        await engine.core.commit([...engine.core.forgetSpace('sim'), ...engine.core.addSpace('sim', root, 'owner')])
+        engine.core.forgetSpace('sim')
+        engine.core.addSpace('sim', root, 'owner')
+        await engine.core.commit()
       }
       expect(await firstPass(engine.core, space(), null)).toBe(true)
     }
@@ -1037,6 +1039,8 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
     const owed = () => !passed?.finished || space().outbox.length > 0 || engine.core.wanted('sim').size > 0
     for (let round = 0; round < 8 && owed(); round += 1) passed = await engine.pass('sim')
     const view = await account.view()
+    const own = view.entries.filter((one) => view.texts[one.id]?.includes('mk99s'))
+    expect(own.map((one) => one.name)).toEqual(['Own.md'])
     return {
       acted: state.acted,
       told,
@@ -1057,7 +1061,7 @@ describe('a note deleted in Orden before the first pass of its space is done (lx
   )
   test('comes back with the account’s words, and the person is told, when the account holds words it did not have', async () => {
     const met = await firstPassMet('delete', 0, 'ends', '\nmk88q there\n')
-    expect(met.names.sort()).toEqual(['Ideas.md', 'Plan.md'])
+    expect(met.names.sort()).toEqual(['Ideas.md', 'Own.md', 'Plan.md'])
     expect(met.disk).toContain('mk88q there')
     expect(met.told).toEqual(['n1'])
   })

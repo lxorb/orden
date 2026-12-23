@@ -3,20 +3,19 @@ import { log } from '../../platform/src/api'
 import { judgedAnew, UNPROVEN } from './arrived'
 import type { Core } from './core'
 import { MINE } from './docs'
-import { usedChanges } from './keeping'
+import { used } from './keeping'
 import { holdsDocument, judge, readable, turn, unixLines } from './kinds'
 import { project, readFine, readRefused, saidUnsynced, wroteNow } from './project'
 import { keepLosers, typedSince } from './rejoin'
 import type { SpaceState } from './places'
 import { LEFT } from './root-disk'
-import type { Change, EntryRow } from './store'
+import type { EntryRow } from './store'
 
-export async function hashWritten(core: Core, entries: readonly EntryRow[]): Promise<void> {
-  for (const entry of entries) {
-    if (entry.written_hash !== null) continue
+export async function hashWritten(core: Core, space: SpaceState, entries: readonly EntryRow[]): Promise<void> {
+  for (const entry of entries.filter((one) => one.written_hash === null)) {
     const text = await core.written(entry.id)
     const digest = text === null ? null : await core.world.digest(text)
-    entry.written_hash ??= digest
+    if (entry.written_hash === null) space.put(entry, { written_hash: digest })
   }
 }
 async function unsynced(core: Core, space: SpaceState, entry: EntryRow, full: string, read: string): Promise<void> {
@@ -28,8 +27,7 @@ async function unsynced(core: Core, space: SpaceState, entry: EntryRow, full: st
   }
   saidUnsynced(core, entry)
 }
-export async function readAgain(core: Core, space: SpaceState): Promise<Change[]> {
-  const changes: Change[] = []
+export async function readAgain(core: Core, space: SpaceState): Promise<void> {
   for (const id of [...core.unreadFor.keys()]) {
     const entry = space.entries.get(id)
     if (!entry || entry.kind === 'file') continue
@@ -39,40 +37,38 @@ export async function readAgain(core: Core, space: SpaceState): Promise<Change[]
     }
     if (core.isHeld(id) || core.pinned.has(id) || space.foreign(id)) continue
     const folded = await foldedOut(core, space, entry)
-    changes.push(...folded)
-    if (core.unreadFor.has(id) || core.isHeld(id) || folded.length) continue
+    if (core.unreadFor.has(id) || core.isHeld(id) || folded) continue
     const doc = await core.doc(id)
-    if (doc) changes.push(...(await project(core, space, entry, doc)))
+    if (doc) await project(core, space, entry, doc)
   }
-  return changes
 }
-export async function foldedLate(core: Core, space: SpaceState): Promise<Change[]> {
-  const changes: Change[] = []
+export async function foldedLate(core: Core, space: SpaceState): Promise<void> {
   for (const id of [...core.unfolded]) {
     const entry = space.entries.get(id)
     if (!entry) continue
     core.unfolded.delete(id)
     if (core.isHeld(id) || core.pinned.has(id) || space.foreign(id)) continue
-    changes.push(...(await foldedOut(core, space, entry)))
+    await foldedOut(core, space, entry)
   }
-  const unproven = [...space.entries.values()].filter(
+  const left = [...space.entries.values()].filter(
     (entry) =>
-      entry.written_hash === UNPROVEN &&
+      unproven(entry) &&
       entry.local_path &&
       holdsDocument(entry.kind) &&
       !core.isHeld(entry.id) &&
       !core.unreadFor.has(entry.id),
   )
-  return [...changes, ...(await judgedAnew(core, space, unproven))]
+  await judgedAnew(core, space, left)
 }
-export function foldIn(core: Core, space: SpaceState, entry: EntryRow): Promise<Change[]> {
+const unproven = (entry: EntryRow) => entry.written_hash === UNPROVEN
+export function foldIn(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
   return core.oneAt(`fold:${entry.id}`, () => folding(core, space, entry))
 }
-export async function foldedOut(core: Core, space: SpaceState, entry: EntryRow): Promise<Change[]> {
-  const changes = await foldIn(core, space, entry)
-  const owed = changes.length || core.numbers.get(entry.id)?.behind
+export async function foldedOut(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
+  const owed = (await foldIn(core, space, entry)) || !!core.numbers.get(entry.id)?.behind
   const doc = owed && !core.isHeld(entry.id) ? await core.doc(entry.id) : null
-  return doc ? [...changes, ...(await project(core, space, entry, doc))] : changes
+  if (doc) await project(core, space, entry, doc)
+  return owed
 }
 async function knownOf(core: Core, id: string): Promise<string[]> {
   const written = await core.written(id)
@@ -95,7 +91,8 @@ export function landing(
       if (words !== null && words !== disk) await sending(core, space, entry.id, words)
       return 'go'
     }
-    await core.commit(await folding(core, space, entry))
+    await folding(core, space, entry)
+    await core.commit()
     if (core.isHeld(entry.id)) return 'asked'
     return (await knows()) ? 'again' : 'unread'
   })
@@ -103,34 +100,42 @@ export function landing(
 async function sending(core: Core, space: SpaceState, id: string, words: string): Promise<void> {
   core.docs.get(id)?.flush()
   core.sends(id, words)
-  await core.commit(usedChanges(core, space, id, words.length)).catch((error: unknown) => {
+  used(core, space, id, words.length)
+  await core.commit().catch((error: unknown) => {
     log('error', `sync: ${id} is written before its record - ${String(error)}`)
   })
 }
-async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<Change[]> {
+async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
   if (!core.firsts.has(space.id)) {
     core.unfolded.add(entry.id)
-    return []
+    return false
   }
-  if (!entry.local_path || core.isHeld(entry.id)) return []
-  if (entry.written_hash === UNPROVEN) return await judgedAnew(core, space, [entry])
+  if (!entry.local_path || core.isHeld(entry.id)) return false
+  if (unproven(entry)) {
+    await judgedAnew(core, space, [entry])
+    return !unproven(entry)
+  }
   const { local_path: path, written_hash: before } = entry
   const full = core.world.join(space.row.root, path)
   const seen = await space.disk.look(full)
   if (seen === LEFT) core.unfolded.add(entry.id)
   else if (seen.kind === 'unread') readRefused(core, entry)
   else core.unreadFor.delete(entry.id)
-  if (seen.kind !== 'text') return []
+  if (seen.kind !== 'text') return false
   const read = seen.text
   const file = unixLines(read)
   const doc = await core.doc(entry.id)
-  if (!doc) return []
+  if (!doc) return false
   const written = await core.written(entry.id)
   const known = await knownOf(core, entry.id)
   const digest = await core.world.digest(file)
   if (!core.current(doc) || entry.local_path !== path || entry.written_hash !== before || core.isHeld(entry.id)) {
     core.unfolded.add(entry.id)
-    return []
+    return false
+  }
+  const landed = (): true => {
+    wroteNow(core, space, entry, file, digest)
+    return true
   }
   const ours = doc.text()
   const answer = core.answers.get(entry.id)
@@ -138,19 +143,19 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const ancestor = nearest(asked === null ? known : [...known, asked], file) ?? ours
   if (file !== ancestor && file !== ours && !readable(doc.shape, file)) {
     await unsynced(core, space, entry, full, read)
-    return []
+    return false
   }
   readFine(core, entry.id)
-  if (file === written) return []
-  if (file === ancestor || file === ours) return wroteNow(core, entry, file, digest)
+  if (file === written) return false
+  if (file === ancestor || file === ours) return landed()
   if (ancestor === ours) {
     doc.write((live) => turn(doc.shape, live, ancestor, file, MINE))
     doc.flush()
-    return wroteNow(core, entry, file, digest)
+    return landed()
   }
   if (answer && ancestor === asked) {
     typedSince(core, space, doc, answer, ancestor, file)
-    return wroteNow(core, entry, file, digest)
+    return landed()
   }
   const times = { local: core.world.now(), remote: doc.pendingAt }
   const judged = judge(doc.shape, ancestor, file, ours, times)
@@ -168,11 +173,11 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   if (judged.resolution === null) {
     core.hold(doc, { t: 'file', base: ancestor, local: file }, null)
-    return []
+    return false
   }
   const resolution = judged.resolution
   keepLosers(core, space, entry.id, judged.lost, file, ours)
   doc.write((live) => turn(doc.shape, live, ours, resolution, MINE))
   doc.flush()
-  return wroteNow(core, entry, file, digest)
+  return landed()
 }

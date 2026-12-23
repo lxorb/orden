@@ -36,11 +36,12 @@ async function here(listed: () => { path: string; dir: boolean }[] = () => []) {
   }
   const engine = await Engine.start(world, new MemoryStore('here').open())
   const space = localSpaceId(Math.random)
-  await engine.core.commit(engine.core.addSpace(space, ROOT, 'owner'))
+  engine.core.addSpace(space, ROOT, 'owner')
   const state = engine.core.spaces.get(space)
   if (!state) throw new Error('no space')
   expect(await localFirst(engine.core, state, new Map())).toBe(true)
-  await engine.core.commit(engine.core.firstDone(space))
+  engine.core.firstDone(space)
+  await engine.core.commit()
   return { disk, engine, state }
 }
 describe('a file made once and heard twice', () => {

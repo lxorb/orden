@@ -10,7 +10,7 @@ test('a conflict shows what each side wrote, not the two run together', async ()
   const two = await freshDevice(account, 'two')
   for (const { engine } of [one, two]) {
     await engine.pass('sim')
-    await engine.core.commit(engine.core.firstDone('sim'))
+    engine.core.firstDone('sim')
   }
   for (const [device, words] of [
     [one, THEIRS],

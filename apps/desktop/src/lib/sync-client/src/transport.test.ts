@@ -9,7 +9,8 @@ async function made(fetch: (request: Request) => Promise<Response>) {
   const files = { 'Plan.md': 'We ship on Monday.\n' }
   const device = await testDevice({ fetch, token: 'token-1', files })
   const core = device.engine.core
-  await core.commit(core.addSpace(SPACE, device.root, 'owner'))
+  core.addSpace(SPACE, device.root, 'owner')
+  await core.commit()
   await device.engine.created(`${device.root}/Plan.md`, false, 'We ship on Monday.\n')
   return device
 }

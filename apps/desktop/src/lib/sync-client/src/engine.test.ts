@@ -197,13 +197,13 @@ describe('what a space still wants pulled', () => {
     const core = one.engine.core
     const wanted = core.wanted(SPACE)
     for (let at = 0; at < 500; at++) wanted.set(`w${String(at)}`, { docSeq: at, epoch: 1 })
-    await core.commit([])
+    await core.commit()
     const ours = (batch: string[]) => batch.filter((key) => key.includes('wants:'))
     expect(ours(batches.at(-1) ?? [])).toHaveLength(500)
     const from = batches.length
     for (let at = 0; at < 50; at++) {
       wanted.delete(`w${String(at)}`)
-      await core.commit([])
+      await core.commit()
     }
     const later = batches.slice(from).map(ours)
     expect(later).toHaveLength(50)
@@ -233,11 +233,11 @@ describe('what a space still wants pulled', () => {
     expect(space.keeping.on).toBe(true)
     const batches = metaWritten(one)
     for (let at = 0; at < 300; at++) space.keeping.used.set(`u${String(at)}`, { at, size: 1 })
-    await again.core.commit([])
+    await again.core.commit()
     const from = batches.length
     for (let at = 0; at < 30; at++) {
       space.keeping.used.delete(`u${String(at)}`)
-      await again.core.commit([])
+      await again.core.commit()
     }
     const ours = (batch: string[]) => batch.filter((key) => key.includes('used:'))
     for (const batch of batches.slice(from)) expect(ours(batch)).toHaveLength(1)
@@ -258,7 +258,7 @@ describe('what a space still wants pulled', () => {
     await older.cleanExit(true)
     const again = await one.launch()
     expect(again.core.wanted(SPACE).get('old')).toEqual({ docSeq: 3, epoch: 2 })
-    await again.core.commit([])
+    await again.core.commit()
     const keys = one.store.rows('meta').map((row) => row.key)
     expect(keys.filter((key) => key.startsWith('want'))).toEqual([`wants:${SPACE}/old`])
     again.stop()
@@ -1366,11 +1366,11 @@ describe('a note the account will not make under its id (#1068)', () => {
     const space = here.engine.core.spaces.get(SPACE)
     const entry = space?.entries.get(made)
     if (!space || !entry) throw new Error('no entry')
-    space.entries.delete(made)
-    space.entries.set(gone, { ...entry, id: gone })
+    space.drop(made)
+    space.add({ ...entry, id: gone })
     for (const one of space.outbox) {
       if (one.record.t === 'op' && one.record.op.t === 'create' && one.record.op.id === made) {
-        one.record = { t: 'op', op: { ...one.record.op, id: gone, op: 'carried.c' } }
+        space.reword(one, { t: 'op', op: { ...one.record.op, id: gone, op: 'carried.c' } })
       }
     }
     space.changed()
@@ -1693,6 +1693,31 @@ describe('the folder watcher', () => {
     expect(words).toContain('mk1z')
     expect(words).toContain('mk2z')
   })
+  test('a day’s note opened as its file goes into the other one is folded in once it is closed (lxorb/orden-issues#2530)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const there = await device(account, 'd1')
+    const here = await device(account, 'd0')
+    const day = `${ROOT}/2026-11-04.md`
+    await there.disk.typed(day, 'there mk1z')
+    await there.engine.created(day, false, 'there mk1z', '')
+    await there.engine.pass(SPACE)
+    await here.disk.typed(day, 'here mk2z')
+    const mine = (await here.engine.created(day, false, 'here mk2z', '')) ?? ''
+    const remove = here.disk.remove.bind(here.disk)
+    here.disk.remove = async (path, was) => {
+      if (path === day) here.engine.core.pinned.add(mine)
+      await remove(path, was)
+    }
+    await here.engine.pass(SPACE)
+    expect(here.engine.core.pinned.delete(mine)).toBe(true)
+    await here.engine.pass(SPACE)
+    const days = (await account.view()).entries.filter((entry) => entry.name.startsWith('2026'))
+    expect(days).toHaveLength(1)
+    for (const words of [await textOn(account, days[0]?.id ?? ''), here.disk.files.get(day)]) {
+      expect(words).toContain('mk1z')
+      expect(words).toContain('mk2z')
+    }
+  })
   test('a move said first keeps the name the account has where this disk spells it its own way', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
@@ -1700,7 +1725,7 @@ describe('the folder watcher', () => {
     const entry = here.engine.entryAt(`${ROOT}/Plan.md`)
     if (!space || !entry) throw new Error('no entry')
     await here.disk.move(`${ROOT}/Plan.md`, `${ROOT}/_Plan.md`)
-    entry.local_path = '_Plan.md'
+    space.put(entry, { local_path: '_Plan.md' })
     space.changed()
     await here.engine.moving(`${ROOT}/_Plan.md`, `${ROOT}/Work/_Plan.md`, () =>
       here.disk.move(`${ROOT}/_Plan.md`, `${ROOT}/Work/_Plan.md`),
@@ -1797,7 +1822,7 @@ describe('the folder watcher', () => {
     })
     const watchedRoots = () => watch.mock.calls.map((call: unknown[]) => call[0])
     expect(watchedRoots()).toEqual([[ROOT]])
-    await here.engine.core.commit(here.engine.core.addSpace('later', '/device/later', 'owner'))
+    here.engine.core.addSpace('later', '/device/later', 'owner')
     watched.follow()
     watched.follow()
     expect(watchedRoots()).toEqual([[ROOT], ['/device/later', ROOT].sort()])
@@ -1808,11 +1833,11 @@ describe('a pairing not committed yet', () => {
   test('is already the folder the space is at, joined and then renamed', async () => {
     const here = await device()
     const core = here.engine.core
-    const joined = core.addSpace('team', '/device/Team', 'write')
+    core.addSpace('team', '/device/Team', 'write')
     expect(core.spaces.get('team')?.row.root).toBe('/device/Team')
-    const moved = core.rootMoved('team', '/device/Crew')
+    core.rootMoved('team', '/device/Crew')
     expect(core.spaces.get('team')?.row).toMatchObject({ root: '/device/Crew', role: 'write' })
-    await core.commit([...joined, ...moved])
+    await core.commit()
     expect(core.spaces.get('team')?.row.root).toBe('/device/Crew')
   })
 })
@@ -1955,8 +1980,8 @@ describe('two spaces whose folders differ only in case', () => {
     const one = await device()
     const core = one.engine.core
     ;(core.world as { foldsCase: boolean }).foldsCase = foldsCase
-    await core.commit(core.addSpace('shared', '/s/Notes', 'write'))
-    await core.commit(core.addSpace('private', '/s/notes', 'owner'))
+    core.addSpace('shared', '/s/Notes', 'write')
+    core.addSpace('private', '/s/notes', 'owner')
     const [shared, kept] = [core.spaces.get('shared'), core.spaces.get('private')]
     for (const space of core.spaces.values()) Object.assign(space, { rootId: 'disk' })
     await one.disk.typed('/s/notes/secret.md', 'private words')
@@ -2339,16 +2364,19 @@ describe('the root a space was last seen in', () => {
     for (const rootId of ['drive', UNTOLD_ROOT]) {
       const mark = judgeRoot(ROOT, {}, rootId, 0, 0, true)
       if (!mark) throw new Error('no mark')
-      await made.engine.core.commit(made.engine.core.rootSeen(space(), mark))
+      made.engine.core.rootSeen(space(), mark)
+      await made.engine.core.commit()
       made.engine.stop()
       await made.launch()
       expect(space().rootId).toBe(rootId)
     }
-    await made.engine.core.commit([put('meta', { key: rootKey(SPACE), value: '' })])
+    made.engine.core.owe('meta', rootKey(SPACE), () => ({ key: rootKey(SPACE), value: '' }))
+    await made.engine.core.commit()
     made.engine.stop()
     await made.launch()
     expect(space().rootId, 'as written by an earlier version').toBe(UNTOLD_ROOT)
-    await made.engine.core.commit(made.engine.core.forgetSpace(SPACE))
+    made.engine.core.forgetSpace(SPACE)
+    await made.engine.core.commit()
     const [meta] = await made.engine.store.read([scan('meta')])
     expect(meta.map((row) => row.key)).not.toContain(`root:${SPACE}`)
   })

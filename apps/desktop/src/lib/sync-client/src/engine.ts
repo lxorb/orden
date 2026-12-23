@@ -30,14 +30,14 @@ import { holdsDocument, unixLines } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
 import { claimed, restNoLonger, waitsForBytes } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
-import { away, awayUnder, keepingChange, type LettingGo, trim, used, usedChanges } from './keeping'
+import { away, awayUnder, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
 import { hiddenPath, type SpaceState, windowsPath } from './places'
 import { pass, type Passed, pullNow, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
 import { type Absent, judgeDrive, judgeRoot, rootIdOf, tooMany, UNTOLD_ROOT } from '../../platform/src/api'
-import { type Change, type EntryRow, type SyncStore } from './store'
+import type { EntryRow, SyncStore } from './store'
 import { ChangedSince, type World, wordsToKeep } from './world'
 
 type Listeners = { [T in keyof EngineEvents]: Set<(event: EngineEvents[T]) => void> }
@@ -151,8 +151,8 @@ export class Engine implements AskedEngine {
   unsync(): Promise<number> {
     return this.core.use(async () => {
       const copies = this.foreignCopies()
-      const changes = copies.flatMap(({ space, entry }) => unsynced(this.core, space, entry))
-      await this.core.commit(changes)
+      for (const { space, entry } of copies) unsynced(this.core, space, entry)
+      await this.core.commit()
       return copies.length
     })
   }
@@ -197,7 +197,8 @@ export class Engine implements AskedEngine {
         if (entry && space.isLive(entry.id)) ids.set(entry.id, patch)
         else left.push(path)
       }
-      if (ids.size) await this.core.commit(described(this.core, space, ids))
+      described(this.core, space, ids)
+      await this.core.commit()
       return left
     })
   }
@@ -216,7 +217,8 @@ export class Engine implements AskedEngine {
         rows.push(entry)
         if (at < count) standing = rows.length
       }
-      await this.core.commit(placedRows(this.core, space, repositioned(rows, standing)))
+      placedRows(this.core, space, repositioned(rows, standing))
+      await this.core.commit()
       return true
     })
   }
@@ -272,16 +274,16 @@ export class Engine implements AskedEngine {
     for (const one of entries) {
       if (one.local_path || this.core.isHeld(one.id)) continue
       const doc = await this.core.doc(one.id)
-      if (doc) await this.core.commit(await project(this.core, space, one, doc))
+      if (doc) await project(this.core, space, one, doc)
     }
+    await this.core.commit()
     if (entries.some((one) => !one.local_path)) return false
-    let kept = false
     for (const one of entries) {
       this.core.asked.delete(one.id)
       const doc = await this.core.doc(one.id)
-      kept = used(this.core, space, one.id, doc?.text().length) || kept
+      used(this.core, space, one.id, doc?.text().length)
     }
-    await this.core.commit(kept ? [keepingChange(space)] : [])
+    await this.core.commit()
     return true
   }
   private async carryAway(was: Placed, now: Placed): Promise<boolean> {
@@ -314,9 +316,8 @@ export class Engine implements AskedEngine {
   keepWhole(spaceId: string): Promise<void> {
     return this.core.use(async () => {
       const space = this.core.spaces.get(spaceId)
-      if (!space || space.keeping.refused) return
-      space.keeping.refused = true
-      await this.core.commit([keepingChange(space)])
+      if (!space?.keeping.refused) space?.keeps({ refused: true })
+      await this.core.commit()
     })
   }
   isLive(id: string): boolean {
@@ -334,20 +335,21 @@ export class Engine implements AskedEngine {
     if (placed.space.rootId === null) await this.takenUp(placed.space)
     const there = placed.space.at(placed.path)
     if (there) {
-      if (mergeable !== undefined) await this.core.commit(mergeableAfter(placed.space, there, mergeable))
+      if (mergeable !== undefined) mergeableAfter(placed.space, there, mergeable)
+      await this.core.commit()
       return null
     }
     if (folder && placed.space.folderAt(placed.path) !== undefined) return null
     const awaited = folder ? null : placed.space.awaitedAt(placed.path)
     if (awaited && (await claimed(this.core, placed.space, awaited, placed.path))) return null
     if (!folder && (await this.heldPaper(path))) return null
-    const { id, changes } = await made(this.core, placed.space, {
+    const id = await made(this.core, placed.space, {
       path: placed.path,
       folder,
       ...(text === undefined ? {} : { text }),
       ...(mergeable === undefined ? {} : { mergeable }),
     })
-    await this.core.commit(changes)
+    await this.core.commit()
     await this.settle(placed.space)
     return id
   }
@@ -401,9 +403,9 @@ export class Engine implements AskedEngine {
     }
     const entry = was.space.at(was.path)
     const here = !entry || (await was.space.disk.here())
-    await this.core.commit(
-      here ? moved(this.core, was.space, was.path, now.path) : intended(this.core, was.space, entry, now.path),
-    )
+    if (here) moved(this.core, was.space, was.path, now.path)
+    else intended(this.core, was.space, entry, now.path)
+    await this.core.commit()
     await this.settle(was.space)
   }
   async moving(from: string, to: string, run: () => Promise<void>): Promise<void> {
@@ -422,16 +424,17 @@ export class Engine implements AskedEngine {
     const release = await this.handle(was, entry.id, [from, to])
     const name = space.shown().entries.get(entry.id)?.name
     try {
-      await this.core.use(() => this.core.commit(intended(this.core, space, entry, now.path)))
+      intended(this.core, space, entry, now.path)
+      await this.core.commit()
       try {
         await run()
       } catch (error) {
-        await this.core.use(() => this.core.commit(intended(this.core, space, entry, was.path, name)))
+        intended(this.core, space, entry, was.path, name)
+        await this.core.commit()
         throw error
       }
-      await this.core.use(async () => {
-        if (await space.disk.here()) await this.core.commit(carried(space, was.path, now.path))
-      })
+      if (await space.disk.here()) carried(space, was.path, now.path)
+      await this.core.commit()
     } finally {
       release()
     }
@@ -544,8 +547,8 @@ export class Engine implements AskedEngine {
       const full = this.core.world.join(space.row.root, path)
       const mark = judgeDrive(full, folder.written_hash, now, files.length, files.length - unseen.length)
       if (!mark) return false
-      folder.written_hash = now ?? null
-      await this.core.commit(this.core.entryChanges([folder]))
+      space.put(folder, { written_hash: now ?? null })
+      await this.core.commit()
       if (!mark.absent) await this.comeBack(space, await this.lostOf(space, unseen))
       return true
     })
@@ -560,9 +563,9 @@ export class Engine implements AskedEngine {
     return lost
   }
   private async comeBack(space: SpaceState, lost: ReadonlySet<EntryRow>): Promise<void> {
-    for (const one of lost) if (one.kind !== 'file' || one.seq !== null) one.local_path = ''
+    for (const one of lost) if (one.kind !== 'file' || one.seq !== null) space.put(one, { local_path: '' })
     space.changed()
-    await this.core.commit(this.core.entryChanges(lost))
+    await this.core.commit()
     await this.settle(space)
   }
   rooted(space: SpaceState): Promise<boolean> {
@@ -607,14 +610,13 @@ export class Engine implements AskedEngine {
     if (!look?.seen.mark) return false
     const { mark, missing, standing } = look.seen
     if (mark.absent) return true
-    for (const entry of missing) entry.local_path = ''
+    for (const entry of missing) space.put(entry, { local_path: '' })
     const here = mark.replaced ? files.filter((entry) => !missing.has(entry)) : []
-    for (const entry of here) entry.written_hash = UNPROVEN
-    const judged = await arrived(this.core, space, standing)
-    const unproven = here.filter((entry) => entry.written_hash === UNPROVEN)
+    for (const entry of here) space.put(entry, { written_hash: UNPROVEN })
+    await arrived(this.core, space, standing)
     space.changed()
-    const changes = [...this.core.entryChanges([...missing, ...unproven]), ...judged]
-    await this.core.commit([...changes, ...this.core.rootSeen(space, mark)])
+    this.core.rootSeen(space, mark)
+    await this.core.commit()
     if (standing.length) await this.settle(space)
     return true
   }
@@ -622,11 +624,10 @@ export class Engine implements AskedEngine {
     return this.core.use(async () => {
       const placed = this.placed(path)
       if (!placed) return false
-      const changes = await restored(this.core, placed.space, back, placed.path)
-      if (changes === null) return false
-      await this.core.commit(changes)
-      await this.settle(placed.space)
-      return true
+      const done = await restored(this.core, placed.space, back, placed.path)
+      await this.core.commit()
+      if (done) await this.settle(placed.space)
+      return done
     })
   }
   private async hashAt({ disk }: SpaceState, path: string): Promise<string> {
@@ -642,10 +643,11 @@ export class Engine implements AskedEngine {
     const placed = this.placed(path)
     if (!placed) return
     if (await placed.space.disk.evicted(path)) return
-    await hashWritten(this.core, atOrUnder(placed.space, placed.path))
     const { space } = placed
-    const early = this.core.removedEarly(space.id, placed.path, { hash, id: space.at(placed.path)?.id ?? null })
-    await this.core.commit([...early, ...removed(this.core, space, placed.path, by, back)])
+    await hashWritten(this.core, space, atOrUnder(space, placed.path))
+    this.core.removedEarly(space.id, placed.path, { hash, id: space.at(placed.path)?.id ?? null })
+    removed(this.core, space, placed.path, by, back)
+    await this.core.commit()
     await this.settle(placed.space)
     await this.held.refresh()
   }
@@ -656,7 +658,8 @@ export class Engine implements AskedEngine {
     return this.core.use(async () => {
       const space = this.core.spaceOf(id)
       const entry = space?.entries.get(id)
-      if (space && entry) await this.core.commit(await foldIn(this.core, space, entry))
+      if (space && entry) await foldIn(this.core, space, entry)
+      await this.core.commit()
     })
   }
   landing(id: string, disk: string | null, words: string | null): Promise<Landing> {
@@ -689,9 +692,8 @@ export class Engine implements AskedEngine {
       const entry = space?.entries.get(doc.id)
       doc.flush()
       await this.core.commit()
-      if (space && entry && !this.core.isHeld(doc.id)) {
-        await this.core.commit(await project(this.core, space, entry, doc))
-      }
+      if (space && entry && !this.core.isHeld(doc.id)) await project(this.core, space, entry, doc)
+      await this.core.commit()
     })
   }
   holdFile(doc: Doc, base: string, local: string): Promise<void> {
@@ -702,14 +704,13 @@ export class Engine implements AskedEngine {
     return this.core.use(() => this.paused())
   }
   private async paused(): Promise<void> {
-    const changes: Change[] = []
     for (const doc of [...this.core.docs.values()]) {
       if (this.core.pinned.has(doc.id) || !doc.flush()) continue
       const space = this.core.spaceOf(doc.id)
       const entry = space?.entries.get(doc.id)
-      if (space && entry) changes.push(...(await project(this.core, space, entry, doc)))
+      if (space && entry) await project(this.core, space, entry, doc)
     }
-    await this.core.commit(changes)
+    await this.core.commit()
   }
   foreign(path: string): Promise<void> {
     return this.core.use(async () => {
@@ -720,7 +721,8 @@ export class Engine implements AskedEngine {
         this.core.touched.add(entry.id)
         return
       }
-      await this.core.commit(await foldedOut(this.core, placed.space, entry))
+      await foldedOut(this.core, placed.space, entry)
+      await this.core.commit()
     })
   }
   stamped(path: string, mtime: number, size: number): Promise<void> {
@@ -732,9 +734,8 @@ export class Engine implements AskedEngine {
         this.core.stampWaiting.set(entry.id, { mtime, size })
         return
       }
-      entry.mtime = mtime
-      entry.size = size
-      await this.core.commit(this.core.entryChanges([entry]))
+      placed.space.put(entry, { mtime, size })
+      await this.core.commit()
     })
   }
   meet(id: string, update: Uint8Array): Promise<'go' | 'hold'> {
@@ -771,7 +772,7 @@ export class Engine implements AskedEngine {
       this.core.pinned.add(id)
       doc.open()
       const space = this.core.spaceOf(id)
-      if (space) await this.core.commit(usedChanges(this.core, space, id))
+      if (space) used(this.core, space, id)
       await this.foldWritten(id)
       return doc
     })

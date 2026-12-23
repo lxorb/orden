@@ -1,13 +1,9 @@
 import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
 import type { SpaceState } from './places'
-import { keepingRow, Tracked, type Keeping } from './records'
-import { put, type Change, type EntryRow } from './store'
+import type { EntryRow } from './store'
 
 const FEW: ReadonlySet<string> = new Set(['note', 'canvas', 'pages'])
-export function emptyKeeping(): Keeping {
-  return { on: false, used: new Tracked(), going: new Set() }
-}
 function alwaysKept(space: SpaceState, entry: EntryRow): boolean {
   if (!FEW.has(entry.kind)) return true
   const path = space.paths().get(entry.id) ?? entry.local_path
@@ -35,17 +31,10 @@ export function awayUnder(space: SpaceState, path: string): EntryRow[] {
   }
   return out
 }
-export function usedChanges(core: Core, space: SpaceState, id: string, size?: number): Change[] {
-  return used(core, space, id, size) ? [keepingChange(space)] : []
-}
-export function used(core: Core, space: SpaceState, id: string, size?: number): boolean {
-  if (!space.keepsFew) return false
+export function used(core: Core, space: SpaceState, id: string, size?: number): void {
+  if (!space.keepsFew) return
   const was = space.keeping.used.get(id)
   space.keeping.used.set(id, { at: core.world.now(), size: size ?? was?.size ?? 0 })
-  return true
-}
-export function keepingChange(space: SpaceState): Change {
-  return put('meta', keepingRow(space.id, space.keeping))
 }
 function mayLetGo(core: Core, space: SpaceState, entry: EntryRow): boolean {
   if (!FEW.has(entry.kind) || entry.seq === null || !entry.local_path) return false
@@ -137,15 +126,13 @@ async function lettingGo(
     core.wanted(space.id).set(entry.id, { docSeq: numbers?.pulled ?? 0, epoch: core.epochs.get(entry.id) ?? 1 })
     space.keeping.going.add(entry.local_path)
     space.keeping.used.delete(entry.id)
-    entry.local_path = ''
-    entry.written_hash = null
-    await core.commit([put('entries', { ...entry }), keepingChange(space)])
+    space.put(entry, { local_path: '', written_hash: null })
+    await core.commit()
     await finishGoing(core, space, how)
     return true
   })
 }
 async function finishGoing(core: Core, space: SpaceState, how: LettingGo) {
-  if (!space.keeping.going.size) return
   for (const path of [...space.keeping.going]) {
     const holder = space.at(path)
     if (!holder?.local_path || holder.local_path !== path) {
@@ -153,5 +140,5 @@ async function finishGoing(core: Core, space: SpaceState, how: LettingGo) {
     }
     space.keeping.going.delete(path)
   }
-  await core.commit([keepingChange(space)])
+  await core.commit()
 }

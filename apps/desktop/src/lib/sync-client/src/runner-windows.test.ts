@@ -165,7 +165,9 @@ describe('what a window owes', () => {
   test('is taken by the next window that syncs, though every window quit in between (lxorb/orden-issues#2351)', async () => {
     const store = new MemoryStore('device-a')
     const { engine, disk } = await leading('a', store)
-    await engine.core.commit([...engine.core.addSpace('s1', '/s', 'owner'), ...engine.core.firstDone('s1')])
+    engine.core.addSpace('s1', '/s', 'owner')
+    engine.core.firstDone('s1')
+    await engine.core.commit()
     await disk.typed('/s/a.md', 'words')
     const id = await engine.created('/s/a.md', false, 'words')
     await runner.stop()
@@ -192,7 +194,8 @@ describe('the engine’s window', () => {
   })
   test('answers another window asking what id sync gave a file', async () => {
     const { engine, disk } = await leading('a')
-    await engine.core.commit(engine.core.addSpace('s1', '/s', 'owner'))
+    engine.core.addSpace('s1', '/s', 'owner')
+    await engine.core.commit()
     await disk.typed('/s/Plan.md', '# Plan\n')
     const id = await engine.created('/s/Plan.md', false, '# Plan\n')
     expect(engine.entryAt('/s/Plan.md')?.id).toBe(id)
@@ -239,7 +242,9 @@ describe('the engine’s window', () => {
 describe('a note open in the engine’s window', () => {
   const opened = async (store?: InstanceType<typeof MemoryStore>, words = 'words') => {
     const { engine, disk } = await leading('a', store)
-    await engine.core.commit([...engine.core.addSpace('s1', '/s', 'owner'), ...engine.core.firstDone('s1')])
+    engine.core.addSpace('s1', '/s', 'owner')
+    engine.core.firstDone('s1')
+    await engine.core.commit()
     await disk.typed('/s/a.md', words)
     const id = await engine.created('/s/a.md', false, words)
     if (id === null) throw new Error('the note was not made')
@@ -356,7 +361,7 @@ describe('a note open in the engine’s window', () => {
     await vi.waitFor(() => expect(isJoined(note)).toBe(true))
     const entry = engine.core.entry(id)
     if (!entry) throw new Error('no entry')
-    entry.seq = 1
+    engine.core.spaceOf(id)?.put(entry, { seq: 1 })
     Object.assign(note, { live: { announce: () => undefined } })
     vi.stubGlobal(
       'WebSocket',
@@ -454,7 +459,9 @@ describe('a note open in the engine’s window', () => {
   })
   test('a canvas drawn anew takes the live session over from the drawing that went', async () => {
     const { engine, disk } = await leading('a')
-    await engine.core.commit([...engine.core.addSpace('s1', '/s', 'owner'), ...engine.core.firstDone('s1')])
+    engine.core.addSpace('s1', '/s', 'owner')
+    engine.core.firstDone('s1')
+    await engine.core.commit()
     const empty = '{"nodes":[],"edges":[]}'
     await disk.typed('/s/b.canvas', empty)
     await engine.created('/s/b.canvas', false, empty)
@@ -565,7 +572,8 @@ describe('the engine’s window reconciling with the folder of a space away', ()
     const before = here.engine
     const root = here.space().row.root
     await before.pass('sim')
-    await before.core.commit(before.core.firstDone('sim'))
+    before.core.firstDone('sim')
+    await before.core.commit()
     expect(await here.disk.read(`${root}/Plan.md`)).not.toBeNull()
     network.on = false
     const at = `${root}/Plan.md`

@@ -13,7 +13,6 @@ import {
   type OpResult,
   type Op,
   type ItemMeta,
-  type MetaPatch,
   type TreeEntry,
   type TreeState,
 } from '@orden/sync-core'
@@ -22,14 +21,34 @@ import { holdsDocument } from './kinds'
 
 const hiddenName = (name: string) => name.startsWith('.') && !isOwnFile(name)
 export const hiddenPath = (path: string) => path.split(/[\\/]/).some(hiddenName)
-import { emptyKeeping } from './keeping'
-import { emptyOrdering, type Gone, type Keeping, type Ordering, type Outgoing } from './records'
-import type { EntryRow, OutboxRow, SpaceRow } from './store'
+import {
+  emptiedKey,
+  emptiedRow,
+  emptyOrdering,
+  type Gone,
+  goneKey,
+  goneRow,
+  type Keeping,
+  keepingRow,
+  keepKey,
+  type Ordering,
+  orderingRow,
+  orderKey,
+  type Outgoing,
+  outgoingBytes,
+  Tracked,
+  TrackedSet,
+  unsureKey,
+  unsureRow,
+  usedOneKey,
+  usedOneRow,
+} from './records'
+import type { EntryRow, OutboxRow, Rows, SpaceRow, TableName } from './store'
 import { type Bare, RootDisk } from './root-disk'
 import { type Disk, UNREAD, type World } from './world'
 export interface Outboxed {
-  row: OutboxRow
-  record: Outgoing
+  readonly row: OutboxRow
+  readonly record: Outgoing
 }
 export class Unsent {
   private readonly marks = new Map<string, object>()
@@ -73,7 +92,6 @@ function localName(name: string, platform: World['platform']): string {
 export function windowsPath(root: string): boolean {
   return /^[a-zA-Z]:/.test(root) || root.includes('\\')
 }
-type Placed = (row: EntryRow, from: string, to: string) => void
 function added(map: Map<string, Set<string>>, key: string, id: string) {
   const ids = map.get(key)
   if (ids) ids.add(id)
@@ -84,70 +102,31 @@ function taken(map: Map<string, Set<string>>, key: string, id: string) {
   ids?.delete(id)
   if (ids?.size === 0) map.delete(key)
 }
-const watched = new WeakMap<EntryRow, { path: string; maps: Set<Entries> }>()
-function watch(row: EntryRow, map: Entries) {
-  const had = watched.get(row)
-  if (had) {
-    had.maps.add(map)
-    return
-  }
-  const slot = { path: row.local_path, maps: new Set([map]) }
-  watched.set(row, slot)
-  Object.defineProperty(row, 'local_path', {
-    configurable: true,
-    enumerable: true,
-    get: () => slot.path,
-    set: (to: string) => {
-      const from = slot.path
-      slot.path = to
-      if (from !== to) for (const one of slot.maps) one.moved(row, from, to)
-    },
-  })
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.byteLength === b.byteLength && a.every((byte, at) => byte === b[at])
 }
-class Entries extends Map<string, EntryRow> {
-  constructor(
-    private readonly placed: Placed,
-    rows: readonly EntryRow[],
-  ) {
-    super()
-    for (const row of rows) this.set(row.id, row)
-  }
-  moved(row: EntryRow, from: string, to: string) {
-    if (super.get(row.id) === row) this.placed(row, from, to)
-  }
-  override set(id: string, row: EntryRow): this {
-    const had = super.get(id)
-    if (had === row) return this
-    if (had) this.letGo(had)
-    super.set(id, row)
-    watch(row, this)
-    this.placed(row, '', row.local_path)
-    return this
-  }
-  override delete(id: string): boolean {
-    const had = super.get(id)
-    if (had) this.letGo(had)
-    return super.delete(id)
-  }
-  override clear() {
-    for (const row of super.values()) this.letGo(row)
-    super.clear()
-  }
-  private letGo(row: EntryRow) {
-    this.placed(row, row.local_path, '')
-    watched.get(row)?.maps.delete(this)
-  }
-}
+export type Owe = <T extends TableName>(table: T, key: string, now?: () => Rows[T] | null | undefined) => void
 export class SpaceState {
   readonly disk: RootDisk
-  readonly entries: Map<string, EntryRow>
-  outbox: Outboxed[]
-  ordering: Ordering
-  gone: Gone = new Map()
-  keeping: Keeping = emptyKeeping()
+  private readonly rows = new Map<string, EntryRow>()
+  readonly entries: ReadonlyMap<string, EntryRow> = this.rows
+  private waiting: Outboxed[]
+  readonly gone: Gone = new Map()
+  readonly keeping: Keeping = {
+    on: false,
+    going: new TrackedSet(() => this.keeps({})),
+    used: new Tracked((id) =>
+      this.owe('meta', usedOneKey(this.id, id), () => usedOneRow(this.id, id, this.keeping.used.get(id))),
+    ),
+  }
+  reorders = 0
   lostCheckedAt = -Infinity
-  readonly emptied = new Set<string>()
-  readonly unsure = new Set<string>()
+  readonly emptied: Set<string> = new TrackedSet(() =>
+    this.owe('meta', emptiedKey(this.id), () => emptiedRow(this.id, this.emptied)),
+  )
+  readonly unsure: Set<string> = new TrackedSet(() =>
+    this.owe('meta', unsureKey(this.id), () => unsureRow(this.id, this.unsure)),
+  )
   readonly rootId: RootId | null = null
   readonly left: RootId | undefined
   readonly settling = new Map<string, Promise<unknown>>()
@@ -161,25 +140,89 @@ export class SpaceState {
   private namesAt: Map<string | null, { taken: Set<string>; own: Set<string> }> | null = null
   private loose: Set<string> | null = null
   constructor(
-    public row: SpaceRow,
+    private own: SpaceRow,
     entries: readonly EntryRow[],
     outbox: readonly Outboxed[],
     private readonly device: string,
     private readonly world: Pick<World, 'platform' | 'foldsCase' | 'lazy'> & Bare,
-    ordering: Ordering = emptyOrdering(),
+    readonly ordering: Ordering = emptyOrdering(),
     private readonly lastByMe: (id: string) => boolean = () => false,
+    private readonly owe: Owe = () => undefined,
   ) {
     this.disk = new RootDisk(world, this)
-    this.entries = new Entries((row, from, to) => {
-      this.unhold(row.id, from)
-      this.hold(row.id, to)
-      this.loose?.add(row.id)
-    }, entries)
-    this.outbox = [...outbox]
-    this.ordering = ordering
+    for (const row of entries) {
+      this.rows.set(row.id, row)
+      this.hold(row.id, row.local_path)
+    }
+    this.waiting = [...outbox]
   }
   get id(): string {
     return this.row.space_id
+  }
+  get row(): SpaceRow {
+    return this.own
+  }
+  says(to: Partial<SpaceRow>): void {
+    this.own = { ...this.own, ...to }
+    this.owe('spaces', this.id, () => this.own)
+  }
+  keeps(to: Partial<Pick<Keeping, 'on' | 'refused'>>): void {
+    Object.assign(this.keeping, to)
+    this.owe('meta', keepKey(this.id), () => keepingRow(this.id, this.keeping))
+  }
+  reordered(): void {
+    this.reorders += 1
+    this.owe('meta', orderKey(this.id), () => orderingRow(this.id, this.ordering))
+  }
+  goneChanged(): void {
+    this.owe('meta', goneKey(this.id), () => goneRow(this.id, this.gone))
+  }
+  add(entry: EntryRow): void {
+    const from = this.rows.get(entry.id)?.local_path ?? ''
+    this.rows.set(entry.id, entry)
+    this.placed(entry.id, from, entry.local_path)
+  }
+  put(entry: EntryRow, to: Partial<EntryRow>): void {
+    const from = entry.local_path
+    Object.assign(entry, to)
+    if (this.rows.get(entry.id) === entry) this.placed(entry.id, from, entry.local_path)
+  }
+  drop(id: string): void {
+    const had = this.rows.get(id)
+    if (!had) return
+    this.rows.delete(id)
+    this.placed(id, had.local_path, '')
+  }
+  private placed(id: string, from: string, to: string): void {
+    if (from !== to) {
+      this.unhold(id, from)
+      this.hold(id, to)
+      this.loose?.add(id)
+    }
+    this.owe('entries', id, () => {
+      const row = this.rows.get(id)
+      return row && { ...row }
+    })
+  }
+  get outbox(): readonly Outboxed[] {
+    return this.waiting
+  }
+  set outbox(ones: readonly Outboxed[]) {
+    const had = new Set(this.waiting)
+    const has = new Set(ones)
+    for (const one of had) if (!has.has(one)) this.owe('outbox', one.row.op_id)
+    for (const one of has) if (!had.has(one)) this.owe('outbox', one.row.op_id, () => one.row)
+    this.waiting = [...ones]
+    this.changed()
+  }
+  reword(one: Outboxed, record: Outgoing, op_id = one.row.op_id): void {
+    const op = outgoingBytes(record)
+    const { row } = one
+    const same = row.op_id === op_id && sameBytes(row.op, op)
+    Object.assign(one, { record, row: same ? row : { ...row, op_id, op } })
+    if (same || !this.waiting.includes(one)) return
+    if (row.op_id !== op_id) this.owe('outbox', row.op_id)
+    this.owe('outbox', op_id, () => one.row)
   }
   changed() {
     this.shownCache = null
@@ -453,7 +496,10 @@ export class SpaceState {
     return entry !== undefined && !entry.deleted
   }
   queue(one: Outboxed) {
-    this.outbox.push(one)
+    this.waiting.push(one)
+    this.owe('outbox', one.row.op_id, () => one.row)
+    if (one.record.t !== 'op') return
+    const { op } = one.record
     const shown = this.shownCache
     const paths = this.pathsCache
     const names = this.namesAt
@@ -462,8 +508,7 @@ export class SpaceState {
     if (!shown) return
     this.showing(shown, one)
     this.shownCache = shown
-    const op = one.record.t === 'op' ? one.record.op : null
-    if (!paths || !names || (op?.t !== 'create' && op?.t !== 'mkdir')) return
+    if (!paths || !names || (op.t !== 'create' && op.t !== 'mkdir')) return
     this.namesAt = names
     if (!this.pathed(paths, shown, op.id)) {
       this.namesAt = null
@@ -472,38 +517,24 @@ export class SpaceState {
     this.pathsCache = paths
     if (loose) this.loose = loose.add(op.id)
   }
-  placedBy(op: Op, before: string | null, after: string | null): boolean {
-    const had = this.ordering.positions.get(op.id)
-    const pos = positionAfter(op, had, before, after)
-    if (pos === had) return false
-    if (pos === undefined) this.ordering.positions.delete(op.id)
-    else this.ordering.positions.set(op.id, pos)
-    this.repositioned = true
-    return true
-  }
-  repositioned = false
-  describedBy(id: string, patch: MetaPatch) {
-    const had = this.ordering.meta.get(id)
-    const meta = patched(had, patch)
-    if (sameMeta(had, meta)) return
-    if (meta === undefined) this.ordering.meta.delete(id)
-    else this.ordering.meta.set(id, meta)
-    this.repositioned = true
+  heardPos(id: string, pos: string | undefined) {
+    if (pos === this.ordering.positions.get(id)) return
+    if (pos === undefined) this.ordering.positions.delete(id)
+    else this.ordering.positions.set(id, pos)
+    this.reordered()
   }
   heardMeta(id: string, meta: ItemMeta | undefined) {
-    const had = this.ordering.meta.get(id)
-    if (sameMeta(had, meta)) return
+    if (sameMeta(this.ordering.meta.get(id), meta)) return
     if (meta === undefined) this.ordering.meta.delete(id)
     else this.ordering.meta.set(id, meta)
-    this.repositioned = true
+    this.reordered()
   }
-  answered(op: Op, result: OpResult): EntryRow[] {
-    const touched: EntryRow[] = []
-    if ('refused' in result || 'merged' in result) return touched
+  answered(op: Op, result: OpResult): void {
+    if ('refused' in result || 'merged' in result) return
     const entry = this.entries.get(op.id)
-    if (!entry) return touched
+    if (!entry) return
     if (op.t === 'delete') {
-      entry.deleted = true
+      this.put(entry, { deleted: true })
       this.unsure.delete(entry.id)
       const going = new Set([entry.id])
       for (let more = true; more;) {
@@ -513,34 +544,26 @@ export class SpaceState {
           going.add(one.id)
           more = true
           if (one.deleted) continue
-          one.deleted = true
+          this.put(one, { deleted: true })
           this.unsure.add(one.id)
-          touched.push(one)
         }
       }
     } else if (op.t === 'meta') {
-      this.describedBy(op.id, op.meta)
+      this.heardMeta(op.id, patched(this.ordering.meta.get(op.id), op.meta))
     } else if ('parent' in result) {
-      this.placedBy(op, entry.parent, result.parent)
-      entry.parent = result.parent
-      entry.name = result.name
-      entry.deleted = false
+      this.heardPos(op.id, positionAfter(op, this.ordering.positions.get(op.id), entry.parent, result.parent))
+      this.put(entry, { parent: result.parent, name: result.name, deleted: false })
       const passed = new Set<string>()
       for (let at = result.parent; at !== null && !passed.has(at);) {
         passed.add(at)
         const folder = this.entries.get(at)
         if (!folder) break
-        if (folder.deleted && folder.seq !== null) {
-          folder.deleted = false
-          touched.push(folder)
-        }
+        if (folder.deleted && folder.seq !== null) this.put(folder, { deleted: false })
         at = folder.parent
       }
     }
-    entry.seq ??= 0
-    touched.push(entry)
+    this.put(entry, { seq: entry.seq ?? 0 })
     this.changed()
-    return touched
   }
 }
 function positionAfter(op: Op, had: string | undefined, before: string | null, after: string | null) {
@@ -577,7 +600,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   let unplaced = 0
   const lost = (entry: EntryRow) => {
     for (const one of [entry, ...(entry.kind === 'folder' ? space.inside(entry.local_path) : [])]) {
-      one.local_path = ''
+      space.put(one, { local_path: '' })
       moved.add(one)
     }
     unplaced += 1
@@ -701,7 +724,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       else if (!(await removes(entry.local_path, await toGo(entry)))) continue
     }
     if (entry.kind === 'folder') forgetUnder(space, entry.local_path, moved, how)
-    entry.local_path = ''
+    space.put(entry, { local_path: '' })
     moved.add(entry)
     if (entry.kind !== 'folder') how.forget(entry.id)
   }
@@ -767,7 +790,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
         if (orphan !== undefined && entry.kind === 'folder' && (await how.disk.holds?.(full(want)))) {
           space.emptied.delete(orphan)
           space.emptied.add(entry.local_path)
-          entry.local_path = want
+          space.put(entry, { local_path: want })
           moved.add(entry)
           progress += 1
           arriving.delete(space.key(want))
@@ -796,7 +819,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     const want = space.placeOf(entry.id)
     if (want === undefined || entry.local_path || !(await cleared(want)) || space.at(want)) continue
     if (!(await makes(want))) continue
-    entry.local_path = want
+    space.put(entry, { local_path: want })
     moved.add(entry)
   }
   const unsettled = looked().filter((entry) => {
@@ -816,16 +839,16 @@ function carry(space: SpaceState, entry: EntryRow, to: string, moved: Set<EntryR
   if (entry.kind === 'folder') {
     for (const one of space.inside(from)) {
       if (one === entry) continue
-      one.local_path = `${to}${one.local_path.slice(from.length)}`
+      space.put(one, { local_path: `${to}${one.local_path.slice(from.length)}` })
       moved.add(one)
     }
   }
-  entry.local_path = to
+  space.put(entry, { local_path: to })
   moved.add(entry)
 }
 function forgetUnder(space: SpaceState, folder: string, moved: Set<EntryRow>, how: Settling) {
   for (const one of space.inside(folder)) {
-    one.local_path = ''
+    space.put(one, { local_path: '' })
     moved.add(one)
     if (one.kind !== 'folder') how.forget(one.id)
   }

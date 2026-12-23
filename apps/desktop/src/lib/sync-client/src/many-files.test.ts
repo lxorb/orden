@@ -36,7 +36,8 @@ async function heard(size: number, note: boolean): Promise<number> {
   }
   const engine = await Engine.start(world, new MemoryStore('here').open())
   const id = localSpaceId(Math.random)
-  await engine.core.commit(engine.core.addSpace(id, ROOT, 'owner'))
+  engine.core.addSpace(id, ROOT, 'owner')
+  await engine.core.commit()
   const space = engine.core.spaces.get(id)
   if (!space) throw new Error('no space')
   await localFirst(engine.core, space, new Map())

@@ -89,7 +89,7 @@ export function pendingOf(bytes: Uint8Array | null): Uint8Array[] {
   if (!isRecord(value) || !Array.isArray(value.chunks)) return []
   return value.chunks.filter((one): one is Uint8Array => one instanceof Uint8Array)
 }
-export interface Merging {
+interface Merging {
   mine: string
   into: string
   create: CreateOp
@@ -138,7 +138,7 @@ export interface Wanted {
   epoch: number
 }
 const WANT = 'want:'
-export function wantKey(space: string): string {
+function wantKey(space: string): string {
   return `${WANT}${space}`
 }
 export function wantedOf(row: MetaRow): { space: string; wanted: Map<string, Wanted> } | null {
@@ -166,8 +166,8 @@ const WANTS = 'wants:'
 export function wantOneKey(space: string, id: string): string {
   return `${WANTS}${space}/${id}`
 }
-export function wantOneRow(space: string, id: string, one: Wanted): MetaRow {
-  return { key: wantOneKey(space, id), value: JSON.stringify([one.docSeq, one.epoch]) }
+export function wantOneRow(space: string, id: string, one: Wanted | undefined): MetaRow | undefined {
+  return one && { key: wantOneKey(space, id), value: JSON.stringify([one.docSeq, one.epoch]) }
 }
 export function wantOneOf(row: MetaRow): { space: string; id: string; wanted: Wanted } | null {
   if (!row.key.startsWith(WANTS) || typeof row.value !== 'string') return null
@@ -185,23 +185,42 @@ export function wantOneOf(row: MetaRow): { space: string; id: string; wanted: Wa
   }
 }
 export class Tracked<V> extends Map<string, V> {
-  readonly dirty = new Set<string>()
-  inOneRow = false
+  constructor(private readonly told: (id: string) => void) {
+    super()
+  }
   override set(id: string, one: V): this {
-    this.dirty.add(id)
-    return super.set(id, one)
+    this.took(id, one)
+    this.told(id)
+    return this
   }
   override delete(id: string): boolean {
     const had = super.delete(id)
-    if (had) this.dirty.add(id)
+    if (had) this.told(id)
     return had
   }
   override clear(): void {
-    for (const id of this.keys()) this.dirty.add(id)
-    super.clear()
+    for (const id of [...this.keys()]) this.delete(id)
   }
   took(id: string, one: V): void {
     super.set(id, one)
+  }
+}
+export class TrackedSet extends Set<string> {
+  constructor(private readonly told: () => void) {
+    super()
+  }
+  override add(one: string): this {
+    if (!this.has(one)) this.told()
+    return super.add(one)
+  }
+  override delete(one: string): boolean {
+    const had = super.delete(one)
+    if (had) this.told()
+    return had
+  }
+  override clear(): void {
+    if (this.size) this.told()
+    super.clear()
   }
 }
 export type Wants = Tracked<Wanted>
@@ -308,6 +327,7 @@ export function goneRow(space: string, gone: Gone): MetaRow {
   }
   return { key: goneKey(space), value: JSON.stringify(value) }
 }
+export const carriedKey = (root: string) => `carried:${root}`
 const FIRST = 'first:'
 export const firstKey = (space: string) => `${FIRST}${space}`
 export const firstOf = (row: MetaRow): string | null => (row.key.startsWith(FIRST) ? row.key.slice(FIRST.length) : null)
@@ -351,8 +371,9 @@ export function emptiedOf(row: MetaRow): { space: string; paths: string[] } | nu
   const read = listOf(EMPTIED, row)
   return read && { space: read.space, paths: read.list }
 }
+export const emptiedKey = (space: string) => `${EMPTIED}${space}`
 export function emptiedRow(space: string, emptied: ReadonlySet<string>): MetaRow {
-  return { key: `${EMPTIED}${space}`, value: JSON.stringify([...emptied]) }
+  return { key: emptiedKey(space), value: JSON.stringify([...emptied]) }
 }
 export const unsureKey = (space: string) => `${UNSURE}${space}`
 const ROOT = 'root:'
@@ -430,34 +451,39 @@ export interface Used {
 }
 export interface Keeping {
   on: boolean
-  used: Tracked<Used>
-  going: Set<string>
+  readonly used: Tracked<Used>
+  readonly going: Set<string>
   refused?: boolean
 }
 const KEEP = 'keep:'
 export function keepKey(space: string): string {
   return `${KEEP}${space}`
 }
-export function keepingOf(row: MetaRow): { space: string; keeping: Keeping } | null {
+export interface Kept {
+  on: boolean
+  refused: boolean
+  going: string[]
+  used?: Map<string, Used>
+}
+export function keepingOf(row: MetaRow): [string, Kept] | null {
   if (!row.key.startsWith(KEEP) || typeof row.value !== 'string') return null
   try {
     const value: unknown = JSON.parse(row.value)
     if (!isRecord(value)) return null
-    const used = new Tracked<Used>()
+    const kept: Kept = {
+      on: value.on === true,
+      refused: value.refused === true,
+      going: Array.isArray(value.going) ? value.going.filter((one) => typeof one === 'string') : [],
+    }
     if (isRecord(value.used)) {
+      kept.used = new Map()
       for (const [id, one] of Object.entries(value.used)) {
         if (!Array.isArray(one)) continue
         const [at, size] = one as unknown[]
-        if (typeof at === 'number' && typeof size === 'number') used.set(id, { at, size })
+        if (typeof at === 'number' && typeof size === 'number') kept.used.set(id, { at, size })
       }
-      used.inOneRow = true
     }
-    const going = new Set(
-      Array.isArray(value.going) ? value.going.filter((one): one is string => typeof one === 'string') : [],
-    )
-    const keeping: Keeping = { on: value.on === true, used, going }
-    if (value.refused === true) keeping.refused = true
-    return { space: row.key.slice(KEEP.length), keeping }
+    return [row.key.slice(KEEP.length), kept]
   } catch {
     return null
   }
@@ -476,8 +502,8 @@ const USED = 'used:'
 export function usedOneKey(space: string, id: string): string {
   return `${USED}${space}/${id}`
 }
-export function usedOneRow(space: string, id: string, one: Used): MetaRow {
-  return { key: usedOneKey(space, id), value: JSON.stringify([one.at, one.size]) }
+export function usedOneRow(space: string, id: string, one: Used | undefined): MetaRow | undefined {
+  return one && { key: usedOneKey(space, id), value: JSON.stringify([one.at, one.size]) }
 }
 export function usedOneOf(row: MetaRow): { space: string; id: string; used: Used } | null {
   if (!row.key.startsWith(USED) || typeof row.value !== 'string') return null

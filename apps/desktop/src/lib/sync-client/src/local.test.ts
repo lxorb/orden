@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { hash32 } from '@orden/sync-core'
 import { Engine } from './engine'
-import { carriedIds, carriedRows, isLocal, localFirst, localSpaceId } from './local'
+import { carriedIds, carriedKept, isLocal, localFirst, localSpaceId } from './local'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import type { World } from './world'
@@ -66,11 +66,13 @@ async function signedOut(
     },
   }
   const engine = await here.launch()
-  await engine.core.commit(engine.core.addSpace(here.space, ROOT, 'owner'))
+  engine.core.addSpace(here.space, ROOT, 'owner')
+  await engine.core.commit()
   const space = engine.core.spaces.get(here.space)
   if (!space) throw new Error('no space')
   expect(await localFirst(engine.core, space, carried)).toBe(true)
-  await engine.core.commit(engine.core.firstDone(here.space))
+  engine.core.firstDone(here.space)
+  await engine.core.commit()
   return here
 }
 function spaceOf(here: Here) {
@@ -183,11 +185,11 @@ describe('a space used signed out', () => {
     const space = spaceOf(here)
     for (const one of space.outbox) {
       if (one.record.t === 'op' && one.record.op.t === 'create' && one.record.op.id === made) {
-        one.record = { t: 'op', op: { ...one.record.op, parent: 'nowhere' } }
+        space.reword(one, { t: 'op', op: { ...one.record.op, parent: 'nowhere' } })
       }
     }
     const entry = space.entries.get(made)
-    if (entry) entry.parent = 'nowhere'
+    if (entry) space.put(entry, { parent: 'nowhere' })
     space.changed()
     await here.engine.pass(here.space)
     const idea = spaceOf(here).at('Work/Idea.md')
@@ -208,7 +210,8 @@ describe('a space used signed out', () => {
         ['work', work],
       ]),
     )
-    await here.engine.core.commit(carriedRows(new Map([[ROOT, JSON.stringify({ 'Plan.md': plan, Work: work })]]), 'u1'))
+    carriedKept(here.engine.core, new Map([[ROOT, JSON.stringify({ 'Plan.md': plan, Work: work })]]), 'u1')
+    await here.engine.core.commit()
     await here.engine.pass(here.space)
     const space = spaceOf(here)
     expect(space.at('Plan.md')?.id).toBe(plan)

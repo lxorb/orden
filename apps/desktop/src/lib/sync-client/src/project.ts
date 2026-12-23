@@ -6,17 +6,23 @@ import type { Doc } from './docs'
 import { unixLines } from './kinds'
 import type { SpaceState } from './places'
 import { LEFT } from './root-disk'
-import type { Change, EntryRow } from './store'
+import type { EntryRow } from './store'
 
-export async function wrote(core: Core, entry: EntryRow, text: string): Promise<Change[]> {
+export async function wrote(core: Core, space: SpaceState, entry: EntryRow, text: string): Promise<void> {
   const words = unixLines(text)
-  return wroteNow(core, entry, words, await core.world.digest(words))
+  wroteNow(core, space, entry, words, await core.world.digest(words))
 }
-export function wroteNow(core: Core, entry: EntryRow, words: string, digest: string): Change[] {
-  entry.written_hash = digest
+export function wroteNow(
+  core: Core,
+  space: SpaceState,
+  entry: EntryRow,
+  words: string,
+  digest: string,
+  local_path = entry.local_path,
+): void {
+  space.put(entry, { local_path, written_hash: digest })
   core.events.file?.({ id: entry.id, text: words })
   core.landed(entry.id, words)
-  return core.entryChanges([entry])
 }
 const READS_TO_TELL = 3
 export function saidUnsynced(core: Core, entry: EntryRow): void {
@@ -51,12 +57,12 @@ export function notWritten(core: Core, space: SpaceState, entry: EntryRow, doc: 
   const why = error instanceof Error ? error.message : String(error)
   trouble(core, `${shownName(entry.name)} was not written here: ${why}`)
 }
-export async function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<Change[]> {
-  if (core.pinned.has(entry.id) || space.foreign(entry.id)) return []
+export async function project(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
+  if (core.pinned.has(entry.id) || space.foreign(entry.id)) return
   const path = entry.local_path || space.placeOf(entry.id)
-  if (!path) return []
+  if (!path) return
   const holder = space.at(path)
-  if (holder && holder !== entry) return []
+  if (holder && holder !== entry) return
   const text = doc.text()
   const words = unixLines(text)
   const digest = await core.world.digest(words)
@@ -64,45 +70,40 @@ export async function project(core: Core, space: SpaceState, entry: EntryRow, do
   const full = core.world.join(space.row.root, path)
   const seen = await space.disk.look(full)
   if (seen === LEFT) wantAgain(core, space, entry, doc)
-  if (seen === LEFT || (entry.local_path || space.placeOf(entry.id)) !== path) return []
+  if (seen === LEFT || (entry.local_path || space.placeOf(entry.id)) !== path) return
   const was = seen.kind === 'text' ? seen.text : null
   const same = was !== null && unixLines(was) === words
-  if (!local && !same && was !== null) return []
+  if (!local && !same && was !== null) return
   if (!local && !same && seen.kind === 'unread') {
     notWritten(core, space, entry, doc, new Error('its place on the disk will not read'))
-    return []
+    return
   }
   if (seen.kind === 'unread' && local) {
     readRefused(core, entry)
-    return []
+    return
   }
   if (same) {
-    entry.local_path = path
-    if (written !== digest || !local) return wroteNow(core, entry, words, digest)
-    doc.filed(words)
-    return []
+    if (written !== digest || !local) wroteNow(core, space, entry, words, digest, path)
+    else doc.filed(words)
+    return
   }
   if (was !== null && local && written !== null) {
     if ((await core.world.digest(unixLines(was))) !== written) {
       core.unfolded.add(entry.id)
-      return []
+      return
     }
   }
   try {
     if (was?.trim()) await space.disk.keep(full, was)
     await space.disk.write(full, text, seen)
   } catch (error) {
-    if (error instanceof ChangedSince) {
-      core.unfolded.add(entry.id)
-      return []
-    }
-    if (error instanceof RootLeft) wantAgain(core, space, entry, doc)
+    if (error instanceof ChangedSince) core.unfolded.add(entry.id)
+    else if (error instanceof RootLeft) wantAgain(core, space, entry, doc)
     else notWritten(core, space, entry, doc, error)
-    return []
+    return
   }
   if (core.unwrittenFor.delete(entry.id)) readFine(core, entry.id)
-  entry.local_path = path
-  return wroteNow(core, entry, words, digest)
+  wroteNow(core, space, entry, words, digest, path)
 }
 export async function setAside(
   core: Core,

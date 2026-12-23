@@ -5,7 +5,7 @@ import { isLocal } from './local'
 import { folderOf, hiddenPath, joined, nameOf, type SpaceState } from './places'
 import { readFine, readRefused, wantAgain, wroteNow } from './project'
 import type { RootDisk } from './root-disk'
-import type { Change, EntryRow } from './store'
+import type { EntryRow } from './store'
 
 export const UNPROVEN = ''
 export const holdsDocuments = (paths: readonly string[]): boolean =>
@@ -53,37 +53,27 @@ export async function standingIn(
   }
   return standing
 }
-export async function arrived(core: Core, space: SpaceState, standing: readonly Standing[]): Promise<Change[]> {
+export async function arrived(core: Core, space: SpaceState, standing: readonly Standing[]): Promise<void> {
   const asked = standing.flatMap(({ entry, hash, same }) => (same ? [] : [{ id: entry.id, hash }]))
   const said = isLocal(space.id) || !asked.length ? new Set<string>() : ((await core.world.said?.(asked)) ?? null)
-  const changes: Change[] = []
   for (const { entry, path, text, hash, same } of standing) {
     const older = same || said?.has(entry.id) === true
     const live = space.isLive(entry.id)
     if (!live && !older) continue
-    const moved = entry.local_path !== path
-    entry.local_path = path
-    entry.written_hash = same ? hash : UNPROVEN
-    if (same) {
-      if (moved) changes.push(...core.entryChanges([entry]))
-      continue
-    }
+    space.put(entry, { local_path: path, written_hash: same ? hash : UNPROVEN })
+    if (same) continue
     const doc = live ? await core.doc(entry.id) : null
     const against = core.held.get(entry.id)?.against
     const shown = against?.t === 'file' && against.local === text
-    if (!said || (live && !doc) || (against && !shown)) {
-      changes.push(...core.entryChanges([entry]))
-      continue
-    }
+    if (!said || (live && !doc) || (against && !shown)) continue
     if (doc && doc.text() !== text && !against) {
       if (older) wantAgain(core, space, entry, doc)
       else core.hold(doc, { t: 'file', base: doc.text(), local: text }, null)
     }
-    changes.push(...wroteNow(core, entry, text, hash))
+    wroteNow(core, space, entry, text, hash)
   }
-  return changes
 }
-export async function judgedAnew(core: Core, space: SpaceState, entries: readonly EntryRow[]): Promise<Change[]> {
+export async function judgedAnew(core: Core, space: SpaceState, entries: readonly EntryRow[]): Promise<void> {
   const standing: Standing[] = []
   for (const entry of entries) {
     const seen = await space.disk.look(core.world.join(space.row.root, entry.local_path))
@@ -93,5 +83,5 @@ export async function judgedAnew(core: Core, space: SpaceState, entries: readonl
     const text = unixLines(seen.text)
     standing.push({ entry, path: entry.local_path, text, hash: await core.world.digest(text), same: false })
   }
-  return arrived(core, space, standing)
+  await arrived(core, space, standing)
 }

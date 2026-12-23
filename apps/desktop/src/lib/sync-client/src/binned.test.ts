@@ -369,8 +369,7 @@ test('a folder made and deleted inside a folder deleted elsewhere is still sent,
     { op: core.nextId('o'), t: 'mkdir', id: 'inner', parent: work, name: 'Inner', seen },
     { op: core.nextId('o'), t: 'delete', id: 'inner', seen },
   ] as const) {
-    const { one } = core.outgoing(space, { t: 'op', op: { ...op } }, seen)
-    space.queue(one)
+    core.queue(space, { t: 'op', op })
   }
   expect(space.isLive(work)).toBe(true)
   await passes(here)
@@ -418,7 +417,7 @@ describe('a note made on two devices with the same words, renamed or moved here 
         t === 'rename'
           ? ({ op: core.nextId('o'), t, id: mine, name: 'Kept.md', seen } as const)
           : ({ op: core.nextId('o'), t, id: mine, parent: work, seen } as const)
-      space.queue(core.outgoing(space, { t: 'op', op }, seen).one)
+      core.queue(space, { t: 'op', op }, seen)
     }
     if (when === 'during the pass') net.late = queue
     else queue()

@@ -234,12 +234,10 @@ describe('what a space holds at a path', () => {
       return seed % most
     }
     const names = ['a.md', 'A.md', 'b.md', 'Ä.md', 'Ä.md', 'f/a.md', 'F/A.md', 'f/g/b.md', 'F/G', '']
-    const made = () =>
-      new SpaceState({ space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null }, [], [], 'd', {
-        platform: 'linux',
-        foldsCase: true,
-      } as never)
-    const space = made()
+    const space = new SpaceState({ space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null }, [], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+    } as never)
     const walked = (path: string) => {
       const wanted = space.key(path)
       for (const entry of space.entries.values()) {
@@ -248,32 +246,22 @@ describe('what a space holds at a path', () => {
       return null
     }
     const letGo: EntryRow[] = []
-    let other = made()
     for (let step = 0; step < 6000; step++) {
       const id = `e${String(random(12))}`
       const name = names[random(names.length)] ?? ''
       const held = space.entries.get(id)
-      const what = random(9)
+      const what = random(6)
       if (what === 0) {
         if (held) letGo.push(held)
-        space.entries.delete(id)
+        space.drop(id)
       } else if (what === 1 || !held) {
         if (held) letGo.push(held)
-        space.entries.set(id, row(id, 'note', null, 'x.md', name))
+        space.add(row(id, 'note', null, 'x.md', name))
       } else if (what === 2 && letGo.length) {
         const gone = letGo[random(letGo.length)]
-        if (gone && space.entries.get(gone.id) !== gone) gone.local_path = name
-      } else if (what === 3) {
-        space.entries.set(id, held)
-      } else if (what === 4) {
-        other.entries.set(id, held)
-        if (random(5) === 0) other = made()
-      } else if (what === 5 && random(40) === 0) {
-        letGo.push(...space.entries.values())
-        space.entries.clear()
-      } else if (what === 6) {
-        Object.assign(held, { local_path: name })
-      } else held.local_path = name
+        if (gone) space.put(gone, { local_path: name })
+      } else if (what === 3) space.add(held)
+      else space.put(held, { local_path: name })
       for (const path of names.filter(Boolean)) {
         expect(space.at(path)?.id ?? null).toBe(walked(path)?.id ?? null)
       }
@@ -309,7 +297,7 @@ describe('an ask for what a space holds at a path', () => {
     for (let at = 0; at < 2000; at++) {
       expect(space.at(`note ${String(at)}.MD`)?.id).toBe(`e${String(at)}`)
       const entry = space.entries.get(`e${String(at)}`)
-      if (entry) entry.local_path = `Moved ${String(at)}.md`
+      if (entry) space.put(entry, { local_path: `Moved ${String(at)}.md` })
       expect(space.at(`Note ${String(at)}.md`)).toBeNull()
       expect(space.at(`moved ${String(at)}.md`)).toBe(entry)
     }
@@ -341,7 +329,7 @@ describe('a tree of many folders gone from the account', () => {
       { platform: 'linux', foldsCase: true } as never,
     )
     const top = space.entries.get('top')
-    if (top) top.deleted = true
+    if (top) space.put(top, { deleted: true })
     space.changed()
     const disk = new MemoryDisk()
     for (const one of rows) {

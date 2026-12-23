@@ -82,17 +82,8 @@ import { holdsDocument, joinsAs, shapeOf, unixLines } from './kinds'
 import { wordsToKeep } from './world'
 import { hub } from './hub.svelte'
 import { firstPass, mirrorsAsSent, mirrorsFrom, type V1Listing, type V1Space } from './migrate'
-import {
-  carriedFor,
-  carriedGone,
-  carriedIds,
-  carriedRows,
-  isLocal,
-  LOCAL_STORE,
-  localFirst,
-  localSpaceId,
-} from './local'
-import { type Change, deviceOfSyncStore, forgetSyncStore, openSyncStore, put } from './store'
+import { carriedFor, carriedIds, carriedKept, isLocal, LOCAL_STORE, localFirst, localSpaceId } from './local'
+import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
 import { eachDue, reachable, sentAll } from './rounds'
 import { Cadence, FALLBACK, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
@@ -290,7 +281,8 @@ class Runner {
       if (!(await this.firstDone(engine, space.id))) continue
       for (const root of carried.keys()) if (samePath(root, space.row.root)) carried.delete(root)
     }
-    if (carried.size) await engine.core.commit(carriedRows(carried))
+    carriedKept(engine.core, carried)
+    await engine.core.commit()
   }
   handOver(guestId: string, userId: string): Promise<void> {
     return this.inLane(() => this.handOverNow(`guest:${guestId}`, userId))
@@ -448,7 +440,8 @@ class Runner {
     const carried = new Map(this.carrying)
     this.carrying.clear()
     this.carriedFrom = null
-    if (from !== null && carried.size) await engine.core.commit(carriedRows(carried, from))
+    if (from !== null) carriedKept(engine.core, carried, from)
+    await engine.core.commit()
     this.stops.push(workspace().doneBy(this.doer))
     if (!isDesktop()) this.stops.push(this.hearsWrites())
     if (isDesktop()) {
@@ -801,19 +794,18 @@ class Runner {
               offline = true
               return
             }
-            await engine.core.commit([...engine.core.firstDone(id), carriedGone(space.row.root)])
+            engine.core.firstDone(id)
+            await engine.core.commit()
             this.watched?.follow()
             this.watched?.caughtUp(id)
           } else if (!(await this.firstDone(engine, id))) {
             const v1 = await wholeV1(space.row.root, this.accountId ? (v1Spaces(this.accountId).get(id) ?? null) : null)
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
-            const done = [carriedGone(space.row.root)]
-            if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried, done)))) {
+            if (!(await engine.core.use(() => firstPass(engine.core, space, v1, carried)))) {
               offline = true
-              await engine.core.commit([
-                ...engine.core.forgetSpace(id),
-                ...engine.core.addSpace(id, space.row.root, space.row.role),
-              ])
+              engine.core.forgetSpace(id)
+              engine.core.addSpace(id, space.row.root, space.row.role)
+              await engine.core.commit()
               return
             }
             this.watched?.follow()
@@ -894,12 +886,11 @@ class Runner {
     this.reconciledAt = Date.now()
     const core = engine.core
     const roots = workspace().spaces.map((space) => space.root)
-    const changes: Change[] = []
     for (const root of roots) {
       if ([...core.spaces.values()].some((space) => samePath(space.row.root, root))) continue
-      changes.push(...core.addSpace(localSpaceId(Math.random), root, 'owner'))
+      core.addSpace(localSpaceId(Math.random), root, 'owner')
     }
-    await core.commit(changes)
+    await core.commit()
     this.watched?.follow()
     for (const id of core.spaces.keys()) this.due.add(id)
   }
@@ -910,7 +901,6 @@ class Runner {
     if (account().token !== token) return
     this.reconciledAt = Date.now()
     const core = engine.core
-    const changes: Change[] = []
     const pairing: SyncPairing = {
       pairs: () =>
         [...core.spaces.values()].map((space) => ({
@@ -919,21 +909,18 @@ class Runner {
           shared: space.row.role !== null && space.row.role !== 'owner',
         })),
       pair: (root, spaceId, shared) => {
-        const known = core.spaces.get(spaceId)
-        if (known) changes.push(...core.rootMoved(spaceId, root))
-        else changes.push(...core.addSpace(spaceId, root, shared ? 'write' : 'owner'))
+        if (core.spaces.has(spaceId)) core.rootMoved(spaceId, root)
+        else core.addSpace(spaceId, root, shared ? 'write' : 'owner')
       },
       unpair: (root) => {
         const space = spaceRooted(core.spaces.values(), root)
-        if (space) changes.push(...core.forgetSpace(space.id))
+        if (space) core.forgetSpace(space.id)
       },
       share: (root, shared) => {
         const space = spaceRooted(core.spaces.values(), root)
         if (!space) return
         const role = account().spaces.find((one) => one.id === space.id)?.role ?? (shared ? 'write' : 'owner')
-        if (space.row.role === role) return
-        space.row = { ...space.row, role }
-        changes.push(put('spaces', { ...space.row }))
+        if (space.row.role !== role) space.says({ role })
       },
       unsent: async (root) => {
         await workspace()
@@ -948,12 +935,12 @@ class Runner {
       const local = workspace().spaces.map((space) => space.root)
       const remote = account().spaces.map((space) => ({ id: space.id, role: space.role }))
       for (const one of pairsFromV1(stored(MIRRORS_KEY), this.accountId, local, remote, paired)) {
-        changes.push(...core.addSpace(one.spaceId, one.root, one.role))
+        core.addSpace(one.spaceId, one.root, one.role)
       }
     }
     await spacePairing().pairSpaces(token, pairing)
+    await core.commit()
     if (account().token !== token) return
-    await core.commit(changes)
     this.watched?.follow()
     for (const id of core.spaces.keys()) this.due.add(id)
     void this.unpairedHeard(core).catch((error: unknown) =>
@@ -1141,7 +1128,8 @@ class Runner {
               log('warn', `sync: ${op.from} became ${op.to}, which sync knows as a space already; both are kept`)
               return
             }
-            await engine.core.commit(engine.core.rootMoved(space.id, op.to))
+            engine.core.rootMoved(space.id, op.to)
+            await engine.core.commit()
             unawaited(this.named(space.id, op.to))
           }
         } else {
@@ -1248,7 +1236,8 @@ class Runner {
     }
     const engine = this.current
     const space = engine ? spaceRooted(engine.core.spaces.values(), root) : undefined
-    if (engine && space) await engine.core.commit(engine.core.forgetSpace(space.id))
+    if (space) engine?.core.forgetSpace(space.id)
+    await engine?.core.commit()
   }
   private readonly names = new DeviceNames(
     () => this.holderNow(),

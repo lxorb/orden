@@ -8,7 +8,7 @@ import { recoverLost, settleFiles } from './files'
 import { settleDisk } from './pass'
 import { MemoryDisk } from './memory-disk'
 import { SpaceState, Unsent } from './places'
-import type { Change, EntryRow } from './store'
+import type { EntryRow } from './store'
 
 const ROOT = '/r'
 function row(id: string, name: string, local: string, key: string): EntryRow {
@@ -34,7 +34,6 @@ function fixture(bytes: string, role = 'owner') {
   const encoded = new TextEncoder().encode(bytes)
   void disk.writeBytes(`${ROOT}/App.application`, encoded)
   const entry = row('a', 'App.application', '', `hash:${bytes}`)
-  const committed: Change[] = []
   const said: string[] = []
   const downs: string[] = []
   const sent: string[] = []
@@ -85,20 +84,16 @@ function fixture(bytes: string, role = 'owner') {
     inHand: new Set<string>(),
     forget: () => undefined,
     letGo: () => undefined,
-    entryChanges: () => [],
     holdBlob: (id: string) => held.add(id),
-    commit: (changes: Change[]) => {
-      committed.push(...changes)
-      return Promise.resolve()
-    },
+    commit: () => Promise.resolve(),
     world,
   }
-  return { disk, entry, space, core, downs, held, sent, answers, committed, said }
+  return { disk, entry, space, core, downs, held, sent, answers, said }
 }
 describe('a file at the place its own entry wants, with no entry holding it', () => {
   test('is that entry’s file, not a stranger the next scan names " 2" (#1630)', async () => {
     const { entry, space, core, downs, held } = fixture('{"v":1}')
-    entry.file_key = 'hash:{"v":1}'
+    space.put(entry, { file_key: 'hash:{"v":1}' })
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(entry.local_path).toBe('App.application')
     expect(entry.written_hash).toBe('hash:{"v":1}')
@@ -109,7 +104,7 @@ describe('a file at the place its own entry wants, with no entry holding it', ()
   })
   test('with other bytes is left alone, to be kept beside it as a file of its own', async () => {
     const { entry, space, core, downs, held } = fixture('{"v":1, "host":"other"}')
-    entry.file_key = 'hash:{"v":1}'
+    space.put(entry, { file_key: 'hash:{"v":1}' })
     expect(await settleFiles(core as never, space, () => true, { full: false, unanswered: new Map() })).toBe(true)
     expect(entry.local_path).toBe('')
     expect(held.size).toBe(0)
@@ -124,9 +119,7 @@ describe('a file at the place its own entry wants, with no entry holding it', ()
 describe('a file changed on another device', () => {
   test('is not written over a change made here while its bytes come down', async () => {
     const { disk, entry, space, core, held } = fixture('old')
-    entry.local_path = 'App.application'
-    entry.written_hash = 'hash:old'
-    entry.file_key = 'hash:new'
+    space.put(entry, { local_path: 'App.application', written_hash: 'hash:old', file_key: 'hash:new' })
     const down = core.world.blobs.down
     core.world.blobs.down = async (spaceId: string, id: string) => {
       await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('edited here'))
@@ -153,8 +146,7 @@ describe('a file changed on another device', () => {
   })
   test.each(['', 'App.application'])('nor over one put there after the last look, held at "%s"', async (held) => {
     const { disk, entry, space, core } = fixture('old')
-    entry.local_path = held
-    entry.file_key = 'hash:from the account'
+    space.put(entry, { local_path: held, file_key: 'hash:from the account' })
     await disk.remove(`${ROOT}/App.application`)
     const write = core.world.blobs.write
     core.world.blobs.write = async (path, one, was) => {
@@ -170,9 +162,7 @@ describe('a file changed on another device', () => {
 describe('a file changed on another device, in a space whose folder is not there', () => {
   test('is not brought down while it is away, and is written at a later pass once it is back', async () => {
     const { disk, entry, space, core, downs } = fixture('old')
-    entry.local_path = 'App.application'
-    entry.written_hash = 'hash:old'
-    entry.file_key = 'hash:new'
+    space.put(entry, { local_path: 'App.application', written_hash: 'hash:old', file_key: 'hash:new' })
     const on = { there: false }
     Object.assign(space, { rootId: 'disk' })
     Object.assign(core.world, { drives: true, rootIdentity: () => Promise.resolve(on.there ? 'disk' : null) })
@@ -189,9 +179,7 @@ describe('a file changed on another device, in a space whose folder is not there
 describe('a look for files the account lost, in a space whose folder is not there', () => {
   test('is not made while it is away, and is made once it is back', async () => {
     const { entry, space, core } = fixture('{"v":1}')
-    entry.local_path = 'App.application'
-    entry.file_key = 'hash:{"v":1}'
-    entry.written_hash = entry.file_key
+    space.put(entry, { local_path: 'App.application', file_key: 'hash:{"v":1}', written_hash: 'hash:{"v":1}' })
     const asked: string[][] = []
     const on = { there: false }
     Object.assign(space, { rootId: 'disk' })
@@ -213,8 +201,7 @@ describe('a look for files the account lost, in a space whose folder is not ther
 describe('a file changed here in a space this account can only read', () => {
   function changed(role: string) {
     const made = fixture('old', role)
-    made.entry.local_path = 'App.application'
-    made.entry.written_hash = 'hash:old'
+    made.space.put(made.entry, { local_path: 'App.application', written_hash: 'hash:old' })
     void made.disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('edited here'))
     made.core.touched.add('a')
     const trashed: string[] = []
@@ -249,8 +236,7 @@ describe('a file changed here in a space this account can only read', () => {
 describe('a file changed here whose bytes the account says it lacks', () => {
   test('is tried again, not dropped', async () => {
     const { disk, entry, space, core, answers } = fixture('old', 'write')
-    entry.local_path = 'App.application'
-    entry.written_hash = 'hash:old'
+    space.put(entry, { local_path: 'App.application', written_hash: 'hash:old' })
     await disk.writeBytes(`${ROOT}/App.application`, new TextEncoder().encode('edited here'))
     answers.replaced = { lost: true }
     core.touched.add('a')
@@ -297,10 +283,8 @@ test('a file changed here counts as unsent, so signing out asks first, until the
 describe('a file changed here whose delete is heard from the account (#2247)', () => {
   function heard(bytes: string) {
     const made = fixture(bytes, 'write')
-    made.entry.local_path = 'App.application'
-    made.entry.written_hash = 'hash:old'
-    made.entry.file_key = 'hash:old'
-    made.entry.deleted = true
+    const old = { local_path: 'App.application', written_hash: 'hash:old', file_key: 'hash:old' }
+    made.space.put(made.entry, { ...old, deleted: true })
     made.core.touched.add('a')
     return made
   }
@@ -341,7 +325,7 @@ describe('a file that comes down into a folder not yet where the app shows it (l
     await disk.remove(`${ROOT}/App.application`)
     await disk.mkdir(`${ROOT}/Work`)
     const folder = { ...row('w', 'Plans', 'Work', ''), kind: 'folder', file_key: null, written_hash: null }
-    entry.parent = 'w'
+    Object.assign(entry, { parent: 'w' })
     const space = new SpaceState(
       { space_id: 's', root: ROOT, cursor: 9, role: 'owner', store: null },
       [folder, entry],

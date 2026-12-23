@@ -12,7 +12,7 @@ import type { Early } from './records'
 import { keepLosers } from './rejoin'
 import { absentFrom, judgeRoot, type SeenRoot } from '../../platform/src/api'
 import { project, wrote } from './project'
-import type { Change, EntryRow } from './store'
+import type { EntryRow } from './store'
 import { pullResponseOf, PULL_BATCH, type FeedItem } from '@orden/sync-core'
 import * as Y from 'yjs'
 import type { RootDisk } from './root-disk'
@@ -37,7 +37,6 @@ export async function firstPass(
   space: SpaceState,
   v1: V1Space | null,
   carried: ReadonlyMap<string, string> = new Map(),
-  done: readonly Change[] = [],
 ): Promise<boolean> {
   const life = core.life
   const alive = () => core.life === life
@@ -73,21 +72,20 @@ export async function firstPass(
   }
   if (!(await lookNow())) return false
   if ((await world.account.ask('prepare', {}, space.id)) === null || !alive()) return false
-  space.row.cursor = 0
+  space.says({ cursor: 0 })
   const items = new Map<string, FeedItem>()
   if (!(await readFeed(core, space, alive, (item) => items.set(item.id, item)))) return false
   const look = await lookNow()
   if (!look) return false
   const { everything, mark } = look
   const { replaced } = mark
-  const seenRoot = core.rootSeen(space, mark)
+  core.rootSeen(space, mark)
   const notes = new Set(everything.filter((one) => !one.dir).map((one) => space.key(one.path)))
   const mine = everything.filter((one) => {
     const holder = one.dir ? null : holderOf(one.path)
     return holder === null || !notes.has(space.key(holder))
   })
   const wanted = space.paths()
-  const changes: Change[] = []
   const matched: Matched[] = []
   const claimed = new Set<string>()
   const untold = Object.entries(v1?.untold ?? {}).filter(([id, one]) => v1?.notes[one.from]?.id === id)
@@ -115,7 +113,7 @@ export async function firstPass(
     return null
   }
   const match = async (entry: EntryRow, file: string, tracked: Tracked | undefined) => {
-    changes.push(...(await wrote(core, entry, file)))
+    await wrote(core, space, entry, file)
     const item = items.get(entry.id)
     if (item && shapeOf(entry.kind)) matched.push({ entry, item, file, tracked })
   }
@@ -130,8 +128,7 @@ export async function firstPass(
     const gone = listed.dir ? null : await deletedUnseen(listed.path)
     if (gone) {
       claimed.add(gone.id)
-      gone.local_path = listed.path
-      changes.push(...core.entryChanges([gone]))
+      space.put(gone, { local_path: listed.path })
       continue
     }
     const entry = listed.dir ? byPlace(listed.path, true) : (byTracked(listed.path) ?? byPlace(listed.path, false))
@@ -144,10 +141,9 @@ export async function firstPass(
       continue
     }
     claimed.add(entry.id)
-    entry.local_path = listed.path
-    if (!listed.dir && shapeOf(entry.kind)) entry.written_hash = UNPROVEN
-    changes.push(...core.entryChanges([entry]))
-    if (listed.dir || !shapeOf(entry.kind)) continue
+    const document = !listed.dir && !!shapeOf(entry.kind)
+    space.put(entry, { local_path: listed.path, ...(document ? { written_hash: UNPROVEN } : {}) })
+    if (!document) continue
     const seen = await space.disk.look(full(listed.path))
     if (seen.kind === 'text') await match(entry, unixLines(seen.text), v1?.notes[listed.path])
   }
@@ -158,16 +154,15 @@ export async function firstPass(
   const depth = (path: string) => path.split('/').length
   for (const stray of strays.filter((one) => one.dir).sort((a, b) => depth(a.path) - depth(b.path))) {
     if (space.folderAt(stray.path) !== undefined) continue
-    const folder = { path: stray.path, folder: true, ...idOf(stray.path) }
-    changes.push(...(await made(core, space, folder)).changes)
+    await made(core, space, { path: stray.path, folder: true, ...idOf(stray.path) })
   }
   const vacated = new Set<string>()
   const renamed = await renamedHere(core, space, v1, strays, claimed)
   for (const { entry, from, path, file, tracked } of renamed) {
     claimed.add(entry.id)
     if (entry.parent !== null) vacated.add(entry.parent)
-    entry.local_path = replaced ? path : from
-    changes.push(...(replaced ? core.entryChanges([entry]) : moved(core, space, from, path)))
+    space.put(entry, { local_path: replaced ? path : from })
+    if (!replaced) moved(core, space, from, path)
     await match(entry, file, tracked)
   }
   const missing = Object.entries(v1?.notes ?? {}).flatMap(([path, { id }]) => {
@@ -196,14 +191,14 @@ export async function firstPass(
   const unknown = needs.filter((one) => !older?.has(one.entry.id))
   const reconciled = await pullWhole(core, space, unknown, alive, async (one, update, seq) => {
     if (replaced && one.tracked) one.tracked = { ...one.tracked, hash: '' }
-    changes.push(...(await reconcile(core, space, one, update, seq)))
+    await reconcile(core, space, one, update, seq)
   })
   if (!reconciled) return false
   for (const { path, entry } of missing) {
     const by = byPerson(path) ? 'person' : absent
     if (!v1 || !by) continue
     if (entry.parent !== null) vacated.add(entry.parent)
-    changes.push(...deleted(core, space, entry.id, v1.cursor, by))
+    deleted(core, space, entry.id, v1.cursor, by)
   }
   for (const id of vacated) {
     const folder = space.entries.get(id)
@@ -211,7 +206,7 @@ export async function firstPass(
     if (!v1 || !by || folder?.kind !== 'folder' || claimed.has(id) || !space.isLive(id)) continue
     const shown = space.shown()
     if ([...shown.entries.values()].some((one) => one.parent === id && !one.deleted)) continue
-    changes.push(...deleted(core, space, id, v1.cursor, by))
+    deleted(core, space, id, v1.cursor, by)
     if (folder.parent !== null) vacated.add(folder.parent)
   }
   for (const stray of strays) {
@@ -220,30 +215,28 @@ export async function firstPass(
     if (!document && !world.blobs) continue
     const kept = document ? await wordsToKeep(space.disk, full(stray.path)) : {}
     if (kept === null) continue
-    const madeHere = await made(core, space, {
+    await made(core, space, {
       path: stray.path,
       folder: false,
       ...idOf(stray.path),
       ...(kept.text === undefined ? {} : { text: unixLines(kept.text) }),
     })
-    changes.push(...madeHere.changes)
   }
   for (const { entry, path } of apart) {
     const copy = await copyPath(core, space, entry.name, folderOf(path))
     await space.disk.move(full(path), full(copy), 'file')
-    changes.push(...(await made(core, space, { path: copy, folder: false })).changes)
+    await made(core, space, { path: copy, folder: false })
   }
   for (const asked = new Set<string>(); ;) {
     if (!alive()) return false
     const early = [...(core.early.get(space.id) ?? [])].filter(([path]) => !asked.has(path))
     if (!early.length) break
     for (const [path] of early) asked.add(path)
-    const deleted = await deletedEarly(core, space, items, early, alive)
-    if (!deleted) return false
-    changes.push(...deleted)
+    if (!(await deletedEarly(core, space, items, early, alive))) return false
   }
   if (!(await space.disk.here())) return false
-  await core.commit([...changes, ...seenRoot, ...done, ...core.firstDone(space.id)])
+  core.firstDone(space.id)
+  await core.commit()
   return true
 }
 async function pullWhole<T extends { entry: EntryRow; item: FeedItem }>(
@@ -287,15 +280,13 @@ async function deletedEarly(
   items: ReadonlyMap<string, FeedItem>,
   early: readonly (readonly [string, Early])[],
   alive: () => boolean,
-): Promise<Change[] | null> {
-  const changes: Change[] = []
+): Promise<boolean> {
   const found: { entry: EntryRow; item: FeedItem; hash: string }[] = []
   for (const [path, { hash, id }] of early) {
     const entry = space.entries.get(id ?? space.wantedAt(path)[0] ?? '')
     const item = entry && items.get(entry.id)
     if (!entry || !item || entry.deleted || entry.kind === 'folder') continue
     if ((await space.disk.look(core.world.join(space.row.root, path))).kind !== 'gone') continue
-    entry.local_path = ''
     found.push({ entry, item, hash })
   }
   const seen = new Map(found.map((one) => [one.entry.id, one.hash !== '' && one.hash === one.item.hash]))
@@ -304,13 +295,13 @@ async function deletedEarly(
     const words = fileOfUpdates(shapeOf(one.entry.kind) ?? 'words', update)
     seen.set(one.entry.id, one.hash === (await core.world.digest(unixLines(words))))
   })
-  if (!pulled) return null
+  if (!pulled) return false
   for (const { entry, item } of found) {
-    unsent(space, entry.id, changes)
-    const saw = seen.get(entry.id) ? item.seq : 0
-    changes.push(...core.entryChanges([entry]), ...deleted(core, space, entry.id, saw, 'person'))
+    unsent(space, entry.id)
+    space.put(entry, { local_path: '' })
+    deleted(core, space, entry.id, seen.get(entry.id) ? item.seq : 0, 'person')
   }
-  return changes
+  return true
 }
 interface Renamed {
   entry: EntryRow
@@ -379,13 +370,7 @@ function seed(core: Core, space: SpaceState, one: Matched) {
   core.made(one.entry.id, shape, epoch, seedOf(shape, one.entry.id, epoch, one.file), one.file ? 1 : 0)
   core.wanted(space.id).set(one.entry.id, { docSeq: one.item.docSeq ?? 0, epoch })
 }
-async function reconcile(
-  core: Core,
-  space: SpaceState,
-  one: Matched,
-  update: Uint8Array,
-  seq: number,
-): Promise<Change[]> {
+async function reconcile(core: Core, space: SpaceState, one: Matched, update: Uint8Array, seq: number): Promise<void> {
   const shape = shapeOf(one.entry.kind) ?? 'words'
   const epoch = one.item.epoch ?? 1
   const remote = fileOfUpdates(shape, update)
@@ -393,7 +378,6 @@ async function reconcile(
   const doc = core.made(one.entry.id, shape, epoch, update, seq)
   doc.pulledTo(one.item.docSeq ?? 0)
   core.wanted(space.id).delete(one.entry.id)
-  const changes: Change[] = []
   const take = (to: string) => {
     doc.write((live) => turn(shape, live, remote, to, MINE))
     doc.flush()
@@ -422,13 +406,12 @@ async function reconcile(
       take(local)
     } else if (!one.tracked && !remote.includes(local)) {
       const path = await writeCopy(core, space, one.entry.name, folderOf(one.entry.local_path), local)
-      changes.push(...(await made(core, space, { path, folder: false, text: local })).changes)
+      await made(core, space, { path, folder: false, text: local })
     } else if (!remote.includes(local)) {
       core.hold(doc, { t: 'file', base: remote, local }, null)
     }
   }
-  if (!core.isHeld(one.entry.id)) changes.push(...(await project(core, space, one.entry, doc)))
-  return changes
+  if (!core.isHeld(one.entry.id)) await project(core, space, one.entry, doc)
 }
 interface V1Note {
   id: string

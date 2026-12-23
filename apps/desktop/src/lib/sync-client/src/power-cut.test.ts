@@ -168,7 +168,12 @@ class Device {
   async deletes(id: string) {
     const engine = await this.engine()
     const path = this.at(engine, id)
-    await engine.removing(path, () => this.disk.remove(path))
+    const text = (await this.disk.read(path)) ?? ''
+    await engine.removing(path, () => this.disk.remove(path).then(() => id))
+    return async () => {
+      await this.disk.typed(path, text)
+      await engine.restored(path, id)
+    }
   }
   async quits() {
     await this.made.quit()
@@ -222,7 +227,10 @@ async function day(one: Device, two: Device) {
     },
   }
   await two.pass()
-  await two.deletes('n2')
+  const restores = await two.deletes('n2')
+  await two.pass()
+  await one.pass()
+  await restores()
   await two.pass()
   await one.pass()
   await one.quits()

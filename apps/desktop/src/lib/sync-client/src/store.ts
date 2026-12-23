@@ -7,25 +7,25 @@ export interface MetaRow {
   value: MetaValue
 }
 export interface SpaceRow {
-  space_id: string
-  root: string
-  cursor: number
-  role: string | null
-  store: string | null
+  readonly space_id: string
+  readonly root: string
+  readonly cursor: number
+  readonly role: string | null
+  readonly store: string | null
 }
 export interface EntryRow {
-  id: string
-  space_id: string
-  kind: string
-  parent: string | null
-  name: string
-  local_path: string
-  file_key: string | null
-  written_hash: string | null
-  mtime: number | null
-  size: number | null
-  seq: number | null
-  deleted: boolean
+  readonly id: string
+  readonly space_id: string
+  readonly kind: string
+  readonly parent: string | null
+  readonly name: string
+  readonly local_path: string
+  readonly file_key: string | null
+  readonly written_hash: string | null
+  readonly mtime: number | null
+  readonly size: number | null
+  readonly seq: number | null
+  readonly deleted: boolean
 }
 export interface WrittenRow {
   id: string
@@ -41,11 +41,11 @@ export interface DocRow {
   pending_at: number | null
 }
 export interface OutboxRow {
-  op_id: string
-  space_id: string
-  op: Uint8Array
-  seen: number
-  made_at: number
+  readonly op_id: string
+  readonly space_id: string
+  readonly op: Uint8Array
+  readonly seen: number
+  readonly made_at: number
 }
 export interface HeldRow {
   id: string

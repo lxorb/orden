@@ -101,7 +101,9 @@ export function pagesAndTheEngine({ others, follower, opening, worlds, joining }
     const world = { name: 'here', now: () => 1000, random: Math.random, foldsCase: true, platform: 'other' }
     worlds.made = () => ({ ...world, disk, account: { ask }, digest, join: (...at: string[]) => at.join('/') })
     const synced = async () => {
-      await engine().core.commit([...engine().core.addSpace('s1', '/s', 'owner'), ...engine().core.firstDone('s1')])
+      engine().core.addSpace('s1', '/s', 'owner')
+      engine().core.firstDone('s1')
+      await engine().core.commit()
       return (await engine().created(PATH, false, words)) ?? ''
     }
     await runner.start()
@@ -358,9 +360,9 @@ export function pagesAndTheEngine({ others, follower, opening, worlds, joining }
     types('waiting')
     await other.saves()
     const commit = engine().core.commit.bind(engine().core)
-    vi.spyOn(engine().core, 'commit').mockImplementationOnce(async (changes) => {
+    vi.spyOn(engine().core, 'commit').mockImplementationOnce(async () => {
       types('answering')
-      await commit(changes)
+      await commit()
       types('answered')
     })
     await engine().held.answer(it.id, 'theirs')

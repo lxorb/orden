@@ -33,7 +33,6 @@ function setUp(rows: EntryRow[], files: Record<string, string>) {
     inHand: new Map<string, number>(),
     forget: () => undefined,
     landed: () => undefined,
-    entryChanges: () => [],
     doc: (id: string) => Promise.resolve(texts.has(id) ? { text: () => texts.get(id) } : null),
     commit: () => Promise.resolve(),
     events: {},
@@ -65,8 +64,7 @@ describe('a rename heard while its note is already gone from this disk (lxorb/or
     expect(disk.files.get(`${ROOT}/Moved.md`)).toBe('kept\n')
   })
   test('a delete heard for a note already gone from this disk is done, not an error', async () => {
-    const note = row('n', 'note', null, 'Gone.md', 'Gone.md')
-    note.deleted = true
+    const note = { ...row('n', 'note', null, 'Gone.md', 'Gone.md'), deleted: true }
     const { disk, space, core } = setUp([note], {})
     let there = true
     disk.exists = () => Promise.resolve(there)
@@ -133,7 +131,7 @@ describe('a rename settled twice at once, or while the person renames the note (
     disk.move = async (from: string) => {
       core.inHand.set('n', 1)
       await move(from, `${ROOT}/Theirs.md`)
-      note.local_path = 'Theirs.md'
+      space.put(note, { local_path: 'Theirs.md' })
       throw new Error('nothing to rename')
     }
     await settleDisk(core as never, space, true)

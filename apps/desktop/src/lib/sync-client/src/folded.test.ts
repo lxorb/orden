@@ -41,7 +41,6 @@ async function settled(disk: MemoryDisk, rows: EntryRow[]) {
     touched: new Set<string>(),
     inHand: new Map<string, number>(),
     forget: () => undefined,
-    entryChanges: () => [],
     commit: () => Promise.resolve(),
     events: {},
     world: { disk, join: (root: string, path: string) => `${root}/${path}` },

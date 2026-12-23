@@ -13,7 +13,7 @@ import { project } from './project'
 import { keepLosers } from './rejoin'
 import { ChangedSince } from './world'
 import type { AgainstText } from './records'
-import { put, type Change, type EntryRow } from './store'
+import type { EntryRow } from './store'
 
 interface Sides {
   base: string
@@ -40,9 +40,11 @@ const TRIES = 3
 async function chosen(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
   for (let tries = 1; tries <= TRIES; tries += 1) {
     core.unfolded.delete(entry.id)
-    await core.commit(await foldIn(core, space, entry))
+    await foldIn(core, space, entry)
+    await core.commit()
     if (core.isHeld(entry.id)) return
-    await core.commit(await project(core, space, entry, doc))
+    await project(core, space, entry, doc)
+    await core.commit()
     if (!core.unfolded.has(entry.id)) return
   }
 }
@@ -158,8 +160,8 @@ export class HeldList implements HeldNotes {
     if (answered && !holding.saved) answered.landed = true
     let copy: string | undefined
     if (copied !== undefined) {
-      const made_ = await made(core, space, { path: copied, folder: false, text: local, kind: entry.kind as EntryKind })
-      await core.commit(made_.changes)
+      await made(core, space, { path: copied, folder: false, text: local, kind: entry.kind as EntryKind })
+      await core.commit()
       copy = core.world.join(space.row.root, copied)
     }
     await this.read()
@@ -172,10 +174,9 @@ export class HeldList implements HeldNotes {
     answer: HeldAnswer,
   ): Promise<string | undefined> {
     const core = this.core
-    const changes: Change[] = []
     let copy: string | undefined
     if (answer === 'mine') {
-      entry.written_hash = against.theirs
+      space.put(entry, { written_hash: against.theirs })
       core.touched.add(entry.id)
     } else if (entry.local_path && answer === 'theirs') {
       const was = await still(core, space, entry, against.mine)
@@ -184,13 +185,12 @@ export class HeldList implements HeldNotes {
       const path = await copyPath(core, space, entry.name, folderOf(entry.local_path))
       const to = core.world.join(space.row.root, path)
       if (await leaving(core, space, entry, (full) => space.disk.move(full, to, 'file'))) {
-        changes.push(...(await made(core, space, { path, folder: false, kind: entry.kind as EntryKind })).changes)
+        await made(core, space, { path, folder: false, kind: entry.kind as EntryKind })
         copy = to
       }
     }
     core.letGo(entry.id)
-    changes.push(put('entries', { ...entry }))
-    await core.commit(changes)
+    await core.commit()
     return copy
   }
 }
