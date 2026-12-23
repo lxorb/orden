@@ -105,8 +105,8 @@ fn front_group(shell: u32) -> Option<u32> {
 }
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
-fn info_of<T: Copy>(pid: u32, kind: libc::c_int) -> Option<T> {
-    let pid = libc::c_int::try_from(pid).ok()?;
+pub fn info_of<T: Copy>(pid: impl TryInto<libc::c_int>, kind: libc::c_int) -> Option<T> {
+    let pid = pid.try_into().ok()?;
     let size = libc::c_int::try_from(std::mem::size_of::<T>()).ok()?;
     let mut info = std::mem::MaybeUninit::<T>::zeroed();
     let written = unsafe { libc::proc_pidinfo(pid, kind, 0, info.as_mut_ptr().cast(), size) };
