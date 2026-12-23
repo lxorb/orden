@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { lineAt, lineStarts } from './lines'
 import { type Hit, Matcher } from './match'
 import table from './match-table.json'
+import { pieces } from './task'
 import { parseQuery, type Query } from './query'
 
 const NOTE = `---
@@ -267,4 +268,10 @@ describe('a row', () => {
     expect(starts).toEqual([0, 2, 5, 6])
     expect([0, 1, 2, 4, 5, 6].map((at) => lineAt(starts, at))).toEqual([0, 0, 1, 1, 2, 3])
   })
+})
+test('a hit is drawn with every letter once, though two words of the search share some', () => {
+  const [hit] = hits('plan planning lan', 'no planning, a plan')
+  const drawn = pieces(hit!.text, hit!.ranges)
+  expect(drawn.map((one) => one.text).join('')).toBe('no planning, a plan')
+  expect(drawn.filter((one) => one.mark).map((one) => one.text)).toEqual(['plan', 'ning', 'plan'])
 })
