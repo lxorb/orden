@@ -1,3 +1,4 @@
+import { portProvided, sayNotice } from '@orden/contracts'
 import { log } from './log'
 
 export function parsed(text: string | null, change?: (key: string, value: unknown) => unknown): unknown {
@@ -34,7 +35,8 @@ export const keepJson = (
 let told = false
 function lost() {
   if (told) return
-  told = true
+  told = portProvided('shell.notice')
+  sayNotice('Storage would take no more, so some of what this machine knows is not kept.')
   log('warn', 'storage would take no more, so some of what this machine knows is not kept')
 }
 export class Shared<T> {
