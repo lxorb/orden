@@ -1,8 +1,10 @@
+import { SpaceRoles } from '../../../../test/roles'
 import { providePort, type SyncFileOp, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
+const readOnly = new SpaceRoles()
 
 const DAY = 24 * 60 * 60 * 1000
 interface Entry {
@@ -96,11 +98,6 @@ async function answered(command: string, args?: Record<string, unknown>): Promis
     }
   }
 }
-const readOnly = vi.hoisted(() => new Set<string>())
-vi.mock('../../sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../sharing/src/api')>()),
-  canWriteAt: (path: string) => ![...readOnly].some((root) => path === root || path.startsWith(`${root}/`)),
-}))
 interface RemoteEntry {
   id: string
   spaceId: string
@@ -420,20 +417,12 @@ describe('signed out', () => {
     asked.mockRestore()
   })
   test('even said the way the crate says it, from the notes folder', async () => {
-    await workspace.loadSpaces()
-    readOnly.add('/space')
-    const row = {
-      id: 'device:t9',
-      ref: 't9',
-      kind: 'note' as const,
-      name: 'Idea.md',
-      detail: 'space',
-      from: 'space/Idea.md',
-      deletedAt: Date.now(),
-      purgeAt: null,
-      source: 'device' as const,
-    }
-    expect(trash.restorable(row as never)).toBe(false)
+    readOnly.add('/home/me/Orden/space')
+    deviceTrash = [{ id: 't9', kind: 'note', name: 'Idea.md', from: 'space/Idea.md', trashedAt: Date.now() }]
+    await trash.load()
+    expect(trash.items.map((item) => [item.from, trash.restorable(item)])).toEqual([
+      ['/home/me/Orden/space/Idea.md', false],
+    ])
   })
   test('and one of a space that may be written is', async () => {
     await workspace.remove('/space/Idea.md', false)

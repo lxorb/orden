@@ -1,7 +1,7 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { folderOf, insideSpace, readDisk, rowName, samePath, within, invoke } from '../../platform/src/api'
+import { folderOf, joinPath, readDisk, rowName, spaceHolding, within, invoke } from '../../platform/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 
 const KEPT_DAYS = 14
@@ -119,16 +119,19 @@ class Trash {
   private async fromDevice(asked: number): Promise<TrashItem[]> {
     const read = await readDisk('list_trash')
     if (read.kind === 'unread' && asked === this.asked) this.error = 'Recently deleted could not be read'
-    return (read.kind === 'there' ? read.value : []).map((entry) => ({
+    const entries = read.kind === 'there' ? read.value : []
+    const home = entries.every((one) => placed(one.from)) ? '' : await invoke<string>('spaces_root')
+    const whole = (from: string) => (placed(from) ? from : joinPath(home, from)).replace(/\\/g, '/')
+    return entries.map((entry) => ({
       id: `device:${entry.id}`,
       ref: entry.id,
       kind: kindOf(entry.kind),
       name: entry.name,
-      detail: placeOf(entry.from.replace(/\\/g, '/')),
+      detail: placeOf(whole(entry.from)),
       deletedAt: entry.trashedAt,
       purgeAt: entry.trashedAt + KEEP_FOR,
       source: 'device' as const,
-      from: entry.from.replace(/\\/g, '/'),
+      from: whole(entry.from),
       ...(entry.arrived === true ? { arrived: true } : {}),
     }))
   }
@@ -154,9 +157,7 @@ class Trash {
     return { items, next: after ?? null }
   }
   restorable(item: TrashItem): boolean {
-    if (item.from === undefined) return true
-    const at = whereFrom(item.from)
-    return at === null || canWriteAt(at)
+    return item.from === undefined || canWriteAt(item.from)
   }
   async restore(...items: TrashItem[]): Promise<boolean> {
     const { me } = account
@@ -235,20 +236,10 @@ async function goneFromAccount(items: readonly TrashItem[], me: SignIn): Promise
   }
 }
 account.forgetWithSession(() => trash.forgetAccount())
-const placed = (from: string) => from.startsWith('/') || /^[A-Za-z]:[\\/]/.test(from)
+const placed = (from: string) => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(from)
 function placeOf(from: string): string {
-  for (const space of workspace.spaces) {
-    const inner = within(space.root, placed(from) ? from : insideSpace(folderOf(space.root), from))
-    if (inner === '') return ''
-    if (inner !== null) return [space.name, folderOf(inner)].filter(Boolean).join(' / ')
-  }
-  return folderOf(from)
-}
-function whereFrom(from: string): string | null {
-  if (placed(from)) return from
-  for (const space of workspace.spaces) {
-    const path = insideSpace(folderOf(space.root), from)
-    if (samePath(path, space.root) || within(space.root, path) !== null) return path
-  }
-  return null
+  const space = spaceHolding(workspace.spaces, from)
+  const inner = space && within(space.root, from)
+  if (inner === '') return ''
+  return space && inner ? [space.name, folderOf(inner)].filter(Boolean).join(' / ') : folderOf(from)
 }

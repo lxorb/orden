@@ -1,51 +1,39 @@
+import { syncStore } from '@orden/contracts'
 import { shownPath } from '@orden/markdown/shown'
 import type { AgentAnswer } from '../../automation/src/api'
 import { workspace } from '../../workspace/src/api'
 import { buried } from '../../protect/src/api'
-import { folderOf, insideSpace, within } from '../../platform/src/api'
+import { folderOf, spaceHolding, within } from '../../platform/src/api'
 import type { TrashItem } from '../../trash/src/api'
 import type { Space } from '../../workspace/src/api'
 import { reachedByOthersIn } from '../../sharing/src/api'
 import { asked, type Call, done, need, Refused, reachable } from '../../agent-verbs/src/api'
 
-interface Where {
-  from: string
-  space: Space | null
+interface Place {
+  space: Space
+  at: string
 }
-function whereOf(call: Call, item: TrashItem): Where | null {
-  const spaces = reachable(call)
+function placeOf(item: TrashItem): Place | null {
+  const { from } = item
+  const space =
+    from === undefined
+      ? workspace.spaces.find((one) => syncStore()?.remoteIdFor(one.root) === (item.note?.spaceId ?? item.ref))
+      : spaceHolding(workspace.spaces, from)
+  if (!space) return null
+  return { space, at: (from === undefined ? item.note?.path : within(space.root, from)) ?? '' }
+}
+function whereOf(call: Call, item: TrashItem): { from: string; space: Space | null } | null {
   if (item.kind === 'space') {
     const agent = call.caller.agent
     return agent === null || agent.spaces === 'all' ? { from: '', space: null } : null
   }
-  if (item.source === 'account') {
-    const [name = '', ...folder] = item.detail.split(' / ')
-    const space = spaces.find((one) => one.name === name)
-    return space ? { from: [name, ...folder].join('/'), space } : null
-  }
-  for (const space of spaces) {
-    const inside = within(space.root, insideSpace(folderOf(space.root), item.detail))
-    if (inside !== null) return { from: inside ? `${space.name}/${inside}` : space.name, space }
-  }
-  return null
-}
-function spaceAt(item: TrashItem): string | null {
-  if (item.from !== undefined) return null
-  return item.kind === 'space' ? item.name : (item.detail.split(' / ')[0] ?? null)
-}
-function placeOf(item: TrashItem): { root: string; at: string } | null {
-  const named = spaceAt(item)
-  for (const space of workspace.spaces) {
-    if (item.from !== undefined) {
-      const at = within(space.root, insideSpace(folderOf(space.root), item.from))
-      if (at !== null) return { root: space.root, at }
-    } else if (named === space.name) return { root: space.root, at: item.note?.path ?? '' }
-  }
-  return null
+  const place = placeOf(item)
+  if (!place || !reachable(call).some((one) => one.id === place.space.id)) return null
+  return { from: [place.space.name, folderOf(place.at)].filter(Boolean).join('/'), space: place.space }
 }
 export async function nothingLockedWaits(item: TrashItem | null): Promise<void> {
   const place = item && placeOf(item)
-  const waits = (await buried()).waits(item?.ref ?? null, place?.root ?? null, place?.at ?? '')
+  const waits = (await buried()).waits(item?.ref ?? null, place?.space.root ?? null, place?.at ?? '')
   if (!waits) return
   throw new Refused(
     'protected',

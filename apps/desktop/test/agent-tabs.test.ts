@@ -1,7 +1,11 @@
+import { SpaceRoles } from './roles'
+import { memoryStorage } from './disk'
 import { type AgentHeard, providePort, runAgentVerb, settingsWindow, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from './disk'
 import { callerOf, type Caller } from '../src/lib/automation/src/api'
+vi.stubGlobal('localStorage', memoryStorage())
+const theirs = new SpaceRoles()
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 type Args = Record<string, unknown>
@@ -112,38 +116,37 @@ vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
   agentDocs: () => Promise.resolve({ notes: docs }),
 }))
-let readOnly = false
-let othersWrite = ''
-vi.mock('../src/lib/sharing/src/api', () => ({
-  isShared: () => false,
-  reachedByOthers: () => false,
-  reachedAs: () => null,
-  reachedByOthersIn: (root: string) => root === othersWrite,
-  canWriteAt: () => !readOnly,
-}))
 providePort('web.pages', { ...webPages(), addressOf: () => null })
 vi.mock('../src/lib/panes/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/panes/src/api')>()),
   views: { of: () => null },
 }))
 vi.mock('../src/lib/sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-vi.mock('../src/lib/link-index/src/api', () => ({ links: { noteSaved: () => undefined } }))
 vi.mock('../src/lib/modes/src/api', () => ({ modes: { pagesPaper: 'a4' }, choices: { page: undefined } }))
 const openDocument = vi.fn((_path: string) => Promise.reject(new Error('no PDF here')))
 vi.mock('../src/lib/pdf/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/pdf/src/api')>()),
   openDocument,
 }))
+const { canWriteAt } = await import('../src/lib/sharing/src/api')
 const gone = { kind: 'note', purgeAt: 9 }
 const trash = {
   error: null,
   items: [
-    { ...gone, id: 'device:1', ref: '1', name: 'Old.md', detail: 'Work/archive', deletedAt: 5, source: 'device' },
-    { ...gone, id: 'note:2', ref: '2', name: 'Diary.md', detail: 'Secret', deletedAt: 4, source: 'account' },
+    {
+      ...gone,
+      id: 'device:1',
+      ref: '1',
+      name: 'Old.md',
+      from: '/s/Work/archive/Old.md',
+      deletedAt: 5,
+      source: 'device',
+    },
+    { ...gone, id: 'note:2', ref: '2', name: 'Diary.md', deletedAt: 4, source: 'account' },
   ],
   load: () => Promise.resolve(),
   restore: vi.fn((_item: unknown) => Promise.resolve()),
-  restorable: () => !readOnly,
+  restorable: ({ from }: { from: string }) => canWriteAt(from),
 }
 vi.mock('../src/lib/trash/src/api', () => ({ trash }))
 const showPad = vi.fn()
@@ -276,8 +279,7 @@ beforeEach(() => {
   online = { ...LIVE }
   Object.assign(machine, { known: AWAKE, refused: null })
   signedIn = true
-  readOnly = false
-  othersWrite = ''
+  theirs.clear()
   workspace.activeTabId = 'n1'
   running.clear()
   rows = ['PS C:\\> git status', 'On branch main', '']
@@ -410,9 +412,9 @@ describe('a tab is', () => {
   })
   test('saved at a path under the ending of its kind, once, and never into a space shared to be read', async () => {
     const map = { tab: 'c1', path: 'boards/Map' }
-    readOnly = true
+    theirs.add('/s/Work')
     expect(await inTabs('save', map)).toMatchObject({ code: 'read_only' })
-    readOnly = false
+    theirs.clear()
     expect(await inTabs('save', { tab: 'n1', path: 'x' })).toMatchObject({ code: 'exists' })
     expect(workspace.save).not.toHaveBeenCalled()
     expect(await inTabs('save', map)).toMatchObject({ result: { path: 'boards/Map.canvas' } })
@@ -474,13 +476,13 @@ test('Recently deleted lists and puts back only what is in reach, what others ca
   expect(listed).toMatchObject({ result: [{ id: 'device:1', name: 'Old.md', from: 'Work/archive' }] })
   expect((listed as { result: unknown[] }).result).toHaveLength(1)
   expect(listed).not.toHaveProperty('untrusted')
-  othersWrite = '/s/Work'
+  theirs.share('/s/Work')
   expect(await deleted({ op: 'list' })).toMatchObject({ untrusted: 'shared space Work' })
   expect(await deleted({ op: 'restore', id: 'note:2' })).toMatchObject({ code: 'not_found' })
-  readOnly = true
+  theirs.add('/s/Work')
   expect(await deleted(one)).toMatchObject({ code: 'read_only' })
   expect(trash.restore).not.toHaveBeenCalled()
-  readOnly = false
+  theirs.clear()
   expect(await deleted(one)).toMatchObject({ result: { restored: true, from: 'Work/archive' } })
   expect(trash.restore).toHaveBeenCalledWith(trash.items[0])
 })
