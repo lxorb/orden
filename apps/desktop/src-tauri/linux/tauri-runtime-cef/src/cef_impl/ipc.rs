@@ -108,6 +108,10 @@ fn install_ipc_post_message(context: Option<&mut V8Context>) {
   window.set_value_bykey(Some(&CefString::from("ipc")), Some(&mut ipc), attributes);
 }
 
+fn has_the_channel(address: &str) -> bool {
+  origin_of(address).as_deref() == Some("http://tauri.localhost")
+}
+
 wrap_render_process_handler! {
   pub struct TauriRenderProcessHandler;
 
@@ -118,8 +122,7 @@ wrap_render_process_handler! {
       frame: Option<&mut Frame>,
       context: Option<&mut V8Context>,
     ) {
-      let origin = frame.and_then(|frame| origin_of(&CefString::from(&frame.url()).to_string()));
-      if origin.as_deref() == Some("http://tauri.localhost") {
+      if frame.is_some_and(|frame| has_the_channel(&CefString::from(&frame.url()).to_string())) {
         install_ipc_post_message(context);
       }
     }
@@ -170,4 +173,29 @@ pub(crate) fn on_process_message_received<T: UserEvent>(
     );
   }
   1
+}
+
+#[cfg(test)]
+mod tests {
+  use super::has_the_channel;
+
+  #[test]
+  fn only_the_app_s_own_origin_is_given_the_channel() {
+    assert!(has_the_channel("http://tauri.localhost/quick-add.html?x=1#y"));
+    for other in [
+      "http://tauri.localhost.evil.example/",
+      "http://evil.example/?u=http://tauri.localhost/",
+      "http://tauri.localhost:8080/",
+      "https://tauri.localhost/",
+      "http://ipc.localhost/",
+      "http://localhost:1420/",
+      "about:blank",
+      "data:text/html,<p>x",
+      "chrome-extension://abcdefghijklmnop/popup.html",
+      "file:///tmp/a.html",
+      "",
+    ] {
+      assert!(!has_the_channel(other), "{other}");
+    }
+  }
 }
