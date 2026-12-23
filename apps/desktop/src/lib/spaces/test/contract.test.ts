@@ -8,7 +8,7 @@ import { chatsUnreadBesides, chatsUnreadIn, SpaceBadge, spaceMenu } from '../src
 const SPACE = { id: 's', name: 'Notes', root: '/s' }
 describe('the spaces', () => {
   test('offer to delete a space of one’s own and leave its name and icon to its settings', () => {
-    const labels = spaceMenu(SPACE).flatMap((one) => (one && 'label' in one ? [one.label] : []))
+    const labels = spaceMenu(SPACE, () => undefined).flatMap((one) => (one && 'label' in one ? [one.label] : []))
     expect(labels).toContain('Settings')
     expect(labels).not.toContain('Rename')
     expect(labels).not.toContain('Choose an icon')
@@ -16,7 +16,7 @@ describe('the spaces', () => {
     expect(labels).not.toContain('Leave space')
   })
   test('share and publish no space from its menu: a space is shared from its settings, notes from their header', () => {
-    const labels = spaceMenu(SPACE).flatMap((one) => (one && 'label' in one ? [one.label] : []))
+    const labels = spaceMenu(SPACE, () => undefined).flatMap((one) => (one && 'label' in one ? [one.label] : []))
     expect(labels).not.toContain('Share')
     expect(labels).not.toContain('Publish')
   })

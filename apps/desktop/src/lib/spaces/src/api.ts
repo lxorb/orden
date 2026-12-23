@@ -80,26 +80,23 @@ async function nudgeSpace(space: Space, by: -1 | 1) {
   if (!next) return
   await (by === -1 ? moveSpace(space.id, next.id) : moveSpace(next.id, space.id))
 }
-export function spaceMenu(space: Space, leave?: () => void): MenuEntry[] {
+export function spaceMenu(space: Space, leave: () => void): MenuEntry[] {
   const theirs = roleOf(space.root) !== 'owner'
+  const after = (run: () => unknown) => () => {
+    leave()
+    void run()
+  }
   return trim([
-    {
-      label: 'Settings',
-      icon: Settings,
-      run: () => {
-        leave?.()
-        settingsWindow().show('space', space.root)
-      },
-    },
+    { label: 'Settings', icon: Settings, run: after(() => settingsWindow().show('space', space.root)) },
     ...(canTrustAgain(space)
-      ? [{ label: 'Trust this space again', icon: ShieldCheck, run: () => void trustAgain(space) }]
+      ? [{ label: 'Trust this space again', icon: ShieldCheck, run: after(() => trustAgain(space)) }]
       : []),
     ...(theirs || isShared(space.root)
       ? [
           {
             label: 'Nickname',
             icon: UserPen,
-            run: () => void import('../../accounts-ui/src/api').then((one) => one.nameHere(space)),
+            run: after(() => import('../../accounts-ui/src/api').then((one) => one.nameHere(space))),
           },
         ]
       : []),
@@ -112,7 +109,7 @@ export function spaceMenu(space: Space, leave?: () => void): MenuEntry[] {
           {
             label: 'Archive',
             icon: Archive,
-            run: () => void spaceArchiving().then((one) => one.archiveSpace(space)),
+            run: after(() => spaceArchiving().then((one) => one.archiveSpace(space))),
           },
         ]
       : []),
@@ -120,7 +117,7 @@ export function spaceMenu(space: Space, leave?: () => void): MenuEntry[] {
       label: theirs ? 'Leave space' : 'Delete space',
       icon: theirs ? LogOut : Trash2,
       danger: true,
-      run: () => void deleteSpace(space),
+      run: after(() => deleteSpace(space)),
     },
   ])
 }
