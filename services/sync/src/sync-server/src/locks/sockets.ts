@@ -1,5 +1,6 @@
 import { HOLD_GRACE, HOLD_QUIET } from '@orden/online/wire'
 import { note } from '../failed'
+import { amended } from '../objects'
 import { claimed, type Hold, holdKey, holdOf, standing } from './holding'
 
 const OPEN = 1
@@ -69,11 +70,11 @@ export class SocketLock<V extends Holder> {
       )
       await this.host.ctx.storage.put(key, hold)
       if (!granted) {
-        this.park(socket, viewer, hold, viewer.lost === true)
+        this.park(socket, hold, viewer.lost === true)
         this.freeLater(viewer.session, hold)
         return false
       }
-      socket.serializeAttachment({ ...viewer, parked: false, lost: false })
+      this.marked(socket, false, false)
       this.handed(viewer.session, hold, socket)
       return true
     })
@@ -84,17 +85,20 @@ export class SocketLock<V extends Holder> {
       if (other === except || !viewer || !this.host.drives(viewer)) continue
       if (viewer.device === hold.device) {
         if (viewer.parked) {
-          other.serializeAttachment({ ...viewer, parked: false, lost: false })
+          this.marked(other, false, false)
           this.host.say(other, { t: 'hold' })
         }
         continue
       }
-      this.park(other, viewer, hold, viewer.parked ? viewer.lost === true : true)
+      this.park(other, hold, viewer.parked ? viewer.lost === true : true)
     }
     this.host.handed?.(session)
   }
-  private park(socket: WebSocket, viewer: V, hold: Hold, lost: boolean): void {
-    socket.serializeAttachment({ ...viewer, parked: true, lost })
+  private marked(socket: WebSocket, parked: boolean, lost: boolean): void {
+    amended<Holder>(socket, (one) => this.host.viewerOf(one), { parked, lost })
+  }
+  private park(socket: WebSocket, hold: Hold, lost: boolean): void {
+    this.marked(socket, true, lost)
     this.host.parked?.(socket)
     this.host.say(socket, { t: 'held', by: hold.name, since: hold.since, taken: lost })
   }
@@ -102,7 +106,7 @@ export class SocketLock<V extends Holder> {
     return this.inTurn(async () => {
       const viewer = this.host.viewerOf(socket)
       if (!viewer || !this.host.drives(viewer)) return
-      socket.serializeAttachment({ ...viewer, parked: true, lost: false })
+      this.marked(socket, true, false)
       const key = holdKey(viewer.session)
       const hold = holdOf(await this.host.ctx.storage.get(key))
       if (hold?.device !== viewer.device || this.present(viewer.session, hold.device, socket)) return
