@@ -1,4 +1,4 @@
-import { chosenWords, joinedWords, secureRandom, type Random, type WordsRule } from './generate'
+import { memorablePassword, type WordsRule } from './generate'
 
 export interface UsernameRule extends WordsRule {
   leet: boolean
@@ -14,8 +14,7 @@ const LEET: Record<string, string> = { a: '4', e: '3', i: '1', o: '0', s: '5', t
 function leetOf(text: string): string {
   return text.replace(/[aeiost]/gi, (letter) => LEET[letter.toLowerCase()] ?? letter)
 }
-export function username(rule: UsernameRule, words: readonly string[], random: Random = secureRandom): string {
-  const plain = words.filter((one) => /^[a-z]+$/i.test(one))
-  const joined = joinedWords(chosenWords(rule, plain, random), rule.separator, random)
+export function username(rule: UsernameRule, words: readonly string[]): string {
+  const joined = memorablePassword(rule, words)
   return rule.leet ? leetOf(joined) : joined
 }

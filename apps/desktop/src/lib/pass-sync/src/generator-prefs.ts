@@ -1,16 +1,19 @@
-import type { MemorableRule, RandomRule, Separator } from '@orden/pass/generate'
 import {
   DEFAULT_MEMORABLE,
   DEFAULT_RANDOM,
   MEMORABLE_WORDS,
   memorablePassword,
+  type MemorableRule,
   RANDOM_LENGTH,
   randomPassword,
+  type RandomRule,
   SEPARATORS,
+  type WordsRule,
 } from '@orden/pass/generate'
+import { recordIn, type Fields } from '@orden/pass/shape'
 import { DEFAULT_USERNAME, username, type UsernameRule } from '@orden/pass/username'
 import { WORDS } from '@orden/pass/words'
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { keepJson, stored } from '../../platform/src/api'
 
 export const MODES = ['random', 'memorable', 'username'] as const
 export type GeneratorMode = (typeof MODES)[number]
@@ -21,11 +24,8 @@ export interface GeneratorPrefs {
   username: UsernameRule
 }
 const KEY = 'orden:pass-generator'
-const DEFAULT_PREFS: GeneratorPrefs = {
-  mode: 'random',
-  random: DEFAULT_RANDOM,
-  memorable: DEFAULT_MEMORABLE,
-  username: DEFAULT_USERNAME,
+function fieldsOf(value: unknown): Fields {
+  return recordIn(value) ?? {}
 }
 function flag(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback
@@ -35,11 +35,7 @@ function count(value: unknown, range: { min: number; max: number }, fallback: nu
     ? value
     : fallback
 }
-function separatorIn<T extends Separator | 'none'>(value: unknown, fallback: T): Separator | T {
-  return SEPARATORS.find((one) => one === value) ?? fallback
-}
-function randomIn(value: unknown): RandomRule {
-  const raw = isRecord(value) ? value : {}
+function randomIn(raw: Fields): RandomRule {
   return {
     length: count(raw.length, RANDOM_LENGTH, DEFAULT_RANDOM.length),
     upper: flag(raw.upper, DEFAULT_RANDOM.upper),
@@ -47,36 +43,23 @@ function randomIn(value: unknown): RandomRule {
     symbols: flag(raw.symbols, DEFAULT_RANDOM.symbols),
   }
 }
-function memorableIn(value: unknown): MemorableRule {
-  const raw = isRecord(value) ? value : {}
+function wordsIn<T extends WordsRule>(raw: Fields, standard: T) {
   return {
-    words: count(raw.words, MEMORABLE_WORDS, DEFAULT_MEMORABLE.words),
-    separator: separatorIn(raw.separator, DEFAULT_MEMORABLE.separator),
-    capitalize: flag(raw.capitalize, DEFAULT_MEMORABLE.capitalize),
-    numbers: flag(raw.numbers, DEFAULT_MEMORABLE.numbers),
-  }
-}
-function usernameIn(value: unknown): UsernameRule {
-  const raw = isRecord(value) ? value : {}
-  return {
-    words: count(raw.words, MEMORABLE_WORDS, DEFAULT_USERNAME.words),
-    separator: raw.separator === 'none' ? 'none' : separatorIn(raw.separator, DEFAULT_USERNAME.separator),
-    capitalize: flag(raw.capitalize, DEFAULT_USERNAME.capitalize),
-    numbers: flag(raw.numbers, DEFAULT_USERNAME.numbers),
-    leet: flag(raw.leet, DEFAULT_USERNAME.leet),
-  }
-}
-function prefsIn(value: unknown): GeneratorPrefs {
-  const raw = isRecord(value) ? value : {}
-  return {
-    mode: MODES.find((one) => one === raw.mode) ?? DEFAULT_PREFS.mode,
-    random: randomIn(raw.random),
-    memorable: memorableIn(raw.memorable),
-    username: usernameIn(raw.username),
+    words: count(raw.words, MEMORABLE_WORDS, standard.words),
+    separator: SEPARATORS.find((one) => one === raw.separator) ?? (standard.separator as T['separator']),
+    capitalize: flag(raw.capitalize, standard.capitalize),
+    numbers: flag(raw.numbers, standard.numbers),
   }
 }
 export function readPrefs(): GeneratorPrefs {
-  return prefsIn(stored(KEY))
+  const raw = fieldsOf(stored(KEY))
+  const username = fieldsOf(raw.username)
+  return {
+    mode: MODES.find((one) => one === raw.mode) ?? 'random',
+    random: randomIn(fieldsOf(raw.random)),
+    memorable: wordsIn(fieldsOf(raw.memorable), DEFAULT_MEMORABLE),
+    username: { ...wordsIn(username, DEFAULT_USERNAME), leet: flag(username.leet, DEFAULT_USERNAME.leet) },
+  }
 }
 export function keepPrefs(prefs: GeneratorPrefs): void {
   keepJson(KEY, prefs)
