@@ -166,6 +166,21 @@ describe('Pass on two devices of one account', () => {
     expect(await synced(b)).toBe('synced')
     expect(content(b, id)).toMatchObject({ password: 'two', note: 'from a' })
   })
+  test('sends a merged item in the same exchange although the account has no room for another one', async () => {
+    const { a, b, id } = await twoDevices()
+    await b.change(id, (one) => ({ ...one, content: { ...one.content, note: 'from b' } }))
+    expect(await synced(b)).toBe('synced')
+    await a.change(id, (one) => ({ ...one, content: { ...one.content, password: 'two' } as Login }))
+    const big = await a.create(a.vaultNamed('Personal').id, login('Big'))
+    const full = (request: Request) =>
+      request.method === 'PUT' && request.url.endsWith(big)
+        ? Promise.resolve(Response.json({ error: 'out of space' }, { status: 507 }))
+        : worker(request)
+    expect(await synced(a, full)).toBe('unsent')
+    expect(a.pending()).toEqual([expect.objectContaining({ id: big })])
+    expect(await synced(b)).toBe('synced')
+    expect(content(b, id)).toMatchObject({ password: 'two', note: 'from b' })
+  })
   test('gives one field to the newer edit and keeps the other as a version', async () => {
     const { a, b, id } = await twoDevices()
     await b.change(id, (one) => ({
