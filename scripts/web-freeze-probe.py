@@ -308,7 +308,6 @@ def main() -> int:
         default="so.orden.Orden.probe",
         help="the identifier the exe was built with, which says where its files are",
     )
-    parsed.add_argument("--keep", action="store_true", help="leave the app and the space behind")
     parsed.add_argument("--shots", default="", help="where to put the two photographs")
     args = parsed.parse_args()
     if sys.platform != "win32":
@@ -411,10 +410,9 @@ def main() -> int:
     print(f"  the app's own log holds {len(wrong)} error lines")
     for one in wrong[-8:]:
         print(f"    {one}")
-    if not args.keep:
-        app.kill()
-        app.wait(timeout=10)
-        shutil.rmtree(space, ignore_errors=True)
+    app.kill()
+    app.wait(timeout=10)
+    shutil.rmtree(space, ignore_errors=True)
     httpd.shutdown()
     if dead(launch):
         print("\nthe window's pump had stopped before a web tab was even opened")

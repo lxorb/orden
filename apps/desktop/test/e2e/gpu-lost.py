@@ -167,6 +167,7 @@ def drive(play) -> None:
     for view in (ink, crowd, card, notebook, embedded, graph, midstroke):
         browser = DRIVE.browser(play, args=list(CARD))
         page = DRIVE.page(browser, viewport={"width": 1440, "height": 960}, device_scale_factor=2)
+        page.add_init_script("localStorage.setItem('orden:pens', '{\"straighten\":false}')")
         DRIVE.open(page)
         wait_for(page, "typeof window.ordenApp.tasks === 'function'", "the app's handles")
         root = page.evaluate("() => window.ordenApp.workspace.activeSpace.root.replace(/\\/+$/, '')")

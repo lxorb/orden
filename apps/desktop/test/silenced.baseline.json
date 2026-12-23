@@ -336,7 +336,6 @@
   "apps/desktop/test/e2e/harness.py": 13,
   "apps/desktop/test/e2e/icons-synced.py": 1,
   "apps/desktop/test/e2e/launch.py": 2,
-  "apps/desktop/test/e2e/layers.py": 1,
   "apps/desktop/test/e2e/layout-sweep.py": 6,
   "apps/desktop/test/e2e/move-to-space.py": 1,
   "apps/desktop/test/e2e/notes-app.py": 3,

@@ -1,4 +1,5 @@
 from __future__ import annotations
+import atexit
 import ctypes
 import json
 import os
@@ -11,7 +12,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Any
-from fresh_app import spaces_folder
+from fresh_app import ended, spaces_folder
 
 PROBE_VERSION = "99.0.0"
 WM_CLOSE = 0x0010
@@ -176,6 +177,7 @@ def run_probe(
         stdout=subprocess.PIPE if piped else output,
         stderr=output if errors is None else errors,
     )
+    atexit.register(ended, app)
     threading.Thread(target=_watch, args=(app,), name="off-screen watch", daemon=True).start()
     return app
 def without_error_boxes() -> None:

@@ -1,5 +1,6 @@
 import base64
 import json
+import re
 import struct
 import zlib
 from playwright.sync_api import Browser, Page
@@ -231,9 +232,9 @@ def fresh(
     return page
 def palette(page: Page, words: str) -> None:
     page.keyboard.press("Control+o")
-    page.wait_for_timeout(350)
-    page.keyboard.type(f"> {words}")
-    page.wait_for_timeout(450)
+    field = page.locator(".palette input:focus")
+    field.wait_for()
+    field.fill(f"> {words}")
 def rows(page: Page) -> list[dict]:
     return page.evaluate(
         """() => [...document.querySelectorAll('.palette .orden-row')].map((one) => ({
@@ -295,7 +296,8 @@ def shared_at_a_cold_start(page: Page) -> str:
     for wanted in ("source: https://example.test/a/plan", "date: 20"):
         if wanted not in doc:
             wrong(f"the note does not say {wanted!r}: {doc!r}")
-    if "![](assets/shot.png)" not in doc:
+    picture = re.search(r"!\[\]\((assets/[^)]+\.png)\)", doc)
+    if not picture:
         wrong(f"the picture is not drawn in the note: {doc!r}")
     done = page.evaluate("() => window.__android.said.done")
     if done != 1:
@@ -322,8 +324,8 @@ def shared_at_a_cold_start(page: Page) -> str:
     shot(page, "03-shared-at-a-cold-start")
     if not drawn:
         wrong("the shared picture is not in the note at all")
-    else:
-        beside = page.evaluate(HELD, page.evaluate("() => window.ordenApp.workspace.active.path.replace(/[^/]+$/, 'assets/shot.png')"))
+    elif picture:
+        beside = page.evaluate(HELD, page.evaluate("(name) => window.ordenApp.workspace.active.path.replace(/[^/]+$/, name)", picture[1]))
         if not drawn["src"].startswith("blob:") or drawn["src"] != beside:
             wrong(f"the picture is not beside the note: {drawn['src']}")
         if not drawn["complete"] or drawn["width"] < 1:

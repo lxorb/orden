@@ -2,7 +2,7 @@ import http.server
 import json
 from typing import Any
 from playwright.sync_api import Browser, Page
-from harness import Drive
+from harness import ROOT, Drive
 
 DRIVE = Drive(__file__, dev=True)
 say, wrong, wait_for = DRIVE.say, DRIVE.wrong, DRIVE.wait_for
@@ -48,14 +48,19 @@ SETUP = """(base) => {
   ai.update(made.id, { name: 'Fake', baseUrl: base, model: 'fake-small' })
   ai.setDefault(made.id)
 }"""
-TOOLS = """async () => {
-  const [{ crateTools, outputIn }, { askReader }, { callerOf }, { agentOf }, { asking }] = await Promise.all([
+CONTRACTS = f"/@fs/{(ROOT / 'packages/contracts/src/api.ts').as_posix().lstrip('/')}"
+TABLE = json.loads((ROOT / "apps/desktop/src-tauri/crates/ai/src/mcp/tools.json").read_text(encoding="utf-8"))
+TOOLS = """async ([contracts, table]) => {
+  const [{ needPort, providePort }, { crateTools, outputIn }, { askReader }, { callerOf }, { agentOf }, { asking }] = await Promise.all([
+    import(contracts),
     import('/src/lib/ai-chat/src/chat/tools.ts'),
     import('/src/lib/agent-host/src/ask.ts'),
     import('/src/lib/automation/src/caller.ts'),
     import('/src/lib/ai-chat/src/review/changes.ts'),
     import('/src/lib/agents/src/ui/asking.svelte.ts'),
   ])
+  const { invoke } = needPort('backend.web')
+  providePort('backend.web', { invoke: async (command, args) => (command === 'ai_tool_table' ? table : invoke(command, args)) })
   const call = crateTools.call
   const tool = (name) => ({ name, description: name, inputSchema: { type: 'object' } })
   crateTools.list = async () => ({ instructions: '', tools: [tool('ask_reader'), tool('run_agent')] })
@@ -81,7 +86,7 @@ def ready(page: Page, origin: str | None) -> None:
     page.keyboard.press("Control+Shift+A")
     page.wait_for_selector(FIELD)
     page.wait_for_function("typeof window.ordenApp?.aiChats === 'function'")
-    page.evaluate(TOOLS)
+    page.evaluate(TOOLS, [CONTRACTS, TABLE])
 def shot(page: Page, name: str) -> None:
     page.wait_for_timeout(400)
     DRIVE.shot(page, name, clip=page.locator(".ask").bounding_box())

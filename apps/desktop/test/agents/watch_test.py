@@ -172,6 +172,7 @@ class TheSystemsBoxes(unittest.TestCase):
             mock.patch.object(probe_app, "without_error_boxes", lambda: said.append("mode")),
             mock.patch.object(probe_app, "_started_bare", lambda argv, **how: said.append("start") or FakeApp(0)),
             mock.patch.object(probe_app.threading, "Thread"),
+            mock.patch.object(probe_app.atexit, "register"),
         ):
             probe_app.run_probe(pathlib.Path("orden.exe"), env={"ORDEN_SPACES_DIR": "x"})
         self.assertEqual(said, ["mode", "start"])
