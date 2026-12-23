@@ -2,6 +2,7 @@ import { isIcon, LONGEST_PICTURE_ICON } from '@orden/sync-core'
 import { Hono } from 'hono'
 import {
   among,
+  type App,
   type Env,
   laterOf,
   now,
@@ -10,7 +11,6 @@ import {
   releaseDomain,
   type Role,
   type Space,
-  type Variables,
   type Whoever,
 } from '../../../sync-server/src/api'
 import { spaceEnded } from '../rooms'
@@ -45,7 +45,7 @@ const ID_LIMIT = 64
 const NOT_AN_ICON = 'that is not an icon: an icon name, an emoji, or a small PNG picture'
 const NOT_A_TINT = 'that is not a colour an icon is drawn in'
 const MOST_IN_ORDER = 500
-export const spaces = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const spaces = new Hono<App>()
 const REACHABLE = `select sp.*,
     case when sp.user_id = ?1 then 'owner' else m.role end as role,
     coalesce(m.admin, 0) as admin

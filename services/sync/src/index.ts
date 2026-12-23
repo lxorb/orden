@@ -33,8 +33,8 @@ import {
   storageOf,
   steadyEnv,
   SAID,
+  type App,
   type Env,
-  type Variables,
   type Whoever,
 } from './sync-server/src/api'
 import {
@@ -111,7 +111,7 @@ import {
   expireClients,
 } from './sync-server-chats/src/api'
 import { openLink, pass, sweepPassLinks, servePassLink } from './sync-server-pass/src/api'
-const app = new Hono<{ Bindings: Env; Variables: Variables }>()
+const app = new Hono<App>()
 app.onError(failed)
 const ACCOUNT_ONLY = /^\/(?:v1|v2|oauth|\.well-known|mcp|rooms)(?:\/|$)/
 app.use('*', async (context, next) => {
@@ -169,7 +169,7 @@ app.use('/.well-known/*', anyOrigin)
 app.route('/.well-known', oauthMetadata)
 app.use('/oauth/*', anyOrigin)
 app.route('/oauth', oauth)
-const guard: MiddlewareHandler<{ Bindings: Env; Variables: Variables }> = async (context, next) => {
+const guard: MiddlewareHandler<App> = async (context, next) => {
   const header = context.req.header('authorization')
   const who: Asking | null = (await requireWhoever(context.env, header)) ?? (await asProgram(context.env, header))
   if (!who) return context.json({ error: SIGN_IN }, 401)

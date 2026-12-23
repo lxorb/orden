@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import {
+  type App,
   type Env,
   equals,
   escape,
@@ -13,7 +14,6 @@ import {
   readBody,
   sha256,
   TRY_IN_AN_HOUR,
-  type Variables,
   within,
 } from '../../sync-server/src/api'
 import { requireWhoever } from '../../sync-server-accounts/src/api'
@@ -23,7 +23,7 @@ import { reportPage } from './feedback-page'
 
 const MOST = { text: 10_000, version: 64, platform: 120, log: 64 * 1024 } as const
 const EMPTY = 'say what happened'
-export const feedback = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const feedback = new Hono<App>()
 feedback.post('/', async (context) => {
   const body = await readBody(context)
   const text = body.text('text', MOST.text)?.trim() ?? ''

@@ -1,13 +1,12 @@
 import { Hono } from 'hono'
 import {
   bytesAtMost,
-  type Env,
+  type App,
   fromBase64,
   NOT_AN_OBJECT,
   objectBody,
   privateHost,
   sha256,
-  type Variables,
 } from '../../sync-server/src/api'
 
 export const MOST_SITES = 300
@@ -26,7 +25,7 @@ const TYPES = new Set([
   'image/avif',
 ])
 const DATA = /^data:(image\/[a-z0-9.+-]+)(;base64)?,(.*)$/is
-export const siteIcons = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const siteIcons = new Hono<App>()
 interface Row {
   site: string
   label: string

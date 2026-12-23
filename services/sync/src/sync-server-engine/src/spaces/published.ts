@@ -4,6 +4,7 @@ import {
   type Camera,
   cameraIn,
   cameraOf,
+  type App,
   type Env,
   hooks,
   isObject,
@@ -14,7 +15,6 @@ import {
   sharesAloneAt,
   shutFor,
   siteOrigin,
-  type Variables,
   type Whoever,
 } from '../../../sync-server/src/api'
 import { byOf, keepDone } from '../activity'
@@ -107,7 +107,7 @@ function viewOf(path: string, sent: unknown, held: Camera | null): Camera | null
   if (sent === null) return null
   return cameraOf(sent) ?? undefined
 }
-export const published = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const published = new Hono<App>()
 published.get('/:id/publish/:note', atLeast('read'), async (context) => {
   const space = spaceOf(context)
   const note = await noteIn(context.env, space.id, context.req.param('note'))

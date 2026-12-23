@@ -1,13 +1,12 @@
 import { type Context, Hono } from 'hono'
 import {
   byteLength,
-  type Env,
+  type App,
   isObject,
   NOT_AN_OBJECT,
   now,
   objectBody,
   type Reached,
-  type Variables,
 } from '../../../sync-server/src/api'
 import { byOf, type Done, keepDone } from '../activity'
 import {
@@ -33,7 +32,7 @@ import {
 } from './columns'
 import { atLeast, spaceOf } from './space'
 
-type Asked = Context<{ Bindings: Env; Variables: Variables }>
+type Asked = Context<App>
 function wrongMap(sent: unknown, called: string, most: number, tooMany: string): string | null {
   if (!isObject(sent)) return `${called} must be a map`
   return Object.keys(sent).length > most ? tooMany : null
@@ -52,7 +51,7 @@ function wrongList(sent: unknown): string | null {
   if (!Array.isArray(sent)) return 'excluded must be a list'
   return sent.length > MOST_EXCLUDED ? `a space leaves out at most ${MOST_EXCLUDED} paths` : null
 }
-export const setup = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const setup = new Hono<App>()
 function column<T>(
   name: 'archived' | 'arranged' | 'excluded' | 'graph',
   wrong: (sent: unknown) => string | null,

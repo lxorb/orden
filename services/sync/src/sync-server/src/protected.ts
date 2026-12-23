@@ -3,7 +3,7 @@ import { isObject, objectBody, objectIn } from './body'
 import { byteLength } from './crypto'
 import { NOT_AN_OBJECT } from './refused'
 import { LONGEST_PATH, lockable } from './paths'
-import type { Env, Variables, Whoever } from './types'
+import type { App, Env, Whoever } from './types'
 
 type Way = 'password' | 'device'
 interface Password {
@@ -160,7 +160,7 @@ function mergedWays(
   }
   return waysOf(out)
 }
-export const protectedRoutes = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const protectedRoutes = new Hono<App>()
 protectedRoutes.get('/', async (context) => {
   return context.json(await protectedFor(context.env, context.get('user').id))
 })

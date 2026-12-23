@@ -1,12 +1,12 @@
 import { Hono } from 'hono'
 import {
+  type App,
   type Env,
   NO_SUCH_NOTE,
   newId,
   now,
   objectBody,
   objectIn,
-  type Variables,
   versionPerson,
   type Whoever,
 } from '../../sync-server/src/api'
@@ -144,7 +144,7 @@ function count(value: string | undefined, fallback: number, most: number): numbe
   const asked = Math.floor(Number(value))
   return Number.isFinite(asked) && asked >= 1 ? Math.min(asked, most) : fallback
 }
-export const activity = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const activity = new Hono<App>()
 activity.get('/notes/:id/activity', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
   if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)

@@ -1,6 +1,7 @@
 import { DIAGRAM_SCHEMES, diagramKey } from '@orden/markdown/diagrams'
 import { Hono } from 'hono'
 import {
+  type App,
   type Env,
   hooks,
   isHash,
@@ -44,7 +45,7 @@ const STILL_READING = 'that file may still be in a note - try again tomorrow'
 function typeOf(header: string): string {
   return (header.split(';')[0] ?? '').trim().toLowerCase()
 }
-export const blobs = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const blobs = new Hono<App>()
 blobs.put('/:hash', async (context) => {
   const user = context.get('user')
   const hash = context.req.param('hash').toLowerCase()

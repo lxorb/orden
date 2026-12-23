@@ -1,12 +1,11 @@
 import { Hono } from 'hono'
-import { type Env, objectIn, type Variables } from '../../../sync-server/src/api'
+import { A_DAY, type App, type Env, objectIn } from '../../../sync-server/src/api'
 import { atLeast, spaceOf } from './space'
 
 const MOST_SHOWN = 500
 const MOST_ANSWERS = 5000
 const MOST_ANSWER_BYTES = 10 * 1024 * 1024
 const KEPT_DAYS = 180
-const A_DAY = 24 * 60 * 60 * 1000
 const FORMULA = /^[=+\-@\t\r]/
 export function sweepAnswers(env: Env, at: number): Promise<unknown> {
   return env.DB.prepare('delete from form_answers where at < ?')
@@ -50,7 +49,7 @@ export function asCsv(rows: readonly Pick<Answer, 'at' | 'path' | 'answers'>[]):
   ]
   return lines.map((line) => `${line.map(cell).join(',')}\n`).join('')
 }
-export const answers = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const answers = new Hono<App>()
 answers.get('/:id/answers', atLeast('owner'), async (context) => {
   const space = spaceOf(context)
   const shown = await answersOf(context.env, space.id)

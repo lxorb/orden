@@ -1,20 +1,11 @@
 import { Hono } from 'hono'
-import {
-  readBody,
-  within,
-  forgetKey,
-  keyFor,
-  mayStore,
-  setKey,
-  type Env,
-  type Variables,
-} from '../../../sync-server/src/api'
+import { readBody, within, forgetKey, keyFor, mayStore, setKey, type App } from '../../../sync-server/src/api'
 import { heard, PIECE_SECONDS, shortEnough } from './heard'
 
 const MOST_WAV = 4 * 1024 * 1024
 const MOST_KEY = 200
 const MOST_LIKE = 300
-export const ask = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const ask = new Hono<App>()
 ask.put('/key', async (context) => {
   const user = context.get('user')
   const body = await readBody(context)

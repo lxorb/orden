@@ -1,11 +1,10 @@
 import { EVENTS_A_MINUTE } from '@orden/chats/limits'
-import { now } from './crypto'
+import { A_DAY, now } from './crypto'
 import { TRY_IN_AN_HOUR } from './refused'
 import type { Env } from './types'
 
 const A_MINUTE = 60 * 1000
 const AN_HOUR = 60 * A_MINUTE
-const A_DAY = 24 * AN_HOUR
 const ONLY_ONCE = 10 * 365 * A_DAY
 const LIMITS = {
   register: [20, AN_HOUR],

@@ -1,15 +1,7 @@
 import { Hono } from 'hono'
 import * as Y from 'yjs'
 import { MOST_PAD_BYTES, padBase64, padBytes, padTradeOf, padWire } from '@orden/sync-core'
-import {
-  type Env,
-  NOT_AN_OBJECT,
-  now,
-  objectBody,
-  TOO_MANY_CHANGES,
-  type Variables,
-  within,
-} from '../../sync-server/src/api'
+import { type App, type Env, NOT_AN_OBJECT, now, objectBody, TOO_MANY_CHANGES, within } from '../../sync-server/src/api'
 import { deviceOf } from './sync2/device'
 
 const NOT_A_PAD_CHANGE = 'that is not a change to the scratchpad'
@@ -69,7 +61,7 @@ async function kept(env: Env, userId: string, by: string, was: Held, fresh: Uint
     env.DB.prepare('delete from pad_updates where user_id = ? and seq <= ?').bind(userId, was.last),
   ])
 }
-export const pad = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const pad = new Hono<App>()
 pad.post('/', async (context) => {
   const body = await objectBody(context)
   if (!body) return context.json({ error: NOT_AN_OBJECT }, 400)

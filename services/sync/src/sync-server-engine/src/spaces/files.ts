@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import {
   among,
-  type Env,
+  type App,
   isHash,
   isObject,
   listIn,
@@ -10,7 +10,6 @@ import {
   objectBody,
   type SpaceFile,
   staysInside,
-  type Variables,
 } from '../../../sync-server/src/api'
 import { fits, writeColumn } from './columns'
 import { atLeast, spaceOf } from './space'
@@ -36,7 +35,7 @@ export function readSpaceFiles(raw: string): SpaceFile[] {
     .map(plain)
     .slice(0, MOST)
 }
-export const spaceFiles = new Hono<{ Bindings: Env; Variables: Variables }>()
+export const spaceFiles = new Hono<App>()
 spaceFiles.put('/:id/files', atLeast('write'), async (context) => {
   const who = context.get('who')
   const space = spaceOf(context)

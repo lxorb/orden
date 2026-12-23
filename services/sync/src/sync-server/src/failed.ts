@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import type { Env, Variables } from './types'
+import type { App } from './types'
 
 const SAID_LIMIT = 300
 function withoutAddresses(said: string): string {
@@ -21,7 +21,7 @@ export function note(at: string, error: unknown, id: string | null): void {
     }),
   )
 }
-export function failed(error: Error, context: Context<{ Bindings: Env; Variables: Variables }>): Response {
+export function failed(error: Error, context: Context<App>): Response {
   if (error instanceof HTTPException) return error.getResponse()
   const id = context.req.header('cf-ray') ?? null
   note(`${context.req.method} ${new URL(context.req.url).pathname}`, error, id)

@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import {
   among,
+  type App,
   type Env,
   newId,
   NO_SUCH_SPACE,
@@ -10,7 +11,6 @@ import {
   readSite,
   type Role,
   type Space,
-  type Variables,
   type Whoever,
   heldUnder,
   inFolderOf,
@@ -136,10 +136,7 @@ export async function reachedItem(
   if (!row || !isRole(row.role)) return null
   return { ...row, role: row.role, manages: false }
 }
-function gate(
-  param: string,
-  refused: (space: Reached) => string | null,
-): MiddlewareHandler<{ Bindings: Env; Variables: Variables }> {
+function gate(param: string, refused: (space: Reached) => string | null): MiddlewareHandler<App> {
   return async (context, next) => {
     const space = await reachedSpace(context.env, context.get('who'), context.req.param(param) ?? '')
     if (!space) return context.json({ error: NO_SUCH_SPACE }, 404)
@@ -160,7 +157,7 @@ export function manages() {
 export function refusal(needed: Role): string {
   return needed === 'owner' ? 'only the owner can do that' : 'you can only read this space'
 }
-export function spaceOf(context: Context<{ Bindings: Env; Variables: Variables }>): Reached {
+export function spaceOf(context: Context<App>): Reached {
   return context.get('space')
 }
 export async function sharedAmong(env: Env, spaceIds: readonly string[]): Promise<Set<string>> {
