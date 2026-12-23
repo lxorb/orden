@@ -37,13 +37,11 @@ PRINTS = """
 () => {
   window.__sheets = []
   window.print = () => undefined
-  new MutationObserver((changes) => {
-    for (const change of changes) for (const node of change.addedNodes)
-      if (node.tagName === 'IFRAME' && !node.classList.contains('preview')) {
-        window.__sheets.push(node)
-        node.addEventListener('load', () => { node.contentWindow.print = () => undefined })
-      }
-  }).observe(document.documentElement, { childList: true, subtree: true })
+  document.addEventListener('load', ({ target }) => {
+    if (target.tagName !== 'IFRAME' || target.classList.contains('preview')) return
+    target.contentWindow.print = () => undefined
+    window.__sheets.push(target)
+  }, true)
 }
 """
 LOOKED = """

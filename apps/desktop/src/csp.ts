@@ -11,7 +11,7 @@ const POLICY: readonly string[] = [
   "connect-src 'self' https: wss: ws://localhost:* ws://127.0.0.1:*" +
     ' http://localhost:* http://127.0.0.1:*' +
     ' ipc: http://ipc.localhost asset: http://asset.localhost blob: data:',
-  "frame-src 'self' https:",
+  "frame-src 'self' blob: https:",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",
