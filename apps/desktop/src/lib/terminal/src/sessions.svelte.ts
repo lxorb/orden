@@ -10,8 +10,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { type ISearchOptions, SearchAddon } from '@xterm/addon-search'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { type ITheme, Terminal } from '@xterm/xterm'
-import { chrome } from '../../theme/src/api'
+import { Terminal } from '@xterm/xterm'
 import {
   dragged,
   isExplorerDrag,
@@ -29,7 +28,7 @@ import {
 import '@xterm/xterm/css/xterm.css'
 import { untrack } from 'svelte'
 import { copyText } from '../../ui-controls/src/api'
-import { identifier, invoke, localDate, platform, samePath, waited, whenQuiet } from '../../platform/src/api'
+import { identifier, localDate, platform, samePath, waited, whenQuiet } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { eachAlone, owes } from '../../parting/src/api'
 import { BY_ID, shortcuts } from '../../shortcuts/src/api'
@@ -62,7 +61,8 @@ import type { Picture } from './images'
 import { actingOf, appRoute, imageKey, imageKeyTyped, type Route, routeKey, shellRoute, typedBy } from './keys'
 import { type Both, bothOf, keysOf } from './both'
 import { Whereabouts } from './whereabouts'
-import { findColours, monospace, terminalContrast, terminalGround, terminalTheme } from './look'
+import { findColours, monospace } from './look'
+import { type Look, lookNow } from './painting.svelte'
 import { type Left, pastesItself, promptEnd, reporting, tidied } from './modes'
 import { Front, terminalName } from './naming'
 import { AddressLinks, chosenText } from './links'
@@ -223,15 +223,12 @@ class Session {
     this.term = new Terminal({
       allowProposedApi: true,
       scrollback: SCROLLBACK,
-      fontFamily: monospace(),
-      fontSize: shells.size,
+      ...lookNow(),
       lineHeight: 1.15,
       cursorStyle: 'bar',
       cursorWidth: 2,
       cursorInactiveStyle: 'outline',
-      minimumContrastRatio: terminalContrast(),
       rightClickSelectsWord: false,
-      theme: laid(terminalTheme(document.documentElement, !shells.themed)),
       linkHandler: {
         activate: () => undefined,
         hover: (_event, uri) => (this.pointed = uri),
@@ -677,19 +674,12 @@ class Session {
     this.measuredNow()
     return true
   }
-  size(pixels: number) {
-    this.term.options.fontSize = pixels
-    this.fit()
-  }
-  repaint(theme: ITheme, family: string, contrast: number) {
-    this.term.options.theme = theme
-    if (this.term.options.minimumContrastRatio !== contrast) {
-      this.term.options.minimumContrastRatio = contrast
-    }
-    if (this.term.options.fontFamily !== family) {
-      this.term.options.fontFamily = family
-      this.fit()
-    }
+  repaint(look: Look) {
+    const { options } = this.term
+    const { theme, ...rest } = look
+    const grid = options.fontSize !== look.fontSize || options.fontFamily !== look.fontFamily
+    Object.assign(options, JSON.stringify(options.theme) === JSON.stringify(theme) ? rest : look)
+    if (grid) this.fit()
   }
   get detachable(): boolean {
     const { run } = this.shell
@@ -1437,106 +1427,14 @@ export async function goTo(tabId: string, folder: string): Promise<boolean> {
 export function screenOf(tab: { readonly id: string }): { text: string; cols: number } | null {
   return sessions.get(tab.id)?.screenNow() ?? null
 }
-let unpainted: (() => void) | null = null
 export function sessionOf(tab: Tab): Session {
   let one = sessions.get(tab.id)
-  if (!one) {
-    sessions.set(tab.id, (one = new Session(tab)))
-    const owed = unpainted
-    unpainted = null
-    owed?.()
-  }
+  if (!one) sessions.set(tab.id, (one = new Session(tab)))
   return one
 }
-const DECLARES = /--[\w-]+\s*:/
-const UNTHEMED = /^--(overview-|wallpaper-|glass-|flight-|keyboard$|zoom$)/
-const declares = (node: Node) => node.nodeName === 'STYLE' && DECLARES.test(node.textContent ?? '')
-function tokens(style: string | null): Record<string, string> {
-  return Object.fromEntries(
-    [...(style ?? '').matchAll(/(?:^|;)\s*(--[\w-]+)\s*:([^;]*)/g)].map(([, name = '', value = '']) => [
-      name,
-      value.trim(),
-    ]),
-  )
-}
-function themeWritten(was: string | null, now: string | null): boolean {
-  const before = tokens(was)
-  const after = tokens(now)
-  return [...Object.keys(before), ...Object.keys(after)].some(
-    (name) => !UNTHEMED.test(name) && before[name] !== after[name],
-  )
-}
-const restyled = (records: readonly MutationRecord[]): boolean =>
-  records.some((one) => {
-    const target = one.target
-    if (one.type === 'attributes') {
-      const now = (target as Element).getAttribute(one.attributeName ?? '')
-      if (now === one.oldValue) return false
-      return one.attributeName !== 'style' || themeWritten(one.oldValue, now)
-    }
-    if (one.type === 'characterData')
-      return (
-        target.parentNode?.nodeName === 'STYLE' &&
-        (DECLARES.test(one.oldValue ?? '') || DECLARES.test(target.textContent ?? ''))
-      )
-    if (target.nodeName === 'STYLE')
-      return declares(target) || [...one.removedNodes].some((node) => DECLARES.test(node.textContent ?? ''))
-    return [...one.addedNodes, ...one.removedNodes].some(declares)
-  })
 export type { Session }
-function watch() {
-  $effect.root(() => {
-    $effect(() => {
-      const pixels = shells.size
-      untrack(() => {
-        for (const one of sessions.values()) one.size(pixels)
-      })
-    })
-  })
-  let frame = 0
-  let painted = ''
-  const repaint = (themed = shells.themed) => {
-    if (!sessions.size) {
-      unpainted = () => repaint(themed)
-      return
-    }
-    cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(() => {
-      const theme = laid(terminalTheme(document.documentElement, !themed))
-      const family = monospace()
-      const contrast = terminalContrast()
-      const now = JSON.stringify([theme, family, contrast])
-      if (now === painted) return
-      painted = now
-      for (const one of sessions.values()) one.repaint(theme, family, contrast)
-    })
-  }
-  let themedWas = shells.themed
-  $effect.root(() => {
-    $effect(() => {
-      const themed = shells.themed
-      if (themed === themedWas) return
-      themedWas = themed
-      untrack(() => repaint(themed))
-    })
-  })
-  const page = new MutationObserver((records) => {
-    if (restyled(records)) repaint()
-  })
-  page.observe(document.documentElement, {
-    attributes: true,
-    attributeOldValue: true,
-    attributeFilter: ['data-theme', 'style', 'class'],
-  })
-  page.observe(document.head, { childList: true, subtree: true, characterData: true, characterDataOldValue: true })
-  owes('work', () => eachAlone(sessions.values(), (one) => one.remember()))
-  moveLegacy(shellTabs().map(placeOf))
-}
-watch()
-function laid(theme: ITheme): ITheme {
-  chrome.terminal = terminalGround(theme)
-  return theme
-}
+owes('work', () => eachAlone(sessions.values(), (one) => one.remember()))
+moveLegacy(shellTabs().map(placeOf))
 function takesDrop(transfer: DataTransfer | null): boolean {
   return isTreeDrag(transfer) || isExplorerDrag(transfer) || isFileDrop(transfer)
 }
