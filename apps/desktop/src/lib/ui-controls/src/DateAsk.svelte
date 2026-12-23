@@ -1,9 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { fade, LAYER } from '../../platform/src/api'
+  import { dayOf, fade, LAYER } from '../../platform/src/api'
   import { keptIn, layer, popupRoom } from '../../ui-kit/src/api'
   import Calendar from './Calendar.svelte'
-  import { todayIso } from './calendar'
   import { spendClick } from './spent-click'
   import TimeField from './TimeField.svelte'
 
@@ -58,7 +57,7 @@
   {#if kind === 'date'}
     <Calendar {value} {fromToday} autofocus onpick={(iso: string) => onpick(iso)} />
     <div class="foot">
-      <button type="button" class="orden-chip" onclick={() => onpick(todayIso())}>Today</button>
+      <button type="button" class="orden-chip" onclick={() => onpick(dayOf())}>Today</button>
     </div>
   {:else}
     <form

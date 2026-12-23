@@ -1,17 +1,9 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import { addDays, addMonths } from '@orden/bases/dates'
+  import { dayOf } from '../../platform/src/api'
   import { weekStart } from '../../week/src/api'
-  import {
-    dateOf,
-    dayName,
-    daysAfter,
-    monthGrid,
-    monthName,
-    monthsAfter,
-    todayIso,
-    weekBounds,
-    weekdayNames,
-  } from './calendar'
+  import { dateOf, dayName, monthGrid, monthName, weekBounds, weekdayNames } from './calendar'
   import { eachMinute } from './minute'
 
   const {
@@ -29,7 +21,7 @@
   } = $props()
   const today = $derived.by(() => {
     eachMinute()
-    return todayIso()
+    return dayOf()
   })
   const passed = (iso: string) => fromToday && iso < today && iso !== value
   const first = $derived(weekStart())
@@ -47,21 +39,21 @@
     const side = rtl ? -1 : 1
     switch (key) {
       case 'ArrowLeft':
-        return daysAfter(cursor, -side)
+        return addDays(cursor, -side)
       case 'ArrowRight':
-        return daysAfter(cursor, side)
+        return addDays(cursor, side)
       case 'ArrowUp':
-        return daysAfter(cursor, -7)
+        return addDays(cursor, -7)
       case 'ArrowDown':
-        return daysAfter(cursor, 7)
+        return addDays(cursor, 7)
       case 'Home':
         return weekBounds(cursor, first).from
       case 'End':
         return weekBounds(cursor, first).to
       case 'PageUp':
-        return monthsAfter(cursor, shift ? -12 : -1)
+        return addMonths(cursor, shift ? -12 : -1)
       case 'PageDown':
-        return monthsAfter(cursor, shift ? 12 : 1)
+        return addMonths(cursor, shift ? 12 : 1)
       default:
         return null
     }
@@ -86,7 +78,7 @@
       type="button"
       class="orden-glyph turn"
       aria-label="Previous month"
-      onclick={() => (cursor = monthsAfter(cursor, -1))}
+      onclick={() => (cursor = addMonths(cursor, -1))}
     >
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" /></svg>
     </button>
@@ -95,7 +87,7 @@
       type="button"
       class="orden-glyph turn"
       aria-label="Next month"
-      onclick={() => (cursor = monthsAfter(cursor, 1))}
+      onclick={() => (cursor = addMonths(cursor, 1))}
     >
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
     </button>
