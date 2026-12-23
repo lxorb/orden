@@ -33,6 +33,16 @@ export async function fileBytes(path: string): Promise<Uint8Array> {
   const uri = await invoke<string>('read_asset', { path })
   return await decoded(uri)
 }
+const PIECE = 4 * 1024 * 1024
+export async function fileHash(path: string): Promise<string> {
+  const { sha256: hashing } = await import('@noble/hashes/sha2.js')
+  const hash = hashing.create()
+  for (let start = 0; ; start += PIECE) {
+    const piece = new Uint8Array(await invoke<ArrayBuffer>('read_file', { path, start, most: PIECE }))
+    hash.update(piece)
+    if (piece.length < PIECE) return [...hash.digest()].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  }
+}
 export async function decoded(uri: string): Promise<Uint8Array> {
   const comma = uri.indexOf(',')
   const native = (Uint8Array as { fromBase64?: (text: string) => Uint8Array }).fromBase64

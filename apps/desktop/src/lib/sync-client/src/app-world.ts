@@ -1,6 +1,7 @@
 import { OWN_FILE as INBOX_PATH, syncDeletes } from '@orden/sync-core'
 import {
   fileBytes,
+  fileHash,
   fileThere,
   look as lookOnDisk,
   sha256,
@@ -236,6 +237,7 @@ export function appWorld(
         telling.written(path, was.kind === 'gone')
       },
       hash: (bytes) => sha256(bytes),
+      hashOf: (path) => fileHash(path).catch(() => null),
       ...remoteFiles(reaching),
     },
     async said(copies) {

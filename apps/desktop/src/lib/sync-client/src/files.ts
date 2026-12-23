@@ -22,6 +22,7 @@ export interface Blobs {
   read(path: string): Promise<Uint8Array | null>
   write(path: string, bytes: Uint8Array, was: Read): Promise<void>
   size?(path: string): Promise<number | null>
+  hashOf?(path: string): Promise<string | null>
   hash(bytes: Uint8Array): Promise<string>
   up(hash: string, bytes: Uint8Array, space?: string): Promise<boolean | 'full' | null>
   down(space: string, id: string): Promise<Uint8Array | 'gone' | null>
