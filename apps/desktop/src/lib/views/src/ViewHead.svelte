@@ -310,23 +310,23 @@
 
 {#snippet layer(start: boolean)}
   <Popover {start} open={builder !== null} label={builder ? BUILDERS[builder.kind] : ''} onclose={shut}>
-    {#key builder}
-      {#if builder?.kind === 'colour'}
+    {#each builder ? [builder] : [] as one (one)}
+      {#if one.kind === 'colour'}
         <ColourBuilder {kit} />
-      {:else if builder?.kind === 'automations'}
+      {:else if one.kind === 'automations'}
         <AutomationsBuilder {kit} />
-      {:else if builder?.kind === 'rollup'}
-        <RollupBuilder {kit} column={builder.column} />
-      {:else if builder?.kind === 'button'}
-        <ButtonBuilder {kit} column={builder.column} />
-      {:else if builder?.kind === 'options'}
-        <OptionsBuilder {kit} column={builder.column} />
-      {:else if builder?.kind === 'formula'}
-        <FormulaBuilder {kit} column={builder.column} />
-      {:else if builder?.kind === 'name'}
-        <NameBuilder {kit} column={builder.column} />
+      {:else if one.kind === 'rollup'}
+        <RollupBuilder {kit} column={one.column} />
+      {:else if one.kind === 'button'}
+        <ButtonBuilder {kit} column={one.column} />
+      {:else if one.kind === 'options'}
+        <OptionsBuilder {kit} column={one.column} />
+      {:else if one.kind === 'formula'}
+        <FormulaBuilder {kit} column={one.column} />
+      {:else if one.kind === 'name'}
+        <NameBuilder {kit} column={one.column} />
       {/if}
-    {/key}
+    {/each}
   </Popover>
 {/snippet}
 {#snippet nameField(value: string)}
