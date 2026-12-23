@@ -221,7 +221,7 @@ vi.spyOn(globalThis.navigator, 'locks', 'get').mockReturnValue({
   },
 } as LockManager)
 vi.doMock('../accounts-file', () => ({
-  COPY: 'orden:ai-accounts',
+  COPY: 'orden:ai-shelf',
   STALE: 'stale',
   readKept: () => Promise.resolve({ text: here().text, stamp: String(here().stamp) }),
   writeKept: async (text: string, stamp: string) => {
