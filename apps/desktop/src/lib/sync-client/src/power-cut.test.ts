@@ -284,7 +284,7 @@ async function cut(at: number): Promise<{ whole: boolean; steps: number; wrong: 
     wrong: wrong.map((what) => `cut ${String(at)}, before ${power.steps[steps - 1] ?? ''}: ${what}`),
   }
 }
-test('power lost before any one write to the store or the disk loses no word that had landed, and both devices and the account end the same (lxorb/orden-issues#2530)', async () => {
+test('in one script of two notes on two devices, power lost before any one write to the store or the disk loses no word that had landed, and both devices and the account end the same (lxorb/orden-issues#2530)', async () => {
   const wrong: string[] = []
   for (let at = 1; ; at += 1) {
     const ended = await cut(at)

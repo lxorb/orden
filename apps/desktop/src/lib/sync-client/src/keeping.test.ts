@@ -279,6 +279,7 @@ describe('a browser that keeps only the words it uses', () => {
     const passing = browser.engine.pass(SPACE)
     await wrote
     answered()
+    await new Promise((go) => setTimeout(go, 0))
     written()
     const here = await fetching
     await passing
