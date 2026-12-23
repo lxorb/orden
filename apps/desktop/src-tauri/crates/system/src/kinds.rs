@@ -117,33 +117,19 @@ struct Mime {
 #[cfg(any(target_os = "linux", test))]
 impl Mime {
     fn read(globs: &[String], icons: &[String], generic: &[String]) -> Mime {
+        let glob = |line: &str| {
+            let mut parts = line.splitn(4, ':');
+            let weight = parts.next()?.parse::<u32>().ok()?;
+            let (kind, ending) = (parts.next()?.to_owned(), parts.next()?.strip_prefix("*.")?);
+            let exact = parts.next().is_some_and(|flags| flags.split(',').any(|one| one == "cs"));
+            let simple = !ending.is_empty() && !ending.contains(['*', '?', '[', '.']);
+            let upper = ending.bytes().any(|one| one.is_ascii_uppercase());
+            (simple && !(exact && upper)).then(|| (ending.to_ascii_lowercase(), weight, kind))
+        };
         let mut mime = Mime::default();
-        for text in globs {
-            for line in text.lines().filter(|one| !one.starts_with('#')) {
-                let mut parts = line.splitn(4, ':');
-                let (Some(weight), Some(kind), Some(glob)) =
-                    (parts.next(), parts.next(), parts.next())
-                else {
-                    continue;
-                };
-                let Ok(weight) = weight.parse::<u32>() else {
-                    continue;
-                };
-                let Some(ending) = glob.strip_prefix("*.") else {
-                    continue;
-                };
-                if ending.contains(['*', '?', '[', '.']) || ending.is_empty() {
-                    continue;
-                }
-                let exact =
-                    parts.next().is_some_and(|flags| flags.split(',').any(|one| one == "cs"));
-                if exact && ending.bytes().any(|one| one.is_ascii_uppercase()) {
-                    continue;
-                }
-                let ending = ending.to_ascii_lowercase();
-                if mime.globs.get(&ending).is_none_or(|(before, _)| weight > *before) {
-                    mime.globs.insert(ending, (weight, kind.to_owned()));
-                }
+        for (ending, weight, kind) in globs.iter().flat_map(|one| one.lines()).filter_map(glob) {
+            if mime.globs.get(&ending).is_none_or(|(before, _)| weight > *before) {
+                mime.globs.insert(ending, (weight, kind));
             }
         }
         let pairs = |texts: &[String]| {
@@ -162,21 +148,17 @@ impl Mime {
     fn names(&self, ending: &str) -> Vec<String> {
         let kind =
             self.globs.get(ending).map_or("application/octet-stream", |(_, kind)| kind.as_str());
-        let mut names = Vec::new();
-        if let Some(one) = self.icons.get(kind) {
-            names.push(one.clone());
-        }
-        names.push(kind.replace('/', "-"));
-        if let Some(one) = self.generic.get(kind) {
-            names.push(one.clone());
-        }
-        if let Some((media, _)) = kind.split_once('/') {
-            names.push(format!("{media}-x-generic"));
-        }
-        names.push("application-x-generic".to_owned());
-        let mut seen = std::collections::HashSet::new();
-        names.retain(|one| seen.insert(one.clone()));
-        names
+        let media = kind.split_once('/').map(|(media, _)| format!("{media}-x-generic"));
+        let pictures = [
+            self.icons.get(kind).cloned(),
+            Some(kind.replace('/', "-")),
+            self.generic.get(kind).cloned(),
+            media,
+            Some("application-x-generic".to_owned()),
+        ];
+        let mut pictures: Vec<String> = pictures.into_iter().flatten().collect();
+        pictures.dedup();
+        pictures
     }
 }
 #[cfg(test)]
