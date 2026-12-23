@@ -31,13 +31,11 @@ export function renamedLiteral(source: string, property: string, from: string, t
       if (reads(node.left, name)) take(node.right)
       else if (reads(node.right, name)) take(node.left)
     }
-    if (
-      node.type === 'call' &&
-      node.callee.type === 'member' &&
-      CONTAINS.has(node.callee.name) &&
-      reads(node.callee.object, name)
-    )
-      node.args.forEach(take)
+    if (node.type === 'call' && node.callee.type === 'member' && CONTAINS.has(node.callee.name)) {
+      const { object } = node.callee
+      if (reads(object, name)) node.args.forEach(take)
+      else if (node.args.some((one) => reads(one, name))) take(object)
+    }
     children(node).forEach(walk)
   }
   walk(tree)

@@ -6,7 +6,7 @@
   import { Cross } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { bare, knownProperties } from './columns'
-  import { renameColumn, showColumn } from './edit'
+  import { renameColumns, showColumn } from './edit'
   import type { Kit } from './kit'
 
   const { kit, column }: { kit: Kit; column?: string | undefined } = $props()
@@ -58,7 +58,12 @@
     kit.change((base, at) => {
       const now = named(base, old) ?? { set: {}, kept: {} }
       const renamed = withButton(withButton(base, old, null), next, { ...now, name: next })
-      return showColumn(renameColumn(renamed, `${BUTTON}${old}`, `${BUTTON}${next}`), at, rows, `${BUTTON}${next}`)
+      return showColumn(
+        renameColumns(renamed, (one) => (one === `${BUTTON}${old}` ? `${BUTTON}${next}` : one)),
+        at,
+        rows,
+        `${BUTTON}${next}`,
+      )
     })
   }
   const sets = $derived(Object.entries(button?.set ?? {}))
