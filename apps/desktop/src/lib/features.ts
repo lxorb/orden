@@ -25,7 +25,7 @@ import { scratchpadPart } from './scratchpad/src/api'
 import { iconChoice } from './icon-picker/src/api'
 import type { Todo } from './tasks-model/src/api'
 import { serveLinks } from './link-index/src/api'
-import { loadSearchPanel, search, searchFrom, searchSpace, showSearch } from './search/src/api'
+import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
 import { loadSavePlace } from './save-place/src/api'
 import { keyboardDoors, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
 import { samePath, breathe, isDesktop } from './platform/src/api'
@@ -72,7 +72,7 @@ serveLinks({
     const doc = workspace.documents.find((one) => one === note)
     return doc ? CanvasStore.drawing(doc, workspace.tabs) : null
   },
-  search: searchSpace,
+  search: searched,
 })
 providePort('search', { panel: search, show: showSearch, fromView: searchFrom })
 providePort('settings.window', settings)

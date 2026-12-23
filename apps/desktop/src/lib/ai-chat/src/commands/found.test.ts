@@ -9,6 +9,8 @@ const TEXTS: Record<string, string> = {
   '/team/terse.md': '---\noutput-style: terse\n---\nOne line.',
 }
 const front = { root: '/own' }
+const asked: string[] = []
+let cut = false
 const others = { reach: (path: string | null) => !!path?.startsWith('/team/') }
 vi.mock('../../../link-index/src/api', () => ({ links: { version: 0 } }))
 vi.mock('../../../workspace/src/api', () => ({
@@ -26,19 +28,12 @@ vi.mock('../../../workspace/src/api', () => ({
 }))
 vi.mock('../../../search/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../search/src/api')>()),
-  searchSpace: (
-    space: string,
-    _query: unknown,
-    _terms: unknown,
-    _most: number,
-    onFound: (found: { hits: { path: string }[] }) => void,
-  ) => {
-    onFound({
-      hits: Object.keys(TEXTS)
-        .filter((path) => path.startsWith(`${space}/`))
-        .map((path) => ({ path })),
-    })
-    return Promise.resolve()
+  searched: (space: string) => {
+    asked.push(space)
+    const hits = Object.keys(TEXTS)
+      .filter((path) => path.startsWith(`${space}/`))
+      .map((path) => ({ path }))
+    return Promise.resolve(cut ? { ended: 'unread', some: hits.slice(1) } : { ended: 'whole', hits })
   },
 }))
 const shut = new Set<string>()
@@ -58,6 +53,14 @@ const { instructionsFor } = await import('./instructions')
 beforeEach(() => {
   front.root = '/own'
   others.reach = (path) => !!path?.startsWith('/team/')
+})
+test('asks a space again after a search that did not finish, and not after one that did', async () => {
+  cut = true
+  expect((await found()).map((one) => one.name)).toEqual(['researcher'])
+  cut = false
+  expect((await found()).map((one) => one.name)).toEqual(['mine', 'researcher'])
+  await found()
+  expect(asked).toEqual(['/own', '/own'])
 })
 test('finds the notes of the space asked about, the one in front by default', async () => {
   expect((await found()).map((one) => one.name)).toEqual(['mine', 'researcher'])

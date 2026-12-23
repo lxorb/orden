@@ -71,10 +71,9 @@ describe('the link index', () => {
       leftOut: () => ['Archive'],
     })
     serveLinks({
-      search: (_root, _query, _terms, _limit, found, excluded) => {
+      search: (_root, _query, _most, excluded) => {
         asked.push(excluded)
-        found({ hits: [] })
-        return Promise.resolve('whole')
+        return Promise.resolve({ ended: 'whole', hits: [] })
       },
     })
     await expect(queryRowsHtml('tag:#plan', 'Nothing found')).resolves.toContain('Nothing found')

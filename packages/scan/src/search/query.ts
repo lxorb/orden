@@ -1,3 +1,5 @@
+import type { Hit } from './match'
+
 export type Unit = 'line' | 'block' | 'section' | 'task' | 'task-todo' | 'task-done'
 const LINE_KINDS: readonly Unit[] = ['task', 'task-todo', 'task-done']
 export const aKindOfLine = (unit: Unit): boolean => LINE_KINDS.includes(unit)
@@ -18,6 +20,9 @@ export type Ended = 'whole' | 'unread' | 'slow'
 export const isEnded = (value: unknown): value is Ended => value === 'whole' || value === 'unread' || value === 'slow'
 export const endedAs = (...all: Ended[]): Ended =>
   all.includes('slow') ? 'slow' : all.includes('unread') ? 'unread' : 'whole'
+export type Answer = { ended: 'whole'; hits: Hit[] } | { ended: Exclude<Ended, 'whole'>; some: Hit[] }
+export const answerOf = (ended: Ended, hits: Hit[]): Answer =>
+  ended === 'whole' ? { ended, hits } : { ended, some: hits }
 export const UNFINISHED = {
   whole: null,
   unread: 'That file could not be read',

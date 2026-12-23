@@ -1,4 +1,4 @@
-export { type Found, searchSpace } from './space'
+export { searched } from './space'
 export { search, searchFrom, showSearch } from './panel.svelte'
 export type Warming = (typeof import('./warm.svelte'))['warm']
 export const searchWarmth = () => import('./warm.svelte').then((one) => one.warm)

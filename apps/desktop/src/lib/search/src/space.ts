@@ -1,11 +1,11 @@
 import { protection } from '../../protect/src/api'
 import { keptAway } from '../../away/src/api'
-import { internal, invoke, isNative } from '../../platform/src/api'
+import { internal, invoke, isNative, waited } from '../../platform/src/api'
 import { isChatTarget } from '@orden/markdown/links'
 import { searchInternal, searchInWorker } from '../../web-backend/src/api'
 import type { FuzzyHit } from '@orden/scan/search/fuzzy'
 import type { Hit } from '@orden/scan/search/match'
-import { type Ended, endedAs, type Query } from '@orden/scan/search/query'
+import { type Answer, answerOf, type Ended, endedAs, type Query } from '@orden/scan/search/query'
 
 const HITS = 'orden://search-hits'
 export interface Found {
@@ -37,6 +37,19 @@ export async function searchSpace(
   const papers = searchPapers(root, matcher, PAPERS, excluded)
   if (papers.length) onFound({ hits: papers, loose: [] })
   return endedAs(matcher.ended, await searchNotes(root, query, terms, limit, onFound, excluded, endsEarlier))
+}
+export async function searched(
+  root: string,
+  query: Query,
+  most: number,
+  excluded: readonly string[],
+  within?: number,
+): Promise<Answer> {
+  const hits: Hit[] = []
+  const all = searchSpace(root, query, [], most, (found) => void hits.push(...found.hits), excluded)
+  const late = within === undefined ? [] : [waited(within).then((): Ended => 'unread')]
+  const ended = await Promise.race([all.catch((): Ended => 'unread'), ...late])
+  return answerOf(ended, [...hits])
 }
 async function searchNotes(
   root: string,

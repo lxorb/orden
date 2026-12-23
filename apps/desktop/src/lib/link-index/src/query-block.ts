@@ -3,7 +3,7 @@ import { escapeAll } from '@orden/markdown/html'
 import { shownName } from '../../platform/src/api'
 import type { Hit } from '@orden/scan/search/match'
 import { taskOf, taskWordsOf } from '@orden/scan/search/task'
-import { type Ended, parseQuery, toldOf } from '@orden/scan/search/query'
+import { parseQuery, toldOf } from '@orden/scan/search/query'
 import { services } from './services'
 
 const MOST = 40
@@ -50,11 +50,9 @@ export async function queryRowsHtml(code: string, nothing: string, root: string 
   root ??= workspaceNotes().activeRoot
   if (!root) return null
   const query = parseQuery(said)
-  const hits: Hit[] = []
-  const ended = await services()
-    .search(root, query, [], MOST, (batch) => hits.push(...batch.hits), workspaceNotes().leftOut(root))
-    .catch((): Ended => 'unread')
-  const told = toldOf(ended, hits.length > 0) ?? (hits.length ? null : nothing)
+  const answer = await services().search(root, query, MOST, workspaceNotes().leftOut(root))
+  const hits = answer.ended === 'whole' ? answer.hits : answer.some
+  const told = toldOf(answer.ended, hits.length > 0) ?? (hits.length ? null : nothing)
   const none = told === null ? '' : `<p class="orden-query-none">${escapeAll(told)}</p>`
   if (!hits.length) return `<div class="orden-query">${none}</div>`
   const { taskHash } = await import('@orden/bases')

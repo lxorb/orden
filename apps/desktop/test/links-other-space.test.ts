@@ -26,11 +26,10 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
 const searched: string[] = []
 vi.mock('../src/lib/search/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/search/src/api')>()),
-  searchSpace: (root: string, _query: unknown, _terms: unknown, _most: number, onFound: (found: object) => void) => {
+  searched: (root: string) => {
     searched.push(root)
     const hit = { path: `${root}/Plan.md`, name: 'Plan', line: 0, text: '# Plan here', ranges: [] }
-    onFound({ hits: [hit], loose: [] })
-    return Promise.resolve()
+    return Promise.resolve({ ended: 'whole', hits: [hit] })
   },
 }))
 const { Disk, memoryStorage } = await import('./disk')
@@ -39,7 +38,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 await import('../src/lib/chats-client/src/view/host-here')
 const { workspace, storeBeside } = await import('../src/lib/workspace/src/api')
 const { links, notePicture, serveLinks } = await import('../src/lib/link-index/src/api')
-serveLinks({ search: (await import('../src/lib/search/src/api')).searchSpace })
+serveLinks({ search: (await import('../src/lib/search/src/api')).searched })
 const { assetUrl } = await import('../src/lib/platform/src/tauri')
 const { readingHtml } = await import('../src/lib/reading/src/render')
 const { fileSource } = await import('../src/lib/plane/src/render')

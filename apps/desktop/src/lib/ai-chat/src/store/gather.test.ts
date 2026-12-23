@@ -1,5 +1,4 @@
 import { describe, expect, test, vi } from 'vitest'
-import type { Found } from '../../../search/src/api'
 
 const WORK = { id: 'work', name: 'Work', root: '/notes/Work' }
 const HOME = { id: 'home', name: 'Home', root: '/notes/Home' }
@@ -19,7 +18,7 @@ vi.mock('../../../sharing/src/api', () => ({
 }))
 vi.mock('../../../search/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../search/src/api')>()),
-  searchSpace: (root: string, _query: unknown, _terms: unknown, _limit: unknown, onFound: (found: Found) => void) => {
+  searched: (root: string) => {
     searched.push(root)
     const hits = [...disk.keys()]
       .filter((path) => path.startsWith(`${root}/`) && path.endsWith('Plan.md'))
@@ -27,8 +26,7 @@ vi.mock('../../../search/src/api', async (importOriginal) => ({
         const text = disk.get(path)?.split('\n')[1] ?? ''
         return { path, name: 'Plan.md', line: 1, text, ranges: [{ from: 0, to: 3 }] }
       })
-    onFound({ hits } as unknown as Found)
-    return Promise.resolve()
+    return Promise.resolve({ ended: 'whole', hits })
   },
 }))
 vi.mock('../../../workspace/src/api', () => ({

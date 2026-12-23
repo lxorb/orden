@@ -1,7 +1,7 @@
 import { webPages } from '@orden/contracts'
 import { noteBehind, protection } from '../../../protect/src/api'
-import { searchSpace } from '../../../search/src/api'
-import { parseQuery } from '@orden/scan/search/query'
+import { searched } from '../../../search/src/api'
+import { parseQuery, UNFINISHED } from '@orden/scan/search/query'
 import { pad } from '../../../scratchpad/src/api'
 import { insideSpace, relativeTo, within, withinSpace } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
@@ -55,19 +55,13 @@ async function noteAttachment(root: string, path: string): Promise<Attachment | 
 function listed(root: string, paths: readonly string[]): string {
   return paths.map((one) => `- ${relativeTo(root, one)}`).join('\n')
 }
-async function tagged(root: string, tag: string): Promise<string[]> {
-  const found = new Set<string>()
-  await searchSpace(
-    root,
-    parseQuery(`tag:${tag}`),
-    [],
-    LISTED,
-    (batch) => {
-      for (const hit of batch.hits) if (agentsMay(hit.path)) found.add(hit.path)
-    },
-    workspace.leftOutOf(root),
-  ).catch(() => undefined)
-  return [...found]
+async function tagged(root: string, tag: string): Promise<Attachment | null> {
+  const answer = await searched(root, parseQuery(`tag:${tag}`), LISTED, workspace.leftOutOf(root))
+  const hits = answer.ended === 'whole' ? answer.hits : answer.some
+  const paths = [...new Set(hits.map((hit) => hit.path).filter(agentsMay))].slice(0, LISTED)
+  const unfinished = UNFINISHED[answer.ended]
+  const text = [listed(root, paths), ...(unfinished === null ? [] : [unfinished])].join('\n')
+  return await markedFrom({ label: `#${tag}`, text }, paths)
 }
 async function pageAttachment(tabId: string, label: string): Promise<Attachment | null> {
   const tab = workspace.tabs.find((one) => one.id === tabId)
@@ -120,10 +114,8 @@ async function attachmentOf(
         .slice(0, LISTED)
       return await markedFrom({ label: `${relativeTo(root, chip.id)}/`, text: listed(root, paths) }, paths)
     }
-    case 'tag': {
-      const paths = (await tagged(root, chip.id)).slice(0, LISTED)
-      return await markedFrom({ label: `#${chip.id}`, text: listed(root, paths) }, paths)
-    }
+    case 'tag':
+      return await tagged(root, chip.id)
     case 'tab':
       return await pageAttachment(chip.id, chip.label)
     case 'selection': {

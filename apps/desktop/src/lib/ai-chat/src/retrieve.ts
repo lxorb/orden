@@ -1,8 +1,8 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import type { Hit } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
-import { searchSpace } from '../../search/src/api'
-import { shownName, waited } from '../../platform/src/api'
+import { searched } from '../../search/src/api'
+import { shownName } from '../../platform/src/api'
 import type { Message } from '../../ai-providers/src/api'
 
 export interface Passage {
@@ -161,8 +161,7 @@ export interface Space {
   excluded: readonly string[]
   relative: (path: string) => string | null
   read: (path: string) => Promise<string | null>
-  search?: typeof searchSpace
-  deadline?: number
+  search?: typeof searched
 }
 export async function retrieve(
   question: string,
@@ -172,21 +171,9 @@ export async function retrieve(
   const words = searchWords(question)
   const own = front ? frontPassages(front, words) : []
   if (!words.length) return own
-  const hits: Hit[] = []
-  let open = true
-  const search = space.search ?? searchSpace
-  const asked = search(
-    space.root,
-    queryFor(words),
-    [],
-    MOST_LINES,
-    (found) => {
-      if (open) hits.push(...found.hits)
-    },
-    space.excluded,
-  ).catch(() => undefined)
-  await Promise.race([asked, waited(space.deadline ?? DEADLINE)])
-  open = false
+  const search = space.search ?? searched
+  const answer = await search(space.root, queryFor(words), MOST_LINES, space.excluded, DEADLINE)
+  const hits = answer.ended === 'whole' ? answer.hits : answer.some
   const out = [...own]
   let spent = 0
   for (const note of ranked(hits, words).slice(0, MOST_NOTES + 1)) {

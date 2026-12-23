@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import type { SearchPanel } from '@orden/contracts'
-import { search, searchSpace, searchWarmth } from '../src/api'
+import { search, searchWarmth } from '../src/api'
 import { changesFor } from '../src/apply'
 import { selectedWords } from '../src/seed'
+import { searchSpace } from '../src/space'
 
 type Told = (found: { hits: object[]; loose: object[] }) => void
 const row = (path: string) => ({ path, name: path, line: 1, text: 'tulip', ranges: [], score: 1 })

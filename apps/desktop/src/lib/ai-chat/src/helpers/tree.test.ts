@@ -23,16 +23,7 @@ vi.mock('../../../workspace/src/api', () => ({
 }))
 vi.mock('../../../search/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../search/src/api')>()),
-  searchSpace: (
-    _root: string,
-    _query: unknown,
-    _terms: string[],
-    _most: number,
-    onFound: (found: { hits: unknown[]; loose: unknown[] }) => void,
-  ) => {
-    onFound({ hits: [{ path: '/n/Inbox/a.md' }], loose: [] })
-    return Promise.resolve()
-  },
+  searched: () => Promise.resolve({ ended: 'whole', hits: [{ path: '/n/Inbox/a.md' }] }),
 }))
 const { helpers } = await import('./helpers.svelte')
 const { batch, fork, subtask } = await import('../commands/helpers')

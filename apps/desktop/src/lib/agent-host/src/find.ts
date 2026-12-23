@@ -2,7 +2,7 @@ import type { AgentAnswer } from '../../automation/src/api'
 import { seen } from '../../reader-verbs/src/api'
 import type { Hit } from '@orden/scan/search/match'
 import { type Ended, endedAs, parseQuery, UNFINISHED } from '@orden/scan/search/query'
-import { searchSpace } from '../../search/src/api'
+import { searched } from '../../search/src/api'
 import { notePath, relativeTo } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
@@ -41,21 +41,11 @@ function rowOf(place: Place, hit: Hit): Row {
   }
 }
 async function hitsIn(place: Place, query: string, most: number): Promise<{ found: Row[]; ended: Ended }> {
-  const found: Row[] = []
   const root = place.space.root
-  const ended = await searchSpace(
-    root,
-    parseQuery(query),
-    [],
-    most,
-    (batch) => {
-      for (const hit of batch.hits) {
-        if (found.length < most && seen(hit.path)) found.push(rowOf(place, hit))
-      }
-    },
-    workspace.leftOutOf(root),
-  )
-  return { found, ended }
+  const answer = await searched(root, parseQuery(query), most, workspace.leftOutOf(root))
+  const hits = answer.ended === 'whole' ? answer.hits : answer.some
+  const found = hits.filter((hit) => seen(hit.path)).slice(0, most)
+  return { found: found.map((hit) => rowOf(place, hit)), ended: answer.ended }
 }
 export async function searchNotes(call: Call): Promise<AgentAnswer> {
   const query = short('query', need(call, 'query'))

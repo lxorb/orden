@@ -1,12 +1,13 @@
 import { expect, test, vi } from 'vitest'
 import { Matcher } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import { answerOf, type Query } from '@orden/scan/search/query'
 import { newThread } from '../chat/threads'
 import type { Thread } from '../../../ai-providers/src/chat/types'
 import type { Host } from '../commands/host'
 import type { Ended } from '../commands/types'
 
 const ROOT = '/vault'
+let ended: 'whole' | 'unread' = 'whole'
 const NOTES: Record<string, string> = {
   'Inbox/a.md': 'a',
   'Inbox/Deep/e.md': 'e',
@@ -27,21 +28,14 @@ vi.mock('../../../workspace/src/api', () => ({
 }))
 vi.mock('../../../search/src/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../search/src/api')>()),
-  searchSpace: (
-    _root: string,
-    query: Query,
-    _terms: string[],
-    most: number,
-    onFound: (found: { hits: unknown[]; loose: unknown[] }) => void,
-  ) => {
+  searched: (_root: string, query: Query, most: number) => {
     const matcher = new Matcher(query)
     const hits = Object.entries(NOTES)
       .flatMap(([relative, body]) =>
         matcher.hits({ path: `${ROOT}/${relative}`, relative, name: relative.replace(/^.*\//, ''), body }, most),
       )
       .slice(0, most)
-    onFound({ hits, loose: [] })
-    return Promise.resolve()
+    return Promise.resolve(answerOf(ended, hits))
   },
 }))
 const { batch } = await import('./helpers')
@@ -68,6 +62,13 @@ test('/batch over a folder and a tag takes both, and only those', async () => {
 })
 test('/batch over a short folder still finds it behind many paths that only contain it', async () => {
   expect(await batched('fix every note in Data/')).toEqual(['Data/real'])
+})
+test('/batch over a search that did not finish says so under its count', async () => {
+  const line = vi.fn()
+  const host = { turn: () => Promise.resolve(null), adopt: vi.fn(), touched: vi.fn(), line } as unknown as Host
+  ended = 'unread'
+  await batch(host, newThread('space', 'p', 'm'), 'fix Data/').finally(() => (ended = 'whole'))
+  expect(line.mock.calls[0]?.[1]).toBe('↳ fix Data/\n\n✓ 0/1\n\nThat file could not be read')
 })
 test('/batch runs helpers of the thread, which its line opens (#1062)', async () => {
   const adopted: Thread[] = []

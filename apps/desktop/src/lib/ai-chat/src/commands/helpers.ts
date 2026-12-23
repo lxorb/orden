@@ -1,5 +1,5 @@
 import { TAG_NAME } from '@orden/markdown/tags'
-import type { Query } from '@orden/scan/search/query'
+import { endedAs, type Query, UNFINISHED } from '@orden/scan/search/query'
 import { within } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { branchThread, newThread } from '../chat/threads'
@@ -87,38 +87,31 @@ function inFolder(relative: string, folder: string): boolean {
     .toLowerCase()
   return relative.replace(/\\/g, '/').toLowerCase().startsWith(wanted)
 }
-async function batchNotes(root: string, targets: { folders: string[]; tags: string[] }): Promise<string[]> {
-  const { searchSpace } = await import('../../../search/src/api')
+async function batchNotes(root: string, targets: { folders: string[]; tags: string[] }) {
+  const { searched } = await import('../../../search/src/api')
   const paths = new Set<string>()
-  const ask = async (of: Query[], most: number, keep: (path: string) => boolean): Promise<void> => {
-    if (!of.length) return
-    await searchSpace(
-      root,
-      { kind: 'any', of },
-      [],
-      most,
-      (batch) => {
-        for (const hit of batch.hits)
-          if (hit.page === undefined && !hit.tab && keep(hit.path) && paths.size < MOST_NOTES) paths.add(hit.path)
-      },
-      workspace.leftOutOf(root),
-    )
+  const ask = async (of: Query[], most: number, keep: (path: string) => boolean) => {
+    if (!of.length) return 'whole' as const
+    const answer = await searched(root, { kind: 'any', of }, most, workspace.leftOutOf(root))
+    for (const hit of answer.ended === 'whole' ? answer.hits : answer.some)
+      if (hit.page === undefined && !hit.tab && keep(hit.path) && paths.size < MOST_NOTES) paths.add(hit.path)
+    return answer.ended
   }
   const inOne = (path: string) => {
     const relative = within(root, path)
     return relative !== null && targets.folders.some((folder) => inFolder(relative, folder))
   }
-  await ask(
+  const folders = await ask(
     targets.folders.map((text): Query => ({ kind: 'path', text, fold: true })),
     EVERY_PATH,
     inOne,
   )
-  await ask(
+  const tags = await ask(
     targets.tags.map((tag): Query => ({ kind: 'tag', tag })),
     MOST_NOTES,
     () => true,
   )
-  return [...paths].sort()
+  return { notes: [...paths].sort(), unfinished: UNFINISHED[endedAs(folders, tags)] }
 }
 function linkOf(path: string, root: string): string {
   const relative = path.startsWith(root) ? path.slice(root.length).replace(/^[\\/]+/, '') : path
@@ -131,7 +124,7 @@ export async function batch(host: Host, parent: Thread, instruction: string): Pr
     host.line(parent, 'Name a folder or a tag')
     return
   }
-  const notes = await batchNotes(root, targets)
+  const { notes, unfinished } = await batchNotes(root, targets)
   const stopper = new AbortController()
   const task = tasks.add({
     thread: parent.id,
@@ -164,7 +157,8 @@ export async function batch(host: Host, parent: Thread, instruction: string): Pr
   } finally {
     tasks.done(task.id)
   }
-  host.line(parent, `↳ ${instruction}\n\n✓ ${done}/${notes.length}`, undefined, started)
+  const said = [`↳ ${instruction}`, `✓ ${done}/${notes.length}`, ...(unfinished === null ? [] : [unfinished])]
+  host.line(parent, said.join('\n\n'), undefined, started)
 }
 export function researchPrompt(question: string): string {
   return [

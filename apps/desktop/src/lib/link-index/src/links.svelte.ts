@@ -906,26 +906,12 @@ class Links {
       .map((one) => one.trim())
       .filter((one) => one.length >= 2)
     if (!written.length) return []
-    const found: Hit[] = []
-    const left = workspaceNotes().leftOut(root)
-    await Promise.all(
-      written.map((one) =>
-        services()
-          .search(
-            root,
-            parseQuery(`"${one.replace(/(["\\])/g, '\\$1')}"`),
-            [],
-            MOST_MENTIONS,
-            (batch) => found.push(...batch.hits),
-            left,
-          )
-          .catch(() => undefined),
-      ),
-    )
+    const found = await Promise.all(written.map((one) => heldBy(root, one, MOST_MENTIONS)))
     const linked = new Set(this.backlinks(path).map((reference) => `${reference.path}\0${reference.line}`))
     const needles = written.map(foldName)
     const seen: string[] = []
     return found
+      .flat()
       .map((hit) => ({
         path: this.relative(hit.path) ?? hit.path,
         name: hit.name,
@@ -1097,17 +1083,7 @@ class Links {
   async searchBlocks(text: string, most: number, root = this.root): Promise<SpaceBlock[]> {
     const needle = text.trim()
     if (!root || needle.length < 2) return []
-    const found: Hit[] = []
-    await services()
-      .search(
-        root,
-        parseQuery(`"${needle.replace(/(["\\])/g, '\\$1')}"`),
-        [],
-        most,
-        (batch) => found.push(...batch.hits),
-        workspaceNotes().leftOut(root),
-      )
-      .catch(() => undefined)
+    const found = await heldBy(root, needle, most)
     return found
       .filter((hit) => hit.page === undefined && isMarkdownPath(hit.path))
       .slice(0, most)
@@ -1235,6 +1211,11 @@ function heldAs(path: string): 'note' | 'plane' | 'web' | 'elsewhere' | 'file' {
   if (isWebTarget(path)) return 'web'
   if (isChatTarget(path) || isTermTarget(path)) return 'elsewhere'
   return 'file'
+}
+async function heldBy(root: string, words: string, most: number): Promise<Hit[]> {
+  const query = parseQuery(`"${words.replace(/(["\\])/g, '\\$1')}"`)
+  const answer = await services().search(root, query, most, workspaceNotes().leftOut(root))
+  return answer.ended === 'whole' ? answer.hits : answer.some
 }
 const LINKED_TEXT = /!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)/g
 const prose = (line: string): string => withoutCode(line).replace(LINKED_TEXT, ' ')

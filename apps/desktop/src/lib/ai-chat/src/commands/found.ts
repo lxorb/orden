@@ -15,18 +15,11 @@ const ASKED: Query = {
 const held = new Map<string, { version: number; found: NoteCommand[] }>()
 const asking = new Map<string, Promise<NoteCommand[]>>()
 async function ask(root: string, version: number): Promise<NoteCommand[]> {
-  const { searchSpace } = await import('../../../search/src/api')
-  const paths = new Set<string>()
-  await searchSpace(
-    root,
-    ASKED,
-    [],
-    MOST,
-    (batch) => {
-      for (const hit of batch.hits) if (hit.page === undefined && !hit.tab) paths.add(hit.path)
-    },
-    workspace.leftOutOf(root),
-  )
+  const { searched } = await import('../../../search/src/api')
+  const answer = await searched(root, ASKED, MOST, workspace.leftOutOf(root))
+  if (answer.ended !== 'whole') version = -1
+  const hits = answer.ended === 'whole' ? answer.hits : answer.some
+  const paths = new Set(hits.filter((hit) => hit.page === undefined && !hit.tab).map((hit) => hit.path))
   const read = await Promise.all(
     [...paths].map(async (path) => {
       const text = await workspace.noteText(path).catch(() => null)

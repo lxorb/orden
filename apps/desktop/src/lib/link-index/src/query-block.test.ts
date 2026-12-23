@@ -2,16 +2,15 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { providePort } from '@orden/contracts'
 import { serveLinks } from './services'
 import type { Hit } from '@orden/scan/search/match'
-import type { Ended } from '@orden/scan/search/query'
+import { answerOf, type Ended } from '@orden/scan/search/query'
 
 const asked: { query: unknown; excluded: unknown }[] = []
 let answering: Hit[] = []
 let ended: Ended = 'whole'
 serveLinks({
-  search: (_root, query, _terms, _limit, onFound, excluded) => {
+  search: (_root, query, _most, excluded) => {
     asked.push({ query, excluded })
-    onFound({ hits: answering })
-    return Promise.resolve(ended)
+    return Promise.resolve(answerOf(ended, answering))
   },
 })
 providePort('workspace.notes', {

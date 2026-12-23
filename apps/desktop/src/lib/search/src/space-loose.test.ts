@@ -29,9 +29,10 @@ vi.mock('../../web-backend/src/api', async (importOriginal) => ({
       hits: [hit('/space/Here.md')],
       loose: [guess('/space/a.md', 5), guess('/space/b.md', 1)].slice(0, limit),
     })
-    return Promise.resolve()
+    return Promise.resolve('whole')
   },
 }))
+let asking = (_told: Told): Promise<string> => Promise.resolve('whole')
 vi.mock('../../away/src/api', () => ({
   keptAway: {
     search: (_root: string, _query: unknown, _terms: string[], limit: number, told: Told) => {
@@ -43,12 +44,33 @@ vi.mock('../../away/src/api', () => ({
         hits: [],
         loose: [guess('/space/away3.md', 7), guess('/space/away4.md', 0)].slice(0, limit),
       })
-      return Promise.resolve(true)
+      return asking(told)
     },
   },
 }))
 await import('../../workspace/src/api')
-const { searchSpace } = await import('./space')
+const { searched, searchSpace } = await import('./space')
+test('an answer calls its hits all of them only after a search that ended whole, in time and without a fault', async () => {
+  const ask = (within?: number) => searched('/space', { kind: 'any', of: [] }, 9, [], within)
+  const hits = [hit('/space/Here.md')]
+  expect(await ask()).toEqual({ ended: 'whole', hits })
+  asking = () => Promise.resolve('slow')
+  expect(await ask()).toEqual({ ended: 'slow', some: hits })
+  asking = () => Promise.reject(new Error('gone'))
+  expect(await ask()).toEqual({ ended: 'unread', some: hits })
+  let late: () => void = () => undefined
+  asking = (told) =>
+    new Promise((done) => {
+      late = () => {
+        told({ hits: [hit('/space/Late.md')], loose: [] })
+        done('whole')
+      }
+    })
+  const early = await ask(20)
+  late()
+  expect(early).toEqual({ ended: 'unread', some: hits })
+  asking = () => Promise.resolve('whole')
+})
 test('a search in a browser that keeps some notes away shows the best guesses of all the notes together, no more of them than of its own', async () => {
   const hits: string[] = []
   const loose: string[] = []

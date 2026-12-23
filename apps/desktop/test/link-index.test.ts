@@ -123,8 +123,9 @@ vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
 const { links, serveLinks } = await import('../src/lib/link-index/src/api')
 const { spaceLinks } = await import('../src/lib/link-index/src/links.svelte')
 const { Matcher } = await import('@orden/scan/search/match')
+const { answerOf } = await import('@orden/scan/search/query')
 serveLinks({
-  search: (_root, query, _terms, limit, onFound, excluded) => {
+  search: (_root, query, limit, excluded) => {
     const matcher = new Matcher(query)
     const hits: Hit[] = names(disk)
       .filter((one) => !excluded.some((left) => one.startsWith(`${left}/`)))
@@ -134,8 +135,7 @@ serveLinks({
           limit,
         ),
       )
-    onFound({ hits })
-    return Promise.resolve(matcher.ended)
+    return Promise.resolve(answerOf(matcher.ended, hits))
   },
 })
 const { changeText } = await import('../src/lib/file-writes/src/api')

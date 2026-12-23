@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import type { Found } from '../../search/src/api'
 import type { Hit } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
 import {
   citationLinks,
   citedIn,
@@ -191,15 +189,7 @@ describe('the citations in an answer', () => {
 describe('asking the space', () => {
   function spaceOf(notes: Record<string, string>, extra: Partial<Space> = {}) {
     const asked: { excluded: readonly string[] }[] = []
-    const search: NonNullable<Space['search']> = (
-      _root: string,
-      query: Query,
-      _terms: string[],
-      _limit: number,
-      onFound: (found: Found) => void,
-      left?: readonly string[],
-    ) => {
-      const excluded = left ?? []
+    const search: NonNullable<Space['search']> = (_root, query, _most, excluded) => {
       asked.push({ excluded })
       const words = query.kind === 'any' ? query.of.flatMap((one) => ('text' in one ? [one.text] : [])) : []
       const hits: Hit[] = []
@@ -211,8 +201,7 @@ describe('asking the space', () => {
           }
         })
       }
-      onFound({ hits, loose: [] })
-      return Promise.resolve('whole')
+      return Promise.resolve({ ended: 'whole', hits })
     }
     const space: Space = {
       root: '/s',
@@ -258,21 +247,15 @@ describe('asking the space', () => {
     expect(asked).toEqual([])
   })
   test('goes with what has arrived once the deadline passes', async () => {
-    const { space } = spaceOf({})
-    let arrive: () => void = () => undefined
-    const late: NonNullable<Space['search']> = (_root, _query, _terms, _limit, onFound) => {
-      onFound({ hits: [hit('/s/Early.md', 0, 'wind')], loose: [] })
-      return new Promise((resolve) => {
-        arrive = () => {
-          onFound({ hits: [hit('/s/Late.md', 0, 'wind')], loose: [] })
-          resolve('whole')
-        }
-      })
+    const { space } = spaceOf({ 'Early.md': 'wind early', 'Late.md': 'wind late' })
+    const waits: unknown[] = []
+    const late: NonNullable<Space['search']> = (_root, _query, _most, _excluded, within) => {
+      waits.push(within)
+      return Promise.resolve({ ended: 'unread', some: [hit('/s/Early.md', 0, 'wind')] })
     }
-    const read = (path: string) => Promise.resolve(path.endsWith('Early.md') ? 'wind early' : 'wind late')
-    const found = await retrieve('wind', { ...space, search: late, read, deadline: 20 }, null)
-    arrive()
+    const found = await retrieve('wind', { ...space, search: late }, null)
     expect(found.map((one) => one.path)).toEqual(['Early.md'])
+    expect(waits).toEqual([1500])
   })
   test('keeps within its budget however much the space says', async () => {
     const notes: Record<string, string> = {}

@@ -293,21 +293,13 @@ const searched: string[] = []
 let ended = 'whole'
 vi.mock('../src/lib/search/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/search/src/api')>()),
-  searchSpace: async (
-    root: string,
-    query: { text: string },
-    _terms: unknown,
-    _limit: number,
-    found: (batch: { hits: unknown[] }) => void,
-    excluded: string[],
-  ) => {
+  searched: async (root: string, query: { text: string }, _most: number, excluded: string[]) => {
     searched.push(root)
     const hits = [...files]
       .filter(([at]) => at.startsWith(`${root}/`) && !excluded.some((one) => at.endsWith(one)))
       .filter(([, text]) => text.toLowerCase().includes(query.text.toLowerCase()))
       .map(([at, text]) => ({ path: at, name: '', line: 0, text: text.split('\n')[0] ?? '', ranges: [] }))
-    found({ hits })
-    return ended
+    return ended === 'whole' ? { ended, hits } : { ended, some: hits }
   },
 }))
 interface At {
