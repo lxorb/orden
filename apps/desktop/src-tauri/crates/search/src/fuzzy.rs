@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::matcher::{composed, fold, utf16_at, Note, Range};
+use crate::matcher::{composed, fold, utf16_at, Folded, Note, Range};
 use crate::query::Query;
 
 const LETTER: i32 = 16;
@@ -53,11 +53,11 @@ fn opens(body: &str, at: usize) -> bool {
     }
     is_lower(before) && !letter_at(body, at).is_some_and(is_lower)
 }
-fn find_from(folded: &str, letter: char, at: usize) -> Option<usize> {
-    folded.get(at..).and_then(|rest| rest.find(letter)).map(|found| at + found)
+fn find_from(folded: &Folded, letter: char, at: usize) -> Option<usize> {
+    folded.find(letter, at, folded.text.len())
 }
-fn find_within(folded: &str, letter: char, at: usize, to: usize) -> Option<usize> {
-    folded.get(at..to).and_then(|region| region.find(letter)).map(|found| at + found)
+fn past(folded: &Folded, at: usize) -> usize {
+    at + letter_at(&folded.text, at).map_or(1, char::len_utf8)
 }
 fn cut(body: &str, from: usize, end: usize) -> usize {
     if end.saturating_sub(from) <= SCORED {
@@ -67,16 +67,16 @@ fn cut(body: &str, from: usize, end: usize) -> usize {
         .and_then(|line| line.char_indices().nth(SCORED))
         .map_or(end, |(at, _)| from + at)
 }
-fn walk(word: &Word, folded: &str, at: usize, to: usize, out: &mut Vec<usize>) -> bool {
+fn walk(word: &Word, folded: &Folded, at: usize, to: usize, out: &mut Vec<usize>) -> bool {
     out.clear();
     out.push(at);
-    let mut cursor = at + word.head.len_utf8();
+    let mut cursor = past(folded, at);
     for &letter in word.letters.iter().skip(1) {
-        let Some(found) = find_within(folded, letter, cursor, to) else {
+        let Some(found) = folded.find(letter, cursor, to) else {
             return false;
         };
         out.push(found);
-        cursor = found + letter.len_utf8();
+        cursor = past(folded, found);
     }
     true
 }
@@ -110,7 +110,7 @@ fn worth(body: &str, at: &[usize]) -> i32 {
 fn fit_at(
     word: &Word,
     body: &str,
-    folded: &str,
+    folded: &Folded,
     to: usize,
     first: usize,
     kept: &mut Vec<usize>,
@@ -131,7 +131,7 @@ fn fit_at(
             score = Some(worth_it);
             kept.clone_from(tried);
         }
-        at = find_from(folded, word.head, start + word.head.len_utf8());
+        at = find_from(folded, word.head, past(folded, start));
         next = at;
     }
     score.map(|score| Fit { score, next })
@@ -207,7 +207,7 @@ impl Fuzzy {
         let folded = note.folded();
         let mut next = Vec::with_capacity(words.len());
         for word in words {
-            next.push(folded.find(word.head)?);
+            next.push(find_from(folded, word.head, 0)?);
         }
         let mut best_score = 0;
         let mut best_line = None;
@@ -327,8 +327,8 @@ mod tests {
         let head = *letters.first()?;
         let word = Word { letters, head };
         let cropped = line.get(..super::cut(line, 0, line.len()))?;
-        let folded = super::fold(cropped);
-        let first = folded.find(head)?;
+        let folded = super::Folded::of(cropped);
+        let first = super::find_from(&folded, head, 0)?;
         let mut kept = Vec::new();
         let found =
             fit_at(&word, cropped, &folded, cropped.len(), first, &mut kept, &mut Vec::new())?;
@@ -388,6 +388,7 @@ mod tests {
         assert!(score("rdm", "READ ME").is_some());
         assert_eq!(marked("rdm", "read me"), "rdm");
         assert_eq!(marked("read", "read me"), "read");
+        assert_eq!(marked("straße", "DIE STRAẞE"), "STRAẞE");
         assert!(fit("", "read me").is_none());
     }
     #[test]
