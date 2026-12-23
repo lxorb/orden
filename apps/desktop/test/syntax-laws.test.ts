@@ -1,20 +1,36 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ESLint, Linter, type Rule } from 'eslint'
+import svelte from 'eslint-plugin-svelte'
 import tseslint from 'typescript-eslint'
 import { expect, test } from 'vitest'
 import { syntaxBroken, syntaxRules } from '../../../scripts/syntax-laws.mjs'
 import { ROOT } from './files'
 
-const AT = ['apps/desktop/src/lib/a/src/a.ts', 'services/sync/src/a.ts', 'apps/desktop/src/lib/a/src/a.test.ts']
+const AT = [
+  'apps/desktop/src/lib/a/src/a.ts',
+  'apps/desktop/src/lib/a/src/A.svelte',
+  'services/sync/src/a.ts',
+  'apps/desktop/src/lib/a/src/a.test.ts',
+]
 test.each(syntaxBroken)('the law $name is heard over $code', ({ name, code }) => {
   const rules = syntaxRules as Record<string, Rule.RuleModule>
-  const said = new Linter().verify(code, {
-    plugins: { orden: { rules } },
-    languageOptions: { parser: tseslint.parser },
-    rules: { [`orden/${name}`]: 'error' },
-  })
-  expect(said.map((one) => one.ruleId)).toEqual([`orden/${name}`])
+  const { parser } = tseslint
+  const heard = (path: string, text: string) =>
+    new Linter()
+      .verify(
+        text,
+        [
+          ...svelte.configs.base,
+          { files: ['*.ts'], languageOptions: { parser } },
+          { files: ['*.svelte'], languageOptions: { parserOptions: { parser } } },
+          { files: ['*'], plugins: { orden: { rules } }, rules: { [`orden/${name}`]: 'error' } },
+        ],
+        path,
+      )
+      .map((one) => one.ruleId ?? one.message)
+  expect(heard('a.ts', code)).toEqual([`orden/${name}`])
+  expect(heard('A.svelte', `<script lang="ts">\n${code}\n</script>\n`)).toEqual([`orden/${name}`])
 })
 test('every law is on for the files it names, whatever other laws the same files have', async () => {
   const eslint = new ESLint({ cwd: ROOT })
@@ -23,6 +39,7 @@ test('every law is on for the files it names, whatever other laws the same files
     return Object.keys(syntaxRules).filter((name) => rules[`orden/${name}`]?.[0] === 2)
   }
   expect(await Promise.all(AT.map(on))).toEqual([
+    ['note-writes', 'account-token', 'ime-keys', 'typed-surfaces'],
     ['note-writes', 'account-token', 'ime-keys', 'typed-surfaces'],
     ['stored-fetch'],
     ['read-by-path'],

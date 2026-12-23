@@ -73,6 +73,7 @@ const LAWS = {
       "TSAsExpression CallExpression[callee.object.name='registry'][callee.property.name='load']":
         "registry.load('web') as Web",
       "CallExpression[callee.name='registerSurfaces'] TSAsExpression": 'registerSurfaces({ web: web as never })',
+      "TSAsExpression CallExpression[callee.name='from'][arguments.0.type='Literal']": "held(from('web') as Web)",
     },
   },
   'read-by-path': {
