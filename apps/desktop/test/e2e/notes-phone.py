@@ -211,6 +211,24 @@ def both_lights() -> None:
         PHONE.stands("dark list", f"{LIST} [role=treeitem]")
     finally:
         PHONE.night(False)
+def the_note_outlives_its_screen() -> None:
+    heron()
+    page, held = PHONE.page, kept()
+    colours = json.dumps({"android.theme.customization.system_palette": "B52121", "android.theme.customization.color_source": "preset"})
+    page.evaluate("void (window.sameScreen = true)")
+    for named, change in (
+        ("bold text", "settings put secure font_weight_adjustment 300"),
+        ("the wallpaper's colours", f"settings put secure theme_customization_overlay_packages '{colours}'"),
+        ("a language from right to left", f"cmd locale set-app-locales {PHONE.package} --locales ar"),
+    ):
+        adb("shell", change)
+        time.sleep(4)
+        check(PHONE.lives() and page.evaluate("window.sameScreen && document.visibilityState === 'visible'"), f"{named} built the screen anew")
+        page.found()
+    adb("shell", "settings put secure font_weight_adjustment 0")
+    adb("shell", f"cmd locale set-app-locales {PHONE.package} --locales en-US")
+    PHONE.outlives_its_page()
+    PHONE.page.wait_for(f"{WS}.active?.path === {json.dumps(held[0])}", "the note on a screen built anew")
 def a_thousand_notes_are_flung() -> None:
     shows(LONG)
     PHONE.page.wait_for(f"{WS}.files.length > {ROWS}", f"{ROWS} notes to come down", 600)
@@ -409,6 +427,7 @@ def steps(worker: harness.Worker) -> None:
         a_share_becomes_a_note,
         back_closes_one_layer_at_a_time,
         both_lights,
+        the_note_outlives_its_screen,
         a_thousand_notes_are_flung,
         PHONE.starts,
         a_note_leaves_as_markdown_pdf_and_print,
