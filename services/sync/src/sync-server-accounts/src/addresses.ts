@@ -23,7 +23,7 @@ import {
   type User,
   within,
 } from '../../sync-server/src/api'
-import { accountById, sendCode, spendCode } from './auth'
+import { accountById, endEverySession, sendCode, spendCode } from './auth'
 
 const TAKEN = 'that address belongs to another account'
 const YOURS = 'that address is already yours'
@@ -177,9 +177,9 @@ addressUndo.post('/:token', async (context) => {
     if (!isTaken(error)) throw error
     return context.html(page(`${undo.was} belongs to another account now.`), 409)
   }
-  await env.DB.batch([
-    env.DB.prepare('delete from cached where scope = ? and key = ?').bind(UNDO, await sha256(token)),
-    env.DB.prepare('delete from sessions where user_id = ?').bind(undo.userId),
-  ])
+  await endEverySession(env, undo.userId)
+  await env.DB.prepare('delete from cached where scope = ? and key = ?')
+    .bind(UNDO, await sha256(token))
+    .run()
   return context.html(page(`Your Orden account signs in with ${undo.was} again. Every device was signed out.`))
 })

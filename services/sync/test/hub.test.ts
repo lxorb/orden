@@ -81,6 +81,21 @@ describe('ending a device', () => {
     expect(out.status).toBe(200)
     expect(tablet.socket.closedWith?.code).toBe(1008)
   })
+  test('is what putting the old address back does, for every device and connected app', async () => {
+    const laptop = await computer(env, running, 'taken@example.com', 'Laptop')
+    env.db
+      .prepare(`insert into cached (scope, key, value, until) values ('address-undo', ?, ?, 9e15)`)
+      .run(await sha256('undo'), `${laptop.user}:mine@example.com:taken@example.com`)
+    env.db
+      .prepare(
+        `insert into oauth_codes (code_hash, client_id, user_id, redirect_uri, challenge, expires_at)
+         values ('waiting', 'app', ?, 'https://example.com/cb', 'x', 9e15)`,
+      )
+      .run(laptop.user)
+    expect((await call(env, '/v1/account/undo/undo', { method: 'POST' })).status).toBe(200)
+    expect(laptop.socket.closedWith?.code).toBe(1008)
+    expect(env.db.prepare('select code_hash from oauth_codes').all()).toEqual([])
+  })
   test('stays ended when a socket of the ended session got in just after and says hello', async () => {
     const laptop = await computer(env, running, 'after@example.com', 'Laptop')
     const desktop = await computer(env, running, 'after@example.com', 'Desktop')
