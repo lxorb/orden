@@ -6,7 +6,7 @@ const RELOCK_MINUTES = 5
 const keyOf = (lock: Pick<Lock, 'root' | 'key'>) => `${lock.root}\u0000${lock.key}`
 export class Relock {
   private timer: ReturnType<typeof setTimeout> | null = null
-  private gone = false
+  private left: number | null = null
   private watching = false
   constructor(
     private readonly minutes: () => number,
@@ -14,17 +14,25 @@ export class Relock {
   ) {}
   away(): void {
     this.back()
-    this.gone = true
+    this.left = Date.now()
     const minutes = this.minutes()
     if (minutes > 0) this.timer = setTimeout(() => this.lock(), minutes * MINUTE)
   }
   back(): void {
+    const minutes = this.minutes()
+    const late = this.left !== null && minutes > 0 && Date.now() - this.left >= minutes * MINUTE
+    this.settle()
+    if (late) this.lock()
+  }
+  settle(): void {
     if (this.timer !== null) clearTimeout(this.timer)
     this.timer = null
-    this.gone = false
+    this.left = null
   }
   rearm(): void {
-    if (this.gone) this.away()
+    if (this.left === null) return
+    this.settle()
+    this.away()
   }
   watch(): void {
     if (this.watching || typeof document === 'undefined') return
@@ -77,8 +85,7 @@ class Unlocks {
     () => RELOCK_MINUTES,
     () => this.lockAll(),
   )
-  private proven = false
-  private grace: ReturnType<typeof setTimeout> | null = null
+  private provenUntil = 0
   private watching = false
   get any(): boolean {
     return this.open.size > 0
@@ -92,26 +99,16 @@ class Unlocks {
   unlock(locks: readonly Lock[]): void {
     if (!locks.length) return
     this.open = new Set([...this.open, ...locks.map(keyOf)])
-    this.prove()
+    this.provenUntil = Date.now() + RELOCK_MINUTES * MINUTE
     this.watch()
   }
   stillProven(locks: readonly Lock[]): boolean {
-    if (!this.proven || !locks.length) return false
+    if (Date.now() >= this.provenUntil || !locks.length) return false
     this.open = new Set([...this.open, ...locks.map(keyOf)])
     return true
   }
-  private prove(): void {
-    this.unprove()
-    this.proven = true
-    this.grace = setTimeout(() => this.unprove(), RELOCK_MINUTES * MINUTE)
-  }
-  private unprove(): void {
-    if (this.grace !== null) clearTimeout(this.grace)
-    this.grace = null
-    this.proven = false
-  }
   close(locks: readonly Lock[]): void {
-    this.unprove()
+    this.provenUntil = 0
     const shut = new Set(locks.map(keyOf))
     if ([...shut].some((one) => this.open.has(one))) {
       this.open = new Set([...this.open].filter((one) => !shut.has(one)))
@@ -119,8 +116,8 @@ class Unlocks {
     }
   }
   lockAll(): void {
-    this.relock.back()
-    this.unprove()
+    this.relock.settle()
+    this.provenUntil = 0
     if (!this.open.size) return
     this.open = new Set()
     this.shutting()

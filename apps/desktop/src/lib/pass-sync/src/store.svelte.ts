@@ -256,7 +256,7 @@ export class PassStore {
     this.session.abort()
     this.session = new AbortController()
     unlocked.delete(this)
-    this.relock.back()
+    this.relock.settle()
     this.items = []
     this.vaults = []
     this.mustChangePassword = false
