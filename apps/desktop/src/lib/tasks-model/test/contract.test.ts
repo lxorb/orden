@@ -18,8 +18,8 @@ import {
   type TodoServer,
   TodoStore,
 } from '../src/api'
-import { MemoryTodoDisk, MemoryTodoServer } from '../src/fake-server'
-import { joined, type Kept, TodoRecords } from '../src/records'
+import { added, MemoryTodoDisk, MemoryTodoServer, storeOn, todoOf as todo } from './fakes'
+import { joined, type Kept, type TodoDisk, TodoRecords } from '../src/records'
 
 class HeldDisk extends MemoryTodoDisk {
   holding = false
@@ -27,6 +27,27 @@ class HeldDisk extends MemoryTodoDisk {
   override put(...[items, cursor]: Parameters<MemoryTodoDisk['put']>): ReturnType<MemoryTodoDisk['put']> {
     if (!this.holding) return super.put(items, cursor)
     return new Promise((done) => this.waiting.push(() => void super.put(items, cursor).then(done)))
+  }
+}
+class PagedServer implements TodoServer {
+  paging = false
+  pages = 0
+  readonly sent: string[][] = []
+  open: () => void = () => undefined
+  private readonly gate = new Promise<void>((done) => (this.open = done))
+  constructor(private readonly real: TodoServer) {}
+  push(changes: Parameters<TodoServer['push']>[0]): ReturnType<TodoServer['push']> {
+    const named = (fields: object) => Object.keys(fields).filter((key) => key !== 'kind')
+    this.sent.push(...changes.map((one) => named(one.fields).sort()))
+    return this.real.push(changes)
+  }
+  async pull(since: number): ReturnType<TodoServer['pull']> {
+    const got = await this.real.pull(since)
+    if (!this.paging || !got) return got
+    this.pages += 1
+    if (this.pages === 1) return { ...got, more: true }
+    await this.gate
+    return got
   }
 }
 const TODAY = '2026-11-14'
@@ -52,31 +73,12 @@ function world(server: MemoryTodoServer | null, disks = new Map<string, MemoryTo
     })
   return { store, open, disks }
 }
-const todo = (over: Partial<Todo>): Todo => ({
-  id: over.id ?? 'x',
-  title: 'a todo',
-  description: '',
-  labels: [],
-  start: null,
-  startTime: null,
-  deadline: null,
-  deadlineTime: null,
-  priority: 0,
-  done: false,
-  doneAt: null,
-  subtasks: [],
-  repeat: null,
-  order: 0,
-  created: 0,
-  ...over,
-})
 describe('the times of a todo', () => {
   const opened = async () => {
     const { store, open } = world(null)
     await open(null)
-    const made = await store.add({ title: 'Dentist', start: TODAY, startTime: '13:00', deadline: TODAY })
-    if (!made.ok) throw new Error(made.error.message)
-    return { store, id: made.value.id }
+    const made = await added(store, { title: 'Dentist', start: TODAY, startTime: '13:00', deadline: TODAY })
+    return { store, id: made.id }
   }
   test('are kept on their day, move with it, and go when it goes', async () => {
     const { store, id } = await opened()
@@ -130,15 +132,14 @@ describe('a repeating todo', () => {
     const { store, open } = world(null)
     await open(null)
     const add = async (repeat: string, start: string | null, deadline: string | null = null) => {
-      const made = await store.add({
+      const made = await added(store, {
         title: 'Pay rent',
         repeat,
         start,
         deadline,
         subtasks: [{ id: 's', title: 'Log in', done: true }],
       })
-      if (!made.ok) throw new Error(made.error.message)
-      return made.value.id
+      return made.id
     }
     const copies = () => store.todos.filter((one) => one.done && one.title === 'Pay rent')
     return { store, add, copies }
@@ -198,9 +199,8 @@ describe('a repeating todo', () => {
     const two = world(server)
     await one.open('u')
     await two.open('u')
-    const made = await one.store.add({ title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
-    if (!made.ok) throw new Error(made.error.message)
-    const id = made.value.id
+    const made = await added(one.store, { title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
+    const id = made.id
     await one.store.exchange()
     await two.store.exchange()
     await Promise.all([one.store.update(id, { done: true }), two.store.update(id, { done: true })])
@@ -214,34 +214,29 @@ describe('a repeating todo', () => {
     }
     const alone = world(null)
     await alone.open(null)
-    const own = await alone.store.add({ title: 'Water plants', repeat: 'every week', deadline: '2026-11-16' })
-    if (!own.ok) throw new Error(own.error.message)
-    await Promise.all([
-      alone.store.update(own.value.id, { done: true }),
-      alone.store.update(own.value.id, { done: true }),
-    ])
+    const own = await added(alone.store, { title: 'Water plants', repeat: 'every week', deadline: '2026-11-16' })
+    await Promise.all([alone.store.update(own.id, { done: true }), alone.store.update(own.id, { done: true })])
     const done = () => alone.store.todos.filter((todo) => todo.title === 'Water plants' && todo.done)
     expect(done()).toHaveLength(1)
-    expect(alone.store.todo(own.value.id)?.deadline).toBe('2026-11-23')
-    await alone.store.update(own.value.id, { done: false })
+    expect(alone.store.todo(own.id)?.deadline).toBe('2026-11-23')
+    await alone.store.update(own.id, { done: false })
     expect(done()).toHaveLength(0)
-    await alone.store.update(own.value.id, { done: true })
+    await alone.store.update(own.id, { done: true })
     expect(done().map((todo) => todo.deadline)).toEqual(['2026-11-16'])
   })
   test('ticked while a change to its subtasks is still being written, it keeps that change', async () => {
     const disk = new HeldDisk()
     const { store, open } = world(null, new Map([['', disk]]))
     await open(null)
-    const made = await store.add({
+    const made = await added(store, {
       title: 'Pay rent',
       repeat: 'every month',
       deadline: '2026-11-15',
       subtasks: [{ id: 's', title: 'Log in', done: true }],
     })
-    if (!made.ok) throw new Error(made.error.message)
-    const id = made.value.id
+    const id = made.id
     disk.holding = true
-    const adding = store.update(id, { subtasks: [...made.value.subtasks, { id: 't', title: 'Pay', done: false }] })
+    const adding = store.update(id, { subtasks: [...made.subtasks, { id: 't', title: 'Pay', done: false }] })
     const ticking = store.update(id, { done: true })
     await vi.waitFor(() => expect(disk.waiting).toHaveLength(2))
     disk.holding = false
@@ -268,15 +263,14 @@ describe('a repeating todo', () => {
     const [here, there] = [world(server), world(server)]
     await here.open('u')
     await there.open('u')
-    const made = await here.store.add({
+    const made = await added(here.store, {
       title: 'Pay rent',
       repeat: 'every week for 3 times',
       start: '2026-11-02',
       deadline: '2026-11-04',
       subtasks: ['s', 't'].map((id) => ({ id, title: id, done: id === 's' })),
     })
-    if (!made.ok) throw new Error(made.error.message)
-    const { id, repeat } = made.value
+    const { id, repeat } = made
     const met = async () => {
       for (const { store } of [here, there, here]) await store.exchange()
     }
@@ -342,12 +336,11 @@ describe('a repeating todo', () => {
     const disk = new HeldDisk()
     const { store, open } = world(null, new Map([['', disk]]))
     await open(null)
-    const made = await store.add({ title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
-    if (!made.ok) throw new Error(made.error.message)
+    const made = await added(store, { title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
     disk.holding = true
-    const ticking = store.update(made.value.id, { done: true })
+    const ticking = store.update(made.id, { done: true })
     await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
-    expect(store.todo(made.value.id)).toMatchObject({ deadline: '2026-12-15', done: false })
+    expect(store.todo(made.id)).toMatchObject({ deadline: '2026-12-15', done: false })
     expect(store.todos.filter((one) => one.done).map((one) => one.deadline)).toEqual(['2026-11-15'])
     disk.holding = false
     disk.waiting.shift()?.()
@@ -382,64 +375,45 @@ describe('a repeating todo', () => {
   })
 })
 describe('a change made while the todos are still opening', () => {
-  test('ready settles once the opening has, and the todos are listed then; never opened, it says not', async () => {
-    const disks = new Map<string, MemoryTodoDisk>()
-    const first = world(null, disks)
-    await first.open(null)
-    const made = await first.store.add({ title: 'Pay rent' })
-    if (!made.ok) throw new Error(made.error.message)
-    const disk = disks.get('')
-    if (!disk) throw new Error('no disk')
+  const openedLater = (disk: MemoryTodoDisk) => {
     let letGo: () => void = () => undefined
-    const gate = new Promise<void>((done) => (letGo = done))
-    const later = new TodoStore({
-      openDisk: async () => {
-        await gate
-        return disk
-      },
-      now: () => (clock += 1),
-      channel: () => null,
-    })
+    const gate = new Promise<MemoryTodoDisk>((done) => (letGo = () => done(disk)))
+    return { later: storeOn(disk, { openDisk: () => gate }), letGo: () => letGo() }
+  }
+  test('ready settles once the opening has, and the todos are listed then; never opened, it says not', async () => {
+    const disk = new MemoryTodoDisk()
+    const first = world(null, new Map([['', disk]]))
+    await first.open(null)
+    const made = await added(first.store, { title: 'Pay rent' })
+    const { later, letGo } = openedLater(disk)
     expect(await world(null).store.ready()).toBe(false)
     void later.opened({ owner: null, server: null, device: 'later' })
-    const ready = later.ready().then((yes) => [yes, later.todo(made.value.id)?.title])
+    const ready = later.ready().then((yes) => [yes, later.todo(made.id)?.title])
     letGo()
     expect(await ready).toEqual([true, 'Pay rent'])
   })
   test('waits for them, ticked, added, deleted, brought back or arranged, and is kept', async () => {
-    const disks = new Map<string, MemoryTodoDisk>()
-    const first = world(null, disks)
+    const disk = new MemoryTodoDisk()
+    const first = world(null, new Map([['', disk]]))
     await first.open(null)
-    const made = await first.store.add({ title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
-    const going = await first.store.add({ title: 'Sweep' })
-    const back = await first.store.add({ title: 'Mop' })
-    if (!made.ok || !going.ok || !back.ok) throw new Error('not added')
-    await first.store.remove(back.value.id)
-    const disk = disks.get('')
-    if (!disk) throw new Error('no disk')
-    let letGo: () => void = () => undefined
-    const gate = new Promise<void>((done) => (letGo = done))
-    const later = new TodoStore({
-      openDisk: async () => {
-        await gate
-        return disk
-      },
-      now: () => (clock += 1),
-      channel: () => null,
-    })
+    const made = await added(first.store, { title: 'Pay rent', repeat: 'every month', deadline: '2026-11-15' })
+    const going = await added(first.store, { title: 'Sweep' })
+    const back = await added(first.store, { title: 'Mop' })
+    await first.store.remove(back.id)
+    const { later, letGo } = openedLater(disk)
     const opening = later.opened({ owner: null, server: null, device: 'later' })
-    const ticking = later.update(made.value.id, { done: true })
+    const ticking = later.update(made.id, { done: true })
     const adding = later.add({ title: 'Water plants' })
-    const removing = later.remove(going.value.id)
-    const restoring = later.restore(back.value.id)
+    const removing = later.remove(going.id)
+    const restoring = later.restore(back.id)
     const arranging = later.arrange({ grouping: 'priority' })
     await vi.dynamicImportSettled()
     letGo()
     await opening
-    const [ticked, added, removed, restored] = await Promise.all([ticking, adding, removing, restoring, arranging])
+    const [ticked, watered, removed, restored] = await Promise.all([ticking, adding, removing, restoring, arranging])
     expect(ticked.ok && ticked.value).toMatchObject({ deadline: '2026-12-15', done: false })
-    expect(added.ok && added.value.title).toBe('Water plants')
-    expect([removed.ok, later.todo(going.value.id)]).toEqual([true, null])
+    expect(watered.ok && watered.value.title).toBe('Water plants')
+    expect([removed.ok, later.todo(going.id)]).toEqual([true, null])
     expect(restored.ok && restored.value.title).toBe('Mop')
     expect(later.board.grouping).toBe('priority')
   })
@@ -450,9 +424,8 @@ describe('tasks-model contract', () => {
     await open(null)
     const follow = followingMoves(store)
     const add = async (description: string) => {
-      const made = await store.add({ title: 'Call Sam', description })
-      if (!made.ok) throw new Error(made.error.message)
-      return () => store.todo(made.value.id)?.description
+      const made = await added(store, { title: 'Call Sam', description })
+      return () => store.todo(made.id)?.description
     }
     const bare = await add('[[Plan]]\n[[Plan#Goals|the plan]]')
     const path = await add('[[Work/Plan]] and [[Work/Other]]')
@@ -487,9 +460,8 @@ describe('tasks-model contract', () => {
     const disk = new HeldDisk()
     const { store, open } = world(null, new Map([['', disk]]))
     await open(null)
-    const made = await store.add({ title: 'Call Sam', description: '[[Plan]]' })
-    if (!made.ok) throw new Error(made.error.message)
-    const id = made.value.id
+    const made = await added(store, { title: 'Call Sam', description: '[[Plan]]' })
+    const id = made.id
     disk.holding = true
     const typing = store.update(id, { description: '[[Plan]] and the budget' })
     await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
@@ -511,12 +483,11 @@ describe('tasks-model contract', () => {
     const disk = new HeldDisk()
     const { store, open } = world(null, new Map([['', disk]]))
     await open(null)
-    const made = await store.add({ title: 'Call Sam' })
-    if (!made.ok) throw new Error(made.error.message)
+    const made = await added(store, { title: 'Call Sam' })
     disk.holding = true
-    const writing = store.update(made.value.id, { title: 'Call Sam today' })
+    const writing = store.update(made.id, { title: 'Call Sam today' })
     await vi.waitFor(() => expect(disk.waiting).toHaveLength(1))
-    expect(store.todo(made.value.id)?.title).toBe('Call Sam today')
+    expect(store.todo(made.id)?.title).toBe('Call Sam today')
     disk.holding = false
     disk.waiting.shift()?.()
     await writing
@@ -559,12 +530,11 @@ describe('tasks-model contract', () => {
   test('a new todo has no space and nothing else set, and its record holds no space field', async () => {
     const { store, open, disks } = world(null)
     await open(null)
-    const made = await store.add({ title: '  Buy milk ' })
-    if (!made.ok) throw new Error('no todo')
-    expect(Object.keys(made.value)).not.toContain('space')
-    const record = (await disks.get('')?.items())?.find((one) => one.id === made.value.id)
+    const made = await added(store, { title: '  Buy milk ' })
+    expect(Object.keys(made)).not.toContain('space')
+    const record = (await disks.get('')?.items())?.find((one) => one.id === made.id)
     expect(Object.keys(record?.fields ?? {})).not.toContain('space')
-    expect(made.value).toMatchObject({
+    expect(made).toMatchObject({
       title: 'Buy milk',
       labels: [],
       start: null,
@@ -591,9 +561,8 @@ describe('tasks-model contract', () => {
   test('subtasks hold a title and a done state only, at most the limit, blanks dropped', async () => {
     const { store, open } = world(null)
     await open(null)
-    const made = await store.add({ title: 'Trip' })
-    if (!made.ok) throw new Error(made.error.message)
-    const kept = await store.update(made.value.id, {
+    const made = await added(store, { title: 'Trip' })
+    const kept = await store.update(made.id, {
       subtasks: [
         { id: 's1', title: 'Book', done: false },
         { id: 's2', title: '   ', done: false },
@@ -609,15 +578,14 @@ describe('tasks-model contract', () => {
       title: `step ${i}`,
       done: false,
     }))
-    expect((await store.update(made.value.id, { subtasks: tooMany })).ok).toBe(false)
+    expect((await store.update(made.id, { subtasks: tooMany })).ok).toBe(false)
   })
   test('an old todo record that names a space keeps that field through an update, though the todo has none', async () => {
     const { store, open, disks } = world(null)
     await open(null)
-    const made = await store.add({ title: 'Old one' })
-    if (!made.ok) throw new Error(made.error.message)
+    const made = await added(store, { title: 'Old one' })
     const disk = disks.get('')
-    const held = (await disk?.items())?.find((one) => one.id === made.value.id)
+    const held = (await disk?.items())?.find((one) => one.id === made.id)
     if (!disk || !held) throw new Error('no record')
     await disk.put([
       {
@@ -628,9 +596,9 @@ describe('tasks-model contract', () => {
     ])
     const later = world(null, disks)
     await later.open(null)
-    expect(Object.keys(later.store.todo(made.value.id) ?? {})).not.toContain('space')
-    await later.store.update(made.value.id, { title: 'Old one, renamed' })
-    const after = (await disk.items()).find((one) => one.id === made.value.id)
+    expect(Object.keys(later.store.todo(made.id) ?? {})).not.toContain('space')
+    await later.store.update(made.id, { title: 'Old one, renamed' })
+    const after = (await disk.items()).find((one) => one.id === made.id)
     expect(after?.fields.space).toBe('home')
     expect(after?.fields.title).toBe('Old one, renamed')
   })
@@ -715,19 +683,18 @@ describe('tasks-model contract', () => {
     const two = world(server)
     await one.open('user-1')
     await two.open('user-1')
-    const made = await one.store.add({ title: 'Call Ann', labels: ['calls'] })
-    if (!made.ok) throw new Error(made.error.message)
+    const made = await added(one.store, { title: 'Call Ann', labels: ['calls'] })
     await one.store.exchange()
     await two.store.exchange()
     expect(two.store.todos.map((t) => t.title)).toEqual(['Call Ann'])
-    await one.store.update(made.value.id, { priority: 3 })
-    await two.store.update(made.value.id, { deadline: '2026-11-20' })
+    await one.store.update(made.id, { priority: 3 })
+    await two.store.update(made.id, { deadline: '2026-11-20' })
     await one.store.exchange()
     await two.store.exchange()
     await one.store.exchange()
-    expect(one.store.todo(made.value.id)).toMatchObject({ priority: 3, deadline: '2026-11-20' })
-    expect(two.store.todo(made.value.id)).toMatchObject({ priority: 3, deadline: '2026-11-20' })
-    await two.store.remove(made.value.id)
+    expect(one.store.todo(made.id)).toMatchObject({ priority: 3, deadline: '2026-11-20' })
+    expect(two.store.todo(made.id)).toMatchObject({ priority: 3, deadline: '2026-11-20' })
+    await two.store.remove(made.id)
     await two.store.exchange()
     await one.store.exchange()
     expect(one.store.todos).toHaveLength(0)
@@ -784,58 +751,25 @@ describe('tasks-model contract', () => {
   test('a change to the board writes only the fields it names, so it never undoes one changed on another device or just before', async () => {
     const server = new MemoryTodoServer()
     const real = server.forUser('u')
-    const sent: string[][] = []
-    let paging = false
-    let pages = 0
-    let open: () => void = () => undefined
-    const gate = new Promise<void>((done) => (open = done))
-    const paged: TodoServer = {
-      push: (changes) => {
-        sent.push(
-          ...changes.map((one) =>
-            Object.keys(one.fields)
-              .filter((key) => key !== 'kind')
-              .sort(),
-          ),
-        )
-        return real.push(changes)
-      },
-      pull: async (since) => {
-        const got = await real.pull(since)
-        if (!paging || !got) return got
-        pages += 1
-        if (pages === 1) return { ...got, more: true }
-        await gate
-        return got
-      },
-    }
-    const store = () => {
-      let tick = 1
-      return new TodoStore({
-        openDisk: async () => new MemoryTodoDisk(),
-        now: () => (tick += 1),
-        channel: () => null,
-      })
-    }
-    const one = store()
-    const two = store()
+    const paged = new PagedServer(real)
+    const [one, two] = [storeOn(new MemoryTodoDisk()), storeOn(new MemoryTodoDisk())]
     await one.opened({ owner: 'u', server: real, device: 'one' })
     await two.opened({ owner: 'u', server: paged, device: 'two' })
     await one.arrange({ grouping: 'priority' })
     await one.exchange()
     await two.arrange({ columns: { deadline: ['later'] } })
-    paging = true
+    paged.paging = true
     const pulling = two.exchange()
-    await vi.waitFor(() => expect(pages).toBe(2))
+    await vi.waitFor(() => expect(paged.pages).toBe(2))
     expect(two.board.grouping).toBe('priority')
     const first = two.arrange({ columns: { label: ['x', ''] } })
     await two.arrange({ done: true })
     await first
-    open()
+    paged.open()
     await pulling
     await two.exchange()
     await one.exchange()
-    expect(sent).toEqual([['deadline'], ['done', 'label']])
+    expect(paged.sent).toEqual([['deadline'], ['done', 'label']])
     for (const board of [one.board, two.board]) {
       expect(board).toMatchObject({ grouping: 'priority', done: true })
       expect(board.columns).toEqual({ label: ['x', ''], deadline: ['later'], priority: [] })
@@ -844,34 +778,11 @@ describe('tasks-model contract', () => {
   test('an edit of the labels or subtasks reads the todo as it is held when written, so it never undoes one added on another device or just before', async () => {
     const server = new MemoryTodoServer()
     const real = server.forUser('u')
-    let paging = false
-    let pages = 0
-    let open: () => void = () => undefined
-    const gate = new Promise<void>((done) => (open = done))
-    const paged: TodoServer = {
-      push: (changes) => real.push(changes),
-      pull: async (since) => {
-        const got = await real.pull(since)
-        if (!paging || !got) return got
-        pages += 1
-        if (pages === 1) return { ...got, more: true }
-        await gate
-        return got
-      },
-    }
-    const store = () => {
-      let tick = 1
-      return new TodoStore({
-        openDisk: async () => new MemoryTodoDisk(),
-        now: () => (tick += 1),
-        channel: () => null,
-      })
-    }
-    const one = store()
-    const two = store()
+    const paged = new PagedServer(real)
+    const [one, two] = [storeOn(new MemoryTodoDisk()), storeOn(new MemoryTodoDisk())]
     await one.opened({ owner: 'u', server: real, device: 'one' })
     await two.opened({ owner: 'u', server: paged, device: 'two' })
-    const made = await one.add({
+    const made = await added(one, {
       title: 'Pack',
       labels: ['home'],
       subtasks: [
@@ -879,8 +790,7 @@ describe('tasks-model contract', () => {
         { id: 'b', title: 'map', done: false },
       ],
     })
-    if (!made.ok) throw new Error(made.error.message)
-    const id = made.value.id
+    const id = made.id
     await one.exchange()
     await two.exchange()
     await one.update(id, (now) => ({
@@ -888,9 +798,9 @@ describe('tasks-model contract', () => {
       subtasks: [...now.subtasks, { id: 'c', title: 'tent', done: false }],
     }))
     await one.exchange()
-    paging = true
+    paged.paging = true
     const pulling = two.exchange()
-    await vi.waitFor(() => expect(pages).toBe(2))
+    await vi.waitFor(() => expect(paged.pages).toBe(2))
     expect(two.todo(id)?.labels).toEqual(['home', 'far'])
     const tick = (subtask: string) => (now: Todo) => ({
       subtasks: now.subtasks.map((one) => (one.id === subtask ? { ...one, done: true } : one)),
@@ -901,7 +811,7 @@ describe('tasks-model contract', () => {
       two.update(id, tick('c')),
       two.update(id, (now) => ({ labels: now.labels.filter((one) => one !== 'home') })),
     ])
-    open()
+    paged.open()
     await pulling
     await two.exchange()
     await one.exchange()
@@ -911,25 +821,18 @@ describe('tasks-model contract', () => {
     }
   })
   test('what a store holds of a todo never goes back to an older copy, whenever the disk answers or another window says it wrote', async () => {
-    type Disk = Awaited<ReturnType<StoreWorld['openDisk']>>
-    const inner = new MemoryTodoDisk()
-    const waiting: (() => void)[] = []
-    let holding = false
-    const held: Disk = {
-      items: () => inner.items(),
-      put: (items) =>
-        holding ? new Promise((done) => waiting.push(() => void inner.put(items).then(done))) : inner.put(items),
-      cursor: () => inner.cursor(),
-      drop: (items) => inner.drop(items),
+    const held = new HeldDisk()
+    const { waiting } = held
+    const plain: TodoDisk = {
+      items: () => held.items(),
+      put: (items) => MemoryTodoDisk.prototype.put.call(held, items),
+      cursor: () => held.cursor(),
+      drop: (items) => held.drop(items),
       close: () => undefined,
     }
-    const plain: Disk = { ...held, put: (items) => inner.put(items) }
     const ends = new Set<{ onmessage: ((event: MessageEvent) => void) | null }>()
-    const window = (disk: Disk) => {
-      let tick = 1
-      return new TodoStore({
-        openDisk: async () => disk,
-        now: () => (tick += 1),
+    const window = (disk: TodoDisk) =>
+      storeOn(disk, {
         channel: () => {
           const end = {
             onmessage: null as ((event: MessageEvent) => void) | null,
@@ -942,22 +845,20 @@ describe('tasks-model contract', () => {
           return end
         },
       })
-    }
     const one = window(held)
     const two = window(plain)
     await one.opened({ owner: null, server: null, device: 'one' })
     await two.opened({ owner: null, server: null, device: 'two' })
-    const made = await one.add({
+    const made = await added(one, {
       title: 'Pack',
       subtasks: ['a', 'b', 'c', 'd'].map((id) => ({ id, title: id, done: false })),
     })
-    if (!made.ok) throw new Error(made.error.message)
-    const id = made.value.id
+    const id = made.id
     await vi.waitFor(() => expect(two.todo(id)).not.toBeNull())
     const tick = (subtask: string) => (now: Todo) => ({
       subtasks: now.subtasks.map((one) => (one.id === subtask ? { ...one, done: true } : one)),
     })
-    holding = true
+    held.holding = true
     const first = one.update(id, tick('a'))
     const second = one.update(id, tick('b'))
     await vi.waitFor(() => expect(waiting).toHaveLength(2))
@@ -968,7 +869,7 @@ describe('tasks-model contract', () => {
     await two.update(id, (now) => ({ labels: [...now.labels, 'x'] }))
     await vi.waitFor(() => expect(one.todo(id)?.labels).toEqual(['x']))
     const fourth = one.update(id, tick('d'))
-    holding = false
+    held.holding = false
     while (waiting.length) waiting.shift()?.()
     await Promise.all([second, third, fourth])
     await vi.waitFor(() => expect(waiting).toHaveLength(0))

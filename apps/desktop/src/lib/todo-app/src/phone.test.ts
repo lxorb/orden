@@ -1,25 +1,17 @@
 import { describe, expect, test, vi } from 'vitest'
 import { laidOut, REMINDERS_MOST, type Todo } from '../../tasks-model/src/api'
+import { todoOf } from '../../tasks-model/test/fakes'
 import { planOf, REMIND_BEFORE } from './phone'
 
 const NOW = new Date(2026, 10, 28, 12).getTime()
-const todo = (at: number): Todo => ({
-  id: `t${String(at)}`,
-  title: `n${String(at)}`,
-  description: '',
-  labels: [],
-  start: null,
-  startTime: null,
-  deadline: `2026-12-${String(31 - (at % 28)).padStart(2, '0')}`,
-  deadlineTime: null,
-  priority: 0,
-  done: false,
-  doneAt: null,
-  subtasks: [],
-  repeat: null,
-  order: at,
-  created: at,
-})
+const todo = (at: number) =>
+  todoOf({
+    id: `t${String(at)}`,
+    title: `n${String(at)}`,
+    deadline: `2026-12-${String(31 - (at % 28)).padStart(2, '0')}`,
+    order: at,
+    created: at,
+  })
 const planned = (todos: readonly Todo[], before: number) =>
   (JSON.parse(planOf(laidOut(todos, NOW, before, {}))) as { reminders: unknown[] }).reminders
 describe('the reminders a phone hands its system', () => {

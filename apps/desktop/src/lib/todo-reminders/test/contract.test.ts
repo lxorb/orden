@@ -1,29 +1,13 @@
 import { describe, expect, test, vi } from 'vitest'
-import { laidOut, REMIND_AT, REMINDERS_MOST } from '../src/api'
+import { laidOut, REMINDERS_MOST } from '../src/api'
+import { todoOf } from '../../tasks-model/test/fakes'
 
 type Todo = Parameters<typeof laidOut>[0][number]
 
 const remindersOf = (todos: readonly Todo[], now: number, before: number) => laidOut(todos, now, before, {}).coming
 const DAY = '2026-12-04'
 const DAWN = new Date(2026, 11, 4, 6, 0).getTime()
-const todo = (over: Partial<Todo>): Todo => ({
-  id: 'tw1',
-  title: 'Water the plants',
-  description: '',
-  labels: [],
-  start: null,
-  startTime: null,
-  deadline: DAY,
-  deadlineTime: null,
-  priority: 0,
-  done: false,
-  doneAt: null,
-  subtasks: [],
-  repeat: null,
-  order: 0,
-  created: 0,
-  ...over,
-})
+const todo = (over: Partial<Todo>) => todoOf({ id: 'tw1', title: 'Water the plants', deadline: DAY, ...over })
 describe('the reminders of the account todos', () => {
   test('ring on the todo day, the setting minutes before nine', () => {
     const [one] = remindersOf([todo({})], DAWN, 15)

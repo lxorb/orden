@@ -1,5 +1,34 @@
 import { mergedInbox, type InboxHeld } from '@orden/sync-core'
-import { alike, joined, type Kept, type TodoDisk, type TodoServer } from './records'
+import { type StoreWorld, type Todo, TodoStore } from '../src/api'
+import { alike, joined, type Kept, type TodoDisk, type TodoServer } from '../src/records'
+
+export const todoOf = (over: Partial<Todo> = {}): Todo => ({
+  id: 'x',
+  title: 'a todo',
+  description: '',
+  labels: [],
+  start: null,
+  startTime: null,
+  deadline: null,
+  deadlineTime: null,
+  priority: 0,
+  done: false,
+  doneAt: null,
+  subtasks: [],
+  repeat: null,
+  order: 0,
+  created: 0,
+  ...over,
+})
+export function storeOn(disk: TodoDisk, world: Partial<StoreWorld> = {}): TodoStore {
+  let tick = Date.parse('2026-11-14T12:00:00')
+  return new TodoStore({ openDisk: () => Promise.resolve(disk), now: () => (tick += 1), channel: () => null, ...world })
+}
+export async function added(store: TodoStore, fields: Parameters<TodoStore['add']>[0]): Promise<Todo> {
+  const made = await store.add(fields)
+  if (!made.ok) throw new Error(made.error.message)
+  return made.value
+}
 
 export class MemoryTodoDisk implements TodoDisk {
   private held = new Map<string, Kept>()

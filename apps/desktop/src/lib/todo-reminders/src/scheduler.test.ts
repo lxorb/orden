@@ -1,26 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Moments, type Reminder, REMINDERS_MOST, type Todo } from '../../tasks-model/src/api'
+import { todoOf } from '../../tasks-model/test/fakes'
 import { type Host, QUIET, Scheduler } from './scheduler'
 
 const NINE = new Date(2026, 11, 4, 9, 0).getTime()
-const todo = (over: Partial<Todo>): Todo => ({
-  id: 'tw1',
-  title: 'Water the plants',
-  description: '',
-  labels: [],
-  start: null,
-  startTime: null,
-  deadline: '2026-12-04',
-  deadlineTime: null,
-  priority: 0,
-  done: false,
-  doneAt: null,
-  subtasks: [],
-  repeat: null,
-  order: 0,
-  created: 0,
-  ...over,
-})
+const todo = (over: Partial<Todo>) => todoOf({ id: 'tw1', title: 'Water the plants', deadline: '2026-12-04', ...over })
 let held: Todo[] | null
 let before: number
 let system: boolean
