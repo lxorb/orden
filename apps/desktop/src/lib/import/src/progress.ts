@@ -46,8 +46,8 @@ export function failing(rows: Row[], path: string, why: string): Row[] {
   const failed: Row = { kind: 'failed', path, why }
   return at < 0 ? [...rows, failed] : rows.map((row, index) => (index === at ? failed : row))
 }
-export const troubleRows = (kind: 'skipped' | 'failed', troubles: readonly Trouble[]): Row[] =>
-  troubles.map((one) => ({ kind, path: one.path, why: one.why }))
+export const failedRows = (troubles: readonly Trouble[]): Row[] => troubles.map((one) => ({ kind: 'failed', ...one }))
+export const skippedRows = (paths: readonly string[]): Row[] => paths.map((path) => ({ kind: 'skipped', path }))
 export const lostRows = (lost: readonly string[]): Row[] =>
   lost.map((said) => ({ kind: 'skipped', path: '', why: said }))
 export interface Asked {

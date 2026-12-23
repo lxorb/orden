@@ -22,16 +22,17 @@ import { isHidden } from './names'
 import { obsidianLinks, vaultMark } from './obsidian'
 import type { FormatId, ImportPlan, Planned } from './plan'
 import {
+  failedRows,
   failing,
   fixPrompt,
   lostRows,
   overall,
   type Phase,
   type Row,
+  skippedRows,
   tabName,
   tallied,
   timeLeft,
-  troubleRows,
 } from './progress'
 import { detect, readAs } from './read'
 import type { Source } from './sources'
@@ -152,7 +153,7 @@ export class ImportRun {
     const plan = 'plan' in read ? read.plan : await this.planned(format, read.sources)
     if (this.halted()) return
     if (!plan.files.length) throw new Error([NOTHING, ...plan.lost].join(' '))
-    this.rows = [...troubleRows('failed', plan.failed ?? []), ...lostRows(plan.lost)]
+    this.rows = [...failedRows(plan.failed ?? []), ...skippedRows(plan.skipped ?? []), ...lostRows(plan.lost)]
     const landed = await this.written(plan, bring.into?.folder ?? '')
     if (this.halted()) return
     await this.checked(landed)

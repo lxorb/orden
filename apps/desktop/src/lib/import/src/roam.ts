@@ -47,11 +47,14 @@ export async function readRoam(sources: readonly Source[]): Promise<ImportPlan> 
   const names = new Names()
   const written: Planned[] = []
   const lost: string[] = []
+  const skipped: string[] = []
   let flattened = 0
   for (const source of sources) {
-    if (!/\.json$/i.test(source.path)) continue
     const pages = asPages(await source.text())
-    if (!pages) continue
+    if (!pages) {
+      skipped.push(source.path)
+      continue
+    }
     const graph: Graph = { ...blocksIn(pages), counted: () => (flattened += 1) }
     for (const page of pages) {
       const said = typeof page.title === 'string' ? page.title.trim() : ''
@@ -82,7 +85,7 @@ export async function readRoam(sources: readonly Source[]): Promise<ImportPlan> 
         ' pointed at',
     )
   }
-  return { format: 'roam', files: written, lost }
+  return { format: 'roam', files: written, lost, skipped }
 }
 function asPages(text: string): RoamPage[] | null {
   try {

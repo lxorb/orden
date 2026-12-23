@@ -29,8 +29,8 @@ export interface ImportPlan {
   format: FormatId
   files: Planned[]
   lost: string[]
-  inbox?: string
   failed?: Trouble[]
+  skipped?: string[]
 }
 export interface Counts {
   notes: number

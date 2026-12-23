@@ -15,15 +15,18 @@ export async function readTable(sources: readonly Source[], rows: Rows = 'table'
   const names = new Names()
   const files: Planned[] = []
   const lost: string[] = []
+  const skipped: string[] = []
   const paths = new Set(sources.map((one) => one.path.toLowerCase()))
   for (const source of sources) {
-    if (!TABLE.test(source.path)) continue
     const all = source.path.toLowerCase().replace(/\.csv$/, '_all.csv')
     if (all !== source.path.toLowerCase() && paths.has(all)) continue
     const name = (source.path.split('/').pop() ?? source.path).replace(/_all(\.csv)$/i, '$1')
     const stem = safeName(withoutNotionId(name.replace(TABLE, '')))
     const table = recordsOf(await source.text())
-    if (!table.columns.length) continue
+    if (!table.columns.length) {
+      skipped.push(source.path)
+      continue
+    }
     if (rows === 'table') {
       files.push({
         kind: 'note',
@@ -50,7 +53,7 @@ export async function readTable(sources: readonly Source[], rows: Rows = 'table'
   if (!files.length) {
     lost.push('There are no rows in this file.')
   }
-  return { format: 'table', files, lost }
+  return { format: 'table', files, lost, skipped }
 }
 export function tableOf(columns: readonly string[], rows: readonly Record<string, string>[]): string {
   const head = `| ${columns.map(cell).join(' | ')} |`

@@ -41,7 +41,6 @@ interface Attachment {
   mime: string
 }
 export async function readEvernote(sources: readonly Source[]): Promise<ImportPlan> {
-  const files = sources.filter((one) => /\.enex$/i.test(one.path))
   const names = new Names()
   const written: Planned[] = []
   const lost: string[] = []
@@ -49,8 +48,8 @@ export async function readEvernote(sources: readonly Source[]): Promise<ImportPl
   let reminders = 0
   let missing = 0
   const stored = new Map<string, string>()
-  const perNotebook = files.length > 1
-  for (const source of files) {
+  const perNotebook = sources.length > 1
+  for (const source of sources) {
     const xml = await source.text()
     const notebook = perNotebook ? safeName((source.path.split('/').pop() ?? '').replace(/\.enex$/i, '')) : ''
     for (const note of elements(xml, 'note')) {

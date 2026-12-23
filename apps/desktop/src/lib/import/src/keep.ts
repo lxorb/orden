@@ -9,6 +9,7 @@ import { attachmentsMissing } from '../../ui-kit/src/api'
 
 const ASSETS = 'assets'
 const ARCHIVE = 'Archive'
+const KEEPS_OWN = /(^|\/)(archive_browser\.html|Labels\.txt)$/i
 interface KeepNote {
   title?: unknown
   textContent?: unknown
@@ -27,6 +28,8 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
   const lost: string[] = []
   const attachments = new Map<string, Source>()
   const copied = new Map<Source, string>()
+  const known = new Set<Source>()
+  const skipped: string[] = []
   let trashed = 0
   let archived = 0
   let colours = 0
@@ -42,7 +45,13 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
       unreadable += 1
       continue
     }
-    if (!note) continue
+    if (!note) {
+      skipped.push(source.path)
+      continue
+    }
+    const attached = filePaths(note.attachments).map((said) => ({ said, file: beside(attachments, source.path, said) }))
+    const page = attachments.get(source.path.replace(/\.json$/i, '.html').toLowerCase())
+    for (const one of [page, ...attached.map(({ file }) => file)]) if (one) known.add(one)
     if (note.isTrashed === true) {
       trashed += 1
       continue
@@ -58,8 +67,7 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
     const links = linksOf(note.annotations, text)
     if (links.length) words.push(links.join('\n'))
     const pictures: string[] = []
-    for (const said of filePaths(note.attachments)) {
-      const file = beside(attachments, source.path, said)
+    for (const { said, file } of attached) {
       if (!file) {
         missing += 1
         continue
@@ -104,7 +112,8 @@ export async function readKeep(sources: readonly Source[]): Promise<ImportPlan> 
   if (colours) {
     lost.push('The colours a note had are not kept')
   }
-  return { format: 'keep', files: written, lost }
+  const left = [...attachments.values()].filter((one) => !known.has(one) && !KEEPS_OWN.test(one.path))
+  return { format: 'keep', files: written, lost, skipped: [...skipped, ...left.map((one) => one.path)] }
 }
 function parsed(text: string): (KeepNote & { color?: unknown }) | null | 'broken' {
   let said: unknown

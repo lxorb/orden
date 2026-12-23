@@ -29,7 +29,6 @@ export async function readTomboy(sources: readonly Source[]): Promise<ImportPlan
   const byTitle = new Map<string, string>()
   let unreadable = 0
   for (const source of sources) {
-    if (!/\.note$/i.test(source.path)) continue
     const xml = await source.text()
     const said = textOf(xml, 'title')?.trim() ?? ''
     const words = element(xml, 'note-content')

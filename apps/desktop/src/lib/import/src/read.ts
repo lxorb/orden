@@ -1,7 +1,7 @@
 import type { FormatId, ImportPlan } from './plan'
 import type { Source } from './sources'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
-import { hasNotionId, looksLikePapers } from './names'
+import { hasNotionId, isHidden, looksLikePapers } from './names'
 import { atVaultTop, lostInVault } from './obsidian'
 import { ownSources } from './own'
 import type { Rows } from './table'
@@ -124,72 +124,49 @@ async function looksLikeOneNote(sources: readonly Source[]): Promise<boolean> {
 export interface ReadOptions {
   rows?: Rows
 }
+interface Importer {
+  reads?: RegExp
+  read: (sources: readonly Source[], options: ReadOptions) => Promise<ImportPlan>
+}
+const plain = (format: FormatId, asTheyAre = false): Importer => ({
+  read: async (sources) => (await import('./plain')).readPlain(sources, { format, asTheyAre }),
+})
+const IMPORTERS: Readonly<Record<FormatId, Importer>> = {
+  notion: { read: async (sources) => (await import('./notion')).readNotion(sources) },
+  evernote: { reads: /\.enex$/i, read: async (sources) => (await import('./evernote')).readEvernote(sources) },
+  keep: { read: async (sources) => (await import('./keep')).readKeep(sources) },
+  bear: { read: async (sources) => (await import('./bear')).readBear(sources) },
+  logseq: { read: async (sources) => (await import('./logseq')).readLogseq(sources) },
+  roam: { reads: /\.json$/i, read: async (sources) => (await import('./roam')).readRoam(sources) },
+  table: {
+    reads: /\.(csv|tsv)$/i,
+    read: async (sources, { rows }) => (await import('./table')).readTable(sources, rows),
+  },
+  tomboy: { reads: /\.note$/i, read: async (sources) => (await import('./tomboy')).readTomboy(sources) },
+  journal: { read: async (sources) => (await import('./journal')).readJournal(sources) },
+  todoist: { reads: /\.csv$/i, read: async (sources) => (await import('./todoist')).readTodoistFiles(sources) },
+  'pdf-pages': { read: async (sources) => (await import('./pdf-pages')).readPdfPages(sources) },
+  obsidian: plain('obsidian', true),
+  craft: plain('craft'),
+  onenote: plain('onenote'),
+  'apple-notes': plain('apple-notes'),
+  markdown: plain('markdown'),
+  pandoc: { read: () => Promise.resolve({ format: 'pandoc', files: [], lost: [] }) },
+}
 export async function readAs(
   format: FormatId,
   given: readonly Source[],
   options: ReadOptions = {},
 ): Promise<ImportPlan> {
-  const sources = await ownSources(format, format === 'obsidian' ? atVaultTop(given) : given)
-  switch (format) {
-    case 'notion': {
-      const { readNotion } = await import('./notion')
-      return readNotion(sources)
-    }
-    case 'evernote': {
-      const { readEvernote } = await import('./evernote')
-      return readEvernote(sources)
-    }
-    case 'keep': {
-      const { readKeep } = await import('./keep')
-      return readKeep(sources)
-    }
-    case 'bear': {
-      const { readBear } = await import('./bear')
-      return readBear(sources)
-    }
-    case 'logseq': {
-      const { readLogseq } = await import('./logseq')
-      return readLogseq(sources)
-    }
-    case 'roam': {
-      const { readRoam } = await import('./roam')
-      return readRoam(sources)
-    }
-    case 'table': {
-      const { readTable } = await import('./table')
-      return readTable(sources, options.rows ?? 'table')
-    }
-    case 'tomboy': {
-      const { readTomboy } = await import('./tomboy')
-      return readTomboy(sources)
-    }
-    case 'journal': {
-      const { readJournal } = await import('./journal')
-      return readJournal(sources)
-    }
-    case 'todoist': {
-      const { readTodoistFiles } = await import('./todoist')
-      return readTodoistFiles(sources)
-    }
-    case 'pdf-pages': {
-      const { readPdfPages } = await import('./pdf-pages')
-      return readPdfPages(sources)
-    }
-    case 'obsidian': {
-      const { readPlain } = await import('./plain')
-      const plan = await readPlain(sources, { format, asTheyAre: true })
-      plan.lost.push(...lostInVault(given))
-      return plan
-    }
-    case 'craft':
-    case 'onenote':
-    case 'apple-notes':
-    case 'markdown': {
-      const { readPlain } = await import('./plain')
-      return readPlain(sources, { format })
-    }
-    case 'pandoc': {
-      return { format, files: [], lost: [] }
-    }
+  const vault = format === 'obsidian'
+  const own = await ownSources(format, vault ? atVaultTop(given) : given)
+  const { reads, read } = IMPORTERS[format]
+  const its = (one: Source) => reads?.test(one.path) ?? true
+  const plan = await read(own.filter(its), options)
+  const left = own.filter((one) => !its(one) && !isHidden(one.path)).map((one) => one.path)
+  return {
+    ...plan,
+    lost: vault ? [...plan.lost, ...lostInVault(given)] : plan.lost,
+    skipped: [...(plan.skipped ?? []), ...left],
   }
 }

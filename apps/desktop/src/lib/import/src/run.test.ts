@@ -385,6 +385,11 @@ describe('an import into a space that is already there', () => {
     expect(closed).toEqual(['tab-import'])
   })
 })
+test('a file beside an export that its format does not read is listed as skipped', async () => {
+  const run = await brought([file('Costs.csv', 'What,Euro\nTent,90'), file('Map.png', 'png')])
+  expect(run.format).toBe('table')
+  expect(run.rows).toContainEqual({ kind: 'skipped', path: 'Map.png' })
+})
 describe('a browser brought in', () => {
   test('lists the pages it landed, and cancelled takes it all back', async () => {
     const HELD = { id: 'held', name: 'Held', root: '/spaces/Held' }

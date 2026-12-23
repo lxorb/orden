@@ -10,6 +10,7 @@ import { attachmentsMissing } from '../../ui-kit/src/api'
 
 const ENTRY = /(^|\/)entries\/[^/]+\.html?$/i
 const RESOURCE = /(^|\/)resources\/[^/]+$/i
+const INDEX = /(^|\/)index\.html?$/i
 const HEIC = /\.(heic|heif)$/i
 const DAY = /(\d{4}-\d{2}-\d{2})/
 const MEDIA = new Set(['img', 'video', 'audio', 'source'])
@@ -26,6 +27,7 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
   let drawn = 0
   let heic = 0
   let missing = 0
+  const skipped: string[] = []
   const held = new Set(
     sources
       .filter((one) => RESOURCE.test(one.path))
@@ -53,7 +55,10 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
           }),
         }
       }
-      if (!RESOURCE.test(source.path)) return { to: null }
+      if (!RESOURCE.test(source.path)) {
+        if (!INDEX.test(source.path)) skipped.push(source.path)
+        return { to: null }
+      }
       if (/\.json$/i.test(source.path)) return { to: null }
       const name = source.path.split('/').pop() ?? source.path
       if (HEIC.test(name)) heic += 1
@@ -72,7 +77,7 @@ export async function readJournal(sources: readonly Source[]): Promise<ImportPla
     )
   }
   if (missing) plan.lost.push(attachmentsMissing(missing))
-  return plan
+  return { ...plan, skipped }
 }
 function mediaNames(html: string): string[] {
   const names = new Set<string>()

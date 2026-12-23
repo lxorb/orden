@@ -180,7 +180,6 @@ describe('from the account', () => {
     const { get, asked } = recorded()
     const plan = planOf(await readTodoistAccount(get, 'secret', { completed: true, now: NOW }))
     expect(plan.files.map((one) => one.path)).toEqual(['Inbox.md', 'Work/Work.md', 'Work/Thesis.md'])
-    expect(plan.inbox).toBe('Inbox.md')
     expect(asked.every((one) => one.auth === 'Bearer secret')).toBe(true)
     expect(asked.some((one) => one.url.includes('cursor=c1'))).toBe(true)
   })
@@ -412,7 +411,6 @@ describe('from a CSV', () => {
       sourceOf('readme.txt', encoded('not a project')),
     ])
     expect(plan.files.map((one) => one.path)).toEqual(['Inbox.md', 'Work.md'])
-    expect(plan.inbox).toBe('Inbox.md')
   })
   test("keeps what is said about the project and its sections, an attachment as a link, a duration in days, a rule's time", () => {
     const csv = [

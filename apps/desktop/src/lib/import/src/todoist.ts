@@ -149,7 +149,7 @@ interface Kept {
   written: Set<Task>
 }
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order
-export function planOf(account: Account): ImportPlan & { inbox?: string } {
+export function planOf(account: Account): ImportPlan {
   const kept: Kept = { words: 0, written: new Set() }
   const projects = new Map(account.projects.map((one) => [one.id, one]))
   const parents = new Set(account.projects.flatMap((one) => (one.parent ? [one.parent] : [])))
@@ -191,7 +191,6 @@ export function planOf(account: Account): ImportPlan & { inbox?: string } {
     ? [...account.projects, { id: ELSEWHERE, name: 'Todoist', inbox: false }]
     : account.projects
   const files: Planned[] = []
-  let inbox: string | undefined
   for (const project of all) {
     const own = project.id === ELSEWHERE ? elsewhere : top.filter((one) => one.project === project.id)
     const sections = account.sections.filter((one) => one.project === project.id).sort(byOrder)
@@ -211,11 +210,9 @@ export function planOf(account: Account): ImportPlan & { inbox?: string } {
     }
     while (lines.at(-1) === '') lines.pop()
     const path = `${pathOf(project)}.md`
-    if (project.inbox) inbox = path
     files.push({ kind: 'note', path, text: lines.length ? `${lines.join('\n')}\n` : '' })
   }
-  const lost = kept.words ? [WORDS] : []
-  return { format: 'todoist', files, lost, ...(inbox ? { inbox } : {}) }
+  return { format: 'todoist', files, lost: kept.words ? [WORDS] : [] }
 }
 const WORDS = 'Some repeating dates stay as words under their tasks'
 const ELSEWHERE = '\0elsewhere'
@@ -319,20 +316,23 @@ export function csvProject(name: string, text: string, at: number): Account {
   })
   return { projects: [project], sections, tasks }
 }
-export async function readTodoistFiles(sources: readonly Source[]): Promise<ImportPlan & { inbox?: string }> {
+export async function readTodoistFiles(sources: readonly Source[]): Promise<ImportPlan> {
   const account: Account = { projects: [], sections: [], tasks: [] }
+  const skipped: string[] = []
   let at = 0
   for (const source of sources) {
-    if (!/\.csv$/i.test(source.path)) continue
     const text = await source.text()
-    if (!isTodoistCsv(text)) continue
+    if (!isTodoistCsv(text)) {
+      skipped.push(source.path)
+      continue
+    }
     const name = (source.path.split('/').pop() ?? source.path).replace(/\.csv$/i, '').replace(/\s*\[\d+\]$/, '')
     const one = csvProject(name, text, at++)
     account.projects.push(...one.projects)
     account.sections.push(...one.sections)
     account.tasks.push(...one.tasks)
   }
-  return planOf(account)
+  return { ...planOf(account), skipped }
 }
 const API = 'https://api.todoist.com/api/v1'
 export type Fetch = (
