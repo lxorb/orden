@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
 import crateSide from '../../../../src-tauri/crates/web/src/keyboard.rs?raw'
 import { settle } from '../../../../test/effects/settle'
 
@@ -358,6 +359,59 @@ describe('a page owed the keyboard', () => {
   test('is given up by a press, after which a key stays where the press left it', async () => {
     await overAPageOutOfSight()
     window.dispatchEvent(new Event('pointerdown'))
+    key('a')
+    expect(document.activeElement).toBe(document.body)
+  })
+})
+describe('what had the keyboard being taken away', () => {
+  let pane: HTMLElement
+  let unbind: () => void
+  beforeEach(() => {
+    pane = control('<div tabindex="0">the pane shown</div>')
+    const shown = () => {
+      pane.focus()
+      return true
+    }
+    unbind = providePort('shell.focus', { editor: () => false, shown })
+  })
+  afterEach(() => unbind())
+  test.each([
+    ['removed', (one: HTMLElement) => one.remove()],
+    ['put out of reach', (one: HTMLElement) => one.toggleAttribute('hidden', true)],
+  ])('and %s hands it to the pane shown, at the next key at the latest', (_how, taking) => {
+    const field = control('<input aria-label="Find">')
+    field.focus()
+    taking(field)
+    field.blur()
+    expect(document.activeElement).toBe(document.body)
+    key('a')
+    expect(document.activeElement).toBe(pane)
+  })
+  test('hands it over with no key at all where the engine says it went', async () => {
+    const field = control('<input aria-label="Find">')
+    field.focus()
+    field.toggleAttribute('hidden', true)
+    field.blur()
+    await vi.waitFor(() => expect(document.activeElement).toBe(pane))
+  })
+  test('and still holding it out of reach hands it over at the next key', () => {
+    const field = control('<div><input aria-label="Find"></div>').querySelector('input')
+    field?.focus()
+    field?.parentElement?.toggleAttribute('inert', true)
+    expect(document.activeElement).toBe(field)
+    const told = vi.fn()
+    pane.addEventListener('orden-keyboard-home', told)
+    key('a')
+    expect(document.activeElement).toBe(pane)
+    expect(told).toHaveBeenCalledOnce()
+  })
+  test('leaves it nowhere when a press put it there', async () => {
+    const field = control('<input aria-label="Find">')
+    field.focus()
+    window.dispatchEvent(new Event('pointerdown'))
+    field.blur()
+    await settle()
+    field.remove()
     key('a')
     expect(document.activeElement).toBe(document.body)
   })

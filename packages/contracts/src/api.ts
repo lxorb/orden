@@ -76,6 +76,7 @@ export {
 export {
   askSheet,
   focusEditorRegion,
+  focusShownPane,
   type PortName,
   needPort,
   portOf,

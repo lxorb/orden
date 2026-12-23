@@ -1,5 +1,5 @@
 import type { EditorView } from '@orden/editor'
-import { focusEditor, workspace } from '../../workspace/src/api'
+import { workspace } from '../../workspace/src/api'
 import { isRecord, Kept, nameOf } from '../../platform/src/api'
 
 export const SCRATCHPAD = 'Scratchpad.md'
@@ -31,10 +31,7 @@ class Shown {
     this.set(true)
   }
   hide() {
-    if (inCard()) {
-      if (this.from?.isConnected) this.from.focus({ preventScroll: true })
-      else focusEditor()
-    }
+    if (inCard() && this.from?.isConnected) this.from.focus({ preventScroll: true })
     this.from = null
     this.set(false)
   }

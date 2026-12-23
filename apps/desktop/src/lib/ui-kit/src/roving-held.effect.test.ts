@@ -84,7 +84,7 @@ describe('any other list', () => {
 describe('Escape that nothing in the list takes', () => {
   test('goes back to the editor through the shell.focus port', () => {
     let asked = 0
-    const unbind = providePort('shell.focus', { editor: () => ++asked > 0 })
+    const unbind = providePort('shell.focus', { editor: () => ++asked > 0, shown: () => false })
     mount(false)
     expect(press('Escape', {}).defaultPrevented).toBe(true)
     expect(asked).toBe(1)
