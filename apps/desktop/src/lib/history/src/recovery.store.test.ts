@@ -32,14 +32,17 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const server = vi.hoisted(() => {
   const settings: Record<string, Record<string, unknown>> = {}
-  return { settings, offline: false }
+  return { settings, offline: false, unreached: 0 }
 })
 vi.mock('../../accounts/src/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../accounts/src/client')>()),
   api: {
     saveSettings: (me: Me, patch: Record<string, unknown>) =>
       me.ask(async (token) => {
-        if (server.offline) throw new Error('offline')
+        if (server.offline) {
+          server.unreached++
+          throw new Error('offline')
+        }
         server.settings[token] = { ...server.settings[token], ...patch }
         return { settings: server.settings[token] }
       }),
@@ -197,8 +200,7 @@ describe('another account in the same window (#2344)', () => {
     expect(recovery.days).toBe(DEFAULT_DAYS)
     expect(localStorage.getItem('orden:recovery')).toBe(JSON.stringify({ every: DEFAULT_MINUTES, days: DEFAULT_DAYS }))
     recovery.setDays(1)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(server.settings.bob).toEqual({ recoveryDays: 1 })
+    await vi.waitFor(() => expect(server.settings.bob).toEqual({ recoveryDays: 1 }))
     await signedIn('bob')
     recovery.receive({})
     expect(recovery.days).toBe(1)
@@ -224,7 +226,7 @@ describe('another account in the same window (#2344)', () => {
     recovery.receive({})
     server.offline = true
     recovery.setDays(30)
-    await vi.advanceTimersByTimeAsync(0)
+    await vi.waitFor(() => expect(server.unreached).toBe(1))
     server.offline = false
     await signedIn('bob')
     recovery.receive({})
@@ -233,8 +235,7 @@ describe('another account in the same window (#2344)', () => {
     await signedIn('alice')
     recovery.receive({})
     expect(recovery.days).toBe(30)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(server.settings.alice).toEqual({ recoveryDays: 30 })
+    await vi.waitFor(() => expect(server.settings.alice).toEqual({ recoveryDays: 30 }))
     expect(recovery.days).toBe(30)
     account.token = null
     account.user = null
