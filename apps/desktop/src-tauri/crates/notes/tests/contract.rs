@@ -187,7 +187,7 @@ fn a_renamed_file_keeps_its_token() {
     let (before, after) = (dir.path().join("a.md"), dir.path().join("b.md"));
     orden_base::paths::put(&before, "words").expect("a note");
     let first = token(&before);
-    std::fs::rename(&before, &after).expect("renamed");
+    orden_base::carry::replace(&before, &after).expect("renamed");
     assert_eq!(token(&after), first);
 }
 #[test]
@@ -277,7 +277,7 @@ fn bytes_a_delete_and_a_bin_over_any_other_file_answer_changed_and_leave_it() {
         orden_base::paths::put(&note, "wordz").expect("one byte changed in place");
         assert_eq!(over(&note, &was), Ok(false), "{act}");
         let was = read(&note);
-        std::fs::rename(&note, &moved).expect("the read file moved away");
+        orden_base::carry::replace(&note, &moved).expect("the read file moved away");
         orden_base::paths::put(&note, "wordz").expect("the same bytes in another file");
         assert_eq!(over(&note, &was), Ok(false), "{act}");
         assert_eq!(over(&note, &NONE), Ok(false), "{act}");
@@ -316,7 +316,7 @@ fn a_write_over_a_file_changed_or_replaced_since_the_read_writes_nothing() {
     orden_base::paths::put(&note, "words").expect("changed back");
     let was = read(&note);
     let moved = dir.path().join("kept.md");
-    std::fs::rename(&note, &moved).expect("the read file moved away");
+    orden_base::carry::replace(&note, &moved).expect("the read file moved away");
     orden_base::paths::put(&note, "words").expect("the same words in another file");
     assert_eq!(write(&note, "mine", &was), Ok(notes::Wrote::Changed));
     assert_eq!(std::fs::read(&note).expect("the new file"), b"words");
@@ -374,7 +374,8 @@ fn as_a_taker() {
     use std::io::Write as _;
     let Some(asked) = std::env::var_os(TAKING) else { return };
     for note in std::env::split_paths(&asked) {
-        std::fs::rename(&note, aside::aside_of(&note).expect("a hidden name")).expect("taken");
+        orden_base::carry::replace(&note, &aside::aside_of(&note).expect("a hidden name"))
+            .expect("taken");
     }
     let mut out = std::io::stdout();
     writeln!(out, "orden-test taken").and_then(|()| out.flush()).expect("said");
@@ -519,7 +520,7 @@ fn a_take_in_flight_in_this_process_is_waited_for_and_never_put_back() {
         let note = note.clone();
         spawn(trees_in(None, &[&root]).held_off(move || {
             let aside = aside::aside_of(&note)?;
-            std::fs::rename(&note, &aside).expect("taken");
+            orden_base::carry::replace(&note, &aside).expect("taken");
             said.send(()).expect("said");
             waiting.recv().expect("looked");
             std::fs::remove_file(&aside).expect("removed");

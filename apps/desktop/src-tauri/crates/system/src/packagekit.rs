@@ -145,6 +145,7 @@ fn plain(version: &str, format: Format) -> String {
 #[cfg(test)]
 mod tests {
     use super::{plain, Failure, Format, PackageKit, NOT_AUTHORIZED, ONLY_TRUSTED, UNTRUSTED};
+    use orden_base::Held as _;
     use std::os::unix::net::UnixStream;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
@@ -200,7 +201,7 @@ mod tests {
                 }
                 _ => String::new(),
             };
-            log.lock().expect("the log").push(format!("{member}({args})"));
+            log.held().push(format!("{member}({args})"));
             if member == "CreateTransaction" {
                 made += 1;
                 let tid = ObjectPath::try_from(format!("/{made}")).expect("a path");
@@ -230,7 +231,7 @@ mod tests {
         bus.emit_signal(None::<&str>, path, super::TRANSACTION, name, body).expect("a signal");
     }
     fn asked(log: &Asked) -> Vec<String> {
-        log.lock().expect("the log").clone()
+        log.held().clone()
     }
     fn offering(ids: &'static [&'static str]) -> impl Fn(&str) -> Ends {
         move |method| match method {

@@ -55,7 +55,7 @@ impl Ticket {
             self.done();
             return None;
         }
-        fs::rename(self.at(before), self.at(before + 1)).ok()?;
+        crate::carry::replace(&self.at(before), &self.at(before + 1)).ok()?;
         let words = fs::read_to_string(self.at(before + 1)).ok()?;
         let mut words = words.split('\0').map(str::to_owned);
         Some(Start { cwd: words.next()?, argv: words.collect() })

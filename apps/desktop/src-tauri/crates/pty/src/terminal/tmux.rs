@@ -67,6 +67,7 @@ pub fn launch(name: &str, home: Option<PathBuf>) -> Result<Launch, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orden_base::Held as _;
 
     #[test]
     fn a_session_is_read_off_its_line() {
@@ -137,7 +138,7 @@ mod tests {
         let tell = std::sync::Mutex::new(tell);
         started.run(
             Box::new(move |out| {
-                let _ = tell.lock().expect("the channel").send(out);
+                let _ = tell.held().send(out);
             }),
             |_| {},
         );

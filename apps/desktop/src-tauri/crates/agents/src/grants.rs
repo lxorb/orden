@@ -1105,8 +1105,7 @@ mod tests {
         let found = |token: &str| {
             grants
                 .0
-                .lock()
-                .expect("lock")
+                .held()
                 .as_ref()
                 .expect("read")
                 .agents

@@ -62,6 +62,7 @@ fn worn(value: &Value<'_>) -> Option<Theme> {
 #[cfg(test)]
 mod tests {
     use super::{hear, worn, APPEARANCE, PATH, SCHEME, SETTINGS};
+    use orden_base::Held as _;
     use std::os::unix::net::UnixStream;
     use std::sync::mpsc::{self, Receiver};
     use std::sync::{Arc, Mutex};
@@ -120,7 +121,7 @@ mod tests {
             let member = header.member().map(ToString::to_string).unwrap_or_default();
             let (namespace, key) =
                 message.body().deserialize::<(String, String)>().unwrap_or_default();
-            log.lock().expect("the log").push(format!("{member}({namespace} {key})"));
+            log.held().push(format!("{member}({namespace} {key})"));
             let unknown = "org.freedesktop.DBus.Error.UnknownMethod";
             match (portal, member.as_str()) {
                 (Portal::Current(scheme), "ReadOne") => {
@@ -152,7 +153,7 @@ mod tests {
         faked.told.recv_timeout(Duration::from_secs(10)).ok()
     }
     fn asked(faked: &Faked) -> Vec<String> {
-        faked.asked.lock().expect("the log").clone()
+        faked.asked.held().clone()
     }
     #[test]
     fn the_scheme_the_portal_holds_at_start_is_told_then_each_change() {

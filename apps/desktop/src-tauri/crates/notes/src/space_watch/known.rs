@@ -355,7 +355,7 @@ mod tests {
         let (dir, mut space) = space_with(&["a.md", "b.md", "c.md"]);
         let root = dir.path();
         for (from, to) in [("c.md", "d.md"), ("b.md", "c.md"), ("a.md", "b.md")] {
-            fs::rename(root.join(from), root.join(to)).expect("renamed");
+            orden_base::carry::replace(&root.join(from), &root.join(to)).expect("renamed");
         }
         assert_eq!(
             said(&settle(&mut space, root, &["a.md", "b.md", "c.md", "d.md"])),
@@ -368,8 +368,10 @@ mod tests {
         let root = dir.path();
         let plan = space.ids.iter().find(|(_, rel)| rel.as_path() == Path::new("Plan.md"));
         let plan = plan.map(|(id, _)| id.clone()).expect("an identity");
-        fs::rename(root.join("Plan.md"), root.join("Roadmap.md")).expect("renamed");
-        fs::rename(root.join("Idea.md"), root.join("Projects").join("Idea.md")).expect("moved");
+        orden_base::carry::replace(&root.join("Plan.md"), &root.join("Roadmap.md"))
+            .expect("renamed");
+        orden_base::carry::replace(&root.join("Idea.md"), &root.join("Projects").join("Idea.md"))
+            .expect("moved");
         let seen =
             settle(&mut space, root, &["Plan.md", "Roadmap.md", "Idea.md", "Projects/Idea.md"]);
         assert_eq!(said(&seen), ["renamed Plan.md Roadmap.md", "renamed Idea.md Projects/Idea.md"]);
@@ -382,7 +384,7 @@ mod tests {
     fn a_folder_renamed_is_one_answer_and_its_notes_follow_it() {
         let (dir, mut space) = space_with(&["Projects/One.md", "Projects/Deep/Two.md"]);
         let root = dir.path();
-        fs::rename(root.join("Projects"), root.join("Archive")).expect("renamed");
+        orden_base::carry::replace(&root.join("Projects"), &root.join("Archive")).expect("renamed");
         let seen =
             settle(&mut space, root, &["Projects", "Archive", "Projects/One.md", "Archive/One.md"]);
         assert_eq!(said(&seen), ["renamed Projects Archive"]);
@@ -413,8 +415,10 @@ mod tests {
         let (dir, mut space) = space_with(&["Diary.md", "Private/One.md", "Keep.md"]);
         let root = dir.path();
         fs::create_dir_all(root.join(".trash")).expect("a hidden folder");
-        fs::rename(root.join("Diary.md"), root.join(".trash").join("Diary.md")).expect("moved");
-        fs::rename(root.join("Private"), root.join(".trash").join("Private")).expect("moved");
+        orden_base::carry::replace(&root.join("Diary.md"), &root.join(".trash").join("Diary.md"))
+            .expect("moved");
+        orden_base::carry::replace(&root.join("Private"), &root.join(".trash").join("Private"))
+            .expect("moved");
         assert_eq!(
             said(&settle(
                 &mut space,
@@ -435,12 +439,19 @@ mod tests {
         let (dir, space) =
             space_with(&["Private/One.md", "Private/Deep/Two.md", "Plan.md", "Old.md"]);
         let root = dir.path();
-        fs::rename(root.join("Private"), root.join("Archive")).expect("renamed");
-        fs::rename(root.join("Archive").join("Deep").join("Two.md"), root.join("Two.md"))
-            .expect("moved out");
-        fs::rename(root.join("Archive").join("One.md"), root.join("Archive").join("Uno.md"))
-            .expect("renamed inside");
-        fs::rename(root.join("Plan.md"), root.join("Roadmap.md")).expect("renamed");
+        orden_base::carry::replace(&root.join("Private"), &root.join("Archive")).expect("renamed");
+        orden_base::carry::replace(
+            &root.join("Archive").join("Deep").join("Two.md"),
+            &root.join("Two.md"),
+        )
+        .expect("moved out");
+        orden_base::carry::replace(
+            &root.join("Archive").join("One.md"),
+            &root.join("Archive").join("Uno.md"),
+        )
+        .expect("renamed inside");
+        orden_base::carry::replace(&root.join("Plan.md"), &root.join("Roadmap.md"))
+            .expect("renamed");
         fs::remove_file(root.join("Old.md")).expect("removed");
         let now = Space::read(root).expect("read");
         assert_eq!(
@@ -459,7 +470,8 @@ mod tests {
         let root = dir.path();
         orden_base::paths::put(root.join("Plan.md.tmp"), "saved by another editor")
             .expect("the temp file");
-        fs::rename(root.join("Plan.md.tmp"), root.join("Plan.md")).expect("renamed over");
+        orden_base::carry::replace(&root.join("Plan.md.tmp"), &root.join("Plan.md"))
+            .expect("renamed over");
         assert_eq!(
             said(&settle(&mut space, root, &["Plan.md.tmp", "Plan.md"])),
             ["modified Plan.md"]
@@ -471,7 +483,7 @@ mod tests {
         let root = dir.path();
         orden_base::paths::put(root.join("B.md"), "B's longer words").expect("B edited");
         let _ = settle(&mut space, root, &["B.md"]);
-        fs::rename(root.join("B.md"), root.join("A.md")).expect("B over A");
+        orden_base::carry::replace(&root.join("B.md"), &root.join("A.md")).expect("B over A");
         assert_eq!(
             said(&settle(&mut space, root, &["B.md", "A.md"])),
             ["removed B.md", "modified A.md"]
@@ -481,7 +493,8 @@ mod tests {
     fn a_note_renamed_away_and_made_again_is_both() {
         let (dir, mut space) = space_with(&["Plan.md"]);
         let root = dir.path();
-        fs::rename(root.join("Plan.md"), root.join("Plan (old).md")).expect("renamed");
+        orden_base::carry::replace(&root.join("Plan.md"), &root.join("Plan (old).md"))
+            .expect("renamed");
         orden_base::paths::put(root.join("Plan.md"), "new").expect("made again");
         assert_eq!(
             said(&settle(&mut space, root, &["Plan.md", "Plan (old).md"])),
@@ -493,7 +506,8 @@ mod tests {
         let (dir, mut space) = space_with(&["Plan.md"]);
         let root = dir.path();
         fs::create_dir_all(root.join("Later")).expect("a folder");
-        fs::rename(root.join("Plan.md"), root.join("Later").join("Plan.md")).expect("moved");
+        orden_base::carry::replace(&root.join("Plan.md"), &root.join("Later").join("Plan.md"))
+            .expect("moved");
         let first: BTreeSet<PathBuf> = [PathBuf::from("Plan.md")].into();
         let (seen, held) = space.settle(root, &first, true, &BTreeSet::new());
         assert!(seen.is_empty());

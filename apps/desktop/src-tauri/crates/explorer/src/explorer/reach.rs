@@ -248,6 +248,7 @@ fn fenced(
 #[cfg(all(test, unix))]
 mod tests {
     use super::{judged, lent, Explored, Fences, Use};
+    use orden_base::Held as _;
     use std::path::{Path, PathBuf};
 
     fn fences() -> Fences {
@@ -473,7 +474,7 @@ mod tests {
         assert!(seen.seen(&folder(7)));
         assert!(!seen.seen(&folder(6)));
         assert!(!seen.seen(&folder(1)));
-        let kept = seen.0.lock().expect("kept");
+        let kept = seen.0.held();
         assert_eq!(kept.last.len(), 4);
         assert!(kept.order.len() <= 2 * kept.last.len() + 64);
     }
@@ -483,7 +484,7 @@ mod tests {
         for _ in 0..10_000 {
             seen.saw(Path::new("/home/me/Downloads"));
         }
-        let kept = seen.0.lock().expect("kept");
+        let kept = seen.0.held();
         assert_eq!(kept.last.len(), 1);
         assert!(kept.order.len() <= 66, "{} kept", kept.order.len());
     }

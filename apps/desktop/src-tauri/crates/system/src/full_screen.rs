@@ -33,6 +33,7 @@ fn away() -> bool {
 #[cfg(test)]
 mod tests {
     use super::{is_on, noted, FULL};
+    use orden_base::Held as _;
 
     #[test]
     fn a_window_off_the_screen_is_never_asked_and_still_says_what_it_was_asked() {
@@ -45,8 +46,7 @@ mod tests {
     fn a_window_on_the_screen_is_asked_and_remembered_once() {
         assert!(noted("main-test", true, false));
         assert!(noted("main-test", true, false));
-        let held = FULL.lock().map(|full| full.iter().filter(|one| *one == "main-test").count());
-        assert_eq!(held.ok(), Some(1));
+        assert_eq!(FULL.held().iter().filter(|one| *one == "main-test").count(), 1);
         assert!(noted("other-test", true, false));
         assert!(noted("main-test", false, false));
         assert!(!is_on("main-test"));

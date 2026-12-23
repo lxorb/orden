@@ -250,7 +250,7 @@ mod tests {
         let said = Arc::new(Shared::new(Vec::new()));
         let kept = Arc::clone(&said);
         let head = tauri::async_runtime::block_on(fetched(("w".into(), 1), asked, move |one| {
-            kept.lock().expect("kept").push(one);
+            kept.held().push(one);
             true
         }))
         .expect("head");
@@ -274,7 +274,7 @@ mod tests {
         let port = serve(move |_, mut stream| {
             let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n");
             chunk(&mut stream, "first ");
-            let _ = wait.lock().expect("wait").recv_timeout(Duration::from_secs(10));
+            let _ = wait.held().recv_timeout(Duration::from_secs(10));
             chunk(&mut stream, "second ");
             chunk(&mut stream, "third");
             let _ = stream.write_all(b"0\r\n\r\n");

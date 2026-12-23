@@ -189,6 +189,7 @@ pub fn window_gone(app: &AppHandle, label: &str) {
 mod tests {
     use super::{folders_of, watched_soon, Gathered, Watching, WATCH_TRIES};
     use crate::explorer::listing::entries;
+    use orden_base::Held as _;
     use std::cell::Cell;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -231,7 +232,7 @@ mod tests {
             let mut shown = going[0].clone();
             watching
                 .add("main", shown.clone(), move |folders| {
-                    let _ = told.lock().expect("held").send(folders);
+                    let _ = told.held().send(folders);
                 })
                 .expect("watched");
             for at in 1..1500 {
@@ -319,16 +320,11 @@ mod tests {
         let told = Mutex::new(told);
         let watching = Watching::default();
         let counted = |folder: &PathBuf| {
-            watching
-                .0
-                .lock()
-                .expect("held")
-                .as_ref()
-                .and_then(|(_, counts)| counts.get(folder).copied())
+            watching.0.held().as_ref().and_then(|(_, counts)| counts.get(folder).copied())
         };
         watching
             .add("main", gone.clone(), move |folders| {
-                let _ = told.lock().expect("held").send(folders);
+                let _ = told.held().send(folders);
             })
             .expect("watched");
         orden_base::carry::delete(&gone).expect("removed");
@@ -356,12 +352,7 @@ mod tests {
         std::fs::create_dir(&two).expect("a folder");
         let watching = Watching::default();
         let counted = |folder: &PathBuf| {
-            watching
-                .0
-                .lock()
-                .expect("held")
-                .as_ref()
-                .and_then(|(_, counts)| counts.get(folder).copied())
+            watching.0.held().as_ref().and_then(|(_, counts)| counts.get(folder).copied())
         };
         watching.add("a", one.clone(), |_| {}).expect("watched");
         watching.add("a", one.clone(), |_| {}).expect("watched");
