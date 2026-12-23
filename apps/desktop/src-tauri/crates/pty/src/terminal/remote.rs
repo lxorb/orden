@@ -470,7 +470,6 @@ pub async fn remote_config_open(webview: Webview) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orden_base::Held as _;
     use std::fs;
 
     #[test]
@@ -693,6 +692,7 @@ mod tests {
     fn a_held_session_outlives_its_link_and_ends_with_its_tab() {
         use super::super::hold;
         use super::super::session::{Fresh, Place, Session};
+        use orden_base::Held as _;
 
         let tmux = orden_base::program::needed("tmux");
         let dir = tempfile::tempdir().unwrap();
