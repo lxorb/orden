@@ -125,10 +125,7 @@ function commandOf(event: KeyboardEvent): string | null {
   return chord ? (shortcuts.commandOn(event)?.id ?? null) : null
 }
 async function typeReady(): Promise<void> {
-  await Promise.race([
-    document.fonts.load(`${shells.size}px ${monospace()}`).catch(() => undefined),
-    waited(1000),
-  ])
+  await Promise.race([document.fonts.load(`${shells.size}px ${monospace()}`).catch(() => undefined), waited(1000)])
 }
 class Session {
   readonly host = document.createElement('div')
