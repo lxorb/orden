@@ -61,7 +61,7 @@ mod chosen {
                 worn = !system;
             }
         }
-        if let Some(front) = windows.iter().find(|one| one.is_focused().unwrap_or(false)) {
+        if let Some(front) = windows.iter().find(|one| orden_base::labels::in_front(one)) {
             orden_placement::placement::raised(front);
         }
         Ok(worn)

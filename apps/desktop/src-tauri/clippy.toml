@@ -1,4 +1,6 @@
 disallowed-methods = [
   { path = "std::path::Path::starts_with", reason = "it takes one path in two cases for two paths: ask orden_base::paths::inside or below" },
   { path = "std::path::Path::strip_prefix", reason = "it takes one path in two cases for two paths: ask orden_base::paths::below" },
+  { path = "tauri::Window::is_focused", reason = "on Windows it says no while a page has the keyboard: ask orden_base::labels::in_front" },
+  { path = "tauri::WebviewWindow::is_focused", reason = "on Windows it says no while a page has the keyboard: ask orden_base::labels::in_front" },
 ]

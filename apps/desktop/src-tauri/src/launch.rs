@@ -1,5 +1,5 @@
 use orden_base::handed::{BACKGROUND_FLAG, RELAUNCHED_FLAG};
-use orden_base::labels::{document_windows, host, MAIN};
+use orden_base::labels::{document_windows, host, in_front, MAIN};
 use orden_base::Held as _;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -337,10 +337,7 @@ struct Seen {
 fn seen(app: &AppHandle) -> Vec<Seen> {
     document_windows(app)
         .into_iter()
-        .map(|window| Seen {
-            focused: window.is_focused().unwrap_or(false),
-            label: window.label().to_owned(),
-        })
+        .map(|window| Seen { focused: in_front(&window), label: window.label().to_owned() })
         .collect()
 }
 #[derive(Debug, PartialEq, Eq)]
