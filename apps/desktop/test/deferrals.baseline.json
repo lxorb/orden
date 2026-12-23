@@ -64,7 +64,7 @@
   "apps/desktop/src/lib/chats-client/src/store.svelte.ts": 2,
   "apps/desktop/src/lib/chats-client/src/view.svelte.ts": 3,
   "apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte": 1,
-  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte": 3,
+  "apps/desktop/src/lib/chats-client/src/view/Composer.svelte": 2,
   "apps/desktop/src/lib/chats-client/src/view/Recorder.svelte": 1,
   "apps/desktop/src/lib/chats-client/src/view/Replies.svelte": 1,
   "apps/desktop/src/lib/chats-client/src/view/ScheduleSheet.svelte": 1,

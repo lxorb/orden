@@ -1,77 +1,69 @@
 import 'fake-indexeddb/auto'
 import type { Event } from '@orden/chats'
-import { fileNameOf } from '@orden/chats/file-name'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const CHAT = `c_${'1'.repeat(32)}`
-const server = vi.hoisted((): { takes: boolean | null; up: string[]; sent: Event[] } => ({
-  takes: true,
-  up: [],
-  sent: [],
-}))
-vi.mock('./http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./http')>()),
-  membersOf: () => Promise.resolve([]),
-  putBlob: (hash: string) => {
-    if (server.takes) server.up.push(hash)
-    return Promise.resolve(server.takes)
-  },
-  sendEvents: (_chat: string, events: Event[]) => {
-    server.sent.push(...events)
-    return Promise.resolve({ results: events.map((one, at) => ({ id: one.id, seq: at + 1, at: 1 })) })
+const server = vi.hoisted((): { blobs: number; up: string[]; sent: Event[] } => ({ blobs: 200, up: [], sent: [] }))
+vi.mock('../../accounts/src/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+  request: (path: string, { body }: { body?: { events?: Event[] } }) => {
+    if (path.endsWith('/members')) return Promise.resolve({ members: [] })
+    if (!body?.events) return Promise.reject(new TypeError('Failed to fetch'))
+    server.sent.push(...body.events)
+    return Promise.resolve({ results: body.events.map((one, at) => ({ id: one.id, seq: at + 1, at: 1 })) })
   },
 }))
+vi.stubGlobal('fetch', (url: string) => {
+  if (server.blobs === 200) server.up.push(url.split('/').at(-1) ?? '')
+  return Promise.resolve(new Response(null, { status: server.blobs }))
+})
 async function begun() {
   vi.resetModules()
-  const [{ chats }, { heldFiles }, { account }] = await Promise.all([
-    import('./store.svelte'),
-    import('./held-files.svelte'),
-    import('../../accounts/src/account.svelte'),
-  ])
-  account.user = { id: 'ana' } as typeof account.user
+  const { chatFiles, chatStore } = await import('./api')
+  const { account } = await import('../../accounts/src/api')
+  account.token = 'token'
+  account.user = { id: 'ana', email: 'ana@example.com', name: null }
+  const [{ chats }, { Attachments, hold }] = await Promise.all([chatStore(), chatFiles()])
   await chats.start('ana')
-  return { chats, heldFiles }
+  const photo = (draft: string, message: string | null = null) =>
+    hold(
+      { blob: new Blob(['photo']), preview: new Blob(['small']), name: 'photo.webp', type: 'image/webp' },
+      { who: 'ana', draft, message },
+    )
+  return { chats, photo, held: (draft: string) => new Attachments(() => draft) }
 }
-const hash = (one: string) => one.repeat(64)
-const photo = (draft: string, message: string | null = null) => ({
-  who: 'ana',
-  draft,
-  message,
-  ref: { hash: hash('a'), name: fileNameOf('photo.webp'), size: 5, type: 'image/webp', preview: hash('b') },
-  blob: new Blob(['photo']),
-  preview: new Blob(['small']),
-})
 beforeEach(() => {
-  Object.assign(server, { takes: true, up: [], sent: [] })
+  Object.assign(server, { blobs: 200, up: [], sent: [] })
 })
 test('a message never goes without its files: they wait with it, and all go once they can', async () => {
-  const { chats, heldFiles } = await begun()
-  heldFiles.add(photo(CHAT))
-  server.takes = null
-  const files = heldFiles.send('ana', CHAT, 'm1')
-  await chats.post(CHAT, { body: 'Look', message: 'm1', files })
+  const { chats, photo, held } = await begun()
+  const ref = await photo(CHAT)
+  server.blobs = 503
+  const { message = '', files = [] } = held(CHAT).send()
+  expect(files).toEqual([ref])
+  await chats.post(CHAT, { body: 'Look', message, files })
   await chats.post(CHAT, { body: 'Words alone' })
   void chats.reconnected()
   await vi.waitFor(() => expect(server.sent.map((one) => 'body' in one && one.body)).toEqual(['Words alone']))
-  server.takes = false
+  server.blobs = 413
   void chats.reconnected()
   const view = chats.open(CHAT)
   const refused = () => view.pending.map((one) => [one.body, one.refused])
   await vi.waitFor(() => expect(refused()).toContainEqual(['Look', 'large']), 5000)
-  expect(await chats.fileBlob(CHAT, hash('a'))).not.toBeNull()
-  server.takes = true
-  await chats.retry(CHAT, 'm1')
-  await vi.waitFor(() => expect(server.sent.at(-1)).toMatchObject({ message: 'm1', files }))
-  expect(server.up).toEqual([hash('a'), hash('b')])
+  expect(await chats.fileBlob(CHAT, ref.hash)).not.toBeNull()
+  server.blobs = 200
+  await chats.retry(CHAT, message)
+  await vi.waitFor(() => expect(server.sent.at(-1)).toMatchObject({ message, files }))
+  expect(server.up).toEqual([ref.hash, ref.preview])
 })
 test('words and files of a draft are there after the page closed and after a sign-out, until the account is gone', async () => {
   const drafts = async () => {
-    const { chats, heldFiles } = await begun()
-    return ['d1', 'd2'].map((draft) => [chats.draft(draft), heldFiles.ofDraft('ana', draft).length])
+    const { chats, held } = await begun()
+    return ['d1', 'd2'].map((draft) => [chats.draft(draft), held(draft).list.length])
   }
   const first = await begun()
-  first.heldFiles.add(photo('d1'))
-  first.heldFiles.add(photo('d2', 'm2'))
+  await first.photo('d1')
+  await first.photo('d2', 'm2')
   first.chats.keepDraft('d1', 'Half a thought')
   const kept = [
     ['Half a thought', 1],
