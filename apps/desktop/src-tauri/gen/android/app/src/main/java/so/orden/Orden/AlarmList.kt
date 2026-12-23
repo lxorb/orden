@@ -11,6 +11,8 @@ data class Alarm(
   val hash: String,
   val line: Int,
   val next: Long? = at,
+  val until: Long = Long.MAX_VALUE,
+  val after: String = body,
 )
 
 object AlarmList {
@@ -36,6 +38,8 @@ object AlarmList {
 
   fun snoozed(held: List<Alarm>, alarm: Alarm, now: Long): List<Alarm> =
     held.filter { it.id != alarm.id } + alarm.copy(next = now + SNOOZE_MS)
+
+  fun wordsAt(alarm: Alarm, now: Long): String = if (now < alarm.until) alarm.body else alarm.after
 
   fun requestCode(id: String): Int = id.take(8).toLongOrNull(16)?.toInt() ?: id.hashCode()
 }

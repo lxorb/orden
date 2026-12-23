@@ -11,6 +11,8 @@ export interface Reminder {
   at: number
   title: string
   body: string
+  until: number
+  after: string
   space: string
   path: string
   hash: string
@@ -50,7 +52,9 @@ function momentsOf(todos: readonly Todo[], after: number, before: number): Momen
 function reminderOf({ key, todo: { id, title, deadline }, day, time, written, at }: Moment): Reminder {
   const when = time === null ? 'today' : `at ${localDate(written, { hour: 'numeric', minute: '2-digit' })}`
   const body = `${deadline === null ? 'Starts' : 'Due'} ${when}`
-  return { id: idOf(id, at), key, at, title, body, space: '', path: id, hash: day, line: 0 }
+  const until = new Date(written.getFullYear(), written.getMonth(), written.getDate() + 1).getTime()
+  const after = deadline === null ? localDate(written, { day: 'numeric', month: 'short' }) : 'Overdue'
+  return { id: idOf(id, at), key, at, title, body, until, after, space: '', path: id, hash: day, line: 0 }
 }
 const soonest = (moments: readonly Moment[]) => moments.slice(0, REMINDERS_MOST).map(reminderOf)
 export const remindersOf = (todos: readonly Todo[], now: number, before: number): Reminder[] =>
@@ -79,7 +83,7 @@ export function laidOut(
   return {
     coming: soonest(coming),
     due,
-    late,
+    late: late.map((one) => ({ ...one, body: now < one.until ? one.body : one.after })),
     asked: moments.map((one) => one.key),
     set: Object.fromEntries([...ahead, ...laid]),
   }

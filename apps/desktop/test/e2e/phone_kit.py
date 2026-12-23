@@ -285,10 +285,10 @@ def keys_gone(patience: float) -> bool:
 def on_top(part: str) -> bool:
     said = adb("shell", "dumpsys", "activity", "activities", check=False)
     return any(part in one for one in re.findall(r"(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*", said))
-def notified(package: str, title: str, action: str = "") -> bool:
+def notified(package: str, title: str, action: str = "", body: str = "") -> bool:
     records = adb("shell", "dumpsys", "notification", "--noredact", check=False).split("NotificationRecord(")[1:]
     return any(
-        f"pkg={package} " in one and f"android.title=String ({title})" in one and (not action or f'"{action}"' in one)
+        f"pkg={package} " in one and f"android.title=String ({title})" in one and (not action or f'"{action}"' in one) and (not body or f"android.text=String ({body})" in one)
         for one in records
     )
 class Page:

@@ -167,6 +167,13 @@ class AlarmListTest {
   }
 
   @Test
+  fun aReminderShownAfterItsDayNoLongerSaysToday() {
+    val alarm = alarm("one", 50).copy(body = "Due today", until = 100, after = "Overdue")
+    assertEquals("Due today", AlarmList.wordsAt(alarm, now = 99))
+    assertEquals("Overdue", AlarmList.wordsAt(alarm, now = 100))
+  }
+
+  @Test
   fun anAlarmIsKnownToTheSystemByItsIdsFirstDigits() {
     assertEquals(0x00ff00ff, AlarmList.requestCode("00ff00ff00ff00ff"))
     assertEquals(

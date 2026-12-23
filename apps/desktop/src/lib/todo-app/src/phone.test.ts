@@ -48,4 +48,18 @@ describe('the reminders a phone hands its system', () => {
     expect(asked({ ...rang, deadline: '2026-11-20' })).toEqual([])
     expect(asked({ ...rang, deadlineTime: '11:00' })).not.toContain(key)
   })
+  test('say what is true when they are shown: today on the day, after it overdue or the day itself', () => {
+    const said = (one: Todo, now: number) =>
+      laidOut([one], now, 0, { [`t1 2026-11-28 ${one.deadlineTime ?? ''}`]: Infinity }).late.map(({ body }) => body)
+    const due = { ...todo(1), deadline: '2026-11-28' }
+    const lastMinute = new Date(2026, 10, 28, 23, 59).getTime()
+    const midnight = lastMinute + 60_000
+    expect([said(due, lastMinute), said(due, midnight)]).toEqual([['Due today'], ['Overdue']])
+    const starts = { ...due, deadline: null, start: '2026-11-28' }
+    expect([said(starts, lastMinute), said(starts, midnight)]).toEqual([
+      ['Starts today'],
+      [expect.stringMatching(/^(28 Nov|Nov 28)$/)],
+    ])
+    expect(said({ ...due, deadlineTime: '10:00' }, midnight)).toEqual(['Overdue'])
+  })
 })
