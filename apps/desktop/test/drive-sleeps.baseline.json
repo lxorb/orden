@@ -38,7 +38,7 @@
   "apps/desktop/test/e2e/full-window-native.py": 8,
   "apps/desktop/test/e2e/gpu-lost.py": 1,
   "apps/desktop/test/e2e/graph.py": 1,
-  "apps/desktop/test/e2e/harness.py": 10,
+  "apps/desktop/test/e2e/harness.py": 9,
   "apps/desktop/test/e2e/icons.py": 1,
   "apps/desktop/test/e2e/import.py": 1,
   "apps/desktop/test/e2e/kit.py": 1,

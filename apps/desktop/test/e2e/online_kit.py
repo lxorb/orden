@@ -62,12 +62,9 @@ class Online(harness.Worker):
         }
         return space, made
 
-    def member(self, space: str, name: str, item: str = "", role: str = "write") -> None:
-        now = int(time.time() * 1000)
-        self.sql(
-            "insert into space_members (space_id, email, item, role, joined_at, created_at)"
-            f" values ('{space}', '{name.lower()}@example.com', '{item}', '{role}', {now}, {now})"
-        )
+    def member(self, owner: str, space: str, token: str, item: str = "") -> None:
+        self.request(f"/v1/join/{self.link(owner, space, item)}", token, {})
+        self.request(f"/v1/spaces/{space}/share/link" + (f"?item={item}" if item else ""), owner, method="DELETE")
 
     def link(self, token: str, space: str, item: str = "", role: str = "write", mode: str = "open") -> str:
         only = f"?item={item}" if item else ""
