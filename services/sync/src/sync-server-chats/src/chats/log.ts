@@ -667,7 +667,7 @@ export class ChatLog implements DurableObject {
         .filter((one) => !one.who.startsWith('program:'))
         .map((one) =>
           this.env.DB.prepare(
-            `insert into chat_reads (chat_id, who, read_seq, mentions) values (?, ?, ?, ?)
+            `insert into chat_reads (chat_id, who, read_seq, mentions) select id, ?2, ?3, ?4 from chats where id = ?1
              on conflict(chat_id, who) do update
                set read_seq = excluded.read_seq, mentions = excluded.mentions`,
           ).bind(chat, hubIdOf(one.who), one.read_seq, this.mentionsOf(one.who as Who)),

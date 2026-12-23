@@ -1233,6 +1233,7 @@ describe('chats', () => {
         let erased: Promise<Response> | undefined
         env.justBefore(/^\s*update chats set last_seq/, () => {
           env.db.prepare('delete from chats where id = ?').run(chat)
+          env.db.prepare('delete from chat_reads where chat_id = ?').run(chat)
           erased = asked('erase')
         })
         held.state.alarm = 0
@@ -1240,6 +1241,7 @@ describe('chats', () => {
         expect((await erased)?.status).toBe(204)
         expect((await asked('state')).status).toBe(404)
         await held.log.alarm()
+        expect(env.db.prepare('select who from chat_reads where chat_id = ?').all(chat)).toEqual([])
         expect(held.state.db.prepare('select name from sqlite_master').all()).toEqual([])
         expect(held.state.alarm).toBeNull()
       })
