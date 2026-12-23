@@ -228,8 +228,15 @@ impl Session {
     pub fn key(&self) -> &str {
         &self.key
     }
-    pub fn write(&self, bytes: Vec<u8>) {
-        let _ = self.input.send(wire::frame(wire::INPUT, &bytes));
+    pub fn write(&self, bytes: &[u8]) -> Result<(), String> {
+        let gone = {
+            let flow = self.stream.lock();
+            flow.ended || flow.exit.is_some()
+        };
+        if gone || self.input.send(wire::frame(wire::INPUT, bytes)).is_err() {
+            return Err(format!("the program in terminal {} is gone", self.key));
+        }
+        Ok(())
     }
     pub fn resize(&self, cols: u16, rows: u16) {
         let _ = self.input.send(wire::frame(wire::SIZE, &wire::size(cols, rows)));
@@ -443,7 +450,7 @@ mod tests {
     }
     fn typed(held: &Held, bytes: &str) {
         if let Some(session) = held.lock().expect("the session").as_ref() {
-            session.write(bytes.as_bytes().to_vec());
+            let _ = session.write(bytes.as_bytes());
         }
     }
     fn line(held: &Held, words: &str) {
@@ -551,6 +558,21 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert!(held.lock().expect("the session").is_none(), "the session outlived its shell");
+    }
+    #[test]
+    fn words_for_a_program_that_is_gone_are_refused() {
+        let (_folder, place) = place();
+        let (session, parts) = Session::open(&place, "gone", 80, 24, || {
+            Ok(Fresh { launch: shell(), farewell: Vec::new(), label: hold::Label::default() })
+        })
+        .expect("a shell");
+        session.write(b"").expect("a running shell takes words");
+        let held = Arc::new(Mutex::new(Some(session)));
+        let (tell, heard) = mpsc::channel();
+        parts.run(Box::new(move |out| drop(tell.send(out))), |_| {});
+        line(&held, "exit 3");
+        assert_eq!(printed_until(&held, &heard, "\u{0}never").1, Some(3));
+        assert!(taken(&held).write(b"x").is_err(), "a shell that has ended still takes words");
     }
     #[test]
     fn a_session_let_go_of_is_found_again_as_it_was() {

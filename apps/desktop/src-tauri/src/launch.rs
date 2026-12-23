@@ -337,7 +337,7 @@ pub async fn new_window(app: AppHandle) -> Result<(), String> {
     let (sending, mut waiting) = tauri::async_runtime::channel(1);
     let building = app.clone();
     app.run_on_main_thread(move || {
-        let _ = sending.try_send(open_window(&building, &free_label(&building)));
+        let _ = sending.try_send(open_again(&building));
     })
     .map_err(|error| format!("could not open another window: {error}"))?;
     waiting.recv().await.unwrap_or_else(|| Err("could not open another window".to_string()))

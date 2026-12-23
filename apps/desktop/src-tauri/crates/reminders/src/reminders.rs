@@ -223,7 +223,7 @@ fn answered(kept: &HashMap<String, Kept>, press: &Arrived) -> Option<Pressed> {
 pub struct Host {
     #[cfg(target_os = "macos")]
     pub reopen: fn(&AppHandle),
-    pub quit_now: fn(&AppHandle),
+    pub quit: fn(&AppHandle),
     pub in_tray: fn() -> bool,
     pub notify: fn(&AppHandle, String, String),
 }
@@ -281,7 +281,7 @@ pub fn reminders_quietly(webview: tauri::Webview, app: AppHandle) -> Result<(), 
         return Ok(());
     };
     if goes_again(quiet, hidden, (host.in_tray)()) {
-        (host.quit_now)(&app);
+        (host.quit)(&app);
     }
     Ok(())
 }

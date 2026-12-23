@@ -146,9 +146,6 @@ export interface SeenKey {
   }
   at: number
 }
-export function documentWindows(labels: string[]): number {
-  return labels.filter((label) => label === 'main' || /^orden-\d+$/.test(label)).length
-}
 export type KeyboardAt = 'note' | 'page' | 'away'
 export function keyRuns(anywhere: boolean, at: KeyboardAt): boolean {
   return anywhere || at === 'note'

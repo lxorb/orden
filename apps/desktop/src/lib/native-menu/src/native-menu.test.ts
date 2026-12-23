@@ -4,7 +4,6 @@ import {
   changesBetween,
   chordFor,
   describeMenuBar,
-  documentWindows,
   keyRuns,
   keystrokeOf,
   letPass,
@@ -459,13 +458,6 @@ describe('a stand-in pressed by its key', () => {
       expect(standInWay(one.key, null, 1050, true)).toBe('native')
     }
     expect(standInWay(null, null, 1050, false)).toBe('native')
-  })
-})
-describe('the windows that have a strip of their own', () => {
-  test('are the first window and the ones opened after it, not the quick add or a print', () => {
-    expect(documentWindows(['main', 'orden-2', 'orden-17'])).toBe(3)
-    expect(documentWindows(['main', 'orden-quick-add', 'print-3', 'orden-', 'orden-2a'])).toBe(1)
-    expect(documentWindows([])).toBe(0)
   })
 })
 describe('a row pressed by its key', () => {

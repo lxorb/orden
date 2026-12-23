@@ -1,6 +1,15 @@
 import { describe, expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/disk'
+import { takeSessionsLeft } from './sessions-left'
 import { FIRST_SESSION, sessionOf, slotOf, takeSlot } from './slot'
 
+let beside = 0
+let living: number[] = []
+vi.mock('../../platform/src/api', async (actual) => ({
+  ...(await actual<typeof import('../../platform/src/api')>()),
+  windowNumber: () => beside,
+  livingWindows: () => Promise.resolve(living),
+}))
 function fakeLocks() {
   const held = new Set<string>()
   return {
@@ -27,9 +36,37 @@ describe('a window takes a session of its own', () => {
     expect(await takeSlot(locks)).toBe(1)
     expect(sessionOf(1)).toBe('orden:workspace:1')
   })
-  test('without locks there is the one', async () => {
+  test('where locks are refused every window has its own, and the main one takes what those left that are gone', async () => {
+    const storage = memoryStorage()
+    vi.stubGlobal('localStorage', storage)
     vi.stubGlobal('navigator', { userAgent: '' })
-    expect(await takeSlot()).toBe(0)
+    const stops = {
+      request: (name: string, _options: unknown, run: (lock: object) => unknown) =>
+        name.includes('probe') ? Promise.resolve(run({ name })) : Promise.reject(new Error('denied')),
+    } as unknown as LockManager
+    const slots: number[] = []
+    for (const one of [0, 2, 3]) {
+      beside = one
+      const slot = await takeSlot(one === 3 ? stops : undefined)
+      slots.push(slot)
+      storage.setItem(
+        sessionOf(slot),
+        JSON.stringify({ closed: [{ draft: { name: 'n.md', path: null, doc: 'WORDS' } }] }),
+      )
+    }
+    expect([slots[0], new Set(slots).size]).toEqual([0, 3])
+    const take = vi.fn(() => Promise.resolve())
+    living = [0, 2, 3]
+    await takeSessionsLeft(0, take)
+    living = [0, 3]
+    await takeSessionsLeft(slots[2] ?? 0, take)
+    expect(take).not.toHaveBeenCalled()
+    await takeSessionsLeft(0, take)
+    expect(take).toHaveBeenCalledTimes(1)
+    expect(slots.map((slot) => storage.getItem(sessionOf(slot)) !== null)).toEqual([true, false, true])
+    expect(await takeSlot(fakeLocks()), 'the first is only for the main window').toBe(1)
+    beside = 0
+    living = []
     vi.unstubAllGlobals()
   })
   test('only a slot entry reads as one', () => {

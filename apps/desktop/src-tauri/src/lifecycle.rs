@@ -6,10 +6,9 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, ExitRequestApi, Manager, RunEvent, WindowEvent};
 
 use crate::launch;
-use orden_base::labels::{document_windows, in_front};
+use orden_base::labels::document_windows;
 
 const QUIT: &str = "orden://quit";
-const QUIT_ASK: &str = "orden://quit-ask";
 const UPDATE_SETTLE: &str = "orden://update-settle";
 const SETTLE_WAIT: Duration = Duration::from_secs(4);
 const QUIT_WITHIN: Duration = Duration::from_secs(10);
@@ -24,10 +23,12 @@ impl Default for Quitting {
 const RUNNING: u8 = 0;
 const ASKING: u8 = 1;
 const LEAVING: u8 = 2;
-const CONFIRMING: u8 = 3;
 impl Quitting {
     fn now(&self) -> u8 {
         self.0.load(Ordering::SeqCst)
+    }
+    fn asks(&self) -> bool {
+        self.0.compare_exchange(RUNNING, ASKING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
     }
     #[cfg(not(target_os = "macos"))]
     fn asked_by_the_system(&self) {
@@ -147,7 +148,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             orden_ai::ai_cli::window_gone(app, &label);
             let now = state(app).now();
             let documents = document_windows(app).len();
-            if (now == ASKING || now == CONFIRMING) && documents == 0 {
+            if now == ASKING && documents == 0 {
                 leave(app);
             }
             let tray = orden_agents::shell::in_tray();
@@ -188,10 +189,7 @@ pub fn update_may_install(webview: tauri::Webview, closing: bool) -> bool {
     let app = webview.app_handle();
     let installer = app.state::<Installer>();
     installs(&state(app), cfg!(windows), || {
-        let others = listening_windows(app, Some(webview.label()))
-            .iter()
-            .map(|window| window.label().to_owned())
-            .collect::<Vec<_>>();
+        let others = listening_beside(app, webview.label());
         let others =
             if closing { installer.closing(webview.label(), others) } else { others.len() };
         installer_may_start(closing, state(app).now(), others)
@@ -208,8 +206,7 @@ pub fn update_settled(webview: tauri::Webview) {
 pub fn before_installer(app: &AppHandle, from: &str) {
     orden_placement::placement::note_every_window(app);
     let installer = app.state::<Installer>();
-    let others: Vec<String> =
-        listening_windows(app, Some(from)).iter().map(|window| window.label().to_owned()).collect();
+    let others = listening_beside(app, from);
     installer.expect(others.iter().cloned());
     for label in &others {
         let _ = app.emit_to(label.as_str(), UPDATE_SETTLE, ());
@@ -219,43 +216,20 @@ pub fn before_installer(app: &AppHandle, from: &str) {
         orden_base::trace::mark("update: installer starting with a window not settled");
     }
 }
-pub fn quit(app: &AppHandle) {
-    let quitting = state(app);
-    if quitting.now() == ASKING || quitting.now() == LEAVING {
-        return;
-    }
-    let windows = listening_windows(app, None);
-    let asker = windows
-        .iter()
-        .find(|window| in_front(window))
-        .or_else(|| windows.iter().find(|window| window.is_visible().unwrap_or(false)))
-        .or_else(|| windows.first());
-    let Some(asker) = asker else {
-        quit_now(app);
-        return;
-    };
-    turn(app, CONFIRMING);
-    let _ = app.emit_to(asker.label(), QUIT_ASK, ());
-}
-fn listening_windows(app: &AppHandle, except: Option<&str>) -> Vec<tauri::Window> {
+fn listening_beside(app: &AppHandle, from: &str) -> Vec<String> {
     let pending = app.try_state::<launch::Pending>();
     document_windows(app)
         .into_iter()
-        .filter(|window| Some(window.label()) != except)
-        .filter(|window| {
-            pending.as_ref().is_some_and(|pending| pending.is_listening(window.label()))
-        })
+        .map(|window| window.label().to_owned())
+        .filter(|label| label != from)
+        .filter(|label| pending.as_ref().is_some_and(|pending| pending.is_listening(label)))
         .collect()
 }
-#[tauri::command(async)]
-pub fn quit_confirmed(webview: tauri::Webview) {
-    let app = webview.app_handle();
-    if orden_base::labels::is_document_window(webview.label()) && state(app).now() == CONFIRMING {
-        quit_now(app);
+pub fn quit(app: &AppHandle) {
+    if !state(app).asks() {
+        return;
     }
-}
-pub fn quit_now(app: &AppHandle) {
-    turn(app, ASKING);
+    ends_in_time(app);
     orden_placement::placement::note_every_window(app);
     let windows = document_windows(app);
     if windows.is_empty() {
@@ -435,9 +409,7 @@ pub fn quit_as_the_system_asks(app: &AppHandle) {
 }
 fn turn(app: &AppHandle, to: u8) {
     state(app).0.store(to, Ordering::SeqCst);
-    if to != CONFIRMING {
-        ends_in_time(app);
-    }
+    ends_in_time(app);
 }
 fn ends_in_time(app: &AppHandle) {
     let last = app.clone();
@@ -493,7 +465,7 @@ fn on_exit(code: Option<i32>, now: u8, mac: bool) -> Exit {
         return Exit::Pass;
     }
     match code {
-        None if now == ASKING || now == CONFIRMING || !mac => Exit::Pass,
+        None if now == ASKING || !mac => Exit::Pass,
         None => Exit::Stay,
         Some(_) if mac => Exit::Ask,
         Some(_) => Exit::Pass,
@@ -503,7 +475,7 @@ fn on_exit(code: Option<i32>, now: u8, mac: bool) -> Exit {
 mod tests {
     use super::{
         helpers_stay, installer_may_start, installs, on_exit, Exit, Installer, Quitting, ASKING,
-        CONFIRMING, LEAVING, RUNNING,
+        LEAVING, RUNNING,
     };
     use std::sync::Arc;
     use std::time::Duration;
@@ -512,7 +484,6 @@ mod tests {
     fn only_the_last_window_closing_starts_the_installer() {
         assert!(!installer_may_start(true, RUNNING, 1));
         assert!(installer_may_start(true, RUNNING, 0));
-        assert!(!installer_may_start(true, CONFIRMING, 2));
     }
     #[test]
     fn a_quit_or_a_restart_starts_the_installer_with_windows_open() {
@@ -615,12 +586,6 @@ mod tests {
         assert_eq!(on_exit(None, ASKING, true), Exit::Pass);
         assert_eq!(on_exit(Some(0), LEAVING, true), Exit::Pass);
         assert_eq!(on_exit(None, LEAVING, true), Exit::Pass);
-    }
-    #[test]
-    fn a_quit_being_confirmed_ends_with_its_last_window() {
-        assert_eq!(on_exit(None, CONFIRMING, true), Exit::Pass);
-        assert_eq!(on_exit(None, CONFIRMING, false), Exit::Pass);
-        assert_eq!(on_exit(Some(0), CONFIRMING, true), Exit::Ask);
     }
     #[test]
     fn the_last_window_closing_takes_quick_add_with_it_where_no_tray_keeps_the_app() {

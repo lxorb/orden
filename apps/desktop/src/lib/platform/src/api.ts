@@ -116,6 +116,8 @@ export {
   showAssetsFrom,
   closeWindow,
   currentWindow,
+  livingWindows,
+  windowNumber,
   internal,
   isDesktop,
   isMobile,

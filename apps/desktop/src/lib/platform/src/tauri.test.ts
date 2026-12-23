@@ -18,6 +18,15 @@ afterEach(() => {
   delete (globalThis as { window?: unknown }).window
   vi.restoreAllMocks()
 })
+test('a window is known by its number, and the quick add or a print has none', async () => {
+  const labels = ['main', 'orden-7', 'orden-quick-add', 'print-3', 'orden-', 'orden-2a']
+  vi.doMock('@tauri-apps/api/window', () => ({ getAllWindows: async () => labels.map((label) => ({ label })) }))
+  const { livingWindows, windowNumber } = await onTauri()
+  expect(await livingWindows()).toEqual([0, 7])
+  Object.assign(window, { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'orden-7' } } } })
+  expect(windowNumber()).toBe(7)
+  vi.doUnmock('@tauri-apps/api/window')
+})
 describe('which operating system this is', () => {
   test('is what the os plugin wrote on the page', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)

@@ -5,7 +5,6 @@ import { agentMarks } from './agent-marks.svelte'
 import { workspace } from './workspace.svelte'
 
 interface Quitting {
-  quitAsked(): Promise<void>
   holdToQuit(): Promise<void>
 }
 export async function guardClose(quitting: () => Promise<Quitting>): Promise<void> {
@@ -26,7 +25,6 @@ export async function guardClose(quitting: () => Promise<Quitting>): Promise<voi
       settle()
       void settledForInstaller(owed)
     })
-    await own.listen('orden://quit-ask', () => void (async () => (await quitting()).quitAsked())())
     await own.listen('orden://quit-hold', () => void (async () => (await quitting()).holdToQuit())())
   }
 }

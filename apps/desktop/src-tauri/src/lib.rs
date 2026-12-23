@@ -275,7 +275,6 @@ macro_rules! desktop_commands {
             orden_carry::old_home::drop_after_move,
             orden_system::default_browser::default_browser,
             orden_system::default_browser::make_default_browser,
-            lifecycle::quit_confirmed,
             lifecycle::update_install_over,
             lifecycle::update_may_install,
             lifecycle::update_settled,
@@ -709,7 +708,7 @@ fn reminders_started(handle: &tauri::AppHandle) {
         orden_reminders::reminders::Host {
             #[cfg(target_os = "macos")]
             reopen: launch::reopen,
-            quit_now: lifecycle::quit_now,
+            quit: lifecycle::quit,
             in_tray: orden_agents::shell::in_tray,
             notify: orden_agents::shell::notify,
         },

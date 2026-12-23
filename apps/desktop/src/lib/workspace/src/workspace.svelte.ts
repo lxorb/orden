@@ -87,6 +87,7 @@ import {
   readText,
   keepVersion,
   picturesBeside,
+  windowNumber,
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
@@ -821,13 +822,16 @@ class Workspace {
         log('warn', `first visit: nothing seeded - ${String(error)}`)
       }
     }
-    const [slots, written] = await Promise.all([loadSlots().catch(() => null), loadWritten().catch(() => null)])
-    const slot = (await slots?.takeSlot().catch(() => 0)) ?? 0
-    const key = slots?.sessionOf(slot) ?? STORAGE_KEY
-    const kept = written ? await written.ownSession(key) : stored(key)
-    this.keepSession = written && ((session) => written.writeSession(key, session))
+    const own = await Promise.all([loadSlots(), loadWritten()]).then(
+      ([slots, written]) => ({ slots, written }),
+      () => null,
+    )
+    const slot = own ? await own.slots.takeSlot() : windowNumber()
+    const key = own?.slots.sessionOf(slot) ?? STORAGE_KEY
+    const kept = own ? await own.written.ownSession(key) : slot === 0 ? stored(key) : null
+    this.keepSession = own && ((session) => own.written.writeSession(key, session))
     this.slot = slot
-    const read = readSession(kept) ?? (slot === 0 || !slots ? null : slots.freshWindow(stored(STORAGE_KEY)))
+    const read = readSession(kept) ?? (slot === 0 || !own ? null : own.slots.freshWindow(stored(STORAGE_KEY)))
     const shared = this.sharedSpaces.value
     const state = read && shared.length ? sameIds(read, shared, read.spaces) : read
     if (isRecord(kept) && holdsRetiredTab(kept.layout))

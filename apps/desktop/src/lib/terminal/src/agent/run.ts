@@ -110,7 +110,7 @@ function session(
         }
         over = setTimeout(halt, patience)
         await invoke('pty_write', { id, data: `${command}\r`, binary: false })
-        await invoke('pty_write', { id, data: 'exit\r', binary: false })
+        await invoke('pty_write', { id, data: 'exit\r', binary: false }).catch(() => undefined)
       })
       .catch((error: unknown) => {
         clearTimeout(over)

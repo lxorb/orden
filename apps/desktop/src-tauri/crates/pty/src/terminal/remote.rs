@@ -778,7 +778,7 @@ mod tests {
                 .is_ok_and(|done| done.success())
         };
         let (first, heard) = open();
-        first.write(b"echo orden-\"\"kept\n".to_vec());
+        first.write(b"echo orden-\"\"kept\n").expect("typed");
         let (said, _) = heard_until(&heard, "orden-kept");
         assert!(said.contains("orden-kept"), "tmux printed: {said:?}");
         assert!(listed(), "no tmux session of its own");

@@ -1,13 +1,12 @@
 import { webPages } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
 import type { CheckMenuItem, Menu, MenuItem as TauriMenuItem, PredefinedMenuItem, Submenu } from '@tauri-apps/api/menu'
-import { takeKeyboard, currentWindow, invoke, whenQuiet, idle, onceAFrame } from '../../platform/src/api'
+import { takeKeyboard, currentWindow, invoke, livingWindows, whenQuiet, idle, onceAFrame } from '../../platform/src/api'
 import { hiddenKinds } from '../../gates/src/api'
 import { type MenuAction, fullscreen, held } from '../../ui-kit/src/api'
 import {
   changesBetween,
   describeMenuBar,
-  documentWindows,
   flatten,
   type KeyboardAt,
   keyRuns,
@@ -48,8 +47,7 @@ interface Built {
 }
 const menus = held(async () => ({ default: await import('@tauri-apps/api/menu') }))
 async function othersOpen(): Promise<boolean> {
-  const { getAllWindows } = await import('@tauri-apps/api/window')
-  return documentWindows((await getAllWindows()).map((one) => one.label)) > 1
+  return (await livingWindows()).length > 1
 }
 async function close(objects: { close(): Promise<void> }[]): Promise<void> {
   await Promise.all(objects.map((one) => one.close().catch(() => undefined)))

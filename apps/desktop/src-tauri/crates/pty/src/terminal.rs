@@ -335,12 +335,12 @@ fn kept_alone(
 #[tauri::command]
 pub fn pty_write(webview: Webview, id: String, data: String, binary: bool) -> Result<(), String> {
     let owner = owner(&webview)?;
-    let bytes = if binary {
+    let bytes: Vec<u8> = if binary {
         data.chars().map(|one| u8::try_from(u32::from(one)).unwrap_or(b'?')).collect()
     } else {
         data.into_bytes()
     };
-    webview.state::<Terminals>().with(&owner, &id, |session| session.write(bytes))
+    webview.state::<Terminals>().with(&owner, &id, |session| session.write(&bytes))?
 }
 #[tauri::command(async)]
 pub fn pty_resize(webview: Webview, id: String, cols: u16, rows: u16) -> Result<(), String> {

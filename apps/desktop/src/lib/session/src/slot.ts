@@ -1,9 +1,10 @@
-import { ifFree, locksHere, locksWork, forget, keep } from '../../platform/src/api'
+import { ifFree, locksHere, locksWork, forget, keep, windowNumber } from '../../platform/src/api'
 import { readSession, type Session } from './session'
 
 export const FIRST_SESSION = 'orden:workspace'
 const REMEMBERED = 'orden:window-slot'
-export const MOST_SLOTS = 64
+export const UNLOCKED = 1e6
+export const ownSlot = (window: number) => window && UNLOCKED + window
 const RELOAD_AT_MOST = 1_500
 export const slotLock = (slot: number) => `orden:window:${slot}`
 export const sessionOf = (slot: number) => (slot === 0 ? FIRST_SESSION : `${FIRST_SESSION}:${slot}`)
@@ -96,13 +97,14 @@ export function freshWindow(first: unknown): Session | null {
 }
 export const othersInStorage = (slot: number): boolean => sessionKeys().some((key) => slotOf(key) !== slot)
 export async function takeSlot(locks: LockManager | undefined = locksHere()): Promise<number> {
-  if (!(await locksWork(locks)) || !locks) return 0
-  const again = remembered()
-  if (again !== null && (await ownAgain(locks, again))) return holdingFrom(again)
-  for (let slot = 0; slot < MOST_SLOTS; slot += 1) {
-    const held = await ifFree(locks, slotLock(slot), forever)
-    if (held === 'broken') return 0
-    if (held === 'held') return holdingFrom(slot)
+  const mine = windowNumber()
+  if (locks && (await locksWork(locks))) {
+    const again = remembered()
+    if (again !== null && (await ownAgain(locks, again))) return holdingFrom(again)
+    for (let slot = mine ? 1 : 0, held = 'taken'; held !== 'broken'; slot += 1) {
+      held = await ifFree(locks, slotLock(slot), forever)
+      if (held === 'held') return holdingFrom(slot)
+    }
   }
-  return 0
+  return holdingFrom(ownSlot(mine))
 }

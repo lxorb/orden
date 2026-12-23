@@ -99,6 +99,25 @@ export async function currentWindow(): Promise<WindowLike> {
     isFullscreen: () => invoke<boolean>('window_is_fullscreen'),
   })
 }
+interface Internals {
+  metadata?: { currentWindow?: { label?: string } }
+}
+function numbered(label: string | undefined): number | null {
+  if (label === 'main') return 0
+  const number = /^orden-(\d+)$/.exec(label ?? '')?.[1]
+  return number === undefined ? null : Number(number)
+}
+export async function livingWindows(): Promise<number[]> {
+  if (!isDesktop) return []
+  const { getAllWindows } = await import('@tauri-apps/api/window')
+  return (await getAllWindows()).map((one) => numbered(one.label)).filter((one) => one !== null)
+}
+export function windowNumber(): number {
+  const internals = isNative
+    ? (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__
+    : undefined
+  return numbered(internals?.metadata?.currentWindow?.label) ?? 0
+}
 export async function closeWindow(): Promise<void> {
   if (isDesktop) await (await currentWindow()).close()
 }

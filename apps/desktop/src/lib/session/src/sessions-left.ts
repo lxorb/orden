@@ -1,7 +1,17 @@
 import { unixLines } from '../../documents/src/api'
 import { type Draft, readClosed, readDraft, unwritten, wordsOnly } from './session'
-import { forget, ifFree, keepJson, locksHere, locksWork, log, isNumber, isRecord } from '../../platform/src/api'
-import { leftLately, MOST_SLOTS, sessionKeys, slotLock, slotOf } from './slot'
+import {
+  forget,
+  ifFree,
+  keepJson,
+  locksHere,
+  livingWindows,
+  locksWork,
+  log,
+  isNumber,
+  isRecord,
+} from '../../platform/src/api'
+import { leftLately, ownSlot, sessionKeys, slotLock, slotOf, UNLOCKED } from './slot'
 import { keptSession } from './written'
 import { mergedOver } from './unwritten'
 
@@ -59,10 +69,12 @@ export async function takeSessionsLeft(
   now = Date.now(),
 ): Promise<boolean> {
   const telling = (await locksWork(locks)) ? locks : undefined
+  const living = new Set((await livingWindows()).map(ownSlot))
   let waiting = false
   for (const key of sessionKeys()) {
     const slot = slotOf(key)
-    if (slot === null || slot === mine || (!telling && slot < MOST_SLOTS)) continue
+    if (slot === null || slot === mine || living.has(slot)) continue
+    if (!telling && (mine !== 0 || slot < UNLOCKED)) continue
     if (leftLately(slot, localStorage, now)) {
       waiting = true
       continue
