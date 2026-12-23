@@ -389,8 +389,11 @@ share.put('/:id/share/link', manages(), about(true, true), async (context) => {
   const link = env.DB.prepare(
     `insert into space_links (space_id, item, token, role, mode, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6 where ${roomForItem('?1', '?2', '?7')} and ${asShown('?2', '?8')}
-     on conflict(space_id, item) do update set role = excluded.role, mode = excluded.mode`,
-  ).bind(space.id, scope.id, held?.token ?? randomToken(), role, mode, now(), MOST_ITEMS, shown ?? null)
+     on conflict(space_id, item) do update set
+       token = case when space_links.mode = 'open' and excluded.mode <> 'open' then excluded.token else space_links.token end,
+       role = excluded.role,
+       mode = excluded.mode`,
+  ).bind(space.id, scope.id, randomToken(), role, mode, now(), MOST_ITEMS, shown ?? null)
   const [linked] = await startsSharing(env, space.id, scope.id, [link], shown)
   if (!linked?.meta.changes) {
     const room = await roomForAnItem(env, space.id, scope.id)

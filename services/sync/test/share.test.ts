@@ -618,10 +618,21 @@ describe('a share link', () => {
     await ask(owner, 'DELETE', `/share/requests/${STRANGER}`)
     expect(await shared()).toMatchObject({ requests: [], members: [] })
   })
-  test('stays the same link when what it hands out changes, and is a fresh one after it was revoked', async () => {
-    const first = await shareLink('read', 'open')
-    expect(await shareLink('write', 'approval')).toBe(first)
-    expect((await shared()).link).toMatchObject({ role: 'write', mode: 'approval' })
+  test('that was closed never opens again', async () => {
+    const closed = await shareLink('read', 'open')
+    const asking = await shareLink('read', 'approval')
+    expect(asking).not.toBe(closed)
+    expect(await shareLink('write', 'approval')).toBe(asking)
+    expect(await shareLink('read', 'open')).toBe(asking)
+    expect((await seen(closed)).status).toBe(404)
+    expect((await follow(closed, stranger)).status).toBe(404)
+    expect((await follow(asking, stranger)).status).toBe(200)
+  })
+  test('stays the same link until it is closed, and is a fresh one after it was revoked', async () => {
+    const first = await shareLink('read', 'approval')
+    expect(await shareLink('read', 'open')).toBe(first)
+    expect(await shareLink('write', 'open')).toBe(first)
+    expect((await shared()).link).toMatchObject({ role: 'write', mode: 'open' })
     await ask(owner, 'DELETE', '/share/link')
     expect((await shared()).link).toBeNull()
     for (const nothing of [first, 'deadbeef']) {
