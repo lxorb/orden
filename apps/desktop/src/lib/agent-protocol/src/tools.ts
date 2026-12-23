@@ -1,12 +1,12 @@
-import { type AgentTool, refusedArguments, withoutNulls } from '@orden/contracts'
+import { type AgentScope, type AgentTool, refusedArguments, withoutNulls } from '@orden/contracts'
 import table from './tools.json'
 
 type Table = typeof table
 export type ToolName = keyof Table
 export type WindowVerb = { [Name in ToolName]: Table[Name] extends { scope: unknown } ? Name : never }[ToolName]
 export const TOOL_NAMES = Object.keys(table)
-export const AGENT_WINDOW_VERBS: Readonly<Record<string, string | null>> = Object.fromEntries(
-  Object.entries(table).flatMap(([name, row]) => ('scope' in row ? [[name, row.scope]] : [])),
+export const AGENT_WINDOW_VERBS: Readonly<Record<string, AgentScope | null>> = Object.fromEntries(
+  Object.entries(table).flatMap(([name, row]) => ('scope' in row ? [[name, row.scope as AgentScope | null]] : [])),
 )
 const TOOLS: readonly AgentTool[] = Object.entries(table).map(([name, { inputSchema }]) => ({ name, inputSchema }))
 type Checked =

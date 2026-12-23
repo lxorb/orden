@@ -81,7 +81,7 @@ test.each([
     const field = writing()
     const before = seen()
     const had = new Set(workspace.tabs.map((one) => one.id))
-    await opening.workspace_tabs?.('workspace_tabs', args, CALLER)
+    await opening.workspace_tabs('workspace_tabs', args, CALLER)
     const tab = workspace.tabs.find((one) => !had.has(one.id))
     expect(tab?.kind).toBe('terminal')
     expect(agentMarks.opened[tab?.id ?? '']).toBe('Helper')
