@@ -38,10 +38,11 @@ export interface Passing {
 export class Cadence {
   running: Promise<void> | null = null
   private again = false
+  private nudged = false
   private timer: (() => void) | undefined
   constructor(private readonly how: Passing) {}
   go(): void {
-    this.timer?.()
+    this.drop()
     if (this.running) {
       this.again = true
       return
@@ -56,14 +57,24 @@ export class Cadence {
     })
   }
   nudge(): void {
+    if (this.nudged) return
     this.in(NUDGE, () => true)
+    this.nudged = true
   }
   private in(ms: number, owed: () => boolean): void {
+    this.drop()
+    const fire = () => {
+      this.nudged = false
+      this.how.fire()
+    }
+    this.timer = inFront(fire, ms, owed)
+  }
+  private drop(): void {
     this.timer?.()
-    this.timer = inFront(() => this.how.fire(), ms, owed)
+    this.nudged = false
   }
   stop(): void {
-    this.timer?.()
+    this.drop()
     this.again = false
   }
 }

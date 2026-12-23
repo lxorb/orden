@@ -1010,7 +1010,8 @@ export class NoteRoom implements DurableObject {
       return false
     }
     if (crossing || (await sha256(settled)) !== held.hash) {
-      if (file.deleted) {
+      const back = !!file.deleted
+      if (back) {
         await revive(this.env, held.spaceId, this.settlingDevice, held.noteId, 'stays deleted')
         file = await this.env.DB.prepare(`select * from notes where id = ? and ${KEPT}`).bind(held.noteId).first<Note>()
         if (!file) return false
@@ -1038,7 +1039,7 @@ export class NoteRoom implements DurableObject {
       held.version = saved.version
       held.hash = saved.hash
       if (saved !== file) {
-        await pokeSpace(this.env, this.ctx, held.spaceId, saved.seq, this.settlingDevice)
+        await pokeSpace(this.env, this.ctx, held.spaceId, saved.seq, back ? undefined : this.settlingDevice)
       }
     }
     const durable = await this.durable()

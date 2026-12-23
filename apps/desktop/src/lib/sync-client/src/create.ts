@@ -317,6 +317,10 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
 function here(entry: EntryRow): boolean {
   return entry.local_path !== ''
 }
+function heldByAnother(space: SpaceState, path: string, entry: EntryRow): boolean {
+  const holder = space.at(path)
+  return holder !== null && holder !== entry
+}
 function making(space: SpaceState, id: string, unsent = false): boolean {
   return space.outbox.some(
     (one) =>
@@ -354,8 +358,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
   if (!top) return null
   const live = space.shown().entries.get(id)?.deleted === false
   const path = live && !here(top) ? await ownPlace(core, space, id, asked) : asked
-  const holder = space.at(path)
-  if (holder && (holder.id !== id || !here(top))) return holder.id === id ? [] : null
+  if (heldByAnother(space, path, top)) return null
   const back: { entry: EntryRow; at: string }[] = []
   const from = was.get(id)
   if (from !== undefined) {
@@ -404,7 +407,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     let at = homeOf(copy)
     if (at !== copy && !carried.some((folder) => space.key(at).startsWith(space.key(`${folder}${SEP}`)))) {
       if (!(await space.disk.exists(full(copy)))) continue
-      if (space.at(at) || (await space.disk.exists(full(at)))) {
+      if (heldByAnother(space, at, entry) || (await space.disk.exists(full(at)))) {
         if (entry.kind === 'folder') continue
         at = await spare(space, full, at, (one) => space.disk.exists(one))
       }
@@ -417,7 +420,7 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
       if (entry.kind === 'folder') carried.push(at)
       await leftBehind(space, space.disk, full, folderOf(copy))
     }
-    if (space.at(at) || !(await space.disk.exists(full(at)))) {
+    if (heldByAnother(space, at, entry) || !(await space.disk.exists(full(at)))) {
       if (entry === top) return null
       continue
     }

@@ -5,6 +5,7 @@ import { receive, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { call, type RpcView, signIn, type TestEnv, testEnv } from './harness'
+import { hubs } from './hub-fakes'
 import { join, say } from './room'
 import { framed, type Live, live } from './sync2'
 
@@ -126,7 +127,9 @@ describe('a room holding a note on sync v2', () => {
     expect(acks.at(-1)).toMatchObject({ t: 'ack', seq: 2 })
     expect(v1.take().some((one) => roomNews(one) !== null)).toBe(false)
   })
-  test('brings a deleted note back when words land on it', async () => {
+  test('brings a deleted note back when words land on it, and tells the device that wrote them too', async () => {
+    const running = hubs(env)
+    env.HUB = running.HUB
     const id = await made('Plan.md', 'one\n')
     await prepare()
     const phone = await signIn(env, 'rooms@example.com')
@@ -134,9 +137,12 @@ describe('a room holding a note on sync v2', () => {
     expect(row(id).deleted).toBe(1)
     const device = new Device(id, 'one\n', 'laptop')
     await device.push(device.type(4, 'kept\n'))
+    running.asked.length = 0
     await rooms.settle()
     expect(row(id).deleted).toBe(0)
     expect(await body(id)).toBe('one\nkept\n')
+    const pokes = running.asked.filter((one) => one.ask === 'poke')
+    expect(pokes.map((one) => one.headers.get('x-orden-from'))).toEqual([''])
   })
   test('leaves a note deleted when the words are the deleting device’s own, and keeps them in it (#413)', async () => {
     const id = await made('Plan.md', 'one\n')
