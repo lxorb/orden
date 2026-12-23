@@ -163,7 +163,7 @@
     {/if}
     <ItemMark {content} big />
     <div class="named">
-      <h2 class="title">
+      <h2 class="title pass-title">
         <span class="words" dir="auto">{content.title || 'Untitled'}</span>
         {#if item.pinned}<span class="pinned" title="Pinned"><Glyph icon={Pin} /></span>{/if}
       </h2>
@@ -328,12 +328,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    margin: 0;
     overflow: hidden;
     white-space: nowrap;
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
   }
   .title .words {
     min-width: 0;

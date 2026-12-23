@@ -81,8 +81,8 @@
 {#if fresh && options}
   <EditCard>
     <EditField label="Prefix" bind:value={prefix} placeholder="shop" {oninput} />
-    <div class="choose orden-edit-row">
-      <span class="label">Suffix</span>
+    <div class="pass-pick orden-edit-row" style:--pick="min(14rem, 60%)">
+      <span class="pass-label">Suffix</span>
       <Select
         plain
         label="Suffix"
@@ -95,8 +95,8 @@
       />
     </div>
     {#if mailboxes.length}
-      <div class="choose orden-edit-row">
-        <span class="label">Forwards to</span>
+      <div class="pass-pick orden-edit-row" style:--pick="min(14rem, 60%)">
+        <span class="pass-label">Forwards to</span>
         <Select
           plain
           label="Forwards to"
@@ -116,7 +116,7 @@
   </EditCard>
 {:else}
   {#if fresh}
-    <p class="hint" role={wrong ? 'alert' : null}>
+    <p class="pass-quiet" role={wrong ? 'alert' : null}>
       {wrong ??
         (looking
           ? 'Asking the alias service…'
@@ -147,22 +147,6 @@
 {/if}
 
 <style>
-  .choose {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-  }
-  .label {
-    flex: 1;
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
-  .choose > :global(:last-child) {
-    flex: none;
-    width: 14rem;
-    max-width: 60%;
-  }
   .preview {
     margin: 0;
     padding: var(--space-2) var(--space-3);
@@ -170,10 +154,5 @@
     font-size: var(--text-sm);
     color: var(--text-strong);
     overflow-wrap: anywhere;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
 </style>

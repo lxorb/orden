@@ -300,6 +300,26 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
+  :global(.pass-label) {
+    font-size: var(--text-xs);
+    color: var(--muted);
+  }
+  :global(.pass-pick) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+  }
+  :global(.pass-pick > .pass-label) {
+    flex: 1;
+  }
+  :global(.pass-pick.is-indented > .pass-label) {
+    padding-inline-start: calc(var(--icon-md) + var(--space-2));
+  }
+  :global(.pass-pick > .pass-label + :last-child) {
+    flex: none;
+    width: var(--pick);
+  }
   :global(.pass-buttons) {
     display: flex;
     justify-content: flex-end;

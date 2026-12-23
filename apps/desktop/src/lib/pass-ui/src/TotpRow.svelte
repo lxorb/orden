@@ -34,8 +34,8 @@
 
 <div class="field totp" data-field={label}>
   {#if totp}
-    <button class="tap" type="button" title="Copy {label}" onclick={() => now && void copyField(label, now.code)}>
-      <span class="label">{label}</span>
+    <button class="pass-tap" type="button" title="Copy {label}" onclick={() => now && void copyField(label, now.code)}>
+      <span class="pass-label">{label}</span>
       <span class="value" dir="ltr">{shown || '••• •••'}</span>
     </button>
     <svg class="ring" class:is-low={(now?.remaining ?? 30) <= 5} viewBox="0 0 24 24" aria-hidden="true">
@@ -53,8 +53,8 @@
       <Glyph icon={Copy} />
     </button>
   {:else}
-    <div class="tap">
-      <span class="label">{label}</span>
+    <div class="pass-tap">
+      <span class="pass-label">{label}</span>
       <span class="wrong">This 2FA secret cannot be read</span>
     </div>
   {/if}
@@ -69,24 +69,6 @@
   }
   :global(.field) + .field {
     border-top: 1px solid var(--line);
-  }
-  .tap {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: start;
-    cursor: default;
-  }
-  .label {
-    font-size: var(--text-xs);
-    color: var(--muted);
   }
   .value {
     font-family: var(--font-mono);

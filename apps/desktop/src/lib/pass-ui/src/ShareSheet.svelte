@@ -328,7 +328,7 @@
 
       {#if doing.wrong}<p class="wrong" role="alert">{doing.wrong}</p>{/if}
 
-      <div class="buttons">
+      <div class="pass-buttons">
         {#if owning}
           <button
             class="orden-button is-quiet"
@@ -414,10 +414,6 @@
   }
   .empty {
     padding: var(--space-2) var(--space-3);
-  }
-  .buttons {
-    display: flex;
-    justify-content: flex-end;
   }
   .danger {
     color: var(--danger);

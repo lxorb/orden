@@ -82,7 +82,7 @@ describe('the Pass tab', () => {
     await until(() => target.querySelector('[data-field="Password"]') !== null, 'the item')
     const field = target.querySelector('[data-field="Password"]')
     expect(target.textContent).not.toContain(SECRET)
-    field?.querySelector<HTMLButtonElement>('.tap')?.click()
+    field?.querySelector<HTMLButtonElement>('.pass-tap')?.click()
     await until(() => copied.mock.calls.length > 0, 'the copy')
     expect(copied).toHaveBeenCalledWith(SECRET)
     field?.querySelector<HTMLButtonElement>('[aria-pressed]')?.click()

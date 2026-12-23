@@ -149,7 +149,7 @@
     <button type="button" class="orden-glyph" aria-label="Cancel" title="Cancel" onclick={cancel}>
       <Cross />
     </button>
-    <h2 class="heading">{isNew ? 'New item' : 'Edit item'}</h2>
+    <h2 class="heading pass-title">{isNew ? 'New item' : 'Edit item'}</h2>
     <div class="place">
       <Select
         value={vault}
@@ -242,13 +242,9 @@
   .heading {
     flex: 1;
     min-width: 0;
-    margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--text-head);
-    font-weight: var(--weight-strong);
-    color: var(--text-strong);
   }
   .place {
     flex: none;

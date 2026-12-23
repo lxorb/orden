@@ -30,13 +30,13 @@
 
 <div class="field" data-field={label} data-sealed={sealed || undefined}>
   {#if sealed}
-    <span class="tap" title="Hidden from viewers">
-      <span class="label">{label}</span>
+    <span class="pass-tap" title="Hidden from viewers">
+      <span class="pass-label">{label}</span>
       <span class="value is-mono">{dots}</span>
     </span>
   {:else}
-    <button class="tap" type="button" title="Copy {label}" onclick={() => void copyField(label, value)}>
-      <span class="label">{label}</span>
+    <button class="pass-tap" type="button" title="Copy {label}" onclick={() => void copyField(label, value)}>
+      <span class="pass-label">{label}</span>
       <span class="value" dir="auto" class:is-mono={mono || hidden} class:is-multiline={multiline && !masked}>
         {masked ? dots : value}
       </span>
@@ -81,7 +81,7 @@
   .field + :global(.field) {
     border-top: 1px solid var(--line);
   }
-  .tap {
+  :global(.pass-tap) {
     flex: 1;
     min-width: 0;
     display: flex;
@@ -94,10 +94,6 @@
     font: inherit;
     text-align: start;
     cursor: default;
-  }
-  .label {
-    font-size: var(--text-xs);
-    color: var(--muted);
   }
   .value {
     overflow: hidden;

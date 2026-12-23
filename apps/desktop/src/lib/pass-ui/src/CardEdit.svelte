@@ -32,8 +32,8 @@
     mono
     oninput={numberTyped}
   />
-  <div class="brand orden-edit-row">
-    <span class="label">Card type</span>
+  <div class="pass-pick is-indented orden-edit-row" style:--pick="min(12rem, 50%)">
+    <span class="pass-label">Card type</span>
     <Select
       plain
       value={content.brand}
@@ -62,23 +62,3 @@
   />
   <EditField label="PIN" icon={FIELD_ICONS.pin} bind:value={content.pin} kind="hidden" inputmode="numeric" {oninput} />
 </EditCard>
-
-<style>
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-  }
-  .label {
-    flex: 1;
-    padding-inline-start: calc(var(--icon-md) + var(--space-2));
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
-  .brand > :global(:last-child) {
-    flex: none;
-    width: 12rem;
-    max-width: 50%;
-  }
-</style>

@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { IconNode } from 'lucide'
-  import type { Snippet } from 'svelte'
   import Eye from 'lucide/dist/esm/icons/eye.mjs'
   import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
+  import WandSparkles from 'lucide/dist/esm/icons/wand-sparkles.mjs'
   import { Cross } from '../../ui-kit/src/api'
   import { DateField } from '../../ui-controls/src/api'
   import Glyph from './Glyph.svelte'
+  import StrengthMeter from './StrengthMeter.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the content is bindable, and a $props() pattern cannot be split */
   let {
@@ -21,7 +22,7 @@
     inputmode,
     oninput,
     onremove,
-    tools,
+    ongenerate,
   }: {
     label: string
     value: string
@@ -35,7 +36,7 @@
     inputmode?: 'numeric' | 'email' | 'url' | 'text'
     oninput?: () => void
     onremove?: () => void
-    tools?: Snippet
+    ongenerate?: () => void
   } = $props()
   /* eslint-enable prefer-const, @typescript-eslint/no-useless-default-assignment */
   let shown = $state(false)
@@ -47,14 +48,14 @@
   <div class="text">
     {#if named}
       <input
-        class="label is-named"
+        class="pass-label"
         bind:value={label}
         aria-label="Field name"
         placeholder="Field name"
         oninput={() => oninput?.()}
       />
     {:else}
-      <label class="label" for={id}>{label}</label>
+      <label class="pass-label" for={id}>{label}</label>
     {/if}
     {#if kind === 'multiline'}
       <textarea
@@ -89,13 +90,14 @@
         bind:value
         {placeholder}
         {inputmode}
-        autocomplete="off"
+        autocomplete={ongenerate ? 'new-password' : 'off'}
         spellcheck="false"
         aria-invalid={invalid !== null}
         aria-label={named ? label : undefined}
         oninput={() => oninput?.()}
       />
     {/if}
+    {#if ongenerate && value !== ''}<StrengthMeter password={value} />{/if}
     {#if invalid}<span class="wrong" role="alert">{invalid}</span>{/if}
   </div>
   {#if kind === 'hidden'}
@@ -109,7 +111,17 @@
       <Glyph icon={shown ? EyeOff : Eye} />
     </button>
   {/if}
-  {#if tools}{@render tools()}{/if}
+  {#if ongenerate}
+    <button
+      type="button"
+      class="orden-glyph"
+      aria-label="Generate password"
+      title="Generate password"
+      onclick={ongenerate}
+    >
+      <Glyph icon={WandSparkles} />
+    </button>
+  {/if}
   {#if onremove}
     <button type="button" class="orden-glyph" aria-label="Remove" title="Remove" onclick={() => onremove()}>
       <Cross />
@@ -139,18 +151,14 @@
     flex-direction: column;
     gap: 2px;
   }
-  .label {
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
-  input.label {
+  input.pass-label {
     padding: 0;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: none;
     font-family: var(--font-ui);
   }
-  input.label:focus {
+  input.pass-label:focus {
     color: var(--text);
   }
   .value {
@@ -166,7 +174,7 @@
     resize: vertical;
   }
   .value::placeholder,
-  .label::placeholder {
+  .pass-label::placeholder {
     color: var(--muted);
   }
   .value.is-mono {
@@ -177,7 +185,7 @@
     font-size: var(--text-head);
     font-weight: var(--weight-strong);
   }
-  .is-invalid .label {
+  .is-invalid .pass-label {
     color: var(--danger);
   }
   .wrong {

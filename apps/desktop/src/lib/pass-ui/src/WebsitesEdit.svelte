@@ -23,7 +23,7 @@
 <div class="websites orden-edit-row">
   <span class="mark"><Glyph icon={FIELD_ICONS.website} /></span>
   <div class="list">
-    <span class="label">Websites</span>
+    <span class="pass-label">Websites</span>
     {#each websites as website, at (at)}
       <div class="site">
         <input
@@ -78,10 +78,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-  }
-  .label {
-    font-size: var(--text-xs);
-    color: var(--muted);
   }
   .site {
     display: flex;

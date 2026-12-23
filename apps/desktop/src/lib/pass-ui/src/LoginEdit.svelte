@@ -23,7 +23,7 @@
   {#if withUsername}
     <EditField label="Username" icon={FIELD_ICONS.username} bind:value={content.username} {oninput} />
   {/if}
-  <PasswordField {ui} label="Password" bind:value={content.password} onchange={oninput} />
+  <PasswordField {ui} bind:value={content.password} {oninput} />
   <EditField
     label="2FA secret key (TOTP)"
     icon={FIELD_ICONS.totp}

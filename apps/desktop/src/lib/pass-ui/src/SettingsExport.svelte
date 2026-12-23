@@ -35,7 +35,7 @@
 </script>
 
 <form class="card padded" onsubmit={exported}>
-  <p class="meta">Only the vaults you own are exported. A vault shared with you stays with its owner.</p>
+  <p class="pass-quiet">Only the vaults you own are exported. A vault shared with you stays with its owner.</p>
   <div class="orden-segmented" role="radiogroup" aria-label="Format" use:segmented>
     {#each Object.keys(FORMATS) as Format[] as one (one)}
       <button
@@ -80,8 +80,8 @@
     oninput={() => (doing.wrong = '')}
   />
   {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
-  {#if saved}<p class="meta" role="status">{saved}</p>{/if}
-  <div class="buttons">
+  {#if saved}<p class="pass-quiet" role="status">{saved}</p>{/if}
+  <div class="pass-buttons">
     <button class="orden-button" type="submit" disabled={!ready || doing.busy} aria-busy={doing.busy}>Export</button>
   </div>
 </form>
@@ -104,14 +104,5 @@
     background: color-mix(in srgb, var(--callout-warning) 14%, transparent);
     font-size: var(--text-sm);
     color: var(--text-strong);
-  }
-  .meta {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--muted);
-  }
-  .buttons {
-    display: flex;
-    justify-content: flex-end;
   }
 </style>

@@ -89,9 +89,9 @@
 {:else if content.kind === 'wifi'}
   <EditCard>
     <EditField label="Network name" icon={FIELD_ICONS.network} bind:value={content.ssid} {oninput} />
-    <PasswordField {ui} label="Password" bind:value={content.password} onchange={oninput} />
-    <div class="security orden-edit-row">
-      <span class="label">Security</span>
+    <PasswordField {ui} bind:value={content.password} {oninput} />
+    <div class="pass-pick is-indented orden-edit-row" style:--pick="min(10rem, 50%)">
+      <span class="pass-label">Security</span>
       <Select
         plain
         value={content.security}
@@ -110,22 +110,5 @@
 <style>
   .generate {
     align-self: flex-start;
-  }
-  .security {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-  }
-  .label {
-    flex: 1;
-    padding-inline-start: calc(var(--icon-md) + var(--space-2));
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
-  .security > :global(:last-child) {
-    flex: none;
-    width: 10rem;
-    max-width: 50%;
   }
 </style>
