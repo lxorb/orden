@@ -77,6 +77,21 @@ describe('a cell', () => {
     expect(view.state.doc.toString()).toContain('<br>')
     expect(view.state.doc.toString().split('\n')).toHaveLength(5)
   })
+  test('takes the rest of a table typed by hand as the table’s own lines', () => {
+    const view = editor('| a | b |')
+    enter(view)
+    ;['| --- | --: |', '| 1 | 2 |', '| 3 | x | y |'].forEach((line, at) => {
+      const cell = view.dom.querySelector<HTMLElement>(`[data-row="${Math.max(0, at - 1)}"][data-column="0"]`)!
+      cell.tabIndex = 0
+      cell.focus()
+      cell.textContent = line
+      cell.dispatchEvent(new InputEvent('input', { bubbles: true }))
+      cell.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }))
+    })
+    const [head, rule, ...rows] = view.state.doc.toString().trimEnd().split('\n')
+    expect(rule).toMatch(/^\| -+ \| -+: \| -+ \|$/)
+    expect([head, ...rows].map((row) => row?.replace(/ +/g, ''))).toEqual(['|a|b||', '|1|2||', '|3|x|y|', '||||'])
+  })
   test('draws that break as a new line', () => {
     expect(drawnCell('one<br>two<BR/>three')).toBe('one<br>two<br>three')
   })

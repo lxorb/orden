@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { parseTable, serializeTable, type TableModel } from './model'
-import { mayHoldTable, spreadOver, tabbedGrid, writtenGrid } from './spread'
+import { mayHoldTable, spreadOver, tabbedGrid, typedRow, writtenGrid } from './spread'
 
 const MODEL: TableModel = parseTable('| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |')!
 const written = (model: TableModel) => serializeTable(model).split('\n')
@@ -34,6 +34,11 @@ describe('what a clipboard holds', () => {
     expect(mayHoldTable('', '| a | b |\n| --- | --- |\n| 1 | 2 |')).toBe(true)
     expect(mayHoldTable('<b>x</b>', 'x')).toBe(false)
   })
+})
+test('words between two bars, in a table of more columns, are the words of a cell and no table line', () => {
+  const empty = parseTable('| a | b |\n| - | - |\n|  |  |')!
+  expect(typedRow(empty, { row: 0, column: 0 }, '|x|')).toBeNull()
+  expect(typedRow(empty, { row: 0, column: 0 }, '|x|y|')?.next.rows[0]).toEqual(['x', 'y'])
 })
 describe('a grid pasted into a cell', () => {
   const grid = [

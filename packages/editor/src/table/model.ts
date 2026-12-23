@@ -87,6 +87,8 @@ export function parseTable(source: string): TableModel | null {
     ...(pixels ? { pixels } : {}),
   }
 }
+const A_ROW = /^\s*\|.*[^\s|].*\|\s*$/
+export const rowTyped = (text: string): TableModel | null => (A_ROW.test(text) ? parseTable(`${text}\n| - |`) : null)
 interface CellSpan {
   from: number
   to: number

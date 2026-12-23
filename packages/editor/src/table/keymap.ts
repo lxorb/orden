@@ -5,7 +5,7 @@ import { insertTable } from '../commands'
 import { loneCaret } from '../nodes'
 import type { BindingSpec } from '../shortcuts'
 import { stillOn } from '../shared'
-import { parseTable, serializeTable } from './model'
+import { rowTyped, serializeTable } from './model'
 import { lineBeside, renderedTables, type Side, tableAt, tableCrossed, tableWrite } from './navigation'
 import type { Landing } from './view'
 import { cellPlace, tableViewAt, withTableView } from './widget'
@@ -63,17 +63,15 @@ const newTable = insertTable(2, 3, false)
 export const insertTableToEdit: Command = (view) =>
   !cellPlace(view) &&
   newTable({ state: view.state, dispatch: (made) => editAt(view, made, made.newSelection.main.head, -1) })
-const A_ROW = /^\s*\|.*[^\s|].*\|\s*$/
 const beginTable: Command = (view) => {
   const { state } = view
   const caret = loneCaret(state)
   if (state.readOnly || !caret) return false
   const line = state.doc.lineAt(caret.head)
-  if (caret.head !== line.to || !A_ROW.test(line.text)) return false
+  const model = rowTyped(line.text)
+  if (caret.head !== line.to || !model) return false
   const node = syntaxTree(state).resolveInner(line.from, 1)
   if (node.name !== 'Paragraph' || node.from !== line.from || node.to !== line.to) return false
-  const model = parseTable(`${line.text}\n| - |`)
-  if (!model) return false
   const written = serializeTable({ ...model, rows: [model.header.map(() => '')] })
   const under = line.number < state.doc.lines && state.doc.line(line.number + 1).text.trim() ? '\n' : ''
   const made = state.update({

@@ -1,5 +1,5 @@
 import type { Edit } from './edits'
-import { insertColumn, insertRow, parseTable, setCell, type TableModel } from './model'
+import { insertColumn, insertRow, parseTable, rowTyped, setCell, type TableModel } from './model'
 import type { CellAddress } from './navigation'
 
 export type Grid = string[][]
@@ -16,6 +16,20 @@ export function writtenGrid(markdown: string | null): Grid | null {
   if (!model) return null
   const headless = model.header.every((cell) => !cell)
   return many(headless ? model.rows : [model.header, ...model.rows])
+}
+export function typedRow(base: TableModel, { row, column }: CellAddress, text: string): Edit | null {
+  const cells = row < 0 ? undefined : rowTyped(text)?.header
+  const bare = setCell(base, row, column, '')
+  if (!cells || (cells.length === 1 && base.header.length > 1)) return null
+  if (bare.rows[row]?.some((cell) => cell.trim())) return null
+  const ruled = row === 0 && parseTable(`${text}\n${text}`)
+  if (ruled && cells.length === base.header.length)
+    return { next: { ...bare, align: ruled.align }, focus: { at: { row, column: 0 }, offset: 0 } }
+  const { next } = spreadOver(bare, { row, column: 0 }, [cells])
+  return {
+    next: row + 1 < next.rows.length ? next : insertRow(next, row + 1),
+    focus: { at: { row: row + 1, column: 0 }, offset: 0 },
+  }
 }
 export const mayHoldTable = (html: string, text: string): boolean =>
   /<table\b/i.test(html) || /^\s*\|.*\|\s*\n\s*\|?\s*:?-+/.test(text)

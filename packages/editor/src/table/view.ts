@@ -100,7 +100,7 @@ import {
 } from './edits'
 import { CellDrawing, controlAt, shownInSource, silence } from './draw'
 import { CellPictures } from './pictures'
-import { type Grid, mayHoldTable, spreadOver, tabbedGrid, writtenGrid } from './spread'
+import { type Grid, mayHoldTable, spreadOver, tabbedGrid, typedRow, writtenGrid } from './spread'
 import { type CellPlace, edited, leftCell } from './widget'
 import { filesOver, takeFiles } from '../images'
 import { pastedMarkdown } from '../paste'
@@ -988,6 +988,11 @@ export class TableView {
       event.preventDefault()
       if (event.shiftKey) {
         this.typeInCell('<br>', cell, at)
+        return
+      }
+      const typed = typedRow(this.current(), at, cell.textContent)
+      if (typed) {
+        this.apply(typed)
         return
       }
       const next = cellBelow(this.model, at)
