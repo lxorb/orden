@@ -2,7 +2,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import http.server
-import importlib.util
+import importlib
 import json
 import os
 import pathlib
@@ -19,9 +19,7 @@ from PIL import Image, ImageChops, ImageGrab, ImageStat
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-spec = importlib.util.spec_from_file_location("web_under_drive", HERE / "web-under-drive.py")
-under = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(under)
+under = importlib.import_module("web-under-drive")
 from probe_app import main_window, refuse_updating  # noqa: E402
 from fresh_app import ended, fresh  # noqa: E402
 from native_app import config_of, endpoint, shells_ended

@@ -1,5 +1,4 @@
-import importlib.util
-from pathlib import Path
+import importlib
 from playwright.sync_api import Page
 import harness
 from harness import Drive
@@ -7,10 +6,7 @@ from harness import Drive
 DRIVE = Drive(__file__)
 say = DRIVE.say
 APP = harness.APP
-_spec = importlib.util.spec_from_file_location("first_paint", Path(__file__).parent / "first-paint.py")
-assert _spec and _spec.loader
-first_paint = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(first_paint)
+first_paint = importlib.import_module("first-paint")
 NOTES = 3000
 LIST = 'aside [data-region="list"]'
 COUNT = """

@@ -36,7 +36,7 @@ without the keyboard, and nothing here moves it or presses a real key.
 from __future__ import annotations
 import argparse
 import ctypes
-import importlib.util
+import importlib
 import json
 import os
 import pathlib
@@ -45,21 +45,14 @@ import sys
 import tempfile
 import time
 from ctypes import wintypes
-from native_app import endpoint
+from native_app import config_of, endpoint
 from probe_app import close_app, main_window, run_probe, sized
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 SPACE = "Terminal probe"
 failures: list[str] = []
-def borrowed(name: str, file: str):
-    spec = importlib.util.spec_from_file_location(name, HERE / file)
-    if spec is None or spec.loader is None:
-        raise SystemExit(f"could not read {file}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-tabs = borrowed("tabs", "new-tabs-probe.py")
+tabs = importlib.import_module("new-tabs-probe")
 def say(words: str) -> None:
     print(f"  {words}", flush=True)
 def check(ok: bool, words: str) -> None:
@@ -199,7 +192,7 @@ def main() -> int:
     tabs.wipe(args.identifier)
     environment = {**os.environ, "ORDEN_SPACES_DIR": str(spaces)}
     first = run_probe(exe, env=environment)
-    endpoint(tabs.config_dir(args.identifier), first.pid, seconds=150)
+    endpoint(config_of(args.identifier), first.pid, seconds=150)
     tabs.allow_eval(args.identifier)
     first.terminate()
     first.wait(timeout=15)
@@ -209,7 +202,7 @@ def main() -> int:
         hwnd = until(lambda: main_window(app.pid), 120, 0.25)
         if not hwnd:
             raise SystemExit("the window never appeared")
-        up = endpoint(tabs.config_dir(args.identifier), app.pid, seconds=150)
+        up = endpoint(config_of(args.identifier), app.pid, seconds=150)
         window = Window(up.port, up.secret)
         until(lambda: window.run("1 + 1") == 2, 30)
         say(f"window 0x{hwnd:X}, pid {app.pid}, endpoint {up.port}")
@@ -374,7 +367,7 @@ def main() -> int:
         app = run_probe(exe, env=environment)
         if not until(lambda: main_window(app.pid), 120, 0.25):
             raise SystemExit("the window never came back")
-        up = endpoint(tabs.config_dir(args.identifier), app.pid, seconds=150)
+        up = endpoint(config_of(args.identifier), app.pid, seconds=150)
         window = Window(up.port, up.secret)
         until(lambda: window.run("1 + 1") == 2, 30)
         back = window.run(

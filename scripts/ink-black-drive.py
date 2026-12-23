@@ -1,5 +1,6 @@
 from __future__ import annotations
 import argparse
+import importlib
 import json
 import os
 import pathlib
@@ -30,13 +31,6 @@ INK = (
     "(() => { try { const d = JSON.parse(orden.workspace.active?.doc ?? '{}');"
     " return (d.ink ?? d.orden?.ink ?? []).length } catch { return -1 } })()"
 )
-def borrowed(name: str) -> Any:
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), HERE / f"{name}.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 def gpu_processes(app: int) -> list[int]:
     if sys.platform == "win32":
         listed = ["powershell", "-NoProfile", "-Command", 'Get-CimInstance Win32_Process | % { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }']
@@ -55,7 +49,7 @@ def gpu_processes(app: int) -> list[int]:
 class Drive:
     def __init__(self, app: App, pid: int, hand: Any, pointer: Any, out: pathlib.Path) -> None:
         self.app, self.pid, self.hand, self.pointer, self.out = app, pid, hand, pointer, out
-        self.pens = borrowed("pages-words-drive").Windows() if sys.platform == "win32" else None
+        self.pens = importlib.import_module("pages-words-drive").Windows() if sys.platform == "win32" else None
         self.where: dict[str, float] = {}
         self.wrong: list[str] = []
         self.killed = False
@@ -264,7 +258,7 @@ def main() -> int:
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     args.out.mkdir(parents=True, exist_ok=True)
-    pointer = borrowed("parity-pointer-drive")
+    pointer = importlib.import_module("parity-pointer-drive")
     config = config_of(args.identifier)
     fresh(config)
     secret = secrets.token_hex(32)

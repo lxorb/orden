@@ -1,22 +1,15 @@
-import importlib.util
+import importlib
 import json
 import time
 import harness
+import speed
 from harness import Drive
 
 BUDGET = 1500
 DRIVE = Drive(__file__, served=False)
 say = DRIVE.say
 ORIGIN = harness.worker_origin()
-def sibling(name: str):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), harness.HERE / f"{name}.py")
-    if not spec or not spec.loader:
-        raise SystemExit(f"cannot read {name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-first = sibling("first-sync")
-speed = sibling("speed")
+first = importlib.import_module("first-sync")
 NOTES = 5000
 WATCHED = 60
 WATCH = """

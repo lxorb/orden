@@ -37,6 +37,7 @@ import threading
 import time
 from ctypes import wintypes
 from typing import Any, Callable
+import mss
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from fresh_app import ended, fresh  # noqa: E402
@@ -446,7 +447,7 @@ def still(run: Run, drive: Any, way: str, turns: int) -> None:
     before = u32.GetForegroundWindow()
     u32.GetWindowTextW(before, title, 200)
     print(f"nothing moves after turn {turns} ({way}); in front is the window {title.value!r}; {json.dumps(drive.app.eval(STILL))}", flush=True)
-    with importlib.import_module("mss").mss() as screen:
+    with mss.mss() as screen:
         screen.shot(mon=1, output=str(run.args.out / f"still-{turns}.png"))
     if os.environ.get("CI") and before != main_window(drive.pid):
         u32.PostMessageW(before, 0x0010, 0, 0)

@@ -1,13 +1,9 @@
-import importlib.util
 import json
 import sys
 import harness
+import speed
 from harness import Drive
 
-spec = importlib.util.spec_from_file_location("speed", harness.HERE / "speed.py")
-assert spec and spec.loader
-m = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(m)
 NEEDS = ("chromium",)
 DRIVE = Drive(__file__, served=False, fresh=False)
 PROBE = r"""
@@ -140,14 +136,14 @@ def main() -> int:
     tag = sys.argv[1] if len(sys.argv) > 1 else "now"
     if harness.OWN_BUILD:
         harness.build()
-    lane = m.Lane("after", harness.DIST, "big")
+    lane = speed.Lane("after", harness.DIST, "big")
     lane.start()
     try:
         with DRIVE.session(args=["--enable-precise-memory-info"]) as browser:
             lane.ready(browser)
             page = lane.page
-            m.ready(page, lane)
-            m.settled(page)
+            speed.ready(page, lane)
+            speed.settled(page)
             got = page.evaluate(PROBE)
     finally:
         lane.stop()

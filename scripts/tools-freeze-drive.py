@@ -25,7 +25,7 @@ hung for longer than `--most` seconds, or the page stopped answering.
 """
 from __future__ import annotations
 import argparse
-import importlib.util
+import importlib
 import json
 import os
 import pathlib
@@ -33,20 +33,12 @@ import sys
 import tempfile
 import threading
 import time
-from native_app import SHELL_ROWS, at_prompt, endpoint, shells_ended
+from native_app import SHELL_ROWS, at_prompt, config_of, endpoint, shells_ended
 from probe_app import main_window, run_probe, sized
 
-HERE = pathlib.Path(__file__).resolve().parent
-def borrowed(name: str, file: str):
-    spec = importlib.util.spec_from_file_location(name, HERE / file)
-    if spec is None or spec.loader is None:
-        raise SystemExit(f"could not read {file}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-tabs = borrowed("tabs", "new-tabs-probe.py")
-freeze = borrowed("freeze", "web-freeze-probe.py")
-terminal = borrowed("terminal", "terminal-probe.py")
+tabs = importlib.import_module("new-tabs-probe")
+freeze = importlib.import_module("web-freeze-probe")
+terminal = importlib.import_module("terminal-probe")
 class Watch:
     def __init__(self, hwnd: int, port: int, secret: str) -> None:
         self.hwnd = hwnd
@@ -112,7 +104,7 @@ def main() -> int:
     exe = pathlib.Path(args.exe).resolve()
     tabs.wipe(args.identifier)
     first = run_probe(exe, env=environment)
-    endpoint(tabs.config_dir(args.identifier), first.pid, seconds=150)
+    endpoint(config_of(args.identifier), first.pid, seconds=150)
     tabs.allow_eval(args.identifier)
     first.terminate()
     first.wait(timeout=15)
@@ -125,7 +117,7 @@ def main() -> int:
         hwnd = terminal.until(lambda: main_window(app.pid), 120, 0.25)
         if not hwnd:
             raise SystemExit("the window never appeared")
-        up = endpoint(tabs.config_dir(args.identifier), app.pid, seconds=150)
+        up = endpoint(config_of(args.identifier), app.pid, seconds=150)
         window = terminal.Window(up.port, up.secret)
         terminal.until(lambda: window.run("1 + 1") == 2, 30)
         window.run(TURN_ON)

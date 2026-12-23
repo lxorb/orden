@@ -1,5 +1,5 @@
 import http.server
-import importlib.util
+import importlib
 import json
 import os
 import sys
@@ -7,20 +7,13 @@ import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
-from harness import ROOT, Drive, Native, end, identifier_of, same_path
+from harness import Drive, Native, end, identifier_of, same_path
 
 NEEDS = ("native",)
 DRIVE = Drive(__file__, served=False)
 say, wrong = DRIVE.say, DRIVE.wrong
 SPACE = "Essential web data"
 OWN = "3f9a0c17e2b4d685"
-def borrowed(name: str, file: str) -> Any:
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / file)
-    if spec is None or spec.loader is None:
-        raise SystemExit(f"could not read {file}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - the name http.server wants
         asked = parse_qs(urlparse(self.path).query)
@@ -123,7 +116,7 @@ def drive(_browser: object) -> None:
     exe = Path(os.environ["ORDEN_PROBE_EXE"])
     identifier = identifier_of(exe)
     native = Native(DRIVE, exe)
-    switch = borrowed("switch", "web-switch-probe.py")
+    switch = importlib.import_module("web-switch-probe")
     origin = DRIVE.side(Site)
     home = f"{origin}/page"
     switch.wipe(identifier)
@@ -132,13 +125,13 @@ def drive(_browser: object) -> None:
     (space / "Apart.url").write_text(switch.shortcut(home, "Apart") + f"Orden-Data={OWN}\r\n", encoding="utf-8")
     (space / "Shared.url").write_text(switch.shortcut(home, "Shared"), encoding="utf-8")
     app = native.start()
-    switch.endpoint(switch.config_dir(identifier), app.pid, seconds=90)
+    switch.endpoint(switch.config_of(identifier), app.pid, seconds=90)
     time.sleep(3)
     if not native.probe.close_app(app):
         end(app)
     switch.allow_eval(identifier)
     app = native.start()
-    up = switch.endpoint(switch.config_dir(identifier), app.pid, seconds=90)
+    up = switch.endpoint(switch.config_of(identifier), app.pid, seconds=90)
     asked = switch.App(up.port, up.secret)
     until = time.monotonic() + 60
     while "no window open" in str(window := asked.ask("1", 20)) and time.monotonic() < until:

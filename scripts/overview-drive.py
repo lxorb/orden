@@ -296,7 +296,7 @@ def toggled(app: App, desk: Desk, up: bool, pressed: list[tuple[float, str]]) ->
     what = "open" if up else "close"
     pressed.append((desk.alt_alt(), what))
     time.sleep(0.6)
-    if app.eval(shown(up)) is True:
+    if app.until(shown(up), 2.5) is True:
         return "keys"
     pressed.append((time.time() * 1000, what))
     press(app, TOGGLE, shown(up))

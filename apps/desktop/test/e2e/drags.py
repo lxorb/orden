@@ -2,7 +2,7 @@ import base64
 import contextlib
 import faulthandler
 import http.server
-import importlib.util
+import importlib
 import json
 import os
 import pathlib
@@ -211,15 +211,10 @@ class Files:
             return self.shell(path, end)
         return self.xdnd(path, end)
     def shell(self, path: pathlib.Path, end: Spot) -> str:
-        scripts = harness.ROOT / "scripts"
-        sys.path.insert(0, str(scripts))
-        spec = importlib.util.spec_from_file_location("outside_drop_drive", scripts / "outside-drop-drive.py")
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
         import ctypes
         from ctypes import wintypes
-        windows = module.Windows.__new__(module.Windows)
+        drops = importlib.import_module("outside-drop-drive")
+        windows = drops.Windows.__new__(drops.Windows)
         windows.ctypes, windows.wintypes, windows.user32 = ctypes, wintypes, self.screen.user32
         start = (SCREEN[0] - 60, SCREEN[1] - 120)
         return str(windows.drop(path, start, (round(end[0]), round(end[1]))))

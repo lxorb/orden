@@ -490,7 +490,7 @@
   "scripts/opens-drive.py": 14,
   "scripts/outside-drop-drive.py": 20,
   "scripts/overview-drive.py": 40,
-  "scripts/overview-perf-drive.py": 38,
+  "scripts/overview-perf-drive.py": 37,
   "scripts/page-drive.py": 25,
   "scripts/page-end-drive.py": 15,
   "scripts/pages-scroll-drive.py": 6,

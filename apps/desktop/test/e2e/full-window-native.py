@@ -1,6 +1,6 @@
 import ctypes
 import http.server
-import importlib.util
+import importlib
 import json
 import os
 import sys
@@ -9,20 +9,13 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 from typing import Any
-from harness import ROOT, Drive, Native, end
+from harness import Drive, Native, end
 
 NEEDS = ("native",)
 DRIVE = Drive(__file__, served=False)
 say, wrong = DRIVE.say, DRIVE.wrong
 SPACE = "Full window"
 PAGE = "A page"
-def borrowed(name: str, file: str) -> Any:
-    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / file)
-    if spec is None or spec.loader is None:
-        raise SystemExit(f"could not read {file}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - the name http.server wants
         body = b"<!doctype html><title>A page</title><body style='margin:0;height:3000px'>page"
@@ -65,8 +58,8 @@ def drive(_browser: object) -> None:
         raise SystemExit("this probe drives a Windows build")
     native = Native(DRIVE, Path(os.environ["ORDEN_PROBE_EXE"]))
     identifier = native.identifier
-    switch = borrowed("switch", "web-switch-probe.py")
-    cursor = borrowed("cursor", "web-cursor-probe.py")
+    switch = importlib.import_module("web-switch-probe")
+    cursor = importlib.import_module("web-cursor-probe")
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     origin = DRIVE.side(Page)
     switch.wipe(identifier)
@@ -75,13 +68,13 @@ def drive(_browser: object) -> None:
     (space / "Idea.md").write_text("# Idea\n\nA note.\n", encoding="utf-8")
     (space / f"{PAGE}.url").write_text(switch.shortcut(f"{origin}/page", PAGE), encoding="utf-8")
     app = native.start()
-    switch.endpoint(switch.config_dir(identifier), app.pid, seconds=90)
+    switch.endpoint(switch.config_of(identifier), app.pid, seconds=90)
     window_of(native, app)
     if not native.probe.close_app(app):
         end(app)
     switch.allow_eval(identifier)
     app = native.start()
-    up = switch.endpoint(switch.config_dir(identifier), app.pid, seconds=90)
+    up = switch.endpoint(switch.config_of(identifier), app.pid, seconds=90)
     asked = switch.App(up.port, up.secret)
     window = window_of(native, app)
     say(f"window {native.probe.sized(window, 1280, 860)}, within the screen's work area")

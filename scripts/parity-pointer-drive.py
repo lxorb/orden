@@ -3,7 +3,7 @@ import argparse
 import ctypes
 import hashlib
 import http.server
-import importlib.util
+import importlib
 import json
 import os
 import pathlib
@@ -479,13 +479,6 @@ def x_client(pid: int, size: list[float] | None) -> tuple[int, int] | None:
         if off is None or apart < off:
             best, off = (got["X"], got["Y"]), apart
     return best
-def borrowed(name: str) -> Any:
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), HERE / f"{name}.py")
-    if spec is None or spec.loader is None:
-        raise SystemExit(f"could not read {name}.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 APP_WATCH = """
 if (!window.__pp) {
   const pp = { moves: [], watch: {}, hits: {}, sampling: null, list: [] }
@@ -1349,7 +1342,7 @@ def main() -> int:
         until = time.monotonic() + 90
         while time.monotonic() < until and app.eval("!!orden.workspace") is not True:
             time.sleep(1)
-        drops = borrowed("outside-drop-drive")
+        drops = importlib.import_module("outside-drop-drive")
         dropper = None
         try:
             dropper = drops.screen_of(process.pid)

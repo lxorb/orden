@@ -384,7 +384,7 @@ PROBE = """
   }
   return true
 })()
-""".replace("__SHOWN__", drive.SHOWN)
+""".replace("__SHOWN__", drive.shown(True))
 NOTE = """
 const words = WORDS
 const text = (count, seed) => {
@@ -598,13 +598,7 @@ class Session:
     def opened(self, pressed: list[tuple[float, str]], up: bool, band: tuple[int, int, int, int]) -> tuple[float, str, dict[str, Any]]:
         film = Band(band)
         time.sleep(0.3)
-        pressed.append((self.desk.alt_alt(), "open" if up else "close"))
-        how = "keys"
-        time.sleep(0.7)
-        if self.app.until(f"return ({drive.SHOWN}) === {json.dumps(up)} ? true : null", 2.5) is not True:
-            pressed.append((time.time() * 1000, "button"))
-            self.app.eval(drive.TOGGLE)
-            how = "button"
+        how = drive.toggled(self.app, self.desk, up, pressed)
         at = pressed[-1][0]
         time.sleep(max(0.0, (at + OPENS) / 1000 - time.time()))
         return at, how, filmed(film.stop(), at, at + OPENS)
@@ -707,7 +701,7 @@ class Session:
         time.sleep(OPENS / 1000)
         seen = filmed(film.stop(), at, at + OPENS)
         page = self.app.eval("window.__perf.stop()", 60)
-        shut = self.app.eval(drive.SHOWN)
+        shut = self.app.eval(drive.shown(True))
         if shut is True:
             drive.toggled(self.app, self.desk, False, [])
             time.sleep(1.5)

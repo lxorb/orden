@@ -1,5 +1,6 @@
 from __future__ import annotations
 import argparse
+import importlib
 import json
 import os
 import pathlib
@@ -17,13 +18,6 @@ from fresh_app import ended, fresh  # noqa: E402
 from native_app import config_of, endpoint, forward  # noqa: E402
 
 Y = "[...document.querySelectorAll('.pages')].find((one) => one.getClientRects().length)?.querySelector('.sheet')?.getBoundingClientRect().top ?? null"
-def borrowed(name: str):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), HERE / f"{name}.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--exe", required=True, type=pathlib.Path)
@@ -33,8 +27,8 @@ def main() -> int:
     if "probe" not in args.identifier:
         raise SystemExit(f"{args.identifier} is not a probe identifier")
     args.out.mkdir(parents=True, exist_ok=True)
-    ink = borrowed("ink-black-drive")
-    pointer = ink.borrowed("parity-pointer-drive")
+    ink = importlib.import_module("ink-black-drive")
+    pointer = importlib.import_module("parity-pointer-drive")
     config = config_of(args.identifier)
     fresh(config)
     secret = secrets.token_hex(32)

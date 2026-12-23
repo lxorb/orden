@@ -1,7 +1,7 @@
 from __future__ import annotations
 import argparse
 import ctypes
-import importlib.util
+import importlib
 import json
 import pathlib
 import shutil
@@ -10,7 +10,6 @@ import time
 from ctypes import wintypes
 from probe_app import close_app, main_window, sized
 
-HERE = pathlib.Path(__file__).resolve().parent
 WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_MOUSEMOVE = 0x0200
@@ -31,13 +30,6 @@ if user32 is not None:
     user32.GetParent.restype = wintypes.HWND
     user32.GetParent.argtypes = [wintypes.HWND]
 kernel32 = ctypes.WinDLL("kernel32") if sys.platform == "win32" else None
-def borrowed():
-    spec = importlib.util.spec_from_file_location("switch", HERE / "web-switch-probe.py")
-    if spec is None or spec.loader is None:
-        raise SystemExit("could not read web-switch-probe.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 def class_of(hwnd: int) -> str:
     assert user32 is not None
     name = ctypes.create_unicode_buffer(128)
@@ -154,7 +146,7 @@ def main() -> int:
     parsed.add_argument("--exe", required=True, type=pathlib.Path)
     parsed.add_argument("--identifier", default="so.orden.Orden.probe")
     args = parsed.parse_args()
-    switch = borrowed()
+    switch = importlib.import_module("web-switch-probe")
     switch.wipe(args.identifier)
     port = switch.free_port()
     import http.server
