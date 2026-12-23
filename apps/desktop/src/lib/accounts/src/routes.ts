@@ -1,6 +1,6 @@
 import type { Bookmark } from '@orden/contracts'
-import { ApiError, BASE, type By, request, through } from './client'
-import { type Absent, isRecord, isString, parsed } from '../../platform/src/api'
+import { answered, ApiError, BASE, type By, request, through } from './client'
+import { type Absent, parsed } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
 import { readSettings, saveSettings } from './settings'
@@ -280,18 +280,13 @@ function about(item: string): string {
 }
 const HEARD_WITHIN = 120_000
 const listen = through(async (token, wav: Uint8Array<ArrayBuffer>, query: string) => {
-  const response = await fetch(`${BASE}/v1/ask/heard${query}`, {
+  const heard = await answered(`/v1/ask/heard${query}`, token, {
     method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'audio/wav' },
+    headers: { 'content-type': 'audio/wav' },
     body: wav,
     signal: AbortSignal.timeout(HEARD_WITHIN),
   })
-  const body = parsed(await response.text())
-  if (!response.ok) {
-    const said = isRecord(body) && isString(body.error) ? body.error : null
-    throw new ApiError(response.status, said ?? 'could not be heard')
-  }
-  return body as { said: string | null; language: string }
+  return parsed(await heard.text()) as { said: string | null; language: string }
 })
 export const routes = {
   requestCode: (email: string) => request<{ ok: true; resendIn: number }>('/v1/auth/code', { body: { email } }),
@@ -334,17 +329,12 @@ export const routes = {
       headers: Record<string, string> = {},
       space?: string,
     ) => {
-      const response = await fetch(`${BASE}/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`, {
+      const put = await answered(`/v1/blobs/${hash}${space ? `?space=${encodeURIComponent(space)}` : ''}`, token, {
         method: 'PUT',
-        headers: { authorization: `Bearer ${token}`, 'content-type': type, ...headers },
+        headers: { 'content-type': type, ...headers },
         body: bytes,
       })
-      const body = parsed(await response.text())
-      if (!response.ok) {
-        const said = isRecord(body) && isString(body.error) ? body.error : null
-        throw new ApiError(response.status, said ?? 'upload failed', body)
-      }
-      return body as { hash: string; stored: boolean }
+      return parsed(await put.text()) as { hash: string; stored: boolean }
     },
   ),
   holdPaper: (token: By, id: string, hash: string) =>
@@ -368,20 +358,15 @@ export const routes = {
   publishPreview: through(
     async (token, spaceId: string, noteId: string, theme: 'light' | 'dark', camera?: PublishedView) => {
       const view = camera ? `&camera=${[camera.x, camera.y, camera.scale, camera.width, camera.height].join(',')}` : ''
-      const response = await fetch(`${BASE}/v1/spaces/${spaceId}/publish/${noteId}/preview?theme=${theme}${view}`, {
-        headers: { authorization: `Bearer ${token}` },
-      })
-      if (!response.ok) throw new ApiError(response.status, `preview not fetched (${response.status})`)
-      return response.text()
+      return (await answered(`/v1/spaces/${spaceId}/publish/${noteId}/preview?theme=${theme}${view}`, token)).text()
     },
   ),
   notePaper: through(async (token, id: string): Promise<Uint8Array | null> => {
-    const response = await fetch(`${BASE}/v1/notes/${id}/paper`, {
-      headers: { authorization: `Bearer ${token}` },
+    const paper = await answered(`/v1/notes/${id}/paper`, token).catch((error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) return null
+      throw error
     })
-    if (response.status === 404) return null
-    if (!response.ok) throw new ApiError(response.status, `paper not fetched (${response.status})`)
-    return new Uint8Array(await response.arrayBuffer())
+    return paper && new Uint8Array(await paper.arrayBuffer())
   }),
   reorderSpaces: (token: By, order: string[]) =>
     request<{ ok: true }>('/v1/spaces/order', { method: 'PUT', token, body: { order } }),
@@ -499,12 +484,9 @@ export const routes = {
   sharedTree: (token: By, noteId: string) =>
     request<SharedTree>(`/v1/shared/${encodeURIComponent(noteId)}/tree`, { token }),
   sharedFile: through(async (token, noteId: string, src: string, plain: boolean) => {
-    const response = await fetch(
-      `${BASE}/v1/shared/${encodeURIComponent(noteId)}/file?src=${encodeURIComponent(src)}${plain ? '&plain=1' : ''}`,
-      { headers: { authorization: `Bearer ${token}` } },
-    )
-    if (!response.ok) throw new ApiError(response.status, 'no such file')
-    return new Uint8Array(await response.arrayBuffer())
+    const from = `?src=${encodeURIComponent(src)}${plain ? '&plain=1' : ''}`
+    const file = await answered(`/v1/shared/${encodeURIComponent(noteId)}/file${from}`, token)
+    return new Uint8Array(await file.arrayBuffer())
   }),
   makeShared: (token: By, noteId: string, path: string, content: string) =>
     request<{ note: RemoteNote; path: string }>(`/v1/shared/${encodeURIComponent(noteId)}/notes`, {

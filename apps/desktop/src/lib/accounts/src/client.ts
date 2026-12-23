@@ -54,24 +54,31 @@ interface Options {
 export function request<T>(path: string, { token = '', ...options }: Options & { token?: By } = {}): Promise<T> {
   return through((own) => requested<T>(path, own, options))(token)
 }
-async function requested<T>(path: string, token: string, options: Options): Promise<T> {
-  const headers: Record<string, string> = {}
-  if (options.body !== undefined) headers['content-type'] = 'application/json'
-  if (token) headers.authorization = `Bearer ${token}`
-  if (options.device) headers['x-orden-device'] = deviceName()
-  const response = await fetchInTime(`${BASE}${path}`, {
-    method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
-    headers,
-    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-  })
+export async function answered(
+  path: string,
+  token: string,
+  { headers, ...init }: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> } = {},
+  send: (url: string, init: RequestInit) => Promise<Response> = fetch,
+): Promise<Response> {
+  const bearer = token ? { authorization: `Bearer ${token}` } : {}
+  const response = await send(`${BASE}${path}`, { ...init, headers: { ...bearer, ...headers } })
+  if (response.ok) return response
   const body = parsed(await response.text())
-  if (!response.ok) {
-    const said = isRecord(body) && isString(body.error) ? body.error : null
-    const otherwise =
-      response.status >= 500 ? 'could not reach the server - try again' : `request failed (${response.status})`
-    throw new ApiError(response.status, said ?? otherwise, body)
+  const said = isRecord(body) && isString(body.error) ? body.error : null
+  const otherwise =
+    response.status >= 500 ? 'could not reach the server - try again' : `request failed (${response.status})`
+  throw new ApiError(response.status, said ?? otherwise, body)
+}
+async function requested<T>(path: string, token: string, { method, body, device }: Options): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  if (device) headers['x-orden-device'] = deviceName()
+  const init = {
+    method: method ?? (body === undefined ? 'GET' : 'POST'),
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }
-  return body as T
+  return parsed(await (await answered(path, token, init, fetchInTime)).text()) as T
 }
 type Routes = (typeof import('./routes'))['routes']
 let table: Routes | null = null
