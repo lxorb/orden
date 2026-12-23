@@ -1,4 +1,4 @@
-import { type ImageNotes, imageNotes, imageResolver } from '../images'
+import { imageNotes, imageResolver } from '../images'
 import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Line, type Range, StateEffect, type Text } from '@codemirror/state'
 import {
@@ -12,9 +12,9 @@ import {
 import type { SyntaxNode } from '@lezer/common'
 import { askingAt, asksMoved } from '../ai/run'
 import { concealable, hide, meta } from './conceal'
-import { blockDecorations, equationsOf, numberEquations } from './blocks'
+import { blockDecorations, equationsOf, settingsChanged } from './blocks'
 import { dragging } from './dragging'
-import { blockMarkRevealed, lineRevealed, noReveal, overlaps, quietMarks, revealed } from './reveal'
+import { blockMarkRevealed, lineRevealed, overlaps, quietMarks, revealed } from './reveal'
 import { MathWidget, RENDERED_LANGUAGES } from './render'
 import { mathsOf } from '../markdown/maths'
 import { emojiFor } from '../emoji'
@@ -32,7 +32,6 @@ import { blockIdOf, embedKind, isNoteTarget, linkTarget } from '@orden/markdown/
 import { type LinkSpan, noteLinkOfNode, wikilinkOfNode } from '../wikilink/at'
 import { drawnAsLink, embedOfBlock, EmbedMediaWidget } from '../wikilink/embed'
 import { noteLinkTitle } from '../wikilink/follow'
-import { trustChanged } from '../markup'
 import { archivedLink, noteIndex, resolves } from '../wikilink/notes'
 import { iframeCard, webCard } from '@orden/markdown/web-embed'
 import { imageOfNode, imageRevealed, imageWidget } from './image'
@@ -647,47 +646,40 @@ export const livePreviewDecorations = ViewPlugin.fromClass(
     atomic: DecorationSet
     private behind = false
     private readonly stopWaiting: () => void
-    private notes: ImageNotes | null = null
-    private stopNotes: () => void = () => undefined
-    constructor(view: EditorView) {
+    private stopNotes: (() => void) | undefined
+    private readonly landed = () => this.view.dispatch({ effects: enginesLanded.of(null) })
+    constructor(private readonly view: EditorView) {
       const built = buildDecorations(view.state, view.visibleRanges)
       this.decorations = built.decorations
       this.atomic = built.atomic
-      const landed = () => view.dispatch({ effects: enginesLanded.of(null) })
-      const stopEngines = onEngines(landed)
-      chipsLanded.add(landed)
+      const stopEngines = onEngines(this.landed)
+      chipsLanded.add(this.landed)
       this.stopWaiting = () => {
         stopEngines()
-        chipsLanded.delete(landed)
+        chipsLanded.delete(this.landed)
       }
-      this.hearNotes(view)
+      this.hearNotes()
     }
-    private hearNotes(view: EditorView) {
-      const notes = view.state.facet(imageNotes)
-      if (notes === this.notes) return
-      this.stopNotes()
-      this.notes = notes
-      this.stopNotes = notes ? notes.heard(() => view.dispatch({ effects: enginesLanded.of(null) })) : () => undefined
+    private hearNotes() {
+      this.stopNotes?.()
+      this.stopNotes = this.view.state.facet(imageNotes)?.heard(this.landed)
     }
     destroy() {
       this.behind = false
       this.stopWaiting()
-      this.stopNotes()
+      this.stopNotes?.()
     }
     update(update: ViewUpdate) {
-      if (update.startState.facet(imageNotes) !== update.state.facet(imageNotes)) this.hearNotes(update.view)
+      if (update.startState.facet(imageNotes) !== update.state.facet(imageNotes)) this.hearNotes()
       const held = update.state.field(dragging, false)
       const released = update.startState.field(dragging, false) && !held
       const settled = update.selectionSet && !held
       const reparsed = syntaxTree(update.state) !== syntaxTree(update.startState)
       const asked = asksMoved(update.startState, update.state)
       const sealed =
-        update.startState.facet(noReveal) !== update.state.facet(noReveal) ||
+        settingsChanged(update) ||
         update.startState.facet(quietMarks) !== update.state.facet(quietMarks) ||
-        update.startState.facet(numberEquations) !== update.state.facet(numberEquations) ||
-        update.startState.facet(numberHeadings) !== update.state.facet(numberHeadings) ||
-        update.startState.facet(noteIndex) !== update.state.facet(noteIndex) ||
-        trustChanged(update.startState, update.state)
+        update.startState.facet(numberHeadings) !== update.state.facet(numberHeadings)
       const landed = update.transactions.some((one) => one.effects.some((effect) => effect.is(enginesLanded)))
       if (
         update.docChanged ||

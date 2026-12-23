@@ -403,9 +403,7 @@ const mapSpans = (spans: readonly Span[], changes: ChangeDesc): Span[] =>
     from: changes.mapPos(span.from, 1),
     to: changes.mapPos(span.to, -1),
   }))
-function settingsChanged(transaction: Transaction): boolean {
-  const before = transaction.startState
-  const after = transaction.state
+export function settingsChanged({ startState: before, state: after }: Pick<Transaction, 'startState' | 'state'>) {
   return (
     before.facet(noReveal) !== after.facet(noReveal) ||
     before.facet(numberEquations) !== after.facet(numberEquations) ||
