@@ -597,6 +597,16 @@ describe('the steps undo takes back in a document', () => {
     expect(note.undo(pane)).toBe(true)
     expect(note.text.toString()).toBe('')
   })
+  test('reach back over a thousand lines written one after another', () => {
+    const note = new SharedDoc('')
+    const pane = new Pane(note)
+    for (let at = 0; at < 2000; at += 2) {
+      pane.type(at, 'x')
+      pane.edit({ from: at + 1, insert: '\n' }, at + 2, 'input')
+    }
+    while (note.undo(pane));
+    expect(note.text.toString()).toBe('')
+  })
 })
 describe('a write asked for before the note in the tab was replaced', () => {
   test('is not written into the note that took its place', () => {

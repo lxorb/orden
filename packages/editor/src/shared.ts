@@ -114,8 +114,9 @@ const wholeCharacters = EditorState.transactionFilter.of((made) => {
 })
 export const ANSWER = 'answer'
 const RUNS = ['input.type', 'delete.backward', 'delete.forward', 'delete.group']
+const STEPS_KEPT = 10_000
 export const undoSteps: Extension = [
-  history(),
+  history({ minDepth: STEPS_KEPT }),
   EditorState.transactionFilter.of((made) => {
     if (!made.docChanged || isExternal(made) || !made.newDoc.eq(made.startState.doc)) return made
     const { newSelection: selection, effects, scrollIntoView } = made
