@@ -1,19 +1,17 @@
 <script lang="ts">
-  import { DIVIDER, dropOver, message, Portal, viewport, menu, retried, Unloaded } from '../../ui-kit/src/api'
+  import { DIVIDER, dropOver, message, viewport, menu } from '../../ui-kit/src/api'
   import Camera from 'lucide/dist/esm/icons/camera.mjs'
   import ImagePlus from 'lucide/dist/esm/icons/image-plus.mjs'
   import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
   import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
   import { account } from '../../accounts/src/api'
   import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
-  import { type Box, Glyph } from '../../chat-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { Avatar } from '../../faces/src/api'
   import AvatarSheet from './AvatarSheet.svelte'
-  import type { Status } from '../../accounts/src/api'
-  import { changeProfile, removeFace } from '../../accounts/src/api'
-  import { stands } from '../../accounts/src/api'
-  import { CLEARS, type Clears, clearsAt } from './clears'
+  import { removeFace } from '../../accounts/src/api'
+  import BioRow from './BioRow.svelte'
+  import StatusRow from './StatusRow.svelte'
   import {
     AVAILABILITIES,
     AVAILABILITY_INK,
@@ -23,30 +21,19 @@
     chooseAvailability,
     readAvailability,
   } from '../../accounts/src/api'
-  import { EditRow, EditSheet, Glyph as Mark, Hint } from '../../ui-controls/src/api'
+  import { Glyph as Mark, Hint } from '../../ui-controls/src/api'
   import type { Snippet } from 'svelte'
 
   const { children }: { children?: Snippet } = $props()
 
   const user = $derived(account.user)
-  const status = $derived(user && stands(user.status, Date.now()) ? (user.status ?? null) : null)
   let source = $state.raw<{ file: Blob } | { camera: true } | null>(null)
   const closes = (one: typeof source) => () => {
     if (source === one) source = null
   }
-  let clears = $state<Clears>('today')
   let wrong = $state<string | null>(null)
-  let picking = $state.raw<Box | null>(null)
   let over = $state(false)
   const camera = typeof navigator !== 'undefined' && (viewport.touch || !!navigator.mediaDevices)
-  const CLEAR_WORDS: Record<Clears, string> = {
-    '30m': '30 minutes',
-    '1h': '1 hour',
-    '4h': '4 hours',
-    today: 'Today',
-    week: 'This week',
-    never: 'Never',
-  }
   async function kept(work: () => Promise<void>) {
     wrong = null
     try {
@@ -54,19 +41,6 @@
     } catch (error) {
       wrong = message(error, 'that did not work')
     }
-  }
-  function withStatus(changes: Partial<Pick<Status, 'emoji' | 'text'>>) {
-    const next = {
-      emoji: status?.emoji ?? '',
-      text: status?.text ?? '',
-      ...changes,
-    }
-    const empty = !next.emoji.trim() && !next.text.trim()
-    void kept(() =>
-      changeProfile({
-        status: empty ? null : { ...next, until: clearsAt(clears, new Date()) },
-      }),
-    )
   }
   async function choose(fromCamera = false) {
     const [file] = await chooseFiles({ accept: PICTURES, camera: fromCamera })
@@ -89,23 +63,10 @@
       { title: 'Picture', opener: event.currentTarget as HTMLElement },
     )
   }
-  let editing = $state<'bio' | 'status' | null>(null)
-  const draft = $state({ bio: '', emoji: '', text: '' })
-  function open(which: 'bio' | 'status') {
-    draft.bio = user?.bio ?? ''
-    draft.emoji = status?.emoji ?? ''
-    draft.text = status?.text ?? ''
-    editing = which
-  }
-  function pickEmoji(from: HTMLElement) {
-    const box = from.getBoundingClientRect()
-    picking = { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
-  }
   function given(files: FileList | null | undefined) {
     const file = [...(files ?? [])].find((one) => one.type.startsWith('image/'))
     if (file) source = { file }
   }
-  const emojis = retried(() => Promise.all([import('../../chat-kit/src/api'), import('../../emoji/src/api')]))
 </script>
 
 {#if user}
@@ -149,20 +110,8 @@
   {@render children?.()}
 
   <div class="card">
-    <EditRow
-      label="Bio"
-      value={user.bio?.trim() ? user.bio : null}
-      empty="None"
-      hint="A few words about you that the others see on your profile."
-      onedit={() => open('bio')}
-    />
-    <EditRow
-      label="Status message"
-      value={status && (status.emoji || status.text) ? [status.emoji, status.text].filter(Boolean).join(' ') : null}
-      empty="None"
-      hint="What you are up to, shown to the others beside your name until it clears."
-      onedit={() => open('status')}
-    />
+    <BioRow />
+    <StatusRow />
 
     {#if account.statusShown}
       <div class="orden-setting setting">
@@ -191,91 +140,6 @@
 
   {#if source}
     <AvatarSheet {source} onclose={closes(source)} />
-  {/if}
-
-  <EditSheet
-    open={editing === 'bio'}
-    title="Bio"
-    ready={draft.bio !== (user.bio ?? '')}
-    onsave={async () => {
-      await changeProfile({ bio: draft.bio.trim() })
-      editing = null
-    }}
-    onclose={() => (editing = null)}
-  >
-    <label
-      >Bio<textarea
-        class="orden-field"
-        rows="4"
-        maxlength="190"
-        placeholder="A few words about you"
-        bind:value={draft.bio}
-        data-lands></textarea></label
-    >
-  </EditSheet>
-
-  <EditSheet
-    open={editing === 'status'}
-    title="Status message"
-    onsave={() => {
-      editing = null
-      withStatus({ emoji: draft.emoji, text: draft.text.trim() })
-    }}
-    onclose={() => (editing = null)}
-  >
-    <div class="said">
-      <button
-        type="button"
-        class="orden-glyph"
-        aria-label="Emoji"
-        title="Emoji"
-        onclick={(event) => pickEmoji(event.currentTarget)}
-        >{#if draft.emoji}{draft.emoji}{:else}<Glyph name="smile" />{/if}</button
-      >
-      <input
-        class="orden-field"
-        bind:value={draft.text}
-        maxlength="100"
-        aria-label="Status message"
-        placeholder="What’s happening?"
-        data-lands
-      />
-    </div>
-    <label
-      >Clear after<Select
-        value={clears}
-        options={CLEARS.map((one) => ({ value: one, label: CLEAR_WORDS[one] }))}
-        label="Clear after"
-        onchange={(value: string) => (clears = value as Clears)}
-      /></label
-    >
-    {#if status && (status.emoji || status.text)}
-      <button
-        type="button"
-        class="orden-chip is-quiet clear"
-        onclick={() => {
-          editing = null
-          withStatus({ emoji: '', text: '' })
-        }}>Clear status message</button
-      >
-    {/if}
-  </EditSheet>
-
-  {#if picking}
-    {#await emojis() then [float, picker]}
-      <Portal>
-        <float.Float at={picking} label="Emoji" onclose={() => (picking = null)}>
-          <picker.EmojiPicker
-            onpick={(emoji: string) => {
-              picking = null
-              draft.emoji = emoji
-            }}
-          />
-        </float.Float>
-      </Portal>
-    {:catch}
-      <Unloaded />
-    {/await}
   {/if}
 {/if}
 
@@ -356,17 +220,6 @@
     .edit {
       transition: none;
     }
-  }
-  .said {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .said input {
-    flex: 1;
-  }
-  .clear {
-    align-self: flex-start;
   }
   .wrong {
     margin: var(--space-2) 0 0;
