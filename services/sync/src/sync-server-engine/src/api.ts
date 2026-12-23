@@ -11,7 +11,6 @@ export {
   cleanPath,
   MAX_NOTE_BYTES,
   MOVED,
-  noteKey,
   notes,
   NoteTaken,
   readablePath,
@@ -80,6 +79,7 @@ export {
 export { v2Docs, v2Spaces } from './sync2'
 export { everyoneBack, isMode, rolloutView, setRollout, startingVersion } from './sync2/rollout'
 export { sweepTreeOps } from './sync2/tree'
+export { noteText } from './text'
 export { time } from './time'
 export { purgeExpired, trash } from './trash'
 export { noteChatFiles, noteUnusedBy } from './unused'

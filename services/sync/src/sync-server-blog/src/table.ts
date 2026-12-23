@@ -4,7 +4,7 @@ import { linkContext } from '@orden/bases/links'
 import { noteRowsOf } from '@orden/scan/rows'
 import { metaFromText } from '@orden/sync-core'
 import { escape, type Note } from '../../sync-server/src/api'
-import { noteKey } from '../../sync-server-engine/src/api'
+import { noteText } from '../../sync-server-engine/src/api'
 import { type Around, type Drawn, isMarkdown, linkTo, stemOf } from './around'
 import { titled } from './markdown'
 
@@ -14,18 +14,16 @@ const MOST_SHOWN = 500
 async function rowsOf(around: Around): Promise<Row[]> {
   const { env, space, shut } = around
   const { results } = await env.DB.prepare(
-    `select id, path, meta, size, updated_at from notes where space_id = ? and deleted = 0 and kind != 'file'
+    `select id, hash, path, meta, size, updated_at from notes where space_id = ? and deleted = 0 and kind != 'file'
       order by path limit ?`,
   )
     .bind(space.id, MOST_READ)
-    .all<Pick<Note, 'id' | 'path' | 'meta' | 'size' | 'updated_at'>>()
+    .all<Pick<Note, 'id' | 'hash' | 'path' | 'meta' | 'size' | 'updated_at'>>()
   const reading = results.filter((one) => isMarkdown(one.path) && !shut(space.id, one.path))
   const rows: Row[] = []
   for (let at = 0; at < reading.length; at += AT_ONCE) {
     const batch = reading.slice(at, at + AT_ONCE)
-    const bodies = await Promise.all(
-      batch.map(async (one) => (await env.NOTES.get(noteKey(space.id, one.id)))?.text() ?? ''),
-    )
+    const bodies = await Promise.all(batch.map((one) => noteText(env, space.id, one)))
     batch.forEach((one, index) => {
       const read = noteRowsOf(space.name, one.path, bodies[index] ?? '', {
         stamp: { size: one.size, mtime: one.updated_at, ctime: 0 },

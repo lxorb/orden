@@ -19,7 +19,7 @@ import {
 } from '@orden/bases'
 import { linkContext } from '@orden/bases/links'
 import { PROTECTED, shutFor, objectIn, type Shut, type Env, type Note } from '../../../sync-server/src/api'
-import { writeInbox, heldInbox, cleanPath, MOVED, blobKey } from '../../../sync-server-engine/src/api'
+import { writeInbox, heldInbox, cleanPath, MOVED, blobKey, noteText } from '../../../sync-server-engine/src/api'
 import {
   AgentError,
   clockOf,
@@ -33,7 +33,7 @@ import {
 import { noteRowsOf } from '@orden/scan/rows'
 import { type InboxChange, inboxFits, inboxStamp, mergedInbox, metaFromText, newer } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
-import { askedSpace, HIDDEN, hiddenPath, marked, noteBody, putNote, type Space, spaceSource } from './tools'
+import { askedSpace, HIDDEN, hiddenPath, marked, putNote, type Space, spaceSource } from './tools'
 import type { TokenRow } from './tokens'
 import { zoneOf } from './zone'
 
@@ -141,6 +141,7 @@ const words = (args: Args, name: string): string | undefined => {
 }
 interface Held {
   id: string
+  hash: string
   path: string
   meta: string | null
   size: number
@@ -148,7 +149,7 @@ interface Held {
 }
 async function notesOf(env: Env, space: Space): Promise<Held[]> {
   const { results } = await env.DB.prepare(
-    `select id, path, meta, size, updated_at from notes where space_id = ? and deleted = 0 and kind != 'file'
+    `select id, hash, path, meta, size, updated_at from notes where space_id = ? and deleted = 0 and kind != 'file'
       order by path limit ?`,
   )
     .bind(space.id, MOST_READ + 1)
@@ -167,7 +168,7 @@ async function rowsOf(env: Env, spaces: readonly Space[], shut: Shut): Promise<{
     left -= reading.length
     for (let at = 0; at < reading.length; at += AT_ONCE) {
       const batch = reading.slice(at, at + AT_ONCE)
-      const bodies = await Promise.all(batch.map((one) => noteBody(env, space.id, one.id)))
+      const bodies = await Promise.all(batch.map((one) => noteText(env, space.id, one)))
       batch.forEach((one, index) => {
         const read = noteRowsOf(space.name, one.path, bodies[index] ?? '', {
           stamp: { size: one.size, mtime: one.updated_at, ctime: 0 },
@@ -186,11 +187,11 @@ function mayReach(space: Writable, path: string): void {
 async function wordsAt(env: Env, space: Writable, path: string): Promise<string | null> {
   mayReach(space, path)
   const note = await env.DB.prepare(
-    "select id from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
+    "select id, hash from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
   )
     .bind(space.id, path)
-    .first<{ id: string }>()
-  return note ? noteBody(env, space.id, note.id) : null
+    .first<{ id: string; hash: string }>()
+  return note ? noteText(env, space.id, note) : null
 }
 async function templateAt(env: Env, space: Writable, link: string): Promise<string | null> {
   const path = notePath(link)

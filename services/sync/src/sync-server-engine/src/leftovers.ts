@@ -4,6 +4,7 @@ import {
   DOMAIN,
   type Env,
   eraseHubs,
+  forgetBodies,
   hooks,
   note,
   now,
@@ -16,6 +17,7 @@ const OBJECTS_AT_ONCE = 2 * PER_DELETE
 const ROOMS_AT_ONCE = 200
 const ROOM = 'rooms/'
 const HOME = 'homes/'
+const BODY = 'versions/'
 const WORDS = 'words/'
 export const ISSUES = 'issues/'
 export const ERASING = 'accounts/'
@@ -33,6 +35,10 @@ async function eraseHomes(env: Env, keys: string[]): Promise<string[]> {
   if (!env.HOMES) return []
   for (const piece of chunks(keys, PER_DELETE)) await env.HOMES.delete(piece)
   return keys
+}
+async function eraseBodies(env: Env, hashes: string[]): Promise<string[]> {
+  await forgetBodies(env, hashes)
+  return hashes
 }
 export function wordsLeftover(noteId: string): string {
   return WORDS + noteId
@@ -80,7 +86,7 @@ export async function sweepLeftovers(env: Env): Promise<number> {
   if (!names.length) return words
   const settled = await stillNamed(env, names)
   let objects = names.filter((one) => !settled.has(one))
-  for (const [prefix, erase] of Object.entries({ ...erasers, [HOME]: eraseHomes })) {
+  for (const [prefix, erase] of Object.entries({ ...erasers, [HOME]: eraseHomes, [BODY]: eraseBodies })) {
     const ids = objects.filter((one) => one.startsWith(prefix)).map((one) => one.slice(prefix.length))
     objects = objects.filter((one) => !one.startsWith(prefix))
     for (const id of await erase(env, ids)) settled.add(prefix + id)
@@ -113,7 +119,6 @@ const NAMED_BY: Record<string, string> = {
   spaces: HELD_NOTE,
   rooms: HELD_NOTE,
   crdt: HELD_NOTE,
-  versions: 'select distinct hash as one from note_versions where hash in',
   blobs: 'select distinct hash as one from blobs where hash in',
   chats: 'select id as one from chats where id in',
   pass: `select item_id || '/' || file_id || '/' || part as one from pass_file_parts

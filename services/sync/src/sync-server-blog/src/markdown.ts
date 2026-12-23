@@ -9,7 +9,7 @@ import {
 import { diagramAlt, diagramFigure, diagramKey, isDiagram } from '@orden/markdown/diagrams'
 import '@orden/markdown/eager'
 import { among, escape, type Note, readFront } from '../../sync-server/src/api'
-import { noteKey } from '../../sync-server-engine/src/api'
+import { noteText } from '../../sync-server-engine/src/api'
 import { type Around, type Drawn, isMarkdown, nameOf, pictureAt, resolvers, stemOf } from './around'
 import { blogFence } from './code'
 import { keptCover } from './kept-cover'
@@ -33,9 +33,7 @@ async function embedded(around: Around, source: string): Promise<(link: Wikilink
   await Promise.all(
     [...wanted].map(async (name) => {
       const note = byName.get(name)
-      if (!note) return
-      const object = await around.env.NOTES.get(noteKey(around.space.id, note.id))
-      if (object) bodies.set(name, noteWithoutComments(await object.text()))
+      if (note) bodies.set(name, noteWithoutComments(await noteText(around.env, around.space.id, note)))
     }),
   )
   return (link) => bodies.get(nameOf(link.target)) ?? null

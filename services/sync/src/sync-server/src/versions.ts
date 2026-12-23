@@ -1,3 +1,4 @@
+import { bodyOf, forgetBodies, storedFirst } from './bodies'
 import { among } from './bound'
 import { byteLength, cleanPersonName, now, sha256 } from './crypto'
 import { assetsNamedIn, picturesOf } from './pictures'
@@ -23,9 +24,6 @@ export interface Version {
   hash: string
   size: number
   by: string
-}
-export function versionKey(hash: string): string {
-  return `versions/${hash}`
 }
 export function presentVersion(version: Version) {
   return { at: version.at, size: version.size, by: version.by, hash: version.hash }
@@ -56,71 +54,37 @@ export function deviceIn(header: string | undefined): string {
     .slice(0, DEVICE_LIMIT)
     .join('')
 }
-async function bodyHeld(env: Env, hash: string): Promise<boolean> {
-  return !!(await env.DB.prepare('select 1 as one from note_versions where hash = ? limit 1').bind(hash).first())
-}
-async function keepBody(env: Env, hash: string, content: string): Promise<void> {
-  if (!(await bodyHeld(env, hash))) await env.NOTES.put(versionKey(hash), content)
-}
-async function bodyOf(env: Env, hash: string): Promise<string | null> {
-  const object = await env.NOTES.get(versionKey(hash))
-  return object ? await object.text() : null
-}
-export async function keepVersion(
+const saysNow = (v: string) => `${v}.hash is (select hash from notes where id = ${v}.note_id)`
+export function versionOf(
   env: Env,
-  note: Pick<Note, 'id' | 'hash' | 'size'>,
+  note: Pick<Note, 'id' | 'hash'>,
   content: string,
-  person = '',
-  device: string | null = null,
-): Promise<void> {
-  let stored = false
-  for (let tries = 0; tries < 3; tries++) {
-    const last = await env.DB.prepare('select at, hash from note_versions where note_id = ? order by at desc limit 1')
-      .bind(note.id)
-      .first<{ at: number; hash: string }>()
-    if (last?.hash === note.hash) break
-    if (!stored) await keepBody(env, note.hash, content)
-    stored = true
-    const mine = await env.DB.prepare(
-      `select v.at as at, v.hash as hash, v.held as held,
-              (select max(at) from note_versions where note_id = v.note_id and at < v.at) as before
-         from note_versions v
-        where v.note_id = ? and v.device is ?
-        order by v.at desc limit 1`,
-    )
-      .bind(note.id, device)
-      .first<{ at: number; hash: string; held: number; before: number | null }>()
-    const pictures = picturesOfVersion(content)
-    const at = now()
-    const folds =
-      mine !== null &&
-      !mine.held &&
-      at - mine.at < VERSION_EVERY &&
-      mine.before !== null &&
-      mine.at - mine.before < VERSION_EVERY
-    if (folds) {
-      const to = mine.at === last?.at ? Math.max(at, mine.at) : Math.max(at, (last?.at ?? 0) + 1)
-      const folded = await env.DB.prepare(
-        `update or ignore note_versions set at = ?4, hash = ?5, size = ?6, by = ?7, pictures = ?9
-          where note_id = ?1 and at = ?2 and hash = ?3 and held = 0 and device is ?8`,
-      )
-        .bind(note.id, mine.at, mine.hash, to, note.hash, note.size, person, device, pictures)
-        .run()
-      if (!folded.meta.changes) continue
-      await forgetBodies(env, [mine.hash])
-      return
-    }
-    const kept = await env.DB.prepare(
-      `insert or ignore into note_versions (note_id, at, hash, size, by, device, pictures)
-       values (?, ?, ?, ?, ?, ?, ?)`,
-    )
-      .bind(note.id, Math.max(at, (last?.at ?? 0) + 1), note.hash, note.size, person, device, pictures)
-      .run()
-    if (!kept.meta.changes) continue
-    await keepAtMost(env, note.id)
-    return
-  }
-  if (stored) await forgetBodies(env, [note.hash])
+  person: string,
+  device: string | null,
+): D1PreparedStatement {
+  return env.DB.prepare(
+    `insert into note_versions (note_id, at, hash, size, by, device, pictures)
+     select id, max(?3, coalesce((select max(at) from note_versions where note_id = ?1), 0) + 1), hash, size,
+            ?4, ?5, ?6
+       from notes
+      where id = ?1 and hash = ?2
+        and hash is not (select hash from note_versions where note_id = ?1 order by at desc limit 1)`,
+  ).bind(note.id, note.hash, now(), person, device, picturesOfVersion(content))
+}
+export async function foldVersions(env: Env, noteId: string, device: string | null): Promise<void> {
+  const { results: folded } = await env.DB.prepare(
+    `delete from note_versions
+      where note_id = ?1 and held = 0 and not ${saysNow('note_versions')}
+        and at = (select at from note_versions where note_id = ?1 and device is ?2 order by at desc limit 1 offset 1)
+        and at > (select max(at) from note_versions where note_id = ?1 and device is ?2) - ?3
+        and (select max(before.at) from note_versions before
+              where before.note_id = ?1 and before.at < note_versions.at) > at - ?3
+      returning hash`,
+  )
+    .bind(noteId, device, VERSION_EVERY)
+    .all<{ hash: string }>()
+  if (folded[0]) await forgetBodies(env, [folded[0].hash])
+  else await keepAtMost(env, noteId)
 }
 export async function versionsFit(env: Env, noteId: string, incoming: number): Promise<boolean> {
   const row = await env.DB.prepare(
@@ -137,16 +101,14 @@ export async function versionsFit(env: Env, noteId: string, incoming: number): P
 }
 export async function keepVersionNow(env: Env, noteId: string, content: string, person: string): Promise<void> {
   const hash = await sha256(content)
-  await keepBody(env, hash, content)
-  const newest = await env.DB.prepare('select max(at) as at from note_versions where note_id = ?')
-    .bind(noteId)
-    .first<{ at: number | null }>()
-  await env.DB.prepare(
-    `insert or ignore into note_versions (note_id, at, hash, size, by, held, pictures)
-     values (?, ?, ?, ?, ?, 1, ?)`,
+  await storedFirst(env, hash, content, () =>
+    env.DB.prepare(
+      `insert into note_versions (note_id, at, hash, size, by, held, pictures)
+       select ?1, max(?2, coalesce(max(at), 0) + 1), ?3, ?4, ?5, 1, ?6 from note_versions where note_id = ?1`,
+    )
+      .bind(noteId, now(), hash, byteLength(content), person, picturesOfVersion(content))
+      .run(),
   )
-    .bind(noteId, Math.max(now(), (newest?.at ?? 0) + 1), hash, byteLength(content), person, picturesOfVersion(content))
-    .run()
   await keepAtMost(env, noteId)
 }
 async function keepAtMost(env: Env, noteId: string): Promise<void> {
@@ -167,7 +129,7 @@ async function keepAtMost(env: Env, noteId: string): Promise<void> {
     if (over <= 0) break
     const { results } = await env.DB.prepare(
       `delete from note_versions
-        where note_id = ?1
+        where note_id = ?1 and not ${saysNow('note_versions')}
           and at in (select at from (select at, held, lead(at) over (order by at) as next
                                        from note_versions where note_id = ?1)
                       where next is not null and held <= ?4
@@ -181,15 +143,6 @@ async function keepAtMost(env: Env, noteId: string): Promise<void> {
     freed.push(...results.map((one) => one.hash))
   }
   await forgetBodies(env, freed)
-}
-export async function forgetBodies(env: Env, hashes: Iterable<string>): Promise<number> {
-  let gone = 0
-  for (const hash of new Set(hashes)) {
-    if (await bodyHeld(env, hash)) continue
-    await env.NOTES.delete(versionKey(hash))
-    gone += 1
-  }
-  return gone
 }
 export async function versionsOf(env: Env, noteId: string): Promise<Version[]> {
   const { results } = await env.DB.prepare(
@@ -231,7 +184,7 @@ export async function sweepVersions(env: Env, at: number): Promise<number> {
           join notes n on n.id = v.note_id
           join spaces s on s.id = n.space_id
           left join users u on u.id = s.user_id
-         where v.at < ?1 - ${HORIZON}
+         where v.at < ?1 - ${HORIZON} and not ${saysNow('v')}
          limit ?3
       )
       returning hash`,
@@ -239,14 +192,16 @@ export async function sweepVersions(env: Env, at: number): Promise<number> {
     .bind(at, KEEP_FOR / DAY, AT_ONCE)
     .all<{ hash: string }>()
   for (const row of old.results) freed.add(row.hash)
-  const { results: busy } = await env.DB.prepare('select distinct note_id from note_versions where at < ? limit ?')
+  const { results: busy } = await env.DB.prepare(
+    'select note_id from note_versions where at < ? group by note_id having count(*) > 1 limit ?',
+  )
     .bind(at - DAY, AT_ONCE)
     .all<{ note_id: string }>()
   for (const one of busy) {
     const thinned = await env.DB.prepare(
       `delete from note_versions
         where note_id = ?1 and at < ?2
-          and held = 0
+          and held = 0 and not ${saysNow('note_versions')}
           and at not in (select max(at) from note_versions
                           where note_id = ?1 and at < ?2 and held = 0
                           group by ${SHELF}, cast(at / (${SHELF}) as integer))
@@ -279,7 +234,7 @@ async function capVersions(env: Env): Promise<number> {
            from note_versions v
            join notes n on n.id = v.note_id
            join spaces s on s.id = n.space_id
-          where s.user_id = ?1
+          where s.user_id = ?1 and not ${saysNow('v')}
           order by v.at
           limit ?2`,
       )

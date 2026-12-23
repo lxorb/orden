@@ -49,9 +49,10 @@ import {
   versionKey,
   WRITTEN_HEADER,
 } from '../../../sync-server/src/api'
-import { MAX_NOTE_BYTES, noteBeside, noteKey, saveNote, UNREADABLE } from '../notes'
+import { MAX_NOTE_BYTES, noteBeside, saveNote, UNREADABLE } from '../notes'
 import { revive } from '../sync2/ops'
 import { KEPT } from '../sync2/tree'
+import { noteText } from '../text'
 import { ingested, seedOf, snapshotKey } from './epoch'
 import {
   fileOf,
@@ -631,15 +632,11 @@ export class NoteRoom implements DurableObject {
           await this.startEpoch(held, row, await this.carried(held))
         }
       } else if (!loaded) {
-        const object = await this.env.NOTES.get(noteKey(held.spaceId, held.noteId))
-        const file = object ? await object.text() : ''
+        const file = await this.fileText(held, row)
         await this.state.seed((doc) => fill(held.kind, doc, file))
         if (held.kind === 'words') held.lines = linesOf(file)
-        const level = await this.env.DB.prepare('select version from notes where id = ?')
-          .bind(held.noteId)
-          .first<{ version: number }>()
-        if (level) {
-          held.version = level.version
+        if (row) {
+          held.version = row.version
           held.hash = await sha256(this.written(held))
         }
         await this.ctx.storage.put('note', held)
@@ -670,15 +667,14 @@ export class NoteRoom implements DurableObject {
   }
   private async caughtUp(held: Held): Promise<void> {
     if (held.version === undefined || held.hash === undefined) return
-    const row = await this.env.DB.prepare('select version, path, kind, epoch from notes where id = ? and deleted = 0')
+    const row = await this.env.DB.prepare('select * from notes where id = ? and deleted = 0')
       .bind(held.noteId)
-      .first<{ version: number; path: string; kind: string | null; epoch: number | null }>()
+      .first<Note>()
     if (!row || row.version === held.version) return
     if (noteKind(row) !== held.kind) return
     const mine = this.written(held)
     if ((await sha256(mine)) !== held.hash) return
-    const object = await this.env.NOTES.get(noteKey(held.spaceId, held.noteId))
-    const file = object ? await object.text() : ''
+    const file = await this.fileText(held, row)
     if (!file) return
     if (!readsAs(held.kind, file)) return
     if (file !== mine) {
@@ -886,6 +882,9 @@ export class NoteRoom implements DurableObject {
       .bind(noteId)
       .first<Placed>()
   }
+  private fileText(held: Held, row: Pick<Note, 'hash'> | null): Promise<string> {
+    return noteText(this.env, held.spaceId, { id: held.noteId, hash: row?.hash ?? '' })
+  }
   private async caughtUpWithEpoch(said: number | undefined): Promise<void> {
     const held = this.held
     if (!held || said === undefined || said <= (held.epoch ?? 0)) return
@@ -901,8 +900,7 @@ export class NoteRoom implements DurableObject {
     return fileOf(held.kind, this.state.doc)
   }
   private async startEpoch(held: Held, row: Placed, carried: string | null): Promise<void> {
-    const object = await this.env.NOTES.get(noteKey(held.spaceId, held.noteId))
-    const body = object ? await object.text() : ''
+    const body = await this.fileText(held, row)
     const bodyHash = await sha256(body)
     let epoch = row.epoch
     let base = row.epoch_base ?? bodyHash
@@ -1163,8 +1161,7 @@ export class NoteRoom implements DurableObject {
     return after ? { note: after } : { refused: 'gone' }
   }
   private async keptBeside(file: Note, settling: string, kind: RoomKind) {
-    const object = await this.env.NOTES.get(noteKey(file.space_id, file.id))
-    const wrote = object ? await object.text() : ''
+    const wrote = await noteText(this.env, file.space_id, file)
     if (!wrote || wrote === settling) return
     if (kind === 'words' && inside(wrote, settling)) return
     await noteBeside(this.env, file, wrote)

@@ -831,6 +831,7 @@ sharedWithMe.get('/', async (context) => {
 const MOST_IN_A_TREE = 2000
 interface TreeNote {
   id: string
+  hash: string
   path: string
   updated_at: number
   kind: string | null
@@ -859,7 +860,7 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
   if (!found || found.note.deleted) return context.json({ error: NO_SUCH_NOTE }, 404)
   const root = found.note
   const { results } = await context.env.DB.prepare(
-    `select t.id, t.path, t.updated_at, t.kind, t.meta, t.front, t.front_rev from notes r
+    `select t.id, t.hash, t.path, t.updated_at, t.kind, t.meta, t.front, t.front_rev from notes r
        join notes t on t.space_id = r.space_id and t.deleted = 0 and ${inFolderOf('r', 't')}
       where r.id = ?2 and r.space_id = ?1 and t.id <> ?2
         and (t.kind = 'file' or ${under('?1', '?2', 't.id')}) and not ${keptFrom('t', '?3')}
@@ -879,6 +880,7 @@ sharedWithMe.get('/:noteId/tree', async (context) => {
   const listed: TreeNote[] = [
     {
       id: root.id,
+      hash: root.hash,
       path: root.path,
       updated_at: root.updated_at,
       kind: root.kind ?? null,

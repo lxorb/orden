@@ -22,7 +22,7 @@ import {
   MAX_NOTE_BYTES,
   MOVED,
   NoteTaken,
-  noteKey,
+  noteText,
   UNREADABLE,
   writeWords,
   noteKind,
@@ -181,10 +181,6 @@ function spaceLines(all: readonly Space[]): string[] {
     (count.get(space.name.toLowerCase()) ?? 0) > 1 ? `${space.name} (id ${space.id})` : space.name,
   )
 }
-export async function noteBody(env: Env, spaceId: string, noteId: string): Promise<string> {
-  const object = await env.NOTES.get(noteKey(spaceId, noteId))
-  return object ? object.text() : ''
-}
 export async function askedSpace(env: Env, userId: string, args: Record<string, unknown>): Promise<Space | string> {
   const wanted = text(args, 'space')
   if (!wanted?.trim()) return 'Which space?'
@@ -234,13 +230,13 @@ async function readNote(env: Env, space: Space, args: Record<string, unknown>, s
   if (!path) return 'That is not a note path.'
   if (shut(space.id, path)) return PROTECTED(path)
   const note = await env.DB.prepare(
-    "select id from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
+    "select id, hash from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
   )
     .bind(space.id, path)
-    .first<{ id: string }>()
+    .first<{ id: string; hash: string }>()
   if (!note) return `No note at ${path}.`
   const source = await noteSource(env, space, { id: note.id, path })
-  return marked(source, await noteBody(env, space.id, note.id))
+  return marked(source, await noteText(env, space.id, note))
 }
 async function searchNotes(env: Env, scope: Space[], args: Record<string, unknown>, shut: Shut): Promise<string> {
   const asked = text(args, 'query')
@@ -255,11 +251,11 @@ async function searchNotes(env: Env, scope: Space[], args: Record<string, unknow
   for (const one of scope) {
     if (count >= MOST_MATCHES) break
     const { results } = await env.DB.prepare(
-      `select id, path from notes where space_id = ? and deleted = 0 and kind != 'file'
+      `select id, hash, path from notes where space_id = ? and deleted = 0 and kind != 'file'
         order by path limit ?`,
     )
       .bind(one.id, MOST_NOTES + 1)
-      .all<{ id: string; path: string }>()
+      .all<{ id: string; hash: string; path: string }>()
     if (results.length > MOST_NOTES) unread = true
     for (const row of results.slice(0, MOST_NOTES)) {
       if (count >= MOST_MATCHES) break
@@ -269,7 +265,7 @@ async function searchNotes(env: Env, scope: Space[], args: Record<string, unknow
         break
       }
       read++
-      const body = await noteBody(env, one.id, row.id)
+      const body = await noteText(env, one.id, row)
       const line = body.split('\n').find((entry) => entry.toLowerCase().includes(needle))
       if (!line) continue
       count++
@@ -337,11 +333,11 @@ async function listBacklinks(env: Env, space: Space, args: Record<string, unknow
   const path = readablePath(text(args, 'path') ?? '')
   if (!path) return 'That is not a note path.'
   const { results } = await env.DB.prepare(
-    `select id, path from notes where space_id = ? and deleted = 0 and kind != 'file'
+    `select id, hash, path from notes where space_id = ? and deleted = 0 and kind != 'file'
         order by path limit ?`,
   )
     .bind(space.id, MOST_NOTES + 1)
-    .all<{ id: string; path: string }>()
+    .all<{ id: string; hash: string; path: string }>()
   const stopped = results.length > MOST_NOTES ? [stoppedAt(MOST_NOTES)] : []
   results.splice(MOST_NOTES)
   const wanted = comparable(path)
@@ -349,7 +345,7 @@ async function listBacklinks(env: Env, space: Space, args: Record<string, unknow
   const found: string[] = []
   for (const row of results) {
     if (found.length >= MOST_MATCHES || row.path === path || shut(space.id, row.path)) continue
-    const body = await noteBody(env, space.id, row.id)
+    const body = await noteText(env, space.id, row)
     for (const link of findLinks(body)) {
       const reached =
         link.kind === 'markdown'
@@ -368,11 +364,11 @@ export const HIDDEN = (path: string): string =>
   `${path} is hidden: Orden does not write notes whose names or folders start with a dot.`
 async function noteNow(env: Env, space: Space, path: string): Promise<string> {
   const row = await env.DB.prepare(
-    "select id from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
+    "select id, hash from notes where space_id = ? and path = ? and deleted = 0 and kind != 'file'",
   )
     .bind(space.id, path)
-    .first<{ id: string }>()
-  return row ? noteBody(env, space.id, row.id) : ''
+    .first<{ id: string; hash: string }>()
+  return row ? noteText(env, space.id, row) : ''
 }
 async function writeNote(
   env: Env,
@@ -458,7 +454,7 @@ async function addPicture(
   )
     .bind(space.id, path)
     .first<Note>()
-  const body = read ? await noteBody(env, space.id, read.id) : ''
+  const body = read ? await noteText(env, space.id, read) : ''
   const checked = pictureAt(body, args.at, '![]()')
   if (typeof checked === 'string') return checked
   const address = await pictureKept(env, space.id, maker, data)

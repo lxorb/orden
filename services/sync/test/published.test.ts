@@ -3,7 +3,6 @@ import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { previewPublished, servePublished } from '../src/sync-server-blog/src/api'
 import { PAGE_CSS_PATH } from '../src/sync-server-blog/src/style'
-import { noteKey } from '../src/sync-server-engine/src/api'
 import { call, file, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
@@ -41,7 +40,8 @@ describe('a published note', () => {
     expect(page.text).toContain('<strong>day</strong>')
     expect(page.text).toMatch(/<h1[^>]*>Trip to Lisbon<\/h1><p class="by">by Ada Lovelace<\/p>/)
     expect(page.text).toContain(`href="/p/_${PAGE_CSS_PATH}"`)
-    await env.NOTES.put(noteKey(space, note), '# Trip to Lisbon\n\nSecond day.\n')
+    const content = '# Trip to Lisbon\n\nSecond day.\n'
+    expect((await call(env, `/v1/notes/${note}`, { method: 'PUT', token, body: { content } })).status).toBe(200)
     expect((await open('/p/trip-to-lisbon-k3f9q2')).text).toContain('Second day.')
   })
   test('without the name when the owner hides it', async () => {

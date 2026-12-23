@@ -184,6 +184,7 @@ export class Tree {
   moves: Moved[] = []
   gone: string[] = []
   maker: string | null = null
+  readonly after: D1PreparedStatement[] = []
   constructor(
     readonly spaceId: string,
     readonly next: number,
@@ -510,7 +511,7 @@ export class Tree {
           .bind(space, at, JSON.stringify(piece)),
       )
     }
-    return out
+    return [...out, ...this.after]
   }
 }
 function markEpochs(db: D1Database, space: string): D1PreparedStatement {

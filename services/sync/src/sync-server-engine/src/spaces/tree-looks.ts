@@ -1,13 +1,14 @@
 import { metaFromText } from '@orden/sync-core'
 import { saysNothing } from '@orden/scan/note'
 import { type Env, FRONT_REV, readFront, writeFront } from '../../../sync-server/src/api'
-import { noteKey } from '../notes'
+import { noteText } from '../text'
 import { readIcons, readTints } from './columns'
 
 const MARKDOWN = /\.(md|markdown|mdown|mkd)$/i
 const MOST_READ = 100
 export interface Looked {
   id: string
+  hash: string
   path: string
   meta: string | null
   front: string | null
@@ -30,10 +31,7 @@ async function fronts(env: Env, space: string, rows: readonly Looked[]): Promise
     .filter((one) => MARKDOWN.test(one.path) && (one.front === null || (one.front_rev ?? 0) < FRONT_REV))
     .slice(0, MOST_READ)
   const read = await Promise.all(
-    stale.map(async (one) => {
-      const object = await env.NOTES.get(noteKey(space, one.id)).catch(() => null)
-      return [one.id, writeFront(object ? await object.text() : '')] as const
-    }),
+    stale.map(async (one) => [one.id, writeFront(await noteText(env, space, one).catch(() => ''))] as const),
   )
   return new Map(read)
 }

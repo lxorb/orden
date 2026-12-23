@@ -213,12 +213,17 @@ export async function createByPath(
   device: string | undefined,
   path: string,
   content: Content,
-  meta?: ItemMeta,
-  maker: string | null = null,
+  meta: ItemMeta | undefined,
+  maker: string | null,
+  versionOfMade: (id: string) => D1PreparedStatement,
 ): Promise<{ made: string } | { taken: string }> {
   const { reach, work } = creatingAt(path, device, content, meta)
-  const { value } = await changeTree(env, spaceId, device, (tree) => work(tree), [], reach, maker)
-  return value
+  const make = (tree: Tree) => {
+    const placed = work(tree)
+    if ('made' in placed) tree.after.push(versionOfMade(placed.made))
+    return placed
+  }
+  return (await changeTree(env, spaceId, device, make, [], reach, maker)).value
 }
 export async function moveByPath(
   env: Env,

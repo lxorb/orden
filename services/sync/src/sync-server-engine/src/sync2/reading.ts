@@ -3,7 +3,7 @@ import type { SearchNote } from '@orden/scan/search/match'
 import { walkSearch } from '@orden/scan/search/walk'
 import type { FoundHit, FoundLoose, IndexItem, SearchAnswer, SearchRequest } from '@orden/scan/wire'
 import { type Env, keptFrom, sha256 } from '../../../sync-server/src/api'
-import { noteKey } from '../notes'
+import { noteText } from '../text'
 
 const MOST_READ = 8 * 1024 * 1024
 const SEARCH_PAGE = 200
@@ -28,15 +28,10 @@ async function wordsOf(
   let through = 0
   while (through < rows.length && read < most) {
     const some = rows.slice(through, through + AT_ONCE)
-    const texts = await Promise.all(
-      some.map(async (row) => {
-        const object = await env.NOTES.get(noteKey(spaceId, row.id))
-        return object ? await object.text() : null
-      }),
-    )
+    const texts = await Promise.all(some.map((row) => noteText(env, spaceId, row)))
     for (const [index, row] of some.entries()) {
-      const text = texts[index] ?? null
-      if (text === null || (await sha256(text)) !== row.hash) continue
+      const text = texts[index] ?? ''
+      if ((await sha256(text)) !== row.hash) continue
       words.push({ row, text })
       read += text.length
     }

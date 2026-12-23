@@ -12,8 +12,8 @@ import {
   type Reached,
   sha256,
 } from '../../../sync-server/src/api'
-import { noteKey } from '../notes'
 import { ingestInto } from '../rooms'
+import { noteText } from '../text'
 import { applyOps } from './ops'
 import { DOCUMENT_KINDS } from './tree'
 
@@ -152,10 +152,6 @@ function copiesIn(
   }
   return out.sort((a, b) => a.drop.seq - b.drop.seq)
 }
-async function bodyOf(env: Env, spaceId: string, id: string): Promise<string> {
-  const object = await env.NOTES.get(noteKey(spaceId, id))
-  return object ? await object.text() : ''
-}
 async function noteRow(env: Env, id: string): Promise<Note | null> {
   return await env.DB.prepare('select * from notes where id = ?').bind(id).first<Note>()
 }
@@ -202,9 +198,9 @@ class Mender {
   private async notes(keep: Item, drop: Item, at: number): Promise<boolean> {
     if (drop.hash === keep.hash) return true
     if (!DOCUMENT_KINDS.has(drop.kind)) return false
-    const dropped = await bodyOf(this.env, this.spaceId, drop.id)
+    const dropped = await noteText(this.env, this.spaceId, drop)
     if (!dropped) return true
-    const kept = await bodyOf(this.env, this.spaceId, keep.id)
+    const kept = await noteText(this.env, this.spaceId, keep)
     if (dropped === kept) return true
     const edited = !kept || (drop.updated_at > at + EDITED_AFTER && drop.updated_at > keep.updated_at)
     if (!edited) {

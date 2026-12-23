@@ -84,9 +84,12 @@ describe('the index', () => {
       ]),
     )
   })
-  test("words that are not the row's - a save halfway - are left out, to be asked again", async () => {
+  test("words that are not the row's are never read as it: the row's are, or it is left out, to be asked again", async () => {
     const id = await made('Halfway.md', '# Before\n')
     await env.NOTES.put(`spaces/${space}/${id}`, '# After\n')
+    const [read] = indexAnswerOf((await index([id])).json) ?? []
+    expect(read).toMatchObject({ id, scan: { headings: ['Before'] } })
+    env.db.prepare("update notes set hash = 'nowhere' where id = ?").run(id)
     expect(indexAnswerOf((await index([id])).json)).toEqual([])
   })
   test('refuses what is not a request, and more than a batch', async () => {

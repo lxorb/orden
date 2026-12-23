@@ -24,7 +24,8 @@ import {
   type Variables,
 } from '../../sync-server/src/api'
 import { wordsLeftover } from './leftovers'
-import { noteKey, presentNote, restoreNote, takeSeq } from './notes'
+import { presentNote, restoreNote, takeSeq } from './notes'
+import { noteKey, noteText } from './text'
 import { eraseRooms } from './rooms'
 import { snapshotKey } from './rooms/epoch'
 import { deviceOf } from './sync2/device'
@@ -184,9 +185,8 @@ async function usedBy(env: Env, note: Pick<Note, 'id' | 'space_id'>): Promise<Se
     .all<{ hash: string }>()
   for (const one of results) used.add(one.hash)
   if (row.kind !== 'file' && row.size > 0 && row.front_rev < FRONT_REV) {
-    const object = await env.NOTES.get(noteKey(note.space_id, note.id))
-    const live = await htmlIsLive(env, note.space_id)
-    for (const hash of picturesOf(object ? await object.text() : '', live)) used.add(hash)
+    const words = await noteText(env, note.space_id, { id: note.id, hash: row.hash })
+    for (const hash of picturesOf(words, await htmlIsLive(env, note.space_id))) used.add(hash)
   }
   return used
 }

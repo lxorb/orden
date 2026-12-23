@@ -5,12 +5,12 @@ import {
   fits,
   followOnlyNote,
   forgetWords,
+  foldVersions,
   FRONT_REV,
   hooks,
   hashNamed,
   keepPictures,
   pokeNow,
-  keepVersion,
   laterOf,
   madeByAnother,
   makerOf,
@@ -31,8 +31,10 @@ import {
   saidAs,
   saidOnce,
   sha256,
+  storedFirst,
   type Variables,
   versionAt,
+  versionOf,
   versionsOf,
   webNoteIn,
   whoIs,
@@ -50,6 +52,7 @@ import { noteKind, readsAs } from './rooms/kind'
 import { deviceOf } from './sync2/device'
 import { createByPath, deleteById, moveByPath, revive } from './sync2/ops'
 import { DOCUMENT_KINDS, kindOfName } from './sync2/tree'
+import { copyText, noteText } from './text'
 
 const TOO_LARGE = 'that note is too large'
 export const MAX_NOTE_BYTES = 4 * 1024 * 1024
@@ -68,9 +71,6 @@ export function readablePath(input: string): string | null {
 export function cleanPath(input: string): string | null {
   const path = readablePath(input)
   return path?.split('/').every(isName) ? path : null
-}
-export function noteKey(spaceId: string, noteId: string): string {
-  return `spaces/${spaceId}/${noteId}`
 }
 export const TAKEN_SEQ = '(select next - 1 from space_cursor where space_id = ?1)'
 export function placedOn(words: string): string {
@@ -93,11 +93,13 @@ export async function atNextSeq(
   env: Env,
   spaceId: string,
   write: D1PreparedStatement,
+  after: readonly D1PreparedStatement[] = [],
 ): Promise<{ seq: number; changes: number }> {
   const [, written, taken] = await env.DB.batch([
     takeSeq(env, spaceId),
     write,
     env.DB.prepare('select next - 1 as seq from space_cursor where space_id = ?1').bind(spaceId),
+    ...after,
   ])
   const seq = (taken?.results[0] as { seq?: number } | undefined)?.seq ?? 1
   return { seq, changes: written?.meta.changes ?? 0 }
@@ -132,35 +134,34 @@ export async function addNote(
     meta: metaText(meta),
     made_by: maker,
   }
-  note.seq = (
-    await atNextSeq(
-      env,
-      spaceId,
-      env.DB.prepare(
-        `insert into notes (id, space_id, path, seq, version, updated_at, deleted, size, hash, front,
-                            front_rev, meta, made_by)
-         values (?2, ?1, ?3, ${TAKEN_SEQ}, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11)`,
-      ).bind(
-        note.space_id,
-        note.id,
-        note.path,
-        note.version,
-        note.updated_at,
-        note.size,
-        note.hash,
-        note.front,
-        FRONT_REV,
-        note.meta,
-        maker,
-      ),
-    )
-  ).seq
-  await env.NOTES.put(noteKey(spaceId, note.id), content)
-  await keepBeside(env, note, content, by, { vouches: vouch, writers: maker ? [maker] : [] })
+  const insert = env.DB.prepare(
+    `insert into notes (id, space_id, path, seq, version, updated_at, deleted, size, hash, front,
+                        front_rev, meta, made_by)
+     values (?2, ?1, ?3, ${TAKEN_SEQ}, ?4, ?5, 0, ?6, ?7, ?8, ?9, ?10, ?11)`,
+  ).bind(
+    note.space_id,
+    note.id,
+    note.path,
+    note.version,
+    note.updated_at,
+    note.size,
+    note.hash,
+    note.front,
+    FRONT_REV,
+    note.meta,
+    maker,
+  )
+  const made = await storedFirst(env, note.hash, content, () =>
+    atNextSeq(env, spaceId, insert, [versionOf(env, note, content, by, null)]),
+  )
+  if (made) note.seq = made.seq
+  await keepBeside(env, note, content, { vouches: vouch, writers: maker ? [maker] : [] })
   return note
 }
-async function keepBeside(env: Env, note: Note, content: string, by: string, saving: Saving): Promise<void> {
-  await keepVersion(env, note, content, by, saving.docBy ?? saving.versionBy ?? null).catch(() => undefined)
+const versionDevice = (saving: Saving): string | null => saving.docBy ?? saving.versionBy ?? null
+async function keepBeside(env: Env, note: Note, content: string, saving: Saving): Promise<void> {
+  await copyText(env, note, content)
+  await foldVersions(env, note.id, versionDevice(saving)).catch(() => undefined)
   await keepAssets(env, note, content, saving.vouches, saving.unvouched, saving.writers)
   await hooks()
     .chats.linkPointer(env, note, content)
@@ -179,26 +180,23 @@ async function placeNote(
 ): Promise<Note> {
   const hash = await sha256(content)
   const document = DOCUMENT_KINDS.has(kindOfName(path))
-  const placed = await createByPath(
-    env,
-    spaceId,
-    device,
-    path,
-    {
-      hash,
-      size: byteLength(content),
-      front: writeFront(content),
-      epoch: document ? 1 : 0,
-      epochBase: document ? hash : null,
-    },
-    meta,
-    maker,
-  )
-  if ('taken' in placed) throw new NoteTaken(placed.taken)
-  const note = await env.DB.prepare('select * from notes where id = ?').bind(placed.made).first<Note>()
+  const placing = {
+    hash,
+    size: byteLength(content),
+    front: writeFront(content),
+    epoch: document ? 1 : 0,
+    epochBase: document ? hash : null,
+  }
+  const made = await storedFirst(env, hash, content, async () => {
+    const placed = await createByPath(env, spaceId, device, path, placing, meta, maker, (id) =>
+      versionOf(env, { id, hash }, content, by, null),
+    )
+    if ('taken' in placed) throw new NoteTaken(placed.taken)
+    return placed.made
+  })
+  const note = made && (await noteById(env, made))
   if (!note) throw new Error('a note made in the tree is not there')
-  await env.NOTES.put(noteKey(spaceId, note.id), content)
-  await keepBeside(env, note, content, by, { vouches: vouch, writers: maker ? [maker] : [] })
+  await keepBeside(env, note, content, { vouches: vouch, writers: maker ? [maker] : [] })
   return note
 }
 export class NoteTaken extends Error {
@@ -217,8 +215,7 @@ export async function noteBeside(env: Env, note: Note, content: string, by = '')
     .bind(note.space_id, hash, note.id)
     .first<Note>()
   if (kept) {
-    const key = noteKey(kept.space_id, kept.id)
-    if (!(await env.NOTES.head(key))) await env.NOTES.put(key, content)
+    if ((await noteText(env, kept.space_id, kept)) !== content) await copyText(env, kept, content)
     return kept
   }
   const parts = note.path.split('/')
@@ -269,45 +266,45 @@ export async function saveNote(
     doc_by: words ? (saving.docBy ?? null) : (note.doc_by ?? null),
     updated_by: saving.docBy ?? null,
   }
-  const written = await atNextSeq(
-    env,
+  const update = env.DB.prepare(
+    `update notes set path = ?2, seq = ${TAKEN_SEQ}, version = ?3, updated_at = ?4,
+                      deleted = ${saving.staysDeleted ? 'deleted' : '0'},
+                      size = ?5, hash = ?6, front = ?7, front_rev = ?8,
+                      doc_seq = case when ?9 then ${TAKEN_SEQ} else ?10 end, doc_by = ?11,
+                      updated_by = ?12, ${changesBy('?12')},
+                      ${PLACED_ON_WORDS}
+      where id = ?13 and version = ?14 and epoch = ?15`,
+  ).bind(
     note.space_id,
-    env.DB.prepare(
-      `update notes set path = ?2, seq = ${TAKEN_SEQ}, version = ?3, updated_at = ?4,
-                        deleted = ${saving.staysDeleted ? 'deleted' : '0'},
-                        size = ?5, hash = ?6, front = ?7, front_rev = ?8,
-                        doc_seq = case when ?9 then ${TAKEN_SEQ} else ?10 end, doc_by = ?11,
-                        updated_by = ?12, ${changesBy('?12')},
-                        ${PLACED_ON_WORDS}
-        where id = ?13 and version = ?14 and epoch = ?15`,
-    ).bind(
-      note.space_id,
-      updated.path,
-      updated.version,
-      updated.updated_at,
-      updated.size,
-      updated.hash,
-      updated.front,
-      FRONT_REV,
-      words ? 1 : 0,
-      note.doc_seq ?? null,
-      updated.doc_by ?? null,
-      updated.updated_by ?? null,
-      note.id,
-      note.version,
-      saving.epoch ?? note.epoch ?? 0,
-    ),
+    updated.path,
+    updated.version,
+    updated.updated_at,
+    updated.size,
+    updated.hash,
+    updated.front,
+    FRONT_REV,
+    words ? 1 : 0,
+    note.doc_seq ?? null,
+    updated.doc_by ?? null,
+    updated.updated_by ?? null,
+    note.id,
+    note.version,
+    saving.epoch ?? note.epoch ?? 0,
   )
-  if (!written.changes) return null
+  const written = await storedFirst(env, updated.hash, content, async () => {
+    const version = versionOf(env, updated, content, by, versionDevice(saving))
+    const done = await atNextSeq(env, note.space_id, update, [version])
+    return done.changes ? done : null
+  })
+  if (!written) return null
   updated.seq = written.seq
   if (words) updated.doc_seq = written.seq
-  await env.NOTES.put(noteKey(note.space_id, note.id), content)
   await followOnlyNote(env, note.space_id, [{ from: note.path, to: path }], []).catch(() => undefined)
   if (note.path !== path) await sharedTreeMoved(env, note.space_id).catch(() => undefined)
   await forgetWords(env, note.id)
     .run()
     .catch(() => undefined)
-  await keepBeside(env, updated, content, by, saving)
+  await keepBeside(env, updated, content, saving)
   return updated
 }
 export function presentNote(note: Note) {
@@ -389,12 +386,11 @@ notes.post('/spaces/:spaceId/notes', atLeast('write', 'spaceId'), async (context
   return context.json({ note: presentNote(note) }, 201)
 })
 async function alreadyThere(context: Context<{ Bindings: Env; Variables: Variables }>, note: Note): Promise<Response> {
-  const object = await context.env.NOTES.get(noteKey(note.space_id, note.id))
   return context.json(
     {
       error: 'a note already lives there',
       note: presentNote(note),
-      content: object ? await object.text() : '',
+      content: await noteText(context.env, note.space_id, note),
     },
     409,
   )
@@ -419,8 +415,7 @@ notes.get('/notes/:id', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
   if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)
   const { note } = found
-  const object = await context.env.NOTES.get(noteKey(note.space_id, note.id))
-  return context.json({ note: presentNote(note), content: object ? await object.text() : '' })
+  return context.json({ note: presentNote(note), content: await noteText(context.env, note.space_id, note) })
 })
 notes.get('/notes/:id/versions', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
@@ -544,8 +539,7 @@ notes.put('/notes/:id', async (context) => {
       return await conflict(context, note.id)
     }
     if (!readsAs('plane', content)) return context.json({ error: NOT_A_CANVAS }, 422)
-    const object = await context.env.NOTES.get(noteKey(note.space_id, note.id))
-    content = mergeCanvasFiles(content, object ? await object.text() : '')
+    content = mergeCanvasFiles(content, await noteText(context.env, note.space_id, note))
     if (byteLength(content) > MAX_NOTE_BYTES) {
       return context.json({ error: TOO_LARGE }, 413)
     }
@@ -588,13 +582,12 @@ notes.put('/notes/:id', async (context) => {
   return context.json({ note: presentNote(saved) })
 })
 async function conflict(context: Context<{ Bindings: Env; Variables: Variables }>, noteId: string): Promise<Response> {
-  const held = await context.env.DB.prepare('select * from notes where id = ?').bind(noteId).first<Note>()
-  const object = held ? await context.env.NOTES.get(noteKey(held.space_id, held.id)) : null
+  const held = await noteById(context.env, noteId)
   return context.json(
     {
       error: 'this note changed elsewhere',
       ...(held ? { note: presentNote(held) } : {}),
-      content: object ? await object.text() : '',
+      content: held ? await noteText(context.env, held.space_id, held) : '',
     },
     409,
   )

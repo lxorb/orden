@@ -8,6 +8,9 @@ const READS = /^\s*(select|with|pragma)\b/i
 const WRITES = /\b(insert|update|delete|replace|create|drop|alter)\b/i
 const ANSWERS = new Set<PropertyKey>(['first', 'all', 'raw', 'run'])
 const unwrapped = new WeakMap<object, D1PreparedStatement>()
+export function wait(ms: number): Promise<void> {
+  return new Promise((settle) => setTimeout(settle, ms))
+}
 function said(error: unknown): string {
   if (!(error instanceof Error)) return String(error)
   return error.cause instanceof Error ? `${error.message} ${error.cause.message}` : error.message
@@ -23,7 +26,7 @@ async function steadily<T>(work: () => Promise<T>, reads: boolean): Promise<T> {
     } catch (error) {
       const pause = PAUSES[at]
       if (pause === undefined || !tryAgain(error, reads)) throw error
-      await new Promise((settle) => setTimeout(settle, pause * (1 + Math.random())))
+      await wait(pause * (1 + Math.random()))
     }
   }
 }

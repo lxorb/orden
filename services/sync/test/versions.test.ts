@@ -1,16 +1,8 @@
 import { beforeEach, afterEach, describe, expect, test, vi } from 'vitest'
 import { call, signIn, type TestEnv, testEnv } from './harness'
-import {
-  deviceIn,
-  keepVersion,
-  KEEP_FOR,
-  MOST_KEPT,
-  MOST_VERSION_BYTES,
-  sweepVersions,
-  versionKey,
-} from '../src/sync-server/src/versions'
+import { deviceIn, KEEP_FOR, MOST_KEPT, MOST_VERSION_BYTES, sweepVersions } from '../src/sync-server/src/versions'
 import { MOST_BOUND } from '../src/sync-server/src/bound'
-import { sha256 } from '../src/sync-server/src/crypto'
+import { sha256, versionKey } from '../src/sync-server/src/api'
 
 interface VersionView {
   versions?: { at: number; size: number; by: string; hash?: string }[]
@@ -30,6 +22,15 @@ function agedBy(env: TestEnv, ms: number): void {
 }
 function rows(env: TestEnv, noteId: string): { at: number; hash: string; by: string }[] {
   return env.db.prepare('select at, hash, by from note_versions where note_id = ? order by at').all(noteId) as never
+}
+async function writtenTwice(env: TestEnv, token: string, space: string): Promise<string> {
+  const wrote = await call<VersionView>(env, `/v1/spaces/${space}/notes`, {
+    token,
+    body: { path: 'plan.md', content: 'first' },
+  })
+  const note = wrote.json.note?.id ?? ''
+  await call(env, `/v1/notes/${note}`, { method: 'PUT', token, body: { content: 'second', baseVersion: 1 } })
+  return note
 }
 describe('the account keeps what a note said', () => {
   let env: TestEnv
@@ -95,25 +96,6 @@ describe('the account keeps what a note said', () => {
     expect(env.keys()).toContain(versionKey(await sha256('# Three')))
     expect(env.keys()).not.toContain(versionKey(await sha256('# Two')))
   })
-  test('and the newest is the last save, also when another save folds into it at once', async () => {
-    await call(env, `/v1/notes/${note}`, {
-      method: 'PUT',
-      token,
-      body: { content: '# Two', baseVersion: 1 },
-    })
-    const two = await sha256('# Two')
-    env.justBefore(/^update note_versions set at/, () => {
-      env.db
-        .prepare("update note_versions set at = at + 1, hash = 'other' where note_id = ? and hash = ?")
-        .run(note, two)
-    })
-    await call(env, `/v1/notes/${note}`, {
-      method: 'PUT',
-      token,
-      body: { content: '# Three', baseVersion: 2 },
-    })
-    expect(rows(env, note).map((one) => one.hash)).toEqual([await sha256('# One'), await sha256('# Three')])
-  })
   test('but not into the words of another device', async () => {
     const bob = await signIn(env, 'a@b.dev')
     for (const [content, baseVersion, device, who] of [
@@ -150,27 +132,28 @@ describe('the account keeps what a note said', () => {
     }
     expect(rows(env, note).map((one) => one.hash)).toContain(await sha256('# Bob words'))
   })
-  test('and a fold onto a moment another version took meanwhile keeps the save', async () => {
+  test('and no fold takes the words the note says, whatever version lands after them', async () => {
     await call(env, `/v1/notes/${note}`, {
       method: 'PUT',
       token,
       body: { content: '# Two', baseVersion: 1 },
     })
-    const at = Date.now() + 60 * 1000
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(at)
-    env.justBefore(/^update or ignore note_versions set at|^update note_versions set at/, () => {
-      env.db.prepare("insert into note_versions (note_id, at, hash, size, by) values (?, ?, 'x', 1, '')").run(note, at)
+    const three = await sha256('# Three')
+    env.justBefore(/^delete from note_versions/, () => {
+      env.db
+        .prepare(
+          `insert into note_versions (note_id, at, hash, size, device)
+           select note_id, at + 1000, 'late', 1, device from note_versions where hash = ?`,
+        )
+        .run(three)
     })
-    try {
-      await call(env, `/v1/notes/${note}`, {
-        method: 'PUT',
-        token,
-        body: { content: '# Three', baseVersion: 2 },
-      })
-    } finally {
-      clock.mockRestore()
-    }
-    expect(rows(env, note).at(-1)?.hash).toBe(await sha256('# Three'))
+    await call(env, `/v1/notes/${note}`, {
+      method: 'PUT',
+      token,
+      body: { content: '# Three', baseVersion: 2 },
+    })
+    expect(rows(env, note).map((one) => one.hash)).toContain(three)
+    expect(env.keys()).toContain(versionKey(three))
   })
   test('but not the same words twice', async () => {
     agedBy(env, 6 * 60 * 1000)
@@ -297,9 +280,12 @@ describe('a note many write in at once', () => {
   let env: TestEnv
   let note: string
   let clock: number
+  let token: string
+  let other: string
   beforeEach(async () => {
     env = testEnv()
-    const token = await signIn(env, 'a@b.dev')
+    token = await signIn(env, 'a@b.dev')
+    other = await signIn(env, 'a@b.dev')
     const made = await call<VersionView>(env, '/v1/spaces', { token, body: { name: 'Work' } })
     const wrote = await call<VersionView>(env, `/v1/spaces/${made.json.space?.id ?? ''}/notes`, {
       token,
@@ -314,32 +300,22 @@ describe('a note many write in at once', () => {
     vi.restoreAllMocks()
     env.close()
   })
-  async function saves(count: number, every: number, devices: readonly (string | null)[]) {
+  async function saves(count: number, every: number, writers: readonly string[]) {
     for (let at = 0; at < count; at++) {
       clock += every
-      const content = `words ${at}`
-      const hash = await sha256(content)
-      await keepVersion(
-        env,
-        { id: note, hash, size: content.length },
-        content,
-        '',
-        devices[at % devices.length] ?? null,
-      )
+      const writer = writers[at % writers.length] ?? ''
+      const body = { content: `words ${at}` }
+      const saved = await call(env, `/v1/notes/${note}`, { method: 'PUT', token: writer, body })
+      expect(saved.status).toBe(200)
     }
   }
-  test('keeps a bounded number of versions of two people typing together', async () => {
-    await saves(1034, 1200, ['dev-owner', 'dev-bob'])
+  test('keeps a bounded number of versions of two devices typing together', async () => {
+    await saves(1034, 1200, [token, other])
     const held = rows(env, note)
     expect(held.length).toBeLessThan(40)
     expect(held[0]?.hash).toBe(await sha256('the agenda'))
     expect(held.at(-1)?.hash).toBe(await sha256('words 1033'))
   }, 60000)
-  test('and of a writer that names no device', async () => {
-    await saves(50, 1200, [null])
-    expect(rows(env, note).length).toBeLessThan(4)
-    expect(rows(env, note).at(-1)?.hash).toBe(await sha256('words 49'))
-  })
   test('and over the ceiling, gives up the crowded recent ones before the old and the held', async () => {
     const insert = env.db.prepare(
       "insert into note_versions (note_id, at, hash, size, by, held) values (?, ?, ?, 5, '', ?)",
@@ -347,7 +323,7 @@ describe('a note many write in at once', () => {
     const week = 7 * 24 * 60 * 60 * 1000
     for (let at = 1; at <= 50; at++) insert.run(note, clock - at * week, `week-${at}`, at === 30 ? 1 : 0)
     for (let at = 0; at < MOST_KEPT; at++) insert.run(note, clock - 60 * 60 * 1000 + at, `crowd-${at}`, 0)
-    await saves(1, 1200, ['dev-owner'])
+    await saves(1, 1200, [token])
     const hashes = rows(env, note).map((one) => one.hash)
     expect(hashes.length).toBeLessThanOrEqual(MOST_KEPT)
     for (let at = 1; at <= 50; at++) expect(hashes).toContain(`week-${at}`)
@@ -364,24 +340,21 @@ describe('the sweep', () => {
     token = await signIn(env, 'a@b.dev')
     const made = await call<VersionView>(env, '/v1/spaces', { token, body: { name: 'Work' } })
     const space = made.json.space?.id ?? ''
-    const wrote = await call<VersionView>(env, `/v1/spaces/${space}/notes`, {
-      token,
-      body: { path: 'plan.md', content: 'first' },
-    })
-    note = wrote.json.note?.id ?? ''
+    note = await writtenTwice(env, token, space)
   })
   afterEach(() => env.close())
-  test('takes a version older than the month, and its body with it', async () => {
+  test('takes a version older than the month, and its body with it, and never the words the note says now', async () => {
     agedBy(env, KEEP_FOR + 1000)
-    const held = rows(env, note)[0]?.hash ?? ''
-    expect(env.keys()).toContain(versionKey(held))
+    const [first, second] = [await sha256('first'), await sha256('second')]
+    expect(env.keys()).toEqual(expect.arrayContaining([versionKey(first), versionKey(second)]))
     await sweepVersions(env, Date.now())
-    expect(rows(env, note)).toHaveLength(0)
-    expect(env.keys()).not.toContain(versionKey(held))
+    expect(rows(env, note).map((one) => one.hash)).toEqual([second])
+    expect(env.keys()).not.toContain(versionKey(first))
+    expect(env.keys()).toContain(versionKey(second))
   })
   test('keeps a version inside the month', async () => {
     await sweepVersions(env, Date.now())
-    expect(rows(env, note)).toHaveLength(1)
+    expect(rows(env, note)).toHaveLength(2)
   })
   test('leaves a body another note still says', async () => {
     const made = await call<VersionView>(env, '/v1/spaces', { token, body: { name: 'Other' } })
@@ -485,29 +458,26 @@ describe('how long an account keeps its history', () => {
     token = await signIn(env, 'a@b.dev')
     const made = await call<VersionView>(env, '/v1/spaces', { token, body: { name: 'Work' } })
     const space = made.json.space?.id ?? ''
-    const wrote = await call<VersionView>(env, `/v1/spaces/${space}/notes`, {
-      token,
-      body: { path: 'plan.md', content: 'first' },
-    })
-    note = wrote.json.note?.id ?? ''
+    note = await writtenTwice(env, token, space)
   })
   afterEach(() => env.close())
   test('is a month for an account that has never said', async () => {
     agedBy(env, KEEP_FOR + 1000)
     await sweepVersions(env, Date.now())
-    expect(rows(env, note)).toHaveLength(0)
+    expect(rows(env, note)).toHaveLength(1)
   })
   test('and a year for one that asked for a year', async () => {
     env.db.exec(`update users set settings = '{"keepVersions":365}'`)
     agedBy(env, KEEP_FOR + 1000)
+    env.db.prepare('update note_versions set at = at - 172800000 where hash = ?').run(await sha256('first'))
     await sweepVersions(env, Date.now())
-    expect(rows(env, note)).toHaveLength(1)
+    expect(rows(env, note)).toHaveLength(2)
   })
   test('and a year is still not for ever', async () => {
     env.db.exec(`update users set settings = '{"keepVersions":365}'`)
     agedBy(env, 400 * 24 * 60 * 60 * 1000)
     await sweepVersions(env, Date.now())
-    expect(rows(env, note)).toHaveLength(0)
+    expect(rows(env, note)).toHaveLength(1)
   })
   test('a setting nobody offered is not a horizon', async () => {
     const refused = await call(env, '/v1/settings', {

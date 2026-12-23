@@ -236,7 +236,7 @@ describe('a room erased while its object lives', () => {
     expect(erased.status).toBe(204)
     expect(first.socket.closed).toBe(true)
     await env.NOTES.delete(`spaces/${space}/${id}`)
-    env.db.prepare("update notes set epoch = 0, epoch_base = '' where id = ?").run(id)
+    env.db.prepare("update notes set epoch = 0, epoch_base = '', hash = '', size = 0 where id = ?").run(id)
     const next = await enter()
     expect(next.socket.closed).toBe(false)
     expect(next.words()).toBe('')
@@ -873,7 +873,7 @@ describe('what a purge stops paying for', () => {
     const real = bucket.get.bind(bucket)
     let gets = 0
     bucket.get = (...asked: unknown[]) => {
-      gets += 1
+      if (String(asked[0]).startsWith('spaces/')) gets += 1
       return real(...asked)
     }
     expect((await call(env, `/v1/trash/notes/${id}`, { method: 'DELETE', token })).status).toBe(200)

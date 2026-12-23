@@ -14,6 +14,7 @@ export {
   textAtMost,
 } from './body'
 export { cachedValue, cacheRow } from './cached'
+export { forgetBodies, storedFirst, versionKey } from './bodies'
 export { among, chunks, places } from './bound'
 export { serveApp, servePage, servePass, switchChannel } from './channel'
 export {
@@ -163,9 +164,8 @@ export {
 export { usage } from './usage'
 export {
   deviceIn,
-  forgetBodies,
+  foldVersions,
   forgetVersions,
-  keepVersion,
   keepVersionNow,
   picturesOfVersion,
   presentVersion,
@@ -173,7 +173,7 @@ export {
   saidOnce,
   sweepVersions,
   versionAt,
-  versionKey,
+  versionOf,
   versionPerson,
   versionsFit,
   versionsOf,

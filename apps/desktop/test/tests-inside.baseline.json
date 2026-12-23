@@ -1886,6 +1886,6 @@
   "services/sync/test/sync2-rollout.test.ts": 1,
   "services/sync/test/sync2-rooms.test.ts": 1,
   "services/sync/test/trash.test.ts": 1,
-  "services/sync/test/version-pictures.test.ts": 2,
-  "services/sync/test/versions.test.ts": 3
+  "services/sync/test/version-pictures.test.ts": 1,
+  "services/sync/test/versions.test.ts": 2
 }

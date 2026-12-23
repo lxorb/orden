@@ -24,11 +24,11 @@ import {
   type Whoever,
   whoIs,
 } from '../../../sync-server/src/api'
-import { noteKey } from '../notes'
 import { askRoom, ROOM_LATE, ROOM_PATIENCE } from '../rooms'
 import { seedOf, seedsAnything, snapshotKey } from '../rooms/epoch'
 import { noteKind } from '../rooms/kind'
 import { allows, reachedItem, reachedSpace } from '../spaces/space'
+import { noteText } from '../text'
 import { prepareSpace } from './prepare'
 import { DOCUMENT_KINDS } from './tree'
 
@@ -88,8 +88,7 @@ export async function documentOf(env: Env, note: Note): Promise<{ update: Uint8A
       seq: Number(kept.customMetadata.seq ?? 0) || 0,
     }
   }
-  const object = await env.NOTES.get(noteKey(note.space_id, note.id))
-  const body = object ? await object.text() : ''
+  const body = await noteText(env, note.space_id, note)
   if ((await sha256(body)) !== note.epoch_base) return null
   const update = seedOf(noteKind(note), note.id, epoch, body)
   return { update, seq: seedsAnything(update) ? 1 : 0 }

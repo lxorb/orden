@@ -10,10 +10,10 @@ import {
   under,
   versionKey,
 } from '../../sync-server/src/api'
-import { noteKey } from './notes'
 import { readSpaceFiles } from './spaces/files'
 import { blobKey } from './sync2/files'
 import { deleteById } from './sync2/ops'
+import { noteText } from './text'
 
 const LIVE = '(sp.deleted = 0 or sp.deleted_at is not null)'
 export async function usedElsewhere(
@@ -261,11 +261,12 @@ export async function unreadUses(
     let known = done.read.get(at)
     if (!known) {
       const { results: notes } = await env.DB.prepare(
-        `select n.id from notes n where n.space_id = ?1 and n.size > 0 and n.kind != 'file' and n.front_rev < ?3
+        `select n.id, n.hash from notes n
+          where n.space_id = ?1 and n.size > 0 and n.kind != 'file' and n.front_rev < ?3
             and (?4 = '' or ${under('?1', '?4', 'n.id')}) limit ?2`,
       )
         .bind(one.space, done.left + 1, FRONT_REV, one.item)
-        .all<{ id: string }>()
+        .all<{ id: string; hash: string }>()
       if (notes.length > done.left && one.role === 'write' && guess) {
         for (const hash of pictures) owe(one.owner, hash)
         done.left = 0
@@ -282,15 +283,14 @@ export async function unreadUses(
   }
   return complete
 }
-async function picturesIn(env: Env, space: string, notes: readonly { id: string }[]): Promise<Set<string>> {
+async function picturesIn(
+  env: Env,
+  space: string,
+  notes: readonly { id: string; hash: string }[],
+): Promise<Set<string>> {
   const found = new Set<string>()
   for (let from = 0; from < notes.length; from += 25) {
-    const bodies = await Promise.all(
-      notes.slice(from, from + 25).map(async (one) => {
-        const object = await env.NOTES.get(noteKey(space, one.id))
-        return object ? await object.text() : ''
-      }),
-    )
+    const bodies = await Promise.all(notes.slice(from, from + 25).map((one) => noteText(env, space, one)))
     for (const body of bodies) for (const hash of picturesOf(body)) found.add(hash)
   }
   return found

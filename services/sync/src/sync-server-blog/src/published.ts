@@ -15,7 +15,7 @@ import {
   type Space,
   type SpaceFile,
 } from '../../sync-server/src/api'
-import { blobKey, noteKey, readSpaceFiles } from '../../sync-server-engine/src/api'
+import { blobKey, noteText, readSpaceFiles } from '../../sync-server-engine/src/api'
 import { type Around, blobUrl, type Drawn, filesOf, isMarkdown, type Listed, pagesOf } from './around'
 import { COPY_SCRIPT, copySource } from './copy'
 import { markdownNote } from './markdown'
@@ -74,8 +74,9 @@ function served(path: string): Response | null {
   return font ? asset(fromBase64(font), 'font/woff2') : null
 }
 async function textOf(env: Env, space: Space, note: Note): Promise<string> {
-  const object = await env.NOTES.get(note.kind === 'file' ? blobKey(note.hash) : noteKey(space.id, note.id))
-  return object ? object.text() : ''
+  if (note.kind !== 'file') return await noteText(env, space.id, note)
+  const object = await env.NOTES.get(blobKey(note.hash))
+  return object ? await object.text() : ''
 }
 async function listedIn(env: Env, space: Space, shut: Shut): Promise<Listed[]> {
   const { results } = await env.DB.prepare(

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { sweepUnused } from '../src/sync-server-engine/src/unused'
-import { keepVersion, keepVersionNow, versionKey } from '../src/sync-server/src/versions'
+import { keepVersionNow, versionKey } from '../src/sync-server/src/api'
 import { call, signIn, type TestEnv, testEnv } from './harness'
 
 let env: TestEnv
@@ -111,8 +111,8 @@ describe('a version kept now', () => {
   })
   test('that folds into the one before says what the words it took say', async () => {
     const say = async (content: string) => {
-      const hash = createHash('sha256').update(content).digest('hex')
-      await keepVersion(env, { id: noteId, hash, size: content.length }, content, 'one', 'dev')
+      const saved = await call(env, `/v1/notes/${noteId}`, { method: 'PUT', token, body: { content } })
+      expect(saved.status).toBe(200)
     }
     await say('first\n')
     await say('second\n')

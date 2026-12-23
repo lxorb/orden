@@ -37,6 +37,7 @@ function updated(answer: FramedAnswer<PullResponse>): Extract<PullAnswer, { upda
 }
 async function frozen(id: string) {
   await env.NOTES.put(`spaces/${space}/${id}`, 'written since the epoch began\n')
+  env.db.prepare("update notes set hash = 'since' where id = ?").run(id)
   await env.NOTES.delete(`crdt/${id}`)
   const rooms = env.ROOMS
   if (!rooms) throw new Error('no rooms')
