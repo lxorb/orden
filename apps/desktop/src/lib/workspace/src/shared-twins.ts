@@ -9,23 +9,23 @@ interface Binds {
   showTab(note: NoteDoc, how: OpenHow): unknown
 }
 type MergedOver = Awaited<ReturnType<typeof loadUnwritten>>['mergedOver']
-function wordsOf(guest: NoteDoc, disk: string, mergedOver: MergedOver): string | null {
-  if (!guest.dirty) return disk
+function wordsOf(guest: NoteDoc, now: string, mergedOver: MergedOver | null): string | null {
+  if (!guest.dirty) return now
   const unsent = guest.unsent()
-  return guest.kind === 'note' && 'read' in unsent ? mergedOver(unsent.read, guest.latest, disk) : null
+  return mergedOver && guest.kind === 'note' && 'read' in unsent ? mergedOver(unsent.read, guest.latest, now) : null
 }
 export async function boundAgain(ws: Binds, path: string, how: OpenHow): Promise<boolean> {
   const id = syncStore()?.idOf(path)
   const guest = id ? ws.documents.find((one) => one.shared === id && one.path === null) : undefined
   const text = guest ? await readText(path) : null
   if (!guest || text === null) return false
-  const { mergedOver } = await loadUnwritten()
-  const disk = unixLines(text)
-  const words = wordsOf(guest, disk, mergedOver)
+  const mergedOver = guest.dirty ? (await loadUnwritten()).mergedOver : null
+  const now = ws.opened.at(path)?.latest ?? unixLines(text)
+  const words = wordsOf(guest, now, mergedOver)
   if (words === null) return false
   const note = ws.opened.make({ kind: guest.wants, path, name: nameOf(path), text, dirty: false })
   ws.opened.show(note, guest)
-  if (words !== disk) note.replace(words)
+  if (words !== now) note.replace(words)
   ws.showTab(note, how)
   return true
 }
