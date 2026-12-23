@@ -1,4 +1,4 @@
-import { codeFolding, foldable, foldedRanges, foldEffect, unfoldEffect } from '@codemirror/language'
+import { codeFolding, foldable, foldedRanges, foldEffect, syntaxTree, unfoldEffect } from '@codemirror/language'
 import {
   EditorSelection,
   EditorState,
@@ -276,7 +276,8 @@ const hinges = ViewPlugin.fromClass(
       this.decorations = build(view)
     }
     update(update: ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || foldsChanged(update) || shuttingChanged(update)) {
+      const read = syntaxTree(update.startState) !== syntaxTree(update.state)
+      if (read || update.docChanged || update.viewportChanged || foldsChanged(update) || shuttingChanged(update)) {
         this.decorations = build(update.view)
       }
     }
