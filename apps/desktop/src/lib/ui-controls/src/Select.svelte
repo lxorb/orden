@@ -1,11 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack } from '../../ui-kit/src/api'
-  import { chorded } from '../../ui-kit/src/api'
-  import { opensAt, type Walk, walk } from '../../ui-kit/src/api'
-  import { overlays } from '../../ui-kit/src/api'
-  import { hang } from '../../ui-kit/src/api'
-  import { viewport } from '../../ui-kit/src/api'
+  import { chorded, hang, layer, opensAt, viewport, type Walk, walk } from '../../ui-kit/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
   import type { IconNode } from 'lucide'
   import Glyph from './Glyph.svelte'
@@ -102,8 +97,7 @@
   function focusOnMount(node: HTMLElement) {
     if (autofocus) node.focus()
   }
-  $effect(() => (open ? overlays.show(close, () => [host, list]) : undefined))
-  $effect(() => closeOnBack(open && viewport.touch, close))
+  $effect(() => layer(open, close, () => [host, list]))
 </script>
 
 {#snippet mark(option: Option | undefined)}

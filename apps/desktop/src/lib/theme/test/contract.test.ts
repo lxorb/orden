@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { providePort } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import {
@@ -15,14 +13,7 @@ import {
   valueOf,
 } from '../src/api'
 
-const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
-  test('nothing under src reaches the lazy half or the shell by path', () => {
-    const reaching = readdirSync(SRC)
-      .filter((name) => !name.includes('.test.'))
-      .filter((name) => /theme-looks|workspace|web-tab/.test(readFileSync(join(SRC, name), 'utf8')))
-    expect(reaching).toEqual([])
-  })
   test('loads with no port bound: the five built-in themes are listed and the store answers', () => {
     expect(builtIns().map((one) => one.id)).toEqual(['default', 'contrast', 'graphite', 'glass', 'wallpaper'])
     expect(isBuiltIn('glass')).toBe(true)

@@ -1,20 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { closeOnBack } from '../../ui-kit/src/api'
-  import { overlays } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
-  import { FileMark } from '../../marks/src/api'
-  import { rank } from '../../ui-kit/src/api'
-  import { offsetOf, type Rows, windowFor } from '../../windows/src/api'
-  import { ListView, measuredRow } from '../../windows/src/api'
-  import { prompt } from '../../ui-kit/src/api'
-  import { selectAll } from '../../ui-kit/src/api'
-  import { SpaceMark } from '../../marks/src/api'
+  import { FileMark, SpaceMark } from '../../marks/src/api'
+  import { layer, prompt, rank, selectAll } from '../../ui-kit/src/api'
+  import { ListView, measuredRow, offsetOf, type Rows, windowFor } from '../../windows/src/api'
   import { TickBox, trap } from '../../ui-controls/src/api'
-  import { fade, LAYER, scale } from '../../platform/src/api'
-  import { isDesktop, platform } from '../../platform/src/api'
+  import { fade, isDesktop, LAYER, platform, scale } from '../../platform/src/api'
 
-  $effect(() => closeOnBack(prompt.open, () => prompt.dismiss()))
+  $effect(() => layer(prompt.open, () => prompt.dismiss()))
   const MOST_SHOWN = 8
   const OVERSCAN = 6
   const LEAST = 32
@@ -66,7 +59,6 @@
       if (where.box) where.box.scrollTop = 0
     })
   })
-  $effect(() => (prompt.open ? overlays.show(() => prompt.dismiss()) : undefined))
   function onFindKey(event: KeyboardEvent) {
     const count = Math.max(matches.length, 1)
     const page = Math.max(1, MOST_SHOWN - 1)

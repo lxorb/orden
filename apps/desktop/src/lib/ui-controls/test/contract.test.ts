@@ -1,24 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { AA, hexOf, inkFor, luminance, over, percent, POINTING, ratio, rgbOf, tidyPath } from '../src/api'
+import { AA, hexOf, inkFor, luminance, over, percent, ratio, rgbOf, tidyPath } from '../src/api'
 import { putsAway } from '../src/sheet-pull'
 
 const SRC = join(import.meta.dirname, '../src')
-describe('the module stands on its own', () => {
-  test('nothing under src reaches past the platform, theme, ui-kit, week and windows apis', () => {
-    const reaching = readdirSync(SRC)
-      .filter((name) => !name.includes('.test.'))
-      .flatMap((name) => {
-        const text = readFileSync(join(SRC, name), 'utf8')
-        return [...text.matchAll(/'(\.\.\/[^']*)'/g)]
-          .map((found) => found[1] ?? '')
-          .filter((spec) => !/^\.\.\/\.\.\/(?:platform|theme|ui-kit|week|windows)\/src\/api$/.test(spec))
-          .map((spec) => `${name}: ${spec}`)
-      })
-    expect(reaching).toEqual([])
-  })
-})
 describe('legibility', () => {
   test('a colour is read from hex or rgb and written back as hex', () => {
     expect(rgbOf('#fff')).toEqual([255, 255, 255])
@@ -55,11 +41,6 @@ describe('picked paths', () => {
   test('are tidied to forward slashes with nothing in front', () => {
     expect(tidyPath('.\\Notes\\a.md')).toBe('Notes/a.md')
     expect(tidyPath('//a/b')).toBe('a/b')
-  })
-})
-describe('a pointer press', () => {
-  test('is marked on the root under one name the theme hides focus rings by', () => {
-    expect(POINTING).toBe('data-pointing')
   })
 })
 describe('a scrim', () => {

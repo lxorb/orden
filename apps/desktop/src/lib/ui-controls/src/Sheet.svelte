@@ -1,12 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack } from '../../ui-kit/src/api'
-  import { overlays } from '../../ui-kit/src/api'
-  import { scrollbar } from '../../ui-kit/src/api'
+  import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
   import { fade, LAYER, scale } from '../../platform/src/api'
   import { trap } from './trap'
-  import { Cross } from '../../ui-kit/src/api'
 
   const {
     open,
@@ -25,8 +22,7 @@
     onclose: () => void
     children: Snippet
   } = $props()
-  $effect(() => (open ? overlays.show(onclose) : undefined))
-  $effect(() => closeOnBack(open, onclose))
+  $effect(() => layer(open, onclose))
 </script>
 
 {#if open}

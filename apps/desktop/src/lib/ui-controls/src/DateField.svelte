@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { closeOnBack, hang, overlays, viewport } from '../../ui-kit/src/api'
+  import { hang, layer, viewport } from '../../ui-kit/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
   import Calendar from './Calendar.svelte'
   import { dayWords, momentShown, readDate, readMoment, todayIso } from './calendar'
@@ -104,15 +104,13 @@
     if (autofocus) node.focus()
   }
   $effect(() =>
-    open
-      ? overlays.show(
-          () => close(),
-          () => [host, pop],
-          opener ?? null,
-        )
-      : undefined,
+    layer(
+      open,
+      () => close(),
+      () => [host, pop],
+      opener ?? null,
+    ),
   )
-  $effect(() => closeOnBack(open && viewport.touch, () => close()))
 </script>
 
 {#snippet picker()}

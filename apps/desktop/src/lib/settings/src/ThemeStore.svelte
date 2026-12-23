@@ -1,18 +1,18 @@
 <script lang="ts">
-  import { Facts } from '../../ui-kit/src/api'
-  import { closeOnBack } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
-  import { overlays } from '../../ui-kit/src/api'
-  import { scrollbar } from '../../ui-kit/src/api'
-  import { Select } from '../../ui-controls/src/api'
+  import { closeOnBack, Cross, Facts, layer, scrollbar, viewport } from '../../ui-kit/src/api'
+  import { Select, trap } from '../../ui-controls/src/api'
   import { type Scheme, theme } from '../../theme/src/api'
-  import { viewport } from '../../ui-kit/src/api'
-  import type { StoreTheme } from '../../theme-looks/src/api'
-  import { FRAME, FULL_HEIGHT, miniatureCss, paletteCss, sampleHtml } from '../../theme-looks/src/api'
-  import { store } from '../../theme-looks/src/api'
+  import {
+    FRAME,
+    FULL_HEIGHT,
+    miniatureCss,
+    paletteCss,
+    sampleHtml,
+    store,
+    type StoreTheme,
+  } from '../../theme-looks/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
-  import { trap } from '../../ui-controls/src/api'
-  import { Cross } from '../../ui-kit/src/api'
 
   const STYLE_ID = 'orden-theme-miniatures'
   const PALETTE_ID = 'orden-theme-palettes'
@@ -33,8 +33,7 @@
   let previewing = $state<Scheme | null>(null)
   const sample = $derived(sampleHtml())
   const fullSample = $derived(sampleHtml(true))
-  $effect(() => (store.open ? overlays.show(() => store.close()) : undefined))
-  $effect(() => closeOnBack(store.open, () => store.close()))
+  $effect(() => layer(store.open, () => store.close()))
   $effect(() => closeOnBack(store.open && store.chosen !== null, leavePreview))
   function leavePreview() {
     store.opened = null
