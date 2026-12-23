@@ -1,6 +1,6 @@
 import { drawnUnit, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
 import type { Point } from './geometry'
-import { bent, coarseStep, rounding } from './ink'
+import { bent, coarseStep, rounding } from './laid'
 
 type Line = Pick<InkStroke, 'size' | 'unit' | 'points'>
 export interface Drawn<Stroke extends Line> {

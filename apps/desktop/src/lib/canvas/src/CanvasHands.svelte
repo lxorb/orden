@@ -88,7 +88,7 @@
     {#each hands as { id, stroke } (id)}
       {#if stroke}
         <path
-          d={inkPath(outlineOf(stroke, false), stroke.unit)}
+          d={inkPath(outlineOf(stroke), stroke.unit)}
           fill={inked(stroke.color)}
           fill-opacity={inkOpacity(stroke)}
           style:mix-blend-mode={INK_STYLES[stroke.tool].multiply ? 'multiply' : 'normal'}

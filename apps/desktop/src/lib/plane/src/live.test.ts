@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 import { INK_TOOLS, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
+import { awayFromSegment } from './geometry'
 
 type Ring = { x: number; y: number }[]
 const traced = vi.hoisted(() => ({ rings: [] as { x: number; y: number }[][] }))
@@ -53,6 +54,26 @@ function inside(ring: Ring, x: number, y: number): boolean {
   }
   return winding !== 0
 }
+function curved(ring: Ring): Ring {
+  return ring.flatMap((at, one) => {
+    const [came, next] = [ring.at(one - 1)!, ring[(one + 1) % ring.length]!]
+    const from = { x: (came.x + at.x) / 2, y: (came.y + at.y) / 2 }
+    const to = { x: (at.x + next.x) / 2, y: (at.y + next.y) / 2 }
+    return [from, { x: (from.x + 2 * at.x + to.x) / 4, y: (from.y + 2 * at.y + to.y) / 4 }]
+  })
+}
+function strays(rings: Ring[], from: Ring[]): number {
+  let worst = 0
+  for (const { x, y } of rings.flat()) {
+    if (from.some((ring) => inside(ring, x, y))) continue
+    let near = Infinity
+    for (const ring of from) {
+      ring.forEach((at, one) => (near = Math.min(near, awayFromSegment({ x, y }, ring.at(one - 1)!, at))))
+    }
+    worst = Math.max(worst, near)
+  }
+  return worst
+}
 function written(tool: InkStroke['tool'], points: InkPoint[], batch: number, size = 4) {
   const live = new LiveInk()
   const whole = { x: -1e4, y: -1e4, width: 2e4, height: 2e4 }
@@ -65,24 +86,24 @@ function written(tool: InkStroke['tool'], points: InkPoint[], batch: number, siz
   return { rings: path.parts.map((part) => part.ring), most, live }
 }
 describe('a stroke being drawn', () => {
-  test.each(INK_TOOLS)('drawn a few points at a time covers what the whole %s stroke covers', (tool) => {
-    const points = curve(480)
-    const { rings, live } = written(tool, points, 4)
-    expect(rings.length).toBeGreaterThan(2)
-    const truth = outlineOf(stroke(tool, points), false)
-    let off = 0
-    let seen = 0
-    const box = live.box ?? { x: 0, y: 0, width: 0, height: 0 }
-    for (let x = box.x; x < box.x + box.width; x += 1.5) {
-      for (let y = box.y; y < box.y + box.height; y += 1.5) {
-        const one = rings.some((ring) => inside(ring, x, y))
-        const other = inside(truth, x, y)
-        if (one || other) seen++
-        if (one !== other) off++
-      }
-    }
-    expect(seen).toBeGreaterThan(300)
-    expect(off / seen).toBeLessThan(0.02)
+  const shapes: Record<string, InkPoint[]> = {
+    'a dot': curve(1),
+    'two samples': curve(2, 30),
+    'a hair': curve(5, 0.05),
+    'a short mark': curve(6),
+    'a slow curve': curve(480),
+    'a fast curve': curve(60, 14),
+    'sharp turns': Array.from({ length: 90 }, (_, at) => ({ ...curve(90)[at]!, x: at * 3, y: at % 6 < 3 ? 0 : 45 })),
+    'a long line': curve(900, 8),
+  }
+  const cases = INK_TOOLS.flatMap((tool) => Object.keys(shapes).map((shape) => [tool, shape] as const))
+  test.each(cases)('has the outline the finished stroke has: %s, %s', (tool, shape) => {
+    const points = shapes[shape] ?? []
+    const { rings } = written(tool, points, shape === 'a slow curve' ? 4 : 1)
+    const whole = [curved(outlineOf(stroke(tool, points)))]
+    const live = rings.map(curved)
+    const most = shape === 'sharp turns' || shape === 'a long line' ? 1.5 : 0.5
+    expect(Math.max(strays(live, whole), strays(whole, live))).toBeLessThan(most)
   })
   test.each(INK_TOOLS)('costs the same however long the %s stroke gets', (tool) => {
     const short = written(tool, curve(400), 4).most

@@ -1,36 +1,20 @@
 import { drawnUnit, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
 import { around, type Box, type Point, union } from './geometry'
-import {
-  bent,
-  between,
-  coarseStep,
-  INK_STYLES,
-  type InkStyle,
-  type Laid,
-  outlineLaid,
-  outlineOf,
-  ribbon,
-  ribbons,
-  STEP,
-  taperOf,
-  traceInk,
-} from './ink'
+import { INK_STYLES, type InkStyle, outlineLaid, outlineOf, ribbon, ribbons, taperOf, traceInk } from './ink'
+import { coarseStep, ended, entered, type Flow, flowing, type Laid, reached } from './laid'
 
-interface Flow {
-  from: InkPoint | null
-  over: number
-  last: Laid | null
-  run: number
-  begun: boolean
-}
 interface Piece {
   path: Path2D
   box: Box
 }
+interface Row {
+  flow: Flow
+  laid: Laid[]
+  nibbed: InkPoint[]
+}
 export const CHUNK = 64
 const OVERLAP = 2
 const ROOM = 12
-const fresh = (): Flow => ({ from: null, over: 0, last: null, run: 0, begun: false })
 const meets = (one: Box, other: Box): boolean =>
   one.x <= other.x + other.width &&
   other.x <= one.x + one.width &&
@@ -43,12 +27,25 @@ function pieceOf(ring: readonly Point[]): Piece | null {
   traceInk(ring, path)
   return { path, box }
 }
+const rowOf = (stroke: InkStroke): Row => ({
+  flow: flowing(stroke, INK_STYLES[stroke.tool].streamline),
+  laid: [],
+  nibbed: [],
+})
+function lay(row: Row, stroke: InkStroke, points: readonly InkPoint[], from: number, to: number) {
+  const nib = ribbons(INK_STYLES[stroke.tool])
+  const most = coarseStep(stroke.size, drawnUnit(stroke.unit))
+  for (let at = from; at < to; at++) {
+    reached(points, at, most, (point) => {
+      if (nib) row.nibbed.push(point)
+      else entered(row.flow, point, row.laid)
+    })
+  }
+}
 export class LiveInk {
   #stroke: InkStroke | null = null
+  #row: Row | null = null
   #taken = 0
-  #flow = fresh()
-  #laid: Laid[] = []
-  #nibbed: InkPoint[] = []
   #baked = 0
   #pieces: Piece[] = []
   #tail: Piece | null = null
@@ -61,10 +58,8 @@ export class LiveInk {
   }
   clear() {
     this.#stroke = null
+    this.#row = null
     this.#taken = 0
-    this.#flow = fresh()
-    this.#laid = []
-    this.#nibbed = []
     this.#baked = 0
     this.#pieces = []
     this.#tail = null
@@ -78,9 +73,12 @@ export class LiveInk {
     this.#stroke = stroke
     this.outlined = 0
     const was = this.#tail?.box ?? null
-    this.#take(stroke)
-    dirty = union(dirty, this.#bake(stroke))
-    this.#tail = this.#tailOf(stroke, ahead)
+    const row = (this.#row ??= rowOf(stroke))
+    const known = Math.max(this.#taken, stroke.points.length - 1)
+    lay(row, stroke, stroke.points, this.#taken, known)
+    this.#taken = known
+    dirty = union(dirty, this.#bake(stroke, row))
+    this.#tail = this.#outlined(this.#tailOf(stroke, row, ahead))
     return union(union(dirty, was), this.#tail?.box ?? null)
   }
   over(box: Box): Path2D {
@@ -103,158 +101,41 @@ export class LiveInk {
       stroke.points[known - 2] === was.points[known - 2]
     )
   }
-  #take(stroke: InkStroke) {
-    const { points, size } = stroke
-    const style = INK_STYLES[stroke.tool]
-    const unit = drawnUnit(stroke.unit)
-    const most = coarseStep(size, unit)
-    while (this.#taken + 1 < points.length) {
-      const at = this.#taken++
-      const to = points[at]
-      if (!to) continue
-      const from = points[at - 1]
-      if (from) bent(points[at - 2], from, to, points[at + 1], most, (point) => this.#enter(point, style, size, unit))
-      this.#enter(to, style, size, unit)
-    }
+  #outlined(ring: readonly Point[]): Piece | null {
+    this.outlined += ring.length
+    return pieceOf(ring)
   }
-  #enter(point: InkPoint, style: InkStyle, size: number, unit: number) {
-    if (ribbons(style)) this.#nibbed.push(point)
-    else entered(this.#flow, point, style.streamline, size, unit, this.#laid)
-  }
-  #bake(stroke: InkStroke): Box | null {
+  #bake(stroke: InkStroke, { laid, nibbed }: Row): Box | null {
     const style = INK_STYLES[stroke.tool]
-    const taper = taperOf(stroke, style)
     let dirty: Box | null = null
-    if (ribbons(style)) {
-      while (this.#nibbed.length - this.#baked > CHUNK + OVERLAP) {
-        dirty = union(
-          dirty,
-          this.#keep(ribbon(this.#nibbed.slice(this.#baked, this.#baked + CHUNK + 1), stroke.size, style)),
-        )
-        this.#baked += CHUNK
-      }
-      return dirty
-    }
-    const end = this.#laid[this.#laid.length - 1]?.runningLength ?? 0
-    for (;;) {
+    while (ribbons(style) ? nibbed.length - this.#baked > CHUNK + OVERLAP : this.#settled(stroke, style, laid)) {
       const to = this.#baked + CHUNK
-      const at = this.#laid[to]
-      if (!at || at.runningLength < taper || end - at.runningLength < taper + ROOM) return dirty
       const from = Math.max(0, this.#baked - OVERLAP)
-      dirty = union(dirty, this.#keep(outlineLaid(this.#laid.slice(from, to + 1), stroke, style, from === 0, false)))
+      const piece = this.#outlined(
+        ribbons(style)
+          ? ribbon(nibbed.slice(from, to + OVERLAP + 1), stroke.size, style)
+          : outlineLaid(laid.slice(from, to + 1), stroke, style, from === 0, false),
+      )
+      if (piece) this.#pieces.push(piece)
+      dirty = union(dirty, piece?.box ?? null)
       this.#baked = to
     }
+    return dirty
   }
-  #keep(ring: readonly Point[]): Box | null {
-    this.outlined += ring.length
-    const piece = pieceOf(ring)
-    if (piece) this.#pieces.push(piece)
-    return piece?.box ?? null
+  #settled(stroke: InkStroke, style: InkStyle, laid: readonly Laid[]): boolean {
+    const at = laid[this.#baked + CHUNK]?.runningLength
+    const end = laid.at(-1)?.runningLength ?? 0
+    const taper = taperOf(stroke, style)
+    return at !== undefined && at >= taper && end - at >= taper + ROOM
   }
-  #tailOf(stroke: InkStroke, ahead: readonly InkPoint[]): Piece | null {
-    const { points, size } = stroke
+  #tailOf(stroke: InkStroke, row: Row, ahead: readonly InkPoint[]): readonly Point[] {
+    const points = [...stroke.points.slice(-3), ...ahead]
+    if (points.length < 3) return outlineOf({ ...stroke, points })
     const style = INK_STYLES[stroke.tool]
-    const known = points.length
-    const left = [points[known - 3], points[known - 2], points[known - 1], ...ahead]
-    if (known + ahead.length < 3) {
-      const ring = outlineOf({ ...stroke, points: [...points, ...ahead] }, false)
-      this.outlined += ring.length
-      return pieceOf(ring) ?? this.#dot(stroke)
-    }
-    const flow = { ...this.#flow }
-    const laid: Laid[] = []
-    const nibbed: InkPoint[] = []
-    const unit = drawnUnit(stroke.unit)
-    const most = coarseStep(size, unit)
-    const enter = (point: InkPoint) => {
-      if (ribbons(style)) nibbed.push(point)
-      else entered(flow, point, style.streamline, size, unit, laid)
-    }
-    for (let one = 2; one < left.length; one++) {
-      const to = left[one]
-      const from = left[one - 1]
-      if (!to) continue
-      if (from) bent(left[one - 2], from, to, left[one + 1], most, enter)
-      enter(to)
-    }
-    const ring = !ribbons(style)
-      ? this.#tailRing(stroke, style, flow, laid, ahead)
-      : ribbon([...this.#nibbed.slice(this.#baked), ...nibbed], size, style)
-    this.outlined += ring.length
-    return pieceOf(ring) ?? this.#dot(stroke)
-  }
-  #dot(stroke: InkStroke): Piece | null {
-    if (this.#pieces.length) return null
-    return pieceOf(outlineOf({ ...stroke, points: stroke.points.slice(0, 1) }, false))
-  }
-  #tailRing(
-    stroke: InkStroke,
-    style: InkStyle,
-    flow: Flow,
-    more: Laid[],
-    ahead: readonly InkPoint[],
-  ): readonly Point[] {
-    if (flow.from) laidAt(flow, flow.from, style.streamline, stroke.size, drawnUnit(stroke.unit), more, true)
+    const more: Row = { flow: { ...row.flow }, laid: [], nibbed: [] }
+    lay(more, stroke, points, points.length - ahead.length - 1, points.length)
     const from = Math.max(0, this.#baked - OVERLAP)
-    const row = [...this.#laid.slice(from), ...more]
-    if (row.length < 3) return outlineOf({ ...stroke, points: [...stroke.points, ...ahead] }, false)
-    const [first, second] = row
-    if (from === 0 && first && second) row[0] = { ...first, vector: second.vector }
-    return outlineLaid(row, stroke, style, from === 0, true)
+    if (ribbons(style)) return ribbon([...row.nibbed.slice(from), ...more.nibbed], stroke.size, style)
+    return outlineLaid(ended(more.flow, [...row.laid.slice(from), ...more.laid]), stroke, style, from === 0, true)
   }
-}
-function entered(flow: Flow, point: InkPoint, streamline: number, size: number, unit: number, out: Laid[]) {
-  const from = flow.from
-  flow.from = point
-  if (!from) {
-    flow.last = {
-      point: [point.x / unit, point.y / unit],
-      pressure: point.pressure,
-      vector: [1, 1],
-      distance: 0,
-      runningLength: 0,
-    }
-    out.push(flow.last)
-    return
-  }
-  const span = Math.hypot(point.x - from.x, point.y - from.y)
-  if (span === 0) return
-  const step = STEP * unit
-  for (let at = step - flow.over; at < span; at += step) {
-    laidAt(flow, between(from, point, at / span), streamline, size, unit, out, false)
-  }
-  flow.over = (flow.over + span) % step
-}
-function laidAt(
-  flow: Flow,
-  point: InkPoint,
-  streamline: number,
-  size: number,
-  unit: number,
-  out: Laid[],
-  ends: boolean,
-) {
-  const last = flow.last
-  if (!last) return
-  const ease = 0.15 + (1 - streamline) * 0.85
-  const [lastX, lastY] = last.point
-  const x = lastX + (point.x / unit - lastX) * ease
-  const y = lastY + (point.y / unit - lastY) * ease
-  if (x === lastX && y === lastY) return
-  const away = Math.hypot(x - lastX, y - lastY)
-  flow.run += away
-  if (!ends && !flow.begun) {
-    if (flow.run < size / unit) return
-    flow.begun = true
-  }
-  flow.last = {
-    point: [x, y],
-    pressure: point.pressure,
-    vector: [(lastX - x) / away, (lastY - y) / away],
-    distance: away,
-    runningLength: flow.run,
-  }
-  out.push(flow.last)
-  const [first, second] = out
-  if (out.length === 2 && first && second && first.runningLength === 0) first.vector = second.vector
 }

@@ -1,3 +1,4 @@
+import { getStrokePoints } from 'perfect-freehand'
 import { describe, expect, test } from 'vitest'
 import { INK_TOOLS, type InkPoint, type InkStroke, packed, strokeOf } from '@orden/markdown/canvas'
 import { bounds, type Point } from './geometry'
@@ -15,7 +16,6 @@ import {
   penFelt,
   rubbedPath,
   simplified,
-  smoothed,
   strokeBox,
   strokesInLasso,
   tidied,
@@ -24,6 +24,7 @@ import {
   traceInk,
   transformed,
 } from './ink'
+import { laidThrough, smoothed } from './laid'
 
 function point(x: number, y: number, pressure = 0.5, t = 0): InkPoint {
   return { x, y, pressure, tiltX: 0, tiltY: 0, t }
@@ -108,19 +109,33 @@ describe('a click or a tap leaves a dot, not a smear', () => {
     test(`${name} is round and sits where it was put, at every width`, () => {
       for (const tool of round) {
         for (const size of [0.5, INK_STYLES[tool].size, 30]) {
-          for (const finished of [true, false]) {
-            const ring = outlineOf(stroke(points, { tool, size }), finished)
-            const dot = span(ring)
-            const said = `${tool} ${size} ${finished}`
-            expect(Math.abs(dot.width - dot.height), said).toBeLessThan(size * 0.03 + 0.05)
-            expect(Math.hypot(dot.middle.x - 5, dot.middle.y - 5), said).toBeLessThan(size * 0.02 + 0.05)
-            expect(dot.width, said).toBeGreaterThan(size * 0.9)
-            expect(dot.width, said).toBeLessThan(size * 1.02 + 0.05)
-          }
+          const dot = span(outlineOf(stroke(points, { tool, size })))
+          const said = `${tool} ${size}`
+          expect(Math.abs(dot.width - dot.height), said).toBeLessThan(size * 0.03 + 0.05)
+          expect(Math.hypot(dot.middle.x - 5, dot.middle.y - 5), said).toBeLessThan(size * 0.02 + 0.05)
+          expect(dot.width, said).toBeGreaterThan(size * 0.9)
+          expect(dot.width, said).toBeLessThan(size * 1.02 + 0.05)
         }
       }
     })
   }
+  test('a finished stroke keeps the shape perfect-freehand gives it', () => {
+    const along = (...far: number[]) => far.map((x) => point(x, 0, 0.2 + x / 1000))
+    const each = [...Array.from({ length: 301 }, (_, x) => x), 300.5]
+    for (const [points, steps] of [
+      [along(0, 100.25, 200.75, 300.5), along(...each)],
+      [along(0, 300.5), along(0, 300.5)],
+    ] as const) {
+      const theirs = getStrokePoints(
+        steps.map(({ x, y, pressure }) => [x, y, pressure]),
+        { size: 4, streamline: 0.5, last: true },
+      )
+      const ours = laidThrough(stroke(points), 0.5, points)
+      const shape = (row: typeof ours) =>
+        row.map((one) => [one.point[0], one.pressure, one.runningLength].map((is) => Math.round(is * 1e6)))
+      expect(shape(ours)).toEqual(shape(theirs))
+    }
+  })
   test('a mark too short to taper is as broad as the nib and no broader', () => {
     for (const tool of round) {
       const size = INK_STYLES[tool].size
@@ -262,7 +277,7 @@ describe('a stroke written down against the stroke that was drawn', () => {
     for (const tool of INK_TOOLS) {
       for (const size of [3, 8, 18]) {
         const live = stroke(arc(400, 20 * size), { tool, size })
-        const gap = apart(drawn(outlineOf(tidied(live, 1))), drawn(outlineOf(live, false)))
+        const gap = apart(drawn(outlineOf(tidied(live, 1))), drawn(outlineOf(live)))
         expect(gap.mean, `${tool} ${size}`).toBeLessThan(0.5)
         expect(gap.worst, `${tool} ${size}`).toBeLessThan(2)
       }

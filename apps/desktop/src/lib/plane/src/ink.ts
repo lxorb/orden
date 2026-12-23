@@ -1,5 +1,6 @@
-import { getStrokeOutlinePoints, getStrokePoints } from 'perfect-freehand'
+import { getStrokeOutlinePoints } from 'perfect-freehand'
 import type { Felt, Reported, Stylus } from './contacts'
+import { between, coarseStep, type Laid, laidThrough, smoothed, STRAIGHT_ENOUGH } from './laid'
 import {
   decimalsOf,
   drawnUnit,
@@ -132,26 +133,27 @@ export function penFelt(
   if (event.pointerType !== 'pen') return { pressure: forceOf(event.pressure, 1), ...LEVEL }
   return { pressure: forceOf(flat ? 0 : event.pressure, gain), ...tiltOf(event) }
 }
-export type Laid = Parameters<typeof getStrokeOutlinePoints>[0][number]
 const TOO_SHORT = 3
 const ENLARGED = 256
-export function outlineOf(stroke: InkStroke, finished = true): Point[] {
+export function outlineOf(stroke: InkStroke): Point[] {
   const style = INK_STYLES[stroke.tool]
-  const unit = drawnUnit(stroke.unit)
-  const said = smoothed(stroke.points, coarseStep(stroke.size, unit))
-  if (ribbons(style)) return ribbon(said, stroke.size, style)
-  const points = evenly(said, unit).map((point) => [point.x / unit, point.y / unit, point.pressure])
-  const [only] = points
-  const laid = getStrokePoints(only && points.length === 1 ? [only, only] : points, {
-    size: stroke.size / unit,
-    streamline: style.streamline,
-    last: finished,
-  })
-  return outlineLaid(laid, stroke, style, true, true)
+  const points = smoothed(stroke.points, coarseStep(stroke.size, drawnUnit(stroke.unit)))
+  return ribbons(style)
+    ? ribbon(points, stroke.size, style)
+    : outlineLaid(laidThrough(stroke, style.streamline, points), stroke, style, true, true)
 }
 export const taperOf = (stroke: InkStroke, style: InkStyle): number =>
   (style.taper * stroke.size) / style.size / drawnUnit(stroke.unit)
-export function outlineLaid(row: Laid[], stroke: InkStroke, style: InkStyle, starts: boolean, ends: boolean): Point[] {
+export function outlineLaid(
+  laid: readonly Laid[],
+  stroke: InkStroke,
+  style: InkStyle,
+  starts: boolean,
+  ends: boolean,
+): Point[] {
+  const row = [...laid]
+  const [first, second] = row
+  if (starts && first) row[0] = { ...first, vector: second?.vector ?? [0, 0] }
   const short = starts && ends && row.reduce((far, one) => far + one.distance, 0) < TOO_SHORT
   const by = short ? ENLARGED : 1
   const unit = drawnUnit(stroke.unit)
@@ -177,7 +179,6 @@ function enlarged(one: Laid): Laid {
 }
 const LEAD = 1
 const A_FRAME = 16
-const STRAIGHT_ENOUGH = 0.7
 export function leadPoint(
   before: InkPoint | undefined,
   tip: InkPoint | undefined,
@@ -206,127 +207,6 @@ export function leadPoint(
       y: tip.y + aheadY * held,
     },
   ]
-}
-export const STEP = 1
-const MOST = 2000
-function evenly(points: readonly InkPoint[], unit: number): InkPoint[] {
-  const first = points[0]
-  const last = points[points.length - 1]
-  if (!first || !last || points.length < 3) return [...points]
-  let length = 0
-  for (let one = 1; one < points.length; one++) {
-    const from = points[one - 1]
-    const to = points[one]
-    if (from && to) length += Math.hypot(to.x - from.x, to.y - from.y)
-  }
-  const step = Math.max(STEP * unit, length / MOST)
-  const walked: InkPoint[] = [first]
-  let over = 0
-  for (let one = 1; one < points.length; one++) {
-    const from = points[one - 1]
-    const to = points[one]
-    if (!from || !to) continue
-    const span = Math.hypot(to.x - from.x, to.y - from.y)
-    if (span === 0) continue
-    for (let at = step - over; at < span; at += step) {
-      walked.push(between(from, to, at / span))
-    }
-    over = (over + span) % step
-  }
-  walked.push(last)
-  return walked
-}
-const COARSE = 1.2
-const MOST_ON_A_STEP = 8
-export function smoothed(points: readonly InkPoint[], most: number): readonly InkPoint[] {
-  if (points.length < 3) return points
-  let coarse = false
-  for (let one = 1; one < points.length && !coarse; one++) {
-    const from = points[one - 1]
-    const to = points[one]
-    if (from && to && Math.hypot(to.x - from.x, to.y - from.y) > most) coarse = true
-  }
-  if (!coarse) return points
-  const out: InkPoint[] = []
-  for (let one = 1; one < points.length; one++) {
-    const from = points[one - 1]
-    const to = points[one]
-    if (!from || !to) continue
-    out.push(from)
-    bent(points[one - 2], from, to, points[one + 1], most, (point) => out.push(point))
-  }
-  const last = points[points.length - 1]
-  if (last) out.push(last)
-  return out
-}
-export const coarseStep = (size: number, unit: number): number => Math.max(size * COARSE, STEP * unit)
-export function bent(
-  came: InkPoint | undefined,
-  from: InkPoint,
-  to: InkPoint,
-  next: InkPoint | undefined,
-  most: number,
-  each: (point: InkPoint) => void,
-  steer = steering,
-) {
-  const span = Math.hypot(to.x - from.x, to.y - from.y)
-  if (span <= most) return
-  const before = steer(came, from, to)
-  const after = steer(next, to, from)
-  const many = Math.min(MOST_ON_A_STEP, Math.ceil(span / most) - 1)
-  for (let at = 1; at <= many; at++) each(curved(before, from, to, after, at / (many + 1)))
-}
-export function rounding(came: InkPoint | undefined, from: InkPoint, to: InkPoint): InkPoint {
-  return came ?? mirrored(from, to)
-}
-function steering(came: InkPoint | undefined, from: InkPoint, to: InkPoint): InkPoint {
-  if (!came) return mirrored(from, to)
-  const inX = from.x - came.x
-  const inY = from.y - came.y
-  const outX = to.x - from.x
-  const outY = to.y - from.y
-  const along = (inX * outX + inY * outY) / Math.max(TINY, Math.hypot(inX, inY) * Math.hypot(outX, outY))
-  return along < STRAIGHT_ENOUGH ? mirrored(from, to) : came
-}
-function mirrored(from: InkPoint, to: InkPoint): InkPoint {
-  return { ...from, x: 2 * from.x - to.x, y: 2 * from.y - to.y }
-}
-const TINY = 1e-6
-function curved(before: InkPoint, from: InkPoint, to: InkPoint, after: InkPoint, share: number): InkPoint {
-  const span = (a: InkPoint, b: InkPoint) =>
-    Math.max(TINY, Math.sqrt(Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))))
-  const first = span(before, from)
-  const middle = span(from, to)
-  const last = span(to, after)
-  const dx = to.x - from.x
-  const dy = to.y - from.y
-  const fromX = dx + middle * ((from.x - before.x) / first - (to.x - before.x) / (first + middle))
-  const fromY = dy + middle * ((from.y - before.y) / first - (to.y - before.y) / (first + middle))
-  const toX = dx + middle * ((after.x - to.x) / last - (after.x - from.x) / (middle + last))
-  const toY = dy + middle * ((after.y - to.y) / last - (after.y - from.y) / (middle + last))
-  const t = share
-  const t2 = t * t
-  const t3 = t2 * t
-  const here = 2 * t3 - 3 * t2 + 1
-  const there = -2 * t3 + 3 * t2
-  const leaving = t3 - 2 * t2 + t
-  const arriving = t3 - t2
-  return {
-    ...between(from, to, share),
-    x: here * from.x + there * to.x + leaving * fromX + arriving * toX,
-    y: here * from.y + there * to.y + leaving * fromY + arriving * toY,
-  }
-}
-export function between(from: InkPoint, to: InkPoint, share: number): InkPoint {
-  const mix = (a: number, b: number) => a + (b - a) * share
-  return {
-    x: mix(from.x, to.x),
-    y: mix(from.y, to.y),
-    pressure: mix(from.pressure, to.pressure),
-    tiltX: mix(from.tiltX, to.tiltX),
-    tiltY: mix(from.tiltY, to.tiltY),
-    t: Math.round(mix(from.t, to.t)),
-  }
 }
 export interface InkSink {
   moveTo(x: number, y: number): void
