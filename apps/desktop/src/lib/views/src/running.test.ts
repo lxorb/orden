@@ -4,7 +4,7 @@ const { written, listed, template, moved, plan, before, writing, trusted, ran, s
   shut: new Set<string>(),
   trusted: { yes: true },
   ran: [] as { base: { guarded?: boolean } }[][],
-  writing: { pairs: [] as unknown[], changed: true, now: 0, most: 0, hold: Promise.resolve() },
+  writing: { pairs: [] as unknown[], now: 0, most: 0, hold: Promise.resolve() },
   before: [] as unknown[][],
   written: new Map<string, string>(),
   listed: new Set<string>(),
@@ -31,12 +31,14 @@ vi.mock('./automate', () => ({
 }))
 vi.mock('./act', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./act')>()),
-  writeEach: async () => {
+  writeEach: async (pairs: { row: unknown; change: { note?: unknown } }[], changing: (row: unknown) => void) => {
     writing.now++
     writing.most = Math.max(writing.most, writing.now)
     await writing.hold
     writing.now--
-    return writing.changed
+    const changed = pairs.filter((one) => one.change.note)
+    for (const { row } of changed) changing(row)
+    return changed.length > 0
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
@@ -51,6 +53,11 @@ vi.mock('../../workspace/src/api', () => ({
     fileCame: async () => undefined,
     noteText: async (path: string) => written.get(path) ?? '---\nrepeat: daily\n---\n',
     loadTree: async () => undefined,
+    undone: { stack: [] },
+  },
+  replaceInNotes: async (_: unknown, changes: readonly { path: string; make: (now: string) => string }[]) => {
+    for (const { path, make } of changes) written.set(path, make('---\nrepeat: daily\n---\nTyped since.\n'))
+    return changes.length
   },
 }))
 vi.mock('../../rows/src/rows.svelte', () => ({
@@ -80,7 +87,6 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 }))
 vi.mock('../../file-writes/src/api', async (original) => ({
   ...(await original<typeof import('../../file-writes/src/api')>()),
-  writeFile: async (path: string, content: string) => void written.set(path, content),
   writeIfAbsent: async (path: string, content: string) => !written.has(path) && !!written.set(path, content),
 }))
 vi.mock('../../protect/src/api', () => ({
@@ -147,28 +153,29 @@ describe("a base's automation that moves a note", () => {
   })
 })
 describe("a base's automation that writes a note", () => {
-  async function changed(path: string) {
+  async function changed(path: string, change: { note?: object }) {
     await readHeld('/s/Shared/Tasks.base')
-    writing.pairs = [{ row: { space: 'Shared', path }, change: {} }]
+    writing.pairs = [
+      { row: { space: 'Shared', path }, change },
+      { row: { space: 'Shared', path: 'Inbox/other.md' }, change: { note: {} } },
+    ]
     heard('Shared', path, [])
     await new Promise((done) => setTimeout(done, 150))
     writing.pairs = []
   }
   test('takes the next change for its own, when its write changed the note', async () => {
     plan.folder = ''
-    writing.changed = true
-    await changed('Inbox/one.md')
+    await changed('Inbox/one.md', { note: {} })
     expect(before).toHaveLength(1)
-    await changed('Inbox/one.md')
+    await changed('Inbox/one.md', { note: {} })
     expect(before).toHaveLength(1)
-    await changed('Inbox/one.md')
+    await changed('Inbox/one.md', { note: {} })
     expect(before).toHaveLength(2)
   })
-  test('and not when its write changed nothing, since none is coming', async () => {
+  test('and not when only another note was changed, since none is coming', async () => {
     plan.folder = ''
-    writing.changed = false
-    await changed('Inbox/two.md')
-    await changed('Inbox/two.md')
+    await changed('Inbox/two.md', {})
+    await changed('Inbox/two.md', {})
     expect(before).toHaveLength(2)
   })
 })
@@ -207,7 +214,9 @@ describe("a repeating template's note", () => {
     expect([...written.keys()].filter((path) => !path.includes('/Templates/'))).toEqual([
       '/s/Shared/Journal/Daily 2026-10-24.md',
     ])
-    expect(written.get('/s/Shared/Templates/Daily.md')).toContain('made: 2026-10-24')
+    expect(written.get('/s/Shared/Templates/Daily.md')).toBe(
+      '---\nrepeat: daily\nmade: 2026-10-24\n---\nTyped since.\n',
+    )
   })
 })
 describe('a note renamed or moved', () => {
@@ -296,7 +305,6 @@ test('a note saved before its space is first read is not looked at as a note jus
 })
 test('notes that reach a numbered base at about the same time are looked at one after the other, so each sees the id the one before it was given', async () => {
   plan.folder = ''
-  writing.changed = true
   writing.most = 0
   let release: () => void = () => undefined
   writing.hold = new Promise<void>((done) => (release = done))

@@ -11,13 +11,13 @@ vi.mock('../../link-index/src/api', () => ({
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {},
-  noteText: (_: unknown, path: string) => {
-    read.push(path)
-    return Promise.resolve(notes.get(path) ?? null)
-  },
-  writeNoteText: (_: unknown, path: string, _before: string, after: string) => {
-    notes.set(path, after)
-    return Promise.resolve()
+  replaceInNotes: (_: unknown, changes: readonly { path: string; make: (now: string) => string | null }[]) => {
+    for (const { path, make } of changes) {
+      read.push(path)
+      const after = make(notes.get(path) ?? '')
+      if (after !== null) notes.set(path, after)
+    }
+    return Promise.resolve(changes.length)
   },
 }))
 function folder(path: string, ...children: Entry[]): Entry {

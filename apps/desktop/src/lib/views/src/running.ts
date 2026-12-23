@@ -23,8 +23,9 @@ import { protection } from '../../protect/src/api'
 import { notify } from '../../notify/src/api'
 import { rows, noteRowsOf, type RowsChange } from '../../rows/src/api'
 import { basesOn } from '../../gates/src/api'
-import { workspace } from '../../workspace/src/api'
-import { writeFile, writeIfAbsent } from '../../file-writes/src/api'
+import { replaceInNotes, workspace } from '../../workspace/src/api'
+import { joinLast } from '../../file-undo/src/api'
+import { writeIfAbsent } from '../../file-writes/src/api'
 import { writeEach } from './act'
 import { type HeldBase, planned } from './automate'
 import { guardedAt } from './guard'
@@ -146,10 +147,9 @@ async function run(space: string, path: string, removed: readonly Row[]) {
   const today = todayHere()
   const context = contextFor({ rows: all, today, now: nowHere() })
   const plan = planned(bases, removed, rowsOf(space, path), all, context, clock())
-  for (const write of plan.writes) ours.add(keyOf(write.row.space, write.row.path))
-  if (plan.writes.length && !(await writeEach(plan.writes, true))) {
-    for (const write of plan.writes) ours.delete(keyOf(write.row.space, write.row.path))
-  }
+  const changing = ({ space, path }: Row) => ours.add(keyOf(space, path))
+  if (await writeEach(plan.writes, changing)) await joinLast(workspace.undone)
+  else for (const { row } of plan.writes) ours.delete(keyOf(row.space, row.path))
   for (const move of plan.moves) {
     const said = move.folder.replace(/^\/+|\/+$/g, '')
     const inside = said ? insideOnly(said) : ''
@@ -263,10 +263,9 @@ async function makeRepeats(turn: Turn) {
       ) {
         await workspace.fileCame(at, 'file')
       }
-      await writeFile(path, withProperties(template, { made: due.day }), 'there').catch((error: unknown) => {
-        quietly(error)
-        log('warn', `repeat: ${path} does not say ${due.day} was made, so it is asked again - ${String(error)}`)
-      })
+      const make = (now: string) => withProperties(now, { made: due.day })
+      if (!(await replaceInNotes(workspace, [{ path, make }], { undoable: false })))
+        log('warn', `repeat: ${path} does not say ${due.day} was made, so it is asked again`)
     })
   }
   await workspace.loadTree()
