@@ -1,6 +1,6 @@
 import { defaultKeyFor, type EditorView, type KeyOverrides, setShortcutKeys } from '@orden/editor'
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
-import { tapOf } from '../../double-tap/src/api'
+import { type Modifier, tapOf } from '../../double-tap/src/api'
 import {
   currentPlatform,
   type Keystroke,
@@ -21,7 +21,7 @@ import {
   DICTATION_TAPS,
   FIXED_ENTRIES,
   offeredHere,
-  ran,
+  runEntry,
   SHORTCUTS,
   type Shortcut,
   SYSTEM_KEYS,
@@ -234,20 +234,21 @@ class Shortcuts {
     const key = this.keyFor(id)
     return !!key && matchesCombination(key, event, this.platform)
   }
-  commandOn(event: Keystroke): Shortcut | undefined {
-    const on = SHORTCUTS.filter(
-      (one) => one.scope === 'app' && one.run && offeredHere(one) && this.pressed(one.id, event),
-    )
+  commandOn(pressed: Keystroke | Modifier): Shortcut | undefined {
+    const on = SHORTCUTS.filter((one) => {
+      const key = one.scope === 'app' && offeredHere(one) && this.keyFor(one.id)
+      if (!key) return false
+      if (typeof pressed === 'string') return tapOf(key, this.platform) === pressed
+      return matchesCombination(key, pressed, this.platform)
+    })
     return on.find((one) => this.changed(one.id)) ?? on[0]
   }
   handle(event: KeyboardEvent, context: AppContext): boolean {
-    if (event.defaultPrevented) return false
-    const entry = this.commandOn(event)
-    if (!entry?.run) return false
+    const entry = event.defaultPrevented ? undefined : this.commandOn(event)
+    if (!entry) return false
     event.preventDefault()
-    ran(entry.id, 'shortcut')
-    entry.run({ ...context, held: event.ctrlKey || event.metaKey || event.altKey, tapped: !event.repeat })
-    return true
+    const held = event.ctrlKey || event.metaKey || event.altKey
+    return runEntry(entry.id, { ...context, held, tapped: !event.repeat }, 'shortcut')
   }
   get saveHint(): string {
     return showCombination(WRITE_CHORD, this.platform)
