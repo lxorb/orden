@@ -164,7 +164,6 @@ const ONLY_IN: Law[] = [
       'lib/surfaces/src/RenameNotice.svelte',
       'lib/tab-cycle/src/tab-cycle.svelte.ts',
       'lib/tab-strip/src/hover-card.svelte.ts',
-      'lib/tasks-views/src/rows.svelte.ts',
       'lib/ui-controls/src/spent-click.ts',
       'lib/ui-kit/src/palm.ts',
       'lib/web-tab/src/AddressField.svelte',
