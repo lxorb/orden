@@ -26,7 +26,6 @@
   }
   function save() {
     const name = typed.trim()
-    editing = false
     if (space && names && name && name !== space.name) void workspace.renameSpace(space.id, name)
   }
 </script>

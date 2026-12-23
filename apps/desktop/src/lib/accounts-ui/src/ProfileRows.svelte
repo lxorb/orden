@@ -197,9 +197,9 @@
     open={editing === 'bio'}
     title="Bio"
     ready={draft.bio !== (user.bio ?? '')}
-    onsave={() => {
+    onsave={async () => {
+      await changeProfile({ bio: draft.bio.trim() })
       editing = null
-      void kept(() => changeProfile({ bio: draft.bio.trim() }))
     }}
     onclose={() => (editing = null)}
   >
