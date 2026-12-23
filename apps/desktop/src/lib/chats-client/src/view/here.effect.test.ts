@@ -51,10 +51,11 @@ test('an open Activity says when nobody answered, and shows a mention as it come
   workspace.changeSpaces(() => [{ id: 'lab', name: 'Lab', root: '/spaces/Lab' }])
   workspace.activeSpaceId = 'lab'
   const server = new MemoryServer('user:me')
-  const chat = server.add('/spaces/Lab/Lab talk.chat', [
-    { who: 'user:me', name: 'Me', role: 'owner' },
-    { who: 'user:ana', name: 'Ana', role: 'write' },
-  ])
+  const both = [
+    { who: 'user:me' as const, name: 'Me', role: 'owner' as const },
+    { who: 'user:ana' as const, name: 'Ana', role: 'write' as const },
+  ]
+  const chat = server.add('/spaces/Lab/Lab talk.chat', both)
   vi.spyOn(server, 'searchOnAccount').mockResolvedValueOnce(null as never)
   useStore(await server.store())
   const target = document.createElement('div')
@@ -63,6 +64,9 @@ test('an open Activity says when nobody answered, and shows a mention as it come
   await vi.waitFor(() => expect(target.textContent).toContain('Could not reach the server'))
   server.speak(chat, 'user:ana', '@Me look at this', { mentions: ['user:me'] })
   await vi.waitFor(() => expect(target.textContent).toContain('look at this'))
+  const later = server.add('/spaces/Lab/New talk.chat', both)
+  server.speak(later, 'user:ana', '@Me in a new chat', { mentions: ['user:me'] })
+  await vi.waitFor(() => expect(target.textContent).toContain('in a new chat'))
   await unmount(activity)
   target.remove()
 })

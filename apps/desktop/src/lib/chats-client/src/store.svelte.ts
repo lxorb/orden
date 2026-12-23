@@ -67,6 +67,7 @@ class Store {
   private readonly people = new Once<ChatMember[]>()
   private readonly listeners = new Set<() => void>()
   private readonly arrivals = new Set<(chat: string, messages: readonly Message[]) => void>()
+  private readonly namings = new Set<() => void>()
   constructor(private readonly on: Grounds) {
     this.files = new ChatFiles(on.server, () => on.me())
   }
@@ -142,6 +143,8 @@ class Store {
         counts.again(change.chat)
         const arrived = change.arrived.filter((one) => !this.hidden.has(one.author))
         if (arrived.length) for (const hear of this.arrivals) hear(change.chat, arrived)
+        const { me } = this
+        if (me && change.kept.some((one) => one.message.mentions.includes(me))) for (const hear of this.namings) hear()
       }
       if (change.t === 'list') this.drawList()
     })
@@ -210,6 +213,10 @@ class Store {
   heard(listener: (chat: string, messages: readonly Message[]) => void): () => void {
     this.arrivals.add(listener)
     return () => this.arrivals.delete(listener)
+  }
+  named(listener: () => void): () => void {
+    this.namings.add(listener)
+    return () => this.namings.delete(listener)
   }
   entry(chat: string): ChatEntry | null {
     return this.list.find((one) => one.id === chat) ?? null

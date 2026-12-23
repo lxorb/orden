@@ -33,10 +33,7 @@
     if (which !== 'activity') return
     void look()
     const ends = [
-      store().heard((_, messages) => {
-        const { me } = store()
-        if (me && messages.some((one) => one.mentions.includes(me))) void look()
-      }),
+      store().named(() => void look()),
       store().watch(() => {
         if (missing) void look()
       }),
