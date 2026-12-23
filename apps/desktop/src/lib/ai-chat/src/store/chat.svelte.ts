@@ -10,6 +10,7 @@ import {
   storedText,
   afterQuiet,
   whenQuiet,
+  inTurn,
   invoke,
   locksWork,
   onceAFrame,
@@ -262,19 +263,18 @@ class Chat implements Panel {
     if (id && !open?.turns.length && !(open && this.running.includes(open.id))) await this.openThread(id, false)
   }
   private async adoptOldAsk(space: string): Promise<void> {
-    const spaces = oldSpaces(stored(OLD_KEY))
-    const old = spaces[space]
-    const provider = this.providerForNew()
-    if (old === undefined || !provider) return
-    const thread = threadFromAsk(old, space, provider.id, provider.model)
-    try {
-      if (thread) await writeThread(thread)
-    } catch {
-      return
+    const left = () => oldSpaces(stored(OLD_KEY))
+    const adopt = async () => {
+      const old = left()[space]
+      const provider = this.providerForNew()
+      if (old === undefined || !provider) return
+      const thread = threadFromAsk(old, space, provider.id, provider.model)
+      if (thread) await writeThread({ ...thread, id: `ask-${space}` })
+      const rest = without(left(), space)
+      if (Object.keys(rest).length) keepJson(OLD_KEY, { spaces: rest })
+      else forget(OLD_KEY)
     }
-    const rest = Object.fromEntries(Object.entries(spaces).filter(([id]) => id !== space))
-    if (Object.keys(rest).length) keepJson(OLD_KEY, { spaces: rest })
-    else forget(OLD_KEY)
+    if (left()[space] !== undefined) await inTurn(() => OLD_KEY, adopt, ANSWER_BEAT).catch(() => undefined)
   }
   private spared = 0
   private async listed(spaces: readonly string[]): Promise<Listed[]> {

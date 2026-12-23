@@ -2556,14 +2556,18 @@ describe('a chat not written yet', () => {
   })
   test('of the old ask panel stays there until the disk takes it', async () => {
     const turns = [{ role: 'you', text: 'What do herons eat?' }]
-    localStorage.setItem('orden:ask', JSON.stringify({ spaces: { work: turns } }))
+    const other = [{ role: 'you', text: 'When do egrets sleep?' }]
+    localStorage.setItem('orden:ask', JSON.stringify({ spaces: { work: turns, home: other } }))
     refusing.write = true
     await opened()
     await settled()
     expect(localStorage.getItem('orden:ask')).toContain('herons')
     refusing.write = false
-    const chat = await opened()
-    await waitFor(() => expect(chat.heads.map((one) => one.title)).toEqual(['What do herons eat?']))
+    const windows = await Promise.all([opened(['work', 'home']), opened(['work', 'home'])])
+    for (const chat of windows)
+      await waitFor(() =>
+        expect(chat.heads.map((one) => one.title).sort()).toEqual(['What do herons eat?', 'When do egrets sleep?']),
+      )
     expect(localStorage.getItem('orden:ask')).toBeNull()
   })
   test('is deleted for good', async () => {
