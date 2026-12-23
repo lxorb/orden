@@ -1,15 +1,13 @@
 import { describe, expect, test } from 'vitest'
-import { hash32, seedUpdate, frame, unframe } from '@orden/sync-core'
+import { hash32, frame, unframe } from '@orden/sync-core'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
-import * as Y from 'yjs'
 import { Engine } from './engine'
 import { placesOf } from './placing'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import { numbersRow, wantedRow } from './records'
-import { put, type Change } from './store'
 import { Refused } from './transport'
-import type { World } from './world'
+import { noteRows, seededStore } from '../test/sim-device'
+import { testWorld, through } from '../test/test-world'
 
 const ROOT = '/device/space'
 const SPACE = 'sim'
@@ -27,52 +25,12 @@ interface Device {
 }
 async function device(foldsCase = true): Promise<Device> {
   const account = new ReferenceAccount(new Clock(), SEEDED)
-  const store = new MemoryStore('d0')
+  const store = await seededStore(
+    'd0',
+    noteRows(SPACE, ROOT, SEEDED, (note) => hash32('d0', note)),
+  )
   const disk = new MemoryDisk()
-  const changes: Change[] = [
-    put('spaces', {
-      space_id: SPACE,
-      root: ROOT,
-      cursor: SEEDED.length,
-      role: 'owner',
-      store: null,
-    }),
-    put('meta', wantedRow(SPACE, new Map())),
-  ]
-  SEEDED.forEach((note, index) => {
-    const confirmed = seedUpdate(note.id, 1, note.text)
-    changes.push(
-      put('entries', {
-        id: note.id,
-        space_id: SPACE,
-        kind: 'note',
-        parent: null,
-        name: note.name,
-        local_path: note.name,
-        file_key: null,
-        written_hash: null,
-        mtime: null,
-        size: null,
-        seq: index + 1,
-        deleted: false,
-      }),
-      put('docs', {
-        id: note.id,
-        epoch: 1,
-        client_id: hash32('d0', note.id, index),
-        confirmed,
-        confirmed_sv: Y.encodeStateVectorFromUpdateV2(confirmed),
-        pending: null,
-        pending_at: null,
-      }),
-      put('meta', numbersRow(note.id, { seq: 1, pulled: index + 1, pending: false, flight: null })),
-      put('written', { id: note.id, text: note.text }),
-    )
-    disk.files.set(`${ROOT}/${note.name}`, note.text)
-  })
-  const seeding = store.open()
-  await seeding.write(changes)
-  await seeding.cleanExit(true)
+  for (const { name, text } of SEEDED) disk.files.set(`${ROOT}/${name}`, text)
   const made: Device = {
     account,
     disk,
@@ -84,11 +42,9 @@ async function device(foldsCase = true): Promise<Device> {
     oldMeta: false,
     engine: null as unknown as Engine,
     async launch() {
-      const world: World = {
-        disk,
+      const world = testWorld(disk, {
         account: {
-          ask: async (route, body) => {
-            if (route === 'prepare') return null
+          ask: async (route, body, space) => {
             if (route === 'ops') {
               const { ops } = body as { ops: { t: string; pos?: string }[] }
               if (made.old && ops.some((op) => op.t === 'place' || op.pos !== undefined)) {
@@ -99,20 +55,14 @@ async function device(foldsCase = true): Promise<Device> {
               }
               made.sent.push(...ops)
             }
-            const answer = unframe(await account.handle('d0', route, frame(body)))
+            const answer = await through(account, 'd0').ask(route, body, space)
             if (route === 'feed' && !made.keeps) delete (answer as { order?: true }).order
             if (route === 'feed' && !made.describes) delete (answer as { meta?: true }).meta
             return answer
           },
         },
-        name: 'd0',
-        now: () => 1000,
-        random: Math.random,
-        digest: (text) => Promise.resolve(`${String(hash32('a', text))}.${String(hash32('b', text))}`),
-        join: (root, path) => `${root}/${path}`,
         foldsCase,
-        platform: 'other',
-      }
+      })
       made.engine = await Engine.start(world, store.open())
       return made.engine
     },

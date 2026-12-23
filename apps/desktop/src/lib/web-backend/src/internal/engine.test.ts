@@ -1,14 +1,10 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { hash32, seedUpdate, frame, unframe } from '@orden/sync-core'
+import { hash32 } from '@orden/sync-core'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
-import * as Y from 'yjs'
 import { Engine } from '../../../sync-client/src/engine'
 import { MemoryDisk } from '../../../sync-client/src/memory-disk'
-import { MemoryStore } from '../../../sync-client/src/memory-store'
-import { firstKey, numbersRow, wantedRow } from '../../../sync-client/src/records'
-import { put, type Change } from '../../../sync-client/src/store'
-import type { Disk, World } from '../../../sync-client/src/world'
+import type { Disk } from '../../../sync-client/src/world'
 import { webInvoke } from '../web/commands'
 import { mountRows } from '../web/store'
 import { InternalFolder } from './folder'
@@ -16,6 +12,8 @@ import { MemoryBytes } from './memory'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
 import { noteOf } from '../../../sync-client/test/note-of'
+import { noteRows, seededStore } from '../../../sync-client/test/sim-device'
+import { testWorld, through } from '../../../sync-client/test/test-world'
 
 const watch = vi.hoisted(() => ({ roots: [] as string[][], scans: [] as string[] }))
 vi.mock('../../../crate/src/api', async (original) => ({
@@ -77,59 +75,10 @@ function commandsDisk(): Disk {
   }
 }
 async function device(account: ReferenceAccount, id: string, root: string, disk: Disk) {
-  const store = new MemoryStore(id)
-  const seeding = store.open()
-  const changes: Change[] = [
-    put('spaces', { space_id: SPACE, root, cursor: SEEDED.length, role: 'owner', store: null }),
-    put('meta', wantedRow(SPACE, new Map())),
-    put('meta', { key: firstKey(SPACE), value: 1 }),
-  ]
-  for (const [index, note] of SEEDED.entries()) {
-    const confirmed = seedUpdate(note.id, 1, note.text)
-    changes.push(
-      put('entries', {
-        id: note.id,
-        space_id: SPACE,
-        kind: 'note',
-        parent: null,
-        name: note.name,
-        local_path: note.name,
-        file_key: null,
-        written_hash: null,
-        mtime: null,
-        size: null,
-        seq: index + 1,
-        deleted: false,
-      }),
-      put('docs', {
-        id: note.id,
-        epoch: 1,
-        client_id: hash32(id, note.id, index),
-        confirmed,
-        confirmed_sv: Y.encodeStateVectorFromUpdateV2(confirmed),
-        pending: null,
-        pending_at: null,
-      }),
-      put('meta', numbersRow(note.id, { seq: 1, pulled: index + 1, pending: false, flight: null })),
-      put('written', { id: note.id, text: note.text }),
-    )
-    await disk.write(`${root}/${note.name}`, note.text, { kind: 'gone' })
-  }
-  await seeding.write(changes)
-  await seeding.cleanExit(true)
-  const world: World = {
-    disk,
-    account: {
-      ask: async (route, body) => (route === 'prepare' ? null : unframe(await account.handle(id, route, frame(body)))),
-    },
-    name: id,
-    now: () => 1000,
-    random: Math.random,
-    digest: (text) => Promise.resolve(`${String(hash32('a', text))}.${String(hash32('b', text))}`),
-    join: (at, path) => `${at}/${path}`,
-    foldsCase: true,
-    platform: 'other',
-  }
+  const rows = noteRows(SPACE, root, SEEDED, (note) => hash32(id, note))
+  const store = await seededStore(id, rows)
+  for (const { name, text } of SEEDED) await disk.write(`${root}/${name}`, text, { kind: 'gone' })
+  const world = testWorld(disk, { account: through(account, id) })
   return Engine.start(world, store.open())
 }
 describe('the engine over a space Orden keeps', () => {

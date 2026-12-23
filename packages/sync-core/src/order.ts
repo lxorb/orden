@@ -1,5 +1,5 @@
 const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
-export const MOST_POSITION = 128
+const MOST_POSITION = 128
 export function isPosition(value: unknown): value is string {
   return (
     typeof value === 'string' &&

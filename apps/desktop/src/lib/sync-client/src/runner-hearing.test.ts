@@ -1,5 +1,6 @@
 import '../../sync-ports'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import type { Disk } from './api'
 
 const here = vi.hoisted((): { files: Set<string>; disk: unknown } => ({ files: new Set<string>(), disk: null }))
 vi.mock('../../platform/src/api', async (original) => ({
@@ -11,19 +12,10 @@ vi.mock('./store', async (original) => ({
   openSyncStore: async (id: string) => new (await import('./api')).MemoryStore(id).open(),
   forgetSyncStore: () => Promise.resolve(),
 }))
-vi.mock('./app-world', () => ({
-  appWorld: () => ({
-    disk: here.disk,
-    account: { ask: () => Promise.resolve(null) },
-    name: 'here',
-    now: () => 1000,
-    random: Math.random,
-    digest: (text: string) => Promise.resolve(text),
-    join: (root: string, path: string) => `${root}/${path}`,
-    foldsCase: true,
-    platform: 'other',
-  }),
-}))
+vi.mock('./app-world', async () => {
+  const { testWorld } = await import('../test/test-world')
+  return { appWorld: () => testWorld(here.disk as Disk) }
+})
 const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
 const { MemoryDisk, runner } = await import('./api')

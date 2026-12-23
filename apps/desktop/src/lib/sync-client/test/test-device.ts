@@ -3,6 +3,7 @@ import { Engine } from '../src/engine'
 import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
 import { accountOver, type Reading, readingOver, remoteFiles } from '../src/transport'
+import { listing, testWorld } from './test-world'
 
 export interface TestDevice {
   root: string
@@ -45,8 +46,7 @@ export async function testDevice(making: Making): Promise<TestDevice> {
     fetch,
   }
   const engine = await Engine.start(
-    {
-      disk,
+    testWorld(disk, {
       account: accountOver(reaching),
       blobs: {
         read: (path) => disk.readBytes(path),
@@ -57,23 +57,10 @@ export async function testDevice(making: Making): Promise<TestDevice> {
       },
       name: making.name ?? 'one',
       now: () => Date.now(),
-      random: Math.random,
       digest: sha256,
-      join: (folder, path) => `${folder}/${path}`,
-      foldsCase: true,
-      platform: 'other',
       ...(making.lazy ? { lazy: true } : {}),
       rootIdentity: () => Promise.resolve('disk'),
-      list: (at) => {
-        const listed: { path: string; dir: boolean }[] = []
-        for (const folder of disk.folders) {
-          if (folder.startsWith(`${at}/`)) listed.push({ path: folder.slice(at.length + 1), dir: true })
-        }
-        for (const file of [...disk.files.keys(), ...disk.bytes.keys()]) {
-          if (file.startsWith(`${at}/`)) listed.push({ path: file.slice(at.length + 1), dir: false })
-        }
-        return Promise.resolve(listed.sort((a, b) => a.path.split('/').length - b.path.split('/').length))
-      },
+      list: listing(disk),
       async ancestor(id, hash) {
         const headers = { authorization: `Bearer ${making.token}` }
         const listing = await fetch(new Request(`${base}/v1/notes/${id}/versions`, { headers }))
@@ -85,7 +72,7 @@ export async function testDevice(making: Making): Promise<TestDevice> {
         }
         return null
       },
-    },
+    }),
     store.open(),
   )
   return { root, disk, store, engine, asked, reading: readingOver(reaching) }

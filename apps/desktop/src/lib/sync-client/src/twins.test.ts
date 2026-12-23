@@ -3,25 +3,13 @@ import { linearly } from '../../../../../../scripts/growth'
 import { SpaceState } from './places'
 import type { EntryRow } from './store'
 import { madeTwice } from './twins'
+import { entryRow, spaceRow } from '../test/sim-device'
 
 function row(id: string, name: string, local: string, hash: string, deleted = false): EntryRow {
-  return {
-    id,
-    space_id: 's',
-    kind: 'file',
-    parent: null,
-    name,
-    local_path: local,
-    file_key: hash,
-    written_hash: hash,
-    mtime: null,
-    size: null,
-    seq: 1,
-    deleted,
-  }
+  return entryRow({ id, kind: 'file', name, local_path: local, file_key: hash, written_hash: hash, deleted })
 }
 function space(rows: EntryRow[]) {
-  return new SpaceState({ space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null }, rows, [], 'd', {
+  return new SpaceState(spaceRow('s', '/r', 9), rows, [], 'd', {
     platform: 'linux',
     foldsCase: true,
   } as never)

@@ -9,6 +9,7 @@ import { memoryStorage } from '../../../../test/disk'
 import { noteOf } from '../test/note-of'
 import { forgiven, owesWords, settled } from '../test/owes'
 import { freshDevice } from '../test/sim-device'
+import { testWorld } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
 
 vi.mock('../../platform/src/windows', async (original) => {
@@ -83,18 +84,7 @@ const signedInAs = (id: string) => {
 const leading = async (id: string, store = new MemoryStore(`device-${id}`), world?: unknown) => {
   opening.open = () => Promise.resolve(store.open())
   const disk = new MemoryDisk()
-  worlds.made = () =>
-    world ?? {
-      disk,
-      account: { ask: () => Promise.resolve(null) },
-      name: 'here',
-      now: () => 1000,
-      random: Math.random,
-      digest: (text: string) => Promise.resolve(text),
-      join: (root: string, path: string) => `${root}/${path}`,
-      foldsCase: true,
-      platform: 'other',
-    }
+  worlds.made = () => world ?? testWorld(disk)
   const page = { addEventListener: () => undefined, removeEventListener: () => undefined }
   vi.stubGlobal('window', page)
   vi.stubGlobal('document', { ...page, hidden: false, visibilityState: 'visible' })

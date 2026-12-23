@@ -1,9 +1,9 @@
 export type ItemMeta = Readonly<Record<string, string>>
 export type MetaPatch = Readonly<Record<string, string | null>>
-export const MOST_META_KEYS = 16
+const MOST_META_KEYS = 16
 export const LONGEST_META_VALUE = 2048
 const KEY = /^[a-z][a-z0-9-]{0,31}$/
-export function isMetaKey(value: unknown): value is string {
+function isMetaKey(value: unknown): value is string {
   return typeof value === 'string' && KEY.test(value)
 }
 function isMetaValue(value: unknown): value is string {
@@ -34,7 +34,7 @@ export function metaPatchOf(value: unknown): MetaPatch | null {
   }
   return out
 }
-export const MERGED_META_KEYS: ReadonlySet<string> = new Set(['done-on', 'cancelled-on'])
+const MERGED_META_KEYS: ReadonlySet<string> = new Set(['done-on', 'cancelled-on'])
 const nameOf = (token: string) => token.slice(0, token.indexOf(':'))
 function mergedValue(had: string | undefined, said: string): string {
   if (had === undefined) return said

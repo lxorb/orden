@@ -32,11 +32,13 @@ import { type EntryRow } from '../src/store'
 import {
   askedThrough,
   EngineDevice,
+  entryRow,
   engineDevice,
   feedThrough,
   type FreshDevice,
   freshDevice,
   restarted,
+  spaceRow,
 } from './sim-device'
 import { memoryStorage } from './test-device'
 import { noteOf } from './note-of'
@@ -146,23 +148,10 @@ describe('a device that has never synced', () => {
 })
 describe('a name made twice', () => {
   function row(id: string, name: string, local: string, hash: string, deleted = false): EntryRow {
-    return {
-      id,
-      space_id: 's',
-      kind: 'file',
-      parent: null,
-      name,
-      local_path: local,
-      file_key: hash,
-      written_hash: hash,
-      mtime: null,
-      size: null,
-      seq: 1,
-      deleted,
-    }
+    return entryRow({ id, kind: 'file', name, local_path: local, file_key: hash, written_hash: hash, deleted })
   }
   function space(rows: EntryRow[]) {
-    return new SpaceState({ space_id: 's', root: '/r', cursor: 9, role: 'owner', store: null }, rows, [], 'd', {
+    return new SpaceState(spaceRow('s', '/r', 9), rows, [], 'd', {
       platform: 'linux',
       foldsCase: true,
     } as never)

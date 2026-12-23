@@ -6,13 +6,12 @@ import {
   hash32,
   frame,
   unframe,
-  seedUpdate,
   type DocRefusal,
   type PullAnswer,
   type PullRequest,
   type PushRequest,
 } from '@orden/sync-core'
-import { Clock, ReferenceAccount, SEEDED, type Seeded, sha256 } from '@orden/sync-core/sim'
+import { Clock, ReferenceAccount, SEEDED, type Seeded } from '@orden/sync-core/sim'
 import { Across } from '../../workspace/src/across'
 import { NoteDoc } from '../../documents/src/api'
 import { judgeRoot, UNTOLD_ROOT } from '../../platform/src/api'
@@ -24,13 +23,13 @@ import { Engine, relative } from './engine'
 import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import { put, scan, StoreError, type Change } from './store'
-import { firstKey, GONE_KEPT, numbersRow, rootKey, wantedRow } from './records'
-import type { World } from './world'
+import { put, scan, StoreError } from './store'
+import { GONE_KEPT, rootKey, wantedRow } from './records'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
+import { noteRows, seededStore, spaceRow } from '../test/sim-device'
+import { testWorld, through } from '../test/test-world'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
-import * as Y from 'yjs'
 
 const watch = vi.hoisted(() => vi.fn())
 vi.mock('../../crate/src/api', async (original) => ({
@@ -62,54 +61,12 @@ async function device(
   id = 'd0',
   seeded: readonly Seeded[] = SEEDED,
 ): Promise<Device> {
-  const store = new MemoryStore(id)
-  const disk = new MemoryDisk()
-  const seeding = store.open()
-  const changes: Change[] = [
-    put('spaces', {
-      space_id: SPACE,
-      root: ROOT,
-      cursor: seeded.length,
-      role: 'owner',
-      store: null,
-    }),
-    put('meta', wantedRow(SPACE, new Map())),
+  const store = await seededStore(id, [
+    ...noteRows(SPACE, ROOT, seeded, (note) => hash32(id, note)),
     put('meta', { key: rootKey(SPACE), value: 'disk' }),
-    put('meta', { key: firstKey(SPACE), value: 1 }),
-  ]
-  seeded.forEach((note, index) => {
-    const confirmed = seedUpdate(note.id, 1, note.text)
-    changes.push(
-      put('entries', {
-        id: note.id,
-        space_id: SPACE,
-        kind: 'note',
-        parent: null,
-        name: note.name,
-        local_path: note.name,
-        file_key: null,
-        written_hash: null,
-        mtime: null,
-        size: null,
-        seq: index + 1,
-        deleted: false,
-      }),
-      put('docs', {
-        id: note.id,
-        epoch: 1,
-        client_id: hash32(id, note.id, index),
-        confirmed,
-        confirmed_sv: Y.encodeStateVectorFromUpdateV2(confirmed),
-        pending: null,
-        pending_at: null,
-      }),
-      put('meta', numbersRow(note.id, { seq: 1, pulled: index + 1, pending: false, flight: null })),
-      put('written', { id: note.id, text: note.text }),
-    )
-    disk.files.set(`${ROOT}/${note.name}`, note.text)
-  })
-  await seeding.write(changes)
-  await seeding.cleanExit(true)
+  ])
+  const disk = new MemoryDisk()
+  for (const { name, text } of seeded) disk.files.set(`${ROOT}/${name}`, text)
   const made: Device = {
     store,
     disk,
@@ -122,28 +79,22 @@ async function device(
     there: true,
     engine: null as unknown as Engine,
     async launch() {
-      const world: World = {
-        disk,
+      const far = through(account, id)
+      const world = testWorld(disk, {
         account: {
-          ask: async (route, body) => {
-            if (!made.online || route === 'prepare' || made.unanswered.has(route)) return null
+          ask: (route, body, space) => {
+            if (!made.online || route === 'prepare' || made.unanswered.has(route)) return Promise.resolve(null)
             if (made.refuses?.(route, body)) {
-              throw made.refusal ?? new Refused(400, 'not a request')
+              return Promise.reject(made.refusal ?? new Refused(400, 'not a request'))
             }
             made.routes.push(route)
-            return unframe(await account.handle(id, route, frame(body)))
+            return far.ask(route, body, space)
           },
         },
         name: id,
-        now: () => 1000,
-        random: Math.random,
-        digest: (text) => Promise.resolve(sha256(text)),
-        join: (root, path) => `${root}/${path}`,
-        foldsCase: true,
-        platform: 'other',
         drives: true,
         rootIdentity: () => Promise.resolve(made.there ? 'disk' : null),
-      }
+      })
       made.engine = await Engine.start(world, store.open())
       return made.engine
     },
@@ -1392,7 +1343,7 @@ describe('a move to another space', () => {
     here.engine.stop()
     const writing = here.store.open()
     await writing.write([
-      put('spaces', { space_id: WORK, root: WORK_ROOT, cursor: 0, role: 'owner', store: null }),
+      put('spaces', spaceRow(WORK, WORK_ROOT)),
       put('meta', wantedRow(WORK, new Map())),
       put('meta', { key: rootKey(WORK), value: 'disk' }),
     ])

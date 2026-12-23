@@ -25,6 +25,7 @@ import {
 } from './store'
 import { leadSync } from './lead'
 import { forgetWeb, openWeb } from './browser-store'
+import { entryRow, spaceRow } from '../test/sim-device'
 
 let accounts = 0
 function account(): string {
@@ -32,21 +33,7 @@ function account(): string {
   return `account-${accounts}`
 }
 const entry = (id: string, space: string, extra: Partial<EntryRow> = {}): Change =>
-  put('entries', {
-    id,
-    space_id: space,
-    kind: 'note',
-    parent: null,
-    name: `${id}.md`,
-    local_path: `${id}.md`,
-    file_key: null,
-    written_hash: null,
-    mtime: null,
-    size: null,
-    seq: null,
-    deleted: false,
-    ...extra,
-  })
+  put('entries', entryRow({ id, space_id: space, seq: null, ...extra }))
 const file = (hash: string): Change => put('files', { hash, state: 'here' })
 function sameBytes(one: Uint8Array | undefined, other: Uint8Array): boolean {
   return one?.length === other.length && one.every((byte, at) => byte === other[at])
@@ -168,7 +155,7 @@ test('is what the engine opens in a browser, and every table takes its row', asy
   const store = await openSyncStore(name)
   const bytes = new Uint8Array([1])
   const meta: MetaRow = { key: 'note', value: bytes }
-  const space: SpaceRow = { space_id: 's', root: '/s', cursor: 3, role: 'owner', store: null }
+  const space: SpaceRow = spaceRow('s', '/s', 3)
   const written: WrittenRow = { id: 'n', text: 'words' }
   const doc: DocRow = {
     id: 'n',

@@ -1,39 +1,25 @@
 import { describe, expect, test } from 'vitest'
-import { hash32 } from '@orden/sync-core'
 import { Engine } from './engine'
 import { localFirst, localSpaceId } from './local'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import type { World } from './world'
+import { bytesOf, testWorld } from '../test/test-world'
 
 const ROOT = '/device/space'
 const later = () => new Promise((settle) => setTimeout(settle, 5))
 async function here(listed: () => { path: string; dir: boolean }[] = () => []) {
   const disk = new MemoryDisk()
   disk.folders.add(ROOT)
-  const world: World = {
-    disk,
-    account: { ask: () => Promise.resolve(null) },
-    name: 'here',
-    now: () => 1000,
-    random: Math.random,
-    digest: (text) => Promise.resolve(`${String(hash32('a', text))}.${String(hash32('b', text))}`),
-    join: (root, path) => `${root}/${path}`,
-    foldsCase: true,
-    platform: 'other',
+  const world = testWorld(disk, {
     list: () => Promise.resolve(listed()),
     blobs: {
+      ...bytesOf(disk),
       async read(path) {
         await later()
         return disk.readBytes(path)
       },
-      write: (path, bytes) => disk.writeBytes(path, bytes),
-      hash: (bytes) => Promise.resolve(String(hash32('b', new TextDecoder().decode(bytes)))),
-      up: () => Promise.resolve(true),
-      down: () => Promise.resolve(null),
-      replace: () => Promise.resolve(null),
     },
-  }
+  })
   const engine = await Engine.start(world, new MemoryStore('here').open())
   const space = localSpaceId(Math.random)
   engine.core.addSpace(space, ROOT, 'owner')

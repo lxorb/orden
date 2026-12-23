@@ -1,18 +1,18 @@
 export const USAGE_OS = ['macos', 'windows', 'linux', 'ios', 'android', 'other'] as const
 export const USAGE_ARCH = ['x86_64', 'aarch64', 'x86', 'arm', 'other'] as const
-export const USAGE_FORM = ['desktop', 'mobile', 'web'] as const
-export const USAGE_ENGINE = ['webkit', 'webview2', 'chromium', 'gecko', 'other'] as const
-export const USAGE_CHANNEL = ['stable', 'unstable'] as const
-export const USAGE_SCREEN = ['small', 'medium', 'large', 'huge'] as const
-export const USAGE_VIA = ['shortcut', 'menu', 'button', 'palette'] as const
-export const USAGE_SIZE = ['0', '1-9', '10-99', '100-999', '1000+'] as const
-export const USAGE_STARTUP = ['under-1s', '1-2s', '2-5s', 'over-5s'] as const
+const USAGE_FORM = ['desktop', 'mobile', 'web'] as const
+const USAGE_ENGINE = ['webkit', 'webview2', 'chromium', 'gecko', 'other'] as const
+const USAGE_CHANNEL = ['stable', 'unstable'] as const
+const USAGE_SCREEN = ['small', 'medium', 'large', 'huge'] as const
+const USAGE_VIA = ['shortcut', 'menu', 'button', 'palette'] as const
+const USAGE_SIZE = ['0', '1-9', '10-99', '100-999', '1000+'] as const
+const USAGE_STARTUP = ['under-1s', '1-2s', '2-5s', 'over-5s'] as const
 export type UsageVia = (typeof USAGE_VIA)[number]
 export type UsageSize = (typeof USAGE_SIZE)[number]
 export type UsageStartup = (typeof USAGE_STARTUP)[number]
 export const MOST_USAGE_EVENTS = 64
-export const MOST_USAGE_KEYS = 400
-export const MOST_USAGE_COUNT = 1_000_000
+const MOST_USAGE_KEYS = 400
+const MOST_USAGE_COUNT = 1_000_000
 export const USAGE_DAYS_KEPT = 30
 export const UNRELEASED_VERSION = '0.0.1'
 const NAME = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/
@@ -47,7 +47,7 @@ export interface DailyPing extends UsageCommon {
   kind: 'daily'
   install?: string
 }
-export interface UsageSizes {
+interface UsageSizes {
   notes: UsageSize
   spaces: UsageSize
   tabs: UsageSize
@@ -67,7 +67,7 @@ export type UsageEvent = DailyPing | UsageDay
 export interface UsageBatch {
   events: UsageEvent[]
 }
-export const USAGE_FIELDS = {
+const USAGE_FIELDS = {
   batch: ['events'],
   daily: ['v', 'kind', 'day', 'app', 'system', 'language', 'screen', 'signedIn', 'install'],
   usage: [

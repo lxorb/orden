@@ -15,7 +15,11 @@ vi.mock('./watching', () => ({
   watchFolders: () => ({ stop: () => undefined, follow: () => undefined }),
 }))
 vi.mock('../../space-pairing/src/api', () => ({ pairSpaces: () => Promise.resolve() }))
-vi.mock('./app-world', async () => (await import('./memory-world')).inMemory)
+vi.mock('./app-world', async () => {
+  const { MemoryDisk } = await import('./memory-disk')
+  const { testWorld } = await import('../test/test-world')
+  return { appWorld: () => testWorld(new MemoryDisk()) }
+})
 const { runner } = await import('./runner.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 test('a space paired after the sidebar asked which it is reaches the sidebar (#2071)', async () => {
