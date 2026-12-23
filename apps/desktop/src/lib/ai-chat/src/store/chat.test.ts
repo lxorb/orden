@@ -463,7 +463,8 @@ describe('the field while a message is changed', () => {
   })
   function queueOf(chat: Awaited<ReturnType<typeof asked>>) {
     const id = String(chat.thread?.id)
-    const queued = (n: string) => ({ id: n, text: `${n} words`, chips: [], around: { front: null, selection: '' } })
+    const around = { front: null, selection: '' }
+    const queued = (n: string) => ({ id: n, text: `${n} words`, chips: [], around, back: true })
     ;(chat as unknown as { queued: Record<string, unknown[]> }).queued = {
       [id]: [queued('q1'), queued('q2'), queued('q3')],
     }
