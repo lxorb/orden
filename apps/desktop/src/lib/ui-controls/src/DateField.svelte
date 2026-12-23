@@ -1,9 +1,9 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { hang, layer, viewport } from '../../ui-kit/src/api'
-  import { dur, fade, fly } from '../../platform/src/api'
+  import { dayOf, dur, fade, fly } from '../../platform/src/api'
   import Calendar from './Calendar.svelte'
-  import { dayWords, momentShown, readDate, readMoment, todayIso } from './calendar'
+  import { dayWords, momentShown, readDate, readMoment } from './calendar'
   import TimeField from './TimeField.svelte'
 
   const {
@@ -69,7 +69,7 @@
     const said = read(typed.value.trim())
     typed.value = shown
     if (said === null) wrong = 'unread'
-    else if (fromToday && said.iso && said.iso !== moment.iso && said.iso < todayIso()) wrong = 'passed'
+    else if (fromToday && said.iso && said.iso !== moment.iso && said.iso < dayOf()) wrong = 'passed'
     else keep(said.iso, said.clock)
   }
   function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
@@ -120,12 +120,12 @@
         label="Time"
         placeholder="No time"
         value={moment.clock}
-        onchange={(next: string) => keep(moment.iso || (next && todayIso()), next)}
+        onchange={(next: string) => keep(moment.iso || (next && dayOf()), next)}
       />
     </div>
   {/if}
   <div class="foot">
-    <button type="button" class="orden-chip" onclick={() => pick(todayIso())}>Today</button>
+    <button type="button" class="orden-chip" onclick={() => pick(dayOf())}>Today</button>
     {#if clearable && moment.iso}
       <button type="button" class="orden-chip" onclick={() => pick('')}>Clear</button>
     {/if}

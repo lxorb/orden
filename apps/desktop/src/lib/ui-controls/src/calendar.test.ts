@@ -5,9 +5,7 @@ import {
   dateOf,
   dateWords,
   dayWords,
-  daysAfter,
   monthGrid,
-  monthsAfter,
   readClock,
   momentShown,
   readDate,
@@ -48,19 +46,7 @@ describe('a day is written as the date fields show it and read back', () => {
     expect(iso).toBe('2026-03-04')
   })
 })
-describe('stepping through days and months', () => {
-  test('days and months roll over, and a month end is kept inside the shorter month', () => {
-    expect(daysAfter('2026-12-31', 1)).toBe('2027-01-01')
-    expect(daysAfter('2026-03-01', -1)).toBe('2026-02-28')
-    expect(monthsAfter('2026-01-31', 1)).toBe('2026-02-28')
-    expect(monthsAfter('2026-03-29', -1)).toBe('2026-02-28')
-    expect(monthsAfter('2026-11-19', 12)).toBe('2027-11-19')
-  })
-  test('the days across a summer-time change are each one day apart', () => {
-    expect(daysAfter('2026-03-28', 1)).toBe('2026-03-29')
-    expect(daysAfter('2026-03-29', 1)).toBe('2026-03-30')
-    expect(daysAfter('2026-10-25', 1)).toBe('2026-10-26')
-  })
+describe('the days a calendar shows', () => {
   test('a week starts on the asked weekday', () => {
     expect(weekBounds('2026-11-19', 1)).toEqual({ from: '2026-11-16', to: '2026-11-22' })
     expect(weekBounds('2026-11-19', 0)).toEqual({ from: '2026-11-15', to: '2026-11-21' })
