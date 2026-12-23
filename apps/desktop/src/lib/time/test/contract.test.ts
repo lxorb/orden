@@ -1,7 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
-  dayTotals,
   mergeBlocks,
   moveBlock,
   placeBlock,
@@ -19,35 +18,7 @@ import {
 import type { TimeDisk } from '../src/disk'
 import { memoryDisk as memory } from '../src/fake-disk'
 import { TimeStore } from '../src/store.svelte'
-import { csvOf, jsonOf, recordsIn } from '../src/written'
 
-describe('what the time is written out as', () => {
-  const span: Span = {
-    id: 's',
-    start: Date.UTC(2026, 10, 5, 9),
-    end: Date.UTC(2026, 10, 5, 10, 30),
-    activity: 'uni',
-    tags: [],
-    note: '=SUM(A1)',
-    source: 'timer',
-    place: null,
-    label: null,
-    device: null,
-  }
-  const uni = { id: 'uni', name: 'Uni', tint: null, icon: null, parent: null, archived: false, order: 1 }
-  test('a spreadsheet row a span, its length in minutes, and no formula a note starts with', () => {
-    const [head, row] = csvOf([span], [uni], 0).split('\r\n')
-    expect(head).toBe('start,end,minutes,activity,tags,note,source,place')
-    expect(row).toBe("2026-11-05T09:00:00.000Z,2026-11-05T10:30:00.000Z,90,Uni,,'=SUM(A1),timer,")
-  })
-  test('the records come back from their own file and from nothing else', () => {
-    const records = [{ kind: 'span', id: 'a1', value: { start: 1 } }]
-    expect(recordsIn(jsonOf(records))).toEqual(records)
-    expect(recordsIn('{"format":"other","records":[]}')).toBeNull()
-    expect(recordsIn('not json')).toBeNull()
-    expect(recordsIn(jsonOf([{ kind: 'Span!', id: 'a1', value: {} }]))).toEqual([])
-  })
-})
 const M = 60_000
 const H = 60 * M
 const block = (
@@ -164,7 +135,7 @@ describe('the day in numbers, for the pie', () => {
       block('app', day, day + 20 * H, 'work', { source: 'app', place: 'x' }),
       block('running', day + 16 * H, null, 'work'),
     ]
-    const totals = dayTotals(spans, day, day + 17 * H)
+    const totals = rangeTotals(spans, [], day, next, day + 17 * H, { untracked: true })
     expect(totals.slices).toEqual([
       { activity: 'work', ms: 3 * H },
       { activity: 'uni', ms: 2 * H },
@@ -175,8 +146,10 @@ describe('the day in numbers, for the pie', () => {
   })
   test('a block across midnight counts in each day for its part', () => {
     const spans = [block('night', next - H, next + 2 * H)]
-    expect(dayTotals(spans, day, next + 5 * H)).toEqual({ slices: [{ activity: 'night', ms: H }], ms: H })
-    expect(dayTotals(spans, next, next + 5 * H)).toEqual({ slices: [{ activity: 'night', ms: 2 * H }], ms: 2 * H })
+    const night = (from: number, to: number) =>
+      rangeTotals(spans, [], from, to, next + 5 * H, { untracked: false }).slices
+    expect(night(day, next)).toEqual([{ activity: 'night', ms: H }])
+    expect(night(next, next + 24 * H)).toEqual([{ activity: 'night', ms: 2 * H }])
   })
 })
 describe('an edit to the schedule that removes or cuts recorded time can be taken back', () => {

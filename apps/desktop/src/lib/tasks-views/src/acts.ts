@@ -69,21 +69,9 @@ export async function removeTodos(ids: readonly string[]): Promise<boolean> {
 function ascending(list: readonly Todo[]): boolean {
   return list.every((one, at) => at === 0 || (list[at - 1]?.order ?? -Infinity) < one.order)
 }
-export async function placeTodos(list: readonly Todo[], ids: readonly string[]): Promise<void> {
-  const [one] = ids
-  if (ids.length === 1 && one !== undefined) {
-    await placeTodo(list, one)
-    return
-  }
-  await Promise.all(
-    list.flatMap((todo, index) => (todo.order === index + 1 ? [] : [patchTodo(todo.id, { order: index + 1 })])),
-  )
-}
-export async function placeTodo(list: readonly Todo[], id: string): Promise<void> {
+export async function placeTodos(list: readonly Todo[], [id, ...more]: readonly string[]): Promise<void> {
   const at = list.findIndex((one) => one.id === id)
-  if (at === -1) return
-  const others = list.filter((one) => one.id !== id)
-  if (ascending(others)) {
+  if (id !== undefined && !more.length && ascending(list.filter((one) => one.id !== id))) {
     await patchTodo(id, { order: placedBetween(list[at - 1], list[at + 1]) })
     return
   }

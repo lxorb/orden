@@ -391,28 +391,24 @@ export class TimeStore {
   isLast(step: Step): boolean {
     return this.undos.at(-1) === step
   }
-  undoSchedule(): boolean {
-    const step = this.undos.at(-1)
+  private passed(from: 'undos' | 'redos', to: 'undos' | 'redos', changes: (step: Step) => Step): boolean {
+    const step = this[from].at(-1)
     if (!step) return false
-    this.undos = this.undos.slice(0, -1)
-    this.redos = [...this.redos, step]
-    const back = [...step].reverse().map(({ before, after, ...of }) => ({ ...of, before: after, after: before }))
-    this.unless(this.turn(back), () => {
-      this.redos = this.redos.filter((one) => one !== step)
-      this.undos = [...this.undos, step]
+    this[from] = this[from].slice(0, -1)
+    this[to] = [...this[to], step]
+    this.unless(this.turn(changes(step)), () => {
+      this[to] = this[to].filter((one) => one !== step)
+      this[from] = [...this[from], step]
     })
     return true
   }
+  undoSchedule(): boolean {
+    return this.passed('undos', 'redos', (step) =>
+      [...step].reverse().map(({ before, after, ...of }) => ({ ...of, before: after, after: before })),
+    )
+  }
   redoSchedule(): boolean {
-    const step = this.redos.at(-1)
-    if (!step) return false
-    this.redos = this.redos.slice(0, -1)
-    this.undos = [...this.undos, step]
-    this.unless(this.turn(step), () => {
-      this.undos = this.undos.filter((one) => one !== step)
-      this.redos = [...this.redos, step]
-    })
-    return true
+    return this.passed('redos', 'undos', (step) => step)
   }
   private turn(step: Step): Promise<boolean> {
     return this.landed(

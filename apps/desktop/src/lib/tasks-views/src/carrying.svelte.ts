@@ -10,7 +10,7 @@ import {
   slotOf,
   touchLift,
 } from '../../ui-kit/src/api'
-import { linkNotes, patchTodo, placeTodo, placeTodos } from './acts'
+import { linkNotes, patchTodo, placeTodos } from './acts'
 import { type Shown } from './shown.svelte'
 import { shownName } from '../../platform/src/api'
 import { shifted } from './glide'
@@ -65,11 +65,9 @@ export class Carrying {
       const one = held.todo(id)
       return one ? [{ todo: one, from: alike ? left : null }] : []
     })
-    await this.drag.settle(
-      carried.length > 1 ? this.putAll(now, carried, spot) : this.put(now, spot, alike ? from : null),
-    )
+    await this.drag.settle(this.put(now, carried, spot))
   }
-  private async putAll(todo: Todo, carried: readonly { todo: Todo; from: string | null }[], spot: Spot): Promise<void> {
+  private async put(todo: Todo, carried: readonly { todo: Todo; from: string | null }[], spot: Spot): Promise<void> {
     const shown = this.host.shown
     const group = carried.map((one) => one.todo)
     const going = group.map((one) => one.id)
@@ -80,6 +78,7 @@ export class Carrying {
       .find((one) => !going.includes(one.id))
     const without = list.filter((one) => !going.includes(one.id))
     const at = anchor ? without.indexOf(anchor) : without.length
+    const placed = [...without.slice(0, at), ...group, ...without.slice(at)]
     const grouping = this.host.grouping()
     const moving = carried.filter((one) => one.from !== spot.column)
     if (grouping !== null && moving.length) {
@@ -90,23 +89,8 @@ export class Carrying {
         ),
       )
       if (shown.sort !== 'manual') return
-    }
-    const placed = [...without.slice(0, at), ...group, ...without.slice(at)]
+    } else if (placed.length === list.length && placed.every((one, index) => one.id === list[index]?.id)) return
     if (await this.mayReorder(placed)) await placeTodos(placed, going)
-  }
-  private async put(todo: Todo, spot: Spot, from: string | null): Promise<void> {
-    const shown = this.host.shown
-    const list = this.host.list(spot.column)
-    const without = list.filter((one) => one.id !== todo.id)
-    const at = Math.max(0, Math.min(without.length, spot.at))
-    const placed = [...without.slice(0, at), todo, ...without.slice(at)]
-    const grouping = this.host.grouping()
-    if (grouping !== null && spot.column !== from) {
-      const now = shown.filter.now
-      await patchTodo(todo.id, (held) => movedPatch(held, grouping, from, spot.column, now) ?? {})
-      if (shown.sort !== 'manual') return
-    } else if (list.findIndex((one) => one.id === todo.id) === at) return
-    if (await this.mayReorder(placed)) await placeTodo(placed, todo.id)
   }
   private async mayReorder(placed: readonly Todo[]): Promise<boolean> {
     const shown = this.host.shown
@@ -127,7 +111,7 @@ export class Carrying {
     if (at === -1 || to < 0 || to >= list.length || !moving) return
     list.splice(at, 1)
     list.splice(to, 0, moving)
-    if (await this.mayReorder(list)) await placeTodo(list, id)
+    if (await this.mayReorder(list)) await placeTodos(list, [id])
   }
   card = (node: HTMLElement, given: { todo: Todo; column: string }) => {
     let { todo, column } = given

@@ -1,7 +1,6 @@
 export type TodoScreen = 'list' | 'board'
 export type TodoView = 'today' | 'upcoming' | 'all'
 export type TodoPage = 'todo' | 'sorting' | 'you'
-export const VIEWS: readonly TodoView[] = ['today', 'upcoming', 'all']
 export const WIDE = 600
 export interface TodoShown {
   readonly screen: TodoScreen

@@ -35,9 +35,9 @@ export {
   sortedTodos,
 } from './query'
 export { isOverdue } from '@orden/bases'
-export { followingMoves, relinked } from './relink'
-export { TodoStore, type StoreWorld, type Opening } from './store.svelte'
-export { MemoryTodoDisk, MemoryTodoServer, type TodoDisk, type TodoServer } from './records'
+export { followingMoves } from './relink'
+export { TodoStore, type StoreWorld } from './store.svelte'
+export { MemoryTodoDisk, MemoryTodoServer, type TodoServer } from './records'
 export { startTodos, todos } from './start.svelte'
 export { addEntry, addTask, listed, priorityOf, tickTask } from './actions'
 export {

@@ -133,7 +133,7 @@ export function unset(
   if (open) out.push(open)
   return out.filter((one) => one.to - one.from >= least)
 }
-export const NOT_SET_LEAST = 5 * MINUTE
+const NOT_SET_LEAST = 5 * MINUTE
 export function notSet(
   spans: readonly Span[],
   minutes: readonly Minute[],
@@ -176,13 +176,9 @@ export interface Slice {
   activity: string | null
   ms: number
 }
-export interface DayTotals {
+export interface RangeTotals {
   slices: Slice[]
   ms: number
-}
-export const dayTotals = (spans: readonly Span[], day: number, now: number): DayTotals =>
-  scheduleTotals(spans, day, daysAfter(day, 1), now)
-export interface RangeTotals extends DayTotals {
   untracked: number
 }
 function notSetIn(spans: readonly Span[], minutes: readonly Minute[], from: number, to: number, now: number): number {
@@ -214,18 +210,17 @@ export function rangeTotals(
   now: number,
   { untracked }: { untracked: boolean },
 ): RangeTotals {
-  const held = scheduleTotals(spans, from, to, now)
-  const named = held.slices.filter((one) => one.activity !== null)
-  const unnamed = held.slices.find((one) => one.activity === null)?.ms ?? 0
+  const held = slicesIn(spans, from, to, now)
+  const named = held.filter((one) => one.activity !== null)
+  const unnamed = held.find((one) => one.activity === null)?.ms ?? 0
   const loose = untracked ? unnamed + notSetIn(spans, minutes, from, to, now) : 0
   const slices = loose > 0 ? [...named, { activity: null, ms: loose }] : named
   return { slices, ms: slices.reduce((sum, one) => sum + one.ms, 0), untracked: loose }
 }
-function scheduleTotals(spans: readonly Span[], start: number, end: number, now: number): DayTotals {
+function slicesIn(spans: readonly Span[], start: number, end: number, now: number): Slice[] {
   const pieces = piecesIn(spans, start, end, now, isOwn).filter((one) => one.to > one.from)
   const edges = [...new Set(pieces.flatMap((one) => [one.from, one.to]))].sort((one, other) => one - other)
   const by = new Map<string | null, number>()
-  let ms = 0
   for (const [index, from] of edges.entries()) {
     const to = edges[index + 1]
     if (to === undefined) break
@@ -238,9 +233,8 @@ function scheduleTotals(spans: readonly Span[], start: number, end: number, now:
     }
     if (!top) continue
     by.set(top.activity, (by.get(top.activity) ?? 0) + to - from)
-    ms += to - from
   }
-  const slices = [...by]
+  return [...by]
     .map(([activity, held]) => ({ activity, ms: held }))
     .sort(
       (one, other) =>
@@ -248,5 +242,4 @@ function scheduleTotals(spans: readonly Span[], start: number, end: number, now:
         Number(one.activity === null) - Number(other.activity === null) ||
         (one.activity ?? '').localeCompare(other.activity ?? ''),
     )
-  return { slices, ms }
 }

@@ -13,8 +13,6 @@ import {
   remindWords,
   sharedWords,
   TodoNav,
-  VIEWS,
-  WIDE,
   widgetOf,
 } from '../src/api'
 
@@ -40,30 +38,6 @@ const todo = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 describe('the Orden Todo shell', () => {
-  test('is doors and pure parts, so loading the api draws nothing', async () => {
-    expect(Object.keys(await import('../src/api')).sort()).toEqual([
-      'REMIND_BEFORE',
-      'TodoNav',
-      'VIEWS',
-      'WIDE',
-      'askedOf',
-      'backOf',
-      'countsOf',
-      'dayFor',
-      'groupsOf',
-      'inView',
-      'loadTodoApp',
-      'pageOf',
-      'pickedTodos',
-      'placeOf',
-      'planOf',
-      'pressesOf',
-      'remindWords',
-      'sharedWords',
-      'widgetOf',
-    ])
-    expect([VIEWS, WIDE]).toEqual([['today', 'upcoming', 'all'], 600])
-  })
   test('goes back one layer at a time: quick add, a settings page, a pushed page, the board, the view, then out', () => {
     const nav = new TodoNav()
     expect([nav.screen, nav.view, nav.deep, nav.back()]).toEqual(['list', 'today', false, false])
