@@ -25,6 +25,8 @@
   import Queue from './Queue.svelte'
   import { keepsSize, measureAgain } from './kept-size'
   import { enlarge, pictureSrc } from './enlarge'
+  import { COPY, DONE, EDIT } from './paths'
+  import Tool from './Tool.svelte'
 
   const { ongoto, ready }: { ongoto?: ((line: number) => void) | undefined; ready: boolean } = $props()
   let talk = $state<HTMLElement>()
@@ -68,9 +70,6 @@
       .map((one) => ({ label: shownPath(one.label), src: one.image ? pictureSrc(one.image) : null }))
   }
   const copied = new Copied<string>()
-  const COPY =
-    'M4.5 4.5V3a1 1 0 0 1 1-1H10a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H8.5M3 4.5h4.5a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z'
-  const EDIT = 'M8.7 2.3l2 2-6 6-2.6.6.6-2.6z'
   const REWIND = 'M2.4 6.5a4.1 4.1 0 1 0 1.2-2.9M2.4 2v2.6H5M6.5 4.4v2.3l1.6 1'
   const follows = (..._values: unknown[]) => undefined
   const FIRST_TURNS = 40
@@ -180,25 +179,19 @@
   })
 </script>
 
-{#snippet tool(label: string, run: () => void, path: string)}
-  <button class="orden-glyph tool" title={label} aria-label={label} onclick={run}>
-    <svg viewBox="0 0 13 13"><path d={path} /></svg>
-  </button>
-{/snippet}
-
 {#snippet tools(turn: Turn, words: string)}
   {#if thread && !turn.steered}
     <span class="tools">
       {#if words}
-        {@render tool(
-          'Copy',
-          () => void copied.copy(words, turn.id),
-          copied.what === turn.id ? 'M2.8 6.8l2.4 2.4 5-5.4' : COPY,
-        )}
+        <Tool
+          label="Copy"
+          path={copied.what === turn.id ? DONE : COPY}
+          onpress={() => void copied.copy(words, turn.id)}
+        />
       {/if}
       {#if !running}
-        {@render tool('Edit', () => chat.startEdit(turn.id), EDIT)}
-        {@render tool('Rewind', () => chat.rewind(turn.id), REWIND)}
+        <Tool label="Edit" path={EDIT} onpress={() => chat.startEdit(turn.id)} />
+        <Tool label="Rewind" path={REWIND} onpress={() => chat.rewind(turn.id)} />
       {/if}
     </span>
   {/if}
@@ -450,13 +443,6 @@
   .tools:focus-within,
   :global([data-touch]) .tools {
     opacity: 1;
-  }
-  .tool {
-    width: var(--row-height-sm);
-    height: var(--row-height-sm);
-  }
-  .tool svg {
-    stroke-width: 1.3;
   }
   .down {
     position: absolute;

@@ -1,20 +1,16 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { cubicOut } from 'svelte/easing'
-  import Answer from './Answer.svelte'
-  import LiveAnswer from './LiveAnswer.svelte'
-  import { answerHtml } from './drawn'
-  import type { ContextKind } from './chat-parts'
+  import AnswerText from './AnswerText.svelte'
+  import { type ContextKind, quick as sheet } from './chat-parts'
   import { dollarMaths } from '@orden/markdown/streamed'
-  import { chatPaths, followPath, pathMenu, quick as sheet } from './chat-parts'
+  import { COPY, DONE, INSERT, SEND } from './paths'
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
   import { closeOnBack, Cross, overlays, scrollbar } from '../../ui-kit/src/api'
   import { Copied, longPaste, trap } from '../../ui-controls/src/api'
-  import { links } from '../../link-index/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
-  import { followHref, followNote, MIDDLE, opensLink, workspace } from '../../workspace/src/api'
+  import { workspace } from '../../workspace/src/api'
   import { settingsWindow } from '@orden/contracts'
   import { grow } from './grow'
   import { DictateButton, dictating, showsDictateButton } from '../../dictation/src/api'
@@ -68,41 +64,7 @@
     void quick.ask()
   }
   const root = $derived(workspace.activeSpace?.root ?? null)
-  function follow(event: MouseEvent) {
-    if (followPath(event, root)) {
-      quick.close()
-      return
-    }
-    if (!opensLink(event)) return
-    const anchor = (event.target as Element | null)?.closest('a')
-    const href = anchor?.getAttribute('href')
-    if (!anchor || !href) return
-    event.preventDefault()
-    if (href.startsWith('#')) return
-    const elsewhere = /^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')
-    if (!elsewhere && event.button === MIDDLE && !anchor.classList.contains('wikilink')) return
-    const from = workspace.panelTab?.path ?? null
-    quick.close()
-    if (elsewhere) followHref(href, event)
-    else followNote({ path: href, target: href, heading: null, block: null, page: null }, event, from)
-  }
   const pictures = new SvelteSet<string>()
-  function drawn(text: string, live: boolean): string {
-    const from = untrack(() => workspace.panelTab?.path ?? null)
-    const html = answerHtml(text, {
-      resolveLink: (link) => {
-        const found = link.target ? links.targetOf(from, { kind: 'wikilink', target: link.target }) : null
-        return found === null ? null : { href: found }
-      },
-      copy: 'Copy code',
-      live,
-      from,
-      shown: pictures,
-    })
-    return untrack(() => chatPaths(html, root))
-  }
-  const pathAt = (event: MouseEvent) => void pathMenu(event, root)
-  const show = (src: string) => pictures.add(src)
   const copied = new Copied()
   const MARKS: Record<ContextKind, string> = {
     note: 'M7.5 1.8H3.6a1 1 0 0 0-1 1v7.4a1 1 0 0 0 1 1h5.8a1 1 0 0 0 1-1V4.7zM7.5 1.8v2.9h2.9',
@@ -112,15 +74,16 @@
   }
 </script>
 
-{#snippet onward()}
-  <button
-    class="orden-glyph act"
-    title={docked ? 'Continue as its own chat' : 'Continue in the panel'}
-    aria-label={docked ? 'Continue as its own chat' : 'Continue in the panel'}
-    onclick={() => void quick.continueInPanel()}
-  >
-    <svg viewBox="0 0 13 13"><path d={MARKS.thread} /></svg>
+{#snippet act(label: string, path: string, run: () => Promise<unknown>)}
+  <button class="orden-glyph act" title={label} aria-label={label} onclick={() => void run()}>
+    <svg viewBox="0 0 13 13"><path d={path} /></svg>
   </button>
+{/snippet}
+
+{#snippet onward()}
+  {@render act(docked ? 'Continue as its own chat' : 'Continue in the panel', MARKS.thread, () =>
+    quick.continueInPanel(),
+  )}
 {/snippet}
 
 {#snippet chip(name: string, kind: ContextKind, drop: () => void, quoted = kind === 'selection')}
@@ -171,7 +134,7 @@
           disabled={!quick.question.trim() && !quick.texts.length}
           onclick={() => void quick.ask()}
         >
-          <svg viewBox="0 0 13 13"><path d="M6.5 10.6V2.6M3.2 5.9l3.3-3.3 3.3 3.3" /></svg>
+          <svg viewBox="0 0 13 13"><path d={SEND} /></svg>
         </button>
       {/if}
     </div>
@@ -208,17 +171,13 @@
             </p>
           {/if}
         {:else}
-          {#if quick.running && at === turns.length - 1}
-            <LiveAnswer
-              text={turn.text}
-              draw={(text: string) => drawn(text, true)}
-              onfollow={follow}
-              onmenu={pathAt}
-              onpicture={show}
-            />
-          {:else}
-            <Answer html={drawn(turn.text, false)} onfollow={follow} onmenu={pathAt} onpicture={show} />
-          {/if}
+          <AnswerText
+            text={turn.text}
+            live={quick.running && at === turns.length - 1}
+            {root}
+            {pictures}
+            onleave={() => quick.close()}
+          />
         {/if}
       {/each}
       {#if quick.working}
@@ -238,31 +197,9 @@
       {#if done}
         <div class="acts" in:fade={{ duration: dur(120) }}>
           {#if !docked}
-            <button
-              class="orden-glyph act"
-              title="Add to note"
-              aria-label="Add to note"
-              onclick={() => void quick.addToNote(dollarMaths(done.text))}
-            >
-              <svg viewBox="0 0 13 13"><path d="M6.5 2v6.5M3.8 5.8l2.7 2.7 2.7-2.7M2.5 11h8" /></svg>
-            </button>
+            {@render act('Add to note', INSERT, () => quick.addToNote(dollarMaths(done.text)))}
           {/if}
-          <button
-            class="orden-glyph act"
-            title="Copy"
-            aria-label="Copy"
-            onclick={() => void copied.copy(dollarMaths(done.text), true)}
-          >
-            <svg viewBox="0 0 13 13">
-              {#if copied.what}
-                <path d="M2.8 6.8l2.4 2.4 5-5.4" />
-              {:else}
-                <path
-                  d="M4.5 4.5V3a1 1 0 0 1 1-1H10a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H8.5M3 4.5h4.5a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z"
-                />
-              {/if}
-            </svg>
-          </button>
+          {@render act('Copy', copied.what ? DONE : COPY, () => copied.copy(dollarMaths(done.text), true))}
           {#if workspace.offers('ask')}
             {@render onward()}
           {/if}

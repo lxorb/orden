@@ -8,6 +8,8 @@
   import { chat, type Mention } from './chat-parts'
   import { enlarge, pictureSrc } from './enlarge'
   import EditMessage from './EditMessage.svelte'
+  import { EDIT, SEND } from './paths'
+  import Tool from './Tool.svelte'
 
   const queue = $derived(chat.queue)
   const many = $derived(queue.length > 1)
@@ -30,32 +32,20 @@
     label: shownPath(label),
     src: image ? pictureSrc(image) : null,
   })
-  const EDIT = 'M8.7 2.3l2 2-6 6-2.6.6.6-2.6z'
-  const NOW = 'M6.5 10.6V2.6M3.2 5.9l3.3-3.3 3.3 3.3'
 </script>
-
-{#snippet tool(label: string, run: () => void, path: string)}
-  <button class="orden-glyph tool" title={label} aria-label={label} onclick={run}>
-    <svg viewBox="0 0 13 13"><path d={path} /></svg>
-  </button>
-{/snippet}
 
 {#snippet tools(one: (typeof queue)[number])}
   <span class="tools">
     {#if chat.canSteer && one.text && !one.chips.some((chip) => chip.image)}
-      <button
-        class="orden-glyph tool"
+      <Tool
+        label="Send into the running answer"
         title="Send now, into the running answer"
-        aria-label="Send into the running answer"
-        onclick={() => chat.steerQueued(one.id)}
-      >
-        <svg viewBox="0 0 13 13"><path d={NOW} /></svg>
-      </button>
+        path={SEND}
+        onpress={() => chat.steerQueued(one.id)}
+      />
     {/if}
-    {@render tool('Edit', () => chat.holdQueued(one.id), EDIT)}
-    <button class="orden-glyph tool" title="Remove" aria-label="Remove" onclick={() => chat.unqueue(one.id)}>
-      <Cross />
-    </button>
+    <Tool label="Edit" path={EDIT} onpress={() => chat.holdQueued(one.id)} />
+    <Tool label="Remove" onpress={() => chat.unqueue(one.id)}><Cross /></Tool>
   </span>
 {/snippet}
 
@@ -233,13 +223,6 @@
     padding: 2px 0 0;
     translate: none;
     opacity: 1;
-  }
-  .tool {
-    width: var(--row-height-sm);
-    height: var(--row-height-sm);
-  }
-  .tool svg {
-    stroke-width: 1.3;
   }
   :global([data-touch]) .bubble {
     font-size: var(--text-base);

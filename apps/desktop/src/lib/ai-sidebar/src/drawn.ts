@@ -3,6 +3,7 @@ import { escapeAll } from '@orden/markdown/html'
 import { viewHtml } from '../../chat-kit/src/api'
 import { notePicture } from '../../link-index/src/api'
 import { isKeptPicture } from '../../platform/src/api'
+import { COPY } from './paths'
 
 type LinkResolver = NonNullable<RenderOptions['resolveLink']>
 const MEDIA = /<(?:iframe|video|audio|source|picture|object|embed|image)\b[^>]*>/gi
@@ -25,8 +26,6 @@ function placeOf(src: string): { here: boolean; host: string } {
   }
 }
 const BLOCK = /<pre><code(?: class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g
-const COPY_PATH =
-  'M4.5 4.5V3a1 1 0 0 1 1-1H10a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H8.5M3 4.5h4.5a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z'
 function linesIn(code: string): number {
   let lines = 0
   for (let at = code.indexOf('\n'); at !== -1; at = code.indexOf('\n', at + 1)) lines++
@@ -40,7 +39,7 @@ export function withCodeBars(html: string, copy: string, sized = false): string 
     return (
       `<div class="code"${size}><div class="code-bar"><span>${language ?? ''}</span>` +
       `<button type="button" class="code-copy" data-copy title="${label}" aria-label="${label}">` +
-      `<svg viewBox="0 0 13 13"><path d="${COPY_PATH}"/></svg></button></div>` +
+      `<svg viewBox="0 0 13 13"><path d="${COPY}"/></svg></button></div>` +
       `<pre><code${named}>${code}</code></pre></div>`
     )
   })

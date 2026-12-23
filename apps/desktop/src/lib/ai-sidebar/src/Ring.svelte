@@ -39,13 +39,6 @@
     chat.popover = null
     chat.compact()
   }
-  function onKey(event: KeyboardEvent) {
-    if (event.key !== 'Escape') return
-    event.preventDefault()
-    event.stopPropagation()
-    chat.popover = null
-    chat.focus()
-  }
   const ROWS = [
     ['instructions', 'Instructions'],
     ['attached', 'Attached'],
@@ -83,7 +76,6 @@
         role="dialog"
         aria-label="Context"
         tabindex="-1"
-        onkeydown={onKey}
         transition:fly={{ y: 6, duration: dur(150), easing: cubicOut }}
       >
         <div class="top">

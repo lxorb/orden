@@ -77,14 +77,14 @@
   })
   function pick(id: string | undefined) {
     const info = shown.find((one) => one.id === id)
+    chat.popover = null
     if (info?.keeps && info.id !== head?.model && !keeping.seen.includes(info.id)) {
       asking = info
-      chat.popover = null
       requestAnimationFrame(() => agree?.focus())
       return
     }
     if (provider && id !== undefined) void chat.chooseModel(provider.id, id)
-    close()
+    chat.focus()
   }
   function agreed() {
     const info = asking
@@ -105,15 +105,7 @@
     } else if (event.key === 'Enter') {
       event.preventDefault()
       pick(lit.row?.id)
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      close()
     }
-  }
-  function close() {
-    chat.popover = null
-    chat.focus()
   }
 </script>
 

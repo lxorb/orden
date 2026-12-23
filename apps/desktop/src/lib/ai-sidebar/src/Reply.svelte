@@ -3,33 +3,28 @@
   import GitBranch from 'lucide/dist/esm/icons/git-branch.mjs'
   import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
   import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
-  import { untrack } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import { type EditorView, later, typedOver } from '@orden/editor'
   import { dollarMaths } from '@orden/markdown/streamed'
   import { shownPath } from '@orden/markdown/shown'
   import { cubicOut } from 'svelte/easing'
-  import Answer from './Answer.svelte'
-  import LiveAnswer from './LiveAnswer.svelte'
-  import { answerHtml } from './drawn'
-  import { chatPaths, citationLinks, citedIn, followPath, linkedAnswer, chat, lasted, pathMenu } from './chat-parts'
-  import type { Part, Turn } from '../../ai-providers/src/api'
+  import AnswerText from './AnswerText.svelte'
+  import { chat, citedIn, lasted, linkedAnswer, type Source } from './chat-parts'
+  import { ai, type Part, type Turn } from '../../ai-providers/src/api'
   import { Copied, when } from '../../ui-controls/src/api'
   import { region, dur, fly, slide, insideSpace, withinSpace } from '../../platform/src/api'
-  import { links } from '../../link-index/src/api'
   import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
-  import { followHref, followNote, MIDDLE, opensLink, workspace } from '../../workspace/src/api'
-  import { howFor, tabAsk } from '../../workspace/src/api'
+  import { howFor, tabAsk, workspace } from '../../workspace/src/api'
   import { views } from '../../panes/src/api'
-  import { ai } from '../../ai-providers/src/api'
   import { settingsWindow } from '@orden/contracts'
-  import type { Source } from './chat-parts'
   import Explored from './Explored.svelte'
   import PartRow from './PartRow.svelte'
+  import { COPY, DONE, INSERT } from './paths'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
   import { type Block, blocksOf, foldOf } from './steps'
   import TaskRows from './TaskRows.svelte'
+  import Tool from './Tool.svelte'
   import { keepsSize } from './kept-size'
 
   interface Props {
@@ -48,23 +43,6 @@
   const showWork = $derived(working || chat.unfolded)
   const worked = $derived(turn.took ? `Worked for ${lasted(turn.took, region())}` : 'Worked')
   const pictures = new SvelteSet<string>()
-  const show = (src: string) => pictures.add(src)
-  const citable = $derived(sources.length)
-  function drawn(text: string, still: boolean): string {
-    const source = citationLinks(text, citable)
-    const from = untrack(() => workspace.panelTab?.path ?? null)
-    const html = answerHtml(source, {
-      resolveLink: (link) => {
-        const found = link.target ? links.targetOf(from, { kind: 'wikilink', target: link.target }) : null
-        return found === null ? null : { href: found }
-      },
-      copy: 'Copy code',
-      live: still,
-      from,
-      shown: pictures,
-    })
-    return untrack(() => chatPaths(html, chat.root))
-  }
   const cited = $derived.by(() => {
     const out: Source[] = []
     for (const n of citedIn(words, sources.length)) {
@@ -81,31 +59,10 @@
     await workspace.open(insideSpace(root, source.path), howFor(ask))
     if (ask !== 'behind') ongoto?.(source.line)
   }
-  function follow(event: MouseEvent) {
-    if (followPath(event, chat.root)) return
-    if (!opensLink(event)) return
-    const anchor = (event.target as Element | null)?.closest('a')
-    const href = anchor?.getAttribute('href')
-    if (!anchor || !href) return
-    event.preventDefault()
-    const number = /^#cite-(\d+)$/.exec(href)
-    if (number) {
-      const source = sources[Number(number[1]) - 1]
-      if (source) void openAt(source, event)
-      return
-    }
-    if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')) {
-      followHref(href, event)
-      return
-    }
-    if (event.button === MIDDLE && !anchor.classList.contains('wikilink')) return
-    followNote(
-      { path: href, target: href, heading: null, block: null, page: null },
-      event,
-      workspace.panelTab?.path ?? null,
-    )
+  function cite(number: number, event: MouseEvent) {
+    const source = sources[number - 1]
+    if (source) void openAt(source, event)
   }
-  const pathAt = (event: MouseEvent) => void pathMenu(event, chat.root)
   const spelled = $derived(dollarMaths(words))
   const asNote = $derived(linkedAnswer(spelled, sources))
   const view = $derived<EditorView | undefined>(views.of(workspace.panes.focusedId))
@@ -121,10 +78,6 @@
   }
   const saveAsNote = () => chat.noteFrom(asNote)
   const copied = new Copied()
-  const DONE = 'M2.8 6.8l2.4 2.4 5-5.4'
-  const COPY =
-    'M4.5 4.5V3a1 1 0 0 1 1-1H10a1 1 0 0 1 1 1v4.5a1 1 0 0 1-1 1H8.5M3 4.5h4.5a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z'
-  const INSERT = 'M6.5 2v6.5M3.8 5.8l2.7 2.7 2.7-2.7M2.5 11h8'
   function againMenu(event: MouseEvent) {
     const provider = chat.provider
     if (!provider) return
@@ -165,18 +118,14 @@
 
 {#snippet one(block: Block)}
   {#if block.kind === 'words'}
-    {@const still = live && block.at === blocks.at(-1)?.at}
-    {#if still}
-      <LiveAnswer
-        text={block.text}
-        draw={(text: string) => drawn(text, true)}
-        onfollow={follow}
-        onmenu={pathAt}
-        onpicture={show}
-      />
-    {:else}
-      <Answer html={drawn(block.text, false)} onfollow={follow} onmenu={pathAt} onpicture={show} />
-    {/if}
+    <AnswerText
+      text={block.text}
+      live={live && block.at === blocks.at(-1)?.at}
+      root={chat.root}
+      {pictures}
+      citable={sources.length}
+      oncite={cite}
+    />
   {:else if block.kind === 'notice' && block.notice.code === 'tasks'}
     <TaskRows said={block.notice.text} />
   {:else if block.kind === 'notice'}
@@ -219,19 +168,6 @@
   {/if}
 {/snippet}
 
-{#snippet act(label: string, run: (event: MouseEvent) => void, path: string, menu = false, disabled = false)}
-  <button
-    class="orden-glyph act"
-    title={label}
-    aria-label={label}
-    aria-haspopup={menu ? 'menu' : undefined}
-    {disabled}
-    onclick={run}
-  >
-    <svg class:dots={label === 'More'} viewBox="0 0 13 13"><path d={path} /></svg>
-  </button>
-{/snippet}
-
 <div class="answer" class:last {@attach keepsSize}>
   {#each fold.before as block (block.at)}
     {@render one(block)}
@@ -263,13 +199,13 @@
   {#if !live && (answered || (last && !failed))}
     <div class="acts">
       {#if answered}
-        {@render act('Copy', () => void copied.copy(asNote, true), copied.what ? DONE : COPY)}
-        {@render act('Insert at the caret', insert, INSERT, false, !view || view.state.readOnly)}
+        <Tool label="Copy" path={copied.what ? DONE : COPY} onpress={() => void copied.copy(asNote, true)} />
+        <Tool label="Insert at the caret" path={INSERT} disabled={!view || view.state.readOnly} onpress={insert} />
       {/if}
       {#if last && ai.providers.length && !chat.answeredElsewhere}
-        {@render act('Ask again', againMenu, 'M10.6 6.5a4.1 4.1 0 1 1-1.2-2.9M10.6 2v2.6H8', true)}
+        <Tool label="Ask again" path="M10.6 6.5a4.1 4.1 0 1 1-1.2-2.9M10.6 2v2.6H8" menu onpress={againMenu} />
       {/if}
-      {@render act('More', moreMenu, 'M3 6.5h.01M6.5 6.5h.01M10 6.5h.01', true)}
+      <Tool label="More" path="M3 6.5h.01M6.5 6.5h.01M10 6.5h.01" menu dots onpress={moreMenu} />
     </div>
   {/if}
 </div>
@@ -369,16 +305,6 @@
   .acts:focus-within,
   :global([data-touch]) .acts {
     opacity: 1;
-  }
-  .act {
-    width: var(--row-height-sm);
-    height: var(--row-height-sm);
-  }
-  .act .dots {
-    stroke-width: 2.2;
-  }
-  .act svg {
-    stroke-width: 1.3;
   }
   .link {
     padding: 0;

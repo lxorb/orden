@@ -34,6 +34,7 @@
   import { commandIn, commandsFor, matching, rowNamed } from './seams'
   import Suggest from './Suggest.svelte'
   import { grow } from './grow'
+  import { SEND } from './paths'
   import { MODES, FIRST_MODE, type Mode, modeWord } from '../../ai-providers/src/api'
 
   let field = $state<HTMLTextAreaElement>()
@@ -73,8 +74,9 @@
   }
   chat.around = around
   const FRONT_MOST = 12_000
+  const takes = (chip: Mention) => chip.kind !== 'picture' || chat.model?.images !== false
   function sentChips(): Mention[] {
-    const chips = chat.chips.filter((one) => one.kind !== 'picture' || chat.model?.images !== false)
+    const chips = chat.chips.filter(takes)
     return selectionOn && !chips.some((one) => one.kind === 'selection') ? [...chips, SELECTION_CHIP] : chips
   }
   const attached = $derived.by(() => {
@@ -401,7 +403,6 @@
       chat.focus()
     })
   }
-  const button = $derived.by((): 'stop' | 'send' => (chat.stoppable && !chat.text.trim() ? 'stop' : 'send'))
   $effect(() => {
     if (chat.host !== here) return
     dictation.field = voiceField
@@ -502,12 +503,11 @@
               </span>
             {/if}
             {#each chat.chips as chip (chip)}
+              {@const refused = !takes(chip)}
               <span
                 class="chip"
-                class:refused={chip.kind === 'picture' && chat.model?.images === false}
-                title={chip.kind === 'picture' && chat.model?.images === false
-                  ? 'This model takes no pictures'
-                  : shownPath(chip.label)}
+                class:refused
+                title={refused ? 'This model takes no pictures' : shownPath(chip.label)}
                 transition:fly={{ y: 6, duration: dur(130), easing: cubicOut }}
               >
                 {#if chip.image}
@@ -594,11 +594,11 @@
           {#if showsDictateButton()}
             <DictateButton owner={voiceField} />
           {/if}
-          {#if button === 'stop'}
+          {#if chat.stoppable && !chat.text.trim()}
             <button class="go" title="Stop" aria-label="Stop" onclick={() => chat.stop()}>
               <svg viewBox="0 0 13 13"><rect class="square" x="2.5" y="2.5" width="8" height="8" rx="1.4" /></svg>
             </button>
-          {:else if button === 'send'}
+          {:else}
             <button
               class="go"
               title="Send"
@@ -606,7 +606,7 @@
               disabled={!chat.text.trim() && !chat.chips.length}
               onclick={() => void submit()}
             >
-              <svg viewBox="0 0 13 13"><path d="M6.5 10.6V2.6M3.2 5.9l3.3-3.3 3.3 3.3" /></svg>
+              <svg viewBox="0 0 13 13"><path d={SEND} /></svg>
             </button>
           {/if}
         </div>
