@@ -2,9 +2,9 @@ import { compactUrl, type SignedIn, sseJson } from '../../../ai-providers/src/ap
 import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { request } from './request'
 import { round } from './round'
-import { type Step, stepsOf } from './transcript'
+import { type Step, stepsOf, textOf, toldTurn } from './transcript'
 import type { Api, Compaction, ModelInfo, Thread } from '../../../ai-providers/src/api'
-import { compactionSpent, estimateText, noUsage } from './usage'
+import { compactionSpent, estimateText, noUsage, spend } from './usage'
 import { itemsOf } from './responses'
 import { type Ask, record, text, type ToolDef, type Wire } from './wire'
 import { fitSteps, tokensIn, windowOf } from './window'
@@ -32,21 +32,9 @@ export async function compactThread(job: Compacting, signal: AbortSignal): Promi
   const { spent, ...made } = await compactionOf(job, signal)
   signal.throwIfAborted()
   thread.compaction = { ...made, upTo: last.id }
-  if (spent) {
-    const before = thread.spent ?? { input: 0, output: 0 }
-    thread.spent = {
-      ...before,
-      input: before.input + spent.input,
-      output: before.output + spent.output,
-    }
-  }
+  if (spent) spend(thread, spent)
   thread.usage = { ...noUsage(job.model.window), input: estimateText(made.summary) }
-  thread.turns.push({
-    id: crypto.randomUUID(),
-    role: 'model',
-    at: Date.now(),
-    parts: [{ kind: 'notice', code: 'compacted', text: '' }],
-  })
+  thread.turns.push(toldTurn({ kind: 'notice', code: 'compacted', text: '' }))
   thread.updated = Date.now()
 }
 export type Made = Omit<Compaction, 'upTo'> & { spent?: { input: number; output: number } }
@@ -139,7 +127,7 @@ async function ownSummary(job: Compacting, signal?: AbortSignal): Promise<Omit<C
     () => undefined,
     signal ?? new AbortController().signal,
   )
-  const summary = result.parts.flatMap((one) => (one.kind === 'text' ? [one.text] : [])).join('')
+  const summary = textOf(result.parts)
   if (!summary.trim()) throw new Error('No answer')
   return { kind: 'summary', model: job.model.id, summary }
 }

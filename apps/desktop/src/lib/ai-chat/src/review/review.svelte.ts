@@ -9,7 +9,7 @@ import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { writeIfAbsent } from '../../../file-writes/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
-import { readOutside, SUMMED_OUTSIDE } from '../chat/transcript'
+import { readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
 import type { Thread, Turn } from '../../../ai-providers/src/api'
 import { cutForEdit, switchBranch as switchTail } from './branches'
 import {
@@ -326,24 +326,13 @@ class Review {
     } else if (choice === 'summarize-from') {
       const gone = thread.turns.slice(place)
       const summary = await summarized(thread, gone, signal)
-      thread.turns.splice(place, gone.length, {
-        id: crypto.randomUUID(),
-        role: 'model',
-        at: Date.now(),
-        parts: [
-          { kind: 'notice', code: 'compacted', text: readOutside(gone) ? SUMMED_OUTSIDE : '' },
-          { kind: 'text', text: summary },
-        ],
-      })
+      const outside = readOutside(gone) ? SUMMED_OUTSIDE : ''
+      const told = toldTurn({ kind: 'notice', code: 'compacted', text: outside }, { kind: 'text', text: summary })
+      thread.turns.splice(place, gone.length, told)
       this.cut(thread, panel, plan.turn)
     } else if (choice === 'summarize-to') {
       const summary = await summarized(thread, thread.turns.slice(0, place), signal)
-      const marker: Turn = {
-        id: crypto.randomUUID(),
-        role: 'model',
-        at: Date.now(),
-        parts: [{ kind: 'notice', code: 'compacted', text: '' }],
-      }
+      const marker = toldTurn({ kind: 'notice', code: 'compacted', text: '' })
       thread.turns.splice(place, 0, marker)
       thread.compaction = { upTo: marker.id, kind: 'summary', model: thread.model, summary }
       panel.touched(thread)

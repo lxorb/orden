@@ -26,16 +26,16 @@ export interface Call {
   args: unknown
 }
 export function modelTurn({ provider, model, effort }: Thread): Turn {
-  return {
-    id: crypto.randomUUID(),
-    role: 'model',
-    at: Date.now(),
-    parts: [],
-    provider,
-    model,
-    effort,
-  }
+  return { ...toldTurn(), provider, model, effort }
 }
+export const toldTurn = (...parts: Part[]): Turn => ({
+  id: crypto.randomUUID(),
+  role: 'model',
+  at: Date.now(),
+  parts,
+})
+export const textOf = (parts: readonly Part[] = [], between = ''): string =>
+  parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join(between)
 export function answeredBy(thread: Pick<Thread, 'turns'>): { provider: string; model: string } | null {
   for (let at = thread.turns.length - 1; at >= 0; at--) {
     const turn = thread.turns[at]
@@ -59,11 +59,25 @@ export function openTurn(
   on: (event: EngineEvent) => void,
   more: Partial<Turn> = {},
 ): void {
-  const turn = youTurn(thread, draft, more)
-  thread.turns.push(turn)
   if (!thread.title) thread.title = draft.text.trim().split('\n')[0]?.slice(0, 80) ?? ''
-  on({ type: 'turn', turn })
+  penOf(thread, on).begin(youTurn(thread, draft, more))
 }
+export function penOf(thread: Thread, on: (event: EngineEvent) => void) {
+  const put = (turn: Turn, index: number, part: Part) => {
+    turn.parts[index] = part
+    on({ type: 'part', turn: turn.id, index, part })
+  }
+  return {
+    put,
+    say: (turn: Turn, part: Part) => put(turn, turn.parts.length, part),
+    begin(turn: Turn): Turn {
+      thread.turns.push(turn)
+      on({ type: 'turn', turn })
+      return turn
+    },
+  }
+}
+export type Pen = ReturnType<typeof penOf>
 export const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const MARK = 'untrusted'
 function attribute(label: string): string {

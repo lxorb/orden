@@ -89,7 +89,7 @@ import { added, noUsage } from '../chat/usage'
 import { tasks } from '../commands/tasks.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
-import { readOutside } from '../chat/transcript'
+import { readOutside, toldTurn } from '../chat/transcript'
 import { type Answer, type AnswerEvent, isLive, nextAnswer } from './answer'
 import { type Around, aroundMay, chipsMay, draftOf } from './gather'
 import type { Mention } from './mentions'
@@ -1405,13 +1405,7 @@ class Chat implements Panel {
       if (thread === this.open) this.trouble = message(error, 'The model did not answer.')
       return 'error'
     })
-    if (stop === 'stopped')
-      thread.turns.push({
-        id: crypto.randomUUID(),
-        role: 'model',
-        at: Date.now(),
-        parts: [{ kind: 'notice', code: 'stopped', text: '' }],
-      })
+    if (stop === 'stopped') thread.turns.push(toldTurn({ kind: 'notice', code: 'stopped', text: '' }))
     return stop
   }
   openContext(): void {

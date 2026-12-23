@@ -1,5 +1,6 @@
 import { copyText } from '../../../ui-controls/src/api'
-import type { AutoCompact, Thread, Turn } from '../../../ai-providers/src/api'
+import type { AutoCompact, Thread } from '../../../ai-providers/src/api'
+import { textOf } from '../chat/transcript'
 import { compactsAt } from '../chat/usage'
 import { threadMarkdown } from '../store/export'
 import { tokens } from './account'
@@ -23,13 +24,9 @@ export async function recap(host: Host, thread: Thread): Promise<string> {
       .slice(0, 80) ?? ''
   )
 }
-function wordsOf(turn: Turn): string {
-  return turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('')
-}
 export function nthAnswer(thread: Pick<Thread, 'turns'>, n: number): string {
-  const answers = thread.turns.filter((turn) => turn.role === 'model' && wordsOf(turn).trim())
-  const turn = answers[answers.length - Math.max(1, n)]
-  return turn ? wordsOf(turn).trim() : ''
+  const answers = thread.turns.map((turn) => (turn.role === 'model' ? textOf(turn.parts).trim() : ''))
+  return answers.filter(Boolean).at(-Math.max(1, n)) ?? ''
 }
 export async function copy(thread: Thread, args: string): Promise<boolean> {
   const words = nthAnswer(thread, Number.parseInt(args, 10) || 1)
