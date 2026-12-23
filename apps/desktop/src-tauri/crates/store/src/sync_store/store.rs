@@ -101,7 +101,7 @@ impl Store {
                 "the sync store could not keep a write-ahead log ({mode})"
             )));
         }
-        conn.pragma_update(None, "synchronous", "normal")?;
+        conn.pragma_update(None, "fullfsync", true)?;
         let schema = migrated_with(&conn, &MIGRATIONS)?;
         let device = device(&conn, preferred)?;
         let was_clean = mark_clean(&conn, false)?;
@@ -158,7 +158,13 @@ impl Store {
         }
         Ok((Json::Array(answers), parts.into_parts()))
     }
-    pub fn write(&mut self, changes: &[Change], parts: &[&[u8]]) -> Result<Vec<usize>, Failed> {
+    pub fn write(
+        &mut self,
+        changes: &[Change],
+        parts: &[&[u8]],
+        lasts: bool,
+    ) -> Result<Vec<usize>, Failed> {
+        waits_for_disk(&self.conn, lasts)?;
         let batch = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut counts = Vec::with_capacity(changes.len());
         for change in changes {
@@ -321,7 +327,11 @@ fn device(conn: &Connection, preferred: Option<&str>) -> Result<String, Refused>
     conn.execute("insert into meta (key, value) values ('device', ?1)", [&made])?;
     Ok(made)
 }
+fn waits_for_disk(conn: &Connection, waits: bool) -> Result<(), rusqlite::Error> {
+    conn.pragma_update(None, "synchronous", if waits { "full" } else { "normal" })
+}
 fn mark_clean(conn: &Connection, clean: bool) -> Result<bool, rusqlite::Error> {
+    waits_for_disk(conn, true)?;
     let before: Option<i64> = conn
         .query_row("select value from meta where key = 'clean_exit'", [], |row| row.get(0))
         .optional()?;
@@ -448,7 +458,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let path = dir.path().join("a.db");
         let mut store = opened(&path);
-        store.write(&changes(json!([file("h")])), &[]).expect("a row");
+        store.write(&changes(json!([file("h")])), &[], false).expect("a row");
         store.close().expect("closed");
         let conn = Connection::open(&path).expect("the file");
         let second = [MIGRATIONS[0], "alter table files add column size integer;"];
@@ -492,6 +502,7 @@ mod tests {
                 { "t": "put", "table": "files", "row": { "hash": "c", "state": 3 } },
             ])),
             &[],
+            false,
         );
         assert!(refused.is_err());
         let unknown = store.write(
@@ -500,11 +511,29 @@ mod tests {
                 { "t": "patch", "table": "files", "key": "a", "set": { "hash": "z" } },
             ])),
             &[],
+            false,
         );
         assert!(unknown.expect_err("a key changed").said.contains("cannot change"));
         let (answer, _) = read(&mut store, json!([{ "t": "scan", "table": "files" }]));
         assert_eq!(answer, json!([[]]));
-        assert_eq!(store.write(&changes(json!([file("a")])), &[]), Ok(vec![1]));
+        assert_eq!(store.write(&changes(json!([file("a")])), &[], false), Ok(vec![1]));
+    }
+    #[test]
+    fn a_batch_that_lasts_and_the_mark_of_a_start_wait_for_the_disk() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut store = opened(&dir.path().join("a.db"));
+        let waits = |store: &Store| {
+            let sync = store.conn.query_row("pragma synchronous", [], |row| row.get::<_, i64>(0));
+            sync.expect("how it syncs") == 2
+        };
+        assert!(waits(&store));
+        store.write(&changes(json!([file("h")])), &[], false).expect("written");
+        assert!(!waits(&store));
+        store.write(&changes(json!([file("i")])), &[], true).expect("written");
+        assert!(waits(&store));
+        store.write(&changes(json!([file("j")])), &[], false).expect("written");
+        store.mark_clean(false).expect("said");
+        assert!(waits(&store));
     }
     #[test]
     fn each_operation_does_what_it_says() {
@@ -526,6 +555,7 @@ mod tests {
                     { "t": "patch", "table": "entries", "key": "missing", "set": { "size": 1 } },
                 ])),
                 &[],
+                false,
             )
             .expect("written");
         assert_eq!(counts, [1, 1, 1, 1, 0], "a patch of nothing says so");
@@ -555,6 +585,7 @@ mod tests {
                     { "t": "clear", "table": "entries", "space": "two" },
                 ])),
                 &[],
+                false,
             )
             .expect("removed");
         assert_eq!(counts, [1, 1]);
@@ -583,7 +614,7 @@ mod tests {
         );
         let (value, tail) = unframe(&sent).expect("the envelope");
         let batch: Vec<Change> = serde_json::from_value(value).expect("changes");
-        store.write(&batch, &tail).expect("written");
+        store.write(&batch, &tail, false).expect("written");
         let (answer, parts) =
             read(&mut store, json!([{ "t": "get", "table": "docs", "key": "n" }]));
         let slice = |value: &Json| {
@@ -609,7 +640,9 @@ mod tests {
                 } })
             })
             .collect();
-        store.write(&changes(Json::Array(rows)), &slices(&parts.into_parts())).expect("written");
+        store
+            .write(&changes(Json::Array(rows)), &slices(&parts.into_parts()), false)
+            .expect("written");
         let refused = store
             .read(&queries(json!([{ "t": "scan", "table": "docs" }])))
             .expect_err("too many parts");
@@ -629,6 +662,7 @@ mod tests {
                     json!([{ "t": "put", "table": "written", "row": { "id": "n", "text": text } }]),
                 ),
                 &[],
+                false,
             )
             .expect("written");
         let (answer, _) = read(&mut store, json!([{ "t": "get", "table": "written", "key": "n" }]));
@@ -643,7 +677,7 @@ mod tests {
         let mut store = opened(Path::new(&path));
         store.conn.pragma_update(None, "wal_autocheckpoint", 0).expect("no checkpoint");
         let rows: Vec<Json> = (0..50).map(|at| file(&format!("h{at}"))).collect();
-        store.write(&changes(Json::Array(rows)), &[]).expect("written");
+        store.write(&changes(Json::Array(rows)), &[], false).expect("written");
         println!("written");
         std::thread::sleep(std::time::Duration::from_secs(60));
     }

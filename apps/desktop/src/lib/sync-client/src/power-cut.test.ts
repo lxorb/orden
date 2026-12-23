@@ -3,13 +3,13 @@ import { TEXT } from '@orden/rooms'
 import { hash32 } from '@orden/sync-core'
 import { Clock, type Link, Random, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import * as Y from 'yjs'
-import { pageSaves } from '../test/page-saves'
 import { EngineDevice } from '../test/sim-device'
 import { Doc, HERE, MINE } from './docs'
 import type { Engine } from './engine'
 import { fileOfUpdates } from './kinds'
 import type { MemoryDisk } from './memory-disk'
 import { pendingOf } from './records'
+import { type Change, put, remove, type Rows, type SyncStore, type TableName, TABLES } from './store'
 import { ChangedSince } from './world'
 
 const disks = vi.hoisted(() => new Map<string, () => unknown[]>())
@@ -31,18 +31,27 @@ class Power {
   counting = false
   gone!: () => void
   readonly out = new Promise<void>((resolve) => (this.gone = resolve))
-  constructor(private readonly at: number) {}
+  private count = 0
+  private changed = false
+  constructor(
+    private readonly at: number,
+    private readonly afterChange: boolean,
+  ) {}
   async step<T>(on: Device, what: string, run: () => Promise<T>): Promise<T> {
     if (this.dead === on) return NEVER
     if (!this.counting) return run()
     this.steps.push(`${on.id} ${what}`)
-    if (this.steps.length === this.at) {
+    if (this.changed || !this.afterChange) this.count += 1
+    this.changed = /^(move|write|remove)/.test(what)
+    if (this.count === this.at) {
       this.dead = on
       this.gone()
       return NEVER
     }
+    await on.maybe()
     const done = await run()
     for (const word of on.words()) this.lasting.add(word)
+    await on.maybe()
     return done
   }
 }
@@ -56,6 +65,10 @@ class Device {
   private readonly made: EngineDevice
   during: { at: string; run: () => Promise<void> } | null = null
   private done: Promise<unknown> = Promise.resolve()
+  acting: { random: Random; run: () => Promise<void> } | null = null
+  private act: Promise<void> | null = null
+  private readonly landed: Change[][] = []
+  private stores!: SyncStore['write']
   constructor(
     readonly id: string,
     private readonly power: Power,
@@ -76,13 +89,16 @@ class Device {
     const open = store.open.bind(store)
     store.open = () => {
       const opened = open()
+      this.stores = (changes) => opened.write(changes)
+      this.lands(true)
       return {
         ...opened,
         read: (queries) => (this.power.dead === this ? NEVER : opened.read(queries)),
-        write: (changes) => {
+        write: (changes, lasts = false) => {
           const what = `store ${changes.map((one) => `${one.t} ${one.table}`).join(', ')}`
           return this.power.step(this, what, async () => {
             const made = await opened.write(changes)
+            this.lands(lasts)
             await this.meanwhile(what)
             return made
           })
@@ -109,7 +125,28 @@ class Device {
     ])
     await this.again()
   }
+  private rows<T>(of: <N extends TableName>(table: N, row: Rows[N]) => T): T[] {
+    return (Object.keys(TABLES) as TableName[]).flatMap((table) =>
+      this.made.store.rows(table).map((row) => of(table, row)),
+    )
+  }
+  private lands(lasts: boolean) {
+    if (lasts) this.landed.length = 0
+    this.landed.push(this.rows((table, row) => put(table, row) as Change))
+  }
+  async forgets(random: number) {
+    const gone = this.rows((table, row) =>
+      remove(table, String((row as unknown as Record<string, unknown>)[TABLES[table].key])),
+    )
+    await this.stores([...gone, ...(this.landed[random % this.landed.length] ?? [])])
+  }
+  async maybe() {
+    if (!this.acting || this.act || this.acting.random.next() > 0.06) return
+    this.act = this.acting.run().finally(() => (this.act = null))
+    await Promise.race([this.act, turn()])
+  }
   async again() {
+    this.acting = this.act = null
     this.during = null
     this.done = Promise.resolve()
     await this.made.crash()
@@ -133,6 +170,7 @@ class Device {
     await this.made.pass(link)
     if (this.during) throw new Error(`${this.id} never came to ${this.during.at}`)
     await this.done
+    await this.act
   }
   async drafts(id: string, words: string, last = false) {
     const engine = await this.engine()
@@ -151,20 +189,59 @@ class Device {
     const words = engine.core.docs.get(id)?.text()
     const path = this.at(engine, id)
     if (words === undefined || (await this.disk.read(path)) === words) return
-    await pageSaves({ engine, disk: this.disk }, path, words)
+    await engine.landing(id, null, words)
+    await this.power.step(this, `saves ${id}`, async () => {
+      if (this.disk.files.has(this.at(engine, id))) this.disk.files.set(this.at(engine, id), words)
+      return Promise.resolve()
+    })
+    await engine.foreign(this.at(engine, id))
   }
   async closes(id: string) {
     await this.saves(id)
     await (await this.engine()).letGo(id)
   }
   async writes(name: string, text: string) {
-    await this.disk.typed(`${this.root}/${name}`, text)
-    await (await this.engine()).created(`${this.root}/${name}`, false, text)
+    const path = `${this.root}/${name}`
+    const wrote = await this.power.step(this, `writes ${name}`, () => {
+      const there = this.disk.folderAt(path.slice(0, path.lastIndexOf('/')))
+      if (there) this.disk.files.set(path, text)
+      return Promise.resolve(there)
+    })
+    if (wrote) await (await this.engine()).created(path, false, text)
   }
   async renames(id: string, name: string) {
     const engine = await this.engine()
     const [from, to] = [this.at(engine, id), `${this.root}/${name}`]
     await engine.moving(from, to, () => this.disk.move(from, to))
+  }
+  async anything(random: Random, word: () => string) {
+    const engine = await this.engine()
+    const pick = <T>(from: readonly T[]) => from[Math.floor(random.next() * from.length)]
+    const space = [...engine.core.spaces.values()][0]
+    const here = [...(space?.entries.values() ?? [])].filter((one) => space?.isLive(one.id) && one.local_path)
+    const folders = here.filter(({ kind }) => kind === 'folder')
+    const under = (inside: typeof folders) => {
+      const folder = random.next() < 0.4 ? pick(inside) : undefined
+      return folder ? `${folder.local_path}/` : ''
+    }
+    const [one, note, what] = [pick(here), pick(here.filter(({ kind }) => kind === 'note')), random.next()]
+    if (what < 0.5 && note) {
+      await this.drafts(note.id, word(), this.id === 'd1')
+      if (random.next() < 0.6) await this.saves(note.id)
+      if (random.next() < 0.6) await this.closes(note.id)
+    } else if (what < 0.62) await this.writes(`${under(folders)}${word()}.md`, `${word()}\n`)
+    else if (what < 0.68) {
+      const path = `${this.root}/${word()}`
+      await this.disk.mkdir(path)
+      await engine.created(path, true)
+    } else if (one) {
+      const name = pick(['Alpha', 'Beta', 'Gamma', 'Ideas', 'Plan']) ?? ''
+      const into = under(folders.filter((other) => !`${other.local_path}/`.startsWith(`${one.local_path}/`)))
+      await this.renames(one.id, `${into}${name}${one.kind === 'folder' ? 'F' : '.md'}`)
+    }
+  }
+  async letsGo() {
+    for (const id of [...(await this.engine()).core.pinned]) await this.closes(id)
   }
   async deletes(id: string) {
     const engine = await this.engine()
@@ -237,22 +314,52 @@ async function day(one: Device, two: Device) {
   await one.quits()
   await two.quits()
 }
-async function cut(at: number): Promise<{ whole: boolean; steps: number; wrong: string[] }> {
+const anyDay = (seed: number) => async (one: Device, two: Device) => {
+  const random = new Random(seed)
+  let nth = 0
+  const word = () => {
+    nth += 1
+    return `QX${[676, 26, 1].map((by) => String.fromCharCode(65 + (Math.floor(nth / by) % 26))).join('')}`
+  }
+  const acts = (on: Device) => () =>
+    on.anything(random, word).catch((error: unknown) => {
+      if (!(error instanceof ChangedSince) && !String(error).includes('already')) throw error
+    })
+  for (let round = 0; round < 10; round += 1) {
+    const on = random.next() < 0.5 ? one : two
+    for (let more = random.next() * 4; more >= 1; more -= 1) await acts(on)()
+    on.acting = { random, run: acts(on) }
+    await on.pass()
+    on.acting = null
+  }
+}
+async function cut(
+  at: number,
+  script = day,
+  afterChange = false,
+  forgets?: number,
+): Promise<{ whole: boolean; steps: number; wrong: string[] }> {
   const account = new ReferenceAccount(new Clock(), SEEDED)
-  const power = new Power(at)
+  const power = new Power(at, afterChange)
   const [one, two] = [new Device('d0', power, account), new Device('d1', power, account)]
   await one.start()
   await two.start()
   power.counting = true
-  const whole = await Promise.race([day(one, two).then(() => true), power.out.then(() => false)])
+  const whole = await Promise.race([script(one, two).then(() => true), power.out.then(() => false)])
   const steps = power.steps.length
   for (let turns = 0; turns < 3; turns += 1) await turn()
   const { dead } = power
   power.counting = false
   power.dead = null
+  if (dead && forgets !== undefined) {
+    await dead.forgets(forgets)
+    const left = [one, two].flatMap((device) => device.words()).concat(Object.values((await account.view()).texts))
+    for (const word of power.lasting) if (!left.some((text) => text.includes(word))) power.lasting.delete(word)
+  }
   for (const device of [one, two]) if (device === dead || !device.running) await device.again()
-  await one.closes('n1')
-  for (const device of [one, two, one, two, one]) await device.pass()
+  await one.letsGo()
+  await two.letsGo()
+  for (const device of [one, two, one, two, one, two, one, two]) await device.pass()
   const wrong: string[] = []
   const said = await account.view()
   const entries = said.entries.map(({ id, name }) => `${id} ${name}`).sort()
@@ -314,3 +421,16 @@ test('in one script of two notes on two devices, power lost before any one write
   }
   expect(wrong).toEqual([])
 }, 60_000)
+const [from, count] = [Number(process.env.POWER_FROM ?? 1), Number(process.env.POWER_COUNT ?? 120)]
+test(
+  'in any order of typing, saving, renaming and syncing, power lost at any point does the same (lxorb/orden-issues#2571)',
+  async () => {
+    const wrong: string[] = []
+    for (const seed of [1379, 11913, 131611, 141346, 311586, ...Array.from({ length: count }, (_, at) => from + at)]) {
+      const ended = await cut(1 + (hash32(String(seed)) % 12), anyDay(seed), true, hash32(`${String(seed)} forgets`))
+      wrong.push(...ended.wrong.map((one) => `order ${String(seed)}, ${one}`))
+    }
+    expect(wrong).toEqual([])
+  },
+  10_000 + count * 1000,
+)

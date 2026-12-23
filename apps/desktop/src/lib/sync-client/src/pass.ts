@@ -182,7 +182,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       space.reword(one, withBase({ t: 'op', op: named, sent: true }, base))
     }
     space.changed()
-    await core.commit()
+    await core.commit(true)
     if (!alive()) return false
     if (!batch.length) continue
     const sent = batch.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : []))
@@ -449,8 +449,6 @@ function sure(space: SpaceState): void {
 export async function settleDisk(core: Core, space: SpaceState, sending = false) {
   if (!(await space.disk.here())) return
   const moved = await settle(space, {
-    disk: space.disk,
-    join: (folder, path) => core.world.join(folder, path),
     keeps: (id) =>
       core.hasPending(id) ||
       core.isHeld(id) ||
@@ -477,8 +475,7 @@ export async function settleDisk(core: Core, space: SpaceState, sending = false)
   }
   await core.commit()
   if (moved.length) core.events.placed?.({ moved: moved.length })
-  if (space.emptied.size && (await space.disk.here()))
-    await emptiedGone(space, space.disk, (root, path) => core.world.join(root, path))
+  if (space.emptied.size && (await space.disk.here())) await emptiedGone(space)
   await core.commit()
 }
 function pullable(core: Core, space: SpaceState, entry: EntryRow): boolean {
@@ -553,6 +550,7 @@ async function pullDocs(
     if (!alive() || reply === null) return null
     const answer = pullResponseOf(reply)
     if (!answer) throw new Error('the account answered the pull with something else')
+    const filing: Promise<void>[] = []
     for (const one of answer.docs) {
       const entry = space.entries.get(one.id)
       if (!entry) continue
@@ -581,14 +579,19 @@ async function pullDocs(
         doc.pulledTo(Math.max(doc.pulled, docSeq))
       }
       wanted.delete(one.id)
-      try {
-        if (entry.local_path) await foldIn(core, space, entry)
-        if (!core.isHeld(entry.id)) await project(core, space, entry, doc)
-      } catch (error) {
-        notWritten(core, space, entry, doc, error)
+      const pulled = doc
+      const files = async () => {
+        try {
+          if (entry.local_path) await foldIn(core, space, entry)
+          if (!core.isHeld(entry.id)) await project(core, space, entry, pulled)
+        } catch (error) {
+          notWritten(core, space, entry, pulled, error)
+        }
+        if (!wanted.has(one.id)) brought += 1
       }
-      if (!wanted.has(one.id)) brought += 1
+      filing.push(files())
     }
+    await Promise.all(filing)
     await core.commit()
     if (!alive()) return null
   }
@@ -656,17 +659,9 @@ async function offDisk(core: Core, space: SpaceState, mine: string): Promise<boo
   const seen = await space.disk.look(full)
   if (seen.kind !== 'text') return seen.kind === 'gone'
   if ((await core.world.digest(unixLines(seen.text))) !== entry.written_hash || entry.local_path !== path) return false
-  const at = async (local: string) => {
-    space.put(entry, { local_path: local })
-    space.changed()
-    await core.commit()
-  }
-  await at('')
   try {
-    await space.disk.remove(full, seen)
-    return true
+    return await space.leaves(entry, (disk) => disk.remove(full, seen))
   } catch (error) {
-    await at(path)
     if (error instanceof ChangedSince) return false
     throw error
   }
@@ -790,13 +785,13 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
   return pushed
 }
 async function readOnly(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
-  await space.placing([entry.id], async () => {
+  await space.placing([entry.id], async (act) => {
     if (core.inHand.has(entry.id)) return
     const local = doc.text()
     doc.letPendingGo(core.freshClient())
     const theirs = doc.text()
     const lost = entry.local_path !== '' && local.trim() !== '' && local !== theirs
-    if (lost) await setAside(core, space, entry.local_path, local, theirs)
+    if (lost) await setAside(core, space, entry, local, theirs, act)
   })
   await project(core, space, entry, doc)
 }

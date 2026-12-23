@@ -5,6 +5,7 @@ import { shownName } from '../../platform/src/api'
 import { readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
 import { shapeOf } from './kinds'
 import type { Outboxed, SpaceState } from './places'
+import type { RootDisk } from './root-disk'
 import type { EntryRow } from './store'
 import { ChangedSince } from './world'
 
@@ -68,28 +69,18 @@ export async function leaving(
   core: Core,
   space: SpaceState,
   entry: EntryRow,
-  act: (full: string) => Promise<void>,
+  run: (disk: RootDisk, full: string) => Promise<void>,
 ): Promise<boolean> {
-  const path = entry.local_path
-  const at = async (local: string) => {
-    space.put(entry, { local_path: local })
-    space.changed()
-    core.letGo(entry.id)
-    await core.commit()
-  }
-  await at('')
-  try {
-    await act(core.world.join(space.row.root, path))
-    return true
-  } catch {
-    core.touched.add(entry.id)
-    await at(path)
-    return false
-  }
+  const full = space.full(entry.local_path)
+  core.letGo(entry.id)
+  const left = await space.leaves(entry, (disk) => run(disk, full)).catch(() => false)
+  if (!left) core.touched.add(entry.id)
+  await core.commit()
+  return left
 }
 export const tookAway = (core: Core, space: SpaceState, entry: EntryRow, was: Read): Promise<boolean> =>
-  leaving(core, space, entry, async (full) => {
-    if (was.kind !== 'gone') await space.disk.remove(full, was)
+  leaving(core, space, entry, async (disk, full) => {
+    if (was.kind !== 'gone') await disk.remove(full, was)
   })
 async function inStep(
   core: Core,
@@ -357,9 +348,11 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       if (bytes === 'gone') continue
       const hash = await blobs.hash(bytes)
       try {
-        await space.placing([entry.id], () => {
+        await space.placing([entry.id], async (act) => {
           if (core.inHand.has(entry.id) || (entry.local_path || path) !== path) throw new ChangedSince(full)
-          return space.disk.writeBytes(full, bytes, entry.local_path && here ? here.was : GONE)
+          const was = entry.local_path && here ? here.was : GONE
+          await act(entry.id, { t: 'write', to: path, hash }, (disk) => disk.writeBytes(full, bytes, was))
+          space.put(entry, { local_path: path, file_key: hash, written_hash: hash, size: bytes.byteLength })
         })
       } catch (error) {
         if (!(error instanceof ChangedSince)) continue
@@ -367,7 +360,6 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
         else await claimed(core, space, entry, path)
         continue
       }
-      space.put(entry, { local_path: path, file_key: hash, written_hash: hash, size: bytes.byteLength })
       space.changed()
       await core.commit()
     }

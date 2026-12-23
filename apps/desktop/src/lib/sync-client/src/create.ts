@@ -377,13 +377,13 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
         at = await spare(space, full, at, (one) => space.disk.exists(one))
       }
       try {
-        await space.disk.mkdir(full(folderOf(at)))
-        await space.disk.move(full(copy), full(at), entry.kind === 'folder' ? 'folder' : 'file')
+        await space.unheld.mkdir(full(folderOf(at)))
+        await space.unheld.move(full(copy), full(at), entry.kind === 'folder' ? 'folder' : 'file')
       } catch {
         continue
       }
       if (entry.kind === 'folder') carried.push(at)
-      await leftBehind(space, space.disk, full, folderOf(copy))
+      await leftBehind(space, folderOf(copy))
     }
     if (heldByAnother(space, at, entry) || !(await space.disk.exists(full(at)))) {
       if (entry === top) return false
@@ -431,8 +431,8 @@ export async function restored(core: Core, space: SpaceState, key: string, asked
     if (homeOf(copy.at) !== copy.at) continue
     const seen = await space.disk.look(full(copy.at))
     if (seen.kind === 'gone') continue
-    await space.disk.remove(full(copy.at), copy.kind === 'folder' ? copy.kind : seen).catch(() => undefined)
-    await leftBehind(space, space.disk, full, folderOf(copy.at))
+    await space.unheld.remove(full(copy.at), copy.kind === 'folder' ? copy.kind : seen).catch(() => undefined)
+    await leftBehind(space, folderOf(copy.at))
   }
   const now = space.shown().entries.get(id)
   const name = nameOf(path)
@@ -490,11 +490,11 @@ async function ownPlace(core: Core, space: SpaceState, id: string, asked: string
   if (await space.disk.exists(full(want))) return asked
   if (folderOf(want) && !(await space.disk.exists(full(folderOf(want))))) return asked
   try {
-    await space.disk.move(full(asked), full(want), space.entries.get(id)?.kind === 'folder' ? 'folder' : 'file')
+    await space.unheld.move(full(asked), full(want), space.entries.get(id)?.kind === 'folder' ? 'folder' : 'file')
   } catch {
     return asked
   }
-  await leftBehind(space, space.disk, full, folderOf(asked))
+  await leftBehind(space, folderOf(asked))
   return want
 }
 function naming(space: SpaceState, id: string): boolean {

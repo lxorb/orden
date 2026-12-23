@@ -5,7 +5,7 @@ import { deleted, kindOfName } from './create'
 import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
 import { folderOf, joined, type SpaceState } from './places'
 import type { Early } from './records'
-import type { RootDisk } from './root-disk'
+import type { Looks } from './root-disk'
 import type { EntryRow } from './store'
 
 const EMPTY_SV = Y.encodeStateVector(new Y.Doc())
@@ -55,7 +55,7 @@ export function judged(
   }
   return out
 }
-async function hashAt({ world }: Core, space: SpaceState, disk: RootDisk, path: string): Promise<string> {
+async function hashAt({ world }: Core, space: SpaceState, disk: Looks, path: string): Promise<string> {
   const full = world.join(space.row.root, path)
   if (!holdsDocument(kindOfName(path))) return (await disk.hashOf(full)) ?? ''
   const seen = await disk.look(full)

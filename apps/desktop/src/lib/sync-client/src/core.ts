@@ -1,6 +1,7 @@
 import type { Times } from '@orden/sync-core'
 import { SvelteMap } from 'svelte/reactivity'
 import { Doc } from './docs'
+import { endedDoings } from './doing'
 import { holdsDocument, type Judged, shapeOf, type Shape } from './kinds'
 import { type Owe, SpaceState, Unsent, type Outboxed } from './places'
 import {
@@ -8,6 +9,7 @@ import {
   againstOf,
   goneKey,
   goneOf,
+  doingOf,
   emptiedOf,
   unsureKey,
   unsureOf,
@@ -137,6 +139,7 @@ export class Core {
   readonly unsyncedKept = new Set<string>()
   readonly unsyncedTold = new Set<string>()
   readonly unwrittenFor = new Map<string, number>()
+  readonly undone = new Set<SpaceState>()
   life = 0
   private writing: Promise<unknown> = Promise.resolve()
   private readonly due = new Map<string, () => Change>()
@@ -168,6 +171,7 @@ export class Core {
     const keepings = new Map<string, Kept>()
     const useds = new Map<string, [string, Used][]>()
     const roots = new Map<string, SeenRoot>()
+    const doings: NonNullable<ReturnType<typeof doingOf>>[] = []
     for (const row of meta) {
       const keeping = keepingOf(row)
       if (keeping) keepings.set(...keeping)
@@ -205,6 +209,8 @@ export class Core {
       }
       const one = wantOneOf(row)
       if (one) core.wanted(one.space).took(one.id, one.wanted)
+      const doing = doingOf(row)
+      if (doing) doings.push(doing)
       const usedHere = usedOneOf(row)
       if (usedHere) {
         const list = useds.get(usedHere.space) ?? []
@@ -240,6 +246,11 @@ export class Core {
       for (const [id, one] of old ?? []) if (!used.has(id)) used.set(id, one)
       if (old) state.keeps({})
     }
+    for (const { space, id, doing } of doings) {
+      const state = core.spaces.get(space)
+      if (state) core.undone.add(state)
+      state?.doing.took(id, doing)
+    }
     for (const row of held) {
       const against = againstOf(row.remote)
       if (against) core.held.set(row.id, { row, against })
@@ -260,11 +271,20 @@ export class Core {
     const owe: Owe = (table, key, now) => {
       if (this.spaces.get(row.space_id) === space) this.owe(table, key, now)
     }
-    const space = new SpaceState(row, entries, outbox, this.device, this.whole, ordering, this.lastByMe, owe)
+    const space = new SpaceState(row, entries, outbox, this.device, this.whole, ordering, this.lastByMe, owe, () =>
+      this.commit(true),
+    )
     return space
   }
-  commit(): Promise<void> {
+  private queued: Promise<void> | null = null
+  private lasts = false
+  commit(lasts = false): Promise<void> {
+    this.lasts ||= lasts
+    if (this.queued) return this.queued
     const next = this.writing.then(async () => {
+      this.queued = null
+      const { lasts } = this
+      this.lasts = false
       if (!this.due.size) return
       if (this.clean) {
         await this.store.cleanExit(false)
@@ -272,12 +292,13 @@ export class Core {
       }
       const due = [...this.due]
       const written = due.map(([, now]) => now())
-      await this.store.write(written)
+      await this.store.write(written, lasts)
       for (const [at, now] of due) if (this.due.get(at) === now) this.due.delete(at)
       for (const one of written) {
         if (one.t === 'delete' && one.table === 'held' && !this.held.has(one.key)) this.events.free?.({ id: one.key })
       }
     })
+    this.queued = next
     this.writing = next.catch(() => undefined)
     return next
   }
@@ -318,6 +339,7 @@ export class Core {
     }
     space.outbox = []
     space.keeping.used.clear()
+    space.doing.clear()
     this.wants.get(spaceId)?.clear()
     this.spaces.delete(spaceId)
     this.wants.delete(spaceId)
@@ -520,11 +542,23 @@ export class Core {
   async use<T>(work: () => Promise<T>): Promise<T> {
     this.busy += 1
     try {
+      if (this.undone.size) await this.ended()
       return await work()
     } finally {
       this.busy -= 1
       if (!this.busy) this.release()
     }
+  }
+  private ended(): Promise<void> {
+    return this.oneAt('undone', async () => {
+      for (const space of [...this.undone]) {
+        const ours = this.spaces.get(space.id) === space
+        if (ours && !(await space.disk.here())) continue
+        if (ours) await endedDoings(this, space)
+        await this.commit()
+        this.undone.delete(space)
+      }
+    })
   }
   current(doc: Doc): boolean {
     return this.docs.get(doc.id) === doc

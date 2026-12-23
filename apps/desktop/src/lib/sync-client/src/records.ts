@@ -226,6 +226,36 @@ export class TrackedSet extends Set<string> {
   }
 }
 export type Wants = Tracked<Wanted>
+export type Doing =
+  | { t: 'write'; to: string; hash: string }
+  | { t: 'move'; from: string; to: string }
+  | { t: 'remove'; from: string }
+  | { t: 'make'; to: string }
+const DOING = 'doing:'
+export const doingKey = (space: string, id: string) => `${DOING}${space}/${id}`
+export function doingRow(space: string, id: string, one: Doing | undefined): MetaRow | undefined {
+  return one && { key: doingKey(space, id), value: JSON.stringify(one) }
+}
+export function doingOf(row: MetaRow): { space: string; id: string; doing: Doing } | null {
+  if (!row.key.startsWith(DOING) || typeof row.value !== 'string') return null
+  const named = row.key.slice(DOING.length)
+  const cut = named.indexOf('/')
+  if (cut <= 0 || cut === named.length - 1) return null
+  const [space, id] = [named.slice(0, cut), named.slice(cut + 1)]
+  try {
+    const value: unknown = JSON.parse(row.value)
+    if (!isRecord(value)) return null
+    const { t, from, to, hash } = value
+    if (t === 'write' && typeof to === 'string' && typeof hash === 'string')
+      return { space, id, doing: { t, to, hash } }
+    if (t === 'move' && typeof from === 'string' && typeof to === 'string') return { space, id, doing: { t, from, to } }
+    if (t === 'remove' && typeof from === 'string') return { space, id, doing: { t, from } }
+    if (t === 'make' && typeof to === 'string') return { space, id, doing: { t, to } }
+  } catch {
+    return null
+  }
+  return null
+}
 export interface Ordering {
   on: boolean
   positions: Map<string, string>

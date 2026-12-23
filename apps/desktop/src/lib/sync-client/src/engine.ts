@@ -294,7 +294,7 @@ export class Engine implements AskedEngine {
     const { world } = this.core
     for (const one of left) {
       const rest = one.local_path.slice(was.path.length)
-      await now.space.disk.move(
+      await now.space.unheld.move(
         world.join(was.space.row.root, one.local_path),
         world.join(now.space.row.root, `${now.path}${rest}`),
         'file',
@@ -369,7 +369,7 @@ export class Engine implements AskedEngine {
     if (was.space !== now.space) {
       if (!(await this.carryAway(was, now))) {
         const kind = was.space.at(was.path)?.kind === 'folder' ? 'folder' : 'file'
-        await was.space.disk.move(to, from, kind)
+        await was.space.unheld.move(to, from, kind)
         return
       }
       const inside = atOrUnder(was.space, was.path)
@@ -429,20 +429,19 @@ export class Engine implements AskedEngine {
       return
     }
     const { space } = was
-    await this.inHand(was, entry.id, [from, to], async () => {
-      const name = space.shown().entries.get(entry.id)?.name
-      intended(this.core, space, entry, now.path)
-      await this.core.commit()
-      try {
-        await run()
-      } catch (error) {
-        intended(this.core, space, entry, was.path, name)
-        await this.core.commit()
-        throw error
-      }
-      if (await space.disk.here()) carried(space, was.path, now.path)
-      await this.core.commit()
-    })
+    const moves = () =>
+      space.noted(async (act) => {
+        const name = space.shown().entries.get(entry.id)?.name
+        intended(this.core, space, entry, now.path)
+        try {
+          await act(entry.id, { t: 'move', from: was.path, to: now.path }, run)
+        } catch (error) {
+          intended(this.core, space, entry, was.path, name)
+          throw error
+        }
+        if (await space.disk.here()) carried(space, was.path, now.path)
+      }, true)
+    await this.inHand(was, entry.id, [from, to], moves).finally(() => this.core.commit())
     await this.core.use(() => this.settle(space))
   }
   private async leaving(was: Placed, id: string | undefined, run: () => Promise<void>): Promise<void> {

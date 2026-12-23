@@ -248,7 +248,7 @@ async function attempt(
   }
   for (const { entry, path } of apart) {
     const copy = await copyPath(core, space, entry.name, folderOf(path))
-    await space.disk.move(full(path), full(copy), 'file')
+    await space.unheld.move(full(path), full(copy), 'file')
     await made(core, space, { path: copy, folder: false })
   }
   if (!(await space.disk.here()) || !alive()) return false

@@ -52,7 +52,9 @@ describe('the native store', () => {
     const sent = calls.made.at(-1)
     expect(sent?.command).toBe('sync_store_write')
     expect(sent?.args).toBeInstanceOf(Uint8Array)
-    expect(unframe(bytesOf(sent?.args))).toEqual([{ t: 'put', table: 'held', row }])
+    expect(unframe(bytesOf(sent?.args))).toEqual({ changes: [{ t: 'put', table: 'held', row }], lasts: false })
+    await store.write([put('held', row)], true)
+    expect(unframe(bytesOf(calls.made.at(-1)?.args))).toMatchObject({ lasts: true })
   })
   test('checks every answer against its question', async () => {
     calls.answer = opened

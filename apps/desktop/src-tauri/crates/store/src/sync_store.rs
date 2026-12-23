@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager};
 use orden_base::paths::{cannot, data_dir, unless_missing};
 use orden_base::words::is_id;
 use store::{device_of, files_of, set_aside, Failed, Opened, Store};
-use wire::{frame, unframe, Change, Query};
+use wire::{frame, unframe, Batch, Query};
 
 #[derive(Default)]
 pub struct Stores(Mutex<Option<Held>>, chats::ChatStores);
@@ -102,9 +102,9 @@ pub fn sync_store_read(app: AppHandle, queries: Vec<Query>) -> Result<Response, 
 pub fn sync_store_write(app: AppHandle, request: Request<'_>) -> Result<Vec<usize>, String> {
     let bytes = sent_bytes(request.body())?;
     let (value, parts) = unframe(&bytes)?;
-    let changes: Vec<Change> = serde_json::from_value(value)
+    let batch: Batch = serde_json::from_value(value)
         .map_err(|error| format!("the sync store was sent an odd change: {error}"))?;
-    with_store(&app, |store| store.write(&changes, &parts))
+    with_store(&app, |store| store.write(&batch.changes, &parts, batch.lasts))
 }
 #[tauri::command(async)]
 pub fn sync_store_forget(app: AppHandle, account: String) -> Result<(), String> {

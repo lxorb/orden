@@ -22,6 +22,7 @@ function setUp(rows: EntryRow[], files: Record<string, string>) {
     platform: 'linux',
     foldsCase: false,
     disk,
+    join: (root: string, path: string) => `${root}/${path}`,
   } as never)
   const texts = new Map(rows.map((one) => [one.id, `# ${one.name}\n`]))
   const core = {

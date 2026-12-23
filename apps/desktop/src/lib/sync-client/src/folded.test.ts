@@ -33,6 +33,7 @@ async function settled(disk: MemoryDisk, rows: EntryRow[]) {
     platform: 'linux',
     foldsCase: false,
     disk,
+    join: (root: string, path: string) => `${root}/${path}`,
   } as never)
   foldedInto(space, 'm', 't')
   const core = {
