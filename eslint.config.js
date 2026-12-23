@@ -109,6 +109,28 @@ const ownPickers = rule(
     }
   },
 )
+const oneLayer = rule(
+  'problem',
+  {
+    layer:
+      'What opens over the page closes on Escape, a press outside and Back in one call: layer() of the ui-kit api.',
+  },
+  (context) => {
+    const shown = []
+    let backs = false
+    return {
+      "CallExpression[callee.object.name='overlays'][callee.property.name='show']"(node) {
+        shown.push(node)
+      },
+      "CallExpression[callee.name='closeOnBack']"() {
+        backs = true
+      },
+      'Program:exit'() {
+        if (backs) for (const node of shown) context.report({ node, messageId: 'layer' })
+      },
+    }
+  },
+)
 const caughtAwaits = rule(
   'problem',
   {
@@ -633,6 +655,7 @@ export default tseslint.config(
           'timed-waits': timedWaits,
           'clocked-limits': clockedLimits,
           'own-pickers': ownPickers,
+          'one-layer': oneLayer,
           'caught-awaits': caughtAwaits,
           'turn-writes': turnWrites,
           'private-reach': privateReach,
@@ -672,6 +695,7 @@ export default tseslint.config(
     ignores: ['**/*.test.ts', '**/test/**'],
     rules: {
       'orden/no-deep-imports': 'error',
+      'orden/one-layer': 'error',
       'orden/declared-dependencies': 'error',
       'orden/pending-imports': 'error',
       'orden/own-api': 'error',
