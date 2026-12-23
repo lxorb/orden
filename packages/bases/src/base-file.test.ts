@@ -386,4 +386,12 @@ orden:
     })
     expect(written.views[0]?.name).toBe('Renamed')
   })
+  test('spells out what two views share, in a file it makes', () => {
+    const base = readBase('views: [{ type: table, name: A, sort: [{ property: note.a }], groupBy: note.b }]')
+    const [view] = base.views
+    if (!view) throw new Error('no view')
+    const written = writeBase({ ...base, views: [view, { ...view, name: 'B' }] })
+    expect(written).not.toMatch(/[&*]a\d/)
+    expect(readBase(written).views.map((one) => one.sort)).toEqual([view.sort, view.sort])
+  })
 })
