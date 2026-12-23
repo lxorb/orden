@@ -71,10 +71,14 @@ test('an answer calls its hits all of them only after a search that ended whole,
   expect(early).toEqual({ ended: 'unread', some: hits })
   asking = () => Promise.resolve('whole')
 })
-test('a search in a browser that keeps some notes away shows the best guesses of all the notes together, no more of them than of its own', async () => {
+test('a search in a browser that keeps some notes away shows the best guesses of all the notes together, no more of them than of its own and none that is a chat', async () => {
   const hits: string[] = []
   const loose: string[] = []
-  await searchSpace('/space', { kind: 'term', text: 'tulip' } as never, ['tulip'], 3, (found) => {
+  asking = (told) => {
+    told({ hits: [], loose: [guess('/space/Team.chat', 10)] })
+    return Promise.resolve('whole')
+  }
+  await searchSpace('/space', { kind: 'term', text: 'tulip' } as never, ['tulip'], 4, (found) => {
     hits.push(...found.hits.map((one) => one.path))
     loose.push(...found.loose.map((one) => one.path))
   })

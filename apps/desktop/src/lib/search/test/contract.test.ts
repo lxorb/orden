@@ -2,10 +2,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import type { SearchPanel } from '@orden/contracts'
-import { search, searchWarmth } from '../src/api'
+import { search, searched, searchWarmth } from '../src/api'
 import { changesFor } from '../src/apply'
 import { selectedWords } from '../src/seed'
-import { searchSpace } from '../src/space'
 
 type Told = (found: { hits: object[]; loose: object[] }) => void
 const row = (path: string) => ({ path, name: path, line: 1, text: 'tulip', ranges: [], score: 1 })
@@ -88,14 +87,8 @@ describe('a replacement', () => {
 })
 describe('a note search', () => {
   test('never shows a chat, whatever the notes it reads hand it', async () => {
-    const hits: string[] = []
-    const loose: string[] = []
-    await searchSpace('/space', { kind: 'text', text: 'tulip', fold: true }, ['tulip'], 50, (found) => {
-      hits.push(...found.hits.map((one) => one.path))
-      loose.push(...found.loose.map((one) => one.path))
-    })
-    expect(hits).toEqual(['/space/Plans.md', '/space/Plans.md'])
-    expect(loose).toEqual(['/space/Plans.md', '/space/Plans.md'])
+    const answer = await searched('/space', { kind: 'text', text: 'tulip', fold: true }, 50, [])
+    expect(answer).toMatchObject({ ended: 'whole', hits: [{ path: '/space/Plans.md' }, { path: '/space/Plans.md' }] })
   })
 })
 describe("the search's hold on a space", () => {
