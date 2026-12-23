@@ -36,8 +36,14 @@ function replacementsOf(changes: ChangeSet): Replacement[] {
   })
   return edits
 }
+export interface TurnedBack {
+  ids: string[]
+  edits: Replacement[]
+  refused: () => void
+}
 export class Track {
   readonly steps = new Steps()
+  versionKept = false
   private held: { note: NoteDoc; stop: () => void } | null = null
   private seen: string | null = null
   private making = false
@@ -94,13 +100,38 @@ export class Track {
   threadOf(id: string): string | null {
     return this.whose.get(id) ?? null
   }
-  undoSomeOpen(note: NoteDoc, ids: ReadonlySet<string>, token?: string): string[] {
-    this.catchUp(note, note.live.text.toString())
-    const before = note.live.text
-    const some = this.steps.take(ids, before)
-    if (!some?.ids.length) return []
-    this.tookBack(some.ids, this.editOpen(note, some.changes, some.ids, true), before, token)
-    return some.ids
+  undo(at: NoteDoc | string, ids: ReadonlySet<string> | null, token?: string): TurnedBack | null {
+    return this.turnedBack(at, (before, edit) => {
+      const some = this.steps.take(ids ?? new Set(this.ids), before)
+      if (!some?.ids.length) return null
+      this.tookBack(some.ids, edit(some.changes, some.ids, true), before, token)
+      return some.ids
+    })
+  }
+  putBack(at: NoteDoc | string, token: string): TurnedBack | null {
+    return this.turnedBack(at, (before, edit) => {
+      const back = this.takenBack.get(token)
+      if (!back) return null
+      this.takenBack.delete(token)
+      this.recorded(back.ids, edit(back.changes, back.ids, false), before)
+      return back.ids
+    })
+  }
+  private turnedBack(
+    at: NoteDoc | string,
+    turn: (before: Text, edit: (changes: ChangeSet, ids: string[], undone: boolean) => ChangeSet) => string[] | null,
+  ): TurnedBack | null {
+    const [open, before] = typeof at === 'string' ? [null, ropeOf(at)] : [at, at.live.text]
+    this.catchUp(open, before.toString())
+    const refused = this.saved()
+    let edits: Replacement[] = []
+    const ids = turn(before, (changes, back, undone) => {
+      if (open) return this.editOpen(open, changes, back, undone)
+      this.seen = changes.apply(before).toString()
+      edits = replacementsOf(changes)
+      return changes
+    })
+    return ids && { ids, edits, refused }
   }
   private saved(): () => void {
     const steps = this.steps.saved()
@@ -117,39 +148,6 @@ export class Track {
       for (const [name, back] of takenBack) this.takenBack.set(name, back)
       this.tell()
     }
-  }
-  undoSomeClosed(
-    words: string,
-    ids: ReadonlySet<string>,
-    token?: string,
-  ): { edits: Replacement[]; ids: string[]; refused: () => void } | null {
-    this.catchUp(null, words)
-    const refused = this.saved()
-    const before = ropeOf(words)
-    const some = this.steps.take(ids, before)
-    if (!some?.ids.length) return null
-    this.tookBack(some.ids, some.changes, before, token)
-    return { edits: this.closedBy(before, some.changes), ids: some.ids, refused }
-  }
-  putBackOpen(note: NoteDoc, token: string): string[] {
-    this.catchUp(note, note.live.text.toString())
-    const back = this.takenBack.get(token)
-    if (!back) return []
-    this.takenBack.delete(token)
-    const before = note.live.text
-    this.recorded(back.ids, this.editOpen(note, back.changes, back.ids, false), before)
-    return back.ids
-  }
-  putBackClosed(words: string, token: string): { edits: Replacement[]; ids: string[]; refused: () => void } | null {
-    this.catchUp(null, words)
-    const refused = this.saved()
-    const back = this.takenBack.get(token)
-    if (!back) return null
-    this.takenBack.delete(token)
-    const before = ropeOf(words)
-    const edits = this.closedBy(before, back.changes)
-    this.recorded(back.ids, back.changes, before)
-    return { edits, ids: back.ids, refused }
   }
   holds(token: string): boolean {
     return this.takenBack.has(token)
@@ -194,24 +192,6 @@ export class Track {
       if (left.length) this.where.set(id, left)
       else this.where.delete(id)
     }
-  }
-  undoOpen(note: NoteDoc): number {
-    this.catchUp(note, note.live.text.toString())
-    const before = note.live.text
-    const all = this.steps.takeAll()
-    if (!all) return 0
-    this.tookBack(all.ids, this.editOpen(note, all.changes, all.ids, true), before)
-    return all.ids.length
-  }
-  undoClosed(words: string): { edits: Replacement[]; count: number; refused: () => void } | null {
-    this.catchUp(null, words)
-    const refused = this.saved()
-    const all = this.steps.takeAll()
-    if (!all) return null
-    const before = ropeOf(words)
-    const edits = this.closedBy(before, all.changes)
-    this.tookBack(all.ids, all.changes, before)
-    return { edits, count: all.ids.length, refused }
   }
   private hold(note: NoteDoc) {
     const stop = note.live.listen((heard) => {
@@ -261,10 +241,6 @@ export class Track {
     if (this.steps.size === this.said) return
     this.said = this.steps.size
     this.told(this.said)
-  }
-  private closedBy(before: Text, changes: ChangeSet): Replacement[] {
-    this.seen = changes.apply(before).toString()
-    return replacementsOf(changes)
   }
   private editOpen(
     note: NoteDoc,

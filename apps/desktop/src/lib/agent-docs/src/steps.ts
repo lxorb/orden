@@ -87,16 +87,6 @@ export class Steps {
     }
     return false
   }
-  takeAll(): { changes: ChangeSet; ids: string[] } | null {
-    let total: ChangeSet | null = null
-    const ids: string[] = []
-    for (let top = this.pop(); top; top = this.pop()) {
-      total = total ? total.compose(top.changes) : top.changes
-      ids.push(...top.ids)
-    }
-    for (const id of ids) this.undone.add(id)
-    return total ? { changes: total, ids } : null
-  }
   get ids(): string[] {
     return this.steps.flatMap((step) => [...step.ids])
   }

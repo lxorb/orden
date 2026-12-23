@@ -42,7 +42,7 @@ describe('a draft an agent wrote in, given its place', () => {
     await workspace.save(tab, '/s', 'Kept.md')
     await workspace.writesSettled()
     expect([...docs.tracksOf(agent.id).keys()]).toEqual(['/s/Kept.md'])
-    expect((await docs.undoAgentIn(agent, '/s/Kept.md')).undone).toBe(1)
+    expect(await docs.undoAgentIn(agent, '/s/Kept.md')).toHaveLength(1)
     expect(tab.note.latest).not.toContain('AGENT WORDS')
   })
 })

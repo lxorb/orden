@@ -14,7 +14,6 @@ import {
   type NoteEdited,
   putBackAt,
   undoAgent,
-  undoAt,
   tracksCame,
   tracksMoved,
   tracksRemoved,
@@ -90,10 +89,6 @@ export const notes: NoteDocs = {
   changeNote: async (agent, at, make, deadline) => changeNote(desk, agent, await padded(at), make, deadline),
   undoAgent: async (agent, at) => undoAgent(desk, agent, await padded(at)),
 }
-export async function undoAgentIn(agent: Agent, path: string): Promise<{ undone: number }> {
-  const note = locatedAt(path)
-  return note ? undoAt(desk, agent, note) : { undone: 0 }
-}
 function locatedAt(path: string) {
   if (isScratchpad(path)) return located(desk, { path: '', tab: SCRATCHPAD_TAB, pad: path })
   if (path.startsWith('unsaved:')) {
@@ -110,12 +105,13 @@ function locatedAt(path: string) {
 export async function undoSomeIn(
   agent: Agent,
   path: string,
-  ids: ReadonlySet<string>,
+  ids: ReadonlySet<string> | null,
   token?: string,
 ): Promise<string[]> {
   const note = locatedAt(path)
   return note ? undoSomeAt(desk, agent, note, ids, token) : []
 }
+export const undoAgentIn = (agent: Agent, path: string): Promise<string[]> => undoSomeIn(agent, path, null)
 export async function putBackIn(agent: Agent, path: string, token: string): Promise<string[]> {
   const note = locatedAt(path)
   return note ? putBackAt(desk, agent, note, token) : []

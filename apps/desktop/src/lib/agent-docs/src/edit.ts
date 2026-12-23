@@ -10,7 +10,7 @@ import { type Agent, showAgent } from './presence'
 import { DocError } from './problem'
 import { revOf } from './rev'
 import { touch, touchedBy, touchedMoved, type Touched } from './touched'
-import { Track } from './track'
+import { Track, type TurnedBack } from './track'
 import { inTurn, startsBefore, waitedUntil } from './turns'
 
 export const PATIENCE = 20_000
@@ -21,7 +21,6 @@ export interface NoteEdited {
   lines: number[]
 }
 const tracks = new Map<string, Track>()
-const kept = new Set<string>()
 function keyOf(agent: string, path: string): string {
   return `${agent}\n${path}`
 }
@@ -69,7 +68,6 @@ export function tracksMoved(from: string, to: string, root?: string): void {
     }
     tracks.set(moved, track)
     placed.set(track, now)
-    if (kept.delete(key)) kept.add(moved)
     const back = waiting.get(key)?.pop()
     if (back) {
       tracks.set(key, back.track)
@@ -85,7 +83,6 @@ export function tracksRemoved(path: string): void {
     if (within(path, at) === null) continue
     track.setAside()
     tracks.delete(key)
-    kept.delete(key)
     const row = touchedBy(at).find((one) => one.id === agent) ?? null
     touch(at, { id: agent, name: row?.name ?? agent }, 0)
     const gathered = aside.get(key)
@@ -299,9 +296,9 @@ function changeOpen(
   const typed = open.live.touchedWithin(TYPING)
   if (planned.edits.some((edit) => typed.some((one) => meet(one, edit)))) return null
   const track = trackOf(agent, note.path)
-  const first = firstEdit(agent, note)
   const changes = track.applyOpen(open, planned.edits, track.nextId(agent.thread))
-  if (first && !note.draft) void desk.snapshot(note.path, text)
+  if (!track.versionKept && !note.draft) void desk.snapshot(note.path, text)
+  track.versionKept = true
   const last = planned.edits.at(-1)
   if (last) showAgent(open, agent, changes.mapPos(last.to, 1), desk.scheme(), desk.tabsShowing(open))
   return answer(note, open.live.text.toString(), planned, changes)
@@ -322,11 +319,9 @@ async function changeClosed(
   const track = trackOf(agent, note.path)
   track.catchUp(null, before)
   const id = track.nextId(agent.thread)
-  const snapshot = firstEdit(agent, note)
-  const wrote = await writeClosed(desk, note, before, planned.edits, { snapshot })
+  const wrote = await writeClosed(desk, note, before, planned.edits, { snapshot: !track.versionKept })
   if (!wrote) {
     if (note.pad) return null
-    if (snapshot) kept.delete(keyOf(agent.id, note.path))
     if ((await wordsOf(desk, note)) !== before) return null
     throw new DocError(
       'rev_changed',
@@ -334,6 +329,7 @@ async function changeClosed(
       `nothing was written to ${note.relative}: it cannot be written here`,
     )
   }
+  track.versionKept = true
   track.recordClosed(before, planned.edits, after, id)
   return answer(note, after, planned, null)
 }
@@ -346,25 +342,6 @@ async function writeClosed(
 ): Promise<boolean> {
   if (note.pad) return desk.padWrite(before, edits)
   return (await desk.replaceInNotes([changeOf(note.path, before, [...edits])], keeping)) > 0
-}
-async function wroteBack(
-  desk: Desk,
-  note: Located,
-  words: string,
-  back: { edits: readonly Edit[]; refused: () => void },
-): Promise<boolean> {
-  const wrote = await writeClosed(desk, note, words, back.edits).catch((error: unknown) => {
-    back.refused()
-    throw error
-  })
-  if (!wrote) back.refused()
-  return wrote
-}
-function firstEdit(agent: Agent, note: Located): boolean {
-  const key = keyOf(agent.id, note.path)
-  if (kept.has(key)) return false
-  kept.add(key)
-  return true
 }
 function answer(
   note: Located,
@@ -400,54 +377,38 @@ function answer(
     lines: planned.places.map((place) => lineOf(moved(place.from))),
   }
 }
-export async function undoAgent(desk: Desk, agent: Agent, at: NoteAt): Promise<{ undone: number }> {
-  return undoAt(desk, agent, reachable(desk, at))
-}
-export async function undoAt(desk: Desk, agent: Agent, note: Located): Promise<{ undone: number }> {
-  const key = keyOf(agent.id, note.path)
-  const track = tracks.get(key)
-  if (!track?.steps.size) return { undone: 0 }
-  return inTurn(key, async () => {
-    const open = openNote(desk, note)
-    if (open) return { undone: track.undoOpen(open) }
-    const words = await wordsOf(desk, note)
-    const back = track.undoClosed(words)
-    if (!back) return { undone: 0 }
-    if (!(await wroteBack(desk, note, words, back))) return { undone: 0 }
-    return { undone: back.count }
-  })
-}
-export async function undoSomeAt(
+async function turnedBack(
   desk: Desk,
   agent: Agent,
   note: Located,
-  ids: ReadonlySet<string>,
-  token?: string,
+  turn: (track: Track, at: NoteDoc | string) => TurnedBack | null,
 ): Promise<string[]> {
   const key = keyOf(agent.id, note.path)
-  const track = tracks.get(key)
-  if (!track?.steps.size) return []
   return inTurn(key, async () => {
+    const track = tracks.get(key)
+    if (!track) return []
+    const words = openNote(desk, note) ? '' : await wordsOf(desk, note)
     const open = openNote(desk, note)
-    if (open) return track.undoSomeOpen(open, ids, token)
-    const words = await wordsOf(desk, note)
-    const back = track.undoSomeClosed(words, ids, token)
-    if (!back) return []
-    if (!(await wroteBack(desk, note, words, back))) return []
-    return back.ids
+    const back = turn(track, open ?? words)
+    if (open || !back) return back?.ids ?? []
+    let wrote = false
+    try {
+      wrote = await writeClosed(desk, note, words, back.edits)
+    } finally {
+      if (!wrote) back.refused()
+    }
+    return wrote ? back.ids : []
   })
 }
-export async function putBackAt(desk: Desk, agent: Agent, note: Located, token: string): Promise<string[]> {
-  const key = keyOf(agent.id, note.path)
-  const track = tracks.get(key)
-  if (!track?.holds(token)) return []
-  return inTurn(key, async () => {
-    const open = openNote(desk, note)
-    if (open) return track.putBackOpen(open, token)
-    const words = await wordsOf(desk, note)
-    const back = track.putBackClosed(words, token)
-    if (!back) return []
-    if (!(await wroteBack(desk, note, words, back))) return []
-    return back.ids
-  })
-}
+export const undoAgent = async (desk: Desk, agent: Agent, at: NoteAt): Promise<{ undone: number }> => ({
+  undone: (await undoSomeAt(desk, agent, reachable(desk, at), null)).length,
+})
+export const undoSomeAt = (
+  desk: Desk,
+  agent: Agent,
+  note: Located,
+  ids: ReadonlySet<string> | null,
+  token?: string,
+): Promise<string[]> => turnedBack(desk, agent, note, (track, at) => track.undo(at, ids, token))
+export const putBackAt = (desk: Desk, agent: Agent, note: Located, token: string): Promise<string[]> =>
+  turnedBack(desk, agent, note, (track, at) => track.putBack(at, token))
