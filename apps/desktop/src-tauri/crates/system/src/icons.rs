@@ -288,11 +288,11 @@ pub mod tests {
     #[test]
     fn every_kind_of_png_is_read_as_colours_with_alpha() {
         for (kind, bytes, rgba) in [
-            (png::ColorType::Grayscale, &[7, 200][..], [7, 7, 7, 255, 200, 200, 200, 255]),
-            (png::ColorType::GrayscaleAlpha, &[7, 50, 200, 255], [7, 7, 7, 50, 200, 200, 200, 255]),
-            (png::ColorType::Rgb, &[1, 2, 3, 4, 5, 6], [1, 2, 3, 255, 4, 5, 6, 255]),
-            (png::ColorType::Rgba, &[1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]),
-            (png::ColorType::Indexed, &[1, 0], [4, 5, 6, 10, 1, 2, 3, 255]),
+            (png::ColorType::Grayscale, vec![7, 200], [7, 7, 7, 255, 200, 200, 200, 255]),
+            (png::ColorType::GrayscaleAlpha, vec![7, 5, 200, 255], [7, 7, 7, 5, 200, 200, 200, 255]),
+            (png::ColorType::Rgb, vec![1, 2, 3, 4, 5, 6], [1, 2, 3, 255, 4, 5, 6, 255]),
+            (png::ColorType::Rgba, vec![1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]),
+            (png::ColorType::Indexed, vec![1, 0], [4, 5, 6, 10, 1, 2, 3, 255]),
         ] {
             let mut out = Vec::new();
             let mut encoder = png::Encoder::new(&mut out, 2, 1);
@@ -303,7 +303,7 @@ pub mod tests {
                 encoder.set_trns(vec![255, 10]);
             }
             let mut writer = encoder.write_header().unwrap();
-            writer.write_image_data(bytes).unwrap();
+            writer.write_image_data(&bytes).unwrap();
             writer.finish().unwrap();
             assert_eq!(read_png(&out), Some((rgba.to_vec(), 2, 1)), "{kind:?}");
         }
