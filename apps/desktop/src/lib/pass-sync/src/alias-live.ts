@@ -1,5 +1,6 @@
 import type { Alias } from '@orden/pass/types'
-import { aliasClient, type AliasStats } from './aliases'
+import type { AliasStats } from './alias-http'
+import { aliasClient } from './aliases'
 import { pass } from './store.svelte'
 
 async function clientFor(content: Alias) {

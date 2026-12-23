@@ -44,7 +44,9 @@ export async function compromisedOf(items: readonly Item[], fetcher: Fetcher): P
   for (const [password, ids] of idsByPassword(watchedLogins(items))) {
     const hash = await sha1Hex(password)
     const prefix = hash.slice(0, PREFIX)
-    byPrefix.set(prefix, [...(byPrefix.get(prefix) ?? []), { suffix: hash.slice(PREFIX), ids }])
+    const wanted = byPrefix.get(prefix) ?? []
+    wanted.push({ suffix: hash.slice(PREFIX), ids })
+    byPrefix.set(prefix, wanted)
   }
   const compromised = new Set<string>()
   const asking = byPrefix.entries()

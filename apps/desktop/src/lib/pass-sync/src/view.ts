@@ -1,4 +1,4 @@
-import { isRecord } from '../../platform/src/api'
+import { jsonIn, oneOf, recordIn } from '@orden/pass/shape'
 import { SORTS, TYPE_FILTERS, type Scope, type Sort, type TypeFilter } from './list'
 
 const PAGES = ['items', 'monitor', 'settings', 'links'] as const
@@ -21,36 +21,15 @@ export const FIRST_VIEW: PassView = {
   page: 'items',
   settingsTab: 'general',
 }
-function oneOf<T>(words: readonly T[], value: unknown, fallback: T): T {
-  return words.includes(value as T) ? (value as T) : fallback
-}
 function scopeIn(value: unknown): Scope {
-  if (!isRecord(value)) return FIRST_VIEW.scope
-  switch (value.kind) {
-    case 'trash':
-    case 'shared-with-me':
-    case 'shared-by-me':
-      return { kind: value.kind }
-    case 'vault':
-      return typeof value.vault === 'string'
-        ? {
-            kind: 'vault',
-            vault: value.vault,
-            folder: typeof value.folder === 'string' ? value.folder : null,
-          }
-        : FIRST_VIEW.scope
-    default:
-      return FIRST_VIEW.scope
+  const { kind, vault, folder } = recordIn(value) ?? {}
+  if (kind === 'vault' && typeof vault === 'string') {
+    return { kind, vault, folder: typeof folder === 'string' ? folder : null }
   }
+  return { kind: oneOf(['all', 'trash', 'shared-with-me', 'shared-by-me'], kind, 'all') }
 }
 export function viewIn(text: string): PassView {
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return FIRST_VIEW
-  }
-  if (!isRecord(value)) return FIRST_VIEW
+  const value = recordIn(jsonIn(text)) ?? {}
   return {
     scope: scopeIn(value.scope),
     filter: oneOf(TYPE_FILTERS, value.filter, FIRST_VIEW.filter),

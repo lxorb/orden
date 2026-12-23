@@ -1,4 +1,5 @@
-import { isRecord, keepJson, stored } from '../../platform/src/api'
+import { oneOf, recordIn, type Fields } from '@orden/pass/shape'
+import { keepJson, stored } from '../../platform/src/api'
 
 const LOCK_WAYS = ['password', 'pin', 'device'] as const
 export type LockWay = (typeof LOCK_WAYS)[number]
@@ -40,54 +41,29 @@ const DEFAULT_SETTINGS: PassSettings = {
   checkBreaches: false,
   paused: {},
 }
-type Flag = {
-  [K in keyof PassSettings]: PassSettings[K] extends boolean ? K : never
-}[keyof PassSettings]
-const FLAGS: readonly Flag[] = [
-  'autofill',
-  'autofillTotp',
-  'autosave',
-  'suggest',
-  'autoLogin',
-  'copyTotpAfterFill',
-  'showUsernameField',
-  'checkBreaches',
-]
-function oneOf<T>(words: readonly T[], value: unknown, fallback: T): T {
-  return words.includes(value as T) ? (value as T) : fallback
-}
-function pausedIn(value: unknown): Paused | null {
-  if (!isRecord(value)) return null
-  const paused = Object.fromEntries(PAUSES.map((one) => [one, value[one] === true])) as Paused
-  return PAUSES.some((one) => paused[one]) ? paused : null
-}
 function pausedSitesIn(value: unknown): Record<string, Paused> {
-  if (!isRecord(value)) return {}
-  const sites: Record<string, Paused> = {}
-  for (const [site, one] of Object.entries(value)) {
-    const paused = pausedIn(one)
-    if (paused) sites[site] = paused
-  }
-  return sites
+  const sites = Object.entries(recordIn(value) ?? {}).map(([site, given]) => {
+    const kept = recordIn(given) ?? {}
+    return [site, Object.fromEntries(PAUSES.map((one) => [one, kept[one] === true])) as Paused] as const
+  })
+  return Object.fromEntries(sites.filter(([, paused]) => PAUSES.some((one) => paused[one])))
 }
-function settingsIn(value: unknown): PassSettings {
-  if (!isRecord(value)) return { ...DEFAULT_SETTINGS, paused: {} }
-  const settings: PassSettings = {
+function flagsIn(value: Fields): Partial<PassSettings> {
+  const flags = Object.entries(DEFAULT_SETTINGS).filter(([, standard]) => typeof standard === 'boolean')
+  const given = flags.map(([name]) => [name, value[name]] as const)
+  return Object.fromEntries(given.filter(([, one]) => typeof one === 'boolean'))
+}
+export function readSettings(): PassSettings {
+  const value = recordIn(stored(SETTINGS_KEY)) ?? {}
+  return {
     ...DEFAULT_SETTINGS,
+    ...flagsIn(value),
     lock: oneOf(LOCK_WAYS, value.lock, DEFAULT_SETTINGS.lock),
     relockAfter: oneOf(RELOCK_AFTER, value.relockAfter, DEFAULT_SETTINGS.relockAfter),
     clipboardClear: oneOf(CLIPBOARD_CLEAR, value.clipboardClear, DEFAULT_SETTINGS.clipboardClear),
     defaultVault: typeof value.defaultVault === 'string' ? value.defaultVault : null,
     paused: pausedSitesIn(value.paused),
   }
-  for (const flag of FLAGS) {
-    const given = value[flag]
-    if (typeof given === 'boolean') settings[flag] = given
-  }
-  return settings
-}
-export function readSettings(): PassSettings {
-  return settingsIn(stored(SETTINGS_KEY))
 }
 export function keepSettings(settings: PassSettings): void {
   keepJson(SETTINGS_KEY, settings)

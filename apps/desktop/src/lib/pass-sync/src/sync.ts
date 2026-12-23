@@ -74,7 +74,7 @@ function landedIn(value: unknown): Landed {
   if (value.ok === true) return { rev: 0, at }
   throw new Error('pass: unreadable answer')
 }
-export function withFrom(path: string, from: string | null): string {
+function withFrom(path: string, from: string | null): string {
   if (!from) return path
   return `${path}${path.includes('?') ? '&' : '?'}from=${encodeURIComponent(from)}`
 }
@@ -163,9 +163,13 @@ export class PassApi {
     const path = `/items/${encodeURIComponent(vault)}/${encodeURIComponent(id)}/move`
     return this.wrote(path, 'POST', sent)
   }
+  protected async ask(path: string, method?: Method, body?: unknown): Promise<unknown> {
+    const sent = method === undefined ? path : withFrom(path, this.from())
+    return await this.call(`${PREFIX}${sent}`, method, body)
+  }
   private async asked(path: string, method?: Method, body?: unknown): Promise<unknown> {
     try {
-      return await this.call(`${PREFIX}${path}`, method, body)
+      return await this.ask(path, method, body)
     } catch (error) {
       const said = saidOf(error)
       if (said && noPass(said)) throw new NoPass()
@@ -174,10 +178,7 @@ export class PassApi {
   }
   private async wrote(path: string, method: Method, body?: unknown): Promise<Answer<Landed>> {
     try {
-      return {
-        ok: true,
-        value: landedIn(await this.asked(withFrom(path, this.from()), method, body)),
-      }
+      return { ok: true, value: landedIn(await this.asked(path, method, body)) }
     } catch (error) {
       const said = saidOf(error)
       if (!said || (said.status >= 500 && said.status !== FULL)) throw error
