@@ -357,7 +357,7 @@
     label="Rename"
     {value}
     width={tabbed ? '12rem' : '30%'}
-    ondone={(words) => {
+    ondone={(words: string | null) => {
       const at = renaming?.() ?? -1
       renaming = null
       if (words !== null) kit.change((b, here) => renameView(b, here, words), { at })

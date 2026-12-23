@@ -525,7 +525,7 @@
       <NameField
         label="Rename"
         value={name}
-        ondone={(words) => {
+        ondone={(words: string | null) => {
           renaming = null
           if (words !== null && property) renameOption(kit, property, name, words)
         }}
