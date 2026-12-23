@@ -4,7 +4,7 @@ import { openForDevice, sealForDevice } from '@orden/pass/device'
 import type { KdfParams } from '@orden/pass/kdf'
 import { secrets } from '../../platform/src/api'
 import { deviceCan, deviceSays } from '../../protect/src/api'
-import { clearPinTries, readDevice, spendPinTry, writeDevice, type DeviceRow } from './local'
+import { clearPinTries, readDevice, settled, spendPinTry, writeDevice, type DeviceRow } from './local'
 import type { LockWay } from './settings'
 
 type Root = Uint8Array<ArrayBuffer>
@@ -36,7 +36,7 @@ export class DeviceLock {
   pinTries = $state(PIN_TRIES)
   canDevice = $state(false)
   canPin = $state(false)
-  private unlocking: Promise<unknown> = Promise.resolve()
+  private unlocking: Promise<void> = Promise.resolve()
   constructor(private readonly sawWay: (way: LockWay) => void) {}
   async start(): Promise<void> {
     const row = await readDevice()
@@ -54,7 +54,7 @@ export class DeviceLock {
   }
   rootByPin(pin: string): Promise<Root | null> {
     const next = this.unlocking.then(() => this.rootByOnePin(pin))
-    this.unlocking = next.catch(() => undefined)
+    this.unlocking = settled(next)
     return next
   }
   async rootByDevice(): Promise<Root | null> {

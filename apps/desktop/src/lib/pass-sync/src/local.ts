@@ -270,6 +270,9 @@ const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel(TUR
 export function onWrittenElsewhere(run: () => void): void {
   others?.addEventListener('message', run)
 }
+export async function settled(turn: Promise<unknown>): Promise<void> {
+  await turn.catch(() => undefined)
+}
 type Keep = (change: Change) => Promise<void>
 export async function inPassTurn<T extends { change?: Change }>(run: (keep: Keep) => Promise<T>): Promise<T> {
   return await inTurn(

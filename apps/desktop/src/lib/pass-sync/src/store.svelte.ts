@@ -36,7 +36,7 @@ import type { FileApi } from './file-api'
 import { refusedUploads } from './file-queue'
 import * as changes from './item-changes'
 import type { Change, Done, KeyringRow } from './local'
-import { inPassTurn, onWrittenElsewhere, readKeyring } from './local'
+import { inPassTurn, onWrittenElsewhere, readKeyring, settled } from './local'
 import { ownVaults } from './own-vaults'
 import { removedItems, removedVault } from './removed'
 import type { Held } from './rows'
@@ -137,7 +137,7 @@ export class PassStore {
   aliasesStopped: Promise<void> = Promise.resolve()
   private heardFor = $state<string | null>(null)
   private watchingAccount = false
-  private queue: Promise<unknown> = Promise.resolve()
+  private queue: Promise<void> = Promise.resolve()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is listening; nothing renders from it
   private readonly listeners = new Set<() => void>()
   private session = new AbortController()
@@ -593,7 +593,7 @@ export class PassStore {
       if (change?.keyring) this.tookKeyring()
       return answer
     })
-    this.queue = next.catch(() => undefined)
+    this.queue = settled(next)
     return next
   }
   private async caughtUp(whole: boolean): Promise<Held | null> {
