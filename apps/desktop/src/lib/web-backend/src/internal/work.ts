@@ -1,11 +1,11 @@
-import { diskPath, ordenPath } from '@orden/markdown/disk-names'
+import { diskPath, endedWith, ordenPath } from '@orden/markdown/disk-names'
 import { numbered } from '@orden/markdown/paths'
 import { ChangedSince, contentsOf, type Read, wasOf } from '@orden/contracts'
 import {
   absentFrom,
   afterQuiet,
-  copyName,
   deletedOver,
+  endingOf,
   folderOf,
   heldForLife,
   holdIfFree,
@@ -74,7 +74,9 @@ export function carried(rel: string): boolean {
 const encoder = new TextEncoder()
 function copyBeside(rel: string, counter: number): string {
   const at = rel.lastIndexOf('/') + 1
-  return rel.slice(0, at) + numbered(copyName(rel.slice(at).replace(/^\./, '')), counter)
+  const name = rel.slice(at).replace(/^\./, '')
+  const ending = endingOf(name) ?? ''
+  return rel.slice(0, at) + endedWith(name.slice(0, name.length - ending.length), numbered(' copy', counter) + ending)
 }
 interface Words {
   bytes: Uint8Array | null
@@ -344,7 +346,8 @@ export class Mirror {
   private async keepBeside(rel: string, { bytes, hash }: Words) {
     for (let counter = 1; bytes; counter += 1) {
       const at = copyBeside(rel, counter)
-      if (!(await this.disk.look(at)) && (await this.folder.write(at, bytes, null)) !== null) return
+      const there = await this.disk.look(at)
+      if ((!there || there === 'unread') && (await this.folder.write(at, bytes, null)) !== null) return
       if (await this.over(hash)(this.folder.atNow(at))) return
     }
   }
