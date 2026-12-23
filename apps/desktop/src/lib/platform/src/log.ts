@@ -1,4 +1,4 @@
-import { sayNotice, WriteRefused } from '@orden/contracts'
+import { sayNotice, SomeUnwritten, WriteRefused } from '@orden/contracts'
 import { invoke, isDesktop, isNative } from './tauri'
 
 export type Level = 'info' | 'warn' | 'error'
@@ -37,8 +37,9 @@ function report(error: unknown) {
 }
 export const SHARED_TO_READ = 'This folder is shared with you to read'
 export function toldRefused(error: unknown): boolean {
-  if (!(error instanceof WriteRefused) || error.why === 'unclear') return false
-  sayNotice(SHARED_TO_READ)
+  if (error instanceof SomeUnwritten) sayNotice(error.message)
+  else if (error instanceof WriteRefused && error.why !== 'unclear') sayNotice(SHARED_TO_READ)
+  else return false
   return true
 }
 export function collectErrors() {
