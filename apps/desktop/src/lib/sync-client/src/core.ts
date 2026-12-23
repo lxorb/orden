@@ -282,15 +282,16 @@ export class Core {
     this.lasts ||= lasts
     if (this.queued) return this.queued
     const next = this.writing.then(async () => {
-      this.queued = null
+      try {
+        if (this.clean && this.due.size) await this.store.cleanExit(false)
+        this.clean &&= !this.due.size
+      } finally {
+        this.queued = null
+      }
       const { lasts } = this
       this.lasts = false
-      if (!this.due.size) return
-      if (this.clean) {
-        await this.store.cleanExit(false)
-        this.clean = false
-      }
       const due = [...this.due]
+      if (!due.length) return
       const written = due.map(([, now]) => now())
       await this.store.write(written, lasts)
       for (const [at, now] of due) if (this.due.get(at) === now) this.due.delete(at)
@@ -542,21 +543,21 @@ export class Core {
   async use<T>(work: () => Promise<T>): Promise<T> {
     this.busy += 1
     try {
-      if (this.undone.size) await this.ended()
+      await this.ended()
       return await work()
     } finally {
       this.busy -= 1
       if (!this.busy) this.release()
     }
   }
-  private ended(): Promise<void> {
-    return this.oneAt('undone', async () => {
+  async ended(): Promise<void> {
+    if (!this.undone.size) return
+    await this.oneAt('undone', async () => {
       for (const space of [...this.undone]) {
         const ours = this.spaces.get(space.id) === space
-        if (ours && !(await space.disk.here())) continue
         if (ours) await endedDoings(this, space)
         await this.commit()
-        this.undone.delete(space)
+        if (!ours || !space.leftOver().length) this.undone.delete(space)
       }
     })
   }

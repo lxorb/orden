@@ -114,7 +114,7 @@ export type Act = <T>(id: string, doing: Doing, run: (disk: RootDisk) => Promise
 export type Owe = <T extends TableName>(table: T, key: string, now?: () => Rows[T] | null | undefined) => void
 export class SpaceState {
   readonly disk: Looks
-  readonly unheld: RootDisk
+  private readonly hands: RootDisk
   private readonly rows = new Map<string, EntryRow>()
   readonly entries: ReadonlyMap<string, EntryRow> = this.rows
   private waiting: Outboxed[]
@@ -161,8 +161,8 @@ export class SpaceState {
     private readonly owe: Owe = () => undefined,
     private readonly commit: () => Promise<void> = () => Promise.resolve(),
   ) {
-    this.unheld = new RootDisk(world, this)
-    this.disk = this.unheld
+    this.hands = new RootDisk(world, this)
+    this.disk = this.hands
     for (const row of entries) {
       this.rows.set(row.id, row)
       this.hold(row.id, row.local_path)
@@ -203,14 +203,18 @@ export class SpaceState {
     Object.assign(entry, to)
     if (this.rows.get(entry.id) === entry) this.placed(entry.id, from, entry.local_path)
   }
-  private inTheWay(doing: Doing, own: ReadonlySet<string>): Promise<void> | undefined {
+  leftOver(): [string, Doing][] {
+    return [...this.doing].filter(([id]) => !this.ending.has(id))
+  }
+  private inTheWay(as: string, doing: Doing, own: ReadonlySet<string>): string | undefined {
     const mine = touched(doing).map((path) => `${this.key(path)}${SEP}`)
     for (const [id, one] of this.doing) {
       if (own.has(id)) continue
+      if (id === as) return id
       const theirs = touched(one).map((path) => `${this.key(path)}${SEP}`)
       const apart = adds(one) && adds(doing)
       const meet = (a: string, b: string) => (apart ? a === b : a.startsWith(b) || b.startsWith(a))
-      if (mine.some((a) => theirs.some((b) => meet(a, b)))) return this.ending.get(id)
+      if (mine.some((a) => theirs.some((b) => meet(a, b)))) return id
     }
     return undefined
   }
@@ -219,15 +223,16 @@ export class SpaceState {
     let over: () => void = () => undefined
     const ends = new Promise<void>((resolve) => (over = resolve))
     const act: Act = async (id, doing, run) => {
-      for (let one = this.inTheWay(doing, own); one; one = this.inTheWay(doing, own)) {
-        if (!waits) throw new ChangedSince(touched(doing).join())
-        await one
+      for (let one = this.inTheWay(id, doing, own); one; one = this.inTheWay(id, doing, own)) {
+        const over = this.ending.get(one)
+        if (!waits || !over) throw new ChangedSince(touched(doing).join())
+        await over
       }
       own.add(id)
       this.ending.set(id, ends)
       this.doing.set(id, doing)
       await this.commit()
-      return await run(this.unheld)
+      return await run(this.hands)
     }
     try {
       return await work(act)
@@ -238,6 +243,9 @@ export class SpaceState {
       }
       over()
     }
+  }
+  changes<T>(id: string, doing: Doing, run: (disk: RootDisk) => Promise<T>): Promise<T> {
+    return this.noted((act) => act(id, doing, run))
   }
   async placing<T>(ids: readonly string[], work: (act: Act) => Promise<T>): Promise<T> {
     const taken = () => ids.flatMap((id) => this.settling.get(id) ?? []).at(0)
@@ -766,7 +774,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       made()
       return true
     }
-    return space.noted((act) => act(`:${path}`, { t: 'make', to: path }, make)).catch(() => false)
+    return space.changes(`:${path}`, { t: 'make', to: path }, make).catch(() => false)
   }
   const slashed = (path: string) => space.key(path.replace(/\\/g, '/'))
   const strays = async (folder: string): Promise<boolean> => {

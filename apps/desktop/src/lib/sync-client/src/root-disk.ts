@@ -66,8 +66,8 @@ export class RootDisk implements Required<Disk> {
     await act().finally(stands)
   }
   lookedAt<T>(
-    look: (disk: RootDisk, now: RootId) => Promise<T | null>,
-  ): Promise<{ now: RootId; disk: RootDisk; seen: T } | null> {
+    look: (disk: Looks, now: RootId) => Promise<T | null>,
+  ): Promise<{ now: RootId; disk: Looks; seen: T } | null> {
     return lookedAt(
       () => this.now(),
       async (now) => {

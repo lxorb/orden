@@ -7,16 +7,20 @@ import { wroteNow } from './project'
 import type { Doing } from './records'
 import type { EntryRow } from './store'
 
+const told = new WeakSet<Doing>()
 export async function endedDoings(core: Core, space: SpaceState): Promise<void> {
-  for (const [id, one] of [...space.doing]) {
+  for (const [id, one] of space.leftOver()) {
+    if (!(await space.disk.here())) return
     const entry = space.entries.get(id)
     try {
       if (one.t === 'make') await unmade(space, one.to)
       else if (entry) await ended(core, space, entry, one)
     } catch (error) {
-      log('error', `sync: a change cut short was not judged - ${String(error)}`)
+      if (!told.has(one)) log('error', `sync: a change cut short was not judged - ${String(error)}`)
+      told.add(one)
+      continue
     }
-    if (space.doing.get(id) === one) space.doing.delete(id)
+    if (await space.disk.here()) space.doing.delete(id)
   }
   space.changed()
 }

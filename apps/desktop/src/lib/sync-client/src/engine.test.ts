@@ -24,7 +24,8 @@ import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import { put, scan, StoreError } from './store'
-import { GONE_KEPT, rootKey, wantedRow } from './records'
+import { doingKey, GONE_KEPT, rootKey, wantedRow } from './records'
+import { ChangedSince } from './world'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
 import { noteRows, seededStore, spaceRow } from '../test/sim-device'
@@ -2608,41 +2609,113 @@ describe('a note whose create waits to be sent while its file does not read as w
   })
 })
 describe('a note the account refuses as gone is made anew', () => {
-  test.each(['typed', 'saved'])('with the words %s while that is done (lxorb/orden-issues#2571)', async (how) => {
-    const account = new ReferenceAccount(new Clock(), SEEDED)
-    const here = await device(account, 'd0')
-    const makes = async (name: string) => {
-      await here.disk.typed(`${ROOT}/${name}`, `${name} words\n`)
-      return (await here.engine.created(`${ROOT}/${name}`, false, `${name} words\n`)) ?? ''
-    }
-    const [first] = [await makes('Alpha.md'), await makes('Beta.md')]
-    const { account: asked } = here.engine.core.world
-    const ask = asked.ask.bind(asked)
-    let refused = false
-    asked.ask = async (route, body, space) => {
-      if (route !== 'ops' || refused) return await ask(route, body, space)
-      refused = true
-      const { ops } = body as { ops: { op: string }[] }
-      return { results: ops.map(({ op }) => ({ op, refused: 'gone' })), cursor: 2 }
-    }
-    const look = here.disk.look.bind(here.disk)
-    let typed = false
-    here.disk.look = async (path) => {
-      const seen = await look(path)
-      if (refused && !typed && path.endsWith('Beta.md')) {
+  test.each(['typed', 'saved', 'saved by another program'])(
+    'with the words %s while that is done (lxorb/orden-issues#2571)',
+    async (how) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const here = await device(account, 'd0')
+      const makes = async (name: string) => {
+        await here.disk.typed(`${ROOT}/${name}`, `${name} words\n`)
+        return (await here.engine.created(`${ROOT}/${name}`, false, `${name} words\n`)) ?? ''
+      }
+      const [first] = [await makes('Alpha.md'), await makes('Beta.md')]
+      const { account: asked } = here.engine.core.world
+      const ask = asked.ask.bind(asked)
+      const alpha = `${ROOT}/Alpha.md`
+      const outside = how === 'saved by another program'
+      let [refused, typed, looks] = [false, false, 0]
+      const types = async () => {
         typed = true
         const doc = await here.engine.hold(first)
         doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'TYPED '), HERE)
-        if (how === 'saved') await pageSaves(here, `${ROOT}/Alpha.md`, doc?.text() ?? '')
+        if (how === 'saved') await pageSaves(here, alpha, doc?.text() ?? '')
         else await here.engine.flush()
       }
-      return seen
+      asked.ask = async (route, body, space) => {
+        if (route !== 'ops' || refused) return await ask(route, body, space)
+        refused = true
+        if (outside) await types()
+        const { ops } = body as { ops: { op: string }[] }
+        return { results: ops.map(({ op }) => ({ op, refused: 'gone' })), cursor: 2 }
+      }
+      const look = here.disk.look.bind(here.disk)
+      here.disk.look = async (path) => {
+        const seen = await look(path)
+        if (outside && refused && path === alpha) looks += 1
+        if (looks === 2) here.disk.files.set(alpha, 'Alpha.md words\nOUTSIDE\n')
+        if (refused && !typed && path.endsWith('Beta.md')) await types()
+        return seen
+      }
+      for (let round = 0; round < 4; round += 1) await here.engine.pass(SPACE)
+      expect(typed).toBe(true)
+      const { entries, texts } = await account.view()
+      const said = Object.fromEntries(entries.map(({ id, name }) => [name, texts[id]]))
+      const words = `TYPED Alpha.md words\n${outside ? 'OUTSIDE\n' : ''}`
+      expect(said).toMatchObject({ 'Alpha.md': words, 'Beta.md': 'Beta.md words\n' })
+      expect(here.disk.files.get(alpha)).toBe(words)
+    },
+  )
+})
+describe('a change to the disk is written down before it is made (lxorb/orden-issues#2571)', () => {
+  const FROM = `${ROOT}/Ideas.md`
+  const TO = `${ROOT}/Moved.md`
+  async function cutShort() {
+    const here = await device()
+    const id = [...(here.engine.core.spaces.get(SPACE)?.entries.values() ?? [])].find(
+      (one) => one.local_path === 'Ideas.md',
+    )?.id
+    if (!id) throw new Error('no such note')
+    await here.store
+      .open()
+      .write([put('meta', { key: doingKey(SPACE, id), value: '{"t":"move","from":"Ideas.md","to":"Moved.md"}' })])
+    await here.disk.move(FROM, TO)
+    return { here, start: () => here.launch(), at: () => here.engine.core.entry(id)?.local_path }
+  }
+  test('also when it is asked for while the mark of a clean end is taken away', async () => {
+    const here = await device()
+    const { core } = here.engine
+    const space = core.spaces.get(SPACE)
+    await core.endedCleanly()
+    const did: string[] = []
+    const { store } = core
+    const [write, cleanExit] = [store.write.bind(store), store.cleanExit.bind(store)]
+    store.write = async (changes, lasts) => {
+      const wrote = await write(changes, lasts)
+      did.push(`written, ${lasts ? 'lasting' : 'not lasting'}`)
+      return wrote
     }
-    for (let round = 0; round < 4; round += 1) await here.engine.pass(SPACE)
-    expect(typed).toBe(true)
-    const { entries, texts } = await account.view()
-    const said = Object.fromEntries(entries.map(({ id, name }) => [name, texts[id]]))
-    expect(said).toMatchObject({ 'Alpha.md': 'TYPED Alpha.md words\n', 'Beta.md': 'Beta.md words\n' })
-    expect(here.disk.files.get(`${ROOT}/Alpha.md`)).toBe('TYPED Alpha.md words\n')
+    let change: Promise<unknown> | undefined
+    store.cleanExit = async (clean) => {
+      change = space?.changes('one', { t: 'make', to: 'New' }, () => Promise.resolve(did.push('changed')))
+      await cleanExit(clean)
+    }
+    space?.says({})
+    await core.commit()
+    await change
+    expect(did).toEqual(['written, lasting', 'changed'])
+  })
+  test('and one cut short whose disk was away at the start is judged before the first rename after it is back', async () => {
+    const { here, at, start } = await cutShort()
+    here.there = false
+    await start()
+    expect(at()).toBe('Ideas.md')
+    here.there = true
+    const last = `${ROOT}/Final.md`
+    await here.engine.moving(TO, last, () => here.disk.move(TO, last))
+    expect(at()).toBe('Final.md')
+  })
+  test('and one cut short that cannot be judged keeps its paths until it can be', async () => {
+    const { here, at, start } = await cutShort()
+    const exists = here.disk.exists.bind(here.disk)
+    here.disk.exists = () => Promise.reject(new Error('no answer'))
+    await start()
+    const space = here.engine.core.spaces.get(SPACE)
+    const taken = space?.changes(':Moved.md', { t: 'make', to: 'Moved.md' }, () => Promise.resolve())
+    await expect(taken).rejects.toThrow(ChangedSince)
+    await expect(here.engine.moving(FROM, `${ROOT}/Final.md`, () => Promise.resolve())).rejects.toThrow(ChangedSince)
+    here.disk.exists = exists
+    await here.engine.core.ended()
+    expect(at()).toBe('Moved.md')
+    expect(space?.doing.size).toBe(0)
   })
 })

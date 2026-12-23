@@ -15,7 +15,7 @@ import { absentFrom, judgeRoot, type SeenRoot } from '../../platform/src/api'
 import { project, wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
-import type { RootDisk } from './root-disk'
+import type { Looks } from './root-disk'
 import { wordsToKeep } from './world'
 
 export interface V1Space extends SeenRoot {
@@ -60,7 +60,7 @@ async function attempt(
   const full = (path: string) => world.join(space.row.root, path)
   const went = wentEarly(early, (path) => space.key(path))
   const byPerson = (path: string) => !!v1?.notes[path]?.removed || went(path)
-  const listing = async (disk: RootDisk) => {
+  const listing = async (disk: Looks) => {
     const listed = await disk.list()
     if (listed === null) return null
     const everything = [...listed]
@@ -248,7 +248,9 @@ async function attempt(
   }
   for (const { entry, path } of apart) {
     const copy = await copyPath(core, space, entry.name, folderOf(path))
-    await space.unheld.move(full(path), full(copy), 'file')
+    await space.changes(entry.id, { t: 'move', from: path, to: copy }, (disk) =>
+      disk.move(full(path), full(copy), 'file'),
+    )
     await made(core, space, { path: copy, folder: false })
   }
   if (!(await space.disk.here()) || !alive()) return false

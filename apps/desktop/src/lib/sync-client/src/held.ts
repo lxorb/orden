@@ -217,7 +217,9 @@ export async function writeCopy(
   for (let tries = 1; ; tries += 1) {
     const path = await copyPath(core, space, name, folder)
     try {
-      await space.unheld.write(core.world.join(space.row.root, path), text, { kind: 'gone' })
+      await space.changes(`:${path}`, { t: 'make', to: path }, (disk) =>
+        disk.write(space.full(path), text, { kind: 'gone' }),
+      )
       return path
     } catch (error) {
       if (!(error instanceof ChangedSince) || tries === 2) throw error
