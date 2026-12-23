@@ -2,24 +2,20 @@ import { diskName } from './disk-names'
 
 const FORBIDDEN = /[\\/]|\p{Cc}/gu
 export const withoutForbidden = (name: string): string => name.replace(FORBIDDEN, ' ')
+function parted(path: string): { folder: string; stem: string; extension: string } {
+  const at = path.lastIndexOf('/') + 1
+  const dot = path.lastIndexOf('.')
+  const end = dot > at ? dot : path.length
+  return { folder: path.slice(0, at), stem: path.slice(at, end), extension: path.slice(end) }
+}
 export function numbered(path: string, counter: number): string {
   if (counter <= 1) return path
-  const slash = path.lastIndexOf('/')
-  const folder = path.slice(0, slash + 1)
-  const file = path.slice(slash + 1)
-  const dot = file.lastIndexOf('.')
-  const stem = dot > 0 ? file.slice(0, dot) : file
-  const extension = dot > 0 ? file.slice(dot) : ''
+  const { folder, stem, extension } = parted(path)
   return `${folder}${stem} ${counter}${extension}`
 }
 export function freePath(path: string, taken: (candidate: string) => boolean): string {
   if (!taken(path)) return path
-  const slash = path.lastIndexOf('/')
-  const folder = path.slice(0, slash + 1)
-  const file = path.slice(slash + 1)
-  const dot = file.lastIndexOf('.')
-  const stem = dot > 0 ? file.slice(0, dot) : file
-  const extension = dot > 0 ? file.slice(dot) : ''
+  const { folder, stem, extension } = parted(path)
   return `${folder}${freeStem(stem, (one) => taken(`${folder}${one}${extension}`))}${extension}`
 }
 export const freeName = (name: string, taken: (candidate: string) => boolean): string =>
@@ -36,14 +32,8 @@ function freeStem(stem: string, taken: (candidate: string) => boolean): string {
   }
 }
 export function unstacked(path: string): string {
-  const slash = path.lastIndexOf('/')
-  const folder = path.slice(0, slash + 1)
-  const file = path.slice(slash + 1)
-  const dot = file.lastIndexOf('.')
-  const stem = dot > 0 ? file.slice(0, dot) : file
-  const extension = dot > 0 ? file.slice(dot) : ''
-  const stacked = STACKED.exec(stem)
-  return stacked ? `${folder}${stacked[1]}${extension}` : path
+  const { folder, stem, extension } = parted(path)
+  return `${folder}${STACKED.exec(stem)?.[1] ?? stem}${extension}`
 }
 const LONGEST_NAME = 255
 const lengthOnDisk = (name: string): number => new TextEncoder().encode(diskName(name)).length

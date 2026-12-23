@@ -1,3 +1,4 @@
+import { appliedEdits, type TextEdit } from './edits'
 import { frontMatterBlock } from './front-matter'
 import { decodeTarget, embedKind, embedWords, encodeTarget, findLinks } from './links'
 
@@ -57,21 +58,13 @@ function writtenOver(link: PictureLink, address: string): string {
   if (link.written === 'markdown') return encodeTarget(address)
   return `![${link.alt.replace(/[\\[\]]/g, '\\$&')}](${encodeTarget(address)})`
 }
-export function pictureEdits(
-  text: string,
-  moved: ReadonlyMap<string, string>,
-): { from: number; to: number; insert: string }[] {
-  return pictureLinks(text).flatMap((link) => {
+export const pictureEdits = (text: string, moved: ReadonlyMap<string, string>): TextEdit[] =>
+  pictureLinks(text).flatMap((link) => {
     const address = moved.get(link.target)
     return address === undefined ? [] : [{ from: link.from, to: link.to, insert: writtenOver(link, address) }]
   })
-}
-export function picturesMoved(text: string, moved: ReadonlyMap<string, string>): string {
-  let out = text
-  for (const edit of pictureEdits(text, moved).reverse())
-    out = out.slice(0, edit.from) + edit.insert + out.slice(edit.to)
-  return out
-}
+export const picturesMoved = (text: string, moved: ReadonlyMap<string, string>): string =>
+  appliedEdits(text, pictureEdits(text, moved))
 const pixels = (value?: number): string => (value !== undefined && value > 0 ? String(Math.round(value)) : '')
 export function pictureWritten(target: string, alt = '', width?: number, height?: number): string {
   const words = alt
