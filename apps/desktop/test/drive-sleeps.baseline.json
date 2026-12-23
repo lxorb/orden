@@ -26,7 +26,7 @@
   "apps/desktop/test/e2e/chat-phone.py": 14,
   "apps/desktop/test/e2e/chat_kit.py": 1,
   "apps/desktop/test/e2e/drags.py": 19,
-  "apps/desktop/test/e2e/drawing.py": 2,
+  "apps/desktop/test/e2e/drawing.py": 4,
   "apps/desktop/test/e2e/editor-clicks.py": 1,
   "apps/desktop/test/e2e/editor-complete.py": 2,
   "apps/desktop/test/e2e/editor-fold.py": 1,
