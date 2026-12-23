@@ -212,7 +212,7 @@
           />
         </label>
       {/if}
-      {#if provider.kind === 'claude-code' || provider.kind === 'codex' || provider.kind === 'gemini-cli' || provider.kind === 'chatgpt'}
+      {#if isLocal(provider.kind) || provider.kind === 'chatgpt'}
         {#await loadPlanRows() then { default: PlanRows }}
           <PlanRows {provider} kind={provider.kind} {refresh} trouble={said(provider)} />
         {:catch}

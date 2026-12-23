@@ -41,7 +41,6 @@
   .words,
   .stopped {
     margin: 0;
-    font-family: var(--font-ui);
     font-size: var(--text-row);
     color: var(--muted-strong);
   }
@@ -61,7 +60,6 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font-family: var(--font-ui);
     font-size: var(--text-sm);
   }
 </style>

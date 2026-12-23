@@ -1,13 +1,13 @@
 <script lang="ts">
   import { protection } from '../../../protect/src/api'
   import { untrack } from 'svelte'
-  import { cubicOut } from 'svelte/easing'
   import { Lit } from '../../../ui-kit/src/api'
   import { dur, slide, insideSpace } from '../../../platform/src/api'
   import { workspace } from '../../../workspace/src/api'
   import type { Thread } from '../../../ai-providers/src/api'
   import type { NoteChanges, FileChange } from '../chat-parts'
   import { review } from '../chat-parts'
+  import { eased } from '../motion'
   import Tally from './Tally.svelte'
   import { snippetOf, titleOf } from './words'
 
@@ -53,6 +53,13 @@
   }
 </script>
 
+{#snippet pair(undo: () => unknown, keep: () => unknown)}
+  <span class="pair">
+    <button class="orden-chip is-quiet" onclick={() => void undo()}>Undo</button>
+    <button class="orden-chip" onclick={() => void keep()}>Keep</button>
+  </span>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="changes" role="list" tabindex={open ? 0 : -1} bind:this={list} onkeydown={keys}>
   {#each notes as note (`${note.agent}\n${note.path}`)}
@@ -62,13 +69,13 @@
           <span class="orden-row-label">{titleOf(note.path)}</span>
           <Tally added={note.added} removed={note.removed} />
         </button>
-        <span class="pair">
-          <button class="orden-chip is-quiet" onclick={() => void review.undo(note.changes)}>Undo</button>
-          <button class="orden-chip" onclick={() => review.keep(note.changes)}>Keep</button>
-        </span>
+        {@render pair(
+          () => review.undo(note.changes),
+          () => review.keep(note.changes),
+        )}
       </div>
       {#each open ? note.changes : [] as change (change.id)}
-        <div class="line change" transition:slide={{ duration: dur(150), easing: cubicOut }}>
+        <div class="line change" transition:slide={eased()}>
           <button
             class="orden-row is-short name"
             class:is-on={lit.row === change}
@@ -82,10 +89,10 @@
             >
             <Tally added={change.added} removed={change.removed} />
           </button>
-          <span class="pair">
-            <button class="orden-chip is-quiet" onclick={() => void review.undo([change])}>Undo</button>
-            <button class="orden-chip" onclick={() => review.keep([change])}>Keep</button>
-          </span>
+          {@render pair(
+            () => review.undo([change]),
+            () => review.keep([change]),
+          )}
         </div>
       {/each}
     </div>
@@ -101,10 +108,10 @@
           <span class="orden-row-label is-gone">{titleOf(file.path)}</span>
         </span>
       {/if}
-      <span class="pair">
-        <button class="orden-chip is-quiet" onclick={() => void review.undoFiles(thread, [file])}>Undo</button>
-        <button class="orden-chip" onclick={() => review.keepFiles([file])}>Keep</button>
-      </span>
+      {@render pair(
+        () => review.undoFiles(thread, [file]),
+        () => review.keepFiles([file]),
+      )}
     </div>
   {/each}
 </div>
