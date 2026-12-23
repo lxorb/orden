@@ -170,12 +170,6 @@ fn environment(
     (env, withheld)
 }
 fn info(app: &AppHandle) -> SystemInfo {
-    let mut screens = app.available_monitors().unwrap_or_default();
-    if let Ok(Some(primary)) = app.primary_monitor() {
-        if let Some(at) = screens.iter().position(|one| one.position() == primary.position()) {
-            screens.swap(0, at);
-        }
-    }
     SystemInfo {
         os: std::env::consts::OS.to_owned(),
         os_version: tauri_plugin_os::version().to_string(),
@@ -183,7 +177,7 @@ fn info(app: &AppHandle) -> SystemInfo {
         locale: tauri_plugin_os::locale(),
         app_version: app.package_info().version.to_string(),
         webview: Some("Chromium (CEF)".to_owned()),
-        displays: screens
+        displays: orden_base::screens(app)
             .iter()
             .map(|one| Display {
                 name: one.name().cloned(),

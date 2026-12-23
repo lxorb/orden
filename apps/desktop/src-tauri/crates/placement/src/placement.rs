@@ -363,13 +363,7 @@ fn sane(placed: &Placement) -> bool {
         && placed.height >= 1.0
 }
 fn areas(app: &AppHandle) -> Vec<Area> {
-    let mut screens = app.available_monitors().unwrap_or_default();
-    if let Ok(Some(primary)) = app.primary_monitor() {
-        if let Some(at) = screens.iter().position(|one| one.position() == primary.position()) {
-            screens.swap(0, at);
-        }
-    }
-    screens.iter().map(area_of).collect()
+    orden_base::screens(app).iter().map(area_of).collect()
 }
 fn area_of(screen: &Monitor) -> Area {
     let scale = screen.scale_factor();

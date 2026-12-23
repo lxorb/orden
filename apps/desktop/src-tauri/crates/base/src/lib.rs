@@ -34,6 +34,13 @@ pub mod words;
 pub type Engine = tauri::Wry;
 #[cfg(desktop)]
 pub type Engine = tauri::DynRuntime;
+pub fn screens(app: &tauri::AppHandle<Engine>) -> Vec<tauri::Monitor> {
+    let mut screens = app.available_monitors().unwrap_or_default();
+    if let Ok(Some(primary)) = app.primary_monitor() {
+        screens.sort_by_key(|one| one.position() != primary.position());
+    }
+    screens
+}
 pub trait Held<T: ?Sized> {
     fn held(&self) -> std::sync::MutexGuard<'_, T>;
     fn held_now(&self) -> Option<std::sync::MutexGuard<'_, T>>;
