@@ -30,6 +30,7 @@
   let talk = $state<HTMLElement>()
   let atEnd = $state(true)
   let seen = 0
+  let aim = Infinity
   const turns = $derived(chat.turns)
   const thread = $derived(chat.head ? chat.thread : null)
   const id = $derived(chat.head?.id ?? '')
@@ -106,14 +107,21 @@
   function onScroll() {
     const box = talk
     if (!box) return
-    const near = box.scrollHeight - box.scrollTop - box.clientHeight < 24
-    atEnd = near || (atEnd && box.scrollTop >= seen)
-    seen = box.scrollTop
-    if (atEnd && !near) toEnd(box)
+    const top = box.scrollTop
+    const left = box.scrollHeight - top - box.clientHeight
+    const up = top < seen
+    if (up) aim = Infinity
+    if (left < 2 || top >= aim || (top > seen && left < 24)) atEnd = true
+    else if (up) atEnd = false
+    seen = top
+    if (atEnd) aim = Infinity
+    if (atEnd && left >= 24) toEnd(box)
     if (from && box.scrollTop < NEAR_TOP) void earlier(box)
   }
   function down() {
-    talk?.scrollTo({ top: talk.scrollHeight, behavior: 'smooth' })
+    if (!talk) return
+    aim = talk.scrollHeight - talk.clientHeight - 24
+    talk.scrollTo({ top: talk.scrollHeight, behavior: 'smooth' })
   }
   $effect(() => {
     follows(turns, working, helpers, chat.trouble, pending, running, chat.queue)
@@ -124,6 +132,7 @@
     follows(id)
     atEnd = true
     seen = 0
+    aim = Infinity
   })
   $effect(() => {
     const box = talk
