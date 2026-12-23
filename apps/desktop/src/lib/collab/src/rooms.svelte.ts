@@ -209,8 +209,8 @@ class Rooms {
     this.lent.set(note, lent)
     return lent
   }
-  private lentPlane({ key, note }: Open, engine: Engine, holds: () => boolean): LentPlane {
-    if (!note.lent) return new engine.LentPlane(null, this.lentTo(key, note), holds)
+  private lentPlane({ key, note }: Open, engine: Engine): LentPlane {
+    if (!note.lent) return new engine.LentPlane(null, this.lentTo(key, note))
     const held = this.lentPlanes.get(note)
     if (held) return held
     const lent = new engine.LentPlane(note.unsent(), this.lentTo(key, note))
@@ -235,8 +235,6 @@ class Rooms {
       letGo()
       this.shut.set(key, { noteId, token })
     }
-    const { arrivals } = note
-    const holds = () => note.arrivals === arrivals
     const shape = {
       noteId,
       token,
@@ -258,12 +256,12 @@ class Rooms {
         if (signedOut) void account.recheck()
       },
       demoted: () => void demotedFrom(note, letGo, () => this.follow(this.open)),
-      holds,
+      holds: () => true,
     }
     const surface = this.planes.get(key)
     const kind = kindOf(note)
     if (kind === 'plane' && surface) {
-      const carrying = this.lentPlane(open, engine, holds)
+      const carrying = this.lentPlane(open, engine)
       const room = new engine.CarriedPlaneRoom({ ...shape, surface, carrying })
       carrying.hand = room.hand.bind(room)
       carrying.on(surface)

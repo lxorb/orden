@@ -148,7 +148,7 @@
     workspace.activate(id)
   }
   type FindFlags = Pick<FindSpec, 'caseSensitive' | 'regexp' | 'wholeWord'>
-  const place = $derived(writing && view && tab ? { view, note: tab.note, arrivals: tab.note.arrivals } : null)
+  const place = $derived(writing && view && tab ? { view, note: tab.note } : null)
   let findingIn = $state.raw<object | null>(null)
   const finding = $derived(place !== null && findingIn === place)
   let replacing = $state(false)

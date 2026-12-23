@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
-import { receive, syncUpdate, TEXT } from '@orden/rooms'
+import { receive, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 
@@ -62,11 +62,6 @@ class Server {
   answer(message: Uint8Array): Uint8Array | null {
     return receive(message, this.doc, this.awareness, 'socket')
   }
-  elsewhere(at: number, words: string, socket: InstanceType<typeof sockets.FakeSocket>) {
-    const before = Y.encodeStateVector(this.doc)
-    this.doc.getText(TEXT).insert(at, words)
-    socket.wire.heard(syncUpdate(Y.encodeStateAsUpdate(this.doc, before)))
-  }
   get file(): string {
     return this.doc.getText(TEXT).toJSON()
   }
@@ -80,9 +75,6 @@ function paneOn(note: InstanceType<typeof NoteDoc>) {
     state: EditorState.create({ doc: note.live.text }),
     dispatch(spec: Parameters<EditorState['update']>[0]) {
       view.state = view.state.update(spec).state
-    },
-    get words(): string {
-      return view.state.doc.toString()
     },
   }
   note.live.join(view)
@@ -103,7 +95,6 @@ function previewing(path: string, words: string): InstanceType<typeof NoteDoc> {
   )
 }
 function joining(note: InstanceType<typeof NoteDoc>, server: Server, hash: string | null) {
-  const arrivals = note.arrivals
   const room = new Room({
     noteId: server.path,
     token: 'session',
@@ -113,7 +104,7 @@ function joining(note: InstanceType<typeof NoteDoc>, server: Server, hash: strin
     scheme: 'dark',
     onPeers: () => undefined,
     digest: (text: string) => Promise.resolve(text),
-    holds: () => note.arrivals === arrivals,
+    holds: () => true,
     gone: () => undefined,
     refused: () => undefined,
     shut: () => undefined,
@@ -127,71 +118,7 @@ function carry(socket: InstanceType<typeof sockets.FakeSocket>, server: Server) 
     if (back) socket.wire.heard(back)
   }
 }
-async function inTheRoom(note: InstanceType<typeof NoteDoc>, server: Server) {
-  const held = joining(note, server, note.text)
-  held.socket.arrive()
-  carry(held.socket, server)
-  await settled()
-  carry(held.socket, server)
-  return held
-}
-describe('a single click moving the preview tab on to another note', () => {
-  test('neither sends the words of the new note into the old room, nor takes those of the old room', async () => {
-    const note = previewing('/space/a.md', '# A\n')
-    const a = new Server('/space/a.md', '# A\n')
-    const held = await inTheRoom(note, a)
-    note.adopt({ path: '/space/b.md', name: 'b.md', text: '# B\n' })
-    note.live.replace('# B\nwritten in b\n')
-    a.elsewhere(3, ' from elsewhere', held.socket)
-    carry(held.socket, a)
-    expect(words(note)).toBe('# B\nwritten in b\n')
-    expect(a.file).toBe('# A from elsewhere\n')
-    held.room.leave()
-  })
-  test('switching back and forth leaves each note with only its own words', async () => {
-    const note = previewing('/space/a.md', '# A\n')
-    const a = new Server('/space/a.md', '# A\n')
-    const b = new Server('/space/b.md', '# B\n')
-    let held = await inTheRoom(note, a)
-    note.live.replace('# A\nwritten in a\n')
-    carry(held.socket, a)
-    for (const message of held.socket.take()) a.answer(message)
-    for (const [at, next] of [b, a, b, a, b].entries()) {
-      const other = next === a ? '# A\nwritten in a\n' : '# B\n'
-      note.adopt({ path: next.path, name: next.path, text: other })
-      carry(held.socket, next === a ? b : a)
-      held.room.leave()
-      held = await inTheRoom(note, next)
-      note.live.replace(`${other}line ${at}\n`)
-      carry(held.socket, next)
-      for (const message of held.socket.take()) next.answer(message)
-    }
-    expect(a.file).not.toContain('# B')
-    expect(b.file).not.toContain('# A')
-    held.room.leave()
-  })
-})
 describe('a room answering after the tab has moved on', () => {
-  test('neither offers the new note’s words nor binds itself to them', async () => {
-    const note = previewing('/space/a.md', '# A\n')
-    const a = new Server('/space/a.md', '# A\n')
-    const held = joining(note, a, '# A\n')
-    held.socket.arrive()
-    carry(held.socket, a)
-    note.adopt({ path: '/space/b.md', name: 'b.md', text: '# B\n' })
-    await settled()
-    carry(held.socket, a)
-    expect(a.file).toBe('# A\n')
-    held.room.leave()
-    const b = new Server('/space/b.md', '# B\n')
-    const second = await inTheRoom(note, b)
-    note.live.replace('# B\nwritten in b\n')
-    carry(second.socket, b)
-    for (const message of second.socket.take()) b.answer(message)
-    expect(b.file).toBe('# B\nwritten in b\n')
-    expect(a.file).toBe('# A\n')
-    second.room.leave()
-  })
   test('a room that has been left carries nothing at all', async () => {
     const note = previewing('/space/a.md', '# A\n')
     const a = new Server('/space/a.md', '# A\n')
@@ -205,32 +132,7 @@ describe('a room answering after the tab has moved on', () => {
     expect(a.file).toBe('# A\n')
   })
 })
-describe('pressing undo after the tab has moved on', () => {
-  test('cannot reach the note the document came from', () => {
-    const note = previewing('/space/a.md', '# A\n')
-    const pane = paneOn(note)
-    note.live.replace('# A\nwritten in a\n')
-    note.adopt({ path: '/space/b.md', name: 'b.md', text: '# B\n' })
-    expect(note.live.undo(pane)).toBe(false)
-    expect(words(note)).toBe('# B\n')
-    expect(pane.words).toBe('# B\n')
-    expect(note.path).toBe('/space/b.md')
-    expect(note.dirty).toBe(false)
-  })
-  test('leaves redo with nothing of the old note to put back', () => {
-    const note = previewing('/space/a.md', '# A\n')
-    const pane = paneOn(note)
-    note.live.replace('# A\nwritten in a\n')
-    note.adopt({ path: '/space/b.md', name: 'b.md', text: '# B\n' })
-    expect(note.live.redo(pane)).toBe(false)
-    expect(words(note)).toBe('# B\n')
-    note.live.replace('# B\nwritten in b\n')
-    expect(note.live.undo(pane)).toBe(true)
-    expect(note.live.undo(pane)).toBe(false)
-    expect(words(note)).toBe('# B\n')
-    expect(note.live.redo(pane)).toBe(true)
-    expect(words(note)).toBe('# B\nwritten in b\n')
-  })
+describe('pressing undo', () => {
   test('a note re-read from disk is not a step to go back to', () => {
     const note = previewing('/space/a.md', '# A\n')
     const pane = paneOn(note)

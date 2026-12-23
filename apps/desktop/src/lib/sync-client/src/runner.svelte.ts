@@ -1705,7 +1705,7 @@ class Runner {
     const engine = this.current
     if (!engine) return
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away within this call
-    const wanted = new Map<string, { id: string; on: On; arrivals: () => number }>()
+    const wanted = new Map<string, { id: string; on: On }>()
     for (const one of open) {
       if (!one.path) continue
       const note = one.note
@@ -1714,8 +1714,7 @@ class Runner {
       const joins = entry && joinsAs(note.kind, entry.kind)
       if (entry && engine.core.hasDoc(entry.id) && joins === null) this.mismatched(one.key, one.path)
       const on: On | null = joins === 'views' ? { note } : joins === 'surface' && surface ? { surface } : null
-      if (on && entry && engine.joins(entry.id))
-        wanted.set(one.key, { id: entry.id, on, arrivals: () => note.arrivals })
+      if (on && entry && engine.joins(entry.id)) wanted.set(one.key, { id: entry.id, on })
       else
         this.outside(
           one.key,
@@ -1732,7 +1731,7 @@ class Runner {
     const own = new Set([...wanted.values()].map((one) => one.id))
     for (const id of this.relay.ids()) {
       if (!own.has(id) && engine.joins(id) && relayable(engine.core.entry(id)?.kind))
-        wanted.set(`${RELAY}${id}`, { id, on: { relay: true }, arrivals: () => 0 })
+        wanted.set(`${RELAY}${id}`, { id, on: { relay: true } })
     }
     for (const [key, one] of this.bound) {
       if (wanted.get(key)?.id === one.id && stands(engine, one)) continue
@@ -1746,8 +1745,7 @@ class Runner {
         if (!this.carried.has(key)) this.enter(engine, key, one.id, one.on)
         continue
       }
-      const arrivals = one.arrivals()
-      const holds = () => one.arrivals() === arrivals && this.current === engine
+      const holds = () => this.current === engine
       const again = () => {
         uncarry(key)
         this.carried.delete(key)

@@ -227,20 +227,6 @@ export class NoteDoc {
       this.takingIn = false
     }
   }
-  adopt(note: { path: string; name: string; text: string }) {
-    const text = unixLines(note.text)
-    this.path = note.path
-    this.lent = null
-    this.name = note.name
-    this.before = note.text
-    this.onDisk = text
-    this.arrivals++
-    this.quietly(() => this.live.takeOn(text))
-    this.words = text
-    this.behind = false
-    this.landedAt(this.revision)
-  }
-  arrivals = $state(0)
   written(path: string, name: string, revision: number) {
     this.before = null
     if (!samePath(this.path, path)) return

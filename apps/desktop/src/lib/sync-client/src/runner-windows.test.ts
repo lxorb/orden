@@ -248,7 +248,7 @@ describe('a note open in the engine’s window', () => {
     await disk.typed('/s/a.md', words)
     const id = await engine.created('/s/a.md', false, words)
     if (id === null) throw new Error('the note was not made')
-    const note = { key: 'k', path: '/s/a.md', kind: 'note', arrivals: 0 } as unknown as NoteDoc
+    const note = { key: 'k', path: '/s/a.md', kind: 'note' } as unknown as NoteDoc
     const open = vi.spyOn(workspace, 'openNotes', 'get').mockReturnValue([{ key: 'k', path: '/s/a.md', note }])
     stops.push(() => {
       open.mockRestore()
@@ -320,7 +320,7 @@ describe('a note open in the engine’s window', () => {
     const { engine, note, open } = await opened()
     const id = await engine.created('/s/b.md', false, 'more')
     expect(id).not.toBeNull()
-    const second = { key: 'l', path: '/s/b.md', kind: 'note', arrivals: 0 } as unknown as NoteDoc
+    const second = { key: 'l', path: '/s/b.md', kind: 'note' } as unknown as NoteDoc
     open.mockReturnValue([
       { key: 'k', path: '/s/a.md', note },
       { key: 'l', path: '/s/b.md', note: second },
@@ -449,7 +449,7 @@ describe('a note open in the engine’s window', () => {
       () => runner.wrote('/s/a.md'),
       () => {
         failing(fails)
-        const note = { key: 'k', path: '/s/a.md', kind: 'note', arrivals: 0 } as unknown as NoteDoc
+        const note = { key: 'k', path: '/s/a.md', kind: 'note' } as unknown as NoteDoc
         const open = vi.spyOn(workspace, 'openNotes', 'get').mockReturnValue([{ key: 'k', path: '/s/a.md', note }])
         stops.push(() => open.mockRestore())
         void runner.passNow()
@@ -465,7 +465,7 @@ describe('a note open in the engine’s window', () => {
     const empty = '{"nodes":[],"edges":[]}'
     await disk.typed('/s/b.canvas', empty)
     await engine.created('/s/b.canvas', false, empty)
-    const note = { key: 'c', path: '/s/b.canvas', kind: 'canvas', arrivals: 0 } as unknown as NoteDoc
+    const note = { key: 'c', path: '/s/b.canvas', kind: 'canvas' } as unknown as NoteDoc
     const open = vi.spyOn(workspace, 'openNotes', 'get').mockReturnValue([{ key: 'c', path: '/s/b.canvas', note }])
     stops.push(() => {
       open.mockRestore()

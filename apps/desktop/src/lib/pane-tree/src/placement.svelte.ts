@@ -13,13 +13,11 @@ class Placement {
     const id = showing.id
     const path = showing.path
     const live = showing.note.live
-    const arrivals = showing.note.arrivals
     let placed = false
     const record = () => {
       if (!placed || view.scrollDOM.clientHeight === 0) return
       const tab = untrack(() => workspace.tabs.find((one) => one.id === id))
-      if (tab?.path !== path || tab.note.arrivals !== arrivals) return
-      if (documentOf(view) !== live) return
+      if (tab?.path !== path || tab.note.live !== live || documentOf(view) !== live) return
       tab.spot = spotOf(view)
       workspace.noteView(
         id,

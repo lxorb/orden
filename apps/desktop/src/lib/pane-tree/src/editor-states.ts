@@ -4,17 +4,14 @@ import { HeldState, letGo, type SharedDoc, type StateEffect, type StateView } fr
 const FOLD_AFTER = 24
 
 export interface NoteTab {
-  readonly note: { readonly live: SharedDoc; readonly arrivals: number }
+  readonly note: { readonly live: SharedDoc }
 }
 interface Kept {
   readonly note: NoteTab['note']
-  readonly arrivals: number
   readonly state: HeldState
   stamp: string | undefined
 }
-function noteOf(tab: NoteTab): { note: NoteTab['note']; arrivals: number } {
-  return untrack(() => ({ note: tab.note, arrivals: tab.note.arrivals }))
-}
+const noteOf = (tab: NoteTab): NoteTab['note'] => untrack(() => tab.note)
 export class Handoff {
   private owed = false
   private to: { focus(): void } | null = null
@@ -65,18 +62,12 @@ export class EditorStates {
   }
   shows(tab: NoteTab): boolean {
     const note = tab.note
-    const arrivals = note.arrivals
     const kept = this.held.get(tab)
-    return kept !== undefined && kept === this.shown && kept.note === note && kept.arrivals === arrivals
+    return kept !== undefined && kept === this.shown && kept.note === note
   }
   started(tab: NoteTab, view: StateView, place: StateEffect<unknown> | null) {
-    const on = noteOf(tab)
-    const kept: Kept = {
-      note: on.note,
-      arrivals: on.arrivals,
-      state: HeldState.shownIn(on.note.live, view, place),
-      stamp: undefined,
-    }
+    const note = noteOf(tab)
+    const kept: Kept = { note, state: HeldState.shownIn(note.live, view, place), stamp: undefined }
     this.held.set(tab, kept)
     this.shown = kept
   }
@@ -88,12 +79,11 @@ export class EditorStates {
     if (kept) kept.stamp = stamp
   }
   show(view: StateView, tab: NoteTab, build: () => HeldState, effects: readonly StateEffect<unknown>[] = []): boolean {
-    const on = noteOf(tab)
+    const note = noteOf(tab)
     const had = this.held.get(tab)
-    const moved = had && (had.note !== on.note || had.arrivals !== on.arrivals)
-    const stale = moved ? had : undefined
+    const stale = had?.note === note ? undefined : had
     const known = stale ? undefined : had
-    const next = known ?? ({ note: on.note, arrivals: on.arrivals, state: build(), stamp: undefined } satisfies Kept)
+    const next = known ?? ({ note, state: build(), stamp: undefined } satisfies Kept)
     if (!known) this.held.set(tab, next)
     if (this.shown === next) {
       if (this.settled) {
@@ -123,8 +113,7 @@ export class EditorStates {
   resumed<T extends NoteTab>(tab: T, from: Parked<T>): boolean {
     const one = from.claim(tab)
     if (!one) return false
-    const on = noteOf(tab)
-    if (one.note !== on.note || one.arrivals !== on.arrivals) {
+    if (one.note !== noteOf(tab)) {
       one.state.release()
       return false
     }

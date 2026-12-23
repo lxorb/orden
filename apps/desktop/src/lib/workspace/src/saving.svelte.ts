@@ -310,7 +310,6 @@ export class Saving {
     note.flush()
     const asked = note.path
     if (asked === null || !holdsWords(note.kind)) return { kind: 'gone', why: 'it has no file of words' }
-    const holding = note.arrivals
     const content = note.text
     const before = note.firstVersion()
     if (before?.trim() && before !== content) {
@@ -326,10 +325,6 @@ export class Saving {
     }
     const path = note.path
     if (path === null) return { kind: 'gone', why: 'its file went' }
-    if (note.arrivals !== holding) {
-      console.warn(`orden: a write of ${path} was refused - those words are another note’s now`)
-      return { kind: 'gone', why: 'those words are another note’s now' }
-    }
     const fresh = note.onDisk === null
     write.to = path
     const landed = await across.writing(note, path, downFor(note, path))
