@@ -13,7 +13,6 @@
     longPress,
     menu,
     type Followed,
-    type MenuEntry,
     ORDER_MARK,
     OUTLINE_MARK,
     panelIcon,
@@ -297,28 +296,16 @@
   function showTabMenu(event: MouseEvent, id: Panel | 'scratchpad', label: string) {
     if (id === 'scratchpad') return
     event.preventDefault()
-    const own = import('./panel-menu')
-    const shown = (rows: MenuEntry[]) => menu.show(event, rows, { title: label })
-    if (id !== 'tree') {
-      const making = sidebarPart(id)?.menu?.() ?? Promise.resolve([])
-      void Promise.all([own, making]).then(([{ panelMenu }, rows]) => shown(panelMenu(id, side, [...rows])))
-      return
-    }
-    void Promise.all([rowMenus(), own]).then(([{ newFileRows }, { panelMenu }]) =>
-      shown(panelMenu(id, side, newFileRows())),
+    const making = id === 'tree' ? rowMenus().then((one) => one.newFileRows()) : sidebarPart(id)?.menu?.()
+    void Promise.all([import('./panel-menu'), making]).then(([{ panelMenu }, rows = []]) =>
+      menu.show(event, panelMenu(id, side, [...rows]), { title: label }),
     )
   }
   function showSpaceMenu(event: MouseEvent) {
     event.preventDefault()
     event.stopPropagation()
-    void rowMenus().then(({ newFileRows }) => menu.show(event, newFileRows(), titleOfSpace()))
-  }
-  function titleOfSpace(): { title?: string } {
     const name = workspace.activeSpace?.name
-    return name === undefined ? {} : { title: name }
-  }
-  function runBookmarked(text: string) {
-    searching()?.show(text)
+    void rowMenus().then(({ newFileRows }) => menu.show(event, newFileRows(), name ? { title: name } : {}))
   }
   const folds = $derived(
     showing === 'outline' && !outlined?.covers?.() && workspace.panelFilling?.markdown && outlineCode
@@ -327,6 +314,48 @@
   )
   const held = $derived(workspace.held)
   const holdable = $derived(showing !== 'scratchpad' && workspace.holdable(showing))
+  interface Tooled {
+    id: string
+    label: string
+    mark: string
+    command?: string | undefined
+    on?: boolean
+    menu?: boolean
+    run: (event: MouseEvent) => void
+  }
+  const tooled = $derived.by((): Tooled[] => {
+    const all: (Tooled | false | null)[] = [
+      holdable && {
+        id: 'hold',
+        label: held ? 'Follow the open note' : 'Stay on this note',
+        mark: HOLD_MARK,
+        on: held,
+        run: () => workspace.holdPanel(held ? null : (workspace.panelTab?.id ?? null)),
+      },
+      showing === 'links' && {
+        id: 'graph',
+        label: 'Graph',
+        mark: GRAPH_MARK,
+        on: graphing.on,
+        run: () => graphing.set(!graphing.on),
+      },
+      folds && {
+        id: 'fold-all',
+        label: folds.all ? 'Expand all' : 'Collapse all',
+        mark: folds.all ? UNFOLD_MARK : FOLD_MARK,
+        run: folds.turn,
+      },
+      showing === 'search' && {
+        id: 'sort',
+        label: 'Sort',
+        mark: ORDER_MARK,
+        menu: true,
+        run: (event) => showTabMenu(event, 'search', 'Search'),
+      },
+      ...(sidebarPart(showing)?.tools ?? []).filter((tool) => tool.shown?.() ?? true),
+    ]
+    return all.filter((one) => !!one)
+  })
   const picking = $derived(!phoneTabs && mine.length > 1)
   let headingWords = $state<(text: string) => string>()
   onMount(() => {
@@ -430,75 +459,27 @@
 
     {#snippet tools()}
       <div class="tools" bind:clientWidth={toolsWidth}>
-        {#if holdable || showing === 'links'}
-          {#if holdable}
+        {#each tooled as tool (tool.id)}
+          {#if tool.id === 'graph' && graphing.on}
             <button
-              class="orden-glyph tool"
-              class:active={held}
-              title={held ? 'Follow the open note' : 'Stay on this note'}
-              aria-label={held ? 'Follow the open note' : 'Stay on this note'}
-              aria-pressed={held}
-              onclick={() => workspace.holdPanel(held ? null : (workspace.panelTab?.id ?? null))}
+              class="orden-glyph depth"
+              title="Depth"
+              aria-label="Depth"
+              onclick={() => workspace.graphSettings.set({ depth: depth >= DEEPEST ? SHALLOWEST : depth + 1 })}
+              transition:fly={{ x: 10, duration: dur(130), easing: cubicOut }}
             >
-              <svg viewBox="0 0 13 13"><path d={HOLD_MARK} /></svg>
+              {depth}
             </button>
           {/if}
-          {#if showing === 'links'}
-            {#if graphing.on}
-              <button
-                class="orden-glyph depth"
-                title="Depth"
-                aria-label="Depth"
-                onclick={() =>
-                  workspace.graphSettings.set({
-                    depth: depth >= DEEPEST ? SHALLOWEST : depth + 1,
-                  })}
-                transition:fly={{ x: 10, duration: dur(130), easing: cubicOut }}
-              >
-                {depth}
-              </button>
-            {/if}
-            <button
-              class="orden-glyph tool"
-              class:active={graphing.on}
-              title="Graph"
-              aria-label="Graph"
-              aria-pressed={graphing.on}
-              onclick={() => graphing.set(!graphing.on)}
-            >
-              <svg viewBox="0 0 13 13"><path d={GRAPH_MARK} /></svg>
-            </button>
-          {/if}
-        {/if}
-        {#if folds}
           <button
             class="orden-glyph tool"
-            data-tool="fold-all"
-            title={folds.all ? 'Expand all' : 'Collapse all'}
-            aria-label={folds.all ? 'Expand all' : 'Collapse all'}
-            onclick={folds.turn}
-          >
-            <svg viewBox="0 0 13 13"><path d={folds.all ? UNFOLD_MARK : FOLD_MARK} /></svg>
-          </button>
-        {/if}
-        {#if showing === 'search'}
-          <button
-            class="orden-glyph tool"
-            title="Sort"
-            aria-label="Sort"
-            aria-haspopup="menu"
-            onclick={(event) => showTabMenu(event, 'search', 'Search')}
-          >
-            <svg viewBox="0 0 13 13"><path d={ORDER_MARK} /></svg>
-          </button>
-        {/if}
-        {#each (sidebarPart(showing)?.tools ?? []).filter((tool) => tool.shown?.() ?? true) as tool (tool.id)}
-          <button
-            class="orden-glyph tool"
+            class:active={tool.on}
             data-tool={tool.id}
             {@attach shortcuts.tip(tool.label, tool.command ?? null)}
             aria-label={tool.label}
-            onclick={() => tool.run()}
+            aria-pressed={tool.on}
+            aria-haspopup={tool.menu ? 'menu' : undefined}
+            onclick={tool.run}
           >
             <svg viewBox="0 0 13 13"><path d={tool.mark} /></svg>
           </button>
@@ -625,7 +606,7 @@
             {/await}
             {#if listing}
               <Bookmarks
-                onsearch={runBookmarked}
+                onsearch={(text: string) => searching()?.show(text)}
                 nameOf={headingName}
                 onlisted={(one: boolean) => (marksListed = one)}
               />
