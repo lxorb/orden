@@ -84,7 +84,8 @@ function moved(groups: readonly Group[], { row, from, to, index }: Pending): Gro
     const among = into(known?.rows ?? [], row, index)
     const at = among.indexOf(row)
     const [before, after] = [among[at - 1], among[at + 1]]
-    const place = after ? rows.indexOf(after) : before ? rows.indexOf(before) + 1 : rows.length
+    const placeOf = (one: Row) => rows.findIndex((other) => rowKey(other) === rowKey(one))
+    const place = after ? placeOf(after) : before ? placeOf(before) + 1 : rows.length
     const sub = (known ? group.sub : [...group.sub, { key: to.lane, rows: [], summaries: {} }]).map((one) => {
       const here = groupName(one.key)
       if (here === lane) return { ...one, rows: among }
