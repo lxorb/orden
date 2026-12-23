@@ -1,6 +1,6 @@
 <script lang="ts">
   import CircleOff from 'lucide/dist/esm/icons/circle-off.mjs'
-  import { overlays, segmented, held, Unloaded } from '../../ui-kit/src/api'
+  import { layer, segmented, held, Unloaded } from '../../ui-kit/src/api'
   import { menu } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { sensesDevice } from './machine'
@@ -52,12 +52,11 @@
     pinned = key !== null
   }
   $effect(() =>
-    pinned
-      ? overlays.show(
-          () => pin(null),
-          () => [card],
-        )
-      : undefined,
+    layer(
+      pinned,
+      () => pin(null),
+      () => [card],
+    ),
   )
   let all = $state<Lane | null>(null)
   const active = $derived(activeIn(minutes, from, to))

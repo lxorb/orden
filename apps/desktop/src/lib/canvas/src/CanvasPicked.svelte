@@ -9,7 +9,7 @@
   import { MARKS } from './glyphs'
   import { shownColour, type WordsChange } from '../../plane/src/api'
   import { LEAST_WIDTH, MOST_WIDTH } from './pens.svelte'
-  import { overlays } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
 
   const {
     at,
@@ -88,15 +88,14 @@
     if (!words) styling = false
   })
   $effect(() =>
-    colouring || styling
-      ? overlays.show(
-          () => {
-            colouring = false
-            styling = false
-          },
-          () => [over],
-        )
-      : undefined,
+    layer(
+      colouring || styling,
+      () => {
+        colouring = false
+        styling = false
+      },
+      () => [over],
+    ),
   )
 </script>
 

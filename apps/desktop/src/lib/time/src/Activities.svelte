@@ -11,7 +11,7 @@
   import { iconChoosing } from '@orden/contracts'
   import { accentIdFor, ownColour } from '../../theme/src/api'
   import { Sheet, Swatches } from '../../ui-controls/src/api'
-  import { DIVIDER, hang, menu, overlays, prompt, Reorder, Twist } from '../../ui-kit/src/api'
+  import { DIVIDER, hang, menu, layer, prompt, Reorder, Twist } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
   import { lasting } from './days'
   import { lengthIn } from './goals'
@@ -33,12 +33,11 @@
     if (open) void tick().then(() => adder?.focus())
   })
   $effect(() =>
-    colouring
-      ? overlays.show(
-          () => (colouring = null),
-          () => [swatchLayer, colouring?.from ?? null],
-        )
-      : undefined,
+    layer(
+      colouring !== null,
+      () => (colouring = null),
+      () => [swatchLayer, colouring?.from ?? null],
+    ),
   )
   function added() {
     const name = named.trim()

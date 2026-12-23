@@ -1,6 +1,6 @@
 <script lang="ts">
   import Glyph from './Glyph.svelte'
-  import { Facts, overlays } from '../../ui-kit/src/api'
+  import { Facts, layer } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
@@ -76,7 +76,7 @@
   const said = $derived(grants.of(site, privately))
   const decided = $derived(ASKS.filter((ask) => said[ask] !== undefined))
   let bubble = $state<HTMLElement>()
-  $effect(() => overlays.show(onclose, () => [bubble, ...document.querySelectorAll('[data-opens="site"]')]))
+  $effect(() => layer(true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="site"]')]))
 </script>
 
 <div

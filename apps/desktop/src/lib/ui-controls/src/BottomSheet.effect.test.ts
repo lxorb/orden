@@ -1,6 +1,6 @@
 import { createRawSnippet, flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
-import { overlays } from '../../ui-kit/src/api'
+import { layer } from '../../ui-kit/src/api'
 
 const BottomSheet = (await import('./BottomSheet.svelte')).default
 let shown: ReturnType<typeof mount> | undefined
@@ -41,7 +41,7 @@ test('a bottom sheet is a named dialog that a web tab is cut for, with a shade u
 test('Escape closes what is open over it first, then the sheet', () => {
   const { closed, node } = sheet()
   let list = true
-  const uncover = overlays.show(() => (list = false))
+  const uncover = layer(true, () => (list = false))
   const escape = () => node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   escape()
   uncover()

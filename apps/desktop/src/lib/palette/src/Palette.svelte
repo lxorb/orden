@@ -4,7 +4,7 @@
     GRAPH_MARK,
     SEARCH_MARK,
     recentFirst,
-    overlays,
+    layer,
     UnsavedDot,
     viewport,
     scrollbar,
@@ -371,7 +371,7 @@
     open = false
     query = ''
   }
-  $effect(() => (open ? overlays.show(dismiss) : undefined))
+  $effect(() => layer(open, dismiss))
   function spend(event: KeyboardEvent) {
     event.preventDefault()
     event.stopPropagation()
