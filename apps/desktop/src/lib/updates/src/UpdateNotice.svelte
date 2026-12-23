@@ -58,7 +58,7 @@
     restarting = true
     try {
       if (system) command = await (await import('./system-update')).updateBySystem(version, channel)
-      else await (moving ? (await import('./app-place')).moveToApplications() : restartToUpdate())
+      else await (moving ? (await import('./app-place')).moveToApplications() : restartToUpdate(channel))
     } catch (error) {
       log('error', `update: ${String(error)}`)
     }

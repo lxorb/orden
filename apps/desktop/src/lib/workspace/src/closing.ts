@@ -1,6 +1,6 @@
 import { isLeaving, leave, settleUp, trayKeeper, tuckedAway, writeOwed } from '../../parting/src/api'
 import { currentWindow, isDesktop, isMobile } from '../../platform/src/api'
-import { installStaged, settled, settledForInstaller } from '../../updates/src/api'
+import { install, settled, settledForInstaller, updates } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { workspace } from './workspace.svelte'
 
@@ -45,7 +45,7 @@ async function quit(window: Closable): Promise<void> {
   leave(true)
   try {
     await settled()
-    await installStaged(true)
+    await install(updates.channel, true)
   } finally {
     await window.destroy().catch((error: unknown) => {
       leave(false)

@@ -1,16 +1,6 @@
 import { unawaited } from '@orden/contracts'
 import { KeptText, openExternal, isDesktop } from '../../platform/src/api'
-import {
-  announcedVersion,
-  asChannel,
-  type Channel,
-  discard,
-  managedBy,
-  hearHandedOn,
-  stageUpdate,
-  stagedVersion,
-  updatedBySystem,
-} from './updater'
+import { asChannel, type Channel, look, managedBy, updatedBySystem } from './updater'
 import type { News } from './news'
 import { RELEASES_URL } from './links'
 
@@ -30,8 +20,7 @@ class Updates {
     return this.chosen.value
   }
   private lookedAt = 0
-  private running: { stream: number; done: Promise<void> } | null = null
-  private stream = 0
+  private found: string | null = null
   private typedAt = 0
   private waiting: ReturnType<typeof setTimeout> | undefined
   start(): () => void {
@@ -44,13 +33,11 @@ class Updates {
     const timer = setInterval(() => void this.lookIfDue(), TICK)
     const returned = () => void this.lookIfDue()
     const typed = () => (this.typedAt = Date.now())
-    const stopHearing = hearHandedOn(() => void this.look())
     window.addEventListener('focus', returned)
     window.addEventListener('keydown', typed, true)
     return () => {
       clearInterval(timer)
       clearTimeout(this.waiting)
-      stopHearing()
       window.removeEventListener('focus', returned)
       window.removeEventListener('keydown', typed, true)
     }
@@ -61,40 +48,25 @@ class Updates {
   }
   async check() {
     await this.look()
-    const waiting = stagedVersion() ?? announcedVersion()
-    if (waiting) this.show(waiting)
+    if (this.found) this.show(this.found)
   }
-  look(): Promise<void> {
-    const stream = this.stream
-    const before = this.running
-    if (before?.stream === stream) return before.done
-    const made = before ? before.done.then(() => this.lookOn(stream)) : this.lookOn(stream)
-    const done: Promise<void> = made.finally(() => {
-      if (this.running?.done === done) this.running = null
-    })
-    this.running = { stream, done }
-    return done
-  }
-  private async lookOn(stream: number) {
-    if (this.stream !== stream) return
+  async look() {
+    const { channel } = this
     this.lookedAt = Date.now()
-    const found = await stageUpdate(this.channel)
-    if (this.stream !== stream) {
-      await discard()
-      return
-    }
+    const found = await look(channel)
     const manager = await managedBy()
+    if (channel !== this.channel || found === null || found === this.found) return
+    this.found = found
     this.managed = manager !== null
     this.system = updatedBySystem(manager)
-    if (this.managed && !this.system && this.told.value === found) return
-    if (found) this.offer(found)
+    if (!this.managed || this.system || this.told.value !== found) this.offer(found)
   }
   setChannel(channel: Channel) {
     if (channel === this.channel) return
     this.chosen.change(() => channel)
-    this.stream++
+    this.found = null
     this.dismiss()
-    void discard().then(() => this.look())
+    void this.look()
   }
   private offer(version: string) {
     const since = Date.now() - this.typedAt

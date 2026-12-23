@@ -2,7 +2,7 @@ import { sayNotice } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { prompt } from '../../ui-kit/src/api'
 import { invoke } from '../../platform/src/api'
-import { restartToUpdate } from '../../updates/src/api'
+import { restart } from '../../updates/src/api'
 
 class Gpu {
   on = $state(true)
@@ -26,7 +26,7 @@ class Gpu {
       title: `Restart Orden?`,
       confirmLabel: 'Restart now',
     })
-    if (now) await restartToUpdate(false)
+    if (now) await restart()
   }
 }
 export const gpu = new Gpu()

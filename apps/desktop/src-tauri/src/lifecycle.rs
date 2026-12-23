@@ -91,16 +91,40 @@ fn let_helpers_go(app: &AppHandle) {
         }
     }
 }
-#[tauri::command]
-pub fn update_may_install(webview: tauri::Webview, closing: bool) -> bool {
-    let (app, label) = (webview.app_handle(), webview.label());
-    let mut others = listening(app);
-    others.retain(|other| other != label);
-    change(app, |quit| quit.may_install(closing.then_some(label), &others, cfg!(windows)))
+struct Turn(AppHandle);
+impl Turn {
+    fn taken(webview: &tauri::Webview, closing: bool) -> Option<Self> {
+        let (app, label) = (webview.app_handle(), webview.label());
+        let mut others = listening(app);
+        others.retain(|other| other != label);
+        change(app, |quit| quit.may_install(closing.then_some(label), &others, cfg!(windows)))
+            .then(|| Self(app.clone()))
+    }
+}
+impl Drop for Turn {
+    fn drop(&mut self) {
+        change(&self.0, |quit| quit.installing = false);
+    }
 }
 #[tauri::command]
-pub fn update_install_over(app: AppHandle) {
-    change(&app, |quit| quit.installing = false);
+pub async fn update_install(webview: tauri::Webview, channel: String, closing: bool) -> bool {
+    let Some(update) = orden_system::updates::fetched(&channel) else {
+        return false;
+    };
+    orden_base::lane::off_the_runtime(move || {
+        let Some(turn) = Turn::taken(&webview, closing) else {
+            return false;
+        };
+        let done = update.install();
+        if let Err(error) = &done {
+            orden_base::logs::say(&turn.0, "error", &format!("update: {error}"));
+        }
+        if closing {
+            settle(&turn.0);
+        }
+        done.is_ok()
+    })
+    .await
 }
 #[tauri::command]
 pub fn update_settled(webview: tauri::Webview) {
@@ -108,14 +132,17 @@ pub fn update_settled(webview: tauri::Webview) {
 }
 pub fn before_installer(app: &AppHandle) {
     orden_placement::placement::note_every_window(app);
+    if !settle(app) {
+        orden_base::trace::mark("update: installer starting with a window not settled");
+    }
+}
+fn settle(app: &AppHandle) -> bool {
     let windows = listening(app);
     change(app, |quit| quit.unsettled = windows.iter().cloned().collect());
     for label in &windows {
         let _ = app.emit_to(label.as_str(), UPDATE_SETTLE, ());
     }
-    if !state(app).until(SETTLE_WAIT, |quit| quit.unsettled.is_empty()) {
-        orden_base::trace::mark("update: installer starting with a window not settled");
-    }
+    state(app).until(SETTLE_WAIT, |quit| quit.unsettled.is_empty())
 }
 fn listening(app: &AppHandle) -> Vec<String> {
     let pending = app.try_state::<launch::Pending>();

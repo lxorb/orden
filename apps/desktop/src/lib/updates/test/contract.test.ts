@@ -1,33 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
-import { asChannel, ready, restartToUpdate } from '../src/api'
-import { stageUpdate } from '../src/updater'
+import { asChannel, install } from '../src/api'
 import { newsByHand, newsOf } from '../src/news'
 
-const world = vi.hoisted(() => ({ installs: 0, installFails: false, relaunched: 0 }))
+const asked = vi.hoisted(() => vi.fn(() => Promise.resolve(true)))
 vi.mock('../../platform/src/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: (command: string) => {
-    if (command === 'update_may_install') return Promise.resolve(true)
-    if (command === 'restart') world.relaunched++
-    if (command === 'check_update')
-      return Promise.resolve({ rid: 7, currentVersion: '1.3.0', version: '1.4.0', rawJson: {} })
-    return Promise.resolve(null)
-  },
-}))
-vi.mock('@tauri-apps/plugin-updater', () => ({
-  Update: class {
-    version = '1.4.0'
-    download = () => Promise.resolve()
-    close = () => Promise.resolve()
-    install = () => {
-      world.installs++
-      return world.installFails ? Promise.reject(new Error('refused')) : Promise.resolve()
-    }
-  },
+  invoke: asked,
 }))
 
 const HERE = join(import.meta.dirname, '..')
@@ -47,15 +27,10 @@ describe('an update', () => {
     expect(asChannel(undefined)).toBe('stable')
   })
 })
-describe('after an install that failed', () => {
-  test('the next Restart now tries again with the update it downloaded', async () => {
-    await stageUpdate('stable')
-    world.installFails = true
-    await restartToUpdate()
-    expect(ready()).toBe(true)
-    world.installFails = false
-    await restartToUpdate()
-    expect([world.installs, world.relaunched, ready()]).toEqual([2, 1, false])
+describe('a window that closes', () => {
+  test('asks for the install in one call, so none has to give anything back', async () => {
+    expect(await install('stable', true)).toBe(true)
+    expect(asked.mock.calls).toEqual([['update_install', { channel: 'stable', closing: true }]])
   })
 })
 describe('after an update', () => {
