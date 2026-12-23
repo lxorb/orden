@@ -6,10 +6,10 @@ import { revealPanel, workspace } from '../../workspace/src/api'
 import { isScratchpad, scratchpadHits } from '../../scratchpad/src/api'
 import type { Hit } from '@orden/scan/search/match'
 import { type Ended, endedAs, isEmpty, parseQuery, phrased } from '@orden/scan/search/query'
-import type { SearchOrdering, SearchSort } from '@orden/contracts'
+import { type SearchOrdering, type SearchSort, type SyncFileOp, whenPortProvided } from '@orden/contracts'
 import { asWritten, selectedWords } from './seed'
 import { searchSpace } from './space'
-import { isMarkdownPath, isBoolean, isRecord, Kept, whenQuiet } from '../../platform/src/api'
+import { isMarkdownPath, isBoolean, isRecord, Kept, movedTo, whenQuiet, within } from '../../platform/src/api'
 
 const WAIT = 140
 const MOST = 200
@@ -138,6 +138,17 @@ class Search {
   forSpace(root: string | null) {
     if (this.about !== root) this.clear()
   }
+  follow(op: SyncFileOp) {
+    if (op.op === 'created' || !this.asks) return
+    const left = op.op === 'moved' ? op.from : op.path
+    if (op.op === 'moved')
+      for (const [key, words] of this.skipped) {
+        const ends = words.indexOf('\n')
+        const now = movedTo(words.slice(0, ends), op.from, op.to)
+        if (now !== null) this.skipped.set(key, now + words.slice(ends))
+      }
+    if (this.running || [...this.found, ...this.loose].some((hit) => within(left, hit.path) !== null)) this.asking()
+  }
   private async run() {
     const round = ++this.round
     const root = workspace.activeSpace?.root
@@ -198,6 +209,7 @@ class Search {
   }
 }
 export const search = new Search()
+whenPortProvided('workspace.view', (view) => view.follow((op) => search.follow(op)))
 export function searchFrom(view: EditorView | undefined): void {
   const words = view?.hasFocus ? selectedWords(view.state) : null
   if (words) search.ask(asWritten(words))

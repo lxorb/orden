@@ -3,7 +3,7 @@ import { type Hit, Matcher } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
 
 const NOTE = '/space/Garden.md'
-const path = NOTE
+let path = NOTE
 let lines: string[] = []
 vi.mock('../../web-backend/src/api', async (original) => ({
   ...(await original<typeof import('../../web-backend/src/api')>()),
@@ -53,6 +53,7 @@ beforeEach(async () => {
   search.closeReplace()
   search.toggleReplace()
   search.replacement = 'rose'
+  path = NOTE
   lines = ['tulip one', 'tulip two', 'tulip three']
   await searched('tulip')
 })
@@ -126,6 +127,16 @@ test('of two lines that say the same, none is changed when the note moved them a
   lines = ['a new first line', ...lines]
   await search.replace()
   expect(lines).toEqual(['a new first line', 'tulip', 'tulip', 'rose three'])
+})
+test('a note renamed or deleted while it is listed is listed as it is now, and a line left out of it stays left out', async () => {
+  toggle(1)
+  path = '/space/Bulbs.md'
+  await workspace.fileOps.tell({ op: 'moved', from: NOTE, to: path, kind: 'file', root: '/space' })
+  await vi.waitFor(() => expect(search.found.map((hit) => hit.path)).toEqual([path, path, path]))
+  expect(ticked()).toEqual([0, 2])
+  lines = []
+  await workspace.fileOps.tell({ op: 'removed', path, kind: 'file', root: '/space' })
+  await vi.waitFor(() => expect(search.found).toEqual([]))
 })
 test('while replacing, only the lines Replace would change are listed', async () => {
   lines = ['a tulip bed', 'a bed for a tulip']
