@@ -203,7 +203,7 @@ def a_finger_carries_ticks_and_deletes(page: Any) -> None:
     panel(page, "Milk", "Eggs", "Bread")
     page.locator(f"{PANEL} [data-todos-add]").blur()
     first, last = (row(page, PANEL, one).bounding_box() for one in ("Milk", "Bread"))
-    swipe(page, f"{PANEL} [data-todo]:has-text('Milk')", down=last["y"] - first["y"] + last["height"] * 0.4, held=400)
+    swipe(page, f"{PANEL} [data-todo]:has-text('Milk')", down=last["y"] - first["y"] + last["height"] * 0.4, until=".carried")
     listed(page, PANEL, "Eggs", "Bread", "Milk")
     swipe(page, f"{PANEL} [data-todo]:has-text('Milk')", across=30)
     listed(page, PANEL, "Eggs", "Bread", "Milk")

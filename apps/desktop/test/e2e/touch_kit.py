@@ -10,7 +10,7 @@ def middle(page: Any, selector: str) -> tuple[float, float]:
     if not box:
         raise SystemExit(f"nothing at {selector} for a finger")
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-def swipe(page: Any, selector: str, across: float = 0, down: float = 0, steps: int = 12, held: int = 0) -> None:
+def swipe(page: Any, selector: str, across: float = 0, down: float = 0, steps: int = 12, held: int = 0, until: str = "") -> None:
     x, y = middle(page, selector)
     finger = page.context.new_cdp_session(page)
     def send(kind: str, part: float) -> None:
@@ -20,6 +20,8 @@ def swipe(page: Any, selector: str, across: float = 0, down: float = 0, steps: i
     send("touchStart", 0)
     if held:
         page.wait_for_timeout(held)
+    if until:
+        page.locator(until).wait_for()
     for step in range(1, steps + 1):
         send("touchMove", step / steps)
     send("touchEnd", 1)
