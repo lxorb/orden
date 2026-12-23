@@ -1,3 +1,4 @@
+import { unixLines } from '@orden/contracts'
 import { UNKNOWN_TYPE } from './mime'
 import { invoke, isNative } from './tauri'
 
@@ -54,7 +55,7 @@ export async function fileHash(path: string): Promise<string> {
 export const decoded = (uri: string): Promise<Uint8Array> =>
   Promise.resolve(uri).then((one) => parseDataUri(one)?.bytes ?? new Uint8Array())
 export function wordsHash(text: string): string {
-  const words = text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text
+  const words = unixLines(text)
   let hash = 0x811c9dc5
   for (let at = 0; at < words.length; at++) {
     hash ^= words.charCodeAt(at)

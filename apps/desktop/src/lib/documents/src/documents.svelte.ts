@@ -1,3 +1,4 @@
+import { unixLines } from '@orden/contracts'
 import { type FoldLines, SharedDoc } from '@orden/editor'
 import type { Camera } from '../../camera/src/api'
 import { identifier, draftName, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
@@ -9,9 +10,6 @@ export const UNTITLED = 'Untitled'
 export const opening = { source: false }
 export type { TabKind }
 export const holdsWords = (kind: TabKind): boolean => TAB_KINDS[kind].words
-export function unixLines(text: string): string {
-  return text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text
-}
 export function inEditorCount(before: string, edits: readonly Edit[]): { words: string; edits: Edit[] } {
   if (before.includes('\r') || !edits.some((one) => one.insert.includes('\r'))) {
     return flatEdits(before, edits)

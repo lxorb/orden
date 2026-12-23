@@ -2,7 +2,7 @@ import { settingsWindow } from '@orden/contracts'
 import type { Reached } from '../../platform/src/api'
 import type { Version } from './versions'
 
-export { recovery, STORAGE_KEY as RECOVERY_KEY } from './recovery.svelte'
+export { recovery } from './recovery.svelte'
 export type { Version } from './versions'
 export type UpdateKind =
   | 'created'

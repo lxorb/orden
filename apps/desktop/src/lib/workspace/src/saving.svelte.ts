@@ -1,4 +1,4 @@
-import { type Saved, unawaited } from '@orden/contracts'
+import { type Saved, unawaited, WriteRefused } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { freePath } from '@orden/markdown/paths'
 import {
@@ -16,7 +16,7 @@ import {
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { owes, surfacesToWords, writeOwed, writing } from '../../parting/src/api'
-import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave, writer } from '../../documents/src/api'
+import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, writer } from '../../documents/src/api'
 import { AT_REST, type Failed, next, REFUSALS_TOLD, type Said, type SaveEvent, type Step, untried } from './owed-words'
 
 const DEFERRED = { kind: 'deferred' } as const
@@ -180,9 +180,9 @@ export class Saving {
     return said
   }
   private missed(note: NoteDoc, error: unknown): Told | Missed {
-    if (refusedSave(note.path, error)) return { kind: 'refused', why: String(error) }
-    log('error', `save: ${note.path ?? 'a draft'} - ${String(error)}`)
-    return { kind: 'missed', error }
+    const refused = error instanceof WriteRefused
+    log(refused ? 'warn' : 'error', `save: ${note.path ?? 'a draft'} - ${String(error)}`)
+    return refused ? { kind: 'refused', why: String(error) } : { kind: 'missed', error }
   }
   async settledUnder(paths: readonly string[]): Promise<void> {
     await this.saveWaiting(({ path }) => path !== null && paths.some((one) => within(one, path) !== null))

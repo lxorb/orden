@@ -24,7 +24,7 @@ export function fileNamed(name: string, kind: TabKind): string {
   const already = kind === 'note' ? isMarkdownPath(name) : endingOf(name)?.toLowerCase() === extension
   return already ? name : `${name}${extension}`
 }
-export const namedByWords = (note: NoteDoc): boolean => note.kind === 'note' && note.name === UNTITLED
+const namedByWords = (note: NoteDoc): boolean => note.kind === 'note' && note.name === UNTITLED
 export function offeredName(note: NoteDoc, title?: string): string {
   if (note.kind === 'web') return nameFromTitle(title?.trim() ? title : note.name) ?? UNTITLED
   if (!namedByWords(note)) return shownName(note.name)

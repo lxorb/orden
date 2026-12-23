@@ -1,3 +1,4 @@
+import { unixLines } from '@orden/contracts'
 import { lineDiff, type Row } from '@orden/markdown/line-diff'
 
 type Change = 'same' | 'added' | 'removed'
@@ -69,12 +70,11 @@ function alike(parts: readonly Part[], was: string, is: string): boolean {
 function block(line: Line, change: Change): Block {
   return { shape: line.shape, level: line.level, parts: [{ change, text: line.text }] }
 }
-const lf = (text: string): string => text.replace(/\r\n?/g, '\n')
 export function marked(was: string | null, is: string): Block[] {
-  const after = lf(is)
+  const after = unixLines(is)
   const now = shaped(after.split('\n'))
   if (was === null) return now.map((line) => block(line, 'same'))
-  const before = lf(was)
+  const before = unixLines(was)
   const old = shaped(before.split('\n'))
   const rows = lineDiff(before, after)
   const out: Block[] = []
