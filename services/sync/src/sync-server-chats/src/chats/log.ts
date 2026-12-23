@@ -651,6 +651,10 @@ export class ChatLog implements DurableObject {
     const chat = this.chatId()
     const sql = this.sql
     if (!chat) return
+    const began = Date.now()
+    setMeta(sql, 'flushed_at', String(began))
+    setMeta(sql, 'flush_again', String(began + FLUSH_EVERY))
+    setMeta(sql, 'flush_at', null)
     const head = sql
       .exec<{ seq: number; at: number; author: string }>('select seq, at, author from events order by seq desc limit 1')
       .toArray()[0]
@@ -676,9 +680,15 @@ export class ChatLog implements DurableObject {
     for (const one of dirty) {
       sql.exec('update members set dirty = 0 where who = ? and read_seq = ?', one.who, one.read_seq)
     }
-    setMeta(sql, 'flushed_at', String(Date.now()))
-    setMeta(sql, 'flush_at', null)
+    setMeta(sql, 'flush_again', null)
     if (dirty.length === 200) this.flushSoon()
+  }
+  private flushDue(): number | null {
+    return this.sql
+      .exec<{ at: number | null }>(
+        `select min(cast(value as integer)) as at from meta where key in ('flush_at', 'flush_again')`,
+      )
+      .one().at
   }
   private async keepFiles(effects: Effects, at: number): Promise<void> {
     const chat = this.chatId()
@@ -796,8 +806,7 @@ export class ChatLog implements DurableObject {
     await this.placeDue(now).catch(this.failing('scheduled'))
     await this.followsInTurn(async () => {
       if (!this.started()) return
-      const flushAt = Number(readMeta(this.sql, 'flush_at') ?? Number.NaN)
-      if (flushAt <= now) await this.flush().catch(this.failing('flush'))
+      if ((this.flushDue() ?? Infinity) <= now) await this.flush().catch(this.failing('flush'))
       await this.sendOwedPokes(now).catch(this.failing('pokes'))
       await this.plan()
     })
@@ -813,13 +822,10 @@ export class ChatLog implements DurableObject {
   }
   private async plan(): Promise<void> {
     const sql = this.sql
-    const flushAt = readMeta(sql, 'flush_at')
     const poke = sql.exec<{ at: number | null }>('select min(sent_at) as at from pokes where seq is not null').one().at
-    const times = [
-      flushAt === null ? null : Number(flushAt),
-      poke === null ? null : poke + POKE_EVERY,
-      nextDue(sql),
-    ].filter((one): one is number => one !== null && Number.isFinite(one))
+    const times = [this.flushDue(), poke === null ? null : poke + POKE_EVERY, nextDue(sql)].filter(
+      (one): one is number => one !== null && Number.isFinite(one),
+    )
     if (!times.length) {
       await this.ctx.storage.deleteAlarm()
       return
