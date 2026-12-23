@@ -1550,7 +1550,7 @@ describe('an answer on its way', () => {
     settleUp()
     const { threadIn } = await import('../chat/threads')
     await waitFor(() =>
-      expect(threadIn(written(), true)?.turns[1]?.parts).toEqual([
+      expect(threadIn(written())?.turns[1]?.parts).toEqual([
         { kind: 'text', text: 'Herons stand' },
         { kind: 'notice', code: 'stopped', text: '' },
       ]),

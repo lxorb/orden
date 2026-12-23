@@ -435,7 +435,11 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
     const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
-      value: { query: () => Promise.resolve({ held: [{ name: 'orden-ai-answer:another' }] }) },
+      value: {
+        query: () => Promise.resolve({ held: [{ name: 'orden-ai-answer:another' }] }),
+        request: (name: string, _how: object, given: (lock: { name: string }) => unknown) =>
+          Promise.resolve(given({ name })),
+      },
     })
     try {
       const read = await readThread('work', thread.id)
@@ -500,29 +504,47 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
   })
 })
 describe('a file another window is still answering in', () => {
-  const answered = (at: number) =>
-    threadIn({
-      ...newThread('work', 'p', 'm'),
-      answering: 'm1',
-      answeringAt: at,
-      turns: [
-        { id: 'y1', role: 'you', at: 1, parts: [] },
-        { id: 'm1', role: 'model', at: 2, parts: [{ kind: 'text', text: 'Herons' }] },
-      ],
+  const held = (id: string) =>
+    new Promise<() => void>((hold) => {
+      void navigator.locks.request(`orden-ai-answer:${id}`, () => new Promise<void>((done) => hold(done)))
     })
-  test('says no Stopped while it was written lately, and is not written from here', async () => {
-    const read = answered(Date.now())
+  const put = (thread: Thread, text: string, mark: Record<string, unknown>) => {
+    const value = { ...thread, turns: [{ id: 'm1', role: 'model', at: 2, parts: [{ kind: 'text', text }] }], ...mark }
+    disk.set(`work/${thread.id}`, { head: value, body: JSON.stringify(value) })
+  }
+  test('says no Stopped and is not written from here, however long that window has been quiet', async () => {
+    const thread = newThread('work', 'p', 'm')
+    put(thread, 'Her', { answering: 'm1', answeringAt: Date.now() - 10 * 60_000 })
+    onTestFinished(await held(thread.id))
+    const read = await readThread('work', thread.id)
     if (!read) throw new Error('no thread')
-    expect(read.turns[1]?.parts).toEqual([{ kind: 'text', text: 'Herons' }])
-    expect(read.elsewhere).toBe(true)
+    expect([read.elsewhere, read.turns[0]?.parts]).toEqual([true, [{ kind: 'text', text: 'Her' }]])
     const before = writes.length
     await keepThread(read)
     expect(writes).toHaveLength(before)
   })
-  test('is one the window went on once it has long gone quiet', () => {
-    const read = answered(Date.now() - 10 * 60_000)
-    expect(read?.turns[1]?.parts.at(-1)).toEqual({ kind: 'notice', code: 'stopped', text: '' })
-    expect(read?.elsewhere).toBeUndefined()
+  test('is read whole where the answer ends between the read and the question who holds it', async () => {
+    const thread = newThread('work', 'p', 'm')
+    put(thread, 'Her', { answering: 'm1', answeringAt: Date.now() })
+    const query = vi.spyOn(navigator.locks, 'query').mockImplementationOnce(() => {
+      put(thread, 'Herons', {})
+      return Promise.resolve({ held: [] })
+    })
+    onTestFinished(() => query.mockRestore())
+    expect((await readThread('work', thread.id))?.turns[0]?.parts).toEqual([{ kind: 'text', text: 'Herons' }])
+  })
+  test('is asked after among the windows where the locks list but do not work', async () => {
+    const thread = newThread('work', 'p', 'm')
+    put(thread, 'Her', { answering: 'm1', answeringAt: Date.now() })
+    onTestFinished(other.hear('thread-answering?', ({ id }) => other.say('thread-answering', { id })))
+    const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    const locks = { query: () => Promise.resolve({ held: [] }), request: () => Promise.reject(new Error('no')) }
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
+    onTestFinished(() => {
+      if (had) Object.defineProperty(navigator, 'locks', had)
+      else Reflect.deleteProperty(navigator, 'locks')
+    })
+    expect((await readThread('work', thread.id))?.elsewhere).toBe(true)
   })
   test('is told by who holds the answer, so a tab made as a copy of that window does not cut it off', async () => {
     const thread = newThread('work', 'p', 'm')
@@ -534,9 +556,7 @@ describe('a file another window is still answering in', () => {
       const [head] = (await listThreads('work')).filter((one) => one.id === thread.id)
       return [head?.elsewhere, (await readThread('work', thread.id))?.elsewhere, thread.turns[0]?.parts.length]
     }
-    const over = await new Promise<() => void>((held) => {
-      void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
-    })
+    const over = await held(thread.id)
     expect(await there()).toEqual([true, true, 0])
     over()
     await navigator.locks.request(`orden-ai-answer:${thread.id}`, () => undefined)
