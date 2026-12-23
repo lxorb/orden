@@ -56,11 +56,18 @@ export async function upgradeFaces(): Promise<void> {
 }
 export async function readFaces(): Promise<[string, Face][]> {
   try {
-    const keys = await asked('readonly', (store) => store.getAllKeys())
-    const values = await asked('readonly', (store) => store.getAll())
+    const [keys, values] = await within(held, STORE, 'readonly', (tx) => {
+      const store = tx.objectStore(STORE)
+      const [names, faces] = [store.getAllKeys(), store.getAll()]
+      return {
+        get result(): [IDBValidKey[], unknown[]] {
+          return [names.result, faces.result]
+        },
+      }
+    })
     const out: [string, Face][] = []
     keys.forEach((key, index) => {
-      const value: unknown = values[index]
+      const value = values[index]
       if (typeof key === 'string' && isFace(value)) out.push([key, value])
     })
     return out
