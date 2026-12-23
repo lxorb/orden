@@ -87,8 +87,10 @@ export function openAgentSession(agent: string): void {
   agentMarks.open = agent
   revealPanel('ask')
 }
+let settling = 0
 export function revealPanel(panel: Panel): void {
   if (!workspace.offers(panel)) return
+  cancelAnimationFrame(settling)
   const side = workspace.sideOf(panel)
   const region: Region = side === 'right' ? 'right' : 'list'
   if (workspace.openOn(side) === panel && regionHere() === region) {
@@ -99,7 +101,7 @@ export function revealPanel(panel: Panel): void {
   settle(region, panel)
 }
 function settle(name: Region, panel?: Panel, left = 8): void {
-  requestAnimationFrame(() => {
+  settling = requestAnimationFrame(() => {
     const at = document.activeElement
     if (at instanceof HTMLElement && at.isConnected && within(name, panel)?.contains(at)) return
     focusRegion(name, panel)
