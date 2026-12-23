@@ -34,10 +34,6 @@ const listedNow = () => {
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
   scanSpace: () => Promise.resolve(listedNow()),
-  watchSpaces: (_roots: string[], heard: (news: unknown) => void) => {
-    at.heard = heard
-    return Promise.resolve()
-  },
 }))
 const words = (name: string) => `words of ${name}\n`
 const nameOf = (at: number) => `Note ${String(at).padStart(2, '0')}.md`
@@ -88,7 +84,14 @@ async function space(names: readonly string[]) {
   here.world.drives = true
   here.world.rootIdentity = rootIdentity
   let scannedOnce: () => void = () => undefined
-  await watchFolders({ engine, ready: () => true, tell: () => undefined, changed: () => scannedOnce() })
+  await watchFolders({
+    engine,
+    ready: () => true,
+    tell: () => undefined,
+    hear: (heard) =>
+      Promise.resolve(((at.heard = (news) => heard(news as Parameters<typeof heard>[0])), () => undefined)),
+    changed: () => scannedOnce(),
+  })
   const { heard } = at
   const scan = () =>
     new Promise<void>((done) => {

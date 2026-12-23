@@ -32,17 +32,20 @@ import { noteRows, seededStore, spaceRow } from '../test/sim-device'
 import { testWorld, through } from '../test/test-world'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 
-const watch = vi.hoisted(() => vi.fn())
 const onDisk = vi.hoisted(() => vi.fn<() => Promise<unknown[]>>(() => Promise.resolve([])))
 vi.mock('../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../crate/src/api')>()),
-  watchSpaces: watch,
-  unwatchSpaces: () => Promise.resolve(),
   scanSpace: onDisk,
 }))
 const told = vi.hoisted(() => vi.fn())
 vi.mock('../../notify/src/api', () => ({ notify: told }))
 const { watchFolders } = await import('./watching')
+const hearsInto =
+  (into: ((news: SpaceNews) => void)[]): Parameters<typeof watchFolders>[0]['hear'] =>
+  (heard) => {
+    into.push(heard)
+    return Promise.resolve(() => undefined)
+  }
 const ROOT = '/device/space'
 const SPACE = 'sim'
 interface Device {
@@ -1466,14 +1469,11 @@ describe('the folder watcher', () => {
     await there.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/Work/Plan.md`)
     await there.engine.pass(SPACE)
     const heard: ((news: SpaceNews) => void)[] = []
-    watch.mockImplementation((_roots: readonly string[], hear: (news: SpaceNews) => void) => {
-      heard.push(hear)
-      return Promise.resolve()
-    })
     const watched = await watchFolders({
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      hear: hearsInto(heard),
       tell: () => undefined,
     })
     const mkdir = here.disk.mkdir.bind(here.disk)
@@ -1498,14 +1498,11 @@ describe('the folder watcher', () => {
   test('makes a file it was told changed and has no entry for', async () => {
     const here = await device()
     const heard: ((news: SpaceNews) => void)[] = []
-    watch.mockImplementation((_roots: readonly string[], hear: (news: SpaceNews) => void) => {
-      heard.push(hear)
-      return Promise.resolve()
-    })
     const watched = await watchFolders({
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      hear: hearsInto(heard),
       tell: () => undefined,
     })
     await here.disk.typed(`${ROOT}/Late.md`, 'late\n')
@@ -1530,14 +1527,11 @@ describe('the folder watcher', () => {
     async (kind) => {
       const here = await device()
       const heard: ((news: SpaceNews) => void)[] = []
-      watch.mockImplementation((_roots: readonly string[], hear: (news: SpaceNews) => void) => {
-        heard.push(hear)
-        return Promise.resolve()
-      })
       const watched = await watchFolders({
         engine: here.engine,
         ready: () => false,
         changed: () => undefined,
+        hear: hearsInto(heard),
         tell: () => undefined,
       })
       await here.disk.typed(`${ROOT}/Late.md`, 'late\n')
@@ -1557,19 +1551,17 @@ describe('the folder watcher', () => {
   )
   async function listening(engine: Engine) {
     const heard: ((news: SpaceNews) => void)[] = []
-    watch.mockImplementation((_roots: readonly string[], hear: (news: SpaceNews) => void) => {
-      heard.push(hear)
-      return Promise.resolve()
-    })
     const moves: string[] = []
     const watched = await watchFolders({
       engine,
       ready: () => true,
       changed: () => undefined,
+      hear: hearsInto(heard),
       tell: ({ changes }) => {
         for (const one of changes) if (one.kind === 'renamed') moves.push(`${one.from} -> ${one.path}`)
       },
     })
+    await settled()
     const say = async (...changes: SpaceChange[]) => {
       for (const hear of heard) hear({ root: ROOT, changes, scan: false, gone: false })
       await settled()
@@ -1761,14 +1753,11 @@ describe('the folder watcher', () => {
   test('hears the space’s own hidden inbox, and no other hidden file (#1044)', async () => {
     const here = await device()
     const heard: ((news: SpaceNews) => void)[] = []
-    watch.mockImplementation((_roots: readonly string[], hear: (news: SpaceNews) => void) => {
-      heard.push(hear)
-      return Promise.resolve()
-    })
     const watched = await watchFolders({
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      hear: hearsInto(heard),
       tell: () => undefined,
     })
     await here.disk.typed(`${ROOT}/.Inbox.md`, '- [ ] Call the bank\n')
@@ -1796,15 +1785,12 @@ describe('the folder watcher', () => {
   test('tells the reader once when the limit of watched folders is reached', async () => {
     const here = await device()
     const heard: ((news: SpaceNews) => void)[] = []
-    watch.mockImplementation((_roots: readonly string[], hear: (news: SpaceNews) => void) => {
-      heard.push(hear)
-      return Promise.resolve()
-    })
     told.mockReset()
     const watched = await watchFolders({
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
+      hear: hearsInto(heard),
       tell: () => undefined,
     })
     for (const hear of heard) hear({ root: ROOT, changes: [], scan: true, gone: false })
@@ -1818,23 +1804,25 @@ describe('the folder watcher', () => {
     expect(String(told.mock.calls[0]?.[1])).toContain('fs.inotify.max_user_watches')
     watched.stop()
   })
-  test('watches a space paired after it started, once', async () => {
+  test('scans a space paired after it started, once', async () => {
     const here = await device()
-    watch.mockReset()
-    watch.mockImplementation(() => Promise.resolve())
+    const scanned: string[] = []
     const watched = await watchFolders({
       engine: here.engine,
       ready: () => true,
       changed: () => undefined,
-      tell: () => undefined,
+      hear: hearsInto([]),
+      tell: ({ root }) => {
+        scanned.push(root)
+      },
     })
-    const watchedRoots = () => watch.mock.calls.map((call: unknown[]) => call[0])
-    expect(watchedRoots()).toEqual([[ROOT]])
     here.engine.core.addSpace('later', '/device/later', 'owner')
     watched.follow()
     watched.follow()
-    expect(watchedRoots()).toEqual([[ROOT], ['/device/later', ROOT].sort()])
+    const both = [ROOT, '/device/later']
+    await vi.waitFor(() => expect(scanned).toEqual(both))
     watched.stop()
+    expect(scanned).toEqual([...both, ...both])
   })
 })
 describe('a pairing not committed yet', () => {

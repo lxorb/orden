@@ -112,7 +112,6 @@ macro_rules! commands {
             orden_store::sync_store::chats::chat_store_write,
             orden_store::sync_store::chats::chat_store_forget,
             orden_notes::space_watch::space_watch,
-            orden_notes::space_watch::space_unwatch,
             orden_notes::space_watch::space_scan,
             orden_notes::space_watch::working_watch,
             orden_notes::space_watch::working_unwatch,

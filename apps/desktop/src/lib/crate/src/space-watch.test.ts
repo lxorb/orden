@@ -21,7 +21,7 @@ vi.mock('./native', () => ({
     return Promise.resolve(bridge.answer)
   },
 }))
-const { fileIdentity, listingOf, newsOf, scanSpace, unwatchSpaces, watchSpaces } = await import('./space-watch')
+const { fileIdentity, listingOf, newsOf, scanSpace, watchSpaces } = await import('./space-watch')
 beforeEach(() => {
   bridge.sent = []
   bridge.commands = []
@@ -49,8 +49,6 @@ describe('what the watcher says', () => {
     expect(odd).toHaveBeenCalledOnce()
     odd.mockRestore()
     expect(bridge.commands.map((one) => one.command)).toEqual(['space_watch'])
-    await unwatchSpaces()
-    expect(bridge.commands.at(-1)?.command).toBe('space_unwatch')
   })
   test('anything else is refused whole', () => {
     const base = { root: '/s', changes: [], scan: true, gone: false }

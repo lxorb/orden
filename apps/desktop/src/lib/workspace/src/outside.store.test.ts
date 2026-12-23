@@ -1,19 +1,19 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const watching = vi.hoisted(() => ({ roots: [] as string[][], stops: 0 }))
+type Tell = (news: unknown) => void
+const watching = vi.hoisted(() => ({ roots: [] as string[][], tell: (_news: unknown): void => undefined }))
 vi.mock('../../crate/src/native', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../crate/src/native')>()),
   Channel: class {
     onmessage: unknown = null
   },
-  invoke: (command: string, args?: { roots?: string[] }) => {
-    if (command === 'space_watch') watching.roots.push(args?.roots ?? [])
-    if (command === 'space_unwatch') watching.stops++
+  invoke: (command: string, args?: { roots: string[]; news: { onmessage: Tell } }) => {
+    if (command === 'space_watch' && args) {
+      watching.roots.push(args.roots)
+      watching.tell = (news) => args.news.onmessage(news)
+    }
     return Promise.resolve(undefined)
   },
-}))
-vi.mock('../../sync-client/src/lead', () => ({
-  leadSync: () => Promise.resolve({ release: () => undefined }),
 }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
@@ -22,112 +22,73 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   invoke: () => Promise.resolve(undefined),
 }))
 const { memoryStorage } = await import('../../../../test/disk')
+const { fakeLocks } = await import('../../../../test/fake-locks')
 vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
-const { account } = await import('../../accounts/src/account.svelte')
-const { onUnwatched, unwatchSpaces } = await import('../../crate/src/api')
-const { hearsUnwatched, TheWatch, hearOutside, heardNews } = await import('./outside.svelte')
+const { TheWatch, hearOutside, heardNews } = await import('./outside.svelte')
 const { links } = await import('../../link-index/src/api')
 const settle = async () => {
   for (let turn = 0; turn < 5; turn++) await new Promise((go) => setTimeout(go, 0))
 }
 beforeEach(() => {
   watching.roots.length = 0
-  watching.stops = 0
-  account.user = null
-  account.token = null
-  account.settling = false
-  workspace.changeSpaces(() => [])
+  vi.stubGlobal('navigator', { locks: fakeLocks() })
+  workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
 })
-describe('the watch of the spaces', () => {
-  test('signed out it runs, once, and follows the spaces', async () => {
-    const watch = new TheWatch()
-    workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
-    watch.settle()
-    await settle()
-    expect(watching.roots).toEqual([['/s']])
-    workspace.changeSpaces(() => [...workspace.spaces, { id: 'T', name: 't', root: '/t' }])
-    watch.settle()
-    await settle()
-    expect(watching.roots).toEqual([['/s'], ['/s', '/t']])
-    watch.settle()
-    await settle()
-    expect(watching.roots.length).toBe(2)
-  })
-  test('the engine has it signed in, and it comes back when the engine lets go', async () => {
-    workspace.changeSpaces(() => [
-      { id: 'S', name: 's', root: '/s' },
-      { id: 'T', name: 't', root: '/t' },
-    ])
-    const watch = new TheWatch()
-    const stop = onUnwatched(() => watch.letGoOfByEngine())
-    account.user = { id: 'u', syncVersion: 2 } as NonNullable<typeof account.user>
-    account.token = 'session'
-    watch.settle()
-    await settle()
-    expect(watching.roots).toEqual([])
-    expect(watching.stops).toBe(0)
-    account.user = null
-    watch.settle()
-    await settle()
-    expect(watching.roots).toEqual([['/s', '/t']])
-    await unwatchSpaces()
-    await settle()
-    expect(watching.roots).toEqual([
-      ['/s', '/t'],
-      ['/s', '/t'],
-    ])
-    stop()
-  })
-  test('it runs signed in until the account is settled and named as one on the second engine', async () => {
-    workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
-    const watch = new TheWatch()
-    account.token = 'session'
-    account.user = { id: 'u' } as NonNullable<typeof account.user>
-    watch.settle()
-    await settle()
-    expect(watching.roots).toEqual([['/s']])
-    account.settling = true
-    account.user = { id: 'u', syncVersion: 2 } as NonNullable<typeof account.user>
-    workspace.changeSpaces(() => [{ id: 'T', name: 't', root: '/t' }])
-    watch.settle()
-    await settle()
-    expect(watching.roots).toEqual([['/s'], ['/t']])
-    account.settling = false
-    workspace.changeSpaces(() => [])
-    watch.settle()
-    await settle()
-    expect(watching.roots).toEqual([['/s'], ['/t']])
-  })
-  test('the engine letting go in another window is heard here', async () => {
-    workspace.changeSpaces(() => [{ id: 'S', name: 's', root: '/s' }])
-    const said: Record<string, () => void> = {}
-    const line = {
-      say: (kind: string) => said[kind]?.(),
-      hear: (kind: string, listener: () => void) => {
-        said[kind] = listener
-        return () => true
+const NEWS = { root: '/s', changes: [], scan: true, gone: false }
+function windowsApart() {
+  const heard: (() => void)[][] = []
+  return () => {
+    const mine: (() => void)[] = []
+    heard.push(mine)
+    return new TheWatch({
+      say: () => heard.filter((one) => one !== mine).forEach((one) => one.forEach((hear) => hear())),
+      hear: (_kind, listener) => {
+        mine.push(() => listener({ kind: '' }))
+        return () => undefined
       },
-    }
+    })
+  }
+}
+describe('the watch of the spaces', () => {
+  test('is armed once for the folders of all spaces but those Orden keeps, and again when they change', async () => {
     const watch = new TheWatch()
-    watch.settle()
+    watch.follow()
+    watch.follow()
     await settle()
-    const first = watching.roots.length
-    const stop = hearsUnwatched(watch, line)
-    line.say('spaces-unwatched')
-    await settle()
-    expect(watching.roots.length).toBe(first + 1)
-    stop()
-  })
-  test('a space Orden keeps is not handed to the watcher, so the folders beside it are still watched', async () => {
-    const watch = new TheWatch()
-    workspace.changeSpaces(() => [
-      { id: 'S', name: 's', root: '/s' },
+    expect(watching.roots).toEqual([['/s']])
+    workspace.changeSpaces((was) => [
+      ...was,
+      { id: 'T', name: 't', root: '/t' },
       { id: 'K', name: 'K', root: '/n/.orden/K/K' },
     ])
-    watch.settle()
+    watch.follow()
     await settle()
-    expect(watching.roots).toEqual([['/s']])
+    expect(watching.roots).toEqual([['/s'], ['/s', '/t']])
+  })
+  test('goes to the window whose engine hears it, stays there without one, and no other window arms it', async () => {
+    const opened = windowsApart()
+    const [first, second] = [opened(), opened()]
+    first.follow()
+    second.follow()
+    await settle()
+    expect(watching.roots).toHaveLength(1)
+    const heard = vi.fn()
+    const stop = second.heardBy(heard)
+    await settle()
+    watching.tell(NEWS)
+    expect(heard).toHaveBeenCalledWith(NEWS)
+    stop()
+    const armed = watching.roots.length
+    workspace.changeSpaces(() => [{ id: 'T', name: 't', root: '/t' }])
+    first.follow()
+    await settle()
+    expect(watching.roots).toHaveLength(armed)
+    second.follow()
+    await settle()
+    expect(watching.roots.at(-1)).toEqual(['/t'])
+    watching.tell({ ...NEWS, root: '/t' })
+    expect(heard).toHaveBeenCalledTimes(1)
   })
 })
 describe('the link index of a watched space', () => {
@@ -142,11 +103,12 @@ describe('the link index of a watched space', () => {
     hearOutside()
     await heardNews({ root: '/s', changes: [], scan: true, gone: false })
     focus.dispatchEvent(new Event('focus'))
+    await settle()
     await heardNews({ root: '/t', changes: [], scan: false, gone: false, unwatched: 'folders' })
     focus.dispatchEvent(new Event('focus'))
     expect(caught).toEqual(['/s', '/t'])
     workspace.changeSpaces(() => [{ id: 'U', name: 'u', root: '/u' }])
-    new TheWatch().settle()
+    focus.dispatchEvent(new Event('focus'))
     await settle()
     focus.dispatchEvent(new Event('focus'))
     expect(caught).toEqual(['/s', '/t'])

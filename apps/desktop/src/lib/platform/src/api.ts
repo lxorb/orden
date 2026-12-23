@@ -16,6 +16,7 @@ export {
   answerFor,
   freed,
   heldForLife,
+  heldUntilTaken,
   holdIfFree,
   ifFree,
   inTurn,

@@ -15,14 +15,9 @@ import { noteOf } from '../../../sync-client/test/note-of'
 import { noteRows, seededStore } from '../../../sync-client/test/sim-device'
 import { testWorld, through } from '../../../sync-client/test/test-world'
 
-const watch = vi.hoisted(() => ({ roots: [] as string[][], scans: [] as string[] }))
+const watch = vi.hoisted(() => ({ scans: [] as string[] }))
 vi.mock('../../../crate/src/api', async (original) => ({
   ...(await original<typeof import('../../../crate/src/api')>()),
-  watchSpaces: (roots: string[]) => {
-    watch.roots.push(roots)
-    return Promise.resolve()
-  },
-  unwatchSpaces: () => Promise.resolve(),
   scanSpace: (root: string) => {
     watch.scans.push(root)
     return Promise.resolve([])
@@ -33,7 +28,6 @@ const SPACE = 'sim'
 const undo: (() => void)[] = []
 afterEach(() => {
   for (const one of undo.splice(0)) one()
-  watch.roots.length = 0
   watch.scans.length = 0
 })
 const settled = () => new Promise((resolve) => setTimeout(resolve, 30))
@@ -116,12 +110,12 @@ describe('the engine over a space Orden keeps', () => {
       engine: here,
       ready: () => true,
       changed: () => undefined,
+      hear: () => Promise.resolve(() => undefined),
       tell: ({ changes }) => {
         for (const one of changes) if (one.kind === 'renamed') moves.push(`${one.from} -> ${one.path}`)
       },
     })
     await settled()
-    expect(watch.roots.flat()).not.toContain(root)
     expect(watch.scans).toEqual([])
     await webInvoke('write_note', { path: `${root}/Work/Ideas.md`, content: 'eggs' })
     await settled()
@@ -172,6 +166,7 @@ describe('the engine over a space Orden keeps', () => {
       engine: here,
       ready: () => true,
       changed: () => undefined,
+      hear: () => Promise.resolve(() => undefined),
       tell: () => undefined,
     })
     await settled()
@@ -197,7 +192,7 @@ describe('the engine over a space Orden keeps', () => {
     expect(walked).toEqual([])
     watched.stop()
   })
-  test("hands a kept space the launch has not mounted yet to neither the crate's watch nor its scan", async () => {
+  test('does not have the crate scan a kept space the launch has not mounted yet', async () => {
     const { watchFolders } = await import('../../../sync-client/src/watching')
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const root = '/spaces/.orden/Later/Later'
@@ -206,10 +201,10 @@ describe('the engine over a space Orden keeps', () => {
       engine: here,
       ready: () => true,
       changed: () => undefined,
+      hear: () => Promise.resolve(() => undefined),
       tell: () => undefined,
     })
     await settled()
-    expect(watch.roots.flat()).not.toContain(root)
     expect(watch.scans).toEqual([])
     watched.stop()
   })

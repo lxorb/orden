@@ -96,6 +96,7 @@ providePort('sync.workspace', {
     return note && !note.dirty ? note.text : null
   },
   wroteHere,
+  hearSpaces: async (heard) => (await outsideHearing()).theWatch.heardBy(heard),
   heardOutside: (news) => unawaited(outsideHearing().then(({ heardNews }) => heardNews(news))),
   leaveTheWelcomeNote: () => workspace.leaveTheWelcomeNote(),
 })
