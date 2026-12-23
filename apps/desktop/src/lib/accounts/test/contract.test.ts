@@ -15,8 +15,7 @@ import {
   withoutMetadata,
 } from '../src/api'
 import { readPerson } from '../src/read'
-import { memoryStorage } from './fakes'
-import { elapse } from '../../../../test/effects/settle'
+import { elapse, memoryStorage } from './fakes'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -320,7 +319,8 @@ describe('a list or a map kept on the account', () => {
     here.send(CHANGED)
     await vi.waitFor(() => expect(server.asked).toBe(1))
     there.send(BACK)
-    await new Promise((done) => setTimeout(done, 20))
+    const waiting = async () => (await navigator.locks.query()).pending?.map(({ name }) => name)
+    await vi.waitFor(async () => expect(await waiting()).toEqual(['orden:test-owed-back:u1']))
     expect(server.asked).toBe(1)
     free()
     await vi.waitFor(() => expect(there.standing).toBe(false))
@@ -332,7 +332,7 @@ describe('a list or a map kept on the account', () => {
     const before = new AccountOwed('orden:test-owed-lost')
     before.send(change)
     await vi.waitFor(() => expect(server.settings).toEqual(change))
-    await new Promise((done) => setTimeout(done, 20))
+    await navigator.locks.request('orden:test-owed-lost:u1', () => undefined)
     expect(before.standing).toBe(true)
     server.loses = false
     return new AccountOwed('orden:test-owed-lost')
