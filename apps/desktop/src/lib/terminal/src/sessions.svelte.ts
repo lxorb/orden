@@ -949,6 +949,7 @@ class Session {
     this.screened = true
     this.arrival.arrived()
     for (const note of this.notes.splice(0)) this.say(note)
+    void this.send()
   }
   private screen(screen: Extract<Said, { screen: string }>) {
     this.echo?.reset()

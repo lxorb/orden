@@ -170,6 +170,16 @@ test('a relink keeps the screen, says nothing, and sends what was typed once it 
   expect(session.live).toBe(true)
   expect(line(session)).toBeNull()
 })
+test('what was typed while the link was down is sent once Reconnect has brought the screen back', async () => {
+  const session = await live()
+  said?.({ link: false })
+  typing?.('ls\r')
+  const before = said
+  session.reconnect()
+  await vi.waitFor(() => expect(said).not.toBe(before))
+  said?.({ screen: 'emil@machine:~$ ', cols: 80, rows: 24, restored: null })
+  await vi.waitFor(() => expect(sent).toEqual(['ls\r']))
+})
 test('an older server\'s "starting" for a relink is held the same, and never shown', async () => {
   const session = await live()
   said?.({ machine: 'starting' })
