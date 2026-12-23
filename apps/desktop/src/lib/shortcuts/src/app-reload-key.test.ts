@@ -28,11 +28,10 @@ test.each([
   ['X11; Linux x86_64', { ctrl: true }],
 ])('the app’s own key reloads Orden, as no webview does it on every system (%s)', async (agent, held) => {
   vi.stubGlobal('navigator', { userAgent: `Mozilla/5.0 (${agent})` })
-  const reload = vi.fn()
-  vi.stubGlobal('location', { reload })
+  const reloaded = new Promise<void>((reload) => vi.stubGlobal('location', { reload }))
   const { shortcuts } = await import('./shortcuts.svelte')
   const event = press('r', held)
   expect(shortcuts.handle(event, {} as never)).toBe(true)
   expect(event.defaultPrevented).toBe(true)
-  expect(reload).toHaveBeenCalledOnce()
+  await reloaded
 })

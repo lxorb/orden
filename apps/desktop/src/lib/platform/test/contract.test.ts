@@ -66,6 +66,7 @@ describe('the module stands on its own', () => {
       })
     expect(reaching).toEqual([
       'handed.ts: ../../parting/src/api',
+      'reload.ts: ../../parting/src/api',
       'tauri.ts: ../../crate/src/api',
       'tauri.ts: ../../crate/src/api',
       'timing.ts: ../../parting/src/api',

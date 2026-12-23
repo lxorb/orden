@@ -12,7 +12,7 @@ import { modes } from '../../modes/src/api'
 import { commandRows, commandRowsLoaded, searching, runCommand, settingsWindow, showQuickAdd } from '@orden/contracts'
 import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
-import { closeWindow, invoke, isDesktop } from '../../platform/src/api'
+import { closeWindow, invoke, isDesktop, reload } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
 import { type Toward, type Around, closeAfterLabel } from '../../panes/src/api'
@@ -346,7 +346,7 @@ const APP_ENTRIES: Shortcut[] = [
         }),
       ]
     : []),
-  app('view', 'app.reload', 'Reload Orden', 'Mod-r', () => location.reload()),
+  app('view', 'app.reload', 'Reload Orden', 'Mod-r', () => void reload()),
   app('view', 'app.scratchpad', 'Scratchpad', 'Mod-n', () => void runCommand('app.scratchpad')),
   app('view', 'app.scratchpad.alt', 'Scratchpad', 'Mod-Shift-x', () => void runCommand('app.scratchpad'), {
     alias: true,

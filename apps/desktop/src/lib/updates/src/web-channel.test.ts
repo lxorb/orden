@@ -35,13 +35,13 @@ describe('the web build', () => {
     expect((await loaded('unstable', true)).webChannel).toBeNull()
   })
   test('goes to the edge through the Worker, and back from it', async () => {
-    ;(await loaded(undefined)).switchWebChannel('unstable')
-    ;(await loaded('unstable')).switchWebChannel('stable')
+    await (await loaded(undefined)).switchWebChannel('unstable')
+    await (await loaded('unstable')).switchWebChannel('stable')
     expect(went).toEqual(['?channel=unstable', '?channel=stable'])
   })
   test('stays where it is when the build already is the one chosen', async () => {
-    ;(await loaded(undefined)).switchWebChannel('stable')
-    ;(await loaded('unstable')).switchWebChannel('unstable')
+    await (await loaded(undefined)).switchWebChannel('stable')
+    await (await loaded('unstable')).switchWebChannel('unstable')
     expect(went).toEqual([])
   })
 })

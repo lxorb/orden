@@ -281,7 +281,7 @@ export function generalPane(): Pane {
                   'Web version',
                   'Stable is the released web app; Unstable is the newest build and can break.',
                   () => webChannel ?? 'stable',
-                  (value) => switchWebChannel(asChannel(value)),
+                  (value) => void switchWebChannel(asChannel(value)),
                 ),
               ]
             : []),
