@@ -5,14 +5,12 @@ import { closeOnBack } from '../../src/lib/ui-kit/src/backstack.svelte'
 import { BackLayer, layer as shown, overlays } from '../../src/lib/ui-kit/src/api'
 import { viewport } from '../../src/lib/ui-kit/src/viewport.svelte'
 import Fading from './Fading.svelte'
+import FadingPage from './FadingPage.svelte'
 import { reactive } from './runes.svelte'
 import { settle } from './settle'
 
 const layer = (shut: string[], name: string) => {
-  const done = closeOnBack(true, () => {
-    shut.push(name)
-    done?.()
-  })
+  const done = closeOnBack(true, () => shut.push(name))
   if (!done) throw new Error('no layer')
   return done
 }
@@ -120,6 +118,20 @@ test.each([
   }
   void unmount(fading, { outro: false })
   under()
+})
+test('a page that only fades out takes no Back, and the page under it takes the next', async () => {
+  Element.prototype.animate = () => ({ cancel: () => undefined }) as unknown as Animation
+  const asked = reactive({ open: true })
+  const shut: string[] = []
+  const pages = mount(FadingPage, { target: document.body, props: { asked, shut: (name) => shut.push(name) } })
+  await settle()
+  for (const closed of [['over'], ['over', 'under'], ['over', 'under', 'under']]) {
+    history.back()
+    await settle()
+    expect(shut).toEqual(closed)
+    expect(document.querySelector('[data-page]')).not.toBeNull()
+  }
+  void unmount(pages, { outro: false })
 })
 test('a detail page is closed by Back as by its own arrow', async () => {
   let left = 0

@@ -4,9 +4,8 @@ import { type Holds, nextPlace, type Opener, overlays, placed } from './overlays
 import { viewport } from './viewport.svelte'
 
 interface Layer {
-  close: () => unknown
+  close: () => void
   place: number
-  gone: boolean
 }
 interface Entries {
   currentEntry: { index: number } | null
@@ -23,31 +22,17 @@ class BackStack {
   private at = 0
   private moving = false
   private queued = false
-  open(close: () => unknown, place: number): () => void {
+  open(close: () => void, place: number): () => void {
     this.listen()
-    const layer = { close, place, gone: false }
+    const layer = { close, place }
     placed(this.layers, layer)
     this.grow()
     return () => {
-      layer.gone = true
       const index = this.layers.indexOf(layer)
       if (index < 0) return
       this.layers.splice(index, 1)
       this.later()
     }
-  }
-  private back(layer: Layer) {
-    const going = layer.close()
-    const stay = () => {
-      flushSync()
-      if (!layer.gone) placed(this.layers, layer)
-    }
-    if (going instanceof Promise)
-      void going.finally(() => {
-        stay()
-        this.later()
-      })
-    else stay()
   }
   private grow() {
     while (!this.moving && this.at < this.layers.length) history.pushState({ ordenDepth: ++this.at }, '')
@@ -86,7 +71,7 @@ class BackStack {
       dropLeaving()
       const left = this.at - depthOf(history.state)
       this.at -= left
-      if (left > 0) for (const one of this.layers.splice(-left).reverse()) this.back(one)
+      if (left > 0) for (const one of this.layers.splice(-left).reverse()) one.close()
       this.settle()
     })
   }
@@ -95,7 +80,7 @@ const backstack = new BackStack()
 export function closeOnBack(open: boolean, close: () => unknown, under = false): (() => void) | undefined {
   if (!open || !viewport.touch) return
   const place = under ? -nextPlace() : nextPlace()
-  return heldWhileShown(() => backstack.open(close, place))
+  return heldWhileOpen(close, (shut) => backstack.open(shut, place))
 }
 interface Mounted {
   heard: number
@@ -115,6 +100,35 @@ const dropLeaving = () =>
     }
   })
 overlays.dropLeaving = dropLeaving
+function heldWhileOpen(close: () => unknown, put: (shut: () => void) => () => void): () => void {
+  const inEffect = $effect.tracking()
+  return heldWhileShown(() => {
+    const one: Mounted = { heard: untrack(() => asked), off: null }
+    const again = () => untrack(() => (asked += 1))
+    const shut = () => {
+      one.off?.()
+      one.off = null
+      let going: unknown
+      try {
+        going = close()
+      } finally {
+        if (!(going instanceof Promise)) again()
+      }
+      if (going instanceof Promise) void going.finally(again)
+    }
+    one.off = put(shut)
+    if (!inEffect) return () => one.off?.()
+    $effect(() => {
+      one.heard = asked
+      untrack(() => (one.off ??= put(shut)))
+    })
+    mounted.push(one)
+    return () => {
+      mounted = mounted.filter((other) => other !== one)
+      one.off?.()
+    }
+  })
+}
 type Rest = [holds?: Holds | undefined, from?: Opener | null | undefined, keepsFocus?: boolean]
 export function layer(open: true, close: () => void, ...rest: Rest): () => void
 export function layer(open: boolean, close: () => void, ...rest: Rest): (() => void) | undefined
@@ -124,34 +138,13 @@ export function layer(
   ...[holds, from = untrack(() => overlays.opener()), keepsFocus]: Rest
 ): (() => void) | undefined {
   if (!open) return
-  const inEffect = $effect.tracking()
   const place = nextPlace()
-  return heldWhileShown(() => {
-    const put = () => {
-      const uncover = overlays.show(shut, holds, from, keepsFocus, place)
-      const stay = viewport.touch ? backstack.open(shut, place) : undefined
-      return () => {
-        uncover()
-        stay?.()
-      }
-    }
-    const one: Mounted = { heard: asked, off: null }
-    const shut = () => {
-      one.off?.()
-      one.off = null
-      untrack(() => (asked += 1))
-      close()
-    }
-    one.off = put()
-    if (!inEffect) return () => one.off?.()
-    $effect(() => {
-      one.heard = asked
-      untrack(() => (one.off ??= put()))
-    })
-    mounted.push(one)
+  return heldWhileOpen(close, (shut) => {
+    const uncover = overlays.show(shut, holds, from, keepsFocus, place)
+    const stay = viewport.touch ? backstack.open(shut, place) : undefined
     return () => {
-      mounted = mounted.filter((other) => other !== one)
-      one.off?.()
+      uncover()
+      stay?.()
     }
   })
 }
