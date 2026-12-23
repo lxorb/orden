@@ -10,8 +10,7 @@
   import { plain } from './inline'
   import type { Kit } from './kit'
   import { everyRow, rowKey } from './list-items'
-  import { carryThumb } from '../../ui-kit/src/api'
-  import { HOLD, holdsThumb, THUMB_SLOP } from './drag.svelte'
+  import { holdsThumb, pull } from './drag.svelte'
   import {
     arrowsOf,
     type Bar,
@@ -80,56 +79,28 @@
     const element = (
       part === 'move' ? event.currentTarget : (event.currentTarget as HTMLElement).parentElement
     ) as HTMLElement
-    const startY = event.clientY
-    let moved = false
-    const thumb = event.pointerType === 'touch'
-    const hold = thumb
-      ? setTimeout(() => {
-          carrying = true
-          carryThumb(true)
-        }, HOLD)
-      : undefined
     const days = (to: number) => Math.round((to - start) / width)
-    const done = () => {
-      clearTimeout(hold)
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', done)
-      element.style.translate = ''
-      element.style.marginInlineStart = ''
-      element.style.marginInlineEnd = ''
-      carrying = false
-      carryThumb(false)
-    }
-    const move = (next: PointerEvent) => {
-      if (thumb && !carrying) {
-        if (Math.hypot(next.clientX - start, next.clientY - startY) > THUMB_SLOP) done()
-        return
-      }
-      const by = days(next.clientX)
-      if (Math.abs(next.clientX - start) > (thumb ? THUMB_SLOP : 3)) moved = true
-      if (part === 'move') element.style.translate = `${by * width}px 0`
-      else if (part === 'start') {
-        element.style.marginInlineStart = `${by * width}px`
-      } else element.style.marginInlineEnd = `${-by * width}px`
-    }
-    const up = (next: PointerEvent) => {
-      const held = carrying
-      done()
-      if (!moved) {
-        if (part === 'move' && !(thumb && held)) kit.open(bar.row, linkModifier(next))
-        return
-      }
-      const change = Object.entries(dragged(bar, part, days(next.clientX)))
-        .map(([property, day]) => changeOf(bar.row, property, day))
-        .reduce(inOne, null)
-      if (change) kit.write(bar.row, change)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', done)
+    pull(event, {
+      hold: true,
+      move({ clientX }) {
+        const by = days(clientX) * width
+        if (part === 'move') element.style.translate = `${by}px 0`
+        else if (part === 'start') element.style.marginInlineStart = `${by}px`
+        else element.style.marginInlineEnd = `${-by}px`
+      },
+      end(up, was) {
+        element.style.translate = ''
+        element.style.marginInlineStart = ''
+        element.style.marginInlineEnd = ''
+        if (up && was === 'pressed' && part === 'move') kit.open(bar.row, linkModifier(up))
+        if (!up || was !== 'moved') return
+        const change = Object.entries(dragged(bar, part, days(up.clientX)))
+          .map(([property, day]) => changeOf(bar.row, property, day))
+          .reduce(inOne, null)
+        if (change) kit.write(bar.row, change)
+      },
+    })
   }
-  let carrying = false
 </script>
 
 <div class="timeline">
