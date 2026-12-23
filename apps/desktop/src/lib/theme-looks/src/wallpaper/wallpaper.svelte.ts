@@ -1,7 +1,7 @@
 import { sayNotice, type Scheme, unawaited } from '@orden/contracts'
 import { theme, type ThemeValue } from '../../../theme/src/api'
 import { chooseFiles, PICTURES } from '../../../ui-controls/src/api'
-import { fileBytes, forget, heardElsewhere, inTurn, keepJson, afterQuiet, onceAFrame } from '../../../platform/src/api'
+import { fileBytes, forget, heardElsewhere, inTurn, amend, afterQuiet, onceAFrame } from '../../../platform/src/api'
 import { message } from '../../../ui-kit/src/api'
 import { writing } from '../../../parting/src/api'
 import { DARK_KEY, type Held, heldDark, heldWallpaper, WALLPAPER_KEY, WALLPAPER_THEME } from './held'
@@ -243,14 +243,14 @@ class Wallpaper {
     return nameOf(slot, STORED[slot]())
   }
   private name(slot: Slot, held: Held): void {
-    if (!keepJson(KEYS[slot], held, undefined, true)) throw new Error(UNKEPT)
+    if (!amend(KEYS[slot], () => held, { quiet: true })) throw new Error(UNKEPT)
     this.held = { ...this.held, [slot]: held }
     showPicture(SAID[slot], undefined)
   }
   private keepWorn(slot: Slot): void {
     const held = this.held[slot]
     if (!held || nameOf(slot, held) !== this.named(slot)) return
-    if (keepJson(KEYS[slot], held)) showPicture(SAID[slot], undefined)
+    if (amend(KEYS[slot], () => held)) showPicture(SAID[slot], undefined)
   }
 }
 function clamp(value: number): number {

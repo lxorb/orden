@@ -94,6 +94,7 @@ export {
 } from './space-paths'
 export { spaceRelative } from './space-relative'
 export {
+  amend,
   forget,
   heardElsewhere,
   isBoolean,
@@ -101,10 +102,8 @@ export {
   isRecord,
   isString,
   keep,
-  keepJson,
   parsed,
   recordOf,
-  Shared,
   stored,
   storedText,
   stringList,

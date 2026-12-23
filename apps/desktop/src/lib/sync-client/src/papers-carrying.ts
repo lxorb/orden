@@ -4,9 +4,8 @@ import {
   readDisk,
   sha256,
   rootedAt,
-  keepJson,
+  Kept,
   recordOf,
-  stored,
   isString,
   invokeArriving,
   isNative,
@@ -24,16 +23,15 @@ const KEY = 'orden:papers-carried:'
 let carrying: Promise<void> | null = null
 let lastAt = 0
 let lastToken: string | null = null
-let record: { whose: string; carried: Map<string, string> } | null = null
-function carriedFor(whose: string): Map<string, string> {
-  if (record?.whose !== whose) {
-    const held = recordOf(stored(KEY + whose), isString)
-    record = { whose, carried: new Map(Object.entries(held)) }
+const records: Record<string, Kept<Record<string, string>>> = {}
+function carriedFor(whose: string): Carrying['carried'] {
+  const record = (records[whose] ??= new Kept(KEY + whose, (saved) => recordOf(saved, isString)))
+  return {
+    has: (id) => id in record.now,
+    set: (id, hash) => record.change((held) => ({ ...held, [id]: hash })),
   }
-  return record.carried
 }
 function how(token: string, whose: string): Carrying {
-  const carried = carriedFor(whose)
   return {
     exists: onDisk,
     async stamp(path) {
@@ -55,8 +53,7 @@ function how(token: string, whose: string): Carrying {
       await api.holdPaper(token, id, hash)
     },
     down: (id) => api.notePaper(token, id),
-    carried,
-    kept: () => void keepJson(KEY + whose, Object.fromEntries(carried)),
+    carried: carriedFor(whose),
     said: troubleToast,
   }
 }

@@ -1,7 +1,7 @@
 import type { Entry } from '@orden/contracts'
 import { dayOf, sizeOf, startupOfMs, usageEventOf, type UsageEvent } from '@orden/sync-core'
 import { account, request } from '../../accounts/src/api'
-import { systemLocale, log, keepJson, oneAtATime, stored, isMobile, isNative, invoke } from '../../platform/src/api'
+import { systemLocale, log, amend, oneAtATime, stored, isMobile, isNative, invoke } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Tally, usageChoice } from './choice.svelte'
 import { enqueue, flush, release, sendable } from './queue'
@@ -65,7 +65,7 @@ function roll(): void {
   const days = Object.entries(takeTallies(today)).map(([day, tally]) => dayEvent(day, tally))
   const pings: UsageEvent[] = stored(USAGE_PINGED) === today ? [] : [{ ...common(), kind: 'daily', day: today }]
   if (days.length || pings.length) enqueue([...pings, ...days].flatMap(checked))
-  if (pings.length) keepJson(USAGE_PINGED, today)
+  if (pings.length) amend(USAGE_PINGED, () => today)
 }
 const sendQueued = oneAtATime(() => flush((events) => request('/v1/usage', { body: { events } })))
 function tick(): void {

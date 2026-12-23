@@ -1,5 +1,5 @@
 import { isScheme, portOf, type Scheme } from '@orden/contracts'
-import { forget, isNumber, isRecord, isString, keepJson, stored } from '../../platform/src/api'
+import { forget, isNumber, isRecord, isString, amend, stored } from '../../platform/src/api'
 
 export interface Ground {
   colour: string
@@ -104,7 +104,7 @@ class Chrome {
     const text = JSON.stringify(next)
     if (text === this.written) return
     this.written = text
-    keepJson(KEY, next)
+    amend(KEY, () => next)
   }
   forget(): void {
     forget(KEY)

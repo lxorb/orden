@@ -1,4 +1,4 @@
-import { isNative, isRecord, keepJson, stored, storedText } from '../../platform/src/api'
+import { isNative, isRecord, amend, stored, storedText } from '../../platform/src/api'
 
 export const PROGRESS_KEY = 'orden:setup'
 export function aheadOf(native: boolean, read: (key: string) => string | null): 'setup' | null {
@@ -21,7 +21,7 @@ class Gate {
   }
   finish() {
     this.showing = false
-    keepJson(PROGRESS_KEY, 'done')
+    amend(PROGRESS_KEY, () => 'done')
   }
 }
 export const gate = new Gate()

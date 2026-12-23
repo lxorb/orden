@@ -3,9 +3,8 @@ import { answerThreadSpaces } from '../../../automation/src/api'
 import {
   region,
   without,
-  forget,
   keep,
-  keepJson,
+  amend,
   stored,
   storedText,
   afterQuiet,
@@ -301,9 +300,10 @@ class Chat implements Panel {
       const id = `ask-${space}`
       if (thread && !(await threadText(space, id))) await writeThread({ ...thread, id })
       else if (thread && !(await readThread(space, id))) return
-      const rest = without(left(), space)
-      if (Object.keys(rest).length) keepJson(OLD_KEY, { spaces: rest })
-      else forget(OLD_KEY)
+      amend(OLD_KEY, (was) => {
+        const rest = without(oldSpaces(was()), space)
+        return Object.keys(rest).length ? { spaces: rest } : undefined
+      })
     }
     if (left()[space] === undefined) return
     await inTurn(
@@ -397,7 +397,7 @@ class Chat implements Panel {
       if (!space || stored(key) === true) continue
       try {
         wrote += await findParents(space)
-        keepJson(key, true)
+        amend(key, () => true)
       } catch {
         // Tried again next launch.
       }

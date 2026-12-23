@@ -39,7 +39,7 @@ import {
   isDesktop,
   isNative,
   joinPath,
-  keepJson,
+  amend,
   remote,
   spacePairing,
   stored,
@@ -305,8 +305,11 @@ class Runner {
         const reached = new Set(account().spaces.map((one) => one.id))
         const found = await mirrorsAsSent(engine.core, (id) => engine.core.firsts.has(id) && reached.has(id))
         if (!Object.keys(found).length) return
-        const mirrors = { ...found, ...mirrorsFor(stored(MIRRORS_KEY), userId) }
-        keepJson(MIRRORS_KEY, { account: userId, seen: true, mirrors })
+        amend(MIRRORS_KEY, (was) => ({
+          account: userId,
+          seen: true,
+          mirrors: { ...found, ...mirrorsFor(was(), userId) },
+        }))
       } finally {
         await engine.quit().catch(() => undefined)
         engine.stop()
@@ -583,7 +586,7 @@ class Runner {
       )
       const done = new Set([...kept].filter((id) => !gone.has(id)))
       const mirrors = await this.mirrorsNow(engine, user.id, listings, done, gone)
-      back = keepJson(MIRRORS_KEY, { account: user.id, seen: true, mirrors })
+      back = amend(MIRRORS_KEY, () => ({ account: user.id, seen: true, mirrors }))
       return back
     } catch (error) {
       log('warn', `sync: the way back to v1 waits - ${String(error)}`)
@@ -674,7 +677,7 @@ class Runner {
       try {
         const done = await this.kept(engine)
         const mirrors = done.size ? await this.mirrorsNow(engine, accountId, null, done) : null
-        if (mirrors) keepJson(MIRRORS_KEY, { account: accountId, seen: true, mirrors })
+        if (mirrors) amend(MIRRORS_KEY, () => ({ account: accountId, seen: true, mirrors }))
       } catch (error) {
         log('warn', `sync: signing out kept no mirrors - ${String(error)}`)
       }

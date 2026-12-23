@@ -1,7 +1,7 @@
 import { account, SETTINGS_HEARD } from './account.svelte'
 import { api, type SignIn } from './client'
 import type { AccountSettings } from './routes'
-import { forget, isRecord, keep, keepJson, stored, storedText } from '../../platform/src/api'
+import { amend, isRecord, keep, stored, storedText } from '../../platform/src/api'
 
 interface Kept {
   who: string | null
@@ -27,8 +27,7 @@ export class AccountOwed {
     account.forgetWithSession(() => this.keep(null, null))
     account.holdsNoAccount(() => this.keep(null, null))
   }
-  private get owing(): Record<string, Kept> {
-    const kept = stored(this.key)
+  private owing(kept = stored(this.key)): Record<string, Kept> {
     if (!isRecord(kept)) return {}
     const read = (who: string, one: unknown): Kept | null =>
       isRecord(one) && isRecord(one.patch)
@@ -43,13 +42,16 @@ export class AccountOwed {
     )
   }
   private keep(who: string | null, kept: { patch: AccountSettings; base: AccountSettings } | null): void {
-    const rest = Object.entries(this.owing).filter(([one]) => one !== (who ?? '') && (who === null || one !== ''))
-    const owed = Object.fromEntries([
-      ...rest.map(([one, { patch, base }]) => [one, { patch, base }] as const),
-      ...(kept ? [[who ?? '', kept] as const] : []),
-    ])
-    if (Object.keys(owed).length) keepJson(this.key, { owed })
-    else forget(this.key)
+    amend(this.key, (was) => {
+      const rest = Object.entries(this.owing(was())).filter(
+        ([one]) => one !== (who ?? '') && (who === null || one !== ''),
+      )
+      const owed = Object.fromEntries([
+        ...rest.map(([one, { patch, base }]) => [one, { patch, base }] as const),
+        ...(kept ? [[who ?? '', kept] as const] : []),
+      ])
+      return Object.keys(owed).length ? { owed } : undefined
+    })
   }
   follows(): void {
     const who = account.user?.id
@@ -63,7 +65,7 @@ export class AccountOwed {
     return this.held()
   }
   private held(): Kept | null {
-    const owing = this.owing
+    const owing = this.owing()
     const who = account.known?.id
     const mine = who ? owing[who] : undefined
     const unknown = owing['']

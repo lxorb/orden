@@ -53,7 +53,7 @@ import {
   inTime,
   isRecord,
   Kept as KeptValue,
-  keepJson,
+  amend,
   stored,
   log,
   invoke,
@@ -356,14 +356,17 @@ class Workspace {
     const before = this.spaces
     this.sharedSpaces.change(make)
     const left = before.filter((one) => !this.spaces.some((kept) => kept.id === one.id))
-    if (left.length) keepJson(GONE_KEY, [...left, ...spacesFrom(stored(GONE_KEY))].slice(0, 64))
+    if (left.length) amend(GONE_KEY, (was) => [...left, ...spacesFrom(was())].slice(0, 64))
   }
   formerId(root: string): string | null {
     const was = spacesFrom(stored(GONE_KEY)).find((one) => samePath(one.root, root))
     return was && !this.spaces.some((one) => one.id === was.id) ? was.id : null
   }
   async spaceCameBack(from: string, at: string): Promise<void> {
-    if (!samePath(from, at)) (await changes()).cameBack(this.spaces, from, at)
+    if (!samePath(from, at)) {
+      const { cameBack } = await changes()
+      amend(GONE_KEY, (was) => cameBack(was(), this.spaces, from, at))
+    }
     await this.loadSpaces()
   }
   private spaceOn = $state<string | null>(null)

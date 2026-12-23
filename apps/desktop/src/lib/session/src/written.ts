@@ -1,5 +1,5 @@
 import { heldDatabase } from '../../held-database/src/api'
-import { isRecord, isString, keepJson, log, parsed, storedText } from '../../platform/src/api'
+import { isRecord, isString, amend, log, parsed, storedText } from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 import type { Draft } from './session'
 import { FIRST_SESSION, sessionKeys, sessionOf, slotOf } from './slot'
@@ -100,7 +100,7 @@ function writeDown({ key, state, words, given }: Said, quiet: boolean) {
     }
     return { ...draft, doc: undefined, base: undefined, unsent: undefined }
   }
-  const kept = keepJson(key, { version: VERSION, ...state }, naming, quiet)
+  const kept = amend(key, () => ({ version: VERSION, ...state }), { naming, quiet })
   return { kept, sure: kept && whole, inside }
 }
 async function settle(said: Said, done: boolean): Promise<boolean> {

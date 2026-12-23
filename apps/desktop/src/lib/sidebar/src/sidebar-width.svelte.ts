@@ -1,5 +1,5 @@
 import type { PanelSide } from '../../session/src/api'
-import { forget, isNumber, keepJson, stored } from '../../platform/src/api'
+import { amend, isNumber, stored } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
 
 const STORAGE_KEY = 'orden:sidebar-width'
@@ -15,8 +15,7 @@ function saved(side: PanelSide, base: string): number | null {
   return isNumber(width) && Number.isFinite(width) && width >= NARROWEST ? width : null
 }
 function write(side: PanelSide, base: string, width: number | null) {
-  if (width === null) forget(keyFor(side, base))
-  else keepJson(keyFor(side, base), width)
+  amend(keyFor(side, base), () => width ?? undefined)
 }
 const STEP = 16
 function spare(panel: HTMLElement): number {

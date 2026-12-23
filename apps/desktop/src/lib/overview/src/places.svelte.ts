@@ -1,4 +1,4 @@
-import { forget, keepJson, Kept, stored, storedText } from '../../platform/src/api'
+import { forget, amend, Kept, stored, storedText } from '../../platform/src/api'
 import type { Box } from './layout'
 import { type Keyed, lastingKeys } from './tab-keys'
 
@@ -92,7 +92,7 @@ class Places {
   moved(more: Readonly<Record<string, Box>>) {
     this.arrange(more)
     this.hand = true
-    keepJson(scoped(HAND, this.slot), true)
+    amend(scoped(HAND, this.slot), () => true)
   }
   every(): Readonly<Record<string, Box>> {
     return this.spaces.value

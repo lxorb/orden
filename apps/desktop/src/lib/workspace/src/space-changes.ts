@@ -5,16 +5,13 @@ import {
   log,
   isNative,
   isRecord,
-  keepJson,
   mustRead,
   samePath,
-  stored,
   invoke,
   windows,
   within,
 } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
-const GONE_KEY = 'orden:spaces-gone'
 import { forgetHome, homeOf, leftByAnother, leftGone, leftMoved } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
 import { firstShown, type HoldsSpaces, sameName, selectSpace, tabSets } from './spaces'
@@ -129,8 +126,7 @@ export async function deleteSpace(
   await spaceGone(ws, space, gone.back, ended)
   return { gone: space.root }
 }
-export function cameBack(spaces: readonly Space[], from: string, at: string): void {
-  const saved = stored(GONE_KEY)
+export function cameBack(saved: unknown, spaces: readonly Space[], from: string, at: string): unknown[] {
   const gone: unknown[] = Array.isArray(saved) ? saved : []
   const was = gone.find(
     (one) =>
@@ -139,7 +135,7 @@ export function cameBack(spaces: readonly Space[], from: string, at: string): vo
       samePath(one.root, from) &&
       !spaces.some((held) => held.id === one.id),
   )
-  if (isRecord(was)) keepJson(GONE_KEY, [{ ...was, root: at }, ...gone.filter((one) => one !== was)])
+  return isRecord(was) ? [{ ...was, root: at }, ...gone.filter((one) => one !== was)] : gone
 }
 export async function dropSpace(ws: HoldsSpaces, id: string) {
   const space = ws.spaces.find((entry) => entry.id === id)

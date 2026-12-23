@@ -1,4 +1,4 @@
-import { forget, isRecord, keepJson, localDate, stored } from '../../platform/src/api'
+import { forget, isRecord, amend, localDate, stored } from '../../platform/src/api'
 
 const LEAVING = 'orden:leaving'
 export interface Leaving {
@@ -6,7 +6,7 @@ export interface Leaving {
   on: number
 }
 export function markLeaving(email: string, on: unknown): void {
-  if (typeof on === 'number' && on > Date.now()) keepJson(LEAVING, { email, on })
+  if (typeof on === 'number' && on > Date.now()) amend(LEAVING, () => ({ email, on }))
 }
 export function leavingNow(at = Date.now()): Leaving | null {
   const saved = stored(LEAVING)
