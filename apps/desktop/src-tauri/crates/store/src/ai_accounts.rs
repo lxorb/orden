@@ -1,13 +1,31 @@
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
+use orden_base::kept;
+use orden_base::paths::{cannot, write_privately};
+use orden_base::Held as _;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Emitter};
 
 const EVENT: &str = "orden://ai-accounts";
 const MOST_BYTES: usize = 256 * 1024;
-static ACCOUNTS: orden_base::kept::Kept<Map<String, Value>> =
-    orden_base::kept::Kept::new("accounts.json", |_, _| Map::new());
+const SHELF: &str = "shelf.json";
+static ACCOUNTS: kept::Kept<Map<String, Value>> = kept::Kept::new(SHELF, |_, _| Map::new());
+static BRINGING: Mutex<()> = Mutex::new(());
+fn accounts(root: &Path) -> Result<&'static kept::Kept<Map<String, Value>>, String> {
+    let (shelf, earlier) = (root.join(SHELF), root.join("accounts.json"));
+    let _held = BRINGING.held();
+    if !shelf.try_exists().map_err(|error| cannot("read", &shelf, &error))? {
+        match fs::read(&earlier) {
+            Ok(text) => write_privately(&shelf, &text)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(cannot("read", &earlier, &error)),
+        }
+    }
+    Ok(&ACCOUNTS)
+}
 pub(crate) fn ours(webview: &tauri::Webview) -> Result<(), String> {
     let label = webview.label();
     #[cfg(desktop)]
@@ -37,7 +55,7 @@ fn stamped(accounts: &Map<String, Value>) -> Result<Kept, String> {
     Ok(Kept { text: Some(text), stamp })
 }
 pub fn read(root: &Path) -> Result<Kept, String> {
-    stamped(&ACCOUNTS.read(root)?)
+    stamped(&accounts(root)?.read(root)?)
 }
 pub fn write(root: &Path, text: &str, over: &str) -> Result<String, String> {
     if text.len() > MOST_BYTES {
@@ -45,7 +63,7 @@ pub fn write(root: &Path, text: &str, over: &str) -> Result<String, String> {
     }
     let next: Map<String, Value> =
         serde_json::from_str(text).map_err(|_| "that is not the accounts".to_owned())?;
-    ACCOUNTS.update(root, |accounts| {
+    accounts(root)?.update(root, |accounts| {
         if stamped(accounts)?.stamp != over {
             return Err("stale".into());
         }
@@ -81,7 +99,6 @@ pub fn ai_accounts_write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
 
     #[test]
     fn a_damaged_accounts_file_reads_as_none_kept_and_lies_beside_the_next_one() {
@@ -90,8 +107,22 @@ mod tests {
         orden_base::paths::put(root.join("accounts.json"), r#"{"accounts":[{"#).expect("cut short");
         assert_eq!(read(&root).expect("read"), Kept { text: None, stamp: String::new() });
         write(&root, r#"{"accounts":[]}"#, "").expect("written over nothing");
-        let copy = fs::read_to_string(root.join("accounts.unread.json")).expect("the copy");
+        let copy = fs::read_to_string(root.join("shelf.unread.json")).expect("the copy");
         assert_eq!(copy, r#"{"accounts":[{"#);
+        let _ = fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn what_an_earlier_version_kept_is_taken_over_once_and_stays_as_it_left_it() {
+        let root = folder("earlier");
+        fs::create_dir_all(&root).expect("made");
+        let earlier = root.join("accounts.json");
+        orden_base::paths::put(&earlier, r#"{"a":1}"#).expect("the earlier version");
+        let kept = read(&root).expect("read");
+        assert_eq!(kept.text.as_deref(), Some(r#"{"a":1}"#));
+        write(&root, r#"{"a":2}"#, &kept.stamp).expect("written over it");
+        assert_eq!(fs::read_to_string(&earlier).expect("left"), r#"{"a":1}"#);
+        orden_base::paths::put(&earlier, r#"{"a":3}"#).expect("the earlier version again");
+        assert_eq!(read(&root).expect("read").text.as_deref(), Some(r#"{"a":2}"#));
         let _ = fs::remove_dir_all(&root);
     }
     fn folder(name: &str) -> PathBuf {
