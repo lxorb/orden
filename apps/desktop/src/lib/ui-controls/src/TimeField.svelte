@@ -22,6 +22,10 @@
   } = $props()
   let open = $state(false)
   const shown = $derived(value ? clockWords(value) : '')
+  let asked: string | null = null
+  $effect(() => {
+    if (value === asked) asked = null
+  })
   function settle(field: HTMLInputElement) {
     const typed = field.value.trim()
     const clock = typed === '' ? '' : readClock(typed)
@@ -42,10 +46,11 @@
     const step = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : 0
     if (!step) return
     event.preventDefault()
-    const from = readClock(event.currentTarget.value) ?? (value || '00:00')
-    const next = clockAfter(from, step * (event.shiftKey ? 60 : 5))
-    event.currentTarget.value = clockWords(next)
-    onchange(next)
+    const field = event.currentTarget
+    const typed = field.value === shown ? null : readClock(field.value)
+    asked = clockAfter(typed ?? asked ?? (value || '00:00'), step * (event.shiftKey ? 60 : 5))
+    field.value = shown
+    onchange(asked)
   }
   function focusOnMount(node: HTMLElement) {
     if (autofocus) node.focus()
@@ -87,6 +92,7 @@
     value={shown}
     use:focusOnMount
     onchange={(event) => settle(event.currentTarget)}
+    onblur={() => (asked = null)}
     {onkeydown}
   />
 {/if}

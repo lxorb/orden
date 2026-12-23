@@ -40,8 +40,20 @@ test('a time on a phone is picked on two wheels in a sheet, and no keyboard is a
   flushSync()
   expect(changed).toEqual(['09:45'])
 })
-test('a time on a desktop is still typed', () => {
+test('a time on a desktop is typed or stepped with the arrows, and the field shows only the time that was kept', () => {
   const changed: string[] = []
   field('09:30', changed)
-  expect(document.querySelector('input')?.getAttribute('aria-label')).toBe('Start')
+  const input = document.querySelector('input')
+  expect(input?.getAttribute('aria-label')).toBe('Start')
+  const kept = input?.value
+  const press = (key: string) => {
+    input?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    flushSync()
+    expect(input?.value).toBe(kept)
+  }
+  press('ArrowUp')
+  press('ArrowUp')
+  input?.dispatchEvent(new FocusEvent('blur'))
+  press('ArrowDown')
+  expect(changed).toEqual(['09:35', '09:40', '09:25'])
 })
