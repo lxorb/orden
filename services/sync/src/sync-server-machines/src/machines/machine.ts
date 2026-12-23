@@ -494,9 +494,6 @@ export class Machine implements DurableObject {
     })
     if (!this.link) aside('machine recover', this.recover())
   }
-  private imaged(session: string, frame: Extract<ServerFrame, { t: 'image' }>): void {
-    for (const { socket, viewer } of this.viewers(session)) if (maySocketType(viewer)) this.say(socket, frame)
-  }
   private browse(session: string, url: string): void {
     if (!within(this.opens, OPENS_A_MINUTE)) return
     const owners = this.viewers(session).filter(
@@ -517,11 +514,6 @@ export class Machine implements DurableObject {
       return
     }
     this.tell({ t: 'callback', session: viewer.session, url })
-  }
-  private called(session: string, frame: Extract<ServerFrame, { t: 'called' }>): void {
-    for (const socket of this.ctx.getWebSockets(session)) {
-      if (viewerOf(socket)?.owns) this.say(socket, frame)
-    }
   }
   private opened = new Set<string>()
   private ensureOpen(viewer: Viewer): void {
@@ -637,38 +629,30 @@ export class Machine implements DurableObject {
         this.out(frame.session, frame.seq, frame.data)
         return
       case 'screen': {
-        const { session, seq, cols, rows, data } = frame
-        const screen = {
-          seq,
-          cols,
-          rows,
-          data,
-          ...(frame.restored ? { restored: frame.restored } : {}),
-        }
+        const { session, ...screen } = frame
         if (screen.restored) {
           const restored = (await this.ctx.storage.get<Record<string, string | null>>(RESTORED)) ?? {}
           await this.ctx.storage.put(RESTORED, { ...restored, [session]: screen.restored.program })
         }
         for (const socket of this.ctx.getWebSockets(session)) {
           if ((this.next.get(socket) ?? -1) >= screen.seq || viewerOf(socket)?.parked) continue
-          this.say(socket, { t: 'screen', ...screen })
+          this.say(socket, screen)
           this.next.set(socket, screen.seq)
         }
         this.ends.set(session, Math.max(this.ends.get(session) ?? 0, screen.seq))
         return
       }
       case 'program': {
-        const { session, name, title, mark } = frame
-        const said = { t: 'program' as const, name, title, mark }
-        this.news.set(session, { ...this.news.get(session), program: said })
-        this.toSession(session, said)
+        const { session, ...program } = frame
+        this.news.set(session, { ...this.news.get(session), program })
+        this.toSession(session, program)
         return
       }
       case 'ended': {
-        const said = { t: 'ended' as const, code: frame.code }
-        this.news.set(frame.session, { ...this.news.get(frame.session), ended: said })
-        this.opened.delete(frame.session)
-        this.toSession(frame.session, said)
+        const { session, ...ended } = frame
+        this.news.set(session, { ...this.news.get(session), ended })
+        this.opened.delete(session)
+        this.toSession(session, ended)
         const me = await this.me()
         if (me) await askHub(this.env, me.user, 'terms')
         return
@@ -688,21 +672,18 @@ export class Machine implements DurableObject {
         this.browse(frame.session, frame.url)
         return
       case 'called':
-        this.called(frame.session, { t: 'called', url: frame.url, status: frame.status })
+      case 'image': {
+        const { session, ...said } = frame
+        const hears = said.t === 'called' ? (viewer: Viewer) => viewer.owns : maySocketType
+        for (const { socket, viewer } of this.viewers(session)) if (hears(viewer)) this.say(socket, said)
         return
-      case 'image':
-        this.imaged(frame.session, { t: 'image', id: frame.id, path: frame.path })
-        return
+      }
     }
   }
   private out(session: string, seq: number, data: Uint8Array): void {
     const end = seq + data.length
     this.ends.set(session, Math.max(this.ends.get(session) ?? 0, end))
-    const news = this.news.get(session)
-    if (news?.ended) {
-      const { program, size } = news
-      this.news.set(session, { ...(program ? { program } : {}), ...(size ? { size } : {}) })
-    }
+    delete this.news.get(session)?.ended
     for (const socket of this.ctx.getWebSockets(session)) {
       const next = this.next.get(socket) ?? -1
       if (next === -1) {
