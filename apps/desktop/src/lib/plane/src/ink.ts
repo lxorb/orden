@@ -9,7 +9,7 @@ import {
   type InkTool,
   roundedTo,
 } from '@orden/markdown/canvas'
-import { awayFromSegment, type Box, type Point } from './geometry'
+import { awayFromSegment, type Box, insidePolygon, type Point } from './geometry'
 
 export interface InkStyle {
   thinning: number
@@ -516,17 +516,6 @@ function underCircle(from: Point, to: Point, centre: Point, radius: number): { e
   if (leaves <= 0 || enters >= 1) return null
   return { enters: Math.max(0, enters), leaves: Math.min(1, leaves) }
 }
-function pointBetween(from: InkPoint, to: InkPoint, share: number): InkPoint {
-  const at = (one: number, other: number) => one + (other - one) * share
-  return {
-    x: at(from.x, to.x),
-    y: at(from.y, to.y),
-    pressure: at(from.pressure, to.pressure),
-    tiltX: at(from.tiltX, to.tiltX),
-    tiltY: at(from.tiltY, to.tiltY),
-    t: at(from.t, to.t),
-  }
-}
 export function rubbedPath(from: Point, to: Point, reach: number): Point[] {
   const dx = to.x - from.x
   const dy = to.y - from.y
@@ -570,10 +559,10 @@ export function erased(stroke: InkStroke, at: Point, reach: number): InkStroke[]
     touched = true
     if (under.enters > 0) {
       if (!piece.length) piece.push(from)
-      piece.push(pointBetween(from, to, under.enters))
+      piece.push(between(from, to, under.enters))
     }
     if (piece.length > 1) pieces.push(piece)
-    piece = under.leaves < 1 ? [pointBetween(from, to, under.leaves), to] : []
+    piece = under.leaves < 1 ? [between(from, to, under.leaves), to] : []
   }
   if (piece.length > 1) pieces.push(piece)
   if (!touched) return [stroke]
@@ -587,19 +576,6 @@ function retimed(points: readonly InkPoint[]): InkPoint[] {
   const [first] = points
   if (!first) return []
   return points.map((point) => ({ ...point, t: point.t - first.t }))
-}
-export function insidePolygon(polygon: readonly Point[], point: Point): boolean {
-  let inside = false
-  for (let one = 0, other = polygon.length - 1; one < polygon.length; other = one++) {
-    const a = polygon[one]
-    const b = polygon[other]
-    if (!a || !b) continue
-    if (a.y > point.y !== b.y > point.y) {
-      const across = ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
-      if (point.x < across) inside = !inside
-    }
-  }
-  return inside
 }
 export function strokesInLasso(strokes: readonly InkStroke[], lasso: readonly Point[], partly = false): string[] {
   if (lasso.length < 3) return []

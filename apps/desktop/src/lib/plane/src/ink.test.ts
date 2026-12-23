@@ -9,7 +9,6 @@ import {
   INK_STYLES,
   inkOpacity,
   inkPath,
-  insidePolygon,
   leadPoint,
   nearStroke,
   outlineOf,
@@ -413,10 +412,6 @@ describe('the lasso', () => {
     { x: 100, y: 100 },
     { x: 0, y: 100 },
   ]
-  test('knows what is inside a loop', () => {
-    expect(insidePolygon(square, { x: 50, y: 50 })).toBe(true)
-    expect(insidePolygon(square, { x: 150, y: 50 })).toBe(false)
-  })
   test('catches only a stroke it went right round', () => {
     const inside = stroke([point(10, 10), point(20, 20)], { id: 'in' })
     const half = stroke([point(90, 50), point(140, 50)], { id: 'half' })
