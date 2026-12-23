@@ -204,13 +204,13 @@ describe('the time a person records', () => {
   test('what a version before this one had not sent is sent, and does not take the place of a later record unseen', async () => {
     const who = owner()
     const disk = await openTimeDisk(who)
-    const older = (id: string, name: string) => ({ kind: 'activity', id, value: { name }, dirty: 1, at: 1 })
+    const older = (id: string, name: string, dirty: number) => ({ kind: 'activity', id, value: { name }, dirty, at: 1 })
     await new Promise<void>((done, failed) => {
       const opening = indexedDB.open(disk.name)
       opening.onerror = () => failed(opening.error ?? new Error('not opened'))
       opening.onsuccess = () => {
         const tx = opening.result.transaction('rows', 'readwrite')
-        for (const one of [older('fresh', 'Uni'), older('both', 'Sport')])
+        for (const one of [older('fresh', 'Uni', 1), older('both', 'Sport', 2), older('also', 'Read', 3)])
           tx.objectStore('rows').put({ ...one, key: `${one.kind}\u0000${one.id}` })
         tx.oncomplete = () => {
           opening.result.close()
@@ -220,13 +220,32 @@ describe('the time a person records', () => {
     })
     disk.close()
     const server = new FakeTimeServer()
-    await server.push([{ kind: 'activity', id: 'both', value: { name: 'Run', tint: 'teal' } }])
+    const elsewhere = { name: 'Run', tint: 'teal' }
+    await server.push(['both', 'also'].map((id) => ({ kind: 'activity', id, value: elsewhere })))
     const store = await opened(who, server)
     await store.exchange()
-    expect([...server.entries.values()].map((one) => one.value)).toEqual([
-      { name: 'Sport', tint: 'teal' },
-      { name: 'Uni' },
-    ])
+    expect(Object.fromEntries([...server.entries.values()].map((one) => [one.id, one.value]))).toEqual({
+      both: { name: 'Sport', tint: 'teal' },
+      also: { name: 'Read', tint: 'teal' },
+      fresh: { name: 'Uni' },
+    })
+  })
+  test('a timer another device stopped stays stopped when a note is given to it here at the same time', async () => {
+    const who = owner()
+    const server = new FakeTimeServer()
+    const here = await opened(who, server)
+    const work = here.addActivity('Work')
+    const id = here.start(work.id, 10 * M)?.id ?? ''
+    await here.exchange()
+    const there = new TimeStore((one) => openTimeDisk(one === null ? null : `${one}-elsewhere`))
+    await there.opened({ owner: who, server, device: 'there' })
+    await there.exchange()
+    there.stop(20 * M)
+    here.changeSpan(id, { note: 'Review' })
+    await there.exchange()
+    await here.exchange()
+    await there.exchange()
+    for (const store of [here, there]) expect(store.span(id)).toMatchObject({ end: 20 * M, note: 'Review' })
   })
   test('counts a space as an activity, changes it, and lets it go with the activity', async () => {
     const store = await opened(owner(), null)
