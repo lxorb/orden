@@ -215,7 +215,7 @@ export function standing<T extends object>(items: readonly T[], before: (one: T,
   return out
 }
 const timeOf = (canvas: Canvas, id: string): number => timeIn(canvas.at, id) ?? 0
-function later<T extends Thing>(ours: T, ourTime: number, theirs: T, theirTime: number): T {
+function later<T extends Thing | string>(ours: T, ourTime: number, theirs: T, theirTime: number): T {
   if (ourTime !== theirTime) return ourTime > theirTime ? ours : theirs
   if (ours === theirs) return ours
   return JSON.stringify(ours) <= JSON.stringify(theirs) ? ours : theirs
@@ -366,6 +366,7 @@ export function mergeCanvasFiles(ours: string, theirs: string, now = Date.now())
   if (ours === theirs) return ours
   const mine = readCanvas(ours)
   const yours = readCanvas(theirs)
+  if (!weighs(mine) && !weighs(yours)) return later(ours, ours.length, theirs, theirs.length)
   if (!weighs(mine)) return theirs
   if (!weighs(yours)) return ours
   return writeCanvas(merged(mine, yours, now))
