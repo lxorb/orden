@@ -311,7 +311,7 @@ export function putFields(thread: Thread, fields: Fields): void {
 type Own = NonNullable<Thread['own']>
 export function lend(thread: Thread, fields: Own): void {
   const names = Object.keys(fields) as (keyof Own)[]
-  thread.own = Object.fromEntries(names.map((name) => [name, thread[name]])) as Own
+  thread.own = Object.fromEntries(names.map((name) => [name, thread[name]]))
   Object.assign(thread, fields)
 }
 export function takeBack(thread: Thread): void {
@@ -343,7 +343,7 @@ async function untilKept(space: string, id: string, one: Asked): Promise<void> {
       fieldsKept(id)
       return
     }
-    await waited(SAYS_WITHIN)
+    await waited(KEEP_AGAIN)
   }
 }
 function fieldsKept(id: string): void {
@@ -475,7 +475,7 @@ export function leaveTo(thread: Thread): void {
 const readHere = new Map<string, Record<string, unknown>>()
 function changedHere(thread: Thread): Fields {
   const fields = ownFields(thread)
-  const read = readHere.get(thread.id) ?? {}
+  const read = readHere.get(thread.id) ?? fields
   readHere.set(thread.id, fields)
   const gone = Object.keys(read).filter((name) => !(name in fields))
   return Object.fromEntries([
