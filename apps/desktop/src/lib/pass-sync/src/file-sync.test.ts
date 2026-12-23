@@ -19,10 +19,6 @@ function worldWith(waiting: FileWaiting[], put: FileApi['put']) {
   const rows = {
     items: () => Promise.resolve(waiting.map((one) => ({ id: one.item, vault: 'v', deleted: false }))),
     read: (key: string) => Promise.resolve(kept.get(key)),
-    keep: (key: string, value: unknown) => {
-      kept.set(key, value)
-      return Promise.resolve()
-    },
   }
   const files: WorldFiles = {
     api: {
@@ -34,11 +30,14 @@ function worldWith(waiting: FileWaiting[], put: FileApi['put']) {
       remove: () => Promise.resolve(),
     },
     parts: () => Promise.resolve([{ item: '', file: '', part: 0, parts: 1, bytes: BYTES }]),
-    drop: () => Promise.resolve(),
   }
   const world = {
     rows,
-    exclusive: <T>(run: (held: null) => Promise<T>) => run(null),
+    exclusive: async <T>(run: (held: null) => Promise<{ change: { meta: [string, unknown][] }; answer: T }>) => {
+      const { change, answer } = await run(null)
+      for (const [key, value] of change.meta) kept.set(key, value)
+      return answer
+    },
     files: () => Promise.resolve(files),
   } as unknown as SyncWorld
   return { world, rows, sent }

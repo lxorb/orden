@@ -44,58 +44,70 @@ describe('a lock', () => {
     expect(unlocks.agentsMay([{ ...moved, root: '/renamed' }])).toBe(true)
   })
 })
-describe('locking after time away', () => {
-  let minutes = 10
-  let locked = 0
-  let relock: Relock
-  beforeEach(() => {
-    locked = 0
-    relock = new Relock(
+describe('locking the windows of a device', () => {
+  let minutes = 5
+  let locked: string[] = []
+  const windows = new Set<EventTarget>()
+  class Between extends EventTarget {
+    constructor() {
+      super()
+      windows.add(this)
+    }
+    postMessage(data: unknown) {
+      for (const one of windows) if (one !== this) one.dispatchEvent(new MessageEvent('message', { data }))
+    }
+  }
+  const windowOf = (name: string) => {
+    const relock = new Relock(
+      'locks',
       () => minutes,
-      () => locked++,
+      () => locked.push(name),
     )
+    relock.opened()
+    return relock
+  }
+  beforeEach(() => {
+    minutes = 5
+    locked = []
+    windows.clear()
+    vi.stubGlobal('BroadcastChannel', Between)
   })
-  test('comes once the minutes chosen when leaving have passed, counted from the last time', () => {
-    minutes = 2
-    relock.away()
-    later(MINUTE)
-    relock.away()
-    later(2 * MINUTE - 1)
-    expect(locked).toBe(0)
+  afterEach(() => vi.unstubAllGlobals())
+  test('comes to all of them once none was in front for the minutes chosen', () => {
+    const one = windowOf('one')
+    const other = windowOf('other')
+    other.moved(false)
+    later(60 * MINUTE)
+    expect(locked).toEqual([])
+    one.moved(false)
+    later(5 * MINUTE - 1)
+    expect(locked).toEqual([])
     later(1)
-    expect(locked).toBe(1)
+    expect(locked.sort()).toEqual(['one', 'other'])
   })
-  test('does not come for a reader back in time, whatever is chosen then', () => {
-    minutes = 5
-    relock.away()
-    later(4 * MINUTE)
-    relock.back()
-    minutes = 1
-    relock.rearm()
-    later(10 * MINUTE)
-    expect(locked).toBe(0)
+  test('comes to all of them when one is locked by hand', () => {
+    windowOf('one').lock()
+    expect(locked).toEqual(['one'])
+    locked = []
+    windowOf('two')
+    windowOf('three').lock()
+    expect(locked.sort()).toEqual(['three', 'two'])
   })
-  test('comes on return, or on leaving once more, when the device slept and its timers with it', () => {
-    minutes = 5
-    relock.away()
+  test('comes on waking, to a window in front too, when the device slept', () => {
+    const one = windowOf('one')
     vi.setSystemTime(Date.now() + 5 * MINUTE)
-    expect(locked).toBe(0)
-    relock.back()
-    expect(locked).toBe(1)
-    relock.away()
+    one.moved(true)
+    expect(locked).toEqual(['one'])
+    one.opened()
     vi.setSystemTime(Date.now() + 5 * MINUTE)
-    relock.away()
-    expect(locked).toBe(2)
-  })
-  test('never comes at 0, until another time is chosen while away', () => {
-    minutes = 0
-    relock.away()
-    later(24 * 60 * MINUTE)
-    expect(locked).toBe(0)
-    minutes = 1
-    relock.rearm()
     later(MINUTE)
-    expect(locked).toBe(1)
+    expect(locked).toEqual(['one', 'one'])
+  })
+  test('never comes at 0', () => {
+    minutes = 0
+    windowOf('one').moved(false)
+    later(24 * 60 * MINUTE)
+    expect(locked).toEqual([])
   })
 })
 describe('a proof of who reads', () => {

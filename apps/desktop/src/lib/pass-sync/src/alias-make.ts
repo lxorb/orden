@@ -1,5 +1,5 @@
 import { blank } from '@orden/pass/envelope'
-import type { Alias, Item } from '@orden/pass/types'
+import type { Alias, Content, Item } from '@orden/pass/types'
 import { log } from '../../platform/src/api'
 import type { AliasAccount } from './alias-account'
 import type { AliasAsk, AliasMade, AliasOptions, AliasService } from './alias-http'
@@ -7,7 +7,7 @@ import { aliasClient } from './aliases'
 
 export interface AliasKeeper {
   aliasProvider(): Promise<AliasAccount | null>
-  update(id: string, content: Alias): Promise<Item>
+  update(id: string, make: (now: Content) => Content): Promise<Item>
 }
 export function aliasContentOf(made: AliasMade, provider: AliasService, title: string): Alias {
   return {
@@ -54,7 +54,7 @@ export async function stoppedAliases(keeper: AliasKeeper, items: readonly Item[]
     if (item.content.provider !== account.provider) continue
     try {
       const enabled = await client.setEnabled(item.content.remoteId, false)
-      await keeper.update(item.id, { ...item.content, enabled })
+      await keeper.update(item.id, (now) => ({ ...now, enabled }))
     } catch (error) {
       log('warn', `pass: an alias in the trash stayed on: ${error instanceof Error ? error.name : ''}`)
     }

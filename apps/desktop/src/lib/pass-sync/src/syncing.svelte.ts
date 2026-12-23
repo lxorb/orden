@@ -55,15 +55,6 @@ class PassSync {
       account: id,
       email,
       exclusive: (run) => pass.exclusive(run),
-      shown: (update) => {
-        pass.shown(update)
-      },
-      tookKeyring: (row) => {
-        pass.tookKeyring(row)
-      },
-      conflicted: (on) => {
-        if (me.stands()) pass.conflict = on
-      },
       invited: (invites) => {
         if (me.stands()) this.invites = invites
       },
@@ -87,6 +78,7 @@ class PassSync {
       if (!me.stands()) return
       pass.accountHeard(user.id)
       this.state = outcome
+      pass.conflict = outcome === 'conflict'
       if (outcome === 'synced') this.at = Date.now()
       if (outcome === 'synced' && pass.state === 'open' && !this.backfilled) {
         this.backfilled = true

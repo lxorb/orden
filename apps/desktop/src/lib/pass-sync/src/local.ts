@@ -1,4 +1,4 @@
-import { isRecord } from '../../platform/src/api'
+import { inTurn, isRecord } from '../../platform/src/api'
 import type { DeviceSeal } from '@orden/pass/device'
 import { kdfParamsIn, type KdfParams } from '@orden/pass/kdf'
 import { keyringIn, type Keyring } from '@orden/pass/keyring'
@@ -9,6 +9,8 @@ const NAME = 'orden-pass'
 const VERSION = 2
 const THIS = 'this'
 const KEPT_VERSIONS = 30
+const TURN = 'orden:pass'
+const PATIENCE = 10_000
 export const KEPT_AFTER_DELETE = 30 * 24 * 60 * 60 * 1000
 export interface KeyringRow {
   keyring: Keyring
@@ -67,11 +69,20 @@ export interface FilePartRow {
   parts: number
   bytes: Uint8Array<ArrayBuffer>
 }
+export type Meta = readonly [key: string, value: unknown]
 export interface Change {
+  keyring?: KeyringRow
   vaults?: VaultRow[]
   items?: ItemRow[]
   versions?: VersionRow[]
   dropVersions?: ItemRef[]
+  files?: FilePartRow[]
+  dropFiles?: { item: string; file?: string }[]
+  meta?: Meta[]
+}
+export interface Done<T> {
+  change?: Change
+  answer: T
 }
 type StoreName = 'keyring' | 'device' | 'vaults' | 'items' | 'versions' | 'meta' | 'files'
 let opening: Promise<IDBDatabase> | null = null
@@ -121,18 +132,25 @@ async function read<T>(name: StoreName, ask: (store: IDBObjectStore) => IDBReque
   const db = await database()
   return await answer(ask(db.transaction(name, 'readonly').objectStore(name)))
 }
-async function changed(name: StoreName, run: (store: IDBObjectStore) => void): Promise<void> {
+async function together(names: StoreName[], run: (store: (name: StoreName) => IDBObjectStore) => void): Promise<void> {
   const db = await database()
-  const writing = db.transaction(name, 'readwrite')
+  const writing = db.transaction(names, 'readwrite')
   const done = finished(writing)
-  run(writing.objectStore(name))
+  try {
+    run((name) => writing.objectStore(name))
+  } catch (error) {
+    writing.abort()
+    await done.catch(() => undefined)
+    throw error
+  }
   await done
 }
-async function put(name: StoreName, value: unknown, key?: IDBValidKey): Promise<void> {
-  await changed(name, (store) => {
-    if (value === null && key !== undefined) store.delete(key)
-    else store.put(value, key)
-  })
+function changed(name: StoreName, run: (store: IDBObjectStore) => void): Promise<void> {
+  return together([name], (store) => run(store(name)))
+}
+function put(store: IDBObjectStore, value: unknown, key: string): void {
+  if (value === null) store.delete(key)
+  else store.put(value, key)
 }
 function versionsOf(vault: string, id: string): IDBKeyRange {
   return IDBKeyRange.bound([vault, id, -Infinity], [vault, id, Infinity])
@@ -152,14 +170,11 @@ export async function readKeyring(): Promise<KeyringRow | null> {
   if (keyring === null || typeof row.rev !== 'number') return null
   return { keyring, rev: row.rev, pending: row.pending === true }
 }
-export async function writeKeyring(row: KeyringRow): Promise<void> {
-  await put('keyring', row, THIS)
-}
 export async function readDevice(): Promise<DeviceRow | null> {
   return deviceRowIn(await read('device', (store) => store.get(THIS)))
 }
 export async function writeDevice(row: DeviceRow | null): Promise<void> {
-  await put('device', row, THIS)
+  await changed('device', (store) => put(store, row, THIS))
 }
 function deviceRowIn(row: unknown): DeviceRow | null {
   if (!isRecord(row)) return null
@@ -205,8 +220,11 @@ export async function readVersions(vault: string, id: string): Promise<VersionRo
 export async function readMeta(key: string): Promise<unknown> {
   return await read('meta', (store) => store.get(key))
 }
-export async function writeMeta(key: string, value: unknown): Promise<void> {
-  await put('meta', value, key)
+export async function changeMeta(key: string, make: (now: unknown) => unknown): Promise<void> {
+  await changed('meta', (store) => {
+    const reading = store.get(key)
+    reading.onsuccess = () => put(store, make(reading.result), key)
+  })
 }
 function partsOf(item: string, file?: string): IDBKeyRange {
   return file === undefined
@@ -221,9 +239,6 @@ export async function writeFileParts(rows: readonly FilePartRow[]): Promise<void
     for (const row of rows) store.put(row)
   })
 }
-export async function dropFileParts(item: string, file?: string): Promise<void> {
-  await changed('files', (store) => store.delete(partsOf(item, file)))
-}
 function prune(store: IDBObjectStore, ref: ItemRef): void {
   const keys = store.getAllKeys(versionsOf(ref.vault, ref.id))
   keys.onsuccess = () => {
@@ -231,20 +246,41 @@ function prune(store: IDBObjectStore, ref: ItemRef): void {
     for (const key of keys.result.slice(0, Math.max(0, extra))) store.delete(key)
   }
 }
-export async function write(change: Change): Promise<void> {
-  const db = await database()
-  const writing = db.transaction(['vaults', 'items', 'versions'], 'readwrite')
-  const done = finished(writing)
-  const vaults = writing.objectStore('vaults')
-  const items = writing.objectStore('items')
-  const versions = writing.objectStore('versions')
-  for (const row of change.vaults ?? []) vaults.put(row)
-  for (const row of change.items ?? []) items.put(row)
-  for (const ref of change.dropVersions ?? []) versions.delete(versionsOf(ref.vault, ref.id))
-  for (const row of change.versions ?? []) versions.put(row)
-  const touched = new Map((change.versions ?? []).map((row) => [refOf(row), row]))
-  for (const ref of touched.values()) prune(versions, ref)
-  await done
+function write({ keyring, versions = [], ...change }: Change): Promise<void> {
+  return together(['keyring', 'vaults', 'items', 'versions', 'files', 'meta'], (store) => {
+    if (keyring) put(store('keyring'), keyring, THIS)
+    for (const row of change.vaults ?? []) store('vaults').put(row)
+    for (const row of change.items ?? []) store('items').put(row)
+    for (const ref of change.dropVersions ?? []) store('versions').delete(versionsOf(ref.vault, ref.id))
+    for (const row of versions) store('versions').put(row)
+    const touched = new Map(versions.map((row) => [refOf(row), row]))
+    for (const ref of touched.values()) prune(store('versions'), ref)
+    for (const { item, file } of change.dropFiles ?? []) store('files').delete(partsOf(item, file))
+    for (const row of change.files ?? []) store('files').put(row)
+    for (const [key, value] of change.meta ?? []) put(store('meta'), value, key)
+  })
+}
+function isEmpty(change: Change): boolean {
+  return Object.values(change).every((one) => Array.isArray(one) && one.length === 0)
+}
+const others = typeof BroadcastChannel === 'function' ? new BroadcastChannel(TURN) : null
+export function onWrittenElsewhere(run: () => void): void {
+  others?.addEventListener('message', run)
+}
+export async function inPassTurn<T extends { change?: Change }>(run: () => Promise<T>): Promise<T> {
+  return await inTurn(
+    () => TURN,
+    async (turn) => {
+      const done = await run()
+      const { change = {} } = done
+      if (!isEmpty(change)) {
+        await turn.write(() => write(change))
+        others?.postMessage(null)
+      }
+      return done
+    },
+    PATIENCE,
+  )
 }
 async function closeLocal(): Promise<void> {
   const was = opening

@@ -16,5 +16,5 @@ export async function aliasStats(content: Alias): Promise<AliasStats | null> {
 export async function switchedAlias(id: string, content: Alias, on: boolean): Promise<void> {
   const client = await clientFor(content)
   const enabled = client ? await client.setEnabled(content.remoteId, on) : on
-  await pass.update(id, { ...content, enabled })
+  await pass.update(id, (now) => ({ ...now, enabled }))
 }

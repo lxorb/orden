@@ -1,27 +1,15 @@
-import { newKey } from '@orden/pass/crypto'
 import { newEnvelope } from '@orden/pass/envelope'
 import type { KdfParams } from '@orden/pass/kdf'
 import { newKeyring, openWithPassword, withSigner } from '@orden/pass/keys'
 import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
 import { refOf, type Change, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
-import {
-  emptyHeld,
-  envelopeOf,
-  type Held,
-  newId,
-  openAll,
-  type Put,
-  sealPuts,
-  tombstoneOf,
-  vaultOf,
-  withMade,
-} from './rows'
-import { shownAfter, type Shown } from './shown'
+import type { Held, Put } from './rows'
+import { envelopeOf, heldItem, heldWith, newId, nothingHeld, openedAll, sealPuts, tombstoneOf } from './rows'
 import type { PassApi } from './sync'
 import type { SyncWorld } from './sync-world'
 import type { DeviceRows } from './synced'
 import type { TrustProblem } from './trust-problem'
-import { madeVaultRow } from './vault-made'
+import { newVaultRow } from './vault-made'
 
 class MemoryRows implements DeviceRows {
   keyringRow: KeyringRow | null = null
@@ -31,10 +19,6 @@ class MemoryRows implements DeviceRows {
   readonly meta = new Map<string, unknown>()
   keyring(): Promise<KeyringRow | null> {
     return Promise.resolve(structuredClone(this.keyringRow))
-  }
-  writeKeyring(row: KeyringRow): Promise<void> {
-    this.keyringRow = structuredClone(row)
-    return Promise.resolve()
   }
   vaults(): Promise<VaultRow[]> {
     return Promise.resolve([...this.vaultRows.values()].map((one) => ({ ...one })))
@@ -54,7 +38,9 @@ class MemoryRows implements DeviceRows {
         .reverse(),
     )
   }
-  write(change: Change): Promise<void> {
+  write(change: Change): void {
+    if (change.keyring) this.keyringRow = structuredClone(change.keyring)
+    for (const [key, value] of change.meta ?? []) this.keep(key, value)
     for (const row of change.vaults ?? []) this.vaultRows.set(row.id, { ...row })
     for (const row of change.items ?? []) this.itemRows.set(refOf(row), { ...row })
     for (const ref of change.dropVersions ?? []) {
@@ -70,26 +56,31 @@ class MemoryRows implements DeviceRows {
       if (same >= 0) this.versionRows.splice(same, 1, { ...row })
       else this.versionRows.push({ ...row })
     }
-    return Promise.resolve()
   }
   read(key: string): Promise<unknown> {
     return Promise.resolve(structuredClone(this.meta.get(key) ?? null))
   }
-  keep(key: string, value: unknown): Promise<void> {
+  private keep(key: string, value: unknown): void {
     if (value === null) this.meta.delete(key)
     else this.meta.set(key, structuredClone(value))
+  }
+  change(key: string, make: (now: unknown) => unknown): Promise<void> {
+    this.keep(key, make(structuredClone(this.meta.get(key))))
     return Promise.resolve()
   }
 }
 export class TestDevice {
   readonly rows = new MemoryRows()
   held: Held | null = null
-  vaults: Vault[] = []
-  items: Item[] = []
-  conflict = false
   readonly problems: TrustProblem[] = []
   private queue: Promise<unknown> = Promise.resolve()
   constructor(private readonly kdf: KdfParams) {}
+  get vaults(): Vault[] {
+    return [...(this.held?.vaults.values() ?? [])].map((one) => one.vault)
+  }
+  get items(): Item[] {
+    return [...(this.held?.items.values() ?? [])].map((one) => one.item)
+  }
   world(api: PassApi, account: string, email: string): SyncWorld {
     return {
       api,
@@ -97,19 +88,13 @@ export class TestDevice {
       account,
       email,
       exclusive: (run) => {
-        const next = this.queue.then(() => run(this.held))
+        const next = this.queue.then(async () => {
+          const { change = {}, answer } = await run(this.held)
+          await this.write(change)
+          return answer
+        })
         this.queue = next.catch(() => undefined)
         return next
-      },
-      shown: (update: Shown) => {
-        if (!this.held) return
-        const next = shownAfter(this.vaults, this.items, update)
-        this.vaults = next.vaults
-        this.items = next.items
-      },
-      tookKeyring: () => undefined,
-      conflicted: (on) => {
-        this.conflict = on
       },
       invited: () => undefined,
       distrusted: (problem) => {
@@ -119,39 +104,22 @@ export class TestDevice {
   }
   async setup(password: string, name = 'Personal'): Promise<string> {
     const made = await newKeyring(password, this.kdf)
-    await this.rows.writeKeyring({ keyring: made.keyring, rev: 1, pending: true })
-    this.held = emptyHeld(made.opened)
+    this.held = nothingHeld(made.opened)
+    await this.write({ keyring: { keyring: made.keyring, rev: 1, pending: true } })
     return await this.makeVault(name)
   }
   async makeVault(name: string): Promise<string> {
-    const held = this.mustHold()
-    const id = newId()
-    const key = newKey()
-    const meta = {
-      v: 1 as const,
-      name,
-      description: '',
-      color: 'purple' as const,
-      icon: 'home' as const,
-      folders: [],
-      hidePasswordsFromViewers: false,
-    }
-    const row: VaultRow = await madeVaultRow(held.opened, id, key, meta)
-    await this.rows.write({ vaults: [row] })
-    held.vaults.set(id, { key, row })
-    this.vaults = [...this.vaults, vaultOf(row, meta)]
-    return id
+    const row = await newVaultRow(this.mustHold().opened, { name })
+    await this.write({ vaults: [row] })
+    return row.id
   }
   async unlock(password: string): Promise<boolean> {
-    const keyring = this.rows.keyringRow?.keyring
-    if (!keyring) return false
+    const was = this.rows.keyringRow
+    if (!was) return false
     try {
-      const signing = await withSigner(keyring, await openWithPassword(keyring, password))
-      if (signing.keyring !== keyring && this.rows.keyringRow) {
-        const was = this.rows.keyringRow
-        await this.rows.writeKeyring({ keyring: signing.keyring, rev: was.rev, pending: true })
-      }
-      Object.assign(this, await openAll(this.rows, signing.opened))
+      const { keyring, opened } = await withSigner(was.keyring, await openWithPassword(was.keyring, password))
+      if (keyring !== was.keyring) await this.write({ keyring: { keyring, rev: was.rev, pending: true } })
+      this.held = await openedAll(this.rows, opened)
       return true
     } catch {
       return false
@@ -159,8 +127,6 @@ export class TestDevice {
   }
   lock(): void {
     this.held = null
-    this.vaults = []
-    this.items = []
   }
   async create(vault: string, content: Content): Promise<string> {
     const id = newId()
@@ -172,20 +138,14 @@ export class TestDevice {
     await this.put({ vault: item.vault, id, envelope: next(envelopeOf(item)) })
   }
   async remove(id: string): Promise<void> {
-    const held = this.mustHold()
-    const one = held.items.get(id)
-    if (!one) throw new Error('no such item')
-    await this.rows.write({ items: [tombstoneOf(one.row, Date.now())], dropVersions: [one.row] })
-    held.items.delete(id)
-    this.items = this.items.filter((item) => item.id !== id)
+    const { row } = heldItem(this.mustHold(), id)
+    await this.write({ items: [tombstoneOf(row, Date.now())], dropVersions: [row] })
   }
   async move(id: string, vault: string): Promise<void> {
     await this.put({ vault, id, envelope: envelopeOf(this.item(id)) })
   }
   item(id: string): Item {
-    const item = this.items.find((one) => one.id === id)
-    if (!item) throw new Error('no such item')
-    return item
+    return heldItem(this.mustHold(), id).item
   }
   vaultNamed(name: string): Vault {
     const vault = this.vaults.find((one) => one.name === name)
@@ -200,10 +160,10 @@ export class TestDevice {
     return this.held
   }
   private async put(put: Put): Promise<void> {
-    const held = this.mustHold()
-    const sealed = await sealPuts(this.rows, held, [put], this.items)
-    await this.rows.write(sealed.change)
-    for (const one of sealed.held) held.items.set(one.row.id, one)
-    this.items = withMade(this.items, sealed.made)
+    await this.write((await sealPuts(this.rows, this.mustHold(), [put])).change)
+  }
+  private async write(change: Change): Promise<void> {
+    this.rows.write(change)
+    this.held &&= await heldWith(this.held, change)
   }
 }

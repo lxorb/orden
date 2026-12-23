@@ -4,42 +4,76 @@ import type { Lock } from './protection.svelte'
 const MINUTE = 60_000
 const RELOCK_MINUTES = 5
 const keyOf = (lock: Pick<Lock, 'root' | 'key'>) => `${lock.root}\u0000${lock.key}`
+const SEEN_EVERY = 20_000
+const LOCKED = 'locked'
 export class Relock {
-  private timer: ReturnType<typeof setTimeout> | null = null
-  private left: number | null = null
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private open = false
+  private here = true
+  private seenAt = 0
   private watching = false
+  private readonly others: BroadcastChannel | null
   constructor(
+    name: string,
     private readonly minutes: () => number,
-    private readonly lock: () => void,
-  ) {}
-  away(): void {
-    this.back()
-    this.left = Date.now()
+    private readonly shut: () => void,
+  ) {
+    this.others = typeof BroadcastChannel === 'function' ? new BroadcastChannel(name) : null
+    this.others?.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+      if (!this.open) return
+      if (data === LOCKED) this.close()
+      else if (typeof data === 'number') this.saw(data)
+    })
+  }
+  opened(): void {
+    this.watch()
+    this.open = true
+    this.seen()
+  }
+  lock(): void {
+    if (this.open) this.others?.postMessage(LOCKED)
+    this.close()
+  }
+  moved(here: boolean): void {
+    const was = this.here
+    this.here = here
+    this.look(was || here)
+  }
+  private close(): void {
+    this.open = false
+    clearTimeout(this.timer)
+    this.shut()
+  }
+  private look(here: boolean): void {
+    if (!this.open) return
+    if (this.left() <= 0) this.lock()
+    else if (here) this.seen()
+    else this.wait()
+  }
+  private left(): number {
     const minutes = this.minutes()
-    if (minutes > 0) this.timer = setTimeout(() => this.lock(), minutes * MINUTE)
+    return minutes > 0 ? this.seenAt + minutes * MINUTE - Date.now() : Number.POSITIVE_INFINITY
   }
-  back(): void {
-    const minutes = this.minutes()
-    const late = this.left !== null && minutes > 0 && Date.now() - this.left >= minutes * MINUTE
-    this.settle()
-    if (late) this.lock()
+  private seen(): void {
+    const at = Date.now()
+    this.others?.postMessage(at)
+    this.saw(at)
   }
-  settle(): void {
-    if (this.timer !== null) clearTimeout(this.timer)
-    this.timer = null
-    this.left = null
+  private saw(at: number): void {
+    this.seenAt = at
+    this.wait()
   }
-  rearm(): void {
-    if (this.left === null) return
-    this.settle()
-    this.away()
+  private wait(): void {
+    clearTimeout(this.timer)
+    const wait = Math.min(this.left(), this.here ? SEEN_EVERY : Number.POSITIVE_INFINITY)
+    if (Number.isFinite(wait)) this.timer = setTimeout(() => this.look(this.here), wait)
   }
   watch(): void {
     if (this.watching || typeof document === 'undefined') return
     this.watching = true
-    const seen = (here: boolean) => (here ? this.back() : this.away())
-    document.addEventListener('visibilitychange', () => seen(document.visibilityState !== 'hidden'))
+    const seen = (here: boolean) => this.moved(here)
     if (!isDesktop) {
+      document.addEventListener('visibilitychange', () => seen(document.visibilityState !== 'hidden'))
       window.addEventListener('blur', () => seen(false))
       window.addEventListener('focus', () => seen(true))
       return
@@ -82,8 +116,9 @@ class Unlocks {
     this.revision++
   }
   private readonly relock = new Relock(
+    'orden:protect-lock',
     () => RELOCK_MINUTES,
-    () => this.lockAll(),
+    () => this.shutAll(),
   )
   private provenUntil = 0
   private watching = false
@@ -101,6 +136,7 @@ class Unlocks {
     this.open = new Set([...this.open, ...locks.map(keyOf)])
     this.provenUntil = Date.now() + RELOCK_MINUTES * MINUTE
     this.watch()
+    this.relock.opened()
   }
   stillProven(locks: readonly Lock[]): boolean {
     if (Date.now() >= this.provenUntil || !locks.length) return false
@@ -116,7 +152,9 @@ class Unlocks {
     }
   }
   lockAll(): void {
-    this.relock.settle()
+    this.relock.lock()
+  }
+  private shutAll(): void {
     this.provenUntil = 0
     if (!this.open.size) return
     this.open = new Set()
@@ -150,7 +188,6 @@ class Unlocks {
     void import('../../accounts/src/api')
       .then(({ account }) => account.forgetWithSession(() => this.lockAll()))
       .catch(() => undefined)
-    this.relock.watch()
   }
 }
 export const unlocks = new Unlocks()

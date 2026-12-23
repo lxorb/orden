@@ -109,9 +109,7 @@
     if (now.kind !== 'custom') return
     const id = item.id
     iconChoice.pass(now.mark ?? null, (mark) => {
-      const latest = pass.items.find((one) => one.id === id)?.content
-      if (latest?.kind !== 'custom') return
-      void pass.update(id, { ...latest, mark: mark ?? undefined })
+      void pass.update(id, (now) => ({ ...now, mark: mark ?? undefined }))
     })
   }
   function entries(from: Element): MenuEntry[] {

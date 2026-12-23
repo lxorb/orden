@@ -5,7 +5,12 @@ import type { SyncWorld } from './sync-world'
 vi.mock('../../accounts/src/account.svelte', async () => ({
   account: (await import('../../accounts/test/fakes')).accountDouble(),
 }))
-const server = vi.hoisted(() => ({ held: null as Promise<void> | null, invites: [] as unknown[], lock: vi.fn() }))
+const server = vi.hoisted(() => ({
+  held: null as Promise<void> | null,
+  invites: [] as unknown[],
+  outcome: 'synced',
+  lock: vi.fn(),
+}))
 vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
 vi.mock('../../gates/src/api', () => ({ passOn: () => true }))
 vi.mock('../../sync-client/src/hub.svelte', () => ({ hub: { device: 'device' } }))
@@ -26,8 +31,7 @@ vi.mock('./exchange', () => ({
   syncOnce: async (world: SyncWorld) => {
     await server.held
     world.invited(server.invites as never)
-    world.conflicted(true)
-    return 'synced'
+    return server.outcome
   },
 }))
 const { passSync } = await import('./syncing.svelte')
@@ -40,6 +44,7 @@ function hold(): () => void {
 }
 beforeEach(() => {
   server.held = null
+  server.outcome = 'synced'
   server.invites = [{ vault: 'v1' }]
   account.signInAs('a')
   passSync.signedOut()
@@ -60,6 +65,7 @@ describe('the passwords synced for an account', () => {
   })
   test('never show the next account what the last one’s sync came back with', async () => {
     const free = hold()
+    server.outcome = 'conflict'
     const syncing = passSync.refresh()
     account.signInAs('b')
     passSync.signedOut()

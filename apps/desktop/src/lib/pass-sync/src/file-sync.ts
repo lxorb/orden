@@ -1,19 +1,16 @@
-import type { ItemRow as WireItem } from '@orden/pass/wire'
 import type { SignIn } from '../../accounts/src/api'
-import { FileRefused, type FileApi } from './file-api'
-import { droppedWaiting, settledWaiting, waitingFiles, type FileWaiting } from './file-queue'
-import type { FilePartRow } from './local'
+import { fileApi, FileRefused, type FileApi } from './file-api'
+import { settledWaiting, waitingFiles, type FileWaiting } from './file-queue'
+import { readFileParts, type FilePartRow } from './local'
 import type { SyncWorld } from './sync-world'
 
 export interface WorldFiles {
   api: FileApi
   parts(item: string, file: string): Promise<FilePartRow[]>
-  drop(item: string): Promise<void>
 }
 export type FilesSent = 'sent' | 'again' | 'stuck'
-export async function worldFiles(base: string, me: SignIn): Promise<WorldFiles> {
-  const [{ fileApi }, { dropFileParts, readFileParts }] = await Promise.all([import('./file-api'), import('./local')])
-  return { api: fileApi(base, me), parts: readFileParts, drop: (item) => dropFileParts(item) }
+export function worldFiles(base: string, me: SignIn): WorldFiles {
+  return { api: fileApi(base, me), parts: readFileParts }
 }
 const LATER = new Set([404, 409])
 const NEVER = new Set([400, 403, 413])
@@ -31,6 +28,12 @@ async function sentOne(world: SyncWorld, files: WorldFiles, one: FileWaiting): P
   }
   return 'sent'
 }
+async function settled(world: SyncWorld, one: FileWaiting): Promise<void> {
+  await world.exclusive(async () => ({
+    change: { meta: [await settledWaiting(world.rows, one)] },
+    answer: undefined,
+  }))
+}
 export async function pushedFiles(world: SyncWorld): Promise<FilesSent> {
   const files = await world.files?.()
   if (!files) return 'sent'
@@ -38,23 +41,13 @@ export async function pushedFiles(world: SyncWorld): Promise<FilesSent> {
   for (const one of await waitingFiles(world.rows)) {
     try {
       await sentOne(world, files, one)
-      await world.exclusive(() => settledWaiting(world.rows, one))
+      await settled(world, one)
     } catch (error) {
       if (error instanceof TypeError) all = 'stuck'
       else if (!(error instanceof FileRefused)) throw error
-      else if (error.told && NEVER.has(error.status)) {
-        await world.exclusive(() => settledWaiting(world.rows, one))
-      } else all = LATER.has(error.status) && all === 'sent' ? 'again' : 'stuck'
+      else if (error.told && NEVER.has(error.status)) await settled(world, one)
+      else all = LATER.has(error.status) && all === 'sent' ? 'again' : 'stuck'
     }
   }
   return all
-}
-export async function forgottenFiles(world: SyncWorld, rows: readonly WireItem[]): Promise<void> {
-  const gone = rows.filter((one) => one.deleted).map((one) => one.id)
-  const files = gone.length ? await world.files?.() : undefined
-  if (!files) return
-  const live = new Set((await world.rows.items()).filter((one) => !one.deleted).map((one) => one.id))
-  const forgotten = [...new Set(gone)].filter((id) => !live.has(id))
-  for (const id of forgotten) await files.drop(id)
-  if (forgotten.length) await droppedWaiting(world.rows, forgotten)
 }

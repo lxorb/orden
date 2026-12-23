@@ -1,16 +1,20 @@
 import 'fake-indexeddb/auto'
+import { newKey } from '@orden/pass/crypto'
 import { blank } from '@orden/pass/envelope'
-import { newKeyring } from '@orden/pass/keys'
+import { newKeyring, sealVault, wrapVaultKey } from '@orden/pass/keys'
+import { keyProofOf } from '@orden/pass/trust'
+import type { VaultRow } from '@orden/pass/wire'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
 import '../test/fake-device'
 import { deviceRows } from './device-rows'
-import { forgetLocal, readItems, readKeyring } from './local'
-import { nothingShown } from './shown'
+import { forgetLocal, inPassTurn, readItems, readKeyring, type Meta } from './local'
+import { appliedChanges } from './pull'
 import { configurePass, PassStore } from './store.svelte'
-import { accountKeyringOf, cursorOf, keepAccountKeyring, keepCursor } from './synced'
+import { accountKeyringMeta, accountKeyringOf, cursorMeta, cursorOf } from './synced'
 
 const FAST = { m: 64, t: 1, p: 1 }
+const NOTHING_NEW = { seq: 9, more: false, keyring: null, vaults: [], items: [], invites: [] }
 const MINE = 'the password on this device'
 const ACCOUNT = 'the password of the account'
 configurePass({ kdf: FAST, pinKdf: FAST })
@@ -19,6 +23,9 @@ async function opened(): Promise<PassStore> {
   await store.start()
   await store.setup(MINE)
   return store
+}
+async function kept(...meta: Meta[]): Promise<void> {
+  await inPassTurn(() => Promise.resolve({ change: { meta } }))
 }
 beforeEach(async () => {
   await forgetLocal()
@@ -31,36 +38,39 @@ describe('the store under sync', () => {
     store.onLocalChange(heard)
     await store.create(store.vaults[0]?.id ?? '', { ...blank('login'), title: 'Bank' })
     await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
-    await store.exclusive(() => Promise.resolve())
+    await store.exclusive(() => Promise.resolve({ answer: null }))
     await Promise.resolve()
     expect(heard).toHaveBeenCalledTimes(1)
   })
   test('lends its keys to sync only while open', async () => {
     const store = await opened()
-    expect(await store.exclusive((held) => Promise.resolve(held !== null))).toBe(true)
+    expect(await store.exclusive((held) => Promise.resolve({ answer: held !== null }))).toBe(true)
     store.lock()
-    expect(await store.exclusive((held) => Promise.resolve(held !== null))).toBe(false)
+    expect(await store.exclusive((held) => Promise.resolve({ answer: held !== null }))).toBe(false)
   })
-  test('shows what sync opened, and nothing while locked', async () => {
+  test('shows what sync wrote, and nothing while locked', async () => {
     const store = await opened()
     const item = await store.create(store.vaults[0]?.id ?? '', { ...blank('login'), title: 'A' })
-    store.shown({
-      ...nothingShown(),
-      items: [{ ...item, content: { ...item.content, title: 'B' } }],
-    })
-    expect(store.items.map((one) => one.content.title)).toEqual(['B'])
-    store.shown({ ...nothingShown(), goneItems: [{ vault: item.vault, id: item.id }] })
+    const [row] = await readItems()
+    if (!row) throw new Error('nothing was kept')
+    const wrote = (deleted: boolean) =>
+      store.exclusive(() => Promise.resolve({ change: { items: [{ ...row, deleted }] }, answer: null }))
+    await wrote(true)
     expect(store.items).toEqual([])
+    await wrote(false)
+    expect(store.items).toEqual([item])
     store.lock()
-    store.shown({ ...nothingShown(), items: [item] })
+    await wrote(false)
     expect(store.items).toEqual([])
   })
   test('a keyring taken from the account makes a new device ask for the password', async () => {
     const store = new PassStore()
     await store.start()
     expect(store.state).toBe('new')
-    const made = await newKeyring(ACCOUNT, FAST)
-    store.tookKeyring({ keyring: made.keyring, rev: 1, pending: false })
+    const { keyring } = await newKeyring(ACCOUNT, FAST)
+    await store.exclusive(() =>
+      Promise.resolve({ change: { keyring: { keyring, rev: 1, pending: false } }, answer: null }),
+    )
     expect(store.state).toBe('locked')
   })
   test('folds this device’s Pass into the account’s with the account’s password', async () => {
@@ -73,8 +83,7 @@ describe('the store under sync', () => {
     await store.setHibpKey('hibp-key')
     await store.useLock('device')
     const account = await newKeyring(ACCOUNT, FAST)
-    await keepAccountKeyring(deviceRows, { keyring: account.keyring, rev: 3 })
-    await keepCursor(deviceRows, { account: 'ada', seq: 0 })
+    await kept(accountKeyringMeta({ keyring: account.keyring, rev: 3 }), cursorMeta({ account: 'ada', seq: 0 }))
     store.conflict = true
     expect(await store.adoptAccountPass('wrong')).toBe(false)
     expect(store.conflict).toBe(true)
@@ -100,8 +109,62 @@ describe('the store under sync', () => {
     await store.create(store.vaults[0]?.id ?? '', { ...blank('login'), title: 'Mail' })
     store.lock()
     const account = await newKeyring(MINE, FAST)
-    await keepAccountKeyring(deviceRows, { keyring: account.keyring, rev: 1 })
+    await kept(accountKeyringMeta({ keyring: account.keyring, rev: 1 }))
     expect(await store.adoptAccountPass(MINE)).toBe(true)
     expect(store.items.map((one) => one.content.title)).toEqual(['Mail'])
+  })
+  test('folds everything in on the next try when the device could not write the first time', async () => {
+    const store = await opened()
+    await store.create(store.vaults[0]?.id ?? '', { ...blank('login'), title: 'Mail' })
+    const account = await newKeyring(ACCOUNT, FAST)
+    await kept(accountKeyringMeta({ keyring: account.keyring, rev: 1 }))
+    const real = Reflect.get(IDBObjectStore.prototype, 'put')
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...row) {
+      if (this.name === 'keyring') throw new DOMException('full', 'QuotaExceededError')
+      return real.apply(this, row)
+    })
+    await expect(store.adoptAccountPass(ACCOUNT)).rejects.toThrow('full')
+    full.mockRestore()
+    expect(await store.adoptAccountPass(ACCOUNT)).toBe(true)
+    expect(store.items.map((one) => one.content.title)).toEqual(['Mail'])
+  })
+  test('keeps what another window wrote last when it takes a renewed vault key', async () => {
+    const ahead = await opened()
+    const vault = ahead.vaults[0]
+    if (!vault) throw new Error('no vault')
+    const { id } = await ahead.create(vault.id, { ...blank('login'), title: 'old' })
+    const behind = new PassStore()
+    await behind.start()
+    await behind.unlock({ password: MINE })
+    await ahead.update(id, (now) => ({ ...now, title: 'new' }))
+    await behind.exclusive(async (held) => {
+      const box = held?.vaults.get(vault.id)
+      const signer = held?.opened.signer
+      if (!box || !signer) throw new Error('not open')
+      const key = newKey()
+      const renewed: VaultRow = {
+        id: vault.id,
+        rev: 2,
+        keyVersion: 2,
+        role: 'owner',
+        owner: true,
+        members: 1,
+        deleted: false,
+        handovers: [],
+        meta: await sealVault(key, vault.id, { ...vault, v: 1 }),
+        key: await wrapVaultKey(key, held.opened.pair.pub, vault.id),
+        proof: await keyProofOf(signer, vault.id, 2, key, null),
+        accepted: box.row.accepted ?? null,
+      }
+      const world = { rows: deviceRows, account: 'ada' }
+      return await appliedChanges(
+        world as Parameters<typeof appliedChanges>[0],
+        held,
+        { ...NOTHING_NEW, vaults: [renewed] },
+        [],
+      )
+    })
+    await behind.update(id, (now) => ({ ...now, note: 'x' }))
+    expect(behind.items.map((one) => one.content)).toMatchObject([{ title: 'new', note: 'x' }])
   })
 })

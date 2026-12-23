@@ -1,23 +1,30 @@
+import type { Changes, ItemRow as WireItem } from '@orden/pass/wire'
+import { inTurn } from '../../platform/src/api'
 import type { SyncWorld } from './sync-world'
-import { appliedChanges, appliedItems } from './pull'
+import { appliedChanges, type Pulled } from './pull'
 import { pushed } from './push'
 import { NoPass } from './sync'
-import { cursorOf, keepCursor } from './synced'
+import { cursorOf } from './synced'
 
 export type Outcome = 'synced' | 'old-server' | 'conflict' | 'other-account'
 const ROUNDS = 3
-type Pass = 'pulled' | 'conflict' | 'deferred'
-async function pulledAll(world: SyncWorld, from: number): Promise<Pass> {
+const PATIENCE = 60 * 60_000
+async function insideNew(world: SyncWorld, changes: Changes): Promise<WireItem[]> {
+  const known = new Set((await world.rows.vaults()).filter((one) => !one.deleted).map((one) => one.id))
+  const items: WireItem[] = []
+  for (const row of changes.vaults) {
+    if (!row.deleted && row.key !== null && !known.has(row.id)) items.push(...(await world.api.allVaultItems(row.id)))
+  }
+  return items
+}
+async function pulledAll(world: SyncWorld, from: number): Promise<Pulled> {
   let since = from
   for (;;) {
     const changes = await world.api.changes(since)
-    const applied = await world.exclusive((held) => appliedChanges(world, held, changes, since))
-    if (applied.pulled !== 'pulled') return applied.pulled
-    for (const vault of applied.fresh) {
-      const items = await world.api.allVaultItems(vault)
-      await world.exclusive((held) => appliedItems(world, held, items))
-    }
-    await keepCursor(world.rows, { account: world.account, seq: changes.seq })
+    const inside = since > 0 ? await insideNew(world, changes) : []
+    const pulled = await world.exclusive((held) => appliedChanges(world, held, changes, inside))
+    if (pulled !== 'pulled') return pulled
+    world.invited(changes.invites)
     since = changes.seq
     if (!changes.more) return 'pulled'
   }
@@ -37,7 +44,11 @@ async function exchanged(world: SyncWorld): Promise<Outcome> {
 }
 export async function syncOnce(world: SyncWorld): Promise<Outcome> {
   try {
-    return await exchanged(world)
+    return await inTurn(
+      () => 'orden:pass-sync',
+      (turn) => exchanged({ ...world, exclusive: (run) => turn.write(() => world.exclusive(run)) }),
+      PATIENCE,
+    )
   } catch (error) {
     if (error instanceof NoPass) return 'old-server'
     throw error

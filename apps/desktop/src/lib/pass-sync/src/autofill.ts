@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { blank } from '@orden/pass/envelope'
 import { DEFAULT_RANDOM, randomPassword } from '@orden/pass/generate'
@@ -146,7 +147,7 @@ export class Autofill {
     if (pending.update !== null) {
       const item = this.store.items.find((one) => one.id === pending.update)
       if (!item || !isLoginItem(item)) return
-      await this.store.update(item.id, { ...item.content, password: pending.password })
+      await this.store.update(item.id, (now) => ({ ...now, password: pending.password }))
       return
     }
     const vault = this.vaultForSaving()
@@ -420,7 +421,7 @@ export class Autofill {
       this.ended(tab, flow)
       return
     }
-    void this.store.used(item.id)
+    unawaited(this.store.used(item.id))
     this.schedule(tab, SIGNING_SHOWN, () => passBubbles.clear(tab, 'signing'))
   }
 }

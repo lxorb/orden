@@ -18,7 +18,7 @@ interface Part {
 }
 interface Rows {
   read(key: string): Promise<unknown>
-  keep(key: string, value: unknown): Promise<void>
+  write(change: object): void
 }
 interface Device {
   rows: Rows
@@ -45,8 +45,8 @@ interface Kit {
   fetchCall(fetcher: (request: Request) => Promise<Response>, base: string, token: string): unknown
   syncOnce(world: unknown): Promise<string>
   fileApi(base: string, me: Asker, fetcher: (input: string, init: RequestInit) => Promise<Response>): FileApi
-  queuedUpload(rows: Rows, item: string, file: string, parts: number): Promise<void>
-  queuedRemoval(rows: Rows, vault: string, item: string, file: string): Promise<void>
+  queuedUpload(rows: Rows, item: string, file: string, parts: number): Promise<unknown>
+  forgottenAttachment(rows: Rows, vault: string, item: string, file: string): Promise<object>
   waitingFiles(rows: Rows): Promise<unknown[]>
   sealFile(
     key: Uint8Array<ArrayBuffer>,
@@ -113,7 +113,6 @@ function synced(device: Device, kept: Kept): Promise<string> {
       Promise.resolve({
         api: k.fileApi(BASE, me, fetched),
         parts: (item: string, file: string) => kept.of(item, file),
-        drop: () => Promise.resolve(),
       }),
   }
   return k.syncOnce(world)
@@ -125,7 +124,7 @@ async function attached(device: Device, kept: Kept, id: string, bytes: Uint8Arra
   const sealed = await k.sealFile(key, id, file, bytes)
   const parts = sealed.parts.length
   kept.parts.push(...sealed.parts.map((one, part) => ({ item: id, file, part, parts, bytes: one })))
-  await k.queuedUpload(device.rows, id, file, parts)
+  device.rows.write({ meta: [await k.queuedUpload(device.rows, id, file, parts)] })
   const attachment = {
     id: file,
     name: 'scan.pdf',
@@ -185,7 +184,7 @@ describe('a file attached on one device', () => {
     const id = await a.create(personal, { ...blank('note'), title: 'Deed' })
     const attachment = await attached(a, kept, id, new Uint8Array([1, 2, 3]))
     await synced(a, kept)
-    await k.queuedRemoval(a.rows, personal, id, attachment.id)
+    a.rows.write(await k.forgottenAttachment(a.rows, personal, id, attachment.id))
     await a.change(id, (one) => ({ ...one, attachments: [] }))
     expect(await synced(a, kept)).toBe('synced')
     expect(objects()).toEqual([])

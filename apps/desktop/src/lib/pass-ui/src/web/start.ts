@@ -17,7 +17,7 @@ export function startPassWeb(): () => void {
   choices.restore()
   void account.restore()
   startPassSync()
-  const stopReloading = reloading.watch(() => pass.exclusive(() => Promise.resolve(true)))
+  const stopReloading = reloading.watch(() => pass.exclusive(() => Promise.resolve({ answer: true })))
   const stopHub = hub.start()
   return () => {
     stopReloading()

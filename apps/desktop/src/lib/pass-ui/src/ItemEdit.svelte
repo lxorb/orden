@@ -10,6 +10,7 @@
     type Editing,
     FIELD_ICONS,
     foldersInOrder,
+    mergedFields,
     newField,
     pass,
     type PassUi,
@@ -34,6 +35,7 @@
   let vault = $state('')
   let folder = $state<string | null>(null)
   let placed: Pick<Editing, 'vault' | 'folder'> = { vault: '', folder: null }
+  let written: Content = blank('note')
   let baseline = $state('')
   let saving = $state(false)
   let error = $state<string | null>(null)
@@ -47,7 +49,8 @@
     source = now
     untrack(() => {
       id = now.id
-      draft = structuredClone($state.snapshot(now.content))
+      written = $state.snapshot(now.content)
+      draft = structuredClone(written)
       vault = now.vault
       folder = now.folder
       placed = now
@@ -93,8 +96,12 @@
       if (id === null && content.kind === 'alias' && aliasAsk) content = await providedAlias(aliasAsk, content)
       const place = { vault, folder }
       if (id === null) placed = place
-      let item = id === null ? await pass.create(vault, content, folder) : await pass.update(id, content)
+      let item =
+        id === null
+          ? await pass.create(vault, content, folder)
+          : await pass.update(id, (now) => mergedFields(written, content, now))
       id = item.id
+      written = content
       if (placed.vault !== place.vault || placed.folder !== place.folder) {
         await pass.move([id], place.vault, place.folder)
         placed = place

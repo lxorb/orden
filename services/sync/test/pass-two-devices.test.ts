@@ -10,16 +10,13 @@ interface Rows {
   keyringRow: { keyring: { pub: string }; rev: number; pending: boolean } | null
   itemRows: Map<string, { vault: string; id: string; pending: boolean; deleted: boolean }>
   versionRows: { id: string; rev: number; key: string; body: string }[]
-  vaults(): Promise<unknown[]>
-  items(): Promise<unknown[]>
-  write(change: unknown): Promise<void>
-  writeKeyring(row: unknown): Promise<void>
+  write(change: unknown): void
 }
 interface Device {
   rows: Rows
+  held: { vaults: Map<string, { key: Uint8Array<ArrayBuffer> }> } | null
   items: Item[]
   vaults: Vault[]
-  conflict: boolean
   world(api: unknown, account: string, email: string): unknown
   setup(password: string, name?: string): Promise<string>
   makeVault(name: string): Promise<string>
@@ -38,15 +35,8 @@ interface Kit {
   PassApi: new (call: unknown, from?: () => string | null) => unknown
   fetchCall(fetcher: (request: Request) => Promise<Response>, base: string, token: string): unknown
   syncOnce(world: unknown): Promise<string>
-  adoptedChange(
-    before: { vaults: unknown[]; items: unknown[] },
-    items: Item[],
-    vaults: Vault[],
-    account: unknown,
-    name: string,
-  ): Promise<unknown>
+  adoptedChange(rows: Rows, held: unknown, account: object, opened: unknown, name: string): Promise<unknown>
   accountKeyringOf(rows: Rows): Promise<{ keyring: never; rev: number } | null>
-  keepAdopted(rows: Rows, rev: number): Promise<void>
   openWithPassword(keyring: never, password: string): Promise<unknown>
   openVersion(
     key: Uint8Array<ArrayBuffer>,
@@ -128,6 +118,17 @@ describe('Pass on two devices of one account', () => {
     expect(content(b, id)).toMatchObject({ title: 'Bank', password: 'hunter2' })
     expect(b.vaults.map((one) => one.name)).toEqual(['Personal'])
   })
+  test('syncs one window at a time', async () => {
+    const { a } = await twoDevices()
+    await a.create(a.vaultNamed('Personal').id, login('Mail'))
+    const asked: string[] = []
+    const as = (window: string) => (request: Request) => {
+      if (asked.at(-1) !== window) asked.push(window)
+      return worker(request)
+    }
+    expect(await Promise.all([synced(a, as('one')), synced(a, as('two'))])).toEqual(['synced', 'synced'])
+    expect(asked).toEqual(['one', 'two'])
+  })
   test('meets two edits of different fields in one item', async () => {
     const { a, b, id } = await twoDevices()
     await b.change(id, (one) => ({
@@ -180,9 +181,7 @@ describe('Pass on two devices of one account', () => {
     const kept = a.rows.versionRows.filter((one) => one.id === id)
     expect(kept).toHaveLength(1)
     const vault = a.vaultNamed('Personal')
-    const box = (a as unknown as { held: { vaults: Map<string, { key: Uint8Array<ArrayBuffer> }> } }).held.vaults.get(
-      vault.id,
-    )!
+    const box = a.held!.vaults.get(vault.id)!
     const opened = (await k.openVersion(box.key, vault.id, id, kept[0]!.rev, kept[0]!.key, kept[0]!.body)) as {
       envelope: { content: Login }
     }
@@ -243,15 +242,11 @@ describe('Pass on two devices of one account', () => {
     const own = await c.setup('another password')
     const mine = await c.create(own, login('Mail', { password: 'local' }))
     expect(await synced(c)).toBe('conflict')
-    expect(c.conflict).toBe(true)
     expect(c.pending()).toHaveLength(1)
     const theirs = await k.accountKeyringOf(c.rows)
     if (!theirs) throw new Error('the account keyring was not kept')
     const opened = await k.openWithPassword(theirs.keyring, PASSWORD)
-    const before = { vaults: await c.rows.vaults(), items: await c.rows.items() }
-    await c.rows.write(await k.adoptedChange(before, c.items, c.vaults, opened, 'From this device'))
-    await c.rows.writeKeyring({ keyring: theirs.keyring, rev: theirs.rev, pending: false })
-    await k.keepAdopted(c.rows, theirs.rev)
+    c.rows.write(await k.adoptedChange(c.rows, c.held, theirs, opened, 'From this device'))
     c.lock()
     expect(await c.unlock(PASSWORD)).toBe(true)
     expect(await synced(c)).toBe('synced')

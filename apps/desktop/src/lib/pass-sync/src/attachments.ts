@@ -1,8 +1,8 @@
 import { openFile, partsOf, sealFile } from '@orden/pass/files'
 import type { Attachment, Item } from '@orden/pass/types'
 import { fileApi, type FileApi } from './file-api'
-import { droppedWaiting, queuedRemoval, queuedUpload, type QueueRows } from './file-queue'
-import { dropFileParts, readFileParts, writeFileParts, type FilePartRow } from './local'
+import { queuedUpload, type QueueRows } from './file-queue'
+import { readFileParts, writeFileParts, type FilePartRow, type Meta } from './local'
 import { newId } from './rows'
 
 export interface Picked {
@@ -20,23 +20,25 @@ export async function accountFiles(): Promise<FileApi | null> {
   const { account, BASE } = await import('../../accounts/src/api')
   return account.me && fileApi(BASE, account.me)
 }
-export async function keptAttachment(
+export async function sealedAttachment(
   rows: QueueRows,
   itemKey: Uint8Array<ArrayBuffer>,
   item: string,
   picked: Picked,
-): Promise<Attachment> {
+): Promise<{ attachment: Attachment; files: FilePartRow[]; waiting: Meta }> {
   const id = newId()
   const sealed = await sealFile(itemKey, item, id, picked.bytes)
   const parts = sealed.parts.length
-  await writeFileParts(sealed.parts.map((bytes, part) => ({ item, file: id, part, parts, bytes })))
-  await queuedUpload(rows, item, id, parts)
   return {
-    id,
-    name: picked.name.trim() || 'file',
-    type: picked.type || 'application/octet-stream',
-    size: picked.bytes.length,
-    key: sealed.key,
+    attachment: {
+      id,
+      name: picked.name.trim() || 'file',
+      type: picked.type || 'application/octet-stream',
+      size: picked.bytes.length,
+      key: sealed.key,
+    },
+    files: sealed.parts.map((bytes, part) => ({ item, file: id, part, parts, bytes })),
+    waiting: await queuedUpload(rows, item, id, parts),
   }
 }
 async function fetchedParts(remote: FileApi, item: Item, attachment: Attachment): Promise<FilePartRow[]> {
@@ -63,12 +65,4 @@ export async function openedAttachment(
   }
   const sorted = [...rows].sort((a, b) => a.part - b.part).map((one) => one.bytes)
   return await openFile(itemKey, item.id, attachment.id, attachment.key, sorted, attachment.size)
-}
-export async function forgottenAttachment(rows: QueueRows, vault: string, item: string, file: string): Promise<void> {
-  await dropFileParts(item, file)
-  await queuedRemoval(rows, vault, item, file)
-}
-export async function forgottenItemFiles(rows: QueueRows, items: readonly string[]): Promise<void> {
-  for (const item of items) await dropFileParts(item)
-  await droppedWaiting(rows, items)
 }

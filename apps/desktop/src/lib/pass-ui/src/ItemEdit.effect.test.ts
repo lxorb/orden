@@ -52,18 +52,19 @@ describe('editing an item', () => {
     expect(changed?.content.title).toBe('Mail at work')
     expect(changed?.rev).toBeGreaterThan(made.rev)
   })
-  test('leaves an item where it was moved to meanwhile', async () => {
-    const made = await pass.create(pass.vaults[0]?.id ?? '', { ...blank('note'), title: 'Lease' })
+  test('leaves an item where it was moved to meanwhile, and what else was changed in it', async () => {
+    const made = await pass.create(pass.vaults[0]?.id ?? '', { ...blank('login'), title: 'Lease', password: 'old' })
     const ui = new PassUi(null)
     await ui.edit(made.id)
     shownWith(ui)
     typed(target.querySelector('input.is-big'), 'Lease 2027')
     const work = await pass.createVault({ name: 'Work' })
     await pass.move([made.id], work.id)
+    await pass.update(made.id, (now) => ({ ...now, password: 'new' }))
     await saved(ui)
     expect(pass.items.find((one) => one.id === made.id)).toMatchObject({
       vault: work.id,
-      content: { title: 'Lease 2027' },
+      content: { title: 'Lease 2027', password: 'new' },
     })
   })
   test('shows the expiry of an imported card as it is typed', async () => {
