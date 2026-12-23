@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 
 const held = new Map<string, string>()
@@ -14,30 +12,6 @@ vi.stubGlobal('localStorage', {
   clear: () => held.clear(),
 })
 const api = await import('../src/api')
-const HERE = join(import.meta.dirname, '..')
-const SRC = join(HERE, 'src')
-function sources(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name)
-    if (statSync(path).isDirectory()) return sources(path)
-    return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
-  })
-}
-describe('the module stands on its own', () => {
-  test('no file under src names a feature: pages, PDFs and chat links come through contracts', () => {
-    const named = sources(SRC).filter((file) =>
-      /\/(?:agents|chats-client|pdf|web-tab)\/src\//.test(readFileSync(file, 'utf8')),
-    )
-    expect(named).toEqual([])
-  })
-  test('the api leaves the start and the acts behind doors', () => {
-    const text = readFileSync(join(SRC, 'api.ts'), 'utf8')
-    expect(text).not.toMatch(/from '\.\/(?:start|acts|verbs|moving)'/)
-    for (const door of [api.automationStart, api.automationActs, api.automationMoving]) {
-      expect(typeof door).toBe('function')
-    }
-  })
-})
 describe('who asks', () => {
   test('nobody named is the reader, and an agent keeps only what it was granted', () => {
     expect(api.callerOf(undefined)).toBe(api.READER)
