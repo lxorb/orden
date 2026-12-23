@@ -27,7 +27,7 @@ import { called, type Person } from './person'
 
 const STORAGE_KEY = 'orden:session'
 const LAST_KNOWN = 'orden:account-known'
-const BEFORE_KNOWN = 'orden:todos-owner'
+const BEFORE_KNOWN = ['orden:todos-owner', 'orden:session-owner']
 const UNSETTLED = 'orden:unsettled'
 const SETTLING = 'orden:settling'
 const LEAVING = 'orden:leaving'
@@ -61,7 +61,7 @@ function knownIn(saved: unknown): Known | null {
   return { id: saved.id, email: saved.email, name: isString(saved.name) ? saved.name : null }
 }
 function heldIn(saved: unknown, token: string): Held | null {
-  const before = saved === null ? storedText(BEFORE_KNOWN) : null
+  const before = saved === null ? BEFORE_KNOWN.map(storedText).find(isString) : null
   if (before) return { token, who: before, known: null }
   if (!isRecord(saved) || saved.token !== token || !isString(saved.who)) return null
   return { token, who: saved.who, known: knownIn(saved.known) }
@@ -111,7 +111,7 @@ class Holder {
     const known = user && { id: user.id, email: user.email, name: user.name }
     this.held = token && who ? { token, who, known } : null
     amend(LAST_KNOWN, () => this.held ?? undefined)
-    forget(BEFORE_KNOWN)
+    for (const key of BEFORE_KNOWN) forget(key)
   }
   private signedInAs(token: string, { user = null, guest = null }: SignedIn) {
     this.token = token
