@@ -4,29 +4,27 @@ import { embedKind, parseWikilink } from '@orden/markdown/links'
 import { canTranscribe } from '../../../ai-providers/src/api'
 import { account } from '../../../accounts/src/api'
 import { canWriteAt } from '../../../sharing/src/api'
-import { isMarkdownPath } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
-import { canDictate, dictating, toggleDictation } from '../phone/dictation'
+import { canDictateInNote, dictatingInNote, toggleInNote } from '../in-note'
 import { canRecordHere } from './container'
+import { notePathOpen } from './note'
 
 let woken: (typeof import('./recording.svelte'))['recorder'] | null = null
 export function canRecord(view?: EditorView): boolean {
   const space = workspace.activeSpace
   if (!canRecordHere() || !space || view?.state.readOnly === true) return false
-  const open = workspace.active
-  const into = open?.kind === 'note' && open.path && isMarkdownPath(open.path) ? open.path : null
-  return canWriteAt(into ?? space.root)
+  return canWriteAt(notePathOpen() ?? space.root)
 }
 export function recordRows(view?: object): CommandExtension[] {
   const editor = view as EditorView | undefined
   return [
     {
       id: 'dictate',
-      label: dictating() ? 'Stop' : 'Dictate',
+      label: dictatingInNote() ? 'Stop' : 'Dictate',
       byHand: true,
-      disabled: !canDictate(editor),
+      disabled: !canDictateInNote(editor),
       run: () => {
-        if (editor) void toggleDictation(editor)
+        if (editor) toggleInNote(editor)
       },
     },
     {
