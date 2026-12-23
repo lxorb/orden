@@ -18,7 +18,7 @@ import {
 import { links } from '../../link-index/src/api'
 import { owes, surfacesToWords, writeOwed } from '../../parting/src/api'
 import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, refusedSave, writer } from '../../documents/src/api'
-import { AT_REST, type Failed, next, type Said, type SaveEvent, type Step, untried } from './owed-words'
+import { AT_REST, type Failed, next, REFUSALS_TOLD, type Said, type SaveEvent, type Step, untried } from './owed-words'
 
 const DEFERRED = { kind: 'deferred' } as const
 type Missed = Extract<Said, { kind: 'missed' }>
@@ -55,6 +55,7 @@ interface Writes {
   keepPaper(note: NoteDoc, path: string): Promise<void>
 }
 export const IN_THE_AIR_AT_MOST = 10_000
+const TOLD_AFTER = REFUSALS_TOLD * TURN_HUNG_AFTER
 export class Saving {
   private readonly soon = afterQuiet(() => void this.saveWaiting(), SAVE_DELAY)
   private readonly retry = afterQuiet(
@@ -168,6 +169,7 @@ export class Saving {
     let landed: () => void = () => undefined
     const write: Write = { note, to: null, late: false, done: new Promise<void>((go) => (landed = go)) }
     this.step(note, { kind: 'sent', write })
+    void inTime(write.done, TOLD_AFTER).then((back) => back || this.step(note, { kind: 'late', write }))
     const said = await run(write).catch((error: unknown) => this.missed(note, error))
     const made = said.kind === 'written' && said.fresh && this.steps.get(note)?.placed === true
     this.step(note, { kind: 'back', write, said, dirty: note.path !== null && note.dirty })

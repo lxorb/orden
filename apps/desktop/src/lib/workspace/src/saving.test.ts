@@ -460,6 +460,21 @@ describe('a write the disk refuses', () => {
     expect(written(A).at(-1)?.content).toBe('# a\n\nrefused')
     expect(saving.trouble).toBeNull()
   })
+  test('told while a write has no answer for as long as three may take, until it lands', async () => {
+    vi.useFakeTimers()
+    const { note, saving } = open(A)
+    let land = () => undefined as unknown
+    holding = new Promise<void>((done) => (land = done))
+    note.replace('# a\n\nslow')
+    await elapse(3 * TURN_HUNG_AFTER)
+    expect(saving.trouble).toBeNull()
+    await elapse(1000)
+    expect(saving.trouble).toBe('a could not be written.')
+    land()
+    holding = null
+    await saving.settled()
+    expect([note.dirty, saving.trouble]).toEqual([false, null])
+  })
   test('and one put off after that because its note moved is made in the same settling', async () => {
     const { note, saving } = open(A)
     refusing.set(A, 1)
