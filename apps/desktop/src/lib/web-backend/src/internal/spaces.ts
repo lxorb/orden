@@ -157,6 +157,7 @@ export async function mountKept(folder: string, name: string, from?: string): Pr
   await crate('write_note', { path: root, content: '' })
   if (from) {
     await crate('write_note', { path: joinPath(folder, FROM), content: from })
+    await crate('delete_note', { path: joinPath(folder, CONVERTING) })
     fromOf.set(root, from)
   }
   await mounted(root, folder)
