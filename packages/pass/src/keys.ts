@@ -17,14 +17,7 @@ import {
   wrapTo,
 } from './crypto'
 import { envelopeIn, vaultMetaIn } from './envelope'
-import {
-  type KdfParams,
-  kdfParamsIn,
-  KdfTooCostly,
-  MOST_KDF_MEMORY,
-  MOST_KDF_PASSES,
-  PASSWORD_KDF,
-} from './kdf'
+import { type KdfParams, kdfParamsIn, KdfTooCostly, MOST_KDF_MEMORY, MOST_KDF_PASSES, PASSWORD_KDF } from './kdf'
 import type { Keyring, PasswordSeal, SignSeal } from './keyring'
 import { jsonIn, recordIn } from './shape'
 import { newSigner, type Signer } from './sign'

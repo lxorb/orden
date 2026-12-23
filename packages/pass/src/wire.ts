@@ -143,6 +143,9 @@ function isText(value: unknown, most: number): value is string {
 function sealedOrNull(value: unknown, most: number): value is string | null {
   return value === null || isSealed(value, most)
 }
+function sealedUnless(deleted: boolean, value: unknown, most: number): value is string {
+  return deleted ? value === '' : isSealed(value, most)
+}
 export function rowsIn<T>(value: unknown, each: (one: unknown) => T | null): T[] | null {
   if (!Array.isArray(value)) return null
   const rows = value.map(each).filter((row) => row !== null)
@@ -212,8 +215,8 @@ export function itemRowIn(value: unknown): ItemRow | null {
     !isCount(rev) ||
     rev < 1 ||
     typeof deleted !== 'boolean' ||
-    !(deleted ? key === '' : isSealed(key, MOST_KEY_BYTES)) ||
-    !(deleted ? body === '' : isSealed(body, MOST_ITEM_BYTES)) ||
+    !sealedUnless(deleted, key, MOST_KEY_BYTES) ||
+    !sealedUnless(deleted, body, MOST_ITEM_BYTES) ||
     !isCount(keyVersion) ||
     !isCount(at)
   )

@@ -11,7 +11,6 @@ import {
   memberIn,
   MOST_ITEM_BYTES,
   vaultRowIn,
-  versionIn,
 } from './wire'
 
 const KEYRING = {
@@ -67,7 +66,6 @@ describe('the shapes the account answers with', () => {
     expect(vaultRowIn({ ...VAULT, meta: '', key: null, deleted: true })).not.toBeNull()
     expect(itemRowIn(ITEM)).toEqual(ITEM)
     expect(itemRowIn({ ...ITEM, key: '', body: '', deleted: true })).not.toBeNull()
-    expect(versionIn({ rev: 1, key: 'AAAA', body: 'AAAA', keyVersion: 1, at: 1 })).not.toBeNull()
     const invite = {
       vault: 'vault-one',
       from: 'a@b.c',

@@ -18,7 +18,8 @@ const EXPIRY = [
 export function yearMonthOf(year: string, month: string): string {
   const y = Number(year) + (year.trim().length <= 2 ? 2000 : 0)
   const m = Number(month)
-  if (year.trim() === '' || !Number.isInteger(y) || !Number.isInteger(m) || y < 1900 || y > 2999 || m < 1 || m > 12) return ''
+  if (year.trim() === '' || !Number.isInteger(y) || !Number.isInteger(m) || y < 1900 || y > 2999 || m < 1 || m > 12)
+    return ''
   return `${String(y)}-${String(m).padStart(2, '0')}`
 }
 export function expiryOf(text: string): string {
