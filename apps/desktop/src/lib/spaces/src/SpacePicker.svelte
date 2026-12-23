@@ -12,6 +12,7 @@
   $effect(() => (spacePicker.open ? overlays.show(() => spacePicker.dismiss()) : undefined))
   $effect(() => closeOnBack(spacePicker.open, () => spacePicker.dismiss()))
   const typing = $derived(spacePicker.open ? new SpaceTyping((space) => spacePicker.choose(space)) : null)
+  const press = (event: KeyboardEvent) => typing?.press(event)
   $effect(() => {
     const one = typing
     return () => one?.stop()
@@ -30,7 +31,7 @@
     aria-label="Spaces"
     use:trap
     use:roving={{ current: '.is-on', wrap: true, held: true }}
-    onkeydowncapture={typing.press}
+    onkeydowncapture={press}
     transition:scale={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}
   >
     <SpaceList {typing} choose={(space: Space) => spacePicker.choose(space)} />
