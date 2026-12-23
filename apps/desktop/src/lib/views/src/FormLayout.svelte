@@ -45,18 +45,19 @@
     missing = fields.filter((one) => required.has(bare(one)) && !Object.hasOwn(properties, bare(one)))
     if (missing.length) return
     sending = true
+    const said = { title, values }
+    title = ''
+    values = {}
+    let path: string | null = null
     try {
-      const name = title.trim() || 'Untitled'
-      const path = await addNote(base, live.at, kit.home, {
-        title: name,
-        properties,
-        open: false,
-      })
-      if (path === null) return
-      sent = { path, name }
-      title = ''
-      values = {}
+      const name = said.title.trim() || 'Untitled'
+      path = await addNote(base, live.at, kit.home, { title: name, properties, open: false })
+      if (path !== null) sent = { path, name }
     } finally {
+      if (path === null) {
+        title ||= said.title
+        values = { ...said.values, ...values }
+      }
       sending = false
     }
   }
@@ -96,7 +97,7 @@
         />
       {:else if choices.length}
         <Select
-          label={propertyName(field)}
+          label={propertyName(field, base)}
           value={typeof values[field] === 'string' ? values[field] : ''}
           options={[{ value: '', label: 'None' }, ...choices.map((one) => ({ value: one, label: one }))]}
           onchange={(next: string) => (values = { ...values, [field]: next })}

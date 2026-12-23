@@ -2,11 +2,11 @@ import { readBase } from '@orden/bases'
 import { flushSync, mount, unmount } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const made = vi.hoisted(() => ({ titles: [] as string[] }))
+const made = vi.hoisted(() => ({ titles: [] as string[], path: null as string | null }))
 vi.mock('./add', () => ({
   addNote: (_base: unknown, _at: number, _file: unknown, note: { title: string }) => {
     made.titles.push(note.title)
-    return Promise.resolve(null)
+    return Promise.resolve(made.path)
   },
 }))
 const FormLayout = (await import('./FormLayout.svelte')).default
@@ -30,14 +30,27 @@ function shown(adds: boolean) {
 }
 beforeEach(() => {
   made.titles.length = 0
+  made.path = null
 })
-describe('the form, when Send makes no note', () => {
+describe('the form, once Send is pressed', () => {
   test('keeps the name that was typed', async () => {
     const { title, done } = shown(true)
     await vi.waitFor(() => expect(made.titles).toEqual(['Fix the sync']))
     await new Promise((settled) => setTimeout(settled, 0))
     flushSync()
     expect(title.value).toBe('Fix the sync')
+    done()
+  })
+  test('keeps what is typed for the next note while the last one is made', async () => {
+    made.path = '/space/Fix the sync.md'
+    const { title, done } = shown(true)
+    flushSync()
+    expect(title.value).toBe('')
+    title.value = 'Next'
+    title.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((settled) => setTimeout(settled, 0))
+    flushSync()
+    expect(title.value).toBe('Next')
     done()
   })
   test('sends nothing where the note would land in a space shared to be read', async () => {
