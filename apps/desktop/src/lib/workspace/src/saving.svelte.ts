@@ -2,7 +2,6 @@ import { BUSY, type Saved, unawaited } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { freePath } from '@orden/markdown/paths'
 import {
-  SAVE_AT_MOST,
   SAVE_DELAY,
   saveRetryDelay,
   log,
@@ -60,7 +59,7 @@ interface Writes {
 }
 export const IN_THE_AIR_AT_MOST = 10_000
 export class Saving {
-  private readonly soon = afterQuiet(() => void this.saveWaiting(), SAVE_DELAY, SAVE_AT_MOST)
+  private readonly soon = afterQuiet(() => void this.saveWaiting(), SAVE_DELAY)
   private readonly retry = afterQuiet(
     () => void this.saveWaiting(),
     () =>

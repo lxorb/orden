@@ -151,7 +151,7 @@ function keepScreen(view: EditorView): void {
   if (said !== written && keep(KEY, said)) written = said
 }
 function follow(view: EditorView): () => void {
-  const later = afterQuiet(() => keepScreen(view), QUIET)
+  const later = afterQuiet(() => keepScreen(view), QUIET, Number.POSITIVE_INFINITY)
   const changed = new MutationObserver(later)
   changed.observe(view.contentDOM, { childList: true, subtree: true, characterData: true })
   const resized = new ResizeObserver(later)

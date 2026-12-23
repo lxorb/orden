@@ -1,4 +1,4 @@
-import { SAVE_AT_MOST, SAVE_DELAY, afterQuiet, type Later, quietly } from '../../platform/src/api'
+import { SAVE_DELAY, afterQuiet, type Later, quietly } from '../../platform/src/api'
 import { changeText } from '../../file-writes/src/api'
 import { protection } from '../../protect/src/api'
 import { writing } from '../../parting/src/api'
@@ -35,7 +35,7 @@ export function keepPage(kept: Kept) {
     held.later()
     return
   }
-  const one = { later: afterQuiet(() => one.write(), SAVE_DELAY, SAVE_AT_MOST), write }
+  const one = { later: afterQuiet(() => one.write(), SAVE_DELAY), write }
   waiting.set(kept.path, one)
   one.later()
 }

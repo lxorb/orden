@@ -1,4 +1,5 @@
 import { eachAlone, owes } from '../../parting/src/api'
+import { SAVE_AT_MOST } from './backoff'
 import { isMobile } from './tauri'
 
 export const waited = (ms = 0): Promise<void> => new Promise((go) => setTimeout(go, ms))
@@ -29,15 +30,14 @@ function later(ask: (fire: () => void) => void, stop: () => void, waiting: () =>
 const putOff = new Set<Later>()
 owes('work', () => eachAlone([...putOff], (one) => one.flush()))
 type Wait = number | (() => number)
-const fiveWaits = (wait: number) => wait * 5
-export function afterQuiet(run: () => void, ms: Wait, atMost?: number): Later {
-  return quiet(run, ms, atMost === undefined ? fiveWaits : () => atMost, true)
+export function afterQuiet(run: () => void, ms: Wait, atMost = SAVE_AT_MOST): Later {
+  return quiet(run, ms, atMost, true)
 }
-export const sentQuiet = (run: () => void, ms: Wait): Later => quiet(run, ms, fiveWaits, false)
+export const sentQuiet = (run: () => void, ms: Wait): Later => quiet(run, ms, SAVE_AT_MOST, false)
 export function whenQuiet(run: () => void, ms: Wait, atMost = Number.POSITIVE_INFINITY): Later {
-  return quiet(run, ms, () => atMost, false)
+  return quiet(run, ms, atMost, false)
 }
-function quiet(run: () => void, ms: Wait, atMost: (wait: number) => number, owed: boolean): Later {
+function quiet(run: () => void, ms: Wait, atMost: number, owed: boolean): Later {
   let timer: ReturnType<typeof setTimeout> | undefined
   let since: number | undefined
   const stop = () => {
@@ -50,7 +50,7 @@ function quiet(run: () => void, ms: Wait, atMost: (wait: number) => number, owed
     const now = Date.now()
     since ??= now
     const wait = typeof ms === 'number' ? ms : ms()
-    timer = setTimeout(fire, Math.max(0, Math.min(wait, since + atMost(wait) - now)))
+    timer = setTimeout(fire, Math.max(0, Math.min(wait, since + Math.max(wait, atMost) - now)))
     if (owed) putOff.add(one)
   }
   const one = later(ask, stop, () => timer !== undefined, run)

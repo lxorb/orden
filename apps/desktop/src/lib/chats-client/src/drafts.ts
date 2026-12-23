@@ -8,7 +8,7 @@ export class Drafts {
   private readonly unsaved = new Set<string>()
   private readonly waiting = new Map<string, Offer>()
   private readonly offered = new Set<(offer: Offer) => void>()
-  private readonly saveSoon = afterQuiet(() => void this.save(), 600, 3000)
+  private readonly saveSoon = afterQuiet(() => void this.save(), 600)
   constructor(private readonly cache: ChatCache) {}
   read(kept: readonly DraftRow[]): void {
     for (const key of [...this.texts.keys()]) if (!this.unsaved.has(key)) this.texts.delete(key)

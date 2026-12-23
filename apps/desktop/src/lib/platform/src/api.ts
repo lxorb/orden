@@ -16,7 +16,6 @@ export {
   PRESENCE_EVERY,
   RECONCILE_INTERVAL,
   roomDelay,
-  SAVE_AT_MOST,
   SAVE_DELAY,
   saveRetryDelay,
 } from './backoff'

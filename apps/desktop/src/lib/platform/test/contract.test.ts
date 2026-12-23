@@ -170,20 +170,22 @@ describe('waiting', () => {
   test.each([
     ['afterQuiet', afterQuiet],
     ['sentQuiet', sentQuiet],
-  ])('%s runs once the calls stop, and by five waits however they go on', (_name, put) => {
-    const ran = vi.fn()
-    const later = put(ran, 100)
-    for (let at = 0; at < 12; at++) {
+  ])('%s runs once the calls stop, and by two seconds or its own longer wait however they go on', (_name, put) => {
+    const start = Date.now()
+    const ran: string[] = []
+    const later = put(() => ran.push(`short ${Date.now() - start}`), 100)
+    const long = put(() => ran.push(`long ${Date.now() - start}`), 5_000)
+    while (Date.now() - start < 5_000) {
       later()
+      long()
       vi.advanceTimersByTime(50)
     }
-    expect(ran).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(100)
-    expect(ran).toHaveBeenCalledTimes(2)
+    expect(ran).toEqual(['short 2000', 'short 4000', 'long 5000', 'short 5050'])
     later()
     later.cancel()
     vi.advanceTimersByTime(1_000)
-    expect(ran).toHaveBeenCalledTimes(2)
+    expect(ran).toHaveLength(4)
   })
 })
 describe('what this machine keeps', () => {
